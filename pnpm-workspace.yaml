@@ -3,3 +3,6 @@ packages:
   - services/*
   - packages/*
   - infra
+
+allowBuilds:
+  esbuild: true
