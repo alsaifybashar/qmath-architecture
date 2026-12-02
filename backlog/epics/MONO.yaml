@@ -7,7 +7,7 @@ tasks:
     title: pnpm workspace + Turborepo skeleton with shared tsconfig and eslint-config
     wave: 0
     role: infra-cdk
-    owns_paths: [package.json, pnpm-workspace.yaml, turbo.json, tsconfig.base.json, packages/eslint-config/**, .nvmrc, .npmrc]
+    owns_paths: [package.json, pnpm-workspace.yaml, turbo.json, tsconfig.base.json, packages/eslint-config/**, .nvmrc, .npmrc, .gitignore]
     inputs:
       - docs/architecture/README.md#14.1
       - docs/architecture/adr/ADR-0023-delivery-cicd.md
@@ -19,7 +19,8 @@ tasks:
       standalone package with its own lockfile so that agent changes to the root never affect it.
       Turborepo pipelines: build, lint, typecheck, test (cached, affected-only). packages/eslint-config exports
       a flat config. Do not create the service or app packages yet. With no packages yet, the turbo run must
-      still succeed.
+      still succeed. Extend the root .gitignore (keep its existing entries) with Turborepo, build and test output:
+      .turbo/, dist/, coverage/, cdk.out/, *.tsbuildinfo.
     acceptance:
       - pnpm install --frozen-lockfile=false
       - pnpm turbo run lint typecheck test
