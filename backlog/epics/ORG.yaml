@@ -22,18 +22,20 @@ tasks:
       OUs Security, Workloads/Dev, Workloads/Prod, Workloads/Tooling, Suspended. SCPs: deny regions other than
       eu-north-1 (+ us-east-1 for edge/global services), deny Bedrock outside eu.* profiles, deny leaving the org,
       deny disabling CloudTrail/GuardDuty. RCP data perimeter. Tag policy for qmath:env/module/owner/data-class.
-      Policies as JSON files with unit tests that assert key statements.
+      Policies as JSON files with unit tests that assert key statements. Existing state to replace, noted for
+      the human deploy: a hand-made region SCP that still allows us-east-1 and us-west-2, and unused
+      QmathAdminRole roles in the four qmath accounts (both are removed by hand after this app is deployed).
     acceptance:
       - pnpm --filter @qmath/infra run test -- org
       - pnpm --filter @qmath/infra exec cdk synth -a "npx tsx bin/org.ts" --quiet
     done_when: "Synth succeeds and tests prove a non-EU region and a non-eu Bedrock profile are denied by policy text."
 
   - id: ORG-02
-    title: QmathOrg app - Identity Center permission sets, org Budgets and anomaly monitors
+    title: QmathOrg app - Identity Center permission sets, break-glass alarms, org Budgets and anomaly monitors
     wave: 1
     role: infra-cdk
     depends_on: [ORG-01]
-    owns_paths: [infra/lib/org/identity/**, infra/lib/org/budgets/**]
+    owns_paths: [infra/lib/org/identity/**, infra/lib/org/breakglass/**, infra/lib/org/budgets/**]
     inputs:
       - docs/architecture/README.md#13
       - docs/architecture/adr/ADR-0022-observability-cost-controls.md
@@ -43,12 +45,28 @@ tasks:
     srs: [NFR-09, NFR-10, C-06]
     adrs: [ADR-0022, ADR-0024, ADR-0027]
     description: >
-      Permission sets QmathDeveloper (dev), QmathReadOnly (prod), QmathOpsApprover; MFA required. Budgets: org 300,
-      prod 250, dev 50, Bedrock+Marketplace 132, factory 300; Budgets actions per README §13. Cost Anomaly Detection
-      monitors per service, account and qmath:module tag.
+      Existing Identity Center (created by hand on 2026-12-02, management account 598373965627): organization
+      instance arn:aws:sso:::instance/ssoins-6508e25afe30858d, home region eu-north-1, single-Region, AWS-owned
+      key; identity store d-c36751afbb (Identity Center directory); MFA at every sign-in, 8 h portal session;
+      group qmath-admins (b0ece9bc-10e1-7002-d37e-1a94988f0cab). Put these IDs in infra/config (FND-01 owns it;
+      read them from there, or from SSM parameters if FND-01 chose that) and never create a second instance,
+      user or group in code. A temporary BootstrapAdmin permission set (ps-6508308f403a8b43) was created by
+      hand; leave it alone, a human deletes it after this task is deployed and verified.
+      Permission sets (AWS::SSO::PermissionSet, session 1-4 h): QmathAdmin (dev; AdministratorAccess),
+      QmathDeveloper (dev), QmathReadOnly (prod and security), QmathOperator (prod; no data-plane PII read,
+      working/02 item 7), QmathOpsApprover. Assign them to qmath-admins on the matching accounts
+      (security 698448790972, dev 117545859546, prod 714856392867, recovery 756721308025: read-only only).
+      Break-glass alarms (ADR-0027, working/02 flow 11): EventBridge rules in the management account in
+      eu-north-1 and us-east-1 on ConsoleLogin and AssumeRole by IAM users named breakglass-* or by root,
+      to an SNS topic for the owners. Budgets: org 300, prod 250, dev 50, Bedrock+Marketplace 132, factory 300;
+      Budgets actions per README §13. Cost Anomaly Detection monitors per service, account and qmath:module tag.
     acceptance:
       - pnpm --filter @qmath/infra run test -- org
-    done_when: "Synth includes every budget amount and action from README §13 and tests assert them."
+      - pnpm --filter @qmath/infra exec cdk synth -a "npx tsx bin/org.ts" --quiet
+    done_when: >
+      Synth includes the permission sets assigned to the existing instance and group (no new instance, user or
+      group), break-glass rules in both regions, and every budget amount and action from README §13; tests
+      assert each of them.
 
   - id: ORG-03
     title: QmathSecurityAccount app - audit bucket (Object Lock), org CloudTrail bucket, KMS audit keys
