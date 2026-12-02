@@ -1,6 +1,6 @@
 # ADR-0022: EMF metrics, selective tracing, cheap uptime checks and layered cost controls
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0030](ADR-0030-cost-rebase-observability-config.md), [ADR-0040](ADR-0040-operations-readiness.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** working/07 ADR-OBS-01..04, ADR-COST-02/05
 
 ## Context

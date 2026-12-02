@@ -1,6 +1,6 @@
 # ADR-0003: Two edge planes; APIs only through CloudFront `/api/*`; no VPC
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0031](ADR-0031-origin-enforcement.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Binding decision 2; working/01 ADR-E1/E4/E7, working/06 ADR-SEC-02/11
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-0020: PITR plus daily AWS Backup with a logically air-gapped copy in the security account; no cross-region copy
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0030](ADR-0030-cost-rebase-observability-config.md), [ADR-0039](ADR-0039-recovery-account-restore-hardening.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Binding decision 1; working/04 §5.6, ADR 9, working/07 ADR-COST-04
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-0001: Four AWS accounts, backup vault in the security account, no Control Tower
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0039](ADR-0039-recovery-account-restore-hardening.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Binding decision 1; working/02 §4.3, working/04 §2, working/06 §1
 
 ## Context

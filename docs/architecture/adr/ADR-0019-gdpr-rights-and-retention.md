@@ -1,6 +1,6 @@
 # ADR-0019: GDPR export/erasure by event choreography with a tracker, a 7-day erasure grace and an erasure ledger; retention schedule
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0029](ADR-0029-erasure-ledger.md), [ADR-0037](ADR-0037-incident-response-dpia.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** working/03 ADR-C13, working/04 ADR 8, working/06 ADR-SEC-07/08 and §5
 
 ## Context

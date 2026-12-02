@@ -1,5 +1,7 @@
 # Well-Architected Review: Qmath (proposed architecture, design v1.0)
 
+> **Superseded:** the deep review [`well-architected-review-v2.md`](well-architected-review-v2.md) (2026-12-02) re-checked every finding below; see its §6.
+
 > **Classification: CONFIDENTIAL.** This review lists unremediated design gaps. Share it only with the Qmath design team.
 
 Review date: 2026-12-01. Mode: **quick review (question/capability level)** of all six pillars, with Cloud Foundations as a separate row and the **Serverless Applications Lens**. The subject is a *proposed* design. No infrastructure exists, no AWS API was called, and no guardrails were deployed.

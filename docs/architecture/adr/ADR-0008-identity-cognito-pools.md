@@ -1,6 +1,6 @@
 # ADR-0008: Separate Cognito pools; claims from a pre-token trigger; entitlements enforced server-side
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0028](ADR-0028-identity-claim-source.md), [ADR-0038](ADR-0038-student-auth-hardening-rcp.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** working/02 ADR-IA-01/02/03/08/09, working/01 ADR-E8, working/06 §2
 
 ## Context

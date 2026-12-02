@@ -1,6 +1,6 @@
 # ADR-0024: Budget posture: 1k students within USD 200–300; 10k exceeds USD 300 and needs PO confirmation of the ceiling
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0030](ADR-0030-cost-rebase-observability-config.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Binding decision 9; working/05 §6, working/07 §6
 
 ## Context

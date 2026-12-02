@@ -1,6 +1,6 @@
 # ADR-0017: Timed exams auto-submit through Scheduler one-time schedules; SymPy grader as a Python zip Lambda
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Partly superseded by [ADR-0032](ADR-0032-async-grading-timeout-budgets.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** working/03 ADR-C6/C7
 
 ## Context

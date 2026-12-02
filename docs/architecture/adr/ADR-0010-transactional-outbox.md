@@ -1,6 +1,6 @@
 # ADR-0010: Transactional outbox via DynamoDB Streams and a relay Lambda for critical events
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0033](ADR-0033-outbox-relay-hardening.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Binding decision 4; working/03 ADR-C12, working/04 ADR 11
 
 ## Context

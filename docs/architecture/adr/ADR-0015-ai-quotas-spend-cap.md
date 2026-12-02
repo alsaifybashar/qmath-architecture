@@ -1,6 +1,6 @@
 # ADR-0015: AI quotas, USD 120 global cap with free/paid pools, degradation ladder; Bedrock called only from the tutor module
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0030](ADR-0030-cost-rebase-observability-config.md), [ADR-0035](ADR-0035-ai-accounting-quotas.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Binding decision 6; working/05 ADR-AI-4/9, working/03 ADR-C8, working/07 ADR-COST-01
 
 ## Context
