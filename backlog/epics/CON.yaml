@@ -30,7 +30,7 @@ tasks:
     wave: 0
     role: ts-backend
     depends_on: [CON-01]
-    owns_paths: [packages/contracts/src/api/**, packages/contracts/openapi/**]
+    owns_paths: [packages/contracts/src/api/**, packages/contracts/openapi/**, packages/contracts/package.json]
     inputs:
       - docs/architecture/contracts/api.md
       - docs/architecture/adr/ADR-0005-api-per-module.md
@@ -39,7 +39,8 @@ tasks:
     adrs: [ADR-0005, ADR-0025]
     description: >
       One OpenAPI file per module (route catalogue in api.md §4) with shared components for problem+json errors,
-      pagination and idempotency. Generate TypeScript request/response types from them.
+      pagination and idempotency. Generate TypeScript request/response types from them. Add the openapi:lint
+      script (and any devDependencies it needs) to packages/contracts/package.json.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/contracts
       - pnpm --filter @qmath/contracts run openapi:lint
@@ -50,14 +51,16 @@ tasks:
     wave: 0
     role: qa
     depends_on: [CON-02]
-    owns_paths: [packages/contracts/scripts/compat/**, packages/contracts/test/compat/**]
+    owns_paths: [packages/contracts/scripts/compat/**, packages/contracts/test/compat/**, packages/contracts/package.json]
     inputs:
       - docs/architecture/contracts/events.md#7
       - docs/architecture/README.md#14.3
     srs: [NFR-03, NFR-11]
     description: >
       `pnpm --filter @qmath/contracts run compat --base origin/main` fails on breaking changes to event schemas
-      (removed/required fields, type changes) or OpenAPI (removed routes, new required params). Wire into ci.yml.
+      (removed/required fields, type changes) or OpenAPI (removed routes, new required params). Add the compat
+      script to packages/contracts/package.json; ci.yml already runs the contract compatibility job once that
+      script exists, so do not edit ci.yml.
     acceptance:
       - pnpm turbo run test --filter=@qmath/contracts
     done_when: "Tests show the checker rejects at least 6 kinds of breaking change and accepts additive changes."
