@@ -1,0 +1,82 @@
+epic: ORG
+title: AWS Organization and security account
+description: >
+  CDK apps for the management and security accounts (ADR-0001). Synth-only for agents; a human deploys these
+  with management-account credentials. Agents never get org-level credentials.
+tasks:
+  - id: ORG-01
+    title: QmathOrg app - OUs, region-lock SCPs, EU data-perimeter RCP, tag policy
+    wave: 0
+    role: security
+    depends_on: [MONO-01]
+    owns_paths: [infra/lib/org/policies/**, infra/bin/org.ts]
+    inputs:
+      - docs/architecture/README.md#3.2
+      - docs/architecture/adr/ADR-0001-aws-account-structure.md
+      - docs/architecture/adr/ADR-0002-eu-residency-guardrails.md
+      - docs/architecture/working/06-security-compliance.md
+    srs: [C-08, C-09, PRV-07, NFR-08]
+    adrs: [ADR-0001, ADR-0002]
+    description: >
+      OUs Security, Workloads/Dev, Workloads/Prod, Workloads/Tooling, Suspended. SCPs: deny regions other than
+      eu-north-1 (+ us-east-1 for edge/global services), deny Bedrock outside eu.* profiles, deny leaving the org,
+      deny disabling CloudTrail/GuardDuty. RCP data perimeter. Tag policy for qmath:env/module/owner/data-class.
+      Policies as JSON files with unit tests that assert key statements.
+    acceptance:
+      - pnpm --filter @qmath/infra run test -- org
+      - pnpm --filter @qmath/infra exec cdk synth -a "npx tsx bin/org.ts" --quiet
+    done_when: "Synth succeeds and tests prove a non-EU region and a non-eu Bedrock profile are denied by policy text."
+
+  - id: ORG-02
+    title: QmathOrg app - Identity Center permission sets, org Budgets and anomaly monitors
+    wave: 0
+    role: infra-cdk
+    depends_on: [ORG-01]
+    owns_paths: [infra/lib/org/identity/**, infra/lib/org/budgets/**]
+    inputs:
+      - docs/architecture/README.md#13
+      - docs/architecture/adr/ADR-0022-observability-cost-controls.md
+      - docs/architecture/adr/ADR-0024-budget-posture.md
+      - docs/architecture/adr/ADR-0027-operating-model-paging.md
+      - docs/architecture/working/02-identity-access.md
+    srs: [NFR-09, NFR-10, C-06]
+    adrs: [ADR-0022, ADR-0024, ADR-0027]
+    description: >
+      Permission sets QmathDeveloper (dev), QmathReadOnly (prod), QmathOpsApprover; MFA required. Budgets: org 300,
+      prod 250, dev 50, Bedrock+Marketplace 132, factory 300; Budgets actions per README §13. Cost Anomaly Detection
+      monitors per service, account and qmath:module tag.
+    acceptance:
+      - pnpm --filter @qmath/infra run test -- org
+    done_when: "Synth includes every budget amount and action from README §13 and tests assert them."
+
+  - id: ORG-03
+    title: QmathSecurityAccount app - audit bucket (Object Lock), org CloudTrail bucket, KMS audit keys
+    wave: 0
+    role: security
+    depends_on: [ORG-01]
+    owns_paths: [infra/lib/security/audit/**, infra/bin/security.ts]
+    inputs:
+      - docs/architecture/adr/ADR-0018-admin-audit-object-lock.md
+      - docs/architecture/adr/ADR-0021-security-tooling-keys.md
+      - docs/architecture/README.md#11.2
+    srs: [NFR-07, FR-ADM-02]
+    adrs: [ADR-0018, ADR-0021]
+    acceptance:
+      - pnpm --filter @qmath/infra run test -- security
+    done_when: "Audit bucket has Object Lock COMPLIANCE, 2-year retention, cross-account write-only grant to the prod admin-bff role, and no delete path."
+
+  - id: ORG-04
+    title: QmathSecurityAccount app - logically air-gapped backup vault and delegated security services
+    wave: 0
+    role: security
+    depends_on: [ORG-03]
+    owns_paths: [infra/lib/security/backup/**, infra/lib/security/detective/**]
+    inputs:
+      - docs/architecture/adr/ADR-0020-backup-dr.md
+      - docs/architecture/adr/ADR-0021-security-tooling-keys.md
+      - docs/architecture/README.md#12
+    srs: [C-07, NFR-12, NFR-06]
+    adrs: [ADR-0020, ADR-0021]
+    acceptance:
+      - pnpm --filter @qmath/infra run test -- security
+    done_when: "LAG vault qmath-backup-lag, KMS qmath-backup-copy, GuardDuty/Security Hub CSPM/Access Analyzer delegated admin, security alert SNS are synthesized and tested."

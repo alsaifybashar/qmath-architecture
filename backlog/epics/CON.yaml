@@ -1,0 +1,78 @@
+epic: CON
+title: Contracts package (API + events)
+description: >
+  packages/contracts is the normative, machine-checked form of contracts/api.md and contracts/events.md.
+  Every module depends on it, so it comes first.
+tasks:
+  - id: CON-01
+    title: Event envelope types, JSON Schemas and the detail-type catalogue
+    wave: 0
+    role: ts-backend
+    depends_on: [MONO-01]
+    owns_paths: [packages/contracts/src/events/**, packages/contracts/package.json, packages/contracts/tsconfig.json]
+    inputs:
+      - docs/architecture/contracts/events.md#1
+      - docs/architecture/contracts/events.md#4
+      - docs/architecture/contracts/events.md#5
+      - docs/architecture/adr/ADR-0009-event-backbone.md
+    srs: [NFR-03]
+    adrs: [ADR-0009]
+    description: >
+      Typed envelope (source qmath.<module>, detail.meta {eventId, occurredAt, schemaVersion, correlationId, tenantId})
+      and one zod schema + exported JSON Schema per detail-type in events.md §4 (about 40). Export a producer/consumer
+      matrix constant matching §5. No PII fields except where §4 allows them.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/contracts
+    done_when: "Every detail-type in events.md §4 has a schema, a valid example fixture and a passing round-trip test."
+
+  - id: CON-02
+    title: OpenAPI 3.1 documents for the 11 module APIs
+    wave: 0
+    role: ts-backend
+    depends_on: [CON-01]
+    owns_paths: [packages/contracts/src/api/**, packages/contracts/openapi/**]
+    inputs:
+      - docs/architecture/contracts/api.md
+      - docs/architecture/adr/ADR-0005-api-per-module.md
+      - docs/architecture/adr/ADR-0025-edge-path-conventions.md
+    srs: [NFR-03]
+    adrs: [ADR-0005, ADR-0025]
+    description: >
+      One OpenAPI file per module (route catalogue in api.md §4) with shared components for problem+json errors,
+      pagination and idempotency. Generate TypeScript request/response types from them.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/contracts
+      - pnpm --filter @qmath/contracts run openapi:lint
+    done_when: "All routes in api.md §4 exist in OpenAPI, lint cleanly, and generated types compile."
+
+  - id: CON-03
+    title: Contract compatibility checker for CI (breaking-change detection)
+    wave: 0
+    role: qa
+    depends_on: [CON-02]
+    owns_paths: [packages/contracts/scripts/compat/**, packages/contracts/test/compat/**]
+    inputs:
+      - docs/architecture/contracts/events.md#7
+      - docs/architecture/README.md#14.3
+    srs: [NFR-03, NFR-11]
+    description: >
+      `pnpm --filter @qmath/contracts run compat --base origin/main` fails on breaking changes to event schemas
+      (removed/required fields, type changes) or OpenAPI (removed routes, new required params). Wire into ci.yml.
+    acceptance:
+      - pnpm turbo run test --filter=@qmath/contracts
+    done_when: "Tests show the checker rejects at least 6 kinds of breaking change and accepts additive changes."
+
+  - id: CON-04
+    title: Tutor SSE streaming wire-format types and test fixtures
+    wave: 0
+    role: ts-backend
+    depends_on: [CON-02]
+    owns_paths: [packages/contracts/src/tutor-stream/**]
+    inputs:
+      - docs/architecture/contracts/api.md#5
+      - docs/architecture/adr/ADR-0006-tutor-streaming-rest-api.md
+    srs: [FR-AI-01]
+    adrs: [ADR-0006]
+    acceptance:
+      - pnpm turbo run test --filter=@qmath/contracts
+    done_when: "Encoder/decoder for every frame type in api.md §5 with round-trip tests, including error and quota frames."

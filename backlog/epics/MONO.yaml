@@ -1,0 +1,85 @@
+epic: MONO
+title: Monorepo, toolchain and CI
+description: >
+  Turns this repository into the pnpm + Turborepo monorepo from README §14.1. Everything else builds on it.
+tasks:
+  - id: MONO-01
+    title: pnpm workspace + Turborepo skeleton with shared tsconfig and eslint-config
+    wave: 0
+    role: infra-cdk
+    owns_paths: [package.json, pnpm-workspace.yaml, turbo.json, tsconfig.base.json, packages/eslint-config/**, .nvmrc, .npmrc]
+    inputs:
+      - docs/architecture/README.md#14.1
+      - docs/architecture/adr/ADR-0023-delivery-cicd.md
+    srs: [NFR-10, NFR-11]
+    adrs: [ADR-0023]
+    description: >
+      Create the root workspace (Node 22, pnpm 9, ESM, TypeScript strict). Workspace globs: apps/*, services/*,
+      packages/*, infra, factory. Turborepo pipelines: build, lint, typecheck, test (cached, affected-only).
+      packages/eslint-config exports a flat config. Do not create the service or app packages yet.
+    acceptance:
+      - pnpm install --frozen-lockfile=false
+      - pnpm turbo run lint typecheck test
+    done_when: "A clean clone installs and `pnpm turbo run lint typecheck test` succeeds with zero packages failing."
+
+  - id: MONO-02
+    title: Root CLAUDE.md with engineering conventions for agents and humans
+    wave: 0
+    role: ops-docs
+    depends_on: [MONO-01]
+    owns_paths: [CLAUDE.md, CONTRIBUTING.md]
+    inputs:
+      - docs/architecture/README.md#2
+      - docs/architecture/README.md#14
+      - docs/architecture/contracts/api.md#2
+      - docs/architecture/contracts/events.md#2
+    srs: [NFR-10]
+    description: >
+      Summarize the binding rules: naming qmath-{env}-{module}-{name}, module ownership (no cross-table reads),
+      events carry IDs not PII, EU-only, no VPC/NAT, SSM cross-stack refs, Data/Svc split, ADRs win over working/ files,
+      error format RFC 9457, Powertools for logging/metrics/idempotency. Keep it under 200 lines.
+    acceptance:
+      - test -s CLAUDE.md
+      - grep -q "qmath-{env}-{module}-{name}" CLAUDE.md
+    done_when: "CLAUDE.md states every principle from README §2 as a concrete, checkable rule."
+
+  - id: MONO-03
+    title: PR CI workflow (lint, typecheck, test, synth, cdk-nag, cfn-guard, secret and dependency scans)
+    wave: 0
+    role: infra-cdk
+    depends_on: [MONO-01]
+    owns_paths: [.github/workflows/ci.yml, infra/guard/**, .gitleaks.toml, .semgrep.yml]
+    inputs:
+      - docs/architecture/README.md#14.3
+      - docs/architecture/working/08-delivery-cdk-cicd.md
+      - docs/architecture/adr/ADR-0023-delivery-cicd.md
+    srs: [NFR-11, NFR-06]
+    adrs: [ADR-0023]
+    description: >
+      Implement ci.yml as in README §14.3 step 1, except preview deploys (added later by FND-12).
+      cfn-guard rules in infra/guard/qmath.guard: region eu-north-1/us-east-1 only, PITR on tables, CMK on tables
+      and queues, log retention set, mandatory tags, arm64 Lambdas, aliases on functions.
+    acceptance:
+      - test -f .github/workflows/ci.yml
+      - npx --yes @action-validator/cli .github/workflows/ci.yml
+    done_when: "ci.yml validates and runs every check from README §14.3 step 1, with jobs skipped cleanly when no infra exists yet."
+
+  - id: MONO-04
+    title: Shared Lambda toolkit package (Powertools logger, metrics, idempotency, RFC 9457 errors)
+    wave: 0
+    role: ts-backend
+    depends_on: [MONO-01]
+    owns_paths: [packages/shared-lambda/**]
+    inputs:
+      - docs/architecture/contracts/api.md#2
+      - docs/architecture/README.md#4.5
+      - docs/architecture/adr/ADR-0022-observability-cost-controls.md
+    srs: [NFR-09, NFR-10]
+    adrs: [ADR-0022]
+    description: >
+      @qmath/shared-lambda: handler wrapper (Powertools Logger/Metrics/Tracer with EMF, correlation id), problem+json
+      error helpers per api.md §2.3, cursor pagination helpers (§2.4), Idempotency-Key support (§2.5), maintenance-mode
+      check reading AppConfig via the extension with bundled defaults (§2.6, README §4.5), Accept-Language parsing.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/shared-lambda
+    done_when: "Unit tests cover every error type in api.md §2.3, pagination round-trip and maintenance 503 behaviour."
