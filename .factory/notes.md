@@ -1,0 +1,8 @@
+# CON-01 notes
+
+- `packages/contracts/eslint.config.js` is outside CON-01's owned paths, so the `lint` script points ESLint at the shared config with `--config ../eslint-config/index.js`. A later task may add a local `eslint.config.js` and simplify the script.
+- events.md says JSON Schemas live in `packages/contracts/events/<detail-type>.schema.json`. CON-01 only owns `src/events/**`, so the schemas are exported from code (`eventJsonSchemas`, `buildEventJsonSchema`). A follow-up task that owns `packages/contracts/events/**` (or the CDK registry construct) should materialise them as files from `eventJsonSchemas`.
+- events.md §7 mentions `packages/contracts/modules/<module>.ts` (`publishes[]`/`consumes[]`). `MODULE_EVENT_MATRIX` in `src/events/matrix.ts` is the source those files can be generated from or re-export.
+- Doc inconsistencies found (matrix follows §3/§5): §4 lists these consumers that no §3 rule delivers: `ai.cap.changed` (tutor, admin), `profile.mastery.updated` (tutor), `content.unpublished` (adaptive, tutor). `platform.deployment.completed` -> admin is also missing from the `admin-in` rule. Either the rules or the §4 column need updating.
+- `exam.started`/`exam.graded` require `templateId` as §4 lists it, although `POST /v1/exams` also accepts a `practiceSet`; practice sets will need a decision (optional field or a synthetic id).
+- `tutor.feedback.given.reasonCode` is optional because api.md §4 marks it optional. `payment.failed.nextAttemptAt` is nullable (Stripe sends no next attempt after the final retry). `subscription.changed.stripeEventCreated` is Unix seconds, as Stripe sends it.
