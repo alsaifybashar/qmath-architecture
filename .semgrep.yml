@@ -1,0 +1,144 @@
+rules:
+  - id: qmath-no-cfn-import-value
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Cross-stack references go through SSM parameters (/qmath/{env}/{owner}/{name}), never
+      Fn.importValue (ADR-0023: no CloudFormation exports, avoids the deadly embrace).
+    pattern-either:
+      - pattern: Fn.importValue(...)
+      - pattern: $NS.Fn.importValue(...)
+      - pattern: Fn.importListValue(...)
+      - pattern: $NS.Fn.importListValue(...)
+    paths:
+      include:
+        - "infra/"
+        - "packages/"
+        - "services/"
+        - "apps/"
+      exclude:
+        - "*.test.ts"
+        - "test/"
+
+  - id: qmath-no-cfn-export-name
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      CfnOutput exportName creates a CloudFormation export. Publish the value as an SSM
+      parameter instead (ADR-0023).
+    pattern: |
+      { ..., exportName: $X, ... }
+    paths:
+      include:
+        - "infra/"
+        - "packages/"
+        - "services/"
+        - "apps/"
+      exclude:
+        - "*.test.ts"
+        - "test/"
+
+  - id: qmath-iam-wildcard-action
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      IAM actions must be named explicitly; never "*" or "service:*" (least privilege, NFR-06).
+      Use grant* methods where they exist.
+    patterns:
+      - pattern: |
+          { ..., actions: [..., $A, ...], ... }
+      - metavariable-regex:
+          metavariable: $A
+          regex: |-
+            ^["'`](\*|[a-zA-Z0-9-]+:\*)["'`]$
+    paths:
+      include:
+        - "infra/"
+        - "packages/"
+        - "services/"
+        - "apps/"
+      exclude:
+        - "*.test.ts"
+        - "test/"
+
+  - id: qmath-hardcoded-aws-account-id
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      AWS account IDs live only in infra/config/. Read the account from config or CDK context.
+    pattern-regex: (arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:|aws://)\d{12}\b
+    paths:
+      include:
+        - "infra/"
+        - "packages/"
+        - "services/"
+        - "apps/"
+      exclude:
+        - "infra/config/"
+        - "*.test.ts"
+        - "test/"
+
+  - id: qmath-non-eu-region-literal
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Only eu-north-1 (and us-east-1 for edge resources) are allowed regions. Take the region
+      from infra/config instead of hard-coding another one.
+    pattern-regex: |-
+      ["'`](?!eu-north-1["'`]|us-east-1["'`])(us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+-\d["'`]
+    paths:
+      include:
+        - "infra/"
+        - "packages/"
+        - "services/"
+        - "apps/"
+      exclude:
+        - "*.test.ts"
+        - "test/"
+
+  - id: qmath-bedrock-non-eu-inference-profile
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Bedrock is called only through eu. inference profiles (eu.<provider>.<model>), never a
+      bare model ID or a us./apac./global. profile.
+    pattern-regex: |-
+      ["'`]((us|apac|global|us-gov)\.)?(anthropic\.|amazon\.(nova|titan)|meta\.llama|mistral\.|cohere\.|deepseek\.)
+    paths:
+      include:
+        - "infra/"
+        - "packages/"
+        - "services/"
+        - "apps/"
+      exclude:
+        - "*.test.ts"
+        - "test/"
+
+  - id: qmath-no-eval
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Dynamic code execution (eval / new Function) is not allowed.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+    paths:
+      include:
+        - "infra/"
+        - "packages/"
+        - "services/"
+        - "apps/"
+
+  - id: qmath-no-console-in-services
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Use the Powertools logger from @qmath/shared-lambda instead of console.* in service code
+      (structured logs, no accidental personal data).
+    pattern: console.$METHOD(...)
+    paths:
+      include:
+        - "services/"
+      exclude:
+        - "*.test.ts"
+        - "test/"
+        - "scripts/"

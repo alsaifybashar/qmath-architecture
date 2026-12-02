@@ -1,0 +1,422 @@
+name: ci
+
+# PR pipeline, README §14.3 step 1 (ADR-0023). Frontend preview deploys are added later by FND-12.
+# Every check that depends on code that does not exist yet (infra app, contracts compat script,
+# architecture test scripts, AWS plan roles) is skipped cleanly; the `ci-gate` job is the single
+# required status check for branch protection.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+  TURBO_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Decide which optional jobs apply.
+  # ---------------------------------------------------------------------------
+  detect:
+    name: detect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      has_infra: ${{ steps.d.outputs.has_infra }}
+      has_contracts_compat: ${{ steps.d.outputs.has_contracts_compat }}
+      has_diff_guard: ${{ steps.d.outputs.has_diff_guard }}
+      aws_dev: ${{ steps.d.outputs.aws_dev }}
+      aws_both: ${{ steps.d.outputs.aws_both }}
+      ai_changed: ${{ steps.d.outputs.ai_changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: d
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          PLAN_ROLE_DEV: ${{ vars.AWS_PLAN_ROLE_ARN_DEV }}
+          PLAN_ROLE_PROD: ${{ vars.AWS_PLAN_ROLE_ARN_PROD }}
+        run: |
+          out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; echo "$1=$2"; }
+          flag() { if "$@"; then echo true; else echo false; fi; }
+
+          out has_infra "$(flag test -f infra/cdk.json -a -f infra/package.json)"
+          out has_diff_guard "$(flag test -f infra/scripts/stateful-diff-guard.ts)"
+          out has_contracts_compat "$(flag sh -c 'test -f packages/contracts/package.json && jq -e ".scripts.compat" packages/contracts/package.json >/dev/null')"
+
+          # AWS-backed checks need the repo-local OIDC role variables (set after the CI/CD stack
+          # from FND-12 is deployed) and a same-repo PR: forks get no id-token.
+          aws_dev=false; aws_both=false
+          if [ "$SAME_REPO" = "true" ] && [ -n "$PLAN_ROLE_DEV" ]; then
+            aws_dev=true
+            if [ -n "$PLAN_ROLE_PROD" ]; then aws_both=true; fi
+          fi
+          out aws_dev "$aws_dev"
+          out aws_both "$aws_both"
+
+          changed="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
+          if grep -Eq '(^|/)(ai-core|prompts)/|model-(ids|config)|appconfig.*model' <<<"$changed"; then
+            out ai_changed true
+          else
+            out ai_changed false
+          fi
+
+  # ---------------------------------------------------------------------------
+  # Lint, typecheck and unit tests, affected packages only.
+  # ---------------------------------------------------------------------------
+  quality:
+    name: lint / typecheck / test (affected)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Lint, typecheck, test
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: pnpm turbo run lint typecheck test --filter="...[origin/${BASE_REF}]"
+
+  # ---------------------------------------------------------------------------
+  # API OpenAPI and event schema compatibility against the base branch.
+  # ---------------------------------------------------------------------------
+  contracts:
+    name: contract compatibility
+    needs: detect
+    if: needs.detect.outputs.has_contracts_compat == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@qmath/contracts...
+      - name: Compare contracts with the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: pnpm --filter @qmath/contracts run compat --base "origin/${BASE_REF}"
+
+  # ---------------------------------------------------------------------------
+  # cdk synth --strict (cdk-nag AwsSolutions + Serverless run as Aspects; any nag error fails synth).
+  # ---------------------------------------------------------------------------
+  synth:
+    name: cdk synth --strict + cdk-nag
+    needs: detect
+    if: needs.detect.outputs.has_infra == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@qmath/infra...
+      - name: Synthesize dev and prod
+        run: |
+          for env in dev prod; do
+            pnpm --filter @qmath/infra exec cdk synth --strict -c "env=${env}" --quiet --output "cdk.out/${env}"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cdk-out
+          path: infra/cdk.out/
+          retention-days: 7
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # cfn-guard: the rules themselves (always) and the synthesized assembly (when infra exists).
+  # ---------------------------------------------------------------------------
+  cfn-guard:
+    name: cfn-guard
+    needs: [detect, synth]
+    if: ${{ !cancelled() && needs.synth.result != 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: infra/guard/install-cfn-guard.sh
+      - name: Rule unit tests
+        run: infra/guard/run-tests.sh
+      - name: Download cloud assembly
+        if: needs.synth.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: cdk-out
+          path: infra/cdk.out
+      - name: Validate cloud assembly against qmath.guard
+        if: needs.synth.result == 'success'
+        run: infra/guard/validate-cdk-out.sh infra/cdk.out
+
+  # ---------------------------------------------------------------------------
+  # Architecture tests: SCP/RCP policy simulator (ADR-0038), `sub` contract (ADR-0028) and the
+  # restore step-order test (ADR-0029). Each package opts in by defining the script; packages
+  # without it are skipped.
+  # ---------------------------------------------------------------------------
+  architecture-tests:
+    name: policy simulator / sub contract / restore order
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build
+      - name: Policy-simulator tests (ci:policy-sim)
+        run: pnpm -r --if-present run ci:policy-sim
+      - name: sub contract test (ci:sub-contract)
+        run: pnpm -r --if-present run ci:sub-contract
+      - name: Restore step-order test (ci:restore-order)
+        run: pnpm -r --if-present run ci:restore-order
+
+  # ---------------------------------------------------------------------------
+  # IAM Access Analyzer validate-policy over every synthesized policy.
+  # ---------------------------------------------------------------------------
+  access-analyzer:
+    name: access analyzer validate-policy
+    needs: [detect, synth]
+    if: needs.detect.outputs.aws_dev == 'true' && needs.synth.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cdk-out
+          path: infra/cdk.out
+      - name: Assume qmath-gh-plan (dev)
+        env:
+          ROLE_ARN: ${{ vars.AWS_PLAN_ROLE_ARN_DEV }}
+        run: infra/guard/oidc-assume-role.sh
+      - run: infra/guard/validate-policies.py infra/cdk.out
+
+  # ---------------------------------------------------------------------------
+  # AI golden set on prompt or model changes (ADR-0036); calls Bedrock through the dev plan role.
+  # ---------------------------------------------------------------------------
+  ai-golden-set:
+    name: AI golden set
+    needs: detect
+    if: needs.detect.outputs.ai_changed == 'true' && needs.detect.outputs.aws_dev == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build
+      - name: Assume qmath-gh-plan (dev)
+        env:
+          ROLE_ARN: ${{ vars.AWS_PLAN_ROLE_ARN_DEV }}
+        run: infra/guard/oidc-assume-role.sh
+      - name: Run golden set (ci:ai-golden-set)
+        run: pnpm -r --if-present run ci:ai-golden-set
+
+  # ---------------------------------------------------------------------------
+  # cdk diff as a PR comment, then the stateful diff guard (replacement or removal of tables,
+  # buckets, user pools, KMS keys, archives) unless the PR carries `allow-stateful-change`.
+  # infra/scripts/stateful-diff-guard.ts (FND-12) is called as:
+  #   tsx scripts/stateful-diff-guard.ts <plain cdk diff output file>
+  # and must exit non-zero on a blocked change unless ALLOW_STATEFUL_CHANGE=true.
+  # ---------------------------------------------------------------------------
+  cdk-diff:
+    name: cdk diff (${{ matrix.env }}) + stateful diff guard
+    needs: [detect, synth]
+    if: needs.detect.outputs.aws_both == 'true' && needs.synth.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [dev, prod]
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: cdk-out
+          path: infra/cdk.out
+      - name: Assume qmath-gh-plan
+        env:
+          ROLE_ARN: ${{ matrix.env == 'prod' && vars.AWS_PLAN_ROLE_ARN_PROD || vars.AWS_PLAN_ROLE_ARN_DEV }}
+        run: infra/guard/oidc-assume-role.sh
+      - name: cdk diff
+        run: |
+          pnpm --filter @qmath/infra exec cdk diff --app "cdk.out/${{ matrix.env }}" --no-color 2>&1 \
+            | tee "${GITHUB_WORKSPACE}/diff-${{ matrix.env }}.txt"
+      - name: Post diff as PR comment
+        uses: actions/github-script@v7
+        env:
+          TARGET_ENV: ${{ matrix.env }}
+        with:
+          script: |
+            const fs = require('fs');
+            const env = process.env.TARGET_ENV;
+            const marker = `<!-- qmath-cdk-diff-${env} -->`;
+            let diff = fs.readFileSync(`diff-${env}.txt`, 'utf8').trim() || 'No differences.';
+            if (diff.length > 60000) diff = diff.slice(0, 60000) + '\n... truncated, see the job log ...';
+            const body = `${marker}\n### cdk diff (${env})\n\n\`\`\`\n${diff}\n\`\`\``;
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const existing = comments.find((c) => c.body && c.body.startsWith(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+      - name: Stateful diff guard
+        if: needs.detect.outputs.has_diff_guard == 'true'
+        env:
+          ALLOW_STATEFUL_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'allow-stateful-change') }}
+        run: pnpm --filter @qmath/infra exec tsx scripts/stateful-diff-guard.ts "${GITHUB_WORKSPACE}/diff-${{ matrix.env }}.txt"
+
+  # ---------------------------------------------------------------------------
+  # Supply-chain and secret scans. Tools are downloaded at pinned versions and verified by SHA-256.
+  # ---------------------------------------------------------------------------
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks 8.30.1
+        run: |
+          curl -fsSL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum --check --strict
+          tar -xzf gitleaks.tgz gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+      - name: Scan commits in this PR
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: gitleaks git --config .gitleaks.toml --log-opts="origin/${BASE_REF}..HEAD" --redact --no-banner --verbose .
+
+  osv-scanner:
+    name: osv-scanner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install osv-scanner 2.7.1
+        run: |
+          curl -fsSL -o osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  osv-scanner" | sha256sum --check --strict
+          sudo install -m 0755 osv-scanner /usr/local/bin/osv-scanner
+      - name: Scan lockfiles, fail on high or critical (CVSS >= 7.0)
+        run: |
+          # osv-scanner exits 1 when it finds anything and 128 when there are no lockfiles.
+          status=0
+          osv-scanner scan source -r . --format json > osv.json 2> osv.log || status=$?
+          cat osv.log
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ] && [ "$status" -ne 128 ]; then
+            echo "::error::osv-scanner failed with exit code ${status}"
+            exit "$status"
+          fi
+          if [ ! -s osv.json ]; then
+            echo "no scan results (no lockfiles yet)"
+            exit 0
+          fi
+          jq -r '.results[]?.packages[]? | . as $p | .groups[]? | select((try (.max_severity | tonumber) catch 0) >= 7) | "\($p.package.name)@\($p.package.version): \(.ids | join(", ")) (CVSS \(.max_severity))"' osv.json | tee blocking.txt
+          if [ -s blocking.txt ]; then
+            echo "::error::high or critical vulnerabilities found"
+            exit 1
+          fi
+
+  semgrep:
+    name: semgrep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --disable-pip-version-check semgrep==1.187.0
+      - name: Semgrep OSS with Qmath rules
+        run: semgrep scan --config .semgrep.yml --error --metrics=off --disable-version-check
+
+  # ---------------------------------------------------------------------------
+  # Single required status check: green when every job succeeded or was skipped.
+  # ---------------------------------------------------------------------------
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs:
+      - detect
+      - quality
+      - contracts
+      - synth
+      - cfn-guard
+      - architecture-tests
+      - access-analyzer
+      - ai-golden-set
+      - cdk-diff
+      - gitleaks
+      - osv-scanner
+      - semgrep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any job failed or was cancelled
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e 'any(.[]; .result == "failure" or .result == "cancelled")' >/dev/null; then
+            exit 1
+          fi

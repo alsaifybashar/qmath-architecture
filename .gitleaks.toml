@@ -1,0 +1,27 @@
+# gitleaks config for Qmath (NFR-06, NFR-11): the default ruleset plus a rule that keeps
+# AWS account IDs inside infra/config/ (CLAUDE.md / factory rules: everything else reads them from config).
+title = "Qmath gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "qmath-aws-account-id"
+description = "AWS account ID in an ARN or CDK environment string outside infra/config/"
+regex = '''(?:arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:|aws://)\d{12}\b'''
+keywords = ["arn:aws", "aws://"]
+tags = ["aws", "account-id"]
+
+  [[rules.allowlists]]
+  description = "infra/config is the only place account IDs may live"
+  paths = ['''^infra/config/''']
+
+  [[rules.allowlists]]
+  description = "Documented placeholder and all-zero synthetic account IDs"
+  regexes = ['''\b(?:123456789012|111122223333|000000000000|111111111111|222222222222)\b''']
+
+[allowlist]
+description = "Generated files with high-entropy integrity hashes"
+paths = [
+  '''^pnpm-lock\.yaml$''',
+]
