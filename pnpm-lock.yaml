@@ -173,6 +173,28 @@ importers:
         specifier: ^5.9.0
         version: 5.9.3
 
+  packages/authz:
+    dependencies:
+      '@qmath/shared-lambda':
+        specifier: workspace:*
+        version: link:../shared-lambda
+    devDependencies:
+      '@qmath/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      eslint:
+        specifier: ^10.16.0
+        version: 10.16.0
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11))
+
   packages/contracts:
     dependencies:
       zod:
@@ -197,6 +219,28 @@ importers:
       vitest:
         specifier: ^4.0.0
         version: 4.1.12(@types/node@22.20.7)(vite@8.4.0(@types/node@22.20.7))
+
+  packages/edge-guard:
+    dependencies:
+      '@qmath/shared-lambda':
+        specifier: workspace:*
+        version: link:../shared-lambda
+    devDependencies:
+      '@qmath/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      eslint:
+        specifier: ^10.16.0
+        version: 10.16.0
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11))
 
   packages/eslint-config:
     dependencies:

@@ -1,0 +1,37 @@
+{
+  "name": "@qmath/authz",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Claims-based authorisation: qmathUserId, tier, tenant and roles for students; groups and step-up for admins",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "dependencies": {
+    "@qmath/shared-lambda": "workspace:*"
+  },
+  "devDependencies": {
+    "@qmath/eslint-config": "workspace:*",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
