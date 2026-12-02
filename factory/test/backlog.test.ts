@@ -128,3 +128,44 @@ describe("local excludes", () => {
     expect(readFileSync(join(dir, ".git/info/exclude"), "utf8").match(/\.turbo\//g)).toHaveLength(1);
   });
 });
+
+describe("vacuous gates", () => {
+  it("fail when a filter matches no package, even with exit 0", async () => {
+    const { checkRanSomething } = await import("../src/worker/gates.js");
+    const pnpm = checkRanSomething({ exitCode: 0, tail: 'No projects matched the filters in "/repo"' });
+    expect(pnpm.exitCode).toBe(3);
+    expect(pnpm.tail).toMatch(/matched no workspace package/);
+    expect(checkRanSomething({ exitCode: 0, tail: "x No package found with name '@qmath/infra' in workspace" }).exitCode).toBe(3);
+    expect(checkRanSomething({ exitCode: 0, tail: "Tasks: 3 successful, 3 total" }).exitCode).toBe(0);
+    expect(checkRanSomething({ exitCode: 1, tail: "No projects matched the filters" }).exitCode).toBe(1);
+  });
+});
+
+describe("agent notes", () => {
+  it("are taken out of the branch and returned for the PR description", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const { mkdtempSync, mkdirSync, writeFileSync, existsSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { takeNotes } = await import("../src/worker/attempt.js");
+    const { prBody } = await import("../src/github/client.js");
+    const dir = mkdtempSync(join(tmpdir(), "notes-"));
+    const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir, encoding: "utf8" });
+    git("init", "-q");
+    writeFileSync(join(dir, "a.ts"), "x");
+    git("add", "-A"); git("commit", "-q", "-m", "base");
+    const base = git("rev-parse", "HEAD").trim();
+    mkdirSync(join(dir, ".factory"));
+    writeFileSync(join(dir, ".factory/notes.md"), "# A-01 notes\n\n- docs disagree about X\n");
+    writeFileSync(join(dir, "b.ts"), "y");
+    git("add", "-A"); git("commit", "-q", "-m", "work");
+    const notes = takeNotes(dir, { id: "A-01" });
+    expect(notes).toContain("docs disagree about X");
+    expect(existsSync(join(dir, ".factory/notes.md"))).toBe(false);
+    expect(git("diff", "--name-only", `${base}...HEAD`).trim()).toBe("b.ts");
+    expect(takeNotes(dir, { id: "A-01" })).toBeUndefined();
+    const body = prBody(spec("A-01"), { id: "A-01", status: "IN_PROGRESS", attempt: 1, costUsd: 0, inputTokens: 0, outputTokens: 0, updatedAt: "", version: 1 }, "ok", "- gates", notes);
+    expect(body).toContain("### Agent notes");
+    expect(body).toContain("- docs disagree about X");
+    expect(body).not.toContain("# A-01 notes");
+  });
+});
