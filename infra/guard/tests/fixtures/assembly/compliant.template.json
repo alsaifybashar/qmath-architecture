@@ -1,0 +1,78 @@
+{
+  "Resources": {
+    "Key": {
+      "Type": "AWS::KMS::Key",
+      "Properties": { "EnableKeyRotation": true, "Tags": [{ "Key": "qmath:module", "Value": "tutor" }, { "Key": "qmath:env", "Value": "dev" }] }
+    },
+    "Table": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "PointInTimeRecoverySpecification": { "PointInTimeRecoveryEnabled": true },
+        "SSESpecification": { "SSEEnabled": true, "SSEType": "KMS", "KMSMasterKeyId": { "Ref": "SsmDataKeyArn" } },
+        "GlobalSecondaryIndexes": [{ "IndexName": "gsi1" }],
+        "Tags": [{ "Key": "qmath:module", "Value": "tutor" }, { "Key": "qmath:env", "Value": "dev" }]
+      }
+    },
+    "Queue": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "KmsMasterKeyId": { "Ref": "SsmDataKeyArn" },
+        "Tags": [{ "Key": "qmath:module", "Value": "tutor" }, { "Key": "qmath:env", "Value": "dev" }]
+      }
+    },
+    "Bucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "LifecycleConfiguration": { "Rules": [{ "Status": "Enabled", "ExpirationInDays": 90 }] },
+        "PublicAccessBlockConfiguration": { "BlockPublicAcls": true, "BlockPublicPolicy": true, "IgnorePublicAcls": true, "RestrictPublicBuckets": true },
+        "Tags": [{ "Key": "qmath:module", "Value": "tutor" }, { "Key": "qmath:env", "Value": "dev" }]
+      }
+    },
+    "LogGroup": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": { "RetentionInDays": 7, "Tags": [{ "Key": "qmath:module", "Value": "tutor" }, { "Key": "qmath:env", "Value": "dev" }] }
+    },
+    "Fn": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Runtime": "nodejs24.x",
+        "LoggingConfig": { "LogGroup": { "Ref": "LogGroup" } },
+        "Architectures": ["arm64"],
+        "Tags": [{ "Key": "qmath:module", "Value": "tutor" }, { "Key": "qmath:env", "Value": "dev" }]
+      },
+      "Metadata": { "aws:cdk:path": "Qmath-dev-Tutor-Svc/Handler/Resource" }
+    },
+    "FnVersion": { "Type": "AWS::Lambda::Version", "Properties": { "FunctionName": { "Ref": "Fn" } } },
+    "FnAlias": { "Type": "AWS::Lambda::Alias", "Properties": { "FunctionName": { "Ref": "Fn" }, "FunctionVersion": { "Fn::GetAtt": ["FnVersion", "Version"] }, "Name": "live" } },
+    "GraderFn": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Runtime": "python3.13",
+        "LoggingConfig": { "LogGroup": { "Ref": "LogGroup" } },
+        "Architectures": ["arm64"],
+        "Tags": [{ "Key": "qmath:module", "Value": "exams" }, { "Key": "qmath:env", "Value": "dev" }]
+      },
+      "Metadata": { "aws:cdk:path": "Qmath-dev-Exams-Svc/Grader/Resource" }
+    },
+    "GraderAlias": { "Type": "AWS::Lambda::Alias", "Properties": { "FunctionName": { "Ref": "GraderFn" }, "FunctionVersion": "1", "Name": "live" } },
+    "LogRetentionFn": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": { "Runtime": "nodejs20.x" },
+      "Metadata": { "aws:cdk:path": "Qmath-dev-Tutor-Svc/LogRetentionaae0aa3c5b4d4f87b02d85b201efdd8a/Resource" }
+    },
+    "Client": {
+      "Type": "AWS::Cognito::UserPoolClient",
+      "Properties": { "WriteAttributes": ["given_name", "locale"] }
+    },
+    "StudentAcl": {
+      "Type": "AWS::WAFv2::WebACL",
+      "Properties": {
+        "Rules": [
+          { "Name": "a", "Statement": { "ByteMatchStatement": { "PositionalConstraint": "STARTS_WITH", "SearchString": "/exams/ai" } } },
+          { "Name": "rl", "Statement": { "RateBasedStatement": { "Limit": 1000, "AggregateKeyType": "IP", "ScopeDownStatement": { "ByteMatchStatement": { "PositionalConstraint": "CONTAINS", "SearchString": "x" } } } } }
+        ]
+      }
+    }
+  }
+}

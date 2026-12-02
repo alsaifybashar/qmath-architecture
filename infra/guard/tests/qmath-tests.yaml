@@ -1,0 +1,550 @@
+# cfn-guard unit tests for qmath.guard. Run: cfn-guard test -r qmath.guard -t tests/qmath-tests.yaml
+# Each case is minimal; the full-compliance case lives in fixtures/compliant.template.json.
+
+- name: region - eu-north-1 and Edge in us-east-1 pass
+  input:
+    artifacts:
+      A: { type: "aws:cloudformation:stack", environment: "aws://000000000000/eu-north-1", properties: { stackName: Qmath-dev-Tutor-Svc } }
+      E: { type: "aws:cloudformation:stack", environment: "aws://000000000000/us-east-1", properties: { stackName: Qmath-dev-Edge } }
+  expectations:
+    rules: { region_eu_or_edge: PASS, region_us_east_1_edge_only: PASS }
+
+- name: region - eu-west-1 fails
+  input:
+    artifacts:
+      A: { type: "aws:cloudformation:stack", environment: "aws://000000000000/eu-west-1", properties: { stackName: Qmath-dev-Tutor-Svc } }
+  expectations:
+    rules: { region_eu_or_edge: FAIL }
+
+- name: region - environment-agnostic stack fails
+  input:
+    artifacts:
+      A: { type: "aws:cloudformation:stack", environment: "aws://unknown-account/unknown-region", properties: { stackName: Qmath-dev-Tutor-Svc } }
+  expectations:
+    rules: { region_eu_or_edge: FAIL }
+
+- name: region - non-edge stack in us-east-1 fails
+  input:
+    artifacts:
+      A: { type: "aws:cloudformation:stack", environment: "aws://000000000000/us-east-1", properties: { stackName: Qmath-dev-Tutor-Svc } }
+  expectations:
+    rules: { region_eu_or_edge: PASS, region_us_east_1_edge_only: FAIL }
+
+- name: dynamodb - PITR disabled fails
+  input:
+    Resources:
+      T: { Type: "AWS::DynamoDB::Table", Properties: { PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: false } } }
+  expectations:
+    rules: { dynamodb_pitr: FAIL }
+
+- name: dynamodb - PITR missing fails
+  input:
+    Resources:
+      T: { Type: "AWS::DynamoDB::Table", Properties: {} }
+  expectations:
+    rules: { dynamodb_pitr: FAIL }
+
+- name: dynamodb - CMK passes
+  input:
+    Resources:
+      T: { Type: "AWS::DynamoDB::Table", Properties: { SSESpecification: { SSEEnabled: true, SSEType: KMS, KMSMasterKeyId: { Ref: DataKey } } } }
+  expectations:
+    rules: { dynamodb_cmk: PASS }
+
+- name: dynamodb - default encryption (no SSESpecification) fails
+  input:
+    Resources:
+      T: { Type: "AWS::DynamoDB::Table", Properties: {} }
+  expectations:
+    rules: { dynamodb_cmk: FAIL }
+
+- name: dynamodb - KMS without key id (AWS-managed) fails
+  input:
+    Resources:
+      T: { Type: "AWS::DynamoDB::Table", Properties: { SSESpecification: { SSEEnabled: true, SSEType: KMS } } }
+  expectations:
+    rules: { dynamodb_cmk: FAIL }
+
+- name: dynamodb - explicit AWS-managed alias fails
+  input:
+    Resources:
+      T: { Type: "AWS::DynamoDB::Table", Properties: { SSESpecification: { SSEEnabled: true, SSEType: KMS, KMSMasterKeyId: "alias/aws/dynamodb" } } }
+  expectations:
+    rules: { dynamodb_cmk: FAIL }
+
+- name: dynamodb - on-demand passes
+  input:
+    Resources:
+      T: { Type: "AWS::DynamoDB::Table", Properties: { BillingMode: PAY_PER_REQUEST } }
+  expectations:
+    rules: { serverless_dynamodb_on_demand: PASS }
+
+- name: dynamodb - provisioned table fails
+  input:
+    Resources:
+      T: { Type: "AWS::DynamoDB::Table", Properties: { ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 } } }
+  expectations:
+    rules: { serverless_dynamodb_on_demand: FAIL }
+
+- name: dynamodb - provisioned GSI on an on-demand table fails
+  input:
+    Resources:
+      T: { Type: "AWS::DynamoDB::Table", Properties: { BillingMode: PAY_PER_REQUEST, GlobalSecondaryIndexes: [{ IndexName: g, ProvisionedThroughput: { ReadCapacityUnits: 1, WriteCapacityUnits: 1 } }] } }
+  expectations:
+    rules: { serverless_dynamodb_on_demand: FAIL }
+
+- name: sqs - CMK passes
+  input:
+    Resources:
+      Q: { Type: "AWS::SQS::Queue", Properties: { KmsMasterKeyId: { Ref: DataKey } } }
+  expectations:
+    rules: { sqs_cmk: PASS }
+
+- name: sqs - SQS-managed SSE only fails
+  input:
+    Resources:
+      Q: { Type: "AWS::SQS::Queue", Properties: { SqsManagedSseEnabled: true } }
+  expectations:
+    rules: { sqs_cmk: FAIL }
+
+- name: sqs - AWS-managed alias fails
+  input:
+    Resources:
+      Q: { Type: "AWS::SQS::Queue", Properties: { KmsMasterKeyId: "alias/aws/sqs" } }
+  expectations:
+    rules: { sqs_cmk: FAIL }
+
+- name: s3 - lifecycle and BPA pass
+  input:
+    Resources:
+      B:
+        Type: "AWS::S3::Bucket"
+        Properties:
+          LifecycleConfiguration: { Rules: [{ Status: Enabled }] }
+          PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+  expectations:
+    rules: { s3_lifecycle: PASS, s3_block_public_access: PASS }
+
+- name: s3 - no lifecycle, no BPA fails
+  input:
+    Resources:
+      B: { Type: "AWS::S3::Bucket", Properties: {} }
+  expectations:
+    rules: { s3_lifecycle: FAIL, s3_block_public_access: FAIL }
+
+- name: s3 - only disabled lifecycle rules fails
+  input:
+    Resources:
+      B: { Type: "AWS::S3::Bucket", Properties: { LifecycleConfiguration: { Rules: [{ Status: Disabled }] } } }
+  expectations:
+    rules: { s3_lifecycle: FAIL }
+
+- name: s3 - one bucket with an enabled rule does not vouch for another with only disabled rules
+  input:
+    Resources:
+      A: { Type: "AWS::S3::Bucket", Properties: { LifecycleConfiguration: { Rules: [{ Status: Enabled }] } } }
+      B: { Type: "AWS::S3::Bucket", Properties: { LifecycleConfiguration: { Rules: [{ Status: Disabled }] } } }
+  expectations:
+    rules: { s3_lifecycle: FAIL }
+
+- name: s3 - one bucket with a lifecycle rule does not vouch for a bucket without one
+  input:
+    Resources:
+      A: { Type: "AWS::S3::Bucket", Properties: { LifecycleConfiguration: { Rules: [{ Status: Enabled }] } } }
+      B: { Type: "AWS::S3::Bucket", Properties: {} }
+  expectations:
+    rules: { s3_lifecycle: FAIL }
+
+- name: s3 - partial BPA fails
+  input:
+    Resources:
+      B: { Type: "AWS::S3::Bucket", Properties: { PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: false } } }
+  expectations:
+    rules: { s3_block_public_access: FAIL }
+
+- name: logs - retention set passes, missing fails
+  input:
+    Resources:
+      L: { Type: "AWS::Logs::LogGroup", Properties: { RetentionInDays: 30 } }
+  expectations:
+    rules: { log_group_retention: PASS }
+
+- name: logs - retention missing fails
+  input:
+    Resources:
+      L: { Type: "AWS::Logs::LogGroup", Properties: {} }
+  expectations:
+    rules: { log_group_retention: FAIL }
+
+- name: tags - both mandatory tags pass
+  input:
+    Resources:
+      Q: { Type: "AWS::SQS::Queue", Properties: { Tags: [{ Key: "qmath:module", Value: tutor }, { Key: "qmath:env", Value: dev }, { Key: other, Value: x }] } }
+  expectations:
+    rules: { mandatory_tags: PASS }
+
+- name: tags - missing env tag fails
+  input:
+    Resources:
+      Q: { Type: "AWS::SQS::Queue", Properties: { Tags: [{ Key: "qmath:module", Value: tutor }] } }
+  expectations:
+    rules: { mandatory_tags: FAIL }
+
+- name: tags - one tagged resource does not vouch for an untagged one
+  input:
+    Resources:
+      Q: { Type: "AWS::SQS::Queue", Properties: { Tags: [{ Key: "qmath:module", Value: tutor }, { Key: "qmath:env", Value: dev }] } }
+      B: { Type: "AWS::S3::Bucket", Properties: {} }
+  expectations:
+    rules: { mandatory_tags: FAIL }
+
+- name: tags - untagged user Lambda fails, untagged CDK singleton Lambda is exempt
+  input:
+    Resources:
+      LogRetentionFn: { Type: "AWS::Lambda::Function", Properties: {}, Metadata: { "aws:cdk:path": "S/LogRetentionaae0aa3c5b4d4f87b02d85b201efdd8a/Resource" } }
+      UserFn: { Type: "AWS::Lambda::Function", Properties: {}, Metadata: { "aws:cdk:path": "S/Handler/Resource" } }
+  expectations:
+    rules: { mandatory_tags: FAIL }
+
+- name: tags - only an untagged CDK singleton Lambda passes
+  input:
+    Resources:
+      LogRetentionFn: { Type: "AWS::Lambda::Function", Properties: {}, Metadata: { "aws:cdk:path": "S/LogRetentionaae0aa3c5b4d4f87b02d85b201efdd8a/Resource" } }
+  expectations:
+    rules: { mandatory_tags: SKIP }
+
+- name: tags - tagged Lambda passes
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: { Tags: [{ Key: "qmath:module", Value: tutor }, { Key: "qmath:env", Value: dev }] } }
+  expectations:
+    rules: { mandatory_tags: PASS }
+
+- name: tags - no tags at all fails
+  input:
+    Resources:
+      B: { Type: "AWS::S3::Bucket", Properties: {} }
+  expectations:
+    rules: { mandatory_tags: FAIL }
+
+- name: lambda - explicit log group passes
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: { LoggingConfig: { LogGroup: { Ref: LogGroup } } } }
+  expectations:
+    rules: { lambda_explicit_log_group: PASS }
+
+- name: lambda - implicit log group fails
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: {} }
+  expectations:
+    rules: { lambda_explicit_log_group: FAIL }
+
+- name: lambda - CDK singleton without log group is exempt, user function without is not
+  input:
+    Resources:
+      LogRetentionFn: { Type: "AWS::Lambda::Function", Properties: {}, Metadata: { "aws:cdk:path": "S/LogRetentionaae0aa3c5b4d4f87b02d85b201efdd8a/Resource" } }
+      UserFn: { Type: "AWS::Lambda::Function", Properties: {}, Metadata: { "aws:cdk:path": "S/Handler/Resource" } }
+  expectations:
+    rules: { lambda_explicit_log_group: FAIL }
+
+- name: lambda - arm64 and nodejs24.x pass
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: { Runtime: "nodejs24.x", Architectures: [arm64] } }
+  expectations:
+    rules: { lambda_arm64: PASS, lambda_allowed_runtime: PASS }
+
+- name: lambda - default architecture (x86_64) fails
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: { Runtime: "nodejs24.x" } }
+  expectations:
+    rules: { lambda_arm64: FAIL }
+
+- name: lambda - explicit x86_64 fails
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: { Runtime: "nodejs24.x", Architectures: [x86_64] } }
+  expectations:
+    rules: { lambda_arm64: FAIL }
+
+- name: lambda - nodejs22.x runtime fails
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: { Runtime: "nodejs22.x", Architectures: [arm64] } }
+  expectations:
+    rules: { lambda_allowed_runtime: FAIL }
+
+- name: lambda - python3.12 runtime fails
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: { Runtime: "python3.12", Architectures: [arm64] } }
+  expectations:
+    rules: { lambda_allowed_runtime: FAIL }
+
+- name: lambda - CDK singleton functions are exempt, user functions next to them are not
+  input:
+    Resources:
+      LogRetentionFn: { Type: "AWS::Lambda::Function", Properties: { Runtime: "nodejs20.x" }, Metadata: { "aws:cdk:path": "S/LogRetentionaae0aa3c5b4d4f87b02d85b201efdd8a/Resource" } }
+      ProviderFn: { Type: "AWS::Lambda::Function", Properties: { Runtime: "nodejs20.x" }, Metadata: { "aws:cdk:path": "S/Custom::S3AutoDeleteObjectsCustomResourceProvider/Handler" } }
+      UserFn: { Type: "AWS::Lambda::Function", Properties: { Runtime: "nodejs20.x" }, Metadata: { "aws:cdk:path": "S/Handler/Resource" } }
+  expectations:
+    rules: { lambda_arm64: FAIL, lambda_allowed_runtime: FAIL, lambda_has_alias: FAIL }
+
+- name: "lambda - user construct with Custom:: in its ID is not exempt"
+  input:
+    Resources:
+      UserFn: { Type: "AWS::Lambda::Function", Properties: { Runtime: "nodejs20.x" }, Metadata: { "aws:cdk:path": "S/Custom::Foo/Handler/Resource" } }
+      TagFn: { Type: "AWS::Lambda::Function", Properties: {}, Metadata: { "aws:cdk:path": "S/Custom::Foo/Handler/Resource" } }
+  expectations:
+    rules: { lambda_arm64: FAIL, lambda_allowed_runtime: FAIL, lambda_has_alias: FAIL, lambda_explicit_log_group: FAIL, mandatory_tags: FAIL }
+
+- name: lambda - only CDK singleton functions present passes
+  input:
+    Resources:
+      LogRetentionFn: { Type: "AWS::Lambda::Function", Properties: { Runtime: "nodejs20.x" }, Metadata: { "aws:cdk:path": "S/LogRetentionaae0aa3c5b4d4f87b02d85b201efdd8a/Resource" } }
+  expectations:
+    rules: { lambda_arm64: SKIP, lambda_allowed_runtime: SKIP, lambda_has_alias: SKIP }
+
+- name: lambda - alias present passes
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: {} }
+      A: { Type: "AWS::Lambda::Alias", Properties: { FunctionName: { Ref: F }, Name: live } }
+  expectations:
+    rules: { lambda_has_alias: PASS }
+
+- name: lambda - function without alias fails
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: {} }
+  expectations:
+    rules: { lambda_has_alias: FAIL }
+
+- name: lambda - alias pointing at a different function fails
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: {} }
+      G: { Type: "AWS::Lambda::Function", Properties: {} }
+      A: { Type: "AWS::Lambda::Alias", Properties: { FunctionName: { Ref: G }, Name: live } }
+  expectations:
+    rules: { lambda_has_alias: FAIL }
+
+- name: cognito - explicit WriteAttributes without custom passes
+  input:
+    Resources:
+      C: { Type: "AWS::Cognito::UserPoolClient", Properties: { WriteAttributes: [given_name, locale] } }
+  expectations:
+    rules: { cognito_client_write_attributes: PASS }
+
+- name: cognito - WriteAttributes missing fails
+  input:
+    Resources:
+      C: { Type: "AWS::Cognito::UserPoolClient", Properties: {} }
+  expectations:
+    rules: { cognito_client_write_attributes: FAIL }
+
+- name: cognito - empty WriteAttributes fails
+  input:
+    Resources:
+      C: { Type: "AWS::Cognito::UserPoolClient", Properties: { WriteAttributes: [] } }
+  expectations:
+    rules: { cognito_client_write_attributes: FAIL }
+
+- name: cognito - custom attribute in WriteAttributes fails
+  input:
+    Resources:
+      C: { Type: "AWS::Cognito::UserPoolClient", Properties: { WriteAttributes: [given_name, "custom:qmid"] } }
+  expectations:
+    rules: { cognito_client_write_attributes: FAIL }
+
+- name: waf - byte match rules pass
+  input:
+    Resources:
+      W: { Type: "AWS::WAFv2::WebACL", Properties: { Rules: [{ Name: a, Statement: { ByteMatchStatement: { SearchString: x } } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: PASS }
+
+- name: waf - top-level regex match fails
+  input:
+    Resources:
+      W: { Type: "AWS::WAFv2::WebACL", Properties: { Rules: [{ Name: a, Statement: { RegexMatchStatement: { RegexString: "^/x" } } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: FAIL }
+
+- name: waf - regex pattern set reference fails
+  input:
+    Resources:
+      W: { Type: "AWS::WAFv2::WebACL", Properties: { Rules: [{ Name: a, Statement: { RegexPatternSetReferenceStatement: { Arn: x } } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: FAIL }
+
+- name: waf - regex nested in AndStatement fails
+  input:
+    Resources:
+      W: { Type: "AWS::WAFv2::WebACL", Properties: { Rules: [{ Name: a, Statement: { AndStatement: { Statements: [{ ByteMatchStatement: {} }, { RegexMatchStatement: {} }] } } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: FAIL }
+
+- name: waf - regex in RateBased scope-down fails
+  input:
+    Resources:
+      W: { Type: "AWS::WAFv2::WebACL", Properties: { Rules: [{ Name: a, Statement: { RateBasedStatement: { Limit: 1, ScopeDownStatement: { RegexMatchStatement: {} } } } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: FAIL }
+
+- name: waf - regex under Not inside Or inside rate-based scope-down fails
+  input:
+    Resources:
+      W: { Type: "AWS::WAFv2::WebACL", Properties: { Rules: [{ Name: a, Statement: { RateBasedStatement: { Limit: 1, ScopeDownStatement: { OrStatement: { Statements: [{ RegexPatternSetReferenceStatement: {} }] } } } } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: FAIL }
+
+- name: waf - regex in a rule group fails
+  input:
+    Resources:
+      G: { Type: "AWS::WAFv2::RuleGroup", Properties: { Rules: [{ Name: a, Statement: { RegexMatchStatement: {} } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: FAIL }
+
+- name: waf - regex in managed rule group scope-down fails
+  input:
+    Resources:
+      W: { Type: "AWS::WAFv2::WebACL", Properties: { Rules: [{ Name: a, Statement: { ManagedRuleGroupStatement: { VendorName: AWS, Name: AWSManagedRulesCommonRuleSet, ScopeDownStatement: { RegexMatchStatement: {} } } } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: FAIL }
+
+- name: waf - regex pattern set nested in managed rule group scope-down fails
+  input:
+    Resources:
+      W: { Type: "AWS::WAFv2::WebACL", Properties: { Rules: [{ Name: a, Statement: { ManagedRuleGroupStatement: { VendorName: AWS, Name: x, ScopeDownStatement: { AndStatement: { Statements: [{ ByteMatchStatement: {} }, { RegexPatternSetReferenceStatement: {} }] } } } } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: FAIL }
+
+- name: waf - managed rule group with byte-match scope-down passes
+  input:
+    Resources:
+      W: { Type: "AWS::WAFv2::WebACL", Properties: { Rules: [{ Name: a, Statement: { ManagedRuleGroupStatement: { VendorName: AWS, Name: x, ScopeDownStatement: { ByteMatchStatement: {} } } } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: PASS }
+
+- name: serverless - DynamoDB GlobalTable (TableV2) fails
+  input:
+    Resources:
+      G: { Type: "AWS::DynamoDB::GlobalTable", Properties: { BillingMode: PAY_PER_REQUEST } }
+  expectations:
+    rules: { serverless_no_global_table: FAIL }
+
+- name: serverless - plain DynamoDB table passes the GlobalTable ban
+  input:
+    Resources:
+      T: { Type: "AWS::DynamoDB::Table", Properties: {} }
+  expectations:
+    rules: { serverless_no_global_table: PASS }
+
+- name: serverless - VPC fails
+  input:
+    Resources:
+      V: { Type: "AWS::EC2::VPC", Properties: {} }
+  expectations:
+    rules: { serverless_no_vpc: FAIL }
+
+- name: serverless - subnet fails
+  input:
+    Resources:
+      S: { Type: "AWS::EC2::Subnet", Properties: {} }
+  expectations:
+    rules: { serverless_no_vpc: FAIL }
+
+- name: serverless - security group fails
+  input:
+    Resources:
+      S: { Type: "AWS::EC2::SecurityGroup", Properties: {} }
+  expectations:
+    rules: { serverless_no_vpc: FAIL }
+
+- name: serverless - network interface fails
+  input:
+    Resources:
+      N: { Type: "AWS::EC2::NetworkInterface", Properties: {} }
+  expectations:
+    rules: { serverless_no_vpc: FAIL }
+
+- name: serverless - Lambda attached to an imported VPC fails
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: { VpcConfig: { SubnetIds: [subnet-00000000], SecurityGroupIds: [sg-00000000] } } }
+  expectations:
+    rules: { serverless_lambda_not_in_vpc: FAIL }
+
+- name: serverless - CDK singleton Lambda in a VPC also fails (no exemption)
+  input:
+    Resources:
+      LogRetentionFn: { Type: "AWS::Lambda::Function", Properties: { VpcConfig: { SubnetIds: [subnet-00000000] } }, Metadata: { "aws:cdk:path": "S/LogRetentionaae0aa3c5b4d4f87b02d85b201efdd8a/Resource" } }
+  expectations:
+    rules: { serverless_lambda_not_in_vpc: FAIL }
+
+- name: serverless - Lambda without VpcConfig passes
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: {} }
+  expectations:
+    rules: { serverless_lambda_not_in_vpc: PASS }
+
+- name: serverless - NAT gateway fails
+  input:
+    Resources:
+      N: { Type: "AWS::EC2::NatGateway", Properties: {} }
+  expectations:
+    rules: { serverless_no_nat_gateway: FAIL }
+
+- name: serverless - application load balancer fails
+  input:
+    Resources:
+      L: { Type: "AWS::ElasticLoadBalancingV2::LoadBalancer", Properties: {} }
+  expectations:
+    rules: { serverless_no_load_balancer: FAIL }
+
+- name: serverless - classic load balancer fails
+  input:
+    Resources:
+      L: { Type: "AWS::ElasticLoadBalancing::LoadBalancer", Properties: {} }
+  expectations:
+    rules: { serverless_no_load_balancer: FAIL }
+
+- name: serverless - EC2 instance fails
+  input:
+    Resources:
+      I: { Type: "AWS::EC2::Instance", Properties: {} }
+  expectations:
+    rules: { serverless_no_ec2_instance: FAIL }
+
+- name: serverless - ECS service fails
+  input:
+    Resources:
+      S: { Type: "AWS::ECS::Service", Properties: {} }
+  expectations:
+    rules: { serverless_no_always_on_compute: FAIL }
+
+- name: serverless - ElastiCache fails
+  input:
+    Resources:
+      C: { Type: "AWS::ElastiCache::ReplicationGroup", Properties: {} }
+  expectations:
+    rules: { serverless_no_always_on_compute: FAIL }
+
+- name: serverless - Lambda-only template passes all serverless rules
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: {} }
+  expectations:
+    rules:
+      serverless_no_vpc: PASS
+      serverless_lambda_not_in_vpc: PASS
+      serverless_no_nat_gateway: PASS
+      serverless_no_load_balancer: PASS
+      serverless_no_ec2_instance: PASS
+      serverless_no_always_on_compute: PASS
+      serverless_no_global_table: PASS
