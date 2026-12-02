@@ -26,7 +26,8 @@ them. Do not change `docs/` unless your owned paths include the file, and never 
 - Lambdas are Node.js 22 on arm64, with an alias, a log group with retention, and reserved or capped concurrency. Use Powertools for logging, metrics, tracing and idempotency via `@qmath/shared-lambda` once it exists.
 - API errors are RFC 9457 `application/problem+json`, as defined in api.md §2.
 - TypeScript strict mode and ESM. The only Python is the SymPy grader.
-- Never commit secrets, real personal data or AWS account IDs. Tests use synthetic data.
+- Never commit secrets or real personal data. AWS account IDs appear only in `infra/config/`; everything else
+  reads them from that config. Tests use synthetic data.
 
 ## How to work
 - Stay inside the task's owned paths. The harness rejects any change outside them, except `pnpm-lock.yaml`
