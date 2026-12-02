@@ -1,0 +1,220 @@
+epic: FND
+title: Platform foundation (constructs, shared packages, foundation stacks, deploy pipeline)
+description: >
+  The L3 constructs and foundation stacks that every module stack uses (README §14.2). Module epics depend on FND-06.
+tasks:
+  - id: FND-01
+    title: infra package skeleton, env config (dev/prod), SSM parameter naming helpers
+    wave: 1
+    role: infra-cdk
+    depends_on: [MONO-01, MONO-03]
+    owns_paths: [infra/package.json, infra/bin/qmath.ts, infra/config/**, infra/lib/common/**, infra/cdk.json]
+    inputs:
+      - docs/architecture/README.md#14.2
+      - docs/architecture/README.md#15
+      - docs/architecture/adr/ADR-0023-delivery-cicd.md
+    srs: [NFR-11]
+    adrs: [ADR-0023]
+    description: >
+      CDK app entry with typed config per env (account ids from context, domain placeholder qmath.<tld>),
+      naming helper qmath-{env}-{module}-{name}, SSM parameter helper /qmath/{env}/{owner}/{name}, default tags,
+      cdk-nag AwsSolutions + Serverless aspects.
+    acceptance:
+      - pnpm --filter @qmath/infra run test
+      - pnpm --filter @qmath/infra exec cdk synth --strict -c env=dev --quiet
+    done_when: "An empty app synthesizes for dev and prod with nag aspects on and naming helpers unit-tested."
+
+  - id: FND-02
+    title: L3 constructs QmathMonitoredFunction and QmathModuleData
+    wave: 1
+    role: infra-cdk
+    depends_on: [FND-01, MONO-04]
+    owns_paths: [packages/cdk-constructs/src/function/**, packages/cdk-constructs/src/data/**, packages/cdk-constructs/package.json]
+    inputs:
+      - docs/architecture/README.md#4.4
+      - docs/architecture/README.md#14.2
+      - docs/architecture/adr/ADR-0011-dynamodb-table-per-module.md
+      - docs/architecture/adr/ADR-0022-observability-cost-controls.md
+    srs: [NFR-01, NFR-05, NFR-09, NFR-12]
+    adrs: [ADR-0011, ADR-0022]
+    description: >
+      QmathMonitoredFunction: Node 22 arm64 NodejsFunction, alias live, log group with retention, error/throttle alarms,
+      optional reserved concurrency, X-Ray opt-in. QmathModuleData: on-demand table with MaxRead/Write guard, PITR (prod),
+      deletion protection, CMK, RETAIN, tags incl. qmath:backup=daily, optional stream for outbox.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/cdk-constructs
+    done_when: "Snapshot + assertion tests prove every table and function default listed in README §4.4 and §13."
+
+  - id: FND-03
+    title: L3 constructs QmathModuleService and QmathEventConsumer
+    wave: 1
+    role: infra-cdk
+    depends_on: [FND-02, CON-01]
+    owns_paths: [packages/cdk-constructs/src/service/**, packages/cdk-constructs/src/consumer/**]
+    inputs:
+      - docs/architecture/README.md#4.2
+      - docs/architecture/README.md#4.3
+      - docs/architecture/README.md#5
+      - docs/architecture/adr/ADR-0005-api-per-module.md
+      - docs/architecture/adr/ADR-0009-event-backbone.md
+    srs: [NFR-01, NFR-02, NFR-03, NFR-05]
+    adrs: [ADR-0005, ADR-0009]
+    description: >
+      QmathModuleService: HTTP API ($default, JWT authorizer from SSM, throttles, access logs, 12 s timeout,
+      execute-api endpoint disabled, API mapping on origin-api with key {module}), router Lambda, health route.
+      QmathEventConsumer: one bus rule per consuming module filtered on detail-types, SQS {module}-events-q + DLQ
+      (maxReceiveCount 5, 14 d), ESM batch 10 with ReportBatchItemFailures, DLQ alarm.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/cdk-constructs
+    done_when: "Tests assert the rule/queue/DLQ settings from README §4.3 and API settings from §4.2."
+
+  - id: FND-04
+    title: L3 constructs PrivacyParticipant, QmathStaticSite and QmathRunbook
+    wave: 1
+    role: infra-cdk
+    depends_on: [FND-03]
+    owns_paths: [packages/cdk-constructs/src/privacy/**, packages/cdk-constructs/src/site/**, packages/cdk-constructs/src/runbook/**]
+    inputs:
+      - docs/architecture/README.md#11.4
+      - docs/architecture/contracts/events.md#6
+      - docs/architecture/adr/ADR-0019-gdpr-rights-and-retention.md
+      - docs/architecture/README.md#9
+    srs: [PRV-05, FR-AUTH-04, C-03, NFR-10]
+    adrs: [ADR-0019]
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/cdk-constructs
+    done_when: "PrivacyParticipant wires export+erasure handlers to user.export.requested/user.deleted; StaticSite and Runbook have tests."
+
+  - id: FND-05
+    title: Packages edge-guard (origin secret check) and authz (claims, tiers, admin groups)
+    wave: 1
+    role: security
+    depends_on: [MONO-04]
+    owns_paths: [packages/edge-guard/**, packages/authz/**]
+    inputs:
+      - docs/architecture/README.md#3.1
+      - docs/architecture/README.md#10
+      - docs/architecture/adr/ADR-0003-edge-planes-same-origin-apis.md
+      - docs/architecture/adr/ADR-0008-identity-cognito-pools.md
+      - docs/architecture/adr/ADR-0026-internal-user-id.md
+    srs: [NFR-06, FR-ADM-01]
+    adrs: [ADR-0003, ADR-0008, ADR-0026]
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/edge-guard --filter=@qmath/authz
+    done_when: "edge-guard accepts current or previous secret, rejects others with 403; authz derives qmathUserId/tier/tenant from claims with tests."
+
+  - id: FND-06
+    title: Foundation stacks Security (KMS per data class) and Bus (domain bus, archive, registry, cron group)
+    wave: 1
+    role: infra-cdk
+    depends_on: [FND-03]
+    owns_paths: [infra/lib/foundation/security/**, infra/lib/foundation/bus/**]
+    inputs:
+      - docs/architecture/README.md#4.3
+      - docs/architecture/adr/ADR-0009-event-backbone.md
+      - docs/architecture/adr/ADR-0021-security-tooling-keys.md
+    srs: [NFR-03, NFR-06]
+    adrs: [ADR-0009, ADR-0021]
+    deploys_dev: true
+    acceptance:
+      - pnpm --filter @qmath/infra run test -- foundation
+      - pnpm --filter @qmath/infra exec cdk synth --strict -c env=dev Qmath-dev-Security Qmath-dev-Bus --quiet
+    done_when: "Keys qmath-pii/qmath-pseudo/qmath-content/qmath-logs exist, bus policy restricts PutEvents by source, values published to SSM."
+
+  - id: FND-07
+    title: Foundation stack Platform (zone, regional certs, origin-api custom domains, AppConfig app and profiles)
+    wave: 1
+    role: infra-cdk
+    depends_on: [FND-06]
+    owns_paths: [infra/lib/foundation/platform/**]
+    inputs:
+      - docs/architecture/README.md#3.4
+      - docs/architecture/README.md#4.5
+      - docs/architecture/adr/ADR-0025-edge-path-conventions.md
+    srs: [FR-ADM-06, NFR-06]
+    adrs: [ADR-0025]
+    deploys_dev: true
+    acceptance:
+      - pnpm --filter @qmath/infra run test -- foundation
+    done_when: "AppConfig profiles feature-flags, maintenance (JSON schema) and ai-limits exist with the deployment strategies from README §4.5."
+
+  - id: FND-08
+    title: Foundation stack Edge (us-east-1) - certificates, student and admin WAF ACLs, CloudFront Functions
+    wave: 1
+    role: security
+    depends_on: [FND-07]
+    owns_paths: [infra/lib/foundation/edge/**, infra/functions/**]
+    inputs:
+      - docs/architecture/README.md#3.4
+      - docs/architecture/working/01-edge-networking.md
+      - docs/architecture/adr/ADR-0003-edge-planes-same-origin-apis.md
+      - docs/architecture/adr/ADR-0004-cloudfront-pricing-plans.md
+    srs: [NFR-06, FR-ADM-01, C-03]
+    adrs: [ADR-0003, ADR-0004]
+    acceptance:
+      - pnpm --filter @qmath/infra run test -- edge
+    done_when: "Both WAF ACLs contain every rule in README §3.4 in the right action mode; spa-rewrite, security-headers and api-prefix-strip functions have unit tests."
+
+  - id: FND-09
+    title: Foundation stacks Observability and Budgets (SNS topics, composite alarm, dashboards skeleton)
+    wave: 1
+    role: infra-cdk
+    depends_on: [FND-06]
+    owns_paths: [infra/lib/foundation/observability/**, infra/lib/foundation/budgets/**]
+    inputs:
+      - docs/architecture/README.md#13
+      - docs/architecture/adr/ADR-0022-observability-cost-controls.md
+      - docs/architecture/working/07-observability-cost.md
+    srs: [NFR-09, C-06]
+    adrs: [ADR-0022]
+    acceptance:
+      - pnpm --filter @qmath/infra run test -- foundation
+    done_when: "alarms-critical/alarms-warning topics, prod-platform-degraded composite, Route 53 health check and canary are synthesized and tested."
+
+  - id: FND-10
+    title: Foundation stack Backup (daily plan, LAG copy to security account)
+    wave: 1
+    role: infra-cdk
+    depends_on: [FND-06, ORG-04]
+    owns_paths: [infra/lib/foundation/backup/**]
+    inputs:
+      - docs/architecture/README.md#12
+      - docs/architecture/adr/ADR-0020-backup-dr.md
+    srs: [C-07, NFR-12]
+    adrs: [ADR-0020]
+    acceptance:
+      - pnpm --filter @qmath/infra run test -- foundation
+    done_when: "Backup plan selects qmath:backup=daily, daily + monthly rules and copy action to qmath-backup-lag, prod only."
+
+  - id: FND-11
+    title: Deploy workflow (GitHub OIDC roles, build-once assembly, module matrix, prod approval, canary)
+    wave: 1
+    role: infra-cdk
+    depends_on: [FND-06, MONO-03]
+    owns_paths: [.github/workflows/deploy.yml, .github/workflows/_deploy-module.yml, infra/lib/foundation/cicd/**, infra/scripts/stateful-diff-guard.ts]
+    inputs:
+      - docs/architecture/README.md#14.3
+      - docs/architecture/README.md#14.4
+      - docs/architecture/working/08-delivery-cdk-cicd.md
+    srs: [NFR-11]
+    adrs: [ADR-0023]
+    acceptance:
+      - pnpm --filter @qmath/infra run test -- cicd
+    done_when: "OIDC roles scoped to repo+branch+environment, stateful diff guard has tests for replace/delete detection, deploy.yml matches README §14.3 step 2."
+
+  - id: FND-12
+    title: Web stacks StudentWeb and AdminWeb (buckets, distributions, behaviours) + PR preview deploys
+    wave: 1
+    role: infra-cdk
+    depends_on: [FND-04, FND-08]
+    owns_paths: [infra/lib/web/**]
+    inputs:
+      - docs/architecture/README.md#3.1
+      - docs/architecture/README.md#3.4
+      - docs/architecture/README.md#9
+      - docs/architecture/adr/ADR-0012-static-content-delivery.md
+    srs: [C-03, FR-ADM-01, FR-LRN-02]
+    adrs: [ADR-0004, ADR-0012]
+    acceptance:
+      - pnpm --filter @qmath/infra run test -- web
+    done_when: "Every behaviour from README §3.1 exists with the stated origin, cache policy and function associations."
