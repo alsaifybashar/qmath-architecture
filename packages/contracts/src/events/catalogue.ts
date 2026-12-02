@@ -38,6 +38,18 @@ export function eventSourcesOf(detailType: DetailType): readonly EventSource[] {
   return eventCatalogue[detailType].sources.map(eventSource);
 }
 
+/** Strict validation for publishers: rejects unknown fields and any `schemaVersion` other than the current one. */
 export function parseEventDetail<K extends DetailType>(detailType: K, input: unknown): z.ZodSafeParseResult<EventDetail<K>> {
   return eventCatalogue[detailType].detail.safeParse(input) as z.ZodSafeParseResult<EventDetail<K>>;
+}
+
+/**
+ * Validation for consumers (events.md §1): additive producer changes must not break deployed consumers, so
+ * `schemaVersion >= 1` is accepted and unknown fields are stripped. Required fields, ULID ids and the 8 KB limit still apply.
+ */
+export function parseEventDetailForConsumer<K extends DetailType>(
+  detailType: K,
+  input: unknown,
+): z.ZodSafeParseResult<EventDetail<K>> {
+  return eventCatalogue[detailType].consumerDetail.safeParse(input) as z.ZodSafeParseResult<EventDetail<K>>;
 }

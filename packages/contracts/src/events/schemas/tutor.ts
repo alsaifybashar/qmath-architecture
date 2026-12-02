@@ -50,9 +50,10 @@ export const tutorEvents = defineEvents({
       userId,
       conversationId: opaqueId,
       messageId: opaqueId,
+      // contextType: api.md §4 POST /v1/conversations. lessonVersion only exists for lesson context.
       contextType: z.enum(['lesson', 'exercise', 'examReview']),
       contextId: opaqueId,
-      lessonVersion: positiveCount,
+      lessonVersion: positiveCount.optional(),
       topicIds,
       route: z.enum(['R1', 'R2', 'R3', 'OFFTOPIC', 'REFUSED']),
       model: opaqueId,

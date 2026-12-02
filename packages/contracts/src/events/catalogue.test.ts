@@ -10,6 +10,7 @@ import {
   eventSourcesOf,
   isDetailType,
   parseEventDetail,
+  parseEventDetailForConsumer,
   type DetailType,
 } from './index.js';
 
@@ -145,8 +146,62 @@ describe.each(SPEC_DETAIL_TYPES)('%s', (detailType: DetailType) => {
     }
   });
 
+  it('rejects schemaVersion 2 in the strict parser', () => {
+    const bad = clone(fixture);
+    (bad.meta as { schemaVersion: number }).schemaVersion = 2;
+    expect(schema.safeParse(bad).success).toBe(false);
+  });
+
   it('rejects a detail without meta', () => {
     expect(schema.safeParse({ data: clone(fixture).data }).success).toBe(false);
+  });
+});
+
+describe.each(SPEC_DETAIL_TYPES)('%s consumer parser', (detailType: DetailType) => {
+  const fixture = eventFixtures[detailType];
+
+  it('accepts the fixture unchanged', () => {
+    const result = parseEventDetailForConsumer(detailType, fixture);
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual(fixture);
+  });
+
+  it('accepts a newer schemaVersion and strips unknown fields at every level', () => {
+    const future = clone(fixture) as Record<string, unknown>;
+    (future['meta'] as Record<string, unknown>)['schemaVersion'] = 2;
+    (future['meta'] as Record<string, unknown>)['newMetaField'] = 'x';
+    future['newTopLevel'] = 1;
+    const addExtra = (key: string, node: unknown): void => {
+      if (Array.isArray(node)) node.forEach((child) => addExtra(key, child));
+      else if (node && typeof node === 'object') {
+        for (const [name, child] of Object.entries(node)) addExtra(name, child);
+        if (key !== 'deletedCounts') (node as Record<string, unknown>)['addedInV2'] = true;
+      }
+    };
+    addExtra('data', future['data']);
+    const expected = clone(fixture);
+    (expected.meta as { schemaVersion: number }).schemaVersion = 2;
+
+    expect(parseEventDetail(detailType, future).success).toBe(false);
+    const result = parseEventDetailForConsumer(detailType, future);
+    expect(result.success, JSON.stringify(result.error?.issues)).toBe(true);
+    expect(result.data).toEqual(expected);
+  });
+
+  it('still enforces the 8 KB limit on the wire payload', () => {
+    const big = clone(fixture) as Record<string, unknown>;
+    big['padding'] = 'x'.repeat(MAX_DETAIL_BYTES);
+    expect(parseEventDetailForConsumer(detailType, big).success).toBe(false);
+  });
+
+  it('still rejects a missing required data field', () => {
+    const required = (eventJsonSchemas[detailType] as { properties: { data: { required: string[] } } }).properties.data
+      .required;
+    expect(required.length).toBeGreaterThan(0);
+    for (const field of required) {
+      const bad = { ...clone(fixture), data: without(fixture.data, field) };
+      expect(parseEventDetailForConsumer(detailType, bad).success, `missing ${field}`).toBe(false);
+    }
   });
 });
 
@@ -219,6 +274,12 @@ describe('field constraints', () => {
     const ok = clone(eventFixtures['content.published']);
     ok.data = without(ok.data, 'contextPackKey') as typeof ok.data;
     expect(parseEventDetail('content.published', ok).success).toBe(true);
+  });
+
+  it('keeps lessonVersion optional on tutor.question.answered', () => {
+    const ok = clone(eventFixtures['tutor.question.answered']);
+    ok.data = without(ok.data, 'lessonVersion') as typeof ok.data;
+    expect(parseEventDetail('tutor.question.answered', ok).success).toBe(true);
   });
 
   it('allows a null nextAttemptAt on payment.failed', () => {

@@ -29,6 +29,7 @@ export const examsEvents = defineEvents({
       attemptId: opaqueId,
       templateId: opaqueId,
       courseId: opaqueId,
+      // mode: api.md §4 POST /v1/exams (`timed|adaptive`).
       mode: z.enum(['timed', 'adaptive']),
       deadline: timestamp,
       questionCount: positiveCount,

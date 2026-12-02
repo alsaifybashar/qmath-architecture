@@ -1,4 +1,5 @@
 export * from './catalogue.js';
+export * from './consumer.js';
 export * from './define.js';
 export * from './envelope.js';
 export * from './fixtures.js';
