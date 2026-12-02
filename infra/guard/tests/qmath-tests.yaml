@@ -293,6 +293,14 @@
   expectations:
     rules: { lambda_arm64: FAIL, lambda_allowed_runtime: FAIL, lambda_has_alias: FAIL }
 
+- name: "lambda - user construct with Custom:: in its ID is not exempt"
+  input:
+    Resources:
+      UserFn: { Type: "AWS::Lambda::Function", Properties: { Runtime: "nodejs20.x" }, Metadata: { "aws:cdk:path": "S/Custom::Foo/Handler/Resource" } }
+      TagFn: { Type: "AWS::Lambda::Function", Properties: {}, Metadata: { "aws:cdk:path": "S/Custom::Foo/Handler/Resource" } }
+  expectations:
+    rules: { lambda_arm64: FAIL, lambda_allowed_runtime: FAIL, lambda_has_alias: FAIL, lambda_explicit_log_group: FAIL, mandatory_tags: FAIL }
+
 - name: lambda - only CDK singleton functions present passes
   input:
     Resources:
@@ -401,6 +409,27 @@
   expectations:
     rules: { waf_no_regex_statements: FAIL }
 
+- name: waf - regex in managed rule group scope-down fails
+  input:
+    Resources:
+      W: { Type: "AWS::WAFv2::WebACL", Properties: { Rules: [{ Name: a, Statement: { ManagedRuleGroupStatement: { VendorName: AWS, Name: AWSManagedRulesCommonRuleSet, ScopeDownStatement: { RegexMatchStatement: {} } } } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: FAIL }
+
+- name: waf - regex pattern set nested in managed rule group scope-down fails
+  input:
+    Resources:
+      W: { Type: "AWS::WAFv2::WebACL", Properties: { Rules: [{ Name: a, Statement: { ManagedRuleGroupStatement: { VendorName: AWS, Name: x, ScopeDownStatement: { AndStatement: { Statements: [{ ByteMatchStatement: {} }, { RegexPatternSetReferenceStatement: {} }] } } } } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: FAIL }
+
+- name: waf - managed rule group with byte-match scope-down passes
+  input:
+    Resources:
+      W: { Type: "AWS::WAFv2::WebACL", Properties: { Rules: [{ Name: a, Statement: { ManagedRuleGroupStatement: { VendorName: AWS, Name: x, ScopeDownStatement: { ByteMatchStatement: {} } } } }] } }
+  expectations:
+    rules: { waf_no_regex_statements: PASS }
+
 - name: serverless - DynamoDB GlobalTable (TableV2) fails
   input:
     Resources:
@@ -428,6 +457,41 @@
       S: { Type: "AWS::EC2::Subnet", Properties: {} }
   expectations:
     rules: { serverless_no_vpc: FAIL }
+
+- name: serverless - security group fails
+  input:
+    Resources:
+      S: { Type: "AWS::EC2::SecurityGroup", Properties: {} }
+  expectations:
+    rules: { serverless_no_vpc: FAIL }
+
+- name: serverless - network interface fails
+  input:
+    Resources:
+      N: { Type: "AWS::EC2::NetworkInterface", Properties: {} }
+  expectations:
+    rules: { serverless_no_vpc: FAIL }
+
+- name: serverless - Lambda attached to an imported VPC fails
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: { VpcConfig: { SubnetIds: [subnet-00000000], SecurityGroupIds: [sg-00000000] } } }
+  expectations:
+    rules: { serverless_lambda_not_in_vpc: FAIL }
+
+- name: serverless - CDK singleton Lambda in a VPC also fails (no exemption)
+  input:
+    Resources:
+      LogRetentionFn: { Type: "AWS::Lambda::Function", Properties: { VpcConfig: { SubnetIds: [subnet-00000000] } }, Metadata: { "aws:cdk:path": "S/LogRetentionaae0aa3c5b4d4f87b02d85b201efdd8a/Resource" } }
+  expectations:
+    rules: { serverless_lambda_not_in_vpc: FAIL }
+
+- name: serverless - Lambda without VpcConfig passes
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: {} }
+  expectations:
+    rules: { serverless_lambda_not_in_vpc: PASS }
 
 - name: serverless - NAT gateway fails
   input:
@@ -478,6 +542,7 @@
   expectations:
     rules:
       serverless_no_vpc: PASS
+      serverless_lambda_not_in_vpc: PASS
       serverless_no_nat_gateway: PASS
       serverless_no_load_balancer: PASS
       serverless_no_ec2_instance: PASS
