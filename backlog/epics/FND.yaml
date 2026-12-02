@@ -16,9 +16,13 @@ tasks:
     srs: [NFR-11]
     adrs: [ADR-0023]
     description: >
-      CDK app entry with typed config per env (account ids from context, domain placeholder qmath.<tld>),
-      naming helper qmath-{env}-{module}-{name}, SSM parameter helper /qmath/{env}/{owner}/{name}, default tags,
-      cdk-nag AwsSolutions + Serverless aspects.
+      CDK app entry with typed config per env (domain placeholder qmath.<tld>), naming helper
+      qmath-{env}-{module}-{name}, SSM parameter helper /qmath/{env}/{owner}/{name}, default tags,
+      cdk-nag AwsSolutions + Serverless aspects. Account IDs are fixed in infra/config/accounts.ts and used by
+      the dev/prod config (env.account = the matching ID, env.region = eu-north-1, edge stacks us-east-1):
+      organization o-v85a9fz81u; management 598373965627; qmath-security 698448790972; qmath-dev 117545859546;
+      qmath-prod 714856392867; qmath-recovery 756721308025. There is no qmath-factory account yet (ADR-0041).
+      A unit test asserts that dev and prod synthesize into their own account IDs and never each other's.
     acceptance:
       - pnpm --filter @qmath/infra run test
       - pnpm --filter @qmath/infra exec cdk synth --strict -c env=dev --quiet
