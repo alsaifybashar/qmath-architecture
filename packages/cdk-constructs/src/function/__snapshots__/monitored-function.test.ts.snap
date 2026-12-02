@@ -17,7 +17,7 @@ exports[`QmathMonitoredFunction defaults > matches the snapshot 1`] = `
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "FnFunctionCurrentVersion000B686B4dc60f6261e991dbe58713958d19c49e",
+            "FnFunctionCurrentVersion000B686BASSETHASH",
             "Version",
           ],
         },
@@ -91,7 +91,7 @@ exports[`QmathMonitoredFunction defaults > matches the snapshot 1`] = `
       },
       "Type": "AWS::Lambda::Function",
     },
-    "FnFunctionCurrentVersion000B686B4dc60f6261e991dbe58713958d19c49e": {
+    "FnFunctionCurrentVersion000B686BASSETHASH": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },

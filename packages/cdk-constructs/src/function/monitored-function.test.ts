@@ -109,7 +109,7 @@ describe('QmathMonitoredFunction defaults', () => {
   });
 
   it('matches the snapshot', () => {
-    const json = JSON.parse(JSON.stringify(template.toJSON()).replace(/[0-9a-f]{64}\.zip/g, 'ASSET.zip'));
+    const json = JSON.parse(JSON.stringify(template.toJSON()).replace(/[0-9a-f]{64}\.zip/g, 'ASSET.zip').replace(/(CurrentVersion[0-9A-F]{8})[0-9a-f]{32}/g, '$1ASSETHASH'));
     expect(json).toMatchSnapshot();
   });
 });
