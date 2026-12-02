@@ -104,3 +104,27 @@ describe("agent prompts", () => {
     }
   });
 });
+
+describe("local excludes", () => {
+  it("keeps build output out of the task commit", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { writeLocalExcludes } = await import("../src/worker/attempt.js");
+    const dir = mkdtempSync(join(tmpdir(), "excl-"));
+    const git = (...a: string[]) => execFileSync("git", a, { cwd: dir, encoding: "utf8" });
+    git("init", "-q");
+    writeLocalExcludes(dir);
+    writeLocalExcludes(dir); // idempotent
+    mkdirSync(join(dir, "packages/x/.turbo"), { recursive: true });
+    mkdirSync(join(dir, ".turbo/cache"), { recursive: true });
+    writeFileSync(join(dir, "packages/x/.turbo/turbo-test.log"), "log");
+    writeFileSync(join(dir, ".turbo/cache/a.tar.zst"), "x");
+    writeFileSync(join(dir, "turbo.json"), "{}");
+    git("add", "-A");
+    expect(git("diff", "--cached", "--name-only").trim()).toBe("turbo.json");
+    expect(git("show", ":turbo.json")).toBe("{}");
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync(join(dir, ".git/info/exclude"), "utf8").match(/\.turbo\//g)).toHaveLength(1);
+  });
+});

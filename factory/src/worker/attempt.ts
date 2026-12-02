@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { AttemptOutcome, Task, TaskSpec, Usage } from "../types.js";
 import { addUsage, tierFor, ZERO_USAGE } from "../models.js";
@@ -113,7 +113,23 @@ export async function runAttempt(task: Task, ctx: AttemptContext): Promise<Attem
 }
 
 /** On a retry, continue from the pushed task branch rebased onto base; otherwise start fresh from base. */
+/**
+ * Build output and caches the agent's tools create while it works. They go in the clone's
+ * `.git/info/exclude` (local only, never committed), so the harness's `git add -A` can't sweep them
+ * into the task's commit, whatever the repo's own .gitignore says yet.
+ */
+export const LOCAL_EXCLUDES = ["node_modules/", ".turbo/", "dist/", "build/", "coverage/", "cdk.out/", "*.tsbuildinfo", ".pytest_cache/", "__pycache__/", ".venv/", ".eslintcache"];
+
+export function writeLocalExcludes(repo: string) {
+  const path = join(repo, ".git", "info", "exclude");
+  mkdirSync(dirname(path), { recursive: true });
+  const existing = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const missing = LOCAL_EXCLUDES.filter((p) => !existing.split("\n").includes(p));
+  if (missing.length) appendFileSync(path, `${existing.endsWith("\n") || !existing ? "" : "\n"}# qmath-factory: build output\n${missing.join("\n")}\n`);
+}
+
 function prepareBranch(repo: string, base: string, branch: string, retry: boolean) {
+  writeLocalExcludes(repo);
   git(repo, "fetch", "origin", base);
   const remoteExists = retry && gitOk(repo, "fetch", "origin", `${branch}:refs/remotes/origin/${branch}`);
   if (remoteExists) {
