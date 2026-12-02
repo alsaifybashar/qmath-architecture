@@ -1,0 +1,31 @@
+{
+  "name": "@qmath/infra",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Qmath CDK app: per-environment config, naming and SSM helpers, default tags and nag aspects",
+  "scripts": {
+    "build": "tsc -p config/tsconfig.json",
+    "lint": "eslint --config ../packages/eslint-config/index.js bin config lib",
+    "typecheck": "tsc -p config/tsconfig.json --noEmit",
+    "test": "vitest run --testTimeout=60000",
+    "synth": "cdk synth --strict --quiet"
+  },
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.278.0",
+    "cdk-nag": "^2.38.2",
+    "constructs": "^10.8.1"
+  },
+  "devDependencies": {
+    "@qmath/eslint-config": "workspace:*",
+    "@types/node": "^22.20.7",
+    "aws-cdk": "^2.1149.0",
+    "eslint": "^10.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  }
+}
