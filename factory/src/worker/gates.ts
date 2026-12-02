@@ -81,11 +81,24 @@ export function checkRanSomething<T extends { exitCode: number; tail: string }>(
   };
 }
 
+/**
+ * The install CI runs. A failure here is a gate failure: before, install errors were swallowed, so a lockfile
+ * that did not match package.json, or a build script pnpm refuses to run, passed locally and failed in CI.
+ */
+export const INSTALL = "if [ -f package.json ]; then pnpm install --frozen-lockfile; fi";
+
 /** Installs dependencies once, then runs every acceptance command. Stops at the first failure. */
 export async function runGates(spec: TaskSpec, cwd: string, opts: { install?: string } = {}): Promise<GateResult> {
   const results: GateResult["results"] = [];
-  const install = opts.install ?? "test -f package.json && (pnpm install --frozen-lockfile=false || true) || true";
-  await sh(install, cwd, 15 * 60_000);
+  const install = await sh(opts.install ?? INSTALL, cwd, 15 * 60_000);
+  if (install.exitCode !== 0) {
+    results.push({
+      ...install,
+      tail: `${install.tail}\n[factory] Dependency install failed, the same way it would in CI. Run pnpm install, commit pnpm-lock.yaml, ` +
+        `and if pnpm reports ignored build scripts, record the package in .factory/notes.md (the root pnpm-workspace.yaml is not yours).`,
+    });
+    return { passed: false, results };
+  }
   for (const command of spec.acceptance) {
     const r = checkRanSomething(await sh(command, cwd));
     results.push(r);

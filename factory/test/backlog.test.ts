@@ -189,3 +189,16 @@ describe("dependency-only package.json changes", () => {
     expect(checkScope(s, ["package.json"], () => true).outOfScope).toEqual(["package.json"]);
   });
 });
+
+describe("gate install", () => {
+  it("fails the gates when dependency install fails", async () => {
+    const { runGates } = await import("../src/worker/gates.js");
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "install-"));
+    const g = await runGates(spec("A-01", { acceptance: ["true"] }), dir, { install: "echo ERR_PNPM_IGNORED_BUILDS; exit 1" });
+    expect(g.passed).toBe(false);
+    expect(g.results[0]!.tail).toMatch(/Dependency install failed/);
+    expect((await runGates(spec("A-01", { acceptance: ["true"] }), dir, { install: "true" })).passed).toBe(true);
+  });
+});
