@@ -80,11 +80,14 @@ tasks:
   - id: QA-04
     title: Pre-launch security review and Well-Architected re-check
     wave: 4
-    role: reviewer
+    role: security
     model: opus
     depends_on: [QA-01, XCT-02]
-    owns_paths: [docs/architecture/well-architected-review-v2.md]
-    inputs: [docs/architecture/well-architected-review.md, docs/architecture/README.md#11]
+    owns_paths: [docs/architecture/well-architected-review-v3-prelaunch.md]
+    inputs: [docs/architecture/well-architected-review.md, docs/architecture/well-architected-review-v2.md, docs/architecture/README.md#11]
     srs: [NFR-06, NFR-07, NFR-08, C-09, PRV-07]
-    acceptance: ["test -s docs/architecture/well-architected-review-v2.md"]
-    done_when: "Every finding from the v1 review is closed or explicitly accepted, with no new high-risk findings open."
+    description: >
+      Review the built system (code and IaC in the repo, not only the design) against the v1 and v2 reviews.
+      Write the pre-launch review as a new file; do not edit the earlier reviews.
+    acceptance: ["test -s docs/architecture/well-architected-review-v3-prelaunch.md"]
+    done_when: "Every finding from the v1 and v2 reviews is closed or explicitly accepted, with no new high-risk findings open."

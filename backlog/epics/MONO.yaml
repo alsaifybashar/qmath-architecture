@@ -14,9 +14,12 @@ tasks:
     srs: [NFR-10, NFR-11]
     adrs: [ADR-0023]
     description: >
-      Create the root workspace (Node 22, pnpm 9, ESM, TypeScript strict). Workspace globs: apps/*, services/*,
-      packages/*, infra, factory. Turborepo pipelines: build, lint, typecheck, test (cached, affected-only).
-      packages/eslint-config exports a flat config. Do not create the service or app packages yet.
+      Create the root workspace (Node 22, the pnpm version in .nvmrc/packageManager, ESM, TypeScript strict).
+      Workspace globs: apps/*, services/*, packages/*, infra. Do not include factory/: the harness is a
+      standalone package with its own lockfile so that agent changes to the root never affect it.
+      Turborepo pipelines: build, lint, typecheck, test (cached, affected-only). packages/eslint-config exports
+      a flat config. Do not create the service or app packages yet. With no packages yet, the turbo run must
+      still succeed.
     acceptance:
       - pnpm install --frozen-lockfile=false
       - pnpm turbo run lint typecheck test
@@ -53,12 +56,13 @@ tasks:
       - docs/architecture/README.md#14.3
       - docs/architecture/working/08-delivery-cdk-cicd.md
       - docs/architecture/adr/ADR-0023-delivery-cicd.md
-    srs: [NFR-11, NFR-06]
+    srs: [NFR-11, NFR-06, NFR-04]
     adrs: [ADR-0023]
     description: >
       Implement ci.yml as in README §14.3 step 1, except preview deploys (added later by FND-12).
       cfn-guard rules in infra/guard/qmath.guard: region eu-north-1/us-east-1 only, PITR on tables, CMK on tables
-      and queues, log retention set, mandatory tags, arm64 Lambdas, aliases on functions.
+      and queues, log retention set, mandatory tags, arm64 Lambdas, aliases on functions. Serverless-only (NFR-04):
+      deny VPCs, NAT gateways, load balancers, EC2 instances and provisioned-capacity DynamoDB tables.
     acceptance:
       - test -f .github/workflows/ci.yml
       - npx --yes @action-validator/cli .github/workflows/ci.yml

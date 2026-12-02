@@ -1,12 +1,9 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
-import AjvModule from "ajv";
+import { Ajv } from "ajv";
 import type { TaskSpec } from "../types.js";
 import { expandModule, type ModulesFile } from "./expand.js";
-
-// ajv ships CJS; under NodeNext the default export is nested.
-const Ajv = (AjvModule as unknown as { default: typeof AjvModule }).default ?? AjvModule;
 
 export interface Backlog {
   tasks: TaskSpec[];

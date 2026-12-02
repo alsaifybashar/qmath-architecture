@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { AttemptOutcome, Task, TaskSpec, Usage } from "../types.js";
 import { addUsage, tierFor, ZERO_USAGE } from "../models.js";
-import { runAgent } from "./agent.js";
+import { runAgent, type AgentRunInput } from "./agent.js";
 import { rolePrompt, SPLIT_FILE, taskPrompt } from "./prompt.js";
 import { checkScope, runGates } from "./gates.js";
 import { git, gitOk } from "./exec.js";
@@ -23,6 +23,8 @@ export interface AttemptContext {
   pushBranch: (spec: TaskSpec) => Promise<void>;
   /** Per-attempt cost ceiling for the coding agent. */
   maxAgentCostUsd: number;
+  /** Credentials for the coding agent (the narrow agent role in CodeBuild; undefined locally). */
+  agentCredentials?: AgentRunInput["awsCredentials"];
   log: (msg: string) => void;
 }
 
@@ -52,6 +54,7 @@ export async function runAttempt(task: Task, ctx: AttemptContext): Promise<Attem
     systemPromptAppend: rolePrompt(ctx.factoryDir, spec.role),
     prompt: taskPrompt(ctx.repoDir, spec, state),
     maxCostUsd: ctx.maxAgentCostUsd,
+    awsCredentials: ctx.agentCredentials,
   });
   usage = addUsage(usage, agent.usage);
   ctx.log(`[${spec.id}] agent done: ${agent.subtype}, turns=${agent.turns}, cost=$${agent.usage.costUsd}`);

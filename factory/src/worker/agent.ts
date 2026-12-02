@@ -1,6 +1,6 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { ModelTier, Role, Usage } from "../types.js";
-import { costOf, modelId } from "../models.js";
+import { agentModelId, costOf } from "../models.js";
 
 /**
  * Tools per role. No role gets WebFetch/WebSearch: fetched pages are an injection vector and
@@ -37,9 +37,15 @@ export interface AgentRunInput {
 /** Variables that grant the build role's privileges; the agent must never inherit them. */
 const STRIP = [/^AWS_CONTAINER_/, /^AWS_ACCESS_KEY_ID$/, /^AWS_SECRET_ACCESS_KEY$/, /^AWS_SESSION_TOKEN$/, /^AWS_PROFILE$/, /^FACTORY_GITHUB/, /^CODEBUILD_AUTH/, /^GIT_CONFIG_/];
 
+/**
+ * The agent's environment. In CodeBuild, `creds` are the narrow agent role and everything that
+ * carries the build role is stripped. Without `creds` (run-local on a developer machine) the
+ * developer's own AWS_PROFILE / keys are kept so Bedrock calls work; GitHub tokens are still removed.
+ */
 export function agentEnv(base: NodeJS.ProcessEnv, creds?: AgentRunInput["awsCredentials"]): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(base)) if (v !== undefined && !STRIP.some((r) => r.test(k))) env[k] = v;
+  const strip = creds ? STRIP : STRIP.filter((r) => !/AWS_(ACCESS|SECRET|SESSION|PROFILE)/.test(r.source));
+  for (const [k, v] of Object.entries(base)) if (v !== undefined && !strip.some((r) => r.test(k))) env[k] = v;
   if (creds) {
     env.AWS_ACCESS_KEY_ID = creds.accessKeyId;
     env.AWS_SECRET_ACCESS_KEY = creds.secretAccessKey;
@@ -63,7 +69,7 @@ export interface AgentRunResult {
  * AWS_REGION from the environment; credentials come from the CodeBuild role.
  */
 export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
-  const model = modelId(input.tier);
+  const model = agentModelId(input.tier);
   const abort = new AbortController();
   let usage: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
   let finalText = "";

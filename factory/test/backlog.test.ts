@@ -1,0 +1,106 @@
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { loadBacklog } from "../src/backlog/load.js";
+import { validateBacklog } from "../src/backlog/validate.js";
+import { extractSection } from "../src/backlog/docs.js";
+import { checkScope } from "../src/worker/gates.js";
+import { taskPrompt } from "../src/worker/prompt.js";
+import { spec } from "./helpers.js";
+
+const ROOT = resolve(import.meta.dirname, "../..");
+
+describe("the real backlog", () => {
+  const backlog = loadBacklog(join(ROOT, "backlog"));
+
+  it("loads, expands modules and resolves symbolic deps", () => {
+    expect(backlog.tasks.length).toBeGreaterThan(100);
+    expect(backlog.tasks.every((t) => t.depends_on.every((d) => !d.includes(":")))).toBe(true);
+    expect(backlog.refs.size).toBeGreaterThan(0);
+  });
+
+  it("validates with no errors and covers every SRS id", () => {
+    const r = validateBacklog(backlog.tasks, ROOT);
+    expect(r.errors).toEqual([]);
+    expect(r.srsCoverage.missing).toEqual([]);
+  });
+
+  it("has wave-0 tasks that start without dependencies", () => {
+    expect(backlog.tasks.filter((t) => t.wave === 0 && t.depends_on.length === 0).map((t) => t.id)).toContain("MONO-01");
+  });
+
+  it("builds a prompt with the cited documentation", () => {
+    const mono = backlog.tasks.find((t) => t.id === "MONO-01")!;
+    const p = taskPrompt(ROOT, mono, { attempt: 1 });
+    expect(p).toContain("MONO-01");
+    expect(p).toContain('<doc ref="docs/architecture/README.md#14.1">');
+    expect(p).not.toContain("could not be read");
+  });
+});
+
+describe("validator", () => {
+  it("reports unknown deps, later-wave deps, missing inputs and cycles", () => {
+    const r = validateBacklog(
+      [
+        spec("A-01", { depends_on: ["NOPE-01"] }),
+        spec("A-02", { depends_on: ["A-03"] }),
+        spec("A-03", { wave: 1, depends_on: ["A-02"], inputs: ["docs/missing.md#1"] }),
+      ],
+      "/nonexistent",
+    );
+    expect(r.errors.join("\n")).toMatch(/unknown task NOPE-01/);
+    expect(r.errors.join("\n")).toMatch(/later wave/);
+    expect(r.errors.join("\n")).toMatch(/docs\/missing.md does not exist/);
+    expect(r.errors.join("\n")).toMatch(/dependency cycle/);
+  });
+
+  it("warns about unordered overlapping paths in one wave", () => {
+    const r = validateBacklog([spec("A-01", { owns_paths: ["x/**"] }), spec("B-01", { owns_paths: ["x/y.ts"] })], "/nonexistent");
+    expect(r.warnings).toHaveLength(1);
+  });
+});
+
+describe("docs", () => {
+  const md = ["# Title", "## 4. Data", "intro", "### 4.4 Items", "items body", "### 4.5 Flags", "flags", "## 5. Modules", "mods"].join("\n");
+
+  it("extracts a numbered section up to the next sibling heading", () => {
+    expect(extractSection(md, "4.4")).toBe("### 4.4 Items\nitems body");
+    expect(extractSection(md, "4")).toBe(["## 4. Data", "intro", "### 4.4 Items", "items body", "### 4.5 Flags", "flags"].join("\n"));
+    expect(extractSection(md, "9")).toBeUndefined();
+  });
+
+  it("does not match 4.4 against 4.45", () => {
+    expect(extractSection("### 4.45 Other\nx\n### 4.4 Real\ny", "4.4")).toBe("### 4.4 Real\ny");
+  });
+});
+
+describe("scope check", () => {
+  const s = spec("A-01", { owns_paths: ["services/a/**", "package.json"] });
+
+  it("allows owned paths and always-allowed files", () => {
+    expect(checkScope(s, ["services/a/src/x.ts", "package.json", "pnpm-lock.yaml", ".factory/notes.md"]).ok).toBe(true);
+  });
+
+  it("flags out-of-scope and forbidden files separately", () => {
+    const r = checkScope(s, ["services/b/x.ts", "factory/src/x.ts", "docs/architecture/adr/ADR-0001-x.md", "SRS.md"]);
+    expect(r.ok).toBe(false);
+    expect(r.outOfScope).toEqual(["services/b/x.ts"]);
+    expect(r.forbidden).toHaveLength(3);
+  });
+
+  it("forbids factory paths even when a task claims them", () => {
+    const r = checkScope(spec("A-01", { owns_paths: ["factory/**"] }), ["factory/src/x.ts"]);
+    expect(r.forbidden).toEqual(["factory/src/x.ts"]);
+  });
+});
+
+describe("agent prompts", () => {
+  it("exist for every role the backlog uses", async () => {
+    const { rolePrompt } = await import("../src/worker/prompt.js");
+    const { existsSync } = await import("node:fs");
+    const roles = new Set(loadBacklog(join(ROOT, "backlog")).tasks.map((t) => t.role));
+    for (const r of roles) {
+      expect(existsSync(join(ROOT, "factory/agents", `${r}.md`)), `factory/agents/${r}.md`).toBe(true);
+      expect(rolePrompt(join(ROOT, "factory"), r)).toContain("Binding architecture rules");
+    }
+  });
+});
