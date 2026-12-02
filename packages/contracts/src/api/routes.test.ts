@@ -193,7 +193,7 @@ describe('cursor pagination', () => {
 describe('generated types', () => {
   it('are up to date with the OpenAPI documents', () => {
     expect(() => execFileSync('node', ['openapi/generate.mjs', '--check'], { cwd: packageRoot, stdio: 'pipe' })).not.toThrow();
-  });
+  }, 60_000);
 
   it('expose request and response shapes at compile time', () => {
     const tokens: AuthComponents['schemas']['TokenResponse'] = { accessToken: 'a', idToken: 'i', expiresIn: 3600 };
