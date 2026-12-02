@@ -72,7 +72,9 @@ export async function runAttempt(task: Task, ctx: AttemptContext): Promise<Attem
   const changed = git(ctx.repoDir, "diff", "--name-only", `${startSha}...HEAD`).split("\n").filter(Boolean);
   if (changed.length === 0) {
     return out(agent.ok ? "no_changes" : "agent_error", {
-      feedback: agent.ok ? "You finished without changing any files. Implement the task." : `The agent run ended with ${agent.subtype} before producing changes.`,
+      feedback: agent.ok
+        ? "You finished without changing any files. Implement the task."
+        : `The agent run ended with ${agent.subtype} before producing changes.${agent.error ? `\n${agent.error.slice(0, 1_000)}` : ""}`,
     });
   }
 

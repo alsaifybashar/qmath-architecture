@@ -62,7 +62,12 @@ export interface AgentRunResult {
   finalText: string;
   usage: Usage;
   turns: number;
+  /** Set when the run ended in an error (SDK exception, auth failure, cost-cap abort). */
+  error?: string;
 }
+
+/** Errors no retry of the agent can fix: credentials, model access, quotas. */
+export const ENVIRONMENTAL = /Failed to authenticate|not available for this account|AccessDenied|UnrecognizedClient|ExpiredToken|ThrottlingException|ServiceQuotaExceeded|ECONNREFUSED|ENOTFOUND/i;
 
 /**
  * Runs one Claude Agent SDK session on Amazon Bedrock. The SDK reads CLAUDE_CODE_USE_BEDROCK and
@@ -92,32 +97,40 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
     },
   });
 
-  for await (const msg of stream) {
-    if (msg.type === "assistant") {
-      turns++;
-      const u = (msg.message as { usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } }).usage;
-      if (u && input.maxCostUsd) {
-        const running = costOf(input.tier, {
-          inputTokens: usage.inputTokens + (u.input_tokens ?? 0),
-          outputTokens: usage.outputTokens + (u.output_tokens ?? 0),
-        });
-        if (running > input.maxCostUsd) abort.abort();
+  let error: string | undefined;
+  try {
+    for await (const msg of stream) {
+      if (msg.type === "assistant") {
+        turns++;
+        const u = (msg.message as { usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } }).usage;
+        if (u && input.maxCostUsd) {
+          const running = costOf(input.tier, {
+            inputTokens: usage.inputTokens + (u.input_tokens ?? 0),
+            outputTokens: usage.outputTokens + (u.output_tokens ?? 0),
+          });
+          if (running > input.maxCostUsd) abort.abort();
+        }
+      }
+      if (msg.type === "result") {
+        subtype = msg.subtype;
+        if (msg.subtype === "success") finalText = msg.result;
+        const u = msg.usage;
+        const raw = {
+          inputTokens: u.input_tokens ?? 0,
+          outputTokens: u.output_tokens ?? 0,
+          cacheReadTokens: u.cache_read_input_tokens ?? 0,
+          cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+        };
+        usage = { ...raw, costUsd: costOf(input.tier, raw) };
+        turns = msg.num_turns ?? turns;
       }
     }
-    if (msg.type === "result") {
-      subtype = msg.subtype;
-      if (msg.subtype === "success") finalText = msg.result;
-      const u = msg.usage;
-      const raw = {
-        inputTokens: u.input_tokens ?? 0,
-        outputTokens: u.output_tokens ?? 0,
-        cacheReadTokens: u.cache_read_input_tokens ?? 0,
-        cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
-      };
-      usage = { ...raw, costUsd: costOf(input.tier, raw) };
-      turns = msg.num_turns ?? turns;
-    }
+  } catch (e) {
+    // The SDK throws on error results and on abort. Report it as a failed run instead of crashing
+    // the worker, so the loop records an agent_error with a useful message.
+    error = abort.signal.aborted ? `aborted: estimated cost exceeded USD ${input.maxCostUsd}` : e instanceof Error ? e.message : String(e);
+    subtype = abort.signal.aborted ? "cost_cap" : "error";
   }
 
-  return { ok: subtype === "success", subtype, finalText, usage, turns };
+  return { ok: subtype === "success", subtype, finalText, usage, turns, error };
 }

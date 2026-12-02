@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_LOOP_CONFIG, planIteration, recordOutcome } from "../loop/core.js";
+import { DEFAULT_LOOP_CONFIG, finalizeAttempt, planIteration, recordOutcome } from "../loop/core.js";
+import { ENVIRONMENTAL } from "../worker/agent.js";
 import { applyEvent, type TaskStore } from "../store/store.js";
 import { runAttempt } from "../worker/attempt.js";
 import { git } from "../worker/exec.js";
@@ -43,28 +44,39 @@ export async function runLocal(o: RunLocalOptions) {
       console.log(`[run-local] ${spec.id} attempt ${task.state.attempt} in ${dir}`);
 
       const push = () => git(dir, "push", "--force", "origin", `HEAD:refs/heads/${branchFor(spec.id)}`);
-      const outcome = await runAttempt(task, {
-        repoDir: dir,
-        factoryDir: join(o.repoRoot, "factory"),
-        base,
-        maxAgentCostUsd: o.maxAgentCostUsd,
-        log: (m) => console.log(m),
-        pushBranch: async () => {
-          if (o.openPr) push();
-        },
-        publish: async (s, summary) => {
-          if (!o.openPr) {
-            console.log(`[run-local] ${s.id} passed gates and review; branch ${branchFor(s.id)} is in ${dir} (no --pr, not pushed)`);
-            return {};
-          }
-          push();
-          return openPr(dir, base, s, prBody(s, task.state, summary.review, summary.gates));
-        },
-      });
+      let outcome;
+      try {
+        outcome = await runAttempt(task, {
+          repoDir: dir,
+          factoryDir: join(o.repoRoot, "factory"),
+          base,
+          maxAgentCostUsd: o.maxAgentCostUsd,
+          log: (m) => console.log(m),
+          pushBranch: async () => {
+            if (o.openPr) push();
+          },
+          publish: async (s, summary) => {
+            if (!o.openPr) {
+              console.log(`[run-local] ${s.id} passed gates and review; branch ${branchFor(s.id)} is in ${dir} (no --pr, not pushed)`);
+              return {};
+            }
+            push();
+            return openPr(dir, base, s, prBody(s, task.state, summary.review, summary.gates));
+          },
+        });
+      } catch (e) {
+        // Same as the Step Functions Finalize step: never leave a task IN_PROGRESS after a crash.
+        await finalizeAttempt(o.store, spec.id, task.state.attempt, `CRASHED (${e instanceof Error ? e.message : e})`);
+        throw e;
+      }
 
       const after = await recordOutcome(o.store, outcome);
       console.log(`[run-local] ${spec.id} -> ${outcome.kind}; now ${after.state.status}; cost $${outcome.usage.costUsd}`);
       if (outcome.feedback && outcome.kind !== "pr_opened") console.log(`[run-local] feedback:\n${outcome.feedback}`);
+      if (outcome.kind === "agent_error" && ENVIRONMENTAL.test(outcome.feedback ?? "")) {
+        console.log("[run-local] stopping: this is an environment problem (credentials, model access or quota), not the task. Fix it, then `factory requeue` the task if it FAILED.");
+        break;
+      }
     }
   } finally {
     await o.store.releaseLock(owner);
