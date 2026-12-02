@@ -39,10 +39,11 @@ tasks:
       - docs/architecture/README.md#14.2
       - docs/architecture/adr/ADR-0011-dynamodb-table-per-module.md
       - docs/architecture/adr/ADR-0022-observability-cost-controls.md
+      - docs/architecture/adr/ADR-0040-operations-readiness.md
     srs: [NFR-01, NFR-05, NFR-09, NFR-12]
-    adrs: [ADR-0011, ADR-0022]
+    adrs: [ADR-0011, ADR-0022, ADR-0040]
     description: >
-      QmathMonitoredFunction: Node 22 arm64 NodejsFunction, alias live, log group with retention, error/throttle alarms,
+      QmathMonitoredFunction: Node 24 (nodejs24.x) arm64 NodejsFunction, alias live, log group with retention, error/throttle alarms,
       optional reserved concurrency, X-Ray opt-in. QmathModuleData: on-demand table with MaxRead/Write guard, PITR (prod),
       deletion protection, CMK, RETAIN, tags incl. qmath:backup=daily, optional stream for outbox.
     acceptance:
