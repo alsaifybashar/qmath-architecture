@@ -56,3 +56,12 @@ describe("transitions", () => {
     expect(() => transition(s, state("A-01", "IN_PROGRESS", { attempt: 1 }), { type: "pr_closed" }, NOW)).toThrow(TransitionError);
   });
 });
+
+describe("set_feedback", () => {
+  it("replaces feedback without changing status or attempts", () => {
+    const s = spec("A-01");
+    const next = transition(s, state("A-01", "READY", { attempt: 2, lastFeedback: "old" }), { type: "set_feedback", feedback: "new" });
+    expect(next).toMatchObject({ status: "READY", attempt: 2, lastFeedback: "new", version: 1 });
+    expect(() => transition(s, state("A-01", "IN_PROGRESS"), { type: "set_feedback", feedback: "x" })).toThrow();
+  });
+});

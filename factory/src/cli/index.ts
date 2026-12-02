@@ -6,6 +6,7 @@
  *   seed [--wave n,...]          Insert/update task specs in the store (never resets state)
  *   status [--all]               Task counts by status, spend, and the non-DONE tasks
  *   requeue <id> [--feedback t]  FAILED -> READY with attempts reset
+ *   feedback <id> --feedback t   Replace the feedback the next attempt sees (READY, FAILED or BLOCKED)
  *   merged <id> | closed <id>    Record a human merge / close of a task's PR (normally the webhook does this)
  *   pause [--reason t] | resume  Stop or restart task selection
  *   run-local [--task id] [--max n] [--pr]
@@ -144,6 +145,12 @@ async function main(argv: string[]) {
         : { type: "pr_closed" as const, feedback: values.feedback };
       const s = await applyEvent(openStore(values.store!), id, ev);
       console.log(`${id} -> ${s.status}`);
+      return;
+    }
+    case "feedback": {
+      if (!id || !values.feedback) throw new Error("feedback needs a task id and --feedback");
+      const s = await applyEvent(openStore(values.store!), id, { type: "set_feedback", feedback: values.feedback });
+      console.log(`${id}: feedback replaced (${s.status}, attempt ${s.attempt})`);
       return;
     }
     case "pause":
