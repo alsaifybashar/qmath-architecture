@@ -1,6 +1,6 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { ModelTier, Role, Usage } from "../types.js";
-import { agentModelId, costOf } from "../models.js";
+import { agentModelId, costOf, provider } from "../models.js";
 
 /**
  * Tools per role. No role gets WebFetch/WebSearch: fetched pages are an injection vector and
@@ -51,8 +51,13 @@ export function agentEnv(base: NodeJS.ProcessEnv, creds?: AgentRunInput["awsCred
     env.AWS_SECRET_ACCESS_KEY = creds.secretAccessKey;
     if (creds.sessionToken) env.AWS_SESSION_TOKEN = creds.sessionToken;
   }
-  env.CLAUDE_CODE_USE_BEDROCK = "1";
-  env.AWS_REGION = base.FACTORY_BEDROCK_REGION ?? base.AWS_REGION ?? "eu-north-1";
+  if (provider(base) === "bedrock") {
+    env.CLAUDE_CODE_USE_BEDROCK = "1";
+    env.AWS_REGION = base.FACTORY_BEDROCK_REGION ?? base.AWS_REGION ?? "eu-north-1";
+  } else {
+    // Claude API: the SDK authenticates with ANTHROPIC_API_KEY, passed through from the harness.
+    delete env.CLAUDE_CODE_USE_BEDROCK;
+  }
   return env;
 }
 
@@ -70,8 +75,8 @@ export interface AgentRunResult {
 export const ENVIRONMENTAL = /Failed to authenticate|not available for this account|AccessDenied|UnrecognizedClient|ExpiredToken|ThrottlingException|ServiceQuotaExceeded|ECONNREFUSED|ENOTFOUND/i;
 
 /**
- * Runs one Claude Agent SDK session on Amazon Bedrock. The SDK reads CLAUDE_CODE_USE_BEDROCK and
- * AWS_REGION from the environment; credentials come from the CodeBuild role.
+ * Runs one Claude Agent SDK session on the configured provider (see models.ts `provider`): the Claude
+ * API with ANTHROPIC_API_KEY, or Bedrock with CLAUDE_CODE_USE_BEDROCK and AWS credentials.
  */
 export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
   const model = agentModelId(input.tier);

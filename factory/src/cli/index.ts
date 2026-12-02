@@ -13,7 +13,7 @@
  *
  * Store: --store file:<path> (default file:.factory-state/state.json) or --store dynamo:<table>.
  */
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { loadBacklog, BacklogError } from "../backlog/load.js";
@@ -27,6 +27,11 @@ import { mermaid } from "./graph.js";
 import { runLocal } from "./run-local.js";
 
 export const REPO_ROOT = resolve(import.meta.dirname, "../../..");
+
+// Local secrets (ANTHROPIC_API_KEY, FACTORY_PROVIDER, ...) can live in factory/.env, which is gitignored.
+// Variables already set in the environment win.
+const ENV_FILE = join(REPO_ROOT, "factory", ".env");
+if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
 
 function openStore(spec: string): TaskStore {
   const [kind, ...rest] = spec.split(":");

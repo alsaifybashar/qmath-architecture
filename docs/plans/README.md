@@ -32,8 +32,14 @@ The plans that shaped this repository, in the order they were written.
 - Backlog: NFR-04 was uncovered (now on MONO-03's cfn-guard rules); QA-04 used the read-only reviewer role and
   would have overwritten the v2 review; MONO-01 no longer puts `factory/` in the root workspace.
 
+**Decided 2026-12-02:** the factory uses the Claude API (`FACTORY_PROVIDER=anthropic`, the default), with a USD 300
+monthly cap enforced by a Claude Console spend limit and by the harness. Bedrock stays one setting away
+(`FACTORY_PROVIDER=bedrock`) and is still the provider for the product's tutor. See ADR-0041.
+
 **Next**
-- `factory run-local --task MONO-01` against Bedrock (the first real agent run).
+- `factory run-local --task MONO-01` on the Claude API (the first real agent run), once `ANTHROPIC_API_KEY` is set.
+- `infra/config/{dev,prod}.ts` with the new organization's account IDs.
+- Before wave 2: AWS Support request for Bedrock tokens-per-minute quota in `qmath-dev` and `qmath-prod`, eu-north-1.
 - `factory/infra` CDK stacks (data, workers, Step Functions loop, GitHub webhook, observability, budget).
 - ADR for the factory account and `docs/factory.md`.
 - `factory decompose` for the module epics not yet written (plan 04 §1.4 step 2).

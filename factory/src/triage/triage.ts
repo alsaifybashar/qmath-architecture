@@ -1,5 +1,5 @@
 import type { GateResult, TaskSpec, Usage } from "../types.js";
-import { text } from "../llm/bedrock.js";
+import { text } from "../llm/claude.js";
 import { tierFor } from "../models.js";
 import { formatGateFailure } from "../worker/gates.js";
 

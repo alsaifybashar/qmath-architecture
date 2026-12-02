@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { agentEnv } from "../src/worker/agent.js";
-import { agentModelId, modelId, tierFor } from "../src/models.js";
+import { agentModelId, checkProviderCredentials, modelId, provider, tierFor } from "../src/models.js";
 
 const base = {
   PATH: "/usr/bin",
@@ -11,6 +11,7 @@ const base = {
   FACTORY_GITHUB_SECRET_ID: "x",
   GIT_CONFIG_VALUE_0: "AUTHORIZATION: basic abc",
   FACTORY_BEDROCK_REGION: "eu-north-1",
+  FACTORY_PROVIDER: "bedrock",
 };
 
 describe("agentEnv", () => {
@@ -27,11 +28,35 @@ describe("agentEnv", () => {
   });
 });
 
+describe("agentEnv on the Claude API", () => {
+  it("does not route the agent to Bedrock and passes the API key through", () => {
+    const env = agentEnv({ PATH: "/usr/bin", ANTHROPIC_API_KEY: "sk-test", CLAUDE_CODE_USE_BEDROCK: "1", FACTORY_GITHUB_SECRET_ID: "x" });
+    expect(env.CLAUDE_CODE_USE_BEDROCK).toBeUndefined();
+    expect(env.ANTHROPIC_API_KEY).toBe("sk-test");
+    expect(env.FACTORY_GITHUB_SECRET_ID).toBeUndefined();
+  });
+});
+
 describe("models", () => {
-  it("uses EU inference profiles for the coding agent and regional IDs for Mantle", () => {
-    expect(agentModelId("sonnet", {})).toBe("eu.anthropic.claude-sonnet-5-5");
-    expect(modelId("opus", {})).toBe("anthropic.claude-opus-5-5");
-    expect(agentModelId("haiku", { FACTORY_AGENT_MODEL_HAIKU: "arn:x" })).toBe("arn:x");
+  const bedrock = { FACTORY_PROVIDER: "bedrock" };
+
+  it("defaults to the Claude API with first-party model IDs", () => {
+    expect(provider({})).toBe("anthropic");
+    expect(agentModelId("sonnet", {})).toBe("claude-sonnet-5-5");
+    expect(modelId("opus", {})).toBe("claude-opus-5-5");
+  });
+
+  it("on Bedrock, uses EU inference profiles for the agent and regional IDs for Mantle", () => {
+    expect(agentModelId("sonnet", bedrock)).toBe("eu.anthropic.claude-sonnet-5-5");
+    expect(modelId("opus", bedrock)).toBe("anthropic.claude-opus-5-5");
+    expect(agentModelId("haiku", { ...bedrock, FACTORY_AGENT_MODEL_HAIKU: "arn:x" })).toBe("arn:x");
+  });
+
+  it("rejects an unknown provider and fails fast without an API key", () => {
+    expect(() => provider({ FACTORY_PROVIDER: "openai" })).toThrow();
+    expect(() => checkProviderCredentials({})).toThrow(/ANTHROPIC_API_KEY/);
+    expect(() => checkProviderCredentials({ ANTHROPIC_API_KEY: "k" })).not.toThrow();
+    expect(() => checkProviderCredentials(bedrock)).not.toThrow();
   });
 
   it("maps roles to tiers with overrides and the opus escape hatch", () => {

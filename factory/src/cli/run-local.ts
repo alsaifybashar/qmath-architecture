@@ -3,6 +3,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_LOOP_CONFIG, finalizeAttempt, planIteration, recordOutcome } from "../loop/core.js";
 import { ENVIRONMENTAL } from "../worker/agent.js";
+import { checkProviderCredentials } from "../models.js";
 import { applyEvent, type TaskStore } from "../store/store.js";
 import { runAttempt } from "../worker/attempt.js";
 import { git } from "../worker/exec.js";
@@ -27,6 +28,7 @@ export interface RunLocalOptions {
  * .factory-state/work/. Uses the developer's own AWS credentials (Bedrock) and `gh` login (PRs).
  */
 export async function runLocal(o: RunLocalOptions) {
+  checkProviderCredentials();
   const base = o.base ?? process.env.FACTORY_BASE_BRANCH ?? "main";
   const origin = git(o.repoRoot, "remote", "get-url", "origin");
   const owner = `local-${process.pid}`;
