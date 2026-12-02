@@ -1,6 +1,6 @@
 # ADR-0014: Claude Haiku 5.5 default, Sonnet 5.5 for deep answers and grading escalation, Nova fallbacks, EU profiles
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0036](ADR-0036-ai-evaluation-grading-review.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Binding decision 6; working/05 ADR-AI-1/2
 
 ## Context

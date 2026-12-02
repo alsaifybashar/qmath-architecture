@@ -1,6 +1,6 @@
 # ADR-0026: Internal immutable `qmathUserId`, decoupled from the Cognito `sub`
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0028](ADR-0028-identity-claim-source.md), [ADR-0039](ADR-0039-recovery-account-restore-hardening.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Well-Architected review F-01 (High); ADR-0008, ADR-0011, ADR-0020
 
 ## Context

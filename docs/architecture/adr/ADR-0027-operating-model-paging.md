@@ -1,6 +1,6 @@
 # ADR-0027: Operating model, paging and single-operator break-glass
 
-- **Status:** Accepted (2026-12-01). The team roster is to be confirmed by the PO before launch.
+- **Status:** Accepted (2026-12-01). The team roster is to be confirmed by the PO before launch. Amended by [ADR-0030](ADR-0030-cost-rebase-observability-config.md), [ADR-0040](ADR-0040-operations-readiness.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Well-Architected review F-02 (High) and F-04 (Medium); ADR-0020, ADR-0022, ADR-0023
 
 ## Context

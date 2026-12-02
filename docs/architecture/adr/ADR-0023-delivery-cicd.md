@@ -1,6 +1,6 @@
 # ADR-0023: GitHub Actions with OIDC, pnpm + Turborepo monorepo, Data/Svc stacks per module, SSM cross-stack references
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0040](ADR-0040-operations-readiness.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Binding decision 8; working/08 ADR-D1..D9, working/02 ADR-IA-07
 
 ## Context

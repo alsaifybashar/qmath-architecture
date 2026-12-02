@@ -31,3 +31,16 @@ Short-form ADRs (Status, Context, Decision, Alternatives, Consequences). To chan
 | [ADR-0025](ADR-0025-edge-path-conventions.md) | Public path and naming conventions across planes | working/01, 03, 05, 06 (reconciled) |
 | [ADR-0026](ADR-0026-internal-user-id.md) | Internal immutable `qmathUserId`, decoupled from the Cognito `sub` | Well-Architected review F-01 |
 | [ADR-0027](ADR-0027-operating-model-paging.md) | Operating model, paging and single-operator break-glass | Well-Architected review F-02, F-04 |
+| [ADR-0028](ADR-0028-identity-claim-source.md) | `qm:uid` only from profile `IDMAP` (fail-closed); `custom:qmid` mutable and non-authoritative; privacy stores keyed on `qmathUserId` | Well-Architected review v2 W2-01 |
+| [ADR-0029](ADR-0029-erasure-ledger.md) | Erasure ledger written by the GDPR orchestrator to the audit Object Lock bucket; replay covers tables, S3 and Cognito | Well-Architected review v2 W2-02 |
+| [ADR-0030](ADR-0030-cost-rebase-observability-config.md) | Cost re-base: module-level alarms, scoped AppConfig, maintenance flag in SSM, dynamic AI cap, lean dev | Well-Architected review v2 W2-03, W2-11, W2-28 |
+| [ADR-0031](ADR-0031-origin-enforcement.md) | Reject CloudFront-bypass requests before Lambda: route throttles, origin authorizer, admin origin mTLS | Well-Architected review v2 W2-04 |
+| [ADR-0032](ADR-0032-async-grading-timeout-budgets.md) | Async symbolic grading on exam submit; one timeout-budget rule (admin, Stripe, CMS publish, tutor) | Well-Architected review v2 W2-05, W2-06 |
+| [ADR-0033](ADR-0033-outbox-relay-hardening.md) | Outbox relay hardening: bounded retries, S3 failure destination, publish marker and sweeper, backlog alarms | Well-Architected review v2 W2-07, W2-29 |
+| [ADR-0034](ADR-0034-edge-caching-on-pro.md) | No API edge caching on Pro; catalogue, outlines and plans as static locale bundles | Well-Architected review v2 W2-20 |
+| [ADR-0035](ADR-0035-ai-accounting-quotas.md) | AI accounting v2: per-pool ladder, conflict handling, cache toggles, quota sizing, guardrail-first pipeline | Well-Architected review v2 W2-21..24, W2-34, W2-35 |
+| [ADR-0036](ADR-0036-ai-evaluation-grading-review.md) | AI evaluation, prompt versioning, calibration gate and human review for AI grading | Well-Architected review v2 W2-25, W2-26 |
+| [ADR-0037](ADR-0037-incident-response-dpia.md) | Security incident and breach response, forensic data events, DPIA launch gate | Well-Architected review v2 W2-27 |
+| [ADR-0038](ADR-0038-student-auth-hardening-rcp.md) | Student auth hardening (Cognito WAF, same-origin token handler) and RCP federation exemptions | Well-Architected review v2 W2-14..16 |
+| [ADR-0039](ADR-0039-recovery-account-restore-hardening.md) | Recovery account with MPA, platform rebuild runbook, backup tiers, RB-01/RB-11 hardening | Well-Architected review v2 W2-17..19, W2-39, W2-43 |
+| [ADR-0040](ADR-0040-operations-readiness.md) | Operations readiness: per-Region paging, severity, runbook catalogue, SLOs, ORR, client telemetry, maintenance plan | Well-Architected review v2 W2-08..10, W2-12, W2-13, W2-38, W2-45..47 |

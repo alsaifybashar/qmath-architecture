@@ -1,6 +1,6 @@
 # ADR-0012: Published content as immutable JSON on S3/CloudFront; signed cookies for premium; exams keep their own projection
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0034](ADR-0034-edge-caching-on-pro.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Binding decision 5; working/03 ADR-C9, working/04 ADR 4–5
 
 ## Context

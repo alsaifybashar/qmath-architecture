@@ -1,6 +1,6 @@
 # ADR-0002: EU residency enforced by region SCPs, an RCP and EU-only Bedrock profiles
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0035](ADR-0035-ai-accounting-quotas.md), [ADR-0038](ADR-0038-student-auth-hardening-rcp.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** working/02 §4.5, working/05 §4, working/06 §4.5
 
 ## Context

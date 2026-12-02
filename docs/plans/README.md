@@ -8,6 +8,7 @@ The plans that shaped this repository, in the order they were written.
 | 02 | [Connection design and draw.io diagrams](02-connection-design-and-drawio.md) | Done. Folded into 03 |
 | 03 | [Multi-agent architecture design → `.drawio`](03-multi-agent-architecture-design.md) | Done. Merged to the `architecture/aws-design` branch (`docs/architecture/`: README, ADRs, contracts, cost estimate, draw.io diagram) |
 | 04 | [Qmath Factory: agent backlog + AWS-native harness](04-qmath-factory-backlog-and-harness.md) | In progress on `factory/harness` |
+| 05 | [Multi-agent Well-Architected review v2](05-well-architected-review-v2.md) | Done on `architecture/wa-review-v2` (not committed): 7 pillar agents + challenger, 13 new ADRs (0028–0040), design v1.1 |
 
 ## Progress on plan 04 (as of 2026-12-02)
 

@@ -1,6 +1,6 @@
 # ADR-0016: Injected lesson context packs, input-only Guardrails, invocation logging off in prod
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0035](ADR-0035-ai-accounting-quotas.md), [ADR-0036](ADR-0036-ai-evaluation-grading-review.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** working/05 ADR-AI-3/6/7/8
 
 ## Context

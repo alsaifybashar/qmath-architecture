@@ -1,6 +1,6 @@
 # ADR-0018: Admin audit: synchronous, fail-closed write to an S3 Object Lock bucket in the security account
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0029](ADR-0029-erasure-ledger.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Binding decision 7; working/04 ADR 10, working/06 ADR-SEC-03
 
 ## Context

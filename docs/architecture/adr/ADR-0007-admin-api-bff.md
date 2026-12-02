@@ -1,6 +1,6 @@
 # ADR-0007: Admin API is an HTTP API behind the admin distribution, with a BFF and per-module admin ports
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0031](ADR-0031-origin-enforcement.md), [ADR-0032](ADR-0032-async-grading-timeout-budgets.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Binding decision 3; working/03 ADR-C11, working/02 ADR-IA-04 (rejected)
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-0021: Cost-aware detective baseline and KMS keys per data class
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0037](ADR-0037-incident-response-dpia.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** working/06 ADR-SEC-04/05/09
 
 ## Context

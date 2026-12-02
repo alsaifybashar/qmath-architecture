@@ -1,6 +1,6 @@
 # ADR-0004: CloudFront flat-rate Pro for the student distribution, pay-as-you-go for admin
 
-- **Status:** Accepted (2026-12-01)
+- **Status:** Accepted (2026-12-01). Amended by [ADR-0034](ADR-0034-edge-caching-on-pro.md) (2026-12-02; Well-Architected review v2).
 - **Sources:** Binding decision 2; working/01 ADR-E3/E5
 
 ## Context

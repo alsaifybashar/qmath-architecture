@@ -33,6 +33,7 @@ _RES = {
     "iam": ("resIcon=mxgraph.aws4.identity_and_access_management", "#DD344C"),
     "identitycenter": ("resIcon=mxgraph.aws4.single_sign_on", "#DD344C"),
     "kms": ("resIcon=mxgraph.aws4.key_management_service", "#DD344C"),
+    "ram": ("resIcon=mxgraph.aws4.resource_access_manager", "#DD344C"),
     "secrets": ("resIcon=mxgraph.aws4.secrets_manager", "#DD344C"),
     "guardduty": ("resIcon=mxgraph.aws4.guardduty", "#DD344C"),
     "securityhub": ("resIcon=mxgraph.aws4.security_hub", "#DD344C"),
