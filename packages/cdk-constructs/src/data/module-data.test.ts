@@ -1,5 +1,6 @@
 import { Annotations, Match, Template } from 'aws-cdk-lib/assertions';
 import { Aspects } from 'aws-cdk-lib';
+import { AttributeType } from 'aws-cdk-lib/aws-dynamodb';
 import { AwsSolutionsChecks, ServerlessChecks } from 'cdk-nag';
 import { describe, expect, it } from 'vitest';
 import { testStack } from '../function/fixtures/synth.js';
@@ -116,6 +117,31 @@ describe('QmathModuleData validation', () => {
           outboxStream: true,
         }),
     ).toThrow(/no stream/);
+  });
+
+  it('fails synth when a GSI or LSI is added to the pseudonym table', () => {
+    const mk = () => {
+      const t = testStack();
+      const data = new QmathModuleData(t.stack, 'Data', {
+        env: 'prod', module: 'analytics', tableName: 'pseudonym', backupTier: 'B', encryptionKey: t.key,
+      });
+      return { t, data };
+    };
+    const g = mk();
+    g.data.table.addGlobalSecondaryIndex({ indexName: 'rev', partitionKey: { name: 'pseudoId', type: AttributeType.STRING } });
+    expect(() => Template.fromStack(g.t.stack)).toThrow(/no reverse index: remove the GSI/);
+    const l = mk();
+    l.data.table.addLocalSecondaryIndex({ indexName: 'lsi', sortKey: { name: 'x', type: AttributeType.STRING } });
+    expect(() => Template.fromStack(l.t.stack)).toThrow(/no reverse index: remove the LSI/);
+  });
+
+  it('allows a GSI on other tables', () => {
+    const { t, data } = (() => {
+      const x = testStack();
+      return { t: x, data: new QmathModuleData(x.stack, 'Data', { env: 'prod', module: 'billing', backupTier: 'A', encryptionKey: x.key }) };
+    })();
+    data.table.addGlobalSecondaryIndex({ indexName: 'stripe', partitionKey: { name: 'gsi1pk', type: AttributeType.STRING } });
+    Template.fromStack(t.stack).hasResourceProperties('AWS::DynamoDB::Table', { GlobalSecondaryIndexes: Match.anyValue() });
   });
 
   it('rejects unknown modules and environments and bad names', () => {

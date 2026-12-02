@@ -1,4 +1,4 @@
-import { RemovalPolicy, Tags } from 'aws-cdk-lib';
+import { RemovalPolicy, Stack, Tags } from 'aws-cdk-lib';
 import {
   AttributeType,
   BillingMode,
@@ -7,6 +7,7 @@ import {
   TableEncryption,
   StreamViewType,
 } from 'aws-cdk-lib/aws-dynamodb';
+import type { CfnTable } from 'aws-cdk-lib/aws-dynamodb';
 import type { IKey } from 'aws-cdk-lib/aws-kms';
 import { Construct } from 'constructs';
 import {
@@ -92,6 +93,22 @@ export class QmathModuleData extends Construct {
       timeToLiveAttribute: TTL_ATTRIBUTE,
       ...(props.outboxStream === true ? { stream: StreamViewType.NEW_IMAGE } : {}),
     });
+
+    if (base === 'pseudonym') {
+      this.node.addValidation({
+        validate: () => {
+          const cfn = this.table.node.defaultChild as CfnTable;
+          const stack = Stack.of(this);
+          const gsi = stack.resolve(cfn.globalSecondaryIndexes) as unknown[] | undefined;
+          const lsi = stack.resolve(cfn.localSecondaryIndexes) as unknown[] | undefined;
+          const errors: string[] = [];
+          if (gsi && gsi.length > 0) errors.push('The pseudonym table has no reverse index: remove the GSI (README §4.4, ADR-0028)');
+          if (lsi && lsi.length > 0) errors.push('The pseudonym table has no reverse index: remove the LSI (README §4.4, ADR-0028)');
+          if (cfn.streamSpecification !== undefined) errors.push('The pseudonym table has no stream (README §4.4, ADR-0028)');
+          return errors;
+        },
+      });
+    }
 
     Tags.of(this.table).add(TAG_MODULE, props.module);
     Tags.of(this.table).add(TAG_BACKUP, props.backupTier);

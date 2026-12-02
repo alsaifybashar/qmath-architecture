@@ -11,6 +11,7 @@ const base: QmathMonitoredFunctionProps = {
   env: 'prod',
   module: 'profile',
   name: 'api',
+  runbookId: 'RB-06',
   entry: HANDLER_ENTRY,
   depsLockFilePath: LOCK_FILE,
   bundling: { assetHash: 'fixed-for-tests' },
@@ -76,8 +77,8 @@ describe('QmathMonitoredFunction defaults', () => {
     });
   });
 
-  it('creates no alarms and no reserved concurrency unless asked', () => {
-    template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
+  it('creates only the module-level alarms and no reserved concurrency unless asked', () => {
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
     const fn = Object.values(template.findResources('AWS::Lambda::Function'))[0];
     expect(fn?.Properties).not.toHaveProperty('ReservedConcurrentExecutions');
   });
@@ -124,17 +125,19 @@ describe('QmathMonitoredFunction options', () => {
     });
   });
 
-  it('creates error and throttle alarms on the live alias when asked', () => {
+  it('creates an extra error and throttle alarm pair on the live alias when asked', () => {
     const { template } = build({ functionAlarms: true });
-    template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 4);
     template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      AlarmName: 'qmath-prod-profile-api-errors',
+      AlarmDescription: Match.stringLikeRegexp('Runbook: RB-06'),
       MetricName: 'Errors',
       Namespace: 'AWS/Lambda',
       Threshold: 1,
       TreatMissingData: 'notBreaching',
       Dimensions: Match.arrayWith([{ Name: 'Resource', Value: Match.anyValue() }]),
     });
-    template.hasResourceProperties('AWS::CloudWatch::Alarm', { MetricName: 'Throttles' });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', { AlarmName: 'qmath-prod-profile-api-throttles', MetricName: 'Throttles' });
   });
 
   it('encrypts the log group with the given key', () => {
@@ -154,6 +157,60 @@ describe('QmathMonitoredFunction options', () => {
     build({ logRetention: RetentionDays.THREE_MONTHS }).template.hasResourceProperties('AWS::Logs::LogGroup', {
       RetentionInDays: 90,
     });
+  });
+});
+
+describe('module-level alarms (ADR-0030, README §14.2)', () => {
+  function stackWith(fns: [string, string][]) {
+    const t = testStack();
+    fns.forEach(([module, name], i) => {
+      new QmathMonitoredFunction(t.stack, `Fn${i}`, { ...base, module: module as never, name });
+    });
+    return Template.fromStack(t.stack);
+  }
+
+  it('creates exactly one Errors and one Throttles alarm for two functions of the same module', () => {
+    const template = stackWith([['profile', 'api'], ['profile', 'cleanup']]);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      AlarmName: 'qmath-prod-profile-errors',
+      AlarmDescription: Match.stringLikeRegexp('Runbook: RB-06'),
+      ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+      Threshold: 1,
+      TreatMissingData: 'notBreaching',
+      Metrics: Match.arrayWith([
+        Match.objectLike({ Expression: 'SUM(METRICS())', ReturnData: true }),
+        Match.objectLike({ Id: 'm0', ReturnData: false, MetricStat: Match.objectLike({ Metric: Match.objectLike({ MetricName: 'Errors' }) }) }),
+        Match.objectLike({ Id: 'm1', ReturnData: false }),
+      ]),
+    });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      AlarmName: 'qmath-prod-profile-throttles',
+      Metrics: Match.arrayWith([
+        Match.objectLike({ Id: 'm1', MetricStat: Match.objectLike({ Metric: Match.objectLike({ MetricName: 'Throttles' }) }) }),
+      ]),
+    });
+  });
+
+  it('creates four alarms for functions in two modules', () => {
+    const template = stackWith([['profile', 'api'], ['content', 'api'], ['content', 'publish']]);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 4);
+    for (const n of ['profile-errors', 'profile-throttles', 'content-errors', 'content-throttles']) {
+      template.hasResourceProperties('AWS::CloudWatch::Alarm', { AlarmName: `qmath-prod-${n}` });
+    }
+  });
+
+  it('splits into extra alarms past the 10-metric limit of metric math', () => {
+    const template = stackWith(Array.from({ length: 11 }, (_, i) => ['profile', `fn${i}`] as [string, string]));
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 4);
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', { AlarmName: 'qmath-prod-profile-errors-2' });
+  });
+
+  it('rejects mixed runbook links within one module and malformed ones', () => {
+    const t = testStack();
+    new QmathMonitoredFunction(t.stack, 'A', base);
+    expect(() => new QmathMonitoredFunction(t.stack, 'B', { ...base, name: 'other', runbookId: 'RB-02' })).toThrow(/already uses runbook/);
+    expect(() => new QmathMonitoredFunction(t.stack, 'C', { ...base, name: 'third', runbookId: 'runbook' })).toThrow(/Invalid runbookId/);
   });
 });
 
@@ -186,6 +243,25 @@ describe('QmathMonitoredFunction validation', () => {
     expect(() => new QmathMonitoredFunction(t.stack, 'A', { ...base, name: 'x'.repeat(60) })).toThrow(/exceeds 64/);
   });
 
+  it.each([
+    ['tutor', 'api'],
+    ['exams', 'grade'],
+    ['notifications', 'send'],
+    ['billing', 'webhook'],
+  ] as const)('allows X-Ray on %s-%s', (module, name) => {
+    const t = testStack();
+    expect(() => new QmathMonitoredFunction(t.stack, 'A', { ...base, module, name, xray: true })).not.toThrow();
+  });
+
+  it.each([
+    ['profile', 'api'],
+    ['billing', 'api'],
+    ['content', 'api'],
+  ] as const)('rejects X-Ray on %s-%s (ADR-0022)', (module, name) => {
+    const t = testStack();
+    expect(() => new QmathMonitoredFunction(t.stack, 'A', { ...base, module, name, xray: true })).toThrow(/X-Ray is allowed only/);
+  });
+
   it('rejects zero reserved concurrency', () => {
     const t = testStack();
     expect(() => new QmathMonitoredFunction(t.stack, 'A', { ...base, reservedConcurrentExecutions: 0 })).toThrow(/at least 1/);
@@ -195,7 +271,7 @@ describe('QmathMonitoredFunction validation', () => {
 describe('cdk-nag', () => {
   it.each([false, true])('passes AwsSolutions and Serverless checks with xray=%s', (xray) => {
     const t = testStack();
-    new QmathMonitoredFunction(t.stack, 'Fn', { ...base, xray, reservedConcurrentExecutions: 10 });
+    new QmathMonitoredFunction(t.stack, 'Fn', { ...base, module: xray ? 'tutor' : 'profile', xray, reservedConcurrentExecutions: 10 });
     Aspects.of(t.stack).add(new AwsSolutionsChecks({ verbose: true }));
     Aspects.of(t.stack).add(new ServerlessChecks({ verbose: true }));
     const errors = Annotations.fromStack(t.stack).findError('*', Match.stringLikeRegexp('.*'));

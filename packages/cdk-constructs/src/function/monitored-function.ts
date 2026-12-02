@@ -15,6 +15,7 @@ import { type BundlingOptions, NodejsFunction, OutputFormat } from 'aws-cdk-lib/
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { NagSuppressions } from 'cdk-nag';
 import { Construct } from 'constructs';
+import { QmathModuleAlarms, RUNBOOK_ID } from './module-alarms.js';
 import { assertEnv, assertModule, assertSegment, type EnvName, type QmathModule, resourceName, TAG_MODULE } from './naming.js';
 
 export const LIVE_ALIAS_NAME = 'live';
@@ -30,6 +31,11 @@ export function defaultLogRetention(env: EnvName, module: QmathModule, name: str
   if (module === 'billing' || module === 'admin') return RetentionDays.THREE_MONTHS;
   if (module === 'content' || (module === 'analytics' && name === 'ingest')) return RetentionDays.TWO_WEEKS;
   return RetentionDays.ONE_MONTH;
+}
+
+/** ADR-0022: X-Ray is active only on tutor, exams, billing webhook and notifications. */
+export function xrayAllowed(module: QmathModule, name: string): boolean {
+  return module === 'tutor' || module === 'exams' || module === 'notifications' || (module === 'billing' && name === 'webhook');
 }
 
 export interface QmathMonitoredFunctionProps {
@@ -58,8 +64,13 @@ export interface QmathMonitoredFunctionProps {
   /** CMK for the log group (`qmath-pii`). */
   readonly logEncryptionKey?: IKey;
   /**
-   * Per-function Errors and Throttles alarms. Off by default: alarms are per module and account,
-   * not per function (ADR-0030, README §13). Enable for a function that needs its own alarm.
+   * Runbook linked from every alarm description, `RB-nn` or `PB-nn` (ADR-0040). Every function of a
+   * module must pass the same value: the module-level alarms carry one link.
+   */
+  readonly runbookId: string;
+  /**
+   * An extra Errors and Throttles alarm pair for this function alone. Off by default: the module-level
+   * alarms from {@link QmathModuleAlarms} are always created (ADR-0030, README §14.2).
    */
   readonly functionAlarms?: boolean;
   readonly codeSigningConfig?: ICodeSigningConfig;
@@ -70,7 +81,9 @@ export interface QmathMonitoredFunctionProps {
 
 /**
  * A Node.js 24 arm64 Lambda with a `live` alias, an explicit log group with retention, JSON logs,
- * Powertools environment, its own least-privilege role and optional X-Ray (README §13, §14.2).
+ * Powertools environment, its own least-privilege role, optional X-Ray and registration with the
+ * module-level Errors and Throttles alarms (README §13, §14.2, ADR-0030). The task text says Node 22;
+ * ADR-0040 (Accepted, "Maintenance plan": standardise on `nodejs24.x`) supersedes it.
  * Integrations and grants for callers use {@link QmathMonitoredFunction.alias}.
  */
 export class QmathMonitoredFunction extends Construct {
@@ -86,12 +99,21 @@ export class QmathMonitoredFunction extends Construct {
     assertEnv(props.env);
     assertModule(props.module);
     assertSegment(props.name, 'function name');
+    if (!RUNBOOK_ID.test(props.runbookId)) {
+      throw new Error(`Invalid runbookId "${props.runbookId}"; expected RB-nn or PB-nn (ADR-0040)`);
+    }
     const functionName = resourceName(props.env, props.module, props.name);
     if (functionName.length > MAX_FUNCTION_NAME_LENGTH) {
       throw new Error(`Function name "${functionName}" exceeds ${MAX_FUNCTION_NAME_LENGTH} characters`);
     }
     if (props.reservedConcurrentExecutions !== undefined && props.reservedConcurrentExecutions < 1) {
       throw new Error('reservedConcurrentExecutions must be at least 1; omit it to leave the function uncapped');
+    }
+
+    if (props.xray === true && !xrayAllowed(props.module, props.name)) {
+      throw new Error(
+        `X-Ray is allowed only on tutor, exams, notifications and billing-webhook (ADR-0022); not on ${props.module}-${props.name}`,
+      );
     }
 
     this.logGroup = new LogGroup(this, 'LogGroup', {
@@ -150,18 +172,20 @@ export class QmathMonitoredFunction extends Construct {
 
     Tags.of(this).add(TAG_MODULE, props.module);
 
+    QmathModuleAlarms.of(this, props.env, props.module, props.runbookId).register(this.alias, functionName);
+
     if (props.functionAlarms === true) {
-      this.errorsAlarm = this.createAlarm('Errors', this.alias.metricErrors({ period: Duration.minutes(5) }), functionName);
-      this.throttlesAlarm = this.createAlarm('Throttles', this.alias.metricThrottles({ period: Duration.minutes(5) }), functionName);
+      this.errorsAlarm = this.createAlarm('Errors', this.alias.metricErrors({ period: Duration.minutes(5) }), functionName, props.runbookId);
+      this.throttlesAlarm = this.createAlarm('Throttles', this.alias.metricThrottles({ period: Duration.minutes(5) }), functionName, props.runbookId);
     }
 
     this.suppressNag(xray);
   }
 
-  private createAlarm(kind: 'Errors' | 'Throttles', metric: Alarm['metric'], functionName: string): Alarm {
+  private createAlarm(kind: 'Errors' | 'Throttles', metric: Alarm['metric'], functionName: string, runbookId: string): Alarm {
     return new Alarm(this, `${kind}Alarm`, {
       alarmName: `${functionName}-${kind.toLowerCase()}`,
-      alarmDescription: `${kind} on ${functionName}:${LIVE_ALIAS_NAME}`,
+      alarmDescription: `${kind} on ${functionName}:${LIVE_ALIAS_NAME}. Runbook: ${runbookId}`,
       metric,
       threshold: 1,
       evaluationPeriods: 1,
@@ -174,11 +198,11 @@ export class QmathMonitoredFunction extends Construct {
     NagSuppressions.addResourceSuppressions(this.lambdaFunction, [
       {
         id: 'AwsSolutions-L1',
-        reason: 'nodejs24.x is the standardised runtime and is pinned by cfn-guard; the installed cdk-nag rule list lags behind it (ADR-0040, README §14.3).',
+        reason: 'nodejs24.x is the standardised runtime and is pinned by cfn-guard; the installed cdk-nag rule list lags behind it (ADR-0040 "Maintenance plan": standardise on nodejs24.x, cfn-guard pins the allowed runtimes; README §14.3).',
       },
       {
         id: 'Serverless-LambdaLatestVersion',
-        reason: 'nodejs24.x is the standardised runtime and is pinned by cfn-guard; the installed cdk-nag rule list lags behind it (ADR-0040, README §14.3).',
+        reason: 'nodejs24.x is the standardised runtime and is pinned by cfn-guard; the installed cdk-nag rule list lags behind it (ADR-0040 "Maintenance plan": standardise on nodejs24.x, cfn-guard pins the allowed runtimes; README §14.3).',
       },
       {
         id: 'Serverless-LambdaDLQ',

@@ -35,11 +35,11 @@ exports[`QmathMonitoredFunction defaults > matches the snapshot 1`] = `
           "rules_to_suppress": [
             {
               "id": "AwsSolutions-L1",
-              "reason": "nodejs24.x is the standardised runtime and is pinned by cfn-guard; the installed cdk-nag rule list lags behind it (ADR-0040, README §14.3).",
+              "reason": "nodejs24.x is the standardised runtime and is pinned by cfn-guard; the installed cdk-nag rule list lags behind it (ADR-0040 "Maintenance plan": standardise on nodejs24.x, cfn-guard pins the allowed runtimes; README §14.3).",
             },
             {
               "id": "Serverless-LambdaLatestVersion",
-              "reason": "nodejs24.x is the standardised runtime and is pinned by cfn-guard; the installed cdk-nag rule list lags behind it (ADR-0040, README §14.3).",
+              "reason": "nodejs24.x is the standardised runtime and is pinned by cfn-guard; the installed cdk-nag rule list lags behind it (ADR-0040 "Maintenance plan": standardise on nodejs24.x, cfn-guard pins the allowed runtimes; README §14.3).",
             },
             {
               "id": "Serverless-LambdaDLQ",
@@ -230,6 +230,112 @@ exports[`QmathMonitoredFunction defaults > matches the snapshot 1`] = `
       },
       "Type": "AWS::KMS::Key",
       "UpdateReplacePolicy": "Retain",
+    },
+    "ModuleAlarmsprodprofileErrorsAlarmB2B180B2": {
+      "Properties": {
+        "AlarmDescription": "Errors summed over the live alias of every profile function. Runbook: RB-06",
+        "AlarmName": "qmath-prod-profile-errors",
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "EvaluationPeriods": 1,
+        "Metrics": [
+          {
+            "Expression": "SUM(METRICS())",
+            "Id": "expr_1",
+            "Label": "Errors profile",
+            "ReturnData": true,
+          },
+          {
+            "Id": "m0",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "FunctionName",
+                    "Value": {
+                      "Ref": "FnFunction06372625",
+                    },
+                  },
+                  {
+                    "Name": "Resource",
+                    "Value": {
+                      "Fn::Join": [
+                        "",
+                        [
+                          {
+                            "Ref": "FnFunction06372625",
+                          },
+                          ":live",
+                        ],
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "Errors",
+                "Namespace": "AWS/Lambda",
+              },
+              "Period": 300,
+              "Stat": "Sum",
+            },
+            "ReturnData": false,
+          },
+        ],
+        "Threshold": 1,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "ModuleAlarmsprodprofileThrottlesAlarm7E02E8F1": {
+      "Properties": {
+        "AlarmDescription": "Throttles summed over the live alias of every profile function. Runbook: RB-06",
+        "AlarmName": "qmath-prod-profile-throttles",
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "EvaluationPeriods": 1,
+        "Metrics": [
+          {
+            "Expression": "SUM(METRICS())",
+            "Id": "expr_1",
+            "Label": "Throttles profile",
+            "ReturnData": true,
+          },
+          {
+            "Id": "m0",
+            "MetricStat": {
+              "Metric": {
+                "Dimensions": [
+                  {
+                    "Name": "FunctionName",
+                    "Value": {
+                      "Ref": "FnFunction06372625",
+                    },
+                  },
+                  {
+                    "Name": "Resource",
+                    "Value": {
+                      "Fn::Join": [
+                        "",
+                        [
+                          {
+                            "Ref": "FnFunction06372625",
+                          },
+                          ":live",
+                        ],
+                      ],
+                    },
+                  },
+                ],
+                "MetricName": "Throttles",
+                "Namespace": "AWS/Lambda",
+              },
+              "Period": 300,
+              "Stat": "Sum",
+            },
+            "ReturnData": false,
+          },
+        ],
+        "Threshold": 1,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
     },
   },
   "Rules": {
