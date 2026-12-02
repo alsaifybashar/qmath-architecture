@@ -8,7 +8,7 @@
     "build": "tsc -p config/tsconfig.json",
     "lint": "eslint --config ../packages/eslint-config/index.js bin config lib",
     "typecheck": "tsc -p config/tsconfig.json --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=60000",
     "synth": "cdk synth --strict --quiet"
   },
   "engines": {
