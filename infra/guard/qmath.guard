@@ -26,8 +26,12 @@ let user_pool_clients = Resources.*[ Type == 'AWS::Cognito::UserPoolClient' ]
 let web_acls = Resources.*[ Type == 'AWS::WAFv2::WebACL' ]
 let rule_groups = Resources.*[ Type == 'AWS::WAFv2::RuleGroup' ]
 
+# DynamoDB GlobalTable (CDK TableV2) is denied outright below, so the table rules cover every table.
+let global_tables = Resources.*[ Type == 'AWS::DynamoDB::GlobalTable' ]
+
+# Lambda functions are checked through %lambdas (CDK singleton exemption), the rest here.
 let taggable = Resources.*[ Type in [
-  'AWS::Lambda::Function', 'AWS::DynamoDB::Table', 'AWS::SQS::Queue', 'AWS::S3::Bucket',
+  'AWS::DynamoDB::Table', 'AWS::SQS::Queue', 'AWS::S3::Bucket',
   'AWS::KMS::Key', 'AWS::SNS::Topic', 'AWS::Logs::LogGroup' ] ]
 
 let stacks = artifacts.*[ type == 'aws:cloudformation:stack' ]
@@ -92,10 +96,12 @@ rule sqs_cmk when %queues !empty {
 # ---------------------------------------------------------------------------
 
 rule s3_lifecycle when %buckets !empty {
-  %buckets.Properties.LifecycleConfiguration.Rules !empty
-    <<Every bucket needs a lifecycle rule (W2-44).>>
-  some %buckets.Properties.LifecycleConfiguration.Rules[*].Status == 'Enabled'
-    <<Every bucket needs at least one enabled lifecycle rule (W2-44).>>
+  %buckets {
+    Properties.LifecycleConfiguration.Rules !empty
+      <<Every bucket needs a lifecycle rule (W2-44).>>
+    some Properties.LifecycleConfiguration.Rules[*].Status == 'Enabled'
+      <<Every bucket needs at least one enabled lifecycle rule (W2-44).>>
+  }
 }
 
 rule s3_block_public_access when %buckets !empty {
@@ -116,15 +122,32 @@ rule log_group_retention when %log_groups !empty {
     <<Every log group must set RetentionInDays.>>
 }
 
+# A function without LoggingConfig.LogGroup writes to an implicit /aws/lambda/<name> group
+# that never expires.
+rule lambda_explicit_log_group when %lambdas !empty {
+  %lambdas.Properties.LoggingConfig.LogGroup exists
+    <<Lambda functions must log to an explicit log group with retention.>>
+}
+
 # ---------------------------------------------------------------------------
 # Mandatory tags
 # ---------------------------------------------------------------------------
 
-rule mandatory_tags when %taggable !empty {
-  some %taggable.Properties.Tags[*].Key == 'qmath:module'
-    <<Resource is missing tag qmath:module.>>
-  some %taggable.Properties.Tags[*].Key == 'qmath:env'
-    <<Resource is missing tag qmath:env.>>
+# Each resource is checked on its own (a block per resource), so one tagged resource cannot
+# vouch for an untagged one. CDK singleton Lambdas are not ITaggable and are exempt via %lambdas.
+rule mandatory_tags when %taggable !empty or %lambdas !empty {
+  %taggable {
+    some Properties.Tags[*].Key == 'qmath:module'
+      <<Resource is missing tag qmath:module.>>
+    some Properties.Tags[*].Key == 'qmath:env'
+      <<Resource is missing tag qmath:env.>>
+  }
+  %lambdas {
+    some Properties.Tags[*].Key == 'qmath:module'
+      <<Lambda function is missing tag qmath:module.>>
+    some Properties.Tags[*].Key == 'qmath:env'
+      <<Lambda function is missing tag qmath:env.>>
+  }
 }
 
 # ---------------------------------------------------------------------------
@@ -233,6 +256,11 @@ rule serverless_no_always_on_compute {
   Resources.*[ Type in ['AWS::ECS::Cluster', 'AWS::ECS::Service', 'AWS::EKS::Cluster', 'AWS::ElastiCache::CacheCluster',
                         'AWS::ElastiCache::ReplicationGroup', 'AWS::ElastiCache::ServerlessCache'] ] empty
     <<NFR-04: ECS, EKS and ElastiCache are not allowed (no always-on containers or caches).>>
+}
+
+rule serverless_no_global_table {
+  %global_tables empty
+    <<NFR-04: AWS::DynamoDB::GlobalTable (CDK TableV2) is not allowed; use AWS::DynamoDB::Table so the PITR, CMK and on-demand rules apply.>>
 }
 
 rule serverless_dynamodb_on_demand when %tables !empty {

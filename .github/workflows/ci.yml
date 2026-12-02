@@ -4,6 +4,10 @@ name: ci
 # Every check that depends on code that does not exist yet (infra app, contracts compat script,
 # architecture test scripts, AWS plan roles) is skipped cleanly; the `ci-gate` job is the single
 # required status check for branch protection.
+#
+# qmath-gh-plan role contract for FND-12 (beyond read-only and `cdk diff`): access-analyzer:ValidatePolicy,
+# iam:SimulateCustomPolicy and iam:SimulatePrincipalPolicy (policy-simulator tests), and bedrock:InvokeModel
+# on the eu. inference profiles (AI golden set). Variables AWS_PLAN_ROLE_ARN_DEV / _PROD hold the role ARNs.
 
 on:
   pull_request:
@@ -180,12 +184,18 @@ jobs:
   # ---------------------------------------------------------------------------
   # Architecture tests: SCP/RCP policy simulator (ADR-0038), `sub` contract (ADR-0028) and the
   # restore step-order test (ADR-0029). Each package opts in by defining the script; packages
-  # without it are skipped.
+  # without it are skipped. The IAM simulator APIs need credentials, so when the dev plan role
+  # is configured the job assumes it (iam:SimulateCustomPolicy / iam:SimulatePrincipalPolicy)
+  # and ci:policy-sim runs with AWS_* set; otherwise the script must work offline.
   # ---------------------------------------------------------------------------
   architecture-tests:
     name: policy simulator / sub contract / restore order
+    needs: detect
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -197,6 +207,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run build
+      - name: Assume qmath-gh-plan (dev) for the policy simulator
+        if: needs.detect.outputs.aws_dev == 'true'
+        env:
+          ROLE_ARN: ${{ vars.AWS_PLAN_ROLE_ARN_DEV }}
+        run: infra/guard/oidc-assume-role.sh
       - name: Policy-simulator tests (ci:policy-sim)
         run: pnpm -r --if-present run ci:policy-sim
       - name: sub contract test (ci:sub-contract)
@@ -294,9 +309,17 @@ jobs:
           ROLE_ARN: ${{ matrix.env == 'prod' && vars.AWS_PLAN_ROLE_ARN_PROD || vars.AWS_PLAN_ROLE_ARN_DEV }}
         run: infra/guard/oidc-assume-role.sh
       - name: cdk diff
+        shell: bash
         run: |
-          pnpm --filter @qmath/infra exec cdk diff --app "cdk.out/${{ matrix.env }}" --no-color 2>&1 \
-            | tee "${GITHUB_WORKSPACE}/diff-${{ matrix.env }}.txt"
+          set -eo pipefail
+          out="${GITHUB_WORKSPACE}/diff-${{ matrix.env }}.txt"
+          pnpm --filter @qmath/infra exec cdk diff --app "cdk.out/${{ matrix.env }}" --no-color 2>&1 | tee "$out"
+          # A real diff prints a `Stack <name>` header per stack, including "no differences".
+          # Anything else is an error log that the stateful guard would wrongly pass.
+          if ! grep -q '^Stack ' "$out"; then
+            echo "::error::cdk diff produced no 'Stack' header; treating it as a failure"
+            exit 1
+          fi
       - name: Post diff as PR comment
         uses: actions/github-script@v7
         env:
@@ -320,6 +343,7 @@ jobs:
             }
       - name: Stateful diff guard
         if: needs.detect.outputs.has_diff_guard == 'true'
+        shell: bash
         env:
           ALLOW_STATEFUL_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'allow-stateful-change') }}
         run: pnpm --filter @qmath/infra exec tsx scripts/stateful-diff-guard.ts "${GITHUB_WORKSPACE}/diff-${{ matrix.env }}.txt"

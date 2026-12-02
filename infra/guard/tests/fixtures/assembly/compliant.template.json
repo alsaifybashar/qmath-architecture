@@ -37,6 +37,7 @@
       "Type": "AWS::Lambda::Function",
       "Properties": {
         "Runtime": "nodejs24.x",
+        "LoggingConfig": { "LogGroup": { "Ref": "LogGroup" } },
         "Architectures": ["arm64"],
         "Tags": [{ "Key": "qmath:module", "Value": "tutor" }, { "Key": "qmath:env", "Value": "dev" }]
       },
@@ -48,6 +49,7 @@
       "Type": "AWS::Lambda::Function",
       "Properties": {
         "Runtime": "python3.13",
+        "LoggingConfig": { "LogGroup": { "Ref": "LogGroup" } },
         "Architectures": ["arm64"],
         "Tags": [{ "Key": "qmath:module", "Value": "exams" }, { "Key": "qmath:env", "Value": "dev" }]
       },

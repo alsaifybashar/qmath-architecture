@@ -93,7 +93,7 @@
   expectations:
     rules: { serverless_dynamodb_on_demand: FAIL }
 
-- name: sqs - CMK passes, SQS-managed SSE fails, AWS-managed alias fails
+- name: sqs - CMK passes
   input:
     Resources:
       Q: { Type: "AWS::SQS::Queue", Properties: { KmsMasterKeyId: { Ref: DataKey } } }
@@ -139,6 +139,22 @@
   expectations:
     rules: { s3_lifecycle: FAIL }
 
+- name: s3 - one bucket with an enabled rule does not vouch for another with only disabled rules
+  input:
+    Resources:
+      A: { Type: "AWS::S3::Bucket", Properties: { LifecycleConfiguration: { Rules: [{ Status: Enabled }] } } }
+      B: { Type: "AWS::S3::Bucket", Properties: { LifecycleConfiguration: { Rules: [{ Status: Disabled }] } } }
+  expectations:
+    rules: { s3_lifecycle: FAIL }
+
+- name: s3 - one bucket with a lifecycle rule does not vouch for a bucket without one
+  input:
+    Resources:
+      A: { Type: "AWS::S3::Bucket", Properties: { LifecycleConfiguration: { Rules: [{ Status: Enabled }] } } }
+      B: { Type: "AWS::S3::Bucket", Properties: {} }
+  expectations:
+    rules: { s3_lifecycle: FAIL }
+
 - name: s3 - partial BPA fails
   input:
     Resources:
@@ -174,12 +190,64 @@
   expectations:
     rules: { mandatory_tags: FAIL }
 
+- name: tags - one tagged resource does not vouch for an untagged one
+  input:
+    Resources:
+      Q: { Type: "AWS::SQS::Queue", Properties: { Tags: [{ Key: "qmath:module", Value: tutor }, { Key: "qmath:env", Value: dev }] } }
+      B: { Type: "AWS::S3::Bucket", Properties: {} }
+  expectations:
+    rules: { mandatory_tags: FAIL }
+
+- name: tags - untagged user Lambda fails, untagged CDK singleton Lambda is exempt
+  input:
+    Resources:
+      LogRetentionFn: { Type: "AWS::Lambda::Function", Properties: {}, Metadata: { "aws:cdk:path": "S/LogRetentionaae0aa3c5b4d4f87b02d85b201efdd8a/Resource" } }
+      UserFn: { Type: "AWS::Lambda::Function", Properties: {}, Metadata: { "aws:cdk:path": "S/Handler/Resource" } }
+  expectations:
+    rules: { mandatory_tags: FAIL }
+
+- name: tags - only an untagged CDK singleton Lambda passes
+  input:
+    Resources:
+      LogRetentionFn: { Type: "AWS::Lambda::Function", Properties: {}, Metadata: { "aws:cdk:path": "S/LogRetentionaae0aa3c5b4d4f87b02d85b201efdd8a/Resource" } }
+  expectations:
+    rules: { mandatory_tags: SKIP }
+
+- name: tags - tagged Lambda passes
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: { Tags: [{ Key: "qmath:module", Value: tutor }, { Key: "qmath:env", Value: dev }] } }
+  expectations:
+    rules: { mandatory_tags: PASS }
+
 - name: tags - no tags at all fails
   input:
     Resources:
       B: { Type: "AWS::S3::Bucket", Properties: {} }
   expectations:
     rules: { mandatory_tags: FAIL }
+
+- name: lambda - explicit log group passes
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: { LoggingConfig: { LogGroup: { Ref: LogGroup } } } }
+  expectations:
+    rules: { lambda_explicit_log_group: PASS }
+
+- name: lambda - implicit log group fails
+  input:
+    Resources:
+      F: { Type: "AWS::Lambda::Function", Properties: {} }
+  expectations:
+    rules: { lambda_explicit_log_group: FAIL }
+
+- name: lambda - CDK singleton without log group is exempt, user function without is not
+  input:
+    Resources:
+      LogRetentionFn: { Type: "AWS::Lambda::Function", Properties: {}, Metadata: { "aws:cdk:path": "S/LogRetentionaae0aa3c5b4d4f87b02d85b201efdd8a/Resource" } }
+      UserFn: { Type: "AWS::Lambda::Function", Properties: {}, Metadata: { "aws:cdk:path": "S/Handler/Resource" } }
+  expectations:
+    rules: { lambda_explicit_log_group: FAIL }
 
 - name: lambda - arm64 and nodejs24.x pass
   input:
@@ -333,6 +401,20 @@
   expectations:
     rules: { waf_no_regex_statements: FAIL }
 
+- name: serverless - DynamoDB GlobalTable (TableV2) fails
+  input:
+    Resources:
+      G: { Type: "AWS::DynamoDB::GlobalTable", Properties: { BillingMode: PAY_PER_REQUEST } }
+  expectations:
+    rules: { serverless_no_global_table: FAIL }
+
+- name: serverless - plain DynamoDB table passes the GlobalTable ban
+  input:
+    Resources:
+      T: { Type: "AWS::DynamoDB::Table", Properties: {} }
+  expectations:
+    rules: { serverless_no_global_table: PASS }
+
 - name: serverless - VPC fails
   input:
     Resources:
@@ -400,3 +482,4 @@
       serverless_no_load_balancer: PASS
       serverless_no_ec2_instance: PASS
       serverless_no_always_on_compute: PASS
+      serverless_no_global_table: PASS
