@@ -1,5 +1,10 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": [
+    "tsconfig.base.json",
+    ".nvmrc",
+    ".npmrc"
+  ],
   "tasks": {
     "build": {
       "dependsOn": [
@@ -18,21 +23,29 @@
     },
     "lint": {
       "dependsOn": [
-        "^build"
+        "^build",
+        "transit"
       ],
       "outputs": []
     },
     "typecheck": {
       "dependsOn": [
-        "^build"
+        "^build",
+        "transit"
       ],
       "outputs": []
     },
     "test": {
       "dependsOn": [
-        "^build"
+        "^build",
+        "transit"
       ],
       "outputs": []
+    },
+    "transit": {
+      "dependsOn": [
+        "^transit"
+      ]
     }
   }
 }

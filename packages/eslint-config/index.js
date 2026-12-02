@@ -1,9 +1,9 @@
 import js from '@eslint/js';
+import { defineConfig } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-/** @type {import('typescript-eslint').ConfigArray} */
-export default tseslint.config(
+export default defineConfig(
   {
     ignores: ['**/dist/**', '**/coverage/**', '**/cdk.out/**', '**/.turbo/**', '**/node_modules/**'],
   },
