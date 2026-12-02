@@ -126,3 +126,16 @@ describe("nextStep", () => {
     expect(nextStep([task(s, "READY")], false, false).kind).toBe("stop");
   });
 });
+
+describe("reviewer conventions", () => {
+  it("gives the reviewer the repo's CLAUDE.md", async () => {
+    const { conventions } = await import("../src/review/review.js");
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "factory-conv-"));
+    expect(conventions(dir)).toBe("(none)");
+    writeFileSync(join(dir, "CLAUDE.md"), "Node Lambdas use nodejs24.x");
+    expect(conventions(dir)).toContain("nodejs24.x");
+  });
+});
