@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AttemptOutcome, Task, TaskSpec, Usage } from "../types.js";
 import { addUsage, tierFor, ZERO_USAGE } from "../models.js";
 import { runAgent, type AgentRunInput } from "./agent.js";
-import { rolePrompt, SPLIT_FILE, taskPrompt } from "./prompt.js";
+import { NOTES_FILE, rolePrompt, SPLIT_FILE, taskPrompt } from "./prompt.js";
 import { checkScope, runGates } from "./gates.js";
 import { git, gitOk } from "./exec.js";
 import { triageGateFailure } from "../triage/triage.js";
@@ -18,7 +18,7 @@ export interface AttemptContext {
   factoryDir: string;
   base: string;
   /** Pushes the task branch and opens/updates the PR. Injected so run-local can skip GitHub. */
-  publish: (spec: TaskSpec, summary: { review: string; gates: string }) => Promise<{ prNumber?: number; prUrl?: string }>;
+  publish: (spec: TaskSpec, summary: { review: string; gates: string; notes?: string }) => Promise<{ prNumber?: number; prUrl?: string }>;
   /** Pushes the branch without opening a PR (used when the attempt fails, so progress is kept). */
   pushBranch: (spec: TaskSpec) => Promise<void>;
   /** Per-attempt cost ceiling for the coding agent. */
@@ -69,6 +69,7 @@ export async function runAttempt(task: Task, ctx: AttemptContext): Promise<Attem
   }
 
   commitLeftovers(ctx.repoDir, spec);
+  const notes = takeNotes(ctx.repoDir, spec);
   const changed = git(ctx.repoDir, "diff", "--name-only", `${startSha}...HEAD`).split("\n").filter(Boolean);
   if (changed.length === 0) {
     return out(agent.ok ? "no_changes" : "agent_error", {
@@ -99,7 +100,7 @@ export async function runAttempt(task: Task, ctx: AttemptContext): Promise<Attem
   }
 
   const diff = git(ctx.repoDir, "diff", `${startSha}...HEAD`);
-  const review = await reviewDiff(ctx.repoDir, spec, diff, gateSummary);
+  const review = await reviewDiff(ctx.repoDir, spec, diff, notes ? `${gateSummary}\n\nAuthor's notes:\n${notes}` : gateSummary);
   usage = addUsage(usage, review.usage);
   const reviewText = formatVerdict(review.verdict);
   ctx.log(`[${spec.id}] review: ${review.verdict.verdict}`);
@@ -108,7 +109,7 @@ export async function runAttempt(task: Task, ctx: AttemptContext): Promise<Attem
     return out("review_changes", { feedback: reviewText });
   }
 
-  const pr = await ctx.publish(spec, { review: reviewText, gates: gateSummary });
+  const pr = await ctx.publish(spec, { review: reviewText, gates: gateSummary, notes });
   return out("pr_opened", { prNumber: pr.prNumber, prUrl: pr.prUrl, feedback: reviewText });
 }
 
@@ -141,6 +142,23 @@ function prepareBranch(repo: string, base: string, branch: string, retry: boolea
   } else {
     git(repo, "checkout", "-B", branch, `origin/${base}`);
   }
+}
+
+/**
+ * The agent's .factory/notes.md is for the reviewer and the human, not for main: if every PR
+ * committed it, the second PR to merge would conflict. Read it, remove it from the branch, and return
+ * its text so it goes into the review and the PR description instead.
+ */
+export function takeNotes(repo: string, spec: Pick<TaskSpec, "id">): string | undefined {
+  const path = join(repo, NOTES_FILE);
+  if (!existsSync(path)) return undefined;
+  const text = readFileSync(path, "utf8").trim();
+  git(repo, "rm", "-q", "-f", "--ignore-unmatch", NOTES_FILE);
+  rmSync(path, { force: true });
+  if (!gitOk(repo, "diff", "--cached", "--quiet")) {
+    git(repo, "-c", "user.name=qmath-factory", "-c", "user.email=factory@qmath.invalid", "commit", "-q", "-m", `${spec.id}: move agent notes to the PR description`);
+  }
+  return text || undefined;
 }
 
 function commitLeftovers(repo: string, spec: TaskSpec) {

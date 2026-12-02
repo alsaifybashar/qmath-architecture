@@ -23,13 +23,30 @@ export function checkScope(spec: TaskSpec, changedFiles: string[]): ScopeCheck {
   return { ok: forbiddenHits.length === 0 && outOfScope.length === 0, outOfScope, forbidden: forbiddenHits };
 }
 
+/**
+ * Output that means a command ran nothing: `pnpm --filter <pkg>` exits 0 when no package matches,
+ * so a gate for a package that does not exist yet would pass vacuously.
+ */
+const RAN_NOTHING = /No projects matched the filters|No package found with name/;
+
+/** Treats a vacuous success (a filter that matched no package) as a failure, with an explanation. */
+export function checkRanSomething<T extends { exitCode: number; tail: string }>(r: T): T {
+  if (r.exitCode !== 0 || !RAN_NOTHING.test(r.tail)) return r;
+  return {
+    ...r,
+    exitCode: 3,
+    tail: `${r.tail}\n[factory] The command exited 0 but matched no workspace package, so nothing was tested. ` +
+      `Create the package (if it is in your owned paths) or report the missing dependency in .factory/notes.md.`,
+  };
+}
+
 /** Installs dependencies once, then runs every acceptance command. Stops at the first failure. */
 export async function runGates(spec: TaskSpec, cwd: string, opts: { install?: string } = {}): Promise<GateResult> {
   const results: GateResult["results"] = [];
   const install = opts.install ?? "test -f package.json && (pnpm install --frozen-lockfile=false || true) || true";
   await sh(install, cwd, 15 * 60_000);
   for (const command of spec.acceptance) {
-    const r = await sh(command, cwd);
+    const r = checkRanSomething(await sh(command, cwd));
     results.push(r);
     if (r.exitCode !== 0) return { passed: false, results };
   }
