@@ -4,6 +4,8 @@ import type { TaskSpec, TaskState } from "../types.js";
 import { readDocRef } from "../backlog/docs.js";
 
 export const SPLIT_FILE = ".factory/split.json";
+/** Free-form notes for the reviewer and human; the harness moves them into the PR description. */
+export const NOTES_FILE = ".factory/notes.md";
 
 /** The role prompt lives in factory/agents/<role>.md; _common.md is prepended to all roles. */
 export function rolePrompt(factoryDir: string, role: string): string {

@@ -64,7 +64,7 @@ async function main() {
     pushBranch: async (spec) => push(branchFor(spec.id)),
     publish: async (spec, summary) => {
       await push(branchFor(spec.id));
-      const pr = await openOrUpdatePr(gh, repo, spec, `${spec.id}: ${spec.title}`, prBody(spec, task.state, summary.review, summary.gates));
+      const pr = await openOrUpdatePr(gh, repo, spec, `${spec.id}: ${spec.title}`, prBody(spec, task.state, summary.review, summary.gates, summary.notes));
       return { prNumber: pr.number, prUrl: pr.url };
     },
   });
