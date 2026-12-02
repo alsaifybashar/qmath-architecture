@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ReviewVerdict, TaskSpec, Usage } from "../types.js";
-import { structured, RefusalError } from "../llm/bedrock.js";
+import { structured, RefusalError } from "../llm/claude.js";
 import { tierFor } from "../models.js";
 import { readDocRef } from "../backlog/docs.js";
 

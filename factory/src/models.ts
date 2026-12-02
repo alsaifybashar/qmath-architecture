@@ -16,24 +16,40 @@ export const ROLE_TIER: Record<Role, ModelTier> = {
 };
 
 /**
- * Model IDs for the Mantle (Messages API) client used by the reviewer and triage. Mantle is a
- * regional endpoint (FACTORY_BEDROCK_REGION, default eu-north-1). Override with FACTORY_MODEL_<TIER>.
+ * Where the factory's models run (ADR-0041):
+ *  - `anthropic` (default): the Claude API, authenticated with ANTHROPIC_API_KEY.
+ *  - `bedrock`: Amazon Bedrock in FACTORY_BEDROCK_REGION (default eu-north-1), through EU inference profiles.
+ * The product's tutor always uses Bedrock in the EU (ADR-0002, ADR-0014); this switch is only for the factory.
  */
+export type Provider = "anthropic" | "bedrock";
+
+export function provider(env: NodeJS.ProcessEnv = process.env): Provider {
+  const p = env.FACTORY_PROVIDER ?? "anthropic";
+  if (p !== "anthropic" && p !== "bedrock") throw new Error(`FACTORY_PROVIDER must be anthropic or bedrock, got ${p}`);
+  return p;
+}
+
+/** Model ID for the Messages API client used by the reviewer and triage. Override with FACTORY_MODEL_<TIER>. */
 export function modelId(tier: ModelTier, env: NodeJS.ProcessEnv = process.env): string {
   const override = env[`FACTORY_MODEL_${tier.toUpperCase()}`];
   if (override) return override;
-  return `anthropic.claude-${tier}-5-5`;
+  return provider(env) === "anthropic" ? `claude-${tier}-5-5` : `anthropic.claude-${tier}-5-5`;
 }
 
 /**
- * Model IDs for the coding agent (Claude Agent SDK -> bedrock-runtime). These are the EU
- * cross-region inference profiles, so inference stays inside the EU (ADR-0002). Verified to exist
- * in eu-north-1 on 2026-12-02 for opus/sonnet/haiku 5.5. Override with FACTORY_AGENT_MODEL_<TIER>.
+ * Model ID for the coding agent (Claude Agent SDK). On Bedrock these are the EU cross-region
+ * inference profiles (verified in eu-north-1 on 2026-12-02). Override with FACTORY_AGENT_MODEL_<TIER>.
  */
 export function agentModelId(tier: ModelTier, env: NodeJS.ProcessEnv = process.env): string {
   const override = env[`FACTORY_AGENT_MODEL_${tier.toUpperCase()}`];
   if (override) return override;
-  return `eu.anthropic.claude-${tier}-5-5`;
+  return provider(env) === "anthropic" ? `claude-${tier}-5-5` : `eu.anthropic.claude-${tier}-5-5`;
+}
+
+/** Fails fast, before a task is started, when the chosen provider has no credentials. */
+export function checkProviderCredentials(env: NodeJS.ProcessEnv = process.env): void {
+  if (provider(env) === "anthropic" && !env.ANTHROPIC_API_KEY)
+    throw new Error("ANTHROPIC_API_KEY is not set. Export it, or put it in factory/.env (gitignored). Set FACTORY_PROVIDER=bedrock to use Bedrock instead.");
 }
 
 /** Escape hatch if an EU profile for opus is ever withdrawn: FACTORY_OPUS_UNAVAILABLE=1 runs those roles on sonnet. */
@@ -44,8 +60,9 @@ export function tierFor(role: Role, override?: ModelTier, env: NodeJS.ProcessEnv
 }
 
 /**
- * USD per million tokens. These are Anthropic list prices used as an estimate; Bedrock prices
- * can differ, so the authoritative number is AWS Budgets on the factory account.
+ * USD per million tokens: Claude API list prices, used to estimate spend for the harness's own cap.
+ * Bedrock prices can differ. The authoritative numbers are the Claude Console spend limit (Claude
+ * API) or AWS Budgets (Bedrock).
  */
 export const PRICE: Record<ModelTier, { input: number; output: number; cacheRead: number; cacheWrite: number }> = {
   opus: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },

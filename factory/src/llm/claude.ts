@@ -1,12 +1,17 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { AnthropicBedrockMantle } from "@anthropic-ai/bedrock-sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
 import type { ModelTier, Usage } from "../types.js";
-import { costOf, modelId } from "../models.js";
+import { costOf, modelId, provider } from "../models.js";
 
-let client: AnthropicBedrockMantle | undefined;
-const bedrock = () =>
-  (client ??= new AnthropicBedrockMantle({ awsRegion: process.env.FACTORY_BEDROCK_REGION ?? process.env.AWS_REGION ?? "eu-north-1" }));
+/** Messages API client for the reviewer and triage: the Claude API or Bedrock (Mantle), per FACTORY_PROVIDER. */
+let client: Anthropic | AnthropicBedrockMantle | undefined;
+const claude = () =>
+  (client ??=
+    provider() === "anthropic"
+      ? new Anthropic()
+      : new AnthropicBedrockMantle({ awsRegion: process.env.FACTORY_BEDROCK_REGION ?? process.env.AWS_REGION ?? "eu-north-1" }));
 
 export class RefusalError extends Error {}
 
@@ -20,14 +25,15 @@ export interface StructuredCall<T extends z.ZodTypeAny> {
 }
 
 /**
- * One structured-output call on Bedrock. On a `refusal` stop reason it retries once on the
- * next tier down (opus -> sonnet), since server-side `fallbacks` are not available on Bedrock.
+ * One structured-output call. On a `refusal` stop reason it retries once on the next tier down
+ * (opus -> sonnet). This client-side retry works on both providers; server-side `fallbacks` exist
+ * only on the Claude API, so they are not used here.
  */
 export async function structured<T extends z.ZodTypeAny>(call: StructuredCall<T>): Promise<{ value: z.infer<T>; usage: Usage }> {
   const tiers: ModelTier[] = call.tier === "opus" ? ["opus", "sonnet"] : [call.tier];
   let total: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
   for (const tier of tiers) {
-    const res = await bedrock().messages.parse({
+    const res = await claude().messages.parse({
       model: modelId(tier),
       max_tokens: call.maxTokens ?? 16_000,
       system: call.system,
@@ -45,7 +51,7 @@ export async function structured<T extends z.ZodTypeAny>(call: StructuredCall<T>
 
 /** Plain-text call (triage summaries). */
 export async function text(tier: ModelTier, system: string, user: string, maxTokens = 2_000): Promise<{ value: string; usage: Usage }> {
-  const res = await bedrock().messages.create({
+  const res = await claude().messages.create({
     model: modelId(tier),
     max_tokens: maxTokens,
     system,
