@@ -14,8 +14,10 @@ These rules bind agents and humans. Each rule is concrete and checkable. Where C
 
 ### 2.1 Serverless, EU-only, no VPC
 - No VPC, NAT gateway, load balancer, EC2 instance, provisioned-capacity table, ElastiCache, interface VPC endpoint or always-on container (README §2.1, ADR-0003).
+- New components cost about USD 0 when idle. Fixed-fee resources are limited to KMS keys, Secrets Manager, CloudFront plans, WAF and posture tooling (README §2.1).
 - Every resource is in `eu-north-1`. The only exceptions are edge resources in `us-east-1`: ACM certificates, CLOUDFRONT-scope WAF ACLs and CloudFront Functions (README §2.5, ADR-0002).
 - Bedrock is called only through `eu.` inference profiles. Never `global.`, `us.` or `apac.` (ADR-0002).
+- SCPs and RCPs enforce the `eu-north-1` and `eu.` inference-profile rules at the organisation level. cfn-guard checks the region in CI (README §2.5, §14.3).
 - Only the tutor module calls Bedrock (ADR-0015).
 
 ### 2.2 Module ownership
@@ -23,7 +25,6 @@ These rules bind agents and humans. Each rule is concrete and checkable. Where C
 - Each module owns its HTTP API, Lambdas, DynamoDB table, queues and DLQ (README §2.2, ADR-0005, ADR-0011).
 - A module never reads or writes another module's table.
 - Data moves between modules only through EventBridge events, or through IAM-invoked admin ports on the admin plane.
-- Each module has its own reserved or capped concurrency, and circuit breakers on every external call (README §2.3).
 - `events:PutEvents` IAM is allowed only for `events:source = qmath.<own module>` (events.md §2).
 - Two planes: the student and admin planes each have their own CloudFront distribution, WAF ACL, Cognito pool and origin domain. No student token can reach an admin route (README §2.4, ADR-0003).
 
@@ -44,7 +45,7 @@ These rules bind agents and humans. Each rule is concrete and checkable. Where C
 - DynamoDB is the only database. Migrations use expand → backfill → contract. They are idempotent and record progress in the `_meta#migrations` cursor (README §2.8, §14.4).
 
 ### 2.5 Lambdas
-- Runtime is `nodejs24.x` on arm64 (ADR-0040). cfn-guard rejects other runtimes and architectures (README §14.3).
+- Node Lambdas use `nodejs24.x`. The SymPy grader uses `python3.13`. All Lambdas use arm64. cfn-guard rejects any other runtime or architecture (README §14.3, ADR-0040).
 - Code is TypeScript in strict mode, using ESM. Python appears only in the SymPy grader (README §2.8, ADR-0017).
 - Every Lambda has an alias, a log group with explicit retention, and reserved or capped concurrency. The CDK Aspects fail synth on a missing retention period (README §2.3, §14.2, §14.3).
 - Timeouts follow ADR-0032: integration timeout > function timeout ≥ Σ(downstream timeout × attempts) + 1 s. Student HTTP API integrations time out at 12 s.
@@ -61,6 +62,7 @@ These rules bind agents and humans. Each rule is concrete and checkable. Where C
 
 ### 2.7 Events and privacy
 - Events carry IDs, never personal data: no names, emails or free text from users (README §2.6).
+- Analytics events carry only pseudonymous IDs. Every other event carries only the fields its consumers need (README §2.6).
 - Delivery is at-least-once and unordered (events.md §2). Consumers must:
   - be idempotent on `meta.eventId`;
   - apply version or time guards to state;
@@ -83,6 +85,19 @@ These rules bind agents and humans. Each rule is concrete and checkable. Where C
 ### 2.9 Cost
 - AI spend has a hard, real-time cap (README §2.7, ADR-0015). Budgets and anomaly detection are only a lagging backstop.
 - Metric cardinality is fixed (ADR-0022).
+
+### 2.10 Failure isolation
+- Each module has its own API, reserved or capped concurrency, queue and DLQ. The event DLQ is `{module}-events-dlq` (README §2.3, events.md §2).
+- Each module has circuit breakers on every external call (README §2.3).
+- Lessons are static files. They must render with every backend down, so a lesson page never calls a module API to render (README §2.3).
+- Exams and content never call the tutor or Bedrock synchronously. A tutor or Bedrock outage must not block lessons or exams (README §2.3).
+
+### 2.11 Technology choices
+- DynamoDB is the only database (README §2.8).
+- Code is TypeScript. Python appears only in the SymPy grader (README §2.8).
+- CDK (TypeScript) is the only IaC tool. Do not add Terraform, SAM, the Serverless Framework or hand-written CloudFormation templates (README §2.8).
+- GitHub Actions is the only CI/CD system. Workflows live in `.github/workflows/` (README §2.8, §14.1).
+- Runbooks are code: SSM Automation documents under `runbooks/`. Procedures that exist only on a wiki are not runbooks (README §2.8, §14.1).
 
 ## 3. Delivery
 
