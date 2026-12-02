@@ -27,13 +27,20 @@ export interface RunLocalOptions {
  * The same loop as Step Functions, in-process: one attempt at a time, in a fresh clone under
  * .factory-state/work/. Uses the developer's own AWS credentials (Bedrock) and `gh` login (PRs).
  */
-export async function runLocal(o: RunLocalOptions) {
+export interface RunLocalResult {
+  ran: number;
+  /** Set when the loop stopped because of the environment (credentials, model access, quota). */
+  environmentError?: string;
+}
+
+export async function runLocal(o: RunLocalOptions): Promise<RunLocalResult> {
   checkProviderCredentials();
   const base = o.base ?? process.env.FACTORY_BASE_BRANCH ?? "main";
   const origin = git(o.repoRoot, "remote", "get-url", "origin");
   const owner = `local-${process.pid}`;
   if (!(await o.store.acquireLock(owner, 3 * 3600))) throw new Error("another loop holds the lock; try again later");
 
+  const result: RunLocalResult = { ran: 0 };
   try {
     for (let i = 0; i < o.max; i++) {
       const task = await pick(o, i === 0 ? o.taskId : undefined);
@@ -73,16 +80,19 @@ export async function runLocal(o: RunLocalOptions) {
       }
 
       const after = await recordOutcome(o.store, outcome);
+      result.ran++;
       console.log(`[run-local] ${spec.id} -> ${outcome.kind}; now ${after.state.status}; cost $${outcome.usage.costUsd}`);
       if (outcome.feedback && outcome.kind !== "pr_opened") console.log(`[run-local] feedback:\n${outcome.feedback}`);
       if (outcome.kind === "agent_error" && ENVIRONMENTAL.test(outcome.feedback ?? "")) {
         console.log("[run-local] stopping: this is an environment problem (credentials, model access or quota), not the task. Fix it, then `factory requeue` the task if it FAILED.");
+        result.environmentError = outcome.feedback;
         break;
       }
     }
   } finally {
     await o.store.releaseLock(owner);
   }
+  return result;
 }
 
 async function pick(o: RunLocalOptions, taskId?: string): Promise<Task | undefined> {
