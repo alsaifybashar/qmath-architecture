@@ -1,0 +1,263 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`QmathMonitoredFunction defaults > matches the snapshot 1`] = `
+{
+  "Parameters": {
+    "BootstrapVersion": {
+      "Default": "/cdk-bootstrap/hnb659fds/version",
+      "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]",
+      "Type": "AWS::SSM::Parameter::Value<String>",
+    },
+  },
+  "Resources": {
+    "FnAlias190D6CF1": {
+      "Properties": {
+        "FunctionName": {
+          "Ref": "FnFunction06372625",
+        },
+        "FunctionVersion": {
+          "Fn::GetAtt": [
+            "FnFunctionCurrentVersion000B686B4dc60f6261e991dbe58713958d19c49e",
+            "Version",
+          ],
+        },
+        "Name": "live",
+      },
+      "Type": "AWS::Lambda::Alias",
+    },
+    "FnFunction06372625": {
+      "DependsOn": [
+        "FnRoleDefaultPolicyA9C5279C",
+        "FnRole3D8FD641",
+      ],
+      "Metadata": {
+        "cdk_nag": {
+          "rules_to_suppress": [
+            {
+              "id": "AwsSolutions-L1",
+              "reason": "nodejs24.x is the standardised runtime and is pinned by cfn-guard; the installed cdk-nag rule list lags behind it (ADR-0040, README §14.3).",
+            },
+            {
+              "id": "Serverless-LambdaLatestVersion",
+              "reason": "nodejs24.x is the standardised runtime and is pinned by cfn-guard; the installed cdk-nag rule list lags behind it (ADR-0040, README §14.3).",
+            },
+            {
+              "id": "Serverless-LambdaDLQ",
+              "reason": "Failures are handled by the invoker: HTTP APIs return errors, SQS and stream event sources carry their own DLQ or on-failure destination, and EventBridge targets use the rule DLQ (events.md §2, ADR-0033).",
+            },
+          ],
+        },
+      },
+      "Properties": {
+        "Architectures": [
+          "arm64",
+        ],
+        "Code": {
+          "S3Bucket": "cdk-hnb659fds-assets-111111111111-eu-north-1",
+          "S3Key": "ASSET.zip",
+        },
+        "Environment": {
+          "Variables": {
+            "NODE_OPTIONS": "--enable-source-maps",
+            "POWERTOOLS_LOGGER_SAMPLE_RATE": "0.01",
+            "POWERTOOLS_LOG_LEVEL": "INFO",
+            "POWERTOOLS_METRICS_NAMESPACE": "Qmath",
+            "POWERTOOLS_SERVICE_NAME": "profile",
+          },
+        },
+        "FunctionName": "qmath-prod-profile-api",
+        "Handler": "index.handler",
+        "LoggingConfig": {
+          "LogFormat": "JSON",
+          "LogGroup": {
+            "Ref": "FnLogGroup27CC2AC8",
+          },
+        },
+        "MemorySize": 256,
+        "Role": {
+          "Fn::GetAtt": [
+            "FnRole3D8FD641",
+            "Arn",
+          ],
+        },
+        "Runtime": "nodejs24.x",
+        "Tags": [
+          {
+            "Key": "qmath:module",
+            "Value": "profile",
+          },
+        ],
+        "Timeout": 10,
+      },
+      "Type": "AWS::Lambda::Function",
+    },
+    "FnFunctionCurrentVersion000B686B4dc60f6261e991dbe58713958d19c49e": {
+      "Metadata": {
+        "aws:cdk:do-not-refactor": true,
+      },
+      "Properties": {
+        "FunctionName": {
+          "Ref": "FnFunction06372625",
+        },
+      },
+      "Type": "AWS::Lambda::Version",
+    },
+    "FnLogGroup27CC2AC8": {
+      "DeletionPolicy": "Retain",
+      "Properties": {
+        "LogGroupName": "/aws/lambda/qmath-prod-profile-api",
+        "RetentionInDays": 30,
+        "Tags": [
+          {
+            "Key": "qmath:module",
+            "Value": "profile",
+          },
+        ],
+      },
+      "Type": "AWS::Logs::LogGroup",
+      "UpdateReplacePolicy": "Retain",
+    },
+    "FnRole3D8FD641": {
+      "Metadata": {
+        "cdk_nag": {
+          "rules_to_suppress": [
+            {
+              "applies_to": [
+                {
+                  "regex": "/^Resource::<.*LogGroup.*\\.Arn>:\\*$/",
+                },
+              ],
+              "id": "AwsSolutions-IAM5",
+              "reason": "Log stream names are generated at run time, so the policy is limited to this function's own log group (":*" suffix only). One role per function (README §11.1, ADR-0022).",
+            },
+          ],
+        },
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com",
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Tags": [
+          {
+            "Key": "qmath:module",
+            "Value": "profile",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Role",
+    },
+    "FnRoleDefaultPolicyA9C5279C": {
+      "Metadata": {
+        "cdk_nag": {
+          "rules_to_suppress": [
+            {
+              "applies_to": [
+                {
+                  "regex": "/^Resource::<.*LogGroup.*\\.Arn>:\\*$/",
+                },
+              ],
+              "id": "AwsSolutions-IAM5",
+              "reason": "Log stream names are generated at run time, so the policy is limited to this function's own log group (":*" suffix only). One role per function (README §11.1, ADR-0022).",
+            },
+          ],
+        },
+      },
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "logs:CreateLogStream",
+                "logs:PutLogEvents",
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "FnLogGroup27CC2AC8",
+                  "Arn",
+                ],
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "PolicyName": "FnRoleDefaultPolicyA9C5279C",
+        "Roles": [
+          {
+            "Ref": "FnRole3D8FD641",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Policy",
+    },
+    "Key961B73FD": {
+      "DeletionPolicy": "Retain",
+      "Properties": {
+        "EnableKeyRotation": true,
+        "KeyPolicy": {
+          "Statement": [
+            {
+              "Action": "kms:*",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:",
+                      {
+                        "Ref": "AWS::Partition",
+                      },
+                      ":iam::111111111111:root",
+                    ],
+                  ],
+                },
+              },
+              "Resource": "*",
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+      },
+      "Type": "AWS::KMS::Key",
+      "UpdateReplacePolicy": "Retain",
+    },
+  },
+  "Rules": {
+    "CheckBootstrapVersion": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Contains": [
+                  [
+                    "1",
+                    "2",
+                    "3",
+                    "4",
+                    "5",
+                  ],
+                  {
+                    "Ref": "BootstrapVersion",
+                  },
+                ],
+              },
+            ],
+          },
+          "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI.",
+        },
+      ],
+    },
+  },
+}
+`;
