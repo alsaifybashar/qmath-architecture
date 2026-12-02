@@ -5,3 +5,10 @@ dist/
 .factory-state/
 .env
 .env.*
+
+# Turborepo, build and test output
+.turbo/
+dist/
+coverage/
+cdk.out/
+*.tsbuildinfo

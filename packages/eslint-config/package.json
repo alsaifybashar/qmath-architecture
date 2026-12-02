@@ -1,0 +1,32 @@
+{
+  "name": "@qmath/eslint-config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared ESLint flat config for the Qmath monorepo",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@eslint/js": "^10.0.0",
+    "globals": "^17.0.0",
+    "typescript-eslint": "^8.74.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "eslint": "^10.0.0",
+    "typescript": "^5.9.0"
+  },
+  "peerDependencies": {
+    "eslint": "^9.0.0 || ^10.0.0",
+    "typescript": ">=5.0.0"
+  }
+}
