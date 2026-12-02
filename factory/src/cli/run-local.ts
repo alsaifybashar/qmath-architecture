@@ -63,7 +63,7 @@ export async function runLocal(o: RunLocalOptions) {
               return {};
             }
             push();
-            return openPr(dir, base, s, prBody(s, task.state, summary.review, summary.gates));
+            return openPr(dir, base, s, prBody(s, task.state, summary.review, summary.gates, summary.notes));
           },
         });
       } catch (e) {
