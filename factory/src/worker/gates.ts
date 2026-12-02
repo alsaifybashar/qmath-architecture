@@ -87,8 +87,17 @@ export function checkRanSomething<T extends { exitCode: number; tail: string }>(
  */
 export const INSTALL = "if [ -f package.json ]; then pnpm install --frozen-lockfile; fi";
 
-/** Installs dependencies once, then runs every acceptance command. Stops at the first failure. */
-export async function runGates(spec: TaskSpec, cwd: string, opts: { install?: string } = {}): Promise<GateResult> {
+/**
+ * The secret scan CI runs on a PR's commits. It scans every commit on the branch, so a leak that a later
+ * commit removes still fails; the agent must rewrite its own commits. Skipped where gitleaks or the
+ * repo's config is missing.
+ */
+export const SECRET_SCAN =
+  'if [ -f .gitleaks.toml ] && command -v gitleaks >/dev/null; then ' +
+  'gitleaks git --config .gitleaks.toml --log-opts="origin/${FACTORY_BASE_BRANCH:-main}..HEAD" --redact --no-banner .; fi';
+
+/** Installs dependencies once, runs every acceptance command, then the secret scan. Stops at the first failure. */
+export async function runGates(spec: TaskSpec, cwd: string, opts: { install?: string; secretScan?: string } = {}): Promise<GateResult> {
   const results: GateResult["results"] = [];
   const install = await sh(opts.install ?? INSTALL, cwd, 15 * 60_000);
   if (install.exitCode !== 0) {
@@ -103,6 +112,16 @@ export async function runGates(spec: TaskSpec, cwd: string, opts: { install?: st
     const r = checkRanSomething(await sh(command, cwd));
     results.push(r);
     if (r.exitCode !== 0) return { passed: false, results };
+  }
+  const scan = await sh(opts.secretScan ?? SECRET_SCAN, cwd, 5 * 60_000);
+  if (scan.exitCode !== 0) {
+    results.push({
+      ...scan,
+      tail: `${scan.tail}\n[factory] gitleaks found a secret or an AWS account ID outside infra/config/ in this branch's commits, as CI would. ` +
+        `Remove it (use an allowlisted placeholder such as 111122223333, or read IDs from infra/config), then squash your commits ` +
+        `(git reset --soft origin/main && git commit) so no commit on the branch still contains it.`,
+    });
+    return { passed: false, results };
   }
   return { passed: true, results };
 }

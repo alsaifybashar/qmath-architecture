@@ -202,3 +202,17 @@ describe("gate install", () => {
     expect((await runGates(spec("A-01", { acceptance: ["true"] }), dir, { install: "true" })).passed).toBe(true);
   });
 });
+
+describe("gate secret scan", () => {
+  it("fails the gates on a leak after the acceptance commands pass, and is skipped without .gitleaks.toml", async () => {
+    const { runGates } = await import("../src/worker/gates.js");
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "scan-"));
+    const s = spec("A-01", { acceptance: ["true"] });
+    const leak = await runGates(s, dir, { install: "true", secretScan: "echo 'leaks found: 1'; exit 1" });
+    expect(leak.passed).toBe(false);
+    expect(leak.results.at(-1)!.tail).toMatch(/squash your commits/);
+    expect((await runGates(s, dir, { install: "true" })).passed).toBe(true);
+  });
+});
