@@ -1,0 +1,880 @@
+// Generated from packages/contracts/openapi by `pnpm run openapi:generate`. Do not edit.
+
+export interface paths {
+    "/v1/exam-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exam templates with duration, question count and premium flag */
+        get: operations["listExamTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exam attempt history */
+        get: operations["listExams"];
+        put?: never;
+        /** Start an exam from a template or a practice set. Creates the auto-submit schedule and emits exam.started */
+        post: operations["startExam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exams/{attemptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status, remaining seconds (server clock) and saved answers. Lazily submits an expired attempt */
+        get: operations["getExam"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exams/{attemptId}/answers/{questionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Autosave an answer. EXAM_CLOSED after deadline plus 15 s */
+        put: operations["saveExamAnswer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exams/{attemptId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Per-question score, step feedback and gradingStatus. Poll until COMPLETE */
+        get: operations["getExamResult"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exams/{attemptId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Solutions, available only after SUBMITTED */
+        get: operations["getExamReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exams/{attemptId}/review-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request human review of an AI-graded item. Handled by the grader role within 5 working days */
+        post: operations["requestExamReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exams/{attemptId}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manual submit. Conditional ACTIVE to SUBMITTED, symbolic items queued. Emits exam.submitted */
+        post: operations["submitExam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exercise-attempts/{attemptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poll an async attempt (GRADING_DEFERRED or GRADING_AI until graded) */
+        get: operations["getExerciseAttempt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exercises/{exerciseId}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attempt history */
+        get: operations["listExerciseAttempts"];
+        put?: never;
+        /** Submit an answer. 200 when graded synchronously, 202 when grading is AI or deferred */
+        post: operations["submitExerciseAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Health */
+        get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        /** @description The learner's answer. Its shape depends on the question type (option IDs, a number with units, an expression or free text). */
+        Answer: unknown;
+        AnswerSave: {
+            answer: components["schemas"]["Answer"];
+        };
+        Attempt: {
+            attemptId: components["schemas"]["Id"];
+            correct?: boolean;
+            exerciseId: components["schemas"]["Id"];
+            feedback?: string;
+            maxScore?: number;
+            /** @description True until the course and locale pass the AI-grading calibration gate. */
+            provisional?: boolean;
+            score?: number;
+            status: components["schemas"]["AttemptStatus"];
+            steps?: components["schemas"]["StepFeedback"][];
+            submittedAt: components["schemas"]["Timestamp"];
+        };
+        AttemptGraded: {
+            correct: boolean;
+            feedback: string;
+            maxScore: number;
+            score: number;
+        };
+        AttemptPage: {
+            items: components["schemas"]["Attempt"][];
+            nextCursor: components["schemas"]["NextCursor"];
+        };
+        AttemptPending: {
+            attemptId: components["schemas"]["Id"];
+            /** @enum {string} */
+            status: "GRADING_AI" | "GRADING_DEFERRED";
+        };
+        /** @enum {string} */
+        AttemptStatus: "GRADED" | "GRADING_AI" | "GRADING_DEFERRED" | "UNDETERMINED";
+        AttemptSubmission: {
+            answer: components["schemas"]["Answer"];
+        };
+        BilingualText: {
+            en: string;
+            sv: string;
+        };
+        ExamItemStatus: {
+            questionId: components["schemas"]["Id"];
+            status: components["schemas"]["ItemStatus"];
+        };
+        /** @enum {string} */
+        ExamMode: "timed" | "adaptive";
+        ExamPage: {
+            items: components["schemas"]["ExamSummary"][];
+            nextCursor: components["schemas"]["NextCursor"];
+        };
+        /** @description A randomised question. Never carries the answer. */
+        ExamQuestion: {
+            maxScore?: number;
+            options?: string[];
+            questionId: components["schemas"]["Id"];
+            stem: string;
+            type: string;
+        };
+        ExamResult: {
+            attemptId: components["schemas"]["Id"];
+            gradingStatus: components["schemas"]["GradingStatus"];
+            items: components["schemas"]["ExamResultItem"][];
+            maxScore?: number;
+            passed?: boolean;
+            score?: number;
+        };
+        ExamResultItem: {
+            feedback?: string;
+            maxScore?: number;
+            /** @description AI-graded items are provisional until the calibration gate passes. They are excluded from passed and from mastery. */
+            provisional?: boolean;
+            questionId: components["schemas"]["Id"];
+            score?: number;
+            status: components["schemas"]["ItemStatus"];
+            steps?: components["schemas"]["StepFeedback"][];
+        };
+        ExamReview: {
+            attemptId: components["schemas"]["Id"];
+            items: components["schemas"]["ExamReviewItem"][];
+        };
+        ExamReviewItem: {
+            answer?: components["schemas"]["Answer"];
+            questionId: components["schemas"]["Id"];
+            /** @description Worked solution in Markdown with LaTeX. */
+            solution: string;
+        };
+        ExamStart: {
+            mode: components["schemas"]["ExamMode"];
+            practiceSet?: {
+                itemIds: components["schemas"]["Id"][];
+            };
+            templateId?: components["schemas"]["Id"];
+        } & (unknown | unknown);
+        ExamStarted: {
+            attemptId: components["schemas"]["Id"];
+            deadline: components["schemas"]["Timestamp"];
+            questions: components["schemas"]["ExamQuestion"][];
+        };
+        ExamState: {
+            /** @description Saved answers keyed by questionId. */
+            answers: {
+                [key: string]: components["schemas"]["Answer"];
+            };
+            attemptId: components["schemas"]["Id"];
+            deadline: components["schemas"]["Timestamp"];
+            questions: components["schemas"]["ExamQuestion"][];
+            /** @description Computed from the server clock. */
+            remainingSec: number;
+            status: components["schemas"]["ExamStatus"];
+        };
+        /** @enum {string} */
+        ExamStatus: "ACTIVE" | "SUBMITTED";
+        ExamSubmitted: {
+            attemptId: components["schemas"]["Id"];
+            gradingStatus: components["schemas"]["GradingStatus"];
+            items: components["schemas"]["ExamItemStatus"][];
+        };
+        ExamSummary: {
+            attemptId: components["schemas"]["Id"];
+            gradingStatus?: components["schemas"]["GradingStatus"];
+            mode?: components["schemas"]["ExamMode"];
+            startedAt: components["schemas"]["Timestamp"];
+            status: components["schemas"]["ExamStatus"];
+            submittedAt?: components["schemas"]["Timestamp"];
+            templateId: components["schemas"]["Id"];
+        };
+        ExamTemplate: {
+            courseId: components["schemas"]["Id"];
+            durationSec: number;
+            premium: boolean;
+            questionCount: number;
+            templateId: components["schemas"]["Id"];
+            title: string;
+        };
+        ExamTemplateList: {
+            items: components["schemas"]["ExamTemplate"][];
+        };
+        /** @enum {string} */
+        GradingStatus: "COMPLETE" | "PARTIAL" | "GRADING_AI" | "PENDING_AI";
+        Health: {
+            module: string;
+            /** @constant */
+            status: "ok";
+            /** @description Git SHA. */
+            version: string;
+        };
+        /** @description Opaque entity ID (a ULID, optionally with a type prefix such as les_). */
+        Id: string;
+        /**
+         * @description UNDETERMINED is returned only when the answer cannot be parsed.
+         * @enum {string}
+         */
+        ItemStatus: "GRADED" | "PENDING_SYMBOLIC" | "GRADING_AI" | "PENDING_AI" | "NEEDS_REVIEW" | "UNDETERMINED";
+        /** @description Opaque cursor, or null on the last page. */
+        NextCursor: string | null;
+        /** @description RFC 9457 problem details, served as application/problem+json. */
+        Problem: {
+            code: components["schemas"]["ProblemCode"];
+            correlationId: string;
+            detail?: string;
+            extra?: {
+                [key: string]: unknown;
+            };
+            message?: components["schemas"]["BilingualText"];
+            retryAfterSec?: number;
+            status: number;
+            title: string;
+            /** Format: uri */
+            type: string;
+        };
+        /** @enum {string} */
+        ProblemCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "REAUTH_REQUIRED" | "STEP_UP_REQUIRED" | "FORBIDDEN" | "ORIGIN_FORBIDDEN" | "TIER_REQUIRED" | "NOT_FOUND" | "CONFLICT" | "EXAM_CLOSED" | "IDEMPOTENCY_KEY_REUSED" | "IN_EXAM" | "QUOTA_EXCEEDED" | "RATE_LIMITED" | "MAINTENANCE" | "TUTOR_UNAVAILABLE" | "BILLING_UNAVAILABLE" | "AUDIT_UNAVAILABLE" | "DEPENDENCY_UNAVAILABLE" | "TUTOR_BUSY";
+        ReviewRequestCreate: {
+            questionId: components["schemas"]["Id"];
+            reason: string;
+        };
+        ReviewRequestCreated: {
+            questionId: components["schemas"]["Id"];
+            requestId: components["schemas"]["Id"];
+        };
+        StepFeedback: {
+            awarded: number;
+            comment?: string;
+            maxScore: number;
+            step: string;
+        };
+        /**
+         * Format: date-time
+         * @description RFC 3339 UTC.
+         */
+        Timestamp: string;
+    };
+    responses: {
+        /** @description VALIDATION_FAILED. extra.errors[] lists the violations. */
+        BadRequest: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description CONFLICT, EXAM_CLOSED or IDEMPOTENCY_KEY_REUSED. */
+        Conflict: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description FORBIDDEN, TIER_REQUIRED or ORIGIN_FORBIDDEN. */
+        Forbidden: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The module is healthy. */
+        Health: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Health"];
+            };
+        };
+        /** @description No content. */
+        NoContent: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
+        /** @description NOT_FOUND. */
+        NotFound: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Any other RFC 9457 problem. The code is one of ProblemCode. */
+        ProblemDefault: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description MAINTENANCE, TUTOR_BUSY or a *_UNAVAILABLE code. */
+        ServiceUnavailable: {
+            headers: {
+                "Retry-After": components["headers"]["RetryAfter"];
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description RATE_LIMITED or QUOTA_EXCEEDED (extra.scope). */
+        TooManyRequests: {
+            headers: {
+                "Retry-After": components["headers"]["RetryAfter"];
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description UNAUTHENTICATED, REAUTH_REQUIRED or STEP_UP_REQUIRED, or a missing x-qmath-origin header. */
+        Unauthenticated: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+    };
+    parameters: {
+        AttemptId: components["schemas"]["Id"];
+        /** @description Opaque cursor from a previous nextCursor. */
+        Cursor: string;
+        ExerciseId: components["schemas"]["Id"];
+        /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+        IdempotencyKey: string;
+        /** @description UUID or ULID. Stored 24 h (30 d for Stripe operations). The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+        IdempotencyKeyRequired: string;
+        Limit: number;
+        QuestionId: components["schemas"]["Id"];
+    };
+    requestBodies: never;
+    headers: {
+        /** @description Accepted from the client or generated. Propagates into events as meta.correlationId. */
+        CorrelationId: string;
+        /** @description Seconds to wait before retrying. */
+        RetryAfter: number;
+    };
+    pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+    listExamTemplates: {
+        parameters: {
+            query?: {
+                courseId?: components["schemas"]["Id"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exam templates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamTemplateList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    listExams: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous nextCursor. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exam attempts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    startExam: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID or ULID. Stored 24 h (30 d for Stripe operations). The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamStart"];
+            };
+        };
+        responses: {
+            /** @description Exam started */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamStarted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exam state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    saveExamAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerSave"];
+            };
+        };
+        responses: {
+            204: components["responses"]["NoContent"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getExamResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exam result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamResult"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getExamReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Solutions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamReview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    requestExamReview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequestCreate"];
+            };
+        };
+        responses: {
+            /** @description Review requested */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewRequestCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    submitExam: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID or ULID. Stored 24 h (30 d for Stripe operations). The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Submitted. gradingStatus is PARTIAL while any item is pending */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamSubmitted"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getExerciseAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Attempt state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attempt"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    listExerciseAttempts: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous nextCursor. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                exerciseId: components["parameters"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Attempt history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    submitExerciseAttempt: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                exerciseId: components["parameters"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttemptSubmission"];
+            };
+        };
+        responses: {
+            /** @description Graded synchronously */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptGraded"];
+                };
+            };
+            /** @description Grading continues asynchronously. Poll getExerciseAttempt */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptPending"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Health"];
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+}

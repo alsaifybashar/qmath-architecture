@@ -1,0 +1,89 @@
+openapi: 3.1.0
+info:
+  title: Qmath auth token handler
+  version: 1.0.0
+  summary: Same-origin PKCE code exchange, refresh and logout for the student SPA.
+  description: |
+    The `auth-token-handler` Lambda (ADR-0038), served at `/api/auth/*` on the student origin.
+    Route catalogue: docs/architecture/contracts/api.md section 4.12.
+    The refresh token lives only in the `__Host-qm_rt` cookie (HttpOnly, Secure, SameSite=Strict, Path=/api/auth).
+    It is never returned in a body. All routes are `CachingDisabled` and `Cache-Control: no-store`; WAF `rl-auth` applies via CloudFront.
+    Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
+  license: { name: Proprietary, identifier: LicenseRef-Proprietary }
+servers:
+  - url: /
+    description: Same origin as the SPA. Paths are the public paths
+security:
+  - originHeader: []
+paths:
+  /api/auth/token:
+    post:
+      operationId: exchangeCode
+      summary: PKCE code exchange. Sets the refresh-token cookie
+      x-qmath-auth: public
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/TokenExchangeRequest' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Tokens' }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '429': { $ref: 'shared.yaml#/components/responses/TooManyRequests' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /api/auth/refresh:
+    post:
+      operationId: refreshTokens
+      summary: Refresh the access and ID tokens. Rotates the cookie
+      description: On an invalid or revoked refresh token the response is 401 UNAUTHENTICATED and the cookie is cleared.
+      x-qmath-auth: rt-cookie
+      security: [{ originHeader: [], refreshCookie: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Tokens' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '429': { $ref: 'shared.yaml#/components/responses/TooManyRequests' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /api/auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke the refresh token with Cognito and clear the cookie
+      x-qmath-auth: rt-cookie
+      security: [{ originHeader: [], refreshCookie: [] }]
+      responses:
+        '204':
+          description: Refresh token revoked and cookie cleared
+          headers:
+            x-correlation-id: { $ref: 'shared.yaml#/components/headers/CorrelationId' }
+            Set-Cookie: { description: Clears __Host-qm_rt., schema: { type: string } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '429': { $ref: 'shared.yaml#/components/responses/TooManyRequests' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+components:
+  securitySchemes:
+    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
+    refreshCookie: { $ref: 'shared.yaml#/components/securitySchemes/refreshCookie' }
+  responses:
+    Tokens:
+      description: Tokens issued
+      headers:
+        x-correlation-id: { $ref: 'shared.yaml#/components/headers/CorrelationId' }
+        Cache-Control: { description: no-store, schema: { type: string } }
+        Set-Cookie: { description: 'The __Host-qm_rt refresh-token cookie (HttpOnly; Secure; SameSite=Strict; Path=/api/auth).', schema: { type: string } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } }
+  schemas:
+    TokenExchangeRequest:
+      type: object
+      required: [code, codeVerifier, redirectUri]
+      additionalProperties: false
+      properties:
+        code: { type: string }
+        codeVerifier: { type: string, minLength: 43, maxLength: 128 }
+        redirectUri: { type: string, format: uri }
+    TokenResponse:
+      type: object
+      required: [accessToken, idToken, expiresIn]
+      additionalProperties: false
+      description: The refresh token is never part of the body.
+      properties:
+        accessToken: { type: string }
+        idToken: { type: string }
+        expiresIn: { type: integer, minimum: 1, description: Access-token lifetime in seconds. }

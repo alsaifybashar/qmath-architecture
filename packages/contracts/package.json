@@ -8,6 +8,10 @@
     "./events": {
       "types": "./dist/events/index.d.ts",
       "default": "./dist/events/index.js"
+    },
+    "./api": {
+      "types": "./dist/api/index.d.ts",
+      "default": "./dist/api/index.js"
     }
   },
   "files": [
@@ -18,17 +22,23 @@
     "build": "tsc -p tsconfig.json --noEmit false --outDir dist",
     "lint": "eslint --config ../eslint-config/index.js .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "openapi:lint": "redocly lint --config openapi/redocly.yaml",
+    "openapi:generate": "node openapi/generate.mjs",
+    "openapi:check": "node openapi/generate.mjs --check"
   },
   "dependencies": {
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@redocly/cli": "^2.86.0",
     "@types/node": "^22.20.7",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "eslint": "^10.0.0",
+    "openapi-typescript": "^7.13.0",
     "typescript": "^5.9.0",
-    "vitest": "^4.0.0"
+    "vitest": "^4.0.0",
+    "yaml": "^2.9.1"
   }
 }

@@ -1,0 +1,227 @@
+openapi: 3.1.0
+info:
+  title: Qmath planner API
+  version: 1.0.0
+  summary: Study planner items, reminders, habits and the iCal feed.
+  description: |
+    Student plane, HTTP API. Public path `/api/planner/v1/...`; origin path `/planner/v1/...`.
+    Route catalogue: docs/architecture/contracts/api.md section 4.7.
+    Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
+  license: { name: Proprietary, identifier: LicenseRef-Proprietary }
+servers:
+  - url: /api/planner
+    description: Public path on app.qmath.<tld>, same origin as the SPA
+security:
+  - studentJwt: []
+paths:
+  /v1/items:
+    get:
+      operationId: listPlannerItems
+      summary: Tasks, deadlines, exam dates and study sessions in a window
+      x-qmath-auth: student
+      parameters:
+        - { name: from, in: query, schema: { $ref: 'shared.yaml#/components/schemas/Timestamp' } }
+        - { name: to, in: query, schema: { $ref: 'shared.yaml#/components/schemas/Timestamp' } }
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/ItemType' } }
+      responses:
+        '200': { description: Planner items, content: { application/json: { schema: { $ref: '#/components/schemas/PlannerItemList' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    post:
+      operationId: createPlannerItem
+      summary: Create an item and its Scheduler reminders
+      x-qmath-auth: student
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PlannerItemCreate' } } }
+      responses:
+        '201': { description: Item created, content: { application/json: { schema: { $ref: '#/components/schemas/PlannerItem' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/items/{itemId}:
+    patch:
+      operationId: updatePlannerItem
+      summary: Update an item and re-schedule its reminders
+      x-qmath-auth: student
+      parameters:
+        - { $ref: '#/components/parameters/ItemId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PlannerItemUpdate' } } }
+      responses:
+        '200': { description: Item updated, content: { application/json: { schema: { $ref: '#/components/schemas/PlannerItem' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    delete:
+      operationId: deletePlannerItem
+      summary: Delete the item and its schedules
+      x-qmath-auth: student
+      parameters: [{ $ref: '#/components/parameters/ItemId' }]
+      responses:
+        '204': { $ref: 'shared.yaml#/components/responses/NoContent' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/items/{itemId}/complete:
+    post:
+      operationId: completePlannerItem
+      summary: Mark an item complete. Emits planner.item.completed
+      x-qmath-auth: student
+      parameters:
+        - { $ref: '#/components/parameters/ItemId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: Item completed, content: { application/json: { schema: { $ref: '#/components/schemas/PlannerItem' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/habits:
+    get:
+      operationId: getHabits
+      summary: Daily activity calendar with current and longest streak
+      x-qmath-auth: student
+      responses:
+        '200': { description: Habits, content: { application/json: { schema: { $ref: '#/components/schemas/Habits' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/ical-feed:
+    get:
+      operationId: getIcalFeed
+      summary: Whether a feed exists. The token is never shown again
+      x-qmath-auth: student
+      responses:
+        '200': { description: Feed state, content: { application/json: { schema: { $ref: '#/components/schemas/IcalFeedState' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    post:
+      operationId: createIcalFeed
+      summary: Create or rotate the feed. Returns the URL once
+      x-qmath-auth: student
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
+      responses:
+        '201': { description: Feed created. The URL is a bearer secret, content: { application/json: { schema: { $ref: '#/components/schemas/IcalFeedCreated' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    delete:
+      operationId: revokeIcalFeed
+      summary: Revoke the feed
+      x-qmath-auth: student
+      responses:
+        '204': { $ref: 'shared.yaml#/components/responses/NoContent' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/ical/{token}.ics:
+    get:
+      operationId: getIcalCalendar
+      summary: The calendar feed. Cacheable for 15 min and throttled at 20 rps
+      description: |
+        The token is a 256-bit bearer secret stored as SHA-256. It is redacted from WAF logs and must not be retained in edge logs.
+      x-qmath-auth: ical-token, cacheable 15 min, route throttle 20 rps
+      security: [{ originHeader: [] }]
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string, minLength: 16, maxLength: 128 } }
+      responses:
+        '200':
+          description: iCalendar feed
+          headers:
+            x-correlation-id: { $ref: 'shared.yaml#/components/headers/CorrelationId' }
+            Cache-Control: { description: 'max-age=900', schema: { type: string } }
+            Referrer-Policy: { description: 'no-referrer', schema: { type: string } }
+          content:
+            'text/calendar; charset=utf-8': { schema: { type: string } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Health
+      x-qmath-auth: public
+      security: [{ originHeader: [] }]
+      responses:
+        '200': { $ref: 'shared.yaml#/components/responses/Health' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+components:
+  securitySchemes:
+    studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
+    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
+  parameters:
+    ItemId: { name: itemId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+  schemas:
+    ItemType:
+      type: string
+      enum: [task, deadline, examDate, studySession]
+    Reminder:
+      type: object
+      required: [offsetMin, channels]
+      additionalProperties: false
+      properties:
+        offsetMin: { type: integer, minimum: 0, description: Minutes before dueAt. }
+        channels: { type: array, minItems: 1, uniqueItems: true, items: { type: string, enum: [email, inapp] } }
+    PlannerItemCreate:
+      type: object
+      required: [type, title, dueAt, reminders]
+      additionalProperties: false
+      properties:
+        type: { $ref: '#/components/schemas/ItemType' }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        dueAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        reminders: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/Reminder' } }
+    PlannerItemUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        dueAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        reminders: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/Reminder' } }
+    PlannerItem:
+      type: object
+      required: [itemId, type, title, dueAt, reminders, completed]
+      properties:
+        itemId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        type: { $ref: '#/components/schemas/ItemType' }
+        title: { type: string }
+        dueAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        reminders: { type: array, items: { $ref: '#/components/schemas/Reminder' } }
+        completed: { type: boolean }
+        completedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    PlannerItemList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/PlannerItem' } }
+    HabitDay:
+      type: object
+      required: [date, active]
+      properties:
+        date: { type: string, format: date }
+        active: { type: boolean }
+    Habits:
+      type: object
+      required: [days, currentStreak, longestStreak]
+      properties:
+        days: { type: array, items: { $ref: '#/components/schemas/HabitDay' } }
+        currentStreak: { type: integer, minimum: 0 }
+        longestStreak: { type: integer, minimum: 0 }
+    IcalFeedState:
+      type: object
+      required: [exists]
+      properties:
+        exists: { type: boolean }
+        createdAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    IcalFeedCreated:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri, description: Shown once. Contains the bearer token. }

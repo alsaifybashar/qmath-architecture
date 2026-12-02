@@ -1,0 +1,22 @@
+extends:
+  - recommended
+apis:
+  auth: { root: auth.yaml }
+  profile: { root: profile.yaml }
+  content: { root: content.yaml }
+  exams: { root: exams.yaml }
+  tutor: { root: tutor.yaml }
+  analytics: { root: analytics.yaml }
+  adaptive: { root: adaptive.yaml }
+  planner: { root: planner.yaml }
+  notifications: { root: notifications.yaml }
+  gamification: { root: gamification.yaml }
+  billing: { root: billing.yaml }
+  admin: { root: admin.yaml }
+rules:
+  no-server-example.com: error
+  operation-operationId: error
+  operation-summary: error
+  operation-4xx-response: error
+  security-defined: error
+  no-unused-components: error

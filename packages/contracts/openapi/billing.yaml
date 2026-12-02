@@ -1,0 +1,139 @@
+openapi: 3.1.0
+info:
+  title: Qmath billing API
+  version: 1.0.0
+  summary: Plans, subscription state, Stripe Checkout and Portal sessions, and the Stripe webhook.
+  description: |
+    Student plane, HTTP API. Public path `/api/billing/v1/...`; origin path `/billing/v1/...`.
+    Route catalogue: docs/architecture/contracts/api.md section 4.10.
+    Stripe API calls inside billing use 3 s x 2 attempts inside the 10 s function (ADR-0032). Stripe idempotency keys are stored 30 d.
+    Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
+  license: { name: Proprietary, identifier: LicenseRef-Proprietary }
+servers:
+  - url: /api/billing
+    description: Public path on app.qmath.<tld>, same origin as the SPA
+security:
+  - studentJwt: []
+paths:
+  /v1/plans:
+    get:
+      operationId: listPlans
+      summary: Fallback plans and prices in SEK. Not edge-cached, throttled at 10 rps
+      description: The primary path is the static `/config/plans.{locale}.json` bundle, republished on every price change (ADR-0034).
+      x-qmath-auth: public, not edge-cached, route throttle 10 rps
+      security: [{ originHeader: [] }]
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/AcceptLanguage' }]
+      responses:
+        '200': { description: Plans, content: { application/json: { schema: { $ref: '#/components/schemas/PlanList' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '429': { $ref: 'shared.yaml#/components/responses/TooManyRequests' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/subscription:
+    get:
+      operationId: getSubscription
+      summary: Subscription state from DynamoDB. sync=true re-reads Stripe (1 per minute)
+      x-qmath-auth: student
+      parameters:
+        - { name: sync, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Subscription, content: { application/json: { schema: { $ref: '#/components/schemas/Subscription' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '429': { $ref: 'shared.yaml#/components/responses/TooManyRequests' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/checkout-session:
+    post:
+      operationId: createCheckoutSession
+      summary: Create a Stripe-hosted Checkout session (mode subscription)
+      x-qmath-auth: student, Idempotency-Key
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKeyRequired' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CheckoutSessionRequest' } } }
+      responses:
+        '200': { description: Checkout session, content: { application/json: { schema: { $ref: '#/components/schemas/SessionUrl' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/portal-session:
+    post:
+      operationId: createPortalSession
+      summary: Create a Stripe Customer Portal session
+      x-qmath-auth: student
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
+      responses:
+        '200': { description: Portal session, content: { application/json: { schema: { $ref: '#/components/schemas/SessionUrl' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/webhooks/stripe:
+    post:
+      operationId: receiveStripeWebhook
+      summary: Stripe webhook. Raw body, 200 after verify, dedup and enqueue
+      x-qmath-auth: stripe-sig, route throttle 20 rps
+      security: [{ originHeader: [], stripeSignature: [] }]
+      requestBody:
+        required: true
+        description: The raw Stripe event body. The signature is verified over the unparsed bytes.
+        content: { application/json: { schema: { type: object, additionalProperties: true } } }
+      responses:
+        '200': { $ref: 'shared.yaml#/components/responses/NoContent' }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '429': { $ref: 'shared.yaml#/components/responses/TooManyRequests' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Health
+      x-qmath-auth: public
+      security: [{ originHeader: [] }]
+      responses:
+        '200': { $ref: 'shared.yaml#/components/responses/Health' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+components:
+  securitySchemes:
+    studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
+    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
+    stripeSignature: { $ref: 'shared.yaml#/components/securitySchemes/stripeSignature' }
+  schemas:
+    Plan:
+      type: object
+      required: [priceId, tier, interval, amount, currency]
+      properties:
+        priceId: { type: string, description: Stripe price ID. }
+        tier: { type: string, enum: [free, premium] }
+        interval: { type: string, enum: [month, year] }
+        amount: { type: integer, minimum: 0, description: Price in the minor unit (ore). }
+        currency: { type: string, const: SEK }
+        name: { type: string }
+    PlanList:
+      type: object
+      required: [plans]
+      properties:
+        plans: { type: array, items: { $ref: '#/components/schemas/Plan' } }
+    Subscription:
+      type: object
+      required: [tier, status, currentPeriodEnd, cancelAtPeriodEnd]
+      properties:
+        tier: { type: string, enum: [free, premium] }
+        status: { type: string, description: 'Stripe subscription status, or none when the user never subscribed.' }
+        currentPeriodEnd: { oneOf: [{ $ref: 'shared.yaml#/components/schemas/Timestamp' }, { type: 'null' }] }
+        cancelAtPeriodEnd: { type: boolean }
+    CheckoutSessionRequest:
+      type: object
+      required: [priceId, locale]
+      additionalProperties: false
+      properties:
+        priceId: { type: string, maxLength: 64 }
+        locale: { $ref: 'shared.yaml#/components/schemas/Locale' }
+    SessionUrl:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri }

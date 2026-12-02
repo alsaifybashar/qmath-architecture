@@ -1,0 +1,244 @@
+openapi: 3.1.0
+info:
+  title: Qmath content API
+  version: 1.0.0
+  summary: Course catalogue fallbacks, lesson access, exercise stems and learner progress.
+  description: |
+    Student plane, HTTP API. Public path `/api/content/v1/...`; origin path `/content/v1/...`.
+    Route catalogue: docs/architecture/contracts/api.md section 4.2.
+    The primary read path for catalogue, outline and lessons is the static `/content/v1/{locale}/...` bundle (ADR-0034); these routes are API fallbacks.
+    Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
+  license: { name: Proprietary, identifier: LicenseRef-Proprietary }
+servers:
+  - url: /api/content
+    description: Public path on app.qmath.<tld>, same origin as the SPA
+security:
+  - studentJwt: []
+paths:
+  /v1/courses:
+    get:
+      operationId: listCourses
+      summary: Fallback catalogue for a locale
+      x-qmath-auth: public
+      security: [{ originHeader: [] }]
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/AcceptLanguage' }]
+      responses:
+        '200': { description: Course catalogue, content: { application/json: { schema: { $ref: '#/components/schemas/Catalog' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/courses/{courseId}:
+    get:
+      operationId: getCourseOutline
+      summary: Fallback outline with chapters, lessons and free/premium flags
+      x-qmath-auth: public
+      security: [{ originHeader: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: 'shared.yaml#/components/parameters/AcceptLanguage' }
+      responses:
+        '200': { description: Course outline, content: { application/json: { schema: { $ref: '#/components/schemas/CourseOutline' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/courses/{courseId}/lessons/{lessonId}:
+    get:
+      operationId: getLesson
+      summary: API fallback for the published lesson body
+      x-qmath-auth: student+tier
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: '#/components/parameters/LessonId' }
+        - { $ref: 'shared.yaml#/components/parameters/AcceptLanguage' }
+      responses:
+        '200': { description: Published lesson, content: { application/json: { schema: { $ref: '#/components/schemas/Lesson' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/lessons/{lessonId}/exercises:
+    get:
+      operationId: listLessonExercises
+      summary: Exercise stems and metadata, no answers
+      x-qmath-auth: student+tier
+      parameters:
+        - { $ref: '#/components/parameters/LessonId' }
+        - { $ref: 'shared.yaml#/components/parameters/AcceptLanguage' }
+      responses:
+        '200': { description: Exercises of the lesson, content: { application/json: { schema: { $ref: '#/components/schemas/ExerciseList' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/access:
+    get:
+      operationId: getAccess
+      summary: Issue CloudFront signed cookies for /content/v1/premium/* scoped to the tier (24 h)
+      x-qmath-auth: student
+      responses:
+        '204':
+          description: Signed cookies are set
+          headers:
+            x-correlation-id: { $ref: 'shared.yaml#/components/headers/CorrelationId' }
+            Set-Cookie: { description: 'CloudFront-Policy, CloudFront-Signature and CloudFront-Key-Pair-Id cookies.', schema: { type: string } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/progress/lessons/{lessonId}:
+    put:
+      operationId: putLessonProgress
+      summary: Record lesson progress. The first completed emits lesson.completed
+      x-qmath-auth: student
+      parameters:
+        - { $ref: '#/components/parameters/LessonId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LessonProgressUpdate' } } }
+      responses:
+        '200': { description: Stored progress, content: { application/json: { schema: { $ref: '#/components/schemas/LessonProgress' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/progress:
+    get:
+      operationId: listProgress
+      summary: Progress per course
+      x-qmath-auth: student
+      responses:
+        '200': { description: Progress per course, content: { application/json: { schema: { $ref: '#/components/schemas/CourseProgressList' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/progress/courses/{courseId}:
+    get:
+      operationId: getCourseProgress
+      summary: Per-lesson progress
+      x-qmath-auth: student
+      parameters: [{ $ref: '#/components/parameters/CourseId' }]
+      responses:
+        '200': { description: Per-lesson progress, content: { application/json: { schema: { $ref: '#/components/schemas/CourseLessonProgress' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Health
+      x-qmath-auth: public
+      security: [{ originHeader: [] }]
+      responses:
+        '200': { $ref: 'shared.yaml#/components/responses/Health' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+components:
+  securitySchemes:
+    studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
+    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
+  parameters:
+    CourseId: { name: courseId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    LessonId: { name: lessonId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+  schemas:
+    CourseSummary:
+      type: object
+      required: [courseId, title, premium]
+      properties:
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        title: { type: string }
+        summary: { type: string }
+        premium: { type: boolean }
+    Catalog:
+      type: object
+      required: [locale, courses]
+      properties:
+        locale: { $ref: 'shared.yaml#/components/schemas/Locale' }
+        courses: { type: array, items: { $ref: '#/components/schemas/CourseSummary' } }
+    LessonSummary:
+      type: object
+      required: [lessonId, title, premium]
+      properties:
+        lessonId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        title: { type: string }
+        premium: { type: boolean }
+    Chapter:
+      type: object
+      required: [chapterId, title, lessons]
+      properties:
+        chapterId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        title: { type: string }
+        lessons: { type: array, items: { $ref: '#/components/schemas/LessonSummary' } }
+    CourseOutline:
+      type: object
+      required: [courseId, title, chapters]
+      properties:
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        title: { type: string }
+        chapters: { type: array, items: { $ref: '#/components/schemas/Chapter' } }
+    Widget:
+      type: object
+      required: [type]
+      additionalProperties: true
+      properties:
+        type: { type: string }
+    Lesson:
+      type: object
+      required: [lessonId, courseId, version, title, body]
+      properties:
+        lessonId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        version: { type: integer, minimum: 1 }
+        title: { type: string }
+        body: { type: string, description: Sanitised Markdown with LaTeX. }
+        widgets: { type: array, items: { $ref: '#/components/schemas/Widget' } }
+        tutorMode: { type: string }
+    Exercise:
+      type: object
+      required: [exerciseId, type, stem]
+      properties:
+        exerciseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        type: { type: string, description: 'Question type, for example MC, TF, numeric, symbolic or free-text.' }
+        stem: { type: string, description: Markdown with LaTeX. Never carries the answer. }
+        maxScore: { type: number, minimum: 0 }
+        options: { type: array, items: { type: string }, description: Answer options for multiple choice. }
+    ExerciseList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Exercise' } }
+    LessonStatus:
+      type: string
+      enum: [started, completed]
+    LessonProgressUpdate:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status: { $ref: '#/components/schemas/LessonStatus' }
+        timeSpentSec: { type: integer, minimum: 0 }
+        lastSection: { type: string }
+    LessonProgress:
+      type: object
+      required: [lessonId, status, timeSpentSec, updatedAt]
+      properties:
+        lessonId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        status: { $ref: '#/components/schemas/LessonStatus' }
+        timeSpentSec: { type: integer, minimum: 0 }
+        lastSection: { type: string }
+        updatedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    CourseProgress:
+      type: object
+      required: [courseId, lessonsCompleted, lessonsTotal]
+      properties:
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        lessonsCompleted: { type: integer, minimum: 0 }
+        lessonsTotal: { type: integer, minimum: 0 }
+        lastActivityAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    CourseProgressList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CourseProgress' } }
+    CourseLessonProgress:
+      type: object
+      required: [courseId, lessons]
+      properties:
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        lessons: { type: array, items: { $ref: '#/components/schemas/LessonProgress' } }

@@ -1,0 +1,210 @@
+openapi: 3.1.0
+info:
+  title: Qmath profile API
+  version: 1.0.0
+  summary: Profile, consent, GDPR export and self-service erasure.
+  description: |
+    Student plane, HTTP API. Public path `/api/profile/v1/...`; origin path `/profile/v1/...`.
+    Route catalogue: docs/architecture/contracts/api.md section 4.1.
+    Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
+    `x-qmath-auth` repeats the auth value from api.md section 2.1; `security` is its machine-readable form.
+  license: { name: Proprietary, identifier: LicenseRef-Proprietary }
+servers:
+  - url: /api/profile
+    description: Public path on app.qmath.<tld>, same origin as the SPA
+security:
+  - studentJwt: []
+paths:
+  /v1/me:
+    get:
+      operationId: getMe
+      summary: Profile
+      x-qmath-auth: student
+      responses:
+        '200': { description: The caller's profile, content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    patch:
+      operationId: updateMe
+      summary: Update displayName, locale, timezone or theme. Emits user.updated
+      x-qmath-auth: student
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ProfileUpdate' } } }
+      responses:
+        '200': { description: The updated profile, content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    delete:
+      operationId: requestErasure
+      summary: Self-service erasure with typed confirmation. 7-day grace; the account is disabled immediately
+      x-qmath-auth: student (auth_time ≤ 5 min)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ErasureRequest' } } }
+      responses:
+        '202': { description: Erasure scheduled, content: { application/json: { schema: { $ref: '#/components/schemas/ErasureAccepted' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/me/consent:
+    get:
+      operationId: getConsent
+      summary: Current consent categories and policy version
+      x-qmath-auth: student
+      responses:
+        '200': { description: Current consent, content: { application/json: { schema: { $ref: '#/components/schemas/ConsentState' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    put:
+      operationId: putConsent
+      summary: Record consent. Appends to the ledger and emits user.consent.changed
+      x-qmath-auth: student
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ConsentUpdate' } } }
+      responses:
+        '200': { description: Consent recorded, content: { application/json: { schema: { $ref: '#/components/schemas/ConsentState' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/me/exports:
+    post:
+      operationId: requestExport
+      summary: Request a GDPR export
+      x-qmath-auth: student (auth_time ≤ 5 min)
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
+      responses:
+        '202': { description: Export queued, content: { application/json: { schema: { $ref: '#/components/schemas/ExportAccepted' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '429': { $ref: 'shared.yaml#/components/responses/TooManyRequests' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/me/exports/{exportRequestId}:
+    get:
+      operationId: getExport
+      summary: Export status. When ready, a 15-minute presigned download URL
+      x-qmath-auth: student
+      parameters: [{ $ref: '#/components/parameters/ExportRequestId' }]
+      responses:
+        '200': { description: Export status, content: { application/json: { schema: { $ref: '#/components/schemas/ExportStatus' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/me/erasure/{erasureRequestId}:
+    get:
+      operationId: getErasure
+      summary: Erasure status (works until finalisation)
+      x-qmath-auth: student
+      parameters:
+        - { name: erasureRequestId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Ulid' } }
+      responses:
+        '200': { description: Erasure status, content: { application/json: { schema: { $ref: '#/components/schemas/ErasureStatus' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Health
+      x-qmath-auth: public
+      security: [{ originHeader: [] }]
+      responses:
+        '200': { $ref: 'shared.yaml#/components/responses/Health' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+components:
+  securitySchemes:
+    studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
+    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
+  parameters:
+    ExportRequestId:
+      name: exportRequestId
+      in: path
+      required: true
+      schema: { $ref: 'shared.yaml#/components/schemas/Ulid' }
+  schemas:
+    Theme:
+      type: string
+      enum: [light, dark, system]
+    Tier:
+      type: string
+      enum: [free, premium]
+    ConsentState:
+      type: object
+      required: [analytics, deviceSignals, marketingEmail, policyVersion]
+      additionalProperties: false
+      properties:
+        analytics: { type: boolean }
+        deviceSignals: { type: boolean }
+        marketingEmail: { type: boolean }
+        policyVersion: { type: string }
+        updatedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    ConsentUpdate:
+      type: object
+      required: [analytics, deviceSignals, marketingEmail, policyVersion, bannerHash]
+      additionalProperties: false
+      properties:
+        analytics: { type: boolean }
+        deviceSignals: { type: boolean }
+        marketingEmail: { type: boolean }
+        policyVersion: { type: string }
+        bannerHash: { type: string }
+    Profile:
+      type: object
+      required: [userId, displayName, locale, timezone, theme, tier, consent, createdAt]
+      additionalProperties: false
+      properties:
+        userId: { $ref: 'shared.yaml#/components/schemas/Ulid' }
+        displayName: { type: string, maxLength: 80 }
+        locale: { $ref: 'shared.yaml#/components/schemas/Locale' }
+        timezone: { type: string, description: IANA time zone name. }
+        theme: { $ref: '#/components/schemas/Theme' }
+        tier: { $ref: '#/components/schemas/Tier' }
+        consent: { $ref: '#/components/schemas/ConsentState' }
+        createdAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    ProfileUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+        locale: { $ref: 'shared.yaml#/components/schemas/Locale' }
+        timezone: { type: string }
+        theme: { $ref: '#/components/schemas/Theme' }
+    ExportAccepted:
+      type: object
+      required: [exportRequestId]
+      properties:
+        exportRequestId: { $ref: 'shared.yaml#/components/schemas/Ulid' }
+    ExportStatus:
+      type: object
+      required: [exportRequestId, status, requestedAt]
+      properties:
+        exportRequestId: { $ref: 'shared.yaml#/components/schemas/Ulid' }
+        status: { type: string, enum: [PENDING, PROCESSING, READY, FAILED, EXPIRED] }
+        requestedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        downloadUrl: { type: string, format: uri, description: 'Presigned URL, present only when READY. Valid 15 minutes.' }
+        expiresAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    ErasureRequest:
+      type: object
+      required: [confirm]
+      additionalProperties: false
+      properties:
+        confirm: { type: string, const: DELETE }
+    ErasureAccepted:
+      type: object
+      required: [erasureRequestId, executeAt]
+      properties:
+        erasureRequestId: { $ref: 'shared.yaml#/components/schemas/Ulid' }
+        executeAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    ErasureStatus:
+      type: object
+      required: [erasureRequestId, status, executeAt]
+      properties:
+        erasureRequestId: { $ref: 'shared.yaml#/components/schemas/Ulid' }
+        status: { type: string, enum: [GRACE, IN_PROGRESS, COMPLETED, CANCELLED] }
+        executeAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }

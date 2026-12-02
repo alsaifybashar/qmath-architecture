@@ -1,0 +1,162 @@
+openapi: 3.1.0
+info:
+  title: Qmath adaptive API
+  version: 1.0.0
+  summary: Dashboard, recommendations, mastery and practice-set selection.
+  description: |
+    Student plane, HTTP API. Public path `/api/adaptive/v1/...`; origin path `/adaptive/v1/...`.
+    Route catalogue: docs/architecture/contracts/api.md section 4.6.
+    Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
+  license: { name: Proprietary, identifier: LicenseRef-Proprietary }
+servers:
+  - url: /api/adaptive
+    description: Public path on app.qmath.<tld>, same origin as the SPA
+security:
+  - studentJwt: []
+paths:
+  /v1/dashboard:
+    get:
+      operationId: getDashboard
+      summary: Progress over time, strengths and weaknesses per topic, study habits, streak summary and top recommendation
+      x-qmath-auth: student
+      responses:
+        '200': { description: Dashboard, content: { application/json: { schema: { $ref: '#/components/schemas/Dashboard' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/recommendations:
+    get:
+      operationId: listRecommendations
+      summary: Ranked study-next items
+      x-qmath-auth: student
+      responses:
+        '200': { description: Recommendations (best first), content: { application/json: { schema: { $ref: '#/components/schemas/RecommendationList' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/recommendations/{recommendationId}/dismiss:
+    post:
+      operationId: dismissRecommendation
+      summary: Dismiss a recommendation, optionally snoozing it
+      x-qmath-auth: student
+      parameters:
+        - { name: recommendationId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        content: { application/json: { schema: { $ref: '#/components/schemas/DismissRequest' } } }
+      responses:
+        '204': { $ref: 'shared.yaml#/components/responses/NoContent' }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/mastery:
+    get:
+      operationId: getMastery
+      summary: Mastery from 0 to 1 per topic
+      x-qmath-auth: student
+      parameters:
+        - { name: courseId, in: query, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+      responses:
+        '200': { description: Mastery per topic, content: { application/json: { schema: { $ref: '#/components/schemas/MasteryList' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/practice-sets:
+    post:
+      operationId: createPracticeSet
+      summary: Select exercise IDs to pass to POST /exams/v1/exams
+      x-qmath-auth: student+tier
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PracticeSetRequest' } } }
+      responses:
+        '200': { description: Selected items, content: { application/json: { schema: { $ref: '#/components/schemas/PracticeSet' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Health
+      x-qmath-auth: public
+      security: [{ originHeader: [] }]
+      responses:
+        '200': { $ref: 'shared.yaml#/components/responses/Health' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+components:
+  securitySchemes:
+    studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
+    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
+  schemas:
+    Recommendation:
+      type: object
+      required: [recommendationId, type, id, reasonCode, reason]
+      properties:
+        recommendationId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        type: { type: string, description: 'Kind of item to study, for example lesson, exercise or exam.' }
+        id: { $ref: 'shared.yaml#/components/schemas/Id' }
+        reasonCode: { type: string }
+        reason: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+    RecommendationList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Recommendation' } }
+    DismissRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        snoozeDays: { type: integer, minimum: 1, maximum: 365 }
+    TopicMastery:
+      type: object
+      required: [topicId, mastery]
+      properties:
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        mastery: { type: number, minimum: 0, maximum: 1 }
+    MasteryList:
+      type: object
+      required: [items]
+      properties:
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        items: { type: array, items: { $ref: '#/components/schemas/TopicMastery' } }
+    ProgressPoint:
+      type: object
+      required: [date, mastery]
+      properties:
+        date: { type: string, format: date }
+        mastery: { type: number, minimum: 0, maximum: 1 }
+    Dashboard:
+      type: object
+      required: [progress, strengths, weaknesses, studyHabits, streak]
+      properties:
+        progress: { type: array, items: { $ref: '#/components/schemas/ProgressPoint' } }
+        strengths: { type: array, items: { $ref: '#/components/schemas/TopicMastery' } }
+        weaknesses: { type: array, items: { $ref: '#/components/schemas/TopicMastery' } }
+        studyHabits:
+          type: object
+          required: [activeDaysLast30, avgSessionMin]
+          properties:
+            activeDaysLast30: { type: integer, minimum: 0, maximum: 30 }
+            avgSessionMin: { type: number, minimum: 0 }
+        streak:
+          type: object
+          required: [current, longest]
+          properties:
+            current: { type: integer, minimum: 0 }
+            longest: { type: integer, minimum: 0 }
+        topRecommendation: { $ref: '#/components/schemas/Recommendation' }
+    PracticeSetRequest:
+      type: object
+      required: [courseId, size, focus]
+      additionalProperties: false
+      properties:
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        size: { type: integer, minimum: 1, maximum: 50 }
+        focus: { type: string, enum: [weak, mixed] }
+    PracticeSet:
+      type: object
+      required: [itemIds]
+      properties:
+        itemIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
