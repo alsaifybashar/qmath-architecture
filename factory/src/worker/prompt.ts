@@ -40,7 +40,7 @@ title: ${spec.title}
 epic: ${spec.epic}
 srs: ${spec.srs.join(", ") || "-"}
 adrs: ${spec.adrs.join(", ") || "-"}
-paths you own (change only these, plus lockfiles and new test fixtures under them):
+paths you own (change only these, plus lockfiles, new test fixtures under them, and new entries in the dependency lists of the package.json of a package you own paths in):
 ${spec.owns_paths.map((p) => `  - ${p}`).join("\n")}
 description: ${spec.description ?? "(see title and done_when)"}
 done_when: ${spec.done_when}

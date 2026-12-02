@@ -1,4 +1,6 @@
 import picomatch from "picomatch";
+import { dirname } from "node:path/posix";
+import { literalPrefix } from "../scheduler/paths.js";
 import type { GateResult, TaskSpec } from "../types.js";
 import { sh } from "./exec.js";
 
@@ -14,12 +16,51 @@ export interface ScopeCheck {
   forbidden: string[];
 }
 
-/** Checks the changed files against the task's owned paths (agents must stay in their lane). */
-export function checkScope(spec: TaskSpec, changedFiles: string[]): ScopeCheck {
+const DEP_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] as const;
+
+/**
+ * True when `after` differs from `before` only by new entries in the dependency lists. Agents often need a
+ * library in a package whose package.json another task owns; adding one is safe, but changing scripts,
+ * exports or existing versions is not.
+ */
+export function onlyAddsDependencies(before: string | undefined, after: string | undefined): boolean {
+  if (before === undefined || after === undefined) return false;
+  let a: Record<string, unknown>, b: Record<string, unknown>;
+  try {
+    a = JSON.parse(before);
+    b = JSON.parse(after);
+  } catch {
+    return false;
+  }
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if ((DEP_FIELDS as readonly string[]).includes(k)) continue;
+    if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false;
+  }
+  return DEP_FIELDS.every((f) => {
+    const old = (a[f] ?? {}) as Record<string, unknown>;
+    const now = (b[f] ?? {}) as Record<string, unknown>;
+    return Object.entries(old).every(([name, v]) => now[name] === v);
+  });
+}
+
+/** True when the task owns at least one path inside the directory that holds this package.json. */
+export function ownsInsidePackage(spec: Pick<TaskSpec, "owns_paths">, manifest: string): boolean {
+  const dir = dirname(manifest);
+  if (dir === ".") return false; // the root package.json stays with its owner
+  return spec.owns_paths.some((p) => literalPrefix(p).startsWith(`${dir}/`));
+}
+
+/**
+ * Checks the changed files against the task's owned paths (agents must stay in their lane).
+ * `addsDependenciesOnly` says whether a changed package.json only gained dependencies; such a change is
+ * allowed in a package the task owns paths in.
+ */
+export function checkScope(spec: TaskSpec, changedFiles: string[], addsDependenciesOnly: (file: string) => boolean = () => false): ScopeCheck {
   const allowed = picomatch([...spec.owns_paths, ...ALWAYS_ALLOWED], { dot: true });
   const forbidden = picomatch(FORBIDDEN, { dot: true });
   const forbiddenHits = changedFiles.filter((f) => forbidden(f));
-  const outOfScope = changedFiles.filter((f) => !allowed(f) && !forbidden(f));
+  const depOnly = (f: string) => f.endsWith("package.json") && ownsInsidePackage(spec, f) && addsDependenciesOnly(f);
+  const outOfScope = changedFiles.filter((f) => !allowed(f) && !forbidden(f) && !depOnly(f));
   return { ok: forbiddenHits.length === 0 && outOfScope.length === 0, outOfScope, forbidden: forbiddenHits };
 }
 
@@ -40,11 +81,24 @@ export function checkRanSomething<T extends { exitCode: number; tail: string }>(
   };
 }
 
+/**
+ * The install CI runs. A failure here is a gate failure: before, install errors were swallowed, so a lockfile
+ * that did not match package.json, or a build script pnpm refuses to run, passed locally and failed in CI.
+ */
+export const INSTALL = "if [ -f package.json ]; then pnpm install --frozen-lockfile; fi";
+
 /** Installs dependencies once, then runs every acceptance command. Stops at the first failure. */
 export async function runGates(spec: TaskSpec, cwd: string, opts: { install?: string } = {}): Promise<GateResult> {
   const results: GateResult["results"] = [];
-  const install = opts.install ?? "test -f package.json && (pnpm install --frozen-lockfile=false || true) || true";
-  await sh(install, cwd, 15 * 60_000);
+  const install = await sh(opts.install ?? INSTALL, cwd, 15 * 60_000);
+  if (install.exitCode !== 0) {
+    results.push({
+      ...install,
+      tail: `${install.tail}\n[factory] Dependency install failed, the same way it would in CI. Run pnpm install, commit pnpm-lock.yaml, ` +
+        `and if pnpm reports ignored build scripts, record the package in .factory/notes.md (the root pnpm-workspace.yaml is not yours).`,
+    });
+    return { passed: false, results };
+  }
   for (const command of spec.acceptance) {
     const r = checkRanSomething(await sh(command, cwd));
     results.push(r);
