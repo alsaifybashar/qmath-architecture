@@ -1,0 +1,51 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": [
+    "tsconfig.base.json",
+    ".nvmrc",
+    ".npmrc"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.ts",
+        "!test/**"
+      ],
+      "outputs": [
+        "dist/**",
+        "cdk.out/**",
+        "*.tsbuildinfo"
+      ]
+    },
+    "lint": {
+      "dependsOn": [
+        "^build",
+        "transit"
+      ],
+      "outputs": []
+    },
+    "typecheck": {
+      "dependsOn": [
+        "^build",
+        "transit"
+      ],
+      "outputs": []
+    },
+    "test": {
+      "dependsOn": [
+        "^build",
+        "transit"
+      ],
+      "outputs": []
+    },
+    "transit": {
+      "dependsOn": [
+        "^transit"
+      ]
+    }
+  }
+}
