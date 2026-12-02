@@ -169,3 +169,23 @@ describe("agent notes", () => {
     expect(body).not.toContain("# A-01 notes");
   });
 });
+
+describe("dependency-only package.json changes", () => {
+  it("are allowed in a package the task owns paths in, and nothing else is", async () => {
+    const { checkScope, onlyAddsDependencies } = await import("../src/worker/gates.js");
+    const before = JSON.stringify({ name: "@q/c", scripts: { test: "vitest" }, devDependencies: { vitest: "^5" } });
+    const added = JSON.stringify({ name: "@q/c", scripts: { test: "vitest" }, devDependencies: { vitest: "^5", yaml: "^2" } });
+    expect(onlyAddsDependencies(before, added)).toBe(true);
+    expect(onlyAddsDependencies(before, JSON.stringify({ name: "@q/c", scripts: { test: "x" }, devDependencies: { vitest: "^5" } }))).toBe(false);
+    expect(onlyAddsDependencies(before, JSON.stringify({ name: "@q/c", scripts: { test: "vitest" }, devDependencies: { vitest: "^4" } }))).toBe(false);
+    expect(onlyAddsDependencies(before, JSON.stringify({ name: "@q/c", scripts: { test: "vitest" }, devDependencies: {} }))).toBe(false);
+    expect(onlyAddsDependencies(undefined, added)).toBe(false);
+
+    const s = spec("C-02", { owns_paths: ["packages/contracts/src/api/**"] });
+    const files = ["packages/contracts/src/api/a.ts", "packages/contracts/package.json"];
+    expect(checkScope(s, files, () => true).ok).toBe(true);
+    expect(checkScope(s, files, () => false).outOfScope).toEqual(["packages/contracts/package.json"]);
+    expect(checkScope(s, ["packages/other/package.json"], () => true).outOfScope).toEqual(["packages/other/package.json"]);
+    expect(checkScope(s, ["package.json"], () => true).outOfScope).toEqual(["package.json"]);
+  });
+});

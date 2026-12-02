@@ -5,7 +5,7 @@ import type { AttemptOutcome, Task, TaskSpec, Usage } from "../types.js";
 import { addUsage, tierFor, ZERO_USAGE } from "../models.js";
 import { runAgent, type AgentRunInput } from "./agent.js";
 import { NOTES_FILE, rolePrompt, SPLIT_FILE, taskPrompt } from "./prompt.js";
-import { checkScope, runGates } from "./gates.js";
+import { checkScope, onlyAddsDependencies, runGates } from "./gates.js";
 import { git, gitOk } from "./exec.js";
 import { triageGateFailure } from "../triage/triage.js";
 import { formatVerdict, reviewDiff } from "../review/review.js";
@@ -79,7 +79,8 @@ export async function runAttempt(task: Task, ctx: AttemptContext): Promise<Attem
     });
   }
 
-  const scope = checkScope(spec, changed);
+  const show = (ref: string, f: string) => (gitOk(ctx.repoDir, "cat-file", "-e", `${ref}:${f}`) ? git(ctx.repoDir, "show", `${ref}:${f}`) : undefined);
+  const scope = checkScope(spec, changed, (f) => onlyAddsDependencies(show(startSha, f), show("HEAD", f)));
   if (!scope.ok) {
     await ctx.pushBranch(spec);
     return out("review_changes", {
