@@ -1,14 +1,15 @@
 epic: ORG
 title: AWS Organization and security account
 description: >
+  Wave 1: every task here builds inside the @qmath/infra CDK app, so it depends on FND-01, which creates it.
   CDK apps for the management and security accounts (ADR-0001). Synth-only for agents; a human deploys these
   with management-account credentials. Agents never get org-level credentials.
 tasks:
   - id: ORG-01
     title: QmathOrg app - OUs, region-lock SCPs, EU data-perimeter RCP, tag policy
-    wave: 0
+    wave: 1
     role: security
-    depends_on: [MONO-01]
+    depends_on: [FND-01]
     owns_paths: [infra/lib/org/policies/**, infra/bin/org.ts]
     inputs:
       - docs/architecture/README.md#3.2
@@ -29,7 +30,7 @@ tasks:
 
   - id: ORG-02
     title: QmathOrg app - Identity Center permission sets, org Budgets and anomaly monitors
-    wave: 0
+    wave: 1
     role: infra-cdk
     depends_on: [ORG-01]
     owns_paths: [infra/lib/org/identity/**, infra/lib/org/budgets/**]
@@ -51,7 +52,7 @@ tasks:
 
   - id: ORG-03
     title: QmathSecurityAccount app - audit bucket (Object Lock), org CloudTrail bucket, KMS audit keys
-    wave: 0
+    wave: 1
     role: security
     depends_on: [ORG-01]
     owns_paths: [infra/lib/security/audit/**, infra/bin/security.ts]
@@ -67,7 +68,7 @@ tasks:
 
   - id: ORG-04
     title: QmathSecurityAccount app - logically air-gapped backup vault and delegated security services
-    wave: 0
+    wave: 1
     role: security
     depends_on: [ORG-03]
     owns_paths: [infra/lib/security/backup/**, infra/lib/security/detective/**]

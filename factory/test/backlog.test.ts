@@ -128,3 +128,15 @@ describe("local excludes", () => {
     expect(readFileSync(join(dir, ".git/info/exclude"), "utf8").match(/\.turbo\//g)).toHaveLength(1);
   });
 });
+
+describe("vacuous gates", () => {
+  it("fail when a filter matches no package, even with exit 0", async () => {
+    const { checkRanSomething } = await import("../src/worker/gates.js");
+    const pnpm = checkRanSomething({ exitCode: 0, tail: 'No projects matched the filters in "/repo"' });
+    expect(pnpm.exitCode).toBe(3);
+    expect(pnpm.tail).toMatch(/matched no workspace package/);
+    expect(checkRanSomething({ exitCode: 0, tail: "x No package found with name '@qmath/infra' in workspace" }).exitCode).toBe(3);
+    expect(checkRanSomething({ exitCode: 0, tail: "Tasks: 3 successful, 3 total" }).exitCode).toBe(0);
+    expect(checkRanSomething({ exitCode: 1, tail: "No projects matched the filters" }).exitCode).toBe(1);
+  });
+});
