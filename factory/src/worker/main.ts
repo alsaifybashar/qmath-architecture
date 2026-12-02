@@ -1,7 +1,7 @@
 /**
  * CodeBuild entry point: one build = one attempt of one task.
  *   node --import tsx factory/src/worker/main.ts --task FND-03 --attempt 2
- * Env: FACTORY_TABLE, FACTORY_REPO (<owner>/<repo>), FACTORY_BASE_BRANCH, FACTORY_GITHUB_SECRET_ID,
+ * Env: FACTORY_TABLE, FACTORY_REPO (<owner>/<repo>), FACTORY_BASE_BRANCH, FACTORY_GITHUB_SECRET_ID, FACTORY_AGENT_ROLE_ARN,
  *      FACTORY_BEDROCK_REGION, FACTORY_MAX_AGENT_COST_USD.
  */
 import { mkdtempSync } from "node:fs";
@@ -11,6 +11,7 @@ import { parseArgs } from "node:util";
 import { DynamoTaskStore } from "../store/dynamo.js";
 import { recordOutcome } from "../loop/core.js";
 import { runAttempt } from "./attempt.js";
+import { agentCredentials } from "./credentials.js";
 import { git, setGitAuth } from "./exec.js";
 import { branchFor, installationToken, loadAppSecret, octokit, openOrUpdatePr, prBody, repoFromEnv } from "../github/client.js";
 
@@ -27,6 +28,11 @@ async function main() {
     console.log(`[worker] ${values.task} is ${task.state.status} attempt ${task.state.attempt}; nothing to do`);
     return;
   }
+
+  // The build role can read the GitHub App secret and write the task table; the coding agent must
+  // run with the narrow agent role instead (Bedrock invoke + the dev deploy role only).
+  if (!process.env.FACTORY_AGENT_ROLE_ARN) throw new Error("FACTORY_AGENT_ROLE_ARN is required in CodeBuild");
+  const creds = await agentCredentials(values.task);
 
   const repo = repoFromEnv();
   const secret = await loadAppSecret();
@@ -50,6 +56,7 @@ async function main() {
     factoryDir: process.env.FACTORY_HOME ?? join(process.cwd(), "factory"),
     base: repo.base,
     maxAgentCostUsd: Number(process.env.FACTORY_MAX_AGENT_COST_USD ?? "12"),
+    agentCredentials: creds,
     log: (m) => console.log(m),
     pushBranch: async (spec) => push(branchFor(spec.id)),
     publish: async (spec, summary) => {

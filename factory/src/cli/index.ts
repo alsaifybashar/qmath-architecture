@@ -1,0 +1,160 @@
+/**
+ * factory <command> [options]
+ *
+ *   validate                     Load + validate the backlog (schema, deps, cycles, paths, SRS coverage)
+ *   graph [--out file]           Write the dependency graph as Mermaid (default backlog/graph.mmd)
+ *   seed [--wave n,...]          Insert/update task specs in the store (never resets state)
+ *   status [--all]               Task counts by status, spend, and the non-DONE tasks
+ *   requeue <id> [--feedback t]  FAILED -> READY with attempts reset
+ *   merged <id> | closed <id>    Record a human merge / close of a task's PR (normally the webhook does this)
+ *   pause [--reason t] | resume  Stop or restart task selection
+ *   run-local [--task id] [--max n] [--pr]
+ *                                Run the loop in-process, one task at a time, in a scratch clone
+ *
+ * Store: --store file:<path> (default file:.factory-state/state.json) or --store dynamo:<table>.
+ */
+import { writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { loadBacklog, BacklogError } from "../backlog/load.js";
+import { validateBacklog } from "../backlog/validate.js";
+import { applyEvent, monthKey, type TaskStore } from "../store/store.js";
+import { FileTaskStore } from "../store/file.js";
+import { DynamoTaskStore } from "../store/dynamo.js";
+import { seed } from "../loop/core.js";
+import type { TaskStatus } from "../types.js";
+import { mermaid } from "./graph.js";
+import { runLocal } from "./run-local.js";
+
+export const REPO_ROOT = resolve(import.meta.dirname, "../../..");
+
+function openStore(spec: string): TaskStore {
+  const [kind, ...rest] = spec.split(":");
+  const arg = rest.join(":");
+  if (kind === "file") return new FileTaskStore(resolve(REPO_ROOT, arg || ".factory-state/state.json"));
+  if (kind === "dynamo" && arg) return new DynamoTaskStore(arg);
+  throw new Error(`--store must be file:<path> or dynamo:<table>, got ${spec}`);
+}
+
+function load() {
+  try {
+    return loadBacklog(join(REPO_ROOT, "backlog"));
+  } catch (e) {
+    if (e instanceof BacklogError) {
+      console.error(e.message);
+      process.exit(1);
+    }
+    throw e;
+  }
+}
+
+const ORDER: TaskStatus[] = ["IN_PROGRESS", "IN_REVIEW", "READY", "FAILED", "BLOCKED", "SPLIT", "DONE"];
+
+async function main(argv: string[]) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      store: { type: "string", default: process.env.FACTORY_STORE ?? "file:.factory-state/state.json" },
+      wave: { type: "string" },
+      out: { type: "string" },
+      all: { type: "boolean", default: false },
+      feedback: { type: "string" },
+      reason: { type: "string" },
+      task: { type: "string" },
+      max: { type: "string" },
+      pr: { type: "boolean", default: false },
+      "max-cost": { type: "string" },
+    },
+  });
+  const [cmd, id] = positionals;
+
+  switch (cmd) {
+    case "validate": {
+      const { tasks } = load();
+      const r = validateBacklog(tasks, REPO_ROOT);
+      for (const w of r.warnings) console.log(`warning: ${w}`);
+      for (const e of r.errors) console.log(`error: ${e}`);
+      const waves = [...new Set(tasks.map((t) => t.wave))].sort().map((w) => `wave ${w}: ${tasks.filter((t) => t.wave === w).length}`);
+      console.log(`${tasks.length} tasks (${waves.join(", ")}); SRS covered ${r.srsCoverage.covered.length}, missing ${r.srsCoverage.missing.length}`);
+      console.log(r.errors.length ? `INVALID: ${r.errors.length} error(s)` : "OK");
+      process.exit(r.errors.length ? 1 : 0);
+    }
+    case "graph": {
+      const out = resolve(REPO_ROOT, values.out ?? "backlog/graph.mmd");
+      writeFileSync(out, mermaid(load().tasks));
+      console.log(`wrote ${out}`);
+      return;
+    }
+    case "seed": {
+      const { tasks } = load();
+      const r = validateBacklog(tasks, REPO_ROOT);
+      if (r.errors.length) throw new Error(`backlog is invalid; run \`factory validate\``);
+      const waves = values.wave?.split(",").map(Number);
+      const picked = waves ? tasks.filter((t) => waves.includes(t.wave)) : tasks;
+      // Dependencies outside the seeded set would leave tasks BLOCKED forever.
+      const ids = new Set(picked.map((t) => t.id));
+      const dangling = picked.flatMap((t) => t.depends_on.filter((d) => !ids.has(d)).map((d) => `${t.id} -> ${d}`));
+      const store = openStore(values.store!);
+      const known = new Set((await store.list()).map((t) => t.spec.id));
+      const missing = dangling.filter((x) => !known.has(x.split(" -> ")[1]!));
+      if (missing.length) console.log(`note: ${missing.length} dependency(ies) are not seeded yet, e.g. ${missing.slice(0, 3).join(", ")}`);
+      console.log(await seed(store, picked));
+      return;
+    }
+    case "status": {
+      const store = openStore(values.store!);
+      const tasks = await store.list();
+      const counts = ORDER.map((s) => `${s} ${tasks.filter((t) => t.state.status === s).length}`).join(" · ");
+      console.log(`${tasks.length} tasks: ${counts}`);
+      console.log(`spend ${monthKey()}: $${(await store.getSpend(monthKey())).toFixed(2)}${(await store.isPaused()) ? " · PAUSED" : ""}`);
+      const shown = tasks
+        .filter((t) => values.all || !["DONE", "BLOCKED"].includes(t.state.status))
+        .sort((a, b) => ORDER.indexOf(a.state.status) - ORDER.indexOf(b.state.status) || a.spec.id.localeCompare(b.spec.id));
+      for (const t of shown) {
+        const s = t.state;
+        console.log(
+          `${s.status.padEnd(11)} ${t.spec.id.padEnd(8)} a${s.attempt}/${t.spec.max_attempts} $${s.costUsd.toFixed(2).padStart(6)}  ${t.spec.title.slice(0, 70)}${s.prUrl ? `  ${s.prUrl}` : ""}`,
+        );
+      }
+      return;
+    }
+    case "requeue":
+    case "merged":
+    case "closed": {
+      if (!id) throw new Error(`${cmd} needs a task id`);
+      const ev =
+        cmd === "requeue" ? { type: "requeue" as const, feedback: values.feedback }
+        : cmd === "merged" ? { type: "pr_merged" as const }
+        : { type: "pr_closed" as const, feedback: values.feedback };
+      const s = await applyEvent(openStore(values.store!), id, ev);
+      console.log(`${id} -> ${s.status}`);
+      return;
+    }
+    case "pause":
+    case "resume": {
+      await openStore(values.store!).setPaused(cmd === "pause", values.reason ?? "paused by operator");
+      console.log(cmd === "pause" ? "paused" : "resumed");
+      return;
+    }
+    case "run-local": {
+      await runLocal({
+        repoRoot: REPO_ROOT,
+        store: openStore(values.store!),
+        taskId: values.task,
+        max: Number(values.max ?? "1"),
+        openPr: values.pr!,
+        maxAgentCostUsd: Number(values["max-cost"] ?? process.env.FACTORY_MAX_AGENT_COST_USD ?? "12"),
+      });
+      return;
+    }
+    default:
+      console.log((await import("node:fs")).readFileSync(new URL(import.meta.url), "utf8").split("*/")[0]!.replace(/^\/\*\*?|^ \* ?/gm, ""));
+      process.exit(cmd ? 1 : 0);
+  }
+}
+
+main(process.argv.slice(2)).catch((e) => {
+  console.error(e instanceof Error ? e.message : e);
+  process.exit(1);
+});

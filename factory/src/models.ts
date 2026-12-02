@@ -16,17 +16,27 @@ export const ROLE_TIER: Record<Role, ModelTier> = {
 };
 
 /**
- * Bedrock model IDs. Defaults are the Bedrock (Mantle) IDs; set FACTORY_MODEL_<TIER> to an EU
- * inference-profile ID or ARN once `aws bedrock list-inference-profiles --region eu-north-1`
- * confirms which EU profiles exist for each model (ADR-0002 requires EU-only inference).
+ * Model IDs for the Mantle (Messages API) client used by the reviewer and triage. Mantle is a
+ * regional endpoint (FACTORY_BEDROCK_REGION, default eu-north-1). Override with FACTORY_MODEL_<TIER>.
  */
 export function modelId(tier: ModelTier, env: NodeJS.ProcessEnv = process.env): string {
   const override = env[`FACTORY_MODEL_${tier.toUpperCase()}`];
   if (override) return override;
-  return { opus: "anthropic.claude-opus-5-5", sonnet: "anthropic.claude-sonnet-5-5", haiku: "anthropic.claude-haiku-5-5" }[tier];
+  return `anthropic.claude-${tier}-5-5`;
 }
 
-/** If the opus tier is unavailable in the EU, fall back to sonnet (see plan, open items). */
+/**
+ * Model IDs for the coding agent (Claude Agent SDK -> bedrock-runtime). These are the EU
+ * cross-region inference profiles, so inference stays inside the EU (ADR-0002). Verified to exist
+ * in eu-north-1 on 2026-12-02 for opus/sonnet/haiku 5.5. Override with FACTORY_AGENT_MODEL_<TIER>.
+ */
+export function agentModelId(tier: ModelTier, env: NodeJS.ProcessEnv = process.env): string {
+  const override = env[`FACTORY_AGENT_MODEL_${tier.toUpperCase()}`];
+  if (override) return override;
+  return `eu.anthropic.claude-${tier}-5-5`;
+}
+
+/** Escape hatch if an EU profile for opus is ever withdrawn: FACTORY_OPUS_UNAVAILABLE=1 runs those roles on sonnet. */
 export function tierFor(role: Role, override?: ModelTier, env: NodeJS.ProcessEnv = process.env): ModelTier {
   const tier = override ?? ROLE_TIER[role];
   if (tier === "opus" && env.FACTORY_OPUS_UNAVAILABLE === "1") return "sonnet";

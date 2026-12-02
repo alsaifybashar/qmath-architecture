@@ -4,8 +4,12 @@
   "private": true,
   "description": "Qmath Factory: backlog + AWS-native agent harness that turns the architecture into PRs",
   "type": "module",
-  "engines": { "node": ">=22" },
-  "bin": { "factory": "./dist/cli/index.js" },
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "factory": "./dist/cli/index.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -22,13 +26,14 @@
     "@aws-sdk/client-eventbridge": "^3.700.0",
     "@aws-sdk/client-secrets-manager": "^3.700.0",
     "@aws-sdk/client-sfn": "^3.700.0",
+    "@aws-sdk/client-sts": "^3.1182.0",
     "@aws-sdk/lib-dynamodb": "^3.700.0",
     "@octokit/auth-app": "^7.1.3",
     "@octokit/rest": "^21.0.2",
     "ajv": "^8.17.1",
     "picomatch": "^4.0.2",
     "yaml": "^2.6.1",
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.146",

@@ -19,10 +19,29 @@ const ALLOWED: Record<TaskStatus, TaskStatus[]> = {
   SPLIT: ["DONE"],
 };
 
+/**
+ * Which statuses each event may be applied to. The target table above is not enough on its
+ * own: READY is a legal target from both BLOCKED and IN_PROGRESS, so without this a stray
+ * `requeue` or a late `unblock` could reset a task that a worker is still running.
+ */
+const SOURCE: Record<Event["type"], TaskStatus[]> = {
+  unblock: ["BLOCKED"],
+  start: ["READY"],
+  outcome: ["IN_PROGRESS"],
+  lease_expired: ["IN_PROGRESS"],
+  pr_merged: ["IN_REVIEW", "SPLIT"],
+  pr_closed: ["IN_REVIEW"],
+  requeue: ["FAILED"],
+};
+
 export class TransitionError extends Error {}
 
 export function canTransition(from: TaskStatus, to: TaskStatus): boolean {
   return ALLOWED[from].includes(to);
+}
+
+export function canApply(from: TaskStatus, ev: Event["type"]): boolean {
+  return SOURCE[ev].includes(from);
 }
 
 /**
@@ -31,7 +50,7 @@ export function canTransition(from: TaskStatus, to: TaskStatus): boolean {
  */
 export function transition(spec: TaskSpec, s: TaskState, ev: Event, now = new Date()): TaskState {
   const next = (status: TaskStatus, patch: Partial<TaskState> = {}): TaskState => {
-    if (!canTransition(s.status, status)) {
+    if (!canApply(s.status, ev.type) || !canTransition(s.status, status)) {
       throw new TransitionError(`${spec.id}: ${s.status} -> ${status} not allowed (${ev.type})`);
     }
     return { ...s, ...patch, status, updatedAt: now.toISOString(), version: s.version + 1 };
