@@ -26,12 +26,15 @@
   "engines": {
     "node": ">=22 <23"
   },
-  "dependencies": {
+  "peerDependencies": {
     "aws-cdk-lib": "^2.278.0",
     "cdk-nag": "^2.38.2",
     "constructs": "^10.8.1"
   },
   "devDependencies": {
+    "aws-cdk-lib": "^2.278.0",
+    "cdk-nag": "^2.38.2",
+    "constructs": "^10.8.1",
     "@qmath/eslint-config": "workspace:*",
     "@types/node": "^22.20.7",
     "esbuild": "^0.28.2",

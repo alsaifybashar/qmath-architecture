@@ -1,4 +1,4 @@
-import { Duration, Tags } from 'aws-cdk-lib';
+import { Duration, RemovalPolicy, Tags } from 'aws-cdk-lib';
 import { Alarm, ComparisonOperator, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
 import { Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import type { IKey } from 'aws-cdk-lib/aws-kms';
@@ -64,6 +64,11 @@ export interface QmathMonitoredFunctionProps {
   /** CMK for the log group (`qmath-pii`). */
   readonly logEncryptionKey?: IKey;
   /**
+   * Log group removal policy. Default DESTROY: function stacks are stateless (`{Module}-Svc`, ADR-0023),
+   * and a retained group blocks a redeploy with a name collision.
+   */
+  readonly logRemovalPolicy?: RemovalPolicy;
+  /**
    * Runbook linked from every alarm description, `RB-nn` or `PB-nn` (ADR-0040). Every function of a
    * module must pass the same value: the module-level alarms carry one link.
    */
@@ -119,6 +124,7 @@ export class QmathMonitoredFunction extends Construct {
     this.logGroup = new LogGroup(this, 'LogGroup', {
       logGroupName: `/aws/lambda/${functionName}`,
       retention: props.logRetention ?? defaultLogRetention(props.env, props.module, props.name),
+      removalPolicy: props.logRemovalPolicy ?? RemovalPolicy.DESTROY,
       ...(props.logEncryptionKey ? { encryptionKey: props.logEncryptionKey } : {}),
     });
 

@@ -41,7 +41,11 @@ export interface QmathModuleDataProps {
   readonly tableName?: string;
   /** Tier A: profile, billing, exams, content, adaptive, planner, gamification, admin, tutor. Tier B: the rest. */
   readonly backupTier: BackupTier;
-  /** `qmath-pii`, or `qmath-pseudo` for the pseudonym table. Created in the `-Security` stack. */
+  /**
+   * Customer-managed key from the `-Security` stack. Contract (README §4.4): `qmath-pii` for every
+   * table except the pseudonym table (`tableName: 'pseudonym'`), which must use `qmath-pseudo`.
+   * The construct cannot tell the keys apart, so the calling stack must pass the right one.
+   */
   readonly encryptionKey: IKey;
   /** Table-level on-demand cost guard. Default 2,000 (README §4.4). */
   readonly maxReadRequestUnits?: number;

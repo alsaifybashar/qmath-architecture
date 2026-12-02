@@ -57,6 +57,14 @@ describe('QmathMonitoredFunction defaults', () => {
     });
   });
 
+  it('destroys the log group with the stack so a redeploy does not collide', () => {
+    template.hasResource('AWS::Logs::LogGroup', {
+      Properties: { LogGroupName: '/aws/lambda/qmath-prod-profile-api' },
+      DeletionPolicy: 'Delete',
+      UpdateReplacePolicy: 'Delete',
+    });
+  });
+
   it('sets Powertools environment and ESM bundling inputs', () => {
     template.hasResourceProperties('AWS::Lambda::Function', {
       Environment: {

@@ -230,7 +230,13 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))
 
   packages/cdk-constructs:
-    dependencies:
+    devDependencies:
+      '@qmath/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
       aws-cdk-lib:
         specifier: ^2.278.0
         version: 2.278.0(constructs@10.8.1)
@@ -240,13 +246,6 @@ importers:
       constructs:
         specifier: ^10.8.1
         version: 10.8.1
-    devDependencies:
-      '@qmath/eslint-config':
-        specifier: workspace:*
-        version: link:../eslint-config
-      '@types/node':
-        specifier: ^22.20.7
-        version: 22.20.7
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2

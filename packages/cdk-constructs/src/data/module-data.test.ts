@@ -103,6 +103,22 @@ describe('QmathModuleData options', () => {
   });
 });
 
+describe('QmathModuleData encryption key', () => {
+  it('encrypts the pseudonym table with the key passed in', () => {
+    const { t, template } = (() => {
+      const x = testStack();
+      new QmathModuleData(x.stack, 'Data', {
+        env: 'prod', module: 'analytics', tableName: 'pseudonym', backupTier: 'B', encryptionKey: x.key,
+      });
+      return { t: x, template: Template.fromStack(x.stack) };
+    })();
+    template.hasResourceProperties('AWS::DynamoDB::Table', {
+      TableName: 'qmath-prod-pseudonym',
+      SSESpecification: { SSEEnabled: true, SSEType: 'KMS', KMSMasterKeyId: t.stack.resolve(t.key.keyArn) },
+    });
+  });
+});
+
 describe('QmathModuleData validation', () => {
   it('rejects a stream on the pseudonym table', () => {
     const t = testStack();

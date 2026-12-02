@@ -103,7 +103,7 @@ exports[`QmathMonitoredFunction defaults > matches the snapshot 1`] = `
       "Type": "AWS::Lambda::Version",
     },
     "FnLogGroup27CC2AC8": {
-      "DeletionPolicy": "Retain",
+      "DeletionPolicy": "Delete",
       "Properties": {
         "LogGroupName": "/aws/lambda/qmath-prod-profile-api",
         "RetentionInDays": 30,
@@ -115,7 +115,7 @@ exports[`QmathMonitoredFunction defaults > matches the snapshot 1`] = `
         ],
       },
       "Type": "AWS::Logs::LogGroup",
-      "UpdateReplacePolicy": "Retain",
+      "UpdateReplacePolicy": "Delete",
     },
     "FnRole3D8FD641": {
       "Metadata": {
