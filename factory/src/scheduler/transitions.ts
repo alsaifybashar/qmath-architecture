@@ -7,7 +7,8 @@ export type Event =
   | { type: "lease_expired" }
   | { type: "pr_merged" }
   | { type: "pr_closed"; feedback?: string }
-  | { type: "requeue"; feedback?: string };
+  | { type: "requeue"; feedback?: string }
+  | { type: "set_feedback"; feedback: string };
 
 const ALLOWED: Record<TaskStatus, TaskStatus[]> = {
   BLOCKED: ["READY"],
@@ -32,6 +33,7 @@ const SOURCE: Record<Event["type"], TaskStatus[]> = {
   pr_merged: ["IN_REVIEW", "SPLIT"],
   pr_closed: ["IN_REVIEW"],
   requeue: ["FAILED"],
+  set_feedback: ["READY", "FAILED", "BLOCKED"],
 };
 
 export class TransitionError extends Error {}
@@ -96,6 +98,10 @@ export function transition(spec: TaskSpec, s: TaskState, ev: Event, now = new Da
       return next("READY", { lastFeedback: ev.feedback ?? "The PR was closed without merging. Re-read the review comments on it.", prNumber: undefined, prUrl: undefined });
     case "requeue":
       return next("READY", { attempt: 0, lastFeedback: ev.feedback });
+    case "set_feedback":
+      // An operator correcting the feedback the next attempt will see; the status does not change.
+      if (!canApply(s.status, ev.type)) throw new TransitionError(`${spec.id}: cannot set feedback while ${s.status}`);
+      return { ...s, lastFeedback: ev.feedback, updatedAt: now.toISOString(), version: s.version + 1 };
   }
 }
 

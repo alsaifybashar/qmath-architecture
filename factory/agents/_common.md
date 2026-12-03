@@ -35,6 +35,10 @@ them. Do not change `docs/` unless your owned paths include the file, and never 
   and work around it, for example with a local type or a test double.
 - Read the existing code you build on before writing. Follow its patterns rather than inventing new ones.
 - Write tests with the code. Core logic needs unit tests, including failure paths.
+- CI runners are several times slower than your machine. A test that synthesizes a CDK app, spawns a process
+  or runs a code generator needs an explicit timeout (60 s), not vitest's 5 s default.
+- CDK snapshots must not depend on the machine: scrub asset hashes (`<64 hex>.zip`) and the hash suffix of
+  Lambda `CurrentVersion<8 hex><32 hex>` logical IDs before `toMatchSnapshot`.
 - Run every acceptance command yourself and iterate until all of them pass. A run that ends with failing
   gates wastes an attempt.
 - Keep the change focused: no drive-by refactors, no speculative features, and no TODO stubs that leave

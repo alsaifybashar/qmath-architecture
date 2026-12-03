@@ -101,7 +101,8 @@ export async function runAttempt(task: Task, ctx: AttemptContext): Promise<Attem
   }
 
   const diff = git(ctx.repoDir, "diff", `${startSha}...HEAD`);
-  const review = await reviewDiff(ctx.repoDir, spec, diff, notes ? `${gateSummary}\n\nAuthor's notes:\n${notes}` : gateSummary);
+  const previousReview = state.lastFeedback?.startsWith("Reviewer verdict:") ? state.lastFeedback : undefined;
+  const review = await reviewDiff(ctx.repoDir, spec, diff, notes ? `${gateSummary}\n\nAuthor's notes:\n${notes}` : gateSummary, previousReview);
   usage = addUsage(usage, review.usage);
   const reviewText = formatVerdict(review.verdict);
   ctx.log(`[${spec.id}] review: ${review.verdict.verdict}`);

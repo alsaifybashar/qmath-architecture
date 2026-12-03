@@ -6,10 +6,16 @@
  *   seed [--wave n,...]          Insert/update task specs in the store (never resets state)
  *   status [--all]               Task counts by status, spend, and the non-DONE tasks
  *   requeue <id> [--feedback t]  FAILED -> READY with attempts reset
+ *   feedback <id> --feedback t   Replace the feedback the next attempt sees (READY, FAILED or BLOCKED)
  *   merged <id> | closed <id>    Record a human merge / close of a task's PR (normally the webhook does this)
  *   pause [--reason t] | resume  Stop or restart task selection
  *   run-local [--task id] [--max n] [--pr]
  *                                Run the loop in-process, one task at a time, in a scratch clone
+ *   sync                         Record merged / closed agent PRs from GitHub (never merges anything)
+ *   auto [--wave n,...] [--max n] [--poll min] [--idle-hours h] [--once]
+ *                                Autopilot: sync, seed, repair lockfile-only conflicts, run the next
+ *                                task with --pr, and wait for human merges; stops on budget, pause,
+ *                                FAILED-only boards or --max attempts
  *
  * Store: --store file:<path> (default file:.factory-state/state.json) or --store dynamo:<table>.
  */
@@ -25,6 +31,8 @@ import { seed } from "../loop/core.js";
 import type { TaskStatus } from "../types.js";
 import { mermaid } from "./graph.js";
 import { runLocal } from "./run-local.js";
+import { auto } from "./auto.js";
+import { ghCli, syncFromGitHub } from "../github/sync.js";
 
 export const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 
@@ -70,6 +78,9 @@ async function main(argv: string[]) {
       max: { type: "string" },
       pr: { type: "boolean", default: false },
       "max-cost": { type: "string" },
+      poll: { type: "string" },
+      "idle-hours": { type: "string" },
+      once: { type: "boolean", default: false },
     },
   });
   const [cmd, id] = positionals;
@@ -136,6 +147,12 @@ async function main(argv: string[]) {
       console.log(`${id} -> ${s.status}`);
       return;
     }
+    case "feedback": {
+      if (!id || !values.feedback) throw new Error("feedback needs a task id and --feedback");
+      const s = await applyEvent(openStore(values.store!), id, { type: "set_feedback", feedback: values.feedback });
+      console.log(`${id}: feedback replaced (${s.status}, attempt ${s.attempt})`);
+      return;
+    }
     case "pause":
     case "resume": {
       await openStore(values.store!).setPaused(cmd === "pause", values.reason ?? "paused by operator");
@@ -149,6 +166,24 @@ async function main(argv: string[]) {
         taskId: values.task,
         max: Number(values.max ?? "1"),
         openPr: values.pr!,
+        maxAgentCostUsd: Number(values["max-cost"] ?? process.env.FACTORY_MAX_AGENT_COST_USD ?? "12"),
+      });
+      return;
+    }
+    case "sync": {
+      const r = await syncFromGitHub(openStore(values.store!), ghCli(REPO_ROOT));
+      console.log(`${r.actions.length} change(s) recorded; ${r.open.length} agent PR(s) open`);
+      return;
+    }
+    case "auto": {
+      await auto({
+        repoRoot: REPO_ROOT,
+        store: openStore(values.store!),
+        waves: values.wave?.split(",").map(Number),
+        maxAttempts: Number(values.max ?? "10"),
+        pollMinutes: Number(values.poll ?? "10"),
+        idleHours: Number(values["idle-hours"] ?? "24"),
+        once: values.once!,
         maxAgentCostUsd: Number(values["max-cost"] ?? process.env.FACTORY_MAX_AGENT_COST_USD ?? "12"),
       });
       return;
