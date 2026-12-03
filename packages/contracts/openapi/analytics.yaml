@@ -1,0 +1,102 @@
+openapi: 3.1.0
+info:
+  title: Qmath analytics API
+  version: 1.0.0
+  summary: Consent-gated client event ingestion.
+  description: |
+    Student plane, HTTP API. Public path `/api/analytics/v1/...`; origin path `/analytics/v1/...`.
+    Route catalogue: docs/architecture/contracts/api.md section 4.5. Body limit 64 KB.
+    Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
+  license: { name: Proprietary, identifier: LicenseRef-Proprietary }
+servers:
+  - url: /api/analytics
+    description: Public path on app.qmath.<tld>, same origin as the SPA
+security:
+  - studentJwt: []
+paths:
+  /v1/events:
+    post:
+      operationId: ingestEvents
+      summary: Batch of client events. Consent-gated and pseudonymised. Always 202
+      x-qmath-auth: student
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EventBatch' } } }
+      responses:
+        '202': { description: Batch accepted. Events without consent are dropped, content: { application/json: { schema: { $ref: '#/components/schemas/IngestResult' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/anonymous-events:
+    post:
+      operationId: ingestAnonymousEvents
+      summary: Essential technical events with no identifiers (pre-login errors and the client telemetry beacon)
+      x-qmath-auth: public
+      security: [{ originHeader: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AnonymousEventBatch' } } }
+      responses:
+        '202': { description: Batch accepted, content: { application/json: { schema: { $ref: '#/components/schemas/IngestResult' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '429': { $ref: 'shared.yaml#/components/responses/TooManyRequests' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Health
+      x-qmath-auth: public
+      security: [{ originHeader: [] }]
+      responses:
+        '200': { $ref: 'shared.yaml#/components/responses/Health' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+components:
+  securitySchemes:
+    studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
+    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
+  schemas:
+    EventCategory:
+      type: string
+      enum: [essential, analytics, deviceSignals]
+    ClientEvent:
+      type: object
+      required: [name, ts, category, sessionId, props]
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 64 }
+        ts: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        category: { $ref: '#/components/schemas/EventCategory' }
+        sessionId: { type: string, maxLength: 64 }
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        lessonId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        props: { type: object, additionalProperties: true }
+        device: { type: object, additionalProperties: true }
+    EventBatch:
+      type: object
+      required: [events]
+      additionalProperties: false
+      properties:
+        events: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/ClientEvent' } }
+    AnonymousEvent:
+      type: object
+      required: [name, ts, props]
+      additionalProperties: false
+      description: Carries no identifiers. The release string stays in logs and is never a metric dimension.
+      properties:
+        name: { type: string, maxLength: 64 }
+        ts: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        props: { type: object, additionalProperties: true }
+    AnonymousEventBatch:
+      type: object
+      required: [events]
+      additionalProperties: false
+      properties:
+        events: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/AnonymousEvent' } }
+    IngestResult:
+      type: object
+      required: [accepted, dropped]
+      properties:
+        accepted: { type: integer, minimum: 0 }
+        dropped: { type: integer, minimum: 0 }

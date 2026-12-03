@@ -1,0 +1,155 @@
+openapi: 3.1.0
+info:
+  title: Qmath notifications API
+  version: 1.0.0
+  summary: In-app inbox, notification preferences and one-click unsubscribe.
+  description: |
+    Student plane, HTTP API. Public path `/api/notifications/v1/...`; origin path `/notifications/v1/...`.
+    Route catalogue: docs/architecture/contracts/api.md section 4.8.
+    Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
+  license: { name: Proprietary, identifier: LicenseRef-Proprietary }
+servers:
+  - url: /api/notifications
+    description: Public path on app.qmath.<tld>, same origin as the SPA
+security:
+  - studentJwt: []
+paths:
+  /v1/inbox:
+    get:
+      operationId: listInbox
+      summary: Inbox, newest first
+      x-qmath-auth: student
+      parameters:
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Inbox page, content: { application/json: { schema: { $ref: '#/components/schemas/InboxPage' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/inbox/unread-count:
+    get:
+      operationId: getUnreadCount
+      summary: Badge count. Fetch on navigation and visibility change plus every 5 min while visible
+      x-qmath-auth: student
+      responses:
+        '200': { description: Unread count, content: { application/json: { schema: { $ref: '#/components/schemas/UnreadCount' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/inbox/{notificationId}/read:
+    post:
+      operationId: markNotificationRead
+      summary: Mark one notification as read
+      x-qmath-auth: student
+      parameters:
+        - { name: notificationId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+      responses:
+        '204': { $ref: 'shared.yaml#/components/responses/NoContent' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/inbox/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      summary: Mark all notifications as read
+      x-qmath-auth: student
+      responses:
+        '204': { $ref: 'shared.yaml#/components/responses/NoContent' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/preferences:
+    get:
+      operationId: getPreferences
+      summary: Preference per notification kind
+      x-qmath-auth: student
+      responses:
+        '200': { description: Preferences, content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    put:
+      operationId: putPreferences
+      summary: Replace preferences
+      x-qmath-auth: student
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } }
+      responses:
+        '200': { description: Preferences stored, content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/unsubscribe:
+    post:
+      operationId: unsubscribe
+      summary: RFC 8058 List-Unsubscribe-Post target. Throttled at 5 rps
+      x-qmath-auth: signed-token, route throttle 5 rps
+      security: [{ originHeader: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/UnsubscribeRequest' } }
+          application/x-www-form-urlencoded: { schema: { $ref: '#/components/schemas/UnsubscribeRequest' } }
+      responses:
+        '204': { $ref: 'shared.yaml#/components/responses/NoContent' }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '429': { $ref: 'shared.yaml#/components/responses/TooManyRequests' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Health
+      x-qmath-auth: public
+      security: [{ originHeader: [] }]
+      responses:
+        '200': { $ref: 'shared.yaml#/components/responses/Health' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+components:
+  securitySchemes:
+    studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
+    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
+  schemas:
+    NotificationKind:
+      type: string
+      enum: [reminders, digest, achievements, examResults, billing, product]
+    Notification:
+      type: object
+      required: [notificationId, kind, title, body, read, createdAt]
+      properties:
+        notificationId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/NotificationKind' }
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        body: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        link: { type: string, description: In-app path to open. }
+        read: { type: boolean }
+        createdAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    InboxPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
+    UnreadCount:
+      type: object
+      required: [unread]
+      properties:
+        unread: { type: integer, minimum: 0 }
+    Preferences:
+      type: object
+      description: Whether each kind may be delivered outside the in-app inbox.
+      required: [reminders, digest, achievements, examResults, billing, product]
+      additionalProperties: false
+      properties:
+        reminders: { type: boolean }
+        digest: { type: boolean }
+        achievements: { type: boolean }
+        examResults: { type: boolean }
+        billing: { type: boolean }
+        product: { type: boolean }
+    UnsubscribeRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, description: HMAC-signed unsubscribe token from the email link. }

@@ -1,0 +1,128 @@
+openapi: 3.1.0
+info:
+  title: Qmath gamification API
+  version: 1.0.0
+  summary: City, achievements and points.
+  description: |
+    Student plane, HTTP API. Public path `/api/gamification/v1/...`; origin path `/gamification/v1/...`.
+    Route catalogue: docs/architecture/contracts/api.md section 4.9.
+    Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
+  license: { name: Proprietary, identifier: LicenseRef-Proprietary }
+servers:
+  - url: /api/gamification
+    description: Public path on app.qmath.<tld>, same origin as the SPA
+security:
+  - studentJwt: []
+paths:
+  /v1/city:
+    get:
+      operationId: getCity
+      summary: Level, buildings, population and available build points
+      x-qmath-auth: student
+      responses:
+        '200': { description: City, content: { application/json: { schema: { $ref: '#/components/schemas/City' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/city/placements:
+    post:
+      operationId: placeBuilding
+      summary: Place a building. Validated server-side for points and grid
+      x-qmath-auth: student
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PlacementRequest' } } }
+      responses:
+        '201': { description: Building placed. The body is the updated city, content: { application/json: { schema: { $ref: '#/components/schemas/City' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/achievements:
+    get:
+      operationId: listAchievements
+      summary: Unlocked and next attainable achievements with progress
+      x-qmath-auth: student
+      responses:
+        '200': { description: Achievements, content: { application/json: { schema: { $ref: '#/components/schemas/AchievementList' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/points:
+    get:
+      operationId: getPoints
+      summary: Points ledger summary by source
+      x-qmath-auth: student
+      responses:
+        '200': { description: Points summary, content: { application/json: { schema: { $ref: '#/components/schemas/PointsSummary' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Health
+      x-qmath-auth: public
+      security: [{ originHeader: [] }]
+      responses:
+        '200': { $ref: 'shared.yaml#/components/responses/Health' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+components:
+  securitySchemes:
+    studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
+    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
+  schemas:
+    Building:
+      type: object
+      required: [buildingType, x, y]
+      properties:
+        buildingType: { type: string }
+        x: { type: integer, minimum: 0 }
+        y: { type: integer, minimum: 0 }
+        placedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    City:
+      type: object
+      required: [level, buildings, population, buildPoints]
+      properties:
+        level: { type: integer, minimum: 1 }
+        buildings: { type: array, items: { $ref: '#/components/schemas/Building' } }
+        population: { type: integer, minimum: 0 }
+        buildPoints: { type: integer, minimum: 0, description: Points available to spend on buildings. }
+    PlacementRequest:
+      type: object
+      required: [buildingType, x, y]
+      additionalProperties: false
+      properties:
+        buildingType: { type: string, maxLength: 64 }
+        x: { type: integer, minimum: 0 }
+        y: { type: integer, minimum: 0 }
+    Achievement:
+      type: object
+      required: [achievementId, title, progress]
+      properties:
+        achievementId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        unlockedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        progress:
+          type: object
+          required: [current, target]
+          properties:
+            current: { type: integer, minimum: 0 }
+            target: { type: integer, minimum: 1 }
+    AchievementList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Achievement' } }
+    PointsSummary:
+      type: object
+      required: [total, bySource]
+      properties:
+        total: { type: integer, minimum: 0 }
+        bySource:
+          type: array
+          items:
+            type: object
+            required: [source, points]
+            properties:
+              source: { type: string }
+              points: { type: integer, minimum: 0 }

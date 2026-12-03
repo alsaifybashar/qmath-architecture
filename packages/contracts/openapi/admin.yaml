@@ -1,0 +1,1306 @@
+openapi: 3.1.0
+info:
+  title: Qmath admin API
+  version: 1.0.0
+  summary: Admin plane. Support, finance, CMS, operations, flags, cost and audit routes.
+  description: |
+    Admin plane, HTTP API behind the admin CloudFront distribution. Public path `/api/admin/v1/...`; origin path `/v1/...`.
+    Route catalogue: docs/architecture/contracts/api.md section 4.11.
+    Authorization is by Cognito group in the admin pool (`x-qmath-auth`). Step-up routes need a recent MFA `auth_time`.
+    Every route writes `intent` and `outcome` audit records. A failed intent write returns `503 AUDIT_UNAVAILABLE`.
+    Operations that cannot finish inside the 30 s admin budget (CMS publish, event replay, DLQ and GDPR re-drive, exports) return `202 {jobId}`. Poll `GET /v1/jobs/{jobId}` (ADR-0032).
+    Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
+  license: { name: Proprietary, identifier: LicenseRef-Proprietary }
+servers:
+  - url: /api/admin
+    description: Public path on the admin origin
+security:
+  - adminJwt: []
+paths:
+  /v1/me:
+    get:
+      operationId: getAdminMe
+      summary: Identity, groups and MFA method
+      x-qmath-auth: admin:any
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/AdminIdentity' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/users:
+    get:
+      operationId: searchUsers
+      summary: Search by email hash, userId or Stripe customer. Audited as account.search
+      x-qmath-auth: admin:admin-support
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 254 } }
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/UserSearchPage' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/users/{userId}:
+    get:
+      operationId: getUser
+      summary: Overview without learning content. Audited as pii.view
+      x-qmath-auth: admin:admin-support
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/UserOverview' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    delete:
+      operationId: requestUserErasure
+      summary: GDPR erasure request. Pending until a second admin approves
+      x-qmath-auth: admin:admin-support+stepup
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReasonRequest' } } }
+      responses:
+        '202': { description: Erasure requested and pending approval, content: { application/json: { schema: { $ref: '#/components/schemas/ErasureRequested' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/users/{userId}/suspend:
+    post:
+      operationId: suspendUser
+      summary: Cognito disable and global sign-out. Emits user.suspended
+      x-qmath-auth: admin:admin-support+stepup
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReasonRequest' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/UserOverview' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/users/{userId}/reinstate:
+    post:
+      operationId: reinstateUser
+      summary: Re-enable the account. Emits user.reinstated
+      x-qmath-auth: admin:admin-support+stepup
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReasonRequest' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/UserOverview' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/users/{userId}/exports:
+    post:
+      operationId: exportUserData
+      summary: "GDPR export on the user's behalf"
+      x-qmath-auth: admin:admin-support+stepup
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      responses:
+        '202': { description: Export queued, content: { application/json: { schema: { $ref: '#/components/schemas/UserExportAccepted' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/gdpr/requests:
+    get:
+      operationId: listGdprRequests
+      summary: Trackers with per-module status and the stuck list
+      x-qmath-auth: admin:admin-support
+      parameters:
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/GdprRequestPage' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/gdpr/requests/{requestId}/approve:
+    post:
+      operationId: approveGdprRequest
+      summary: Second-person approval. The approver must differ from the requester
+      x-qmath-auth: admin:admin-super+stepup
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/GdprRequest' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/gdpr/requests/{requestId}/cancel:
+    post:
+      operationId: cancelGdprRequest
+      summary: Cancel an erasure during the 7-day grace. Emits user.deletion.cancelled
+      x-qmath-auth: admin:admin-support+stepup
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/GdprRequest' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/gdpr/requests/{requestId}/redrive:
+    post:
+      operationId: redriveGdprRequest
+      summary: Re-emit to failed modules
+      x-qmath-auth: admin:admin-super
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      responses:
+        '202': { $ref: 'shared.yaml#/components/responses/JobAccepted' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/users/{userId}/billing:
+    get:
+      operationId: getUserBilling
+      summary: Subscription, invoices and charges read through Stripe
+      x-qmath-auth: admin:admin-finance
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/UserBilling' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/users/{userId}/refunds:
+    post:
+      operationId: refundUser
+      summary: Refund a charge. Emits refund.issued
+      x-qmath-auth: admin:admin-finance+stepup, Idempotency-Key
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKeyRequired' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RefundRequest' } } }
+      responses:
+        '201': { description: Refund issued, content: { application/json: { schema: { $ref: '#/components/schemas/Refund' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/users/{userId}/subscription/cancel:
+    post:
+      operationId: cancelUserSubscription
+      summary: Cancel now or at period end
+      x-qmath-auth: admin:admin-finance+stepup, Idempotency-Key
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKeyRequired' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SubscriptionCancelRequest' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/SubscriptionState' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/users/{userId}/complimentary:
+    post:
+      operationId: grantComplimentary
+      summary: Grant premium until a date
+      x-qmath-auth: admin:admin-super+stepup
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ComplimentaryRequest' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/SubscriptionState' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses:
+    get:
+      operationId: listCmsCourses
+      summary: List courses in all states
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsCoursePage' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    post:
+      operationId: createCmsCourse
+      summary: Create a course with bilingual title
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsCourseCreate' } } }
+      responses:
+        '201': { description: Course created, content: { application/json: { schema: { $ref: '#/components/schemas/CmsCourse' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}:
+    get:
+      operationId: getCmsCourse
+      summary: Metadata and structure
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsCourse' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    put:
+      operationId: putCmsCourse
+      summary: Replace metadata and structure
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsCourseCreate' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsCourse' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}/lessons:
+    post:
+      operationId: createCmsLesson
+      summary: Create a lesson
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsLessonCreate' } } }
+      responses:
+        '201': { description: Lesson created, content: { application/json: { schema: { $ref: '#/components/schemas/CmsItem' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/items/{itemId}:
+    get:
+      operationId: getCmsItem
+      summary: 'Any item: lesson, exercise, visualization, examQuestion or examTemplate'
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/ItemId' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsItem' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/items/{itemId}/versions:
+    get:
+      operationId: listCmsItemVersions
+      summary: Version history
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/ItemId' }
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsVersionPage' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    post:
+      operationId: createCmsItemVersion
+      summary: Save a new draft. The body is sanitised on write
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/ItemId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsVersionCreate' } } }
+      responses:
+        '201': { description: Draft saved, content: { application/json: { schema: { $ref: '#/components/schemas/CmsVersion' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/items/{itemId}/versions/{version}:
+    get:
+      operationId: getCmsItemVersion
+      summary: Read a version (diffable)
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/ItemId' }
+        - { $ref: '#/components/parameters/Version' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsVersion' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/items/{itemId}/versions/{version}/preview:
+    get:
+      operationId: previewCmsItemVersion
+      summary: Rendered preview payload
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/ItemId' }
+        - { $ref: '#/components/parameters/Version' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsPreview' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/items/{itemId}/versions/{version}/submit:
+    post:
+      operationId: submitCmsItemVersion
+      summary: draft to review
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/ItemId' }
+        - { $ref: '#/components/parameters/Version' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsVersion' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/items/{itemId}/versions/{version}/approve:
+    post:
+      operationId: approveCmsItemVersion
+      summary: review to approved. The reviewer must differ from the author
+      x-qmath-auth: admin:cms-reviewer
+      parameters:
+        - { $ref: '#/components/parameters/ItemId' }
+        - { $ref: '#/components/parameters/Version' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsVersion' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/items/{itemId}/versions/{version}/reject:
+    post:
+      operationId: rejectCmsItemVersion
+      summary: review to draft with comments
+      x-qmath-auth: admin:cms-reviewer
+      parameters:
+        - { $ref: '#/components/parameters/ItemId' }
+        - { $ref: '#/components/parameters/Version' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsRejectRequest' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsVersion' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/items/{itemId}/versions/{version}/publish:
+    post:
+      operationId: publishCmsItemVersion
+      summary: 'approved to published. Asynchronous: content-admin-port queues a publish job'
+      x-qmath-auth: admin:cms-reviewer
+      parameters:
+        - { $ref: '#/components/parameters/ItemId' }
+        - { $ref: '#/components/parameters/Version' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      responses:
+        '202': { $ref: 'shared.yaml#/components/responses/JobAccepted' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/items/{itemId}/unpublish:
+    post:
+      operationId: unpublishCmsItem
+      summary: Unpublish an item. Emits content.unpublished
+      x-qmath-auth: admin:cms-reviewer
+      parameters:
+        - { $ref: '#/components/parameters/ItemId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsItem' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/assets/upload-url:
+    post:
+      operationId: createAssetUploadUrl
+      summary: Presigned S3 PUT valid 5 min. Content type and size are limited
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AssetUploadRequest' } } }
+      responses:
+        '201': { description: Upload URL issued, content: { application/json: { schema: { $ref: '#/components/schemas/AssetUploadUrl' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/question-bank:
+    get:
+      operationId: listQuestionBank
+      summary: Questions with answer key, tolerance, units, symbolic form and AI rubric
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/QuestionPage' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    post:
+      operationId: createQuestion
+      summary: Create a question
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/QuestionWrite' } } }
+      responses:
+        '201': { description: Question created, content: { application/json: { schema: { $ref: '#/components/schemas/Question' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/question-bank/{questionId}:
+    put:
+      operationId: updateQuestion
+      summary: Versioned update
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/QuestionId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/QuestionWrite' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/Question' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/flags:
+    get:
+      operationId: listFlags
+      summary: Feature flags from AppConfig
+      x-qmath-auth: admin:admin-super
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/FlagList' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/flags/{flagKey}:
+    put:
+      operationId: putFlag
+      summary: Set and deploy a flag
+      x-qmath-auth: admin:admin-super+stepup
+      parameters:
+        - { $ref: '#/components/parameters/FlagKey' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/FlagWrite' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/Flag' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/maintenance:
+    get:
+      operationId: listMaintenance
+      summary: Per-module maintenance state
+      x-qmath-auth: admin:admin-support
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/MaintenanceList' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/maintenance/{module}:
+    put:
+      operationId: putMaintenance
+      summary: Set maintenance. Writes the SSM parameter and client.json
+      x-qmath-auth: admin:admin-super+stepup
+      parameters:
+        - { $ref: '#/components/parameters/ModuleName' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/MaintenanceWrite' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/MaintenanceState' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/health:
+    get:
+      operationId: getAdminHealth
+      summary: Alarm states, p95, 5xx, DLQ depths, breaker states and availability SLI (cached 5 min)
+      x-qmath-auth: admin:admin-support
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/AdminHealth' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/costs:
+    get:
+      operationId: getCosts
+      summary: Month-to-date AWS cost by service, module and account plus AI spend against the cap
+      x-qmath-auth: admin:admin-super
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/Costs' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/ai/spend-cap:
+    get:
+      operationId: getAiSpendCap
+      summary: Global cap, pools, tier quotas and per-user soft caps
+      x-qmath-auth: admin:admin-super
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/AiLimits' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    put:
+      operationId: putAiSpendCap
+      summary: RB-08 override. Emits ai.cap.changed
+      x-qmath-auth: admin:admin-super+stepup
+      parameters:
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AiLimits' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/AiLimits' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/ai/needs-review:
+    get:
+      operationId: listNeedsReview
+      summary: AI-graded items in NEEDS_REVIEW and student review requests with queue age
+      x-qmath-auth: admin:grader or admin:admin-support
+      parameters:
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/NeedsReviewPage' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/ai/needs-review/{requestId}/{questionId}/decision:
+    post:
+      operationId: decideNeedsReview
+      summary: Final human score. The item stops being provisional
+      x-qmath-auth: admin:grader
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+        - { $ref: '#/components/parameters/QuestionId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReviewDecision' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/NeedsReviewItem' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/ops/dlqs:
+    get:
+      operationId: listDlqs
+      summary: Dead-letter queues with depths
+      x-qmath-auth: admin:admin-super
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/DlqList' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/ops/dlqs/{queue}/redrive:
+    post:
+      operationId: redriveDlq
+      summary: StartMessageMoveTask
+      x-qmath-auth: admin:admin-super+stepup
+      parameters:
+        - { $ref: '#/components/parameters/QueueName' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      responses:
+        '202': { $ref: 'shared.yaml#/components/responses/JobAccepted' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/ops/event-replays:
+    post:
+      operationId: replayEvents
+      summary: Archive replay. Consumers skip side effects for replayed events
+      x-qmath-auth: admin:admin-super+stepup
+      parameters:
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EventReplayRequest' } } }
+      responses:
+        '202': { $ref: 'shared.yaml#/components/responses/JobAccepted' }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/jobs/{jobId}:
+    get:
+      operationId: getJob
+      summary: Long-operation status
+      x-qmath-auth: "admin:any (the job's own group)"
+      parameters:
+        - { $ref: '#/components/parameters/JobId' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/Job' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/audit:
+    get:
+      operationId: queryAudit
+      summary: Query the AUDIT# index. The query itself is audited as audit.query
+      x-qmath-auth: admin:auditor
+      parameters:
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: target, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { $ref: 'shared.yaml#/components/schemas/Timestamp' } }
+        - { name: to, in: query, schema: { $ref: 'shared.yaml#/components/schemas/Timestamp' } }
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/AuditPage' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+components:
+  securitySchemes:
+    adminJwt: { $ref: 'shared.yaml#/components/securitySchemes/adminJwt' }
+  parameters:
+    UserId: { name: userId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    RequestId: { name: requestId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    CourseId: { name: courseId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    ItemId: { name: itemId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    Version: { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    QuestionId: { name: questionId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    FlagKey: { name: flagKey, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64, pattern: '^[a-z0-9][a-z0-9._-]*$' } }
+    ModuleName: { name: module, in: path, required: true, schema: { $ref: '#/components/schemas/ModuleName' } }
+    QueueName: { name: queue, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 80 } }
+    JobId: { name: jobId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+  schemas:
+    ModuleName:
+      type: string
+      enum: [profile, content, exams, tutor, analytics, adaptive, planner, notifications, gamification, billing, admin]
+    AdminGroup:
+      type: string
+      enum: [admin-support, admin-finance, admin-super, cms-editor, cms-reviewer, grader, auditor]
+    ReasonRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500, description: "Operator justification, recorded in the audit log." }
+    AdminIdentity:
+      type: object
+      required: [adminId, groups, mfaMethod]
+      properties:
+        adminId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        groups: { type: array, items: { $ref: '#/components/schemas/AdminGroup' } }
+        mfaMethod: { type: string, enum: [totp, webauthn] }
+    UserSummary:
+      type: object
+      required: [userId, tier, status]
+      properties:
+        userId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        tier: { type: string, enum: [free, premium] }
+        status: { type: string, enum: [active, suspended, erasure_pending, deleted] }
+    UserSearchPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/UserSummary' } }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
+    UserOverview:
+      type: object
+      description: Account overview without learning content.
+      required: [userId, tier, status, locale, createdAt]
+      properties:
+        userId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        tier: { type: string, enum: [free, premium] }
+        status: { type: string, enum: [active, suspended, erasure_pending, deleted] }
+        locale: { $ref: 'shared.yaml#/components/schemas/Locale' }
+        createdAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        lastActiveAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        flags: { type: array, items: { type: string } }
+    ErasureRequested:
+      type: object
+      required: [requestId, status]
+      properties:
+        requestId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        status: { type: string, enum: [PENDING_APPROVAL] }
+    UserExportAccepted:
+      type: object
+      required: [jobId, exportRequestId]
+      properties:
+        jobId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        exportRequestId: { $ref: 'shared.yaml#/components/schemas/Id' }
+    GdprModuleStatus:
+      type: object
+      required: [module, status]
+      properties:
+        module: { $ref: '#/components/schemas/ModuleName' }
+        status: { type: string, enum: [PENDING, DONE, FAILED] }
+    GdprRequest:
+      type: object
+      required: [requestId, userId, kind, status, modules, requestedAt]
+      properties:
+        requestId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        userId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        kind: { type: string, enum: [erasure, export] }
+        status: { type: string, enum: [PENDING_APPROVAL, GRACE, EXECUTING, COMPLETED, CANCELLED, STUCK] }
+        modules: { type: array, items: { $ref: '#/components/schemas/GdprModuleStatus' } }
+        requestedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        executeAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        stuck: { type: boolean }
+    GdprRequestPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/GdprRequest' } }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
+    SubscriptionState:
+      type: object
+      required: [tier, status, cancelAtPeriodEnd]
+      properties:
+        tier: { type: string, enum: [free, premium] }
+        status: { type: string }
+        currentPeriodEnd: { oneOf: [{ $ref: 'shared.yaml#/components/schemas/Timestamp' }, { type: 'null' }] }
+        cancelAtPeriodEnd: { type: boolean }
+        complimentaryUntil: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    Invoice:
+      type: object
+      required: [invoiceId, amount, currency, status, createdAt]
+      properties:
+        invoiceId: { type: string }
+        amount: { type: integer, description: Minor unit. }
+        currency: { type: string, const: SEK }
+        status: { type: string }
+        createdAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    Charge:
+      type: object
+      required: [chargeId, amount, currency, refunded, createdAt]
+      properties:
+        chargeId: { type: string }
+        amount: { type: integer, description: Minor unit. }
+        currency: { type: string, const: SEK }
+        refunded: { type: boolean }
+        createdAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    UserBilling:
+      type: object
+      required: [subscription, invoices, charges]
+      properties:
+        subscription: { $ref: '#/components/schemas/SubscriptionState' }
+        invoices: { type: array, items: { $ref: '#/components/schemas/Invoice' } }
+        charges: { type: array, items: { $ref: '#/components/schemas/Charge' } }
+    RefundRequest:
+      type: object
+      required: [chargeId, reason]
+      additionalProperties: false
+      properties:
+        chargeId: { type: string, maxLength: 64 }
+        amount: { type: integer, minimum: 1, description: Minor unit. Omit for a full refund. }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    Refund:
+      type: object
+      required: [refundId, chargeId, amount, currency]
+      properties:
+        refundId: { type: string }
+        chargeId: { type: string }
+        amount: { type: integer, minimum: 1 }
+        currency: { type: string, const: SEK }
+    SubscriptionCancelRequest:
+      type: object
+      required: [at]
+      additionalProperties: false
+      properties:
+        at: { type: string, enum: [now, period_end] }
+    ComplimentaryRequest:
+      type: object
+      required: [until, reason]
+      additionalProperties: false
+      properties:
+        until: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    CmsState:
+      type: string
+      enum: [draft, review, approved, published, unpublished]
+    CmsCourseCreate:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        description: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        premium: { type: boolean }
+        chapters:
+          type: array
+          description: Ordered structure of chapters and lesson IDs.
+          items:
+            type: object
+            required: [title, lessonIds]
+            additionalProperties: false
+            properties:
+              title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+              lessonIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    CmsCourse:
+      type: object
+      required: [courseId, title, state, premium, chapters]
+      properties:
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        description: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        state: { $ref: '#/components/schemas/CmsState' }
+        premium: { type: boolean }
+        chapters:
+          type: array
+          items:
+            type: object
+            required: [title, lessonIds]
+            properties:
+              title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+              lessonIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        updatedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    CmsCoursePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CmsCourse' } }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
+    CmsLessonCreate:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        chapterIndex: { type: integer, minimum: 0 }
+        premium: { type: boolean }
+    CmsItemType:
+      type: string
+      enum: [lesson, exercise, visualization, examQuestion, examTemplate]
+    CmsItem:
+      type: object
+      required: [itemId, itemType, state]
+      properties:
+        itemId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        itemType: { $ref: '#/components/schemas/CmsItemType' }
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        state: { $ref: '#/components/schemas/CmsState' }
+        latestVersion: { type: integer, minimum: 1 }
+        publishedVersion: { type: integer, minimum: 1 }
+    CmsVersionCreate:
+      type: object
+      required: [locale, body, changeNote]
+      additionalProperties: false
+      properties:
+        locale: { $ref: 'shared.yaml#/components/schemas/Locale' }
+        body: { type: string, maxLength: 200000, description: Markdown with LaTeX. Sanitised on write. }
+        widgets: { type: array, maxItems: 50, items: { type: object, additionalProperties: true } }
+        tutorMode: { type: string, enum: [hint, socratic, full, off] }
+        changeNote: { type: string, minLength: 1, maxLength: 500 }
+    CmsVersion:
+      type: object
+      required: [itemId, version, locale, state, body, createdAt]
+      properties:
+        itemId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        version: { type: integer, minimum: 1 }
+        locale: { $ref: 'shared.yaml#/components/schemas/Locale' }
+        state: { $ref: '#/components/schemas/CmsState' }
+        body: { type: string }
+        widgets: { type: array, items: { type: object, additionalProperties: true } }
+        tutorMode: { type: string, enum: [hint, socratic, full, off] }
+        changeNote: { type: string }
+        authorId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        createdAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    CmsVersionPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CmsVersion' } }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
+    CmsPreview:
+      type: object
+      required: [itemId, version, html]
+      properties:
+        itemId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        version: { type: integer, minimum: 1 }
+        html: { type: string, description: Sanitised rendered payload. }
+        widgets: { type: array, items: { type: object, additionalProperties: true } }
+    CmsRejectRequest:
+      type: object
+      required: [comments]
+      additionalProperties: false
+      properties:
+        comments: { type: string, minLength: 1, maxLength: 2000 }
+    AssetUploadRequest:
+      type: object
+      required: [contentType, sizeBytes]
+      additionalProperties: false
+      properties:
+        contentType: { type: string, enum: [image/png, image/jpeg, image/webp, image/svg+xml, audio/mpeg, video/mp4] }
+        sizeBytes: { type: integer, minimum: 1, maximum: 52428800 }
+        fileName: { type: string, maxLength: 200 }
+    AssetUploadUrl:
+      type: object
+      required: [uploadUrl, assetKey, expiresAt]
+      properties:
+        uploadUrl: { type: string, format: uri, description: "Presigned S3 PUT, valid 5 minutes." }
+        assetKey: { type: string }
+        expiresAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    QuestionType:
+      type: string
+      enum: [mc, tf, numeric, symbolic, aiGraded]
+    QuestionWrite:
+      type: object
+      required: [type, stem, answerKey]
+      additionalProperties: false
+      properties:
+        type: { $ref: '#/components/schemas/QuestionType' }
+        stem: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        answerKey: { description: 'Type specific key: option IDs, boolean, number or symbolic expression.' }
+        tolerance: { type: number, minimum: 0 }
+        units: { type: string, maxLength: 32 }
+        symbolicForm: { type: string, maxLength: 500 }
+        rubric:
+          type: array
+          description: AI rubric with a point cap per step.
+          items:
+            type: object
+            required: [step, maxPoints]
+            additionalProperties: false
+            properties:
+              step: { type: string, maxLength: 500 }
+              maxPoints: { type: number, minimum: 0 }
+    Question:
+      type: object
+      required: [questionId, version, type, stem, answerKey]
+      properties:
+        questionId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        version: { type: integer, minimum: 1 }
+        type: { $ref: '#/components/schemas/QuestionType' }
+        stem: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        answerKey: { description: 'Type specific key: option IDs, boolean, number or symbolic expression.' }
+        tolerance: { type: number }
+        units: { type: string }
+        symbolicForm: { type: string }
+        rubric: { type: array, items: { type: object, additionalProperties: true } }
+        updatedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    QuestionPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Question' } }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
+    Flag:
+      type: object
+      required: [flagKey, enabled]
+      properties:
+        flagKey: { type: string }
+        enabled: { type: boolean }
+        updatedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    FlagList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Flag' } }
+    FlagWrite:
+      type: object
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+    MaintenanceWrite:
+      type: object
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        until: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        message_en: { type: string, maxLength: 500 }
+        message_sv: { type: string, maxLength: 500 }
+    MaintenanceState:
+      type: object
+      required: [module, enabled]
+      properties:
+        module: { $ref: '#/components/schemas/ModuleName' }
+        enabled: { type: boolean }
+        until: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        message_en: { type: string }
+        message_sv: { type: string }
+    MaintenanceList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/MaintenanceState' } }
+    ModuleHealth:
+      type: object
+      required: [module, alarmState]
+      properties:
+        module: { $ref: '#/components/schemas/ModuleName' }
+        alarmState: { type: string, enum: [OK, ALARM, INSUFFICIENT_DATA] }
+        p95Ms: { type: number, minimum: 0 }
+        errors5xx: { type: integer, minimum: 0 }
+        dlqDepth: { type: integer, minimum: 0 }
+        breakerState: { type: string, enum: [closed, open, half_open] }
+    AdminHealth:
+      type: object
+      description: Operational dashboard, cached 5 minutes.
+      required: [modules, generatedAt]
+      properties:
+        modules: { type: array, items: { $ref: '#/components/schemas/ModuleHealth' } }
+        availabilitySli: { type: number, minimum: 0, maximum: 1, description: Monthly availability SLI. }
+        generatedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    CostLine:
+      type: object
+      required: [key, amount]
+      properties:
+        key: { type: string }
+        amount: { type: number, minimum: 0, description: USD month to date. }
+    Costs:
+      type: object
+      required: [byService, byModule, byAccount, aiSpend]
+      properties:
+        byService: { type: array, items: { $ref: '#/components/schemas/CostLine' } }
+        byModule: { type: array, items: { $ref: '#/components/schemas/CostLine' } }
+        byAccount: { type: array, items: { $ref: '#/components/schemas/CostLine' } }
+        aiSpend:
+          type: object
+          required: [spent, cap]
+          properties:
+            spent: { type: number, minimum: 0 }
+            cap: { type: number, minimum: 0 }
+        snapshotAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    AiLimits:
+      type: object
+      description: AppConfig `ai-limits`. The global cap must equal the sum of the pool caps (ADR-0035).
+      required: [globalCap, pools, tierQuotas, perUserSoftCap]
+      additionalProperties: false
+      properties:
+        globalCap: { type: number, minimum: 0 }
+        pools:
+          type: object
+          additionalProperties: { type: number, minimum: 0 }
+        tierQuotas:
+          type: object
+          additionalProperties: { type: number, minimum: 0 }
+        perUserSoftCap: { type: number, minimum: 0 }
+    NeedsReviewItem:
+      type: object
+      required: [requestId, questionId, reason, queuedAt, provisional]
+      properties:
+        requestId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        questionId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        reason: { type: string, enum: [NEEDS_REVIEW, GUARDRAIL, STUDENT_REQUEST] }
+        provisional: { type: boolean }
+        queuedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        ageHours: { type: number, minimum: 0 }
+        finalScore: { type: number, minimum: 0 }
+    NeedsReviewPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/NeedsReviewItem' } }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
+    ReviewDecision:
+      type: object
+      required: [score, feedback]
+      additionalProperties: false
+      properties:
+        score: { type: number, minimum: 0 }
+        feedback: { type: string, minLength: 1, maxLength: 2000 }
+    DlqList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [queue, depth]
+            properties:
+              queue: { type: string }
+              module: { $ref: '#/components/schemas/ModuleName' }
+              depth: { type: integer, minimum: 0 }
+    EventReplayRequest:
+      type: object
+      required: [from, to, ruleArns]
+      additionalProperties: false
+      properties:
+        from: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        to: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        ruleArns: { type: array, minItems: 1, maxItems: 10, items: { type: string, maxLength: 1600 } }
+    Job:
+      type: object
+      required: [jobId, kind, status]
+      properties:
+        jobId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        kind: { type: string, enum: [publish, replay, redrive, export] }
+        status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED] }
+        startedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        finishedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        result: { type: object, additionalProperties: true }
+        error: { type: string }
+    AuditRecord:
+      type: object
+      required: [auditId, actor, action, phase, at]
+      properties:
+        auditId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        actor: { type: string }
+        target: { type: string }
+        action: { type: string }
+        phase: { type: string, enum: [intent, outcome] }
+        outcome: { type: string, enum: [SUCCESS, FAILURE, UNKNOWN] }
+        correlationId: { type: string }
+        at: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    AuditPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditRecord' } }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }

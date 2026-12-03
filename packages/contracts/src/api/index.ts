@@ -1,0 +1,12 @@
+export type { components as AdaptiveComponents, operations as AdaptiveOperations, paths as AdaptivePaths } from './generated/adaptive.js';
+export type { components as AdminComponents, operations as AdminOperations, paths as AdminPaths } from './generated/admin.js';
+export type { components as AnalyticsComponents, operations as AnalyticsOperations, paths as AnalyticsPaths } from './generated/analytics.js';
+export type { components as AuthComponents, operations as AuthOperations, paths as AuthPaths } from './generated/auth.js';
+export type { components as BillingComponents, operations as BillingOperations, paths as BillingPaths } from './generated/billing.js';
+export type { components as ContentComponents, operations as ContentOperations, paths as ContentPaths } from './generated/content.js';
+export type { components as ExamsComponents, operations as ExamsOperations, paths as ExamsPaths } from './generated/exams.js';
+export type { components as GamificationComponents, operations as GamificationOperations, paths as GamificationPaths } from './generated/gamification.js';
+export type { components as NotificationsComponents, operations as NotificationsOperations, paths as NotificationsPaths } from './generated/notifications.js';
+export type { components as PlannerComponents, operations as PlannerOperations, paths as PlannerPaths } from './generated/planner.js';
+export type { components as ProfileComponents, operations as ProfileOperations, paths as ProfilePaths } from './generated/profile.js';
+export type { components as TutorComponents, operations as TutorOperations, paths as TutorPaths } from './generated/tutor.js';

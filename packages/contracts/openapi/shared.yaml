@@ -1,0 +1,200 @@
+openapi: 3.1.0
+info:
+  title: Qmath shared OpenAPI components
+  version: 1.0.0
+  summary: Shared components referenced by every module document. Not an API on its own.
+paths: {}
+components:
+  securitySchemes:
+    studentJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Student-pool Cognito access token (aud student-spa). The user ID comes from the qm:uid claim only.
+    adminJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Admin-pool Cognito access token. cognito:groups must contain the group named in x-qmath-auth.
+    originHeader:
+      type: apiKey
+      in: header
+      name: x-qmath-origin
+      description: Secret added by CloudFront. A request without it gets 401 from API Gateway; a wrong value gets 403.
+    stripeSignature:
+      type: apiKey
+      in: header
+      name: Stripe-Signature
+      description: HMAC over the raw body, 300 s tolerance.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-qm_rt
+      description: HttpOnly, Secure, SameSite=Strict refresh-token cookie, Path=/api/auth.
+
+  headers:
+    CorrelationId:
+      description: Accepted from the client or generated. Propagates into events as meta.correlationId.
+      schema: { type: string }
+    RetryAfter:
+      description: Seconds to wait before retrying.
+      schema: { type: integer, minimum: 0 }
+
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous nextCursor.
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED.
+      schema: { type: string, maxLength: 64 }
+    IdempotencyKeyRequired:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID or ULID. Stored 24 h (30 d for Stripe operations). The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED.
+      schema: { type: string, maxLength: 64 }
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      description: en or sv. The profile locale is the fallback.
+      schema: { $ref: '#/components/schemas/Locale' }
+
+  responses:
+    BadRequest:
+      description: VALIDATION_FAILED. extra.errors[] lists the violations.
+      headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Unauthenticated:
+      description: UNAUTHENTICATED, REAUTH_REQUIRED or STEP_UP_REQUIRED, or a missing x-qmath-origin header.
+      headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Forbidden:
+      description: FORBIDDEN, TIER_REQUIRED or ORIGIN_FORBIDDEN.
+      headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    NotFound:
+      description: NOT_FOUND.
+      headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Locked:
+      description: IN_EXAM. The tutor is locked during an active exam.
+      headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Conflict:
+      description: CONFLICT, EXAM_CLOSED or IDEMPOTENCY_KEY_REUSED.
+      headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    TooManyRequests:
+      description: RATE_LIMITED or QUOTA_EXCEEDED (extra.scope).
+      headers:
+        x-correlation-id: { $ref: '#/components/headers/CorrelationId' }
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    ServiceUnavailable:
+      description: MAINTENANCE, TUTOR_BUSY or a *_UNAVAILABLE code.
+      headers:
+        x-correlation-id: { $ref: '#/components/headers/CorrelationId' }
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    ProblemDefault:
+      description: Any other RFC 9457 problem. The code is one of ProblemCode.
+      headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Health:
+      description: The module is healthy.
+      headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Health' } } }
+    JobAccepted:
+      description: Accepted. Poll GET /v1/jobs/{jobId} on the admin API.
+      headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/JobAccepted' } } }
+    NoContent:
+      description: No content.
+      headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
+
+  schemas:
+    Id:
+      type: string
+      minLength: 1
+      maxLength: 64
+      description: Opaque entity ID (a ULID, optionally with a type prefix such as les_).
+    Ulid:
+      type: string
+      pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+    Timestamp:
+      type: string
+      format: date-time
+      description: RFC 3339 UTC.
+    Locale:
+      type: string
+      enum: [en, sv]
+    BilingualText:
+      type: object
+      required: [en, sv]
+      additionalProperties: false
+      properties:
+        en: { type: string }
+        sv: { type: string }
+    NextCursor:
+      type: [string, 'null']
+      description: Opaque cursor, or null on the last page.
+    ProblemCode:
+      type: string
+      enum:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - REAUTH_REQUIRED
+        - STEP_UP_REQUIRED
+        - FORBIDDEN
+        - ORIGIN_FORBIDDEN
+        - TIER_REQUIRED
+        - NOT_FOUND
+        - CONFLICT
+        - EXAM_CLOSED
+        - IDEMPOTENCY_KEY_REUSED
+        - IN_EXAM
+        - QUOTA_EXCEEDED
+        - RATE_LIMITED
+        - MAINTENANCE
+        - TUTOR_UNAVAILABLE
+        - BILLING_UNAVAILABLE
+        - AUDIT_UNAVAILABLE
+        - DEPENDENCY_UNAVAILABLE
+        - TUTOR_BUSY
+    Problem:
+      type: object
+      description: RFC 9457 problem details, served as application/problem+json.
+      required: [type, title, status, code, correlationId]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        code: { $ref: '#/components/schemas/ProblemCode' }
+        detail: { type: string }
+        correlationId: { type: string }
+        retryAfterSec: { type: integer, minimum: 0 }
+        message: { $ref: '#/components/schemas/BilingualText' }
+        extra:
+          type: object
+          additionalProperties: true
+    Health:
+      type: object
+      required: [status, module, version]
+      additionalProperties: false
+      properties:
+        status: { type: string, const: ok }
+        module: { type: string }
+        version: { type: string, description: Git SHA. }
+    JobAccepted:
+      type: object
+      required: [jobId]
+      properties:
+        jobId: { $ref: '#/components/schemas/Ulid' }
