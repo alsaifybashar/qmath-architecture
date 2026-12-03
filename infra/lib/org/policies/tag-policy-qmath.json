@@ -1,0 +1,85 @@
+{
+  "tags": {
+    "qmath:env": {
+      "tag_key": {
+        "@@assign": "qmath:env"
+      },
+      "tag_value": {
+        "@@assign": [
+          "dev",
+          "prod",
+          "security",
+          "recovery",
+          "tooling"
+        ]
+      },
+      "enforced_for": {
+        "@@assign": [
+          "dynamodb:table",
+          "s3:bucket"
+        ]
+      }
+    },
+    "qmath:module": {
+      "tag_key": {
+        "@@assign": "qmath:module"
+      },
+      "tag_value": {
+        "@@assign": [
+          "profile",
+          "admin",
+          "content",
+          "exams",
+          "tutor",
+          "analytics",
+          "adaptive",
+          "planner",
+          "notifications",
+          "gamification",
+          "billing",
+          "privacy",
+          "identity",
+          "networking",
+          "frontend",
+          "platform",
+          "edge",
+          "web",
+          "security",
+          "factory"
+        ]
+      },
+      "enforced_for": {
+        "@@assign": [
+          "dynamodb:table",
+          "s3:bucket"
+        ]
+      }
+    },
+    "qmath:owner": {
+      "tag_key": {
+        "@@assign": "qmath:owner"
+      }
+    },
+    "qmath:data-class": {
+      "tag_key": {
+        "@@assign": "qmath:data-class"
+      },
+      "tag_value": {
+        "@@assign": [
+          "public",
+          "internal",
+          "personal",
+          "pseudonymised",
+          "audit",
+          "secret"
+        ]
+      },
+      "enforced_for": {
+        "@@assign": [
+          "dynamodb:table",
+          "s3:bucket"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,221 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyRegionsOutsideEuPerimeter",
+      "Effect": "Deny",
+      "NotAction": [
+        "iam:*",
+        "organizations:*",
+        "account:*",
+        "sts:*",
+        "sso:*",
+        "sso-directory:*",
+        "identitystore:*",
+        "cloudfront:*",
+        "route53:*",
+        "route53domains:*",
+        "budgets:*",
+        "ce:*",
+        "cur:*",
+        "health:*",
+        "support:*",
+        "trustedadvisor:*",
+        "billing:*",
+        "payments:*",
+        "tax:*",
+        "freetier:*",
+        "pricing:*",
+        "shield:*",
+        "notifications:*",
+        "chatbot:*",
+        "servicequotas:Get*",
+        "s3:ListAllMyBuckets",
+        "s3:GetBucketLocation"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestedRegion": [
+            "eu-north-1",
+            "us-east-1",
+            "eu-central-1",
+            "eu-south-1",
+            "eu-south-2",
+            "eu-west-1",
+            "eu-west-3"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "UsEast1EdgeArtifactsOnly",
+      "Effect": "Deny",
+      "NotAction": [
+        "iam:*",
+        "organizations:*",
+        "account:*",
+        "sts:*",
+        "sso:*",
+        "sso-directory:*",
+        "identitystore:*",
+        "cloudfront:*",
+        "route53:*",
+        "route53domains:*",
+        "budgets:*",
+        "ce:*",
+        "cur:*",
+        "health:*",
+        "support:*",
+        "trustedadvisor:*",
+        "billing:*",
+        "payments:*",
+        "tax:*",
+        "freetier:*",
+        "pricing:*",
+        "shield:*",
+        "notifications:*",
+        "chatbot:*",
+        "servicequotas:Get*",
+        "acm:*",
+        "wafv2:*",
+        "cloudformation:*",
+        "guardduty:*",
+        "ecr:*",
+        "ssm:GetParameter*",
+        "ssm:PutParameter",
+        "s3:*",
+        "cloudwatch:*",
+        "sns:*"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Sid": "UsEast1NoS3DataOutsideCdkBuckets",
+      "Effect": "Deny",
+      "Action": [
+        "s3:PutObject",
+        "s3:CreateBucket",
+        "s3:ReplicateObject",
+        "s3:PutBucketReplication"
+      ],
+      "NotResource": [
+        "arn:aws:s3:::cdk-${CDK_QUALIFIER}-assets-????????????-us-east-1",
+        "arn:aws:s3:::cdk-${CDK_QUALIFIER}-assets-????????????-us-east-1/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Sid": "UsEast1NoS3WritesToForeignAccounts",
+      "Effect": "Deny",
+      "Action": [
+        "s3:PutObject",
+        "s3:CreateBucket",
+        "s3:ReplicateObject",
+        "s3:PutBucketReplication"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        },
+        "StringNotEquals": {
+          "aws:ResourceAccount": "${aws:PrincipalAccount}"
+        },
+        "Null": {
+          "aws:ResourceAccount": "false"
+        }
+      }
+    },
+    {
+      "Sid": "UsEast1SsmCdkParametersOnly",
+      "Effect": "Deny",
+      "Action": "ssm:PutParameter",
+      "NotResource": "arn:aws:ssm:us-east-1:*:parameter/cdk-bootstrap/${CDK_QUALIFIER}/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Sid": "UsEast1EcrCdkBootstrapRepoOnly",
+      "Effect": "Deny",
+      "Action": "ecr:*",
+      "NotResource": "arn:aws:ecr:us-east-1:*:repository/cdk-${CDK_QUALIFIER}-container-assets-*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Sid": "UsEast1SnsEdgeAlarmTopicsOnly",
+      "Effect": "Deny",
+      "Action": "sns:*",
+      "NotResource": "arn:aws:sns:us-east-1:*:qmath-edge-*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Sid": "EuDestinationRegionsBedrockInferenceOnly",
+      "Effect": "Deny",
+      "NotAction": [
+        "iam:*",
+        "organizations:*",
+        "account:*",
+        "sts:*",
+        "sso:*",
+        "sso-directory:*",
+        "identitystore:*",
+        "cloudfront:*",
+        "route53:*",
+        "route53domains:*",
+        "budgets:*",
+        "ce:*",
+        "cur:*",
+        "health:*",
+        "support:*",
+        "trustedadvisor:*",
+        "billing:*",
+        "payments:*",
+        "tax:*",
+        "freetier:*",
+        "pricing:*",
+        "shield:*",
+        "notifications:*",
+        "chatbot:*",
+        "servicequotas:Get*",
+        "s3:ListAllMyBuckets",
+        "s3:GetBucketLocation",
+        "bedrock:InvokeModel*",
+        "bedrock:Converse*",
+        "bedrock:ApplyGuardrail"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "eu-central-1",
+            "eu-south-1",
+            "eu-south-2",
+            "eu-west-1",
+            "eu-west-3"
+          ]
+        }
+      }
+    }
+  ]
+}
