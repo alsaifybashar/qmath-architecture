@@ -50,8 +50,8 @@ describe("paths", () => {
     ["services/exams/**", "services/**", true],
     ["package.json", "package.json", true],
     ["package.json", "packages/x/**", false],
-    ["infra/lib/modules/prf/data*.ts", "infra/lib/modules/prf/svc.ts", false],
-    ["infra/lib/modules/prf/data*.ts", "infra/lib/modules/prf/data.ts", true],
+    ["modules/profile/src/data*.ts", "modules/profile/src/api.ts", false],
+    ["modules/profile/src/data*.ts", "modules/profile/src/data.ts", true],
     ["packages/contracts/src/events/**", "packages/contracts/src/api/**", false],
     ["packages/contracts", "packages/contracts/**", true],
   ])("%s vs %s -> %s", (x, y, want) => {

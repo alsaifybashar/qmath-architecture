@@ -4,14 +4,14 @@ import { agentModelId, costOf, provider } from "../models.js";
 
 /**
  * Tools per role. No role gets WebFetch/WebSearch: fetched pages are an injection vector and
- * everything an agent needs is in the repo. Bash is needed to run pnpm/cdk/pytest.
+ * everything an agent needs is in the repo. Bash is needed to run pnpm, the Supabase CLI and pytest.
  */
 const CODING = ["Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "Bash", "TodoWrite"];
 export const ROLE_TOOLS: Record<Role, string[]> = {
   orchestrator: ["Read", "Glob", "Grep", "Write"],
   reviewer: ["Read", "Glob", "Grep"],
   triage: ["Read"],
-  "infra-cdk": CODING,
+  platform: CODING,
   "ts-backend": CODING,
   "python-backend": CODING,
   "ai-engineer": CODING,

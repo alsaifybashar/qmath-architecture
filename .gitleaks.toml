@@ -1,5 +1,5 @@
-# gitleaks config for Qmath (NFR-06, NFR-11): the default ruleset plus a rule that keeps
-# AWS account IDs inside infra/config/ (CLAUDE.md / factory rules: everything else reads them from config).
+# gitleaks config for Qmath (NFR-06, NFR-11): the default ruleset, a rule that keeps the AWS account ID inside
+# ops/aws/ (the Bedrock-only account, ADR-0043), and rules for Supabase and Vercel credentials.
 title = "Qmath gitleaks config"
 
 [extend]
@@ -7,21 +7,45 @@ useDefault = true
 
 [[rules]]
 id = "qmath-aws-account-id"
-description = "AWS account ID in an ARN or CDK environment string outside infra/config/"
+description = "AWS account ID in an ARN or environment string outside ops/aws/"
 regex = '''(?:arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:|aws://)\d{12}\b'''
 keywords = ["arn:aws", "aws://"]
 tags = ["aws", "account-id"]
 
   [[rules.allowlists]]
-  description = "infra/config is the only place account IDs may live"
-  paths = ['''^infra/config/''']
+  description = "ops/aws is the only place the account ID may live"
+  paths = ['''^ops/aws/''']
 
   [[rules.allowlists]]
   description = "Documented placeholder and all-zero synthetic account IDs"
   regexes = ['''\b(?:123456789012|111122223333|000000000000|111111111111|222222222222)\b''']
 
+[[rules]]
+id = "qmath-supabase-secret-key"
+description = "Supabase secret API key (bypasses Row-Level Security)"
+regex = '''\bsb_secret_[A-Za-z0-9_-]{20,}'''
+keywords = ["sb_secret_"]
+tags = ["supabase", "secret"]
+
+[[rules]]
+id = "qmath-supabase-service-role-jwt"
+description = "Legacy Supabase service_role JWT assigned to a variable or setting"
+regex = '''(?i)(?:service[_-]?role[_-]?(?:key|secret|jwt)?|SUPABASE_SERVICE_ROLE_KEY)["']?\s*[:=]\s*["']?(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,})'''
+secretGroup = 1
+keywords = ["service_role", "service-role", "servicerole"]
+tags = ["supabase", "secret"]
+
+[[rules]]
+id = "qmath-vercel-token"
+description = "Vercel access token assigned to a variable or setting"
+regex = '''(?i)\bVERCEL_(?:TOKEN|ACCESS_TOKEN|API_TOKEN)["']?\s*[:=]\s*["']?([A-Za-z0-9]{24})\b'''
+secretGroup = 1
+keywords = ["vercel_token", "vercel_access_token", "vercel_api_token"]
+tags = ["vercel", "secret"]
+
 [allowlist]
 description = "Generated files with high-entropy integrity hashes"
 paths = [
   '''^pnpm-lock\.yaml$''',
+  '''^factory/pnpm-lock\.yaml$''',
 ]

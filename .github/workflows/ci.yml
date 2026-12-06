@@ -1,17 +1,12 @@
 name: ci
 
-# PR pipeline, README §14.3 step 1 (ADR-0023). Frontend preview deploys are added later by FND-12.
-# Every check that depends on code that does not exist yet (infra app, contracts compat script,
-# architecture test scripts, AWS plan roles) is skipped cleanly; the `ci-gate` job is the single
-# required status check for branch protection.
+# PR pipeline (CLAUDE.md §3, ADR-0043). Deploys are Vercel previews from its Git integration, not this workflow.
+# Every check that depends on code that does not exist yet (contracts compat script, supabase/ migrations,
+# the AI eval role) is skipped cleanly; the `ci-gate` job is the single required status check for branch protection.
 #
-# qmath-gh-plan role contract for FND-12 (read-only plus `cdk diff`, assumable by any same-repo PR):
-# access-analyzer:ValidatePolicy, iam:SimulateCustomPolicy and iam:SimulatePrincipalPolicy (policy-simulator
-# tests). Variables AWS_PLAN_ROLE_ARN_DEV / _PROD hold the role ARNs. It gets no Bedrock access.
-#
-# qmath-gh-ai-eval role contract for FND-12 (dev account only, variable AWS_AI_EVAL_ROLE_ARN_DEV): used by the
-# AI golden set alone, with bedrock:InvokeModel scoped to the eu. inference profiles, because model calls cost
-# money. Its trust policy should be limited to same-repo pull requests.
+# qmath-gh-ai-eval role contract (the Bedrock-only AWS account, docs/operations/bedrock-account-setup.md; variable
+# AWS_AI_EVAL_ROLE_ARN): used by the AI golden set alone, with bedrock:InvokeModel scoped to the eu. inference
+# profiles, because model calls cost money. Its trust policy is limited to same-repo pull requests.
 
 on:
   pull_request:
@@ -38,11 +33,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      has_infra: ${{ steps.d.outputs.has_infra }}
       has_contracts_compat: ${{ steps.d.outputs.has_contracts_compat }}
-      has_diff_guard: ${{ steps.d.outputs.has_diff_guard }}
-      aws_dev: ${{ steps.d.outputs.aws_dev }}
-      aws_both: ${{ steps.d.outputs.aws_both }}
+      has_supabase: ${{ steps.d.outputs.has_supabase }}
       aws_ai_eval: ${{ steps.d.outputs.aws_ai_eval }}
       ai_changed: ${{ steps.d.outputs.ai_changed }}
     steps:
@@ -53,39 +45,26 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-          PLAN_ROLE_DEV: ${{ vars.AWS_PLAN_ROLE_ARN_DEV }}
-          PLAN_ROLE_PROD: ${{ vars.AWS_PLAN_ROLE_ARN_PROD }}
-          AI_EVAL_ROLE_DEV: ${{ vars.AWS_AI_EVAL_ROLE_ARN_DEV }}
+          AI_EVAL_ROLE: ${{ vars.AWS_AI_EVAL_ROLE_ARN }}
         run: |
           out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; echo "$1=$2"; }
           flag() { if "$@"; then echo true; else echo false; fi; }
 
-          out has_infra "$(flag test -f infra/cdk.json -a -f infra/package.json)"
-          out has_diff_guard "$(flag test -f infra/scripts/stateful-diff-guard.ts)"
           out has_contracts_compat "$(flag sh -c 'test -f packages/contracts/package.json && jq -e ".scripts.compat" packages/contracts/package.json >/dev/null')"
+          out has_supabase "$(flag test -f supabase/config.toml)"
 
           # A required gate must never be silently off once the code it guards exists.
-          if [ -f infra/cdk.json ] && [ ! -f infra/scripts/stateful-diff-guard.ts ]; then
-            echo "::warning::infra/ exists but infra/scripts/stateful-diff-guard.ts is missing; the stateful diff guard is not running"
-          fi
           if [ -f packages/contracts/package.json ] && ! jq -e '.scripts.compat' packages/contracts/package.json >/dev/null; then
             echo "::warning::packages/contracts exists but defines no 'compat' script; contract compatibility is not being checked"
           fi
 
-          # AWS-backed checks need the repo-local OIDC role variables (set after the CI/CD stack
-          # from FND-12 is deployed) and a same-repo PR: forks get no id-token.
-          aws_dev=false; aws_both=false; aws_ai_eval=false
-          if [ "$SAME_REPO" = "true" ] && [ -n "$PLAN_ROLE_DEV" ]; then
-            aws_dev=true
-            if [ -n "$PLAN_ROLE_PROD" ]; then aws_both=true; fi
-          fi
-          if [ "$SAME_REPO" = "true" ] && [ -n "$AI_EVAL_ROLE_DEV" ]; then aws_ai_eval=true; fi
-          out aws_dev "$aws_dev"
-          out aws_both "$aws_both"
+          # The AI golden set needs the OIDC role variable and a same-repo PR: forks get no id-token.
+          aws_ai_eval=false
+          if [ "$SAME_REPO" = "true" ] && [ -n "$AI_EVAL_ROLE" ]; then aws_ai_eval=true; fi
           out aws_ai_eval "$aws_ai_eval"
 
           changed="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
-          if grep -Eq '(^|/)(ai-core|prompts)/|model-(ids|config)|appconfig.*model' <<<"$changed"; then
+          if grep -Eq '(^|/)(ai-core|prompts)/|model-(ids|config)|ai-limits' <<<"$changed"; then
             out ai_changed true
           else
             out ai_changed false
@@ -144,121 +123,38 @@ jobs:
         run: pnpm --filter @qmath/contracts run compat --base "origin/${BASE_REF}"
 
   # ---------------------------------------------------------------------------
-  # cdk synth --strict (cdk-nag AwsSolutions + Serverless run as Aspects; any nag error fails synth).
+  # Database migrations (Supabase CLI): lint the schema and apply every migration to a fresh local
+  # database, so a migration that cannot run from scratch fails here, not on dev. A PR that drops or
+  # rewrites existing data needs the `destructive-migration` label and a second CODEOWNER approval.
   # ---------------------------------------------------------------------------
-  synth:
-    name: cdk synth --strict + cdk-nag
+  db:
+    name: database migrations
     needs: detect
-    if: needs.detect.outputs.has_infra == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: corepack enable
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run build --filter=@qmath/infra...
-      - name: Synthesize the cloud assembly (dev and prod Stages)
-        run: pnpm --filter @qmath/infra exec cdk synth --strict --quiet --output cdk.out
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cdk-out
-          path: infra/cdk.out/
-          retention-days: 7
-          if-no-files-found: error
-
-  # ---------------------------------------------------------------------------
-  # cfn-guard: the rules themselves (always) and the synthesized assembly (when infra exists).
-  # ---------------------------------------------------------------------------
-  cfn-guard:
-    name: cfn-guard
-    needs: [detect, synth]
-    if: ${{ !cancelled() && needs.synth.result != 'failure' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - run: infra/guard/install-cfn-guard.sh
-      - name: Rule unit tests
-        run: infra/guard/run-tests.sh
-      - name: Download cloud assembly
-        if: needs.synth.result == 'success'
-        uses: actions/download-artifact@v4
-        with:
-          name: cdk-out
-          path: infra/cdk.out
-      - name: Validate cloud assembly against qmath.guard
-        if: needs.synth.result == 'success'
-        run: infra/guard/validate-cdk-out.sh infra/cdk.out
-
-  # ---------------------------------------------------------------------------
-  # Architecture tests: SCP/RCP policy simulator (ADR-0038), `sub` contract (ADR-0028) and the
-  # restore step-order test (ADR-0029). Each package opts in by defining the script; packages
-  # without it are skipped. The IAM simulator APIs need credentials, so when the dev plan role
-  # is configured the job assumes it (iam:SimulateCustomPolicy / iam:SimulatePrincipalPolicy)
-  # and ci:policy-sim runs with AWS_* set; otherwise the script must work offline.
-  # ---------------------------------------------------------------------------
-  architecture-tests:
-    name: policy simulator / sub contract / restore order
-    needs: detect
+    if: needs.detect.outputs.has_supabase == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions:
-      id-token: write
-      contents: read
     steps:
       - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
         with:
-          fetch-depth: 0
-      - run: corepack enable
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run build
-      - name: Assume qmath-gh-plan (dev) for the policy simulator
-        if: needs.detect.outputs.aws_dev == 'true'
-        env:
-          ROLE_ARN: ${{ vars.AWS_PLAN_ROLE_ARN_DEV }}
-        run: infra/guard/oidc-assume-role.sh
-      - name: Policy-simulator tests (ci:policy-sim)
-        run: pnpm -r --if-present run ci:policy-sim
-      - name: sub contract test (ci:sub-contract)
-        run: pnpm -r --if-present run ci:sub-contract
-      - name: Restore step-order test (ci:restore-order)
-        run: pnpm -r --if-present run ci:restore-order
+          version: latest
+      - name: Start a local database
+        run: supabase db start
+      - name: Apply all migrations from scratch
+        run: supabase db reset --local
+      - name: Lint the schema
+        run: supabase db lint --local --level warning --fail-on error
+      - name: Run database tests (pgTAP), if any
+        run: |
+          if compgen -G "supabase/tests/*.sql" >/dev/null; then
+            supabase test db --local
+          else
+            echo "no supabase/tests yet"
+          fi
 
   # ---------------------------------------------------------------------------
-  # IAM Access Analyzer validate-policy over every synthesized policy.
-  # ---------------------------------------------------------------------------
-  access-analyzer:
-    name: access analyzer validate-policy
-    needs: [detect, synth]
-    if: needs.detect.outputs.aws_dev == 'true' && needs.synth.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      id-token: write
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: cdk-out
-          path: infra/cdk.out
-      - name: Assume qmath-gh-plan (dev)
-        env:
-          ROLE_ARN: ${{ vars.AWS_PLAN_ROLE_ARN_DEV }}
-        run: infra/guard/oidc-assume-role.sh
-      - run: infra/guard/validate-policies.py infra/cdk.out
-
-  # ---------------------------------------------------------------------------
-  # AI golden set on prompt or model changes (ADR-0036); calls Bedrock through the dedicated
-  # qmath-gh-ai-eval role (not the read-only plan role).
+  # AI golden set on prompt or model changes (ADR-0036); calls Bedrock eu. profiles through the
+  # dedicated qmath-gh-ai-eval role in the Bedrock-only account.
   # ---------------------------------------------------------------------------
   ai-golden-set:
     name: AI golden set
@@ -278,91 +174,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run build
-      - name: Assume qmath-gh-ai-eval (dev)
-        env:
-          ROLE_ARN: ${{ vars.AWS_AI_EVAL_ROLE_ARN_DEV }}
-        run: infra/guard/oidc-assume-role.sh
+      - name: Assume qmath-gh-ai-eval
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_AI_EVAL_ROLE_ARN }}
+          aws-region: eu-north-1
+          role-session-name: qmath-ci-ai-golden-set
       - name: Run golden set (ci:ai-golden-set)
         run: pnpm -r --if-present run ci:ai-golden-set
-
-  # ---------------------------------------------------------------------------
-  # cdk diff as a PR comment, then the stateful diff guard (replacement or removal of tables,
-  # buckets, user pools, KMS keys, archives) unless the PR carries `allow-stateful-change`.
-  # Every stack lives inside the dev or prod Stage of the single cloud assembly built by `synth`,
-  # so each matrix leg selects its own Stage with "<env>/*". infra/scripts/stateful-diff-guard.ts
-  # (FND-12) is called as:
-  #   tsx scripts/stateful-diff-guard.ts <plain cdk diff output file>
-  # and must exit non-zero on a blocked change unless ALLOW_STATEFUL_CHANGE=true.
-  # ---------------------------------------------------------------------------
-  cdk-diff:
-    name: cdk diff (${{ matrix.env }}) + stateful diff guard
-    needs: [detect, synth]
-    if: needs.detect.outputs.aws_both == 'true' && needs.synth.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        env: [dev, prod]
-    permissions:
-      id-token: write
-      contents: read
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@v4
-      - run: corepack enable
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@v4
-        with:
-          name: cdk-out
-          path: infra/cdk.out
-      - name: Assume qmath-gh-plan
-        env:
-          ROLE_ARN: ${{ matrix.env == 'prod' && vars.AWS_PLAN_ROLE_ARN_PROD || vars.AWS_PLAN_ROLE_ARN_DEV }}
-        run: infra/guard/oidc-assume-role.sh
-      - name: cdk diff
-        shell: bash
-        run: |
-          set -eo pipefail
-          out="${GITHUB_WORKSPACE}/diff-${{ matrix.env }}.txt"
-          pnpm --filter @qmath/infra exec cdk diff --app cdk.out "${{ matrix.env }}/*" --no-color 2>&1 | tee "$out"
-          # A real diff prints a `Stack <name>` header per stack, including "no differences".
-          # Anything else is an error log that the stateful guard would wrongly pass.
-          if ! grep -q '^Stack ' "$out"; then
-            echo "::error::cdk diff produced no 'Stack' header; treating it as a failure"
-            exit 1
-          fi
-      - name: Post diff as PR comment
-        uses: actions/github-script@v7
-        env:
-          TARGET_ENV: ${{ matrix.env }}
-        with:
-          script: |
-            const fs = require('fs');
-            const env = process.env.TARGET_ENV;
-            const marker = `<!-- qmath-cdk-diff-${env} -->`;
-            let diff = fs.readFileSync(`diff-${env}.txt`, 'utf8').trim() || 'No differences.';
-            if (diff.length > 60000) diff = diff.slice(0, 60000) + '\n... truncated, see the job log ...';
-            const body = `${marker}\n### cdk diff (${env})\n\n\`\`\`\n${diff}\n\`\`\``;
-            const { owner, repo } = context.repo;
-            const issue_number = context.issue.number;
-            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
-            const existing = comments.find((c) => c.body && c.body.startsWith(marker));
-            if (existing) {
-              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
-            } else {
-              await github.rest.issues.createComment({ owner, repo, issue_number, body });
-            }
-      - name: Stateful diff guard
-        if: needs.detect.outputs.has_diff_guard == 'true'
-        shell: bash
-        env:
-          ALLOW_STATEFUL_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'allow-stateful-change') }}
-        run: pnpm --filter @qmath/infra exec tsx scripts/stateful-diff-guard.ts "${GITHUB_WORKSPACE}/diff-${{ matrix.env }}.txt"
 
   # ---------------------------------------------------------------------------
   # Supply-chain and secret scans. Tools are downloaded at pinned versions and verified by SHA-256.
@@ -427,8 +246,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install --disable-pip-version-check semgrep==1.187.0
-      - name: Rule tests (fixtures under infra/guard/tests/semgrep)
-        run: semgrep --test --config .semgrep.yml infra/guard/tests/semgrep/rules.ts --metrics=off --disable-version-check
+      - name: Rule tests (fixtures under .semgrep/tests)
+        run: semgrep --test --config .semgrep.yml .semgrep/tests/rules.ts --metrics=off --disable-version-check
       - name: Semgrep OSS with Qmath rules
         run: semgrep scan --config .semgrep.yml --error --metrics=off --disable-version-check
 
@@ -442,12 +261,8 @@ jobs:
       - detect
       - quality
       - contracts
-      - synth
-      - cfn-guard
-      - architecture-tests
-      - access-analyzer
+      - db
       - ai-golden-set
-      - cdk-diff
       - gitleaks
       - osv-scanner
       - semgrep

@@ -1,7 +1,6 @@
 extends:
   - recommended
 apis:
-  auth: { root: auth.yaml }
   profile: { root: profile.yaml }
   content: { root: content.yaml }
   exams: { root: exams.yaml }

@@ -14,36 +14,36 @@ tasks:
     acceptance: ["pnpm --filter @qmath/e2e run test -- gdpr"]
     done_when: "A synthetic user with data in every module is fully erased after the grace period and the erasure ledger records every module."
   - id: XCT-02
-    title: Retention schedule enforcement audit (TTLs, lifecycle rules, log retention)
+    title: Retention schedule enforcement audit (pg_cron purges, Storage lifecycle, log retention)
     wave: 3
     role: security
     depends_on: [XCT-01]
-    owns_paths: [infra/test/retention/**, docs/operations/retention.md]
-    inputs: [docs/architecture/README.md#11.5]
+    owns_paths: [supabase/tests/retention/**, docs/operations/retention.md]
+    inputs: [docs/architecture/README.md#11.5, docs/architecture/adr/ADR-0019-gdpr-rights-and-retention.md]
     srs: [PRV-04]
-    acceptance: ["pnpm --filter @qmath/infra run test -- retention"]
-    done_when: "A synth-time test asserts every retention value in README §11.5 against the templates."
+    acceptance: ["pnpm run db:test"]
+    done_when: "pgTAP tests assert that every retention period in the README schedule has a scheduled purge job, and retention.md lists the Vercel, Supabase, Sentry and PostHog log retention settings."
   - id: XCT-03
-    title: Runbooks RB-01..RB-11 as SSM Automation documents + ops-run workflow
+    title: Runbooks for the docs/operations/runbooks catalogue + ops-run workflow for automatable steps
     wave: 3
     role: ops-docs
-    depends_on: [FND-04, FND-11]
-    owns_paths: [runbooks/**, .github/workflows/ops-run.yml, infra/lib/foundation/ops/**]
-    inputs: [docs/architecture/README.md#12.3, docs/architecture/README.md#14.3, docs/architecture/adr/ADR-0027-operating-model-paging.md]
+    depends_on: [PLT-08, PLT-09]
+    owns_paths: [docs/operations/runbooks/**, .github/workflows/ops-run.yml]
+    inputs: [docs/operations/runbooks/README.md, docs/architecture/adr/ADR-0027-operating-model-paging.md, docs/architecture/adr/ADR-0040-operations-readiness.md]
     srs: [NFR-10, NFR-12]
-    adrs: [ADR-0027]
-    acceptance: ["pnpm --filter @qmath/infra run test -- ops"]
-    done_when: "Every runbook validates, destructive ones include an aws:approve step, ops-run allowlists them."
+    adrs: [ADR-0027, ADR-0040]
+    acceptance: ["npx --yes @action-validator/cli .github/workflows/ops-run.yml", "test -s docs/operations/runbooks/README.md"]
+    done_when: "Every runbook in the catalogue has a trigger, diagnosis, actions, rollback and escalation; ops-run runs only allowlisted steps and destructive ones need the prod environment approval."
   - id: XCT-04
-    title: Dashboards qmath-{env}-ops/ai/cost and full alarm set
+    title: Ops, AI and cost dashboards and the full alert set (Sentry, Vercel, Supabase, AWS Budgets)
     wave: 3
-    role: infra-cdk
-    depends_on: [FND-09, TUT:obs]
-    owns_paths: [infra/lib/foundation/observability/dashboards/**]
-    inputs: [docs/architecture/README.md#13, docs/architecture/working/07-observability-cost.md]
+    role: platform
+    depends_on: [PLT-07, TUT:obs]
+    owns_paths: [docs/operations/alerts.md, packages/server/src/obs/alerts/**]
+    inputs: [docs/architecture/README.md#13, docs/operations/runbooks/README.md]
     srs: [NFR-09, FR-AI-04]
-    acceptance: ["pnpm --filter @qmath/infra run test -- foundation"]
-    done_when: "Every alarm listed in README §13 exists with its threshold and topic."
+    acceptance: ["pnpm turbo run test --filter=@qmath/server", "test -s docs/operations/alerts.md"]
+    done_when: "Every alert in alerts.md has a threshold, a route and a runbook link, and the alert definitions are tested against the fixed metric table."
   - id: QA-01
     title: End-to-end student journey suite on dev (Playwright)
     wave: 4
@@ -56,38 +56,39 @@ tasks:
     acceptance: ["pnpm --filter @qmath/e2e run test -- journeys"]
     done_when: "Sign-up -> lesson -> tutor -> exam -> dashboard passes; with the tutor disabled, lessons and exams still pass."
   - id: QA-02
-    title: Load test at the 1k-student profile and cost check against cost-estimate.md
+    title: Load test at the 1k-student profile and cost check against hosting-alternatives.md
     wave: 4
     role: qa
     depends_on: [QA-01]
     owns_paths: [tests/load/**, docs/operations/load-test-report.md]
-    inputs: [docs/architecture/cost-estimate.md, docs/architecture/README.md#8]
+    inputs: [docs/architecture/hosting-alternatives.md#7, docs/architecture/README.md#8]
     srs: [C-05, C-06, NFR-05]
     deploys_dev: true
     acceptance: ["test -s docs/operations/load-test-report.md"]
-    done_when: "Report shows p95 latency per module, no throttling below quota, and projected monthly cost within 10% of cost-estimate.md."
+    done_when: "Report shows p95 latency per module, no throttling below quota, and projected monthly cost within 10% of hosting-alternatives.md §7."
   - id: QA-03
-    title: Restore drill (RB-01) and Cognito pool-loss drill (RB-11) on dev
+    title: Restore drills on dev - Supabase backup restore and off-site pg_dump restore (RB-01)
     wave: 4
     role: ops-docs
-    depends_on: [XCT-03, PRF:worker:cognito-export]
+    depends_on: [XCT-03, PLT-08]
     owns_paths: [docs/operations/drills/**]
-    inputs: [docs/architecture/README.md#12, docs/architecture/README.md#14.5]
+    inputs: [docs/operations/runbooks/README.md, docs/architecture/hosting-alternatives.md#8]
     srs: [C-07, NFR-12]
     deploys_dev: true
-    acceptance: ["test -s docs/operations/drills/rb-01.md", "test -s docs/operations/drills/rb-11.md"]
-    done_when: "Measured RTO is recorded and is under one working day for both drills."
+    acceptance: ["test -s docs/operations/drills/rb-01-supabase-backup.md", "test -s docs/operations/drills/rb-01-offsite-dump.md"]
+    done_when: "Measured RTO is recorded and is under one working day for both drills, including the Supabase Auth users."
   - id: QA-04
-    title: Pre-launch security review and Well-Architected re-check
+    title: Pre-launch security and privacy review of the built platform
     wave: 4
     role: security
     model: opus
     depends_on: [QA-01, XCT-02]
-    owns_paths: [docs/architecture/well-architected-review-v3-prelaunch.md]
-    inputs: [docs/architecture/well-architected-review.md, docs/architecture/well-architected-review-v2.md, docs/architecture/README.md#11]
+    owns_paths: [docs/architecture/prelaunch-review.md]
+    inputs: [docs/architecture/hosting-alternatives.md#6, docs/architecture/hosting-alternatives.md#8, docs/architecture/README.md#11]
     srs: [NFR-06, NFR-07, NFR-08, C-09, PRV-07]
     description: >
-      Review the built system (code and IaC in the repo, not only the design) against the v1 and v2 reviews.
-      Write the pre-launch review as a new file; do not edit the earlier reviews.
-    acceptance: ["test -s docs/architecture/well-architected-review-v3-prelaunch.md"]
-    done_when: "Every finding from the v1 and v2 reviews is closed or explicitly accepted, with no new high-risk findings open."
+      Review the built system (code, migrations, RLS policies, Vercel and Supabase settings, ops/aws policies), not only the
+      design. Cover the accepted gaps G1-G3 and the risks in hosting-alternatives §6 and §8, RLS coverage, admin isolation,
+      secrets handling and EU residency of every subprocessor.
+    acceptance: ["test -s docs/architecture/prelaunch-review.md"]
+    done_when: "Every gap and risk from hosting-alternatives §6 and §8 is closed or explicitly accepted, with no high-risk finding open."

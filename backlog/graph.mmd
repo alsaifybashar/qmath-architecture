@@ -9,133 +9,123 @@ flowchart LR
     MONO_02["MONO-02<br/>Root CLAUDE.md with engineering conventions for "]
     MONO_03["MONO-03<br/>PR CI workflow (lint, typecheck, test, synth, cd"]
     MONO_04["MONO-04<br/>Shared Lambda toolkit package (Powertools logger"]
-    ORG_01["ORG-01<br/>QmathOrg app - OUs, region-lock SCPs, EU data-pe"]
-    ORG_02["ORG-02<br/>QmathOrg app - Identity Center permission sets, "]
-    ORG_03["ORG-03<br/>QmathSecurityAccount app - audit bucket (Object "]
-    ORG_04["ORG-04<br/>QmathSecurityAccount app - logically air-gapped "]
   end
   subgraph wave1["Wave 1"]
-    PRF_01["PRF-01<br/>Profile / auth: Profile-Data stack (table and ow"]
-    PRF_02["PRF-02<br/>Profile / auth: Profile-Svc stack, profile-api r"]
-    PRF_03["PRF-03<br/>Profile / auth: Cognito triggers pre-signup, pos"]
-    PRF_04["PRF-04<br/>Profile / auth: GDPR orchestrator: deletion grac"]
-    PRF_05["PRF-05<br/>Profile / auth: profile-cognito-export: Cognito "]
-    PRF_06["PRF-06<br/>Profile / auth: events (consumer + outbox relay)"]
-    PRF_07["PRF-07<br/>Profile / auth: profile-admin-port (IAM-invoked "]
-    PRF_08["PRF-08<br/>Profile / auth: PrivacyParticipant export + eras"]
-    PRF_09["PRF-09<br/>Profile / auth: alarms, dashboard widgets, reser"]
-    PRF_10["PRF-10<br/>Profile / auth: contract and dev integration tes"]
-    ADM_01["ADM-01<br/>Admin plane (BFF, audit, flags): Admin-Data stac"]
-    ADM_02["ADM-02<br/>Admin plane (BFF, audit, flags): Admin-Svc stack"]
-    ADM_03["ADM-03<br/>Admin plane (BFF, audit, flags): Fail-closed aud"]
-    ADM_04["ADM-04<br/>Admin plane (BFF, audit, flags): admin-client-co"]
-    ADM_05["ADM-05<br/>Admin plane (BFF, audit, flags): admin-monitorin"]
-    ADM_06["ADM-06<br/>Admin plane (BFF, audit, flags): events (consume"]
-    ADM_07["ADM-07<br/>Admin plane (BFF, audit, flags): alarms, dashboa"]
-    ADM_08["ADM-08<br/>Admin plane (BFF, audit, flags): contract and de"]
-    CNT_01["CNT-01<br/>Content / CMS: Content-Data stack (table)"]
-    CNT_02["CNT-02<br/>Content / CMS: Content-Svc stack, content-api ro"]
+    PRF_01["PRF-01<br/>Profile / auth: profile schema migration, RLS po"]
+    PRF_02["PRF-02<br/>Profile / auth: domain logic and /api/profile/v1"]
+    PRF_03["PRF-03<br/>Profile / auth: GDPR orchestrator: deletion grac"]
+    PRF_04["PRF-04<br/>Profile / auth: events (pgmq consumer + outbox)"]
+    PRF_05["PRF-05<br/>Profile / auth: admin port (TypeScript interface"]
+    PRF_06["PRF-06<br/>Profile / auth: privacy participant (export, era"]
+    PRF_07["PRF-07<br/>Profile / auth: health, maintenance flag, error "]
+    PRF_08["PRF-08<br/>Profile / auth: contract and integration tests a"]
+    ADM_01["ADM-01<br/>Admin plane (admin routes, audit, flags): admin "]
+    ADM_02["ADM-02<br/>Admin plane (admin routes, audit, flags): domain"]
+    ADM_03["ADM-03<br/>Admin plane (admin routes, audit, flags): Fail-c"]
+    ADM_04["ADM-04<br/>Admin plane (admin routes, audit, flags): Health"]
+    ADM_05["ADM-05<br/>Admin plane (admin routes, audit, flags): events"]
+    ADM_06["ADM-06<br/>Admin plane (admin routes, audit, flags): health"]
+    ADM_07["ADM-07<br/>Admin plane (admin routes, audit, flags): contra"]
+    CNT_01["CNT-01<br/>Content / CMS: content schema migration, RLS pol"]
+    CNT_02["CNT-02<br/>Content / CMS: domain logic and /api/content/v1 "]
     CNT_03["CNT-03<br/>Content / CMS: content-publisher: immutable per-"]
-    CNT_04["CNT-04<br/>Content / CMS: Signed-cookie issuer for premium "]
-    CNT_05["CNT-05<br/>Content / CMS: events (consumer + outbox relay)"]
-    CNT_06["CNT-06<br/>Content / CMS: content-admin-port (IAM-invoked b"]
-    CNT_07["CNT-07<br/>Content / CMS: PrivacyParticipant export + erasu"]
-    CNT_08["CNT-08<br/>Content / CMS: alarms, dashboard widgets, reserv"]
-    CNT_09["CNT-09<br/>Content / CMS: contract and dev integration test"]
-    FND_01["FND-01<br/>infra package skeleton, env config (dev/prod), S"]
-    FND_02["FND-02<br/>L3 constructs QmathMonitoredFunction and QmathMo"]
-    FND_03["FND-03<br/>L3 constructs QmathModuleService and QmathEventC"]
-    FND_04["FND-04<br/>L3 constructs PrivacyParticipant, QmathStaticSit"]
-    FND_05["FND-05<br/>Packages edge-guard (origin secret check) and au"]
-    FND_06["FND-06<br/>Foundation stacks Security (KMS per data class) "]
-    FND_07["FND-07<br/>Foundation stack Platform (zone, regional certs,"]
-    FND_08["FND-08<br/>Foundation stack Edge (us-east-1) - certificates"]
-    FND_09["FND-09<br/>Foundation stacks Observability and Budgets (SNS"]
-    FND_10["FND-10<br/>Foundation stack Backup (daily plan, LAG copy to"]
-    FND_11["FND-11<br/>Deploy workflow (GitHub OIDC roles, build-once a"]
-    FND_12["FND-12<br/>Web stacks StudentWeb and AdminWeb (buckets, dis"]
+    CNT_04["CNT-04<br/>Content / CMS: Signed short-lived URLs for premi"]
+    CNT_05["CNT-05<br/>Content / CMS: events (pgmq consumer + outbox)"]
+    CNT_06["CNT-06<br/>Content / CMS: admin port (TypeScript interface "]
+    CNT_07["CNT-07<br/>Content / CMS: privacy participant (export, eras"]
+    CNT_08["CNT-08<br/>Content / CMS: health, maintenance flag, error r"]
+    CNT_09["CNT-09<br/>Content / CMS: contract and integration tests ag"]
+    PLT_01["PLT-01<br/>Supabase local stack, project config and the SQL"]
+    PLT_02["PLT-02<br/>Per-module schemas, module roles, RLS-by-default"]
+    PLT_03["PLT-03<br/>@qmath/events: outbox, pgmq dispatcher, consumer"]
+    PLT_04["PLT-04<br/>Next.js apps apps/web and apps/admin on Vercel ("]
+    PLT_05["PLT-05<br/>Supabase Auth (email, Google, Microsoft, Apple, "]
+    PLT_06["PLT-06<br/>Bedrock-only AWS account - Vercel and GitHub OID"]
+    PLT_07["PLT-07<br/>Observability - Sentry (EU), structured logs, fi"]
+    PLT_08["PLT-08<br/>Backups - nightly pg_dump to the off-site bucket"]
+    PLT_09["PLT-09<br/>Deploy workflow - migrations to dev, checks, pro"]
   end
   subgraph wave2["Wave 2"]
-    EXM_01["EXM-01<br/>Exams: Exams-Data stack (table)"]
-    EXM_02["EXM-02<br/>Exams: Exams-Svc stack, exams-api router and rou"]
-    EXM_03["EXM-03<br/>Exams: exams-grader-symbolic: SymPy equivalence "]
-    EXM_04["EXM-04<br/>Exams: Timed attempts: Scheduler one-time auto-s"]
+    EXM_01["EXM-01<br/>Exams: exams schema migration, RLS policies and "]
+    EXM_02["EXM-02<br/>Exams: domain logic and /api/exams/v1 route hand"]
+    EXM_03["EXM-03<br/>Exams: SymPy equivalence + numeric tolerance/uni"]
+    EXM_04["EXM-04<br/>Exams: Timed attempts: server deadline per attem"]
     EXM_05["EXM-05<br/>Exams: Question-bank projection + seeded randomi"]
-    EXM_06["EXM-06<br/>Exams: events (consumer + outbox relay)"]
-    EXM_07["EXM-07<br/>Exams: exams-admin-port (IAM-invoked by admin-bf"]
-    EXM_08["EXM-08<br/>Exams: PrivacyParticipant export + erasure handl"]
-    EXM_09["EXM-09<br/>Exams: alarms, dashboard widgets, reserved concu"]
-    EXM_10["EXM-10<br/>Exams: contract and dev integration tests"]
-    TUT_01["TUT-01<br/>AI tutor: Tutor-Data stack (table)"]
-    TUT_02["TUT-02<br/>AI tutor: Tutor-Svc stack, tutor-api router and "]
+    EXM_06["EXM-06<br/>Exams: events (pgmq consumer + outbox)"]
+    EXM_07["EXM-07<br/>Exams: admin port (TypeScript interface used onl"]
+    EXM_08["EXM-08<br/>Exams: privacy participant (export, erasure) and"]
+    EXM_09["EXM-09<br/>Exams: health, maintenance flag, error reporting"]
+    EXM_10["EXM-10<br/>Exams: contract and integration tests against a "]
+    TUT_01["TUT-01<br/>AI tutor: tutor schema migration, RLS policies a"]
+    TUT_02["TUT-02<br/>AI tutor: domain logic and /api/tutor/v1 route h"]
     TUT_03["TUT-03<br/>AI tutor: packages/ai-core: model router, Bedroc"]
-    TUT_04["TUT-04<br/>AI tutor: Quota reservations, free/paid pools, U"]
-    TUT_05["TUT-05<br/>AI tutor: tutor-stream: context packs, input Gua"]
-    TUT_06["TUT-06<br/>AI tutor: tutor-ai-grader: step-level AI grading"]
-    TUT_07["TUT-07<br/>AI tutor: events (consumer + producer)"]
-    TUT_08["TUT-08<br/>AI tutor: tutor-admin-port (IAM-invoked by admin"]
-    TUT_09["TUT-09<br/>AI tutor: PrivacyParticipant export + erasure ha"]
-    TUT_10["TUT-10<br/>AI tutor: alarms, dashboard widgets, reserved co"]
-    TUT_11["TUT-11<br/>AI tutor: contract and dev integration tests"]
-    ANL_01["ANL-01<br/>Analytics pipeline: Analytics-Data stack (table "]
-    ANL_02["ANL-02<br/>Analytics pipeline: Analytics-Svc stack, analyti"]
-    ANL_03["ANL-03<br/>Analytics pipeline: analytics-ingest: consent-ga"]
-    ANL_04["ANL-04<br/>Analytics pipeline: analytics-transform + analyt"]
-    ANL_05["ANL-05<br/>Analytics pipeline: Step Functions daily aggrega"]
-    ANL_06["ANL-06<br/>Analytics pipeline: events (consumer + producer)"]
-    ANL_07["ANL-07<br/>Analytics pipeline: PrivacyParticipant export + "]
-    ANL_08["ANL-08<br/>Analytics pipeline: alarms, dashboard widgets, r"]
-    ANL_09["ANL-09<br/>Analytics pipeline: contract and dev integration"]
-    ADP_01["ADP-01<br/>Adaptive learning: Adaptive-Data stack (table)"]
-    ADP_02["ADP-02<br/>Adaptive learning: Adaptive-Svc stack, adaptive-"]
+    TUT_04["TUT-04<br/>AI tutor: Quota reservations, free/paid pools, g"]
+    TUT_05["TUT-05<br/>AI tutor: Tutor stream: context packs, input gua"]
+    TUT_06["TUT-06<br/>AI tutor: AI grader: step-level grading from the"]
+    TUT_07["TUT-07<br/>AI tutor: events (pgmq consumer + producer)"]
+    TUT_08["TUT-08<br/>AI tutor: admin port (TypeScript interface used "]
+    TUT_09["TUT-09<br/>AI tutor: privacy participant (export, erasure) "]
+    TUT_10["TUT-10<br/>AI tutor: health, maintenance flag, error report"]
+    TUT_11["TUT-11<br/>AI tutor: contract and integration tests against"]
+    ANL_01["ANL-01<br/>Analytics: analytics schema migration, RLS polic"]
+    ANL_02["ANL-02<br/>Analytics: domain logic and /api/analytics/v1 ro"]
+    ANL_03["ANL-03<br/>Analytics: Consent-gated, pseudonymized beacon i"]
+    ANL_04["ANL-04<br/>Analytics: Domain events to pseudonymous analyti"]
+    ANL_05["ANL-05<br/>Analytics: pg_cron daily aggregation into curate"]
+    ANL_06["ANL-06<br/>Analytics: events (pgmq consumer + producer)"]
+    ANL_07["ANL-07<br/>Analytics: privacy participant (export, erasure)"]
+    ANL_08["ANL-08<br/>Analytics: health, maintenance flag, error repor"]
+    ANL_09["ANL-09<br/>Analytics: contract and integration tests agains"]
+    ADP_01["ADP-01<br/>Adaptive learning: adaptive schema migration, RL"]
+    ADP_02["ADP-02<br/>Adaptive learning: domain logic and /api/adaptiv"]
     ADP_03["ADP-03<br/>Adaptive learning: adaptive-engine: skill master"]
-    ADP_04["ADP-04<br/>Adaptive learning: events (consumer + producer)"]
-    ADP_05["ADP-05<br/>Adaptive learning: PrivacyParticipant export + e"]
-    ADP_06["ADP-06<br/>Adaptive learning: alarms, dashboard widgets, re"]
-    ADP_07["ADP-07<br/>Adaptive learning: contract and dev integration "]
-    PLN_01["PLN-01<br/>Planner: Planner-Data stack (table)"]
-    PLN_02["PLN-02<br/>Planner: Planner-Svc stack, planner-api router a"]
-    PLN_03["PLN-03<br/>Planner: planner-reminders: Scheduler reminders "]
-    PLN_04["PLN-04<br/>Planner: Tokenized iCal feed (hashed token GSI, "]
-    PLN_05["PLN-05<br/>Planner: DAY#/STREAK habit chains and study.stre"]
-    PLN_06["PLN-06<br/>Planner: events (consumer + producer)"]
-    PLN_07["PLN-07<br/>Planner: PrivacyParticipant export + erasure han"]
-    PLN_08["PLN-08<br/>Planner: alarms, dashboard widgets, reserved con"]
-    PLN_09["PLN-09<br/>Planner: contract and dev integration tests"]
-    NTF_01["NTF-01<br/>Notifications: Notifications-Data stack (table)"]
-    NTF_02["NTF-02<br/>Notifications: Notifications-Svc stack, notifica"]
-    NTF_03["NTF-03<br/>Notifications: notifications-dispatcher: SES tem"]
-    NTF_04["NTF-04<br/>Notifications: notifications-ses-feedback: bounc"]
-    NTF_05["NTF-05<br/>Notifications: events (consumer + producer)"]
-    NTF_06["NTF-06<br/>Notifications: PrivacyParticipant export + erasu"]
-    NTF_07["NTF-07<br/>Notifications: alarms, dashboard widgets, reserv"]
-    NTF_08["NTF-08<br/>Notifications: contract and dev integration test"]
-    GAM_01["GAM-01<br/>Gamification (city building): Gamification-Data "]
-    GAM_02["GAM-02<br/>Gamification (city building): Gamification-Svc s"]
+    ADP_04["ADP-04<br/>Adaptive learning: events (pgmq consumer + produ"]
+    ADP_05["ADP-05<br/>Adaptive learning: privacy participant (export, "]
+    ADP_06["ADP-06<br/>Adaptive learning: health, maintenance flag, err"]
+    ADP_07["ADP-07<br/>Adaptive learning: contract and integration test"]
+    PLN_01["PLN-01<br/>Planner: planner schema migration, RLS policies "]
+    PLN_02["PLN-02<br/>Planner: domain logic and /api/planner/v1 route "]
+    PLN_03["PLN-03<br/>Planner: pg_cron reminders -> planner.reminder.d"]
+    PLN_04["PLN-04<br/>Planner: Tokenized iCal feed (hashed token looku"]
+    PLN_05["PLN-05<br/>Planner: Habit chains (day and streak rows) and "]
+    PLN_06["PLN-06<br/>Planner: events (pgmq consumer + producer)"]
+    PLN_07["PLN-07<br/>Planner: privacy participant (export, erasure) a"]
+    PLN_08["PLN-08<br/>Planner: health, maintenance flag, error reporti"]
+    PLN_09["PLN-09<br/>Planner: contract and integration tests against "]
+    NTF_01["NTF-01<br/>Notifications: notifications schema migration, R"]
+    NTF_02["NTF-02<br/>Notifications: domain logic and /api/notificatio"]
+    NTF_03["NTF-03<br/>Notifications: Email dispatcher (bilingual templ"]
+    NTF_04["NTF-04<br/>Notifications: Email provider webhook: bounces a"]
+    NTF_05["NTF-05<br/>Notifications: events (pgmq consumer + producer)"]
+    NTF_06["NTF-06<br/>Notifications: privacy participant (export, eras"]
+    NTF_07["NTF-07<br/>Notifications: health, maintenance flag, error r"]
+    NTF_08["NTF-08<br/>Notifications: contract and integration tests ag"]
+    GAM_01["GAM-01<br/>Gamification (city building): gamification schem"]
+    GAM_02["GAM-02<br/>Gamification (city building): domain logic and /"]
     GAM_03["GAM-03<br/>Gamification (city building): gamification-engin"]
-    GAM_04["GAM-04<br/>Gamification (city building): events (consumer +"]
-    GAM_05["GAM-05<br/>Gamification (city building): PrivacyParticipant"]
-    GAM_06["GAM-06<br/>Gamification (city building): alarms, dashboard "]
-    GAM_07["GAM-07<br/>Gamification (city building): contract and dev i"]
-    BIL_01["BIL-01<br/>Billing (Stripe): Billing-Data stack (table)"]
-    BIL_02["BIL-02<br/>Billing (Stripe): Billing-Svc stack, billing-api"]
-    BIL_03["BIL-03<br/>Billing (Stripe): billing-stripe-webhook: signat"]
-    BIL_04["BIL-04<br/>Billing (Stripe): billing-stripe-processor: subs"]
-    BIL_05["BIL-05<br/>Billing (Stripe): stripe-reconcile nightly job"]
-    BIL_06["BIL-06<br/>Billing (Stripe): events (consumer + outbox rela"]
-    BIL_07["BIL-07<br/>Billing (Stripe): billing-admin-port (IAM-invoke"]
-    BIL_08["BIL-08<br/>Billing (Stripe): PrivacyParticipant export + er"]
-    BIL_09["BIL-09<br/>Billing (Stripe): alarms, dashboard widgets, res"]
-    BIL_10["BIL-10<br/>Billing (Stripe): contract and dev integration t"]
+    GAM_04["GAM-04<br/>Gamification (city building): events (pgmq consu"]
+    GAM_05["GAM-05<br/>Gamification (city building): privacy participan"]
+    GAM_06["GAM-06<br/>Gamification (city building): health, maintenanc"]
+    GAM_07["GAM-07<br/>Gamification (city building): contract and integ"]
+    BIL_01["BIL-01<br/>Billing (Stripe): billing schema migration, RLS "]
+    BIL_02["BIL-02<br/>Billing (Stripe): domain logic and /api/billing/"]
+    BIL_03["BIL-03<br/>Billing (Stripe): Stripe webhook route: signatur"]
+    BIL_04["BIL-04<br/>Billing (Stripe): Stripe processor: subscription"]
+    BIL_05["BIL-05<br/>Billing (Stripe): Nightly Stripe reconcile job ("]
+    BIL_06["BIL-06<br/>Billing (Stripe): events (pgmq consumer + outbox"]
+    BIL_07["BIL-07<br/>Billing (Stripe): admin port (TypeScript interfa"]
+    BIL_08["BIL-08<br/>Billing (Stripe): privacy participant (export, e"]
+    BIL_09["BIL-09<br/>Billing (Stripe): health, maintenance flag, erro"]
+    BIL_10["BIL-10<br/>Billing (Stripe): contract and integration tests"]
   end
   subgraph wave3["Wave 3"]
-    AWB_01["AWB-01<br/>Admin SPA shell, admin-pool PKCE auth with MFA, "]
+    AWB_01["AWB-01<br/>Admin navigation, sign-in with mandatory TOTP (a"]
     AWB_02["AWB-02<br/>User support views (search, view, suspend, subsc"]
     AWB_03["AWB-03<br/>GDPR export/erasure console with step-up and two"]
     AWB_04["AWB-04<br/>Bilingual CMS editor with preview, review workfl"]
     AWB_05["AWB-05<br/>Feature flags, maintenance mode, health and cost"]
-    WEB_01["WEB-01<br/>SPA shell, routing, design tokens, i18n (en/sv) "]
-    WEB_02["WEB-02<br/>Auth (Cognito managed login PKCE), session handl"]
+    WEB_01["WEB-01<br/>App navigation, design tokens, layouts and flag/"]
+    WEB_02["WEB-02<br/>Sign-in pages (Supabase Auth email, Google, Micr"]
     WEB_03["WEB-03<br/>Consent banner and device-signal collector (skip"]
     WEB_04["WEB-04<br/>Lesson renderer (Markdown, KaTeX, widgets) and i"]
     WEB_05["WEB-05<br/>Tutor chat panel with SSE streaming, LaTeX rende"]
@@ -144,102 +134,89 @@ flowchart LR
     WEB_08["WEB-08<br/>City-building view and achievements"]
     WEB_09["WEB-09<br/>Pricing, checkout and subscription management (S"]
     XCT_01["XCT-01<br/>GDPR erasure and export choreography end-to-end "]
-    XCT_02["XCT-02<br/>Retention schedule enforcement audit (TTLs, life"]
-    XCT_03["XCT-03<br/>Runbooks RB-01..RB-11 as SSM Automation document"]
-    XCT_04["XCT-04<br/>Dashboards qmath-{env}-ops/ai/cost and full alar"]
+    XCT_02["XCT-02<br/>Retention schedule enforcement audit (pg_cron pu"]
+    XCT_03["XCT-03<br/>Runbooks for the docs/operations/runbooks catalo"]
+    XCT_04["XCT-04<br/>Ops, AI and cost dashboards and the full alert s"]
   end
   subgraph wave4["Wave 4"]
     QA_01["QA-01<br/>End-to-end student journey suite on dev (Playwri"]
     QA_02["QA-02<br/>Load test at the 1k-student profile and cost che"]
-    QA_03["QA-03<br/>Restore drill (RB-01) and Cognito pool-loss dril"]
-    QA_04["QA-04<br/>Pre-launch security review and Well-Architected "]
+    QA_03["QA-03<br/>Restore drills on dev - Supabase backup restore "]
+    QA_04["QA-04<br/>Pre-launch security and privacy review of the bu"]
   end
-  FND_03 --> PRF_01
-  FND_04 --> PRF_01
-  FND_05 --> PRF_01
-  FND_06 --> PRF_01
+  PLT_02 --> PRF_01
+  PLT_03 --> PRF_01
+  PLT_04 --> PRF_01
+  PLT_05 --> PRF_01
   CON_02 --> PRF_01
   PRF_01 --> PRF_02
   CON_02 --> PRF_02
-  MONO_04 --> PRF_02
   PRF_02 --> PRF_03
   PRF_02 --> PRF_04
   PRF_02 --> PRF_05
-  PRF_02 --> PRF_06
-  FND_06 --> PRF_06
-  PRF_02 --> PRF_07
-  PRF_06 --> PRF_08
-  FND_04 --> PRF_08
-  PRF_05 --> PRF_09
-  PRF_06 --> PRF_09
-  PRF_07 --> PRF_09
-  PRF_08 --> PRF_09
-  PRF_09 --> PRF_10
-  PRF_02 --> PRF_10
-  PRF_03 --> PRF_10
-  PRF_04 --> PRF_10
-  PRF_05 --> PRF_10
-  FND_03 --> ADM_01
-  FND_04 --> ADM_01
-  FND_05 --> ADM_01
-  FND_06 --> ADM_01
+  PRF_04 --> PRF_06
+  PRF_03 --> PRF_07
+  PRF_04 --> PRF_07
+  PLT_07 --> PRF_07
+  PRF_05 --> PRF_07
+  PRF_06 --> PRF_07
+  PRF_07 --> PRF_08
+  PRF_02 --> PRF_08
+  PRF_03 --> PRF_08
+  PLT_02 --> ADM_01
+  PLT_03 --> ADM_01
+  PLT_04 --> ADM_01
+  PLT_05 --> ADM_01
   CON_02 --> ADM_01
   ADM_01 --> ADM_02
   CON_02 --> ADM_02
-  MONO_04 --> ADM_02
   ADM_02 --> ADM_03
   ADM_02 --> ADM_04
   ADM_02 --> ADM_05
-  ADM_02 --> ADM_06
-  FND_06 --> ADM_06
-  ADM_05 --> ADM_07
+  ADM_04 --> ADM_06
+  ADM_05 --> ADM_06
+  PLT_07 --> ADM_06
   ADM_06 --> ADM_07
-  ADM_07 --> ADM_08
-  ADM_02 --> ADM_08
-  ADM_03 --> ADM_08
-  ADM_04 --> ADM_08
-  ADM_05 --> ADM_08
-  FND_03 --> CNT_01
-  FND_04 --> CNT_01
-  FND_05 --> CNT_01
-  FND_06 --> CNT_01
+  ADM_02 --> ADM_07
+  ADM_03 --> ADM_07
+  ADM_04 --> ADM_07
+  PLT_02 --> CNT_01
+  PLT_03 --> CNT_01
+  PLT_04 --> CNT_01
+  PLT_05 --> CNT_01
   CON_02 --> CNT_01
   CNT_01 --> CNT_02
   CON_02 --> CNT_02
-  MONO_04 --> CNT_02
   CNT_02 --> CNT_03
   CNT_02 --> CNT_04
   CNT_02 --> CNT_05
-  FND_06 --> CNT_05
   CNT_02 --> CNT_06
   CNT_05 --> CNT_07
-  FND_04 --> CNT_07
   CNT_04 --> CNT_08
   CNT_05 --> CNT_08
+  PLT_07 --> CNT_08
   CNT_06 --> CNT_08
   CNT_07 --> CNT_08
   CNT_08 --> CNT_09
   CNT_02 --> CNT_09
   CNT_03 --> CNT_09
   CNT_04 --> CNT_09
-  FND_03 --> EXM_01
-  FND_04 --> EXM_01
-  FND_05 --> EXM_01
-  FND_06 --> EXM_01
+  PLT_02 --> EXM_01
+  PLT_03 --> EXM_01
+  PLT_04 --> EXM_01
+  PLT_05 --> EXM_01
   CON_02 --> EXM_01
   EXM_01 --> EXM_02
   CON_02 --> EXM_02
-  MONO_04 --> EXM_02
   EXM_02 --> EXM_03
   EXM_02 --> EXM_04
   EXM_02 --> EXM_05
   EXM_02 --> EXM_06
-  FND_06 --> EXM_06
   EXM_02 --> EXM_07
   EXM_06 --> EXM_08
-  FND_04 --> EXM_08
   EXM_05 --> EXM_09
   EXM_06 --> EXM_09
+  PLT_07 --> EXM_09
   EXM_07 --> EXM_09
   EXM_08 --> EXM_09
   EXM_09 --> EXM_10
@@ -247,25 +224,23 @@ flowchart LR
   EXM_03 --> EXM_10
   EXM_04 --> EXM_10
   EXM_05 --> EXM_10
-  FND_03 --> TUT_01
-  FND_04 --> TUT_01
-  FND_05 --> TUT_01
-  FND_06 --> TUT_01
+  PLT_02 --> TUT_01
+  PLT_03 --> TUT_01
+  PLT_04 --> TUT_01
+  PLT_05 --> TUT_01
   CON_02 --> TUT_01
   TUT_01 --> TUT_02
   CON_02 --> TUT_02
-  MONO_04 --> TUT_02
   TUT_02 --> TUT_03
   TUT_02 --> TUT_04
   TUT_02 --> TUT_05
   TUT_02 --> TUT_06
   TUT_02 --> TUT_07
-  FND_06 --> TUT_07
   TUT_02 --> TUT_08
   TUT_07 --> TUT_09
-  FND_04 --> TUT_09
   TUT_06 --> TUT_10
   TUT_07 --> TUT_10
+  PLT_07 --> TUT_10
   TUT_08 --> TUT_10
   TUT_09 --> TUT_10
   TUT_10 --> TUT_11
@@ -274,129 +249,117 @@ flowchart LR
   TUT_04 --> TUT_11
   TUT_05 --> TUT_11
   TUT_06 --> TUT_11
-  FND_03 --> ANL_01
-  FND_04 --> ANL_01
-  FND_05 --> ANL_01
-  FND_06 --> ANL_01
+  PLT_02 --> ANL_01
+  PLT_03 --> ANL_01
+  PLT_04 --> ANL_01
+  PLT_05 --> ANL_01
   CON_02 --> ANL_01
   ANL_01 --> ANL_02
   CON_02 --> ANL_02
-  MONO_04 --> ANL_02
   ANL_02 --> ANL_03
   ANL_02 --> ANL_04
   ANL_02 --> ANL_05
   ANL_02 --> ANL_06
-  FND_06 --> ANL_06
   ANL_06 --> ANL_07
-  FND_04 --> ANL_07
   ANL_05 --> ANL_08
   ANL_06 --> ANL_08
+  PLT_07 --> ANL_08
   ANL_07 --> ANL_08
   ANL_08 --> ANL_09
   ANL_02 --> ANL_09
   ANL_03 --> ANL_09
   ANL_04 --> ANL_09
   ANL_05 --> ANL_09
-  FND_03 --> ADP_01
-  FND_04 --> ADP_01
-  FND_05 --> ADP_01
-  FND_06 --> ADP_01
+  PLT_02 --> ADP_01
+  PLT_03 --> ADP_01
+  PLT_04 --> ADP_01
+  PLT_05 --> ADP_01
   CON_02 --> ADP_01
   ADP_01 --> ADP_02
   CON_02 --> ADP_02
-  MONO_04 --> ADP_02
   ADP_02 --> ADP_03
   ADP_02 --> ADP_04
-  FND_06 --> ADP_04
   ADP_04 --> ADP_05
-  FND_04 --> ADP_05
   ADP_03 --> ADP_06
   ADP_04 --> ADP_06
+  PLT_07 --> ADP_06
   ADP_05 --> ADP_06
   ADP_06 --> ADP_07
   ADP_02 --> ADP_07
   ADP_03 --> ADP_07
-  FND_03 --> PLN_01
-  FND_04 --> PLN_01
-  FND_05 --> PLN_01
-  FND_06 --> PLN_01
+  PLT_02 --> PLN_01
+  PLT_03 --> PLN_01
+  PLT_04 --> PLN_01
+  PLT_05 --> PLN_01
   CON_02 --> PLN_01
   PLN_01 --> PLN_02
   CON_02 --> PLN_02
-  MONO_04 --> PLN_02
   PLN_02 --> PLN_03
   PLN_02 --> PLN_04
   PLN_02 --> PLN_05
   PLN_02 --> PLN_06
-  FND_06 --> PLN_06
   PLN_06 --> PLN_07
-  FND_04 --> PLN_07
   PLN_05 --> PLN_08
   PLN_06 --> PLN_08
+  PLT_07 --> PLN_08
   PLN_07 --> PLN_08
   PLN_08 --> PLN_09
   PLN_02 --> PLN_09
   PLN_03 --> PLN_09
   PLN_04 --> PLN_09
   PLN_05 --> PLN_09
-  FND_03 --> NTF_01
-  FND_04 --> NTF_01
-  FND_05 --> NTF_01
-  FND_06 --> NTF_01
+  PLT_02 --> NTF_01
+  PLT_03 --> NTF_01
+  PLT_04 --> NTF_01
+  PLT_05 --> NTF_01
   CON_02 --> NTF_01
   NTF_01 --> NTF_02
   CON_02 --> NTF_02
-  MONO_04 --> NTF_02
   NTF_02 --> NTF_03
   NTF_02 --> NTF_04
   NTF_02 --> NTF_05
-  FND_06 --> NTF_05
   NTF_05 --> NTF_06
-  FND_04 --> NTF_06
   NTF_04 --> NTF_07
   NTF_05 --> NTF_07
+  PLT_07 --> NTF_07
   NTF_06 --> NTF_07
   NTF_07 --> NTF_08
   NTF_02 --> NTF_08
   NTF_03 --> NTF_08
   NTF_04 --> NTF_08
-  FND_03 --> GAM_01
-  FND_04 --> GAM_01
-  FND_05 --> GAM_01
-  FND_06 --> GAM_01
+  PLT_02 --> GAM_01
+  PLT_03 --> GAM_01
+  PLT_04 --> GAM_01
+  PLT_05 --> GAM_01
   CON_02 --> GAM_01
   GAM_01 --> GAM_02
   CON_02 --> GAM_02
-  MONO_04 --> GAM_02
   GAM_02 --> GAM_03
   GAM_02 --> GAM_04
-  FND_06 --> GAM_04
   GAM_04 --> GAM_05
-  FND_04 --> GAM_05
   GAM_03 --> GAM_06
   GAM_04 --> GAM_06
+  PLT_07 --> GAM_06
   GAM_05 --> GAM_06
   GAM_06 --> GAM_07
   GAM_02 --> GAM_07
   GAM_03 --> GAM_07
-  FND_03 --> BIL_01
-  FND_04 --> BIL_01
-  FND_05 --> BIL_01
-  FND_06 --> BIL_01
+  PLT_02 --> BIL_01
+  PLT_03 --> BIL_01
+  PLT_04 --> BIL_01
+  PLT_05 --> BIL_01
   CON_02 --> BIL_01
   BIL_01 --> BIL_02
   CON_02 --> BIL_02
-  MONO_04 --> BIL_02
   BIL_02 --> BIL_03
   BIL_02 --> BIL_04
   BIL_02 --> BIL_05
   BIL_02 --> BIL_06
-  FND_06 --> BIL_06
   BIL_02 --> BIL_07
   BIL_06 --> BIL_08
-  FND_04 --> BIL_08
   BIL_05 --> BIL_09
   BIL_06 --> BIL_09
+  PLT_07 --> BIL_09
   BIL_07 --> BIL_09
   BIL_08 --> BIL_09
   BIL_09 --> BIL_10
@@ -404,52 +367,45 @@ flowchart LR
   BIL_03 --> BIL_10
   BIL_04 --> BIL_10
   BIL_05 --> BIL_10
-  MONO_01 --> AWB_01
+  PLT_04 --> AWB_01
+  PLT_05 --> AWB_01
   ADM_02 --> AWB_01
-  FND_12 --> AWB_01
   AWB_01 --> AWB_02
-  PRF_07 --> AWB_02
+  PRF_05 --> AWB_02
   BIL_07 --> AWB_02
   AWB_01 --> AWB_03
-  PRF_04 --> AWB_03
+  PRF_03 --> AWB_03
   AWB_01 --> AWB_04
   CNT_06 --> AWB_04
   WEB_04 --> AWB_04
   AWB_01 --> AWB_05
-  ADM_05 --> AWB_05
+  ADM_04 --> AWB_05
   MONO_01 --> CON_01
   CON_01 --> CON_02
   CON_02 --> CON_03
   CON_02 --> CON_04
-  MONO_01 --> FND_01
-  MONO_03 --> FND_01
-  FND_01 --> FND_02
-  MONO_04 --> FND_02
-  FND_02 --> FND_03
-  CON_01 --> FND_03
-  FND_03 --> FND_04
-  MONO_04 --> FND_05
-  FND_03 --> FND_06
-  FND_06 --> FND_07
-  FND_07 --> FND_08
-  FND_06 --> FND_09
-  FND_06 --> FND_10
-  ORG_04 --> FND_10
-  FND_06 --> FND_11
-  MONO_03 --> FND_11
-  FND_04 --> FND_12
-  FND_08 --> FND_12
   MONO_01 --> MONO_02
   MONO_01 --> MONO_03
   MONO_01 --> MONO_04
-  MONO_01 --> ORG_01
-  ORG_01 --> ORG_02
-  ORG_01 --> ORG_03
-  ORG_03 --> ORG_04
-  MONO_01 --> WEB_01
+  MONO_01 --> PLT_01
+  PLT_01 --> PLT_02
+  PLT_02 --> PLT_03
+  CON_01 --> PLT_03
+  MONO_01 --> PLT_04
+  CON_02 --> PLT_04
+  PLT_02 --> PLT_05
+  PLT_04 --> PLT_05
+  MONO_01 --> PLT_06
+  PLT_04 --> PLT_07
+  PLT_01 --> PLT_08
+  PLT_06 --> PLT_08
+  PLT_01 --> PLT_09
+  PLT_04 --> PLT_09
+  PLT_04 --> WEB_01
   CON_02 --> WEB_01
-  FND_12 --> WEB_01
+  ADM_02 --> WEB_01
   WEB_01 --> WEB_02
+  PLT_05 --> WEB_02
   PRF_02 --> WEB_02
   WEB_01 --> WEB_03
   PRF_02 --> WEB_03
@@ -469,7 +425,7 @@ flowchart LR
   GAM_02 --> WEB_08
   WEB_02 --> WEB_09
   BIL_02 --> WEB_09
-  PRF_08 --> XCT_01
+  PRF_06 --> XCT_01
   CNT_07 --> XCT_01
   EXM_08 --> XCT_01
   TUT_09 --> XCT_01
@@ -480,9 +436,9 @@ flowchart LR
   GAM_05 --> XCT_01
   BIL_08 --> XCT_01
   XCT_01 --> XCT_02
-  FND_04 --> XCT_03
-  FND_11 --> XCT_03
-  FND_09 --> XCT_04
+  PLT_08 --> XCT_03
+  PLT_09 --> XCT_03
+  PLT_07 --> XCT_04
   TUT_10 --> XCT_04
   WEB_05 --> QA_01
   WEB_06 --> QA_01
@@ -491,6 +447,6 @@ flowchart LR
   WEB_09 --> QA_01
   QA_01 --> QA_02
   XCT_03 --> QA_03
-  PRF_05 --> QA_03
+  PLT_08 --> QA_03
   QA_01 --> QA_04
   XCT_02 --> QA_04

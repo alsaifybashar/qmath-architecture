@@ -1,8 +1,6 @@
 packages:
   - apps/*
-  - services/*
   - packages/*
-  - infra
 
 allowBuilds:
   esbuild: true

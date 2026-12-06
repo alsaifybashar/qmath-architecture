@@ -1,6 +1,6 @@
-import { problems } from '@qmath/shared-lambda';
-import type { HttpEvent } from '@qmath/shared-lambda';
+import { problems } from '@qmath/server';
 import { assertAuthenticatedWithin, claimsFromEvent, listClaim, requireAccessToken, stringClaim } from './claims.js';
+import type { AuthorizedEvent } from './claims.js';
 import type { Claims } from './claims.js';
 
 /** Admin-pool groups (README §5.11, api.md §2.1). */
@@ -41,7 +41,7 @@ export function adminFromClaims(claims: Claims): AdminIdentity {
   return { adminId, groups };
 }
 
-export function adminFromEvent(event: HttpEvent): AdminIdentity {
+export function adminFromEvent(event: AuthorizedEvent): AdminIdentity {
   return adminFromClaims(claimsFromEvent(event));
 }
 

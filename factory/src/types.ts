@@ -1,7 +1,7 @@
 export const ROLES = [
   "orchestrator",
   "reviewer",
-  "infra-cdk",
+  "platform",
   "ts-backend",
   "python-backend",
   "ai-engineer",
@@ -32,6 +32,7 @@ export interface TaskSpec {
   acceptance: string[];
   done_when: string;
   max_attempts: number;
+  /** After merge, the change reaches dev: a Vercel preview/dev deployment and the Supabase dev project migrations (ADR-0043). */
   deploys_dev: boolean;
 }
 

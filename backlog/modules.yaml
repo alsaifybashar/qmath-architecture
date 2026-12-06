@@ -1,8 +1,10 @@
 # Module epics are expanded from one template by `factory expand` (factory/src/backlog/expand.ts).
-# Every module gets: data stack -> API router -> workers -> events (consumer/producer, outbox) -> admin port
-# -> PrivacyParticipant -> alarms/dashboard -> contract + integration tests. `extra` adds module-specific tasks.
+# Modular monolith on Vercel + Supabase (ADR-0043, README §3.2): module code in packages/modules/src/<key>/. Every module gets: schema migration + RLS -> domain code and
+# /api/<key>/v1 route handlers -> workers -> events (outbox, pgmq consumer) -> admin port -> privacy participant
+# -> health/ops -> contract + integration tests. `workers` adds module-specific tasks.
+# Workers run as pgmq consumers, pg_cron jobs or Vercel functions/crons, and touch only their own schema.
 defaults:
-  foundation_deps: [FND-03, FND-04, FND-05, FND-06, CON-02]
+  foundation_deps: [PLT-02, PLT-03, PLT-04, PLT-05, CON-02]
 modules:
   - key: profile
     epic: PRF
@@ -10,12 +12,10 @@ modules:
     section: "5.1"
     wave: 1
     srs: [FR-AUTH-01, FR-AUTH-02, FR-AUTH-03, FR-AUTH-04, PRV-01, C-01]
-    adrs: [ADR-0008, ADR-0026, ADR-0019, ADR-0010]
-    data_note: "Also owns the student Cognito pool (Essentials, managed login, Google/Microsoft OIDC/Apple IdPs, optional TOTP) and its triggers wiring."
+    adrs: [ADR-0026, ADR-0028, ADR-0019, ADR-0010]
+    data_note: "Owns profile.users (qmathUserId ULID primary key) and the auth-user mapping written by the PLT-05 access-token hook. Supabase Auth itself is configured by PLT-05."
     workers:
-      - { name: cognito-triggers, title: "Cognito triggers pre-signup, post-confirmation, pre-token-generation (qmathUserId IDMAP)", srs: [FR-AUTH-01, FR-AUTH-02], adrs: [ADR-0008, ADR-0026] }
-      - { name: gdpr-orchestrator, title: "GDPR orchestrator: deletion grace timer, DSR trackers, erasure ledger", srs: [FR-AUTH-04, PRV-05], adrs: [ADR-0019], role: security }
-      - { name: cognito-export, title: "profile-cognito-export: Cognito user export for RB-11 pool-loss recovery", srs: [NFR-12], adrs: [ADR-0026] }
+      - { name: gdpr-orchestrator, title: "GDPR orchestrator: deletion grace timer (pg_cron), DSR trackers, erasure ledger, Supabase Auth user deletion last", srs: [FR-AUTH-04, PRV-05], adrs: [ADR-0019, ADR-0029], role: security }
     outbox: true
     consumes: true
     admin_port: true
@@ -23,17 +23,16 @@ modules:
 
   - key: admin
     epic: ADM
-    title: Admin plane (BFF, audit, flags)
+    title: Admin plane (admin routes, audit, flags)
     section: "5.11"
     wave: 1
     srs: [FR-ADM-01, FR-ADM-02, FR-ADM-03, FR-ADM-05, FR-ADM-06, NFR-07]
-    adrs: [ADR-0007, ADR-0018, ADR-0008]
-    data_note: "Also owns the admin Cognito pool (Plus, MFA required: passkey or TOTP, threat protection) and groups admin-super/support/finance/cms-editor/cms-reviewer."
-    api_note: "The admin HTTP API is mapped on origin-admin-api with the admin-pool JWT authorizer; the router is admin-bff with group checks and a synchronous fail-closed audit write to the security-account bucket."
+    adrs: [ADR-0018, ADR-0043]
+    data_note: "Owns admin.admins (roles admin-super/support/finance/cms-editor/cms-reviewer), admin.audit_log (INSERT-only grant) and admin.flags (feature flags and per-module maintenance)."
+    api_note: "The admin routes live in apps/admin under /api/admin/v1. Every route requires an admin.admins row and MFA level aal2, and writes the audit row before it returns."
     workers:
-      - { name: audit-writer, title: "Fail-closed audit writer to the Object Lock bucket + AUDIT# index", srs: [NFR-07, FR-ADM-02], adrs: [ADR-0018], role: security }
-      - { name: client-config, title: "admin-client-config: republish sanitized /config/client.json on AppConfig deployment", srs: [FR-ADM-06] }
-      - { name: monitoring, title: "admin-monitoring + admin-cost-snapshot: cached health and daily cost view", srs: [FR-ADM-05, NFR-09], adrs: [ADR-0022] }
+      - { name: audit-writer, title: "Fail-closed audit helper and nightly copy of admin.audit_log to the off-site bucket", srs: [NFR-07, FR-ADM-02], adrs: [ADR-0018], role: security }
+      - { name: monitoring, title: "Health aggregation and daily cost snapshot (Vercel, Supabase and AWS Bedrock cost APIs)", srs: [FR-ADM-05, NFR-09] }
     outbox: false
     consumes: true
     admin_port: false
@@ -47,8 +46,8 @@ modules:
     srs: [FR-ADM-07, FR-LRN-01, C-04]
     adrs: [ADR-0012, ADR-0010]
     workers:
-      - { name: publisher, title: "content-publisher: immutable per-locale JSON bundles, tutor context packs, grading packs", srs: [FR-LRN-01, FR-ADM-07, FR-AI-01] }
-      - { name: signer, title: "Signed-cookie issuer for premium content (/content/v1/premium/*)", srs: [C-02], adrs: [ADR-0012], role: security }
+      - { name: publisher, title: "content-publisher: immutable per-locale JSON bundles on the CDN, tutor context packs, grading packs", srs: [FR-LRN-01, FR-ADM-07, FR-AI-01] }
+      - { name: premium-access, title: "Signed short-lived URLs for premium content, checked against the content entitlement copy", srs: [C-02], adrs: [ADR-0012], role: security }
     outbox: true
     consumes: true
     admin_port: true
@@ -60,10 +59,10 @@ modules:
     section: "5.3"
     wave: 2
     srs: [FR-EXM-01, FR-EXM-02, FR-EXM-03, FR-EXM-04, FR-EXM-05]
-    adrs: [ADR-0017, ADR-0010]
+    adrs: [ADR-0017, ADR-0032, ADR-0010]
     workers:
-      - { name: grader-symbolic, title: "exams-grader-symbolic: SymPy equivalence + numeric tolerance/units grader (Python zip)", srs: [FR-EXM-03], role: python-backend, paths: ["services/exams/grader/**"], acceptance: ["cd services/exams/grader && python -m pytest -q"] }
-      - { name: autosubmit, title: "Timed attempts: Scheduler one-time auto-submit -> SQS -> exams-autosubmit", srs: [FR-EXM-01] }
+      - { name: grader-symbolic, title: "SymPy equivalence + numeric tolerance/units grader (Vercel Python function)", srs: [FR-EXM-03], role: python-backend, paths: ["services/grader/**"], acceptance: ["cd services/grader && python -m pytest -q"] }
+      - { name: autosubmit, title: "Timed attempts: server deadline per attempt and a pg_cron auto-submit sweep every minute", srs: [FR-EXM-01] }
       - { name: templates, title: "Question-bank projection + seeded randomized templates and parameters", srs: [FR-EXM-02] }
     outbox: true
     consumes: true
@@ -76,13 +75,13 @@ modules:
     section: "5.4"
     wave: 2
     srs: [FR-AI-01, FR-AI-02, FR-AI-03, FR-AI-04, FR-AI-05, PRV-07]
-    adrs: [ADR-0006, ADR-0014, ADR-0015, ADR-0016]
-    api_note: "REST API (not HTTP API) with response streaming, Cognito authorizer, stage v1 (ADR-0006). Use the wire format in packages/contracts tutor-stream."
+    adrs: [ADR-0014, ADR-0015, ADR-0016, ADR-0035]
+    api_note: "The stream route returns SSE from a Vercel function (Node runtime, arn1) in the wire format from packages/contracts tutor-stream."
     workers:
-      - { name: ai-core, title: "packages/ai-core: model router, Bedrock eu.* client, price table, circuit breaker", srs: [FR-AI-03, PRV-07], adrs: [ADR-0014], role: ai-engineer, paths: ["packages/ai-core/**"], acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/ai-core"] }
-      - { name: quotas, title: "Quota reservations, free/paid pools, USD 120 global cap and degradation ladder", srs: [FR-AI-02, FR-AI-04], adrs: [ADR-0015], role: ai-engineer }
-      - { name: stream, title: "tutor-stream: context packs, input Guardrails, LaTeX answers, scrubbed Q&A storage", srs: [FR-AI-01, FR-AI-05], adrs: [ADR-0016], role: ai-engineer }
-      - { name: ai-grader, title: "tutor-ai-grader: step-level AI grading from tutor-ai-grading-q, counts against quota", srs: [FR-EXM-04], role: ai-engineer }
+      - { name: ai-core, title: "packages/ai-core: model router, Bedrock eu.* client (Vercel OIDC credentials), price table, circuit breaker", srs: [FR-AI-03, PRV-07], adrs: [ADR-0014], role: ai-engineer, paths: ["packages/ai-core/**"], acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/ai-core"] }
+      - { name: quotas, title: "Quota reservations, free/paid pools, global cap counters in Postgres and the degradation ladder", srs: [FR-AI-02, FR-AI-04], adrs: [ADR-0015, ADR-0035], role: ai-engineer }
+      - { name: stream, title: "Tutor stream: context packs, input guardrails, LaTeX answers, scrubbed Q&A storage with 180-day purge", srs: [FR-AI-01, FR-AI-05], adrs: [ADR-0016], role: ai-engineer }
+      - { name: ai-grader, title: "AI grader: step-level grading from the tutor_ai_grading queue, counts against quota", srs: [FR-EXM-04], role: ai-engineer }
     outbox: false
     consumes: true
     admin_port: true
@@ -90,16 +89,16 @@ modules:
 
   - key: analytics
     epic: ANL
-    title: Analytics pipeline
+    title: Analytics
     section: "5.5"
     wave: 2
     srs: [FR-ANL-01, FR-ANL-02, FR-ANL-03, PRV-02, PRV-03, PRV-04]
     adrs: [ADR-0013]
-    data_note: "Also owns the isolated pseudonym table (CMK qmath-pseudo, no stream, no reverse index), Firehose, analytics-lake bucket, Glue catalog and Athena workgroup."
+    data_note: "Raw events are partitioned by month. The pseudonym mapping lives in its own table that only the ingest role can read; it has no reverse index."
     workers:
-      - { name: ingest, title: "analytics-ingest: consent-gated, pseudonymized ingest to Firehose (reserved cap 30)", srs: [FR-ANL-01, FR-ANL-02, PRV-02, PRV-03], role: security }
-      - { name: transform, title: "analytics-transform + analytics-domain-to-firehose: Parquet raw zone", srs: [FR-ANL-03, PRV-03] }
-      - { name: daily-aggregate, title: "Step Functions daily aggregation to Iceberg curated/aggregate + raw retention job", srs: [FR-ANL-03, PRV-04] }
+      - { name: ingest, title: "Consent-gated, pseudonymized beacon ingest with batched inserts and a rate limit", srs: [FR-ANL-01, FR-ANL-02, PRV-02, PRV-03], role: security }
+      - { name: domain-events, title: "Domain events to pseudonymous analytics facts (pgmq consumer)", srs: [FR-ANL-03, PRV-03] }
+      - { name: daily-aggregate, title: "pg_cron daily aggregation into curated tables and raw-event retention purge", srs: [FR-ANL-03, PRV-04] }
     outbox: false
     consumes: true
     admin_port: false
@@ -111,9 +110,9 @@ modules:
     section: "5.6"
     wave: 2
     srs: [FR-ADP-01, FR-ADP-02, FR-ADP-03]
-    adrs: [ADR-0011]
+    adrs: [ADR-0043]
     workers:
-      - { name: engine, title: "adaptive-engine: skill mastery, SUMMARY read model and recommendations", srs: [FR-ADP-01, FR-ADP-02, FR-ADP-03] }
+      - { name: engine, title: "adaptive-engine: skill mastery, dashboard summary read model and recommendations", srs: [FR-ADP-01, FR-ADP-02, FR-ADP-03] }
     outbox: false
     consumes: true
     admin_port: false
@@ -125,11 +124,11 @@ modules:
     section: "5.7"
     wave: 2
     srs: [FR-PLN-01, FR-PLN-02, FR-PLN-03, FR-PLN-04]
-    adrs: [ADR-0011]
+    adrs: [ADR-0043]
     workers:
-      - { name: reminders, title: "planner-reminders: Scheduler reminders -> planner.reminder.due", srs: [FR-PLN-02] }
-      - { name: ical, title: "Tokenized iCal feed (hashed token GSI, CloudFront 15 min cache)", srs: [FR-PLN-03], role: security }
-      - { name: habits, title: "DAY#/STREAK habit chains and study.streak.updated", srs: [FR-PLN-04] }
+      - { name: reminders, title: "pg_cron reminders -> planner.reminder.due", srs: [FR-PLN-02] }
+      - { name: ical, title: "Tokenized iCal feed (hashed token lookup, CDN cache 15 min)", srs: [FR-PLN-03], role: security }
+      - { name: habits, title: "Habit chains (day and streak rows) and study.streak.updated", srs: [FR-PLN-04] }
     outbox: false
     consumes: true
     admin_port: false
@@ -141,10 +140,10 @@ modules:
     section: "5.8"
     wave: 2
     srs: [FR-PLN-02]
-    adrs: [ADR-0011]
+    adrs: [ADR-0043]
     workers:
-      - { name: dispatcher, title: "notifications-dispatcher: SES templates (en/sv) + in-app inbox, unsubscribe HMAC", srs: [FR-PLN-02, C-04] }
-      - { name: ses-feedback, title: "notifications-ses-feedback: bounces/complaints -> suppression", srs: [FR-PLN-02] }
+      - { name: dispatcher, title: "Email dispatcher (bilingual templates via the email provider) + in-app inbox, unsubscribe HMAC", srs: [FR-PLN-02, C-04] }
+      - { name: email-feedback, title: "Email provider webhook: bounces and complaints -> suppression list", srs: [FR-PLN-02] }
     outbox: false
     consumes: true
     admin_port: false
@@ -156,7 +155,7 @@ modules:
     section: "5.9"
     wave: 2
     srs: [FR-GAM-01]
-    adrs: [ADR-0011]
+    adrs: [ADR-0043]
     workers:
       - { name: engine, title: "gamification-engine: idempotent ledger, city growth rules, achievements", srs: [FR-GAM-01] }
     outbox: false
@@ -172,9 +171,9 @@ modules:
     srs: [C-02, PRV-06]
     adrs: [ADR-0010]
     workers:
-      - { name: stripe-webhook, title: "billing-stripe-webhook: signature check -> FIFO queue (WAF Stripe IP set)", srs: [C-02, PRV-06], role: security }
-      - { name: stripe-processor, title: "billing-stripe-processor: subscription state, subscription.changed via outbox", srs: [C-02] }
-      - { name: reconcile, title: "stripe-reconcile nightly job", srs: [C-02] }
+      - { name: stripe-webhook, title: "Stripe webhook route: signature check, idempotent on event id, enqueue to billing_stripe", srs: [C-02, PRV-06], role: security }
+      - { name: stripe-processor, title: "Stripe processor: subscription state, subscription.changed via outbox", srs: [C-02] }
+      - { name: reconcile, title: "Nightly Stripe reconcile job (pg_cron or Vercel cron)", srs: [C-02] }
     outbox: true
     consumes: true
     admin_port: true

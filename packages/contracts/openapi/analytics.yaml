@@ -4,13 +4,13 @@ info:
   version: 1.0.0
   summary: Consent-gated client event ingestion.
   description: |
-    Student plane, HTTP API. Public path `/api/analytics/v1/...`; origin path `/analytics/v1/...`.
+    Student plane, Next.js route handlers in the student app on Vercel. Public path `/api/analytics/v1/...`.
     Route catalogue: docs/architecture/contracts/api.md section 4.5. Body limit 64 KB.
     Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
   license: { name: Proprietary, identifier: LicenseRef-Proprietary }
 servers:
   - url: /api/analytics
-    description: Public path on app.qmath.<tld>, same origin as the SPA
+    description: Public path on app.qmath.<tld>, same origin as the web app
 security:
   - studentJwt: []
 paths:
@@ -32,7 +32,7 @@ paths:
       operationId: ingestAnonymousEvents
       summary: Essential technical events with no identifiers (pre-login errors and the client telemetry beacon)
       x-qmath-auth: public
-      security: [{ originHeader: [] }]
+      security: []
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/AnonymousEventBatch' } } }
@@ -47,7 +47,7 @@ paths:
       operationId: getHealth
       summary: Health
       x-qmath-auth: public
-      security: [{ originHeader: [] }]
+      security: []
       responses:
         '200': { $ref: 'shared.yaml#/components/responses/Health' }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
@@ -55,7 +55,6 @@ paths:
 components:
   securitySchemes:
     studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
-    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
   schemas:
     EventCategory:
       type: string

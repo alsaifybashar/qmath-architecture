@@ -4,7 +4,7 @@ import type { ModelTier, Role, Usage } from "./types.js";
 export const ROLE_TIER: Record<Role, ModelTier> = {
   orchestrator: "opus",
   reviewer: "opus",
-  "infra-cdk": "sonnet",
+  platform: "sonnet",
   "ts-backend": "sonnet",
   "python-backend": "sonnet",
   "ai-engineer": "sonnet",

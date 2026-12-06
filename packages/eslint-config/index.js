@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 
 export default defineConfig(
   {
-    ignores: ['**/dist/**', '**/coverage/**', '**/cdk.out/**', '**/.turbo/**', '**/node_modules/**'],
+    ignores: ['**/dist/**', '**/coverage/**', '**/.next/**', '**/.turbo/**', '**/node_modules/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.strict,

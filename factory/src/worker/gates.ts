@@ -117,8 +117,8 @@ export async function runGates(spec: TaskSpec, cwd: string, opts: { install?: st
   if (scan.exitCode !== 0) {
     results.push({
       ...scan,
-      tail: `${scan.tail}\n[factory] gitleaks found a secret or an AWS account ID outside infra/config/ in this branch's commits, as CI would. ` +
-        `Remove it (use an allowlisted placeholder such as 111122223333, or read IDs from infra/config), then squash your commits ` +
+      tail: `${scan.tail}\n[factory] gitleaks found a secret or an AWS account ID outside ops/aws/ in this branch's commits, as CI would. ` +
+        `Remove it (use an allowlisted placeholder such as 111122223333, or read IDs from environment variables), then squash your commits ` +
         `(git reset --soft origin/main && git commit) so no commit on the branch still contains it.`,
     });
     return { passed: false, results };

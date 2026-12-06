@@ -24,7 +24,7 @@ export function detailSizeBytes(detail: unknown): number {
   return encoder.encode(JSON.stringify(detail)).length;
 }
 
-/** The EventBridge `detail` object: `{ meta, data }`, strict at both levels. */
+/** The event `detail` object: `{ meta, data }`, strict at both levels. */
 export function eventDetailSchema<D extends z.ZodType>(data: D) {
   return z.strictObject({ meta: eventMetaSchema, data }).refine((detail) => detailSizeBytes(detail) <= MAX_DETAIL_BYTES, {
     message: `detail exceeds ${MAX_DETAIL_BYTES} bytes`,

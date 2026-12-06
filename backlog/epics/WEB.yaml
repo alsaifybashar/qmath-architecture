@@ -1,94 +1,94 @@
 epic: WEB
-title: Student SPA (apps/student-web)
-description: Vite + React SPA on S3/CloudFront. Desktop-first, responsive, en/sv. Talks only to same-origin /api/*.
+title: Student web app (apps/web)
+description: Next.js app on Vercel (arn1), built on the PLT-04 shell. Desktop-first, responsive, en/sv. Talks only to same-origin /api/*.
 tasks:
   - id: WEB-01
-    title: SPA shell, routing, design tokens, i18n (en/sv) and client.json polling
+    title: App navigation, design tokens, layouts and flag/maintenance state on top of the PLT-04 shell
     wave: 3
     role: frontend
-    depends_on: [MONO-01, CON-02, FND-12]
-    owns_paths: [apps/student-web/package.json, apps/student-web/src/app/**, apps/student-web/src/i18n/**, apps/student-web/src/design/**, apps/student-web/vite.config.ts]
+    depends_on: [PLT-04, CON-02, ADM:api]
+    owns_paths: ["apps/web/app/[locale]/(app)/**", apps/web/components/**, apps/web/design/**]
     inputs: [docs/architecture/README.md#9, SRS.md#5, docs/architecture/README.md#4.5]
     srs: [C-03, C-04, FR-ADM-06]
-    acceptance: ["pnpm turbo run lint typecheck test build --filter=@qmath/student-web"]
-    done_when: "Shell renders in both locales, disabled modules from client.json show a maintenance state, Lighthouse a11y >= 90 in CI."
+    acceptance: ["pnpm turbo run lint typecheck test build --filter=@qmath/web"]
+    done_when: "Navigation renders in both locales, modules flagged off or in maintenance show a maintenance state, Lighthouse a11y >= 90 in CI."
   - id: WEB-02
-    title: Auth (Cognito managed login PKCE), session handling, account settings and deletion
+    title: Sign-in pages (Supabase Auth email, Google, Microsoft, Apple), TOTP setup, account settings and deletion
     wave: 3
     role: frontend
-    depends_on: [WEB-01, PRF:api]
-    owns_paths: [apps/student-web/src/auth/**, apps/student-web/src/features/account/**]
+    depends_on: [WEB-01, PLT-05, PRF:api]
+    owns_paths: ["apps/web/app/[locale]/(auth)/**", apps/web/features/account/**]
     inputs: [docs/architecture/README.md#5.1, docs/architecture/contracts/api.md#4.1]
     srs: [FR-AUTH-01, FR-AUTH-02, FR-AUTH-03, FR-AUTH-04]
-    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/student-web"]
-    done_when: "PKCE login/logout, token refresh, MFA setup link, and delete-account flow with re-auth are covered by tests."
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/web"]
+    done_when: "Sign-in/out with every provider, server-side session refresh, TOTP enrolment, and delete-account with re-auth are covered by tests."
   - id: WEB-03
     title: Consent banner and device-signal collector (skips unsupported signals)
     wave: 3
     role: frontend
     depends_on: [WEB-01, PRF:api, ANL:worker:ingest]
-    owns_paths: [apps/student-web/src/features/consent/**, apps/student-web/src/tracking/**]
+    owns_paths: [apps/web/features/consent/**, apps/web/tracking/**]
     inputs: [SRS.md#3, docs/architecture/README.md#11.3, docs/architecture/README.md#5.5]
     srs: [PRV-01, PRV-02, FR-ANL-01, FR-ANL-02]
-    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/student-web"]
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/web"]
     done_when: "No non-essential event leaves the browser before consent; withdrawal stops tracking immediately; tracking failures never throw into the UI."
   - id: WEB-04
     title: Lesson renderer (Markdown, KaTeX, widgets) and interactive visualizations (graphs, 3D, step-by-step)
     wave: 3
     role: frontend
     depends_on: [WEB-01, CNT:worker:publisher]
-    owns_paths: [apps/student-web/src/features/lessons/**, packages/render/**]
+    owns_paths: [apps/web/features/lessons/**, packages/render/**]
     inputs: [docs/architecture/README.md#5.2, docs/architecture/adr/ADR-0012-static-content-delivery.md, SRS.md#2.2]
     srs: [FR-LRN-01, FR-LRN-02, C-04]
-    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/student-web --filter=@qmath/render"]
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/render"]
     done_when: "Lessons render from static bundles with backends down; widgets lazy-load; render package shared with admin CMS preview."
   - id: WEB-05
     title: Tutor chat panel with SSE streaming, LaTeX rendering, quota and degradation states
     wave: 3
     role: frontend
     depends_on: [WEB-04, TUT:worker:stream, CON-04]
-    owns_paths: [apps/student-web/src/features/tutor/**]
+    owns_paths: [apps/web/features/tutor/**]
     inputs: [docs/architecture/contracts/api.md#5, docs/architecture/README.md#5.4]
     srs: [FR-AI-01, FR-AI-02]
-    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/student-web"]
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/web"]
     done_when: "Streaming answers render incrementally with math; quota-exhausted and tutor-down states never block the lesson."
   - id: WEB-06
     title: Exams UI (timed attempt, autosave, auto-submit, results and step feedback)
     wave: 3
     role: frontend
     depends_on: [WEB-04, EXM:api]
-    owns_paths: [apps/student-web/src/features/exams/**]
+    owns_paths: [apps/web/features/exams/**]
     inputs: [docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.3]
     srs: [FR-EXM-01, FR-EXM-03, FR-EXM-04]
-    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/student-web"]
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/web"]
     done_when: "Timer is server-authoritative, the tutor is hidden during attempts, results show per-step feedback."
   - id: WEB-07
     title: Smart dashboard, study planner, habit chains, iCal link and notifications inbox
     wave: 3
     role: frontend
     depends_on: [WEB-01, ADP:api, PLN:api, NTF:api]
-    owns_paths: [apps/student-web/src/features/dashboard/**, apps/student-web/src/features/planner/**, apps/student-web/src/features/inbox/**]
+    owns_paths: [apps/web/features/dashboard/**, apps/web/features/planner/**, apps/web/features/inbox/**]
     inputs: [docs/architecture/README.md#5.6, docs/architecture/README.md#5.7, docs/architecture/README.md#5.8, SRS.md#5]
     srs: [FR-ADP-03, FR-PLN-01, FR-PLN-03, FR-PLN-04]
-    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/student-web"]
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/web"]
     done_when: "Dashboard shows progress, strengths/weaknesses and a 'study next' action; planner CRUD and iCal copy work."
   - id: WEB-08
     title: City-building view and achievements
     wave: 3
     role: frontend
     depends_on: [WEB-01, GAM:api]
-    owns_paths: [apps/student-web/src/features/city/**]
+    owns_paths: [apps/web/features/city/**]
     inputs: [docs/architecture/README.md#5.9, SRS.md#5]
     srs: [FR-GAM-01]
-    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/student-web"]
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/web"]
     done_when: "City renders client-side from the gamification API, growth is animated, achievements are attainable and credible."
   - id: WEB-09
     title: Pricing, checkout and subscription management (Stripe hosted pages)
     wave: 3
     role: frontend
     depends_on: [WEB-02, BIL:api]
-    owns_paths: [apps/student-web/src/features/billing/**]
+    owns_paths: [apps/web/features/billing/**]
     inputs: [docs/architecture/README.md#5.10, docs/architecture/contracts/api.md#4.10]
     srs: [C-02, PRV-06]
-    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/student-web"]
-    done_when: "Upgrade goes to Stripe Checkout, manage goes to the Customer Portal, no card fields exist in the SPA."
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/web"]
+    done_when: "Upgrade goes to Stripe Checkout, manage goes to the Customer Portal, no card fields exist in the app."

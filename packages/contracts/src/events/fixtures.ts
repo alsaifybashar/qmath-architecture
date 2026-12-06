@@ -24,7 +24,7 @@ function detail<D>(n: number, producer: string, data: D) {
 
 /** One valid example `detail` per detail-type. A missing or invalid entry fails typecheck or tests. */
 export const eventFixtures: { readonly [K in DetailType]: EventDetail<K> } = {
-  'user.created': detail(1, 'profile-cognito-triggers', {
+  'user.created': detail(1, 'profile-auth-hooks', {
     userId: USER,
     locale: 'sv',
     signUpMethod: 'google',

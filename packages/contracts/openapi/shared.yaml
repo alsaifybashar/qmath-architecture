@@ -10,27 +10,17 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Student-pool Cognito access token (aud student-spa). The user ID comes from the qm:uid claim only.
+      description: Supabase Auth access token (student). The user ID comes from the qm:uid claim only, added by the custom access-token hook; never from sub, the path or the body.
     adminJwt:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Admin-pool Cognito access token. cognito:groups must contain the group named in x-qmath-auth.
-    originHeader:
-      type: apiKey
-      in: header
-      name: x-qmath-origin
-      description: Secret added by CloudFront. A request without it gets 401 from API Gateway; a wrong value gets 403.
+      description: Supabase Auth access token for the admin app. The caller must have a row in admin.admins with the role named in x-qmath-auth, and MFA assurance level aal2.
     stripeSignature:
       type: apiKey
       in: header
       name: Stripe-Signature
       description: HMAC over the raw body, 300 s tolerance.
-    refreshCookie:
-      type: apiKey
-      in: cookie
-      name: __Host-qm_rt
-      description: HttpOnly, Secure, SameSite=Strict refresh-token cookie, Path=/api/auth.
 
   headers:
     CorrelationId:
@@ -73,11 +63,11 @@ components:
       headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
     Unauthenticated:
-      description: UNAUTHENTICATED, REAUTH_REQUIRED or STEP_UP_REQUIRED, or a missing x-qmath-origin header.
+      description: UNAUTHENTICATED, REAUTH_REQUIRED or STEP_UP_REQUIRED.
       headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
     Forbidden:
-      description: FORBIDDEN, TIER_REQUIRED or ORIGIN_FORBIDDEN.
+      description: FORBIDDEN or TIER_REQUIRED.
       headers: { x-correlation-id: { $ref: '#/components/headers/CorrelationId' } }
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
     NotFound:
@@ -154,7 +144,6 @@ components:
         - REAUTH_REQUIRED
         - STEP_UP_REQUIRED
         - FORBIDDEN
-        - ORIGIN_FORBIDDEN
         - TIER_REQUIRED
         - NOT_FOUND
         - CONFLICT

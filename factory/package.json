@@ -2,7 +2,7 @@
   "name": "@qmath/factory",
   "version": "0.1.0",
   "private": true,
-  "description": "Qmath Factory: backlog + AWS-native agent harness that turns the architecture into PRs",
+  "description": "Qmath Factory: backlog + agent harness that turns the architecture (ADR-0043) into PRs",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -14,8 +14,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "factory": "tsx src/cli/index.ts",
-    "cdk": "cdk --app \"npx tsx infra/app.ts\""
+    "factory": "tsx src/cli/index.ts"
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "^1.0.0",
@@ -36,14 +35,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.146",
     "@types/node": "^22.10.1",
     "@types/picomatch": "^3.0.1",
-    "aws-cdk": "^2.172.0",
-    "aws-cdk-lib": "^2.172.0",
-    "cdk-nag": "^2.34.0",
-    "constructs": "^10.4.2",
-    "esbuild": "^0.24.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^5.1.2"

@@ -54,7 +54,7 @@ tasks:
     owns_paths: [packages/contracts/scripts/compat/**, packages/contracts/test/compat/**, packages/contracts/package.json]
     inputs:
       - docs/architecture/contracts/events.md#7
-      - docs/architecture/README.md#14.3
+      - docs/architecture/README.md#14.1
     srs: [NFR-03, NFR-11]
     description: >
       `pnpm --filter @qmath/contracts run compat --base origin/main` fails on breaking changes to event schemas
@@ -73,9 +73,11 @@ tasks:
     owns_paths: [packages/contracts/src/tutor-stream/**]
     inputs:
       - docs/architecture/contracts/api.md#5
-      - docs/architecture/adr/ADR-0006-tutor-streaming-rest-api.md
+      - docs/architecture/adr/ADR-0043-managed-platform-vercel-supabase.md
     srs: [FR-AI-01]
-    adrs: [ADR-0006]
+    adrs: [ADR-0043]
+    description: >
+      SSE frames are served by a Vercel function (Node runtime, arn1). There is no Function-URL fallback transport.
     acceptance:
       - pnpm turbo run test --filter=@qmath/contracts
     done_when: "Encoder/decoder for every frame type in api.md §5 with round-trip tests, including error and quota frames."

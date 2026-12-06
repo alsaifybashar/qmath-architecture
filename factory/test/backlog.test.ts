@@ -32,7 +32,7 @@ describe("the real backlog", () => {
     const mono = backlog.tasks.find((t) => t.id === "MONO-01")!;
     const p = taskPrompt(ROOT, mono, { attempt: 1 });
     expect(p).toContain("MONO-01");
-    expect(p).toContain('<doc ref="docs/architecture/README.md#14.1">');
+    expect(p).toContain('<doc ref="docs/architecture/adr/ADR-0043-managed-platform-vercel-supabase.md">');
     expect(p).not.toContain("could not be read");
   });
 });

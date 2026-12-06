@@ -26,14 +26,14 @@ export const DETAIL_TYPES = Object.keys(eventCatalogue) as readonly DetailType[]
 
 export type EventData<K extends DetailType> = z.infer<EventCatalogue[K]['data']>;
 
-/** The EventBridge `detail` payload `{ meta, data }`. */
+/** The event `detail` payload `{ meta, data }`. */
 export type EventDetail<K extends DetailType> = z.infer<EventCatalogue[K]['detail']>;
 
 export function isDetailType(value: string): value is DetailType {
   return Object.hasOwn(eventCatalogue, value);
 }
 
-/** EventBridge `source` values allowed for a detail-type. */
+/** Event `source` values allowed for a detail-type. */
 export function eventSourcesOf(detailType: DetailType): readonly EventSource[] {
   return eventCatalogue[detailType].sources.map(eventSource);
 }

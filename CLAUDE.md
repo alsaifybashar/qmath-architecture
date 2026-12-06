@@ -7,70 +7,64 @@ These rules bind agents and humans. Each rule is concrete and checkable. Where C
 1. ADRs in `docs/architecture/adr/`. When two documents disagree, the ADR with the higher number wins.
 2. `docs/architecture/contracts/api.md` and `contracts/events.md`. Route names, event names and fields are a contract: copy them exactly.
 3. `docs/architecture/README.md`.
-4. `docs/architecture/working/*.md` is background only. Never cite it as the source of a rule.
+4. `docs/architecture/hosting-alternatives.md` is the analysis behind ADR-0043: background only. Never cite it as the source of a rule. The AWS design that ADR-0043 replaced is at git tag `aws-design-v1.1`; never build from it.
 5. Accepted ADRs are not edited. To change a decision, add a new ADR that supersedes the old one (`adr/README.md`).
 
 ## 2. Architecture
 
-### 2.1 Serverless, EU-only, no VPC
-- No VPC, NAT gateway, load balancer, EC2 instance, provisioned-capacity table, ElastiCache, interface VPC endpoint or always-on container (README §2.1, ADR-0003).
-- New components cost about USD 0 when idle. Fixed-fee resources are limited to KMS keys, Secrets Manager, CloudFront plans, WAF and posture tooling (README §2.1).
-- Every resource is in `eu-north-1`. The only exceptions are edge resources in `us-east-1`: ACM certificates, CLOUDFRONT-scope WAF ACLs and CloudFront Functions (README §2.5, ADR-0002).
-- Bedrock is called only through `eu.` inference profiles. Never `global.`, `us.` or `apac.` (ADR-0002).
-- SCPs and RCPs enforce the `eu-north-1` and `eu.` inference-profile rules at the organisation level. cfn-guard checks the region in CI (README §2.5, §14.3).
+Qmath is a modular monolith: Next.js on Vercel, Postgres, Auth, Storage, `pg_cron` and `pgmq` on Supabase, and Claude through AWS Bedrock EU (ADR-0043, README §2–§4).
+
+### 2.1 EU only, managed platforms only
+- Supabase projects are in `eu-north-1`. Vercel functions are pinned to `arn1` (Stockholm) in each app's `vercel.json`. Only static, non-personal assets may be served from Vercel's global CDN (README §2, ADR-0043).
+- Bedrock is called only through `eu.` inference profiles, never `global.`, `us.` or `apac.` (ADR-0002, ADR-0014). The Bedrock account's role policy and `ops/aws/scp-bedrock-eu-only.json` enforce this; Semgrep rejects a non-`eu.` profile ID in code.
 - Only the tutor module calls Bedrock (ADR-0015).
+- No self-managed servers, containers or VMs. A new service needs a new ADR (ADR-0043).
+- The only AWS account holds Bedrock access, the off-site backup bucket and the audit copy. Vercel and GitHub reach it through OIDC roles; no long-lived AWS keys exist (README §10, `docs/operations/bedrock-account-setup.md`).
 
 ### 2.2 Module ownership
-- The 11 modules are `profile`, `content`, `exams`, `tutor`, `analytics`, `adaptive`, `planner`, `notifications`, `gamification`, `billing` and `admin` (README §14.1).
-- Each module owns its HTTP API, Lambdas, DynamoDB table, queues and DLQ (README §2.2, ADR-0005, ADR-0011).
-- A module never reads or writes another module's table.
-- Data moves between modules only through EventBridge events, or through IAM-invoked admin ports on the admin plane.
-- `events:PutEvents` IAM is allowed only for `events:source = qmath.<own module>` (events.md §2).
-- Two planes: the student and admin planes each have their own CloudFront distribution, WAF ACL, Cognito pool and origin domain. No student token can reach an admin route (README §2.4, ADR-0003).
+- The 11 modules are `profile`, `content`, `exams`, `tutor`, `analytics`, `adaptive`, `planner`, `notifications`, `gamification`, `billing` and `admin` (README §5).
+- A module's code lives in `packages/modules/src/<module>/` and its tables in the Postgres schema of the same name (README §3.2, §4.3). Apps contain only routing, rendering and request middleware.
+- A module never reads or writes another module's schema. Each module connects with its own Postgres role, so cross-schema access fails in the database (README §4.3).
+- Data moves between modules only through events (`<module>.outbox` → `pgmq` queue `<consumer>_events`) or the module's exported TypeScript interface (README §2, §4.4).
+- Two planes: `apps/web` (students) and `apps/admin` (admins) are separate Vercel projects on separate domains. Admin routes need a row in `admin.admins`, MFA level `aal2` and an allowlisted IP. No student session can reach an admin route (README §5.11, §10).
 
 ### 2.3 Naming
-- Resource names are `qmath-{env}-{module}-{name}`, where `{env}` is `dev` or `prod` (ADR-0025).
-- Event sources are `qmath.<module>` (ADR-0025).
-- Public paths follow `/api/{module}/v1/...` for students and `/api/admin/v1/...` for admins (ADR-0025).
+- Postgres schemas are the module names. Queues are `<module>_events` and `<module>_events_dlq`. Migrations are `supabase/migrations/<timestamp>_<module>_<change>.sql` (README §4.3, §4.4).
+- Event sources are `qmath.<module>` (ADR-0025, events.md §1).
+- Public paths follow `/api/{module}/v1/...` for students and `/api/admin/v1/...` for admins. Internal consumer routes are `/api/internal/consumers/{module}` (ADR-0025, README §4.2, §4.4).
 - A breaking API change gets a new path version (`/v2`), served in parallel for at least one release (api.md §2.6).
-- Cross-stack references use SSM parameters `/qmath/{env}/{owner}/{name}`. Never use `Fn::ImportValue` or CloudFormation exports. The only exception is the static `crossRegionReferences` for us-east-1 certificate and WAF ARNs (README §14.2).
+- Configuration comes from environment variables per Vercel environment and from `admin.flags`; there is no other configuration store (README §4.5).
 
-### 2.4 Stacks and state
-- Each module has two stacks (ADR-0023):
-  - `{Module}-Data` holds stateful resources: tables, buckets, Cognito pools, KMS keys and archives. Each uses RETAIN, termination protection, PITR and a customer-managed KMS key (README §14.2, §14.4).
-  - `{Module}-Svc` holds stateless resources: Lambdas, APIs, queues and aliases.
-- A `Svc` redeploy never touches `Data` (README §14.4).
-- The stateful diff guard blocks a PR that replaces or deletes a table, bucket, pool, key or archive. Such a PR needs the label `allow-stateful-change` and approval from a second CODEOWNER (README §14.4).
-- Never use hotswap or `--express` deploys in prod (README §14.4).
-- DynamoDB is the only database. Migrations use expand → backfill → contract. They are idempotent and record progress in the `_meta#migrations` cursor (README §2.8, §14.4).
+### 2.4 Data and migrations
+- Postgres (Supabase) is the only database (README §2).
+- Every table has Row-Level Security enabled. User-scoped policies match `user_id = (auth.jwt() ->> 'qm:uid')` (README §4.3). The Supabase `service_role` key is never used in a request path.
+- IDs are ULIDs. Every user-scoped row carries `user_id` (the `qmathUserId`) and `tenant_id` (README §4.3).
+- Migrations are plain SQL, never edited after they reach `main`, and follow expand → backfill → contract so the running app keeps working (README §14.1). Each one has pgTAP tests in `supabase/tests/`.
+- A migration with `DROP`, `TRUNCATE` or a column type change needs the label `destructive-migration` and approval from a second CODEOWNER (README §4.3, §14.2).
 
-### 2.5 Lambdas
-- Node Lambdas use `nodejs24.x`. The SymPy grader uses `python3.13`. All Lambdas use arm64. cfn-guard rejects any other runtime or architecture (README §14.3, ADR-0040).
-- Code is TypeScript in strict mode, using ESM. Python appears only in the SymPy grader (README §2.8, ADR-0017).
-- Every Lambda has an alias, a log group with explicit retention, and reserved or capped concurrency. The CDK Aspects fail synth on a missing retention period (README §2.3, §14.2, §14.3).
-- Timeouts follow ADR-0032: integration timeout > function timeout ≥ Σ(downstream timeout × attempts) + 1 s. Student HTTP API integrations time out at 12 s.
-- Use Powertools for logging, metrics, tracing and idempotency through `@qmath/shared-lambda` (README §14.1, ADR-0022).
-  - Logs are JSON, and every log group has retention.
-  - Metrics are EMF with fixed cardinality. Do not use user IDs or release strings as metric dimensions (ADR-0040).
-  - X-Ray is active only on the tutor, exams, billing webhook and notifications (ADR-0022).
-- `@qmath/shared-lambda` gzips JSON responses over 1 KB when `Accept-Encoding` allows it, except on SSE (api.md §2.8).
+### 2.5 Code and runtime
+- Code is TypeScript in strict mode, using ESM. Python appears only in the SymPy grader (`services/grader`, a Vercel Python function) (README §2, §4.1).
+- Route handlers are thin and use `@qmath/server` for problem+json errors, correlation IDs, pagination, idempotency, body limits, maintenance mode and gzip of JSON responses over 1 KB (never on SSE) (README §4.2).
+- Timeouts follow ADR-0032 in intent: route budget > Σ(downstream timeout × attempts) + 1 s. Student routes finish within 10 s and admin routes within 25 s; longer work returns `202 {jobId}` (README §4.2).
+- Logs are JSON and never contain tokens or personal data. Errors go to Sentry (EU region) with the module tag (README §13).
+- Metric cardinality is fixed: never use user IDs or release strings as dimensions (ADR-0022 intent, README §13).
 
 ### 2.6 Identity
-- A student's `userId` comes from the JWT claim `qm:uid` (ULID, `qmathUserId`). It never comes from the Cognito `sub`, the path or the body (api.md §2.1, ADR-0026, ADR-0028).
-- Only the profile module's `IDMAP#sub#` code handles `sub` (ADR-0028).
+- A student's `userId` comes from the JWT claim `qm:uid` (ULID, `qmathUserId`). It never comes from the Supabase auth user ID, the path or the body (api.md §2.1, ADR-0026, ADR-0028).
+- Only the profile module maps the Supabase auth user ID to `qmathUserId` (`profile.identity_map`), through the custom access-token hook. A token without `qm:uid` is rejected (README §5.1, §10).
 - `qm:tier` is never trusted for access. Entitlements are checked on the server against the module's own copy (api.md §2.1).
 
 ### 2.7 Events and privacy
-- Events carry IDs, never personal data: no names, emails or free text from users (README §2.6).
-- Analytics events carry only pseudonymous IDs. Every other event carries only the fields its consumers need (README §2.6).
+- Events carry IDs, never personal data: no names, emails or free text from users (README §2).
+- Analytics events carry only pseudonymous IDs. Every other event carries only the fields its consumers need (README §11.3).
+- Every event is written as a row in the producer's `<module>.outbox`; critical events in the same transaction as the state change (ADR-0010, README §4.4): `subscription.changed`, `exam.graded`, `content.published`, `user.deletion.requested`, `user.deleted` and `gdpr.erasure.completed`.
 - Delivery is at-least-once and unordered (events.md §2). Consumers must:
-  - be idempotent on `meta.eventId`;
+  - be idempotent on `meta.eventId` (`<module>.processed_events`);
   - apply version or time guards to state;
-  - drop events for tombstoned users (`TOMBSTONE#<userId>`);
+  - drop events for tombstoned users (`<module>.tombstones`);
   - skip external side effects (email, push, Stripe calls) when the event has `replay-name`.
-- Critical events go through the transactional outbox (ADR-0010, events.md §2.1): `subscription.changed`, `exam.graded`, `content.published`, `user.deletion.requested`, `user.deleted` and `gdpr.erasure.completed`.
-- Direct publishers check `FailedEntryCount`, retry once, then log and emit a publish-failure metric. Batches hold at most 10 entries (events.md §2).
-- Every privacy-relevant store has a defined retention period and an erasure handler (README §2.6).
+- A message read more than 5 times moves to `<module>_events_dlq` (README §4.4).
+- Every privacy-relevant store has a defined retention period and an erasure handler (README §11.4, §11.5).
 
 ### 2.8 API
 - Errors are RFC 9457 `application/problem+json`. Use a `code` from the table in api.md §2.3 and include `correlationId`.
@@ -79,46 +73,44 @@ These rules bind agents and humans. Each rule is concrete and checkable. Where C
 - Body limits: 16 KB for most routes, 64 KB for analytics and 2 MB for admin CMS saves (api.md §2.2).
 - Lists use cursor pagination: `?cursor=<opaque>&limit=<1..50>`, default 20. The response is `{ "items": [], "nextCursor": ... }` (api.md §2.4).
 - Mutating routes listed in api.md §2.5 require `Idempotency-Key`. A key is stored for 24 h, or 30 d for Stripe. The same key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`.
-- Every module exposes `GET /v1/health`. It returns `{"status","module","version"}`, checks only DynamoDB and configuration, and never calls Bedrock or Stripe (api.md §2.7).
-- A module in maintenance returns `503 MAINTENANCE` on all routes except health and admin routes (api.md §2.6, ADR-0030).
+- Every module exposes `GET /api/{module}/v1/health`. It returns `{"status","module","version"}`, checks only Postgres and configuration, and never calls Bedrock or Stripe (api.md §2.7).
+- A module in maintenance returns `503 MAINTENANCE` on all routes except health and admin routes (api.md §2.6, README §4.5).
 
 ### 2.9 Cost
-- AI spend has a hard, real-time cap (README §2.7, ADR-0015). Budgets and anomaly detection are only a lagging backstop.
-- Metric cardinality is fixed (ADR-0022).
+- AI spend has a hard, real-time cap enforced in the tutor module before each Bedrock call (README §5.4, ADR-0015, ADR-0035). Vercel Spend Management, the Supabase spend cap and AWS Budgets are only a lagging backstop (README §13.2).
 
 ### 2.10 Failure isolation
-- Each module has its own API, reserved or capped concurrency, queue and DLQ. The event DLQ is `{module}-events-dlq` (README §2.3, events.md §2).
-- Each module has circuit breakers on every external call (README §2.3).
-- Lessons are static files. They must render with every backend down, so a lesson page never calls a module API to render (README §2.3).
-- Exams and content never call the tutor or Bedrock synchronously. A tutor or Bedrock outage must not block lessons or exams (README §2.3).
+- Each consumer has its own queue and dead-letter queue, and each module has its own maintenance flag (README §2, §12.4).
+- Each module has circuit breakers on every external call (Bedrock, Stripe, email) (README §12.4).
+- Lessons are static files. They must render with every backend down, so a lesson page never calls a module API to render (README §2).
+- Exams and content never call the tutor or Bedrock synchronously. A tutor or Bedrock outage must not block lessons or exams (README §2).
 
 ### 2.11 Technology choices
-- DynamoDB is the only database (README §2.8).
-- Code is TypeScript. Python appears only in the SymPy grader (README §2.8).
-- CDK (TypeScript) is the only IaC tool. Do not add Terraform, SAM, the Serverless Framework or hand-written CloudFormation templates (README §2.8).
-- GitHub Actions is the only CI/CD system. Workflows live in `.github/workflows/` (README §2.8, §14.1).
-- Runbooks are code: SSM Automation documents under `runbooks/`. Procedures that exist only on a wiki are not runbooks (README §2.8, §14.1).
+- Postgres (Supabase) is the only database. Next.js on Vercel is the only web runtime (ADR-0043).
+- Code is TypeScript. Python appears only in the SymPy grader (README §2).
+- Schema changes are SQL migrations applied with the Supabase CLI. Platform settings that cannot be code (Vercel and Supabase dashboards) are recorded in `docs/operations/`. AWS policies are JSON in `ops/aws/`, applied by the setup procedure (README §14).
+- GitHub Actions is the only CI/CD system. Workflows live in `.github/workflows/` (README §14.1).
+- Runbooks are markdown in `docs/operations/runbooks/`. Steps that can be automated run as GitHub Actions jobs (README §14.3).
 
 ## 3. Delivery
 
-- PR CI (`ci.yml`) must pass before merge: lint, typecheck and unit tests (affected packages); contract compatibility; `cdk synth --strict` with cdk-nag; cfn-guard; SCP and RCP policy-simulator tests; gitleaks, OSV-Scanner and Semgrep; and a `cdk diff` comment (README §14.3).
-- Main deploys go to dev first, then migrations, then integration tests. Prod needs approval from the GitHub environment `prod`: one reviewer, no self-review, `main` only (README §14.3).
-- Prod uses a CodeDeploy canary (`Canary10Percent5Minutes`) with alarm rollback and a read-only smoke test after traffic shifts (README §14.3, ADR-0040).
-- Lambda packages are signed. The signing config enforces in prod and warns in dev (ADR-0040).
-- Rollback is RB-06, an alias repoint that takes about one minute (README §14.4).
-- Prod module deploys are frozen during exam deadline clusters and declared incidents (ADR-0040).
+- PR CI (`ci.yml`) must pass before merge: lint, typecheck and unit tests (affected packages); contract compatibility; the database job (`supabase db lint`, migrations on a fresh database, pgTAP tests) once `supabase/` exists; the AI golden set on prompt or model changes; gitleaks, OSV-Scanner and Semgrep (README §14.1).
+- Vercel builds a preview deployment for every PR (README §14.1).
+- Main applies migrations to the dev project, then runs integration tests. Prod needs approval from the GitHub environment `prod`: one reviewer, no self-review, `main` only. The prod workflow applies migrations first, then promotes the tested Vercel deployment and runs a read-only smoke suite (README §14.1).
+- Rollback is RB-03, a Vercel instant rollback that takes about one minute. Schema changes roll forward, never back by restore (README §14.2).
+- Prod deploys are frozen during exam deadline clusters and declared incidents (README §14.2).
 
 ## 4. Secrets and data
 
 - Never commit secrets or real personal data. Tests use synthetic data.
-- AWS account IDs appear only in `infra/config/`. Everything else reads them from there.
+- Secrets are Vercel environment variables or GitHub secrets. The AWS account ID appears only in `ops/aws/`; everything else reads it from environment variables (README §4.5).
 
 ## 5. Operations
 
-- Runbooks are SSM Automation YAML under `runbooks/`, numbered RB-01..RB-15. Playbooks are PB-01..PB-06 (README §14.6).
-- Every runbook states its trigger, diagnosis, actions, rollback and escalation path, and is linked from the alarm that fires it (ADR-0040).
-- Every critical alarm description links to an `RB-` or `PB-` ID. A CDK Aspect fails synth otherwise (ADR-0040).
-- Break-glass runbooks are RB-01, RB-02, RB-06 and RB-08 (ADR-0040).
+- Runbooks are markdown under `docs/operations/runbooks/`, listed in its `README.md` catalogue (RB-xx, PB-xx) (README §14.3).
+- Every runbook states its trigger, diagnosis, actions, rollback and escalation path, and is linked from the alert that fires it (ADR-0040).
+- Every critical alert links to an `RB-` or `PB-` ID.
+- Break-glass runbooks are RB-01, RB-02, RB-03 and RB-06 (README §14.3).
 
 ## 6. Working in this repo
 

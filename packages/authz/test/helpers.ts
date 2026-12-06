@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { ProblemError } from '@qmath/shared-lambda';
+import { ProblemError } from '@qmath/server';
 import type { Claims } from '../src/index.js';
 
 export const USER_ID = '01JFZ6Q8X3M4N5P6R7S8T9V0WX';

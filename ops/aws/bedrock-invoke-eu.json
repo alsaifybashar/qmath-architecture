@@ -1,0 +1,44 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "InvokeEuInferenceProfiles",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream",
+        "bedrock:Converse",
+        "bedrock:ConverseStream"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:inference-profile/eu.anthropic.*",
+        "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:inference-profile/eu.amazon.nova-micro-*"
+      ]
+    },
+    {
+      "Sid": "InvokeFoundationModelsOnlyThroughEuProfiles",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream",
+        "bedrock:Converse",
+        "bedrock:ConverseStream"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:eu-*::foundation-model/anthropic.*",
+        "arn:aws:bedrock:eu-*::foundation-model/amazon.nova-micro-*"
+      ],
+      "Condition": {
+        "StringLike": {
+          "bedrock:InferenceProfileArn": "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:inference-profile/eu.*"
+        }
+      }
+    },
+    {
+      "Sid": "ApplyQmathGuardrail",
+      "Effect": "Allow",
+      "Action": "bedrock:ApplyGuardrail",
+      "Resource": "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:guardrail/*"
+    }
+  ]
+}

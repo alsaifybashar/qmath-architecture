@@ -17,7 +17,8 @@
       ],
       "outputs": [
         "dist/**",
-        "cdk.out/**",
+        ".next/**",
+        "!.next/cache/**",
         "*.tsbuildinfo"
       ]
     },
