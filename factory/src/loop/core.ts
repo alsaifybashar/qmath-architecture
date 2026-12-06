@@ -10,7 +10,7 @@ export interface LoopConfig {
   maxConcurrent: number;
   monthlyCapUsd: number;
   reservePerTaskUsd: number;
-  /** Worker lease; must exceed the CodeBuild timeout. */
+  /** Worker lease; must exceed the longest attempt. */
   leaseMinutes: number;
   waves?: number[];
 }
@@ -37,8 +37,7 @@ export interface IterationPlan {
 const isSubtaskOf = (child: string, parent: string) => child.length === parent.length + 1 && child.startsWith(parent) && /[a-z]$/.test(child);
 
 /**
- * One loop iteration's bookkeeping + selection. Idempotent; safe to call from the
- * Step Functions "Plan" state or from `factory run-local`.
+ * One loop iteration's bookkeeping + selection. Idempotent; called by `factory run-local` and `factory auto`.
  */
 export async function planIteration(store: TaskStore, cfg: LoopConfig, now = new Date()): Promise<IterationPlan> {
   const spendUsd = await store.getSpend(monthKey(now));

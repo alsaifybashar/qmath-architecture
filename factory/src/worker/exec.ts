@@ -33,26 +33,9 @@ export function sh(command: string, cwd: string, timeoutMs = 20 * 60_000): Promi
   });
 }
 
-/**
- * Auth for the harness's own git calls only. It is passed via GIT_CONFIG_* env vars on each
- * execFileSync, never written to .git/config and never put in process.env, so the coding
- * agent's shell (which inherits process.env) cannot read or use the token.
- */
-let gitAuthEnv: Record<string, string> = {};
-export function setGitAuth(token: string | undefined) {
-  gitAuthEnv = token
-    ? {
-        GIT_CONFIG_COUNT: "1",
-        GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
-        GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
-        GIT_TERMINAL_PROMPT: "0",
-      }
-    : {};
-}
-
 /** git with an argument array (no shell), throwing on failure. */
 export function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...gitAuthEnv } }).trim();
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: process.env }).trim();
 }
 
 export function gitOk(cwd: string, ...args: string[]): boolean {

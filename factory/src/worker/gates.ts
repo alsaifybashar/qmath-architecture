@@ -8,7 +8,7 @@ import { sh } from "./exec.js";
 export const ALWAYS_ALLOWED = ["pnpm-lock.yaml", ".factory/notes.md", ".factory/split.json"];
 
 /** Paths agents may never change, whatever the task says. */
-export const FORBIDDEN = ["factory/**", "backlog/**", ".github/workflows/factory*.yml", "docs/architecture/adr/**", "SRS.md"];
+export const FORBIDDEN = ["factory/**", "backlog/**", ".claude/**", ".github/workflows/factory*.yml", "docs/architecture/adr/**", "SRS.md"];
 
 export interface ScopeCheck {
   ok: boolean;

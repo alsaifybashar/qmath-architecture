@@ -7,9 +7,13 @@ tasks:
     wave: 3
     role: qa
     depends_on: [PRF:privacy, CNT:privacy, EXM:privacy, TUT:privacy, ANL:privacy, ADP:privacy, PLN:privacy, NTF:privacy, GAM:privacy, BIL:privacy]
-    owns_paths: [tests/e2e/gdpr/**]
+    owns_paths: [tests/e2e/gdpr/**, tests/e2e/package.json, tests/e2e/tsconfig.json, tests/e2e/playwright.config.ts, tests/e2e/support/**, pnpm-workspace.yaml]
     inputs: [docs/architecture/contracts/events.md#6, docs/architecture/README.md#11.4, docs/architecture/adr/ADR-0019-gdpr-rights-and-retention.md]
     srs: [PRV-05, FR-AUTH-04, FR-ADM-04]
+    description: >
+      Create the @qmath/e2e package (tests/e2e, Playwright and vitest, added to pnpm-workspace.yaml) with shared
+      support helpers for synthetic users against the dev environment (base URL and keys from env), then the GDPR
+      suite. QA-01 reuses the package.
     deploys_dev: true
     acceptance: ["pnpm --filter @qmath/e2e run test -- gdpr"]
     done_when: "A synthetic user with data in every module is fully erased after the grace period and the erasure ledger records every module."
@@ -48,8 +52,8 @@ tasks:
     title: End-to-end student journey suite on dev (Playwright)
     wave: 4
     role: qa
-    depends_on: [WEB-05, WEB-06, WEB-07, WEB-08, WEB-09]
-    owns_paths: [tests/e2e/journeys/**, tests/e2e/package.json]
+    depends_on: [WEB-05, WEB-06, WEB-07, WEB-08, WEB-09, XCT-01]
+    owns_paths: [tests/e2e/journeys/**]
     inputs: [SRS.md, docs/architecture/traceability.md]
     srs: [NFR-02]
     deploys_dev: true

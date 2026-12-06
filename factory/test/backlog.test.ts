@@ -24,6 +24,24 @@ describe("the real backlog", () => {
     expect(r.srsCoverage.missing).toEqual([]);
   });
 
+  it("has no unordered path overlaps", () => {
+    expect(validateBacklog(backlog.tasks, ROOT).warnings).toEqual([]);
+  });
+
+  it("puts admin routes in the admin app and gates events on the compat checker", () => {
+    const byId = (id: string) => backlog.tasks.find((t) => t.id === id)!;
+    const adminApi = byId(backlog.refs.get("ADM:api")!);
+    expect(adminApi.owns_paths).toContain("apps/admin/app/api/admin/**");
+    expect(adminApi.owns_paths.some((p) => p.startsWith("apps/web/"))).toBe(false);
+    for (const [ref, id] of backlog.refs) if (ref.endsWith(":events")) expect(byId(id).depends_on).toContain("CON-03");
+  });
+
+  it("creates the e2e package before any task gates on it", () => {
+    const usesE2e = backlog.tasks.filter((t) => t.acceptance.some((a) => a.includes("@qmath/e2e")));
+    const owner = backlog.tasks.find((t) => t.owns_paths.includes("tests/e2e/package.json"))!;
+    for (const t of usesE2e) expect(t.id === owner.id || t.depends_on.includes(owner.id)).toBe(true);
+  });
+
   it("has wave-0 tasks that start without dependencies", () => {
     expect(backlog.tasks.filter((t) => t.wave === 0 && t.depends_on.length === 0).map((t) => t.id)).toContain("MONO-01");
   });
@@ -90,6 +108,11 @@ describe("scope check", () => {
   it("forbids factory paths even when a task claims them", () => {
     const r = checkScope(spec("A-01", { owns_paths: ["factory/**"] }), ["factory/src/x.ts"]);
     expect(r.forbidden).toEqual(["factory/src/x.ts"]);
+  });
+
+  it("forbids the Claude Code project settings, hooks and skills", () => {
+    const r = checkScope(spec("A-01", { owns_paths: ["**"] }), [".claude/settings.json", ".claude/hooks/protect-paths.sh"]);
+    expect(r.forbidden).toEqual([".claude/settings.json", ".claude/hooks/protect-paths.sh"]);
   });
 });
 

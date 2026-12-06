@@ -17,7 +17,7 @@
  *                                task with --pr, and wait for human merges; stops on budget, pause,
  *                                FAILED-only boards or --max attempts
  *
- * Store: --store file:<path> (default file:.factory-state/state.json) or --store dynamo:<table>.
+ * Store: --store file:<path> (default file:.factory-state/state.json).
  */
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -26,7 +26,6 @@ import { loadBacklog, BacklogError } from "../backlog/load.js";
 import { validateBacklog } from "../backlog/validate.js";
 import { applyEvent, monthKey, type TaskStore } from "../store/store.js";
 import { FileTaskStore } from "../store/file.js";
-import { DynamoTaskStore } from "../store/dynamo.js";
 import { seed } from "../loop/core.js";
 import type { TaskStatus } from "../types.js";
 import { mermaid } from "./graph.js";
@@ -45,8 +44,7 @@ function openStore(spec: string): TaskStore {
   const [kind, ...rest] = spec.split(":");
   const arg = rest.join(":");
   if (kind === "file") return new FileTaskStore(resolve(REPO_ROOT, arg || ".factory-state/state.json"));
-  if (kind === "dynamo" && arg) return new DynamoTaskStore(arg);
-  throw new Error(`--store must be file:<path> or dynamo:<table>, got ${spec}`);
+  throw new Error(`--store must be file:<path>, got ${spec}`);
 }
 
 function load() {

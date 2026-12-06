@@ -45,7 +45,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
  *
  * Layout per module (README §3.2): SQL migrations `supabase/migrations/<timestamp>_<key>_<change>.sql` with pgTAP
  * tests in `supabase/tests/<key>/`, module code in `packages/modules/src/<key>/` (package `@qmath/modules`), and thin
- * Next.js route handlers in `apps/web/app/api/<key>/`.
+ * Next.js route handlers in `apps/web/app/api/<key>/`. The admin module's routes live in the admin app,
+ * `apps/admin/app/api/admin/` (README §5.11).
  */
 export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: TaskSpec[]; refs: Map<StepRef, string> } {
   const tasks: TaskSpec[] = [];
@@ -58,7 +59,9 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
   const adrs = m.adrs ?? [];
   const unitGate = `pnpm turbo run lint typecheck test --filter=${pkg}`;
   const dbGates = ["pnpm run db:lint", "pnpm run db:test"];
-  const webGate = "pnpm turbo run typecheck --filter=@qmath/web";
+  const adminPlane = m.key === "admin";
+  const routeDir = adminPlane ? "apps/admin/app/api/admin" : `apps/web/app/api/${m.key}`;
+  const appGate = `pnpm turbo run typecheck --filter=${adminPlane ? "@qmath/admin" : "@qmath/web"}`;
   let n = 0;
 
   const add = (ref: StepRef, t: Omit<TaskSpec, "id" | "epic" | "wave" | "adrs" | "max_attempts" | "deploys_dev"> &
@@ -101,7 +104,7 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
     title: `${m.title}: domain logic and /api/${m.key}/v1 route handlers`,
     role: "ts-backend",
     depends_on: [dataId, "CON-02"],
-    owns_paths: [`${mod}/index.ts`, `${mod}/api/**`, `${mod}/domain/**`, `${mod}/repo/**`, `apps/web/app/api/${m.key}/**`],
+    owns_paths: [`${mod}/index.ts`, `${mod}/api/**`, `${mod}/domain/**`, `${mod}/repo/**`, `${routeDir}/**`],
     inputs: [section, `${ARCH}/README.md#4.2`, `${ARCH}/contracts/api.md#2`, ...contractInputs.slice(0, 1)],
     srs: m.srs,
     description:
@@ -109,7 +112,7 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
       `public interface in ${mod}/index.ts. ` +
       `Use @qmath/server (problem+json, correlation id, pagination, idempotency, maintenance) and @qmath/authz. Validate ` +
       `against the OpenAPI types in @qmath/contracts. Include GET /api/${m.key}/v1/health. ${m.api_note ?? ""}`.trim(),
-    acceptance: [unitGate, webGate],
+    acceptance: [unitGate, appGate],
     done_when: `Every ${m.key} route from api.md §4 is implemented, authorized from the verified token, and unit-tested against the OpenAPI contract.`,
   });
 
@@ -137,7 +140,7 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
   const eventsId = add(`${m.epic}:events`, {
     title: `${m.title}: events (${[m.consumes ? "pgmq consumer" : "", m.outbox ? "outbox" : "producer"].filter(Boolean).join(" + ")})`,
     role: "ts-backend",
-    depends_on: [apiId],
+    depends_on: [apiId, "CON-03"],
     owns_paths: [`${mod}/events/**`, ...(m.consumes ? [`apps/web/app/api/internal/consumers/${m.key}/**`] : [])],
     inputs: [section, `${ARCH}/README.md#4.4`, `${ARCH}/contracts/events.md#2`, `${ARCH}/contracts/events.md#3`, `${ARCH}/contracts/events.md#5`,
       ...(m.outbox ? [`${ARCH}/adr/ADR-0010-transactional-outbox.md`] : [])],

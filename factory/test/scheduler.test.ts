@@ -54,6 +54,16 @@ describe("paths", () => {
     ["modules/profile/src/data*.ts", "modules/profile/src/data.ts", true],
     ["packages/contracts/src/events/**", "packages/contracts/src/api/**", false],
     ["packages/contracts", "packages/contracts/**", true],
+    ["supabase/migrations/*_profile_*.sql", "supabase/migrations/*_exams_*.sql", false],
+    ["supabase/migrations/*_profile_*.sql", "supabase/migrations/*_profile_*.sql", true],
+    ["supabase/migrations/*_profile_*.sql", "supabase/migrations/**", true],
+    ["supabase/migrations/*_profile_*.sql", "supabase/migrations/20270101000000_profile_init.sql", true],
+    ["supabase/migrations/*_profile_*.sql", "supabase/migrations/20270101000000_exams_init.sql", false],
+    ["supabase/migrations/*.sql", "supabase/migrations/*_exams_*.sql", true],
+    ["supabase/migrations/*.sql", "supabase/config.toml", false],
+    ["apps/*/vercel.json", "apps/web/vercel.json", true],
+    ["src/a*.ts", "src/b*.ts", false],
+    ["src/*.ts", "src/*.sql", false],
   ])("%s vs %s -> %s", (x, y, want) => {
     expect(patternsOverlap(x, y)).toBe(want);
     expect(patternsOverlap(y, x)).toBe(want);

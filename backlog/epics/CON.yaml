@@ -58,12 +58,14 @@ tasks:
     srs: [NFR-03, NFR-11]
     description: >
       `pnpm --filter @qmath/contracts run compat --base origin/main` fails on breaking changes to event schemas
-      (removed/required fields, type changes) or OpenAPI (removed routes, new required params). Add the compat
-      script to packages/contracts/package.json; ci.yml already runs the contract compatibility job once that
-      script exists, so do not edit ci.yml.
+      (removed/required fields, type changes) or OpenAPI (removed routes, new required params). `--module <key>`
+      limits the check to one module's OpenAPI document and the event detail-types it produces or consumes
+      (events.md §5); the module epics' events tasks gate on it. Without `--base` it compares against origin/main.
+      Add the compat script to packages/contracts/package.json; ci.yml already runs the contract compatibility job
+      once that script exists, so do not edit ci.yml.
     acceptance:
       - pnpm turbo run test --filter=@qmath/contracts
-    done_when: "Tests show the checker rejects at least 6 kinds of breaking change and accepts additive changes."
+    done_when: "Tests show the checker rejects at least 6 kinds of breaking change, accepts additive changes, and that `--module` ignores breaking changes in other modules."
 
   - id: CON-04
     title: Tutor SSE streaming wire-format types and test fixtures
