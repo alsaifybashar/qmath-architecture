@@ -36,7 +36,8 @@ describe('env config', () => {
 
   it('marks accounts that do not exist yet so they can never be deployed to', () => {
     expect(isCreated(ACCOUNTS.management)).toBe(true);
-    for (const name of ['security', 'dev', 'prod', 'recovery'] as const) {
+    expect(isCreated(ACCOUNTS.dev)).toBe(true);
+    for (const name of ['security', 'prod', 'recovery'] as const) {
       expect(isCreated(ACCOUNTS[name])).toBe(false);
     }
   });
