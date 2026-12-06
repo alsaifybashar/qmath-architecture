@@ -36,25 +36,29 @@ export interface ModulesFile {
 export type StepRef = string;
 
 const ARCH = "docs/architecture";
-const pascal = (s: string) => s.replace(/(^|-)([a-z])/g, (_m, _d, c: string) => c.toUpperCase());
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /**
- * Expands one module into its template tasks. Returns the tasks and a map from symbolic
- * step refs (`EPIC:data`, `EPIC:api`, `EPIC:worker:<name>`, `EPIC:events`, `EPIC:admin-port`,
- * `EPIC:privacy`, `EPIC:obs`, `EPIC:tests`) to concrete task IDs.
+ * Expands one module into its template tasks (modular monolith on Vercel + Supabase, ADR-0043).
+ * Returns the tasks and a map from symbolic step refs (`EPIC:data`, `EPIC:api`, `EPIC:worker:<name>`,
+ * `EPIC:events`, `EPIC:admin-port`, `EPIC:privacy`, `EPIC:obs`, `EPIC:tests`) to concrete task IDs.
+ *
+ * Layout per module (README §3.2): SQL migrations `supabase/migrations/<timestamp>_<key>_<change>.sql` with pgTAP
+ * tests in `supabase/tests/<key>/`, module code in `packages/modules/src/<key>/` (package `@qmath/modules`), and thin
+ * Next.js route handlers in `apps/web/app/api/<key>/`.
  */
 export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: TaskSpec[]; refs: Map<StepRef, string> } {
   const tasks: TaskSpec[] = [];
   const refs = new Map<StepRef, string>();
-  const svc = `services/${m.key}`;
-  const stacks = `infra/lib/modules/${m.key}`;
-  const pkg = `@qmath/${m.key}`;
+  const mod = `packages/modules/src/${m.key}`;
+  const pkg = "@qmath/modules";
   const section = `${ARCH}/README.md#${m.section}`;
+  const platform = `${ARCH}/adr/ADR-0043-managed-platform-vercel-supabase.md`;
   const contractInputs = [`${ARCH}/contracts/api.md#4`, `${ARCH}/contracts/events.md#4`];
   const adrs = m.adrs ?? [];
   const unitGate = `pnpm turbo run lint typecheck test --filter=${pkg}`;
-  const synthSvc = `pnpm --filter @qmath/infra exec cdk synth --strict -c env=dev Qmath-dev-${pascal(m.key)}-Svc --quiet`;
+  const dbGates = ["pnpm run db:lint", "pnpm run db:test"];
+  const webGate = "pnpm turbo run typecheck --filter=@qmath/web";
   let n = 0;
 
   const add = (ref: StepRef, t: Omit<TaskSpec, "id" | "epic" | "wave" | "adrs" | "max_attempts" | "deploys_dev"> &
@@ -74,32 +78,39 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
   };
 
   const dataId = add(`${m.epic}:data`, {
-    title: `${m.title}: ${pascal(m.key)}-Data stack (table${m.data_note ? " and owned stateful resources" : ""})`,
-    role: "infra-cdk",
+    title: `${m.title}: ${m.key} schema migration, RLS policies and pgTAP tests`,
+    role: "platform",
     depends_on: [...foundationDeps],
-    owns_paths: [`${stacks}/data*.ts`, `${stacks}/test/data*.ts`],
-    inputs: [section, `${ARCH}/README.md#4.4`, `${ARCH}/adr/ADR-0011-dynamodb-table-per-module.md`],
+    owns_paths: [`supabase/migrations/*_${m.key}_*.sql`, `supabase/tests/${m.key}/**`],
+    inputs: [section, `${ARCH}/README.md#4.3`, `${ARCH}/README.md#11.5`, platform],
     srs: [...m.srs.slice(0, 2), "NFR-01"],
+    adrs: [...new Set(["ADR-0043", ...adrs])],
     description:
-      `Use QmathModuleData. Item types from README §4.4 for qmath-{env}-${m.key}. Publish names/ARNs to SSM ` +
-      `/qmath/{env}/${m.key}/*. ${m.data_note ?? ""}`.trim(),
-    acceptance: [`pnpm --filter @qmath/infra run test -- ${m.key}`],
-    done_when: `The ${m.key} Data stack synthesizes with PITR, CMK, RETAIN, cost guard and SSM outputs, covered by assertion tests.`,
+      `Create the tables of the ${m.key} schema with ULID keys, tenant_id, created_at/updated_at and the retention ` +
+      `columns README ${m.section} needs. Enable RLS on every table; only the ${m.key} module role and the policies for ` +
+      `the owning student (qm:uid claim) may read or write. No grant on another module's schema. ` +
+      `This is the only task of the module that owns SQL: it also creates ${m.key}.outbox and ${m.key}.processed_events, ` +
+      `the ${m.key}_events and ${m.key}_events_dlq queues with the PLT-03 helpers, and the pg_cron retention purge for the ` +
+      `module's rows in the README retention schedule. Later tasks that need SQL changes add a new task. ${m.data_note ?? ""}`.trim(),
+    acceptance: dbGates,
+    done_when: `The ${m.key} migrations apply on a clean database, every table has RLS enabled, the queues and purge job exist, and pgTAP tests prove that no other module role and no other student can read or write its rows.`,
     deploys_dev: true,
   });
 
   const apiId = add(`${m.epic}:api`, {
-    title: `${m.title}: ${pascal(m.key)}-Svc stack, ${m.key}-api router and routes`,
+    title: `${m.title}: domain logic and /api/${m.key}/v1 route handlers`,
     role: "ts-backend",
-    depends_on: [dataId, "CON-02", "MONO-04"],
-    owns_paths: [`${svc}/package.json`, `${svc}/src/api/**`, `${svc}/src/domain/**`, `${stacks}/svc.ts`],
-    inputs: [section, `${ARCH}/contracts/api.md#2`, ...contractInputs.slice(0, 1)],
+    depends_on: [dataId, "CON-02"],
+    owns_paths: [`${mod}/index.ts`, `${mod}/api/**`, `${mod}/domain/**`, `${mod}/repo/**`, `apps/web/app/api/${m.key}/**`],
+    inputs: [section, `${ARCH}/README.md#4.2`, `${ARCH}/contracts/api.md#2`, ...contractInputs.slice(0, 1)],
     srs: m.srs,
     description:
-      `Implement every route for ${m.key} in contracts/api.md §4 using @qmath/shared-lambda, @qmath/authz and ` +
-      `@qmath/edge-guard. Validate against the OpenAPI types in @qmath/contracts. Health route included. ${m.api_note ?? ""}`.trim(),
-    acceptance: [unitGate, synthSvc],
-    done_when: `Every ${m.key} route from api.md §4 is implemented, authorized, and unit-tested against the OpenAPI contract.`,
+      `Implement every student route for ${m.key} in contracts/api.md §4 as thin Next.js route handlers that call the module's ` +
+      `public interface in ${mod}/index.ts. ` +
+      `Use @qmath/server (problem+json, correlation id, pagination, idempotency, maintenance) and @qmath/authz. Validate ` +
+      `against the OpenAPI types in @qmath/contracts. Include GET /api/${m.key}/v1/health. ${m.api_note ?? ""}`.trim(),
+    acceptance: [unitGate, webGate],
+    done_when: `Every ${m.key} route from api.md §4 is implemented, authorized from the verified token, and unit-tested against the OpenAPI contract.`,
   });
 
   let lastBuild = apiId;
@@ -109,11 +120,13 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
       title: `${m.title}: ${w.title}`.slice(0, 120),
       role: w.role ?? "ts-backend",
       depends_on: [apiId],
-      owns_paths: w.paths ?? [`${svc}/src/${w.name}/**`],
+      owns_paths: w.paths ?? [`${mod}/${w.name}/**`],
       inputs: [section, ...contractInputs],
       srs: w.srs ?? m.srs,
       adrs: w.adrs ?? adrs,
-      description: `${w.title}. Add the function and its wiring to the ${pascal(m.key)}-Svc stack. Follow README ${section.split("#")[1]}.`,
+      description:
+        `${w.title}. It runs as a pgmq consumer, a pg_cron job or a Vercel function/cron, as the title says, ` +
+        `and touches only the ${m.key} schema. Follow README ${m.section}.`,
       acceptance: w.acceptance ?? [unitGate],
       done_when: `${w.title} is implemented with unit tests for the happy path, retries/idempotency and failure isolation.`,
     });
@@ -122,18 +135,19 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
   }
 
   const eventsId = add(`${m.epic}:events`, {
-    title: `${m.title}: events (${[m.consumes ? "consumer" : "", m.outbox ? "outbox relay" : "producer"].filter(Boolean).join(" + ")})`,
+    title: `${m.title}: events (${[m.consumes ? "pgmq consumer" : "", m.outbox ? "outbox" : "producer"].filter(Boolean).join(" + ")})`,
     role: "ts-backend",
-    depends_on: [apiId, "FND-06"],
-    owns_paths: [`${svc}/src/events/**`, ...(m.outbox ? [`${svc}/src/outbox/**`] : [])],
-    inputs: [section, `${ARCH}/contracts/events.md#2`, `${ARCH}/contracts/events.md#5`, `${ARCH}/adr/ADR-0009-event-backbone.md`,
+    depends_on: [apiId],
+    owns_paths: [`${mod}/events/**`, ...(m.consumes ? [`apps/web/app/api/internal/consumers/${m.key}/**`] : [])],
+    inputs: [section, `${ARCH}/README.md#4.4`, `${ARCH}/contracts/events.md#2`, `${ARCH}/contracts/events.md#3`, `${ARCH}/contracts/events.md#5`,
       ...(m.outbox ? [`${ARCH}/adr/ADR-0010-transactional-outbox.md`] : [])],
     srs: ["NFR-03", "NFR-02"],
-    adrs: [...new Set(["ADR-0009", ...(m.outbox ? ["ADR-0010"] : []), ...adrs])],
+    adrs: [...new Set(["ADR-0043", ...(m.outbox ? ["ADR-0010"] : []), ...adrs])],
     description:
-      `Produce and consume exactly the detail-types listed for ${m.key} in events.md §5. ` +
-      (m.consumes ? `Consumer ${m.key}-events via QmathEventConsumer, idempotent on detail.meta.eventId. ` : "") +
-      (m.outbox ? `Critical events go through the OUTBOX# item + ${m.key}-outbox-relay (DynamoDB Stream filtered to OUTBOX#).` : ""),
+      `Produce and consume exactly the detail-types listed for ${m.key} in events.md §5, with the @qmath/events helpers (PLT-03). ` +
+      `Every event is written as a row in ${m.key}.outbox in the same transaction as the state change. ` +
+      (m.consumes ? `Consume the ${m.key}_events queue in POST /api/internal/consumers/${m.key} (called by pg_cron through pg_net), ` +
+        `idempotent on meta.eventId, with version guards and tombstone checks; a message read more than 5 times moves to ${m.key}_events_dlq. ` : ""),
     acceptance: [unitGate, `pnpm --filter @qmath/contracts run compat -- --module ${m.key}`],
     done_when: `All ${m.key} producer/consumer entries of events.md §5 are implemented and validated against @qmath/contracts schemas.`,
   });
@@ -141,57 +155,61 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
   let adminId: string | undefined;
   if (m.admin_port) {
     adminId = add(`${m.epic}:admin-port`, {
-      title: `${m.title}: ${m.key}-admin-port (IAM-invoked by admin-bff only)`,
+      title: `${m.title}: admin port (TypeScript interface used only by the admin app)`,
       role: "ts-backend",
       depends_on: [apiId],
-      owns_paths: [`${svc}/src/admin-port/**`],
-      inputs: [section, `${ARCH}/README.md#5.11`, `${ARCH}/adr/ADR-0007-admin-api-bff.md`, `${ARCH}/contracts/api.md#4.11`],
+      owns_paths: [`${mod}/admin/**`],
+      inputs: [section, `${ARCH}/README.md#5.11`, `${ARCH}/contracts/api.md#4.11`],
       srs: ["FR-ADM-03", "NFR-06"],
-      adrs: ["ADR-0007"],
-      description: `Admin operations for ${m.key} used by admin-bff. Invoke permission only for the admin-bff role. No student-plane route.`,
+      adrs: ["ADR-0043"],
+      description:
+        `Admin operations for ${m.key}, exported from ${mod}/admin and called only by the admin module's route handlers in apps/admin. ` +
+        `Each operation takes the verified admin identity, checks its role and writes through the fail-closed audit helper. No student-plane route.`,
       acceptance: [unitGate],
-      done_when: `Admin port operations from api.md §4.11 for ${m.key} are implemented with an IAM policy test proving only admin-bff can invoke.`,
+      done_when: `Admin port operations from api.md §4.11 for ${m.key} are implemented, and a test proves that a student identity cannot call them.`,
     });
   }
 
   let privacyId: string | undefined;
   if (m.privacy) {
     privacyId = add(`${m.epic}:privacy`, {
-      title: `${m.title}: PrivacyParticipant export + erasure handlers and retention`,
+      title: `${m.title}: privacy participant (export, erasure) and retention purge`,
       role: "security",
-      depends_on: [eventsId, "FND-04"],
-      owns_paths: [`${svc}/src/privacy/**`],
+      depends_on: [eventsId],
+      owns_paths: [`${mod}/privacy/**`],
       inputs: [`${ARCH}/README.md#11.4`, `${ARCH}/README.md#11.5`, `${ARCH}/contracts/events.md#6`, `${ARCH}/adr/ADR-0019-gdpr-rights-and-retention.md`],
       srs: ["PRV-05", "PRV-04", "FR-AUTH-04"],
-      adrs: ["ADR-0019"],
-      description: `Export all ${m.key} data for a qmathUserId; erase or tombstone it on user.deleted; emit the gdpr.* completion event. Apply README §11.5 TTLs.`,
+      adrs: ["ADR-0019", "ADR-0043"],
+      description:
+        `Implement the PrivacyParticipant interface from @qmath/events for ${m.key}: export all its data for a qmathUserId; erase or ` +
+        `tombstone it on user.deleted; emit the gdpr.* completion event. The retention purge job itself is created by the data task.`,
       acceptance: [unitGate],
-      done_when: `Export returns every ${m.key} item class for a user; erasure leaves no personal data; both are idempotent and tested.`,
+      done_when: `Export returns every ${m.key} row class for a user; erasure leaves no personal data; both are idempotent and tested.`,
     });
   }
 
   const obsId = add(`${m.epic}:obs`, {
-    title: `${m.title}: alarms, dashboard widgets, reserved concurrency and maintenance mode`,
-    role: "infra-cdk",
-    depends_on: [lastBuild, eventsId, ...(adminId ? [adminId] : []), ...(privacyId ? [privacyId] : [])],
-    owns_paths: [`${stacks}/observability.ts`],
-    inputs: [`${ARCH}/README.md#13`, `${ARCH}/README.md#8`, section],
+    title: `${m.title}: health, maintenance flag, error reporting and fixed-cardinality metrics`,
+    role: "ts-backend",
+    depends_on: [lastBuild, eventsId, "PLT-07", ...(adminId ? [adminId] : []), ...(privacyId ? [privacyId] : [])],
+    owns_paths: [`${mod}/ops/**`],
+    inputs: [`${ARCH}/README.md#13`, section, `${ARCH}/contracts/api.md#2`],
     srs: ["NFR-09", "NFR-02", "FR-ADM-06"],
-    adrs: ["ADR-0022"],
-    acceptance: [`pnpm --filter @qmath/infra run test -- ${m.key}`],
-    done_when: `Module alarms (errors, throttles, DLQ > 0) route to the right SNS topics and concurrency matches README §8.`,
+    adrs: ["ADR-0043"],
+    acceptance: [unitGate],
+    done_when: `The ${m.key} health route checks only Postgres and configuration, maintenance mode returns 503 MAINTENANCE, errors reach Sentry with the module tag, and queue depth/DLQ metrics are reported.`,
   });
 
   add(`${m.epic}:tests`, {
-    title: `${m.title}: contract and dev integration tests`,
+    title: `${m.title}: contract and integration tests against a local Supabase stack`,
     role: "qa",
     depends_on: [obsId, ...buildIds],
-    owns_paths: [`${svc}/test/integration/**`],
+    owns_paths: [`packages/modules/test/integration/${m.key}/**`],
     inputs: [section, ...contractInputs, `${ARCH}/contracts/events.md#7`],
     srs: m.srs,
     deploys_dev: true,
-    acceptance: [unitGate, `pnpm --filter ${pkg} run test:integration`],
-    done_when: `Integration tests against dev exercise every route and event for ${m.key}, including a dependency-outage case.`,
+    acceptance: [unitGate, `pnpm --filter ${pkg} run test:integration -- ${m.key}`],
+    done_when: `Integration tests exercise every route and event for ${m.key} against \`supabase start\`, including a dependency-outage case.`,
   });
 
   return { tasks, refs };

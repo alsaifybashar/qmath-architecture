@@ -1,0 +1,210 @@
+epic: PLT
+title: Platform foundation (Vercel + Supabase + Bedrock EU)
+description: >
+  The shared platform every module builds on (ADR-0043): Supabase projects and migrations, per-module schemas with
+  RLS, the outbox and pgmq event library, the two Next.js apps on Vercel (arn1), Supabase Auth, the Bedrock-only AWS
+  account, observability, backups and the deploy workflow. Replaces the AWS FND and ORG epics.
+tasks:
+  - id: PLT-01
+    title: Supabase local stack, project config and the SQL migration pipeline
+    wave: 1
+    role: platform
+    depends_on: [MONO-01]
+    owns_paths: [supabase/config.toml, supabase/seed.sql, supabase/migrations/*_platform_*.sql, supabase/tests/platform/**, package.json]
+    inputs:
+      - docs/architecture/adr/ADR-0043-managed-platform-vercel-supabase.md
+      - docs/architecture/README.md#3.3
+      - docs/architecture/README.md#4.3
+    srs: [C-09, NFR-10, NFR-11]
+    adrs: [ADR-0043]
+    description: >
+      Add the Supabase CLI as a root devDependency and root scripts db:start, db:reset, db:lint (supabase db lint) and
+      db:test (supabase test db). supabase/config.toml targets the eu-north-1 projects (IDs from env, never committed)
+      and enables the pgmq, pg_cron, pg_net and pgtap extensions in a first platform migration
+      (<timestamp>_platform_<change>.sql). seed.sql holds synthetic data
+      only. Migrations follow expand -> backfill -> contract.
+    acceptance:
+      - pnpm run db:lint
+      - pnpm run db:test
+    done_when: "A clean clone runs `pnpm run db:start && pnpm run db:test` with the extensions enabled and a pgTAP smoke test passing."
+
+  - id: PLT-02
+    title: Per-module schemas, module roles, RLS-by-default and isolation tests
+    wave: 1
+    role: security
+    depends_on: [PLT-01]
+    owns_paths: [supabase/migrations/*_platform_schemas.sql, supabase/tests/isolation/**]
+    inputs:
+      - docs/architecture/README.md#4.3
+      - docs/architecture/adr/ADR-0043-managed-platform-vercel-supabase.md
+      - docs/architecture/hosting-alternatives.md#6
+    srs: [NFR-01, NFR-05, NFR-06, NFR-08]
+    adrs: [ADR-0043]
+    description: >
+      Create the 11 module schemas (profile, content, exams, tutor, analytics, adaptive, planner, notifications,
+      gamification, billing, admin) plus `platform`, and one database role per module with usage and DML only on its own schema. Revoke public
+      access, set default privileges, and add an event trigger or test that fails when a table is created without RLS.
+    acceptance:
+      - pnpm run db:lint
+      - pnpm run db:test
+    done_when: "pgTAP tests prove each module role cannot read or write another module's schema and that every table has RLS enabled."
+
+  - id: PLT-03
+    title: "@qmath/events: outbox, pgmq dispatcher, consumer helper and PrivacyParticipant interface"
+    wave: 1
+    role: ts-backend
+    depends_on: [PLT-02, CON-01]
+    owns_paths: [packages/events/**, supabase/migrations/*_platform_events.sql, supabase/tests/events/**]
+    inputs:
+      - docs/architecture/README.md#4.4
+      - docs/architecture/contracts/events.md#1
+      - docs/architecture/contracts/events.md#2
+      - docs/architecture/contracts/events.md#3
+      - docs/architecture/adr/ADR-0010-transactional-outbox.md
+    srs: [NFR-02, NFR-03]
+    adrs: [ADR-0010, ADR-0043]
+    description: >
+      SQL (README §4.4): a helper that creates <module>.outbox and <module>.processed_events (kept 7 days) and the
+      {module}_events / {module}_events_dlq queues; platform.subscriptions from events.md §3; platform.dispatch_outbox()
+      run by pg_cron every 10 s; and the pg_cron + pg_net job that calls POST /api/internal/consumers/{module} every 30 s
+      with the consumer shared secret. TypeScript: writeOutbox(tx, envelope) validated against @qmath/contracts; a drain
+      helper for consumer routes (batches of 10, idempotency on meta.eventId, tombstone check, move to the DLQ after 5
+      reads); replay with a replay-name marker. Export the PrivacyParticipant interface (export, erase) used by modules.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/events
+      - pnpm run db:test
+    done_when: "Tests show at-least-once fan-out, duplicate suppression, dead-lettering after max attempts and replay, with no event lost when the dispatcher fails."
+
+  - id: PLT-04
+    title: Next.js apps apps/web and apps/admin on Vercel (arn1), i18n, request middleware
+    wave: 1
+    role: platform
+    depends_on: [MONO-01, CON-02]
+    owns_paths: [apps/web/package.json, apps/web/next.config.ts, apps/web/vercel.json, apps/web/tsconfig.json, apps/web/app/layout.tsx, "apps/web/app/[locale]/layout.tsx", "apps/web/app/[locale]/page.tsx", apps/web/middleware.ts, apps/web/i18n/**, apps/admin/package.json, apps/admin/next.config.ts, apps/admin/vercel.json, apps/admin/tsconfig.json, apps/admin/app/layout.tsx, apps/admin/app/page.tsx, apps/admin/middleware.ts, packages/server/src/next/**, packages/modules/package.json, packages/modules/tsconfig.json, packages/modules/src/index.ts]
+    inputs:
+      - docs/architecture/README.md#3
+      - docs/architecture/README.md#4.2
+      - docs/architecture/README.md#9
+      - docs/architecture/contracts/api.md#2
+    srs: [C-03, C-04, FR-LRN-02, FR-ADM-01, FR-ADM-06]
+    adrs: [ADR-0043, ADR-0012, ADR-0025]
+    description: >
+      Two Next.js (App Router, TypeScript strict) apps, each its own Vercel project with functions pinned to arn1.
+      apps/web serves the student plane and the static lesson bundles; apps/admin is a separate project and domain.
+      Middleware adds x-correlation-id, the maintenance 503 check from admin.flags, problem+json errors and security
+      headers (CSP, COOP). Route-handler helpers live in packages/server/src/next. i18n en/sv with locale routing.
+      Also create the empty @qmath/modules package (packages/modules) that the module epics fill, one folder per module.
+    acceptance:
+      - pnpm turbo run lint typecheck test build --filter=@qmath/web --filter=@qmath/admin
+    done_when: "Both apps build, render a bilingual shell, return problem+json with x-correlation-id on errors, and vercel.json pins functions to arn1."
+
+  - id: PLT-05
+    title: Supabase Auth (email, Google, Microsoft, Apple, TOTP), qm:uid access-token hook, @qmath/authz rewrite
+    wave: 1
+    role: security
+    depends_on: [PLT-02, PLT-04]
+    owns_paths: [supabase/migrations/*_platform_auth*.sql, supabase/tests/auth/**, packages/authz/**, apps/web/app/auth/**, apps/admin/app/auth/**]
+    inputs:
+      - docs/architecture/adr/ADR-0028-identity-claim-source.md
+      - docs/architecture/adr/ADR-0026-internal-user-id.md
+      - docs/architecture/contracts/api.md#2
+      - docs/architecture/README.md#10
+    srs: [FR-AUTH-01, FR-AUTH-02, FR-AUTH-03, FR-ADM-01, FR-ADM-02, NFR-07]
+    adrs: [ADR-0026, ADR-0028, ADR-0043]
+    description: >
+      Configure the providers and TOTP MFA in supabase/config.toml (secrets from env). A custom access-token hook maps
+      the Supabase user to profile's qmathUserId (ULID, created idempotently) and adds the qm:uid and qm:roles claims;
+      it fails closed. Rewrite @qmath/authz to read a verified Supabase JWT: student identity from qm:uid only, recent
+      authentication from the amr timestamps, admin access only with an admin.admins row and aal2. Server-side session
+      cookies via @supabase/ssr; tokens never in localStorage.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/authz
+      - pnpm run db:test
+    done_when: "Tests prove a token without qm:uid is rejected, a student token never passes an admin check, and admin access needs aal2."
+
+  - id: PLT-06
+    title: Bedrock-only AWS account - Vercel and GitHub OIDC roles, EU-only guard, budget
+    wave: 1
+    role: security
+    depends_on: [MONO-01]
+    owns_paths: [ops/aws/**]
+    inputs:
+      - docs/architecture/adr/ADR-0002-eu-residency-guardrails.md
+      - docs/architecture/adr/ADR-0014-ai-model-portfolio.md
+      - docs/architecture/adr/ADR-0043-managed-platform-vercel-supabase.md
+    srs: [C-08, PRV-07, NFR-06]
+    adrs: [ADR-0002, ADR-0014, ADR-0043]
+    description: >
+      JSON policies and an idempotent AWS CLI script under ops/aws/: an OIDC provider and role for Vercel (per project and
+      environment) and for GitHub Actions (ai-golden-set and db-backup only), bedrock:InvokeModel* limited to
+      eu.anthropic.* inference profiles in eu-north-1, the EU-only Bedrock guard (scp-bedrock-eu-only.json), the off-site
+      backup bucket in eu-north-1 with a lifecycle rule, and a Bedrock budget with alerts. The account ID is a placeholder.
+    acceptance:
+      - node --test ops/aws/test
+    done_when: "Policy tests prove no non-eu inference profile, no wildcard action, no region outside eu-north-1 and no long-lived access keys."
+
+  - id: PLT-07
+    title: Observability - Sentry (EU), structured logs, fixed-cardinality metrics, uptime and spend limits
+    wave: 1
+    role: platform
+    depends_on: [PLT-04]
+    owns_paths: [packages/server/src/obs/**, apps/web/instrumentation.ts, apps/admin/instrumentation.ts, docs/operations/monitoring.md]
+    inputs:
+      - docs/architecture/adr/ADR-0040-operations-readiness.md
+      - docs/architecture/hosting-alternatives.md#7
+      - docs/architecture/README.md#13
+    srs: [NFR-09, C-06, FR-ADM-05]
+    adrs: [ADR-0040, ADR-0043]
+    description: >
+      Sentry in both apps (EU data region, no personal data, module tag). A JSON logger and a metrics helper with a fixed
+      dimension table (no user IDs or release strings as dimensions). monitoring.md lists the uptime checks, the alert
+      routes, and the hard spend limits to set in Vercel Spend Management, the Supabase spend cap and AWS Budgets.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/server
+      - test -s docs/operations/monitoring.md
+    done_when: "Errors from both apps reach Sentry with correlation ids, metric dimensions are tested against the fixed table, and every spend limit is documented."
+
+  - id: PLT-08
+    title: Backups - nightly pg_dump to the off-site bucket, restore script and restore runbook
+    wave: 1
+    role: ops-docs
+    depends_on: [PLT-01, PLT-06]
+    owns_paths: [.github/workflows/db-backup.yml, ops/db/**, docs/operations/runbooks/rb-01-database-restore.md]
+    inputs:
+      - docs/architecture/README.md#12
+      - docs/architecture/hosting-alternatives.md#8
+      - docs/architecture/adr/ADR-0043-managed-platform-vercel-supabase.md
+    srs: [C-07, NFR-12]
+    adrs: [ADR-0043]
+    description: >
+      A scheduled GitHub Actions workflow takes an encrypted pg_dump of prod and dev and uploads it to the eu-north-1 bucket
+      through the GitHub OIDC role (PLT-06). ops/db/restore.sh restores a dump into a scratch project. The runbook covers
+      Supabase daily backups, PITR (from 10k students) and the off-site dump, with trigger, diagnosis, actions, rollback
+      and escalation.
+    acceptance:
+      - npx --yes @action-validator/cli .github/workflows/db-backup.yml
+      - bash -n ops/db/restore.sh
+      - test -s docs/operations/runbooks/rb-01-database-restore.md
+    done_when: "The workflow validates, the restore script is syntax-checked, and the runbook states an RTO under one working day."
+
+  - id: PLT-09
+    title: Deploy workflow - migrations to dev, checks, prod approval, Vercel promotion and instant rollback
+    wave: 1
+    role: platform
+    depends_on: [PLT-01, PLT-04]
+    owns_paths: [.github/workflows/deploy.yml, docs/operations/runbooks/rb-03-deploy-rollback.md]
+    inputs:
+      - docs/architecture/adr/ADR-0043-managed-platform-vercel-supabase.md
+      - docs/architecture/README.md#14
+      - docs/architecture/hosting-alternatives.md#5
+    srs: [NFR-10, NFR-11]
+    adrs: [ADR-0043, ADR-0040]
+    description: >
+      On main: apply Supabase migrations to dev, wait for the Vercel dev deployment, run smoke checks; then the GitHub
+      environment `prod` (one reviewer, no self-review, main only) gates `supabase db push` to prod and `vercel promote`.
+      Honour the deploy freeze flag. A migration that drops or rewrites data needs the `destructive-migration` label.
+      The rollback runbook uses Vercel instant rollback and expand/contract migrations.
+    acceptance:
+      - npx --yes @action-validator/cli .github/workflows/deploy.yml
+      - test -s docs/operations/runbooks/rb-03-deploy-rollback.md
+    done_when: "The workflow validates, prod needs an approval, migrations run before promotion, and the rollback runbook is linked from the workflow."

@@ -1,10 +1,11 @@
 # Role: frontend
 
-You build `apps/student-web` and `apps/admin-web`: static single-page apps served from S3 behind CloudFront.
+You build `apps/web` (students) and `apps/admin` (administrators): Next.js App Router apps on Vercel.
 
-- Use the framework and structure the WEB/AWB epic tasks set up; do not add a new one. Code is TypeScript strict, and every route is a code-split chunk.
+- Use the structure the PLT, WEB and AWB tasks set up; do not add a new framework. Code is TypeScript strict. Prefer server components; use client components only for interactivity.
 - Every user-facing string goes through i18n with both English and Swedish, and no string is hard-coded in components. Maths renders with KaTeX.
 - Accessibility to WCAG 2.2 AA: semantic HTML, keyboard paths, visible focus, labels and colour contrast. Test with Testing Library queries by role.
 - Call APIs only through the typed clients generated from `@qmath/contracts`. Handle problem+json errors, maintenance mode (503) and offline states.
-- Auth uses Cognito with PKCE. Tokens stay in memory, never in localStorage. The admin app never shares code paths that could send a student token to an admin origin.
-- No third-party trackers, fonts or CDNs. Analytics events are sent only after consent (README §11).
+- Auth uses Supabase Auth with server-side session cookies (`@supabase/ssr`). Tokens never go to localStorage. The admin app is a separate project and never shares code paths that could send a student session to an admin route.
+- Lessons render from the static bundles, so they work with every backend down.
+- No third-party trackers, fonts or CDNs. Analytics events are sent only after consent.

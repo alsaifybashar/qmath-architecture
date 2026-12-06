@@ -1,54 +1,54 @@
 epic: AWB
-title: Admin SPA (apps/admin-web)
-description: Separate SPA on admin.qmath.<tld>; admin Cognito pool with MFA; every call goes through admin-bff.
+title: Admin app (apps/admin)
+description: Separate Next.js app and Vercel project on admin.qmath.<tld> behind an IP allowlist; admin role with MFA aal2; every call goes through the admin routes.
 tasks:
   - id: AWB-01
-    title: Admin SPA shell, admin-pool PKCE auth with MFA, role-aware navigation
+    title: Admin navigation, sign-in with mandatory TOTP (aal2), role-aware navigation
     wave: 3
     role: frontend
-    depends_on: [MONO-01, ADM:api, FND-12]
-    owns_paths: [apps/admin-web/package.json, apps/admin-web/src/app/**, apps/admin-web/src/auth/**, apps/admin-web/vite.config.ts]
+    depends_on: [PLT-04, PLT-05, ADM:api]
+    owns_paths: ["apps/admin/app/(app)/**", apps/admin/components/**]
     inputs: [docs/architecture/README.md#5.11, docs/architecture/README.md#10]
     srs: [FR-ADM-01, FR-ADM-02]
-    acceptance: ["pnpm turbo run lint typecheck test build --filter=@qmath/admin-web"]
-    done_when: "Only admin-pool tokens work; nav items follow groups admin-super/support/finance/cms-editor/cms-reviewer."
+    acceptance: ["pnpm turbo run lint typecheck test build --filter=@qmath/admin"]
+    done_when: "Only users with an admin.admins row and aal2 get in; nav items follow roles admin-super/support/finance/cms-editor/cms-reviewer."
   - id: AWB-02
     title: User support views (search, view, suspend, subscriptions, refunds)
     wave: 3
     role: frontend
     depends_on: [AWB-01, PRF:admin-port, BIL:admin-port]
-    owns_paths: [apps/admin-web/src/features/users/**, apps/admin-web/src/features/billing/**]
+    owns_paths: [apps/admin/features/users/**, apps/admin/features/billing/**]
     inputs: [docs/architecture/contracts/api.md#4.11, docs/architecture/README.md#5.11]
     srs: [FR-ADM-03]
-    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin-web"]
-    done_when: "Suspend and refund need a reason and show the audit reference returned by admin-bff."
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin"]
+    done_when: "Suspend and refund need a reason and show the audit reference returned by the admin route."
   - id: AWB-03
     title: GDPR export/erasure console with step-up and two-person approval
     wave: 3
     role: frontend
     depends_on: [AWB-01, PRF:worker:gdpr-orchestrator]
-    owns_paths: [apps/admin-web/src/features/gdpr/**]
+    owns_paths: [apps/admin/features/gdpr/**]
     inputs: [docs/architecture/README.md#11.4, docs/architecture/adr/ADR-0019-gdpr-rights-and-retention.md]
     srs: [FR-ADM-04, PRV-05]
-    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin-web"]
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin"]
     done_when: "A request needs a second approver; tracker status per module is visible."
   - id: AWB-04
     title: Bilingual CMS editor with preview, review workflow and version history
     wave: 3
     role: frontend
     depends_on: [AWB-01, CNT:admin-port, WEB-04]
-    owns_paths: [apps/admin-web/src/features/cms/**]
+    owns_paths: [apps/admin/features/cms/**]
     inputs: [docs/architecture/README.md#5.2, SRS.md#2.1]
     srs: [FR-ADM-07, C-04]
-    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin-web"]
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin"]
     done_when: "Markdown + LaTeX + widget editing with live preview via packages/render; draft -> review -> published states enforced by role."
   - id: AWB-05
     title: Feature flags, maintenance mode, health and cost dashboards
     wave: 3
     role: frontend
     depends_on: [AWB-01, ADM:worker:monitoring]
-    owns_paths: [apps/admin-web/src/features/ops/**]
+    owns_paths: [apps/admin/features/ops/**]
     inputs: [docs/architecture/README.md#4.5, docs/architecture/README.md#13]
     srs: [FR-ADM-05, FR-ADM-06, NFR-09]
-    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin-web"]
-    done_when: "Toggling maintenance for a module reaches client.json within 2 minutes on dev; health and AI spend show cached values."
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin"]
+    done_when: "Toggling maintenance for a module takes effect within 30 seconds on dev; health, Vercel/Supabase/Bedrock cost and AI spend show cached values."

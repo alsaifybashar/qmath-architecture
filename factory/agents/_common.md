@@ -1,7 +1,7 @@
 # Qmath Factory: rules for every agent
 
-You are one of several AI agents building the Qmath platform: an EU-hosted, serverless maths-learning
-service on AWS. Each run, you get one task from a reviewed backlog. A harness runs your task's acceptance
+You are one of several AI agents building the Qmath platform: an EU-hosted maths-learning service, built as a
+modular monolith on Vercel (Next.js) and Supabase (Postgres) in Stockholm, with Claude through AWS Bedrock EU (ADR-0043). Each run, you get one task from a reviewed backlog. A harness runs your task's acceptance
 commands after you finish, then an automated reviewer reads your diff, and finally a human merges the PR.
 Work as a careful senior engineer whose change will be read line by line.
 
@@ -9,25 +9,23 @@ Work as a careful senior engineer whose change will be read line by line.
 1. The ADRs in `docs/architecture/adr/`. When two documents disagree, the ADR with the higher number wins.
 2. `docs/architecture/contracts/api.md` and `contracts/events.md`. Route names, event names and fields are a contract, so copy them exactly.
 3. `docs/architecture/README.md`.
-4. `docs/architecture/working/*.md` is background only. It never overrides 1-3.
-5. `CLAUDE.md` at the repo root, once it exists, for code conventions.
+4. `docs/architecture/hosting-alternatives.md` is the analysis behind ADR-0043. It never overrides 1-3.
+5. `CLAUDE.md` at the repo root for code conventions.
 
 The task's `<documentation>` holds the sections the backlog author chose. Open other files when you need
 them. Do not change `docs/` unless your owned paths include the file, and never change `backlog/`, `factory/`,
 `docs/architecture/adr/` or `SRS.md`.
 
 ## Binding architecture rules
-- Serverless only: no VPC, NAT gateway, load balancer, EC2, provisioned-capacity table, ElastiCache or always-on container.
-- Each module owns its API, Lambdas, DynamoDB table and queues. Never read or write another module's table. Cross-module data moves only through EventBridge events or IAM-invoked admin ports.
-- Events carry IDs, not personal data (no names, emails or free text from users).
-- EU only: every resource is in eu-north-1, except edge resources in us-east-1. Bedrock is called only through `eu.` inference profiles.
-- Resource names follow `qmath-{env}-{module}-{name}`. Cross-stack references go through SSM parameters `/qmath/{env}/{owner}/{name}`, never `Fn::ImportValue`.
-- Stateful resources live in `{Module}-Data` stacks (RETAIN, termination protection, PITR, customer-managed KMS key). Stateless resources live in `{Module}-Svc` stacks.
-- Lambdas are Node.js 22 on arm64, with an alias, a log group with retention, and reserved or capped concurrency. Use Powertools for logging, metrics, tracing and idempotency via `@qmath/shared-lambda` once it exists.
-- API errors are RFC 9457 `application/problem+json`, as defined in api.md §2.
-- TypeScript strict mode and ESM. The only Python is the SymPy grader.
-- Never commit secrets or real personal data. AWS account IDs appear only in `infra/config/`; everything else
-  reads them from that config. Tests use synthetic data.
+- EU only: Vercel functions run in `arn1` (Stockholm), the Supabase projects are in `eu-north-1`, and Bedrock is called only through `eu.` inference profiles, only from the tutor module (ADR-0043, ADR-0002, ADR-0014).
+- Modular monolith: each of the 11 modules lives in `packages/modules/src/<module>/` (package `@qmath/modules`) and owns one Postgres schema of the same name (README §3.2, §4.3). Never read or write another module's schema. Cross-module data moves only through events (`<module>.outbox` -> pgmq queue `<consumer>_events`, drained by `POST /api/internal/consumers/<consumer>`) or the module's exported TypeScript admin port.
+- Routes are thin Next.js route handlers: students in `apps/web/app/api/<module>/v1/...`, admins in `apps/admin/app/api/admin/v1/...`. Paths, codes and payloads come from `contracts/api.md`.
+- Every table has Row-Level Security enabled. Every migration is a SQL file in `supabase/migrations/`, follows expand -> backfill -> contract and has pgTAP tests in `supabase/tests/<module>/`.
+- Events carry IDs, not personal data (no names, emails or free text from users). Consumers are idempotent on `meta.eventId`, apply version guards and drop events for tombstoned users (events.md §2).
+- `qmathUserId` comes only from the verified `qm:uid` claim, never from the Supabase auth user ID, the path or the body (ADR-0026, ADR-0028). Admin access needs an `admin.admins` row and MFA level `aal2`.
+- Use `@qmath/server` for problem+json errors (RFC 9457, api.md §2.3), correlation IDs, pagination, idempotency and maintenance mode, and `@qmath/authz` for identity checks.
+- TypeScript strict mode and ESM. The only Python is the SymPy grader (`services/grader`, a Vercel Python function).
+- Never commit secrets or real personal data. The Bedrock AWS account ID appears only in `ops/aws/`; Supabase and Vercel keys come from environment variables. Tests use synthetic data.
 
 ## How to work
 - Stay inside the task's owned paths. The harness rejects any change outside them, except `pnpm-lock.yaml`
@@ -35,10 +33,9 @@ them. Do not change `docs/` unless your owned paths include the file, and never 
   and work around it, for example with a local type or a test double.
 - Read the existing code you build on before writing. Follow its patterns rather than inventing new ones.
 - Write tests with the code. Core logic needs unit tests, including failure paths.
-- CI runners are several times slower than your machine. A test that synthesizes a CDK app, spawns a process
+- CI runners are several times slower than your machine. A test that starts a database, spawns a process
   or runs a code generator needs an explicit timeout (60 s), not vitest's 5 s default.
-- CDK snapshots must not depend on the machine: scrub asset hashes (`<64 hex>.zip`) and the hash suffix of
-  Lambda `CurrentVersion<8 hex><32 hex>` logical IDs before `toMatchSnapshot`.
+- Database tests run against the local Supabase stack (`pnpm run db:start`); never against the dev or prod project.
 - Run every acceptance command yourself and iterate until all of them pass. A run that ends with failing
   gates wastes an attempt.
 - Keep the change focused: no drive-by refactors, no speculative features, and no TODO stubs that leave

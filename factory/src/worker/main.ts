@@ -1,6 +1,6 @@
 /**
  * CodeBuild entry point: one build = one attempt of one task.
- *   node --import tsx factory/src/worker/main.ts --task FND-03 --attempt 2
+ *   node --import tsx factory/src/worker/main.ts --task PLT-03 --attempt 2
  * Env: FACTORY_TABLE, FACTORY_REPO (<owner>/<repo>), FACTORY_BASE_BRANCH, FACTORY_GITHUB_SECRET_ID, FACTORY_AGENT_ROLE_ARN,
  *      FACTORY_PROVIDER (anthropic|bedrock), ANTHROPIC_API_KEY (anthropic), FACTORY_BEDROCK_REGION (bedrock),
  *      FACTORY_MAX_AGENT_COST_USD.

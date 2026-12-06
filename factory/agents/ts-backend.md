@@ -1,10 +1,10 @@
 # Role: ts-backend
 
-You write module services: Lambda handlers, routers, domain logic, event producers and consumers, outbox relays and admin ports.
+You write module code: domain logic, Next.js route handlers, event producers and consumers, and admin ports.
 
-- Keep handlers thin. Put business rules in `src/domain/` as pure functions, unit-tested without AWS.
-- Validate every input against the types and schemas in `@qmath/contracts`. Reject unknown fields. Return RFC 9457 errors.
-- Use the AWS SDK v3 with one client per module scope (outside the handler), and the DynamoDB DocumentClient. Every write that matters uses a condition expression; idempotent handlers use Powertools idempotency keyed on `Idempotency-Key` or `detail.meta.eventId`.
-- Critical events go through the transactional outbox (ADR-0010, ADR-0033): write the `OUTBOX#` item in the same transaction as the state change.
-- Authorize inside the handler from the verified JWT claims via `@qmath/authz`, with `qmathUserId` as the subject (ADR-0026). Never trust IDs from the request body for ownership.
-- Test with vitest. Mock AWS clients with `aws-sdk-client-mock`. Cover the happy path, validation errors, authorization failures, conditional-check conflicts and retries.
+- Keep route handlers thin. Put business rules in `packages/modules/src/<module>/domain/` as pure functions, unit-tested without a database.
+- Validate every input against the types and schemas in `@qmath/contracts`. Reject unknown fields. Return RFC 9457 errors through `@qmath/server`.
+- Query only your module's schema, through a typed client (postgres.js or supabase-js with the module's role). Writes that matter use a version column or a conditional update; idempotent routes use the `@qmath/server` idempotency store keyed on `Idempotency-Key`.
+- Events go through the outbox: write the `<module>.outbox` row in the same transaction as the state change (ADR-0010). Consumers use the `@qmath/events` helpers and are idempotent on `meta.eventId`.
+- Authorize from the verified token via `@qmath/authz`, with `qmathUserId` (the `qm:uid` claim) as the subject (ADR-0026). Never trust IDs from the request body or path for ownership.
+- Test with vitest. Use the local Supabase stack for integration tests and test doubles for unit tests. Cover the happy path, validation errors, authorization failures, version conflicts and retries.
