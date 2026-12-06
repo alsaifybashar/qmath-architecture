@@ -109,6 +109,11 @@ describe("scope check", () => {
     const r = checkScope(spec("A-01", { owns_paths: ["factory/**"] }), ["factory/src/x.ts"]);
     expect(r.forbidden).toEqual(["factory/src/x.ts"]);
   });
+
+  it("forbids the Claude Code project settings, hooks and skills", () => {
+    const r = checkScope(spec("A-01", { owns_paths: ["**"] }), [".claude/settings.json", ".claude/hooks/protect-paths.sh"]);
+    expect(r.forbidden).toEqual([".claude/settings.json", ".claude/hooks/protect-paths.sh"]);
+  });
 });
 
 describe("agent prompts", () => {
