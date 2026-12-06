@@ -45,17 +45,19 @@ tasks:
     srs: [NFR-09, NFR-10, C-06]
     adrs: [ADR-0022, ADR-0024, ADR-0027]
     description: >
-      Existing Identity Center (created by hand on 2026-12-02, management account 598373965627): organization
-      instance arn:aws:sso:::instance/ssoins-6508e25afe30858d, home region eu-north-1, single-Region, AWS-owned
-      key; identity store d-c36751afbb (Identity Center directory); MFA at every sign-in, 8 h portal session;
-      group qmath-admins (b0ece9bc-10e1-7002-d37e-1a94988f0cab). Put these IDs in infra/config (FND-01 owns it;
-      read them from there, or from SSM parameters if FND-01 chose that) and never create a second instance,
-      user or group in code. A temporary BootstrapAdmin permission set (ps-6508308f403a8b43) was created by
-      hand; leave it alone, a human deletes it after this task is deployed and verified.
+      Existing Identity Center (verified 2026-12-06, management account 863251547407): organization instance
+      arn:aws:sso:::instance/ssoins-7223c62d221f37d7 ("qmath-team"), home region us-east-1 (README §3.2 expects
+      eu-north-1; unresolved), single-Region; identity store 4448c4f8-20a1-70dc-0d4b-295ed2c63b00; delegated admin
+      537388953449. Permission sets are NOT enabled on the instance, there is no qmath-admins group and no
+      BootstrapAdmin permission set; the only groups are 379161608901-AdministratorAccess and
+      537388953449-AdministratorAccess. Read these IDs from infra/config (IDENTITY_CENTER) and never create a
+      second instance in code. BLOCKED until a human enables permission sets (or moves the instance to
+      eu-north-1), creates the qmath-admins group and creates the target accounts.
       Permission sets (AWS::SSO::PermissionSet, session 1-4 h): QmathAdmin (dev; AdministratorAccess),
       QmathDeveloper (dev), QmathReadOnly (prod and security), QmathOperator (prod; no data-plane PII read,
       working/02 item 7), QmathOpsApprover. Assign them to qmath-admins on the matching accounts
-      (security 698448790972, dev 117545859546, prod 714856392867, recovery 756721308025: read-only only).
+      (security, dev, prod and recovery: read-only only; none of these accounts exists yet, see
+      infra/config/accounts.ts).
       Break-glass alarms (ADR-0027, working/02 flow 11): EventBridge rules in the management account in
       eu-north-1 and us-east-1 on ConsoleLogin and AssumeRole by IAM users named breakglass-* or by root,
       to an SNS topic for the owners. Budgets: org 300, prod 250, dev 50, Bedrock+Marketplace 132, factory 300;

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { ORGANIZATION_ID } from '../../../config/accounts.js';
 
-export const ORGANIZATION_ID = 'o-v85a9fz81u';
+export { ORGANIZATION_ID };
 
 // Default CDK bootstrap qualifier; substituted for ${CDK_QUALIFIER} in the policy files.
 export const CDK_QUALIFIER = 'hnb659fds';
