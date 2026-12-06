@@ -26,7 +26,7 @@ const bedrock = { 'bedrock-eu-only': load('qmath-scp-bedrock-eu-only') };
 const baseline = { baseline: load('qmath-scp-protect-security-baseline') };
 const perimeter = { perimeter: load('qmath-rcp-data-perimeter') };
 
-const EXEC_ROLE = `arn:aws:iam::${ACCOUNT}:role/cdk-hnb659fds-cfn-exec-role-${ACCOUNT}-eu-north-1`;
+const EXEC_ROLE = `arn:aws:iam::${ACCOUNT}:role/cdk-qmath-cfn-exec-role-${ACCOUNT}-eu-north-1`;
 
 const inRegion = (aws: string, extra: RequestContext = {}): RequestContext => ({
   'aws:RequestedRegion': aws,
@@ -200,7 +200,7 @@ describe('scp-region-lock', () => {
       resource: `arn:aws:ssm:us-east-1:${ACCOUNT}:parameter${name}`,
       context: inRegion('us-east-1'),
     });
-    expect(evaluateDenyPolicies(regionLock, put('/cdk-bootstrap/hnb659fds/version')).allowed).toBe(true);
+    expect(evaluateDenyPolicies(regionLock, put('/cdk-bootstrap/qmath/version')).allowed).toBe(true);
     expect(evaluateDenyPolicies(regionLock, put('/cdk/exports/Stack/Ref')).allowed).toBe(false);
     expect(evaluateDenyPolicies(regionLock, put('/qmath/dev/data/blob')).allowed).toBe(false);
     expect(evaluateDenyPolicies(regionLock, put('/cdk-bootstrap/other/version')).allowed).toBe(false);
@@ -223,7 +223,7 @@ describe('scp-region-lock', () => {
     });
     expect(evaluateDenyPolicies(regionLock, put('qmath-prod-student-data')).allowed).toBe(false);
     expect(evaluateDenyPolicies(regionLock, { ...put('x'), action: 's3:CreateBucket', resource: 'arn:aws:s3:::qmath-data' }).allowed).toBe(false);
-    expect(evaluateDenyPolicies(regionLock, put('cdk-hnb659fds-assets-111122223333-us-east-1')).allowed).toBe(true);
+    expect(evaluateDenyPolicies(regionLock, put('cdk-qmath-assets-111122223333-us-east-1')).allowed).toBe(true);
   });
 
   it('grants no principal-name exemption: even OrganizationAccountAccessRole is denied in us-east-1', () => {
@@ -251,7 +251,7 @@ describe('scp-region-lock', () => {
       resource: `arn:aws:ecr:us-east-1:${ACCOUNT}:repository/${name}`,
       context: inRegion('us-east-1'),
     });
-    expect(evaluateDenyPolicies(regionLock, repo(`cdk-hnb659fds-container-assets-${ACCOUNT}-us-east-1`)).allowed).toBe(true);
+    expect(evaluateDenyPolicies(regionLock, repo(`cdk-qmath-container-assets-${ACCOUNT}-us-east-1`)).allowed).toBe(true);
     expect(evaluateDenyPolicies(regionLock, repo('qmath-images')).allowed).toBe(false);
     expect(evaluateDenyPolicies(regionLock, repo('cdk-evil-container-assets-1')).allowed).toBe(false);
     expect(evaluateDenyPolicies(regionLock, { ...repo('x'), resource: `arn:aws:ecr:eu-north-1:${ACCOUNT}:repository/qmath`, context: inRegion('eu-north-1') }).allowed).toBe(true);
@@ -269,7 +269,7 @@ describe('scp-region-lock', () => {
   });
 
   it('rejects look-alike cdk buckets for S3 data in us-east-1', () => {
-    for (const bucket of ['cdk-evil', 'cdk-hnb659fds-other-1', 'cdk-hnb659fds-assets-exfil', 'cdk-hnb659fds-assets-111122223333']) {
+    for (const bucket of ['cdk-evil', 'cdk-qmath-other-1', 'cdk-qmath-assets-exfil', 'cdk-qmath-assets-111122223333']) {
       const verdict = evaluateDenyPolicies(regionLock, {
         action: 's3:PutObject',
         resource: `arn:aws:s3:::${bucket}/key`,
@@ -279,14 +279,14 @@ describe('scp-region-lock', () => {
     }
     const create = evaluateDenyPolicies(regionLock, {
       action: 's3:CreateBucket',
-      resource: 'arn:aws:s3:::cdk-hnb659fds-assets-exfil',
+      resource: 'arn:aws:s3:::cdk-qmath-assets-exfil',
       context: inRegion('us-east-1', { 'aws:PrincipalAccount': ACCOUNT, 'aws:ResourceAccount': ACCOUNT }),
     });
     expect(create.allowed).toBe(false);
   });
 
   it('denies writes and replication to another account\'s bucket even if it is named like the CDK assets bucket', () => {
-    const bucket = 'cdk-hnb659fds-assets-222222222222-us-east-1';
+    const bucket = 'cdk-qmath-assets-222222222222-us-east-1';
     const request = (action: string, resource: string, resourceAccount: string) => ({
       action,
       resource,
@@ -299,11 +299,11 @@ describe('scp-region-lock', () => {
     }
     const foreignCreate = evaluateDenyPolicies(regionLock, request('s3:PutBucketReplication', `arn:aws:s3:::${bucket}`, '222222222222'));
     expect(foreignCreate.allowed).toBe(false);
-    expect(evaluateDenyPolicies(regionLock, request('s3:PutObject', `arn:aws:s3:::cdk-hnb659fds-assets-${ACCOUNT}-us-east-1/key`, ACCOUNT)).allowed).toBe(true);
+    expect(evaluateDenyPolicies(regionLock, request('s3:PutObject', `arn:aws:s3:::cdk-qmath-assets-${ACCOUNT}-us-east-1/key`, ACCOUNT)).allowed).toBe(true);
   });
 
   it('does not block CDK bootstrap bucket creation when the request carries no aws:ResourceAccount', () => {
-    const bucket = `arn:aws:s3:::cdk-hnb659fds-assets-${ACCOUNT}-us-east-1`;
+    const bucket = `arn:aws:s3:::cdk-qmath-assets-${ACCOUNT}-us-east-1`;
     const verdict = evaluateDenyPolicies(regionLock, {
       action: 's3:CreateBucket',
       resource: bucket,
@@ -415,7 +415,7 @@ describe('scp-deny-leave-org and scp-protect-security-baseline', () => {
     admin: `arn:aws:iam::${ACCOUNT}:role/Admin`,
     developer: `arn:aws:iam::${ACCOUNT}:role/Developer`,
     execRole: EXEC_ROLE,
-    securityExecRole: `arn:aws:iam::222222222222:role/cdk-hnb659fds-cfn-exec-role-222222222222-eu-north-1`,
+    securityExecRole: `arn:aws:iam::222222222222:role/cdk-qmath-cfn-exec-role-222222222222-eu-north-1`,
     breakGlass: `arn:aws:iam::${ACCOUNT}:role/BreakGlassAdmin`,
   };
   const as = (action: string, arn: string) => evaluateDenyPolicies(baseline, { action, context: { 'aws:PrincipalArn': arn } });
@@ -477,9 +477,9 @@ describe('scp-deny-leave-org and scp-protect-security-baseline', () => {
     'iam:DeleteRolePermissionsBoundary',
   ];
   const ROLE_ARNS = [
-    `arn:aws:iam::${ACCOUNT}:role/cdk-hnb659fds-cfn-exec-role-x`,
+    `arn:aws:iam::${ACCOUNT}:role/cdk-qmath-cfn-exec-role-x`,
     `arn:aws:iam::${ACCOUNT}:role/BreakGlassAdmin`,
-    `arn:aws:iam::${ACCOUNT}:role/some/path/cdk-hnb659fds-cfn-exec-role-x`,
+    `arn:aws:iam::${ACCOUNT}:role/some/path/cdk-qmath-cfn-exec-role-x`,
     `arn:aws:iam::${ACCOUNT}:role/path/BreakGlassAdmin`,
   ];
   const asOn = (action: string, principal: string, resource: string) =>
@@ -518,7 +518,7 @@ describe('scp-deny-leave-org and scp-protect-security-baseline', () => {
       expect(statement.Condition).toEqual({
         ArnNotLike: {
           'aws:PrincipalArn': [
-            'arn:aws:iam::*:role/cdk-hnb659fds-cfn-exec-role-*',
+            'arn:aws:iam::*:role/cdk-qmath-cfn-exec-role-*',
             'arn:aws:iam::*:role/BreakGlassAdmin',
           ],
         },
