@@ -7,6 +7,7 @@ Read `CLAUDE.md` first. It holds the binding architecture and engineering rules.
 1. Install the Node version in `.nvmrc`.
 2. Install pnpm. The version is pinned by `packageManager` in `package.json`.
 3. Run `pnpm install`.
+4. For database work, install Docker and run `pnpm run db:start` to start the local Supabase stack.
 
 ## Check your change
 
@@ -31,23 +32,25 @@ Run `pnpm affected` before you open a PR. CI runs the same checks, and CI also r
 - Keep a PR to one concern. Split work that touches several independent parts.
 - Put the task ID and the ADRs or contract sections the change implements in the PR description.
 - A PR that changes a contract (`docs/architecture/contracts/`) must pass the contract compatibility check.
-- A PR that replaces or deletes a table, bucket, Cognito pool, KMS key or archive needs the label `allow-stateful-change` and approval from a second CODEOWNER (`CLAUDE.md` §2.4).
+- A PR with a destructive migration (`DROP`, `TRUNCATE`, a column type change) or that deletes a Storage bucket needs the label `destructive-migration` and approval from a second CODEOWNER (`CLAUDE.md` §2.4).
+- Never edit a migration that is already on `main`. Add a new one.
 - Prod deploys need approval in the GitHub environment `prod`. The approver cannot be the author.
 
 ## Architecture decisions
 
 - Do not edit an accepted ADR. To change a decision, add a new ADR that supersedes the old one (`docs/architecture/adr/README.md`).
-- Architecture docs under `docs/architecture/working/` are background. Do not cite them as the source of a rule.
+- `docs/architecture/hosting-alternatives.md` is background for ADR-0043. Do not cite it as the source of a rule.
 
 ## Runbooks and alarms
 
-- Runbooks are SSM Automation YAML under `runbooks/`, with IDs RB-01 to RB-15. Playbooks are PB-01 to PB-06.
+- Runbooks are markdown under `docs/operations/runbooks/`, listed in the catalogue in its `README.md` (RB-xx, PB-xx). Steps that can be automated run as GitHub Actions jobs.
 - Each runbook has a trigger, a diagnosis, actions, a rollback and an escalation path.
-- Every critical alarm links to the runbook or playbook it needs. A missing link fails synth.
-- If your change adds an alarm, link it to an existing runbook or playbook, or add the runbook in the same PR.
+- Every critical alert links to the runbook or playbook it needs.
+- If your change adds an alert, link it to an existing runbook or playbook, or add the runbook in the same PR.
 
 ## Secrets and personal data
 
 - Never commit secrets, credentials or real personal data.
 - Tests use synthetic data only.
-- AWS account IDs go only in `infra/config/`.
+- Secrets go in Vercel environment variables or GitHub secrets, never in the repo.
+- The AWS account ID (Bedrock account) goes only in `ops/aws/`.
