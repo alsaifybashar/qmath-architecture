@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNTS, getEnvConfig, resolveEnvConfigs } from './index.js';
+import { ACCOUNTS, getEnvConfig, isCreated, resolveEnvConfigs } from './index.js';
 import { edgeEnvironment, regionalEnvironment } from '../lib/common/environment.js';
 
 describe('env config', () => {
   it('pins each environment to its own account in eu-north-1', () => {
     const dev = getEnvConfig('dev');
     const prod = getEnvConfig('prod');
-    expect(dev.account).toBe('117545859546');
-    expect(prod.account).toBe('714856392867');
     expect(dev.region).toBe('eu-north-1');
     expect(prod.region).toBe('eu-north-1');
     expect(dev.account).toBe(ACCOUNTS.dev);
@@ -34,6 +32,13 @@ describe('env config', () => {
 
   it('keeps dev and prod on different accounts', () => {
     expect(getEnvConfig('dev').account).not.toBe(getEnvConfig('prod').account);
+  });
+
+  it('marks accounts that do not exist yet so they can never be deployed to', () => {
+    expect(isCreated(ACCOUNTS.management)).toBe(true);
+    for (const name of ['security', 'dev', 'prod', 'recovery'] as const) {
+      expect(isCreated(ACCOUNTS[name])).toBe(false);
+    }
   });
 
   it('rejects unknown environments', () => {

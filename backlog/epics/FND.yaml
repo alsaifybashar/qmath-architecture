@@ -20,8 +20,10 @@ tasks:
       qmath-{env}-{module}-{name}, SSM parameter helper /qmath/{env}/{owner}/{name}, default tags,
       cdk-nag AwsSolutions + Serverless aspects. Account IDs are fixed in infra/config/accounts.ts and used by
       the dev/prod config (env.account = the matching ID, env.region = eu-north-1, edge stacks us-east-1):
-      organization o-v85a9fz81u; management 598373965627; qmath-security 698448790972; qmath-dev 117545859546;
-      qmath-prod 714856392867; qmath-recovery 756721308025. There is no qmath-factory account yet (ADR-0041).
+      organization o-cvgi7a46ul; management 863251547407 (verified 2026-12-06). qmath-security, qmath-dev,
+      qmath-prod and qmath-recovery are not created yet and carry a NOT-CREATED- marker instead of an ID.
+      Two other member accounts exist (537388953449 Identity Delegated Admin, 379161608901 Minimum Delightful
+      Product). There is no qmath-factory account yet (ADR-0041).
       A unit test asserts that dev and prod synthesize into their own account IDs and never each other's.
     acceptance:
       - pnpm --filter @qmath/infra run test
