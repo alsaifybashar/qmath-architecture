@@ -8,7 +8,8 @@ Plans 01, 02, 03 and 05 (the AWS architecture design, its diagrams and the Well-
 |---|---|---|
 | 01–03, 05 | AWS architecture design, diagrams, Well-Architected review v2 | Done; superseded by [ADR-0043](../architecture/adr/ADR-0043-managed-platform-vercel-supabase.md). At tag `aws-design-v1.1` |
 | 04 | [Qmath Factory: agent backlog + harness](04-qmath-factory-backlog-and-harness.md) | Backlog and local harness in use. The AWS-native harness part is no longer the target (see the note in the plan) |
-| 06 | Vercel + Supabase alignment: docs, rules, backlog and code cleanup for [ADR-0043](../architecture/adr/ADR-0043-managed-platform-vercel-supabase.md) | In progress on `platform/vercel-supabase` |
+| 06 | Vercel + Supabase alignment: docs, rules, backlog and code cleanup for [ADR-0043](../architecture/adr/ADR-0043-managed-platform-vercel-supabase.md) | Done (PR #28) |
+| 07 | Delivery plan after ADR-0043: Milestone 1, hybrid delivery, skills and agents | In progress; see [below](#delivery-plan-2026-12-06) |
 
 ## Progress on plan 04 (as of 2026-12-02)
 
@@ -36,9 +37,35 @@ Plans 01, 02, 03 and 05 (the AWS architecture design, its diagrams and the Well-
 monthly cap enforced by a Claude Console spend limit and by the harness. Bedrock stays one setting away
 (`FACTORY_PROVIDER=bedrock`) and is still the provider for the product's tutor. See ADR-0041.
 
-**Next** (updated 2026-12-06 for ADR-0043)
-- Finish plan 06: new architecture README, contracts, runbooks, CLAUDE.md, backlog epic PLT (PLT-01..PLT-09).
-- PLT-01: create the Supabase `qmath-dev` and `qmath-prod` projects in `eu-north-1` and the Vercel team.
-- PLT-06: set up the single Bedrock account ([`../operations/bedrock-account-setup.md`](../operations/bedrock-account-setup.md)) and request Bedrock tokens-per-minute quota for the `eu.` profiles in eu-north-1.
-- `factory run-local` on the re-planned backlog. The `factory/infra` CDK stacks are dropped; the factory keeps running locally (ADR-0041 stays Proposed).
-- `factory decompose` for the module epics not yet written (plan 04 §1.4 step 2).
+## Delivery plan (2026-12-06)
+
+**State:** 6 of 134 tasks done (MONO-01..04, CON-01, CON-02). `factory validate` reports 134 tasks (wave 0: 8,
+wave 1: 33, wave 2: 71, wave 3: 18, wave 4: 4), every SRS ID covered and no unordered path overlaps. The
+CodeBuild, Step Functions and DynamoDB parts of the harness were removed; the factory runs locally only.
+
+**Delivery:** hybrid. Claude builds the foundation in-session, one PR per task on `agent/<ID>`, then
+`factory auto` runs the rest. A human merges every PR.
+
+**Milestone 1 - walking skeleton on dev.** A synthetic student signs up on Supabase `qmath-dev`, the
+access-token hook adds `qm:uid`, and `GET /api/profile/v1/me` and `GET /api/profile/v1/health` answer from
+`apps/web` on Vercel `arn1`, deployed by GitHub Actions, with pgTAP and RLS isolation tests green in CI.
+
+| Order | Task | Built by |
+|---|---|---|
+| 1 | Accounts: Supabase, Vercel, AWS (Bedrock), Sentry, GitHub environments ([`platform-setup.md`](../operations/platform-setup.md)) | Human |
+| 2 | PLT-01 Supabase stack and migration pipeline | In-session |
+| 3 | PLT-04 Next.js apps and `@qmath/modules` | In-session |
+| 4 | PLT-02 Module schemas, roles and RLS isolation | In-session |
+| 5 | CON-03 Contract compatibility checker | In-session |
+| 6 | PLT-05 Supabase Auth, `qm:uid` hook, `@qmath/authz` rewrite | In-session |
+| 7 | PLT-03 `@qmath/events` (outbox, pgmq), needed by every module's data task | In-session |
+| 8 | PLT-09 Deploy workflow (dev first) | In-session |
+| 9 | PRF-01, PRF-02 (skeleton scope: `profile.users`, `/me`, `/health`) | In-session |
+
+**After Milestone 1:** PLT-06, PLT-07, PLT-08 and CON-04, then the wave 1 modules (profile, admin,
+content) and wave 2 through `factory auto`. At about USD 8 per task, the remaining ~120 tasks cost about
+USD 950, which is 3 to 4 months under the USD 300 monthly cap.
+
+**Product-owner and DPO answers needed before the epic that uses them** (README §16): AI quotas and the
+spend cap before TUT, retention and the erasure grace period before the PRF GDPR worker, the admin IP allowlist
+before AWB, and the DPIA before QA-04.

@@ -93,9 +93,12 @@ tasks:
       apps/web serves the student plane and the static lesson bundles; apps/admin is a separate project and domain.
       Middleware adds x-correlation-id, the maintenance 503 check from admin.flags, problem+json errors and security
       headers (CSP, COOP). Route-handler helpers live in packages/server/src/next. i18n en/sv with locale routing.
-      Also create the empty @qmath/modules package (packages/modules) that the module epics fill, one folder per module.
+      Also create the empty @qmath/modules package (packages/modules) that the module epics fill, one folder per module,
+      with the scripts test (vitest unit tests) and test:integration (vitest over packages/modules/test/integration,
+      run against `pnpm run db:start`; an optional module key argument filters to that module's folder).
     acceptance:
       - pnpm turbo run lint typecheck test build --filter=@qmath/web --filter=@qmath/admin
+      - pnpm --filter @qmath/modules run test:integration
     done_when: "Both apps build, render a bilingual shell, return problem+json with x-correlation-id on errors, and vercel.json pins functions to arn1."
 
   - id: PLT-05
@@ -103,7 +106,7 @@ tasks:
     wave: 1
     role: security
     depends_on: [PLT-02, PLT-04]
-    owns_paths: [supabase/migrations/*_platform_auth*.sql, supabase/tests/auth/**, packages/authz/**, apps/web/app/auth/**, apps/admin/app/auth/**]
+    owns_paths: [supabase/migrations/*_platform_auth.sql, supabase/tests/auth/**, packages/authz/**, apps/web/app/auth/**, apps/admin/app/auth/**]
     inputs:
       - docs/architecture/adr/ADR-0028-identity-claim-source.md
       - docs/architecture/adr/ADR-0026-internal-user-id.md

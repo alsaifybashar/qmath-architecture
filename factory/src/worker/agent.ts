@@ -30,27 +30,18 @@ export interface AgentRunInput {
   maxTurns?: number;
   /** Aborts the run when exceeded (USD, estimated from token usage). */
   maxCostUsd?: number;
-  /** Scoped-down AWS credentials for the agent process (see agentEnv). */
-  awsCredentials?: { accessKeyId: string; secretAccessKey: string; sessionToken?: string };
 }
 
-/** Variables that grant the build role's privileges; the agent must never inherit them. */
-const STRIP = [/^AWS_CONTAINER_/, /^AWS_ACCESS_KEY_ID$/, /^AWS_SECRET_ACCESS_KEY$/, /^AWS_SESSION_TOKEN$/, /^AWS_PROFILE$/, /^FACTORY_GITHUB/, /^CODEBUILD_AUTH/, /^GIT_CONFIG_/];
+/** Variables that carry GitHub or container credentials; the agent must never inherit them. */
+const STRIP = [/^AWS_CONTAINER_/, /^FACTORY_GITHUB/, /^GH_TOKEN$/, /^GITHUB_TOKEN$/, /^GIT_CONFIG_/];
 
 /**
- * The agent's environment. In CodeBuild, `creds` are the narrow agent role and everything that
- * carries the build role is stripped. Without `creds` (run-local on a developer machine) the
- * developer's own AWS_PROFILE / keys are kept so Bedrock calls work; GitHub tokens are still removed.
+ * The agent's environment on the developer machine. The developer's own AWS_PROFILE / keys are
+ * kept so Bedrock calls work when FACTORY_PROVIDER=bedrock; GitHub tokens are removed.
  */
-export function agentEnv(base: NodeJS.ProcessEnv, creds?: AgentRunInput["awsCredentials"]): Record<string, string> {
+export function agentEnv(base: NodeJS.ProcessEnv): Record<string, string> {
   const env: Record<string, string> = {};
-  const strip = creds ? STRIP : STRIP.filter((r) => !/AWS_(ACCESS|SECRET|SESSION|PROFILE)/.test(r.source));
-  for (const [k, v] of Object.entries(base)) if (v !== undefined && !strip.some((r) => r.test(k))) env[k] = v;
-  if (creds) {
-    env.AWS_ACCESS_KEY_ID = creds.accessKeyId;
-    env.AWS_SECRET_ACCESS_KEY = creds.secretAccessKey;
-    if (creds.sessionToken) env.AWS_SESSION_TOKEN = creds.sessionToken;
-  }
+  for (const [k, v] of Object.entries(base)) if (v !== undefined && !STRIP.some((r) => r.test(k))) env[k] = v;
   if (provider(base) === "bedrock") {
     env.CLAUDE_CODE_USE_BEDROCK = "1";
     env.AWS_REGION = base.FACTORY_BEDROCK_REGION ?? base.AWS_REGION ?? "eu-north-1";
@@ -98,7 +89,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
       systemPrompt: { type: "preset", preset: "claude_code", append: input.systemPromptAppend },
       settingSources: ["project"],
       abortController: abort,
-      env: agentEnv(process.env, input.awsCredentials),
+      env: agentEnv(process.env),
     },
   });
 

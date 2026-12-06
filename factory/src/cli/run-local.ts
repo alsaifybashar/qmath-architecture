@@ -24,8 +24,8 @@ export interface RunLocalOptions {
 }
 
 /**
- * The same loop as Step Functions, in-process: one attempt at a time, in a fresh clone under
- * .factory-state/work/. Uses the developer's own AWS credentials (Bedrock) and `gh` login (PRs).
+ * The factory loop, in-process: one attempt at a time, in a fresh clone under .factory-state/work/.
+ * Uses the configured model provider (models.ts) and the developer's `gh` login (PRs).
  */
 export interface RunLocalResult {
   ran: number;
@@ -74,7 +74,7 @@ export async function runLocal(o: RunLocalOptions): Promise<RunLocalResult> {
           },
         });
       } catch (e) {
-        // Same as the Step Functions Finalize step: never leave a task IN_PROGRESS after a crash.
+        // Never leave a task IN_PROGRESS after a crash.
         await finalizeAttempt(o.store, spec.id, task.state.attempt, `CRASHED (${e instanceof Error ? e.message : e})`);
         throw e;
       }

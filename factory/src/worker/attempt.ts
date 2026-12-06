@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { AttemptOutcome, Task, TaskSpec, Usage } from "../types.js";
 import { addUsage, tierFor, ZERO_USAGE } from "../models.js";
-import { runAgent, type AgentRunInput } from "./agent.js";
+import { runAgent } from "./agent.js";
 import { NOTES_FILE, rolePrompt, SPLIT_FILE, taskPrompt } from "./prompt.js";
 import { checkScope, onlyAddsDependencies, runGates } from "./gates.js";
 import { git, gitOk } from "./exec.js";
@@ -23,8 +23,6 @@ export interface AttemptContext {
   pushBranch: (spec: TaskSpec) => Promise<void>;
   /** Per-attempt cost ceiling for the coding agent. */
   maxAgentCostUsd: number;
-  /** Credentials for the coding agent (the narrow agent role in CodeBuild; undefined locally). */
-  agentCredentials?: AgentRunInput["awsCredentials"];
   log: (msg: string) => void;
 }
 
@@ -54,7 +52,6 @@ export async function runAttempt(task: Task, ctx: AttemptContext): Promise<Attem
     systemPromptAppend: rolePrompt(ctx.factoryDir, spec.role),
     prompt: taskPrompt(ctx.repoDir, spec, state),
     maxCostUsd: ctx.maxAgentCostUsd,
-    awsCredentials: ctx.agentCredentials,
   });
   usage = addUsage(usage, agent.usage);
   ctx.log(`[${spec.id}] agent done: ${agent.subtype}, turns=${agent.turns}, cost=$${agent.usage.costUsd}`);
@@ -121,7 +118,7 @@ export async function runAttempt(task: Task, ctx: AttemptContext): Promise<Attem
  * `.git/info/exclude` (local only, never committed), so the harness's `git add -A` can't sweep them
  * into the task's commit, whatever the repo's own .gitignore says yet.
  */
-export const LOCAL_EXCLUDES = ["node_modules/", ".turbo/", "dist/", "build/", "coverage/", "cdk.out/", "*.tsbuildinfo", ".pytest_cache/", "__pycache__/", ".venv/", ".eslintcache"];
+export const LOCAL_EXCLUDES = ["node_modules/", ".turbo/", "dist/", "build/", "coverage/", "*.tsbuildinfo", ".pytest_cache/", "__pycache__/", ".venv/", ".eslintcache"];
 
 export function writeLocalExcludes(repo: string) {
   const path = join(repo, ".git", "info", "exclude");

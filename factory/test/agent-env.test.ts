@@ -9,22 +9,17 @@ const base = {
   AWS_SECRET_ACCESS_KEY: "build-secret",
   AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: "/v2/creds",
   FACTORY_GITHUB_SECRET_ID: "x",
+  GH_TOKEN: "ghp_x",
   GIT_CONFIG_VALUE_0: "AUTHORIZATION: basic abc",
   FACTORY_BEDROCK_REGION: "eu-north-1",
   FACTORY_PROVIDER: "bedrock",
 };
 
 describe("agentEnv", () => {
-  it("in CodeBuild, replaces every build-role credential with the agent role", () => {
-    const env = agentEnv(base, { accessKeyId: "agent", secretAccessKey: "agent-secret", sessionToken: "t" });
-    expect(env).toMatchObject({ AWS_ACCESS_KEY_ID: "agent", AWS_SECRET_ACCESS_KEY: "agent-secret", AWS_SESSION_TOKEN: "t", CLAUDE_CODE_USE_BEDROCK: "1", AWS_REGION: "eu-north-1", PATH: "/usr/bin" });
-    for (const k of ["AWS_PROFILE", "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "FACTORY_GITHUB_SECRET_ID", "GIT_CONFIG_VALUE_0"]) expect(env[k]).toBeUndefined();
-  });
-
-  it("locally, keeps the developer's AWS credentials but still strips GitHub and container creds", () => {
+  it("keeps the developer's AWS credentials for Bedrock but strips GitHub and container creds", () => {
     const env = agentEnv(base);
-    expect(env).toMatchObject({ AWS_PROFILE: "dev", AWS_ACCESS_KEY_ID: "build" });
-    for (const k of ["AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "FACTORY_GITHUB_SECRET_ID", "GIT_CONFIG_VALUE_0"]) expect(env[k]).toBeUndefined();
+    expect(env).toMatchObject({ AWS_PROFILE: "dev", AWS_ACCESS_KEY_ID: "build", CLAUDE_CODE_USE_BEDROCK: "1", AWS_REGION: "eu-north-1", PATH: "/usr/bin" });
+    for (const k of ["AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "FACTORY_GITHUB_SECRET_ID", "GH_TOKEN", "GIT_CONFIG_VALUE_0"]) expect(env[k]).toBeUndefined();
   });
 });
 
