@@ -1,0 +1,44 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyBedrockInvokeUnlessEuProfileOrModel",
+      "Effect": "Deny",
+      "Action": [
+        "bedrock:InvokeModel*",
+        "bedrock:Converse*",
+        "bedrock:CreateInferenceProfile"
+      ],
+      "NotResource": [
+        "arn:aws:bedrock:*:*:inference-profile/eu.*",
+        "arn:aws:bedrock:*:*:application-inference-profile/*",
+        "arn:aws:bedrock:*::foundation-model/*"
+      ]
+    },
+    {
+      "Sid": "DenyNonEuInferenceProfiles",
+      "Effect": "Deny",
+      "Action": [
+        "bedrock:InvokeModel*",
+        "bedrock:Converse*",
+        "bedrock:CreateInferenceProfile"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:*:*:inference-profile/global.*",
+        "arn:aws:bedrock:*:*:inference-profile/us.*",
+        "arn:aws:bedrock:*:*:inference-profile/apac.*",
+        "arn:aws:bedrock:*:*:inference-profile/us-gov.*"
+      ]
+    },
+    {
+      "Sid": "DenyBedrockLongLivedApiKeys",
+      "Effect": "Deny",
+      "Action": [
+        "bedrock:CreateServiceSpecificCredential",
+        "iam:CreateServiceSpecificCredential",
+        "bedrock:CallWithBearerToken"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

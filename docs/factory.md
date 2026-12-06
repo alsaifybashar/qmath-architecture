@@ -2,7 +2,7 @@
 
 The factory turns the backlog (`backlog/epics/*.yaml`) into pull requests. Each task is done by a coding agent, then checked by the task's acceptance gates and an automated review. A human merges every PR; the factory never merges. Design: [plan 04](plans/04-qmath-factory-backlog-and-harness.md) and [ADR-0041](architecture/adr/ADR-0041-factory-account-agent-harness.md).
 
-The factory runs **locally** today. The AWS stacks (CodeBuild workers, the Step Functions loop, the webhook) are deferred, so `auto` does the loop's work: it records merges, seeds tasks, repairs lockfile conflicts and starts the next task.
+The factory runs **locally**. `auto` does the loop's work: it records merges, seeds tasks, repairs lockfile conflicts and starts the next task.
 
 ## Setup
 

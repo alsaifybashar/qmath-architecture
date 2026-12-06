@@ -2,13 +2,13 @@
 
 The plans that shaped this repository, in the order they were written.
 
+Plans 01, 02, 03 and 05 (the AWS architecture design, its diagrams and the Well-Architected review v2) were deleted when the platform moved to Vercel + Supabase; they are at git tag [`aws-design-v1.1`](https://github.com/alsaifybashar/qmath-architecture/tree/aws-design-v1.1/docs/plans).
+
 | # | Plan | Status |
 |---|---|---|
-| 01 | [AWS architecture design](01-aws-architecture-design.md) | Done. Superseded by 03 |
-| 02 | [Connection design and draw.io diagrams](02-connection-design-and-drawio.md) | Done. Folded into 03 |
-| 03 | [Multi-agent architecture design → `.drawio`](03-multi-agent-architecture-design.md) | Done. Merged to the `architecture/aws-design` branch (`docs/architecture/`: README, ADRs, contracts, cost estimate, draw.io diagram) |
-| 04 | [Qmath Factory: agent backlog + AWS-native harness](04-qmath-factory-backlog-and-harness.md) | In progress on `factory/harness` |
-| 05 | [Multi-agent Well-Architected review v2](05-well-architected-review-v2.md) | Done on `architecture/wa-review-v2` (not committed): 7 pillar agents + challenger, 13 new ADRs (0028–0040), design v1.1 |
+| 01–03, 05 | AWS architecture design, diagrams, Well-Architected review v2 | Done; superseded by [ADR-0043](../architecture/adr/ADR-0043-managed-platform-vercel-supabase.md). At tag `aws-design-v1.1` |
+| 04 | [Qmath Factory: agent backlog + harness](04-qmath-factory-backlog-and-harness.md) | Backlog and local harness in use. The AWS-native harness part is no longer the target (see the note in the plan) |
+| 06 | Vercel + Supabase alignment: docs, rules, backlog and code cleanup for [ADR-0043](../architecture/adr/ADR-0043-managed-platform-vercel-supabase.md) | In progress on `platform/vercel-supabase` |
 
 ## Progress on plan 04 (as of 2026-12-02)
 
@@ -36,10 +36,9 @@ The plans that shaped this repository, in the order they were written.
 monthly cap enforced by a Claude Console spend limit and by the harness. Bedrock stays one setting away
 (`FACTORY_PROVIDER=bedrock`) and is still the provider for the product's tutor. See ADR-0041.
 
-**Next**
-- `factory run-local --task MONO-01` on the Claude API (the first real agent run), once `ANTHROPIC_API_KEY` is set.
-- `infra/config/{dev,prod}.ts` with the new organization's account IDs.
-- Before wave 2: AWS Support request for Bedrock tokens-per-minute quota in `qmath-dev` and `qmath-prod`, eu-north-1.
-- `factory/infra` CDK stacks (data, workers, Step Functions loop, GitHub webhook, observability, budget).
-- ADR for the factory account and `docs/factory.md`.
+**Next** (updated 2026-12-06 for ADR-0043)
+- Finish plan 06: new architecture README, contracts, runbooks, CLAUDE.md, backlog epic PLT (PLT-01..PLT-09).
+- PLT-01: create the Supabase `qmath-dev` and `qmath-prod` projects in `eu-north-1` and the Vercel team.
+- PLT-06: set up the single Bedrock account ([`../operations/bedrock-account-setup.md`](../operations/bedrock-account-setup.md)) and request Bedrock tokens-per-minute quota for the `eu.` profiles in eu-north-1.
+- `factory run-local` on the re-planned backlog. The `factory/infra` CDK stacks are dropped; the factory keeps running locally (ADR-0041 stays Proposed).
 - `factory decompose` for the module epics not yet written (plan 04 §1.4 step 2).

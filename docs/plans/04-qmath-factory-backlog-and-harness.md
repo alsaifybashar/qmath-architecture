@@ -1,5 +1,7 @@
 # Plan: Qmath agent backlog + AWS-native agent harness ("Qmath Factory")
 
+> **Note (2026-12-06):** since [ADR-0043](../architecture/adr/ADR-0043-managed-platform-vercel-supabase.md) the product runs on Vercel + Supabase, and the AWS-native harness described below (CodeBuild workers, the Step Functions loop, the webhook, `factory/infra` CDK stacks) is no longer the target. The backlog format (Part 1) and the local harness (`factory run-local`, `factory auto`) remain in use. References below to the AWS README, `infra/` and per-module CDK stacks describe the design at tag `aws-design-v1.1`. This plan is kept as a record and is not updated further.
+
 ## Context
 The repo holds the SRS (`SRS.md`) and an integrated AWS design (`docs/architecture/README.md`, 27 ADRs, `contracts/api.md`, `contracts/events.md`, `traceability.md`). No application code exists yet. We want to (1) turn the vision and architecture into a dependency-ordered backlog of small tasks that specialized AI agents can each finish, and (2) build a harness that runs in a loop on AWS: it picks the next ready tasks, hands each to the right agent and model on Amazon Bedrock, runs quality gates, reviews the result, retries with feedback, and opens a PR. A human merges.
 
