@@ -135,19 +135,23 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - run: corepack enable
+      - uses: actions/setup-node@v4
         with:
-          version: latest
+          node-version-file: .nvmrc
+          cache: pnpm
+      # The Supabase CLI is pinned in the root package.json, so CI runs the same version as `pnpm run db:*`.
+      - run: pnpm install --frozen-lockfile
       - name: Start a local database
-        run: supabase db start
+        run: pnpm exec supabase db start
       - name: Apply all migrations from scratch
-        run: supabase db reset --local
+        run: pnpm run db:reset
       - name: Lint the schema
-        run: supabase db lint --local --level warning --fail-on error
-      - name: Run database tests (pgTAP), if any
+        run: pnpm run db:lint
+      - name: Run database tests (pgTAP)
         run: |
-          if compgen -G "supabase/tests/*.sql" >/dev/null; then
-            supabase test db --local
+          if [ -n "$(find supabase/tests -name '*.sql' -print -quit 2>/dev/null)" ]; then
+            pnpm run db:test
           else
             echo "no supabase/tests yet"
           fi

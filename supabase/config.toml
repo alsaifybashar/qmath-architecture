@@ -1,0 +1,40 @@
+# Local Supabase stack (`pnpm run db:start`). The hosted projects qmath-dev and qmath-prod live in
+# eu-north-1 (ADR-0043); they are linked at deploy time from SUPABASE_PROJECT_REF, never committed.
+# Keys not set here use the CLI defaults. Auth providers and hooks are added by PLT-05.
+project_id = "qmath"
+
+[api]
+enabled = true
+port = 54321
+# Module schemas are not exposed through the Data API; modules are reached only through the app routes.
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+# Must match the hosted projects (`show server_version;`).
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:3000"
+additional_redirect_urls = ["http://127.0.0.1:3000", "http://127.0.0.1:3001"]
+jwt_expiry = 3600
+enable_signup = true
+enable_anonymous_sign_ins = false
+
+# Not used by Qmath (README §4).
+[realtime]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false

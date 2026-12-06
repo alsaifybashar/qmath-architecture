@@ -1,0 +1,5 @@
+# Supabase CLI state (linked project ref, cached versions). Never committed.
+.temp/
+.branches/
+.env
+.env.*
