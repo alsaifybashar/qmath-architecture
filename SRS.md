@@ -2,14 +2,14 @@ Qmath — Platform and Architecture Requirements
 1. Context and vision
 Qmath is a web-based learning platform for university students studying engineering, mathematics, calculus and related subjects. Its purpose is to make learning easier, more effective and engaging through interactive visualizations, adaptive learning, study planning and AI-assisted explanations.
 
-The platform must be simple to use, secure, scalable, robust and inexpensive to operate. AWS is the primary infrastructure provider, with Vercel permitted where it reduces cost or complexity. The architecture must support future expansion without requiring a major redesign.
+The platform must be simple to use, secure, scalable, robust and inexpensive to operate. The platform runs on managed services: Vercel for the web applications and Supabase for the database, authentication, storage and scheduled jobs, both in Stockholm, with AWS used for EU-only AI inference (Amazon Bedrock) and off-site backups (ADR-0043). The architecture must support future expansion without requiring a major redesign.
 Business and scope
 - Business model: B2C at launch; university licences, teacher accounts, institutional SSO and multi-tenancy are future capabilities.
 - Pricing: Freemium with limited content and lower AI quotas than the paid tier; affordable monthly subscription of SEK 100–200. Support subscription lifecycle management and payment-provider integration. External payment provider (e.g. Stripe); no card data stored or processed by Qmath.
 - Clients: Desktop-first responsive web application; native apps and PWA are out of scope at launch.
 - Languages: English and Swedish for both interface and learning content from launch; build in internationalization (i18n).
 - Scale: Fewer than 1,000 registered students in year one, approximately 10,000 by year three, with capacity to grow beyond this without redesign.
-- Budget: Target USD 200–300/month at launch, including AWS, Vercel and AI. The original requirements also mention USD 3,000/month for infrastructure; its role as a future budget or ceiling requires confirmation. Minimize idle and per-user costs to support early ROI.
+- Budget: Target USD 200–300/month at launch, including Vercel, Supabase, AWS and AI. The original requirements also mention USD 3,000/month for infrastructure; its role as a future budget or ceiling requires confirmation. Minimize idle and per-user costs to support early ROI.
 - Availability: 99.5% best-effort availability, daily backups and recovery within one working day. Single-region deployment in eu-north-1; no multi-region setup required, except EU AI inference where necessary.
 - Data residency: Student data stored and processed in eu-north-1 (Stockholm); where an AI model is unavailable there, inference must run in another EU region.
 2. Functional requirements (SRS)
@@ -37,7 +37,7 @@ Business and scope
 - Use AI to automatically grade step-by-step and free-text solutions, provide step-level feedback and count usage against the AI quota.
 - Feed exam scores, pass/fail status, duration and attempts into the student profile.
 2.5 Planning and gamification
-- Provide a study planner with deadlines, exam dates and to-do lists, supported by email (e.g. Amazon SES) and in-app reminders.
+- Provide a study planner with deadlines, exam dates and to-do lists, supported by email (e.g. an EU email provider such as Resend) and in-app reminders.
 - Offer an iCal feed for Google, Outlook and Apple calendars.
 - Visualize study consistency through habit chains and progress indicators.
 - Introduce city-building gamification: students begin with a small city that develops as they study, answer questions, complete lessons and pass exams. Keep achievements attainable and the experience academically credible.
@@ -54,9 +54,9 @@ Business and scope
 - Cost efficiency: Prefer serverless, pay-per-use services and avoid unnecessary always-on resources. Minimize costs during idle periods and scale spending with actual usage.
 - Scalability: Each module must scale independently to accommodate increasing users, requests and data volumes without redesign.
 - Security by design and defense in depth: HTTPS, encryption at rest and in transit, least-privilege IAM, managed secrets, WAF, rate limiting, mandatory administrator MFA and administrative audit logs. Segment infrastructure into separate networks/VPCs where applicable to enforce isolation while keeping complexity and costs manageable.
-- Observability: Monitor errors, latency, uptime, AWS/Vercel costs and AI token usage. Provide admin dashboards and alarms when operational or spending limits are crossed.
+- Observability: Monitor errors, latency, uptime, Vercel, Supabase and AWS costs and AI token usage. Provide admin dashboards and alarms when operational or spending limits are crossed.
 - Maintainability: Keep architecture understandable, documented and easy to troubleshoot. Provide a long-term maintenance plan and dedicated maintenance tooling accessible only to authorized developers and system administrators with mandatory MFA.
-- Deployment: Define infrastructure as code (e.g. Terraform or AWS CDK), automate CI/CD and maintain separate development and production environments.
+- Deployment: Define infrastructure and database schema as code (e.g. SQL migrations with the Supabase CLI and versioned platform configuration), automate CI/CD and maintain separate development and production environments.
 - Recovery: Daily backups and a recovery process aligned with the availability target and one-working-day recovery objective.
 5. UI/UX and product principles
 - Deliver a smooth, responsive and intuitive interface with consistent layout, spacing, typography, harmonious, visually relaxing colors and purposeful animations.
@@ -65,4 +65,4 @@ Business and scope
 - Balance gamification with academic credibility so students and future university customers can trust the platform.
 - Use consented interaction analytics to continuously improve usability and learning experiences.
 6. Architecture objective
-Design a complete AWS-based architecture that satisfies these requirements while balancing security, scalability, resilience, operational simplicity and low total cost. The design must support the affordable subscription model and future institutional adoption without requiring fundamental architectural changes.
+Design a complete architecture on Vercel and Supabase, with AI through Amazon Bedrock in the EU, that satisfies these requirements while balancing security, scalability, resilience, operational simplicity and low total cost. The design must support the affordable subscription model and future institutional adoption without requiring fundamental architectural changes.
