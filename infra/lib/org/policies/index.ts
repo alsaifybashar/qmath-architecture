@@ -3,8 +3,9 @@ import { ORGANIZATION_ID } from '../../../config/accounts.js';
 
 export { ORGANIZATION_ID };
 
-// Default CDK bootstrap qualifier; substituted for ${CDK_QUALIFIER} in the policy files.
-export const CDK_QUALIFIER = 'hnb659fds';
+// CDK bootstrap qualifier (README §10: cdk-qmath-* roles); must match
+// @aws-cdk/core:bootstrapQualifier in infra/cdk.json. Substituted for ${CDK_QUALIFIER} in the policy files.
+export const CDK_QUALIFIER = 'qmath';
 
 // ADR-0002: SCPs and the RCP are tested in the Dev OU before Prod. 'dev' (the default) attaches
 // every policy to Dev only; 'all' attaches to every OU in each policy's target list.
