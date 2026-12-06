@@ -1,5 +1,4 @@
-import { problems } from '@qmath/shared-lambda';
-import type { HttpEvent } from '@qmath/shared-lambda';
+import { problems } from '@qmath/server';
 import {
   assertAuthenticatedWithin,
   authTimeClaim,
@@ -9,6 +8,7 @@ import {
   stringClaim,
 } from './claims.js';
 import type { Claims } from './claims.js';
+import type { AuthorizedEvent } from './claims.js';
 
 export type Tier = 'free' | 'premium';
 export type StudentRole = 'student' | 'teacher';
@@ -64,7 +64,7 @@ export function studentFromClaims(claims: Claims): StudentIdentity {
   return identity;
 }
 
-export function studentFromEvent(event: HttpEvent): StudentIdentity {
+export function studentFromEvent(event: AuthorizedEvent): StudentIdentity {
   return studentFromClaims(claimsFromEvent(event));
 }
 

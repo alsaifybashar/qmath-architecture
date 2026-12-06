@@ -1,3 +1,6 @@
+// Claim extraction still reads API Gateway authorizer claims and Cognito claim names from the AWS design.
+// Backlog task PLT-05 rewrites it for Supabase Auth JWTs (the `qm:uid` access-token hook and the
+// `admin.admins` role with MFA level `aal2`, ADR-0043). The identity types and `require*` guards stay.
 export {
   assertAuthenticatedWithin,
   authTimeClaim,
@@ -6,7 +9,7 @@ export {
   requireAccessToken,
   stringClaim,
 } from './claims.js';
-export type { Claims } from './claims.js';
+export type { AuthorizedEvent, Claims } from './claims.js';
 export {
   RECENT_AUTH_MAX_AGE_SEC,
   requireRecentAuth,

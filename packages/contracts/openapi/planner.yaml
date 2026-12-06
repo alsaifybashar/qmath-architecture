@@ -4,13 +4,13 @@ info:
   version: 1.0.0
   summary: Study planner items, reminders, habits and the iCal feed.
   description: |
-    Student plane, HTTP API. Public path `/api/planner/v1/...`; origin path `/planner/v1/...`.
+    Student plane, Next.js route handlers in the student app on Vercel. Public path `/api/planner/v1/...`.
     Route catalogue: docs/architecture/contracts/api.md section 4.7.
     Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
   license: { name: Proprietary, identifier: LicenseRef-Proprietary }
 servers:
   - url: /api/planner
-    description: Public path on app.qmath.<tld>, same origin as the SPA
+    description: Public path on app.qmath.<tld>, same origin as the web app
 security:
   - studentJwt: []
 paths:
@@ -30,7 +30,7 @@ paths:
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
     post:
       operationId: createPlannerItem
-      summary: Create an item and its Scheduler reminders
+      summary: Create an item and schedule its reminders
       x-qmath-auth: student
       parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
       requestBody:
@@ -121,9 +121,9 @@ paths:
       operationId: getIcalCalendar
       summary: The calendar feed. Cacheable for 15 min and throttled at 20 rps
       description: |
-        The token is a 256-bit bearer secret stored as SHA-256. It is redacted from WAF logs and must not be retained in edge logs.
+        The token is a 256-bit bearer secret stored as SHA-256. It is redacted from firewall and request logs and must not be retained in edge logs.
       x-qmath-auth: ical-token, cacheable 15 min, route throttle 20 rps
-      security: [{ originHeader: [] }]
+      security: []
       parameters:
         - { name: token, in: path, required: true, schema: { type: string, minLength: 16, maxLength: 128 } }
       responses:
@@ -143,7 +143,7 @@ paths:
       operationId: getHealth
       summary: Health
       x-qmath-auth: public
-      security: [{ originHeader: [] }]
+      security: []
       responses:
         '200': { $ref: 'shared.yaml#/components/responses/Health' }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
@@ -151,7 +151,6 @@ paths:
 components:
   securitySchemes:
     studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
-    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
   parameters:
     ItemId: { name: itemId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
   schemas:

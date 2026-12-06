@@ -4,13 +4,13 @@ info:
   version: 1.0.0
   summary: Dashboard, recommendations, mastery and practice-set selection.
   description: |
-    Student plane, HTTP API. Public path `/api/adaptive/v1/...`; origin path `/adaptive/v1/...`.
+    Student plane, Next.js route handlers in the student app on Vercel. Public path `/api/adaptive/v1/...`.
     Route catalogue: docs/architecture/contracts/api.md section 4.6.
     Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
   license: { name: Proprietary, identifier: LicenseRef-Proprietary }
 servers:
   - url: /api/adaptive
-    description: Public path on app.qmath.<tld>, same origin as the SPA
+    description: Public path on app.qmath.<tld>, same origin as the web app
 security:
   - studentJwt: []
 paths:
@@ -80,7 +80,7 @@ paths:
       operationId: getHealth
       summary: Health
       x-qmath-auth: public
-      security: [{ originHeader: [] }]
+      security: []
       responses:
         '200': { $ref: 'shared.yaml#/components/responses/Health' }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
@@ -88,7 +88,6 @@ paths:
 components:
   securitySchemes:
     studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
-    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
   schemas:
     Recommendation:
       type: object

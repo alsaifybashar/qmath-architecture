@@ -4,14 +4,14 @@ info:
   version: 1.0.0
   summary: Course catalogue fallbacks, lesson access, exercise stems and learner progress.
   description: |
-    Student plane, HTTP API. Public path `/api/content/v1/...`; origin path `/content/v1/...`.
+    Student plane, Next.js route handlers in the student app on Vercel. Public path `/api/content/v1/...`.
     Route catalogue: docs/architecture/contracts/api.md section 4.2.
     The primary read path for catalogue, outline and lessons is the static `/content/v1/{locale}/...` bundle (ADR-0034); these routes are API fallbacks.
     Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
   license: { name: Proprietary, identifier: LicenseRef-Proprietary }
 servers:
   - url: /api/content
-    description: Public path on app.qmath.<tld>, same origin as the SPA
+    description: Public path on app.qmath.<tld>, same origin as the web app
 security:
   - studentJwt: []
 paths:
@@ -20,7 +20,7 @@ paths:
       operationId: listCourses
       summary: Fallback catalogue for a locale
       x-qmath-auth: public
-      security: [{ originHeader: [] }]
+      security: []
       parameters: [{ $ref: 'shared.yaml#/components/parameters/AcceptLanguage' }]
       responses:
         '200': { description: Course catalogue, content: { application/json: { schema: { $ref: '#/components/schemas/Catalog' } } } }
@@ -31,7 +31,7 @@ paths:
       operationId: getCourseOutline
       summary: Fallback outline with chapters, lessons and free/premium flags
       x-qmath-auth: public
-      security: [{ originHeader: [] }]
+      security: []
       parameters:
         - { $ref: '#/components/parameters/CourseId' }
         - { $ref: 'shared.yaml#/components/parameters/AcceptLanguage' }
@@ -72,14 +72,14 @@ paths:
   /v1/access:
     get:
       operationId: getAccess
-      summary: Issue CloudFront signed cookies for /content/v1/premium/* scoped to the tier (24 h)
+      summary: Issue a signed premium-content cookie for /content/v1/premium/* scoped to the tier (24 h)
       x-qmath-auth: student
       responses:
         '204':
           description: Signed cookies are set
           headers:
             x-correlation-id: { $ref: 'shared.yaml#/components/headers/CorrelationId' }
-            Set-Cookie: { description: 'CloudFront-Policy, CloudFront-Signature and CloudFront-Key-Pair-Id cookies.', schema: { type: string } }
+            Set-Cookie: { description: 'Signed, HttpOnly premium-content cookie, verified by middleware before /content/v1/premium/* is served.', schema: { type: string } }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/progress/lessons/{lessonId}:
@@ -124,7 +124,7 @@ paths:
       operationId: getHealth
       summary: Health
       x-qmath-auth: public
-      security: [{ originHeader: [] }]
+      security: []
       responses:
         '200': { $ref: 'shared.yaml#/components/responses/Health' }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
@@ -132,7 +132,6 @@ paths:
 components:
   securitySchemes:
     studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
-    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
   parameters:
     CourseId: { name: courseId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     LessonId: { name: lessonId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }

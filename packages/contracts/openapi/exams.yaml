@@ -4,14 +4,14 @@ info:
   version: 1.0.0
   summary: Exercise attempts, timed and adaptive exams, grading results and review requests.
   description: |
-    Student plane, HTTP API. Public path `/api/exams/v1/...`; origin path `/exams/v1/...`.
+    Student plane, Next.js route handlers in the student app on Vercel. Public path `/api/exams/v1/...`.
     Route catalogue: docs/architecture/contracts/api.md section 4.3.
     Asynchronous results are polled with backoff 2, 4, 8 s, capped at 30 s, for at most 5 minutes (api.md section 2.8).
     Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
   license: { name: Proprietary, identifier: LicenseRef-Proprietary }
 servers:
   - url: /api/exams
-    description: Public path on app.qmath.<tld>, same origin as the SPA
+    description: Public path on app.qmath.<tld>, same origin as the web app
 security:
   - studentJwt: []
 paths:
@@ -193,7 +193,7 @@ paths:
       operationId: getHealth
       summary: Health
       x-qmath-auth: public
-      security: [{ originHeader: [] }]
+      security: []
       responses:
         '200': { $ref: 'shared.yaml#/components/responses/Health' }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
@@ -201,7 +201,6 @@ paths:
 components:
   securitySchemes:
     studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
-    originHeader: { $ref: 'shared.yaml#/components/securitySchemes/originHeader' }
   parameters:
     ExerciseId: { name: exerciseId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     AttemptId: { name: attemptId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }

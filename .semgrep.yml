@@ -1,80 +1,19 @@
 rules:
-  - id: qmath-no-cfn-import-value
-    languages: [typescript, javascript]
-    severity: ERROR
-    message: >-
-      Cross-stack references go through SSM parameters (/qmath/{env}/{owner}/{name}), never
-      Fn.importValue (ADR-0023: no CloudFormation exports, avoids the deadly embrace).
-    pattern-either:
-      - pattern: Fn.importValue(...)
-      - pattern: $NS.Fn.importValue(...)
-      - pattern: Fn.importListValue(...)
-      - pattern: $NS.Fn.importListValue(...)
-    paths:
-      include:
-        - "infra/"
-        - "packages/"
-        - "services/"
-        - "apps/"
-      exclude:
-        - "*.test.ts"
-        - "test/"
-
-  - id: qmath-no-cfn-export-name
-    languages: [typescript, javascript]
-    severity: ERROR
-    message: >-
-      CfnOutput exportName creates a CloudFormation export. Publish the value as an SSM
-      parameter instead (ADR-0023).
-    pattern: |
-      { ..., exportName: $X, ... }
-    paths:
-      include:
-        - "infra/"
-        - "packages/"
-        - "services/"
-        - "apps/"
-      exclude:
-        - "*.test.ts"
-        - "test/"
-
-  - id: qmath-iam-wildcard-action
-    languages: [typescript, javascript]
-    severity: ERROR
-    message: >-
-      IAM actions must be named explicitly; never "*" or "service:*" (least privilege, NFR-06).
-      Use grant* methods where they exist.
-    patterns:
-      - pattern: |
-          { ..., actions: [..., $A, ...], ... }
-      - metavariable-regex:
-          metavariable: $A
-          regex: |-
-            ^["'`](\*|[a-zA-Z0-9-]+:\*)["'`]$
-    paths:
-      include:
-        - "infra/"
-        - "packages/"
-        - "services/"
-        - "apps/"
-      exclude:
-        - "*.test.ts"
-        - "test/"
-
   - id: qmath-hardcoded-aws-account-id
     languages: [typescript, javascript]
     severity: ERROR
     message: >-
-      AWS account IDs live only in infra/config/. Read the account from config or CDK context.
+      The AWS account ID (Bedrock-only account, ADR-0043) lives only in ops/aws/. Application code reads role ARNs
+      from environment variables.
     pattern-regex: (arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:|aws://)\d{12}\b
     paths:
       include:
-        - "infra/"
         - "packages/"
-        - "services/"
         - "apps/"
+        - "ops/"
+        - ".semgrep/tests/"
       exclude:
-        - "infra/config/"
+        - "ops/aws/"
         - "*.test.ts"
         - "test/"
 
@@ -82,16 +21,16 @@ rules:
     languages: [typescript, javascript]
     severity: ERROR
     message: >-
-      Only eu-north-1 (and us-east-1 for edge resources) are allowed regions. Take the region
-      from infra/config instead of hard-coding another one.
+      Everything runs in eu-north-1 (Supabase, Vercel arn1, the Bedrock account). Take the region from configuration
+      instead of hard-coding another one.
     pattern-regex: |-
-      ["'`](?!eu-north-1["'`]|us-east-1["'`])(us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+-\d["'`]
+      ["'`](?!eu-north-1["'`])(us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+-\d["'`]
     paths:
       include:
-        - "infra/"
         - "packages/"
-        - "services/"
         - "apps/"
+        - "ops/"
+        - ".semgrep/tests/"
       exclude:
         - "*.test.ts"
         - "test/"
@@ -106,10 +45,10 @@ rules:
       ["'`]((us|apac|global|us-gov)\.)?(anthropic\.|amazon\.(nova|titan)|meta\.llama|mistral\.|cohere\.|deepseek\.)
     paths:
       include:
-        - "infra/"
         - "packages/"
-        - "services/"
         - "apps/"
+        - "ops/"
+        - ".semgrep/tests/"
       exclude:
         - "*.test.ts"
         - "test/"
@@ -123,21 +62,23 @@ rules:
       - pattern: new Function(...)
     paths:
       include:
-        - "infra/"
         - "packages/"
-        - "services/"
         - "apps/"
+        - "ops/"
+        - ".semgrep/tests/"
 
   - id: qmath-no-console-in-services
     languages: [typescript, javascript]
     severity: ERROR
     message: >-
-      Use the Powertools logger from @qmath/shared-lambda instead of console.* in service code
+      Use the @qmath/server logger instead of console.* in application and server code
       (structured logs, no accidental personal data).
     pattern: console.$METHOD(...)
     paths:
       include:
-        - "services/"
+        - "apps/"
+        - "packages/server/"
+        - ".semgrep/tests/"
       exclude:
         - "*.test.ts"
         - "test/"

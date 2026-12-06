@@ -79,7 +79,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Presigned S3 PUT valid 5 min. Content type and size are limited */
+        /** Signed Storage upload URL valid 5 min. Content type and size are limited */
         post: operations["createAssetUploadUrl"];
         delete?: never;
         options?: never;
@@ -353,7 +353,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Feature flags from AppConfig */
+        /** Feature flags from admin.flags */
         get: operations["listFlags"];
         put?: never;
         post?: never;
@@ -507,7 +507,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set maintenance. Writes the SSM parameter and client.json */
+        /** Set maintenance. Writes the module's maintenance flag in admin.flags and client.json */
         put: operations["putMaintenance"];
         post?: never;
         delete?: never;
@@ -730,7 +730,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cognito disable and global sign-out. Emits user.suspended */
+        /** Ban the auth user and revoke all sessions. Emits user.suspended */
         post: operations["suspendUser"];
         delete?: never;
         options?: never;
@@ -757,7 +757,7 @@ export interface components {
             /** @enum {string} */
             mfaMethod: "totp" | "webauthn";
         };
-        /** @description AppConfig `ai-limits`. The global cap must equal the sum of the pool caps (ADR-0035). */
+        /** @description AI limits in admin.flags (`ai-limits`). The global cap must equal the sum of the pool caps (ADR-0035). */
         AiLimits: {
             globalCap: number;
             perUserSoftCap: number;
@@ -779,7 +779,7 @@ export interface components {
             expiresAt: components["schemas"]["Timestamp"];
             /**
              * Format: uri
-             * @description Presigned S3 PUT, valid 5 minutes.
+             * @description Signed Supabase Storage upload URL, valid 5 minutes.
              */
             uploadUrl: string;
         };
@@ -1055,7 +1055,7 @@ export interface components {
             type: string;
         };
         /** @enum {string} */
-        ProblemCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "REAUTH_REQUIRED" | "STEP_UP_REQUIRED" | "FORBIDDEN" | "ORIGIN_FORBIDDEN" | "TIER_REQUIRED" | "NOT_FOUND" | "CONFLICT" | "EXAM_CLOSED" | "IDEMPOTENCY_KEY_REUSED" | "IN_EXAM" | "QUOTA_EXCEEDED" | "RATE_LIMITED" | "MAINTENANCE" | "TUTOR_UNAVAILABLE" | "BILLING_UNAVAILABLE" | "AUDIT_UNAVAILABLE" | "DEPENDENCY_UNAVAILABLE" | "TUTOR_BUSY";
+        ProblemCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "REAUTH_REQUIRED" | "STEP_UP_REQUIRED" | "FORBIDDEN" | "TIER_REQUIRED" | "NOT_FOUND" | "CONFLICT" | "EXAM_CLOSED" | "IDEMPOTENCY_KEY_REUSED" | "IN_EXAM" | "QUOTA_EXCEEDED" | "RATE_LIMITED" | "MAINTENANCE" | "TUTOR_UNAVAILABLE" | "BILLING_UNAVAILABLE" | "AUDIT_UNAVAILABLE" | "DEPENDENCY_UNAVAILABLE" | "TUTOR_BUSY";
         Question: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
@@ -1184,7 +1184,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description FORBIDDEN, TIER_REQUIRED or ORIGIN_FORBIDDEN. */
+        /** @description FORBIDDEN or TIER_REQUIRED. */
         Forbidden: {
             headers: {
                 "x-correlation-id": components["headers"]["CorrelationId"];
@@ -1235,7 +1235,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description UNAUTHENTICATED, REAUTH_REQUIRED or STEP_UP_REQUIRED, or a missing x-qmath-origin header. */
+        /** @description UNAUTHENTICATED, REAUTH_REQUIRED or STEP_UP_REQUIRED. */
         Unauthenticated: {
             headers: {
                 "x-correlation-id": components["headers"]["CorrelationId"];

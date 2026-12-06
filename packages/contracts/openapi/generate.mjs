@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import openapiTS, { astToString } from 'openapi-typescript';
 
 export const MODULES = [
-  'auth', 'profile', 'content', 'exams', 'tutor', 'analytics',
+  'profile', 'content', 'exams', 'tutor', 'analytics',
   'adaptive', 'planner', 'notifications', 'gamification', 'billing', 'admin',
 ];
 

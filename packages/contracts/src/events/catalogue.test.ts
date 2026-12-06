@@ -225,7 +225,7 @@ describe('envelope', () => {
     ['unsupported schemaVersion', (d: ReturnType<typeof base>) => ((d.meta as { schemaVersion: number }).schemaVersion = 2)],
     ['non-ULID eventId', (d: ReturnType<typeof base>) => (d.meta.eventId = 'not-a-ulid')],
     ['non-UTC occurredAt', (d: ReturnType<typeof base>) => (d.meta.occurredAt = '2026-12-01T10:00:00+01:00')],
-    ['non-ULID userId', (d: ReturnType<typeof base>) => (d.data.userId = 'cognito-sub-1234')],
+    ['non-ULID userId', (d: ReturnType<typeof base>) => (d.data.userId = 'auth-sub-1234')],
     ['unsupported locale', (d: ReturnType<typeof base>) => ((d.data as { locale: string }).locale = 'de')],
   ])('rejects %s', (_name, mutate) => {
     const bad = base();

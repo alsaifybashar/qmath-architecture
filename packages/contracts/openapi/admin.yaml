@@ -4,9 +4,9 @@ info:
   version: 1.0.0
   summary: Admin plane. Support, finance, CMS, operations, flags, cost and audit routes.
   description: |
-    Admin plane, HTTP API behind the admin CloudFront distribution. Public path `/api/admin/v1/...`; origin path `/v1/...`.
+    Admin plane, Next.js route handlers in the separate admin app on Vercel, behind the Vercel Firewall IP allowlist. Public path `/api/admin/v1/...`.
     Route catalogue: docs/architecture/contracts/api.md section 4.11.
-    Authorization is by Cognito group in the admin pool (`x-qmath-auth`). Step-up routes need a recent MFA `auth_time`.
+    Authorization is by role in `admin.admins` (`x-qmath-auth`), with MFA assurance level aal2. Step-up routes need a recent MFA `auth_time`.
     Every route writes `intent` and `outcome` audit records. A failed intent write returns `503 AUDIT_UNAVAILABLE`.
     Operations that cannot finish inside the 30 s admin budget (CMS publish, event replay, DLQ and GDPR re-drive, exports) return `202 {jobId}`. Poll `GET /v1/jobs/{jobId}` (ADR-0032).
     Every response carries `x-correlation-id`. Errors are RFC 9457 `application/problem+json`.
@@ -80,7 +80,7 @@ paths:
   /v1/users/{userId}/suspend:
     post:
       operationId: suspendUser
-      summary: Cognito disable and global sign-out. Emits user.suspended
+      summary: Ban the auth user and revoke all sessions. Emits user.suspended
       x-qmath-auth: admin:admin-support+stepup
       parameters:
         - { $ref: '#/components/parameters/UserId' }
@@ -521,7 +521,7 @@ paths:
   /v1/cms/assets/upload-url:
     post:
       operationId: createAssetUploadUrl
-      summary: Presigned S3 PUT valid 5 min. Content type and size are limited
+      summary: Signed Storage upload URL valid 5 min. Content type and size are limited
       x-qmath-auth: admin:cms-editor
       parameters:
         - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
@@ -588,7 +588,7 @@ paths:
   /v1/flags:
     get:
       operationId: listFlags
-      summary: Feature flags from AppConfig
+      summary: Feature flags from admin.flags
       x-qmath-auth: admin:admin-super
       responses:
         '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/FlagList' } } } }
@@ -629,7 +629,7 @@ paths:
   /v1/maintenance/{module}:
     put:
       operationId: putMaintenance
-      summary: Set maintenance. Writes the SSM parameter and client.json
+      summary: Set maintenance. Writes the module's maintenance flag in admin.flags and client.json
       x-qmath-auth: admin:admin-super+stepup
       parameters:
         - { $ref: '#/components/parameters/ModuleName' }
@@ -1090,7 +1090,7 @@ components:
       type: object
       required: [uploadUrl, assetKey, expiresAt]
       properties:
-        uploadUrl: { type: string, format: uri, description: "Presigned S3 PUT, valid 5 minutes." }
+        uploadUrl: { type: string, format: uri, description: "Signed Supabase Storage upload URL, valid 5 minutes." }
         assetKey: { type: string }
         expiresAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
     QuestionType:
@@ -1218,7 +1218,7 @@ components:
         snapshotAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
     AiLimits:
       type: object
-      description: AppConfig `ai-limits`. The global cap must equal the sum of the pool caps (ADR-0035).
+      description: AI limits in admin.flags (`ai-limits`). The global cap must equal the sum of the pool caps (ADR-0035).
       required: [globalCap, pools, tierQuotas, perUserSoftCap]
       additionalProperties: false
       properties:

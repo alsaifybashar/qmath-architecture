@@ -1,8 +1,0 @@
-{
-  "version": "40.0.0",
-  "artifacts": {
-    "Qmath-dev-Tutor-Svc": { "type": "aws:cloudformation:stack", "environment": "aws://000000000000/eu-north-1", "properties": { "stackName": "Qmath-dev-Tutor-Svc", "templateFile": "Qmath-dev-Tutor-Svc.template.json" } },
-    "Qmath-dev-Edge": { "type": "aws:cloudformation:stack", "environment": "aws://000000000000/us-east-1", "properties": { "stackName": "Qmath-dev-Edge", "templateFile": "Qmath-dev-Edge.template.json" } },
-    "Tree": { "type": "cdk:tree", "properties": { "file": "tree.json" } }
-  }
-}

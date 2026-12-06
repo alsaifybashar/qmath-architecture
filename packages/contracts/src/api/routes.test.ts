@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import type { AuthComponents, BillingComponents, ExamsOperations } from './index.js';
+import type { BillingComponents, ExamsOperations } from './index.js';
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 const apiMd = readFileSync(fileURLToPath(new URL('../../../../docs/architecture/contracts/api.md', import.meta.url)), 'utf8');
@@ -20,7 +20,6 @@ const SECTIONS: Record<string, { module: string; prefix: string }> = {
   '4.9': { module: 'gamification', prefix: '/api/gamification' },
   '4.10': { module: 'billing', prefix: '/api/billing' },
   '4.11': { module: 'admin', prefix: '/api/admin' },
-  '4.12': { module: 'auth', prefix: '' },
 };
 
 const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'patch'] as const;
@@ -196,10 +195,8 @@ describe('generated types', () => {
   }, 60_000);
 
   it('expose request and response shapes at compile time', () => {
-    const tokens: AuthComponents['schemas']['TokenResponse'] = { accessToken: 'a', idToken: 'i', expiresIn: 3600 };
     const checkout: BillingComponents['schemas']['CheckoutSessionRequest'] = { priceId: 'price_x', locale: 'en' };
     const idempotencyKey: ExamsOperations['startExam']['parameters']['header']['Idempotency-Key'] = '01HZZZZZZZZZZZZZZZZZZZZZZZ';
-    expect(tokens.expiresIn).toBe(3600);
     expect(checkout.locale).toBe('en');
     expect(idempotencyKey).toHaveLength(26);
   });

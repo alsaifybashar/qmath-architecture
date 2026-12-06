@@ -1,14 +1,18 @@
-import { problems } from '@qmath/shared-lambda';
-import type { HttpEvent } from '@qmath/shared-lambda';
+import { problems } from '@qmath/server';
 
 export type Claims = Readonly<Record<string, unknown>>;
+
+/** The part of a request that carries already-verified token claims. */
+export interface AuthorizedEvent {
+  requestContext?: { authorizer?: unknown } | undefined;
+}
 
 /**
  * Claims verified by the API Gateway JWT authorizer (HTTP API: `authorizer.jwt.claims`) or the Cognito authorizer
  * (REST API: `authorizer.claims`). The token itself is never parsed here: signature, issuer, audience and expiry are the
  * authorizer's job, so a request without authorizer claims is simply unauthenticated.
  */
-export function claimsFromEvent(event: HttpEvent): Claims {
+export function claimsFromEvent(event: AuthorizedEvent): Claims {
   const authorizer = event.requestContext?.authorizer as
     | { jwt?: { claims?: unknown }; claims?: unknown }
     | null
