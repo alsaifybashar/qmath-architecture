@@ -33,7 +33,7 @@ These rules bind agents and humans. Each rule is concrete and checkable. Where C
 - Event sources are `qmath.<module>` (ADR-0025).
 - Public paths follow `/api/{module}/v1/...` for students and `/api/admin/v1/...` for admins (ADR-0025).
 - A breaking API change gets a new path version (`/v2`), served in parallel for at least one release (api.md §2.6).
-- Cross-stack references use SSM parameters `/qmath/{env}/{owner}/{name}`. Never use `Fn::ImportValue` or CloudFormation exports. The only exception is the static `crossRegionReferences` for us-east-1 certificate and WAF ARNs (README §14.2).
+- Cross-stack references use SSM parameters `/qmath/{env}/{owner}/{name}`. Never use `Fn::ImportValue`, CloudFormation exports or CDK `crossRegionReferences`. us-east-1 edge values (certificate and WAF ARNs) are SSM parameters `/qmath/{env}/edge/*` in us-east-1, read from eu-north-1 with `CrossRegionSsmParameter` (ADR-0042).
 
 ### 2.4 Stacks and state
 - Each module has two stacks (ADR-0023):

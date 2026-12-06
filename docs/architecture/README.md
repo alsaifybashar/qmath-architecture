@@ -101,7 +101,7 @@ On every `/api/*` behaviour, a CloudFront Function strips the `/api` prefix, and
 | `qmath-prod` | Full stack, `qmath.<tld>` zone | Prod data |
 | `qmath-recovery` | **Empty** clean-room account in the `Recovery` OU. The LAG vault is RAM-shared to it, with an MPA team (2 on-call operators + PO). Same SCP/RCP baseline as prod and its own break-glass. Used only by RB-15 (ADR-0039) | About USD 0 idle |
 
-There is no separate backup account and no Control Tower. OU layout: `Security`, `Workloads/Dev`, `Workloads/Prod`, `Recovery`, `Suspended`. Routine restores use RB-01 in prod. `qmath-recovery` is for the compromised-account case only (ADR-0039).
+There is no separate backup account and no Control Tower. OU layout: `Security`, `Workloads/Dev`, `Workloads/Prod`, `Workloads/Tooling`, `Recovery`, `Suspended` (ADR-0042). Routine restores use RB-01 in prod. `qmath-recovery` is for the compromised-account case only (ADR-0039).
 
 ### 3.3 Network posture (page 3, ADR-0003)
 
@@ -788,7 +788,7 @@ Values not listed here use the service default and are checked against the k6 sp
 | Calendar clients | none | iCal route (token) |
 | Developers | Identity Center (MFA every sign-in, FIDO2 preferred) | Permission sets: `QmathAdministrator` (dev; owners in prod, 1 h), `QmathDeveloper` (dev), `QmathProdReadOnly`, `QmathProdOperator` (no data-plane reads: explicit deny on DynamoDB Get/Query/Scan, data S3 reads, secrets, Bedrock), `QmathOpsApprover`, `QmathSecurityAudit`, `QmathAnalyst`, `QmathBilling` |
 | CI | GitHub OIDC (allowed by the RCP federation exemption, ADR-0038) | `qmath-gh-{plan,deploy,web,ops}` → `cdk-qmath-*` roles |
-| Break-glass | two hardware-MFA IAM users in management (outside the RCP's effect); `qmath-recovery` has its own break-glass (ADR-0039) | `OrganizationAccountAccessRole`; any `ConsoleLogin` pages via `alarms-critical` (ADR-0037) |
+| Break-glass | two hardware-MFA IAM users in management (outside the RCP's effect); `qmath-recovery` has its own break-glass (ADR-0039) | `BreakGlassAdmin` role in each member account (MFA, 1 h; ADR-0042); any `ConsoleLogin` pages via `alarms-critical` (ADR-0037) |
 | Recovery-vault access | MPA team: 2 on-call operators + PO | LAG vault restores into `qmath-recovery` only (RB-15, ADR-0039) |
 
 - Every Lambda has its own role and the module permissions boundary `qmath-boundary-<module>`.
@@ -1075,7 +1075,7 @@ qmath/
 - **Per module:** `{Module}-Data` (stateful, termination-protected, RETAIN; the student Cognito pool is in `Profile-Data`, the admin pool in `Admin-Data`) and `{Module}-Svc` (stateless) for the 11 modules.
 - **Web:** `StudentWeb`, `AdminWeb` (distributions, buckets).
 - **Organisation apps:** `QmathOrg` (management: SCPs, RCPs, Identity Center, Budgets, anomaly monitors), `QmathSecurityAccount` (audit bucket, CloudTrail bucket, LAG vault, delegated admins, CSPM, the security-finding routing rule) and the `qmath-recovery` baseline (SCP/RCP, break-glass, RAM share, MPA team; ADR-0039).
-- **Cross-stack references** use only SSM parameters `/qmath/{env}/{owner}/{name}`. There are no `Fn::ImportValue` exports; the only exception is the static `crossRegionReferences` for us-east-1 certificate and WAF ARNs.
+- **Cross-stack references** use only SSM parameters `/qmath/{env}/{owner}/{name}`. There are no `Fn::ImportValue` exports and no CDK `crossRegionReferences`; us-east-1 certificate and WAF ARNs are SSM parameters `/qmath/{env}/edge/*` in us-east-1, read from eu-north-1 by a custom resource (ADR-0042).
 - **L3 constructs:** `QmathModuleService`, `QmathModuleData`, `QmathEventProducer` (outbox relay, sweeper, failure destination, ADR-0033), `QmathEventConsumer`, `QmathMonitoredFunction` (module-level alarms, ADR-0030), `PrivacyParticipant`, `QmathStaticSite`, `QmathRunbook`.
 - **CDK Aspects** (synth fails on violation): log retention; Σ ESM concurrency ≤ reserved; the timeout-budget rule (ADR-0032); an `RB-`/`PB-` link on every critical alarm (ADR-0040); same-Region composite children (unit test, ADR-0040).
 

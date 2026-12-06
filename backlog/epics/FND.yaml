@@ -148,9 +148,13 @@ tasks:
     title: Foundation stack Edge (us-east-1) - certificates, student and admin WAF ACLs, CloudFront Functions
     wave: 1
     role: security
-    depends_on: [FND-07]
+    depends_on: [FND-07, ORG-06]
     owns_paths: [infra/lib/foundation/edge/**, infra/functions/**]
+    description: >
+      Certificate and WAF ACL ARNs are written to SSM parameters /qmath/{env}/edge/* in us-east-1; eu-north-1
+      stacks read them with CrossRegionSsmParameter (ORG-06). Never use CDK crossRegionReferences (ADR-0042).
     inputs:
+      - docs/architecture/adr/ADR-0042-organization-baseline-identity-center-eu.md
       - docs/architecture/README.md#3.4
       - docs/architecture/working/01-edge-networking.md
       - docs/architecture/adr/ADR-0003-edge-planes-same-origin-apis.md

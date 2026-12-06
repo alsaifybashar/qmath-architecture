@@ -9,10 +9,6 @@ flowchart LR
     MONO_02["MONO-02<br/>Root CLAUDE.md with engineering conventions for "]
     MONO_03["MONO-03<br/>PR CI workflow (lint, typecheck, test, synth, cd"]
     MONO_04["MONO-04<br/>Shared Lambda toolkit package (Powertools logger"]
-    ORG_01["ORG-01<br/>QmathOrg app - OUs, region-lock SCPs, EU data-pe"]
-    ORG_02["ORG-02<br/>QmathOrg app - Identity Center permission sets, "]
-    ORG_03["ORG-03<br/>QmathSecurityAccount app - audit bucket (Object "]
-    ORG_04["ORG-04<br/>QmathSecurityAccount app - logically air-gapped "]
   end
   subgraph wave1["Wave 1"]
     PRF_01["PRF-01<br/>Profile / auth: Profile-Data stack (table and ow"]
@@ -54,6 +50,12 @@ flowchart LR
     FND_10["FND-10<br/>Foundation stack Backup (daily plan, LAG copy to"]
     FND_11["FND-11<br/>Deploy workflow (GitHub OIDC roles, build-once a"]
     FND_12["FND-12<br/>Web stacks StudentWeb and AdminWeb (buckets, dis"]
+    ORG_01["ORG-01<br/>QmathOrg app - OUs, region-lock SCPs, EU data-pe"]
+    ORG_02["ORG-02<br/>QmathOrg app - Identity Center permission sets, "]
+    ORG_03["ORG-03<br/>QmathSecurityAccount app - audit bucket (Object "]
+    ORG_04["ORG-04<br/>QmathSecurityAccount app - logically air-gapped "]
+    ORG_05["ORG-05<br/>QmathOrg app - per-account baseline StackSet (qm"]
+    ORG_06["ORG-06<br/>Edge values across Regions via SSM (replace cros"]
   end
   subgraph wave2["Wave 2"]
     EXM_01["EXM-01<br/>Exams: Exams-Data stack (table)"]
@@ -432,6 +434,7 @@ flowchart LR
   FND_03 --> FND_06
   FND_06 --> FND_07
   FND_07 --> FND_08
+  ORG_06 --> FND_08
   FND_06 --> FND_09
   FND_06 --> FND_10
   ORG_04 --> FND_10
@@ -442,10 +445,13 @@ flowchart LR
   MONO_01 --> MONO_02
   MONO_01 --> MONO_03
   MONO_01 --> MONO_04
-  MONO_01 --> ORG_01
+  FND_01 --> ORG_01
   ORG_01 --> ORG_02
+  ORG_03 --> ORG_02
   ORG_01 --> ORG_03
   ORG_03 --> ORG_04
+  ORG_01 --> ORG_05
+  ORG_01 --> ORG_06
   MONO_01 --> WEB_01
   CON_02 --> WEB_01
   FND_12 --> WEB_01

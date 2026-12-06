@@ -5,11 +5,11 @@ name: ci
 # architecture test scripts, AWS plan roles) is skipped cleanly; the `ci-gate` job is the single
 # required status check for branch protection.
 #
-# qmath-gh-plan role contract for FND-12 (read-only plus `cdk diff`, assumable by any same-repo PR):
+# qmath-gh-plan role contract for FND-11 (read-only plus `cdk diff`, assumable by any same-repo PR):
 # access-analyzer:ValidatePolicy, iam:SimulateCustomPolicy and iam:SimulatePrincipalPolicy (policy-simulator
 # tests). Variables AWS_PLAN_ROLE_ARN_DEV / _PROD hold the role ARNs. It gets no Bedrock access.
 #
-# qmath-gh-ai-eval role contract for FND-12 (dev account only, variable AWS_AI_EVAL_ROLE_ARN_DEV): used by the
+# qmath-gh-ai-eval role contract for FND-11 (dev account only, variable AWS_AI_EVAL_ROLE_ARN_DEV): used by the
 # AI golden set alone, with bedrock:InvokeModel scoped to the eu. inference profiles, because model calls cost
 # money. Its trust policy should be limited to same-repo pull requests.
 
@@ -73,7 +73,7 @@ jobs:
           fi
 
           # AWS-backed checks need the repo-local OIDC role variables (set after the CI/CD stack
-          # from FND-12 is deployed) and a same-repo PR: forks get no id-token.
+          # from FND-11 is deployed) and a same-repo PR: forks get no id-token.
           aws_dev=false; aws_both=false; aws_ai_eval=false
           if [ "$SAME_REPO" = "true" ] && [ -n "$PLAN_ROLE_DEV" ]; then
             aws_dev=true
@@ -290,7 +290,7 @@ jobs:
   # buckets, user pools, KMS keys, archives) unless the PR carries `allow-stateful-change`.
   # Every stack lives inside the dev or prod Stage of the single cloud assembly built by `synth`,
   # so each matrix leg selects its own Stage with "<env>/*". infra/scripts/stateful-diff-guard.ts
-  # (FND-12) is called as:
+  # (FND-11) is called as:
   #   tsx scripts/stateful-diff-guard.ts <plain cdk diff output file>
   # and must exit non-zero on a blocked change unless ALLOW_STATEFUL_CHANGE=true.
   # ---------------------------------------------------------------------------
