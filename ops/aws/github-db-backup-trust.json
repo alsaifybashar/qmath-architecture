@@ -15,7 +15,9 @@
             "repo:alsaifybashar/qmath-architecture:ref:refs/heads/main",
             "repo:alsaifybashar/qmath-architecture:environment:prod"
           ],
-          "token.actions.githubusercontent.com:job_workflow_ref": "alsaifybashar/qmath-architecture/.github/workflows/db-backup.yml@refs/heads/main"
+          "token.actions.githubusercontent.com:job_workflow_ref": "alsaifybashar/qmath-architecture/.github/workflows/db-backup.yml@refs/heads/main",
+          "token.actions.githubusercontent.com:repository_id": "1478414901",
+          "token.actions.githubusercontent.com:repository_owner_id": "135858373"
         }
       }
     }

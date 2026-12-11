@@ -10,7 +10,7 @@ const dir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(dir, "setup.sh");
 const ACCOUNT = "123456789012";
 
-function stubAws(existing) {
+function stubAws(existing, { arn = `arn:aws:sts::${ACCOUNT}:assumed-role/AWSReservedSSO_Admin/dev`, foreignBucket = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "aws-stub-"));
   const bin = join(root, "bin");
   mkdirSync(bin);
@@ -18,7 +18,13 @@ function stubAws(existing) {
   const stub = `#!/usr/bin/env bash
 echo "$*" >> "${log}"
 case "$1 $2" in
-  "sts get-caller-identity") echo "${ACCOUNT}"; exit 0;;
+  "sts get-caller-identity")
+    case "$*" in *Arn*) echo "${arn}";; *) echo "${ACCOUNT}";; esac
+    exit 0;;
+  "s3api head-bucket")
+    if [ "${foreignBucket ? 1 : 0}" = "1" ]; then echo "An error occurred (403) when calling the HeadBucket operation: Forbidden" >&2; exit 254; fi
+    if [ "${existing ? 1 : 0}" = "1" ]; then exit 0; fi
+    echo "An error occurred (404) when calling the HeadBucket operation: Not Found" >&2; exit 254;;
 esac
 case "$2" in
   list-role-policies) echo "bedrock-invoke-eu stale-policy"; exit 0;;
@@ -36,8 +42,8 @@ exit 0
   return { bin, log };
 }
 
-function run(existing, env = {}) {
-  const { bin, log } = stubAws(existing);
+function run(existing, env = {}, stub = {}) {
+  const { bin, log } = stubAws(existing, stub);
   const r = spawnSync("bash", [script], {
     encoding: "utf8",
     timeout: 60_000,
@@ -105,7 +111,7 @@ test("second run is idempotent: nothing is created twice", () => {
 });
 
 test("SCPs and Object Lock are applied only when asked for", () => {
-  const r = run(false, { QMATH_SCP_TARGET_ID: "r-abcd", QMATH_CONFIRM_OBJECT_LOCK: "yes" });
+  const r = run(false, { QMATH_SCP_TARGET_ID: ACCOUNT, QMATH_CONFIRM_OBJECT_LOCK: "yes" });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.equal(r.calls.filter((c) => c.includes("organizations create-policy")).length, 3);
   assert.ok(r.calls.every((c) => !c.includes("organizations") || c.includes("--region us-east-1")));
@@ -148,7 +154,37 @@ test("dry run prints mutating commands and still passes", () => {
 });
 
 test("dry run with SCPs never shows a captured DRY_RUN line as a policy id", () => {
-  const r = run(false, { DRY_RUN: "1", QMATH_SCP_TARGET_ID: "r-abcd" });
+  const r = run(false, { DRY_RUN: "1", QMATH_SCP_TARGET_ID: ACCOUNT });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /--policy-id <new-policy-id> --target-id r-abcd/);
+  assert.match(r.stdout, new RegExp(`--policy-id <new-policy-id> --target-id ${ACCOUNT}`));
+});
+
+test("setup.sh refuses an SCP target other than the Bedrock account", () => {
+  const r = run(false, { QMATH_SCP_TARGET_ID: "r-abcd" });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /must be the Bedrock account/);
+  assert.equal(r.calls.length, 0);
+});
+
+test("setup.sh refuses IAM user credentials even without AKIA in the environment", () => {
+  const r = run(false, {}, { arn: `arn:aws:iam::${ACCOUNT}:user/someone` });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /assumed role/);
+  assert.ok(!r.calls.some((c) => c.startsWith("iam ")));
+});
+
+test("setup.sh stops before creating roles when a bucket name belongs to another account", () => {
+  const r = run(false, {}, { foreignBucket: true });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /not owned by account/);
+  assert.ok(!r.calls.some((c) => c.startsWith("iam create-role") || c.startsWith("s3api create-bucket")));
+});
+
+test("the audit bucket gets the retention-enforcing bucket policy and lifecycle", () => {
+  const r = run(false);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.calls.some((c) => c.startsWith("s3api put-bucket-lifecycle-configuration --bucket qmath-prod-audit")));
+  const firstRole = r.calls.findIndex((c) => c.startsWith("iam create-role"));
+  const lastBucket = r.calls.map((c) => c.startsWith("s3api create-bucket")).lastIndexOf(true);
+  assert.ok(lastBucket < firstRole, "buckets exist before roles that can write to them");
 });

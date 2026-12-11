@@ -1,0 +1,43 @@
+{
+  "Rules": [
+    {
+      "ID": "expire-erasure-ledger-after-retention",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "erasure-ledger/"
+      },
+      "Expiration": {
+        "Days": 101
+      },
+      "NoncurrentVersionExpiration": {
+        "NoncurrentDays": 1
+      }
+    },
+    {
+      "ID": "expire-audit-copy-after-2-years",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "audit/"
+      },
+      "Expiration": {
+        "Days": 731
+      },
+      "NoncurrentVersionExpiration": {
+        "NoncurrentDays": 1
+      }
+    },
+    {
+      "ID": "remove-expired-delete-markers",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": ""
+      },
+      "Expiration": {
+        "ExpiredObjectDeleteMarker": true
+      },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 7
+      }
+    }
+  ]
+}

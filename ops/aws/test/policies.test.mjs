@@ -71,7 +71,7 @@ test("Bedrock permissions: only invoke-style actions on eu. inference profiles i
       if (rest.startsWith("foundation-model/")) {
         assert.ok(EU_BEDROCK_REGIONS.includes(region), `foundation-model region ${region}`);
         assert.equal(account, "");
-        assert.match(rest, /^foundation-model\/(anthropic\.|amazon\.nova-micro-)/);
+        assert.match(rest, /^foundation-model\/(anthropic\.|amazon\.nova-micro-|amazon\.nova-2-lite-)/);
         const cond = s.Condition?.StringLike?.["bedrock:InferenceProfileArn"];
         assert.equal(cond, `arn:aws:bedrock:${HOME}:<BEDROCK_ACCOUNT_ID>:inference-profile/eu.*`, "foundation models only through an eu. profile");
       } else {
@@ -83,7 +83,7 @@ test("Bedrock permissions: only invoke-style actions on eu. inference profiles i
     }
   }
   assert.ok(profiles.some((p) => p === "inference-profile/eu.anthropic.*"));
-  for (const p of profiles) assert.match(p, /^inference-profile\/eu\.(anthropic\.|amazon\.nova-micro-)/, p);
+  for (const p of profiles) assert.match(p, /^inference-profile\/eu\.(anthropic\.|amazon\.nova-micro-|amazon\.nova-2-lite-)/, p);
   for (const p of profiles) for (const bad of BAD_PROFILE_PREFIXES) assert.ok(!p.startsWith(`inference-profile/${bad}`), p);
 });
 
@@ -158,7 +158,12 @@ test("every trust policy is web-identity federation from one named OIDC provider
     const sub = entries.find(([k]) => k.endsWith(":sub"));
     assert.ok(aud && sub, f);
     for (const v of arr(sub[1])) assert.doesNotMatch(v, /[*?]/, `${f} ${v}`);
-    assert.equal(entries.length, f.startsWith("github-db-backup") ? 3 : 2, f);
+    const expected = f.startsWith("github-db-backup") ? 5 : f.startsWith("github-") ? 4 : 2;
+    assert.equal(entries.length, expected, f);
+    if (f.startsWith("github-")) {
+      assert.equal(s.Condition.StringEquals["token.actions.githubusercontent.com:repository_id"], "1478414901", f);
+      assert.equal(s.Condition.StringEquals["token.actions.githubusercontent.com:repository_owner_id"], "135858373", f);
+    }
   }
 });
 
@@ -166,10 +171,7 @@ test("Vercel roles are pinned per project and environment", () => {
   const subs = (f) => arr(Object.entries(load(f).Statement[0].Condition.StringEquals).find(([k]) => k.endsWith(":sub"))[1]);
   assert.deepEqual(subs("vercel-oidc-trust-prod-web.json"), ["owner:<VERCEL_TEAM_SLUG>:project:qmath-web:environment:production"]);
   assert.deepEqual(subs("vercel-oidc-trust-prod-admin.json"), ["owner:<VERCEL_TEAM_SLUG>:project:qmath-admin:environment:production"]);
-  assert.deepEqual(subs("vercel-oidc-trust-dev-web.json").sort(), [
-    "owner:<VERCEL_TEAM_SLUG>:project:qmath-web:environment:development",
-    "owner:<VERCEL_TEAM_SLUG>:project:qmath-web:environment:preview",
-  ]);
+  assert.deepEqual(subs("vercel-oidc-trust-dev-web.json"), ["owner:<VERCEL_TEAM_SLUG>:project:qmath-web:environment:preview"], "no Vercel development tokens: they can be pulled to laptops");
   for (const f of trustFiles.filter((x) => x.startsWith("vercel-"))) {
     const aud = Object.entries(load(f).Statement[0].Condition.StringEquals).find(([k]) => k.endsWith(":aud"))[1];
     assert.equal(aud, "https://vercel.com/<VERCEL_TEAM_SLUG>", f);
@@ -180,10 +182,7 @@ test("only ai-golden-set and db-backup can be assumed from GitHub Actions, from 
   const gh = trustFiles.filter((f) => f.startsWith("github-"));
   assert.deepEqual(gh.sort(), ["github-ai-eval-trust.json", "github-db-backup-trust.json"]);
   const subs = (f) => arr(load(f).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"]);
-  assert.deepEqual(subs("github-ai-eval-trust.json").sort(), [
-    "repo:alsaifybashar/qmath-architecture:pull_request",
-    "repo:alsaifybashar/qmath-architecture:ref:refs/heads/main",
-  ]);
+  assert.deepEqual(subs("github-ai-eval-trust.json"), ["repo:alsaifybashar/qmath-architecture:environment:ai-eval"], "only jobs in the ai-eval GitHub environment");
   assert.deepEqual(subs("github-db-backup-trust.json").sort(), [
     "repo:alsaifybashar/qmath-architecture:environment:prod",
     "repo:alsaifybashar/qmath-architecture:ref:refs/heads/main",
@@ -193,8 +192,7 @@ test("only ai-golden-set and db-backup can be assumed from GitHub Actions, from 
   }
   const ref = "token.actions.githubusercontent.com:job_workflow_ref";
   assert.equal(load("github-db-backup-trust.json").Statement[0].Condition.StringEquals[ref], "alsaifybashar/qmath-architecture/.github/workflows/db-backup.yml@refs/heads/main");
-  const evalRefs = arr(load("github-ai-eval-trust.json").Statement[0].Condition.StringLike[ref]);
-  assert.ok(evalRefs.length > 0 && evalRefs.every((x) => /\/\.github\/workflows\/(ci|ai-golden-set)\.yml@refs\/\*$/.test(x)));
+  assert.equal(load("github-ai-eval-trust.json").Statement[0].Condition.StringLike, undefined);
 });
 
 test("role to policy wiring in setup.sh follows least privilege", () => {
@@ -225,7 +223,8 @@ test("off-site backup role can only add objects to the off-site bucket", () => {
   const [s, ...rest] = load("offsite-backup-write.json").Statement;
   assert.equal(rest.length, 0);
   assert.deepEqual(arr(s.Action).sort(), ["s3:AbortMultipartUpload", "s3:PutObject"]);
-  assert.deepEqual(arr(s.Resource), ["arn:aws:s3:::qmath-prod-offsite/*"]);
+  assert.deepEqual(arr(s.Resource), ["arn:aws:s3:::qmath-prod-offsite/pg_dump/*"]);
+  assert.equal(s.Condition.StringEquals["s3:ResourceAccount"], "<BEDROCK_ACCOUNT_ID>", "never write to a same-named bucket in another account");
 });
 
 test("audit and ledger access is write-only on audit/ and erasure-ledger/, read only on the ledger", () => {
@@ -239,6 +238,7 @@ test("audit and ledger access is write-only on audit/ and erasure-ledger/, read 
   assert.deepEqual(arr(bySid.LedgerReadForReplay.Resource), ["arn:aws:s3:::qmath-prod-audit/erasure-ledger/*"]);
   const all = doc.Statement.flatMap((s) => arr(s.Action));
   for (const a of all) assert.doesNotMatch(a, /Delete|Bypass|PutBucket|PutLifecycle/i, a);
+  for (const st of doc.Statement) assert.equal(st.Condition.StringEquals["s3:ResourceAccount"], "<BEDROCK_ACCOUNT_ID>", st.Sid);
 });
 
 test("off-site bucket lifecycle expires after 35 days and cleans up multipart uploads", () => {
@@ -246,7 +246,7 @@ test("off-site bucket lifecycle expires after 35 days and cleans up multipart up
   const main = rules.find((r) => r.Expiration?.Days);
   assert.equal(main.Status, "Enabled");
   assert.equal(main.Expiration.Days, 35);
-  assert.ok(main.NoncurrentVersionExpiration.NoncurrentDays <= 7);
+  assert.ok(main.NoncurrentVersionExpiration.NoncurrentDays >= 35, "an overwritten dump stays recoverable for the full backup window");
   assert.ok(main.AbortIncompleteMultipartUpload.DaysAfterInitiation <= 7);
   for (const r of rules) assert.equal(r.Status, "Enabled");
 });
@@ -260,7 +260,13 @@ test("buckets block public access, encrypt by default, require TLS and lock the 
   assert.equal(tls.Condition.Bool["aws:SecureTransport"], "false");
   const lock = load("s3-audit-object-lock.json");
   assert.equal(lock.Rule.DefaultRetention.Mode, "COMPLIANCE");
-  assert.equal(lock.Rule.DefaultRetention.Years, 2);
+  assert.equal(lock.Rule.DefaultRetention.Days, 100, "the default fits the erasure ledger (README §11.5); audit copies set 2 years per object");
+  const audit = load("s3-audit-bucket-policy.json").Statement;
+  assert.ok(audit.some((st) => st.Effect === "Deny" && st.Condition?.Bool?.["aws:SecureTransport"] === "false"));
+  assert.ok(audit.some((st) => st.Effect === "Deny" && st.Condition?.NumericLessThan?.["s3:object-lock-remaining-retention-days"] === "730"));
+  assert.ok(audit.some((st) => st.Effect === "Deny" && st.Condition?.Null?.["s3:object-lock-remaining-retention-days"] === "true"));
+  const rules = Object.fromEntries(load("s3-audit-lifecycle.json").Rules.filter((r) => r.Filter.Prefix).map((r) => [r.Filter.Prefix, r.Expiration.Days]));
+  assert.deepEqual(rules, { "erasure-ledger/": 101, "audit/": 731 });
 });
 
 test("Bedrock budget is monthly USD 132 with email alerts at 80 % and 100 % and a forecast alert", () => {

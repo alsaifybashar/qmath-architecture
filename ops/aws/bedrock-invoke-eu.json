@@ -12,7 +12,8 @@
       ],
       "Resource": [
         "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:inference-profile/eu.anthropic.*",
-        "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:inference-profile/eu.amazon.nova-micro-*"
+        "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:inference-profile/eu.amazon.nova-micro-*",
+        "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:inference-profile/eu.amazon.nova-2-lite-*"
       ]
     },
     {
@@ -36,7 +37,13 @@
         "arn:aws:bedrock:eu-south-1::foundation-model/amazon.nova-micro-*",
         "arn:aws:bedrock:eu-south-2::foundation-model/amazon.nova-micro-*",
         "arn:aws:bedrock:eu-west-1::foundation-model/amazon.nova-micro-*",
-        "arn:aws:bedrock:eu-west-3::foundation-model/amazon.nova-micro-*"
+        "arn:aws:bedrock:eu-west-3::foundation-model/amazon.nova-micro-*",
+        "arn:aws:bedrock:eu-central-1::foundation-model/amazon.nova-2-lite-*",
+        "arn:aws:bedrock:eu-north-1::foundation-model/amazon.nova-2-lite-*",
+        "arn:aws:bedrock:eu-south-1::foundation-model/amazon.nova-2-lite-*",
+        "arn:aws:bedrock:eu-south-2::foundation-model/amazon.nova-2-lite-*",
+        "arn:aws:bedrock:eu-west-1::foundation-model/amazon.nova-2-lite-*",
+        "arn:aws:bedrock:eu-west-3::foundation-model/amazon.nova-2-lite-*"
       ],
       "Condition": {
         "StringLike": {

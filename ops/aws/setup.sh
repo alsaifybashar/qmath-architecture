@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Idempotent setup of the Bedrock-only AWS account (docs/operations/bedrock-account-setup.md).
 # Usage: BEDROCK_ACCOUNT_ID=... VERCEL_TEAM_SLUG=... ALERT_EMAIL=... ops/aws/setup.sh
-# Optional: QMATH_SCP_TARGET_ID (org root/OU id), QMATH_CONFIRM_OBJECT_LOCK=yes (COMPLIANCE lock is irreversible),
+# Optional: QMATH_SCP_TARGET_ID (must be BEDROCK_ACCOUNT_ID: the SCPs lock a whole account to eu-north-1), QMATH_CONFIRM_OBJECT_LOCK=yes (COMPLIANCE lock is irreversible),
 # DRY_RUN=1 (print mutating commands only).
 # SCPs: the caller must be a delegated Organizations policy administrator for the Bedrock account (or run this step
 # separately from the management account). SCPs never apply to the management account itself; if the Bedrock account
@@ -27,9 +27,19 @@ if [[ "${AWS_ACCESS_KEY_ID:-}" == AKIA* ]]; then
   exit 2
 fi
 
+if [[ -n "${QMATH_SCP_TARGET_ID:-}" && "$QMATH_SCP_TARGET_ID" != "$BEDROCK_ACCOUNT_ID" ]]; then
+  echo "QMATH_SCP_TARGET_ID must be the Bedrock account id: attaching these SCPs to an org root or OU would lock every account in it" >&2
+  exit 2
+fi
+
 caller_account="$(aws sts get-caller-identity --query Account --output text)"
 if [[ "$caller_account" != "$BEDROCK_ACCOUNT_ID" ]]; then
   echo "Credentials belong to a different account than BEDROCK_ACCOUNT_ID" >&2
+  exit 2
+fi
+caller_arn="$(aws sts get-caller-identity --query Arn --output text)"
+if [[ "$caller_arn" != *":assumed-role/"* ]]; then
+  echo "Refusing to run as $caller_arn: use SSO or an assumed role, not IAM user keys" >&2
   exit 2
 fi
 
@@ -107,8 +117,11 @@ ensure_role() {
 }
 
 ensure_bucket() {
-  local bucket="$1" lock="${2:-}"
-  if ! exists s3api head-bucket --bucket "$bucket"; then
+  local bucket="$1" lock="${2:-}" policy="${3:-s3-deny-insecure-transport.json}" out
+  # Bucket names are global: a 403 means someone else owns this name, and writing to it would leak backups.
+  if out="$(aws s3api head-bucket --bucket "$bucket" --expected-bucket-owner "$BEDROCK_ACCOUNT_ID" 2>&1)"; then
+    :
+  elif grep -qE '\(404\)|Not Found|NoSuchBucket' <<<"$out"; then
     if [[ "$lock" == "lock" ]]; then
       run s3api create-bucket --bucket "$bucket" --region "$REGION" \
         --create-bucket-configuration "LocationConstraint=$REGION" --object-lock-enabled-for-bucket
@@ -116,11 +129,14 @@ ensure_bucket() {
       run s3api create-bucket --bucket "$bucket" --region "$REGION" \
         --create-bucket-configuration "LocationConstraint=$REGION"
     fi
+  else
+    echo "Bucket $bucket is not owned by account $BEDROCK_ACCOUNT_ID (or is unreachable): $out" >&2
+    exit 2
   fi
   run s3api put-public-access-block --bucket "$bucket" --public-access-block-configuration "file://$HERE/s3-public-access-block.json"
   run s3api put-bucket-versioning --bucket "$bucket" --versioning-configuration Status=Enabled
   run s3api put-bucket-encryption --bucket "$bucket" --server-side-encryption-configuration "file://$HERE/s3-default-encryption.json"
-  local policy_file; policy_file="$(render s3-deny-insecure-transport.json "$bucket")"
+  local policy_file; policy_file="$(render "$policy" "$bucket")"
   run s3api put-bucket-policy --bucket "$bucket" --policy "file://$policy_file"
 }
 
@@ -164,22 +180,23 @@ echo "== OIDC providers"
 ensure_oidc_provider "https://oidc.vercel.com/${VERCEL_TEAM_SLUG}" "https://vercel.com/${VERCEL_TEAM_SLUG}"
 ensure_oidc_provider "https://token.actions.githubusercontent.com" "sts.amazonaws.com"
 
+echo "== Buckets"
+ensure_bucket qmath-prod-offsite
+run s3api put-bucket-lifecycle-configuration --bucket qmath-prod-offsite --lifecycle-configuration "file://$HERE/s3-offsite-lifecycle.json"
+ensure_bucket qmath-prod-audit lock s3-audit-bucket-policy.json
+run s3api put-bucket-lifecycle-configuration --bucket qmath-prod-audit --lifecycle-configuration "file://$HERE/s3-audit-lifecycle.json"
+if [[ "${QMATH_CONFIRM_OBJECT_LOCK:-}" == "yes" ]]; then
+  run s3api put-object-lock-configuration --bucket qmath-prod-audit --object-lock-configuration "file://$HERE/s3-audit-object-lock.json"
+else
+  echo "Skipping Object Lock default retention (COMPLIANCE is irreversible); set QMATH_CONFIRM_OBJECT_LOCK=yes to apply."
+fi
+
 echo "== Roles"
 ensure_role qmath-prod-web-runtime vercel-oidc-trust-prod-web.json bedrock-invoke-eu.json audit-ledger-access.json
 ensure_role qmath-prod-admin-runtime vercel-oidc-trust-prod-admin.json audit-ledger-access.json
 ensure_role qmath-dev-web-runtime vercel-oidc-trust-dev-web.json bedrock-invoke-eu.json
 ensure_role qmath-gh-ai-eval github-ai-eval-trust.json bedrock-invoke-eu.json
 ensure_role qmath-gh-offsite-backup github-db-backup-trust.json offsite-backup-write.json
-
-echo "== Buckets"
-ensure_bucket qmath-prod-offsite
-run s3api put-bucket-lifecycle-configuration --bucket qmath-prod-offsite --lifecycle-configuration "file://$HERE/s3-offsite-lifecycle.json"
-ensure_bucket qmath-prod-audit lock
-if [[ "${QMATH_CONFIRM_OBJECT_LOCK:-}" == "yes" ]]; then
-  run s3api put-object-lock-configuration --bucket qmath-prod-audit --object-lock-configuration "file://$HERE/s3-audit-object-lock.json"
-else
-  echo "Skipping Object Lock default retention (COMPLIANCE is irreversible); set QMATH_CONFIRM_OBJECT_LOCK=yes to apply."
-fi
 
 echo "== Budgets"
 ensure_budget budget-bedrock.json qmath-bedrock-monthly

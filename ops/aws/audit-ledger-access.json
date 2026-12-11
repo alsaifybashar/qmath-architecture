@@ -11,13 +11,23 @@
       "Resource": [
         "arn:aws:s3:::qmath-prod-audit/audit/*",
         "arn:aws:s3:::qmath-prod-audit/erasure-ledger/*"
-      ]
+      ],
+      "Condition": {
+        "StringEquals": {
+          "s3:ResourceAccount": "<BEDROCK_ACCOUNT_ID>"
+        }
+      }
     },
     {
       "Sid": "LedgerReadForReplay",
       "Effect": "Allow",
       "Action": "s3:GetObject",
-      "Resource": "arn:aws:s3:::qmath-prod-audit/erasure-ledger/*"
+      "Resource": "arn:aws:s3:::qmath-prod-audit/erasure-ledger/*",
+      "Condition": {
+        "StringEquals": {
+          "s3:ResourceAccount": "<BEDROCK_ACCOUNT_ID>"
+        }
+      }
     },
     {
       "Sid": "LedgerList",
@@ -27,6 +37,9 @@
       "Condition": {
         "StringLike": {
           "s3:prefix": "erasure-ledger/*"
+        },
+        "StringEquals": {
+          "s3:ResourceAccount": "<BEDROCK_ACCOUNT_ID>"
         }
       }
     }

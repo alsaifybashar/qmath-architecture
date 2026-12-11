@@ -10,7 +10,7 @@
         "Days": 35
       },
       "NoncurrentVersionExpiration": {
-        "NoncurrentDays": 7
+        "NoncurrentDays": 35
       },
       "AbortIncompleteMultipartUpload": {
         "DaysAfterInitiation": 7
