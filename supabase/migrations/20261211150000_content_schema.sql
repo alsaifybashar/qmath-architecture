@@ -142,6 +142,31 @@ create trigger publish_jobs_updated_at before update on content.publish_jobs
   for each row execute function content.set_updated_at();
 create trigger progress_updated_at before update on content.progress
   for each row execute function content.set_updated_at();
+
+-- The database, not the caller, decides course_id and first_completed_at: lesson.completed is emitted once, on the
+-- first completion, with the lesson's real course.
+create or replace function content.progress_guard()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $$
+begin
+  select i.course_id into new.course_id from content.items i where i.id = new.lesson_id and i.item_type = 'lesson';
+  if new.course_id is null then
+    raise exception 'progress: % is not a lesson of a course', new.lesson_id using errcode = '23503';
+  end if;
+  if tg_op = 'UPDATE' and old.first_completed_at is not null then
+    new.first_completed_at := old.first_completed_at;
+  elsif new.status = 'completed' then
+    new.first_completed_at := now();
+  else
+    new.first_completed_at := null;
+  end if;
+  return new;
+end
+$$;
+create trigger progress_guard before insert or update on content.progress
+  for each row execute function content.progress_guard();
 create trigger entitlements_updated_at before update on content.entitlements
   for each row execute function content.set_updated_at();
 
@@ -150,7 +175,12 @@ create policy items_module on content.items for all to qm_content using (true) w
 create policy item_versions_module on content.item_versions for all to qm_content using (true) with check (true);
 create policy publish_jobs_module on content.publish_jobs for all to qm_content using (true) with check (true);
 
-create policy progress_own on content.progress for all to qm_content
+-- No student delete: deleting and completing again would emit a second lesson.completed.
+create policy progress_own_read on content.progress for select to qm_content
+  using (user_id = (auth.jwt() ->> 'qm:uid'));
+create policy progress_own_insert on content.progress for insert to qm_content
+  with check (user_id = (auth.jwt() ->> 'qm:uid'));
+create policy progress_own_update on content.progress for update to qm_content
   using (user_id = (auth.jwt() ->> 'qm:uid'))
   with check (user_id = (auth.jwt() ->> 'qm:uid'));
 create policy progress_system on content.progress for all to qm_content

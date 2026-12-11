@@ -1,5 +1,5 @@
 begin;
-select plan(88);
+select plan(93);
 
 create function pg_temp.affected(p_sql text) returns integer language plpgsql as $$
 declare n integer;
@@ -45,7 +45,8 @@ insert into content.courses (id, slug, created_by)
 values ('01J7E57C0000000000000000A0', 'algebra-1', '01J7E57E0000000000000000A0');
 insert into content.items (id, course_id, item_type, created_by)
 values ('01J7E57D0000000000000000A0', '01J7E57C0000000000000000A0', 'lesson', '01J7E57E0000000000000000A0'),
-       ('01J7E57D0000000000000000B0', '01J7E57C0000000000000000A0', 'lesson', '01J7E57E0000000000000000A0');
+       ('01J7E57D0000000000000000B0', '01J7E57C0000000000000000A0', 'lesson', '01J7E57E0000000000000000A0'),
+       ('01J7E57D0000000000000000C0', '01J7E57C0000000000000000A0', 'lesson', '01J7E57E0000000000000000A0');
 
 -- Constraints.
 select throws_ok(
@@ -69,8 +70,8 @@ select throws_ok(
 );
 select throws_ok(
   $$insert into content.progress (user_id, lesson_id, course_id, status)
-    values ('01J7E57A00000000000000000A', '01J7E57D0000000000000000A0', '01J7E57C0000000000000000A0', 'completed')$$,
-  '23514', null, 'a completed lesson needs first_completed_at'
+    values ('01J7E57A00000000000000000A', '01J7E57D0000000000000000Z0', '01J7E57C0000000000000000A0', 'completed')$$,
+  '23503', null, 'progress needs a lesson of a course'
 );
 
 grant usage on schema extensions to qm_content, qm_exams, qm_profile, qm_tutor, qm_analytics, qm_adaptive, qm_planner,
@@ -88,7 +89,7 @@ select lives_ok(
     values ('01J7E57F00000000000000000A', '01J7E57D0000000000000000A0', 1, '01J7E57E0000000000000000B0')$$,
   'qm_content writes publish_jobs'
 );
-select is((select count(*)::int from content.items), 2, 'qm_content reads items');
+select is((select count(*)::int from content.items), 3, 'qm_content reads items');
 select lives_ok(
   $$insert into content.outbox (event_id, source, detail_type, envelope)
     values ('01J7E57G00000000000000000A', 'qmath.content', 'content.published',
@@ -138,6 +139,27 @@ select is(
   pg_temp.affected($$delete from content.progress where user_id = '01J7E57A00000000000000000B'$$),
   0, 'student A cannot delete student B progress'
 );
+select is(
+  pg_temp.affected($$delete from content.progress where user_id = '01J7E57A00000000000000000A'$$),
+  0, 'student A cannot delete their own progress either (no second lesson.completed)'
+);
+select lives_ok(
+  $$update content.progress set first_completed_at = null, status = 'started'
+    where user_id = '01J7E57A00000000000000000A' and lesson_id = '01J7E57D0000000000000000A0'$$,
+  'student A may move a completed lesson back to started'
+);
+select isnt((select first_completed_at from content.progress where lesson_id = '01J7E57D0000000000000000A0'), null,
+            'but the first completion time is kept');
+select lives_ok(
+  $$insert into content.progress (user_id, lesson_id, course_id, status, first_completed_at)
+    values ('01J7E57A00000000000000000A', '01J7E57D0000000000000000C0', '01J7E57C0000000000000000Z0', 'completed', '2001-01-01')$$,
+  'a completed insert with a forged date and course is accepted'
+);
+select results_eq(
+  $$select course_id, first_completed_at = now() from content.progress where lesson_id = '01J7E57D0000000000000000C0'$$,
+  $$values ('01J7E57C0000000000000000A0'::text, true)$$,
+  'and stored with the lesson''s course and the real completion time'
+);
 select throws_ok(
   $$update content.progress set user_id = '01J7E57A00000000000000000B' where user_id = '01J7E57A00000000000000000A'
     and lesson_id = '01J7E57D0000000000000000B0'$$,
@@ -171,7 +193,7 @@ select is((select count(*)::int from content.progress), 0, 'a session with no cl
 
 -- System actor (consumers, erasure): every row, with an explicit marker.
 select set_config('qm.actor', 'system', true);
-select is((select count(*)::int from content.progress), 3, 'the system actor reads all progress');
+select is((select count(*)::int from content.progress), 4, 'the system actor reads all progress');
 select lives_ok(
   $$update content.entitlements set tier = 'free', stripe_event_created = now() where user_id = '01J7E57A00000000000000000A'$$,
   'the system actor updates entitlements'
