@@ -11,3 +11,9 @@ dist/
 coverage/
 cdk.out/
 *.tsbuildinfo
+
+# Next.js and Vercel (apps/web, apps/admin)
+.next/
+out/
+next-env.d.ts
+.vercel/
