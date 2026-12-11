@@ -107,3 +107,71 @@ describe('the real contracts', () => {
     for (const module of knownModules(real)) expect(compareSnapshots(real, real, module), module).toEqual([]);
   }, 60_000);
 });
+
+describe('contract review follow-ups', () => {
+  const data = (s: ReturnType<typeof base>, type: string) => (s.events[type] as any).properties.data;
+  const version = (s: ReturnType<typeof base>, type: string, v: number) => {
+    (s.events[type] as any).properties.meta.properties.schemaVersion.const = v;
+  };
+
+  it('requires a schemaVersion bump for an additive event change (events.md §1)', () => {
+    const unbumped = mutated((s) => {
+      data(s, 'order.placed').properties.note = { type: 'string' };
+    });
+    expect(kinds(compareSnapshots(base(), unbumped))).toEqual(['schema-version-not-bumped']);
+    const bumped = mutated((s) => {
+      data(s, 'order.placed').properties.note = { type: 'string' };
+      version(s, 'order.placed', 2);
+    });
+    expect(compareSnapshots(base(), bumped)).toEqual([]);
+  });
+
+  it('allows retiring a detail-type once its .v2 exists and nobody consumes it', () => {
+    const withV2 = mutated((s) => {
+      (s.events as Record<string, unknown>)['order.shipped.v2'] = clone(s.events['order.shipped']);
+      (s.matrix as any).orders.publishes.push('order.shipped.v2');
+      (s.matrix as any).mail.consumes.push('order.shipped.v2');
+    });
+    const retired = clone(withV2) as Record<string, any>;
+    delete retired['events']['order.shipped'];
+    retired['matrix']['mail'].consumes = ['order.shipped.v2'];
+    retired['matrix']['orders'].publishes = ['order.placed', 'order.shipped.v2'];
+    expect(compareSnapshots(withV2, retired as typeof withV2)).toEqual([]);
+
+    const stillConsumed = clone(retired);
+    stillConsumed['matrix']['mail'].consumes = ['order.shipped', 'order.shipped.v2'];
+    expect(kinds(compareSnapshots(withV2, stillConsumed as typeof withV2))).toContain('event-removed');
+    expect(kinds(compareSnapshots(base(), retired as typeof withV2))).toContain('event-removed');
+  });
+
+  it('allows removing a /v1 route once its /v2 is served', () => {
+    const withV2 = mutated((s) => {
+      (s.openapi['orders.yaml'] as any).paths['/v2/orders'] = { get: operation() };
+    });
+    const retired = clone(withV2) as Record<string, any>;
+    delete retired['openapi']['orders.yaml'].paths['/v1/orders'];
+    expect(compareSnapshots(withV2, retired as typeof withV2)).toEqual([]);
+    expect(kinds(compareSnapshots(base(), retired as typeof withV2))).toContain('operation-removed');
+  });
+
+  it.each([
+    ['student', 'student+tier', true],
+    ['student', 'student (auth_time ≤ 5 min)', true],
+    ['admin:any', 'admin:admin-support', true],
+    ['admin:admin-support', 'admin:admin-support+stepup', true],
+    ['admin:grader or admin:admin-support', 'admin:grader', true],
+    ['public', 'student', true],
+    ['ical-token, cacheable 15 min', 'student', true],
+    ['student+tier', 'student', false],
+    ['admin:admin-support', 'admin:any', false],
+    ['admin:admin-super+stepup', 'admin:admin-super', false],
+    ['student, Idempotency-Key', 'student', false],
+    ['student', 'public', false],
+  ])('x-qmath-auth "%s" -> "%s" is tightened: %s', (from, to, tightened) => {
+    const at = (auth: string) =>
+      mutated((s) => {
+        (s.openapi['orders.yaml'] as any).paths['/v1/orders'].get['x-qmath-auth'] = auth;
+      });
+    expect(kinds(compareSnapshots(at(from), at(to))).includes('auth-tightened')).toBe(tightened);
+  });
+});

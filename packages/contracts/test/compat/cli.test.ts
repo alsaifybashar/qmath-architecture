@@ -64,9 +64,16 @@ describe('compat CLI against a git base', () => {
     expect(output).toContain('no breaking changes');
   }, TIMEOUT);
 
-  it('passes for additive changes', async () => {
+  it('fails for an additive event change without a schemaVersion bump, and passes with one', async () => {
     const pkg = createRepo();
     edit(pkg, 'src/events/schemas/billing.ts', (text) => text.replace('cancelAtPeriodEnd: z.boolean(),', 'cancelAtPeriodEnd: z.boolean(),\n      note: code.optional(),'));
+    const unbumped = await run(pkg);
+    expect(unbumped.code).toBe(1);
+    expect(unbumped.output).toContain('[schema-version-not-bumped] event subscription.changed');
+    edit(pkg, 'src/events/envelope.ts', (text) => {
+      expect(text).toContain('SCHEMA_VERSION = 1 as const');
+      return text.replace('SCHEMA_VERSION = 1 as const', 'SCHEMA_VERSION = 2 as const');
+    });
     const { code } = await run(pkg);
     expect(code).toBe(0);
   }, TIMEOUT);

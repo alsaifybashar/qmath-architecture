@@ -68,6 +68,42 @@ function securityKeys(security: unknown): { open: boolean; alternatives: Set<str
   return { open, alternatives };
 }
 
+interface Access {
+  readonly kind: string;
+  readonly role: string | undefined;
+  readonly flags: ReadonlySet<string>;
+}
+
+/**
+ * The access part of `x-qmath-auth` (text before the first comma): alternatives joined by " or ", each a level
+ * (`public`, `student`, `admin:<role>`, or a token kind such as `ical-token`) with `+tier` / `+stepup` flags and an
+ * optional note; an `auth_time` note means recent authentication is required.
+ */
+function parseAccess(raw: unknown): Access[] | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const main = raw.split(',')[0] ?? '';
+  return main.split(/\s+or\s+/).map((alternative) => {
+    const flags = new Set<string>();
+    let text = alternative.trim();
+    const note = /\(([^)]*)\)/.exec(text);
+    if (note) {
+      if ((note[1] ?? '').includes('auth_time')) flags.add('recent-auth');
+      text = text.replace(note[0], '').trim();
+    }
+    const [level = '', ...extra] = text.split('+').map((part) => part.trim());
+    for (const flag of extra) flags.add(flag);
+    return level.startsWith('admin:') ? { kind: 'admin', role: level.slice('admin:'.length), flags } : { kind: level, role: undefined, flags };
+  });
+}
+
+/** Whether `head` lets in everyone `base` let in. */
+function admits(head: Access, base: Access): boolean {
+  if (head.kind === 'public') return true;
+  if (head.kind !== base.kind) return false;
+  if ([...head.flags].some((flag) => !base.flags.has(flag))) return false;
+  return head.kind !== 'admin' || head.role === 'any' || head.role === base.role;
+}
+
 function content(docs: Docs, holder: Node): Obj {
   return asObj(asObj(deref(docs, holder).node.schema)['content']);
 }
@@ -83,6 +119,11 @@ function compareOperation(route: string, base: Operation, head: Operation, baseD
   if (baseAuth.open && !headAuth.open) add('auth-tightened', route, 'a public route now requires authentication');
   else if (!baseAuth.open && !headAuth.open && ![...headAuth.alternatives].some((a) => baseAuth.alternatives.has(a))) {
     add('auth-tightened', route, 'the accepted security schemes changed');
+  }
+  const baseAccess = parseAccess(base.op['x-qmath-auth']);
+  const headAccess = parseAccess(head.op['x-qmath-auth']);
+  if (baseAccess && headAccess && baseAccess.some((b) => !headAccess.some((h) => admits(h, b)))) {
+    add('auth-tightened', route, `x-qmath-auth narrowed from "${String(base.op['x-qmath-auth'])}" to "${String(head.op['x-qmath-auth'])}"`);
   }
 
   const baseParams = collectParameters(baseDocs, base);
@@ -168,7 +209,12 @@ export function compareOpenApi(baseDocs: Docs, headDocs: Docs, module?: string):
   for (const [route, base] of baseOperations) {
     const head = headOperations.get(route);
     if (head) out.push(...compareOperation(route, base, head, baseDocs, headDocs));
-    else out.push({ kind: 'operation-removed', location: route, message: 'route removed' });
+    else {
+      // api.md §2.6: a /v1 route may go once its /v2 has been served in parallel for a release.
+      const v2 = route.replace('/v1/', '/v2/');
+      const retired = v2 !== route && baseOperations.has(v2) && headOperations.has(v2);
+      if (!retired) out.push({ kind: 'operation-removed', location: route, message: 'route removed' });
+    }
   }
   return out;
 }

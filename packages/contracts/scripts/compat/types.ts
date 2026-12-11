@@ -17,7 +17,8 @@ export type ViolationKind =
   | 'request-body-now-required'
   | 'response-removed'
   | 'media-type-removed'
-  | 'auth-tightened';
+  | 'auth-tightened'
+  | 'schema-version-not-bumped';
 
 export interface Violation {
   readonly kind: ViolationKind;
