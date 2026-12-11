@@ -1,0 +1,229 @@
+import { studentFromClaims } from '@qmath/authz';
+import type { StudentIdentity, TokenVerifier } from '@qmath/authz';
+import { buildEnvelope, writeOutbox } from '@qmath/events';
+import type { Sql } from '@qmath/events';
+import {
+  checkMaintenance,
+  hashBody,
+  parseJsonBody,
+  problems,
+  readIdempotencyKey,
+  resolveLocale,
+} from '@qmath/server';
+import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
+import type { ModuleDb } from '../../db.js';
+import { toCatalog, toExercise, toLesson, toOutline } from '../domain/catalog.js';
+import type { Locale } from '../domain/catalog.js';
+import { entitlementSetCookie, signEntitlement, tierOf } from '../domain/entitlement.js';
+import { isId, parseProgressUpdate } from '../domain/progress.js';
+import * as repo from '../repo/content-repo.js';
+
+const MODULE = 'content';
+const MAX_BODY_BYTES = 16 * 1024;
+const PUBLIC_HEADERS = { 'cache-control': 'no-store' };
+const PRIVATE_HEADERS = { 'cache-control': 'private, no-store' };
+
+export interface ApiContext {
+  correlationId: string;
+  /** Request headers with lower-case names. */
+  headers: Record<string, string>;
+}
+
+export interface ContentApiDeps {
+  db: ModuleDb;
+  maintenance: MaintenanceChecker;
+  idempotency: IdempotencyRunner;
+  verifyToken: TokenVerifier;
+  /** The Supabase access token of the request: `Authorization: Bearer`, else the SSR session cookie. */
+  accessToken: (request: Request) => Promise<string | undefined>;
+  /** Cookie signing keys, newest first. */
+  entitlementKeys: () => readonly string[];
+  /** True when every environment variable the module needs is present. */
+  configured: () => boolean;
+  version: string;
+  now?: () => number;
+}
+
+export type ContentHandler<P = undefined> = (request: Request, ctx: ApiContext, params: P) => Promise<HttpResult>;
+
+function requireIds(...ids: string[]): void {
+  if (!ids.every(isId)) throw problems.notFound();
+}
+
+export function createContentApi(deps: ContentApiDeps) {
+  const now = deps.now ?? Date.now;
+
+  async function guard(request: Request): Promise<void> {
+    const problem = await checkMaintenance(deps.maintenance, MODULE, request.method, new URL(request.url).pathname, now());
+    if (problem) throw problem;
+  }
+
+  async function authenticate(request: Request) {
+    const claims = await deps.verifyToken(await deps.accessToken(request));
+    const identity: StudentIdentity = studentFromClaims(claims);
+    return { identity, actor: { kind: 'student', claims } as const };
+  }
+
+  const localeOf = (ctx: ApiContext): Locale => resolveLocale(ctx.headers['accept-language']);
+
+  async function requirePremium(tx: Sql, userId: string): Promise<void> {
+    if (tierOf(await repo.entitlementOf(tx, userId)) !== 'premium') throw problems.tierRequired();
+  }
+
+  async function readBody(request: Request, ctx: ApiContext): Promise<string> {
+    const tooLarge = () => problems.validationFailed([{ path: '', message: 'Request body exceeds 16 KB' }]);
+    if (Number(ctx.headers['content-length'] ?? 0) > MAX_BODY_BYTES) throw tooLarge();
+    const raw = await request.text();
+    if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) throw tooLarge();
+    return raw;
+  }
+
+  const ok = (body: unknown, headers: Record<string, string>): HttpResult => ({ status: 200, body, headers });
+
+  const listCourses: ContentHandler = async (request, ctx) => {
+    await guard(request);
+    const locale = localeOf(ctx);
+    const rows = await deps.db.run({ kind: 'system' }, (tx) => repo.catalogRows(tx, locale));
+    return ok(toCatalog(locale, rows), { ...PUBLIC_HEADERS, 'content-language': locale });
+  };
+
+  const getCourseOutline: ContentHandler<{ courseId: string }> = async (request, ctx, { courseId }) => {
+    await guard(request);
+    requireIds(courseId);
+    const locale = localeOf(ctx);
+    const { course, lessons } = await deps.db.run({ kind: 'system' }, (tx) => repo.outlineLessons(tx, courseId, locale));
+    if (!course) throw problems.notFound();
+    return ok(toOutline(course, lessons), { ...PUBLIC_HEADERS, 'content-language': locale });
+  };
+
+  const getLesson: ContentHandler<{ courseId: string; lessonId: string }> = async (request, ctx, { courseId, lessonId }) => {
+    await guard(request);
+    const { identity, actor } = await authenticate(request);
+    requireIds(courseId, lessonId);
+    const locale = localeOf(ctx);
+    const lesson = await deps.db.run(actor, async (tx) => {
+      const row = await repo.publishedLesson(tx, courseId, lessonId, locale);
+      if (!row) throw problems.notFound();
+      if (row.premium) await requirePremium(tx, identity.qmathUserId);
+      return row;
+    });
+    return ok(toLesson(lesson), { ...PRIVATE_HEADERS, 'content-language': locale });
+  };
+
+  const listLessonExercises: ContentHandler<{ lessonId: string }> = async (request, ctx, { lessonId }) => {
+    await guard(request);
+    const { identity, actor } = await authenticate(request);
+    requireIds(lessonId);
+    const locale = localeOf(ctx);
+    const rows = await deps.db.run(actor, async (tx) => {
+      const lesson = await repo.publishedLesson(tx, undefined, lessonId, locale);
+      if (!lesson) throw problems.notFound();
+      if (lesson.premium) await requirePremium(tx, identity.qmathUserId);
+      return repo.publishedExercises(tx, lesson.course_id, lessonId, locale);
+    });
+    return ok({ items: rows.map(toExercise) }, { ...PRIVATE_HEADERS, 'content-language': locale });
+  };
+
+  const getAccess: ContentHandler = async (request) => {
+    await guard(request);
+    const { identity, actor } = await authenticate(request);
+    const [key] = deps.entitlementKeys();
+    if (key === undefined) throw problems.dependencyUnavailable();
+    const tier = await deps.db.run(actor, async (tx) => tierOf(await repo.entitlementOf(tx, identity.qmathUserId)));
+    return { status: 204, headers: PRIVATE_HEADERS, cookies: [entitlementSetCookie(signEntitlement(tier, key, now()))] };
+  };
+
+  const putLessonProgress: ContentHandler<{ lessonId: string }> = async (request, ctx, { lessonId }) => {
+    await guard(request);
+    const { identity, actor } = await authenticate(request);
+    requireIds(lessonId);
+    const raw = await readBody(request, ctx);
+    const update = parseProgressUpdate(parseJsonBody(raw));
+    const idempotencyKey = readIdempotencyKey(ctx.headers, false);
+    const locale = localeOf(ctx);
+
+    const record = (): Promise<HttpResult> =>
+      deps.db.run(actor, async (tx) => {
+        const lesson = await repo.lessonForProgress(tx, lessonId);
+        if (!lesson) throw problems.notFound();
+        const row = await repo.upsertProgress(tx, { userId: identity.qmathUserId, tenantId: identity.tenant, lessonId, ...update });
+        if (row.first_completion) {
+          const completedAt = new Date(row.first_completed_at ?? now()).toISOString().replace(/\.\d{3}Z$/, 'Z');
+          const envelope = buildEnvelope(
+            MODULE,
+            'lesson.completed',
+            {
+              userId: identity.qmathUserId,
+              courseId: row.course_id,
+              lessonId,
+              topicIds: lesson.topic_ids,
+              timeSpentSec: row.time_spent_sec,
+              completedAt,
+              locale,
+            },
+            { correlationId: ctx.correlationId },
+          );
+          await writeOutbox(tx, MODULE, envelope);
+        }
+        return ok(
+          {
+            lessonId,
+            status: row.status,
+            timeSpentSec: row.time_spent_sec,
+            ...(row.last_section === null ? {} : { lastSection: row.last_section }),
+            updatedAt: new Date(row.updated_at).toISOString(),
+          },
+          PRIVATE_HEADERS,
+        );
+      });
+
+    return idempotencyKey === undefined
+      ? record()
+      : deps.idempotency({ scope: identity.qmathUserId, key: idempotencyKey, bodyHash: hashBody(raw) }, record);
+  };
+
+  const listProgress: ContentHandler = async (request) => {
+    await guard(request);
+    const { identity, actor } = await authenticate(request);
+    const rows = await deps.db.run(actor, (tx) => repo.courseProgress(tx, identity.qmathUserId));
+    const items = rows.map((r) => ({
+      courseId: r.course_id,
+      lessonsCompleted: r.lessons_completed,
+      lessonsTotal: r.lessons_total,
+      lastActivityAt: new Date(r.last_activity_at).toISOString(),
+    }));
+    return ok({ items }, PRIVATE_HEADERS);
+  };
+
+  const getCourseProgress: ContentHandler<{ courseId: string }> = async (request, _ctx, { courseId }) => {
+    await guard(request);
+    const { identity, actor } = await authenticate(request);
+    requireIds(courseId);
+    const rows = await deps.db.run(actor, async (tx) => {
+      if (!(await repo.courseExists(tx, courseId))) throw problems.notFound();
+      return repo.lessonProgress(tx, identity.qmathUserId, courseId);
+    });
+    const lessons = rows.map((r) => ({
+      lessonId: r.lesson_id,
+      status: r.status,
+      timeSpentSec: r.time_spent_sec,
+      ...(r.last_section === null ? {} : { lastSection: r.last_section }),
+      updatedAt: new Date(r.updated_at).toISOString(),
+    }));
+    return ok({ courseId, lessons }, PRIVATE_HEADERS);
+  };
+
+  const getHealth: ContentHandler = async () => {
+    if (!deps.configured()) throw problems.dependencyUnavailable({ detail: 'Configuration is incomplete' });
+    try {
+      await deps.db.run({ kind: 'system' }, repo.healthProbe);
+    } catch (error) {
+      throw problems.dependencyUnavailable({ detail: 'Database check failed', cause: error });
+    }
+    return ok({ status: 'ok', module: MODULE, version: deps.version }, PUBLIC_HEADERS);
+  };
+
+  return { listCourses, getCourseOutline, getLesson, listLessonExercises, getAccess, putLessonProgress, listProgress, getCourseProgress, getHealth };
+}
+
+export type ContentApi = ReturnType<typeof createContentApi>;

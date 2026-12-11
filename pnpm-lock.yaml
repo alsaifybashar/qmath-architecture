@@ -227,6 +227,9 @@ importers:
       '@qmath/authz':
         specifier: workspace:*
         version: link:../../packages/authz
+      '@qmath/modules':
+        specifier: workspace:*
+        version: link:../../packages/modules
       '@qmath/server':
         specifier: workspace:*
         version: link:../../packages/server
@@ -388,6 +391,12 @@ importers:
 
   packages/modules:
     dependencies:
+      '@qmath/authz':
+        specifier: workspace:*
+        version: link:../authz
+      '@qmath/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@qmath/events':
         specifier: workspace:*
         version: link:../events
@@ -407,6 +416,12 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
+      ajv-formats:
+        specifier: ^3.0.1
+        version: 3.0.1(ajv@8.20.0)
       eslint:
         specifier: ^10.16.0
         version: 10.16.0(supports-color@10.2.2)
@@ -416,6 +431,9 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
 
   packages/server:
     devDependencies:

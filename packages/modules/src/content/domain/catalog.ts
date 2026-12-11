@@ -1,0 +1,94 @@
+import type { ContentComponents } from '@qmath/contracts/api';
+
+type Schemas = ContentComponents['schemas'];
+export type Locale = 'en' | 'sv';
+export type Catalog = Schemas['Catalog'];
+export type CourseOutline = Schemas['CourseOutline'];
+export type Lesson = Schemas['Lesson'];
+export type Exercise = Schemas['Exercise'];
+export type ExerciseList = Schemas['ExerciseList'];
+
+export interface CatalogRow {
+  course_id: string;
+  slug: string;
+  premium: boolean;
+}
+export interface OutlineLessonRow {
+  lesson_id: string;
+  premium: boolean;
+  body: unknown;
+}
+export interface LessonRow {
+  lesson_id: string;
+  course_id: string;
+  premium: boolean;
+  topic_ids: string[];
+  version: number;
+  body: unknown;
+}
+export interface ExerciseRow {
+  exercise_id: string;
+  body: unknown;
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+// shortcut: content.courses has no title column yet, so the title is the slug in words (see .factory/notes.md).
+export function courseTitle(slug: string): string {
+  const words = slug.replace(/-/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export function toCatalog(locale: Locale, rows: readonly CatalogRow[]): Catalog {
+  return { locale, courses: rows.map((r) => ({ courseId: r.course_id, title: courseTitle(r.slug), premium: r.premium })) };
+}
+
+/** Chapters come from `chapter: {id, title}` on each published lesson body, in lesson order; without one, a single chapter. */
+export function toOutline(course: { id: string; slug: string }, rows: readonly OutlineLessonRow[]): CourseOutline {
+  const title = courseTitle(course.slug);
+  const chapters = new Map<string, CourseOutline['chapters'][number]>();
+  for (const row of rows) {
+    const chapter = record(record(row.body)['chapter']);
+    const id = text(chapter['id']) || course.id;
+    const entry = chapters.get(id) ?? { chapterId: id, title: text(chapter['title']) || title, lessons: [] };
+    entry.lessons.push({ lessonId: row.lesson_id, title: text(record(row.body)['title']), premium: row.premium });
+    chapters.set(id, entry);
+  }
+  return { courseId: course.id, title, chapters: [...chapters.values()] };
+}
+
+export function toLesson(row: LessonRow): Lesson {
+  const body = record(row.body);
+  const widgets = Array.isArray(body['widgets'])
+    ? body['widgets'].filter((w): w is Schemas['Widget'] => typeof record(w)['type'] === 'string')
+    : undefined;
+  return {
+    lessonId: row.lesson_id,
+    courseId: row.course_id,
+    version: row.version,
+    title: text(body['title']),
+    body: text(body['body']),
+    ...(widgets ? { widgets } : {}),
+    ...(typeof body['tutorMode'] === 'string' ? { tutorMode: body['tutorMode'] } : {}),
+  };
+}
+
+/** Whitelist projection: only fields that can never hold the answer key, tolerance, rubric or solution. */
+export function toExercise(row: ExerciseRow): Exercise {
+  const body = record(row.body);
+  const options = Array.isArray(body['options']) && body['options'].every((o) => typeof o === 'string') ? (body['options'] as string[]) : undefined;
+  const maxScore = body['maxScore'];
+  return {
+    exerciseId: row.exercise_id,
+    type: text(body['type']),
+    stem: text(body['stem']),
+    ...(typeof maxScore === 'number' && maxScore >= 0 ? { maxScore } : {}),
+    ...(options ? { options } : {}),
+  };
+}
