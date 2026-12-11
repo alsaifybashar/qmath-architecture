@@ -79,6 +79,18 @@ describe('scrubSentryEvent', () => {
   });
 });
 
+describe('scrubSentryEvent spans', () => {
+  it('strips query strings and masks personal data in spans and the transaction name', () => {
+    const out = scrubSentryEvent({
+      transaction: 'GET /api/profile/v1/me?token=abc',
+      spans: [{ description: 'GET https://x.example/a?email=eva@example.se', data: { 'http.url': 'x', email: 'eva@example.se' } }],
+    });
+    expect(out.transaction).toBe('GET /api/profile/v1/me');
+    expect(out.spans?.[0]?.description).toBe('GET https://x.example/a');
+    expect(JSON.stringify(out)).not.toContain('eva@example.se');
+  });
+});
+
 describe('requestTags', () => {
   it('derives the module from the API path and reads the correlation id', () => {
     expect(requestTags({ path: '/api/exams/v1/exams/E1/submit?x=1', method: 'POST', headers: { 'x-correlation-id': 'corr-12345678' } })).toEqual({

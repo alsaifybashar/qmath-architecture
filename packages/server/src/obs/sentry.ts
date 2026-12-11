@@ -23,6 +23,8 @@ export interface SentryEventLike {
   contexts?: Record<string, unknown>;
   breadcrumbs?: { message?: string; data?: unknown }[];
   tags?: Record<string, unknown>;
+  spans?: { description?: string; data?: unknown }[];
+  transaction?: string;
 }
 
 export interface SentryOptionsLike {
@@ -86,6 +88,14 @@ export function scrubSentryEvent<T extends SentryEventLike>(event: T): T {
       ...(out.request.url === undefined ? {} : { url: stripQuery(out.request.url) }),
       ...(correlation === undefined ? {} : { headers: { [CORRELATION_HEADER]: correlation } }),
     };
+  }
+  if (typeof out.transaction === 'string') out.transaction = scrubString(stripQuery(out.transaction));
+  if (out.spans) {
+    out.spans = out.spans.map((span) => ({
+      ...span,
+      ...(typeof span.description === 'string' ? { description: scrubString(stripQuery(span.description)) } : {}),
+      ...(span.data === undefined ? {} : { data: redact(span.data) }),
+    }));
   }
   if (out.extra) out.extra = redact(out.extra) as Record<string, unknown>;
   if (out.contexts) out.contexts = redact(out.contexts) as Record<string, unknown>;

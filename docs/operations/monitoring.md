@@ -88,7 +88,7 @@ Every alert goes to **email and the on-call phone** (owner first, then backup; e
 
 ## 6. Hard spend limits
 
-Set each limit before the first production traffic and re-check it in PB-03. The Vercel, Supabase and AWS-account ceilings add up to USD 290, inside the C-06 envelope of USD 300 a month. They are ceilings, not forecasts: the expected platform cost at 1k students is USD 91.5, and AI is held to its USD 120 cap (hosting-alternatives §7.1, §7.2).
+Set each limit before the first production traffic and re-check it in PB-03. The Vercel, Supabase and AWS-account ceilings add up to USD 290, inside the C-06 envelope of USD 300 a month. They are ceilings, not forecasts: the expected platform cost at 1k students is USD 91.5, and AI is held to its USD 120 cap (README §13.2, ADR-0043; the USD 91.5 and USD 120 figures are background estimates from hosting-alternatives §7).
 
 | Vendor | Setting | Where | Limit | Alert at 80 % |
 |---|---|---|---|---|

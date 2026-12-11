@@ -1,6 +1,5 @@
 import * as Sentry from '@sentry/nextjs';
-// Relative path until @qmath/server exports `./obs` (see .factory/notes.md).
-import { createInstrumentation } from '../../packages/server/dist/obs/index.js';
+import { createInstrumentation } from '@qmath/server/obs';
 
 const instrumentation = createInstrumentation({ app: 'web', sentry: Sentry });
 

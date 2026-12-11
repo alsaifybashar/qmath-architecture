@@ -25,7 +25,7 @@ export interface Logger {
   child: (bindings: LogFields) => Logger;
 }
 
-const RESERVED = new Set(['ts', 'level', 'msg', 'service', 'module']);
+const RESERVED = ['ts', 'level', 'msg', 'service'];
 
 /** stdout for debug and info, stderr for warn and error: Vercel keeps both as JSON log lines. */
 export const defaultSink: LogSink = (level, line) => {
@@ -43,9 +43,11 @@ export function createLogger(options: LoggerOptions, bindings: LogFields = {}): 
   const sink = options.sink ?? defaultSink;
   const now = options.now ?? (() => new Date());
 
+  const reserved = new Set(options.module === undefined ? RESERVED : [...RESERVED, 'module']);
+
   const emit = (level: LogLevel, msg: string, fields: LogFields = {}): void => {
     const safe = Object.fromEntries(
-      Object.entries(redact({ ...bindings, ...fields }) as LogFields).filter(([key]) => !RESERVED.has(key)),
+      Object.entries(redact({ ...bindings, ...fields }) as LogFields).filter(([key]) => !reserved.has(key)),
     );
     const record: LogFields = {
       ts: now().toISOString(),

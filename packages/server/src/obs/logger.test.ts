@@ -36,6 +36,16 @@ describe('createLogger', () => {
     expect(lines[0]?.record).toMatchObject({ level: 'error', service: 'web', msg: 'boom' });
   });
 
+  it('drops a caller-supplied module only when the logger has one', () => {
+    const { lines, logger } = capture();
+    logger.info('x', { module: 'other' });
+    expect(lines[0]?.record['module']).toBe('exams');
+    const out: Record<string, unknown>[] = [];
+    const bare = createLogger({ service: 'web', sink: (_l, line) => out.push(JSON.parse(line) as Record<string, unknown>) });
+    bare.info('x', { module: 'billing' });
+    expect(out[0]?.['module']).toBe('billing');
+  });
+
   it('child loggers add bindings', () => {
     const { lines, logger } = capture();
     logger.child({ correlationId: 'corr-1234' }).debug('x');
