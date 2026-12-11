@@ -12,9 +12,15 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "affected": "turbo run build lint typecheck test --affected"
+    "affected": "turbo run build lint typecheck test --affected",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:lint": "supabase db lint --level warning --fail-on error",
+    "db:test": "supabase test db"
   },
   "devDependencies": {
+    "supabase": "^3.5.0",
     "turbo": "^2.5.0",
     "typescript": "^5.9.0"
   }

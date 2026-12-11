@@ -1,0 +1,1 @@
+-- Local seed data, loaded by `pnpm run db:reset`. Synthetic data only: never real names, emails or user content.
