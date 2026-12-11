@@ -1,0 +1,9 @@
+{
+  "BudgetName": "qmath-bedrock-monthly",
+  "BudgetType": "COST",
+  "TimeUnit": "MONTHLY",
+  "BudgetLimit": {
+    "Amount": "132",
+    "Unit": "USD"
+  }
+}

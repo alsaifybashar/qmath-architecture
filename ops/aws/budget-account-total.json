@@ -1,0 +1,9 @@
+{
+  "BudgetName": "qmath-aws-account-monthly",
+  "BudgetType": "COST",
+  "TimeUnit": "MONTHLY",
+  "BudgetLimit": {
+    "Amount": "150",
+    "Unit": "USD"
+  }
+}

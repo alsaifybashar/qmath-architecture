@@ -1,0 +1,25 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "GitHubActionsDbBackup",
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::<BEDROCK_ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub": [
+            "repo:alsaifybashar/qmath-architecture:ref:refs/heads/main",
+            "repo:alsaifybashar/qmath-architecture:environment:prod"
+          ],
+          "token.actions.githubusercontent.com:job_workflow_ref": "alsaifybashar/qmath-architecture/.github/workflows/db-backup.yml@refs/heads/main",
+          "token.actions.githubusercontent.com:repository_id": "1478414901",
+          "token.actions.githubusercontent.com:repository_owner_id": "135858373"
+        }
+      }
+    }
+  ]
+}

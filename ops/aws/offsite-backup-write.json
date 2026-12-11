@@ -1,0 +1,19 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OffsiteBackupWriteOnly",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject",
+        "s3:AbortMultipartUpload"
+      ],
+      "Resource": "arn:aws:s3:::qmath-prod-offsite/pg_dump/*",
+      "Condition": {
+        "StringEquals": {
+          "s3:ResourceAccount": "<BEDROCK_ACCOUNT_ID>"
+        }
+      }
+    }
+  ]
+}

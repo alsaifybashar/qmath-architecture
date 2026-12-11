@@ -12,7 +12,8 @@
       ],
       "Resource": [
         "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:inference-profile/eu.anthropic.*",
-        "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:inference-profile/eu.amazon.nova-micro-*"
+        "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:inference-profile/eu.amazon.nova-micro-*",
+        "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:inference-profile/eu.amazon.nova-2-lite-*"
       ]
     },
     {
@@ -25,8 +26,24 @@
         "bedrock:ConverseStream"
       ],
       "Resource": [
-        "arn:aws:bedrock:eu-*::foundation-model/anthropic.*",
-        "arn:aws:bedrock:eu-*::foundation-model/amazon.nova-micro-*"
+        "arn:aws:bedrock:eu-central-1::foundation-model/anthropic.*",
+        "arn:aws:bedrock:eu-north-1::foundation-model/anthropic.*",
+        "arn:aws:bedrock:eu-south-1::foundation-model/anthropic.*",
+        "arn:aws:bedrock:eu-south-2::foundation-model/anthropic.*",
+        "arn:aws:bedrock:eu-west-1::foundation-model/anthropic.*",
+        "arn:aws:bedrock:eu-west-3::foundation-model/anthropic.*",
+        "arn:aws:bedrock:eu-central-1::foundation-model/amazon.nova-micro-*",
+        "arn:aws:bedrock:eu-north-1::foundation-model/amazon.nova-micro-*",
+        "arn:aws:bedrock:eu-south-1::foundation-model/amazon.nova-micro-*",
+        "arn:aws:bedrock:eu-south-2::foundation-model/amazon.nova-micro-*",
+        "arn:aws:bedrock:eu-west-1::foundation-model/amazon.nova-micro-*",
+        "arn:aws:bedrock:eu-west-3::foundation-model/amazon.nova-micro-*",
+        "arn:aws:bedrock:eu-central-1::foundation-model/amazon.nova-2-lite-*",
+        "arn:aws:bedrock:eu-north-1::foundation-model/amazon.nova-2-lite-*",
+        "arn:aws:bedrock:eu-south-1::foundation-model/amazon.nova-2-lite-*",
+        "arn:aws:bedrock:eu-south-2::foundation-model/amazon.nova-2-lite-*",
+        "arn:aws:bedrock:eu-west-1::foundation-model/amazon.nova-2-lite-*",
+        "arn:aws:bedrock:eu-west-3::foundation-model/amazon.nova-2-lite-*"
       ],
       "Condition": {
         "StringLike": {
@@ -39,6 +56,20 @@
       "Effect": "Allow",
       "Action": "bedrock:ApplyGuardrail",
       "Resource": "arn:aws:bedrock:eu-north-1:<BEDROCK_ACCOUNT_ID>:guardrail/*"
+    },
+    {
+      "Sid": "DenyNonEuInferenceProfiles",
+      "Effect": "Deny",
+      "Action": [
+        "bedrock:InvokeModel*",
+        "bedrock:Converse*"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:*:*:inference-profile/global.*",
+        "arn:aws:bedrock:*:*:inference-profile/us.*",
+        "arn:aws:bedrock:*:*:inference-profile/apac.*",
+        "arn:aws:bedrock:*:*:inference-profile/us-gov.*"
+      ]
     }
   ]
 }
