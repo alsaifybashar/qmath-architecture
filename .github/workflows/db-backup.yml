@@ -2,9 +2,9 @@ name: db-backup
 
 # Nightly off-site copy of the prod and dev databases (README §12.2). Each run writes two encrypted dumps, the data
 # and the Auth tables, and uploads them to qmath-prod-offsite under pg_dump/<label>/. AWS access is only through the
-# qmath-gh-offsite-backup OIDC role. Its trust policy (ops/aws/github-db-backup-trust.json) must accept the
-# environment subjects of the jobs below. That change is a pending follow-up, not part of this file: until it lands,
-# the jobs cannot assume the role. Renaming a job or environment needs the same change.
+# qmath-gh-offsite-backup OIDC role, whose trust policy (ops/aws/github-db-backup-trust.json) accepts only the
+# prod-backup and dev-backup environments of this workflow on main. Both environments: no required reviewers (the
+# nightly run is unattended), deployment branches limited to main. Renaming one needs the same change there.
 
 on:
   schedule:
