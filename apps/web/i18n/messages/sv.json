@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "title": "Qmath",
+    "description": "Lär dig matematik med lektioner, övningar, prov och en AI-handledare."
+  },
+  "nav": {
+    "language": "Språk",
+    "english": "English",
+    "swedish": "Svenska"
+  },
+  "home": {
+    "heading": "Välkommen till Qmath",
+    "lead": "Matematiklektioner, övningar och prov, på svenska och engelska."
+  }
+}
