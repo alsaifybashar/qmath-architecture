@@ -1,0 +1,370 @@
+import { MaintenanceChecker, createIdempotencyRunner, problems } from '@qmath/server';
+import type { HttpResult, IdempotencyRecord, IdempotencyStore } from '@qmath/server';
+import { describe, expect, it } from 'vitest';
+import { fakeDb } from '../../fake-db.test-helper.js';
+import { contractErrors } from './contract.test-helper.js';
+import { verifyEntitlement } from '../domain/entitlement.js';
+import { createContentApi } from './handlers.js';
+import type { ApiContext, ContentApiDeps, ContentHandler } from './handlers.js';
+
+const USER = '01JF9A00000000000000000001';
+const COURSE = '01JF9A00000000000000000002';
+const LESSON = '01JF9A00000000000000000003';
+const KEY = 'k'.repeat(40);
+const NOW = Date.parse('2026-12-11T10:00:00Z');
+const claims = { 'qm:uid': USER, 'qm:tenant': 'b2c', 'qm:tier': 'premium', role: 'authenticated' };
+
+type Responder = (text: string, values: readonly unknown[]) => unknown[] | Error | undefined;
+interface Options {
+  maintenance?: boolean;
+  configured?: boolean;
+  token?: string | undefined;
+}
+
+function setup(respond: Responder = () => [], options: Options = {}) {
+  const { db, calls } = fakeDb((text, values) => respond(text, values) ?? []);
+  const records = new Map<string, IdempotencyRecord>();
+  const store: IdempotencyStore = {
+    claim: async (key, record) => {
+      const existing = records.get(key);
+      if (existing) return existing;
+      records.set(key, record);
+      return undefined;
+    },
+    complete: async (key, result: HttpResult) => {
+      const record = records.get(key);
+      if (record) records.set(key, { ...record, status: 'completed', result });
+    },
+    release: async (key) => void records.delete(key),
+  };
+  const deps: ContentApiDeps = {
+    db,
+    maintenance: new MaintenanceChecker({ module: 'content', load: async () => ({ enabled: options.maintenance ?? false, until: null }) }),
+    idempotency: createIdempotencyRunner({ store }),
+    verifyToken: async (token) => {
+      if (token === undefined) throw problems.unauthenticated();
+      return claims;
+    },
+    accessToken: async () => ('token' in options ? options.token : 'jwt'),
+    entitlementKeys: () => [KEY],
+    configured: () => options.configured ?? true,
+    version: 'abc123',
+    now: () => NOW,
+  };
+  return { api: createContentApi(deps), deps, calls };
+}
+
+async function call<P>(
+  handler: ContentHandler<P>,
+  params: P,
+  init: { method?: string; path?: string; headers?: Record<string, string>; body?: string } = {},
+) {
+  const headers = Object.fromEntries(Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+  const ctx: ApiContext = { correlationId: 'corr-0001-test', headers };
+  const request = new Request(`https://qmath.test${init.path ?? '/api/content/v1/x'}`, {
+    method: init.method ?? 'GET',
+    headers: init.headers ?? {},
+    ...(init.body === undefined ? {} : { body: init.body }),
+  });
+  try {
+    return { result: await handler(request, ctx, params), error: undefined };
+  } catch (error) {
+    return { result: undefined, error: error as { code?: string; status?: number } };
+  }
+}
+
+const lessonRow = {
+  lesson_id: LESSON,
+  course_id: COURSE,
+  premium: false,
+  topic_ids: ['algebra'],
+  version: 3,
+  body: { title: 'Intro', body: 'Hello $x$', widgets: [{ type: 'plot', fn: 'x' }, { nope: 1 }], tutorMode: 'socratic' },
+};
+const lessonResponder =
+  (premium: boolean, entitlement: unknown[] = []): Responder =>
+  (text) => {
+    if (text.includes('from content.entitlements')) return entitlement;
+    if (text.includes("i.item_type = 'lesson'")) return [{ ...lessonRow, premium }];
+    return undefined;
+  };
+
+describe('public catalogue routes', () => {
+  it('lists courses in the Accept-Language locale as the system actor', async () => {
+    const { api, calls } = setup(() => [{ course_id: COURSE, slug: 'linear-algebra', premium: true }]);
+    const { result } = await call(api.listCourses, undefined, { headers: { 'Accept-Language': 'sv-SE,sv;q=0.9' } });
+    expect(result?.status).toBe(200);
+    expect(result?.body).toEqual({ locale: 'sv', courses: [{ courseId: COURSE, title: 'Linear algebra', premium: true }] });
+    expect(contractErrors('Catalog', result?.body)).toEqual([]);
+    expect(calls[0]?.actor).toEqual({ kind: 'system' });
+    expect(calls[0]?.values).toEqual(['sv']);
+    expect(result?.headers?.['cache-control']).toBe('no-store');
+  });
+
+  it('builds an outline grouped by chapter', async () => {
+    const { api } = setup(() => [
+      { lesson_id: 'l1', premium: false, body: { title: 'A', chapter: { id: 'ch1', title: 'One' } }, slug: 'calculus' },
+      { lesson_id: 'l2', premium: true, body: { title: 'B', chapter: { id: 'ch1', title: 'One' } }, slug: 'calculus' },
+      { lesson_id: 'l3', premium: true, body: { title: 'C' }, slug: 'calculus' },
+    ]);
+    const { result } = await call(api.getCourseOutline, { courseId: COURSE });
+    expect(contractErrors('CourseOutline', result?.body)).toEqual([]);
+    const outline = result?.body as { chapters: { chapterId: string; lessons: unknown[] }[] };
+    expect(outline.chapters.map((c) => [c.chapterId, c.lessons.length])).toEqual([
+      ['ch1', 2],
+      [COURSE, 1],
+    ]);
+  });
+
+  it('answers 404 for an unpublished course and for a malformed id without touching the database', async () => {
+    const { api, calls } = setup();
+    expect((await call(api.getCourseOutline, { courseId: COURSE })).error?.code).toBe('NOT_FOUND');
+    expect((await call(api.getCourseOutline, { courseId: "x'; drop" })).error?.code).toBe('NOT_FOUND');
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe('getLesson', () => {
+  it('serves a free lesson to any signed-in student, without an entitlement lookup', async () => {
+    const { api, calls } = setup(lessonResponder(false));
+    const { result } = await call(api.getLesson, { courseId: COURSE, lessonId: LESSON });
+    expect(result?.status).toBe(200);
+    expect(contractErrors('Lesson', result?.body)).toEqual([]);
+    expect((result?.body as { widgets: unknown[] }).widgets).toEqual([{ type: 'plot', fn: 'x' }]);
+    expect(calls.some((c) => c.text.includes('content.entitlements'))).toBe(false);
+    expect(calls[0]?.actor).toEqual({ kind: 'student', claims });
+  });
+
+  it('rejects a premium lesson from the entitlement copy, never from the qm:tier claim', async () => {
+    const { api } = setup(lessonResponder(true, []));
+    const { error } = await call(api.getLesson, { courseId: COURSE, lessonId: LESSON });
+    expect(error?.code).toBe('TIER_REQUIRED');
+    expect(error?.status).toBe(403);
+    const expired = setup(lessonResponder(true, [{ tier: 'premium', status: 'canceled' }]));
+    expect((await call(expired.api.getLesson, { courseId: COURSE, lessonId: LESSON })).error?.code).toBe('TIER_REQUIRED');
+  });
+
+  it('serves a premium lesson to a premium entitlement', async () => {
+    const { api, calls } = setup(lessonResponder(true, [{ tier: 'premium', status: 'active' }]));
+    const { result } = await call(api.getLesson, { courseId: COURSE, lessonId: LESSON });
+    expect(result?.status).toBe(200);
+    expect(calls.find((c) => c.text.includes('content.entitlements'))?.values).toEqual([USER]);
+  });
+
+  it('requires a verified token and answers 404 for an unknown lesson', async () => {
+    const anonymous = setup(lessonResponder(false), { token: undefined });
+    expect((await call(anonymous.api.getLesson, { courseId: COURSE, lessonId: LESSON })).error?.code).toBe('UNAUTHENTICATED');
+    expect((await call(setup().api.getLesson, { courseId: COURSE, lessonId: LESSON })).error?.code).toBe('NOT_FOUND');
+  });
+
+  it('rejects a verified token that has no qm:uid', async () => {
+    const { deps, calls } = setup(lessonResponder(false));
+    const api = createContentApi({ ...deps, verifyToken: async () => ({ role: 'authenticated', 'qm:tenant': 'b2c', sub: USER }) });
+    expect((await call(api.getLesson, { courseId: COURSE, lessonId: LESSON })).error?.code).toBe('UNAUTHENTICATED');
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe('listLessonExercises', () => {
+  it('projects stems and never the answer key', async () => {
+    const body = {
+      type: 'MC',
+      stem: 'What is $1+1$?',
+      maxScore: 2,
+      options: ['1', '2'],
+      answer: '2',
+      answerKey: { value: 2 },
+      rubric: 'secret',
+      solution: 'two',
+    };
+    const { api } = setup((text) => {
+      if (text.includes("i.item_type = 'lesson'")) return [lessonRow];
+      if (text.includes("i.item_type = 'exercise'")) return [{ exercise_id: 'ex1', body }];
+      return undefined;
+    });
+    const { result } = await call(api.listLessonExercises, { lessonId: LESSON });
+    expect(contractErrors('ExerciseList', result?.body)).toEqual([]);
+    expect(result?.body).toEqual({ items: [{ exerciseId: 'ex1', type: 'MC', stem: 'What is $1+1$?', maxScore: 2, options: ['1', '2'] }] });
+    expect(JSON.stringify(result?.body)).not.toMatch(/answer|rubric|solution|secret/);
+  });
+
+  it.each([
+    ['a free user', [], false],
+    ['a premium user', [{ tier: 'premium', status: 'active' }], true],
+  ])('asks for premium exercises of a free lesson only for %s', async (_who, entitlement, expected) => {
+    const { api, calls } = setup((text) => {
+      if (text.includes("i.item_type = 'lesson'")) return [lessonRow];
+      if (text.includes('content.entitlements')) return entitlement;
+      return undefined;
+    });
+    await call(api.listLessonExercises, { lessonId: LESSON });
+    const query = calls.find((c) => c.text.includes("i.item_type = 'exercise'"));
+    expect(query?.text).toContain('archived_at is null');
+    expect(query?.values[3]).toBe(expected);
+  });
+
+  it('requires premium for a premium lesson and 404 for an unknown one', async () => {
+    expect((await call(setup(lessonResponder(true)).api.listLessonExercises, { lessonId: LESSON })).error?.code).toBe('TIER_REQUIRED');
+    expect((await call(setup().api.listLessonExercises, { lessonId: LESSON })).error?.code).toBe('NOT_FOUND');
+  });
+});
+
+describe('getAccess', () => {
+  it.each([
+    ['premium', [{ tier: 'premium', status: 'trialing' }]],
+    ['free', []],
+  ])('sets the signed %s cookie', async (tier, entitlement) => {
+    const { api } = setup((text) => (text.includes('content.entitlements') ? entitlement : undefined));
+    const { result } = await call(api.getAccess, undefined);
+    expect(result?.status).toBe(204);
+    const cookie = result?.cookies?.[0] ?? '';
+    expect(cookie).toMatch(/^__Host-qm_ent=.*; Path=\/; Max-Age=86400; Secure; HttpOnly; SameSite=Lax$/);
+    const value = /^__Host-qm_ent=([^;]+)/.exec(cookie)?.[1];
+    expect(verifyEntitlement(value, [KEY], NOW)).toBe(tier);
+    expect(verifyEntitlement(value, [KEY], NOW + 24 * 3600 * 1000 + 1000)).toBeUndefined();
+  });
+
+  it('answers 503 instead of signing with a key that is too short', async () => {
+    const { deps } = setup();
+    const api = createContentApi({ ...deps, entitlementKeys: () => ['short'] });
+    expect((await call(api.getAccess, undefined)).error?.code).toBe('DEPENDENCY_UNAVAILABLE');
+  });
+
+  it('requires authentication', async () => {
+    expect((await call(setup(() => [], { token: undefined }).api.getAccess, undefined)).error?.code).toBe('UNAUTHENTICATED');
+  });
+});
+
+describe('putLessonProgress', () => {
+  const progressRow = (over: Record<string, unknown> = {}) => ({
+    lesson_id: LESSON,
+    course_id: COURSE,
+    status: 'completed',
+    time_spent_sec: 120,
+    last_section: 'summary',
+    updated_at: new Date('2026-12-11T10:00:00Z'),
+    first_completed_at: new Date('2026-12-11T10:00:00Z'),
+    first_completion: true,
+    ...over,
+  });
+  const responder =
+    (over: Record<string, unknown> = {}): Responder =>
+    (text) => {
+      if (text.includes('from content.items')) return [{ course_id: COURSE, topic_ids: ['algebra'] }];
+      if (text.includes('insert into content.progress')) return [progressRow(over)];
+      return undefined;
+    };
+  const put = (api: ReturnType<typeof setup>['api'], body: unknown, headers: Record<string, string> = {}) =>
+    call(api.putLessonProgress, { lessonId: LESSON }, { method: 'PUT', headers, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  const outbox = (calls: ReturnType<typeof setup>['calls']) => calls.filter((c) => c.text.includes('.outbox'));
+
+  it('stores progress and emits lesson.completed in the same transaction on the first completion', async () => {
+    const { api, calls } = setup(responder());
+    const { result } = await put(api, { status: 'completed', timeSpentSec: 120, lastSection: 'summary' });
+    expect(result?.status).toBe(200);
+    expect(contractErrors('LessonProgress', result?.body)).toEqual([]);
+    const upsert = calls.find((c) => c.text.includes('insert into content.progress'));
+    expect(upsert?.values.slice(0, 3)).toEqual([USER, LESSON, 'b2c']);
+    const events = outbox(calls);
+    expect(events).toHaveLength(1);
+    const envelope = JSON.parse(String(events[0]?.values[3])) as {
+      'detail-type': string;
+      meta: { correlationId: string };
+      data: Record<string, unknown>;
+    };
+    expect(envelope['detail-type']).toBe('lesson.completed');
+    expect(envelope.meta.correlationId).toBe('corr-0001-test');
+    expect(envelope.data).toEqual({
+      userId: USER,
+      courseId: COURSE,
+      lessonId: LESSON,
+      topicIds: ['algebra'],
+      timeSpentSec: 120,
+      completedAt: '2026-12-11T10:00:00Z',
+      locale: 'en',
+    });
+  });
+
+  it('emits nothing for a repeat completion', async () => {
+    const { api, calls } = setup(responder({ first_completion: false }));
+    expect((await put(api, { status: 'completed' })).result?.status).toBe(200);
+    expect(outbox(calls)).toHaveLength(0);
+  });
+
+  it('rejects invalid bodies with VALIDATION_FAILED and touches nothing', async () => {
+    const { api, calls } = setup(responder());
+    const bodies = [
+      { status: 'done' },
+      { status: 'started', userId: 'x' },
+      { status: 'started', timeSpentSec: -1 },
+      { status: 'started', lastSection: 'x'.repeat(129) },
+      '[]',
+      'not json',
+      '',
+    ];
+    for (const body of bodies) expect((await put(api, body)).error?.code).toBe('VALIDATION_FAILED');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('rejects a body over 16 KB', async () => {
+    const { api } = setup(responder());
+    const { error } = await put(api, JSON.stringify({ status: 'started', lastSection: 'x'.repeat(20_000) }));
+    expect(error?.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('answers 404 for a lesson that is not published', async () => {
+    expect((await put(setup().api, { status: 'started' })).error?.code).toBe('NOT_FOUND');
+  });
+
+  it('replays the stored result for the same Idempotency-Key and rejects a different body', async () => {
+    const { api, calls } = setup(responder());
+    const headers = { 'Idempotency-Key': '01JF9A00000000000000000004' };
+    const first = await put(api, { status: 'completed', timeSpentSec: 5 }, headers);
+    const replay = await put(api, { status: 'completed', timeSpentSec: 5 }, headers);
+    expect(replay.result).toEqual(first.result);
+    expect(calls.filter((c) => c.text.includes('insert into content.progress'))).toHaveLength(1);
+    expect((await put(api, { status: 'started' }, headers)).error?.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    expect((await put(api, { status: 'started' }, { 'Idempotency-Key': 'bad' })).error?.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('progress reads', () => {
+  it('lists progress per course for the caller only', async () => {
+    const { api, calls } = setup(() => [
+      { course_id: COURSE, lessons_completed: 2, lessons_total: 5, last_activity_at: new Date('2026-12-10T08:00:00Z') },
+    ]);
+    const { result } = await call(api.listProgress, undefined);
+    expect(contractErrors('CourseProgressList', result?.body)).toEqual([]);
+    expect(calls[0]?.values).toEqual([USER]);
+  });
+
+  it('lists lesson progress of a course, 404 for an unknown one', async () => {
+    const lesson = { lesson_id: LESSON, status: 'started', time_spent_sec: 3, last_section: null, updated_at: new Date('2026-12-10T08:00:00Z') };
+    const { api } = setup((text) => {
+      if (text.includes('from content.courses')) return [{ '?column?': 1 }];
+      return text.includes('from content.progress') ? [lesson] : undefined;
+    });
+    const { result } = await call(api.getCourseProgress, { courseId: COURSE });
+    expect(contractErrors('CourseLessonProgress', result?.body)).toEqual([]);
+    expect((await call(setup().api.getCourseProgress, { courseId: COURSE })).error?.code).toBe('NOT_FOUND');
+  });
+});
+
+describe('maintenance and health', () => {
+  it('answers 503 MAINTENANCE on every route but health', async () => {
+    const { api, calls } = setup(() => [], { maintenance: true });
+    const list = await call(api.listCourses, undefined, { path: '/api/content/v1/courses' });
+    expect(list.error?.code).toBe('MAINTENANCE');
+    const put = await call(api.putLessonProgress, { lessonId: LESSON }, { method: 'PUT', path: `/api/content/v1/progress/lessons/${LESSON}`, body: '{}' });
+    expect(put.error?.code).toBe('MAINTENANCE');
+    const health = await call(api.getHealth, undefined, { path: '/api/content/v1/health' });
+    expect(health.result?.body).toEqual({ status: 'ok', module: 'content', version: 'abc123' });
+    expect(contractErrors('Health', health.result?.body, 'shared')).toEqual([]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('reports DEPENDENCY_UNAVAILABLE when configuration or the database is missing', async () => {
+    expect((await call(setup(() => [], { configured: false }).api.getHealth, undefined)).error?.code).toBe('DEPENDENCY_UNAVAILABLE');
+    expect((await call(setup(() => new Error('connection refused')).api.getHealth, undefined)).error?.code).toBe('DEPENDENCY_UNAVAILABLE');
+  });
+});
