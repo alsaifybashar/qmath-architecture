@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./obs": {
+      "types": "./dist/obs/index.d.ts",
+      "default": "./dist/obs/index.js"
     }
   },
   "files": [

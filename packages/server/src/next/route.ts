@@ -1,7 +1,9 @@
 import { CORRELATION_HEADER, lowerCaseHeaders, problemResponse, resolveCorrelationId, toResponse } from '../http.js';
 import type { HttpResult } from '../http.js';
 import { ProblemError, problems } from '../problem.js';
+import { reportError } from '../obs/report.js';
 import { errorFields, logJson } from './log.js';
+import { moduleFromApiPath } from './modules.js';
 
 export interface RouteContext {
   correlationId: string;
@@ -32,6 +34,7 @@ export function route<Args extends unknown[]>(
     } catch (error) {
       if (error instanceof ProblemError) return problemResponse(error, correlationId, headers);
       logJson({ level: 'error', msg: 'route handler failed', correlationId, method: request.method, ...errorFields(error) });
+      reportError(error, { correlationId, module: moduleFromApiPath(new URL(request.url).pathname) });
       return problemResponse(problems.internal(), correlationId, headers);
     }
   };

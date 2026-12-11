@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { setErrorReporter } from '../obs/report.js';
 import { problems } from '../problem.js';
 import { notFoundRoute, route } from './route.js';
 
@@ -44,6 +45,24 @@ describe('route', () => {
     expect(text).toContain('INTERNAL_ERROR');
     expect(text).not.toContain('secret');
     expect(response.headers.get('x-correlation-id')).toBeTruthy();
+  });
+
+  it('reports an unexpected error with its module and correlation id, but not a ProblemError', async () => {
+    const reported: unknown[] = [];
+    setErrorReporter((error, context) => void reported.push([(error as Error).message, context]));
+    try {
+      const boom = route(() => {
+        throw new Error('boom');
+      });
+      const response = await boom(new Request('https://qmath.test/api/exams/v1/exams', { headers: { 'x-correlation-id': '01JF8Y3K5M7Q9R2T4V6X8Y0A1B' } }));
+      expect(response.status).toBe(500);
+      await route(() => {
+        throw problems.forbidden();
+      })(new Request('https://qmath.test/api/exams/v1/exams'));
+      expect(reported).toEqual([['boom', { correlationId: '01JF8Y3K5M7Q9R2T4V6X8Y0A1B', module: 'exams' }]]);
+    } finally {
+      setErrorReporter(undefined);
+    }
   });
 
   it('passes extra arguments such as route params through', async () => {
