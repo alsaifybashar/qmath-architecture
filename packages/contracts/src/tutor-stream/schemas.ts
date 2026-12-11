@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { relax } from '../events/consumer.js';
 
 /** Wire-format constants from api.md §5. */
 export const PING_INTERVAL_MS = 15_000;
@@ -90,6 +91,17 @@ export const dataSchemas = {
 } as const;
 
 export type DataEventName = keyof typeof dataSchemas;
+
+/**
+ * What clients decode with: the same frames, but unknown keys are dropped instead of rejected, so a field the server
+ * adds later (non-breaking under api.md §2.6) does not break older clients. `encodeFrame` keeps the strict schemas.
+ */
+export const decoderDataSchemas = {
+  meta: relax(metaData),
+  delta: relax(deltaData),
+  done: relax(doneData),
+  error: relax(errorData),
+} satisfies Record<DataEventName, z.ZodType>;
 export const dataEventNames = Object.keys(dataSchemas) as DataEventName[];
 
 export type MetaFrame = { event: 'meta'; data: MetaData };

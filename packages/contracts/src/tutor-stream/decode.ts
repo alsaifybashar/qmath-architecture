@@ -1,5 +1,6 @@
 import {
   dataSchemas,
+  decoderDataSchemas,
   isTerminalFrame,
   TutorStreamProtocolError,
   type DataEventName,
@@ -109,7 +110,7 @@ export class TutorStreamDecoder {
     } catch {
       throw new TutorStreamProtocolError(`${event} frame data is not valid JSON`);
     }
-    const parsed = dataSchemas[event].safeParse(json);
+    const parsed = decoderDataSchemas[event].safeParse(json);
     if (!parsed.success) {
       throw new TutorStreamProtocolError(`invalid ${event} frame: ${parsed.error.message}`);
     }

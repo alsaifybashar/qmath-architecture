@@ -177,7 +177,6 @@ describe('TutorStreamDecoder protocol errors', () => {
   it.each([
     ['invalid JSON', 'event: delta\ndata: {nope\n\n'],
     ['schema violation', meta + 'event: delta\ndata: {"text":1}\n\n'],
-    ['unknown field', meta + 'event: delta\ndata: {"text":"a","thinking":"b"}\n\n'],
     ['delta before meta', delta],
     ['done before meta', done],
     ['duplicate meta', meta + meta],
@@ -187,6 +186,11 @@ describe('TutorStreamDecoder protocol errors', () => {
     ['second terminal frame', meta + done + err],
   ])('rejects %s', (_name, input) => {
     expect(() => decodeFrames(input)).toThrow(TutorStreamProtocolError);
+  });
+
+  it('ignores a field added by a newer server instead of rejecting the frame', () => {
+    const frames = decodeFrames(meta + 'event: delta\ndata: {"text":"a","thinking":"b"}\n\n' + done);
+    expect(frames[1]).toEqual({ event: 'delta', data: { text: 'a' } });
   });
 
   it('rejects a stream that ends without done or error', () => {
