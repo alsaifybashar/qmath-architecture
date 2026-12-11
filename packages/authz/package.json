@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Claims-based authorisation: qmathUserId, tier, tenant and roles for students; groups and step-up for admins",
+  "description": "Supabase JWT verification and claims-based authorisation: qmathUserId for students, admin.admins roles with aal2 and step-up for admins, server-side session cookies",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -25,7 +25,10 @@
     "node": ">=22 <23"
   },
   "dependencies": {
-    "@qmath/server": "workspace:*"
+    "@qmath/server": "workspace:*",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "jose": "^6.3.1"
   },
   "devDependencies": {
     "@qmath/eslint-config": "workspace:*",

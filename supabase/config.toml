@@ -28,6 +28,37 @@ additional_redirect_urls = ["http://127.0.0.1:3000", "http://127.0.0.1:3001"]
 jwt_expiry = 3600
 enable_signup = true
 enable_anonymous_sign_ins = false
+minimum_password_length = 12
+
+# README §5.1: adds qm:uid from profile.identity_map; fails closed (ADR-0028).
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/profile/access_token_hook"
+
+[auth.email]
+enable_confirmations = true
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+# Social providers: secrets come from the environment. Enable locally only with your own dev OAuth apps.
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+
+# Microsoft personal accounts only.
+[auth.external.azure]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_AZURE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_AZURE_SECRET)"
+url = "https://login.microsoftonline.com/consumers/v2.0"
+
+[auth.external.apple]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_APPLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
 
 # Not used by Qmath (README §4).
 [realtime]

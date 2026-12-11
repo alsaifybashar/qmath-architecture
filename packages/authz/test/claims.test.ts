@@ -1,38 +1,61 @@
-import { describe, expect, it } from 'vitest';
-import { claimsFromEvent, listClaim } from '../src/index.js';
-import { problemOf } from './helpers.js';
+import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { bearerToken, createTokenVerifier, lastAuthAt, type TokenVerifier } from '../src/index.js';
+import { problemOf, studentClaims } from './helpers.js';
 
-describe('listClaim', () => {
-  it('reads the API Gateway bracket form, arrays, JSON, commas and scopes', () => {
-    expect(listClaim({ a: '[x y]' }, 'a')).toEqual(['x', 'y']);
-    expect(listClaim({ a: ['x', 'y', 3, ''] }, 'a')).toEqual(['x', 'y']);
-    expect(listClaim({ a: '["x","y"]' }, 'a')).toEqual(['x', 'y']);
-    expect(listClaim({ a: '[x, y]' }, 'a')).toEqual(['x', 'y']);
-    expect(listClaim({ a: 'x y  z' }, 'a')).toEqual(['x', 'y', 'z']);
-    expect(listClaim({ a: 'solo' }, 'a')).toEqual(['solo']);
+const URL_ = 'http://127.0.0.1:54321';
+let sign: (claims: Record<string, unknown>, opts?: { iss?: string; aud?: string; exp?: string; alg?: string }) => Promise<string>;
+let verify: TokenVerifier;
+let otherKeyToken: string;
+
+beforeAll(async () => {
+  const { publicKey, privateKey } = await generateKeyPair('ES256');
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'ES256' };
+  verify = createTokenVerifier({ supabaseUrl: `${URL_}/`, keys: createLocalJWKSet({ keys: [jwk] }) });
+  sign = (claims, opts = {}) =>
+    new SignJWT(claims)
+      .setProtectedHeader({ alg: 'ES256', kid: 'k1' })
+      .setIssuer(opts.iss ?? `${URL_}/auth/v1`)
+      .setAudience(opts.aud ?? 'authenticated')
+      .setExpirationTime(opts.exp ?? '1h')
+      .sign(privateKey);
+  const other = await generateKeyPair('ES256');
+  otherKeyToken = await new SignJWT(studentClaims()).setProtectedHeader({ alg: 'ES256', kid: 'k1' }).setIssuer(`${URL_}/auth/v1`).setAudience('authenticated').setExpirationTime('1h').sign(other.privateKey);
+});
+
+describe('createTokenVerifier', () => {
+  it('returns the claims of a valid Supabase access token', async () => {
+    const claims = await verify(await sign({ ...studentClaims(), aud: undefined }));
+    expect(claims['qm:uid']).toBe(studentClaims()['qm:uid']);
   });
 
-  it('returns an empty list for absent or non-list values', () => {
-    expect(listClaim({}, 'a')).toEqual([]);
-    expect(listClaim({ a: 42 }, 'a')).toEqual([]);
-    expect(listClaim({ a: '[]' }, 'a')).toEqual([]);
-    expect(listClaim({ a: '' }, 'a')).toEqual([]);
+  it('rejects missing, forged, expired, wrong-issuer, wrong-audience and anon tokens with 401', async () => {
+    const { aud: _aud, ...base } = studentClaims();
+    const bad = [
+      undefined,
+      '',
+      'not.a.jwt',
+      otherKeyToken,
+      await sign(base, { exp: '-1m' }),
+      await sign(base, { iss: 'https://evil.example/auth/v1' }),
+      await sign(base, { aud: 'anon' }),
+      await sign({ ...base, role: 'anon' }),
+    ];
+    for (const token of bad) expect((await problemOf(() => verify(token))).code).toBe('UNAUTHENTICATED');
   });
 });
 
-describe('claimsFromEvent', () => {
-  it('reads HTTP API and REST authorizer claims', () => {
-    const http = { requestContext: { authorizer: { jwt: { claims: { a: '1' } } } } };
-    const rest = { requestContext: { authorizer: { claims: { b: '2' } } } };
-    expect(claimsFromEvent(http)).toEqual({ a: '1' });
-    expect(claimsFromEvent(rest)).toEqual({ b: '2' });
+describe('claim helpers', () => {
+  it('reads the bearer token', () => {
+    expect(bearerToken('Bearer a.b.c')).toBe('a.b.c');
+    for (const h of [undefined, null, '', 'Basic a.b.c', 'Bearer ', 'Bearer a b']) expect(bearerToken(h)).toBeUndefined();
   });
 
-  it('is 401 UNAUTHENTICATED without authorizer claims', () => {
-    for (const event of [{}, { requestContext: {} }, { requestContext: { authorizer: { jwt: {} } } }, { requestContext: { authorizer: { claims: 'x' } } }]) {
-      const error = problemOf(() => claimsFromEvent(event));
-      expect(error.status).toBe(401);
-      expect(error.code).toBe('UNAUTHENTICATED');
-    }
+  it('takes the latest amr timestamp, optionally per method', () => {
+    const claims = { amr: [{ method: 'password', timestamp: 10 }, { method: 'totp', timestamp: 30 }, { method: 'oauth', timestamp: 20 }, 'junk'] };
+    expect(lastAuthAt(claims)).toBe(30);
+    expect(lastAuthAt(claims, 'password')).toBe(10);
+    expect(lastAuthAt(claims, 'otp')).toBeUndefined();
+    expect(lastAuthAt({})).toBeUndefined();
   });
 });
