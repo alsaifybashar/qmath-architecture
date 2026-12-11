@@ -1,0 +1,346 @@
+name: deploy
+
+# Main pipeline (README §14.1, ADR-0043, CLAUDE.md §3).
+#   dev:  apply migrations to qmath-dev, wait for the Vercel deployment of this commit, run the smoke checks.
+#   prod: needs the GitHub environment `prod` (1 reviewer, no self-review, main only). Applies migrations to qmath-prod
+#         FIRST, then promotes the Vercel production deployment of this commit, then smoke-tests production.
+#
+# Rollback: Vercel instant rollback, schema changes roll forward only. See
+# docs/operations/runbooks/rb-03-deploy-rollback.md (RB-03). A failed post-promotion smoke test rolls back
+# automatically to the previous production deployment, which is the same action as RB-03 step 1.
+#
+# Settings (docs/operations/runbooks/rb-03-deploy-rollback.md, "Configuration"):
+#   repository variables   DEPLOY_FREEZE ('true' blocks prod), PROD_DEPLOY_ENABLED ('true' once qmath-prod exists),
+#                          VERCEL_DEV_TARGET (Vercel environment of the dev deployment, default 'production'),
+#                          SMOKE_WEB_PATHS, SMOKE_ADMIN_PATHS (space separated, optional)
+#   `dev` and `prod` env   variables SUPABASE_PROJECT_REF, VERCEL_ORG_ID, VERCEL_PROJECT_ID_WEB, VERCEL_PROJECT_ID_ADMIN;
+#                          secrets SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, VERCEL_TOKEN,
+#                          VERCEL_AUTOMATION_BYPASS_SECRET (optional)
+#   `prod` env only        variables PROD_WEB_URL, PROD_ADMIN_URL (https origin, no trailing slash)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CI: "true"
+  TURBO_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+  VERCEL_CLI: vercel@48
+  RUNBOOK: docs/operations/runbooks/rb-03-deploy-rollback.md
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Decide whether prod is in play. A freeze or a missing prod project skips the prod job without an approval request.
+  # ---------------------------------------------------------------------------
+  gate:
+    name: prod gate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      deploy_prod: ${{ steps.g.outputs.deploy_prod }}
+    steps:
+      - id: g
+        env:
+          FROZEN: ${{ vars.DEPLOY_FREEZE }}
+          PROD_ENABLED: ${{ vars.PROD_DEPLOY_ENABLED }}
+        run: |
+          if [ "$FROZEN" = "true" ]; then
+            echo "::notice::Deploy freeze is on (DEPLOY_FREEZE=true): prod is skipped. See ${RUNBOOK}."
+            echo "deploy_prod=false" >> "$GITHUB_OUTPUT"
+          elif [ "$PROD_ENABLED" != "true" ]; then
+            echo "::notice::PROD_DEPLOY_ENABLED is not 'true': qmath-prod is not set up yet, prod is skipped."
+            echo "deploy_prod=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy_prod=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # ---------------------------------------------------------------------------
+  # Dev: migrations, then the Vercel deployment of this commit, then smoke checks.
+  # ---------------------------------------------------------------------------
+  dev:
+    name: dev (migrate, wait, smoke)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: dev
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID_WEB: ${{ vars.VERCEL_PROJECT_ID_WEB }}
+      VERCEL_PROJECT_ID_ADMIN: ${{ vars.VERCEL_PROJECT_ID_ADMIN }}
+      BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # The Supabase CLI is pinned in the root package.json, the same version as `pnpm run db:*` and ci.yml.
+      - run: pnpm install --frozen-lockfile
+
+      - name: Link qmath-dev
+        env:
+          PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: pnpm exec supabase link --project-ref "$PROJECT_REF" --yes
+
+      - name: Require the destructive-migration label for pending migrations
+        run: |
+          out="$(pnpm exec supabase db push --dry-run 2>&1)"
+          echo "$out"
+          bad=0
+          for f in $(grep -oE '[0-9]{14}_[A-Za-z0-9_]+\.sql' <<<"$out" | sort -u); do
+            path="supabase/migrations/$f"
+            # Comments and privilege (grant, revoke) lines are not data changes.
+            body="$(sed -E 's/--.*$//' "$path" | grep -viE '\b(revoke|grant)\b' || true)"
+            if grep -qiE '\b(drop|truncate)\b|alter[[:space:]]+(table[^;]*)?column[^;]*[[:space:]]type\b' <<<"$body"; then
+              sha="$(git log --diff-filter=A --format=%H -n1 -- "$path")"
+              labels="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${sha}/pulls" --jq '.[].labels[].name' 2>/dev/null || true)"
+              if grep -qx 'destructive-migration' <<<"$labels"; then
+                echo "$f drops or rewrites data and its PR carries destructive-migration: allowed"
+              else
+                echo "::error file=$path::drops or rewrites data but its pull request has no 'destructive-migration' label (README §14.2)"
+                bad=1
+              fi
+            fi
+          done
+          exit "$bad"
+
+      - name: Apply migrations to qmath-dev
+        run: pnpm exec supabase db push --yes
+
+      - name: Wait for the Vercel deployments of this commit
+        id: vercel
+        env:
+          TARGET: ${{ vars.VERCEL_DEV_TARGET || 'production' }}
+        run: |
+          wait_ready() { # name project_id
+            local deadline=$((SECONDS + 1500)) json state
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              json="$(curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" \
+                "https://api.vercel.com/v6/deployments?teamId=${VERCEL_ORG_ID}&projectId=$2&target=${TARGET}&limit=1&meta-githubCommitSha=${GITHUB_SHA}")"
+              state="$(jq -r '.deployments[0].state // "MISSING"' <<<"$json")"
+              echo "$1: $state" >&2
+              case "$state" in
+                READY) echo "${1}_url=https://$(jq -r '.deployments[0].url' <<<"$json")" >> "$GITHUB_OUTPUT"; return 0 ;;
+                ERROR|CANCELED) echo "::error::Vercel $1 deployment is $state"; return 1 ;;
+              esac
+              sleep 15
+            done
+            echo "::error::Vercel $1 deployment of ${GITHUB_SHA} was not ready in 25 min"
+            return 1
+          }
+          wait_ready web "$VERCEL_PROJECT_ID_WEB"
+          wait_ready admin "$VERCEL_PROJECT_ID_ADMIN"
+
+      - name: Smoke checks (read-only)
+        env:
+          WEB_URL: ${{ steps.vercel.outputs.web_url }}
+          ADMIN_URL: ${{ steps.vercel.outputs.admin_url }}
+          WEB_PATHS: ${{ vars.SMOKE_WEB_PATHS || '/en' }}
+          ADMIN_PATHS: ${{ vars.SMOKE_ADMIN_PATHS || '/' }}
+        run: |
+          fail=0
+          smoke() { # base_url paths...
+            local base="$1" p code; shift
+            for p in "$@"; do
+              code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 --retry 3 --retry-delay 5 --retry-all-errors \
+                ${BYPASS:+-H "x-vercel-protection-bypass: ${BYPASS}"} "${base}${p}")" || code=000
+              if [ "$code" -ge 200 ] && [ "$code" -lt 400 ]; then echo "ok   ${code} ${base}${p}"; else echo "::error::smoke ${code} ${base}${p}"; fail=1; fi
+            done
+          }
+          # shellcheck disable=SC2086
+          smoke "$WEB_URL" $WEB_PATHS
+          # shellcheck disable=SC2086
+          smoke "$ADMIN_URL" $ADMIN_PATHS
+          exit "$fail"
+
+  # ---------------------------------------------------------------------------
+  # Prod: the GitHub environment `prod` holds the approval (1 reviewer, no self-review, main only).
+  # Order is fixed: migrations, then promotion, then smoke. Migrations are expand/contract, so the previous app
+  # version keeps working until the promotion, and after a rollback.
+  # ---------------------------------------------------------------------------
+  prod:
+    name: prod (approval, migrate, promote, smoke)
+    needs: [gate, dev]
+    if: github.ref == 'refs/heads/main' && needs.gate.outputs.deploy_prod == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: prod
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID_WEB: ${{ vars.VERCEL_PROJECT_ID_WEB }}
+      VERCEL_PROJECT_ID_ADMIN: ${{ vars.VERCEL_PROJECT_ID_ADMIN }}
+      BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+    steps:
+      # The approval can take hours: re-check the freeze flag and that this is still the newest commit.
+      - name: Re-check freeze and head of main
+        env:
+          FROZEN: ${{ vars.DEPLOY_FREEZE }}
+        run: |
+          if [ "$FROZEN" = "true" ]; then
+            echo "::error::Deploy freeze was switched on while waiting for approval. Nothing was changed. See ${RUNBOOK}."
+            exit 1
+          fi
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::main moved to ${head}; this run is superseded. Approve the newer run instead. Nothing was changed."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Link qmath-prod
+        env:
+          PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: pnpm exec supabase link --project-ref "$PROJECT_REF" --yes
+
+      - name: Require the destructive-migration label for pending migrations
+        run: |
+          out="$(pnpm exec supabase db push --dry-run 2>&1)"
+          echo "$out"
+          bad=0
+          for f in $(grep -oE '[0-9]{14}_[A-Za-z0-9_]+\.sql' <<<"$out" | sort -u); do
+            path="supabase/migrations/$f"
+            body="$(sed -E 's/--.*$//' "$path" | grep -viE '\b(revoke|grant)\b' || true)"
+            if grep -qiE '\b(drop|truncate)\b|alter[[:space:]]+(table[^;]*)?column[^;]*[[:space:]]type\b' <<<"$body"; then
+              sha="$(git log --diff-filter=A --format=%H -n1 -- "$path")"
+              labels="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${sha}/pulls" --jq '.[].labels[].name' 2>/dev/null || true)"
+              if grep -qx 'destructive-migration' <<<"$labels"; then
+                echo "$f drops or rewrites data and its PR carries destructive-migration: allowed"
+              else
+                echo "::error file=$path::drops or rewrites data but its pull request has no 'destructive-migration' label (README §14.2)"
+                bad=1
+              fi
+            fi
+          done
+          exit "$bad"
+
+      - name: Apply migrations to qmath-prod
+        run: pnpm exec supabase db push --yes
+
+      - name: Wait for the Vercel production deployments of this commit
+        id: vercel
+        run: |
+          prod_json() { # project_id limit extra-query
+            curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" \
+              "https://api.vercel.com/v6/deployments?teamId=${VERCEL_ORG_ID}&projectId=$1&target=production&limit=$2$3"
+          }
+          wait_ready() { # name project_id
+            local deadline=$((SECONDS + 1500)) json state
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              json="$(prod_json "$2" 1 "&meta-githubCommitSha=${GITHUB_SHA}")"
+              state="$(jq -r '.deployments[0].state // "MISSING"' <<<"$json")"
+              echo "$1: $state" >&2
+              case "$state" in
+                READY) echo "${1}_id=$(jq -r '.deployments[0].uid' <<<"$json")" >> "$GITHUB_OUTPUT"; return 0 ;;
+                ERROR|CANCELED) echo "::error::Vercel $1 production deployment is $state"; return 1 ;;
+              esac
+              sleep 15
+            done
+            echo "::error::Vercel $1 production deployment of ${GITHUB_SHA} was not ready in 25 min"
+            return 1
+          }
+          # The deployment serving production now, for the automatic rollback. Read before anything is promoted.
+          for pair in "web:$VERCEL_PROJECT_ID_WEB" "admin:$VERCEL_PROJECT_ID_ADMIN"; do
+            name="${pair%%:*}"; id="${pair#*:}"
+            current="$(curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" \
+              "https://api.vercel.com/v9/projects/${id}?teamId=${VERCEL_ORG_ID}" | jq -r '.targets.production.id // empty')"
+            echo "${name}_previous_id=${current}" >> "$GITHUB_OUTPUT"
+            echo "$name currently serves ${current:-nothing}"
+          done
+          wait_ready web "$VERCEL_PROJECT_ID_WEB"
+          wait_ready admin "$VERCEL_PROJECT_ID_ADMIN"
+
+      - name: Promote to production
+        id: promote
+        env:
+          WEB_ID: ${{ steps.vercel.outputs.web_id }}
+          ADMIN_ID: ${{ steps.vercel.outputs.admin_id }}
+        run: |
+          # Marked before the first call, so a half-finished promotion is also rolled back.
+          echo "started=true" >> "$GITHUB_OUTPUT"
+          VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_WEB" npx --yes "$VERCEL_CLI" promote "$WEB_ID" --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+          VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_ADMIN" npx --yes "$VERCEL_CLI" promote "$ADMIN_ID" --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+
+      - name: Smoke checks on production (read-only)
+        env:
+          WEB_URL: ${{ vars.PROD_WEB_URL }}
+          ADMIN_URL: ${{ vars.PROD_ADMIN_URL }}
+          WEB_PATHS: ${{ vars.SMOKE_WEB_PATHS || '/en' }}
+          ADMIN_PATHS: ${{ vars.SMOKE_ADMIN_PATHS || '/' }}
+        run: |
+          if [ -z "$WEB_URL" ] || [ -z "$ADMIN_URL" ]; then
+            echo "::error::PROD_WEB_URL and PROD_ADMIN_URL must be set in the prod environment"
+            exit 1
+          fi
+          fail=0
+          smoke() { # base_url paths...
+            local base="$1" p code; shift
+            for p in "$@"; do
+              code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 --retry 3 --retry-delay 5 --retry-all-errors \
+                ${BYPASS:+-H "x-vercel-protection-bypass: ${BYPASS}"} "${base}${p}")" || code=000
+              if [ "$code" -ge 200 ] && [ "$code" -lt 400 ]; then echo "ok   ${code} ${base}${p}"; else echo "::error::smoke ${code} ${base}${p}"; fail=1; fi
+            done
+          }
+          # shellcheck disable=SC2086
+          smoke "$WEB_URL" $WEB_PATHS
+          # shellcheck disable=SC2086
+          smoke "$ADMIN_URL" $ADMIN_PATHS
+          exit "$fail"
+
+      # RB-03 step 1, automated. The migration stays: it is backward compatible by rule (expand -> backfill -> contract).
+      - name: Instant rollback to the previous production deployment
+        if: failure() && steps.promote.outputs.started == 'true'
+        env:
+          WEB_PREVIOUS: ${{ steps.vercel.outputs.web_previous_id }}
+          ADMIN_PREVIOUS: ${{ steps.vercel.outputs.admin_previous_id }}
+        run: |
+          echo "::error::Production failed after promotion. Rolling back. Follow ${RUNBOOK} for the follow-up."
+          status=0
+          if [ -n "$WEB_PREVIOUS" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_WEB" npx --yes "$VERCEL_CLI" rollback "$WEB_PREVIOUS" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" || status=1
+          fi
+          if [ -n "$ADMIN_PREVIOUS" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_ADMIN" npx --yes "$VERCEL_CLI" rollback "$ADMIN_PREVIOUS" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" || status=1
+          fi
+          if [ "$status" -ne 0 ]; then echo "::error::Automatic rollback failed: run RB-03 by hand (${RUNBOOK})."; fi
