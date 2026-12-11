@@ -118,7 +118,7 @@ export async function runAttempt(task: Task, ctx: AttemptContext): Promise<Attem
  * `.git/info/exclude` (local only, never committed), so the harness's `git add -A` can't sweep them
  * into the task's commit, whatever the repo's own .gitignore says yet.
  */
-export const LOCAL_EXCLUDES = ["node_modules/", ".turbo/", "dist/", "build/", "coverage/", "*.tsbuildinfo", ".pytest_cache/", "__pycache__/", ".venv/", ".eslintcache"];
+export const LOCAL_EXCLUDES = ["node_modules/", ".turbo/", "dist/", "build/", ".next/", "next-env.d.ts", ".vercel/", "coverage/", "*.tsbuildinfo", ".pytest_cache/", "__pycache__/", ".venv/", ".eslintcache"];
 
 export function writeLocalExcludes(repo: string) {
   const path = join(repo, ".git", "info", "exclude");
