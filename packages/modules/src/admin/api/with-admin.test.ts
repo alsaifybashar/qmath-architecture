@@ -86,6 +86,8 @@ describe('withAdmin audit', () => {
       targetType: 'user', targetId: OTHER_ID, result: null, reason: null,
     });
     expect(outcome).toMatchObject({ result: 'SUCCESS', reason: 'because', requestId: intent?.requestId, action: 'test.action' });
+    expect(audits.map((a) => a.correlationId)).toEqual(['corr-12345678', 'corr-12345678']);
+    expect(intent?.requestId).not.toBe('corr-12345678');
     expect(intent?.auditId).not.toBe(outcome?.auditId);
     expect(JSON.stringify(audits)).not.toContain('203.0.113.77');
   });

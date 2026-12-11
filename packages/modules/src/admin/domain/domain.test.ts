@@ -78,12 +78,12 @@ describe('repo', () => {
     const { db, calls } = fakeDb();
     await db.run({ kind: 'system' }, (tx) =>
       insertAudit(tx, {
-        auditId: 'A', phase: 'outcome', requestId: 'R', actorUserId: 'U', actorRoles: ['auditor'], ipTruncated: null, aal: 'aal2',
+        auditId: 'A', phase: 'outcome', requestId: 'R', correlationId: 'corr-12345678', actorUserId: 'U', actorRoles: ['auditor'], ipTruncated: null, aal: 'aal2',
         action: 'x.y', target: { type: 'user', id: 'T' }, reason: undefined, result: 'SUCCESS', diff: { enabled: true },
       }),
     );
     expect(calls[0]?.text).not.toMatch(/returning|prev_hash|row_hash|\bseq\b/);
-    expect(calls[0]?.values).toEqual(['A', 'outcome', 'R', 'U', ['auditor'], null, 'aal2', 'x.y', 'user', 'T', null, 'SUCCESS', '{"enabled":true}']);
+    expect(calls[0]?.values).toEqual(['A', 'outcome', 'R', 'U', ['auditor'], null, 'aal2', 'x.y', 'user', 'T', null, 'SUCCESS', '{"enabled":true}', 'corr-12345678']);
   });
 
   it('returns an empty last page for an empty result', async () => {

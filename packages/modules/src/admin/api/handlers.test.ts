@@ -123,7 +123,7 @@ describe('GET /v1/jobs/{jobId}', () => {
 describe('GET /v1/audit', () => {
   const dbRow = (seq: number, over: Record<string, unknown> = {}) => ({
     audit_id: `01JTESTAUD${String(seq).padStart(16, '0')}`, seq: String(seq), ts: new Date(NOW - seq * 1000), phase: 'intent',
-    request_id: 'req-1', actor_user_id: OTHER_ID, action: 'user.suspend', target_type: 'user', target_id: ADMIN_ID, result: null, ...over,
+    request_id: 'req-1', correlation_id: 'corr-12345678', actor_user_id: OTHER_ID, action: 'user.suspend', target_type: 'user', target_id: ADMIN_ID, result: null, ...over,
   });
   const auditRows = (rows: unknown[]) => (text: string) => (text.includes('from admin.audit_log') ? rows : undefined);
 
@@ -141,7 +141,7 @@ describe('GET /v1/audit', () => {
     expect(page.nextCursor).toBeNull();
     expect(page.items[0]).toEqual({
       auditId: '01JTESTAUD0000000000000009', actor: OTHER_ID, target: `user:${ADMIN_ID}`, action: 'user.suspend', phase: 'intent',
-      correlationId: 'req-1', at: new Date(NOW - 9000).toISOString(),
+      correlationId: 'corr-12345678', at: new Date(NOW - 9000).toISOString(),
     });
     expect(page.items[1]).toMatchObject({ phase: 'outcome', outcome: 'SUCCESS' });
     expect(page.items[1]).not.toHaveProperty('target');

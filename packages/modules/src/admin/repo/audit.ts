@@ -14,8 +14,9 @@ export type AuditRecord = AdminComponents['schemas']['AuditRecord'];
 export async function insertAudit(tx: Sql, row: AuditRowInput): Promise<void> {
   await tx.query(
     `insert into admin.audit_log
-       (audit_id, phase, request_id, actor_user_id, actor_roles, ip_truncated, aal, action, target_type, target_id, reason, result, diff)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+       (audit_id, phase, request_id, actor_user_id, actor_roles, ip_truncated, aal, action, target_type, target_id, reason, result, diff,
+        correlation_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
     [
       row.auditId,
       row.phase,
@@ -30,6 +31,7 @@ export async function insertAudit(tx: Sql, row: AuditRowInput): Promise<void> {
       row.reason ?? null,
       row.result ?? null,
       row.diff === undefined ? null : JSON.stringify(row.diff),
+      row.correlationId,
     ],
   );
 }
@@ -40,6 +42,7 @@ interface AuditDbRow {
   ts: Date | string;
   phase: 'intent' | 'outcome';
   request_id: string;
+  correlation_id: string | null;
   actor_user_id: string;
   action: string;
   target_type: string | null;
@@ -55,7 +58,7 @@ function toRecord(row: AuditDbRow): AuditRecord {
     action: row.action,
     phase: row.phase,
     ...(row.result === null ? {} : { outcome: row.result }),
-    correlationId: row.request_id,
+    correlationId: row.correlation_id ?? row.request_id,
     at: new Date(row.ts).toISOString(),
   };
 }
@@ -67,7 +70,7 @@ export async function queryAudit(
   page: { cursor: { seq: number } | undefined; limit: number },
 ): Promise<Page<AuditRecord>> {
   const { rows } = await tx.query<AuditDbRow>(
-    `select audit_id, seq, ts, phase, request_id, actor_user_id, action, target_type, target_id, result
+    `select audit_id, seq, ts, phase, request_id, correlation_id, actor_user_id, action, target_type, target_id, result
      from admin.audit_log
      where ($1::text is null or actor_user_id = $1)
        and ($2::text is null or target_type = $2)

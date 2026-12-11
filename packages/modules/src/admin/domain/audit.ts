@@ -13,6 +13,8 @@ export interface AuditRowInput {
   auditId: string;
   phase: AuditPhase;
   requestId: string;
+  /** The request's x-correlation-id. */
+  correlationId: string;
   actorUserId: string;
   actorRoles: readonly string[];
   ipTruncated: string | null;

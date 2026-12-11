@@ -27,6 +27,7 @@ export interface AuditInsert {
   auditId: string;
   phase: string;
   requestId: string;
+  correlationId: string;
   actorUserId: string;
   actorRoles: string[];
   ip: string | null;
@@ -61,6 +62,7 @@ export function fakeAdminDb(options: FakeAdminDbOptions = {}) {
       audits.push({
         auditId: text1(0), phase: text1(1), requestId: text1(2), actorUserId: text1(3), actorRoles: v[4] as string[], ip: opt(5),
         aal: text1(6), action: text1(7), targetType: opt(8), targetId: opt(9), reason: opt(10), result: opt(11),
+        correlationId: text1(13),
       });
       return [];
     }

@@ -98,6 +98,7 @@ export function createWithAdmin(deps: WithAdminDeps) {
       const requestId = newId();
       const base = {
         requestId,
+        correlationId,
         actorUserId: admin.adminId,
         actorRoles: admin.groups,
         ipTruncated: truncateIp(clientIp(headers)),
