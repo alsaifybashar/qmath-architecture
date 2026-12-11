@@ -12,6 +12,9 @@ export function tierOf(entitlement: { tier: string; status: string } | undefined
   return entitlement?.tier === 'premium' && PREMIUM_STATUSES.includes(entitlement.status) ? 'premium' : 'free';
 }
 
+/** Signing keys shorter than this are a configuration error: health reports it and /access answers 503. */
+export const usableEntitlementKey = (key: string | undefined): key is string => key !== undefined && key.length >= MIN_KEY_LENGTH;
+
 function mac(payload: string, key: string): Buffer {
   if (key.length < MIN_KEY_LENGTH) throw new Error('entitlement signing key is too short');
   return createHmac('sha256', key).update(payload).digest();

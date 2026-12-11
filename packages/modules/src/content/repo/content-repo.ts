@@ -34,15 +34,23 @@ export async function publishedLesson(tx: Sql, courseId: string | undefined, les
   return rows[0];
 }
 
-export async function publishedExercises(tx: Sql, courseId: string, lessonId: string, locale: Locale): Promise<ExerciseRow[]> {
+/** A free user sees only the free exercises of a free lesson; exercises of an archived course are gone. */
+export async function publishedExercises(
+  tx: Sql,
+  courseId: string,
+  lessonId: string,
+  locale: Locale,
+  includePremium: boolean,
+): Promise<ExerciseRow[]> {
   const { rows } = await tx.query<ExerciseRow>(
     `select i.id as exercise_id, v.body
        from content.items i
+       join content.courses c on c.id = i.course_id and c.archived_at is null
        join content.item_versions v
          on v.item_id = i.id and v.version = i.published_version and v.locale = $1 and v.status = 'published'
-      where i.item_type = 'exercise' and i.course_id = $2 and v.body ->> 'lessonId' = $3
+      where i.item_type = 'exercise' and i.course_id = $2 and v.body ->> 'lessonId' = $3 and ($4 or not i.premium)
       order by i.position, i.id limit 200`,
-    [locale, courseId, lessonId],
+    [locale, courseId, lessonId, includePremium],
   );
   return rows;
 }

@@ -6,6 +6,7 @@ export {
   entitlementSetCookie,
   signEntitlement,
   tierOf,
+  usableEntitlementKey,
   verifyEntitlement,
 } from './domain/entitlement.js';
 export type { Tier } from './domain/entitlement.js';

@@ -14,7 +14,7 @@ import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/s
 import type { ModuleDb } from '../../db.js';
 import { toCatalog, toExercise, toLesson, toOutline } from '../domain/catalog.js';
 import type { Locale } from '../domain/catalog.js';
-import { entitlementSetCookie, signEntitlement, tierOf } from '../domain/entitlement.js';
+import { entitlementSetCookie, signEntitlement, tierOf, usableEntitlementKey } from '../domain/entitlement.js';
 import { isId, parseProgressUpdate } from '../domain/progress.js';
 import * as repo from '../repo/content-repo.js';
 
@@ -119,7 +119,8 @@ export function createContentApi(deps: ContentApiDeps) {
       const lesson = await repo.publishedLesson(tx, undefined, lessonId, locale);
       if (!lesson) throw problems.notFound();
       if (lesson.premium) await requirePremium(tx, identity.qmathUserId);
-      return repo.publishedExercises(tx, lesson.course_id, lessonId, locale);
+      const premium = lesson.premium || tierOf(await repo.entitlementOf(tx, identity.qmathUserId)) === 'premium';
+      return repo.publishedExercises(tx, lesson.course_id, lessonId, locale, premium);
     });
     return ok({ items: rows.map(toExercise) }, { ...PRIVATE_HEADERS, 'content-language': locale });
   };
@@ -128,7 +129,7 @@ export function createContentApi(deps: ContentApiDeps) {
     await guard(request);
     const { identity, actor } = await authenticate(request);
     const [key] = deps.entitlementKeys();
-    if (key === undefined) throw problems.dependencyUnavailable();
+    if (!usableEntitlementKey(key)) throw problems.dependencyUnavailable();
     const tier = await deps.db.run(actor, async (tx) => tierOf(await repo.entitlementOf(tx, identity.qmathUserId)));
     return { status: 204, headers: PRIVATE_HEADERS, cookies: [entitlementSetCookie(signEntitlement(tier, key, now()))] };
   };

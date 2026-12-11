@@ -188,6 +188,21 @@ describe('listLessonExercises', () => {
     expect(JSON.stringify(result?.body)).not.toMatch(/answer|rubric|solution|secret/);
   });
 
+  it.each([
+    ['a free user', [], false],
+    ['a premium user', [{ tier: 'premium', status: 'active' }], true],
+  ])('asks for premium exercises of a free lesson only for %s', async (_who, entitlement, expected) => {
+    const { api, calls } = setup((text) => {
+      if (text.includes("i.item_type = 'lesson'")) return [lessonRow];
+      if (text.includes('content.entitlements')) return entitlement;
+      return undefined;
+    });
+    await call(api.listLessonExercises, { lessonId: LESSON });
+    const query = calls.find((c) => c.text.includes("i.item_type = 'exercise'"));
+    expect(query?.text).toContain('archived_at is null');
+    expect(query?.values[3]).toBe(expected);
+  });
+
   it('requires premium for a premium lesson and 404 for an unknown one', async () => {
     expect((await call(setup(lessonResponder(true)).api.listLessonExercises, { lessonId: LESSON })).error?.code).toBe('TIER_REQUIRED');
     expect((await call(setup().api.listLessonExercises, { lessonId: LESSON })).error?.code).toBe('NOT_FOUND');
@@ -207,6 +222,12 @@ describe('getAccess', () => {
     const value = /^__Host-qm_ent=([^;]+)/.exec(cookie)?.[1];
     expect(verifyEntitlement(value, [KEY], NOW)).toBe(tier);
     expect(verifyEntitlement(value, [KEY], NOW + 24 * 3600 * 1000 + 1000)).toBeUndefined();
+  });
+
+  it('answers 503 instead of signing with a key that is too short', async () => {
+    const { deps } = setup();
+    const api = createContentApi({ ...deps, entitlementKeys: () => ['short'] });
+    expect((await call(api.getAccess, undefined)).error?.code).toBe('DEPENDENCY_UNAVAILABLE');
   });
 
   it('requires authentication', async () => {
