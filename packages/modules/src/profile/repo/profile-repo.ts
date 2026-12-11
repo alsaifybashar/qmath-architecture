@@ -1,0 +1,170 @@
+import { buildEnvelope, writeOutbox, type Sql } from '@qmath/events';
+import { ulid } from '@qmath/server';
+import { ERASURE_GRACE_DAYS, EVENT_FIELDS, type ConsentUpdate, type ProfileUpdate } from '../domain/schemas.js';
+
+export interface ConsentState {
+  analytics: boolean;
+  deviceSignals: boolean;
+  marketingEmail: boolean;
+  policyVersion: string;
+  updatedAt?: string;
+}
+
+export interface Profile {
+  userId: string;
+  displayName: string;
+  locale: 'en' | 'sv';
+  timezone: string;
+  theme: 'light' | 'dark' | 'system';
+  tier: 'free' | 'premium';
+  consent: ConsentState;
+  createdAt: string;
+}
+
+export interface DsrRow {
+  request_id: string;
+  kind: 'export' | 'erasure';
+  status: string;
+  execute_at: Date | null;
+  expires_at: Date | null;
+  created_at: Date;
+}
+
+/** RFC 3339 UTC without milliseconds, as event timestamps are. */
+export const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+const NO_CONSENT: ConsentState = { analytics: false, deviceSignals: false, marketingEmail: false, policyVersion: '' };
+
+/** The access-token hook writes only identity_map, so the profile row is created on first use. */
+export async function ensureUser(tx: Sql, userId: string, tenant: string): Promise<void> {
+  await tx.query('insert into profile.users (user_id, tenant_id) values ($1, $2) on conflict (user_id) do nothing', [userId, tenant]);
+}
+
+export async function readConsent(tx: Sql, userId: string): Promise<ConsentState> {
+  const { rows } = await tx.query<{ analytics: boolean; device_signals: boolean; marketing_email: boolean; policy_version: string; created_at: Date }>(
+    `select analytics, device_signals, marketing_email, policy_version, created_at from profile.consent_log
+     where user_id = $1 order by created_at desc, consent_id desc limit 1`,
+    [userId],
+  );
+  const row = rows[0];
+  if (!row) return NO_CONSENT;
+  return {
+    analytics: row.analytics,
+    deviceSignals: row.device_signals,
+    marketingEmail: row.marketing_email,
+    policyVersion: row.policy_version,
+    updatedAt: iso(row.created_at),
+  };
+}
+
+export async function readProfile(tx: Sql, userId: string): Promise<Profile> {
+  const { rows } = await tx.query<{
+    display_name: string | null;
+    locale: Profile['locale'];
+    timezone: string;
+    theme: Profile['theme'];
+    tier: Profile['tier'];
+    created_at: Date;
+  }>('select display_name, locale, timezone, theme, tier, created_at from profile.users where user_id = $1', [userId]);
+  const row = rows[0];
+  if (!row) throw new Error('profile row missing after ensureUser');
+  return {
+    userId,
+    displayName: row.display_name ?? '',
+    locale: row.locale,
+    timezone: row.timezone,
+    theme: row.theme,
+    tier: row.tier,
+    consent: await readConsent(tx, userId),
+    createdAt: iso(row.created_at),
+  };
+}
+
+export async function updateProfile(tx: Sql, userId: string, update: ProfileUpdate, correlationId: string): Promise<void> {
+  await tx.query(
+    `update profile.users set display_name = coalesce($2, display_name), locale = coalesce($3, locale),
+       timezone = coalesce($4, timezone), theme = coalesce($5, theme), updated_at = now()
+     where user_id = $1`,
+    [userId, update.displayName ?? null, update.locale ?? null, update.timezone ?? null, update.theme ?? null],
+  );
+  const changed = EVENT_FIELDS.filter((field) => update[field] !== undefined);
+  if (changed.length > 0) {
+    await writeOutbox(tx, 'profile', buildEnvelope('profile', 'user.updated', { userId, changed }, { correlationId }));
+  }
+}
+
+export async function appendConsent(tx: Sql, userId: string, tenant: string, consent: ConsentUpdate, correlationId: string): Promise<void> {
+  await tx.query(
+    `insert into profile.consent_log (consent_id, user_id, tenant_id, analytics, device_signals, marketing_email, policy_version, banner_hash)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [ulid(), userId, tenant, consent.analytics, consent.deviceSignals, consent.marketingEmail, consent.policyVersion, consent.bannerHash],
+  );
+  const { analytics, deviceSignals, marketingEmail, policyVersion } = consent;
+  await writeOutbox(
+    tx,
+    'profile',
+    buildEnvelope('profile', 'user.consent.changed', { userId, analytics, deviceSignals, marketingEmail, policyVersion }, { correlationId }),
+  );
+}
+
+export async function findDsr(tx: Sql, kind: DsrRow['kind'], requestId: string): Promise<DsrRow | undefined> {
+  const { rows } = await tx.query<DsrRow>(
+    'select request_id, kind, status, execute_at, expires_at, created_at from profile.dsr where request_id = $1 and kind = $2',
+    [requestId, kind],
+  );
+  return rows[0];
+}
+
+async function activeDsr(tx: Sql, userId: string, kind: DsrRow['kind'], statuses: string[]): Promise<DsrRow | undefined> {
+  const { rows } = await tx.query<DsrRow>(
+    `select request_id, kind, status, execute_at, expires_at, created_at from profile.dsr
+     where user_id = $1 and kind = $2 and status = any($3) order by created_at desc limit 1`,
+    [userId, kind, statuses],
+  );
+  return rows[0];
+}
+
+/** One export at a time: returns undefined when one is already pending or processing. */
+export async function requestExport(tx: Sql, userId: string, tenant: string, correlationId: string): Promise<string | undefined> {
+  if (await activeDsr(tx, userId, 'export', ['PENDING', 'PROCESSING'])) return undefined;
+  const requestId = ulid();
+  await tx.query(
+    `insert into profile.dsr (request_id, user_id, tenant_id, kind, status, requested_by) values ($1, $2, $3, 'export', 'PENDING', 'student')`,
+    [requestId, userId, tenant],
+  );
+  await writeOutbox(tx, 'profile', buildEnvelope('profile', 'user.export.requested', { exportRequestId: requestId, userId }, { correlationId }));
+  return requestId;
+}
+
+/**
+ * Schedules self-service erasure: the tracker and the critical user.deletion.requested event commit together
+ * (ADR-0010). A request already in grace or in progress is returned instead of a second one.
+ */
+export async function requestErasure(
+  tx: Sql,
+  userId: string,
+  tenant: string,
+  correlationId: string,
+  now: Date,
+): Promise<{ erasureRequestId: string; executeAt: string }> {
+  const existing = await activeDsr(tx, userId, 'erasure', ['GRACE', 'IN_PROGRESS']);
+  if (existing?.execute_at) return { erasureRequestId: existing.request_id, executeAt: iso(existing.execute_at) };
+  const requestId = ulid();
+  const executeAt = new Date(now.getTime() + ERASURE_GRACE_DAYS * 86_400_000);
+  executeAt.setUTCMilliseconds(0);
+  await tx.query(
+    `insert into profile.dsr (request_id, user_id, tenant_id, kind, status, requested_by, execute_at)
+     values ($1, $2, $3, 'erasure', 'GRACE', 'student', $4)`,
+    [requestId, userId, tenant, executeAt],
+  );
+  await writeOutbox(
+    tx,
+    'profile',
+    buildEnvelope(
+      'profile',
+      'user.deletion.requested',
+      { userId, erasureRequestId: requestId, requestedBy: 'self', executeAt: iso(executeAt) },
+      { correlationId },
+    ),
+  );
+  return { erasureRequestId: requestId, executeAt: iso(executeAt) };
+}

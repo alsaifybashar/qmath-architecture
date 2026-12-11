@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@qmath/authz": "workspace:*",
+    "@qmath/modules": "workspace:*",
     "@qmath/server": "workspace:*",
     "@sentry/nextjs": "^11.25.0",
     "next": "^15.5.29",

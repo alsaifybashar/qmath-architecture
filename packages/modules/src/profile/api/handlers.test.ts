@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { MaintenanceChecker, ProblemError, problems, type IdempotentCall } from '@qmath/server';
+import { fakeDb } from '../../fake-db.test-helper.js';
+import { createProfileApi } from './handlers.js';
+
+const UID = '01JTESTSTVDENTA00000000000';
+const NOW = new Date('2026-12-11T12:00:00Z');
+const recentAmr = [{ method: 'password', timestamp: NOW.getTime() / 1000 - 60 }];
+const claims = { 'qm:uid': UID, 'qm:tenant': 'b2c', role: 'authenticated', amr: recentAmr };
+const userRow = { display_name: null, locale: 'sv', timezone: 'Europe/Stockholm', theme: 'system', tier: 'free', created_at: NOW };
+
+function setup(options: { rows?: (text: string) => unknown[]; claims?: Record<string, unknown>; maintenance?: boolean } = {}) {
+  const { db, calls } = fakeDb((text) => options.rows?.(text) ?? (text.includes('from profile.users') ? [userRow] : []));
+  const idempotentCalls: IdempotentCall[] = [];
+  const api = createProfileApi({
+    db,
+    verify: async (token) => {
+      if (token !== 'good') throw problems.unauthenticated();
+      return options.claims ?? claims;
+    },
+    token: async (request) => request.headers.get('authorization')?.replace('Bearer ', ''),
+    idempotency: async (call, fn) => (idempotentCalls.push(call), fn()),
+    maintenance: new MaintenanceChecker({ module: 'profile', load: async () => ({ enabled: options.maintenance ?? false, until: null }) }),
+    signExportUrl: async (userId, id, ttl) => `https://storage.example/${userId}/${id}?ttl=${ttl}`,
+    version: 'abc123',
+    now: () => NOW,
+  });
+  return { api, calls, idempotentCalls, outbox: () => calls.filter((c) => c.text.includes('.outbox')).map((c) => c.values[2]) };
+}
+
+const req = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+  new Request(`https://qmath.test/api/profile/v1${path}`, {
+    method,
+    headers: { authorization: 'Bearer good', ...headers },
+    ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
+  });
+const ctx = (headers: Record<string, string> = {}) => ({ correlationId: '01JTESTC0RRE1AT10N00000000', headers });
+
+async function problem(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof ProblemError) return error.code;
+    throw error;
+  }
+  throw new Error('expected a problem');
+}
+
+describe('profile routes', () => {
+  it('rejects a request without a valid token', async () => {
+    const { api } = setup();
+    expect(await problem(api.getMe(new Request('https://qmath.test/api/profile/v1/me')))).toBe('UNAUTHENTICATED');
+  });
+
+  it('serves GET /me as the student, creating the profile row on first use', async () => {
+    const { api, calls } = setup();
+    const res = await api.getMe(req('GET', '/me'));
+    expect(res).toEqual({
+      status: 200,
+      body: {
+        userId: UID,
+        displayName: '',
+        locale: 'sv',
+        timezone: 'Europe/Stockholm',
+        theme: 'system',
+        tier: 'free',
+        consent: { analytics: false, deviceSignals: false, marketingEmail: false, policyVersion: '' },
+        createdAt: '2026-12-11T12:00:00Z',
+      },
+    });
+    expect(calls[0]?.text).toContain('insert into profile.users');
+    expect(calls.every((c) => c.actor.kind === 'student')).toBe(true);
+  });
+
+  it('returns 503 MAINTENANCE except on health', async () => {
+    const { api } = setup({ maintenance: true });
+    expect(await problem(api.getMe(req('GET', '/me')))).toBe('MAINTENANCE');
+    expect((await api.health()).body).toEqual({ status: 'ok', module: 'profile', version: 'abc123' });
+  });
+
+  it('PATCH /me validates the body and emits user.updated only for event fields', async () => {
+    const { api, outbox } = setup();
+    expect(await problem(api.patchMe(req('PATCH', '/me', { userId: 'x' }), ctx()))).toBe('VALIDATION_FAILED');
+    expect(await problem(api.patchMe(req('PATCH', '/me', {}), ctx()))).toBe('VALIDATION_FAILED');
+    expect(await problem(api.patchMe(req('PATCH', '/me', { timezone: 'Mars/Base' }), ctx()))).toBe('VALIDATION_FAILED');
+    await api.patchMe(req('PATCH', '/me', { theme: 'dark' }), ctx());
+    expect(outbox()).toEqual([]);
+    await api.patchMe(req('PATCH', '/me', { locale: 'en', theme: 'dark' }), ctx());
+    expect(outbox()).toEqual(['user.updated']);
+  });
+
+  it('refuses a body over 16 KB', async () => {
+    const { api } = setup();
+    expect(await problem(api.patchMe(req('PATCH', '/me', JSON.stringify({ displayName: 'x'.repeat(17_000) })), ctx()))).toBe(
+      'VALIDATION_FAILED',
+    );
+  });
+
+  it('PUT /me/consent appends to the ledger and emits user.consent.changed, idempotently when keyed', async () => {
+    const { api, outbox, idempotentCalls } = setup();
+    const consent = { analytics: true, deviceSignals: false, marketingEmail: false, policyVersion: '2026-12', bannerHash: 'h1' };
+    await api.putConsent(req('PUT', '/me/consent', consent), ctx({ 'idempotency-key': '01JTESTKEY0000000000000000' }));
+    expect(outbox()).toEqual(['user.consent.changed']);
+    expect(idempotentCalls[0]?.scope).toBe(UID);
+    expect(await problem(api.putConsent(req('PUT', '/me/consent', { ...consent, bannerHash: undefined }), ctx()))).toBe(
+      'VALIDATION_FAILED',
+    );
+  });
+
+  it('POST /me/exports needs a recent sign-in and allows one export at a time', async () => {
+    const stale = setup({ claims: { ...claims, amr: [{ method: 'password', timestamp: NOW.getTime() / 1000 - 3600 }] } });
+    expect(await problem(stale.api.requestExport(req('POST', '/me/exports'), ctx()))).toBe('REAUTH_REQUIRED');
+
+    const fresh = setup();
+    const res = await fresh.api.requestExport(req('POST', '/me/exports'), ctx());
+    expect(res.status).toBe(202);
+    expect(fresh.outbox()).toEqual(['user.export.requested']);
+
+    const busy = setup({ rows: (text) => (text.includes('status = any') ? [{ request_id: 'x' }] : []) });
+    expect(await problem(busy.api.requestExport(req('POST', '/me/exports'), ctx()))).toBe('RATE_LIMITED');
+  });
+
+  it('GET /me/exports/{id} answers 404 for unknown ids and signs the URL when READY', async () => {
+    const { api } = setup({
+      rows: (text) =>
+        text.includes('from profile.dsr')
+          ? [{ request_id: 'r', kind: 'export', status: 'READY', execute_at: null, expires_at: NOW, created_at: NOW }]
+          : [],
+    });
+    expect(await problem(api.getExport(req('GET', '/me/exports/x'), 'not-a-ulid'))).toBe('NOT_FOUND');
+    const res = await api.getExport(req('GET', '/me/exports/01JTESTEXP0RT0000000000000'), '01JTESTEXP0RT0000000000000');
+    expect(res.body).toMatchObject({ status: 'READY', downloadUrl: `https://storage.example/${UID}/01JTESTEXP0RT0000000000000?ttl=900` });
+  });
+
+  it('DELETE /me needs the typed confirmation and schedules erasure 7 days out with its critical event', async () => {
+    const { api, outbox } = setup();
+    expect(await problem(api.deleteMe(req('DELETE', '/me', { confirm: 'yes' }), ctx()))).toBe('VALIDATION_FAILED');
+    const res = await api.deleteMe(req('DELETE', '/me', { confirm: 'DELETE' }), ctx());
+    expect(res.status).toBe(202);
+    expect(res.body).toMatchObject({ executeAt: '2026-12-18T12:00:00Z' });
+    expect(outbox()).toEqual(['user.deletion.requested']);
+  });
+
+  it('DELETE /me returns the erasure already in grace instead of a second one', async () => {
+    const executeAt = new Date('2026-12-15T00:00:00Z');
+    const { api, outbox } = setup({
+      rows: (text) => (text.includes('status = any') ? [{ request_id: '01JTESTERASE0000000000000A', execute_at: executeAt }] : []),
+    });
+    const res = await api.deleteMe(req('DELETE', '/me', { confirm: 'DELETE' }), ctx());
+    expect(res.body).toEqual({ erasureRequestId: '01JTESTERASE0000000000000A', executeAt: '2026-12-15T00:00:00Z' });
+    expect(outbox()).toEqual([]);
+  });
+});
