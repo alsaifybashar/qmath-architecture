@@ -16,6 +16,7 @@
     "node": ">=22 <23"
   },
   "dependencies": {
+    "@qmath/authz": "workspace:*",
     "@qmath/server": "workspace:*",
     "next": "^15.5.29",
     "react": "^19.3.1",

@@ -1,25 +1,34 @@
 import { problems } from '@qmath/server';
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 
 export type Claims = Readonly<Record<string, unknown>>;
 
-/** The part of a request that carries already-verified token claims. */
-export interface AuthorizedEvent {
-  requestContext?: { authorizer?: unknown } | undefined;
-}
+export type TokenVerifier = (token: string | undefined) => Promise<Claims>;
 
 /**
- * Claims verified by the API Gateway JWT authorizer (HTTP API: `authorizer.jwt.claims`) or the Cognito authorizer
- * (REST API: `authorizer.claims`). The token itself is never parsed here: signature, issuer, audience and expiry are the
- * authorizer's job, so a request without authorizer claims is simply unauthenticated.
+ * Verifies a Supabase access token (api.md §2.1): signature against the project JWKS, `iss`, `aud = authenticated`,
+ * `exp`, and `role = authenticated`. Any failure is `401 UNAUTHENTICATED`. `keys` is for tests.
  */
-export function claimsFromEvent(event: AuthorizedEvent): Claims {
-  const authorizer = event.requestContext?.authorizer as
-    | { jwt?: { claims?: unknown }; claims?: unknown }
-    | null
-    | undefined;
-  const claims = authorizer?.jwt?.claims ?? authorizer?.claims;
-  if (typeof claims !== 'object' || claims === null || Array.isArray(claims)) throw problems.unauthenticated();
-  return claims as Claims;
+export function createTokenVerifier(options: { supabaseUrl: string; keys?: JWTVerifyGetKey }): TokenVerifier {
+  const issuer = `${options.supabaseUrl.replace(/\/+$/, '')}/auth/v1`;
+  const keys = options.keys ?? createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`));
+  return async (token) => {
+    if (token === undefined || token === '') throw problems.unauthenticated();
+    let claims: Claims;
+    try {
+      ({ payload: claims } = await jwtVerify(token, keys, { issuer, audience: 'authenticated', algorithms: ['ES256', 'RS256'] }));
+    } catch {
+      throw problems.unauthenticated();
+    }
+    if (claims['role'] !== 'authenticated') throw problems.unauthenticated();
+    return claims;
+  };
+}
+
+/** The token from `Authorization: Bearer <token>`, if present. */
+export function bearerToken(authorization: string | null | undefined): string | undefined {
+  const match = /^Bearer ([A-Za-z0-9._-]+)$/.exec(authorization ?? '');
+  return match?.[1];
 }
 
 export function stringClaim(claims: Claims, name: string): string | undefined {
@@ -27,52 +36,34 @@ export function stringClaim(claims: Claims, name: string): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
-/**
- * Reads a list claim. API Gateway HTTP APIs hand arrays to Lambda as the string `"[a b]"`, Cognito `scope` is
- * space-separated, and REST authorizers may deliver real arrays or JSON; all of them are accepted.
- */
 export function listClaim(claims: Claims, name: string): string[] {
   const value = claims[name];
-  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string' && item !== '');
-  if (typeof value !== 'string') return [];
-  let text = value.trim();
-  if (text.startsWith('[') && text.endsWith(']')) {
-    try {
-      const parsed: unknown = JSON.parse(text);
-      if (Array.isArray(parsed)) return parsed.filter((item): item is string => typeof item === 'string' && item !== '');
-    } catch {
-      text = text.slice(1, -1);
-    }
-  }
-  return text
-    .split(/[\s,]+/)
-    .map((item) => item.replace(/^["']|["']$/g, ''))
-    .filter((item) => item !== '');
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : [];
 }
 
-/** `auth_time` in epoch seconds, as a number or a numeric string. */
-export function authTimeClaim(claims: Claims): number | undefined {
-  const value = claims['auth_time'];
-  const seconds = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
-  return Number.isFinite(seconds) ? seconds : undefined;
-}
-
-/** Both pools issue access tokens for the APIs (api.md §2.1); an ID token is never accepted. */
-export function requireAccessToken(claims: Claims): void {
-  if (claims['token_use'] !== 'access') throw problems.unauthenticated();
+/** Latest `amr` timestamp (epoch seconds), optionally for one method such as `totp`. */
+export function lastAuthAt(claims: Claims, method?: string): number | undefined {
+  const amr = Array.isArray(claims['amr']) ? (claims['amr'] as unknown[]) : [];
+  const times = amr
+    .filter((e): e is { method: unknown; timestamp: unknown } => typeof e === 'object' && e !== null)
+    .filter((e) => method === undefined || e.method === method)
+    .map((e) => e.timestamp)
+    .filter((t): t is number => typeof t === 'number' && Number.isFinite(t));
+  return times.length > 0 ? Math.max(...times) : undefined;
 }
 
 const MAX_FUTURE_SKEW_SEC = 60;
 
-/** Throws `error()` unless the user authenticated within `maxAgeSec`. A missing or future `auth_time` counts as stale. */
+/** Throws `error()` unless the session authenticated (with `method`, if given) within `maxAgeSec`. */
 export function assertAuthenticatedWithin(
   claims: Claims,
   maxAgeSec: number,
   nowMs: number,
   error: () => Error,
+  method?: string,
 ): void {
-  const authTime = authTimeClaim(claims);
-  if (authTime === undefined) throw error();
-  const ageSec = nowMs / 1000 - authTime;
+  const at = lastAuthAt(claims, method);
+  if (at === undefined) throw error();
+  const ageSec = nowMs / 1000 - at;
   if (ageSec > maxAgeSec || ageSec < -MAX_FUTURE_SKEW_SEC) throw error();
 }

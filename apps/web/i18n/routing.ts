@@ -13,7 +13,7 @@ export function localeFromPath(pathname: string): Locale | undefined {
  */
 export function localeRedirectPath(pathname: string, search: string, acceptLanguage: string | null): string | undefined {
   if (localeFromPath(pathname) !== undefined) return undefined;
-  if (pathname === '/api' || pathname.startsWith('/api/')) return undefined;
+  if (/^\/(api|auth)(\/|$)/.test(pathname)) return undefined;
   const last = pathname.split('/').pop() ?? '';
   if (last.includes('.')) return undefined;
   const locale = resolveLocale(acceptLanguage);

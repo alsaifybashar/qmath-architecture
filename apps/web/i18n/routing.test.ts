@@ -19,6 +19,8 @@ describe('locale routing', () => {
   it('leaves prefixed paths, API routes and files alone', () => {
     expect(localeRedirectPath('/sv/courses', '', 'en')).toBeUndefined();
     expect(localeRedirectPath('/api/exams/v1/exams', '', 'sv')).toBeUndefined();
+    expect(localeRedirectPath('/auth/callback', '?code=x', 'sv')).toBeUndefined();
+    expect(localeRedirectPath('/authors', '', 'sv')).toBe('/sv/authors');
     expect(localeRedirectPath('/api', '', 'sv')).toBeUndefined();
     expect(localeRedirectPath('/sitemap.xml', '', 'sv')).toBeUndefined();
   });
