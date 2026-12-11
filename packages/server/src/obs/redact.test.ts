@@ -34,6 +34,8 @@ describe('redact', () => {
     expect(scrubString(`mail eva@example.se failed`)).toBe('mail [email] failed');
     expect(scrubString(`token ${jwt}`)).toBe('token [token]');
     expect(scrubString('Authorization: Bearer abcdefgh12345')).toBe('Authorization: Bearer [token]');
+    expect(scrubString('GET https://qmath.se/api/planner/v1/ical/k3Yq9-abc_DEF.ics?x=1')).toBe('GET https://qmath.se/api/planner/v1/ical/[token]?x=1');
+    expect(redact({ data: { 'url.full': '/api/planner/v1/ical/k3Yq9abc' } })).toEqual({ data: { 'url.full': '/api/planner/v1/ical/[token]' } });
   });
 
   it('reduces an Error to its name, survives cycles and caps depth', () => {

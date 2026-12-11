@@ -1,4 +1,4 @@
-import { redact } from './redact.js';
+import { redact, scrubString } from './redact.js';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -52,7 +52,7 @@ export function createLogger(options: LoggerOptions, bindings: LogFields = {}): 
     const record: LogFields = {
       ts: now().toISOString(),
       level,
-      msg,
+      msg: scrubString(msg),
       service: options.service,
       ...(options.module === undefined ? {} : { module: options.module }),
       ...safe,

@@ -23,19 +23,27 @@ const SENSITIVE_KEYS = new Set([
   'apikey',
   'ip',
   'phone',
+  'xforwardedfor',
+  'body',
+  'text',
+  'content',
+  'question',
+  'query',
 ]);
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const JWT = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
+// api.md §2.1: the iCal token is a bearer secret in the path.
+const ICAL_PATH = /(\/ical\/)[^/?#\s]+/gi;
 const BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 
 export function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEYS.has(key.toLowerCase().replace(/[-_]/g, ''));
 }
 
-/** Masks e-mail addresses, JWTs and bearer tokens that ended up inside a free-text string. */
+/** Masks e-mail addresses, JWTs, bearer tokens and iCal path tokens that ended up inside a free-text string. */
 export function scrubString(value: string): string {
-  return value.replace(JWT, '[token]').replace(BEARER, 'Bearer [token]').replace(EMAIL, '[email]');
+  return value.replace(ICAL_PATH, '$1[token]').replace(JWT, '[token]').replace(BEARER, 'Bearer [token]').replace(EMAIL, '[email]');
 }
 
 /** Deep copy with sensitive keys masked and strings scrubbed. Handles cycles and caps depth. */

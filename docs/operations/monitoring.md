@@ -5,7 +5,7 @@ This page records how Qmath is observed and which hard limits are set on the das
 ## 1. Errors: Sentry (EU)
 
 - Sentry organization with data storage in the **EU** region ([platform-setup.md §4](platform-setup.md)); projects `qmath-web` and `qmath-admin`.
-- Each app's `instrumentation.ts` calls `createInstrumentation` from `@qmath/server`. It initialises Sentry on the server and wires `onRequestError`.
+- Each app's `instrumentation.ts` calls `createInstrumentation` from `@qmath/server/obs`. It initialises Sentry on the server and wires `onRequestError`; route handlers wrapped in `route()` report unexpected errors (the 500s) with the module and correlation id.
 - **EU only.** The DSN must be an EU ingest URL (`https://<key>@o<id>.ingest.de.sentry.io/<project>`). A DSN on any other host disables Sentry and logs `sentry disabled` at `error` level; a missing DSN disables it at `info` level (local runs).
 - **No personal data.** `sendDefaultPii` is off. Before sending, every event loses `user`, cookies, request body, query string and all request headers except `x-correlation-id`; e-mail addresses and tokens inside messages are masked; `extra`, contexts and breadcrumbs pass through the same redaction as logs (§2). `pseudo_uid` (an HMAC) may be added as a tag for grouping. A user ID is never sent.
 - **Tags on every error:** `app` (`web` or `admin`), `module` (from the `/api/{module}/v1/...` path) and `correlationId` (from `x-correlation-id`, which the middleware sets on every request). Errors that a route handler turns into a 500 reach Sentry through `reportError` with the same tags.

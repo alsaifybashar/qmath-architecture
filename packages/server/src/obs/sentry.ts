@@ -85,7 +85,7 @@ export function scrubSentryEvent<T extends SentryEventLike>(event: T): T {
   if (out.request) {
     const correlation = out.request.headers?.[CORRELATION_HEADER];
     out.request = {
-      ...(out.request.url === undefined ? {} : { url: stripQuery(out.request.url) }),
+      ...(out.request.url === undefined ? {} : { url: scrubString(stripQuery(out.request.url)) }),
       ...(correlation === undefined ? {} : { headers: { [CORRELATION_HEADER]: correlation } }),
     };
   }
