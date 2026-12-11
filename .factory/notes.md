@@ -1,0 +1,8 @@
+# PLT-08 notes for the orchestrator
+
+Changes outside this task's owned paths that the backup workflow depends on. None of them is made in this PR.
+
+1. **OIDC trust policy (`ops/aws/github-db-backup-trust.json`).** `db-backup.yml` now runs the jobs in the GitHub environments `prod-backup` and `dev-backup`. Their OIDC subjects are `repo:alsaifybashar/qmath-architecture:environment:prod-backup` and `repo:alsaifybashar/qmath-architecture:environment:dev-backup`. The file currently accepts `environment:prod` and `ref:refs/heads/main`. Until it is updated, the AssumeRole call fails in both jobs. Update `ops/aws/test/policies.test.mjs` at the same time: its db-backup subject assertion (around line 186) lists the old subjects.
+2. **GitHub environments (PLT-09 or platform-setup.md).** Create `prod-backup` and `dev-backup`. For each, set deployment branches to `main` only and add no required reviewers, because the nightly job cannot wait for approval. Move these into the matching environment: secrets `PROD_DATABASE_URL`, `PROD_BACKUP_PASSPHRASE` (prod-backup) and `DEV_DATABASE_URL`, `DEV_BACKUP_PASSPHRASE` (dev-backup), and variable `AWS_OFFSITE_BACKUP_ROLE_ARN`. The `prod` environment is not used by this workflow.
+3. **Runbook catalogue (`docs/operations/runbooks/README.md`).** Add RB-01 to the catalogue if it does not already point at `rb-01-database-restore.md`.
+4. **First drill to verify.** `ops/db/restore.sh` assumes the Supabase `postgres` role can insert into and truncate `auth.users`, `auth.identities` and `auth.mfa_factors` in a scratch project. This is not verified yet. The first drill has to confirm it (RB-01, Drill section).

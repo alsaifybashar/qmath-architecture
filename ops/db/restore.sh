@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# RB-01 step 3: load an encrypted off-site dump into a scratch Supabase project, never into prod.
+# RB-01 step 3: load an encrypted off-site dump pair into a scratch Supabase project, never into prod.
 # The scratch project must already have the migrations of the deployed commit applied: this loads data only,
 # so roles, grants, event triggers and queues come from the migrations.
-# Usage: restore.sh <dump.dump.gpg | s3://qmath-prod-offsite/pg_dump/<label>/<file>>
+# Usage: restore.sh <qmath-<label>-<stamp>.dump.gpg | s3://qmath-prod-offsite/pg_dump/<label>/qmath-<label>-<stamp>.dump.gpg>
+#   The Auth dump of the same run (`-auth.dump.gpg`) must sit next to it. Both are required.
 # Env: SCRATCH_DATABASE_URL, PROD_PROJECT_REF, BACKUP_PASSPHRASE. An s3:// source needs AWS credentials
 # with s3:GetObject on pg_dump/*; the CI role is write-only by design.
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 <dump.dump.gpg | s3://bucket/key>" >&2
+  echo "usage: $0 <dump.dump.gpg | s3://bucket/key.dump.gpg>" >&2
   exit 2
 }
 
 [[ $# -eq 1 ]] || usage
+[[ "$1" == *.dump.gpg ]] || usage
 : "${SCRATCH_DATABASE_URL:?set SCRATCH_DATABASE_URL to the session pooler URL of the scratch project}"
 : "${PROD_PROJECT_REF:?set PROD_PROJECT_REF so the script can refuse a prod target}"
 : "${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE to the dump passphrase}"
@@ -36,28 +38,51 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-source_arg="$1"
-if [[ "$source_arg" == s3://* ]]; then
-  src="${work}/$(basename "$source_arg")"
-  aws s3 cp "$source_arg" "$src" --only-show-errors
+main_enc="$1"
+auth_enc="${1%.dump.gpg}-auth.dump.gpg"
+if [[ "$main_enc" == s3://* ]]; then
+  main_local="${work}/main.dump.gpg"
+  auth_local="${work}/auth.dump.gpg"
+  aws s3 cp "$main_enc" "$main_local" --only-show-errors
+  aws s3 cp "$auth_enc" "$auth_local" --only-show-errors
 else
-  src="$source_arg"
+  main_local="$main_enc"
+  auth_local="$auth_enc"
 fi
-[[ -s "$src" ]] || {
-  echo "dump not found or empty: $source_arg" >&2
-  exit 1
-}
+for f in "$main_local" "$auth_local"; do
+  [[ -s "$f" ]] || {
+    echo "dump not found or empty: $f" >&2
+    exit 1
+  }
+done
 
-plain="${work}/plain.dump"
-gpg --batch --quiet --pinentry-mode loopback --decrypt --passphrase-fd 3 "$src" 3<<<"$BACKUP_PASSPHRASE" >"$plain"
-pg_restore --list <"$plain" >/dev/null
+decrypt() {
+  gpg --batch --quiet --pinentry-mode loopback --decrypt --passphrase-fd 3 "$1" 3<<<"$BACKUP_PASSPHRASE" >"$2"
+  pg_restore --list <"$2" >/dev/null
+}
+main_plain="${work}/main.dump"
+auth_plain="${work}/auth.dump"
+decrypt "$main_local" "$main_plain"
+decrypt "$auth_local" "$auth_plain"
+
+# platform.outbox_producer rejects an outbox row whose platform.event_producers row is not loaded yet, and
+# pg_restore loads tables in dump order, which does not follow that dependency. Load platform first.
+toc="${work}/toc.list"
+pg_restore --list "$main_plain" | awk '/ TABLE DATA platform /{first = first $0 "\n"; next} {rest = rest $0 "\n"} END {printf "%s%s", first, rest}' >"$toc"
 
 # Migrations seed rows (platform.event_producers, platform.subscriptions). The dump carries the prod copies of
-# those rows, so the scratch copies are emptied first to avoid duplicate keys.
-truncate_sql="$(psql "$SCRATCH_DATABASE_URL" -v ON_ERROR_STOP=1 -tA -c "select 'truncate ' || string_agg(format('%I.%I', schemaname, tablename), ', ') || ';' from pg_tables where schemaname in (${schema_list})")"
-psql "$SCRATCH_DATABASE_URL" -v ON_ERROR_STOP=1 -q -c "$truncate_sql"
+# those rows, so the scratch copies are emptied first to avoid duplicate keys. Auth rows are replaced the same way.
+tables="$(psql "$SCRATCH_DATABASE_URL" -v ON_ERROR_STOP=1 -tA -c "select string_agg(format('%I.%I', schemaname, tablename), ', ') from pg_tables where schemaname in (${schema_list})")"
+[[ -n "$tables" ]] || {
+  echo "no tables found in the platform and module schemas of the scratch project" >&2
+  exit 1
+}
+psql "$SCRATCH_DATABASE_URL" -v ON_ERROR_STOP=1 -q -c "truncate ${tables}, auth.users, auth.identities, auth.mfa_factors cascade;"
 
-echo "loading data from $(basename "$src") into the scratch project" >&2
-pg_restore --data-only --no-owner --single-transaction --dbname="$SCRATCH_DATABASE_URL" <"$plain"
+echo "loading Auth users from $(basename "$auth_enc") into the scratch project" >&2
+pg_restore --data-only --no-owner --single-transaction --dbname="$SCRATCH_DATABASE_URL" "$auth_plain"
+
+echo "loading module data from $(basename "$main_enc") into the scratch project" >&2
+pg_restore --data-only --no-owner --single-transaction -L "$toc" --dbname="$SCRATCH_DATABASE_URL" "$main_plain"
 
 echo "data loaded. Run RB-05 before any cut-over." >&2

@@ -1,9 +1,10 @@
 name: db-backup
 
-# Nightly off-site copy of the prod and dev databases (README §12.2). Each dump is encrypted on the runner and
-# uploaded to qmath-prod-offsite under pg_dump/<label>/. AWS access is only through the qmath-gh-offsite-backup
-# OIDC role, whose trust policy (ops/aws/github-db-backup-trust.json) accepts this file on main and the prod
-# environment. Renaming this file or moving these jobs needs a matching change to that trust policy.
+# Nightly off-site copy of the prod and dev databases (README §12.2). Each run writes two encrypted dumps, the data
+# and the Auth tables, and uploads them to qmath-prod-offsite under pg_dump/<label>/. AWS access is only through the
+# qmath-gh-offsite-backup OIDC role. Its trust policy (ops/aws/github-db-backup-trust.json) must accept the
+# environment subjects of the jobs below. That change is a pending follow-up, not part of this file: until it lands,
+# the jobs cannot assume the role. Renaming a job or environment needs the same change.
 
 on:
   schedule:
@@ -26,10 +27,11 @@ jobs:
     name: backup prod
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    environment: prod
+    environment: prod-backup
     permissions:
       id-token: write
       contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - name: Install the PostgreSQL 17 client
@@ -50,14 +52,25 @@ jobs:
           SOURCE_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
           BACKUP_PASSPHRASE: ${{ secrets.PROD_BACKUP_PASSPHRASE }}
         run: ops/db/backup.sh prod
+      - name: Open an issue when the prod backup fails
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Nightly prod database backup failed (RB-01)" \
+            --body "The db-backup job for prod did not upload a dump. Before any restore, check the newest off-site dump: docs/operations/runbooks/rb-01-database-restore.md. Run: $RUN_URL"
 
   backup-dev:
     name: backup dev
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    environment: dev-backup
     permissions:
       id-token: write
       contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - name: Install the PostgreSQL 17 client
@@ -78,3 +91,12 @@ jobs:
           SOURCE_DATABASE_URL: ${{ secrets.DEV_DATABASE_URL }}
           BACKUP_PASSPHRASE: ${{ secrets.DEV_BACKUP_PASSPHRASE }}
         run: ops/db/backup.sh dev
+      - name: Open an issue when the dev backup fails
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Nightly dev database backup failed" \
+            --body "The db-backup job for dev did not upload a dump. Run: $RUN_URL"

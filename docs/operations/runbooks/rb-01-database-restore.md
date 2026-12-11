@@ -17,11 +17,17 @@ Break-glass: yes (README §14.3). Owner: platform owner, backup: backup operator
 
 The Free plan has no daily backups ([platform-setup.md](../platform-setup.md)). Until prod is on Pro, the off-site dump is the only copy.
 
+Each nightly run uploads two encrypted files under the same timestamp to `pg_dump/prod/`:
+- `qmath-prod-<stamp>.dump.gpg`: the platform and module schemas.
+- `qmath-prod-<stamp>-auth.dump.gpg`: the Supabase Auth tables `auth.users`, `auth.identities` and `auth.mfa_factors`. `profile.identity_map` points at them.
+
+`ops/db/restore.sh` needs both files. A run without the `-auth` file is not a usable restore point.
+
 **Not in the database dump, so restore them separately:**
 - Storage files (`content-assets`, `exam-artifacts`). The nightly bucket sync is not built yet.
 - Supabase Vault secrets, `pg_cron` jobs and `pgmq` queues. Re-create them (see step 6).
-- Supabase Auth settings, OAuth providers and the access-token hook.
-- Supabase Auth users (`auth` schema). `profile.identity_map` points at them, so students cannot sign in after an off-site restore until they exist. No tested procedure exists yet. Escalate before cut-over (step 6).
+- Supabase Auth settings, OAuth provider configuration and the access-token hook.
+- Auth sessions and refresh tokens. Users sign in again after a cut-over.
 - Admin audit copy: it is in the Object Lock bucket `qmath-prod-audit` (step 5).
 
 ## Trigger
@@ -38,9 +44,9 @@ The Free plan has no daily backups ([platform-setup.md](../platform-setup.md)). 
    - **One module only:** stop and escalate to the owner. A drilled single-module procedure does not exist yet.
 3. Check that the off-site copy is fresh. The operator role needs `s3:ListBucket`.
    ```
-   aws s3 ls s3://qmath-prod-offsite/pg_dump/prod/ | sort | tail -3
+   aws s3 ls s3://qmath-prod-offsite/pg_dump/prod/ | grep -v -- '-auth.dump.gpg$' | sort | tail -3
    ```
-   Good: a file from the last 26 hours. Bad: no file, or an old one. Then open the `db-backup` run in GitHub Actions and read why it failed before you restore from an older dump.
+   Good: a file from the last 26 hours, and the matching `-auth.dump.gpg` file next to it. Bad: no file, an old one, or no `-auth` file. Then open the `db-backup` run in GitHub Actions and read why it failed before you restore from an older dump. A failed nightly run also opens a GitHub issue titled "Nightly prod database backup failed (RB-01)".
 4. Pick the restore point: the newest source taken before the first bad time. Write the time in the incident log.
 
 ## Actions
@@ -64,6 +70,11 @@ The Free plan has no daily backups ([platform-setup.md](../platform-setup.md)). 
    ```
    - Good: the loop ends with no error message. Then run the check in step 3d; it must print `12`.
    - This does not record the migrations in `supabase_migrations`. That is fine for a scratch project.
+   - Check the triggers before the load. The load fires them, and a trigger that writes rows would add rows to the restored data:
+   ```
+   psql "$SCRATCH_DATABASE_URL" -tA -c "select tgrelid::regclass, tgname from pg_trigger where not tgisinternal and tgrelid::regclass::text ~ '^(platform|auth|profile|content|exams|tutor|analytics|adaptive|planner|notifications|gamification|billing|admin)\.'"
+   ```
+   - Good: only `outbox_producer` rows, on `<module>.outbox` tables. It checks that the producer is registered and writes nothing. Any other row: stop and escalate before step 3c.
    c. Run the restore. Replace the placeholders and use the newest dump before the bad time. Use `set -o pipefail` so the exit code comes from the script and not from `tee`:
    ```
    set -o pipefail
@@ -74,8 +85,8 @@ The Free plan has no daily backups ([platform-setup.md](../platform-setup.md)). 
    ```
    - The script refuses a target URL that contains `PROD_PROJECT_REF`.
    - The script stops before it changes anything if the scratch project does not have the 12 platform and module schemas (step 3b not done) or if the passphrase is wrong.
-   - The script then empties the tables of the 12 schemas in the scratch project. The migrations insert seed rows, and the dump replaces them with the prod copies. Only run it against the scratch project.
-   - The data loads in one transaction. If the load fails, the load is rolled back and the scratch tables stay empty. Read the log, fix the cause and run again. Do not accept partial results.
+   - The script then empties the tables of the 12 schemas and the three Auth tables in the scratch project. The migrations insert seed rows, and the dump replaces them with the prod copies. Only run it against the scratch project.
+   - The script loads in two steps, each in one transaction. First the Auth users, then the module data, with the `platform` schema loaded first, because the outbox trigger checks `platform.event_producers` for every outbox row it copies. If a step fails, that step is rolled back. Read the log, fix the cause and run the whole script again: it empties the tables again first, so a rerun is safe. Do not accept partial results.
    - Good: exit 0 and the last line reads `data loaded. Run RB-05 before any cut-over.`
    d. Check the schemas by hand:
    ```
@@ -90,7 +101,13 @@ The Free plan has no daily backups ([platform-setup.md](../platform-setup.md)). 
    - `pgmq` queues, if the migrations do not create them.
    - Supabase Auth settings, OAuth providers and the access-token hook.
    - Storage buckets and files, which need a separate restore (see "Not in the database dump").
-   - Supabase Auth users. There is no tested procedure. Do not cut over with an off-site restore until the owner has a written method for this.
+   - Supabase Auth settings: the OAuth providers (Google, Microsoft, Apple) with the same client IDs, the email settings, and the custom access-token hook that adds `qm:uid`. Set them in the scratch project to match prod, then check that a new sign-in gets a `qm:uid` claim.
+   - Auth users came from the `-auth` dump in step 3c. Check them:
+   ```
+   psql "$SCRATCH_DATABASE_URL" -tA -c "select count(*) from profile.identity_map m left join auth.users u on u.id = m.auth_user_id where u.id is null"
+   ```
+   Good: `0`. Every identity-map row points at an Auth user. Any other number: stop and escalate to the owner before cut-over. This runbook cannot repair a missing Auth user.
+   - Record `select count(*) from auth.users;` in the incident log. The owner compares it with the prod count at the dump time (Supabase dashboard).
 7. **Smoke-test** from a Vercel preview deployment that points at the restored project. Sign in with a synthetic test account, then check `GET /api/{module}/v1/health` for every module. Good: every module returns 200 with a `status` field.
 8. **Cut over.** Update the Supabase environment variables in the Vercel prod projects and redeploy. Re-point the consumer and job secrets if the project changed. Good: the prod health checks pass on the new project.
 9. **Clear maintenance** with RB-02 (`enabled: false`). Write the audit record and the incident timeline. Keep the old project for 7 days, then remove it.
@@ -103,7 +120,9 @@ The Free plan has no daily backups ([platform-setup.md](../platform-setup.md)). 
 
 ## Drill
 
-Quarterly, against a scratch project and the latest off-site dump. Run steps 3 to 7, with synthetic data and no cut-over. Record the start time, the time the smoke test passed, and the RTO. Escalate if the RTO is over 4 hours. A drill that takes more than 8 working hours is a failed drill.
+Quarterly, into a new scratch project in `eu-north-1`, from the latest **dev** off-site dump (`pg_dump/dev/`). The dev project holds synthetic data only (architecture README, environments table), so the drill never restores a prod dump. Run steps 3 to 7 with no cut-over. Delete the scratch project after the drill.
+
+The first drill must confirm that the `postgres` role can write the `auth` tables and truncate them. If the Auth load fails with `permission denied`, record the error and escalate to Supabase support. Do not change the script to skip the Auth load. Record the start time, the time the smoke test passed, and the RTO. Escalate if the RTO is over 4 hours. A drill that takes more than 8 working hours is a failed drill.
 
 ## Escalation
 
