@@ -13,3 +13,7 @@ export const MODULES = [
 ] as const;
 
 export type ModuleKey = (typeof MODULES)[number];
+
+export { createModuleDb } from './db.js';
+export type { Actor, ModuleDb, ModuleDbOptions } from './db.js';
+export { pgIdempotencyStore } from './idempotency.js';
