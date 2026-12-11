@@ -11,5 +11,5 @@ export { RECENT_AUTH_MAX_AGE_SEC, requireRecentAuth, requireRole, studentFromCla
 export type { StudentIdentity, StudentRole, Tier } from './student.js';
 export { ADMIN_GROUPS, STEP_UP_MAX_AGE_SEC, authorizeAdmin, hasAdminGroup } from './admin.js';
 export type { AdminGroup, AdminIdentity, AdminRequirement } from './admin.js';
-export { createSessionClient, safeNextPath, sessionAccessToken } from './session.js';
-export type { SessionConfig } from './session.js';
+export { SIGN_IN_FAILED_PATH, completeSignIn, createSessionClient, safeNextPath, sessionAccessToken } from './session.js';
+export type { CookieStore, SessionClient, SessionConfig } from './session.js';

@@ -51,9 +51,12 @@ begin
   if v_auth is null or jsonb_typeof(event -> 'claims') is distinct from 'object' then
     raise exception 'access_token_hook: event without user_id or claims';
   end if;
-  insert into profile.identity_map (auth_user_id, user_id) values (v_auth, profile.new_ulid())
-  on conflict (auth_user_id) do nothing;
-  select user_id, tenant_id into strict v_uid, v_tenant from profile.identity_map where auth_user_id = v_auth;
+  select user_id, tenant_id into v_uid, v_tenant from profile.identity_map where auth_user_id = v_auth;
+  if v_uid is null then
+    insert into profile.identity_map (auth_user_id, user_id) values (v_auth, profile.new_ulid())
+    on conflict (auth_user_id) do nothing;
+    select user_id, tenant_id into strict v_uid, v_tenant from profile.identity_map where auth_user_id = v_auth;
+  end if;
   -- qm:roles and qm:tier are hints with fixed fallbacks (ADR-0028); access is checked on the server.
   return jsonb_build_object('claims', (event -> 'claims') || jsonb_build_object(
     'qm:uid', v_uid, 'qm:tenant', v_tenant, 'qm:roles', jsonb_build_array('student'), 'qm:tier', 'free'));

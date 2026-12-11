@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(15);
 
 create function pg_temp.hook(p_auth text) returns jsonb language sql as $$
   select profile.access_token_hook(jsonb_build_object('user_id', p_auth,
@@ -25,6 +25,20 @@ select ok(not has_function_privilege('authenticated', 'profile.access_token_hook
       and not has_function_privilege('anon', 'profile.access_token_hook(jsonb)', 'execute'), 'clients cannot call the hook');
 select ok(not has_table_privilege('authenticated', 'profile.identity_map', 'select')
       and not has_table_privilege('supabase_auth_admin', 'profile.identity_map', 'select'), 'identity_map is readable only through the hook');
+
+select is(
+  (select array_agg(p.proname::text) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'profile' and has_function_privilege('supabase_auth_admin', p.oid, 'execute')),
+  array['access_token_hook'], 'Supabase Auth can execute no other profile function');
+
+select is(
+  (select array_agg(r.rolname::text order by r.rolname) from pg_roles r
+   where r.rolname like 'qm\_%' and r.rolname <> 'qm_profile'
+     and (has_table_privilege(r.oid, 'profile.identity_map', 'select')
+          or has_function_privilege(r.oid, 'profile.access_token_hook(jsonb)', 'execute')
+          or has_function_privilege(r.oid, 'profile.new_ulid()', 'execute'))),
+  null, 'no other module role can read the map or call the hook');
+select ok((select relrowsecurity from pg_class where oid = 'profile.identity_map'::regclass), 'identity_map has RLS enabled');
 
 select * from finish();
 rollback;
