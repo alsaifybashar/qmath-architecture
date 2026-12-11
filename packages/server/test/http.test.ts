@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import {
+import { readBody,
   COMPRESSION_THRESHOLD_BYTES,
   lowerCaseHeaders,
   parseJsonBody,
@@ -117,5 +117,32 @@ describe('problemResponse', () => {
     const body = (await res.json()) as { code: string; correlationId: string };
     expect(body.code).toBe('MAINTENANCE');
     expect(body.correlationId).toBe('cid-12345678');
+  });
+});
+
+describe('readBody', () => {
+  const post = (body: string | ReadableStream<Uint8Array>, headers: Record<string, string> = {}) =>
+    new Request('https://qmath.test/x', { method: 'POST', body, headers, duplex: 'half' } as RequestInit);
+
+  it('returns the text within the limit', async () => {
+    expect(await readBody(post('{"a":1}'), 16)).toBe('{"a":1}');
+  });
+
+  it('refuses a declared content-length over the limit without reading', async () => {
+    await expect(readBody(post('x', { 'content-length': '20000' }), 16)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it('stops a streamed body as soon as it passes the limit', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < 10; i++) controller.enqueue(new Uint8Array(10));
+        controller.close();
+      },
+    });
+    await expect(readBody(post(stream), 25)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it('reads an empty body as an empty string', async () => {
+    expect(await readBody(new Request('https://qmath.test/x'))).toBe('');
   });
 });

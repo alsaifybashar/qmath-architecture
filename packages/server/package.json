@@ -14,6 +14,10 @@
     "./obs": {
       "types": "./dist/obs/index.d.ts",
       "default": "./dist/obs/index.js"
+    },
+    "./next": {
+      "types": "./dist/next/index.d.ts",
+      "default": "./dist/next/index.js"
     }
   },
   "files": [

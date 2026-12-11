@@ -56,6 +56,33 @@ export function parseJsonBody(raw: string | null | undefined): unknown {
   }
 }
 
+/** Body limits (api.md §2.2). */
+export const BODY_LIMITS = { default: 16 * 1024, analytics: 64 * 1024, cms: 2 * 1024 * 1024 } as const;
+
+/**
+ * Reads a request body as text, refusing more than `maxBytes` before it is all in memory: a larger `content-length` is
+ * rejected at once, and a streamed body is cut off as soon as it passes the limit. Over the limit is VALIDATION_FAILED.
+ */
+export async function readBody(request: Request, maxBytes: number = BODY_LIMITS.default): Promise<string> {
+  const tooLarge = () => problems.validationFailed([{ path: '', message: `Body exceeds ${maxBytes} bytes` }]);
+  if (Number(request.headers.get('content-length') ?? 0) > maxBytes) throw tooLarge();
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 /** Reads and parses the JSON body of a Web `Request`. */
 export async function readJsonBody(request: Request): Promise<unknown> {
   return parseJsonBody(await request.text());
