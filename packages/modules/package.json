@@ -1,0 +1,35 @@
+{
+  "name": "@qmath/modules",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The 11 Qmath modules: one folder per module under src/, each owning the Postgres schema of the same name",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit false --declaration --sourceMap --rootDir src --outDir dist --tsBuildInfoFile dist/.tsbuildinfo",
+    "lint": "eslint --config ../eslint-config/index.js .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests --dir src",
+    "test:integration": "vitest run --passWithNoTests --dir test/integration"
+  },
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "devDependencies": {
+    "@qmath/eslint-config": "workspace:*",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
