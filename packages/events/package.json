@@ -1,0 +1,40 @@
+{
+  "name": "@qmath/events",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Transactional outbox writer, pgmq consumer drain, consumer-route token check and the PrivacyParticipant interface",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "dependencies": {
+    "@qmath/contracts": "workspace:*",
+    "@qmath/server": "workspace:*"
+  },
+  "devDependencies": {
+    "@qmath/eslint-config": "workspace:*",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "eslint": "^10.16.0",
+    "pg": "^8.23.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
