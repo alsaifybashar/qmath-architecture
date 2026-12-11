@@ -1,0 +1,36 @@
+import { createSessionClient, createTokenVerifier, sessionAccessToken } from '@qmath/authz';
+import { createModuleDb, pgIdempotencyStore } from '@qmath/modules';
+import { createIdempotencyRunner } from '@qmath/server';
+import { cookies } from 'next/headers';
+// Relative paths until `@qmath/modules` exports `./admin` and `@qmath/server` exports `./next` (see .factory/notes.md).
+import { createAdminApi, unavailableHealthPorts } from '../../../../../../packages/modules/dist/admin/index.js';
+import { route } from '../../../../../../packages/server/dist/next/index.js';
+
+export { route };
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value === '') throw new Error(`${name} is not set`);
+  return value;
+}
+
+let api: ReturnType<typeof createAdminApi> | undefined;
+
+/**
+ * The admin module wired once per function instance, and only on first use so `next build` needs no secrets.
+ * Ports whose owning module or integration does not exist yet stay on the unavailable default: the health view
+ * reports those sources as unknown, and routes that need a module call get 503 DEPENDENCY_UNAVAILABLE.
+ */
+export function adminApi() {
+  api ??= (() => {
+    const db = createModuleDb('admin');
+    return createAdminApi({
+      db,
+      verifyToken: createTokenVerifier({ supabaseUrl: required('NEXT_PUBLIC_SUPABASE_URL') }),
+      sessionToken: async () => sessionAccessToken(createSessionClient(await cookies())),
+      idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'admin') }),
+      healthPorts: unavailableHealthPorts,
+    });
+  })();
+  return api;
+}

@@ -184,6 +184,12 @@ importers:
       '@qmath/authz':
         specifier: workspace:*
         version: link:../../packages/authz
+      '@qmath/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@qmath/modules':
+        specifier: workspace:*
+        version: link:../../packages/modules
       '@qmath/server':
         specifier: workspace:*
         version: link:../../packages/server
