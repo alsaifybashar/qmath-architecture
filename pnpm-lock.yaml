@@ -394,6 +394,9 @@ importers:
       '@qmath/authz':
         specifier: workspace:*
         version: link:../authz
+      '@qmath/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@qmath/events':
         specifier: workspace:*
         version: link:../events

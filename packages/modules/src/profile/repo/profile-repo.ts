@@ -1,3 +1,4 @@
+import { GDPR_PARTICIPANT_MODULES } from '@qmath/contracts/events';
 import { buildEnvelope, writeOutbox, type Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import { ERASURE_GRACE_DAYS, EVENT_FIELDS, type ConsentUpdate, type ProfileUpdate } from '../domain/schemas.js';
@@ -34,9 +35,20 @@ export interface DsrRow {
 export const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
 const NO_CONSENT: ConsentState = { analytics: false, deviceSignals: false, marketingEmail: false, policyVersion: '' };
 
-/** The access-token hook writes only identity_map, so the profile row is created on first use. */
-export async function ensureUser(tx: Sql, userId: string, tenant: string): Promise<void> {
-  await tx.query('insert into profile.users (user_id, tenant_id) values ($1, $2) on conflict (user_id) do nothing', [userId, tenant]);
+/**
+ * The access-token hook writes only identity_map, so the profile row is created on first use. Returns false for a user
+ * whose erasure was finalised: a still-valid access token must not bring the profile back.
+ */
+export async function ensureUser(tx: Sql, userId: string, tenant: string): Promise<boolean> {
+  const { rows } = await tx.query<{ erased: boolean }>(
+    `with ins as (
+       insert into profile.users (user_id, tenant_id)
+       select $1, $2 where not exists (select 1 from profile.erased where user_id = $1)
+       on conflict (user_id) do nothing returning 1)
+     select exists (select 1 from profile.erased where user_id = $1) as erased`,
+    [userId, tenant],
+  );
+  return rows[0]?.erased !== true;
 }
 
 export async function readConsent(tx: Sql, userId: string): Promise<ConsentState> {
@@ -114,7 +126,9 @@ export async function findDsr(tx: Sql, kind: DsrRow['kind'], requestId: string):
   return rows[0];
 }
 
+/** Serialises one user's export and erasure requests, so a double-click cannot create two trackers and two events. */
 async function activeDsr(tx: Sql, userId: string, kind: DsrRow['kind'], statuses: string[]): Promise<DsrRow | undefined> {
+  await tx.query(`select pg_advisory_xact_lock(hashtextextended('profile-dsr:' || $1, 0))`, [userId]);
   const { rows } = await tx.query<DsrRow>(
     `select request_id, kind, status, execute_at, expires_at, created_at from profile.dsr
      where user_id = $1 and kind = $2 and status = any($3) order by created_at desc limit 1`,
@@ -128,8 +142,9 @@ export async function requestExport(tx: Sql, userId: string, tenant: string, cor
   if (await activeDsr(tx, userId, 'export', ['PENDING', 'PROCESSING'])) return undefined;
   const requestId = ulid();
   await tx.query(
-    `insert into profile.dsr (request_id, user_id, tenant_id, kind, status, requested_by) values ($1, $2, $3, 'export', 'PENDING', 'student')`,
-    [requestId, userId, tenant],
+    `insert into profile.dsr (request_id, user_id, tenant_id, kind, status, requested_by, participants)
+     values ($1, $2, $3, 'export', 'PENDING', 'student', $4)`,
+    [requestId, userId, tenant, [...GDPR_PARTICIPANT_MODULES]],
   );
   await writeOutbox(tx, 'profile', buildEnvelope('profile', 'user.export.requested', { exportRequestId: requestId, userId }, { correlationId }));
   return requestId;
@@ -152,10 +167,12 @@ export async function requestErasure(
   const executeAt = new Date(now.getTime() + ERASURE_GRACE_DAYS * 86_400_000);
   executeAt.setUTCMilliseconds(0);
   await tx.query(
-    `insert into profile.dsr (request_id, user_id, tenant_id, kind, status, requested_by, execute_at)
-     values ($1, $2, $3, 'erasure', 'GRACE', 'student', $4)`,
-    [requestId, userId, tenant, executeAt],
+    `insert into profile.dsr (request_id, user_id, tenant_id, kind, status, requested_by, execute_at, participants)
+     values ($1, $2, $3, 'erasure', 'GRACE', 'student', $4, $5)`,
+    [requestId, userId, tenant, executeAt, [...GDPR_PARTICIPANT_MODULES]],
   );
+  // Disables the account now (events.md §6.1 step 1); access tokens already issued expire within 1 h.
+  await tx.query('select profile.ban_for_erasure($1)', [userId]);
   await writeOutbox(
     tx,
     'profile',

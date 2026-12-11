@@ -141,6 +141,24 @@ describe('profile routes', () => {
     expect(outbox()).toEqual(['user.deletion.requested']);
   });
 
+  it('DELETE /me locks the user, records the participants and bans the account in the same transaction', async () => {
+    const { api, calls } = setup();
+    await api.deleteMe(req('DELETE', '/me', { confirm: 'DELETE' }), ctx());
+    const order = calls.map((c) => c.text);
+    const lock = order.findIndex((t) => t.includes('pg_advisory_xact_lock'));
+    const check = order.findIndex((t) => t.includes('status = any'));
+    const ban = order.findIndex((t) => t.includes('ban_for_erasure'));
+    expect(lock).toBeGreaterThanOrEqual(0);
+    expect(lock).toBeLessThan(check);
+    expect(ban).toBeGreaterThan(check);
+    expect(calls.find((c) => c.text.includes('into profile.dsr'))?.values[4]).toContain('billing');
+  });
+
+  it('treats a user whose erasure was finalised as signed out', async () => {
+    const { api } = setup({ rows: (text) => (text.includes('profile.erased') ? [{ erased: true }] : []) });
+    expect(await problem(api.getMe(req('GET', '/me')))).toBe('UNAUTHENTICATED');
+  });
+
   it('DELETE /me returns the erasure already in grace instead of a second one', async () => {
     const executeAt = new Date('2026-12-15T00:00:00Z');
     const { api, outbox } = setup({

@@ -3,6 +3,7 @@ import {
   checkMaintenance,
   hashBody,
   problems,
+  readBody,
   readIdempotencyKey,
   type HttpResult,
   type IdempotencyRunner,
@@ -14,8 +15,6 @@ import type { ModuleDb } from '../../db.js';
 import { consentUpdateSchema, erasureRequestSchema, profileUpdateSchema } from '../domain/schemas.js';
 import * as repo from '../repo/profile-repo.js';
 
-/** api.md §2.2: 16 KB for profile routes. */
-export const MAX_BODY_BYTES = 16 * 1024;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const EXPORT_URL_TTL_SEC = 15 * 60;
 
@@ -44,9 +43,6 @@ interface Caller {
 }
 
 function parse<S extends z.ZodType>(schema: S, raw: string): z.infer<S> {
-  if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) {
-    throw problems.validationFailed([{ path: '', message: `Body exceeds ${MAX_BODY_BYTES} bytes` }]);
-  }
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -71,6 +67,11 @@ export function createProfileApi(deps: ProfileApiDeps) {
     return { claims, student: studentFromClaims(claims) };
   }
 
+  /** Creates the profile row on first use; a user whose erasure was finalised is no longer a user. */
+  async function ensureUser(tx: Sql, c: Caller): Promise<void> {
+    if (!(await repo.ensureUser(tx, c.student.qmathUserId, c.student.tenant))) throw problems.unauthenticated();
+  }
+
   const asStudent = <T>(c: Caller, fn: (tx: Sql) => Promise<T>) => deps.db.run({ kind: 'student', claims: c.claims }, fn);
 
   /** Optional Idempotency-Key on every mutating route (api.md §2.5), scoped to the caller. */
@@ -83,9 +84,9 @@ export function createProfileApi(deps: ProfileApiDeps) {
   return {
     async getMe(request: Request): Promise<HttpResult> {
       const c = await caller(request);
-      const { qmathUserId: uid, tenant } = c.student;
+      const uid = c.student.qmathUserId;
       const body = await asStudent(c, async (tx) => {
-        await repo.ensureUser(tx, uid, tenant);
+        await ensureUser(tx, c);
         return repo.readProfile(tx, uid);
       });
       return { status: 200, body };
@@ -93,12 +94,12 @@ export function createProfileApi(deps: ProfileApiDeps) {
 
     async patchMe(request: Request, ctx: Ctx): Promise<HttpResult> {
       const c = await caller(request);
-      const raw = await request.text();
+      const raw = await readBody(request);
       const update = parse(profileUpdateSchema, raw);
-      const { qmathUserId: uid, tenant } = c.student;
+      const uid = c.student.qmathUserId;
       return idempotent(c, ctx, raw, async () => {
         const body = await asStudent(c, async (tx) => {
-          await repo.ensureUser(tx, uid, tenant);
+          await ensureUser(tx, c);
           await repo.updateProfile(tx, uid, update, ctx.correlationId);
           return repo.readProfile(tx, uid);
         });
@@ -113,12 +114,12 @@ export function createProfileApi(deps: ProfileApiDeps) {
 
     async putConsent(request: Request, ctx: Ctx): Promise<HttpResult> {
       const c = await caller(request);
-      const raw = await request.text();
+      const raw = await readBody(request);
       const consent = parse(consentUpdateSchema, raw);
       const { qmathUserId: uid, tenant } = c.student;
       return idempotent(c, ctx, raw, async () => {
         const body = await asStudent(c, async (tx) => {
-          await repo.ensureUser(tx, uid, tenant);
+          await ensureUser(tx, c);
           await repo.appendConsent(tx, uid, tenant, consent, ctx.correlationId);
           return repo.readConsent(tx, uid);
         });
@@ -132,7 +133,7 @@ export function createProfileApi(deps: ProfileApiDeps) {
       const { qmathUserId: uid, tenant } = c.student;
       return idempotent(c, ctx, '', async () => {
         const id = await asStudent(c, async (tx) => {
-          await repo.ensureUser(tx, uid, tenant);
+          await ensureUser(tx, c);
           return repo.requestExport(tx, uid, tenant, ctx.correlationId);
         });
         if (id === undefined) throw problems.rateLimited(60, { message: { en: 'An export is already in progress.', sv: 'En export pågår redan.' } });
@@ -154,12 +155,12 @@ export function createProfileApi(deps: ProfileApiDeps) {
     async deleteMe(request: Request, ctx: Ctx): Promise<HttpResult> {
       const c = await caller(request);
       requireRecentAuth(c.claims, { nowMs: now().getTime() });
-      const raw = await request.text();
+      const raw = await readBody(request);
       parse(erasureRequestSchema, raw);
       const { qmathUserId: uid, tenant } = c.student;
       return idempotent(c, ctx, raw, async () => {
         const body = await asStudent(c, async (tx) => {
-          await repo.ensureUser(tx, uid, tenant);
+          await ensureUser(tx, c);
           return repo.requestErasure(tx, uid, tenant, ctx.correlationId, now());
         });
         return { status: 202, body };
