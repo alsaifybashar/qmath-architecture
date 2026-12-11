@@ -63,7 +63,7 @@ The runtime role gets only `s3:PutObject` on `qmath-prod-audit/audit/*` and `qma
 }
 ```
 
-The off-site backup runs in GitHub Actions under a separate role `qmath-gh-offsite-backup` (trust: the repository's `main` branch and the `prod` environment; permission: `s3:PutObject` on `qmath-prod-offsite/*` only). Its policy file is a follow-up for PLT-08.
+The off-site backup (`.github/workflows/db-backup.yml`) runs under a separate role `qmath-gh-offsite-backup`: trust `ops/aws/github-db-backup-trust.json` (that workflow on `main`, GitHub environments `prod-backup` and `dev-backup` only), permission `ops/aws/offsite-backup-write.json` (`s3:PutObject` on `qmath-prod-offsite/pg_dump/*`). Create both environments in the repository settings with **no required reviewers** (the nightly run is unattended) and deployment branches limited to `main`. Store `PROD_DATABASE_URL` in `prod-backup` only, as the URL of a read-only dump role, not `postgres`.
 
 ## 5. CI access for the AI golden set
 

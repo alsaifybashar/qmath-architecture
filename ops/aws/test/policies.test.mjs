@@ -184,9 +184,9 @@ test("only ai-golden-set and db-backup can be assumed from GitHub Actions, from 
   const subs = (f) => arr(load(f).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"]);
   assert.deepEqual(subs("github-ai-eval-trust.json"), ["repo:alsaifybashar/qmath-architecture:environment:ai-eval"], "only jobs in the ai-eval GitHub environment");
   assert.deepEqual(subs("github-db-backup-trust.json").sort(), [
-    "repo:alsaifybashar/qmath-architecture:environment:prod",
-    "repo:alsaifybashar/qmath-architecture:ref:refs/heads/main",
-  ]);
+    "repo:alsaifybashar/qmath-architecture:environment:dev-backup",
+    "repo:alsaifybashar/qmath-architecture:environment:prod-backup",
+  ], "only the db-backup.yml jobs, in their own environments (no required reviewers, main only)");
   for (const f of gh) {
     assert.equal(load(f).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"], "sts.amazonaws.com");
   }

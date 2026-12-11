@@ -1,0 +1,102 @@
+name: db-backup
+
+# Nightly off-site copy of the prod and dev databases (README §12.2). Each run writes two encrypted dumps, the data
+# and the Auth tables, and uploads them to qmath-prod-offsite under pg_dump/<label>/. AWS access is only through the
+# qmath-gh-offsite-backup OIDC role, whose trust policy (ops/aws/github-db-backup-trust.json) accepts only the
+# prod-backup and dev-backup environments of this workflow on main. Both environments: no required reviewers (the
+# nightly run is unattended), deployment branches limited to main. Renaming one needs the same change there.
+
+on:
+  schedule:
+    - cron: "20 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: eu-north-1
+  OFFSITE_BUCKET: qmath-prod-offsite
+
+jobs:
+  backup-prod:
+    name: backup prod
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: prod-backup
+    permissions:
+      id-token: write
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+      - name: Assume qmath-gh-offsite-backup
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OFFSITE_BACKUP_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: qmath-db-backup-prod
+      - name: Dump, encrypt, verify and upload prod
+        env:
+          SOURCE_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.PROD_BACKUP_PASSPHRASE }}
+        run: ops/db/backup.sh prod
+      - name: Open an issue when the prod backup fails
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Nightly prod database backup failed (RB-01)" \
+            --body "The db-backup job for prod did not upload a dump. Before any restore, check the newest off-site dump: docs/operations/runbooks/rb-01-database-restore.md. Run: $RUN_URL"
+
+  backup-dev:
+    name: backup dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: dev-backup
+    permissions:
+      id-token: write
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+      - name: Assume qmath-gh-offsite-backup
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OFFSITE_BACKUP_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: qmath-db-backup-dev
+      - name: Dump, encrypt, verify and upload dev
+        env:
+          SOURCE_DATABASE_URL: ${{ secrets.DEV_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.DEV_BACKUP_PASSPHRASE }}
+        run: ops/db/backup.sh dev
+      - name: Open an issue when the dev backup fails
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Nightly dev database backup failed" \
+            --body "The db-backup job for dev did not upload a dump. Run: $RUN_URL"
