@@ -27,7 +27,8 @@ export function createModuleDb(module: ModuleKey, options: ModuleDbOptions = {})
     if (pool) return pool;
     const connectionString = options.connectionString ?? process.env[`${module.toUpperCase()}_DATABASE_URL`];
     if (!connectionString) throw new Error(`${module.toUpperCase()}_DATABASE_URL is not set`);
-    pool = new pg.Pool({ connectionString, max: 3 });
+    // Fail fast so callers fall back (MaintenanceChecker serves its last good value) inside the 10 s route budget.
+    pool = new pg.Pool({ connectionString, max: 3, connectionTimeoutMillis: 2000, statement_timeout: 4000, query_timeout: 5000 });
     return pool;
   };
   return {
