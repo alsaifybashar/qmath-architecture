@@ -147,13 +147,18 @@ test("every trust policy is web-identity federation from one named OIDC provider
     assert.equal(s.Action, "sts:AssumeRoleWithWebIdentity", f);
     assert.deepEqual(Object.keys(s.Principal), ["Federated"], f);
     assert.match(s.Principal.Federated, /^arn:aws:iam::<BEDROCK_ACCOUNT_ID>:oidc-provider\/(oidc\.vercel\.com\/<VERCEL_TEAM_SLUG>|token\.actions\.githubusercontent\.com)$/, f);
-    assert.deepEqual(Object.keys(s.Condition), ["StringEquals"], `${f}: use StringEquals, not StringLike`);
+    assert.ok(Object.keys(s.Condition).every((k) => ["StringEquals", "StringLike"].includes(k)), f);
+    assert.ok(s.Condition.StringEquals, f);
+    for (const [k, v] of Object.entries(s.Condition.StringLike ?? {})) {
+      assert.equal(k, "token.actions.githubusercontent.com:job_workflow_ref", `${f}: StringLike only for the workflow ref`);
+      for (const x of arr(v)) assert.match(x, /^alsaifybashar\/qmath-architecture\/\.github\/workflows\/[a-z-]+\.yml@refs\/\*$/, `${f} ${x}`);
+    }
     const entries = Object.entries(s.Condition.StringEquals);
     const aud = entries.find(([k]) => k.endsWith(":aud"));
     const sub = entries.find(([k]) => k.endsWith(":sub"));
     assert.ok(aud && sub, f);
     for (const v of arr(sub[1])) assert.doesNotMatch(v, /[*?]/, `${f} ${v}`);
-    assert.equal(entries.length, 2, f);
+    assert.equal(entries.length, f.startsWith("github-db-backup") ? 3 : 2, f);
   }
 });
 
@@ -186,6 +191,10 @@ test("only ai-golden-set and db-backup can be assumed from GitHub Actions, from 
   for (const f of gh) {
     assert.equal(load(f).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"], "sts.amazonaws.com");
   }
+  const ref = "token.actions.githubusercontent.com:job_workflow_ref";
+  assert.equal(load("github-db-backup-trust.json").Statement[0].Condition.StringEquals[ref], "alsaifybashar/qmath-architecture/.github/workflows/db-backup.yml@refs/heads/main");
+  const evalRefs = arr(load("github-ai-eval-trust.json").Statement[0].Condition.StringLike[ref]);
+  assert.ok(evalRefs.length > 0 && evalRefs.every((x) => /\/\.github\/workflows\/(ci|ai-golden-set)\.yml@refs\/\*$/.test(x)));
 });
 
 test("role to policy wiring in setup.sh follows least privilege", () => {
@@ -259,7 +268,7 @@ test("Bedrock budget is monthly USD 132 with email alerts at 80 % and 100 % and 
   assert.equal(b.TimeUnit, "MONTHLY");
   assert.equal(b.BudgetLimit.Amount, "132");
   assert.equal(b.BudgetLimit.Unit, "USD");
-  assert.deepEqual(b.CostFilters.Service, ["Amazon Bedrock"]);
+  assert.equal(b.CostFilters, undefined, "Claude is billed under Marketplace service names, so the budget covers the whole account");
   const n = files.filter((f) => f.startsWith("budget-notification-")).map(load);
   const key = (x) => `${x.NotificationType}:${x.Threshold}`;
   assert.deepEqual(n.map(key).sort(), ["ACTUAL:100", "ACTUAL:80", "FORECASTED:100"]);
@@ -267,5 +276,8 @@ test("Bedrock budget is monthly USD 132 with email alerts at 80 % and 100 % and 
   const subs = load("budget-subscribers.json");
   assert.deepEqual(subs.map((s) => s.SubscriptionType), ["EMAIL"]);
   assert.equal(subs[0].Address, "<ALERT_EMAIL>");
-  assert.equal(load("budget-account-total.json").TimeUnit, "MONTHLY");
+  const total = load("budget-account-total.json");
+  assert.equal(total.TimeUnit, "MONTHLY");
+  assert.equal(total.CostFilters, undefined);
+  assert.ok(Number(total.BudgetLimit.Amount) > Number(b.BudgetLimit.Amount));
 });

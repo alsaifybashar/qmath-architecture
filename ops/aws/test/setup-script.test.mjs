@@ -21,6 +21,7 @@ case "$1 $2" in
   "sts get-caller-identity") echo "${ACCOUNT}"; exit 0;;
 esac
 case "$2" in
+  list-role-policies) echo "bedrock-invoke-eu stale-policy"; exit 0;;
   get-*|head-*|describe-*)
     if [ "${existing ? 1 : 0}" = "1" ]; then exit 0; fi
     echo "NoSuchEntity" >&2; exit 254;;
@@ -131,9 +132,23 @@ test("setup.sh refuses credentials from another account", () => {
   assert.ok(r.calls.every((c) => c.startsWith("sts get-caller-identity")));
 });
 
+test("existing roles lose inline policies that are no longer listed", () => {
+  const r = run(true);
+  const del = r.calls.filter((c) => c.startsWith("iam delete-role-policy"));
+  assert.equal(del.filter((c) => c.endsWith("--policy-name stale-policy")).length, 5);
+  const roles = del.filter((c) => c.endsWith("--policy-name bedrock-invoke-eu")).map((c) => /--role-name (\S+)/.exec(c)[1]).sort();
+  assert.deepEqual(roles, ["qmath-gh-offsite-backup", "qmath-prod-admin-runtime"]);
+});
+
 test("dry run prints mutating commands and still passes", () => {
   const r = run(false, { DRY_RUN: "1" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /DRY_RUN: aws iam create-role/);
   assert.ok(!r.calls.some((c) => c.startsWith("iam create-role")));
+});
+
+test("dry run with SCPs never shows a captured DRY_RUN line as a policy id", () => {
+  const r = run(false, { DRY_RUN: "1", QMATH_SCP_TARGET_ID: "r-abcd" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /--policy-id <new-policy-id> --target-id r-abcd/);
 });

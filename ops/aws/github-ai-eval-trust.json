@@ -15,6 +15,12 @@
             "repo:alsaifybashar/qmath-architecture:pull_request",
             "repo:alsaifybashar/qmath-architecture:ref:refs/heads/main"
           ]
+        },
+        "StringLike": {
+          "token.actions.githubusercontent.com:job_workflow_ref": [
+            "alsaifybashar/qmath-architecture/.github/workflows/ci.yml@refs/*",
+            "alsaifybashar/qmath-architecture/.github/workflows/ai-golden-set.yml@refs/*"
+          ]
         }
       }
     }

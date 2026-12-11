@@ -3,6 +3,9 @@
 # Usage: BEDROCK_ACCOUNT_ID=... VERCEL_TEAM_SLUG=... ALERT_EMAIL=... ops/aws/setup.sh
 # Optional: QMATH_SCP_TARGET_ID (org root/OU id), QMATH_CONFIRM_OBJECT_LOCK=yes (COMPLIANCE lock is irreversible),
 # DRY_RUN=1 (print mutating commands only).
+# SCPs: the caller must be a delegated Organizations policy administrator for the Bedrock account (or run this step
+# separately from the management account). SCPs never apply to the management account itself; if the Bedrock account
+# is the management account, the Deny statements in the role policies are the only EU guard (record this in the DPIA).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -92,6 +95,15 @@ ensure_role() {
     policy_file="$(render "$policy")"
     run iam put-role-policy --role-name "$name" --policy-name "${policy%.json}" --policy-document "file://$policy_file"
   done
+  local attached stale keep
+  attached="$(aws iam list-role-policies --role-name "$name" --query 'PolicyNames[]' --output text 2>/dev/null || true)"
+  for stale in $attached; do
+    keep=0
+    for policy in "$@"; do
+      [[ "${policy%.json}" == "$stale" ]] && keep=1
+    done
+    [[ "$keep" == "1" ]] || run iam delete-role-policy --role-name "$name" --policy-name "$stale"
+  done
 }
 
 ensure_bucket() {
@@ -129,14 +141,21 @@ ensure_budget() {
 }
 
 ensure_scp() {
-  local name="$1" file="$2" target="$3" id
+  local name="$1" file="$2" target="$3" id content
+  content="$(render "$file")"
   id="$(aws organizations list-policies --region us-east-1 --filter SERVICE_CONTROL_POLICY \
     --query "Policies[?Name=='${name}'].Id | [0]" --output text)"
   if [[ -z "$id" || "$id" == "None" ]]; then
-    id="$(run organizations create-policy --region us-east-1 --type SERVICE_CONTROL_POLICY --name "$name" \
-      --description "Qmath EU residency guard" --content "file://$HERE/$file" --query Policy.PolicySummary.Id --output text)"
+    if [[ "$DRY_RUN" == "1" ]]; then
+      run organizations create-policy --region us-east-1 --type SERVICE_CONTROL_POLICY --name "$name" \
+        --description "Qmath EU residency guard" --content "file://$content"
+      id="<new-policy-id>"
+    else
+      id="$(run organizations create-policy --region us-east-1 --type SERVICE_CONTROL_POLICY --name "$name" \
+        --description "Qmath EU residency guard" --content "file://$content" --query Policy.PolicySummary.Id --output text)"
+    fi
   else
-    run organizations update-policy --region us-east-1 --policy-id "$id" --content "file://$HERE/$file"
+    run organizations update-policy --region us-east-1 --policy-id "$id" --content "file://$content"
   fi
   tolerate DuplicatePolicyAttachmentException run organizations attach-policy --region us-east-1 --policy-id "$id" --target-id "$target"
 }

@@ -5,10 +5,5 @@
   "BudgetLimit": {
     "Amount": "132",
     "Unit": "USD"
-  },
-  "CostFilters": {
-    "Service": [
-      "Amazon Bedrock"
-    ]
   }
 }

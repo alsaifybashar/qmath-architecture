@@ -14,7 +14,8 @@
           "token.actions.githubusercontent.com:sub": [
             "repo:alsaifybashar/qmath-architecture:ref:refs/heads/main",
             "repo:alsaifybashar/qmath-architecture:environment:prod"
-          ]
+          ],
+          "token.actions.githubusercontent.com:job_workflow_ref": "alsaifybashar/qmath-architecture/.github/workflows/db-backup.yml@refs/heads/main"
         }
       }
     }
