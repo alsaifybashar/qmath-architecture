@@ -21,11 +21,12 @@
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit false --outDir dist",
     "lint": "eslint --config ../eslint-config/index.js .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p scripts/compat/tsconfig.json",
     "test": "vitest run",
     "openapi:lint": "redocly lint --config openapi/redocly.yaml",
     "openapi:generate": "node openapi/generate.mjs",
-    "openapi:check": "node openapi/generate.mjs --check"
+    "openapi:check": "node openapi/generate.mjs --check",
+    "compat": "tsx scripts/compat/cli.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
@@ -37,6 +38,7 @@
     "ajv-formats": "^3.0.1",
     "eslint": "^10.0.0",
     "openapi-typescript": "^7.13.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.0",
     "vitest": "^4.0.0",
     "yaml": "^2.9.1"
