@@ -31,7 +31,7 @@ export function route<Args extends unknown[]>(
       return toResponse(result, correlationId, headers);
     } catch (error) {
       if (error instanceof ProblemError) return problemResponse(error, correlationId, headers);
-      logJson({ level: 'error', msg: 'route handler failed', correlationId, path: new URL(request.url).pathname, ...errorFields(error) });
+      logJson({ level: 'error', msg: 'route handler failed', correlationId, method: request.method, ...errorFields(error) });
       return problemResponse(problems.internal(), correlationId, headers);
     }
   };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { problems } from '../problem.js';
 import { notFoundRoute, route } from './route.js';
 
@@ -50,6 +50,23 @@ describe('route', () => {
     const handler = route((_req, _ctx, context: { params: Promise<{ id: string }> }) => context.params.then((p) => ({ status: 200, body: p })));
     const response = await handler(request(), { params: Promise.resolve({ id: 'abc' }) });
     expect(await response.json()).toEqual({ id: 'abc' });
+  });
+
+  it('never logs the request path, which can carry a token (api.md §2.1)', async () => {
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const handler = route(() => {
+        throw new Error('boom');
+      });
+      const response = await handler(new Request('https://app.example/api/planner/v1/ical/secret-token-123.ics'));
+      expect(response.status).toBe(500);
+      const logged = write.mock.calls.map((call) => String(call[0])).join('');
+      expect(logged).toContain('route handler failed');
+      expect(logged).not.toContain('secret-token-123');
+      expect(logged).not.toContain('/api/planner');
+    } finally {
+      write.mockRestore();
+    }
   });
 
   it('answers unknown API paths with problem+json NOT_FOUND', async () => {

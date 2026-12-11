@@ -1,5 +1,3 @@
-export { postgrestMaintenanceSource } from './maintenance-source.js';
-export type { PostgrestMaintenanceOptions } from './maintenance-source.js';
 export { NONCE_HEADER, createPlaneMiddleware } from './middleware.js';
 export type { PlaneMiddlewareOptions } from './middleware.js';
 export { MODULE_NAMES, moduleFromApiPath } from './modules.js';

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createPlaneMiddleware, postgrestMaintenanceSource } from '../../packages/server/dist/next/index.js';
+import { createPlaneMiddleware } from '../../packages/server/dist/next/index.js';
 import { LOCALE_HEADER } from './i18n/config';
 import { localeRedirectPath, requestLocale } from './i18n/routing';
 
@@ -7,10 +7,8 @@ import { localeRedirectPath, requestLocale } from './i18n/routing';
 export const middleware = createPlaneMiddleware({
   plane: 'web',
   forward: (headers) => NextResponse.next({ request: { headers } }),
-  maintenanceSource: postgrestMaintenanceSource({
-    url: process.env['NEXT_PUBLIC_SUPABASE_URL'],
-    anonKey: process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY'],
-  }),
+  // No maintenanceSource yet: the flag lives in admin.maintenance, which only the admin module may read. The ADM epic
+  // passes its exported reader here; until then every module is served (README §4.5, CLAUDE.md §2.2).
   intercept: (request) => {
     const url = new URL(request.url);
     const target = localeRedirectPath(url.pathname, url.search, request.headers.get('accept-language'));
