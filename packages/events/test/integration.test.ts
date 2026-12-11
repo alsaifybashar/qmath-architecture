@@ -69,6 +69,7 @@ describe.skipIf(url === undefined)('event backbone against Postgres', () => {
       await pool.query(`delete from pgmq.q_${queue_name} where message -> 'meta' ->> 'eventId' = any ($1)`, [eventIds]);
     }
     await pool.query(`delete from exams.outbox where event_id = any ($1)`, [eventIds]);
+    await pool.query(`delete from analytics.outbox where event_id = any ($1)`, [eventIds]);
     await pool.query(`delete from analytics.processed_events where event_id = any ($1)`, [eventIds]);
     await pool.query(`delete from analytics.tombstones where user_id = $1`, [user]);
     await pool.end();
@@ -112,6 +113,22 @@ describe.skipIf(url === undefined)('event backbone against Postgres', () => {
     expect(await drainQueue({ db: analytics, module: 'analytics', handlers: failing, visibilitySec: 0 })).toMatchObject({ read: 0 });
     expect(await depth('analytics_events')).toBe(0);
     expect(await depth('analytics_events_dlq')).toBe(1);
+  });
+
+  it('keeps a completion event written after the erasure in the same transaction', async () => {
+    const done = buildEnvelope(
+      'analytics',
+      'gdpr.erasure.completed',
+      { ...structuredClone(eventFixtures['gdpr.erasure.completed'].data), userId: user, module: 'analytics' },
+      { correlationId: ulid() },
+    );
+    eventIds.push(done.meta.eventId);
+    await analytics.transaction(async (tx) => {
+      await eraseEventTraces(tx, 'analytics', user);
+      await writeOutbox(tx, 'analytics', done);
+    });
+    const { rows } = await pool.query('select count(*)::int as n from analytics.outbox where event_id = $1', [done.meta.eventId]);
+    expect(rows[0].n).toBe(1);
   });
 
   it('drops events for a user once the consumer has erased them', async () => {

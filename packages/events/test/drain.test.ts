@@ -20,6 +20,12 @@ describe('drainQueue', () => {
     expect(db.queries[0]?.values).toEqual([10, 60, 5, 'analytics_events']);
   });
 
+  it('never lets a caller raise the dead-letter threshold above 5 reads', async () => {
+    const db = new FakeDb();
+    await drainQueue({ db, module: 'analytics', handlers: {}, maxReads: 50, visibilitySec: -3 });
+    expect(db.queries[0]?.values).toEqual([10, 0, 5, 'analytics_events']);
+  });
+
   it('handles each message once, archives it and records its event id', async () => {
     const db = new FakeDb([graded(1), graded(2)]);
     const handler = vi.fn(async () => {});
@@ -96,6 +102,29 @@ describe('drainQueue', () => {
     expect(db.sent.map((s) => s.queue)).toEqual(['analytics_events_dlq', 'analytics_events_dlq']);
     expect(db.sent[0]?.headers).toEqual({ 'replay-name': 'r1', 'dlq-reason': 'invalid-detail' });
     expect(db.archived).toEqual(['1', '2']);
+  });
+
+  it('leaves an unknown detail-type on the queue for a newer build instead of dead-lettering it', async () => {
+    const msg = graded(1);
+    (msg.message as Record<string, unknown>)['detail-type'] = 'exam.regraded';
+    const db = new FakeDb([msg]);
+    const log: DrainLogEntry[] = [];
+    expect(await drainQueue({ db, module: 'analytics', handlers: {}, log: (e) => log.push(e) })).toMatchObject({ failed: 1 });
+    expect(db.archived).toEqual([]);
+    expect(db.sent).toEqual([]);
+    expect(log[0]).toMatchObject({ errorName: 'UnknownDetailType' });
+  });
+
+  it('dead-letters a message whose source may not publish its detail-type', async () => {
+    const forged = graded(1);
+    (forged.message as Record<string, unknown>)['source'] = 'qmath.tutor';
+    const missing = graded(2);
+    delete (missing.message as Record<string, unknown>)['source'];
+    const db = new FakeDb([forged, missing]);
+    const handler = vi.fn();
+    expect((await drainQueue({ db, module: 'analytics', handlers: { 'exam.graded': handler } }))['dead-lettered']).toBe(2);
+    expect(handler).not.toHaveBeenCalled();
+    expect(db.sent.map((s) => (s.headers as Record<string, unknown>)['dlq-reason'])).toEqual(['invalid-envelope', 'invalid-envelope']);
   });
 
   it('archives events the module has no handler for', async () => {

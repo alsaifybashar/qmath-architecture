@@ -1,4 +1,5 @@
 import {
+  eventSourcesOf,
   isDetailType,
   parseEventDetailForConsumer,
   type DetailType,
@@ -25,7 +26,11 @@ export interface HandlerContext {
   tx: Sql;
   /** Set when the message was re-enqueued by a replay. */
   replayName: string | null;
-  /** False for replays: skip email, push, in-app notifications and Stripe calls, but still apply state. */
+  /**
+   * False for replays: skip email, push, in-app notifications and Stripe calls, but still apply state. When true, an
+   * external call runs before the transaction commits and runs again if the commit fails, so give it an idempotency
+   * key derived from `meta.eventId`.
+   */
   sideEffects: boolean;
 }
 
@@ -67,19 +72,22 @@ interface QueueMessage {
   headers: unknown;
 }
 
-type Parsed = { ok: true; event: ConsumedEvent } | { ok: false; reason: string; detailType?: string };
+type Parsed =
+  | { ok: true; event: ConsumedEvent }
+  | { ok: false; reason: 'unknown-detail-type' | 'invalid-envelope' | 'invalid-detail'; detailType?: string };
 
 function parseMessage(message: unknown): Parsed {
-  if (typeof message !== 'object' || message === null) return { ok: false, reason: 'not-an-object' };
+  if (typeof message !== 'object' || message === null) return { ok: false, reason: 'invalid-envelope' };
   const m = message as Record<string, unknown>;
   const detailType = m['detail-type'];
   if (typeof detailType !== 'string' || !isDetailType(detailType)) return { ok: false, reason: 'unknown-detail-type' };
   const parsed = parseEventDetailForConsumer(detailType, { meta: m['meta'], data: m['data'] });
+  const source = m['source'];
+  if (typeof source !== 'string' || !(eventSourcesOf(detailType) as readonly string[]).includes(source)) {
+    return { ok: false, reason: 'invalid-envelope', detailType };
+  }
   if (!parsed.success) return { ok: false, reason: 'invalid-detail', detailType };
-  return {
-    ok: true,
-    event: { detailType, source: String(m['source']), meta: parsed.data.meta as EventMeta, data: parsed.data.data },
-  };
+  return { ok: true, event: { detailType, source, meta: parsed.data.meta as EventMeta, data: parsed.data.data } };
 }
 
 function userIdOf(data: unknown): string | null {
@@ -91,8 +99,10 @@ function userIdOf(data: unknown): string | null {
  * Drains one batch from the module's queue (events.md §2). Each message runs in its own transaction that records
  * `meta.eventId` in `<module>.processed_events`, skips duplicates and tombstoned users, calls the handler and archives
  * the message. A handler error rolls that transaction back, so the message becomes visible again after the
- * visibility timeout; `<module>.read_events` moves it to the dead-letter queue after `maxReads` reads. A message that
- * does not match the contract can never succeed, so it goes to the dead-letter queue at once.
+ * visibility timeout; `<module>.read_events` moves it to the dead-letter queue after `maxReads` reads. A message of a
+ * known detail-type that breaks the contract can never succeed, so it goes to the dead-letter queue at once. An unknown
+ * detail-type is left on the queue: a newer build (after a rollback, for example) may know it, and it dead-letters
+ * after `maxReads` reads like any other failure.
  */
 export async function drainQueue(opts: DrainOptions): Promise<DrainResult> {
   const schema = moduleSchema(opts.module);
@@ -105,7 +115,12 @@ export async function drainQueue(opts: DrainOptions): Promise<DrainResult> {
 
   const { rows } = await opts.db.query<QueueMessage>(
     `select msg_id, read_ct, message, headers from ${schema}.read_events($1, $2, $3, $4)`,
-    [batch, opts.visibilitySec ?? DEFAULT_VISIBILITY_SEC, opts.maxReads ?? MAX_READS, queue],
+    [
+      batch,
+      Math.max(Math.trunc(opts.visibilitySec ?? DEFAULT_VISIBILITY_SEC), 0),
+      Math.min(Math.max(Math.trunc(opts.maxReads ?? MAX_READS), 1), MAX_READS),
+      queue,
+    ],
   );
   result.read = rows.length;
 
@@ -116,6 +131,9 @@ export async function drainQueue(opts: DrainOptions): Promise<DrainResult> {
     let outcome: DrainOutcome;
     let errorName: string | undefined;
     try {
+      if (!parsed.ok && parsed.reason === 'unknown-detail-type') {
+        throw Object.assign(new Error('unknown detail-type'), { name: 'UnknownDetailType' });
+      }
       outcome = parsed.ok
         ? await opts.db.transaction((tx) => consume(tx, schema, queue, msgId, parsed.event, msg.headers, opts.handlers))
         : await opts.db.transaction((tx) => deadLetter(tx, queue, msgId, msg.message, msg.headers, parsed.reason));

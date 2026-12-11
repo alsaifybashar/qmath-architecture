@@ -24,6 +24,13 @@ describe('consumer token', () => {
     ).toBe(true);
   });
 
+  it('never accepts a token signed with an empty secret', () => {
+    const forged = `Bearer ${signConsumerToken('billing', '', NOW)}`;
+    expect(verifyConsumerToken(forged, 'billing', { current: secrets.current, previous: '' }, NOW)).toBe(false);
+    expect(verifyConsumerToken(forged, 'billing', { current: '' }, NOW)).toBe(false);
+    expect(verifyConsumerToken(`Bearer ${signConsumerToken('billing', secrets.current, NOW)}`, 'billing', { current: secrets.current, previous: '' }, NOW)).toBe(true);
+  });
+
   it('rejects expired, future, other-module, unknown-secret and malformed tokens', () => {
     const late = NOW + CONSUMER_TOKEN_MAX_SKEW_SEC + 1;
     expect(verifyConsumerToken(`Bearer ${signConsumerToken('exams', secrets.current, NOW)}`, 'exams', secrets, late)).toBe(false);
