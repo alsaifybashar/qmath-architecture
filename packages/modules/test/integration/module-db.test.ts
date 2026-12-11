@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { createIdempotencyRunner } from '@qmath/server';
+import { createIdempotencyRunner, parseMaintenanceValue } from '@qmath/server';
 import { createModuleDb } from '../../src/db.js';
 import { pgIdempotencyStore } from '../../src/idempotency.js';
+import { applyConfigDeployed, maintenanceSource } from '../../src/maintenance.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -31,5 +32,24 @@ describe.skipIf(url === undefined)('module database against Postgres', () => {
     await expect(run({ scope, key: '01JTESTKEY0000000000000000', bodyHash: 'b'.repeat(64) }, handler)).rejects.toMatchObject({
       code: 'IDEMPOTENCY_KEY_REUSED',
     });
+  });
+});
+
+describe.skipIf(url === undefined)('maintenance copy against Postgres', () => {
+  const db = createModuleDb('profile', { connectionString: url });
+  afterAll(() => db.end());
+
+  it('applies config.deployed with a time guard and serves it to the maintenance checker', async () => {
+    const source = maintenanceSource(db, 'profile');
+    const on = { version: 'it-2', modulesInMaintenance: ['profile'] };
+    const off = { version: 'it-1', modulesInMaintenance: [] };
+    try {
+      await db.run({ kind: 'system' }, (tx) => applyConfigDeployed(tx, 'profile', on, '2099-01-01T00:00:02Z'));
+      await db.run({ kind: 'system' }, (tx) => applyConfigDeployed(tx, 'profile', off, '2099-01-01T00:00:01Z'));
+      expect(await source('profile')).toEqual({ enabled: true, until: null });
+      expect(parseMaintenanceValue(await source('profile')).enabled).toBe(true);
+    } finally {
+      await db.run({ kind: 'system' }, (tx) => tx.query('delete from profile.maintenance_state'));
+    }
   });
 });

@@ -150,7 +150,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 
 ### 4.5 Configuration and flags
 
-- **Feature flags and maintenance:** `admin.flags` and `admin.maintenance` tables, written only by admin routes. Server code caches them for 30 s. The UI reads `/api/config/client.json` (cached 60 s), so a flag or maintenance change needs no redeploy (FR-ADM-06).
+- **Feature flags and maintenance:** `admin.flags` and `admin.maintenance` tables, written only by admin routes. Modules never read them: admin emits `config.deployed` and each module with student routes keeps its own `<module>.maintenance_state` copy, which its server code caches for 30 s. The UI reads `/api/config/client.json` (cached 60 s), so a flag or maintenance change needs no redeploy (FR-ADM-06).
 - **AI limits:** `tutor.ai_limits` (tier quotas, pool caps, price table), versioned; the admin AI-cap route writes a new version (§5.4).
 - **Secrets:** Vercel environment variables per environment (Stripe keys, cookie-signing key, consumer secret, Resend key, Supabase keys). The Supabase `service_role` key is used only by migrations and break-glass runbooks.
 

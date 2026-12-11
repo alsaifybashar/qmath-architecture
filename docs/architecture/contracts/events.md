@@ -74,17 +74,17 @@ One subscription set per consuming module:
 
 | Queue | Consumer | Subscribed detail-types |
 |---|---|---|
-| `profile_events` | profile | `subscription.changed`, `gdpr.erasure.completed`, `gdpr.export.part.ready` |
-| `content_events` | content | `subscription.changed`, `user.deleted`, `user.export.requested` |
-| `exams_events` | exams | `ai.grading.completed`, `content.published`, `content.unpublished`, `subscription.changed`, `user.deleted`, `user.export.requested` |
+| `profile_events` | profile | `subscription.changed`, `gdpr.erasure.completed`, `gdpr.export.part.ready`, `config.deployed` |
+| `content_events` | content | `subscription.changed`, `user.deleted`, `user.export.requested`, `config.deployed` |
+| `exams_events` | exams | `ai.grading.completed`, `content.published`, `content.unpublished`, `subscription.changed`, `user.deleted`, `user.export.requested`, `config.deployed` |
 | `tutor_ai_grading` | tutor (AI grader) | `ai.grading.requested` |
-| `tutor_events` | tutor | `exam.started`, `exam.submitted`, `subscription.changed`, `content.published`, `user.suspended`, `user.reinstated`, `user.deleted`, `user.export.requested` |
+| `tutor_events` | tutor | `exam.started`, `exam.submitted`, `subscription.changed`, `content.published`, `user.suspended`, `user.reinstated`, `user.deleted`, `user.export.requested`, `config.deployed` |
 | `analytics_events` | analytics | `user.consent.changed`, `user.deleted`, `user.export.requested`, and the learning events `lesson.completed`, `exercise.attempted`, `exam.started`, `exam.submitted`, `exam.graded`, `tutor.question.answered`, `tutor.feedback.given`, `achievement.unlocked`, `city.level.changed`, `profile.mastery.updated`, `user.created`, `ai.quota.exceeded`, `config.deployed` (pseudonymised on consumption into `analytics.events_raw`) |
-| `adaptive_events` | adaptive | `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `tutor.question.answered`, `achievement.unlocked`, `study.streak.updated`, `content.published`, `subscription.changed`, `user.deleted`, `user.export.requested` |
-| `planner_events` | planner | `lesson.completed`, `exercise.attempted`, `exam.graded`, `user.updated`, `profile.mastery.updated`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.export.requested` |
-| `notifications_events` | notifications | `user.created`, `user.updated`, `user.consent.changed`, `user.suspended`, `user.deletion.requested`, `user.export.ready`, `planner.reminder.due`, `study.streak.at-risk`, `exam.graded` (filter `data.final=true`), `achievement.unlocked`, `city.level.changed`, `recommendation.updated`, `ai.quota.exceeded`, `ai.spend.threshold.crossed`, `subscription.changed`, `payment.failed`, `refund.issued`, `user.deleted`, `user.export.requested` |
-| `gamification_events` | gamification | `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `planner.item.completed`, `study.streak.updated`, `user.deleted`, `user.export.requested` |
-| `billing_events` | billing | `user.suspended`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.export.requested` |
+| `adaptive_events` | adaptive | `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `tutor.question.answered`, `achievement.unlocked`, `study.streak.updated`, `content.published`, `subscription.changed`, `user.deleted`, `user.export.requested`, `config.deployed` |
+| `planner_events` | planner | `lesson.completed`, `exercise.attempted`, `exam.graded`, `user.updated`, `profile.mastery.updated`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.export.requested`, `config.deployed` |
+| `notifications_events` | notifications | `user.created`, `user.updated`, `user.consent.changed`, `user.suspended`, `user.deletion.requested`, `user.export.ready`, `planner.reminder.due`, `study.streak.at-risk`, `exam.graded` (filter `data.final=true`), `achievement.unlocked`, `city.level.changed`, `recommendation.updated`, `ai.quota.exceeded`, `ai.spend.threshold.crossed`, `subscription.changed`, `payment.failed`, `refund.issued`, `user.deleted`, `user.export.requested`, `config.deployed` |
+| `gamification_events` | gamification | `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `planner.item.completed`, `study.streak.updated`, `user.deleted`, `user.export.requested`, `config.deployed` |
+| `billing_events` | billing | `user.suspended`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.export.requested`, `config.deployed` |
 | `admin_events` | admin | `ai.spend.threshold.crossed`, `ai.circuit.changed`, `user.erasure.finalized`, `config.deployed` |
 
 Internal messages that are **not** domain events (sent straight to a module's own `pgmq` queue, never through the outbox): raw Stripe events (`billing_stripe`, `{stripeEventId}`), Resend bounce and complaint webhooks (`notifications_feedback`), and:
@@ -135,7 +135,7 @@ Timers that were Scheduler schedules in v1.1 are now rows plus jobs: exam auto-s
 | `subscription.changed` | qmath.billing | userId, subscriptionId, previousTier, tier (free\|premium), status (active\|trialing\|past_due\|canceled\|incomplete), currentPeriodEnd, cancelAtPeriodEnd, changeReason, stripeEventId, stripeEventCreated | billing (outbox) | profile (claims model), tutor (quota tier), content (cookie entitlement), exams (entitlement), adaptive, notifications |
 | `payment.failed` | qmath.billing | userId, invoiceId, attemptCount, nextAttemptAt | billing | notifications |
 | `refund.issued` | qmath.billing | userId, refundId, amountMinor, currency, initiatedBy | billing | notifications |
-| `config.deployed` | qmath.admin | profile (feature-flags\|maintenance\|ai-limits), version, modulesInMaintenance[] | admin (after the admin route writes `admin.flags`, `admin.maintenance` or `tutor.ai_limits` through the tutor admin interface) | analytics (annotation), admin |
+| `config.deployed` | qmath.admin | profile (feature-flags\|maintenance\|ai-limits), version, modulesInMaintenance[] (the full set) | admin (after the admin route writes `admin.flags`, `admin.maintenance` or `tutor.ai_limits` through the tutor admin interface) | analytics (annotation), admin, and every module with student routes (its own `<module>.maintenance_state` copy, README §4.5) |
 | `platform.deployment.completed` **(added, optional)** | qmath.platform | module, env, sha, startedAt, finishedAt, result | CI (GitHub Actions) | admin (health page) |
 
 `planner.reminder.due.title` is the only user-authored free text allowed in an event. Notifications needs it to render the email, and it is capped at 120 chars. Outbox rows (30 d) stay inside the erasure window, erasure deletes the user's outbox rows in each module, and tombstones stop replays.
@@ -144,16 +144,16 @@ Timers that were Scheduler schedules in v1.1 are now rows plus jobs: exam auto-s
 
 | Module | Publishes | Consumes |
 |---|---|---|
-| profile | user.*, gdpr export/erasure orchestration events | subscription.changed, gdpr.erasure.completed, gdpr.export.part.ready |
-| content | content.published, content.unpublished, lesson.completed, gdpr.* | subscription.changed, user.deleted, user.export.requested |
-| exams | exercise.attempted, exam.started, exam.submitted, ai.grading.requested, exam.graded, gdpr.* | ai.grading.completed, content.(un)published, subscription.changed, user.deleted, user.export.requested |
-| tutor | tutor.*, ai.*, gdpr.* | ai.grading.requested, exam.started, exam.submitted, subscription.changed, content.published, user.suspended/reinstated, user.deleted, user.export.requested |
+| profile | user.*, gdpr export/erasure orchestration events | subscription.changed, gdpr.erasure.completed, gdpr.export.part.ready, config.deployed |
+| content | content.published, content.unpublished, lesson.completed, gdpr.* | subscription.changed, user.deleted, user.export.requested, config.deployed |
+| exams | exercise.attempted, exam.started, exam.submitted, ai.grading.requested, exam.graded, gdpr.* | ai.grading.completed, content.(un)published, subscription.changed, user.deleted, user.export.requested, config.deployed |
+| tutor | tutor.*, ai.*, gdpr.* | ai.grading.requested, exam.started, exam.submitted, subscription.changed, content.published, user.suspended/reinstated, user.deleted, user.export.requested, config.deployed |
 | analytics | gdpr.* | user.consent.changed, user.deleted, user.export.requested + learning events (§3) |
 | adaptive | profile.mastery.updated, recommendation.updated, gdpr.* | see §3 |
 | planner | planner.*, study.*, gdpr.* | see §3 |
 | notifications | gdpr.* | see §3 |
 | gamification | achievement.unlocked, city.level.changed, gdpr.* | see §3 |
-| billing | subscription.changed, payment.failed, refund.issued, gdpr.* | user.suspended, user.deletion.*, user.deleted, user.export.requested |
+| billing | subscription.changed, payment.failed, refund.issued, gdpr.* | user.suspended, user.deletion.*, user.deleted, user.export.requested, config.deployed |
 | admin | config.deployed | ai.spend.threshold.crossed, ai.circuit.changed, user.erasure.finalized |
 
 ## 6. GDPR fan-out sequences
@@ -165,7 +165,7 @@ Student DELETE /profile/v1/me (auth_time ≤ 5 min)    or    Admin DELETE /admin
   │
   ▼ profile
   1. Supabase Auth admin: ban the auth user (banned_until) + sign out all sessions (access tokens expire ≤ 1 h)
-  2. Insert profile.dsr {status: SCHEDULED, participants: platform.privacy_participants, execute_at: now+7d}
+  2. Insert profile.dsr {status: GRACE, participants: platform.privacy_participants, execute_at: now+7d}
      + outbox → user.deletion.requested            (same transaction)
   │
   ├─► billing: cancel Stripe subscription immediately (no renewal during grace)
@@ -173,7 +173,7 @@ Student DELETE /profile/v1/me (auth_time ≤ 5 min)    or    Admin DELETE /admin
   └─► notifications: confirmation email ("deletion scheduled; contact support to cancel")
   (Cancel within grace: admin POST /gdpr/requests/{id}/cancel → user.deletion.cancelled, unban)
 
-T+7d  erasure-execute job (hourly): dsr status ERASING, outbox → user.deleted
+T+7d  erasure-execute job (hourly): dsr status IN_PROGRESS, outbox → user.deleted
   │   fan-out (one queue per module, idempotent on erasureRequestId)
   ├─► content       delete progress rows                                 ─┐
   ├─► exams         delete attempts + exam-artifacts/{userId}/*            │

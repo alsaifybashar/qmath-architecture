@@ -53,6 +53,7 @@ describe('producer/consumer matrix', () => {
       'subscription.changed',
       'gdpr.erasure.completed',
       'gdpr.export.part.ready',
+      'config.deployed',
     ]);
     expect(MODULE_EVENT_MATRIX.exams.publishes).toEqual(
       expect.arrayContaining(['exercise.attempted', 'exam.started', 'exam.submitted', 'ai.grading.requested', 'exam.graded']),
@@ -64,6 +65,7 @@ describe('producer/consumer matrix', () => {
       'subscription.changed',
       'user.deleted',
       'user.export.requested',
+      'config.deployed',
     ]);
     expect(MODULE_EVENT_MATRIX.tutor.consumes).toEqual([
       'ai.grading.requested',
@@ -75,6 +77,7 @@ describe('producer/consumer matrix', () => {
       'user.reinstated',
       'user.deleted',
       'user.export.requested',
+      'config.deployed',
     ]);
     expect(MODULE_EVENT_MATRIX.analytics.consumes).toEqual(
       expect.arrayContaining(['user.consent.changed', 'user.deleted', 'user.export.requested']),
@@ -85,6 +88,7 @@ describe('producer/consumer matrix', () => {
       'user.deletion.cancelled',
       'user.deleted',
       'user.export.requested',
+      'config.deployed',
     ]);
     expect(MODULE_EVENT_MATRIX.admin.publishes).toEqual(['config.deployed']);
     expect(MODULE_EVENT_MATRIX.admin.consumes).toEqual(
