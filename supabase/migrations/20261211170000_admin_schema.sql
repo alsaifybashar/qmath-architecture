@@ -79,7 +79,7 @@ create table admin.audit_log (
   ts timestamptz not null default now(),
   phase text not null check (phase in ('intent', 'outcome')),
   request_id text not null,
-  actor_admin_id text not null,
+  actor_user_id text not null, -- the admin's qm:uid (admins.user_id), not admins.admin_id
   actor_roles text[] not null,
   ip_truncated text,
   aal text not null,
@@ -97,7 +97,7 @@ create table admin.audit_log (
   check ((phase = 'intent') = (result is null))
 );
 create index audit_log_request on admin.audit_log (request_id, phase);
-create index audit_log_actor on admin.audit_log (actor_admin_id, ts desc);
+create index audit_log_actor on admin.audit_log (actor_user_id, ts desc);
 create index audit_log_target on admin.audit_log (target_type, target_id, ts desc);
 create index audit_log_unexported on admin.audit_log (seq) where exported_at is null;
 -- INSERT-only for the admin role (README §5.11). Export marking and the purge run through the functions below.
@@ -110,9 +110,11 @@ immutable
 set search_path = pg_catalog
 as $$
   select encode(sha256(convert_to(concat_ws('|', r.prev_hash, r.audit_id, r.seq::text,
-    to_char(r.ts at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'), r.phase, r.request_id, r.actor_admin_id,
-    array_to_string(r.actor_roles, ','), r.aal, r.action, coalesce(r.target_type, ''), coalesce(r.target_id, ''),
-    coalesce(r.reason, ''), coalesce(r.result, ''), coalesce(r.diff::text, '')), 'UTF8')), 'hex')
+    r.tenant_id, to_char(r.ts at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'), r.phase, r.request_id, r.actor_user_id,
+    array_to_string(r.actor_roles, ','), coalesce(r.ip_truncated, ''), r.aal,
+    coalesce(to_char(r.auth_time at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'), ''), r.action,
+    coalesce(r.target_type, ''), coalesce(r.target_id, ''), coalesce(r.reason, ''), coalesce(r.result, ''),
+    coalesce(r.diff::text, '')), 'UTF8')), 'hex')
 $$;
 
 create or replace function admin.audit_log_chain()
@@ -125,6 +127,14 @@ declare
   last_row admin.audit_log;
 begin
   perform pg_advisory_xact_lock(hashtext('admin.audit_log'));
+  -- No caller (admin or system) controls the timestamp, the export mark or the retention date.
+  new.ts := now();
+  new.exported_at := null;
+  new.retain_until := now() + interval '2 years';
+  -- A session's roles come from admin.admins, never from the caller.
+  if coalesce(current_setting('qm.actor', true), '') <> 'system' and (auth.jwt() ->> 'qm:uid') is not null then
+    new.actor_roles := coalesce((select a.roles from admin.admins a where a.user_id = (auth.jwt() ->> 'qm:uid')), new.actor_roles);
+  end if;
   select * into last_row from admin.audit_log order by seq desc limit 1;
   new.seq := coalesce(last_row.seq, 0) + 1;
   new.prev_hash := coalesce(last_row.row_hash, repeat('0', 64));
@@ -202,9 +212,9 @@ begin
       and not exists (select 1 from admin.audit_log o where o.request_id = a.request_id and o.phase = 'outcome')
     order by a.seq
   loop
-    insert into admin.audit_log (audit_id, tenant_id, phase, request_id, actor_admin_id, actor_roles, ip_truncated, aal,
+    insert into admin.audit_log (audit_id, tenant_id, phase, request_id, actor_user_id, actor_roles, ip_truncated, aal,
                                  auth_time, action, target_type, target_id, result)
-    values (admin.new_ulid(), i.tenant_id, 'outcome', i.request_id, i.actor_admin_id, i.actor_roles, i.ip_truncated,
+    values (admin.new_ulid(), i.tenant_id, 'outcome', i.request_id, i.actor_user_id, i.actor_roles, i.ip_truncated,
             i.aal, i.auth_time, i.action, i.target_type, i.target_id, 'UNKNOWN');
     n := n + 1;
   end loop;
@@ -295,7 +305,7 @@ create policy admins_super on admin.admins for all to qm_admin
 
 -- The intent row is written before the action, so an actor can only write rows under their own admin ID.
 create policy audit_log_insert_admin on admin.audit_log for insert to qm_admin
-  with check (admin.is_admin() and actor_admin_id = (auth.jwt() ->> 'qm:uid'));
+  with check (admin.is_admin() and actor_user_id = (auth.jwt() ->> 'qm:uid'));
 create policy audit_log_select_auditor on admin.audit_log for select to qm_admin
   using (admin.is_admin(array['auditor']));
 
