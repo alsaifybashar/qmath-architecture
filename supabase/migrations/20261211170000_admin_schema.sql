@@ -2,7 +2,8 @@
 -- enforced here and in server middleware: a request carries the verified JWT (request.jwt.claims) and passes only
 -- when its qm:uid has an active row in admin.admins with a matching role and the token is at aal2. System work
 -- (consumers, jobs, the maintenance and flag reads of other modules' middleware) opts in with
--- set_config('qm.actor', 'system', true). Neither set: no rows (fail closed). Same access model as profile and content.
+-- set_config('qm.actor', 'system', true). Any qm_admin session can set that flag, so on admins, audit_log, flags and
+-- maintenance it only reads: writes there need an admin token. Cron jobs run as the owner and need no policy. Neither set: no rows (fail closed). Same access model as profile and content.
 -- Admins sign in to the shared Supabase Auth instance, so admins.user_id is their qm:uid. No student owns any admin
 -- row; the only own-row policy lets an admin read their own admins row.
 select platform.enable_events('admin');
@@ -131,9 +132,13 @@ begin
   new.ts := now();
   new.exported_at := null;
   new.retain_until := now() + interval '2 years';
-  -- A session's roles come from admin.admins, never from the caller.
-  if coalesce(current_setting('qm.actor', true), '') <> 'system' and (auth.jwt() ->> 'qm:uid') is not null then
+  -- An admin's roles and step-up evidence come from admin.admins and the verified token, never from the caller.
+  -- Rows without claims come only from owner jobs (the outcome sweeper), which copy them from the intent row.
+  if (auth.jwt() ->> 'qm:uid') is not null then
     new.actor_roles := coalesce((select a.roles from admin.admins a where a.user_id = (auth.jwt() ->> 'qm:uid')), new.actor_roles);
+    new.aal := coalesce(auth.jwt() ->> 'aal', 'aal1');
+    new.auth_time := to_timestamp((select max((e ->> 'timestamp')::double precision)
+                                   from jsonb_array_elements(coalesce(auth.jwt() -> 'amr', '[]'::jsonb)) e));
   end if;
   select * into last_row from admin.audit_log order by seq desc limit 1;
   new.seq := coalesce(last_row.seq, 0) + 1;
@@ -174,7 +179,8 @@ $$;
 revoke all on function admin.verify_audit_chain() from public, anon, authenticated, service_role;
 grant execute on function admin.verify_audit_chain() to qm_admin;
 
--- Marks rows up to `p_up_to_seq` as copied to the off-site bucket; only the nightly export (system work) may call it.
+-- Marks rows up to `p_up_to_seq` as copied to the off-site bucket. Owner only (the export job): a false mark would let
+-- the purge delete rows that were never copied.
 create or replace function admin.mark_audit_exported(p_up_to_seq bigint)
 returns integer
 language plpgsql
@@ -192,8 +198,7 @@ begin
   return n;
 end
 $$;
-revoke all on function admin.mark_audit_exported(bigint) from public, anon, authenticated, service_role;
-grant execute on function admin.mark_audit_exported(bigint) to qm_admin;
+revoke all on function admin.mark_audit_exported(bigint) from public, anon, authenticated, service_role, qm_admin;
 
 -- ADR-0032: an intent with no outcome after 5 minutes gets an `outcome: UNKNOWN` row (job admin-audit-outcome-sweep).
 create or replace function admin.sweep_audit_outcomes()
@@ -227,7 +232,7 @@ revoke all on function admin.sweep_audit_outcomes() from public, anon, authentic
 create table admin.flags (
   flag_id text primary key check (flag_id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
   tenant_id text not null default 'b2c',
-  key text not null unique check (key ~ '^[a-z][a-z0-9_.-]{0,63}$'),
+  key text not null unique check (key ~ '^[a-z0-9][a-z0-9._-]{0,63}$'),
   enabled boolean not null default false,
   value jsonb,
   description text,
@@ -291,7 +296,11 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['admins', 'audit_log', 'flags', 'maintenance', 'jobs', 'cost_snapshots'] loop
+  foreach t in array array['admins', 'audit_log', 'flags', 'maintenance'] loop
+    execute format($p$create policy %1$s_system on admin.%1$I for select to qm_admin
+      using (current_setting('qm.actor', true) = 'system')$p$, t);
+  end loop;
+  foreach t in array array['jobs', 'cost_snapshots'] loop
     execute format($p$create policy %1$s_system on admin.%1$I for all to qm_admin
       using (current_setting('qm.actor', true) = 'system') with check (current_setting('qm.actor', true) = 'system')$p$, t);
   end loop;

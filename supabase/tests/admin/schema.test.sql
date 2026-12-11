@@ -1,5 +1,5 @@
 begin;
-select plan(92);
+select plan(98);
 
 grant usage on schema extensions to qm_admin, qm_profile;
 
@@ -103,15 +103,20 @@ select set_config('qm.actor', 'system', true);
 select is((select count(*)::int from admin.admins where user_id like '01JTEST%'), 4, 'system work sees every admin');
 select lives_ok($$insert into admin.cost_snapshots (snapshot_id, period_date, source, amount_usd) values ('01JTEST0CVST000000000000A2', current_date, 'vercel', 2)$$, 'and writes cost snapshots');
 select throws_ok($$delete from admin.audit_log$$, '42501', null, 'but still cannot delete audit rows');
+select throws_ok($$insert into admin.flags (flag_id, key) values ('01JTEST0F1AG000000000000S1', 'x')$$,
+  '42501', null, 'system work cannot write flags');
+select throws_ok($$insert into admin.admins (admin_id, user_id, roles) values ('01JTEST0ADM1N0000000000SYS', '01JTEST0VSERADMSYSTEM00000', '{admin-super}')$$,
+  '42501', null, 'or grant admin roles');
+select throws_ok($$insert into admin.audit_log (audit_id, phase, request_id, actor_user_id, actor_roles, aal, action)
+  values ('01JTEST0AVD1T00000000000S1', 'intent', 'r', '01JTEST0VSERADMSVPER000000', '{admin-super}', 'aal2', 'x')$$,
+  '42501', null, 'or write audit rows in another admin''s name');
+select throws_ok($$select admin.mark_audit_exported(10)$$, '42501', null, 'or mark audit rows exported');
 select throws_ok($$select admin.purge_retention()$$, '42501', null, 'the module role cannot run the purge directly');
 reset role;
 
--- Hash chain.
-select set_config('qm.actor', 'system', true);
-set local role qm_admin;
+-- Hash chain. The owner inserts here; the trigger still assigns seq and hashes.
 insert into admin.audit_log (audit_id, phase, request_id, actor_user_id, actor_roles, aal, action, result, seq, prev_hash, row_hash)
 values ('01JTEST0AVD1T00000000000A4', 'outcome', 'req-1', '01JTEST0VSERADMSVPER000000', '{admin-super}', 'aal2', 'flag.set', 'SUCCESS', 99, 'forged', 'forged');
-reset role;
 select results_eq($$select seq::int, phase from admin.audit_log where audit_id like '01JTEST%' order by seq$$,
   $$values (1, 'intent'), (2, 'outcome')$$, 'the chain assigns sequence numbers itself');
 select is((select prev_hash from admin.audit_log where seq = 1), repeat('0', 64), 'the first row links to the zero hash');
@@ -167,14 +172,16 @@ select is((select count(*)::int from admin.cost_snapshots where snapshot_id = '0
 select set_config('qm.actor', '', true);
 select set_config('request.jwt.claims', '{"qm:uid": "01JTEST0VSERADMF1NANCE0000", "aal": "aal2"}', true);
 set local role qm_admin;
-insert into admin.audit_log (audit_id, phase, request_id, actor_user_id, actor_roles, aal, action, ts, exported_at, retain_until)
-values ('01JTEST0AVD1T00000000000D1', 'intent', 'req-forge', '01JTEST0VSERADMF1NANCE0000', '{admin-super}', 'aal2', 'refund',
-        now() - interval '3 years', now(), now() - interval '1 year');
+insert into admin.audit_log (audit_id, phase, request_id, actor_user_id, actor_roles, aal, action, ts, exported_at, retain_until, auth_time)
+values ('01JTEST0AVD1T00000000000D1', 'intent', 'req-forge', '01JTEST0VSERADMF1NANCE0000', '{admin-super}', 'aal3', 'refund',
+        now() - interval '3 years', now(), now() - interval '1 year', now());
 reset role;
 select is((select exported_at from admin.audit_log where audit_id = '01JTEST0AVD1T00000000000D1'), null, 'a caller cannot mark its row exported');
 select ok((select retain_until > now() + interval '1 year 364 days' from admin.audit_log where audit_id = '01JTEST0AVD1T00000000000D1'), 'a caller cannot set the retention date');
 select ok((select ts > now() - interval '1 minute' from admin.audit_log where audit_id = '01JTEST0AVD1T00000000000D1'), 'a caller cannot backdate a row');
 select is((select actor_roles from admin.audit_log where audit_id = '01JTEST0AVD1T00000000000D1'), array['admin-finance'], 'the roles come from admin.admins');
+select is((select aal from admin.audit_log where audit_id = '01JTEST0AVD1T00000000000D1'), 'aal2', 'the aal comes from the token');
+select is((select auth_time from admin.audit_log where audit_id = '01JTEST0AVD1T00000000000D1'), null, 'and so does auth_time (no amr here)');
 select admin.purge_retention();
 select is((select count(*)::int from admin.audit_log where audit_id = '01JTEST0AVD1T00000000000D1'), 1, 'and the row survives the purge and is picked up by the export');
 select is((select count(*)::int from admin.audit_log where audit_id = '01JTEST0AVD1T00000000000D1' and exported_at is null), 1, 'it is still waiting for the off-site copy');
