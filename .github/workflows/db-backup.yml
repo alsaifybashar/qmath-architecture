@@ -1,0 +1,80 @@
+name: db-backup
+
+# Nightly off-site copy of the prod and dev databases (README §12.2). Each dump is encrypted on the runner and
+# uploaded to qmath-prod-offsite under pg_dump/<label>/. AWS access is only through the qmath-gh-offsite-backup
+# OIDC role, whose trust policy (ops/aws/github-db-backup-trust.json) accepts this file on main and the prod
+# environment. Renaming this file or moving these jobs needs a matching change to that trust policy.
+
+on:
+  schedule:
+    - cron: "20 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: eu-north-1
+  OFFSITE_BUCKET: qmath-prod-offsite
+
+jobs:
+  backup-prod:
+    name: backup prod
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: prod
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+      - name: Assume qmath-gh-offsite-backup
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OFFSITE_BACKUP_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: qmath-db-backup-prod
+      - name: Dump, encrypt, verify and upload prod
+        env:
+          SOURCE_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.PROD_BACKUP_PASSPHRASE }}
+        run: ops/db/backup.sh prod
+
+  backup-dev:
+    name: backup dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+      - name: Assume qmath-gh-offsite-backup
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OFFSITE_BACKUP_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: qmath-db-backup-dev
+      - name: Dump, encrypt, verify and upload dev
+        env:
+          SOURCE_DATABASE_URL: ${{ secrets.DEV_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.DEV_BACKUP_PASSPHRASE }}
+        run: ops/db/backup.sh dev
