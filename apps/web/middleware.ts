@@ -21,8 +21,9 @@ export const middleware = createPlaneMiddleware({
   development: process.env.NODE_ENV === 'development',
 });
 
-// Lesson bundles, config JSON and framework assets skip the middleware: lessons must render with every backend down.
+// Public lesson bundles, config JSON and framework assets skip the middleware: lessons must render with every backend
+// down. Premium bundles (/content/v1/premium/*) still pass through it for the entitlement check (README §5.2).
 export const config = {
   runtime: 'nodejs',
-  matcher: ['/((?!_next/|content/|config/|favicon\\.ico|health\\.json|robots\\.txt).*)'],
+  matcher: ['/((?!_next/|content/(?!v1/premium/)|config/|favicon\\.ico|health\\.json|robots\\.txt).*)'],
 };

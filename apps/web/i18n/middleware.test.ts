@@ -38,6 +38,7 @@ describe('web middleware', () => {
   it('skips static lesson bundles and framework assets', () => {
     const matcher = new RegExp(`^${config.matcher[0] ?? ''}$`);
     expect(matcher.test('/content/v1/en/catalog.json')).toBe(false);
+    expect(matcher.test('/content/v1/premium/en/lesson.json')).toBe(true);
     expect(matcher.test('/_next/static/chunks/a.js')).toBe(false);
     expect(matcher.test('/api/exams/v1/exams')).toBe(true);
     expect(matcher.test('/sv/courses')).toBe(true);
