@@ -1,0 +1,11 @@
+# ADM-02a notes
+
+Needs outside the owned paths (for the orchestrator):
+
+- `@qmath/server` does not export `./next` yet, and `@qmath/modules` does not export the admin module (`packages/modules/src/index.ts` and `package.json#exports` are outside ADM-02a). `apps/admin/app/api/admin/_lib/wiring.ts` therefore imports `route` from `packages/server/dist/next/index.js` and `createAdminApi` from `packages/modules/dist/admin/index.js` by relative path, as `middleware.ts` does. Replace with `@qmath/server/next` and `@qmath/modules/admin` once exported.
+- Audit completion for `202` jobs: `withAdmin` writes only the intent row for a `202`. `admin.audit_log` accepts inserts only from an admin token (policy `audit_log_insert_admin`; system actors only select). The job completion handler (later subtasks: publish, replay, redrive, export) cannot write the outcome row as `{kind:'system'}`. It needs either an owner-run SQL function (like `admin.sweep_audit_outcomes`) that writes an outcome from `admin.jobs.request_id`, or a migration adding a system insert policy. `admin.jobs.request_id` already carries the pairing key, and `repo/jobs.ts` has `markJobRunning/Succeeded/Failed`.
+- `admin.jobs` RLS (`jobs_own`) lets a non-super admin read only jobs they requested. `GET /v1/jobs/{jobId}` also checks the job's group (publish: cms-reviewer, replay/redrive: admin-super, export: admin-support), so a second reviewer polling someone else's publish job gets 404 until a policy allows group reads.
+- `GET /v1/audit` returns `correlationId` = the audit `request_id` (the ULID that pairs intent and outcome rows). `admin.audit_log` stores no HTTP correlation ID.
+- The OpenAPI `AdminHealth` has no fields for uptime check states, outbox lag or stale jobs. They feed each module's `alarmState` (README §13 thresholds) and are not returned separately. Adding fields needs a contract change.
+- `apps/admin` wires every health port to `unavailableHealthPorts` (503 DEPENDENCY_UNAVAILABLE internally, reported as unknown). Real implementations (Sentry error rates, pgmq DLQ depths, outbox lag, breaker states, uptime monitor) belong to later tasks.
+- Cookie-authenticated mutating admin routes: the SSR cookie is `SameSite=Lax`; later mutating routes should still check `Origin`.

@@ -26,6 +26,8 @@
     "node": ">=22 <23"
   },
   "dependencies": {
+    "@qmath/authz": "workspace:*",
+    "@qmath/contracts": "workspace:*",
     "@qmath/events": "workspace:*",
     "@qmath/server": "workspace:*",
     "pg": "^8.23.1"
