@@ -1,5 +1,5 @@
 begin;
-select plan(28);
+select plan(33);
 
 grant usage on schema extensions to qm_profile, qm_content;
 
@@ -35,9 +35,19 @@ select lives_ok($$insert into profile.dsr (request_id, user_id, kind, status, re
 with changed as (update profile.users set theme = 'dark' where user_id = '01JTESTSTVDENTB00000000000' returning 1)
 select is((select count(*)::int from changed), 0, 'updating another student changes nothing');
 select throws_ok($$update profile.consent_log set analytics = true$$, '42501', null, 'the consent ledger is append-only');
+select throws_ok($$delete from profile.consent_log$$, '42501', null, 'and its rows cannot be deleted');
+select is((select count(*)::int from profile.erased), 0, 'a student request never sees the erasure copy');
 
--- System work (no student claims) sees every row.
+-- Claims without qm:uid fail closed instead of acting as system work.
+select set_config('request.jwt.claims', '{"role": "authenticated"}', true);
+select is((select count(*)::int from profile.users), 0, 'claims without qm:uid see no profile');
+
+-- Neither claims nor the system flag: nothing.
 select set_config('request.jwt.claims', '', true);
+select is((select count(*)::int from profile.users), 0, 'a request with no claims and no system flag sees no profile');
+
+-- System work opts in and sees every row.
+select set_config('qm.actor', 'system', true);
 select is((select count(*)::int from profile.users where user_id like '01JTEST%'), 2, 'system work sees every profile');
 select is((select count(*)::int from profile.identity_map where user_id like '01JTEST%'), 2, 'and the identity map');
 select throws_ok($$select profile.purge_retention()$$, '42501', null, 'the module role cannot run the purge directly');
@@ -53,8 +63,7 @@ reset role;
 set local role authenticated;
 select throws_ok($$select * from profile.users$$, '42501', null, 'a client session cannot reach the profile schema');
 reset role;
-select ok(not has_function_privilege('supabase_auth_admin', 'profile.current_uid()', 'execute')
-      and not has_function_privilege('supabase_auth_admin', 'profile.purge_retention()', 'execute'),
+select ok(not has_function_privilege('supabase_auth_admin', 'profile.purge_retention()', 'execute'),
       'Supabase Auth gets no new profile function');
 
 -- Retention.
@@ -67,6 +76,10 @@ insert into profile.erased (user_id, erasure_request_id, erased_at) values
 select profile.purge_retention();
 select results_eq($$select status from profile.dsr where request_id in ('01JTESTDSR0000000000000003', '01JTESTDSR0000000000000004') order by request_id$$,
                   $$values ('EXPIRED'), ('READY')$$, 'exports past their download window expire');
+insert into profile.dsr (request_id, user_id, kind, status, requested_by, execute_at, updated_at) values
+  ('01JTESTDSR0000000000000006', '01JTESTSTVDENTA00000000000', 'erasure', 'COMPLETED', 'student', now(), now() - interval '101 days');
+select profile.purge_retention();
+select is((select count(*)::int from profile.dsr where request_id = '01JTESTDSR0000000000000006'), 0, 'finished trackers older than 100 days are purged');
 select results_eq($$select user_id from profile.erased where user_id like '01JTEST%'$$, $$values ('01JTESTERASEDNEW0000000000')$$,
                   'erasure copies older than 100 days are purged');
 select throws_ok($$insert into profile.dsr (request_id, user_id, kind, status, requested_by)

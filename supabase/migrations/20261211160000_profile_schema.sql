@@ -1,23 +1,11 @@
--- Profile module tables (README §5.1, §4.3, §11.5). The module role qm_profile reads and writes them. When a request
--- acts for a student (request.jwt.claims carries qm:uid), the policies limit it to that student's rows; system work
--- without student claims (consumers, jobs) sees every row.
+-- Profile module tables (README §5.1, §4.3, §11.5). The app connects as qm_profile. A student request sets
+-- request.jwt.claims from the verified token and sees only rows of its qm:uid. System work (consumers, jobs, erasure)
+-- opts in with set_config('qm.actor', 'system', true) and sees every row. Neither set: no rows (fail closed).
+-- Same access model as the content schema.
 select platform.enable_events('profile');
 -- Supabase Auth has usage on this schema (the access-token hook), so the queue reader must not stay executable by PUBLIC.
 revoke all on function profile.read_events(integer, integer, integer, text) from public;
 grant execute on function profile.read_events(integer, integer, integer, text) to qm_profile;
-
--- The acting student's qmathUserId, or null for system work. Read from the claims directly: module roles have no
--- grant on the auth schema.
-create or replace function profile.current_uid()
-returns text
-language sql
-stable
-set search_path = pg_catalog
-as $$
-  select nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'qm:uid'
-$$;
-revoke all on function profile.current_uid() from public, anon, authenticated, service_role;
-grant execute on function profile.current_uid() to qm_profile;
 
 create table profile.users (
   user_id text primary key references profile.identity_map (user_id),
@@ -50,7 +38,8 @@ create table profile.consent_log (
   created_at timestamptz not null default now()
 );
 create index consent_log_user on profile.consent_log (user_id, created_at desc);
-revoke update, truncate on profile.consent_log from qm_profile;
+-- Erasure still removes the rows: the foreign-key cascade runs with the table owner's rights.
+revoke update, delete, truncate on profile.consent_log from qm_profile;
 
 -- GDPR export and erasure trackers (events.md §6). No foreign key: an erasure tracker outlives the profile row.
 create table profile.dsr (
@@ -77,6 +66,7 @@ create index dsr_due on profile.dsr (execute_at) where kind = 'erasure' and stat
 -- Secondary copy of finalised erasures (events.md §6.1); kept ≈ 100 days like the erasure ledger.
 create table profile.erased (
   user_id text primary key,
+  tenant_id text not null default 'b2c',
   erasure_request_id text not null,
   erased_at timestamptz not null default now()
 );
@@ -86,19 +76,19 @@ declare
   t text;
 begin
   foreach t in array array['users', 'consent_log', 'dsr'] loop
-    execute format($p$create policy %1$s_module on profile.%1$I for all to qm_profile
-      using (profile.current_uid() is null or user_id = profile.current_uid())
-      with check (profile.current_uid() is null or user_id = profile.current_uid())$p$, t);
+    execute format($p$create policy %1$s_own on profile.%1$I for all to qm_profile
+      using (user_id = (auth.jwt() ->> 'qm:uid')) with check (user_id = (auth.jwt() ->> 'qm:uid'))$p$, t);
   end loop;
-  -- Never visible in a student request: the auth user ID and the erasure record are system data.
-  foreach t in array array['identity_map', 'erased'] loop
+  -- identity_map and erased are system data: never visible in a student request.
+  foreach t in array array['users', 'consent_log', 'dsr', 'identity_map', 'erased'] loop
     execute format($p$create policy %1$s_system on profile.%1$I for all to qm_profile
-      using (profile.current_uid() is null) with check (profile.current_uid() is null)$p$, t);
+      using (current_setting('qm.actor', true) = 'system') with check (current_setting('qm.actor', true) = 'system')$p$, t);
   end loop;
 end
 $$;
 
--- Nightly retention (§11.5): exports expire after their 7-day download window; the erasure copy goes after 100 days.
+-- Nightly retention (§11.5): exports expire after their 7-day download window; finished trackers and the erasure copy
+-- go after 100 days, like the erasure ledger.
 -- Inactive-account erasure is a profile job (warning first), not a purge.
 create or replace function profile.purge_retention()
 returns void
@@ -108,6 +98,8 @@ set search_path = pg_catalog
 as $$
   update profile.dsr set status = 'EXPIRED', updated_at = now()
   where kind = 'export' and status = 'READY' and expires_at < now();
+  delete from profile.dsr where status in ('EXPIRED', 'FAILED', 'COMPLETED', 'CANCELLED')
+    and updated_at < now() - interval '100 days';
   delete from profile.erased where erased_at < now() - interval '100 days';
 $$;
 revoke all on function profile.purge_retention() from public, anon, authenticated, service_role, qm_profile;
