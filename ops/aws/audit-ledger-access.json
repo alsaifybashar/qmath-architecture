@@ -1,0 +1,34 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AuditAndLedgerWriteOnly",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject",
+        "s3:PutObjectRetention"
+      ],
+      "Resource": [
+        "arn:aws:s3:::qmath-prod-audit/audit/*",
+        "arn:aws:s3:::qmath-prod-audit/erasure-ledger/*"
+      ]
+    },
+    {
+      "Sid": "LedgerReadForReplay",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::qmath-prod-audit/erasure-ledger/*"
+    },
+    {
+      "Sid": "LedgerList",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::qmath-prod-audit",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": "erasure-ledger/*"
+        }
+      }
+    }
+  ]
+}

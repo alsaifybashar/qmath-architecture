@@ -1,0 +1,52 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyOutsideEuNorth1",
+      "Effect": "Deny",
+      "NotAction": [
+        "iam:*",
+        "sts:*",
+        "organizations:*",
+        "account:*",
+        "budgets:*",
+        "ce:*",
+        "cur:*",
+        "support:*",
+        "health:*",
+        "trustedadvisor:*",
+        "bedrock:InvokeModel*",
+        "bedrock:Converse*",
+        "bedrock:ApplyGuardrail"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestedRegion": "eu-north-1"
+        }
+      }
+    },
+    {
+      "Sid": "DenyBedrockInvokeOutsideEuDestinationRegions",
+      "Effect": "Deny",
+      "Action": [
+        "bedrock:InvokeModel*",
+        "bedrock:Converse*",
+        "bedrock:ApplyGuardrail"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestedRegion": [
+            "eu-central-1",
+            "eu-north-1",
+            "eu-south-1",
+            "eu-south-2",
+            "eu-west-1",
+            "eu-west-3"
+          ]
+        }
+      }
+    }
+  ]
+}

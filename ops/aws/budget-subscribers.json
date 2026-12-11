@@ -1,0 +1,6 @@
+[
+  {
+    "SubscriptionType": "EMAIL",
+    "Address": "<ALERT_EMAIL>"
+  }
+]
