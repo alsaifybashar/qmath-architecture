@@ -34,19 +34,7 @@ Roles: **owner** = platform owner (primary on-call); **backup** = backup operato
 
 ## RB-01 Database restore
 
-- **Trigger:** data loss or corruption in prod; a migration damaged data and a forward fix is not possible; a restore drill (quarterly).
-- **Diagnosis:** identify the affected schemas and tables and the last known-good time (Sentry, audit log, `platform.job_runs`). Decide the scope: one module schema, or the whole database.
-- **Actions:**
-  1. Declare the incident (PB-02). Turn on maintenance for the affected modules (RB-02).
-  2. Pick the restore point: PITR timestamp (if enabled), the Supabase daily backup, or the latest off-site dump in `qmath-prod-offsite`.
-  3. **Whole database:** restore into a **new** Supabase project in `eu-north-1` (dashboard "Restore to new project", or `pg_restore` of the off-site dump into a fresh project with the same migrations applied). **One module:** `pg_restore --schema=<module>` of the dump into a side schema `<module>_restore`, then copy the rows back by SQL.
-  4. Run **RB-05** (erasure ledger replay) for every ledger entry newer than the restore point. Mandatory before any cut-over.
-  5. Re-import admin audit rows newer than the restore point from the Object Lock copy.
-  6. Smoke-test against the restored project from a Vercel preview deployment.
-  7. Cut over: update the Supabase environment variables in the Vercel prod projects and redeploy (whole database), or swap the side schema in (one module). Re-point `pg_cron` consumer and job secrets if the project changed.
-  8. Clear maintenance (RB-02). Write an audit record. Keep the old project for 7 days.
-- **Rollback:** before cut-over, discard the new project or side schema. After cut-over, revert the environment variables to the old project (it is kept 7 days).
-- **Escalation:** owner → backup → Supabase support (Pro ticket, mark as production down). DPO if personal data was lost (RB-09).
+The procedure is [rb-01-database-restore.md](rb-01-database-restore.md): trigger, diagnosis, restore from PITR, the Supabase daily backup or the off-site dump (`ops/db/restore.sh`), the RB-05 erasure-ledger replay before cut-over, rollback and escalation.
 
 ## RB-02 Maintenance mode
 

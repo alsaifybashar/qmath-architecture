@@ -4,7 +4,7 @@
 # so roles, grants, event triggers and queues come from the migrations.
 # Usage: restore.sh <qmath-<label>-<stamp>.dump.gpg | s3://qmath-prod-offsite/pg_dump/<label>/qmath-<label>-<stamp>.dump.gpg>
 #   The Auth dump of the same run (`-auth.dump.gpg`) must sit next to it. Both are required.
-# Env: SCRATCH_DATABASE_URL, PROD_PROJECT_REF, BACKUP_PASSPHRASE. An s3:// source needs AWS credentials
+# Env: SCRATCH_DATABASE_URL, PROD_PROJECT_REF, DEV_PROJECT_REF, BACKUP_PASSPHRASE. An s3:// source needs AWS credentials
 # with s3:GetObject on pg_dump/*; the CI role is write-only by design.
 set -euo pipefail
 
@@ -17,12 +17,16 @@ usage() {
 [[ "$1" == *.dump.gpg ]] || usage
 : "${SCRATCH_DATABASE_URL:?set SCRATCH_DATABASE_URL to the session pooler URL of the scratch project}"
 : "${PROD_PROJECT_REF:?set PROD_PROJECT_REF so the script can refuse a prod target}"
+: "${DEV_PROJECT_REF:?set DEV_PROJECT_REF so the script can refuse a dev target}"
 : "${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE to the dump passphrase}"
 
-if [[ "$SCRATCH_DATABASE_URL" == *"$PROD_PROJECT_REF"* ]]; then
-  echo "refusing: SCRATCH_DATABASE_URL points at the prod project" >&2
-  exit 1
-fi
+# The load starts by truncating every module table, so only a scratch project is an acceptable target.
+for ref in "$PROD_PROJECT_REF" "$DEV_PROJECT_REF"; do
+  if [[ "$SCRATCH_DATABASE_URL" == *"$ref"* ]]; then
+    echo "refusing: SCRATCH_DATABASE_URL points at the prod or dev project" >&2
+    exit 1
+  fi
+done
 
 export PGSSLMODE=require
 

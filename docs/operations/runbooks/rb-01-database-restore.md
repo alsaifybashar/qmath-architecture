@@ -78,12 +78,12 @@ Each nightly run uploads two encrypted files under the same timestamp to `pg_dum
    c. Run the restore. Replace the placeholders and use the newest dump before the bad time. Use `set -o pipefail` so the exit code comes from the script and not from `tee`:
    ```
    set -o pipefail
-   export PROD_PROJECT_REF=<prod project ref>
+   export PROD_PROJECT_REF=<prod project ref> DEV_PROJECT_REF=<dev project ref>
    export SCRATCH_DATABASE_URL='postgresql://...pooler.supabase.com:5432/postgres?sslmode=require'
-   export BACKUP_PASSPHRASE='<from password manager>'
+   read -rs -p 'Backup passphrase: ' BACKUP_PASSPHRASE && export BACKUP_PASSPHRASE   # not saved in shell history
    ops/db/restore.sh s3://qmath-prod-offsite/pg_dump/prod/<file>.dump.gpg 2>&1 | tee restore-<yyyymmdd>.log
    ```
-   - The script refuses a target URL that contains `PROD_PROJECT_REF`.
+   - The script refuses a target URL that contains `PROD_PROJECT_REF` or `DEV_PROJECT_REF`: it empties the target's tables first.
    - The script stops before it changes anything if the scratch project does not have the 12 platform and module schemas (step 3b not done) or if the passphrase is wrong.
    - The script then empties the tables of the 12 schemas and the three Auth tables in the scratch project. The migrations insert seed rows, and the dump replaces them with the prod copies. Only run it against the scratch project.
    - The script loads in two steps, each in one transaction. First the Auth users, then the module data, with the `platform` schema loaded first, because the outbox trigger checks `platform.event_producers` for every outbox row it copies. If a step fails, that step is rolled back. Read the log, fix the cause and run the whole script again: it empties the tables again first, so a rerun is safe. Do not accept partial results.
