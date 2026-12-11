@@ -25,16 +25,17 @@ const GDPR_PART_EVENTS = ['gdpr.erasure.completed', 'gdpr.export.part.ready'] as
 /**
  * Producer/consumer matrix from events.md §5, with "see §3" expanded from the §3 rule table
  * (one rule per consuming module). `exam.graded` for notifications is filtered to `data.final = true`
- * by the rule, not here.
+ * by the rule, not here. Every module with student routes consumes `config.deployed` to keep its own copy of its
+ * maintenance state (modules never read admin.maintenance).
  */
 export const MODULE_EVENT_MATRIX = {
   profile: {
     publishes: USER_EVENTS,
-    consumes: ['subscription.changed', 'gdpr.erasure.completed', 'gdpr.export.part.ready'],
+    consumes: ['subscription.changed', 'gdpr.erasure.completed', 'gdpr.export.part.ready', 'config.deployed'],
   },
   content: {
     publishes: ['content.published', 'content.unpublished', 'lesson.completed', ...GDPR_PART_EVENTS],
-    consumes: ['subscription.changed', 'user.deleted', 'user.export.requested'],
+    consumes: ['subscription.changed', 'user.deleted', 'user.export.requested', 'config.deployed'],
   },
   exams: {
     publishes: [
@@ -52,6 +53,7 @@ export const MODULE_EVENT_MATRIX = {
       'subscription.changed',
       'user.deleted',
       'user.export.requested',
+      'config.deployed',
     ],
   },
   tutor: {
@@ -75,6 +77,7 @@ export const MODULE_EVENT_MATRIX = {
       'user.reinstated',
       'user.deleted',
       'user.export.requested',
+      'config.deployed',
     ],
   },
   analytics: {
@@ -113,6 +116,7 @@ export const MODULE_EVENT_MATRIX = {
       'subscription.changed',
       'user.deleted',
       'user.export.requested',
+      'config.deployed',
     ],
   },
   planner: {
@@ -133,6 +137,7 @@ export const MODULE_EVENT_MATRIX = {
       'user.deletion.cancelled',
       'user.deleted',
       'user.export.requested',
+      'config.deployed',
     ],
   },
   notifications: {
@@ -157,6 +162,7 @@ export const MODULE_EVENT_MATRIX = {
       'refund.issued',
       'user.deleted',
       'user.export.requested',
+      'config.deployed',
     ],
   },
   gamification: {
@@ -170,6 +176,7 @@ export const MODULE_EVENT_MATRIX = {
       'study.streak.updated',
       'user.deleted',
       'user.export.requested',
+      'config.deployed',
     ],
   },
   billing: {
@@ -180,6 +187,7 @@ export const MODULE_EVENT_MATRIX = {
       'user.deletion.cancelled',
       'user.deleted',
       'user.export.requested',
+      'config.deployed',
     ],
   },
   admin: {

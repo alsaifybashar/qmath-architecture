@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { createModuleDb } from './db.js';
+
+function fakePool() {
+  const queries: [string, unknown[] | undefined][] = [];
+  let connects = 0;
+  const client = {
+    query: async (text: string, values?: unknown[]) => {
+      queries.push([text, values]);
+      if (text === 'select boom') throw new Error('boom');
+      return { rows: [] };
+    },
+    release: () => undefined,
+  };
+  const pool = { connect: async () => (connects++, client), end: async () => undefined } as never;
+  return { pool, queries, connects: () => connects };
+}
+
+describe('createModuleDb', () => {
+  it('switches to the module role and sets the student claims in one transaction', async () => {
+    const { pool, queries } = fakePool();
+    const db = createModuleDb('profile', { pool });
+    await db.run({ kind: 'student', claims: { 'qm:uid': '01JTESTSTVDENTA00000000000' } }, (tx) => tx.query('select 1'));
+    expect(queries).toEqual([
+      ['begin', undefined],
+      ['set local role qm_profile', undefined],
+      ['select set_config($1, $2, true)', ['request.jwt.claims', '{"qm:uid":"01JTESTSTVDENTA00000000000"}']],
+      ['select 1', undefined],
+      ['commit', undefined],
+    ]);
+  });
+
+  it('marks system work with qm.actor', async () => {
+    const { pool, queries } = fakePool();
+    await createModuleDb('content', { pool }).run({ kind: 'system' }, async () => undefined);
+    expect(queries[2]).toEqual(['select set_config($1, $2, true)', ['qm.actor', 'system']]);
+  });
+
+  it('refuses a student actor without qm:uid before connecting', async () => {
+    const { pool, connects } = fakePool();
+    await expect(createModuleDb('profile', { pool }).run({ kind: 'student', claims: { role: 'authenticated' } }, async () => 1)).rejects.toThrow(
+      'without qm:uid',
+    );
+    expect(connects()).toBe(0);
+  });
+
+  it('rolls back when the work throws', async () => {
+    const { pool, queries } = fakePool();
+    await expect(createModuleDb('profile', { pool }).run({ kind: 'system' }, (tx) => tx.query('select boom'))).rejects.toThrow('boom');
+    expect(queries.at(-1)).toEqual(['rollback', undefined]);
+  });
+
+  it('needs the module connection string', async () => {
+    delete process.env['PROFILE_DATABASE_URL'];
+    await expect(createModuleDb('profile').run({ kind: 'system' }, async () => 1)).rejects.toThrow('PROFILE_DATABASE_URL is not set');
+  });
+});

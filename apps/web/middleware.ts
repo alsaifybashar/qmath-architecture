@@ -7,8 +7,8 @@ import { localeRedirectPath, requestLocale } from './i18n/routing';
 export const middleware = createPlaneMiddleware({
   plane: 'web',
   forward: (headers) => NextResponse.next({ request: { headers } }),
-  // No maintenanceSource yet: the flag lives in admin.maintenance, which only the admin module may read. The ADM epic
-  // passes its exported reader here; until then every module is served (README §4.5, CLAUDE.md §2.2).
+  // No maintenanceSource here: each module's route handlers check its own maintenance_state copy, kept from
+  // config.deployed events (README §4.5, api.md §2.6).
   intercept: (request) => {
     const url = new URL(request.url);
     const target = localeRedirectPath(url.pathname, url.search, request.headers.get('accept-language'));

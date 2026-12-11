@@ -76,7 +76,7 @@
 - **Mandatory on:** `POST /exams/v1/exams`, `POST /exams/v1/exams/{id}/submit`, `POST /billing/v1/checkout-session`, `POST /admin/v1/users/{id}/refunds`, `POST /admin/v1/users/{id}/subscription/cancel`.
 
 ### 2.6 Maintenance and versioning
-- A module in maintenance mode returns `503 MAINTENANCE` on all routes except `GET /v1/health` and admin routes. The server-side flag is the row for the module in `admin.maintenance` (30 s cache); `/api/config/client.json` is the UI source and is derived from the same table (FR-ADM-06).
+- A module in maintenance mode returns `503 MAINTENANCE` on all routes except `GET /v1/health` and admin routes. The server-side flag is the module's own copy in `<module>.maintenance_state`, kept from `config.deployed` events (30 s cache; modules never read `admin.maintenance`). `/api/config/client.json` is the UI source and is derived from `admin.maintenance` (FR-ADM-06). `config.deployed` carries no end time yet, so `extra.until` is `null` and `Retry-After` is the default.
 - Breaking changes need a new path version (`/v2`), served in parallel for at least one release.
 
 ### 2.7 Health
@@ -282,7 +282,7 @@ Timeouts (ADR-0032 intent): function `maxDuration` 30 s, route budget 25 s, modu
 | GET | `/v1/flags` | admin:admin-super | Feature flags (`admin.flags`) |
 | PUT | `/v1/flags/{flagKey}` | admin:admin-super+stepup | Set; effective within 30 s. Emits `config.deployed` |
 | GET | `/v1/maintenance` | admin:admin-support | Per-module state |
-| PUT | `/v1/maintenance/{module}` | admin:admin-super+stepup | `{enabled, until, message_en, message_sv}`. Writes `admin.maintenance`; server code and `client.json` pick it up within 30 s / 60 s |
+| PUT | `/v1/maintenance/{module}` | admin:admin-super+stepup | `{enabled, until, message_en, message_sv}`. Writes `admin.maintenance` and emits `config.deployed`; module server code (its `maintenance_state` copy) and `client.json` pick it up within about 30 s / 60 s |
 | GET | `/v1/health` | admin:admin-support | Uptime check states, error rates from Sentry, dead-letter queue depths, outbox lag, stale jobs, breaker states, monthly availability figure (cached 5 min) |
 | GET | `/v1/costs` | admin:admin-super | Month-to-date cost from the daily `cost-snapshot` job (Vercel, Supabase and AWS billing APIs) by vendor and service, plus AI spend vs cap |
 | GET / PUT | `/v1/ai/spend-cap` | admin:admin-super (+stepup for PUT) | Global cap, pools, tier quotas, per-user spend soft caps (versioned rows in `tutor.ai_limits`). The cap is recomputed monthly by `ai-cap-recompute` (ADR-0030); PUT is the RB-06 override and writes a new version. The schema enforces global cap = Σ pool caps (ADR-0035). Emits `ai.cap.changed` |
