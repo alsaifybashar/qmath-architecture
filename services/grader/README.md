@@ -1,0 +1,38 @@
+# SymPy grader
+
+The only Python in Qmath (README §5.3, ADR-0017, ADR-0032): a Vercel Python function in `arn1` that grades symbolic and numeric answers. It is stateless and touches no database; the exams module stores the result.
+
+## Contract
+
+`POST /api/grade` with `Authorization: Bearer $GRADER_SECRET` and an optional `x-correlation-id` (echoed back).
+
+```json
+{ "answer": "2x + 3x", "answerKey": "5*x", "tolerance": null, "units": null }
+```
+
+- `answer`: the student's expression, at most 2 KB.
+- `answerKey`: the question's symbolic form or numeric key (string or number).
+- `tolerance` (absolute, inclusive) or `units` switch to numeric grading: the answer must evaluate to a number, optionally with a unit such as `981 cm/s^2`, which is converted to `units` before the comparison.
+- Otherwise the grading is symbolic: both sides are evaluated at seeded random points in [-3, 3] (complex values allowed), falling back to `simplify(answer - key) == 0`.
+
+Response `200`:
+
+```json
+{ "verdict": "CORRECT" | "INCORRECT" | "UNDETERMINED", "reason": null | "WRONG_UNIT" | "PARSE_ERROR" | "TOO_LARGE" | "TIMEOUT" | "TOO_COMPLEX" | "NOT_COMPARABLE" | "ERROR" }
+```
+
+`UNDETERMINED` sends the item to human review (ADR-0017). The same request always gives the same verdict, so the `exams_symbolic` consumer can retry freely.
+
+Errors are problem+json: `401 UNAUTHENTICATED` (wrong or unset secret), `400 VALIDATION_FAILED` (bad JSON, wrong field types, unknown fields, body over 16 KB).
+
+## Limits
+
+- Input is tokenized against a whitelist (numbers, single-letter symbols, `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs pi e`, the units in `UNITS`, and `+ - * / ^ ** ( ) ,`) before `parse_expr` sees it; nothing else is ever evaluated.
+- Each grading runs in a forked child with a 2 s limit and a 1 GB address-space limit, so a hostile input cannot hang the function. The function's `maxDuration` is 4 s: grader 4 s < client 5 s < route 10 s (ADR-0032).
+
+## Develop
+
+```sh
+uv venv -p 3.13 .venv && uv pip install -p .venv/bin/python -r requirements-dev.txt
+.venv/bin/python -m pytest -q
+```
