@@ -12,8 +12,8 @@ set local role qm_profile;
 select set_config('request.jwt.claims', '{"qm:uid": "01JTESTBANNED0000000000000"}', true);
 select throws_ok($$select profile.ban_for_erasure('01JTESTBANNED0000000000000')$$, '42501', null,
   'no ban without an erasure in grace');
-insert into profile.dsr (request_id, user_id, kind, status, requested_by, execute_at)
-values ('01JTESTDSRBAN0000000000000', '01JTESTBANNED0000000000000', 'erasure', 'GRACE', 'student', now() + interval '7 days');
+insert into profile.dsr (request_id, user_id, kind, status, requested_by, execute_at, participants)
+values ('01JTESTDSRBAN0000000000000', '01JTESTBANNED0000000000000', 'erasure', 'GRACE', 'student', now() + interval '7 days', '{content}');
 select lives_ok($$select profile.ban_for_erasure('01JTESTBANNED0000000000000')$$, 'the module bans a user whose erasure is in grace');
 reset role;
 

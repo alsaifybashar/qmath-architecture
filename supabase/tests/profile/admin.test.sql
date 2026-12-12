@@ -27,8 +27,8 @@ select ok((select banned_until > now() + interval '99 years' from auth.users whe
   'suspension bans the auth user and revokes its sessions');
 
 set local role qm_profile;
-insert into profile.dsr (request_id, user_id, kind, status, requested_by, execute_at)
-values ('01JTESTDSRADM1N00000000000', '01JTESTADM1NP0RT0000000000', 'erasure', 'GRACE', 'student', now() + interval '7 days');
+insert into profile.dsr (request_id, user_id, kind, status, requested_by, execute_at, participants)
+values ('01JTESTDSRADM1N00000000000', '01JTESTADM1NP0RT0000000000', 'erasure', 'GRACE', 'student', now() + interval '7 days', '{content}');
 update profile.users set status = 'active' where user_id = '01JTESTADM1NP0RT0000000000';
 select profile.apply_suspension('01JTESTADM1NP0RT0000000000');
 reset role;

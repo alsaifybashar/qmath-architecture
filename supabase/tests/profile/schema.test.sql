@@ -76,14 +76,14 @@ insert into profile.erased (user_id, erasure_request_id, erased_at) values
 select profile.purge_retention();
 select results_eq($$select status from profile.dsr where request_id in ('01JTESTDSR0000000000000003', '01JTESTDSR0000000000000004') order by request_id$$,
                   $$values ('EXPIRED'), ('READY')$$, 'exports past their download window expire');
-insert into profile.dsr (request_id, user_id, kind, status, requested_by, execute_at, updated_at) values
-  ('01JTESTDSR0000000000000006', '01JTESTSTVDENTA00000000000', 'erasure', 'COMPLETED', 'student', now(), now() - interval '101 days');
+insert into profile.dsr (request_id, user_id, kind, status, requested_by, execute_at, updated_at, participants) values
+  ('01JTESTDSR0000000000000006', '01JTESTSTVDENTA00000000000', 'erasure', 'COMPLETED', 'student', now(), now() - interval '101 days', '{content}');
 select profile.purge_retention();
 select is((select count(*)::int from profile.dsr where request_id = '01JTESTDSR0000000000000006'), 0, 'finished trackers older than 100 days are purged');
 select results_eq($$select user_id from profile.erased where user_id like '01JTEST%'$$, $$values ('01JTESTERASEDNEW0000000000')$$,
                   'erasure copies older than 100 days are purged');
-select throws_ok($$insert into profile.dsr (request_id, user_id, kind, status, requested_by)
-                   values ('01JTESTDSR0000000000000005', '01JTESTSTVDENTA00000000000', 'erasure', 'GRACE', 'student')$$,
+select throws_ok($$insert into profile.dsr (request_id, user_id, kind, status, requested_by, participants)
+                   values ('01JTESTDSR0000000000000005', '01JTESTSTVDENTA00000000000', 'erasure', 'GRACE', 'student', '{content}')$$,
                  '23514', null, 'an erasure needs its execute_at');
 
 select * from finish();
