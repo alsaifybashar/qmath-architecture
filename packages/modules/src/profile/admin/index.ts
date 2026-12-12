@@ -63,12 +63,15 @@ interface UserRow {
   erasure_pending: boolean;
 }
 
-async function findUser(tx: Sql, userId: string, lock = false): Promise<UserRow | undefined> {
+// The lock the student export and erasure routes take, so a state check cannot race a new tracker or ban.
+const lockUser = (tx: Sql, userId: string) => tx.query(`select pg_advisory_xact_lock(hashtextextended('profile-dsr:' || $1, 0))`, [userId]);
+
+async function findUser(tx: Sql, userId: string): Promise<UserRow | undefined> {
   const { rows } = await tx.query<UserRow>(
     `select u.user_id, u.tier, u.status, u.locale, u.created_at, u.last_active_at,
        exists (select 1 from profile.dsr d where d.user_id = u.user_id and d.kind = 'erasure'
                and d.status in ('GRACE', 'IN_PROGRESS')) as erasure_pending
-     from profile.users u where u.user_id = $1${lock ? ' for update of u' : ''}`,
+     from profile.users u where u.user_id = $1`,
     [userId],
   );
   return rows[0];
@@ -94,7 +97,8 @@ export function createProfileAdmin(db: ModuleDb): ProfileAdminPort {
     assertAdmin(admin, SUPPORT);
     assertUserId(userId);
     return system(async (tx) => {
-      const row = await findUser(tx, userId, true);
+      await lockUser(tx, userId);
+      const row = await findUser(tx, userId);
       if (!row) throw problems.notFound();
       if (row.erasure_pending) throw problems.conflict({ detail: 'An erasure is pending for this user.' });
       if (row.status === to) return overview(row);
@@ -141,11 +145,10 @@ export function createProfileAdmin(db: ModuleDb): ProfileAdminPort {
       assertAdmin(admin, SUPPORT);
       assertUserId(userId);
       return system(async (tx) => {
-        const { rows } = await tx.query<{ tenant_id: string }>('select tenant_id from profile.users where user_id = $1 for update', [userId]);
+        await lockUser(tx, userId);
+        const { rows } = await tx.query<{ tenant_id: string }>('select tenant_id from profile.users where user_id = $1', [userId]);
         const tenant = rows[0]?.tenant_id;
         if (tenant === undefined) throw problems.notFound();
-        // The same lock the student route takes, so the two cannot create two trackers at once.
-        await tx.query(`select pg_advisory_xact_lock(hashtextextended('profile-dsr:' || $1, 0))`, [userId]);
         const active = await tx.query(
           `select 1 from profile.dsr where user_id = $1 and kind = 'export' and status in ('PENDING', 'PROCESSING') limit 1`,
           [userId],

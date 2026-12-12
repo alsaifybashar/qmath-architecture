@@ -75,6 +75,7 @@ describe('profile admin port', () => {
   it('suspends: updates the status, syncs the auth ban and emits user.suspended without free text', async () => {
     const { port, calls, outbox } = setup();
     expect((await port.suspendUser(ADMIN, USER, ctx)).status).toBe('suspended');
+    expect(calls[0]?.text).toContain('pg_advisory_xact_lock');
     expect(calls.some((c) => c.text.includes('apply_suspension'))).toBe(true);
     const [event] = outbox();
     expect(event).toContain('user.suspended');
