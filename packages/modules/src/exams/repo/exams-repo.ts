@@ -1,6 +1,9 @@
+import { buildEnvelope, writeOutbox } from '@qmath/events';
 import type { Sql } from '@qmath/events';
+import type { DetailType, EventData } from '@qmath/contracts/events';
 import type { CursorKey } from '@qmath/server';
-import type { AttemptRow, Grade, Question, TemplateRow } from '../domain/grading.js';
+import type { ExamItemRow, ExamMode, ExamRow, GradingStatus, ItemGrade } from '../domain/exam.js';
+import type { AttemptRow, Bilingual, Grade, Question, TemplateRow } from '../domain/grading.js';
 
 const ATTEMPT_COLUMNS = 'attempt_id, exercise_id, status, correct, score, max_score, feedback, provisional, created_at';
 
@@ -20,8 +23,11 @@ export async function publishedQuestion(tx: Sql, questionId: string): Promise<(Q
     [questionId],
   );
   const row = rows[0];
-  return row && { ...row, tolerance: row.tolerance === null ? null : Number(row.tolerance) };
+  return row && numericTolerance(row);
 }
+
+const numericTolerance = <T extends { tolerance: string | null }>(row: T) => ({ ...row, tolerance: row.tolerance === null ? null : Number(row.tolerance) });
+const QUESTION_KEY = 'q.type, q.answer_key as "answerKey", q.tolerance, q.units, q.rubric';
 
 export interface NewAttempt {
   attemptId: string;
@@ -57,7 +63,7 @@ export async function insertAttempt(tx: Sql, a: NewAttempt): Promise<void> {
 }
 
 /** ADR-0032: a deferred symbolic check is graded by the `exams_symbolic` consumer. */
-export async function enqueueSymbolic(tx: Sql, message: { attemptId: string; userId: string; questionId: string; kind: 'exercise' }): Promise<void> {
+export async function enqueueSymbolic(tx: Sql, message: { attemptId: string; userId: string; questionId: string; kind: 'exam' | 'exercise' }): Promise<void> {
   await tx.query(`select pgmq.send('exams_symbolic', $1::jsonb)`, [JSON.stringify(message)]);
 }
 
@@ -77,6 +83,144 @@ export async function attempt(tx: Sql, userId: string, attemptId: string): Promi
     [userId, attemptId],
   );
   return rows[0];
+}
+
+export async function template(tx: Sql, templateId: string) {
+  const { rows } = await tx.query<{ course_id: string; duration_sec: number; question_count: number; premium: boolean }>(
+    'select course_id, duration_sec, question_count, premium from exams.templates where template_id = $1 and unpublished_at is null',
+    [templateId],
+  );
+  return rows[0];
+}
+
+/** Seeded random pick (README §5.3): the same seed gives the same questions in the same order. */
+export async function pickQuestions(tx: Sql, courseId: string, seed: number, count: number) {
+  const { rows } = await tx.query<Pick<ExamItemRow, 'question_id' | 'type' | 'stem'> & Pick<Question, 'rubric'> & { version: number }>(
+    `select question_id, version, type, stem, rubric from exams.question_bank
+      where course_id = $1 and unpublished_at is null and not premium order by md5(question_id || $2::text) limit $3`,
+    [courseId, seed, count],
+  );
+  return rows;
+}
+
+export interface NewExam {
+  attemptId: string;
+  userId: string;
+  tenantId: string;
+  templateId: string;
+  mode: ExamMode;
+  seed: number;
+  deadline: string;
+  items: { questionId: string; version: number; maxScore: number }[];
+}
+
+export async function insertExam(tx: Sql, e: NewExam): Promise<void> {
+  await tx.query(
+    `insert into exams.attempts (attempt_id, user_id, tenant_id, template_id, mode, seed, deadline) values ($1, $2, $3, $4, $5, $6, $7)`,
+    [e.attemptId, e.userId, e.tenantId, e.templateId, e.mode, e.seed, e.deadline],
+  );
+  await tx.query(
+    `insert into exams.attempt_items (attempt_id, question_id, user_id, tenant_id, question_version, position, max_score)
+     select $1, q.id, $2, $3, q.version, q.ord - 1, q.max from unnest($4::text[], $5::int[], $6::numeric[]) with ordinality q(id, version, max, ord)`,
+    [e.attemptId, e.userId, e.tenantId, e.items.map((i) => i.questionId), e.items.map((i) => i.version), e.items.map((i) => i.maxScore)],
+  );
+}
+
+const EXAM_COLUMNS = 'attempt_id, template_id, mode, status, grading_status, score, max_score, passed, deadline, created_at, submitted_at';
+
+export async function exams(tx: Sql, userId: string, cursor: CursorKey | undefined, limit: number): Promise<ExamRow[]> {
+  const { rows } = await tx.query<ExamRow>(
+    `select ${EXAM_COLUMNS} from exams.attempts
+      where user_id = $1 and ($2::text is null or attempt_id < $2) order by attempt_id desc limit $3`,
+    [userId, typeof cursor?.['id'] === 'string' ? cursor['id'] : null, limit + 1],
+  );
+  return rows;
+}
+
+export async function exam(tx: Sql, userId: string, attemptId: string): Promise<ExamRow | undefined> {
+  const { rows } = await tx.query<ExamRow>(`select ${EXAM_COLUMNS} from exams.attempts where user_id = $1 and attempt_id = $2`, [userId, attemptId]);
+  return rows[0];
+}
+
+export async function examItems(tx: Sql, userId: string, attemptId: string): Promise<ExamItemRow[]> {
+  const { rows } = await tx.query<ExamItemRow>(
+    `select i.question_id, q.type, q.stem, i.max_score, i.answer, i.status, i.score, i.feedback, i.provisional
+       from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id
+      where i.user_id = $1 and i.attempt_id = $2 order by i.position`,
+    [userId, attemptId],
+  );
+  return rows;
+}
+
+/** The item with its attempt's state and its answer key, for autosave validation. */
+export async function itemForSave(tx: Sql, userId: string, attemptId: string, questionId: string) {
+  const { rows } = await tx.query<Question & Pick<ExamRow, 'status' | 'deadline'> & { tolerance: string | null }>(
+    `select a.status, a.deadline, ${QUESTION_KEY}
+       from exams.attempt_items i join exams.attempts a on a.attempt_id = i.attempt_id join exams.question_bank q on q.question_id = i.question_id
+      where i.user_id = $1 and i.attempt_id = $2 and i.question_id = $3`,
+    [userId, attemptId, questionId],
+  );
+  return rows[0] && numericTolerance(rows[0]);
+}
+
+export async function saveAnswer(tx: Sql, userId: string, attemptId: string, questionId: string, answer: unknown): Promise<void> {
+  await tx.query(
+    'update exams.attempt_items set answer = $4, answered_at = now() where user_id = $1 and attempt_id = $2 and question_id = $3',
+    [userId, attemptId, questionId, JSON.stringify(answer)],
+  );
+}
+
+/** The conditional ACTIVE -> SUBMITTED update shared by manual, lazy and auto submit. Undefined when it was not ACTIVE. */
+export async function closeExam(tx: Sql, userId: string, attemptId: string, submittedAt: string) {
+  const { rows } = await tx.query<Pick<ExamRow, 'template_id' | 'created_at'>>(
+    `update exams.attempts set status = 'SUBMITTED', submitted_at = $3 where user_id = $1 and attempt_id = $2 and status = 'ACTIVE'
+     returning template_id, created_at`,
+    [userId, attemptId, submittedAt],
+  );
+  return rows[0];
+}
+
+export async function itemsToGrade(tx: Sql, userId: string, attemptId: string) {
+  const { rows } = await tx.query<Question & { question_id: string; answer: unknown; tolerance: string | null }>(
+    `select i.question_id, i.answer, ${QUESTION_KEY}
+       from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id where i.user_id = $1 and i.attempt_id = $2`,
+    [userId, attemptId],
+  );
+  return rows.map(numericTolerance);
+}
+
+export async function saveGrades(tx: Sql, userId: string, attemptId: string, grades: (ItemGrade & { questionId: string })[]): Promise<void> {
+  await tx.query(
+    `update exams.attempt_items i set status = g.status, score = g.score, feedback = g.feedback,
+            graded_at = case when g.status = 'GRADED' then now() end
+       from unnest($3::text[], $4::text[], $5::numeric[], $6::jsonb[]) g(question_id, status, score, feedback)
+      where i.user_id = $1 and i.attempt_id = $2 and i.question_id = g.question_id`,
+    [
+      userId,
+      attemptId,
+      grades.map((g) => g.questionId),
+      grades.map((g) => g.status),
+      grades.map((g) => g.score),
+      grades.map((g) => (g.feedback === null ? null : JSON.stringify(g.feedback satisfies Bilingual))),
+    ],
+  );
+}
+
+/** Sets the grading status; the score is final only when COMPLETE. */
+export async function finishGrading(tx: Sql, userId: string, attemptId: string, gradingStatus: GradingStatus): Promise<void> {
+  await tx.query(
+    `update exams.attempts a set grading_status = $3, score = case when $3 = 'COMPLETE' then s.score end, max_score = s.max,
+            graded_at = case when $3 = 'COMPLETE' then now() end
+       from (select coalesce(sum(score), 0) score, coalesce(sum(max_score), 0) max from exams.attempt_items
+              where user_id = $1 and attempt_id = $2) s
+      where a.user_id = $1 and a.attempt_id = $2`,
+    [userId, attemptId, gradingStatus],
+  );
+}
+
+/** ADR-0010: call inside the transaction of the state change the event reports. */
+export function emit<K extends Extract<DetailType, 'exam.started' | 'exam.submitted'>>(tx: Sql, detailType: K, data: EventData<K>, correlationId: string) {
+  return writeOutbox(tx, 'exams', buildEnvelope('exams', detailType, data, { correlationId }));
 }
 
 export async function healthProbe(tx: Sql): Promise<void> {
