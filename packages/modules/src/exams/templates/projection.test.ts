@@ -60,11 +60,18 @@ describe('projectPublished', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('throws, so the queue retries, when content cannot serve that exact version', async () => {
+  it('skips a version content no longer publishes, so an unpublish that arrived first wins', async () => {
     const { tx, calls } = recorder();
-    await expect(projectPublished(tx, published('examQuestion', QID, 3), source({ question: async () => undefined }))).rejects.toThrow();
-    await expect(projectPublished(tx, published('examQuestion', QID, 4), source())).rejects.toThrow(/v4/);
-    await expect(projectPublished(tx, published('examQuestion', QID, 3), source({ question: async () => { throw new Error('content down'); } }))).rejects.toThrow('content down');
+    await projectPublished(tx, published('examQuestion', QID, 3), source({ question: async () => undefined }));
+    await projectPublished(tx, published('examQuestion', QID, 4), source());
+    await projectPublished(tx, published('examTemplate', TID, 2), source({ template: async () => undefined }));
+    expect(calls).toHaveLength(0);
+  });
+
+  it('throws, so the queue retries, when content cannot be reached', async () => {
+    const { tx, calls } = recorder();
+    const down = source({ question: async () => { throw new Error('content down'); } });
+    await expect(projectPublished(tx, published('examQuestion', QID, 3), down)).rejects.toThrow('content down');
     expect(calls).toHaveLength(0);
   });
 

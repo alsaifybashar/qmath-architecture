@@ -32,7 +32,8 @@ export interface PublishedTemplate {
 
 /**
  * Reads one published exam item, answer key included, through the content module's exported interface (README §4.4).
- * `content.published` carries only IDs, and exams never reads content tables.
+ * `content.published` carries only IDs, and exams never reads content tables. Returns undefined when that exact
+ * version is not the one published now; a failure to reach content throws.
  */
 export interface ExamContentSource {
   question(questionId: string, version: number): Promise<PublishedQuestion | undefined>;
@@ -44,14 +45,13 @@ const NEWER = (t: string) => `${t}.version < excluded.version or (${t}.version =
 
 /**
  * Applies `content.published` for exam questions and templates; other item types are not the exams module's.
- * A missing or mismatched item throws, so the message is retried and, after 5 reads, dead-lettered.
+ * Events arrive unordered, so content is asked at apply time: a version it no longer publishes is skipped, and an
+ * unpublish that arrived first therefore wins. A content failure throws, so the message is retried.
  */
 export async function projectPublished(tx: Sql, data: EventData<'content.published'>, source: ExamContentSource): Promise<void> {
   if (data.itemType === 'examQuestion') {
     const q = await source.question(data.itemId, data.version);
-    if (!q || q.questionId !== data.itemId || q.version !== data.version) {
-      throw new Error(`exam question ${data.itemId} v${data.version} is not readable from content`);
-    }
+    if (!q || q.questionId !== data.itemId || q.version !== data.version) return;
     await tx.query(
       `insert into exams.question_bank as q (question_id, version, course_id, type, stem, answer_key, tolerance, units,
          symbolic_form, rubric, topic_ids, premium, published_at, unpublished_at)
@@ -70,9 +70,7 @@ export async function projectPublished(tx: Sql, data: EventData<'content.publish
     );
   } else if (data.itemType === 'examTemplate') {
     const t = await source.template(data.itemId, data.version);
-    if (!t || t.templateId !== data.itemId || t.version !== data.version) {
-      throw new Error(`exam template ${data.itemId} v${data.version} is not readable from content`);
-    }
+    if (!t || t.templateId !== data.itemId || t.version !== data.version) return;
     await tx.query(
       `insert into exams.templates as t (template_id, version, course_id, title, duration_sec, question_count, selection,
          premium, unpublished_at)
