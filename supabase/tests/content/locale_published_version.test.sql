@@ -1,6 +1,8 @@
 begin;
 select plan(6);
 
+grant usage on schema extensions to qm_content, qm_profile;
+
 select has_column('content', 'items', 'published_version_en', 'items have an English live version');
 select has_column('content', 'items', 'published_version_sv', 'items have a Swedish live version');
 
