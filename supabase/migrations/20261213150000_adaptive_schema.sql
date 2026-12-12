@@ -15,7 +15,8 @@ begin
 end
 $$;
 
--- Per-topic knowledge tracing state. source_event_at is the time guard for unordered delivery.
+-- Per-topic knowledge tracing state. Attempts accumulate, so a late event still counts; source_event_at records the
+-- newest event applied (the time guard for mastery itself, which profile.mastery.updated reports).
 create table adaptive.mastery (
   user_id text not null check (user_id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
   topic_id text not null check (topic_id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
