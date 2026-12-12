@@ -1,16 +1,19 @@
 import { eraseEventTraces } from '@qmath/events';
 import type { EventHandlers } from '@qmath/events';
 import { applyConfigDeployed } from '../../maintenance.js';
+import { contentExportHandler } from '../privacy/export.js';
+import type { WriteExportPart } from '../privacy/export.js';
 import { contentPrivacy } from './privacy.js';
 import { emitErasureCompleted } from './producers.js';
 
 /**
  * The handlers for the detail-types content consumes (events.md §5). Each runs in the transaction `drainQueue` opened.
- * `user.export.requested` has no handler yet: the drain archives it as `ignored` until the export storage helper lands
- * (`contentPrivacy.export` and `emitExportPartReady` are ready for it).
+ * `writeExportPart` stores the `user.export.requested` part in the `gdpr-exports` bucket.
  */
-export function contentEventHandlers(): EventHandlers {
+export function contentEventHandlers(writeExportPart: WriteExportPart): EventHandlers {
   return {
+    'user.export.requested': contentExportHandler(writeExportPart),
+
     // Version guard: apply only a newer `stripe_event_created`, or an equal one with a greater Stripe event ID
     // (tie-break, so two events in the same second converge on the same row in any order; events.md §2).
     'subscription.changed': async (event, { tx }) => {

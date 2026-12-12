@@ -21,18 +21,19 @@ function consumed<K extends keyof typeof eventFixtures>(detailType: K): Consumed
   return { detailType, source: 'qmath.test', meta: fixture.meta, data: fixture.data } as unknown as ConsumedEvent<K>;
 }
 
+const noWrite = async () => undefined;
 const ctx = (tx: Sql, over: Partial<HandlerContext> = {}): HandlerContext => ({ tx, replayName: null, sideEffects: true, ...over });
 
 describe('handles exactly the detail-types content consumes', () => {
-  it('registers subscription.changed, user.deleted and config.deployed; user.export.requested is not consumed yet', () => {
-    expect(Object.keys(contentEventHandlers()).sort()).toEqual(['config.deployed', 'subscription.changed', 'user.deleted']);
+  it('registers subscription.changed, user.deleted, user.export.requested and config.deployed', () => {
+    expect(Object.keys(contentEventHandlers(noWrite)).sort()).toEqual(['config.deployed', 'subscription.changed', 'user.deleted', 'user.export.requested']);
   });
 });
 
 describe('subscription.changed', () => {
   it('upserts the entitlement copy with a stripe_event_created guard', async () => {
     const { tx, calls } = recorder();
-    await contentEventHandlers()['subscription.changed']?.(consumed('subscription.changed'), ctx(tx));
+    await contentEventHandlers(noWrite)['subscription.changed']?.(consumed('subscription.changed'), ctx(tx));
     expect(calls).toHaveLength(1);
     const sql = calls[0]?.text ?? '';
     expect(sql).toContain('insert into content.entitlements');
@@ -47,7 +48,7 @@ describe('subscription.changed', () => {
 describe('user.deleted', () => {
   it('erases rows, then outbox traces and tombstone, then writes gdpr.erasure.completed last', async () => {
     const { tx, calls } = recorder((text) => (text.includes('erase_outbox') ? [{ n: 4 }] : text.includes('count(*)') ? [{ n: 2 }] : []));
-    await contentEventHandlers()['user.deleted']?.(consumed('user.deleted'), ctx(tx));
+    await contentEventHandlers(noWrite)['user.deleted']?.(consumed('user.deleted'), ctx(tx));
     const steps = calls.map((c) => c.text.replace(/\s+/g, ' '));
     expect(steps[0]).toContain('delete from content.progress where user_id = $1');
     expect(steps[1]).toContain('delete from content.entitlements where user_id = $1');
@@ -73,14 +74,14 @@ describe('user.deleted', () => {
 
   it('propagates a failure so the transaction rolls back and the message is retried', async () => {
     const tx: Sql = { query: async () => Promise.reject(new Error('db down')) };
-    await expect(contentEventHandlers()['user.deleted']?.(consumed('user.deleted'), ctx(tx))).rejects.toThrow('db down');
+    await expect(contentEventHandlers(noWrite)['user.deleted']?.(consumed('user.deleted'), ctx(tx))).rejects.toThrow('db down');
   });
 });
 
 describe('config.deployed', () => {
   it('stores whether content is in maintenance, guarded by event time', async () => {
     const { tx, calls } = recorder();
-    await contentEventHandlers()['config.deployed']?.(consumed('config.deployed'), ctx(tx));
+    await contentEventHandlers(noWrite)['config.deployed']?.(consumed('config.deployed'), ctx(tx));
     expect(calls[0]?.text).toContain('"content".maintenance_state');
     expect(calls[0]?.text).toContain('event_time < excluded.event_time');
     expect(calls[0]?.values).toEqual(['content', false, '17', eventFixtures['config.deployed'].meta.occurredAt]);

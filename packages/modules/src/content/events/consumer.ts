@@ -3,6 +3,7 @@ import type { Database, DrainLogEntry, DrainResult } from '@qmath/events';
 import { problems } from '@qmath/server';
 import type { HttpResult, SharedSecrets } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
+import type { WriteExportPart } from '../privacy/export.js';
 import { contentEventHandlers } from './handlers.js';
 
 /** Stop starting batches after this long: the route's budget is 30 s (`maxDuration`), and a batch can take several seconds. */
@@ -12,6 +13,8 @@ export interface ContentConsumerDeps {
   db: ModuleDb;
   /** Current and previous `CONSUMER_SECRET` (runbooks README, secret rotation). */
   secrets: () => SharedSecrets;
+  /** Stores GDPR export parts in the `gdpr-exports` bucket (events.md §6.2). */
+  writeExportPart: WriteExportPart;
   /** Receives one entry per message: IDs and outcomes only. */
   log?: (entry: DrainLogEntry) => void;
   now?: () => number;
@@ -35,7 +38,7 @@ export function drainDatabase(db: ModuleDb): Database {
 export function createContentConsumer(deps: ContentConsumerDeps) {
   const now = deps.now ?? Date.now;
   const database = drainDatabase(deps.db);
-  const handlers = contentEventHandlers();
+  const handlers = contentEventHandlers(deps.writeExportPart);
 
   return async function consume(request: Request): Promise<HttpResult> {
     if (!verifyConsumerToken(request.headers.get('authorization'), 'content', deps.secrets(), now() / 1000)) {
