@@ -16,7 +16,7 @@ import {
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { Sql } from '@qmath/events';
 import type { ModuleDb } from '../../db.js';
-import { gradeItem, gradingStatusOf, isExpired, parseExamStart, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
+import { GRACE_MS, gradeItem, gradingStatusOf, isExpired, parseExamStart, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
 import { checkAnswer, iso, maxScoreOf, parseAnswerBody, toAttempt, toTemplate } from '../domain/grading.js';
 import type { Locale } from '../domain/grading.js';
 import * as repo from '../repo/exams-repo.js';
@@ -165,8 +165,8 @@ export function createExamsApi(deps: ExamsApiDeps) {
   };
 
   /** Submits an ACTIVE attempt: auto items graded in process, symbolic items queued (ADR-0032). Undefined when not ACTIVE. */
-  async function submitFlow(tx: Sql, userId: string, attemptId: string, reason: 'manual' | 'timeout', correlationId: string) {
-    const submittedAt = iso(new Date(now()));
+  async function submitFlow(tx: Sql, userId: string, attemptId: string, reason: 'manual' | 'timeout', correlationId: string, at = now()) {
+    const submittedAt = iso(new Date(at));
     const closed = await repo.closeExam(tx, userId, attemptId, submittedAt);
     if (!closed) return undefined;
     const items = await repo.itemsToGrade(tx, userId, attemptId);
@@ -179,7 +179,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
     // shortcut: ai.grading.requested and exam.graded (final, with perTopic and passed) are left to EXM-06; emit them in this transaction then.
     await repo.emit(tx, 'exam.submitted', {
       userId, attemptId, reason, submittedAt,
-      durationSec: Math.max(0, Math.round((now() - new Date(closed.created_at).getTime()) / 1000)),
+      durationSec: Math.max(0, Math.round((at - new Date(closed.created_at).getTime()) / 1000)),
       pendingAiItems: pending('GRADING_AI').length,
       pendingSymbolicItems: pending('PENDING_SYMBOLIC').length,
     }, correlationId);
@@ -192,7 +192,9 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const exam = await read();
     if (!exam) throw problems.notFound();
     if (!isExpired(exam, now())) return exam;
-    await deps.db.run(system, (tx) => submitFlow(tx, identity.qmathUserId, attemptId, 'timeout', ctx.correlationId));
+    // A timed-out attempt closed at deadline + grace, however late the student comes back.
+    const closedAt = new Date(exam.deadline).getTime() + GRACE_MS;
+    await deps.db.run(system, (tx) => submitFlow(tx, identity.qmathUserId, attemptId, 'timeout', ctx.correlationId, closedAt));
     return (await read()) ?? exam;
   }
 
@@ -232,7 +234,8 @@ export function createExamsApi(deps: ExamsApiDeps) {
       await repo.saveAnswer(tx, identity.qmathUserId, attemptId, questionId, answer);
     }).catch((error: unknown) => {
       // exams.guard_student_writes closes the attempt by the database clock; a save racing the close lands here.
-      throw (error as { code?: string }).code === '42501' ? problems.examClosed() : error;
+      const { code, message } = error as { code?: string; message?: string };
+      throw code === '42501' && message?.includes('the attempt is closed') ? problems.examClosed() : error;
     });
     return { status: 204, headers: PRIVATE_HEADERS };
   };

@@ -261,7 +261,7 @@ describe('exam state and history', () => {
     const { api, calls } = setup(examDb({ deadline: new Date(NOW - 16_000) }).respond);
     const { result } = await call(api.getExam, { attemptId: EXAM });
     expect(result?.body).toMatchObject({ status: 'SUBMITTED', remainingSec: 0 });
-    expect(outbox(calls)).toMatchObject([{ 'detail-type': 'exam.submitted', data: { reason: 'timeout', pendingSymbolicItems: 1 } }]);
+    expect(outbox(calls)).toMatchObject([{ 'detail-type': 'exam.submitted', data: { reason: 'timeout', submittedAt: '2026-12-12T09:59:59Z', durationSec: 599 } }]);
   });
 
   it('404s on another student attempt and on a malformed ID', async () => {
@@ -291,7 +291,7 @@ describe('PUT /v1/exams/{attemptId}/answers/{questionId}', () => {
     expect((await save(examDb().respond, 'yes')).error?.code).toBe('VALIDATION_FAILED');
     expect((await save(examDb({ missing: true }).respond, true)).error?.code).toBe('NOT_FOUND');
     const closedByDb = examDb().respond;
-    const raced: Responder = (text, values) => (text.includes('set answer') ? Object.assign(new Error('closed'), { code: '42501' }) : closedByDb(text, values));
+    const raced: Responder = (text, values) => (text.includes('set answer') ? Object.assign(new Error('exams: the attempt is closed'), { code: '42501' }) : closedByDb(text, values));
     expect((await save(raced, true)).error?.code).toBe('EXAM_CLOSED');
   });
 });
