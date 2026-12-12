@@ -32,17 +32,15 @@ export const tutorPrivacy: PrivacyParticipant = {
   },
 
   async erase(tx, userId) {
-    // An open reservation holds pool headroom; release it before its row goes, or the pool never gets it back.
-    await tx.query(`select tutor.release_spend(reservation_id) from tutor.reservations where user_id = $1 and status = 'reserved'`, [
-      userId,
-    ]);
     const messages = await count(tx, 'delete from tutor.messages where user_id = $1', userId);
     return {
       deletedCounts: {
         messages,
         conversations: await count(tx, 'delete from tutor.conversations where user_id = $1', userId),
         usage_counters: await count(tx, 'delete from tutor.usage_counters where user_id = $1', userId),
-        reservations: await count(tx, 'delete from tutor.reservations where user_id = $1', userId),
+        // An open reservation may still be settled by a call in flight; the sweep releases it and the nightly purge
+        // deletes it for the tombstoned user (tutor_schema purge_retention).
+        reservations: await count(tx, "delete from tutor.reservations where user_id = $1 and status <> 'reserved'", userId),
         exam_locks: await count(tx, 'delete from tutor.exam_locks where user_id = $1', userId),
         tier_projection: await count(tx, 'delete from tutor.tier_projection where user_id = $1', userId),
         idempotency_keys: await eraseIdempotencyKeys(tx, 'tutor', userId),
