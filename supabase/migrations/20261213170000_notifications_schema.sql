@@ -34,7 +34,8 @@ create index inbox_unread on notifications.inbox (user_id) where read_at is null
 create index inbox_expiry on notifications.inbox (expires_at);
 
 -- Whether each kind may be sent outside the inbox. marketing_consent is the module's copy of the profile consent
--- (user.consent.changed); product email needs both it and `product`.
+-- (user.consent.changed); product email needs both it and `product`. marketing_consent_at is the source event's time:
+-- the consumer applies an event only if it is newer, so a late grant never overrides a withdrawal.
 create table notifications.preferences (
   user_id text primary key check (user_id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
   tenant_id text not null default 'b2c',
@@ -45,11 +46,13 @@ create table notifications.preferences (
   billing boolean not null default true,
   product boolean not null default false,
   marketing_consent boolean not null default false,
+  marketing_consent_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
--- SHA-256 of the normalised address, never the address. Not tied to a user, so it outlives erasure.
+-- SHA-256 of the normalised address, never the address. Messages on notifications_feedback carry the same hash, never
+-- the address: {resendEventId, addressSha256, reason}. Not tied to a user, so it outlives erasure.
 create table notifications.suppressions (
   suppression_id text primary key check (suppression_id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
   tenant_id text not null default 'b2c',
@@ -59,22 +62,39 @@ create table notifications.suppressions (
   updated_at timestamptz not null default now()
 );
 
--- Only the consent event (system actor) changes the consent copy; PUT /preferences cannot grant it.
-create or replace function notifications.guard_marketing_consent()
+-- A student transaction may only mark its inbox read and set the delivery switches. The consent copy comes from the
+-- profile module's event (system actor) only, so PUT /preferences cannot grant it.
+create or replace function notifications.guard_student_writes()
 returns trigger
 language plpgsql
 set search_path = pg_catalog
 as $$
+declare
+  changed text[];
 begin
-  if current_setting('qm.actor', true) is distinct from 'system'
-     and new.marketing_consent is distinct from (case when tg_op = 'INSERT' then false else old.marketing_consent end) then
-    raise exception 'notifications: marketing consent comes from the profile module' using errcode = '42501';
+  if current_setting('qm.actor', true) = 'system' then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    if (to_jsonb(new) ->> 'marketing_consent')::boolean or to_jsonb(new) ->> 'marketing_consent_at' is not null then
+      raise exception 'notifications: marketing consent comes from the profile module' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+  select coalesce(array_agg(n.key), '{}') into changed
+  from jsonb_each(to_jsonb(new)) n where n.value is distinct from to_jsonb(old) -> n.key;
+  if not changed <@ (case tg_table_name
+       when 'inbox' then array['read_at', 'updated_at']
+       else array['reminders', 'digest', 'achievements', 'exam_results', 'billing', 'product', 'updated_at'] end) then
+    raise exception 'notifications: a student may not change %', changed using errcode = '42501';
   end if;
   return new;
 end
 $$;
-create trigger preferences_consent before insert or update on notifications.preferences
-  for each row execute function notifications.guard_marketing_consent();
+create trigger inbox_student_writes before update on notifications.inbox
+  for each row execute function notifications.guard_student_writes();
+create trigger preferences_student_writes before insert or update on notifications.preferences
+  for each row execute function notifications.guard_student_writes();
 
 do $$
 declare

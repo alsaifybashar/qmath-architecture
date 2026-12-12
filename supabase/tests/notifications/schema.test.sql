@@ -1,5 +1,5 @@
 begin;
-select plan(41);
+select plan(44);
 
 create function pg_temp.affected(p_sql text) returns integer language plpgsql as $$
 declare n integer;
@@ -101,6 +101,8 @@ select lives_ok($$insert into notifications.preferences (user_id, product) value
   'student A sets their own preferences');
 select throws_ok($$update notifications.preferences set marketing_consent = true$$, '42501', null,
   'student A cannot grant themselves marketing consent');
+select throws_ok($$update notifications.preferences set tenant_id = 'other'$$, '42501', null,
+  'student A cannot move their preferences to another tenant');
 select throws_ok(
   $$insert into notifications.preferences (user_id) values ('01J7NT0S00000000000000000C')$$,
   '42501', null, 'student A cannot create preferences for another student'
@@ -127,7 +129,7 @@ select lives_ok(
             '{"en": "Tomorrow", "sv": "Imorgon"}', '/planner')$$,
   'the dispatcher writes student A''s inbox'
 );
-select lives_ok($$update notifications.preferences set marketing_consent = true where user_id = '01J7NT0S00000000000000000A'$$,
+select lives_ok($$update notifications.preferences set marketing_consent = true, marketing_consent_at = now() where user_id = '01J7NT0S00000000000000000A'$$,
   'the consent consumer updates the consent copy');
 select throws_ok(
   $$insert into notifications.suppressions (suppression_id, address_sha256, reason)
@@ -141,9 +143,14 @@ select set_config('qm.actor', '', true);
 select set_config('request.jwt.claims', '{"role": "authenticated", "qm:uid": "01J7NT0S00000000000000000A"}', true);
 select is(pg_temp.affected($$update notifications.inbox set read_at = now() where read_at is null$$), 1,
   'student A marks their own notification read');
+select throws_ok($$update notifications.inbox set expires_at = now() + interval '50 years', created_at = now() + interval '50 years'$$,
+  '42501', null, 'student A cannot extend a notification''s retention');
+select throws_ok($$update notifications.inbox set title = '{"en": "x", "sv": "x"}'$$, '42501', null,
+  'student A cannot rewrite a notification');
 reset role;
 
 -- Retention purge.
+select set_config('qm.actor', 'system', true);
 update notifications.inbox set created_at = now() - interval '91 days', expires_at = now() - interval '1 day'
 where notification_id = '01J7NT0N00000000000000000B';
 insert into notifications.tombstones (user_id) values ('01J7NT0S00000000000000000A');
