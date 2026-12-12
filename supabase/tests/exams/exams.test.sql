@@ -1,5 +1,5 @@
 begin;
-select plan(60);
+select plan(62);
 
 create function pg_temp.affected(p_sql text) returns integer language plpgsql as $$
 declare n integer;
@@ -165,6 +165,11 @@ select is(pg_temp.affected($$delete from exams.attempts where attempt_id = '01J7
   'student A cannot delete their own attempt either');
 select is(pg_temp.affected($$update exams.question_bank set answer_key = '5'$$), 0,
   'a student transaction cannot change the question bank');
+
+select throws_ok($$insert into exams.tombstones (user_id) values ('01J7EX0S00000000000000000B')$$, '42501', null,
+  'student A cannot tombstone another user (the purge deletes by tombstone)');
+select throws_ok($$insert into exams.processed_events (event_id) values ('01J7EX0E0000000000000000ZZ')$$, '42501', null,
+  'student A cannot mark an event processed');
 
 -- Submit closes the attempt for the student: no reopening, no late edits.
 select lives_ok(

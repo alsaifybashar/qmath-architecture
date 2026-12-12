@@ -3,6 +3,15 @@
 -- Event tables (outbox, processed_events, tombstones) come from the platform helper; it is idempotent.
 select platform.enable_events('exams');
 
+-- The helper lets any qm_exams transaction write tombstones and processed-event keys. Here they drive deletes (the
+-- purge) and event skipping, so a student transaction must not touch them: system actor only.
+drop policy tombstones_module on exams.tombstones;
+drop policy processed_events_module on exams.processed_events;
+create policy tombstones_system on exams.tombstones for all to qm_exams
+  using (current_setting('qm.actor', true) = 'system') with check (current_setting('qm.actor', true) = 'system');
+create policy processed_events_system on exams.processed_events for all to qm_exams
+  using (current_setting('qm.actor', true) = 'system') with check (current_setting('qm.actor', true) = 'system');
+
 create or replace function exams.set_updated_at()
 returns trigger
 language plpgsql
