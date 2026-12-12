@@ -5,7 +5,7 @@ export const PREMIUM_PREFIX = '/content/v1/premium/';
 /** api.md §3: hashed premium bundles are immutable, but only for the browser that holds the entitlement cookie. */
 export const PREMIUM_CACHE_CONTROL = 'private, max-age=31536000, immutable';
 
-// /content/v1/premium/{locale}/courses/{courseId}/{contentHash}/{file path}; no dot-only segments, so no traversal.
+// /content/v1/premium/{locale}/courses/{courseId}/{contentHash}/{file path}. A segment cannot start with a dot, so no traversal.
 const PREMIUM_PATH =
   /^\/content\/v1\/premium\/(en|sv)\/courses\/([0-9A-HJKMNP-TV-Z]{26})\/([0-9a-f]{64})\/((?:[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}\/){0,4}[A-Za-z0-9_-][A-Za-z0-9._-]{0,127})$/;
 
@@ -20,7 +20,7 @@ export type PremiumDecision =
  */
 export function checkPremiumRequest(pathname: string, cookie: string | undefined, keys: readonly (string | undefined)[], nowMs: number): PremiumDecision {
   const match = PREMIUM_PATH.exec(pathname);
-  if (!match || match[4]?.split('/').some((segment) => /^\.+$/.test(segment))) return { ok: false, problem: problems.notFound() };
+  if (!match) return { ok: false, problem: problems.notFound() };
   const usable = keys.filter(usableEntitlementKey);
   if (usable.length === 0) return { ok: false, problem: problems.dependencyUnavailable({ detail: 'No usable entitlement key is configured.' }) };
   const tier = verifyEntitlement(cookie, usable, nowMs);
