@@ -219,11 +219,10 @@ async function queueJob(
   if (active.rows.length > 0) throw problems.conflict({ detail: 'A publish job is already queued or running for this item.' });
   const jobId = ulid();
   await tx.query(
-    `insert into content.publish_jobs (id, item_id, version, action, requested_by) values ($1, $2, $3, $4, $5)`,
-    [jobId, itemId, version, action, requestedBy],
+    `insert into content.publish_jobs (id, item_id, version, action, requested_by, correlation_id) values ($1, $2, $3, $4, $5, $6)`,
+    [jobId, itemId, version, action, requestedBy, correlationId],
   );
-  // The publisher copies correlationId into content.published (meta.correlationId).
-  await tx.query(`select pgmq.send('content_publish', $1::jsonb)`, [JSON.stringify({ jobId, correlationId })]);
+  await tx.query(`select pgmq.send('content_publish', $1::jsonb)`, [JSON.stringify({ jobId })]);
   return jobId;
 }
 

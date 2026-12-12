@@ -188,9 +188,9 @@ describe('content admin port', () => {
       const { port, calls } = withVersion('approved', (text) => (text.includes('from content.publish_jobs') ? [] : undefined));
       const { publishJobId } = await port.publishVersion(REVIEWER, ITEM, 1, ctx);
       const insert = calls.find((c) => c.text.includes('insert into content.publish_jobs'));
-      expect(insert?.values).toEqual([publishJobId, ITEM, 1, 'publish', REVIEWER.adminId]);
+      expect(insert?.values).toEqual([publishJobId, ITEM, 1, 'publish', REVIEWER.adminId, ctx.correlationId]);
       const send = calls.find((c) => c.text.includes('pgmq.send'));
-      expect(JSON.parse(String(send?.values[0]))).toEqual({ jobId: publishJobId, correlationId: ctx.correlationId });
+      expect(JSON.parse(String(send?.values[0]))).toEqual({ jobId: publishJobId });
     });
 
     it('refuses to publish a draft or while a job is active', async () => {
