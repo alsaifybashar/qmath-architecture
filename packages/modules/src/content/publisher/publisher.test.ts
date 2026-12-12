@@ -1,0 +1,235 @@
+import { describe, expect, it } from 'vitest';
+import type { S3Client } from '@aws-sdk/client-s3';
+import { fakeDb } from '../../fake-db.test-helper.js';
+import { buildArtifacts, buildOutline, estimateTokens, MAX_PACK_TOKENS, PublishRejected, type PublishItem } from './bundle.js';
+import { createContentPublisher, s3PublishStore, type PublishStore } from './index.js';
+
+const JOB = '01JTESTJ0B000000000000000A';
+const ITEM = '01JTEST1TEM00000000000000A';
+const COURSE = '01JTESTC0VRSE0000000000000';
+const CORR = '01JTESTC0RR000000000000000';
+const TOPIC = 'top_limits';
+
+const lessonBody = { markdown: '# Gränsvärden', title: 'Gränsvärden', changeNote: 'secret reviewer note', widgets: [{ type: 'graph' }] };
+const item: PublishItem = { itemId: ITEM, itemType: 'lesson', courseId: COURSE, premium: false, topicIds: [TOPIC], version: 3, locale: 'sv', body: lessonBody };
+
+describe('buildArtifacts', () => {
+  it('builds a content-hashed lesson bundle and a context pack without the change note', () => {
+    const a = buildArtifacts(item);
+    expect(a.contentHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(a.bundle?.key).toBe(`sv/courses/${COURSE}/${a.contentHash}/${ITEM}.json`);
+    expect(JSON.parse(a.bundle?.json ?? '')).toEqual({
+      lessonId: ITEM, courseId: COURSE, version: 3, title: 'Gränsvärden', body: '# Gränsvärden', widgets: [{ type: 'graph' }],
+    });
+    expect(a.contextPack?.key).toBe(`context-packs/${ITEM}/3.json`);
+    expect(a.contextPack?.json).not.toContain('secret');
+    expect(a.bundle?.json).not.toContain('secret');
+    expect(buildArtifacts(item).contentHash).toBe(a.contentHash);
+    expect(buildArtifacts({ ...item, body: { ...lessonBody, markdown: 'changed' } }).contentHash).not.toBe(a.contentHash);
+  });
+
+  it('puts a premium lesson under the premium prefix', () => {
+    expect(buildArtifacts({ ...item, premium: true }).bundle?.key).toMatch(new RegExp(`^premium/sv/courses/${COURSE}/[0-9a-f]{64}/${ITEM}\\.json$`));
+  });
+
+  it('rejects a context pack over 3,000 tokens', () => {
+    const big = { ...item, body: { ...lessonBody, markdown: 'x'.repeat(MAX_PACK_TOKENS * 3) } };
+    expect(() => buildArtifacts(big)).toThrow(PublishRejected);
+    expect(estimateTokens('abcdef')).toBe(2);
+  });
+
+  it('keeps graded items off public paths', () => {
+    const a = buildArtifacts({ ...item, itemType: 'examQuestion', body: { stem: 'q', answerKey: 42, changeNote: 'n' } });
+    expect(a.bundle).toBeUndefined();
+    expect(a.contextPack).toBeUndefined();
+    expect(a.gradingPack?.key).toBe(`grading-packs/${ITEM}/3.json`);
+    expect(a.gradingPack?.json).toContain('answerKey');
+    expect(a.gradingPack?.json).not.toContain('changeNote');
+    const viz = buildArtifacts({ ...item, itemType: 'visualization', body: {} });
+    expect(viz).toEqual({ contentHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  });
+
+  it('links each outline lesson to its bundle', () => {
+    const hash = 'a'.repeat(64);
+    const outline = buildOutline('en', { id: COURSE, slug: 'calculus-one' }, [{ lesson_id: ITEM, premium: true, body: { title: 'Limits' }, content_hash: hash }]);
+    expect(outline.chapters[0]?.lessons[0]).toEqual({
+      lessonId: ITEM, title: 'Limits', premium: true, bundlePath: `/content/v1/premium/en/courses/${COURSE}/${hash}/${ITEM}.json`,
+    });
+  });
+});
+
+interface Scenario {
+  messages?: { msg_id: number; read_ct: number; message: unknown }[];
+  lock?: boolean;
+  job?: Record<string, unknown> | null;
+  version?: Record<string, unknown> | null;
+}
+
+function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (paths: string[]) => Promise<void> = async () => undefined) {
+  const messages = [...(s.messages ?? [{ msg_id: 7, read_ct: 1, message: { jobId: JOB } }])];
+  const job = s.job === undefined
+    ? { id: JOB, item_id: ITEM, version: 3, action: 'publish', status: 'queued', correlation_id: CORR, item_type: 'lesson', course_id: COURSE, premium: false, topic_ids: [TOPIC] }
+    : s.job;
+  const version = s.version === undefined ? { locale: 'sv', status: 'approved', body: lessonBody } : s.version;
+  const { db, calls } = fakeDb((text) => {
+    if (text.includes('read_events')) return messages.splice(0, 1);
+    if (text.includes('pg_try_advisory_xact_lock')) return [{ ok: s.lock ?? true }];
+    if (text.includes('from content.publish_jobs j')) return job ? [job] : [];
+    if (text.startsWith('select locale, status, body')) return version ? [version] : [];
+    if (text.startsWith('select slug')) return [{ slug: 'calculus-one' }];
+    if (text.includes('v.content_hash')) return [{ lesson_id: ITEM, premium: false, body: lessonBody, content_hash: 'b'.repeat(64) }];
+    if (text.includes('bool_or(i.premium)')) return [{ course_id: COURSE, slug: 'calculus-one', premium: false }];
+    return [];
+  });
+  const writes: { bucket: 'public' | 'private'; key: string; json: string }[] = [];
+  const fullStore: PublishStore = {
+    putPublic: store.putPublic ?? (async (key, json) => void writes.push({ bucket: 'public', key, json })),
+    putPrivate: store.putPrivate ?? (async (key, json) => void writes.push({ bucket: 'private', key, json })),
+  };
+  const purged: string[][] = [];
+  const publish = createContentPublisher({
+    db,
+    store: fullStore,
+    purge: async (paths) => {
+      purged.push(paths);
+      await purge(paths);
+    },
+  });
+  const sql = (fragment: string) => calls.filter((c) => c.text.includes(fragment));
+  return { publish, calls, writes, purged, sql };
+}
+
+describe('content publisher', () => {
+  it('publishes a lesson: bundle and pack first, outlines, catalogues last, then the event and the archive', async () => {
+    const { publish, writes, purged, sql, calls } = setup();
+    expect(await publish()).toEqual({ read: 1, succeeded: 1, skipped: 0, retried: 0, failed: 0, busy: 0 });
+    expect(writes.map((w) => `${w.bucket}:${w.key.replace(/[0-9a-f]{64}/, 'H')}`)).toEqual([
+      `public:sv/courses/${COURSE}/H/${ITEM}.json`,
+      `private:context-packs/${ITEM}/3.json`,
+      `public:en/courses/${COURSE}/outline.json`,
+      `public:sv/courses/${COURSE}/outline.json`,
+      'public:en/catalog.json',
+      'public:sv/catalog.json',
+    ]);
+    expect(JSON.parse(writes[5]?.json ?? '')).toEqual({ locale: 'sv', courses: [{ courseId: COURSE, title: 'Calculus one', premium: false }] });
+    const published = sql("set status = 'published'")[0];
+    expect(published?.values).toEqual([ITEM, 3, expect.stringMatching(/^[0-9a-f]{64}$/), `context-packs/${ITEM}/3.json`]);
+    const outbox = sql('.outbox (')[0];
+    expect(outbox?.values[2]).toBe('content.published');
+    const envelope = JSON.parse(String(outbox?.values[3]));
+    expect(envelope.meta.correlationId).toBe(CORR);
+    expect(envelope.data).toEqual({
+      itemType: 'lesson', itemId: ITEM, version: 3, courseId: COURSE, topicIds: [TOPIC], locales: ['sv'], contextPackKey: `context-packs/${ITEM}/3.json`, publishJobId: JOB,
+    });
+    const order = calls.map((c) => c.text);
+    expect(order.findIndex((t) => t.includes("status = 'succeeded'"))).toBeLessThan(order.findIndex((t) => t.includes('pgmq.archive')));
+    expect(sql('pgmq.archive')[0]?.values).toEqual(['7']);
+    expect(purged).toEqual([[
+      `/content/v1/en/courses/${COURSE}/outline.json`, `/content/v1/sv/courses/${COURSE}/outline.json`, '/content/v1/en/catalog.json', '/content/v1/sv/catalog.json',
+    ]]);
+    expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
+  });
+
+  it('skips a job that already finished, so a redelivered message is harmless', async () => {
+    const { publish, writes, sql } = setup({ job: { id: JOB, status: 'succeeded' } });
+    expect((await publish()).skipped).toBe(1);
+    expect(writes).toEqual([]);
+    expect(sql('.outbox (')).toHaveLength(0);
+    expect(sql('pgmq.archive')).toHaveLength(1);
+  });
+
+  it('leaves the message and the old catalogue when Storage fails, and retries', async () => {
+    const { publish, writes, sql } = setup({}, { putPrivate: async () => { throw new Error('storage down'); } });
+    expect(await publish()).toMatchObject({ read: 1, retried: 1, succeeded: 0 });
+    expect(writes.map((w) => w.key)).not.toContain('sv/catalog.json');
+    expect(sql('.outbox (')).toHaveLength(0);
+    expect(sql('pgmq.archive')).toHaveLength(0);
+    expect(sql('set error_code')[0]?.values).toEqual([JOB, 'PUBLISH_ERROR', false]);
+  });
+
+  it('fails the job on the last read so the next read dead-letters the message', async () => {
+    const { publish, sql } = setup(
+      { messages: [{ msg_id: 7, read_ct: 5, message: { jobId: JOB } }] },
+      { putPublic: async () => { throw new Error('storage down'); } },
+    );
+    expect((await publish()).failed).toBe(1);
+    expect(sql('set error_code')[0]?.values).toEqual([JOB, 'PUBLISH_ERROR', true]);
+    expect(sql('pgmq.archive')).toHaveLength(0);
+  });
+
+  it('fails at once and archives when the publish can never succeed', async () => {
+    const big = { ...lessonBody, markdown: 'x'.repeat(MAX_PACK_TOKENS * 3) };
+    for (const [version, code] of [
+      [{ locale: 'sv', status: 'approved', body: big }, 'CONTEXT_PACK_TOO_LARGE'],
+      [{ locale: 'sv', status: 'draft', body: lessonBody }, 'VERSION_NOT_APPROVED'],
+      [null, 'VERSION_NOT_APPROVED'],
+    ] as const) {
+      const { publish, writes, sql } = setup({ version });
+      expect((await publish()).failed).toBe(1);
+      expect(writes).toEqual([]);
+      expect(sql('set error_code')[0]?.values).toEqual([JOB, code, true]);
+      expect(sql('pgmq.archive')).toHaveLength(1);
+    }
+  });
+
+  it('stops when another publisher holds the lock', async () => {
+    const { publish, writes, sql } = setup({
+      lock: false,
+      messages: [{ msg_id: 7, read_ct: 1, message: { jobId: JOB } }, { msg_id: 8, read_ct: 1, message: { jobId: JOB } }],
+    });
+    expect(await publish()).toMatchObject({ read: 1, busy: 1 });
+    expect(writes).toEqual([]);
+    expect(sql('content.publish_jobs')).toHaveLength(0);
+  });
+
+  it('dead-letters a message without a job ID', async () => {
+    const { publish, sql } = setup({ messages: [{ msg_id: 9, read_ct: 1, message: { jobId: 'nope' } }] });
+    expect((await publish()).failed).toBe(1);
+    expect(sql("pgmq.send('content_publish_dlq'")[0]?.values).toEqual([JSON.stringify({ jobId: 'nope' })]);
+    expect(sql('pgmq.archive')[0]?.values).toEqual(['9']);
+  });
+
+  it('still succeeds when the cache purge fails', async () => {
+    const { publish } = setup({}, {}, async () => { throw new Error('vercel down'); });
+    expect((await publish()).succeeded).toBe(1);
+  });
+
+  it('publishes an exam question as a private grading pack only', async () => {
+    const job = { id: JOB, item_id: ITEM, version: 2, action: 'publish', status: 'queued', correlation_id: null, item_type: 'examQuestion', course_id: COURSE, premium: false, topic_ids: [] };
+    const { publish, writes, sql } = setup({ job, version: { locale: 'en', status: 'approved', body: { stem: 'q', answerKey: 1 } } });
+    expect((await publish()).succeeded).toBe(1);
+    expect(writes.map((w) => `${w.bucket}:${w.key}`)).toEqual([`private:grading-packs/${ITEM}/2.json`]);
+    const envelope = JSON.parse(String(sql('.outbox (')[0]?.values[3]));
+    expect(envelope.data).not.toHaveProperty('contextPackKey');
+  });
+
+  it('unpublishes: takes the item offline and rebuilds outlines and catalogues, without content.published', async () => {
+    const { publish, writes, sql } = setup({
+      job: { id: JOB, item_id: ITEM, version: 3, action: 'unpublish', status: 'queued', correlation_id: CORR, item_type: 'lesson', course_id: COURSE, premium: false, topic_ids: [] },
+    });
+    expect((await publish()).succeeded).toBe(1);
+    expect(sql('set published_version = null')[0]?.values).toEqual([ITEM]);
+    expect(writes.map((w) => w.key)).toEqual([`en/courses/${COURSE}/outline.json`, `sv/courses/${COURSE}/outline.json`, 'en/catalog.json', 'sv/catalog.json']);
+    expect(sql('.outbox (')).toHaveLength(0);
+  });
+
+  it('fails a job whose item has no course', async () => {
+    const { publish, sql } = setup({ job: { id: JOB, item_id: ITEM, version: 3, action: 'publish', status: 'queued', item_type: 'examTemplate', course_id: null, topic_ids: [] } });
+    expect((await publish()).failed).toBe(1);
+    expect(sql('set error_code')[0]?.values).toEqual([JOB, 'COURSE_REQUIRED', true]);
+  });
+});
+
+describe('s3PublishStore', () => {
+  it('writes public bundles and private packs to their buckets', async () => {
+    const sent: { input: Record<string, unknown> }[] = [];
+    const client = { send: async (command: { input: Record<string, unknown> }) => void sent.push(command) } as unknown as S3Client;
+    const store = s3PublishStore(client);
+    await store.putPublic('en/catalog.json', '{}');
+    await store.putPrivate('context-packs/x/1.json', '{}');
+    expect(sent.map((c) => [c.input['Bucket'], c.input['Key'], c.input['ContentType']])).toEqual([
+      ['content-published', 'en/catalog.json', 'application/json'],
+      ['content-assets', 'context-packs/x/1.json', 'application/json'],
+    ]);
+  });
+});
