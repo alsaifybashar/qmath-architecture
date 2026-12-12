@@ -95,6 +95,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
           maxScore: maxScoreOf(question),
         };
         if (outcome === 'ai') {
+          // shortcut: ai.grading.requested is not emitted until EXM-06, so the attempt stays GRADING_AI; emit it in this transaction then.
           await repo.insertAttempt(tx, { ...base, status: 'GRADING_AI' });
           return ok(202, { attemptId, status: 'GRADING_AI' });
         }
