@@ -1,18 +1,16 @@
-import { redirect } from 'next/navigation';
 import { requestMessages } from '../../../components/console/messages';
-import { HOME_PATH } from '../../../components/console/sections';
+import { requireStepUpPending } from '../../../components/console/require-admin';
 import { pageSessionClient } from '../../../components/console/session';
 import { TotpForm } from '../../../components/console/totp-form';
 
 /**
  * TOTP is mandatory: an admin without a verified factor enrols one here, everyone else verifies a code. Success lifts
- * the session to `aal2`, which every admin route requires. Rendering only reads; enrolment is a button press.
+ * the session to `aal2`, which every admin route requires. Only admins (per `/me`) get here; rendering only reads,
+ * and enrolment is a button press.
  */
 export default async function MfaPage() {
+  await requireStepUpPending();
   const [{ m }, { auth }] = await Promise.all([requestMessages(), pageSessionClient()]);
-  const { data: aal } = await auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aal?.currentLevel === 'aal2') redirect(HOME_PATH);
-  if (aal?.currentLevel !== 'aal1') redirect('/sign-in');
   const { data: factors, error } = await auth.mfa.listFactors();
   if (error !== null) throw error;
   return (

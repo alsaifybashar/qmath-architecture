@@ -4,6 +4,7 @@ import { createSessionClient } from '@qmath/authz';
 import { logJson } from '@qmath/server/next';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { requireStepUpPending } from './require-admin';
 import { HOME_PATH } from './sections';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -35,6 +36,8 @@ export interface TotpState {
 
 /** Starts TOTP enrolment on a button press, not on page render, so a reload cannot replace a factor already scanned. */
 export async function enrolTotp(): Promise<TotpState> {
+  // Server Actions can be called directly, so each one repeats the page's check.
+  await requireStepUpPending();
   const { auth } = createSessionClient(await cookies());
   const { data: factors, error: listError } = await auth.mfa.listFactors();
   if (listError !== null) throw listError;
@@ -49,6 +52,7 @@ export async function enrolTotp(): Promise<TotpState> {
 
 /** Verifies a code for the session's own factor; success lifts the session to `aal2`. A wrong code keeps the QR code. */
 export async function verifyTotp(_previous: { rejected: boolean }, formData: FormData): Promise<{ rejected: boolean }> {
+  await requireStepUpPending();
   const factorId = String(formData.get('factorId') ?? '');
   const code = String(formData.get('code') ?? '').replace(/\s/g, '');
   if (factorId === '' || !TOTP_CODE.test(code)) return { rejected: true };
