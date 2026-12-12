@@ -1,12 +1,18 @@
 import type { Sql } from '@qmath/events';
 import type { CatalogRow, ExerciseRow, LessonRow, Locale, OutlineLessonRow } from '../domain/catalog.js';
 
-const PUBLISHED_LESSON = `
+/** The live version of each item in locale `$1`: each locale has its own published version, and unpublished items are gone. */
+const LIVE = `
   from content.items i
   join content.courses c on c.id = i.course_id and c.archived_at is null
   join content.item_versions v
-    on v.item_id = i.id and v.version = i.published_version and v.locale = $1 and v.status = 'published'
-  where i.item_type = 'lesson' and i.published_version is not null`;
+    on v.item_id = i.id and v.locale = $1 and v.status = 'published'
+   and v.version = (case $1::text when 'sv' then i.published_version_sv else i.published_version_en end)
+  where i.unpublished_at is null`;
+
+const PUBLISHED_LESSON = `${LIVE} and i.item_type = 'lesson'`;
+
+const LIVE_IN_ANY_LOCALE = 'i.unpublished_at is null and (i.published_version_en is not null or i.published_version_sv is not null)';
 
 export async function catalogRows(tx: Sql, locale: Locale): Promise<CatalogRow[]> {
   const { rows } = await tx.query<CatalogRow>(
@@ -43,12 +49,8 @@ export async function publishedExercises(
   includePremium: boolean,
 ): Promise<ExerciseRow[]> {
   const { rows } = await tx.query<ExerciseRow>(
-    `select i.id as exercise_id, v.body
-       from content.items i
-       join content.courses c on c.id = i.course_id and c.archived_at is null
-       join content.item_versions v
-         on v.item_id = i.id and v.version = i.published_version and v.locale = $1 and v.status = 'published'
-      where i.item_type = 'exercise' and i.course_id = $2 and v.body ->> 'lessonId' = $3 and ($4 or not i.premium)
+    `select i.id as exercise_id, v.body ${LIVE}
+       and i.item_type = 'exercise' and i.course_id = $2 and v.body ->> 'lessonId' = $3 and ($4 or not i.premium)
       order by i.position, i.id limit 200`,
     [locale, courseId, lessonId, includePremium],
   );
@@ -65,8 +67,8 @@ export async function entitlementOf(tx: Sql, userId: string): Promise<{ tier: st
 
 export async function lessonForProgress(tx: Sql, lessonId: string): Promise<{ course_id: string; topic_ids: string[] } | undefined> {
   const { rows } = await tx.query<{ course_id: string; topic_ids: string[] }>(
-    `select course_id, topic_ids from content.items
-      where id = $1 and item_type = 'lesson' and published_version is not null`,
+    `select i.course_id, i.topic_ids from content.items i
+      where i.id = $1 and i.item_type = 'lesson' and ${LIVE_IN_ANY_LOCALE}`,
     [lessonId],
   );
   return rows[0];
@@ -116,7 +118,7 @@ export async function courseProgress(
     `select p.course_id,
             (count(*) filter (where p.status = 'completed'))::int as lessons_completed,
             (select count(*) from content.items i
-               where i.course_id = p.course_id and i.item_type = 'lesson' and i.published_version is not null)::int as lessons_total,
+               where i.course_id = p.course_id and i.item_type = 'lesson' and ${LIVE_IN_ANY_LOCALE})::int as lessons_total,
             max(p.updated_at) as last_activity_at
        from content.progress p where p.user_id = $1
       group by p.course_id order by max(p.updated_at) desc limit 200`,

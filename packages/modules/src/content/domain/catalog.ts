@@ -73,7 +73,7 @@ export function toLesson(row: LessonRow): Lesson {
     courseId: row.course_id,
     version: row.version,
     title: text(body['title']),
-    body: text(body['body']),
+    body: text(body['markdown']),
     ...(widgets ? { widgets } : {}),
     ...(typeof body['tutorMode'] === 'string' ? { tutorMode: body['tutorMode'] } : {}),
   };

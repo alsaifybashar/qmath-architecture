@@ -79,7 +79,7 @@ const lessonRow = {
   premium: false,
   topic_ids: ['algebra'],
   version: 3,
-  body: { title: 'Intro', body: 'Hello $x$', widgets: [{ type: 'plot', fn: 'x' }, { nope: 1 }], tutorMode: 'socratic' },
+  body: { title: 'Intro', markdown: 'Hello $x$', widgets: [{ type: 'plot', fn: 'x' }, { nope: 1 }], tutorMode: 'socratic' },
 };
 const lessonResponder =
   (premium: boolean, entitlement: unknown[] = []): Responder =>
@@ -131,6 +131,7 @@ describe('getLesson', () => {
     expect(result?.status).toBe(200);
     expect(contractErrors('Lesson', result?.body)).toEqual([]);
     expect((result?.body as { widgets: unknown[] }).widgets).toEqual([{ type: 'plot', fn: 'x' }]);
+    expect((result?.body as { body: string }).body).toBe('Hello $x$');
     expect(calls.some((c) => c.text.includes('content.entitlements'))).toBe(false);
     expect(calls[0]?.actor).toEqual({ kind: 'student', claims });
   });

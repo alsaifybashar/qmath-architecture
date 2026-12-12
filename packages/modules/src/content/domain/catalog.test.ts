@@ -9,6 +9,13 @@ describe('toExercise', () => {
   });
 });
 
+describe('toLesson', () => {
+  it('serves the markdown the admin CMS saved as the lesson text', () => {
+    const lesson = toLesson({ lesson_id: 'l', course_id: 'c', premium: false, topic_ids: [], version: 2, body: { title: 'T', markdown: '# Hej' } });
+    expect(lesson.body).toBe('# Hej');
+  });
+});
+
 describe('toLesson / toOutline on malformed bodies', () => {
   it('falls back to empty text rather than throwing', () => {
     const lesson = toLesson({ lesson_id: 'l', course_id: 'c', premium: false, topic_ids: [], version: 1, body: null });
