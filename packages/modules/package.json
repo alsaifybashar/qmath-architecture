@@ -15,6 +15,10 @@
       "types": "./dist/profile/index.d.ts",
       "default": "./dist/profile/index.js"
     },
+    "./content/events": {
+      "types": "./dist/content/events/index.d.ts",
+      "default": "./dist/content/events/index.js"
+    },
     "./profile/admin": {
       "types": "./dist/profile/admin/index.d.ts",
       "default": "./dist/profile/admin/index.js"
