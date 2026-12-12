@@ -54,7 +54,7 @@ It stops in any of these cases:
 | Spec is wrong (missing path, impossible gate) | Fix `backlog/epics/<EPIC>.yaml` in a PR. After merge, `auto` re-seeds it |
 | Merged PR but task not DONE | `sync`; if the task was not IN_REVIEW, `merged ID` |
 | Stop everything | `pause --reason "..."`; later `resume` |
-| Budget | Monthly cap USD 300, enforced by the harness, which pauses itself at the cap. Per-attempt cap: `--max-cost` (default 12) |
+| Budget | Monthly cap USD 100, enforced by the harness, which pauses itself at the cap. Per-attempt cap: `--max-cost` (default 12) |
 | Worker crashed | Its lease expires and the task returns to READY on the next pass |
 
 ## Adding work

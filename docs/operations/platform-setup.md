@@ -85,6 +85,6 @@ Follow [bedrock-account-setup.md](bedrock-account-setup.md). Milestone 1 doesn't
 | Vercel Pro, 1 seat | 20 |
 | GitHub, Sentry Developer, AWS (idle) | 0 |
 | **Platform total** | **about 20** |
-| Factory (Claude API, ADR-0041 cap) | up to 300 |
+| Factory (Claude API, ADR-0041 cap) | up to 100 |
 
 If dev needs daily backups or must not pause, moving Supabase to Pro adds USD 25.

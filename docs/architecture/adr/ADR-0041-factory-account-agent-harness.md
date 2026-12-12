@@ -44,7 +44,7 @@ machine would not scale or keep an audit trail.
     from the environment or a gitignored `factory/.env`), and in AWS it is kept in Secrets Manager. The
     coding agent's process necessarily holds it, so the key is used for nothing but the factory and is
     rotated if an agent run is suspected of misuse.
-- **Spend:** USD 300 per month, separate from the platform's runtime budget, enforced in three places:
+- **Spend:** USD 100 per month (lowered from 300 on 2026-12-12), separate from the platform's runtime budget, enforced in three places:
   - the Claude Console spend limit on the factory's API key, the hard cap enforced by Anthropic;
   - the harness's own monthly counter, checked before each task starts, which pauses the loop and alerts at the cap;
   - a per-attempt cost ceiling on the agent.

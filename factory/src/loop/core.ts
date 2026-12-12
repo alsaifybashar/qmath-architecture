@@ -18,7 +18,7 @@ export interface LoopConfig {
 export const DEFAULT_LOOP_CONFIG: LoopConfig = {
   batchSize: 3,
   maxConcurrent: 3,
-  monthlyCapUsd: 300,
+  monthlyCapUsd: 100,
   reservePerTaskUsd: 8,
   leaseMinutes: 150,
 };
