@@ -1,6 +1,6 @@
 import { MaintenanceChecker, createIdempotencyRunner, problems } from '@qmath/server';
 import type { HttpResult, IdempotencyRecord, IdempotencyStore } from '@qmath/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeDb } from '../../fake-db.test-helper.js';
 import { contractErrors } from './contract.test-helper.js';
 import { createTutorApi } from './handlers.js';
@@ -23,7 +23,7 @@ const convRow = {
 
 type Responder = (text: string, values: readonly unknown[]) => unknown[] | Error | undefined;
 
-function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined } = {}) {
+function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined; ask?: TutorApiDeps['ask'] } = {}) {
   const { db, calls } = fakeDb((text, values) => respond(text, values) ?? []);
   const records = new Map<string, IdempotencyRecord>();
   const store: IdempotencyStore = {
@@ -48,6 +48,7 @@ function setup(respond: Responder = () => [], options: { maintenance?: boolean; 
       return claims;
     },
     accessToken: async () => ('token' in options ? options.token : 'jwt'),
+    ...(options.ask ? { ask: options.ask } : {}),
     configured: () => true,
     version: 'abc123',
     now: () => NOW,
@@ -176,7 +177,73 @@ describe('GET and DELETE /v1/conversations/{id}', () => {
   });
 });
 
-describe('GET /v1/health', () => {
+describe('POST /v1/conversations/{id}/messages', () => {
+  const question = { question: 'Varför är derivatan av x^2 lika med 2x?', context: { contextType: 'lesson', contextId: LESSON, exerciseId: null }, locale: 'sv', mode: 'normal' };
+  const owned: Responder = (text) => (text.includes('from tutor.conversations') ? [convRow] : undefined);
+
+  it('hands a checked question to the stream with the token identity', async () => {
+    const ask = vi.fn(async () => new Response('event: meta\n\n', { headers: { 'content-type': 'text/event-stream' } }));
+    const { api } = setup(owned, { ask });
+    const { result } = await call(api.askTutor, { conversationId: CONV }, { method: 'POST', body: question });
+    expect(result).toBeInstanceOf(Response);
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ conversationId: CONV, body: question, correlationId: 'corr-0001-test' }));
+    expect((ask.mock.calls[0] as unknown as [{ student: { qmathUserId: string } }])[0].student.qmathUserId).toBe(USER);
+  });
+
+  it('answers 503 TUTOR_UNAVAILABLE while no stream is configured', async () => {
+    const { api } = setup(owned);
+    expect((await call(api.askTutor, { conversationId: CONV }, { method: 'POST', body: question })).error?.code).toBe('TUTOR_UNAVAILABLE');
+  });
+
+  it('refuses pre-stream: long question, unknown conversation, active exam', async () => {
+    const ask = vi.fn();
+    expect((await call(setup(owned, { ask }).api.askTutor, { conversationId: CONV }, { method: 'POST', body: { ...question, question: 'x'.repeat(4001) } })).error?.code).toBe('VALIDATION_FAILED');
+    expect((await call(setup(() => [], { ask }).api.askTutor, { conversationId: CONV }, { method: 'POST', body: question })).error?.code).toBe('NOT_FOUND');
+    const locked: Responder = (text) => (text.includes('exam_locks') ? [{}] : owned(text, []));
+    expect((await call(setup(locked, { ask }).api.askTutor, { conversationId: CONV }, { method: 'POST', body: question })).error?.code).toBe('IN_EXAM');
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /v1/messages/{id}/feedback', () => {
+  it('emits tutor.feedback.given with the conversation context through the outbox', async () => {
+    const { api, calls } = setup((text) => (text.includes('from tutor.messages') ? [{ context_id: LESSON }] : undefined));
+    const { result } = await call(api.giveFeedback, { messageId: MSG }, { method: 'POST', body: { rating: 'not_helpful', reasonCode: 'TOO_ADVANCED' } });
+    expect(result?.status).toBe(204);
+    const outbox = calls.find((q) => q.text.includes('.outbox'));
+    expect(outbox?.actor.kind).toBe('student');
+    expect(JSON.parse(String(outbox?.values[3])).data).toEqual({
+      userId: USER,
+      messageId: MSG,
+      contextId: LESSON,
+      rating: 'not_helpful',
+      reasonCode: 'TOO_ADVANCED',
+    });
+  });
+
+  it('answers 404 for an unknown or foreign answer and 400 for a bad reasonCode', async () => {
+    const { api, calls } = setup();
+    expect((await call(api.giveFeedback, { messageId: MSG }, { method: 'POST', body: { rating: 'helpful' } })).error?.code).toBe('NOT_FOUND');
+    expect(calls.some((q) => q.text.includes('outbox'))).toBe(false);
+    expect((await call(api.giveFeedback, { messageId: MSG }, { method: 'POST', body: { rating: 'helpful', reasonCode: 'too advanced!' } })).error?.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('GET /v1/quota and /v1/health', () => {
+  it('reads counters as the student and the tier and pools as the module', async () => {
+    const { api, calls } = setup((text) => {
+      if (text.includes('usage_counters')) return [{ period: 'day', questions: 3, deep: 0, graded: 0, spend_micros: '0' }];
+      if (text.includes('tier_projection')) return [{ tier: 'paid' }];
+      if (text.includes('spend_pools')) return [{ tier: 'paid', cap_micros: '100', reserved_micros: '0', spent_micros: '90' }];
+      return undefined;
+    });
+    const { result } = await call(api.getQuota, undefined);
+    expect(contractErrors('Quota', result?.body)).toEqual([]);
+    expect(result?.body).toMatchObject({ tier: 'premium', daily: { used: 3, limit: 60 }, poolState: 'pool85', globalState: 'cap85' });
+    expect(calls.find((q) => q.text.includes('usage_counters'))?.actor.kind).toBe('student');
+    expect(calls.find((q) => q.text.includes('tier_projection'))).toMatchObject({ actor: { kind: 'system' }, values: [USER] });
+  });
+
   it('reports health from the database only and works in maintenance', async () => {
     const { api } = setup(() => [], { maintenance: true });
     const { result } = await call(api.getHealth, undefined, { path: '/api/tutor/v1/health' });
