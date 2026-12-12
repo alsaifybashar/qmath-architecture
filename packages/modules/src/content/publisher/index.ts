@@ -76,7 +76,8 @@ async function writeOutlinesAndCatalogs(tx: Sql, store: PublishStore, courseId: 
          from content.items i
          join content.courses c on c.id = i.course_id and c.archived_at is null
          join content.item_versions v
-           on v.item_id = i.id and v.version = i.published_version and v.locale = $1 and v.status = 'published'
+           on v.item_id = i.id and v.locale = $1 and v.status = 'published'
+          and v.version = (case $1::text when 'sv' then i.published_version_sv else i.published_version_en end)
         where i.item_type = 'lesson' and i.course_id = $2 and i.unpublished_at is null
         order by i.position, i.id`,
       [locale, courseId],
@@ -122,8 +123,6 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     }
     if (!job.course_id) throw new PublishRejected('COURSE_REQUIRED');
 
-    // An item has one live version (`items.published_version`), so every earlier live row, in either locale, is superseded.
-    await tx.query(`update content.item_versions set status = 'superseded' where item_id = $1 and status = 'published'`, [job.item_id]);
     let locale: Locale | undefined;
     let contextPackKey: string | undefined;
     if (job.action === 'publish') {
@@ -134,6 +133,11 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       const version = versions[0];
       if (version?.status !== 'approved') throw new PublishRejected('VERSION_NOT_APPROVED');
       locale = version.locale;
+      // Each locale has its own live version: only the earlier live row of this locale is superseded.
+      await tx.query(`update content.item_versions set status = 'superseded' where item_id = $1 and locale = $2 and status = 'published'`, [
+        job.item_id,
+        locale,
+      ]);
       const artifacts = buildArtifacts({
         itemId: job.item_id,
         itemType: job.item_type,
@@ -152,10 +156,21 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
           where item_id = $1 and version = $2`,
         [job.item_id, job.version, artifacts.contentHash, contextPackKey ?? null],
       );
-      await tx.query('update content.items set published_version = $2, unpublished_at = null where id = $1', [job.item_id, job.version]);
+      // `published_version` stays in step until the contract migration drops it.
+      await tx.query(
+        `update content.items set published_version = $2, unpublished_at = null,
+           published_version_en = case $3::text when 'en' then $2 else published_version_en end,
+           published_version_sv = case $3::text when 'sv' then $2 else published_version_sv end
+         where id = $1`,
+        [job.item_id, job.version, locale],
+      );
     } else {
-      // The admin port already set `unpublished_at` and emitted content.unpublished.
-      await tx.query('update content.items set published_version = null where id = $1', [job.item_id]);
+      // The admin port already set `unpublished_at` and emitted content.unpublished. Both locales go offline, so
+      // republishing one later cannot bring the other back.
+      await tx.query(`update content.item_versions set status = 'superseded' where item_id = $1 and status = 'published'`, [job.item_id]);
+      await tx.query('update content.items set published_version = null, published_version_en = null, published_version_sv = null where id = $1', [
+        job.item_id,
+      ]);
     }
 
     const purge = job.item_type === 'lesson' ? await writeOutlinesAndCatalogs(tx, deps.store, job.course_id) : [];

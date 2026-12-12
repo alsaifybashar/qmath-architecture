@@ -37,12 +37,6 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 // shortcut: about 3 characters per token is conservative for Markdown with LaTeX; use the Bedrock token count if packs come near the cap.
 export const estimateTokens = (text: string) => Math.ceil(text.length / 3);
 
-/** The CMS stores lesson text as `markdown`; the public `Lesson` calls it `body`. The change note never leaves the CMS. */
-function lessonBody(body: Record<string, unknown>): Record<string, unknown> {
-  const { changeNote: _changeNote, ...rest } = body;
-  return typeof rest['markdown'] === 'string' ? { ...rest, body: rest['markdown'] } : rest;
-}
-
 export function lessonBundlePath(locale: Locale, courseId: string, premium: boolean, hash: string, lessonId: string): string {
   return `${premium ? 'premium/' : ''}${locale}/courses/${courseId}/${hash}/${lessonId}.json`;
 }
@@ -59,7 +53,7 @@ export function buildArtifacts(item: PublishItem): Artifacts {
       premium: item.premium,
       topic_ids: item.topicIds,
       version: item.version,
-      body: lessonBody(item.body),
+      body: item.body,
     });
     const json = JSON.stringify(lesson);
     const contentHash = sha256(json);

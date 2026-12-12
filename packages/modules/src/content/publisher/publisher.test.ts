@@ -130,6 +130,15 @@ describe('content publisher', () => {
     expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
   });
 
+  it('publishing sv supersedes only sv rows and sets only the sv live version, so en stays live', async () => {
+    const { publish, sql } = setup();
+    await publish();
+    expect(sql("set status = 'superseded'").map((c) => [c.text.includes('locale = $2'), c.values])).toEqual([[true, [ITEM, 'sv']]]);
+    const live = sql('published_version_sv = case')[0];
+    expect(live?.text).toContain("published_version_en = case $3::text when 'en' then $2 else published_version_en end");
+    expect(live?.values).toEqual([ITEM, 3, 'sv']);
+  });
+
   it('skips a job that already finished, so a redelivered message is harmless', async () => {
     const { publish, writes, sql } = setup({ job: { id: JOB, status: 'succeeded' } });
     expect((await publish()).skipped).toBe(1);
@@ -203,12 +212,13 @@ describe('content publisher', () => {
     expect(envelope.data).not.toHaveProperty('contextPackKey');
   });
 
-  it('unpublishes: takes the item offline and rebuilds outlines and catalogues, without content.published', async () => {
+  it('unpublishes both locales, so republishing one later cannot bring the other back', async () => {
     const { publish, writes, sql } = setup({
       job: { id: JOB, item_id: ITEM, version: 3, action: 'unpublish', status: 'queued', correlation_id: CORR, item_type: 'lesson', course_id: COURSE, premium: false, topic_ids: [] },
     });
     expect((await publish()).succeeded).toBe(1);
-    expect(sql('set published_version = null')[0]?.values).toEqual([ITEM]);
+    expect(sql('published_version_en = null, published_version_sv = null')[0]?.values).toEqual([ITEM]);
+    expect(sql("set status = 'superseded'")[0]?.values).toEqual([ITEM]);
     expect(writes.map((w) => w.key)).toEqual([`en/courses/${COURSE}/outline.json`, `sv/courses/${COURSE}/outline.json`, 'en/catalog.json', 'sv/catalog.json']);
     expect(sql('.outbox (')).toHaveLength(0);
   });
