@@ -1,0 +1,30 @@
+.qm-form {
+  display: grid;
+  gap: var(--qm-space-2);
+  max-width: 24rem;
+  margin-block: var(--qm-space-4);
+}
+
+.qm-form input,
+.qm-form select,
+.qm-form button {
+  font: inherit;
+  padding: var(--qm-space-2) var(--qm-space-3);
+  border: 1px solid var(--qm-border);
+  border-radius: var(--qm-radius);
+}
+
+.qm-form button {
+  background: var(--qm-accent);
+  color: var(--qm-accent-text);
+  cursor: pointer;
+}
+
+.qm-form button:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.qm-form small {
+  color: var(--qm-muted);
+}
