@@ -143,6 +143,14 @@ describe('createContentConsumer: draining', () => {
     expect(calls.find((c) => c.text.includes('pgmq.send'))?.values[0]).toBe('content_events_dlq');
   });
 
+  it('asks content.read_events to dead-letter messages read more than 5 times', async () => {
+    const { consumer, request, calls } = setup([[message('config.deployed', 1)]]);
+    await consumer(request(bearer()));
+    const read = calls.find((c) => c.text.includes('read_events('));
+    expect(read?.text).toContain('"content".read_events');
+    expect(read?.values).toContain(5);
+  });
+
   it('counts a failing handler as failed and leaves the message unarchived for retry', async () => {
     const { db, calls } = fakeDb((text) => {
       if (text.includes('read_events(')) return [message('subscription.changed', 1)];

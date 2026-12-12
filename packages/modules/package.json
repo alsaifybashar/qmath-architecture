@@ -14,6 +14,10 @@
     "./profile": {
       "types": "./dist/profile/index.d.ts",
       "default": "./dist/profile/index.js"
+    },
+    "./content/events": {
+      "types": "./dist/content/events/index.d.ts",
+      "default": "./dist/content/events/index.js"
     }
   },
   "files": [

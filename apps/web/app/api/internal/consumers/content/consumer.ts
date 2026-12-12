@@ -1,7 +1,6 @@
 import { logJson } from '@qmath/server/next';
 import { createModuleDb } from '@qmath/modules';
-// Relative path until @qmath/modules exports its content module (see the PR description).
-import { createContentConsumer } from '../../../../../../../packages/modules/dist/content/events/index.js';
+import { createContentConsumer } from '@qmath/modules/content/events';
 
 type Consume = ReturnType<typeof createContentConsumer>;
 
