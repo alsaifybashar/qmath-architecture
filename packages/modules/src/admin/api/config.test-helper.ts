@@ -9,6 +9,9 @@ import { ADMIN_ID, NOW, adminClaims, allUnknownPorts } from './admin.test-helper
 import type { AuditInsert } from './admin.test-helper.js';
 import { createAdminApi } from './index.js';
 
+/** The database clock in tests, deliberately different from the app clock (NOW). */
+export const DB_CLOCK = new Date('2026-12-12T09:00:00.000Z');
+
 export const FLAG_ID = '01JTESTF1AG0000000000000AA';
 export const ADMIN_ORIGIN = 'https://admin.qmath.invalid';
 
@@ -68,7 +71,7 @@ export function memoryAdminDb(options: MemoryOptions = {}) {
     queries.push({ text, values: v });
     if (text.includes('pg_advisory_xact_lock')) return [];
     if (text.includes('coalesce(sum(version)')) {
-      return [{ version: String([...state.flags, ...state.maintenance].reduce((sum, r) => sum + r.version, 0)) }];
+      return [{ version: String([...state.flags, ...state.maintenance].reduce((sum, r) => sum + r.version, 0)), at: DB_CLOCK }];
     }
     if (text.includes('from admin.admins')) return options.roles === undefined ? [] : [{ roles: options.roles }];
     if (text.includes('insert into admin.audit_log')) {

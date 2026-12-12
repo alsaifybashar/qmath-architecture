@@ -53,10 +53,15 @@ export async function lockConfig(tx: Sql): Promise<void> {
   await tx.query("select pg_advisory_xact_lock(hashtext('admin.config'))");
 }
 
-/** One counter across flags and maintenance: every change adds exactly 1 to the sum of both version columns. */
-export async function configVersion(tx: Sql): Promise<number> {
-  const { rows } = await tx.query<{ version: string | number }>(
-    `select (select coalesce(sum(version), 0) from admin.flags) + (select coalesce(sum(version), 0) from admin.maintenance) as version`,
+/**
+ * One counter across flags and maintenance (every change adds exactly 1 to the sum of both version columns), and the
+ * event time. Read under the config lock from the database clock, so event times follow the order of the changes even
+ * across function instances; modules keep the newest event by this time.
+ */
+export async function configVersion(tx: Sql): Promise<{ version: number; at: Date }> {
+  const { rows } = await tx.query<{ version: string | number; at: Date | string }>(
+    `select (select coalesce(sum(version), 0) from admin.flags) + (select coalesce(sum(version), 0) from admin.maintenance) as version,
+            clock_timestamp() as at`,
   );
-  return Number(rows[0]?.version ?? 0);
+  return { version: Number(rows[0]?.version ?? 0), at: new Date(rows[0]?.at ?? 0) };
 }

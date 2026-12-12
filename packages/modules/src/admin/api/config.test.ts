@@ -51,7 +51,7 @@ describe('PUT /v1/flags/{flagKey}', () => {
     const [event] = state.outbox;
     expect(event).toMatchObject({ source: 'qmath.admin', detailType: 'config.deployed' });
     expect(event?.envelope.data).toEqual({ profile: 'feature-flags', version: '6', modulesInMaintenance: ['billing'] });
-    expect(event?.envelope.meta).toMatchObject({ correlationId: 'corr-12345678', producer: 'admin' });
+    expect(event?.envelope.meta).toMatchObject({ correlationId: 'corr-12345678', producer: 'admin', occurredAt: '2026-12-12T09:00:00Z' });
 
     expect(audits.map((a) => [a.phase, a.action, a.targetType, a.targetId, a.result])).toEqual([
       ['intent', 'flag.set', 'flag', 'new-dashboard', null],

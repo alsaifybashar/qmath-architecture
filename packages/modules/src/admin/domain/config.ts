@@ -26,16 +26,17 @@ export type ConfigDiff = Record<string, unknown>;
  * Callers hold the config lock, so the set and the version read here include every earlier change.
  */
 async function deploy(tx: Sql, ctx: ConfigContext, profile: ConfigProfile): Promise<void> {
+  const { version, at } = await configVersion(tx);
   await writeOutbox(
     tx,
     'admin',
     configDeployedEnvelope({
       profile,
-      version: await configVersion(tx),
+      version,
       modulesInMaintenance: await modulesInMaintenance(tx),
       correlationId: ctx.correlationId,
       eventId: ctx.newId(),
-      occurredAt: new Date(ctx.now()),
+      occurredAt: at,
     }),
   );
 }
