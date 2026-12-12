@@ -1,5 +1,5 @@
 begin;
-select plan(54);
+select plan(56);
 
 create function pg_temp.env(p_module text, p_type text, p_id text, p_data jsonb) returns jsonb language sql as $$
   select jsonb_build_object(
@@ -128,14 +128,22 @@ delete from platform.subscriptions where queue = 'missing_events';
 select is(platform.dispatch_outbox(), 1, 'the next run publishes it');
 select is(pg_temp.depth('analytics_events'), 3, 'the event arrives once');
 
--- Consumers: idempotency table, then reads, dead-lettering and isolation.
+-- Consumers: idempotency table, then reads, dead-lettering and isolation. Consumers run as the system actor.
 set local role qm_analytics;
+select set_config('request.jwt.claims', '{"qm:uid": "01JTESTVSER00000000000000S"}', true);
+select throws_ok($$insert into analytics.processed_events (event_id) values ('01JTESTEVENT0000000000000Z')$$, '42501', null,
+  'a request with student claims cannot mark an event as processed');
+select throws_ok($$insert into analytics.tombstones (user_id) values ('01JTESTVSER00000000000000T')$$, '42501', null,
+  'or tombstone a user');
+select set_config('request.jwt.claims', '', true);
+select set_config('qm.actor', 'system', true);
 select lives_ok(
   $$insert into analytics.processed_events (event_id) values ('01JTESTEVENT0000000000000A') on conflict do nothing;
     insert into analytics.processed_events (event_id) values ('01JTESTEVENT0000000000000A') on conflict do nothing$$,
   'recording a processed event twice is a no-op'
 );
 select is((select count(*)::int from analytics.processed_events), 1, 'a duplicate delivery is suppressed by event id');
+select set_config('qm.actor', '', true);
 
 do $$ begin for i in 1..4 loop perform analytics.read_events(10, 0); end loop; end $$;
 select is((select count(*)::int from analytics.read_events(10, 0)), 3, 'the fifth read still delivers');
