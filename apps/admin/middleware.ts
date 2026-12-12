@@ -1,3 +1,4 @@
+import { refreshSession } from '@qmath/authz';
 import { NextResponse } from 'next/server';
 import { createPlaneMiddleware } from '../../packages/server/dist/next/index.js';
 
@@ -5,6 +6,7 @@ import { createPlaneMiddleware } from '../../packages/server/dist/next/index.js'
 export const middleware = createPlaneMiddleware({
   plane: 'admin',
   forward: (headers) => NextResponse.next({ request: { headers } }),
+  session: refreshSession,
   supabaseUrl: process.env['NEXT_PUBLIC_SUPABASE_URL'],
   reportOnly: process.env['QMATH_CSP_REPORT_ONLY'] === 'true',
   development: process.env.NODE_ENV === 'development',

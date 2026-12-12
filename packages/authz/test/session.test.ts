@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { SIGN_IN_FAILED_PATH, completeSignIn, createSessionClient, safeNextPath } from '../src/index.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SIGN_IN_FAILED_PATH, completeSignIn, createSessionClient, refreshSession, safeNextPath } from '../src/index.js';
 
 describe('safeNextPath', () => {
   it('keeps same-site paths and replaces anything else', () => {
@@ -42,5 +42,34 @@ describe('completeSignIn', () => {
     expect(await completeSignIn(ok, new URLSearchParams('next=/sv'))).toBe(SIGN_IN_FAILED_PATH);
     expect(ok.calls).toEqual([]);
     expect(await completeSignIn(client(new Error('bad code')), new URLSearchParams('code=c&next=/sv'))).toBe(SIGN_IN_FAILED_PATH);
+  });
+});
+
+describe('refreshSession', () => {
+  const config = { supabaseUrl: 'http://127.0.0.1:54321', anonKey: 'anon-key-for-tests' };
+  const session = (access: string, expiresAt: number) => ({
+    access_token: access, refresh_token: `r-${access}`, token_type: 'bearer', expires_in: 3600, expires_at: expiresAt, user: { id: 'u' },
+  });
+  const request = (cookie?: string) => new Request('https://admin.example/overview', cookie === undefined ? {} : { headers: { cookie } });
+  const authCookie = (value: unknown) => `other=1; sb-127-auth-token=${encodeURIComponent(JSON.stringify(value))}`;
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('does nothing without a session cookie or with a fresh token', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    expect(await refreshSession(request(), config)).toBeUndefined();
+    expect(await refreshSession(request(authCookie(session('fresh', 4_000_000_000))), config)).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('refreshes an expired token into the request cookie and Set-Cookie', async () => {
+    const fetch = vi.fn(async () => Response.json(session('new', 4_000_000_000)));
+    vi.stubGlobal('fetch', fetch);
+    const result = await refreshSession(request(authCookie(session('old', 1_000))), config);
+    expect(String(fetch.mock.calls[0]?.[0 as never])).toContain('grant_type=refresh_token');
+    expect(result?.cookie).toContain('other=1');
+    expect(result?.cookie).toContain('sb-127-auth-token=');
+    expect(result?.setCookie.join('\n')).toMatch(/sb-127-auth-token=.*HttpOnly.*SameSite=Lax/s);
   });
 });

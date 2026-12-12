@@ -41,9 +41,9 @@ export function hasAdminGroup(identity: AdminIdentity, allowed: readonly AdminGr
 }
 
 /**
- * The whole admin check (api.md §2.1), in order: a valid `qm:uid`, then `aal2` (else `401 STEP_UP_REQUIRED`), then a
- * row in `admin.admins` with a matching role (else `403`), then a TOTP verification within 10 minutes when the route
- * needs step-up. `adminRoles` is the caller's lookup of `admin.admins` by `qm:uid`: `undefined` when there is no row.
+ * The whole admin check (api.md §2.1), in order: a valid `qm:uid`, then an `admin.admins` row with a known role (else
+ * `403`, so a student never reaches the MFA flow), then `aal2` (else `401 STEP_UP_REQUIRED`), then a matching role
+ * (else `403`), then a TOTP verification within 10 minutes when the route needs step-up. `adminRoles` is the caller's lookup of `admin.admins` by `qm:uid`: `undefined` when there is no row.
  * Roles never come from the token, so a student token cannot pass.
  */
 export function authorizeAdmin(
@@ -52,8 +52,9 @@ export function authorizeAdmin(
   requirement: AdminRequirement,
 ): AdminIdentity {
   const { qmathUserId } = studentFromClaims(claims);
-  if (claims['aal'] !== 'aal2') throw problems.stepUpRequired();
   const identity: AdminIdentity = { adminId: qmathUserId, groups: [...new Set((adminRoles ?? []).filter(isAdminGroup))] };
+  if (identity.groups.length === 0) throw problems.forbidden();
+  if (claims['aal'] !== 'aal2') throw problems.stepUpRequired();
   if (requirement.groups.length === 0 || !hasAdminGroup(identity, requirement.groups)) throw problems.forbidden();
   if (requirement.stepUp === true) {
     assertAuthenticatedWithin(claims, STEP_UP_MAX_AGE_SEC, requirement.nowMs ?? Date.now(), () => problems.stepUpRequired(), 'totp');

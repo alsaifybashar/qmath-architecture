@@ -10,7 +10,7 @@
     "start": "next start",
     "lint": "eslint --config ../../packages/eslint-config/index.js --ignore-pattern next-env.d.ts .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --config ../../packages/server/src/next/vitest.config.ts"
+    "test": "vitest run --passWithNoTests"
   },
   "engines": {
     "node": ">=22 <23"

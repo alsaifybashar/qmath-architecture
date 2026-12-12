@@ -21,6 +21,7 @@ describe('withAdmin authorization matrix', () => {
     ['no qm:uid', { tokens: { good: adminClaims({ 'qm:uid': undefined }) }, roles: ['admin-support'] }, 401, 'UNAUTHENTICATED'],
     ['aal1', { tokens: { good: adminClaims({ aal: 'aal1' }) }, roles: ['admin-support'] }, 401, 'STEP_UP_REQUIRED'],
     ['no admins row', { roles: undefined }, 403, 'FORBIDDEN'],
+    ['no admins row at aal1', { tokens: { good: adminClaims({ aal: 'aal1' }) }, roles: undefined }, 403, 'FORBIDDEN'],
     ['wrong role', { roles: ['auditor'] }, 403, 'FORBIDDEN'],
     ['roles only in the token', { tokens: { good: adminClaims({ roles: ['admin-support'], 'qm:roles': ['admin-support'] }) }, roles: undefined }, 403, 'FORBIDDEN'],
   ];

@@ -41,6 +41,17 @@ describe('GET /v1/me', () => {
     await expect(invoke(api.me, req('/v1/me', { token: 'good' }))).resolves.toMatchObject({ status: 401, code: 'STEP_UP_REQUIRED' });
   });
 
+  it('checks the admins row before aal2, so a student never reaches step-up', async () => {
+    const tokens = { aal1: adminClaims({ aal: 'aal1' }), aal2: adminClaims() };
+    const student = buildApi({ roles: undefined, tokens });
+    const admin = buildApi({ roles: ['auditor'], tokens });
+    await expect(invoke(student.api.me, req('/v1/me', { token: 'aal1' }))).resolves.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    await expect(invoke(student.api.me, req('/v1/me', { token: 'aal2' }))).resolves.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    await expect(invoke(admin.api.me, req('/v1/me', { token: 'aal1' }))).resolves.toMatchObject({ status: 401, code: 'STEP_UP_REQUIRED' });
+    await expect(invoke(admin.api.me, req('/v1/me', { token: 'aal2' }))).resolves.toMatchObject({ status: 200 });
+    expect([...student.audits, ...admin.audits].map((a) => a.result)).toEqual([null, 'SUCCESS']);
+  });
+
   it('rejects unknown query parameters', async () => {
     const { api } = buildApi({ roles: ['auditor'] });
     await expect(invoke(api.me, req('/v1/me?x=1', { token: 'good' }))).resolves.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
