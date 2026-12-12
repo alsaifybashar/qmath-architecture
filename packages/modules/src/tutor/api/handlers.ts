@@ -1,5 +1,6 @@
 import { studentFromClaims } from '@qmath/authz';
-import type { TokenVerifier } from '@qmath/authz';
+import type { Claims, StudentIdentity, TokenVerifier } from '@qmath/authz';
+import { buildEnvelope, writeOutbox } from '@qmath/events';
 import type { Sql } from '@qmath/events';
 import {
   buildPage,
@@ -15,7 +16,9 @@ import {
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { z } from 'zod';
 import type { Actor, ModuleDb } from '../../db.js';
-import { ULID, conversationCreateSchema } from '../domain/schemas.js';
+import { quotaView, windowStarts } from '../domain/quota.js';
+import { ULID, conversationCreateSchema, feedbackSchema, messageRequestSchema } from '../domain/schemas.js';
+import type { MessageRequest } from '../domain/schemas.js';
 import * as repo from '../repo/tutor-repo.js';
 import type { ConversationRow } from '../repo/tutor-repo.js';
 
@@ -28,6 +31,17 @@ export interface ApiContext {
   headers: Record<string, string>;
 }
 
+/** What the streaming pipeline (TUT-04 quotas, TUT-05 stream) receives once the route has checked the caller. */
+export interface AskInput {
+  claims: Claims;
+  student: StudentIdentity;
+  conversationId: string;
+  body: MessageRequest;
+  correlationId: string;
+  idempotencyKey: string | undefined;
+  signal: AbortSignal;
+}
+
 export interface TutorApiDeps {
   db: ModuleDb;
   maintenance: MaintenanceChecker;
@@ -35,13 +49,15 @@ export interface TutorApiDeps {
   verifyToken: TokenVerifier;
   /** The Supabase access token of the request: `Authorization: Bearer`, else the SSR session cookie. */
   accessToken: (request: Request) => Promise<string | undefined>;
+  /** Answers a question as an SSE response (api.md §5). Absent until the stream is built: the route answers 503. */
+  ask?: (input: AskInput) => Promise<Response>;
   /** True when every environment variable the module needs is present. */
   configured: () => boolean;
   version: string;
   now?: () => Date;
 }
 
-export type TutorHandler<P = undefined> = (request: Request, ctx: ApiContext, params: P) => Promise<HttpResult>;
+export type TutorHandler<P = undefined> = (request: Request, ctx: ApiContext, params: P) => Promise<HttpResult | Response>;
 
 function parse<S extends z.ZodType>(schema: S, raw: string): z.infer<S> {
   const result = schema.safeParse(parseJsonBody(raw));
@@ -81,7 +97,7 @@ export function createTutorApi(deps: TutorApiDeps) {
       student,
       uid: student.qmathUserId,
       asStudent: <T>(fn: (tx: Sql) => Promise<T>) => as({ kind: 'student', claims }, fn),
-      // Exam locks are not student-readable; every system query filters on uid.
+      // The module's own copies (exam locks, tier, pools) are not student-readable; every query filters on uid.
       asSystem: <T>(fn: (tx: Sql) => Promise<T>) => as({ kind: 'system' }, fn),
     };
   }
@@ -150,6 +166,49 @@ export function createTutorApi(deps: TutorApiDeps) {
     return { status: 204, headers: HEADERS };
   };
 
+  const askTutor: TutorHandler<{ conversationId: string }> = async (request, ctx, { conversationId }) => {
+    const c = await caller(request);
+    requireId(conversationId);
+    const body = parse(messageRequestSchema, await readBody(request));
+    if (!(await c.asStudent((tx) => repo.conversation(tx, c.uid, conversationId)))) throw problems.notFound();
+    await refuseInExam(c);
+    if (!deps.ask) throw problems.tutorUnavailable();
+    return deps.ask({
+      claims: c.claims,
+      student: c.student,
+      conversationId,
+      body,
+      correlationId: ctx.correlationId,
+      idempotencyKey: readIdempotencyKey(ctx.headers, false),
+      signal: request.signal,
+    });
+  };
+
+  const giveFeedback: TutorHandler<{ messageId: string }> = async (request, ctx, { messageId }) => {
+    const c = await caller(request);
+    requireId(messageId);
+    const raw = await readBody(request);
+    const feedback = parse(feedbackSchema, raw);
+    return idempotent(c, ctx, raw, () =>
+      c.asStudent(async (tx) => {
+        const contextId = await repo.answerContext(tx, c.uid, messageId);
+        if (!contextId) throw problems.notFound();
+        const data = { userId: c.uid, messageId, contextId, ...feedback };
+        await writeOutbox(tx, MODULE, buildEnvelope(MODULE, 'tutor.feedback.given', data, { correlationId: ctx.correlationId }));
+        return { status: 204, headers: HEADERS };
+      }),
+    );
+  };
+
+  const getQuota: TutorHandler = async (request) => {
+    const c = await caller(request);
+    const at = now();
+    const { day, month } = windowStarts(at);
+    const used = await c.asStudent((tx) => repo.counters(tx, c.uid, day, month));
+    const { tier, pools } = await c.asSystem((tx) => repo.tierAndPools(tx, c.uid, month));
+    return { status: 200, body: quotaView(tier, used.day, used.month, pools, at), headers: HEADERS };
+  };
+
   const getHealth: TutorHandler = async () => {
     if (!deps.configured()) throw problems.dependencyUnavailable({ detail: 'Configuration is incomplete' });
     try {
@@ -165,6 +224,9 @@ export function createTutorApi(deps: TutorApiDeps) {
     listConversations,
     getConversation,
     deleteConversation,
+    askTutor,
+    giveFeedback,
+    getQuota,
     getHealth,
   };
 }

@@ -1,4 +1,5 @@
 import type { Sql } from '@qmath/events';
+import type { Counter, Pool, PoolTier } from '../domain/quota.js';
 import type { ConversationCreate } from '../domain/schemas.js';
 
 export interface ConversationRow {
@@ -75,6 +76,35 @@ export async function deleteConversation(tx: Sql, userId: string, conversationId
     [userId, conversationId],
   );
   return rows.length > 0;
+}
+
+/** The answer being rated and the context it was asked in. */
+export async function answerContext(tx: Sql, userId: string, messageId: string): Promise<string | undefined> {
+  const { rows } = await tx.query<{ context_id: string }>(
+    `select c.context_id from tutor.messages m join tutor.conversations c using (conversation_id, user_id)
+      where m.user_id = $1 and m.message_id = $2 and m.role = 'tutor' and m.expires_at > now()`,
+    [userId, messageId],
+  );
+  return rows[0]?.context_id;
+}
+
+export async function counters(tx: Sql, userId: string, day: string, month: string): Promise<{ day: Counter | undefined; month: Counter | undefined }> {
+  const { rows } = await tx.query<Counter & { period: 'day' | 'month' }>(
+    `select period, questions, deep, graded, spend_micros from tutor.usage_counters
+      where user_id = $1 and ((period = 'day' and period_start = $2) or (period = 'month' and period_start = $3))`,
+    [userId, day, month],
+  );
+  return { day: rows.find((r) => r.period === 'day'), month: rows.find((r) => r.period === 'month') };
+}
+
+/** System actor: the tier copy and the pools are not student-readable. */
+export async function tierAndPools(tx: Sql, userId: string, month: string): Promise<{ tier: PoolTier; pools: Pool[] }> {
+  const tiers = await tx.query<{ tier: PoolTier }>('select tier from tutor.tier_projection where user_id = $1', [userId]);
+  const pools = await tx.query<Pool>(
+    'select tier, cap_micros, reserved_micros, spent_micros from tutor.spend_pools where month = $1',
+    [month],
+  );
+  return { tier: tiers.rows[0]?.tier ?? 'free', pools: pools.rows };
 }
 
 export async function healthProbe(tx: Sql): Promise<void> {

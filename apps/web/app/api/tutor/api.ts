@@ -19,6 +19,7 @@ function build(): TutorApi {
     verifyToken: createTokenVerifier({ supabaseUrl }),
     accessToken: async (request) =>
       bearerToken(request.headers.get('authorization')) ?? (await sessionAccessToken(createSessionClient(await cookies()))),
+    // No `ask` until the stream (TUT-05) plugs in: questions answer 503 TUTOR_UNAVAILABLE.
     configured: () => Boolean(process.env['TUTOR_DATABASE_URL'] && supabaseUrl && process.env['SUPABASE_ANON_KEY']),
     version: process.env['VERCEL_GIT_COMMIT_SHA'] ?? 'dev',
   });
