@@ -75,7 +75,8 @@ export function createQuotas(db: ModuleDb, options: QuotaOptions = {}) {
     for (let attempt = 0; ; attempt++) {
       try {
         return await db.run({ kind: 'system' }, async (tx) => {
-          await tx.query(`set local lock_timeout = '2s'`);
+          // Two lock waits per attempt × 4 attempts stays well inside the 10 s student route budget (ADR-0032).
+          await tx.query(`set local lock_timeout = '500ms'`);
           return fn(tx);
         });
       } catch (error) {
@@ -170,7 +171,9 @@ export function createQuotas(db: ModuleDb, options: QuotaOptions = {}) {
         step = { ...step, haikuOnly: true, noDeep: true, reason: 'pool100', poolState: 'pool100' };
         amount = await tryReserve(step);
       }
-      if (amount === undefined) throw problems.quotaExceeded('global', { resetsAt: nextMonth(month) });
+      // Not 429: an exhausted tier pool is not a quota the student used up (api.md §2.3). reserve_spend cannot lend
+      // the other pool's headroom, so the tier's tutor is unavailable until the cap changes.
+      if (amount === undefined) throw problems.tutorUnavailable({ detail: 'The AI spend pool for this tier is exhausted' });
 
       const deep = input.kind === 'question' && input.deep && !step.noDeep;
       const questions = input.kind === 'question' ? 1 : 0;
@@ -207,30 +210,37 @@ export function createQuotas(db: ModuleDb, options: QuotaOptions = {}) {
     return rows[0]?.status;
   }
 
-  /** Records the actual cost after the call (Bedrock has been paid). A retry after success is a no-op. */
-  async function settle(r: Reservation, actualMicros: number): Promise<void> {
-    const actual = Math.max(0, Math.ceil(actualMicros));
+  /**
+   * Records the actual cost after the call (Bedrock has been paid). Without usage (a stream cut off before its
+   * metadata) the reserved worst case is charged. A retry after success is a no-op.
+   */
+  async function settle(r: Reservation, actualMicros: number | undefined): Promise<void> {
+    const actual = actualMicros !== undefined && Number.isFinite(actualMicros) ? Math.max(0, Math.ceil(actualMicros)) : r.amountMicros;
     await inTx(async (tx) => {
       const s = await status(tx, r.reservationId);
       if (s === undefined) throw new Error(`Unknown reservation ${r.reservationId}`);
       if (s === 'settled') return;
-      await tx.query('select tutor.settle_spend($1, $2)', [r.reservationId, actual]);
+      // Counters before the pool row (inside settle_spend): the same lock order as reserve.
       await tx.query(`update tutor.usage_counters set spend_micros = spend_micros + $4 where ${COUNTERS}`, [
         r.userId, r.day, r.month, actual,
       ]);
+      await tx.query('select tutor.settle_spend($1, $2)', [r.reservationId, actual]);
     });
   }
 
-  /** The call failed before Bedrock charged anything: free the headroom and un-count the question (api.md §5). */
+  /**
+   * Only when Bedrock certainly charged nothing (breaker open, failure before the request was sent, a 4xx or
+   * throttling): frees the headroom and un-counts the question (api.md §5). Anything after the first byte settles.
+   */
   async function release(r: Reservation): Promise<void> {
     await inTx(async (tx) => {
       if ((await status(tx, r.reservationId)) !== 'reserved') return;
-      await tx.query('select tutor.release_spend($1)', [r.reservationId]);
       await tx.query(
         `update tutor.usage_counters set questions = greatest(questions - $4, 0), deep = greatest(deep - $5, 0),
            graded = greatest(graded - $6, 0) where ${COUNTERS}`,
         [r.userId, r.day, r.month, r.kind === 'question' ? 1 : 0, r.deep ? 1 : 0, r.kind === 'grading' ? 1 : 0],
       );
+      await tx.query('select tutor.release_spend($1)', [r.reservationId]);
     });
   }
 

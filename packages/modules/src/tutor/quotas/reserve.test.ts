@@ -175,7 +175,18 @@ describe('reserve', () => {
     expect((await fails(quotas.reserve(input()))).extra).toMatchObject({ scope: 'global' });
   });
 
-  it('degrades a full tier pool to Haiku-R1 instead of 429 and does not count deep', async () => {
+  it('returns 503 TUTOR_UNAVAILABLE, not 429, when even Haiku-R1 does not fit the tier pool', async () => {
+    const { s, quotas } = setup({
+      pools: [
+        { tier: 'free', cap: 40_000_000, reserved: 0, spent: 0 },
+        { tier: 'paid', cap: 80_000_000, reserved: 0, spent: 80_000_000 },
+      ],
+    });
+    expect((await fails(quotas.reserve(input()))).code).toBe('TUTOR_UNAVAILABLE');
+    expect(s.day.questions).toBe(0);
+  });
+
+  it('degrades a nearly full tier pool to Haiku-R1 instead of 429 and does not count deep', async () => {
     const { s, quotas } = setup({
       pools: [
         { tier: 'free', cap: 40_000_000, reserved: 0, spent: 0 },
@@ -227,6 +238,13 @@ describe('settle and release', () => {
     await quotas.settle(r, 1234.2);
     expect(s.pools[1]).toMatchObject({ reserved: 0, spent: 1235 });
     expect(s.month.spend).toBe(1235);
+  });
+
+  it('charges the reserved worst case when the call ended without usage', async () => {
+    const { s, quotas } = setup();
+    const r = await quotas.reserve(input());
+    await quotas.settle(r, undefined);
+    expect(must(s.pools[1]).spent).toBe(20_000);
   });
 
   it('releases the headroom and un-counts the question, once', async () => {
