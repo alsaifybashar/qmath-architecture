@@ -13,7 +13,7 @@ begin
     raise exception 'admin_user_by_email: system actor only' using errcode = '42501';
   end if;
   return (select m.user_id from auth.users a join profile.identity_map m on m.auth_user_id = a.id
-          where lower(a.email) = lower(p_email) limit 1);
+          where a.email = lower(p_email) limit 1);
 end
 $$;
 revoke all on function profile.admin_user_by_email(text) from public, anon, authenticated, service_role;

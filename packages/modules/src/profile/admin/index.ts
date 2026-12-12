@@ -35,7 +35,7 @@ export interface ProfileAdminPort {
   getUser(admin: AdminIdentity, userId: string): Promise<AdminUserOverview>;
   suspendUser(admin: AdminIdentity, userId: string, ctx: AdminCallContext): Promise<AdminUserOverview>;
   reinstateUser(admin: AdminIdentity, userId: string, ctx: AdminCallContext): Promise<AdminUserOverview>;
-  /** GDPR export on the user's behalf. 409 while one is pending or processing. */
+  /** GDPR export on the user's behalf. 429, as on the student route, while one is pending or processing. */
   requestExport(admin: AdminIdentity, userId: string, ctx: AdminCallContext): Promise<{ exportRequestId: string }>;
 }
 
@@ -153,7 +153,7 @@ export function createProfileAdmin(db: ModuleDb): ProfileAdminPort {
           `select 1 from profile.dsr where user_id = $1 and kind = 'export' and status in ('PENDING', 'PROCESSING') limit 1`,
           [userId],
         );
-        if (active.rows.length > 0) throw problems.conflict({ detail: 'An export is already in progress for this user.' });
+        if (active.rows.length > 0) throw problems.rateLimited(60, { detail: 'An export is already in progress for this user.' });
         const exportRequestId = ulid();
         await tx.query(
           `insert into profile.dsr (request_id, user_id, tenant_id, kind, status, requested_by, participants)

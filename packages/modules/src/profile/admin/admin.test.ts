@@ -108,7 +108,7 @@ describe('profile admin port', () => {
 
   it('refuses a second export while one is in progress, and an unknown user', async () => {
     const busy = setup((text) => (text.includes('select tenant_id') ? [{ tenant_id: 'b2c' }] : text.includes("kind = 'export'") ? [{}] : []));
-    expect(await code(busy.port.requestExport(ADMIN, USER, ctx))).toBe('CONFLICT');
+    expect(await code(busy.port.requestExport(ADMIN, USER, ctx))).toBe('RATE_LIMITED');
     expect(busy.outbox()).toHaveLength(0);
     expect(await code(setup(() => []).port.requestExport(ADMIN, USER, ctx))).toBe('NOT_FOUND');
   });
