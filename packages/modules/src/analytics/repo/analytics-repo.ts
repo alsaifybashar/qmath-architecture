@@ -20,12 +20,23 @@ export async function userState(tx: Sql, userId: string): Promise<UserState> {
   return { consent, tombstoned: row?.tombstoned === true };
 }
 
-/** The user's pseudonym, created on first use (README §11.3). Two statements so a concurrent first insert is seen. */
+/**
+ * The user's pseudonym, created on first use (README §11.3), never for a tombstoned user: that would re-link an erased
+ * user. Two statements so a concurrent first insert is seen.
+ */
 export async function pseudonym(tx: Sql, userId: string, tenantId: string): Promise<string> {
-  await tx.query('insert into analytics.pseudonyms (user_id, tenant_id) values ($1, $2) on conflict (user_id) do nothing', [userId, tenantId]);
-  const { rows } = await tx.query<{ pseudo_id: string }>('select pseudo_id from analytics.pseudonyms where user_id = $1', [userId]);
+  await tx.query(
+    `insert into analytics.pseudonyms (user_id, tenant_id)
+     select $1, $2 where not exists (select 1 from analytics.tombstones where user_id = $1)
+     on conflict (user_id) do nothing`,
+    [userId, tenantId],
+  );
+  const { rows } = await tx.query<{ pseudo_id: string }>(
+    'select pseudo_id from analytics.pseudonyms where user_id = $1 and not exists (select 1 from analytics.tombstones where user_id = $1)',
+    [userId],
+  );
   const row = rows[0];
-  if (!row) throw new Error('pseudonym missing after insert');
+  if (!row) throw new Error('no pseudonym: the user is erased');
   return row.pseudo_id;
 }
 

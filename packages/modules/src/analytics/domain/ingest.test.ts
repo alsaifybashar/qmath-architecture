@@ -60,3 +60,15 @@ describe('batch schemas', () => {
     expect(anonymousBatchSchema.safeParse({ events: [{ name: 'x', ts: '2026-12-12T10:00:00Z', props: {}, sessionId: 's' }] }).success).toBe(false);
   });
 });
+
+describe('identifier stripping', () => {
+  it('redacts names, emails and free text in props and device before storage', () => {
+    const out = filterEvents(
+      [event('deviceSignals', { props: { email: 'a@b.se', note: 'mail a@b.se', step: 2 }, device: { name: 'Anna', w: 390 } })],
+      { analytics: true, deviceSignals: true },
+      newId,
+    );
+    expect(out.rows[0]?.props).toEqual({ email: '[redacted]', note: 'mail [email]', step: 2 });
+    expect(out.rows[0]?.device).toEqual({ name: '[redacted]', w: 390 });
+  });
+});

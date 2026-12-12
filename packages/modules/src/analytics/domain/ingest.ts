@@ -1,3 +1,4 @@
+import { redact } from '@qmath/server/obs';
 import { z } from 'zod';
 
 /** Request bodies from openapi/analytics.yaml, strict like the contract (`additionalProperties: false`). */
@@ -55,6 +56,8 @@ const MAX_PROPS = 8192;
 const MAX_DEVICE = 4096;
 
 const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+// Identifiers a client put in free-form fields (names, emails, tokens, free text) are redacted before storage.
+const strip = (value: Record<string, unknown>) => redact(value) as Record<string, unknown>;
 
 /**
  * Consent gate and pseudonymisation input (README §5.5, PRV-02..04). Essential events always pass; `analytics` and
@@ -78,7 +81,7 @@ export function filterEvents(events: readonly ClientEvent[], consent: Consent | 
       drop('invalid');
       continue;
     }
-    const device = consent?.deviceSignals === true ? (e.device ?? null) : null;
+    const device = consent?.deviceSignals === true && e.device ? strip(e.device) : null;
     if (size(e.props) > MAX_PROPS || (device !== null && size(device) > MAX_DEVICE)) {
       drop('oversized');
       continue;
@@ -90,7 +93,7 @@ export function filterEvents(events: readonly ClientEvent[], consent: Consent | 
       session_id: e.sessionId,
       course_id: e.courseId ?? null,
       lesson_id: e.lessonId ?? null,
-      props: e.props,
+      props: strip(e.props),
       device,
       occurred_at: e.ts,
     });
@@ -121,7 +124,7 @@ export function filterAnonymous(events: readonly AnonymousEvent[], newId: () => 
       session_id: null,
       course_id: null,
       lesson_id: null,
-      props: rest,
+      props: strip(rest),
       device: null,
       occurred_at: e.ts,
     });
