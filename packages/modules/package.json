@@ -11,29 +11,9 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./profile": {
-      "types": "./dist/profile/index.d.ts",
-      "default": "./dist/profile/index.js"
-    },
-    "./content/events": {
-      "types": "./dist/content/events/index.d.ts",
-      "default": "./dist/content/events/index.js"
-    },
-    "./profile/admin": {
-      "types": "./dist/profile/admin/index.d.ts",
-      "default": "./dist/profile/admin/index.js"
-    },
-    "./content/admin": {
-      "types": "./dist/content/admin/index.d.ts",
-      "default": "./dist/content/admin/index.js"
-    },
-    "./profile/events": {
-      "types": "./dist/profile/events/index.d.ts",
-      "default": "./dist/profile/events/index.js"
-    },
-    "./content/privacy": {
-      "types": "./dist/content/privacy/index.d.ts",
-      "default": "./dist/content/privacy/index.js"
+    "./*": {
+      "types": "./dist/*/index.d.ts",
+      "default": "./dist/*/index.js"
     }
   },
   "files": [
