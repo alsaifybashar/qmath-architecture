@@ -6,16 +6,35 @@ interface Issue {
   message: string;
 }
 
-// Display math first, so `$$...$$` is not read as two empty inline spans.
-const MATH = /\$\$[\s\S]*?\$\$|\$(?:\\.|[^$\\\n])+\$/g;
-const HTML_TAG = /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>|<!--|<!\[CDATA\[|<![A-Za-z]/;
-const UNSAFE_URL = /(?:^|[\s("'<[=])(?:javascript|vbscript|data)\s*:/i;
+// Display math first, so `$$...$$` is not read as two empty inline spans. An escaped `\$` is a literal dollar sign.
+const MATH = /(?<!\\)\$\$[\s\S]*?\$\$|(?<!\\)\$(?:\\.|[^$\\\n])+\$/g;
+// Any tag-like `<` outside math: a full-tag pattern can be fooled by `<` inside a quoted attribute value.
+const HTML_START = /<[A-Za-z/!?]/;
 const KATEX_LINK = /\\(?:href|url|includegraphics|htmlClass|htmlId|htmlStyle|htmlData)\b/;
+// Inline link and image destinations, and reference definitions (`[a]: dest`).
+const LINK_DEST = /\]\(\s*(?:<([^>\n]*)>|([^)\s]*))|^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*(?:<([^>\n]*)>|(\S+))/gm;
+// A data: URL always has a type or comma right after the colon, so prose such as "Data: five points" passes.
+const UNSAFE_SCHEME = /^(?:javascript:|vbscript:|data:\S)/i;
+
+/** What a browser would see as the URL: entities decoded (CommonMark does), tabs, newlines and controls removed. */
+function normaliseUrl(url: string): string {
+  return url
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16) % 0x110000))
+    .replace(/&#(\d+);?/g, (_, dec: string) => String.fromCodePoint(Number(dec) % 0x110000))
+    .replace(/&colon;/gi, ':')
+    .replace(/&(?:tab|newline);/gi, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trimStart();
+}
 
 function issuesIn(text: string, path: string): Issue[] {
   const issues: Issue[] = [];
-  if (HTML_TAG.test(text.replace(MATH, ''))) issues.push({ path, message: 'Raw HTML is not allowed; use Markdown or a widget' });
-  if (UNSAFE_URL.test(text)) issues.push({ path, message: 'javascript:, vbscript: and data: links are not allowed' });
+  if (HTML_START.test(text.replace(MATH, ''))) issues.push({ path, message: 'Raw HTML is not allowed; use Markdown or a widget' });
+  const urls = [text, ...[...text.matchAll(LINK_DEST)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4] ?? '')];
+  if (urls.some((url) => UNSAFE_SCHEME.test(normaliseUrl(url)))) {
+    issues.push({ path, message: 'javascript:, vbscript: and data: links are not allowed' });
+  }
   if (KATEX_LINK.test(text)) issues.push({ path, message: 'KaTeX \\href, \\url, \\includegraphics and \\html* are not allowed' });
   return issues;
 }

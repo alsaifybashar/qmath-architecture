@@ -29,6 +29,26 @@ describe('assertSafeContent', () => {
     expect(issues({ body: '![x](data:image/svg+xml;base64,AAA)' })).toEqual(['body']);
   });
 
+  it('refuses the known bypasses: < inside an attribute, escaped dollar, encoded colon, reference definitions', () => {
+    for (const body of [
+      '<img src="<" onerror=alert(1)>',
+      '\\$<img src=x onerror=alert(1)>$',
+      '[a](javascript&colon;alert(1))',
+      '[a](java&#115;cript:alert(1))',
+      '[a](<JAVA\tSCRIPT:alert(1)>)',
+      '[a](vbscript:x)',
+      '[a]\n\n[a]:javascript:alert(1)',
+      '<?php ?>',
+    ]) {
+      expect(issues({ body })).toContain('body');
+    }
+    expect(issues({ widgets: [{ href: ' javascript:alert(1)' }] })).toEqual(['widgets[0].href']);
+  });
+
+  it('does not flag prose that merely mentions data or ends a sentence with a colon', () => {
+    expect(issues({ body: 'Data: five points. See [docs](https://qmath.se/data:x) and pay \\$5.' })).toEqual([]);
+  });
+
   it('refuses KaTeX commands that link or inject HTML', () => {
     expect(issues({ body: '$\\href{https://evil}{x}$' })).toEqual(['body']);
     expect(issues({ body: '$\\htmlClass{x}{y}$' })).toEqual(['body']);
