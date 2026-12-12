@@ -41,7 +41,7 @@ describe('exportAuditLog', () => {
   it('copies unexported rows in batches as system work and marks each batch after its copy', async () => {
     const { db, rows, actors } = fakeDb(3);
     const { objects, store } = memoryStore();
-    await expect(exportAuditLog(db, store, 2)).resolves.toBe(3);
+    await expect(exportAuditLog(db, store, { batchSize: 2 })).resolves.toEqual({ copied: 3, more: false });
     expect([...objects.keys()]).toEqual(['audit/0000000000000000001-0000000000000000002.jsonl', 'audit/0000000000000000003-0000000000000000003.jsonl']);
     const lines = String(objects.get('audit/0000000000000000001-0000000000000000002.jsonl')).trimEnd().split('\n').map((l) => JSON.parse(l));
     expect(lines).toEqual([{ seq: 1, audit_id: 'A1', row_hash: 'h1' }, { seq: 2, audit_id: 'A2', row_hash: 'h2' }]);
@@ -51,7 +51,7 @@ describe('exportAuditLog', () => {
 
   it('writes nothing when every row is already exported', async () => {
     const { objects, store } = memoryStore();
-    await expect(exportAuditLog(fakeDb(0).db, store)).resolves.toBe(0);
+    await expect(exportAuditLog(fakeDb(0).db, store)).resolves.toEqual({ copied: 0, more: false });
     expect(objects.size).toBe(0);
   });
 
@@ -60,7 +60,7 @@ describe('exportAuditLog', () => {
     await expect(exportAuditLog(db, memoryStore(true).store)).rejects.toThrow('s3 down');
     expect(rows.some((r) => r.exported)).toBe(false);
     const { objects, store } = memoryStore();
-    await expect(exportAuditLog(db, store)).resolves.toBe(2);
+    await expect(exportAuditLog(db, store)).resolves.toEqual({ copied: 2, more: false });
     expect([...objects.keys()]).toEqual(['audit/0000000000000000001-0000000000000000002.jsonl']);
   });
 
@@ -69,8 +69,19 @@ describe('exportAuditLog', () => {
     const first = memoryStore();
     await expect(exportAuditLog(failing.db, first.store)).rejects.toThrow('mark failed');
     const second = memoryStore();
-    await expect(exportAuditLog(fakeDb(2).db, second.store)).resolves.toBe(2);
+    await expect(exportAuditLog(fakeDb(2).db, second.store)).resolves.toEqual({ copied: 2, more: false });
     expect([...second.objects]).toEqual([...first.objects]);
+  });
+
+  it('starts no batch past the deadline and leaves the rest for the next run', async () => {
+    const { db, rows } = fakeDb(5);
+    const { objects, store } = memoryStore();
+    let t = 0;
+    const now = () => (t += 10);
+    await expect(exportAuditLog(db, store, { batchSize: 2, deadline: 25, now })).resolves.toEqual({ copied: 4, more: true });
+    expect(objects.size).toBe(2);
+    expect(rows.filter((r) => !r.exported).map((r) => r.seq)).toEqual([5]);
+    await expect(exportAuditLog(db, store, { batchSize: 2 })).resolves.toEqual({ copied: 1, more: false });
   });
 });
 

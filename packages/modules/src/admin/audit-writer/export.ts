@@ -31,15 +31,27 @@ export function s3AuditCopyStore(client: S3Client, bucket: string, now: () => nu
 
 const seqKey = (seq: string) => seq.padStart(19, '0');
 
+export interface AuditExportOptions {
+  batchSize?: number;
+  /** No new batch starts at or after this time (ms); the rest waits for the next run. */
+  deadline?: number;
+  now?: () => number;
+}
+
 /**
  * The nightly `audit-export` job (README §5.11, §7): copies unexported `admin.audit_log` rows, hashes included so the
  * chain verifies off-site, to `audit/<firstSeq>-<lastSeq>.jsonl`, then marks them exported. A batch is marked only
  * after its copy is stored, so the retention purge never deletes an uncopied row; a failed mark re-copies the same rows
- * next run. Returns the number of rows copied.
+ * next run. `more` is true when rows were left for the next run.
  */
-export async function exportAuditLog(db: ModuleDb, store: AuditCopyStore, batchSize = 1000): Promise<number> {
+export async function exportAuditLog(
+  db: ModuleDb,
+  store: AuditCopyStore,
+  { batchSize = 1000, deadline = Infinity, now = Date.now }: AuditExportOptions = {},
+): Promise<{ copied: number; more: boolean }> {
   let copied = 0;
   for (;;) {
+    if (now() >= deadline) return { copied, more: true };
     const rows = await db.run({ kind: 'system' }, async (tx) =>
       (
         await tx.query<{ seq: string; line: string }>(
@@ -51,10 +63,10 @@ export async function exportAuditLog(db: ModuleDb, store: AuditCopyStore, batchS
     );
     const first = rows[0];
     const last = rows.at(-1);
-    if (first === undefined || last === undefined) return copied;
+    if (first === undefined || last === undefined) return { copied, more: false };
     await store.put(`audit/${seqKey(first.seq)}-${seqKey(last.seq)}.jsonl`, `${rows.map((r) => r.line).join('\n')}\n`);
     await db.run({ kind: 'system' }, (tx) => tx.query('select admin.mark_audit_exported($1::bigint)', [last.seq]));
     copied += rows.length;
-    if (rows.length < batchSize) return copied;
+    if (rows.length < batchSize) return { copied, more: false };
   }
 }
