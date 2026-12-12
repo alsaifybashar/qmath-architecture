@@ -1,3 +1,4 @@
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import type { ConsumedEvent, HandlerContext } from '@qmath/events';
 import { contentPrivacy } from '../events/privacy.js';
 import { emitExportPartReady } from '../events/producers.js';
@@ -23,5 +24,26 @@ export function contentExportHandler(write: WriteExportPart) {
       { exportRequestId, s3Key, bytes: Buffer.byteLength(body) },
       { correlationId: event.meta.correlationId, causationId: event.meta.eventId },
     );
+  };
+}
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * `WriteExportPart` on Supabase Storage through its S3 protocol, with the Storage S3 access key from the environment
+ * (never the `service_role` key). Fails closed: without configuration every write throws, so the message is retried and
+ * then dead-lettered instead of being reported as exported.
+ * shortcut: copies the minimal PutObject from CNT-03's `s3PublishStore`; merge with it once PR #70 lands.
+ */
+export function s3ExportWriter(env: Env = process.env, send?: (command: PutObjectCommand) => Promise<unknown>): WriteExportPart {
+  let client: S3Client | undefined;
+  return async (key, body) => {
+    const endpoint = env['SUPABASE_S3_ENDPOINT'];
+    const accessKeyId = env['SUPABASE_S3_ACCESS_KEY_ID'];
+    const secretAccessKey = env['SUPABASE_S3_SECRET_ACCESS_KEY'];
+    if (!endpoint || !accessKeyId || !secretAccessKey) throw new Error('gdpr export storage is not configured');
+    client ??= new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-north-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
+    const command = new PutObjectCommand({ Bucket: 'gdpr-exports', Key: key, Body: body, ContentType: 'application/json' });
+    await (send ? send(command) : client.send(command, { abortSignal: AbortSignal.timeout(5_000) }));
   };
 }

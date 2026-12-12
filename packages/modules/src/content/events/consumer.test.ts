@@ -33,7 +33,10 @@ function message(detailType: keyof typeof SOURCES & keyof typeof eventFixtures, 
   };
 }
 
-function setup(batches: object[][], opts: { processed?: Set<string>; tombstoned?: Set<string>; step?: number } = {}) {
+function setup(
+  batches: object[][],
+  opts: { processed?: Set<string>; tombstoned?: Set<string>; step?: number; writeExportPart?: (key: string, body: string) => Promise<void> } = {},
+) {
   const queue = [...batches];
   const processed = opts.processed ?? new Set<string>();
   const { db, calls } = fakeDb((text, values) => {
@@ -52,6 +55,7 @@ function setup(batches: object[][], opts: { processed?: Set<string>; tombstoned?
   const consumer = createContentConsumer({
     db,
     secrets: () => ({ current: SECRET, previous: PREVIOUS }),
+    writeExportPart: opts.writeExportPart ?? (async () => undefined),
     log: (e) => log.push(e),
     now: () => (clock += opts.step ?? 0),
   });
@@ -86,7 +90,7 @@ describe('createContentConsumer: authentication', () => {
 
   it('rejects every token when no secret is configured', async () => {
     const { db, calls } = fakeDb();
-    const consumer = createContentConsumer({ db, secrets: () => ({ current: '' }), now: () => NOW_MS });
+    const consumer = createContentConsumer({ db, secrets: () => ({ current: '' }), writeExportPart: async () => undefined, now: () => NOW_MS });
     const request = new Request('https://example.test/', { method: 'POST', headers: { authorization: bearer('') } });
     await expect(consumer(request)).rejects.toBeInstanceOf(ProblemError);
     expect(calls).toHaveLength(0);
@@ -127,12 +131,22 @@ describe('createContentConsumer: draining', () => {
     expect(calls.some((c) => c.text.includes('content.entitlements'))).toBe(false);
   });
 
-  it('archives user.export.requested as ignored: content has no handler for it yet', async () => {
-    const { consumer, request, calls, log } = setup([[message('user.export.requested', 1)]]);
+  it('handles user.export.requested: writes the content part and reports it', async () => {
+    const written: string[] = [];
+    const writeExportPart = async (key: string) => void written.push(key);
+    const { consumer, request, calls } = setup([[message('user.export.requested', 1)]], { writeExportPart });
     const result = await consumer(request(bearer()));
-    expect(result.body).toMatchObject({ read: 1, ignored: 1, handled: 0, failed: 0 });
-    expect(log.map((e) => e.outcome)).toEqual(['ignored']);
-    expect(calls.some((c) => c.text.includes('pgmq.archive'))).toBe(true);
+    expect(result.body).toMatchObject({ read: 1, handled: 1, failed: 0 });
+    expect(written).toEqual(['staging/exp_01JF9A0002/content.json']);
+    expect(calls.some((c) => c.text.includes('"content".outbox') && c.values[2] === 'gdpr.export.part.ready')).toBe(true);
+  });
+
+  it('fails closed when the export cannot be stored: nothing is reported and the message is not archived', async () => {
+    const writeExportPart = async () => Promise.reject(new Error('gdpr export storage is not configured'));
+    const { consumer, request, calls } = setup([[message('user.export.requested', 1)]], { writeExportPart });
+    const result = await consumer(request(bearer()));
+    expect(result.body).toMatchObject({ read: 1, handled: 0, failed: 1 });
+    expect(calls.some((c) => c.text.includes('gdpr.export.part.ready') || c.values.includes('gdpr.export.part.ready'))).toBe(false);
   });
 
   it('moves a message that breaks the contract to content_events_dlq at once', async () => {
@@ -158,7 +172,7 @@ describe('createContentConsumer: draining', () => {
       if (text.includes('content.entitlements')) return new Error('boom');
       return [];
     });
-    const consumer = createContentConsumer({ db, secrets: () => ({ current: SECRET }), now: () => NOW_MS });
+    const consumer = createContentConsumer({ db, secrets: () => ({ current: SECRET }), writeExportPart: async () => undefined, now: () => NOW_MS });
     const request = new Request('https://example.test/', { method: 'POST', headers: { authorization: bearer() } });
     expect((await consumer(request)).body).toMatchObject({ read: 1, failed: 1, handled: 0 });
     expect(calls.some((c) => c.text.includes('pgmq.archive'))).toBe(false);

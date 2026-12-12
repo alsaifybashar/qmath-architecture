@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { eventFixtures } from '@qmath/contracts/events';
 import { drainQueue } from '@qmath/events';
 import type { ConsumedEvent, Database, HandlerContext, Sql } from '@qmath/events';
-import { contentExportHandler } from './export.js';
+import type { PutObjectCommand } from '@aws-sdk/client-s3';
+import { contentExportHandler, s3ExportWriter } from './export.js';
 
 const USER = '01JF8Z3K5M7Q9R2T4V6X8Y0A1B';
 const KEY = 'staging/exp_01JF9A0002/content.json';
@@ -103,5 +104,21 @@ describe('contentExportHandler', () => {
     expect(result.tombstoned).toBe(1);
     expect(objects.size).toBe(0);
     expect(outboxEnvelopes(calls)).toHaveLength(0);
+  });
+});
+
+describe('s3ExportWriter', () => {
+  const env = { SUPABASE_S3_ENDPOINT: 'https://storage.example.test/storage/v1/s3', SUPABASE_S3_ACCESS_KEY_ID: 'id', SUPABASE_S3_SECRET_ACCESS_KEY: 'secret' };
+
+  it('puts the part into the private gdpr-exports bucket', async () => {
+    const sent: PutObjectCommand[] = [];
+    await s3ExportWriter(env, async (c) => sent.push(c))(KEY, '{}');
+    expect(sent[0]?.input).toEqual({ Bucket: 'gdpr-exports', Key: KEY, Body: '{}', ContentType: 'application/json' });
+  });
+
+  it.each(['SUPABASE_S3_ENDPOINT', 'SUPABASE_S3_ACCESS_KEY_ID', 'SUPABASE_S3_SECRET_ACCESS_KEY'])('fails closed without %s', async (name) => {
+    const sent: PutObjectCommand[] = [];
+    await expect(s3ExportWriter({ ...env, [name]: '' }, async (c) => sent.push(c))(KEY, '{}')).rejects.toThrow('not configured');
+    expect(sent).toHaveLength(0);
   });
 });
