@@ -290,6 +290,9 @@ describe('PUT /v1/exams/{attemptId}/answers/{questionId}', () => {
     expect((await save(examDb({ status: 'SUBMITTED' }).respond, true)).error?.code).toBe('EXAM_CLOSED');
     expect((await save(examDb().respond, 'yes')).error?.code).toBe('VALIDATION_FAILED');
     expect((await save(examDb({ missing: true }).respond, true)).error?.code).toBe('NOT_FOUND');
+    const closedByDb = examDb().respond;
+    const raced: Responder = (text, values) => (text.includes('set answer') ? Object.assign(new Error('closed'), { code: '42501' }) : closedByDb(text, values));
+    expect((await save(raced, true)).error?.code).toBe('EXAM_CLOSED');
   });
 });
 

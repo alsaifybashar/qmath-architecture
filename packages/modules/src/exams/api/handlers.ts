@@ -230,6 +230,9 @@ export function createExamsApi(deps: ExamsApiDeps) {
       if (item.status !== 'ACTIVE' || isExpired(item, now())) throw problems.examClosed();
       checkAnswer(item, answer);
       await repo.saveAnswer(tx, identity.qmathUserId, attemptId, questionId, answer);
+    }).catch((error: unknown) => {
+      // exams.guard_student_writes closes the attempt by the database clock; a save racing the close lands here.
+      throw (error as { code?: string }).code === '42501' ? problems.examClosed() : error;
     });
     return { status: 204, headers: PRIVATE_HEADERS };
   };
