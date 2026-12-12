@@ -1,5 +1,7 @@
 begin;
-select plan(5);
+select plan(7);
+
+grant usage on schema extensions to qm_content, qm_profile;
 
 select has_column('content', 'courses', 'title', 'courses have a bilingual title');
 select has_column('content', 'items', 'title', 'items have a bilingual title');
@@ -13,6 +15,16 @@ select throws_ok($$insert into content.courses (id, slug, created_by, title)
   '23514', null, 'a title needs both locales');
 select throws_ok($$update content.courses set chapters = '{}' where id = '01JTESTC0VRSECMS0000000000'$$,
   '23514', null, 'chapters is an array');
+
+set local role qm_content;
+select set_config('qm.actor', 'system', true);
+select lives_ok($$update content.courses set title = '{"en": "Limits 2", "sv": "Gränsvärden 2"}' where id = '01JTESTC0VRSECMS0000000000'$$,
+  'the content module role can write a bilingual title');
+reset role;
+set local role qm_profile;
+select throws_ok($$update content.courses set title = '{"en": "x", "sv": "y"}'$$, '42501', null,
+  'another module role cannot write content.courses');
+reset role;
 
 select * from finish();
 rollback;
