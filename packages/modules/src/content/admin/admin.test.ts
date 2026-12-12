@@ -140,4 +140,79 @@ describe('content admin port', () => {
     expect(calls[1]?.values).toEqual([ITEM, 3, 21]);
     expect(await code(setup().port.listVersions(EDITOR, ITEM, page))).toBe('NOT_FOUND');
   });
+
+  describe('workflow', () => {
+    const REVIEWER: AdminIdentity = { adminId: '01JTESTREV1EWER00000000000', groups: ['cms-reviewer'] };
+    const ctx = { correlationId: '01JTESTC0RRE1AT10N00000000' };
+    const withVersion = (status: string, extra: (text: string) => unknown[] | undefined = () => undefined) =>
+      setup((text) => extra(text) ?? (text.includes('content.item_versions') ? [versionRow({ status })] : text.includes('from content.items i') ? [itemRow()] : []));
+
+    it('keeps each step to its role, and a student identity out of all of them', async () => {
+      const student = { adminId: '01JTESTSTVDENTA00000000000', groups: [] } as AdminIdentity;
+      const { port, calls } = setup();
+      for (const who of [student, EDITOR]) {
+        expect(await code(port.approveVersion(who, ITEM, 1))).toBe('FORBIDDEN');
+        expect(await code(port.rejectVersion(who, ITEM, 1))).toBe('FORBIDDEN');
+        expect(await code(port.publishVersion(who, ITEM, 1, ctx))).toBe('FORBIDDEN');
+        expect(await code(port.unpublishItem(who, ITEM, ctx))).toBe('FORBIDDEN');
+      }
+      expect(await code(port.submitVersion(student, ITEM, 1))).toBe('FORBIDDEN');
+      expect(await code(port.submitVersion(REVIEWER, ITEM, 1))).toBe('FORBIDDEN');
+      expect(calls).toHaveLength(0);
+    });
+
+    it('moves draft to review under a row lock, and refuses any other start state', async () => {
+      const { port, calls } = withVersion('draft');
+      await port.submitVersion(EDITOR, ITEM, 1);
+      expect(calls[0]?.text).toContain('for update');
+      expect(calls[1]?.values.slice(2)).toEqual(['review', null]);
+      expect(await code(withVersion('approved').port.submitVersion(EDITOR, ITEM, 1))).toBe('CONFLICT');
+      expect(await code(setup().port.submitVersion(EDITOR, ITEM, 1))).toBe('NOT_FOUND');
+    });
+
+    it('approves as a different reviewer, never the author', async () => {
+      const { port, calls } = withVersion('review');
+      await port.approveVersion(REVIEWER, ITEM, 1);
+      expect(calls[1]?.values.slice(2)).toEqual(['approved', REVIEWER.adminId]);
+      const self: AdminIdentity = { adminId: EDITOR.adminId, groups: ['cms-editor', 'cms-reviewer'] };
+      expect(await code(withVersion('review').port.approveVersion(self, ITEM, 1))).toBe('FORBIDDEN');
+    });
+
+    it('rejects back to draft', async () => {
+      const { port, calls } = withVersion('review');
+      await port.rejectVersion(REVIEWER, ITEM, 1);
+      expect(calls[1]?.values.slice(2)).toEqual(['draft', null]);
+    });
+
+    it('publishes an approved version: job row and queue message in one transaction', async () => {
+      const { port, calls } = withVersion('approved', (text) => (text.includes('from content.publish_jobs') ? [] : undefined));
+      const { publishJobId } = await port.publishVersion(REVIEWER, ITEM, 1, ctx);
+      const insert = calls.find((c) => c.text.includes('insert into content.publish_jobs'));
+      expect(insert?.values).toEqual([publishJobId, ITEM, 1, 'publish', REVIEWER.adminId, ctx.correlationId]);
+      const send = calls.find((c) => c.text.includes('pgmq.send'));
+      expect(JSON.parse(String(send?.values[0]))).toEqual({ jobId: publishJobId });
+    });
+
+    it('refuses to publish a draft or while a job is active', async () => {
+      expect(await code(withVersion('draft').port.publishVersion(REVIEWER, ITEM, 1, ctx))).toBe('CONFLICT');
+      const busy = withVersion('approved', (text) => (text.includes('from content.publish_jobs') ? [{}] : undefined));
+      expect(await code(busy.port.publishVersion(REVIEWER, ITEM, 1, ctx))).toBe('CONFLICT');
+      expect(busy.calls.some((c) => c.text.includes('pgmq.send'))).toBe(false);
+    });
+
+    it('unpublishes: marks the item, queues the catalogue rebuild and emits content.unpublished', async () => {
+      const { port, calls } = setup((text) => (text.includes('from content.items i') ? [itemRow({ published_version: 3 })] : []));
+      await port.unpublishItem(REVIEWER, ITEM, ctx);
+      expect(calls.find((c) => c.text.includes('insert into content.publish_jobs'))?.values[3]).toBe('unpublish');
+      expect(calls.some((c) => c.text.includes('set unpublished_at'))).toBe(true);
+      const event = String(calls.find((c) => c.text.includes('.outbox'))?.values[3]);
+      expect(event).toContain('content.unpublished');
+      expect(event).toContain('"version":3');
+    });
+
+    it('will not unpublish an item that is not live', async () => {
+      expect(await code(setup(() => [itemRow()]).port.unpublishItem(REVIEWER, ITEM, ctx))).toBe('CONFLICT');
+      expect(await code(setup(() => [itemRow({ published_version: 2, unpublished_at: T })]).port.unpublishItem(REVIEWER, ITEM, ctx))).toBe('CONFLICT');
+    });
+  });
 });

@@ -1,7 +1,7 @@
 import { hasAdminGroup } from '@qmath/authz';
 import type { AdminGroup, AdminIdentity } from '@qmath/authz';
 import type { AdminComponents } from '@qmath/contracts/api';
-import type { Sql } from '@qmath/events';
+import { buildEnvelope, writeOutbox, type Sql } from '@qmath/events';
 import { buildPage, problems, ulid } from '@qmath/server';
 import type { Page } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
@@ -37,14 +37,34 @@ export interface ContentAdminPort {
   /** Saves a new draft. Versions are numbered per item, across locales, so `/versions/{version}` names one row. */
   createVersion(admin: AdminIdentity, itemId: string, input: CmsVersionInput): Promise<CmsVersion>;
   getVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
+  /** draft → review. */
+  submitVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
+  /** review → approved; the reviewer must not be the author (403). */
+  approveVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
+  /** review → draft. The comments stay in the admin audit row. */
+  rejectVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
+  /**
+   * Queues an approved version for the publisher: a `content.publish_jobs` row and a `{jobId}` message on the
+   * `content_publish` queue, in one transaction. The publisher marks the version published and emits content.published.
+   */
+  publishVersion(admin: AdminIdentity, itemId: string, version: number, ctx: CallContext): Promise<{ publishJobId: string }>;
+  /** Takes a published item offline now, emits content.unpublished and queues an `unpublish` job for the catalogue. */
+  unpublishItem(admin: AdminIdentity, itemId: string, ctx: CallContext): Promise<CmsItem>;
+}
+
+export interface CallContext {
+  correlationId: string;
 }
 
 const EDITOR: readonly AdminGroup[] = ['cms-editor'];
+const REVIEWER: readonly AdminGroup[] = ['cms-reviewer'];
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
-function assertEditor(admin: AdminIdentity): void {
-  if (!ULID.test(admin.adminId) || !Array.isArray(admin.groups) || !hasAdminGroup(admin, EDITOR)) throw problems.forbidden();
+function assertGroup(admin: AdminIdentity, groups: readonly AdminGroup[]): void {
+  if (!ULID.test(admin.adminId) || !Array.isArray(admin.groups) || !hasAdminGroup(admin, groups)) throw problems.forbidden();
 }
+
+const assertEditor = (admin: AdminIdentity) => assertGroup(admin, EDITOR);
 
 function assertId(id: string): void {
   if (!ULID.test(id)) throw problems.notFound();
@@ -164,6 +184,47 @@ const toVersion = (r: VersionRow): CmsVersion => ({
   authorId: r.author_id,
   createdAt: iso(r.created_at),
 });
+
+async function lockVersion(tx: Sql, itemId: string, version: number, expected: string): Promise<VersionRow> {
+  if (!Number.isInteger(version) || version < 1) throw problems.notFound();
+  const { rows } = await tx.query<VersionRow>(
+    `select ${VERSION_COLUMNS} from content.item_versions where item_id = $1 and version = $2 for update`,
+    [itemId, version],
+  );
+  const row = rows[0];
+  if (!row) throw problems.notFound();
+  if (row.status !== expected) throw problems.conflict({ detail: `The version is ${versionState(row.status)}, not ${expected}.` });
+  return row;
+}
+
+async function setStatus(tx: Sql, row: VersionRow, status: string, reviewerId: string | null): Promise<CmsVersion> {
+  const { rows } = await tx.query<VersionRow>(
+    `update content.item_versions set status = $3, reviewer_id = $4, reviewed_at = case when $4::text is null then null else now() end
+     where item_id = $1 and version = $2 returning ${VERSION_COLUMNS}`,
+    [row.item_id, row.version, status, reviewerId],
+  );
+  return toVersion(rows[0] as VersionRow);
+}
+
+/** One publish or unpublish at a time per item; the publisher owns the job's later states. */
+async function queueJob(
+  tx: Sql,
+  itemId: string,
+  version: number,
+  action: 'publish' | 'unpublish',
+  requestedBy: string,
+  correlationId: string,
+): Promise<string> {
+  const active = await tx.query(`select 1 from content.publish_jobs where item_id = $1 and status in ('queued', 'running') limit 1`, [itemId]);
+  if (active.rows.length > 0) throw problems.conflict({ detail: 'A publish job is already queued or running for this item.' });
+  const jobId = ulid();
+  await tx.query(
+    `insert into content.publish_jobs (id, item_id, version, action, requested_by, correlation_id) values ($1, $2, $3, $4, $5, $6)`,
+    [jobId, itemId, version, action, requestedBy, correlationId],
+  );
+  await tx.query(`select pgmq.send('content_publish', $1::jsonb)`, [JSON.stringify({ jobId })]);
+  return jobId;
+}
 
 export function createContentAdmin(db: ModuleDb): ContentAdminPort {
   const system = <T>(fn: (tx: Sql) => Promise<T>) => db.run({ kind: 'system' }, fn);
@@ -298,6 +359,56 @@ export function createContentAdmin(db: ModuleDb): ContentAdminPort {
       );
       if (!rows[0]) throw problems.notFound();
       return toVersion(rows[0]);
+    },
+
+    async submitVersion(admin, itemId, version) {
+      assertEditor(admin);
+      assertId(itemId);
+      return system(async (tx) => setStatus(tx, await lockVersion(tx, itemId, version, 'draft'), 'review', null));
+    },
+
+    async approveVersion(admin, itemId, version) {
+      assertGroup(admin, REVIEWER);
+      assertId(itemId);
+      return system(async (tx) => {
+        const row = await lockVersion(tx, itemId, version, 'review');
+        if (row.author_id === admin.adminId) throw problems.forbidden({ detail: 'A reviewer cannot approve their own version.' });
+        return setStatus(tx, row, 'approved', admin.adminId);
+      });
+    },
+
+    async rejectVersion(admin, itemId, version) {
+      assertGroup(admin, REVIEWER);
+      assertId(itemId);
+      return system(async (tx) => setStatus(tx, await lockVersion(tx, itemId, version, 'review'), 'draft', null));
+    },
+
+    async publishVersion(admin, itemId, version, ctx) {
+      assertGroup(admin, REVIEWER);
+      assertId(itemId);
+      return system(async (tx) => {
+        await findItem(tx, itemId, true);
+        await lockVersion(tx, itemId, version, 'approved');
+        return { publishJobId: await queueJob(tx, itemId, version, 'publish', admin.adminId, ctx.correlationId) };
+      });
+    },
+
+    async unpublishItem(admin, itemId, ctx) {
+      assertGroup(admin, REVIEWER);
+      assertId(itemId);
+      return system(async (tx) => {
+        const item = await findItem(tx, itemId, true);
+        if (item.published_version === null || item.unpublished_at !== null) throw problems.conflict({ detail: 'The item is not published.' });
+        const version = item.published_version;
+        await queueJob(tx, itemId, version, 'unpublish', admin.adminId, ctx.correlationId);
+        await tx.query('update content.items set unpublished_at = now() where id = $1', [itemId]);
+        await writeOutbox(
+          tx,
+          'content',
+          buildEnvelope('content', 'content.unpublished', { itemType: item.item_type, itemId, version }, { correlationId: ctx.correlationId }),
+        );
+        return toItem(await findItem(tx, itemId));
+      });
     },
   };
 }
