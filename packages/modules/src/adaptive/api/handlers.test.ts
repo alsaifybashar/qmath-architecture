@@ -1,0 +1,195 @@
+import { MaintenanceChecker, createIdempotencyRunner, problems } from '@qmath/server';
+import type { HttpResult, IdempotencyRecord, IdempotencyStore } from '@qmath/server';
+import { describe, expect, it } from 'vitest';
+import { fakeDb } from '../../fake-db.test-helper.js';
+import { contractErrors } from './contract.test-helper.js';
+import { createAdaptiveApi } from './handlers.js';
+import type { AdaptiveApiDeps, AdaptiveHandler, ApiContext } from './handlers.js';
+
+const USER = '01JF9A00000000000000000001';
+const REC = '01JF9A00000000000000000002';
+const COURSE = '01JF9A00000000000000000003';
+const ITEM = '01JF9A00000000000000000004';
+const TOPIC = '01JF9A00000000000000000005';
+const claims = { 'qm:uid': USER, 'qm:tenant': 'b2c', 'qm:tier': 'premium', role: 'authenticated' };
+const recRow = { recommendation_id: REC, item_type: 'lesson', item_id: ITEM, reason_code: 'WEAK_TOPIC' };
+
+type Responder = (text: string, values: readonly unknown[]) => unknown[] | Error | undefined;
+
+function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined } = {}) {
+  const { db, calls } = fakeDb((text, values) => respond(text, values) ?? []);
+  const records = new Map<string, IdempotencyRecord>();
+  const store: IdempotencyStore = {
+    claim: async (key, record) => {
+      const existing = records.get(key);
+      if (existing) return existing;
+      records.set(key, record);
+      return undefined;
+    },
+    complete: async (key, result: HttpResult) => {
+      const record = records.get(key);
+      if (record) records.set(key, { ...record, status: 'completed', result });
+    },
+    release: async (key) => void records.delete(key),
+  };
+  const deps: AdaptiveApiDeps = {
+    db,
+    maintenance: new MaintenanceChecker({ module: 'adaptive', load: async () => ({ enabled: options.maintenance ?? false, until: null }) }),
+    idempotency: createIdempotencyRunner({ store }),
+    verifyToken: async (token) => {
+      if (token === undefined) throw problems.unauthenticated();
+      return claims;
+    },
+    accessToken: async () => ('token' in options ? options.token : 'jwt'),
+    configured: () => true,
+    version: 'abc123',
+    now: () => Date.parse('2026-12-12T10:00:00Z'),
+    random: () => 0,
+  };
+  return { api: createAdaptiveApi(deps), calls };
+}
+
+async function call<P>(
+  handler: AdaptiveHandler<P>,
+  params: P,
+  init: { method?: string; path?: string; headers?: Record<string, string>; body?: unknown } = {},
+) {
+  const headers = Object.fromEntries(Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+  const ctx: ApiContext = { correlationId: 'corr-0001-test', headers };
+  const request = new Request(`https://qmath.test${init.path ?? '/api/adaptive/v1/x'}`, {
+    method: init.method ?? 'GET',
+    headers: init.headers ?? {},
+    ...(init.body === undefined ? {} : { body: typeof init.body === 'string' ? init.body : JSON.stringify(init.body) }),
+  });
+  try {
+    return { result: (await handler(request, ctx, params)) as HttpResult, error: undefined };
+  } catch (error) {
+    return { result: undefined, error: error as { code?: string; status?: number } };
+  }
+}
+
+describe('GET /v1/dashboard', () => {
+  it('builds the dashboard from the student\'s own rows', async () => {
+    const { api, calls } = setup((text) => {
+      if (text.includes('dashboard_summary')) return [{ summary: { progress: [{ date: '2026-12-01', mastery: 0.5 }] }, current_streak: 3, longest_streak: 9 }];
+      if (text.includes('adaptive.mastery')) return [{ topic_id: TOPIC, mastery: '0.8500' }, { topic_id: ITEM, mastery: '0.2000' }];
+      if (text.includes('adaptive.habits')) return [{ sessions: 2, active_seconds: 1200 }];
+      if (text.includes('adaptive.recommendations')) return [recRow];
+      return undefined;
+    });
+    const { result } = await call(api.getDashboard, undefined);
+    expect(contractErrors('Dashboard', result?.body)).toEqual([]);
+    expect(result?.body).toMatchObject({
+      strengths: [{ topicId: TOPIC, mastery: 0.85 }],
+      weaknesses: [{ topicId: ITEM, mastery: 0.2 }],
+      studyHabits: { activeDaysLast30: 1, avgSessionMin: 10 },
+      streak: { current: 3, longest: 9 },
+      topRecommendation: { recommendationId: REC, type: 'lesson', id: ITEM, reasonCode: 'WEAK_TOPIC' },
+    });
+    expect(calls.every((q) => q.actor.kind === 'student' && q.values[0] === USER)).toBe(true);
+  });
+
+  it('serves an empty dashboard to a new student', async () => {
+    const { api } = setup();
+    const { result } = await call(api.getDashboard, undefined);
+    expect(contractErrors('Dashboard', result?.body)).toEqual([]);
+    expect(result?.body).not.toHaveProperty('topRecommendation');
+  });
+
+  it('answers 401 without a token and 503 MAINTENANCE in maintenance', async () => {
+    expect((await call(setup(() => [], { token: undefined }).api.getDashboard, undefined)).error?.code).toBe('UNAUTHENTICATED');
+    const { error } = await call(setup(() => [], { maintenance: true }).api.getDashboard, undefined, { path: '/api/adaptive/v1/dashboard' });
+    expect(error?.code).toBe('MAINTENANCE');
+  });
+});
+
+describe('GET /v1/recommendations', () => {
+  it('lists active recommendations with bilingual reasons', async () => {
+    const { api, calls } = setup(() => [recRow]);
+    const { result } = await call(api.listRecommendations, undefined);
+    expect(contractErrors('RecommendationList', result?.body)).toEqual([]);
+    expect(calls[0]?.values).toEqual([USER, 20]);
+  });
+});
+
+describe('POST /v1/recommendations/{id}/dismiss', () => {
+  it('dismisses or snoozes the caller\'s recommendation', async () => {
+    const { api, calls } = setup(() => [{}]);
+    expect((await call(api.dismissRecommendation, { recommendationId: REC }, { method: 'POST' })).result?.status).toBe(204);
+    expect(calls[0]).toMatchObject({ actor: { kind: 'student' }, values: [USER, REC, null] });
+    await call(api.dismissRecommendation, { recommendationId: REC }, { method: 'POST', body: { snoozeDays: 7 } });
+    expect(calls[1]?.values).toEqual([USER, REC, 7]);
+  });
+
+  it('answers 404 for another user\'s or a malformed id, 400 for a bad body', async () => {
+    const { api } = setup();
+    expect((await call(api.dismissRecommendation, { recommendationId: REC }, { method: 'POST' })).error?.code).toBe('NOT_FOUND');
+    expect((await call(api.dismissRecommendation, { recommendationId: 'x' }, { method: 'POST' })).error?.code).toBe('NOT_FOUND');
+    const bad = await call(api.dismissRecommendation, { recommendationId: REC }, { method: 'POST', body: { snoozeDays: 0 } });
+    expect(bad.error?.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('replays an Idempotency-Key and refuses it with another body', async () => {
+    const { api, calls } = setup(() => [{}]);
+    const headers = { 'Idempotency-Key': '01JF9A0000000000000000000K' };
+    const params = { recommendationId: REC };
+    await call(api.dismissRecommendation, params, { method: 'POST', headers, body: { snoozeDays: 2 } });
+    await call(api.dismissRecommendation, params, { method: 'POST', headers, body: { snoozeDays: 2 } });
+    expect(calls).toHaveLength(1);
+    const other = await call(api.dismissRecommendation, params, { method: 'POST', headers, body: { snoozeDays: 3 } });
+    expect(other.error?.code).toBe('IDEMPOTENCY_KEY_REUSED');
+  });
+});
+
+describe('GET /v1/mastery', () => {
+  it('returns mastery per topic, filtered by course', async () => {
+    const { api, calls } = setup(() => [{ topic_id: TOPIC, mastery: '0.5000' }]);
+    const { result } = await call(api.getMastery, undefined, { path: `/api/adaptive/v1/mastery?courseId=${COURSE}` });
+    expect(contractErrors('MasteryList', result?.body)).toEqual([]);
+    expect(result?.body).toEqual({ courseId: COURSE, items: [{ topicId: TOPIC, mastery: 0.5 }] });
+    expect(calls[0]?.values).toEqual([USER, COURSE]);
+  });
+
+  it('rejects a malformed courseId', async () => {
+    const { error } = await call(setup().api.getMastery, undefined, { path: '/api/adaptive/v1/mastery?courseId=x' });
+    expect(error?.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('POST /v1/practice-sets', () => {
+  const body = { courseId: COURSE, size: 1, focus: 'weak' };
+  const premium: Responder = (text) => {
+    if (text.includes('tier_projection')) return [{ tier: 'premium', status: 'active' }];
+    if (text.includes('topic_items')) return [{ item_id: ITEM, topic_ids: [TOPIC] }, { item_id: REC, topic_ids: [COURSE] }];
+    if (text.includes('adaptive.mastery')) return [{ topic_id: TOPIC, mastery: '0.1000' }];
+    return undefined;
+  };
+
+  it('selects the weakest exercises for a premium student', async () => {
+    const { api } = setup(premium);
+    const { result } = await call(api.createPracticeSet, undefined, { method: 'POST', body });
+    expect(contractErrors('PracticeSet', result?.body)).toEqual([]);
+    expect(result?.body).toEqual({ itemIds: [ITEM] });
+  });
+
+  it('answers 403 TIER_REQUIRED from the module\'s own tier copy, whatever the token claims', async () => {
+    const { api } = setup((text, values) => (text.includes('tier_projection') ? [{ tier: 'premium', status: 'canceled' }] : premium(text, values)));
+    expect((await call(api.createPracticeSet, undefined, { method: 'POST', body })).error?.code).toBe('TIER_REQUIRED');
+    expect((await call(setup().api.createPracticeSet, undefined, { method: 'POST', body })).error?.code).toBe('TIER_REQUIRED');
+  });
+
+  it('rejects unknown fields and out-of-range sizes', async () => {
+    const { api } = setup(premium);
+    expect((await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, userId: USER } })).error?.code).toBe('VALIDATION_FAILED');
+    expect((await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, size: 51 } })).error?.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('GET /v1/health', () => {
+  it('reports health from the database only and works in maintenance', async () => {
+    const { api } = setup(() => [], { maintenance: true });
+    const { result } = await call(api.getHealth, undefined, { path: '/api/adaptive/v1/health' });
+    expect(result?.body).toEqual({ status: 'ok', module: 'adaptive', version: 'abc123' });
+    expect((await call(setup(() => new Error('down')).api.getHealth, undefined)).error?.code).toBe('DEPENDENCY_UNAVAILABLE');
+  });
+});
