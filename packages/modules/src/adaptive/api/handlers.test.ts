@@ -166,10 +166,12 @@ describe('POST /v1/practice-sets', () => {
   };
 
   it('selects the weakest exercises for a premium student', async () => {
-    const { api } = setup(premium);
+    const { api, calls } = setup(premium);
     const { result } = await call(api.createPracticeSet, undefined, { method: 'POST', body });
     expect(contractErrors('PracticeSet', result?.body)).toEqual([]);
     expect(result?.body).toEqual({ itemIds: [ITEM] });
+    expect(calls.find((q) => q.text.includes('tier_projection'))).toMatchObject({ actor: { kind: 'system' }, values: [USER] });
+    expect(calls.find((q) => q.text.includes('topic_items'))).toMatchObject({ actor: { kind: 'system' }, values: [COURSE] });
   });
 
   it('answers 403 TIER_REQUIRED from the module\'s own tier copy, whatever the token claims', async () => {
