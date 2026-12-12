@@ -1,0 +1,230 @@
+import { NextRequest } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const auth = {
+  signInWithPassword: vi.fn(),
+  signInWithOAuth: vi.fn(),
+  signUp: vi.fn(),
+  resetPasswordForEmail: vi.fn(),
+  updateUser: vi.fn(),
+  signOut: vi.fn(),
+  getSession: vi.fn(),
+  mfa: { challengeAndVerify: vi.fn(), listFactors: vi.fn(), enroll: vi.fn(), unenroll: vi.fn() },
+};
+const route = { PATCH: vi.fn(), DELETE: vi.fn(), GET: vi.fn() };
+const refreshSession = vi.fn();
+let origin: string | null = 'https://app.example';
+
+vi.mock('@qmath/authz', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  createSessionClient: () => ({ auth }),
+  sessionAccessToken: async () => 'access-token',
+  refreshSession: (request: Request) => refreshSession(request),
+}));
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ getAll: () => [], set: () => undefined }),
+  headers: async () => new Headers(origin === null ? { 'x-correlation-id': 'corr-1' } : { origin, 'x-correlation-id': 'corr-1' }),
+}));
+vi.mock('next/navigation', () => ({
+  redirect: (to: string) => {
+    throw new Error(`REDIRECT ${to}`);
+  },
+}));
+vi.mock('../../app/api/profile/v1/me/route', () => route);
+
+const actions = await import('./actions');
+const { accountMessages } = await import('./messages');
+const { totpStep } = await import('./session');
+
+const form = (fields: Record<string, string>) => {
+  const data = new FormData();
+  for (const [k, v] of Object.entries(fields)) data.set(k, v);
+  return data;
+};
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const ok = { data: {}, error: null };
+const failed = { data: {}, error: { code: 'invalid_credentials' } };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  origin = 'https://app.example';
+});
+
+describe('email sign-in, sign-up and password reset', () => {
+  it('signs in with email and password, then passes the TOTP step with the safe next path', async () => {
+    auth.signInWithPassword.mockResolvedValue(ok);
+    await expect(actions.signInWithPassword({}, form({ locale: 'sv', email: 'a@example.test', password: 'pw', next: '/sv/account' }))).rejects.toThrow(
+      'REDIRECT /sv/sign-in/mfa?next=%2Fsv%2Faccount',
+    );
+    expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: 'a@example.test', password: 'pw' });
+  });
+
+  it('never redirects off-site after sign-in', async () => {
+    auth.signInWithPassword.mockResolvedValue(ok);
+    await expect(actions.signInWithPassword({}, form({ locale: 'en', next: '//evil.example' }))).rejects.toThrow(
+      'REDIRECT /en/sign-in/mfa?next=%2Fen%2Fdashboard',
+    );
+  });
+
+  it('reports a failed sign-in without saying which part was wrong', async () => {
+    auth.signInWithPassword.mockResolvedValue(failed);
+    expect(await actions.signInWithPassword({}, form({ email: 'a@example.test', password: 'x' }))).toEqual({ result: 'signInFailed' });
+  });
+
+  it('signs up with a confirmation link through /auth/callback, and rejects short passwords before calling Auth', async () => {
+    expect(await actions.signUp({}, form({ email: 'a@example.test', password: 'short' }))).toEqual({ result: 'passwordTooShort' });
+    expect(auth.signUp).not.toHaveBeenCalled();
+    auth.signUp.mockResolvedValue(ok);
+    expect(await actions.signUp({}, form({ locale: 'sv', email: 'a@example.test', password: 'long-enough-pass' }))).toEqual({ result: 'signUpSent' });
+    expect(auth.signUp).toHaveBeenCalledWith({
+      email: 'a@example.test',
+      password: 'long-enough-pass',
+      options: { emailRedirectTo: 'https://app.example/auth/callback?next=%2Fsv%2Fdashboard' },
+    });
+    auth.signUp.mockResolvedValue({ data: {}, error: { code: 'over_email_send_rate_limit' } });
+    expect(await actions.signUp({}, form({ password: 'long-enough-pass' }))).toEqual({ result: 'failed' });
+  });
+
+  it('answers a reset request the same way whatever happens, and links back to the password form', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue(failed);
+    expect(await actions.requestPasswordReset({}, form({ locale: 'en', email: 'nobody@example.test' }))).toEqual({ result: 'resetSent' });
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('nobody@example.test', {
+      redirectTo: 'https://app.example/auth/callback?next=%2Fen%2Faccount%23password',
+    });
+  });
+
+  it('changes the password only when it is long enough', async () => {
+    expect(await actions.changePassword({}, form({ password: 'short' }))).toEqual({ result: 'passwordTooShort' });
+    auth.updateUser.mockResolvedValue(ok);
+    expect(await actions.changePassword({}, form({ password: 'long-enough-pass' }))).toEqual({ result: 'passwordChanged' });
+  });
+});
+
+describe('social sign-in', () => {
+  it.each([
+    ['google', undefined],
+    ['azure', 'email'],
+    ['apple', undefined],
+  ])('starts the %s PKCE flow on the server and redirects to the provider', async (provider, scopes) => {
+    auth.signInWithOAuth.mockResolvedValue({ data: { url: `https://idp.example/${provider}` }, error: null });
+    await expect(actions.signInWithProvider({}, form({ locale: 'sv', provider }))).rejects.toThrow(`REDIRECT https://idp.example/${provider}`);
+    expect(auth.signInWithOAuth).toHaveBeenCalledWith({
+      provider,
+      options: {
+        redirectTo: `https://app.example/auth/callback?next=${encodeURIComponent('/sv/sign-in/mfa?next=%2Fsv%2Fdashboard')}`,
+        skipBrowserRedirect: true,
+        ...(scopes === undefined ? {} : { scopes }),
+      },
+    });
+  });
+
+  it('rejects an unknown provider, a missing origin and an Auth error', async () => {
+    expect(await actions.signInWithProvider({}, form({ provider: 'github' }))).toEqual({ result: 'signInFailed' });
+    auth.signInWithOAuth.mockResolvedValue({ data: { url: null }, error: { code: 'provider_disabled' } });
+    expect(await actions.signInWithProvider({}, form({ provider: 'google' }))).toEqual({ result: 'signInFailed' });
+    origin = null;
+    expect(await actions.signInWithProvider({}, form({ provider: 'apple' }))).toEqual({ result: 'signInFailed' });
+    expect(auth.signInWithOAuth).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TOTP', () => {
+  it('enrols after removing a stale unverified factor', async () => {
+    auth.mfa.listFactors.mockResolvedValue({ data: { all: [{ id: 'old', factor_type: 'totp', status: 'unverified' }] }, error: null });
+    auth.mfa.unenroll.mockResolvedValue(ok);
+    auth.mfa.enroll.mockResolvedValue({ data: { id: 'f1', totp: { qr_code: 'data:image/svg+xml;x', secret: 'S3CR3T' } }, error: null });
+    expect(await actions.enrolTotp()).toEqual({ factorId: 'f1', qrCode: 'data:image/svg+xml;x', secret: 'S3CR3T' });
+    expect(auth.mfa.unenroll).toHaveBeenCalledWith({ factorId: 'old' });
+  });
+
+  it('reports a failed enrolment', async () => {
+    auth.mfa.listFactors.mockResolvedValue({ data: null, error: { code: 'x' } });
+    expect(await actions.enrolTotp()).toEqual({ failed: true });
+  });
+
+  it('verifies a 6-digit code and continues; malformed or wrong codes are rejected', async () => {
+    expect(await actions.verifyTotp({}, form({ factorId: 'f1', code: '12a456' }))).toEqual({ result: 'codeRejected' });
+    expect(auth.mfa.challengeAndVerify).not.toHaveBeenCalled();
+    auth.mfa.challengeAndVerify.mockResolvedValue(failed);
+    expect(await actions.verifyTotp({}, form({ factorId: 'f1', code: '123456' }))).toEqual({ result: 'codeRejected' });
+    auth.mfa.challengeAndVerify.mockResolvedValue(ok);
+    await expect(actions.verifyTotp({}, form({ locale: 'sv', factorId: 'f1', code: '123 456', next: '/sv/account' }))).rejects.toThrow('REDIRECT /sv/account');
+    expect(auth.mfa.challengeAndVerify).toHaveBeenLastCalledWith({ factorId: 'f1', code: '123456' });
+  });
+
+  it.each([
+    [null, [], 'sign-in'],
+    [{ currentLevel: null, nextLevel: null }, [], 'sign-in'],
+    [{ currentLevel: 'aal1', nextLevel: 'aal1' }, [], 'continue'],
+    [{ currentLevel: 'aal1', nextLevel: 'aal2' }, [{ status: 'verified' }], 'verify'],
+    [{ currentLevel: 'aal1', nextLevel: 'aal2' }, [{ status: 'unverified' }], 'continue'],
+    [{ currentLevel: 'aal2', nextLevel: 'aal2' }, [{ status: 'verified' }], 'continue'],
+  ])('sign-in step for %o with factors %o is %s', (level, factors, step) => {
+    expect(totpStep(level, factors)).toBe(step);
+  });
+});
+
+describe('profile settings and account deletion', () => {
+  it('saves settings through PATCH /api/profile/v1/me with the session token, omitting an empty name', async () => {
+    route.PATCH.mockResolvedValue(json(200, {}));
+    expect(await actions.saveProfile({}, form({ displayName: ' ', language: 'sv', timezone: 'Europe/Stockholm', theme: 'dark' }))).toEqual({ result: 'saved' });
+    const request = route.PATCH.mock.calls[0]?.[0] as Request;
+    expect(request.method).toBe('PATCH');
+    expect(new URL(request.url).pathname).toBe('/api/profile/v1/me');
+    expect(request.headers.get('authorization')).toBe('Bearer access-token');
+    expect(request.headers.get('x-correlation-id')).toBe('corr-1');
+    expect(await request.json()).toEqual({ locale: 'sv', timezone: 'Europe/Stockholm', theme: 'dark' });
+    route.PATCH.mockResolvedValue(json(503, { code: 'MAINTENANCE' }));
+    expect(await actions.saveProfile({}, form({ language: 'en', timezone: 'UTC', theme: 'light' }))).toEqual({ result: 'unavailable' });
+  });
+
+  it('needs the typed confirmation before calling the API', async () => {
+    expect(await actions.deleteAccount({}, form({ confirm: 'delete' }))).toEqual({ result: 'confirmMismatch' });
+    expect(route.DELETE).not.toHaveBeenCalled();
+  });
+
+  it('sends the student to sign in again when the API asks for recent authentication', async () => {
+    route.DELETE.mockResolvedValue(json(401, { code: 'REAUTH_REQUIRED' }));
+    await expect(actions.deleteAccount({}, form({ locale: 'sv', confirm: 'DELETE' }))).rejects.toThrow(
+      'REDIRECT /sv/sign-in?next=%2Fsv%2Faccount&reauth=1',
+    );
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it('schedules the erasure, signs out locally and shows the execution date', async () => {
+    route.DELETE.mockResolvedValue(json(202, { erasureRequestId: '01J7TV0J000000000000000000', executeAt: '2026-12-19T10:00:00Z' }));
+    expect(await actions.deleteAccount({}, form({ locale: 'en', confirm: 'DELETE' }))).toEqual({ result: 'deletionScheduled', detail: 'December 19, 2026' });
+    const request = route.DELETE.mock.calls[0]?.[0] as Request;
+    expect(await request.json()).toEqual({ confirm: 'DELETE' });
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('reports maintenance and other failures without signing out', async () => {
+    route.DELETE.mockResolvedValue(json(503, { code: 'MAINTENANCE' }));
+    expect(await actions.deleteAccount({}, form({ confirm: 'DELETE' }))).toEqual({ result: 'unavailable' });
+    route.DELETE.mockResolvedValue(json(500, { code: 'INTERNAL' }));
+    expect(await actions.deleteAccount({}, form({ confirm: 'DELETE' }))).toEqual({ result: 'failed' });
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+});
+
+describe('server-side session refresh', () => {
+  it('stores a refreshed session in HttpOnly cookies on the page response', async () => {
+    refreshSession.mockResolvedValue({ cookie: 'sb-x=new', setCookie: ['sb-x=new; Path=/; HttpOnly; Secure; SameSite=Lax'] });
+    const { middleware } = await import('../../middleware');
+    const response = await middleware(new NextRequest('https://app.example/sv/account', { headers: { cookie: 'sb-x=old' } }));
+    expect(refreshSession).toHaveBeenCalled();
+    expect(response.headers.get('set-cookie')).toContain('HttpOnly');
+  });
+});
+
+describe('account messages', () => {
+  it('have the same keys and no empty strings in both locales', () => {
+    const flat = (o: object, prefix = ''): [string, unknown][] =>
+      Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' && v !== null ? flat(v, `${prefix}${k}.`) : [[`${prefix}${k}`, v]]));
+    const en = flat(accountMessages('en'));
+    const sv = flat(accountMessages('sv'));
+    expect(sv.map(([k]) => k)).toEqual(en.map(([k]) => k));
+    for (const [, v] of [...en, ...sv]) expect(v).toMatch(/\S/);
+  });
+});

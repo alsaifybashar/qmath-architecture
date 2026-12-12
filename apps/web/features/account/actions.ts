@@ -1,0 +1,140 @@
+'use server';
+
+import { safeNextPath } from '@qmath/authz';
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { DELETE as deleteMe, PATCH as patchMe } from '../../app/api/profile/v1/me/route';
+import type { Provider, ResultKey } from './messages';
+import { accountPath, callRoute, formLocale, homePath, mfaPath, sessionClient, signInPath } from './session';
+
+export interface ActionState {
+  result?: ResultKey;
+  /** Substituted for `{detail}` in the result message. */
+  detail?: string;
+}
+
+export interface TotpEnrolment {
+  factorId?: string;
+  qrCode?: string;
+  secret?: string;
+  failed?: boolean;
+}
+
+const MIN_PASSWORD = 12;
+const TOTP_CODE = /^\d{6}$/;
+const PROVIDERS: readonly Provider[] = ['google', 'azure', 'apple'];
+
+const text = (formData: FormData, name: string) => String(formData.get(name) ?? '').trim();
+const failure = (status: number): ActionState => ({ result: status === 503 ? 'unavailable' : 'failed' });
+
+/** Next accepts a Server Action only when Origin matches the host, so this is the app's own origin. */
+async function callbackUrl(next: string): Promise<string | undefined> {
+  const origin = (await headers()).get('origin');
+  return origin === null ? undefined : `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
+}
+
+export async function signInWithPassword(_: ActionState, formData: FormData): Promise<ActionState> {
+  const locale = formLocale(formData);
+  const { error } = await (await sessionClient()).auth.signInWithPassword({ email: text(formData, 'email'), password: String(formData.get('password') ?? '') });
+  if (error !== null) return { result: 'signInFailed' };
+  redirect(mfaPath(locale, text(formData, 'next')));
+}
+
+/** Microsoft personal accounts use Supabase's `azure` provider, which needs the `email` scope. */
+export async function signInWithProvider(_: ActionState, formData: FormData): Promise<ActionState> {
+  const locale = formLocale(formData);
+  const provider = PROVIDERS.find((p) => p === formData.get('provider'));
+  const redirectTo = await callbackUrl(mfaPath(locale, text(formData, 'next')));
+  if (provider === undefined || redirectTo === undefined) return { result: 'signInFailed' };
+  const { data, error } = await (await sessionClient()).auth.signInWithOAuth({
+    provider,
+    options: { redirectTo, skipBrowserRedirect: true, ...(provider === 'azure' ? { scopes: 'email' } : {}) },
+  });
+  if (error !== null || !data.url) return { result: 'signInFailed' };
+  redirect(data.url);
+}
+
+/** Supabase answers an address that already has an account like a new one, so the form does not reveal who has one. */
+export async function signUp(_: ActionState, formData: FormData): Promise<ActionState> {
+  const password = String(formData.get('password') ?? '');
+  if (password.length < MIN_PASSWORD) return { result: 'passwordTooShort' };
+  const emailRedirectTo = await callbackUrl(homePath(formLocale(formData)));
+  if (emailRedirectTo === undefined) return { result: 'failed' };
+  const { error } = await (await sessionClient()).auth.signUp({ email: text(formData, 'email'), password, options: { emailRedirectTo } });
+  if (error === null) return { result: 'signUpSent' };
+  return { result: error.code === 'weak_password' ? 'passwordTooShort' : 'failed' };
+}
+
+/** The same answer whether or not the address has an account. The link signs in and opens the password form. */
+export async function requestPasswordReset(_: ActionState, formData: FormData): Promise<ActionState> {
+  const redirectTo = await callbackUrl(`${accountPath(formLocale(formData))}#password`);
+  if (redirectTo !== undefined) await (await sessionClient()).auth.resetPasswordForEmail(text(formData, 'email'), { redirectTo });
+  return { result: 'resetSent' };
+}
+
+export async function changePassword(_: ActionState, formData: FormData): Promise<ActionState> {
+  const password = String(formData.get('password') ?? '');
+  if (password.length < MIN_PASSWORD) return { result: 'passwordTooShort' };
+  const { error } = await (await sessionClient()).auth.updateUser({ password });
+  if (error === null) return { result: 'passwordChanged' };
+  return { result: error.code === 'weak_password' ? 'passwordTooShort' : 'failed' };
+}
+
+/** Verifies a code for the session's own factor (sign-in step or new enrolment); success lifts the session to `aal2`. */
+export async function verifyTotp(_: ActionState, formData: FormData): Promise<ActionState> {
+  const locale = formLocale(formData);
+  const factorId = text(formData, 'factorId');
+  const code = text(formData, 'code').replace(/\s/g, '');
+  if (factorId === '' || !TOTP_CODE.test(code)) return { result: 'codeRejected' };
+  const { error } = await (await sessionClient()).auth.mfa.challengeAndVerify({ factorId, code });
+  if (error !== null) return { result: 'codeRejected' };
+  redirect(safeNextPath(text(formData, 'next'), homePath(locale)));
+}
+
+/** Starts enrolment on a button press, never on render, so a reload cannot replace a factor already scanned. */
+export async function enrolTotp(): Promise<TotpEnrolment> {
+  const { auth } = await sessionClient();
+  const { data: factors, error: listError } = await auth.mfa.listFactors();
+  if (listError !== null) return { failed: true };
+  // An unverified factor from an earlier attempt would block a new one.
+  for (const stale of factors.all.filter((f) => f.factor_type === 'totp' && f.status === 'unverified')) {
+    await auth.mfa.unenroll({ factorId: stale.id });
+  }
+  const { data, error } = await auth.mfa.enroll({ factorType: 'totp' });
+  if (error !== null) return { failed: true };
+  return { factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret };
+}
+
+export async function removeTotp(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { auth } = await sessionClient();
+  const { error } = await auth.mfa.unenroll({ factorId: text(formData, 'factorId') });
+  if (error !== null) return { result: 'failed' };
+  redirect(accountPath(formLocale(formData)));
+}
+
+export async function saveProfile(_: ActionState, formData: FormData): Promise<ActionState> {
+  const displayName = text(formData, 'displayName');
+  const update = {
+    ...(displayName === '' ? {} : { displayName }),
+    locale: text(formData, 'language'),
+    timezone: text(formData, 'timezone'),
+    theme: text(formData, 'theme'),
+  };
+  const { status } = await callRoute(patchMe, 'PATCH', '/api/profile/v1/me', update);
+  return status === 200 ? { result: 'saved' } : failure(status);
+}
+
+/**
+ * `DELETE /api/profile/v1/me` needs a sign-in in the last 5 minutes: on `REAUTH_REQUIRED` the student signs in again
+ * and comes back here. On success the auth user is already banned, so the local session is cleared too.
+ */
+export async function deleteAccount(_: ActionState, formData: FormData): Promise<ActionState> {
+  const locale = formLocale(formData);
+  if (text(formData, 'confirm') !== 'DELETE') return { result: 'confirmMismatch' };
+  const { status, body } = await callRoute(deleteMe, 'DELETE', '/api/profile/v1/me', { confirm: 'DELETE' });
+  if (status === 401) redirect(`${signInPath(locale, accountPath(locale))}&reauth=1`);
+  if (status !== 202 || typeof body?.['executeAt'] !== 'string') return failure(status);
+  await (await sessionClient()).auth.signOut({ scope: 'local' });
+  const detail = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(body['executeAt']));
+  return { result: 'deletionScheduled', detail };
+}

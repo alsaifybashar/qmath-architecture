@@ -1,0 +1,108 @@
+import { notFound, redirect } from 'next/navigation';
+import { LOCALES, isLocale } from '../../../../i18n/config';
+import { GET as getMe } from '../../../api/profile/v1/me/route';
+import { changePassword, deleteAccount, removeTotp, saveProfile } from '../../../../features/account/actions';
+import { ActionForm, TotpSetup } from '../../../../features/account/forms';
+import { accountMessages } from '../../../../features/account/messages';
+import { accountPath, callRoute, sessionClient, signInPath } from '../../../../features/account/session';
+
+const THEMES = ['system', 'light', 'dark'] as const;
+
+export default async function AccountPage({ params }: { params: Promise<{ locale: string }> }) {
+  const [{ locale }, { auth }] = await Promise.all([params, sessionClient()]);
+  if (!isLocale(locale)) notFound();
+  const [{ data: user }, { data: factors }, me] = await Promise.all([
+    auth.getUser(),
+    auth.mfa.listFactors(),
+    callRoute(getMe, 'GET', '/api/profile/v1/me'),
+  ]);
+  if (user.user === null) redirect(signInPath(locale, accountPath(locale)));
+  const m = accountMessages(locale);
+  const profile = me.status === 200 ? me.body : undefined;
+  const value = (key: string) => (typeof profile?.[key] === 'string' ? profile[key] : undefined);
+  const timezone = value('timezone') ?? 'Europe/Stockholm';
+  const zones = Intl.supportedValuesOf('timeZone');
+  const totp = factors?.totp.find((f) => f.status === 'verified');
+  const localeField = <input type="hidden" name="locale" value={locale} />;
+
+  return (
+    <>
+      <h1>{m.accountHeading}</h1>
+
+      <section aria-labelledby="profile-heading">
+        <h2 id="profile-heading">{m.profileHeading}</h2>
+        {profile === undefined ? (
+          <p role="status">{m.results[me.status === 503 ? 'unavailable' : 'failed']}</p>
+        ) : (
+          <ActionForm action={saveProfile} submit={m.save} results={m.results}>
+            <label htmlFor="displayName">{m.displayName}</label>
+            <input id="displayName" name="displayName" maxLength={80} autoComplete="nickname" defaultValue={value('displayName')} />
+            <label htmlFor="language">{m.language}</label>
+            <select id="language" name="language" defaultValue={value('locale') ?? locale}>
+              {LOCALES.map((l) => (
+                <option key={l} value={l} lang={l}>
+                  {accountMessages(l).languageName}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="timezone">{m.timezone}</label>
+            <select id="timezone" name="timezone" defaultValue={timezone}>
+              {(zones.includes(timezone) ? zones : [timezone, ...zones]).map((z) => (
+                <option key={z}>{z}</option>
+              ))}
+            </select>
+            <label htmlFor="theme">{m.theme}</label>
+            <select id="theme" name="theme" defaultValue={value('theme') ?? 'system'}>
+              {THEMES.map((t) => (
+                <option key={t} value={t}>
+                  {m.themes[t]}
+                </option>
+              ))}
+            </select>
+          </ActionForm>
+        )}
+      </section>
+
+      <section id="password" aria-labelledby="password-heading">
+        <h2 id="password-heading">{m.passwordHeading}</h2>
+        <ActionForm action={changePassword} submit={m.changePassword} results={m.results}>
+          <label htmlFor="new-password">{m.newPassword}</label>
+          <input id="new-password" name="password" type="password" autoComplete="new-password" minLength={12} aria-describedby="password-hint" required />
+          <small id="password-hint">{m.passwordHint}</small>
+        </ActionForm>
+      </section>
+
+      <section aria-labelledby="totp-heading">
+        <h2 id="totp-heading">{m.totpHeading}</h2>
+        {totp === undefined ? (
+          <>
+            <p>{m.totpOff}</p>
+            <TotpSetup locale={locale} next={accountPath(locale)} m={m} />
+          </>
+        ) : (
+          <>
+            <p>{m.totpOn}</p>
+            <ActionForm action={removeTotp} submit={m.totpRemove} results={m.results}>
+              {localeField}
+              <input type="hidden" name="factorId" value={totp.id} />
+            </ActionForm>
+          </>
+        )}
+      </section>
+
+      <form method="post" action="/auth/signout" className="qm-form">
+        <button type="submit">{m.signOut}</button>
+      </form>
+
+      <section aria-labelledby="delete-heading">
+        <h2 id="delete-heading">{m.deleteHeading}</h2>
+        <p>{m.deleteLead}</p>
+        <ActionForm action={deleteAccount} submit={m.deleteButton} results={m.results}>
+          {localeField}
+          <label htmlFor="confirm">{m.deleteConfirm}</label>
+          <input id="confirm" name="confirm" autoComplete="off" pattern="DELETE" required />
+        </ActionForm>
+      </section>
+    </>
+  );
+}
