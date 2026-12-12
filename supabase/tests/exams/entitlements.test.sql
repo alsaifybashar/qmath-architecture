@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(8);
 
 create function pg_temp.affected(p_sql text) returns integer language plpgsql as $$
 declare n integer;
@@ -12,6 +12,26 @@ $$;
 
 select has_table('exams', 'entitlements', 'exams.entitlements exists');
 select ok((select relrowsecurity from pg_class where oid = 'exams.entitlements'::regclass), 'exams.entitlements has RLS');
+
+-- No other module role, and no plain Supabase role, can read the copy.
+create function pg_temp.denied(p_role text) returns boolean language plpgsql as $$
+begin
+  execute format('set local role %I', p_role);
+  begin
+    perform 1 from exams.entitlements limit 1;
+  exception when insufficient_privilege then
+    reset role;
+    return true;
+  end;
+  reset role;
+  return false;
+end
+$$;
+select ok(
+  bool_and(pg_temp.denied(r)),
+  'only qm_exams can read exams.entitlements'
+) from unnest(array['qm_profile', 'qm_content', 'qm_tutor', 'qm_analytics', 'qm_adaptive', 'qm_planner', 'qm_notifications',
+                    'qm_gamification', 'qm_billing', 'qm_admin', 'authenticated', 'anon']) as r;
 
 select set_config('qm.actor', 'system', true);
 insert into exams.entitlements (user_id, tier) values ('01J7EX0S00000000000000000A', 'premium'), ('01J7EX0S00000000000000000B', 'free');
