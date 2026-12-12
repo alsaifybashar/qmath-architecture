@@ -1,0 +1,82 @@
+/* Admin console styles: system fonts only; colours meet WCAG 2.2 AA in both schemes. */
+:root {
+  color-scheme: light dark;
+  --qa-bg: #ffffff;
+  --qa-text: #111827;
+  --qa-muted: #4b5563;
+  --qa-border: #6b7280;
+  --qa-accent: #1d4ed8;
+  --qa-accent-text: #ffffff;
+  --qa-error: #b91c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --qa-bg: #111827;
+    --qa-text: #f3f4f6;
+    --qa-muted: #d1d5db;
+    --qa-border: #9ca3af;
+    --qa-accent: #93c5fd;
+    --qa-accent-text: #111827;
+    --qa-error: #fca5a5;
+  }
+}
+
+body {
+  background: var(--qa-bg);
+  color: var(--qa-text);
+  line-height: 1.5;
+}
+
+a {
+  color: var(--qa-accent);
+}
+
+:focus-visible {
+  outline: 3px solid var(--qa-accent);
+  outline-offset: 2px;
+}
+
+.qa-shell {
+  display: flex;
+  gap: 2rem;
+}
+
+.qa-nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qa-nav a {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  text-decoration: none;
+}
+
+.qa-nav a[aria-current='page'] {
+  background: var(--qa-accent);
+  color: var(--qa-accent-text);
+}
+
+.qa-form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 22rem;
+}
+
+.qa-form input {
+  font: inherit;
+  padding: 0.5rem;
+  border: 1px solid var(--qa-border);
+  border-radius: 0.5rem;
+}
+
+.qa-error {
+  color: var(--qa-error);
+}
+
+.qa-muted {
+  color: var(--qa-muted);
+}
