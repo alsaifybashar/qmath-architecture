@@ -80,6 +80,14 @@ describe('contentExportHandler', () => {
     expect(outboxEnvelopes(calls)).toHaveLength(0);
   });
 
+  it('writes and emits nothing on a replay', async () => {
+    const { tx, calls } = recorder();
+    const { objects, write } = storage();
+    await contentExportHandler(write)(event, { tx, replayName: 'rp_1', sideEffects: false });
+    expect(objects.size).toBe(0);
+    expect(calls).toHaveLength(0);
+  });
+
   it('is never called for a tombstoned user: the drain drops the event before any export is written', async () => {
     const { tx, calls } = recorder((text) => {
       if (text.includes('read_events(')) {
