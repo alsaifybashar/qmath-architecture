@@ -1,0 +1,220 @@
+import cmath
+import hmac
+import json
+import math
+import multiprocessing
+import os
+import random
+import re
+import resource
+import sys
+import tokenize
+import uuid
+from http.server import BaseHTTPRequestHandler
+
+import sympy as sp
+from sympy.parsing.sympy_parser import (
+    convert_xor,
+    implicit_multiplication_application,
+    parse_expr,
+    standard_transformations,
+)
+from sympy.physics import units as u
+from sympy.physics.units import convert_to
+
+MAX_INPUT_BYTES = 2048
+MAX_BODY_BYTES = 16 * 1024
+TIME_LIMIT_S = 2.0
+MEMORY_LIMIT_BYTES = 1 << 30
+SPOT_CHECKS = 6
+
+FUNCTIONS = {name: getattr(sp, name) for name in (
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "exp", "log", "sqrt")}
+FUNCTIONS |= {"ln": sp.log, "abs": sp.Abs, "pi": sp.pi, "e": sp.E}
+UNITS = {
+    "m": u.meter, "cm": u.centimeter, "mm": u.millimeter, "km": u.kilometer,
+    "s": u.second, "ms": u.millisecond, "min": u.minute, "h": u.hour,
+    "g": u.gram, "kg": u.kilogram, "N": u.newton, "J": u.joule, "kJ": 1000 * u.joule,
+    "W": u.watt, "kW": 1000 * u.watt, "Pa": u.pascal, "kPa": 1000 * u.pascal, "L": u.liter,
+    "V": u.volt, "A": u.ampere, "K": u.kelvin, "Hz": u.hertz,
+}
+TOKEN = re.compile(r"\s*(?:(\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|([A-Za-z]+)|(\*\*|[-+*/^(),]))")
+TRANSFORMS = standard_transformations + (implicit_multiplication_application, convert_xor)
+SAFE_GLOBALS = {"__builtins__": {}, "Integer": sp.Integer, "Float": sp.Float, "Rational": sp.Rational}
+FIELDS = {"answer", "answerKey", "tolerance", "units"}
+DEFERRABLE = {"TIMEOUT", "TOO_COMPLEX", "ERROR"}
+
+
+class Undetermined(Exception):
+    pass
+
+
+def parse(text, names, allow_symbols):
+    local = {}
+    pos = 0
+    text = text.strip()
+    while pos < len(text):
+        match = TOKEN.match(text, pos)
+        if not match or match.end() == pos:
+            raise Undetermined("PARSE_ERROR")
+        name = match.group(2)
+        if name:
+            if name in names:
+                local[name] = names[name]
+            elif allow_symbols and len(name) == 1:
+                local[name] = sp.Symbol(name)
+            else:
+                raise Undetermined("PARSE_ERROR")
+        pos = match.end()
+    # The tokenizer above admits only numbers, whitelisted names and operators, so parse_expr never sees attribute access or builtins.
+    try:
+        expr = parse_expr(text, local_dict=local, global_dict=SAFE_GLOBALS, transformations=TRANSFORMS)
+    except (SyntaxError, TypeError, ValueError, tokenize.TokenError, sp.SympifyError):
+        raise Undetermined("PARSE_ERROR") from None
+    if not isinstance(expr, sp.Expr):
+        raise Undetermined("PARSE_ERROR")
+    return expr
+
+
+def as_complex(expr):
+    value = complex(expr.evalf())
+    return value if cmath.isfinite(value) else None
+
+
+def symbolic_verdict(answer, key):
+    a = parse(answer, FUNCTIONS, True)
+    k = parse(key, FUNCTIONS, True)
+    symbols = sorted(a.free_symbols | k.free_symbols, key=str)
+    rng = random.Random(0)
+    compared = 0
+    for _ in range(SPOT_CHECKS if symbols else 1):
+        point = {s: sp.Float(rng.uniform(-3, 3)) for s in symbols}
+        try:
+            va, vk = as_complex(a.subs(point)), as_complex(k.subs(point))
+        except (TypeError, ValueError):
+            continue
+        if va is None or vk is None:
+            continue
+        if not cmath.isclose(va, vk, rel_tol=1e-9, abs_tol=1e-9):
+            return "INCORRECT", None
+        compared += 1
+    if compared:
+        return "CORRECT", None
+    if sp.simplify(a - k) == 0:
+        return "CORRECT", None
+    raise Undetermined("NOT_COMPARABLE")
+
+
+def numeric_verdict(answer, key, tolerance, units):
+    names = FUNCTIONS | UNITS if units else FUNCTIONS
+    a = parse(answer, names, False)
+    k = parse(key, FUNCTIONS, False)
+    if units:
+        expected = parse(units, UNITS, False)
+        a = convert_to(a, expected) / expected
+        if a.has(u.Quantity):
+            return "INCORRECT", "WRONG_UNIT"
+    try:
+        va, vk = float(a.evalf()), float(k.evalf())
+    except TypeError:
+        raise Undetermined("PARSE_ERROR") from None
+    if not (math.isfinite(va) and math.isfinite(vk)):
+        raise Undetermined("PARSE_ERROR")
+    close = abs(va - vk) <= (tolerance or 0) + 1e-12 * max(1.0, abs(vk))
+    return ("CORRECT" if close else "INCORRECT"), None
+
+
+def evaluate(req):
+    if req.get("tolerance") is not None or req.get("units"):
+        return numeric_verdict(req["answer"], req["answerKey"], req.get("tolerance"), req.get("units"))
+    return symbolic_verdict(req["answer"], req["answerKey"])
+
+
+def _child(conn, req, cid):
+    resource.setrlimit(resource.RLIMIT_AS, (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
+    try:
+        result = evaluate(req)
+    except Undetermined as e:
+        result = ("UNDETERMINED", str(e))
+    except MemoryError:
+        result = ("UNDETERMINED", "TOO_COMPLEX")
+    except Exception as e:
+        print(json.dumps({"level": "error", "module": "grader", "correlationId": cid, "error": type(e).__name__}), file=sys.stderr)
+        result = ("UNDETERMINED", "ERROR")
+    conn.send(result)
+
+
+def grade(req, cid=""):
+    """Returns {verdict, reason}. A hostile input is killed after TIME_LIMIT_S and graded UNDETERMINED."""
+    if any(len(str(req.get(f) or "").encode()) > MAX_INPUT_BYTES for f in ("answer", "answerKey", "units")):
+        return {"verdict": "UNDETERMINED", "reason": "TOO_LARGE"}
+    # fork + Pipe: Vercel's Lambda runtime has no /dev/shm, so Queue and Pool are unavailable.
+    ctx = multiprocessing.get_context("fork")
+    parent, child = ctx.Pipe(duplex=False)
+    proc = ctx.Process(target=_child, args=(child, {**req, "answerKey": str(req["answerKey"])}, cid), daemon=True)
+    proc.start()
+    child.close()
+    try:
+        verdict, reason = parent.recv() if parent.poll(TIME_LIMIT_S) else ("UNDETERMINED", "TIMEOUT")
+    except EOFError:
+        verdict, reason = "UNDETERMINED", "TOO_COMPLEX"
+    finally:
+        proc.kill()
+        proc.join()
+        parent.close()
+    return {"verdict": verdict, "reason": reason}
+
+
+def validate(body):
+    if not isinstance(body, dict):
+        return [{"path": "", "message": "Body must be a JSON object"}]
+    errors = [{"path": f, "message": "Unknown field"} for f in body.keys() - FIELDS]
+    if not isinstance(body.get("answer"), str):
+        errors.append({"path": "answer", "message": "Must be a string"})
+    key = body.get("answerKey")
+    if not isinstance(key, (str, int, float)) or isinstance(key, bool):
+        errors.append({"path": "answerKey", "message": "Must be a string or number"})
+    tol = body.get("tolerance")
+    if tol is not None and (isinstance(tol, bool) or not isinstance(tol, (int, float)) or not 0 <= tol < math.inf):
+        errors.append({"path": "tolerance", "message": "Must be a non-negative number"})
+    if body.get("units") is not None and not isinstance(body["units"], str):
+        errors.append({"path": "units", "message": "Must be a string"})
+    return errors
+
+
+class handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        cid = self.headers.get("x-correlation-id") or str(uuid.uuid4())
+        secret = os.environ.get("GRADER_SECRET", "")
+        if not secret or not hmac.compare_digest(self.headers.get("authorization", ""), f"Bearer {secret}"):
+            return self._problem(cid, 401, "UNAUTHENTICATED", "Missing or invalid grader secret")
+        length = self.headers.get("content-length") or "0"
+        if not length.isdigit() or int(length) > MAX_BODY_BYTES:
+            return self._problem(cid, 400, "VALIDATION_FAILED", "Body too large")
+        try:
+            body = json.loads(self.rfile.read(int(length)))
+        except ValueError:
+            body = None
+        errors = validate(body) if body is not None else [{"path": "", "message": "Invalid JSON"}]
+        if errors:
+            return self._problem(cid, 400, "VALIDATION_FAILED", "Invalid grading request", {"errors": errors})
+        result = grade(body, cid)
+        if result["reason"] in DEFERRABLE:
+            # ADR-0032: UNDETERMINED is only for unparseable input; the caller defers these instead.
+            return self._problem(cid, 503, "DEPENDENCY_UNAVAILABLE", f"Grading not finished: {result['reason']}")
+        self._send(cid, 200, "application/json", result)
+
+    def _problem(self, cid, status, code, detail, extra=None):
+        base = os.environ.get("QMATH_PROBLEM_BASE_URL", "https://qmath.invalid/problems").rstrip("/")
+        body = {"type": f"{base}/{code.lower().replace('_', '-')}", "title": detail,
+                "status": status, "code": code, "detail": detail, "correlationId": cid}
+        self._send(cid, status, "application/problem+json", body | ({"extra": extra} if extra else {}))
+
+    def _send(self, cid, status, content_type, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("content-type", content_type)
+        self.send_header("content-length", str(len(data)))
+        self.send_header("x-correlation-id", cid)
+        self.end_headers()
+        self.wfile.write(data)
