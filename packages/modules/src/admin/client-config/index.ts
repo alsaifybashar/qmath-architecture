@@ -49,14 +49,6 @@ function defaultLog(entry: Record<string, unknown>): void {
   process.stderr.write(`${JSON.stringify({ level: 'error', module: 'admin', ...entry })}\n`);
 }
 
-/**
- * Writes client.json to the public Storage bucket through the S3 protocol, with the Storage S3 key from the environment
- * (never the `service_role` key). Never throws: the config change has committed, so a failure leaves the old file,
- * is logged, and the next config change republishes the whole state. Without configuration it logs and skips.
- * shortcut: copies the minimal PutObject of #70/#76; merge with the content publisher store once #70/#76 land.
- * shortcut: no scheduled republish, so a file that failed all attempts stays stale until the next change; add one
- * to a cron when the admin app gets one.
- */
 type Put = (command: PutObjectCommand) => Promise<unknown>;
 
 function s3Put(env: Env): Put | undefined {
@@ -64,10 +56,20 @@ function s3Put(env: Env): Put | undefined {
   const accessKeyId = env['SUPABASE_S3_ACCESS_KEY_ID'];
   const secretAccessKey = env['SUPABASE_S3_SECRET_ACCESS_KEY'];
   if (!endpoint || !accessKeyId || !secretAccessKey) return undefined;
-  const client = new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-north-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
+  const client = new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-north-1', forcePathStyle: true, maxAttempts: 1, credentials: { accessKeyId, secretAccessKey } });
   return (command) => client.send(command, { abortSignal: AbortSignal.timeout(TIMEOUT_MS) });
 }
 
+/**
+ * Writes client.json to the public Storage bucket through the S3 protocol, with the Storage S3 key from the environment
+ * (never the `service_role` key). Never throws: the config change has committed, so a failure leaves the old file,
+ * is logged, and the next config change republishes the whole state. Without configuration it logs and skips.
+ * shortcut: copies the minimal PutObject of #70/#76; merge with the content publisher store once #70/#76 land.
+ * shortcut: no scheduled republish, so a file that failed all attempts stays stale until the next change; add one
+ * to a cron when the admin app gets one.
+ * shortcut: publishes run after commit, outside the config lock, so two changes within a second may land out of order
+ * and leave the older state until the next change; fine for rare human-made changes, add a version guard if that changes.
+ */
 export function s3ClientConfigPublisher(env: Env = process.env, send?: Put, log: (entry: Record<string, unknown>) => void = defaultLog): PublishClientConfig {
   let put = send;
   return async (config, correlationId) => {
