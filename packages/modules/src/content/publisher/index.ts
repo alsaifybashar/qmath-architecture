@@ -66,6 +66,12 @@ function jobIdOf(message: unknown): string | undefined {
 
 const archive = (tx: Sql, msgId: string) => tx.query(`select pgmq.archive('${QUEUE}', $1::bigint)`, [msgId]);
 
+/** For a message that can never succeed: the dead-letter queue alarms (README §5.2). */
+async function deadLetter(tx: Sql, msg: QueueMessage): Promise<void> {
+  await tx.query(`select pgmq.send('${QUEUE}_dlq', $1::jsonb)`, [JSON.stringify(msg.message)]);
+  await archive(tx, String(msg.msg_id));
+}
+
 async function writeOutlinesAndCatalogs(tx: Sql, store: PublishStore, courseId: string): Promise<string[]> {
   const { rows: courses } = await tx.query<{ slug: string }>('select slug from content.courses where id = $1', [courseId]);
   const course = { id: courseId, slug: courses[0]?.slug ?? courseId.toLowerCase() };
@@ -101,7 +107,7 @@ async function writeOutlinesAndCatalogs(tx: Sql, store: PublishStore, courseId: 
  * bundle and packs, then the outlines and catalogues, then emits `content.published` and archives the message. Any error
  * rolls the database back, so the job and the old catalogue stay as they were; Storage keys are content-hashed or
  * per-version, so a retry rewrites the same objects. A transient error retries until the fifth read, then the job is
- * `failed` and the message dead-letters on its next read (alarm). A `PublishRejected` fails the job at once.
+ * `failed` and the message dead-letters on its next read (alarm). A `PublishRejected` fails and dead-letters the job at once.
  */
 export function createContentPublisher(deps: ContentPublisherDeps) {
   const now = deps.now ?? Date.now;
@@ -199,11 +205,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     const msgId = String(msg.msg_id);
     const jobId = jobIdOf(msg.message);
     if (!jobId) {
-      // Can never succeed: straight to the dead-letter queue, which alarms.
-      await system(async (tx) => {
-        await tx.query(`select pgmq.send('${QUEUE}_dlq', $1::jsonb)`, [JSON.stringify(msg.message)]);
-        await archive(tx, msgId);
-      });
+      await system((tx) => deadLetter(tx, msg));
       return { outcome: 'failed', errorCode: 'INVALID_MESSAGE' };
     }
     try {
@@ -222,7 +224,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
            where id = $1 and status in ('queued', 'running')`,
           [jobId, errorCode, final],
         );
-        if (rejected) await archive(tx, msgId);
+        if (rejected) await deadLetter(tx, msg);
       }).catch(() => undefined);
       return { outcome: final ? 'failed' : 'retried', jobId, errorCode };
     }

@@ -166,7 +166,7 @@ describe('content publisher', () => {
     expect(sql('pgmq.archive')).toHaveLength(0);
   });
 
-  it('fails at once and archives when the publish can never succeed', async () => {
+  it('fails at once and dead-letters when the publish can never succeed', async () => {
     const big = { ...lessonBody, markdown: 'x'.repeat(MAX_PACK_TOKENS * 3) };
     for (const [version, code] of [
       [{ locale: 'sv', status: 'approved', body: big }, 'CONTEXT_PACK_TOO_LARGE'],
@@ -177,6 +177,7 @@ describe('content publisher', () => {
       expect((await publish()).failed).toBe(1);
       expect(writes).toEqual([]);
       expect(sql('set error_code')[0]?.values).toEqual([JOB, code, true]);
+      expect(sql("pgmq.send('content_publish_dlq'")[0]?.values).toEqual([JSON.stringify({ jobId: JOB })]);
       expect(sql('pgmq.archive')).toHaveLength(1);
     }
   });
