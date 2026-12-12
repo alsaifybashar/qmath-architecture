@@ -198,7 +198,7 @@ select throws_ok(
   'P0001', null, 'a replay needs a name'
 );
 select throws_ok(
-  $$select platform.replay_outbox('billing', array['planner_events'], '-infinity', 'infinity', 'x')$$,
+  $$select platform.replay_outbox('no_such_module', array['planner_events'], '-infinity', 'infinity', 'x')$$,
   'P0001', null, 'a replay needs the module outbox'
 );
 

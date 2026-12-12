@@ -37,6 +37,7 @@ jobs:
       has_supabase: ${{ steps.d.outputs.has_supabase }}
       aws_ai_eval: ${{ steps.d.outputs.aws_ai_eval }}
       ai_changed: ${{ steps.d.outputs.ai_changed }}
+      has_grader: ${{ steps.d.outputs.has_grader }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,6 +53,7 @@ jobs:
 
           out has_contracts_compat "$(flag sh -c 'test -f packages/contracts/package.json && jq -e ".scripts.compat" packages/contracts/package.json >/dev/null')"
           out has_supabase "$(flag test -f supabase/config.toml)"
+          out has_grader "$(flag test -f services/grader/requirements.txt)"
 
           # A required gate must never be silently off once the code it guards exists.
           if [ -f packages/contracts/package.json ] && ! jq -e '.scripts.compat' packages/contracts/package.json >/dev/null; then
@@ -240,6 +242,24 @@ jobs:
             exit 1
           fi
 
+  # ---------------------------------------------------------------------------
+  # SymPy grader unit tests (services/grader, a Vercel Python function).
+  # ---------------------------------------------------------------------------
+  grader:
+    name: grader tests
+    needs: detect
+    if: needs.detect.outputs.has_grader == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: services/grader/.python-version
+      - run: python -m pip install --disable-pip-version-check -r services/grader/requirements.txt -r services/grader/requirements-dev.txt
+      - run: python -m pytest -q
+        working-directory: services/grader
+
   semgrep:
     name: semgrep
     runs-on: ubuntu-24.04
@@ -266,6 +286,7 @@ jobs:
       - quality
       - contracts
       - db
+      - grader
       - ai-golden-set
       - gitleaks
       - osv-scanner

@@ -13,8 +13,9 @@ describe('authorizeAdmin', () => {
     expect(authorizeAdmin(adminClaims(), ['admin-super'], { groups: ['auditor'] }).groups).toEqual(['admin-super']);
   });
 
-  it('never passes a student token', async () => {
-    expect((await problemOf(() => authorizeAdmin(studentClaims(), undefined, { groups: ['auditor'] }))).code).toBe('STEP_UP_REQUIRED');
+  it('never passes a student token, and never asks a student for step-up', async () => {
+    expect((await problemOf(() => authorizeAdmin(studentClaims(), undefined, { groups: ['auditor'] }))).code).toBe('FORBIDDEN');
+    expect((await problemOf(() => authorizeAdmin(studentClaims(), ['bogus'], { groups: ['auditor'] }))).code).toBe('FORBIDDEN');
     expect((await problemOf(() => authorizeAdmin(studentClaims({ aal: 'aal2' }), undefined, { groups: ['auditor'] }))).code).toBe('FORBIDDEN');
     expect((await problemOf(() => authorizeAdmin(studentClaims({ 'qm:roles': ['admin-super'], aal: 'aal2' }), [], { groups: ['auditor'] }))).code).toBe('FORBIDDEN');
   });

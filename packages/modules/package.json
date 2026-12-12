@@ -27,9 +27,9 @@
       "types": "./dist/content/admin/index.d.ts",
       "default": "./dist/content/admin/index.js"
     },
-    "./content/privacy": {
-      "types": "./dist/content/privacy/index.d.ts",
-      "default": "./dist/content/privacy/index.js"
+    "./profile/events": {
+      "types": "./dist/profile/events/index.d.ts",
+      "default": "./dist/profile/events/index.js"
     }
   },
   "files": [

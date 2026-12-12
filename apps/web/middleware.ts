@@ -1,3 +1,4 @@
+import { refreshSession } from '@qmath/authz';
 import { NextResponse } from 'next/server';
 import { createPlaneMiddleware } from '../../packages/server/dist/next/index.js';
 import { LOCALE_HEADER } from './i18n/config';
@@ -16,6 +17,7 @@ export const middleware = createPlaneMiddleware({
     return new Response(null, { status: 307, headers: { location: new URL(target, url).toString(), vary: 'Accept-Language' } });
   },
   requestHeaders: (request) => ({ [LOCALE_HEADER]: requestLocale(new URL(request.url).pathname) }),
+  session: refreshSession,
   supabaseUrl: process.env['NEXT_PUBLIC_SUPABASE_URL'],
   reportOnly: process.env['QMATH_CSP_REPORT_ONLY'] === 'true',
   development: process.env.NODE_ENV === 'development',

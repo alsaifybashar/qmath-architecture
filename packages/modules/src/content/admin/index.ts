@@ -94,8 +94,8 @@ interface CourseRow {
 }
 
 const COURSE_COLUMNS = `c.id, c.title, c.description, c.premium, c.chapters, c.updated_at,
-  exists (select 1 from content.items i where i.course_id = c.id and i.published_version is not null
-          and i.unpublished_at is null) as published`;
+  exists (select 1 from content.items i where i.course_id = c.id and i.unpublished_at is null
+          and (i.published_version_en is not null or i.published_version_sv is not null)) as published`;
 
 const toCourse = (r: CourseRow): CmsCourse => ({
   courseId: r.id,
@@ -133,6 +133,7 @@ interface ItemRow {
   item_type: CmsItem['itemType'];
   course_id: string | null;
   title: Bilingual | null;
+  /** The newest live version of either locale. */
   published_version: number | null;
   unpublished_at: Date | null;
   latest_version: number | null;
@@ -160,7 +161,8 @@ const toItem = (r: ItemRow): CmsItem => ({
 
 async function findItem(tx: Sql, itemId: string, lock = false): Promise<ItemRow> {
   const { rows } = await tx.query<ItemRow>(
-    `select i.id, i.item_type, i.course_id, i.title, i.published_version, i.unpublished_at, v.version as latest_version,
+    `select i.id, i.item_type, i.course_id, i.title, greatest(i.published_version_en, i.published_version_sv) as published_version,
+       i.unpublished_at, v.version as latest_version,
        v.status as latest_status
      from content.items i
      left join lateral (select version, status from content.item_versions where item_id = i.id order by version desc limit 1) v on true
