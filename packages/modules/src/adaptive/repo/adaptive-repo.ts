@@ -1,0 +1,86 @@
+import type { Sql } from '@qmath/events';
+
+export interface RecommendationRow {
+  recommendation_id: string;
+  item_type: string;
+  item_id: string;
+  reason_code: string;
+}
+
+export interface MasteryRow {
+  topic_id: string;
+  mastery: string | number;
+}
+
+/** Active recommendations, best first: not dismissed and not snoozed. */
+export async function recommendations(tx: Sql, userId: string, limit: number): Promise<RecommendationRow[]> {
+  const { rows } = await tx.query<RecommendationRow>(
+    `select recommendation_id, item_type, item_id, reason_code from adaptive.recommendations
+      where user_id = $1 and dismissed_at is null and (snoozed_until is null or snoozed_until <= now())
+      order by rank, recommendation_id limit $2`,
+    [userId, limit],
+  );
+  return rows;
+}
+
+/** Snoozes for `snoozeDays`, or dismisses for good without one. False when the caller has no such recommendation. */
+export async function dismiss(tx: Sql, userId: string, recommendationId: string, snoozeDays: number | undefined): Promise<boolean> {
+  const { rows } = await tx.query(
+    `update adaptive.recommendations
+        set dismissed_at = case when $3::int is null then coalesce(dismissed_at, now()) else dismissed_at end,
+            snoozed_until = case when $3::int is null then snoozed_until else now() + make_interval(days => $3::int) end
+      where user_id = $1 and recommendation_id = $2 returning 1`,
+    [userId, recommendationId, snoozeDays ?? null],
+  );
+  return rows.length > 0;
+}
+
+export async function mastery(tx: Sql, userId: string, courseId: string | undefined): Promise<MasteryRow[]> {
+  const { rows } = await tx.query<MasteryRow>(
+    `select topic_id, mastery from adaptive.mastery where user_id = $1 and ($2::text is null or course_id = $2)
+      order by topic_id`,
+    [userId, courseId ?? null],
+  );
+  return rows;
+}
+
+export async function habitsLast30(tx: Sql, userId: string): Promise<{ sessions: number; active_seconds: number }[]> {
+  const { rows } = await tx.query<{ sessions: number; active_seconds: number }>(
+    `select sessions, active_seconds from adaptive.habits
+      where user_id = $1 and day > (now() at time zone 'Europe/Stockholm')::date - 30`,
+    [userId],
+  );
+  return rows;
+}
+
+export async function dashboardSummary(
+  tx: Sql,
+  userId: string,
+): Promise<{ summary: unknown; current_streak: number; longest_streak: number } | undefined> {
+  const { rows } = await tx.query<{ summary: unknown; current_streak: number; longest_streak: number }>(
+    'select summary, current_streak, longest_streak from adaptive.dashboard_summary where user_id = $1',
+    [userId],
+  );
+  return rows[0];
+}
+
+export async function tierProjection(tx: Sql, userId: string): Promise<{ tier: string; status: string } | undefined> {
+  const { rows } = await tx.query<{ tier: string; status: string }>(
+    'select tier, status from adaptive.tier_projection where user_id = $1',
+    [userId],
+  );
+  return rows[0];
+}
+
+/** Every exercise of the course with its topics: the candidate pool for a practice set. */
+export async function courseExercises(tx: Sql, courseId: string): Promise<{ item_id: string; topic_ids: string[] }[]> {
+  const { rows } = await tx.query<{ item_id: string; topic_ids: string[] }>(
+    `select item_id, topic_ids from adaptive.topic_items where course_id = $1 and item_type = 'exercise'`,
+    [courseId],
+  );
+  return rows;
+}
+
+export async function healthProbe(tx: Sql): Promise<void> {
+  await tx.query('select 1 from adaptive.topic_items limit 1');
+}

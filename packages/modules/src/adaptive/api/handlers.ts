@@ -1,0 +1,163 @@
+import { randomInt } from 'node:crypto';
+import { studentFromClaims } from '@qmath/authz';
+import type { TokenVerifier } from '@qmath/authz';
+import { checkMaintenance, hashBody, parseJsonBody, problems, readBody, readIdempotencyKey } from '@qmath/server';
+import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
+import type { z } from 'zod';
+import type { ModuleDb } from '../../db.js';
+import {
+  ULID,
+  dismissSchema,
+  isPremium,
+  practiceSetSchema,
+  progressOf,
+  reasonText,
+  selectPracticeItems,
+  strengthsAndWeaknesses,
+  studyHabits,
+} from '../domain/learner.js';
+import * as repo from '../repo/adaptive-repo.js';
+import type { MasteryRow, RecommendationRow } from '../repo/adaptive-repo.js';
+
+const MODULE = 'adaptive';
+const HEADERS = { 'cache-control': 'private, no-store' };
+const RECOMMENDATIONS = 20;
+
+export interface ApiContext {
+  correlationId: string;
+  /** Request headers with lower-case names. */
+  headers: Record<string, string>;
+}
+
+export interface AdaptiveApiDeps {
+  db: ModuleDb;
+  maintenance: MaintenanceChecker;
+  idempotency: IdempotencyRunner;
+  verifyToken: TokenVerifier;
+  /** The Supabase access token of the request: `Authorization: Bearer`, else the SSR session cookie. */
+  accessToken: (request: Request) => Promise<string | undefined>;
+  /** True when every environment variable the module needs is present. */
+  configured: () => boolean;
+  version: string;
+  now?: () => number;
+  /** 0 ≤ x < 1, for practice-set tie breaks. */
+  random?: () => number;
+}
+
+export type AdaptiveHandler<P = undefined> = (request: Request, ctx: ApiContext, params: P) => Promise<HttpResult>;
+
+function parse<S extends z.ZodType>(schema: S, raw: string): z.infer<S> {
+  const result = schema.safeParse(raw.trim() === '' ? {} : parseJsonBody(raw));
+  if (!result.success) {
+    throw problems.validationFailed(result.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })));
+  }
+  return result.data;
+}
+
+const toRecommendation = (r: RecommendationRow) => ({
+  recommendationId: r.recommendation_id,
+  type: r.item_type,
+  id: r.item_id,
+  reasonCode: r.reason_code,
+  reason: reasonText(r.reason_code),
+});
+
+const toMastery = (r: MasteryRow) => ({ topicId: r.topic_id, mastery: Number(r.mastery) });
+
+/** Student route handlers for /api/adaptive/v1 (api.md §4.6). */
+export function createAdaptiveApi(deps: AdaptiveApiDeps) {
+  const now = deps.now ?? Date.now;
+  const random = deps.random ?? (() => randomInt(2 ** 32) / 2 ** 32);
+  const system = { kind: 'system' } as const;
+
+  async function caller(request: Request) {
+    const problem = await checkMaintenance(deps.maintenance, MODULE, request.method, new URL(request.url).pathname, now());
+    if (problem) throw problem;
+    const claims = await deps.verifyToken(await deps.accessToken(request));
+    return { uid: studentFromClaims(claims).qmathUserId, student: { kind: 'student', claims } as const };
+  }
+  type Caller = Awaited<ReturnType<typeof caller>>;
+
+  function idempotent(c: Caller, ctx: ApiContext, raw: string, fn: () => Promise<HttpResult>): Promise<HttpResult> {
+    const key = readIdempotencyKey(ctx.headers, false);
+    return key === undefined ? fn() : deps.idempotency({ scope: c.uid, key, bodyHash: hashBody(raw) }, fn);
+  }
+
+  const ok = (body: unknown): HttpResult => ({ status: 200, body, headers: HEADERS });
+
+  const getDashboard: AdaptiveHandler = async (request) => {
+    const c = await caller(request);
+    const body = await deps.db.run(c.student, async (tx) => {
+      const [summary, topics, habits, top] = [
+        await repo.dashboardSummary(tx, c.uid),
+        await repo.mastery(tx, c.uid, undefined),
+        await repo.habitsLast30(tx, c.uid),
+        await repo.recommendations(tx, c.uid, 1),
+      ];
+      return {
+        progress: progressOf(summary?.summary),
+        ...strengthsAndWeaknesses(topics.map(toMastery)),
+        studyHabits: studyHabits(habits),
+        streak: { current: summary?.current_streak ?? 0, longest: summary?.longest_streak ?? 0 },
+        ...(top[0] ? { topRecommendation: toRecommendation(top[0]) } : {}),
+      };
+    });
+    return ok(body);
+  };
+
+  const listRecommendations: AdaptiveHandler = async (request) => {
+    const c = await caller(request);
+    const rows = await deps.db.run(c.student, (tx) => repo.recommendations(tx, c.uid, RECOMMENDATIONS));
+    return ok({ items: rows.map(toRecommendation) });
+  };
+
+  const dismissRecommendation: AdaptiveHandler<{ recommendationId: string }> = async (request, ctx, { recommendationId }) => {
+    const c = await caller(request);
+    if (!ULID.test(recommendationId)) throw problems.notFound();
+    const raw = await readBody(request);
+    const { snoozeDays } = parse(dismissSchema, raw);
+    return idempotent(c, ctx, raw, async () => {
+      if (!(await deps.db.run(c.student, (tx) => repo.dismiss(tx, c.uid, recommendationId, snoozeDays)))) throw problems.notFound();
+      return { status: 204, headers: HEADERS };
+    });
+  };
+
+  const getMastery: AdaptiveHandler = async (request) => {
+    const c = await caller(request);
+    const courseId = new URL(request.url).searchParams.get('courseId') ?? undefined;
+    if (courseId !== undefined && !ULID.test(courseId)) throw problems.validationFailed([{ path: 'courseId', message: 'must be a ULID' }]);
+    const rows = await deps.db.run(c.student, (tx) => repo.mastery(tx, c.uid, courseId));
+    return ok({ ...(courseId ? { courseId } : {}), items: rows.map(toMastery) });
+  };
+
+  const createPracticeSet: AdaptiveHandler = async (request, ctx) => {
+    const c = await caller(request);
+    const raw = await readBody(request);
+    const input = parse(practiceSetSchema, raw);
+    return idempotent(c, ctx, raw, async () => {
+      // Tier copy and the topic graph are module data, not student-readable; both queries are scoped here.
+      const { premium, items } = await deps.db.run(system, async (tx) => ({
+        premium: isPremium(await repo.tierProjection(tx, c.uid)),
+        items: await repo.courseExercises(tx, input.courseId),
+      }));
+      if (!premium) throw problems.tierRequired();
+      const rows = await deps.db.run(c.student, (tx) => repo.mastery(tx, c.uid, input.courseId));
+      const mastery = new Map(rows.map((r) => [r.topic_id, Number(r.mastery)]));
+      return ok({ itemIds: selectPracticeItems(items, mastery, input.size, input.focus, random) });
+    });
+  };
+
+  const getHealth: AdaptiveHandler = async () => {
+    if (!deps.configured()) throw problems.dependencyUnavailable({ detail: 'Configuration is incomplete' });
+    try {
+      await deps.db.run(system, repo.healthProbe);
+    } catch (error) {
+      throw problems.dependencyUnavailable({ detail: 'Database check failed', cause: error });
+    }
+    return ok({ status: 'ok', module: MODULE, version: deps.version });
+  };
+
+  return { getDashboard, listRecommendations, dismissRecommendation, getMastery, createPracticeSet, getHealth };
+}
+
+export type AdaptiveApi = ReturnType<typeof createAdaptiveApi>;
