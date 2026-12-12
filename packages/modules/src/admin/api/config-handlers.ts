@@ -2,6 +2,8 @@ import { problems, parseJsonBody, readBody, ulid } from '@qmath/server';
 import type { HttpResult } from '@qmath/server';
 import { setFlag, setMaintenance } from '../domain/config.js';
 import type { ConfigContext } from '../domain/config.js';
+import { s3ClientConfigPublisher } from '../client-config/index.js';
+import type { PublishClientConfig } from '../client-config/index.js';
 import { buildCosts } from '../domain/costs.js';
 import { parseFlagKey, parseFlagWrite, toFlag } from '../domain/flags.js';
 import { parseMaintenanceWrite, parseModuleName, toMaintenanceList } from '../domain/maintenance.js';
@@ -28,6 +30,8 @@ export interface MaintenanceRouteArgs {
 
 export interface ConfigHandlerDeps {
   aiSpend: AiSpendPort;
+  /** Defaults to the Storage publisher, which logs and skips when its env vars are missing. */
+  publishClientConfig?: PublishClientConfig;
   now?: () => number;
   newId?: () => string;
 }
@@ -52,6 +56,7 @@ function nonNegative(value: unknown): value is number {
 export function createConfigHandlers(withAdmin: WithAdmin, deps: ConfigHandlerDeps) {
   const now = deps.now ?? Date.now;
   const newId = deps.newId ?? ulid;
+  const publish = deps.publishClientConfig ?? s3ClientConfigPublisher();
   const configOf = (ctx: AdminContext): ConfigContext => ({ adminId: ctx.admin.adminId, correlationId: ctx.correlationId, newId, now });
 
   return {
@@ -77,8 +82,9 @@ export function createConfigHandlers(withAdmin: WithAdmin, deps: ConfigHandlerDe
         return ctx.idempotent(
           `${key}\n${raw}`,
           async () => {
-            const { flag, diff } = await ctx.run((tx) => setFlag(tx, configOf(ctx), key, enabled));
+            const { flag, diff, clientConfig } = await ctx.run((tx) => setFlag(tx, configOf(ctx), key, enabled));
             ctx.audit.diff = diff;
+            await publish(clientConfig, ctx.correlationId);
             return ok(flag);
           },
           { required: false },
@@ -108,8 +114,9 @@ export function createConfigHandlers(withAdmin: WithAdmin, deps: ConfigHandlerDe
         return ctx.idempotent(
           `${module}\n${raw}`,
           async () => {
-            const { state, diff } = await ctx.run((tx) => setMaintenance(tx, configOf(ctx), module, change));
+            const { state, diff, clientConfig } = await ctx.run((tx) => setMaintenance(tx, configOf(ctx), module, change));
             ctx.audit.diff = diff;
+            await publish(clientConfig, ctx.correlationId);
             return ok(state);
           },
           { required: false },

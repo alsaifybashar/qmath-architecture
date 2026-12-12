@@ -20,6 +20,8 @@ export { unavailableAiSpend, unavailableHealthPorts } from './domain/ports/index
 export type { AiSpendPort, AlarmState, BreakerState, HealthPorts, PerModule } from './domain/ports/index.js';
 export { configDeployedEnvelope } from './domain/config-deployed.js';
 export type { ConfigDeployedInput, ConfigProfile } from './domain/config-deployed.js';
+export { buildClientConfig, moduleFlagKey, s3ClientConfigPublisher } from './client-config/index.js';
+export type { ClientConfig, ClientModuleState, PublishClientConfig } from './client-config/index.js';
 export { findActiveAdminRoles } from './repo/admins.js';
 export { insertAudit, queryAudit } from './repo/audit.js';
 export { createJob, getJob, markJobFailed, markJobRunning, markJobSucceeded } from './repo/jobs.js';
