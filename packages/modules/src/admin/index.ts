@@ -23,3 +23,5 @@ export type { ConfigDeployedInput, ConfigProfile } from './domain/config-deploye
 export { findActiveAdminRoles } from './repo/admins.js';
 export { insertAudit, queryAudit } from './repo/audit.js';
 export { createJob, getJob, markJobFailed, markJobRunning, markJobSucceeded } from './repo/jobs.js';
+export { createAuditExportCron, exportAuditLog, s3AuditCopyStore } from './audit-writer/index.js';
+export type { AuditCopyStore, AuditExportCronDeps } from './audit-writer/index.js';

@@ -1,5 +1,5 @@
 begin;
-select plan(98);
+select plan(104);
 
 grant usage on schema extensions to qm_admin, qm_profile;
 
@@ -110,7 +110,7 @@ select throws_ok($$insert into admin.admins (admin_id, user_id, roles) values ('
 select throws_ok($$insert into admin.audit_log (audit_id, phase, request_id, actor_user_id, actor_roles, aal, action)
   values ('01JTEST0AVD1T00000000000S1', 'intent', 'r', '01JTEST0VSERADMSVPER000000', '{admin-super}', 'aal2', 'x')$$,
   '42501', null, 'or write audit rows in another admin''s name');
-select throws_ok($$select admin.mark_audit_exported(10)$$, '42501', null, 'or mark audit rows exported');
+select is(admin.mark_audit_exported(0), 0, 'system work marks no row past the given seq');
 select throws_ok($$select admin.purge_retention()$$, '42501', null, 'the module role cannot run the purge directly');
 reset role;
 
@@ -136,7 +136,14 @@ select set_config('qm.actor', '', true);
 set local role qm_admin;
 select throws_ok($$select admin.verify_audit_chain()$$, '42501', null, 'verification needs an auditor or system work');
 select throws_ok($$select admin.mark_audit_exported(10)$$, '42501', null, 'marking rows exported is system work');
+select set_config('qm.actor', 'system', true);
+select is((select count(*)::int from admin.audit_log where exported_at is null), 2, 'the export job reads the unexported rows');
+select is(admin.mark_audit_exported(1), 1, 'the export job marks the rows it copied');
 reset role;
+select results_eq($$select seq::int, exported_at is not null from admin.audit_log where audit_id like '01JTEST%' order by seq$$,
+  $$values (1, true), (2, false)$$, 'and only rows up to the given seq');
+update admin.audit_log set exported_at = null where seq = 1;
+select set_config('qm.actor', '', true);
 
 -- Outcome sweeper: an old intent with no outcome gets UNKNOWN; an intent with an outcome does not.
 insert into admin.audit_log (audit_id, phase, request_id, actor_user_id, actor_roles, aal, action)
@@ -213,6 +220,9 @@ select throws_ok($$select * from admin.admins$$, '42501', null, 'a client sessio
 reset role;
 select ok(not has_function_privilege('qm_profile', 'admin.is_admin(text[])', 'execute'), 'another module role cannot call the admin helpers');
 select ok(not has_function_privilege('authenticated', 'admin.verify_audit_chain()', 'execute'), 'nor can client sessions');
+select ok(not has_function_privilege('authenticated', 'admin.mark_audit_exported(bigint)', 'execute'), 'client sessions cannot mark audit rows exported');
+select ok(not has_function_privilege('service_role', 'admin.mark_audit_exported(bigint)', 'execute'), 'nor can service_role');
+select ok(not has_function_privilege('qm_profile', 'admin.mark_audit_exported(bigint)', 'execute'), 'nor can another module role');
 
 select * from finish();
 rollback;
