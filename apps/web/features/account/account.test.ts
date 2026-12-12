@@ -9,7 +9,7 @@ const auth = {
   updateUser: vi.fn(),
   signOut: vi.fn(),
   getSession: vi.fn(),
-  mfa: { challengeAndVerify: vi.fn(), listFactors: vi.fn(), enroll: vi.fn(), unenroll: vi.fn() },
+  mfa: { challengeAndVerify: vi.fn(), listFactors: vi.fn(), enroll: vi.fn(), unenroll: vi.fn(), getAuthenticatorAssuranceLevel: vi.fn() },
 };
 const route = { PATCH: vi.fn(), DELETE: vi.fn(), GET: vi.fn() };
 const refreshSession = vi.fn();
@@ -45,9 +45,15 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const ok = { data: {}, error: null };
 const failed = { data: {}, error: { code: 'invalid_credentials' } };
 
+const signedIn = (currentLevel: string | null, totp: { status: string }[] = []) => {
+  auth.mfa.getAuthenticatorAssuranceLevel.mockResolvedValue({ data: { currentLevel, nextLevel: totp.length > 0 ? 'aal2' : currentLevel }, error: null });
+  auth.mfa.listFactors.mockResolvedValue({ data: { all: [], totp }, error: null });
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   origin = 'https://app.example';
+  signedIn('aal1');
 });
 
 describe('email sign-in, sign-up and password reset', () => {
@@ -130,16 +136,16 @@ describe('social sign-in', () => {
 
 describe('TOTP', () => {
   it('enrols after removing a stale unverified factor', async () => {
-    auth.mfa.listFactors.mockResolvedValue({ data: { all: [{ id: 'old', factor_type: 'totp', status: 'unverified' }] }, error: null });
+    auth.mfa.listFactors.mockResolvedValue({ data: { all: [{ id: 'old', factor_type: 'totp', status: 'unverified' }], totp: [] }, error: null });
     auth.mfa.unenroll.mockResolvedValue(ok);
     auth.mfa.enroll.mockResolvedValue({ data: { id: 'f1', totp: { qr_code: 'data:image/svg+xml;x', secret: 'S3CR3T' } }, error: null });
-    expect(await actions.enrolTotp()).toEqual({ factorId: 'f1', qrCode: 'data:image/svg+xml;x', secret: 'S3CR3T' });
+    expect(await actions.enrolTotp('en')).toEqual({ factorId: 'f1', qrCode: 'data:image/svg+xml;x', secret: 'S3CR3T' });
     expect(auth.mfa.unenroll).toHaveBeenCalledWith({ factorId: 'old' });
   });
 
   it('reports a failed enrolment', async () => {
-    auth.mfa.listFactors.mockResolvedValue({ data: null, error: { code: 'x' } });
-    expect(await actions.enrolTotp()).toEqual({ failed: true });
+    auth.mfa.listFactors.mockResolvedValueOnce({ data: { all: [], totp: [] }, error: null }).mockResolvedValueOnce({ data: null, error: { code: 'x' } });
+    expect(await actions.enrolTotp('en')).toEqual({ failed: true });
   });
 
   it('verifies a 6-digit code and continues; malformed or wrong codes are rejected', async () => {
@@ -178,6 +184,20 @@ describe('profile settings and account deletion', () => {
     expect(await actions.saveProfile({}, form({ language: 'en', timezone: 'UTC', theme: 'light' }))).toEqual({ result: 'unavailable' });
   });
 
+  it('sends a session without one to sign in, and a session that still owes its TOTP code to the TOTP step', async () => {
+    signedIn(null);
+    await expect(actions.deleteAccount({}, form({ locale: 'sv', confirm: 'DELETE' }))).rejects.toThrow('REDIRECT /sv/sign-in?next=%2Fsv%2Faccount');
+    signedIn('aal1', [{ status: 'verified' }]);
+    await expect(actions.deleteAccount({}, form({ locale: 'sv', confirm: 'DELETE' }))).rejects.toThrow('REDIRECT /sv/sign-in/mfa?next=%2Fsv%2Faccount');
+    await expect(actions.changePassword({}, form({ locale: 'sv', password: 'long-enough-pass' }))).rejects.toThrow('REDIRECT /sv/sign-in/mfa');
+    await expect(actions.removeTotp({}, form({ locale: 'sv', factorId: 'f1' }))).rejects.toThrow('REDIRECT /sv/sign-in/mfa');
+    await expect(actions.saveProfile({}, form({ locale: 'sv', language: 'sv' }))).rejects.toThrow('REDIRECT /sv/sign-in/mfa');
+    expect(route.DELETE).not.toHaveBeenCalled();
+    expect(route.PATCH).not.toHaveBeenCalled();
+    expect(auth.updateUser).not.toHaveBeenCalled();
+    expect(auth.mfa.unenroll).not.toHaveBeenCalled();
+  });
+
   it('needs the typed confirmation before calling the API', async () => {
     expect(await actions.deleteAccount({}, form({ confirm: 'delete' }))).toEqual({ result: 'confirmMismatch' });
     expect(route.DELETE).not.toHaveBeenCalled();
@@ -189,6 +209,8 @@ describe('profile settings and account deletion', () => {
       'REDIRECT /sv/sign-in?next=%2Fsv%2Faccount&reauth=1',
     );
     expect(auth.signOut).not.toHaveBeenCalled();
+    route.DELETE.mockResolvedValue(json(401, { code: 'UNAUTHENTICATED' }));
+    await expect(actions.deleteAccount({}, form({ locale: 'sv', confirm: 'DELETE' }))).rejects.toThrow(/REDIRECT \/sv\/sign-in\?next=%2Fsv%2Faccount$/);
   });
 
   it('schedules the erasure, signs out locally and shows the execution date', async () => {

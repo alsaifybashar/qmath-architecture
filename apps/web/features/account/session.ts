@@ -1,5 +1,6 @@
 import { createSessionClient, safeNextPath, sessionAccessToken } from '@qmath/authz';
 import { cookies, headers } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '../../i18n/config';
 
 /** Usable while rendering (cookies are read-only there, so a refreshed token lives for this request only) and in Server Actions. */
@@ -73,4 +74,16 @@ export function totpStep(level: AssuranceLevel | null, factors: { status: string
   if (level === null || level.currentLevel === null) return 'sign-in';
   const verified = factors?.some((f) => f.status === 'verified') ?? false;
   return level.nextLevel === 'aal2' && level.currentLevel !== 'aal2' && verified ? 'verify' : 'continue';
+}
+
+/**
+ * Gate for the account page and its actions: no session goes to sign-in, and a session that still owes its TOTP code
+ * goes to the TOTP step, so a password alone cannot change or delete an account that has a second factor.
+ */
+export async function requireSignedIn(locale: Locale): Promise<void> {
+  const { auth } = await sessionClient();
+  const [{ data: level }, { data: factors }] = await Promise.all([auth.mfa.getAuthenticatorAssuranceLevel(), auth.mfa.listFactors()]);
+  const step = totpStep(level, factors?.totp);
+  if (step === 'sign-in') redirect(signInPath(locale, accountPath(locale)));
+  if (step === 'verify') redirect(mfaPath(locale, accountPath(locale)));
 }

@@ -2,9 +2,10 @@
 
 import { useActionState, type ReactNode } from 'react';
 import { enrolTotp, verifyTotp, type ActionState, type TotpEnrolment } from './actions';
+import type { Locale } from '../../i18n/config';
 import type { AccountMessages } from './messages';
 
-const OK: ReadonlySet<string> = new Set(['signUpSent', 'resetSent', 'passwordChanged', 'totpRemoved', 'saved', 'deletionScheduled']);
+const OK: ReadonlySet<string> = new Set(['signUpSent', 'resetSent', 'passwordChanged', 'saved', 'deletionScheduled']);
 
 /** A form bound to a Server Action, with its outcome announced (`status` for success, `alert` for errors). */
 export function ActionForm({
@@ -36,8 +37,8 @@ export function ActionForm({
 type TotpMessages = Pick<AccountMessages, 'totpStart' | 'totpQrAlt' | 'totpSecret' | 'code' | 'verify' | 'results'>;
 
 /** Enrols a TOTP factor on request and keeps the QR code on screen until a code verifies it. */
-export function TotpSetup({ locale, next, m }: { locale: string; next: string; m: TotpMessages }) {
-  const [enrolment, enrol, enrolling] = useActionState<TotpEnrolment>(enrolTotp, {});
+export function TotpSetup({ locale, next, m }: { locale: Locale; next: string; m: TotpMessages }) {
+  const [enrolment, enrol, enrolling] = useActionState<TotpEnrolment>(() => enrolTotp(locale), {});
   if (enrolment.factorId === undefined) {
     return (
       <form action={enrol} className="qm-form">

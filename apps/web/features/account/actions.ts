@@ -4,8 +4,9 @@ import { safeNextPath } from '@qmath/authz';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { DELETE as deleteMe, PATCH as patchMe } from '../../app/api/profile/v1/me/route';
+import type { Locale } from '../../i18n/config';
 import type { Provider, ResultKey } from './messages';
-import { accountPath, callRoute, formLocale, homePath, mfaPath, sessionClient, signInPath } from './session';
+import { accountPath, callRoute, formLocale, homePath, mfaPath, requireSignedIn, sessionClient, signInPath } from './session';
 
 export interface ActionState {
   result?: ResultKey;
@@ -73,6 +74,7 @@ export async function requestPasswordReset(_: ActionState, formData: FormData): 
 }
 
 export async function changePassword(_: ActionState, formData: FormData): Promise<ActionState> {
+  await requireSignedIn(formLocale(formData));
   const password = String(formData.get('password') ?? '');
   if (password.length < MIN_PASSWORD) return { result: 'passwordTooShort' };
   const { error } = await (await sessionClient()).auth.updateUser({ password });
@@ -92,7 +94,8 @@ export async function verifyTotp(_: ActionState, formData: FormData): Promise<Ac
 }
 
 /** Starts enrolment on a button press, never on render, so a reload cannot replace a factor already scanned. */
-export async function enrolTotp(): Promise<TotpEnrolment> {
+export async function enrolTotp(locale: Locale): Promise<TotpEnrolment> {
+  await requireSignedIn(locale);
   const { auth } = await sessionClient();
   const { data: factors, error: listError } = await auth.mfa.listFactors();
   if (listError !== null) return { failed: true };
@@ -106,6 +109,7 @@ export async function enrolTotp(): Promise<TotpEnrolment> {
 }
 
 export async function removeTotp(_: ActionState, formData: FormData): Promise<ActionState> {
+  await requireSignedIn(formLocale(formData));
   const { auth } = await sessionClient();
   const { error } = await auth.mfa.unenroll({ factorId: text(formData, 'factorId') });
   if (error !== null) return { result: 'failed' };
@@ -113,6 +117,7 @@ export async function removeTotp(_: ActionState, formData: FormData): Promise<Ac
 }
 
 export async function saveProfile(_: ActionState, formData: FormData): Promise<ActionState> {
+  await requireSignedIn(formLocale(formData));
   const displayName = text(formData, 'displayName');
   const update = {
     ...(displayName === '' ? {} : { displayName }),
@@ -131,8 +136,9 @@ export async function saveProfile(_: ActionState, formData: FormData): Promise<A
 export async function deleteAccount(_: ActionState, formData: FormData): Promise<ActionState> {
   const locale = formLocale(formData);
   if (text(formData, 'confirm') !== 'DELETE') return { result: 'confirmMismatch' };
+  await requireSignedIn(locale);
   const { status, body } = await callRoute(deleteMe, 'DELETE', '/api/profile/v1/me', { confirm: 'DELETE' });
-  if (status === 401) redirect(`${signInPath(locale, accountPath(locale))}&reauth=1`);
+  if (status === 401) redirect(`${signInPath(locale, accountPath(locale))}${body?.['code'] === 'REAUTH_REQUIRED' ? '&reauth=1' : ''}`);
   if (status !== 202 || typeof body?.['executeAt'] !== 'string') return failure(status);
   await (await sessionClient()).auth.signOut({ scope: 'local' });
   const detail = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(body['executeAt']));

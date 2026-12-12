@@ -1,22 +1,18 @@
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { LOCALES, isLocale } from '../../../../i18n/config';
 import { GET as getMe } from '../../../api/profile/v1/me/route';
 import { changePassword, deleteAccount, removeTotp, saveProfile } from '../../../../features/account/actions';
 import { ActionForm, TotpSetup } from '../../../../features/account/forms';
 import { accountMessages } from '../../../../features/account/messages';
-import { accountPath, callRoute, sessionClient, signInPath } from '../../../../features/account/session';
+import { accountPath, callRoute, requireSignedIn, sessionClient } from '../../../../features/account/session';
 
 const THEMES = ['system', 'light', 'dark'] as const;
 
 export default async function AccountPage({ params }: { params: Promise<{ locale: string }> }) {
   const [{ locale }, { auth }] = await Promise.all([params, sessionClient()]);
   if (!isLocale(locale)) notFound();
-  const [{ data: user }, { data: factors }, me] = await Promise.all([
-    auth.getUser(),
-    auth.mfa.listFactors(),
-    callRoute(getMe, 'GET', '/api/profile/v1/me'),
-  ]);
-  if (user.user === null) redirect(signInPath(locale, accountPath(locale)));
+  await requireSignedIn(locale);
+  const [{ data: factors }, me] = await Promise.all([auth.mfa.listFactors(), callRoute(getMe, 'GET', '/api/profile/v1/me')]);
   const m = accountMessages(locale);
   const profile = me.status === 200 ? me.body : undefined;
   const value = (key: string) => (typeof profile?.[key] === 'string' ? profile[key] : undefined);

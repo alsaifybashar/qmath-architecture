@@ -7,7 +7,6 @@ export type ResultKey =
   | 'passwordTooShort'
   | 'passwordChanged'
   | 'codeRejected'
-  | 'totpRemoved'
   | 'saved'
   | 'deletionScheduled'
   | 'confirmMismatch'
@@ -113,7 +112,6 @@ const MESSAGES: Record<Locale, AccountMessages> = {
       passwordTooShort: 'Use at least 12 characters.',
       passwordChanged: 'Your password was changed.',
       codeRejected: 'That code did not work. Try the current code.',
-      totpRemoved: 'Two-step verification is off.',
       saved: 'Saved.',
       deletionScheduled: 'Your account will be deleted on {detail}. You have been signed out.',
       confirmMismatch: 'Type DELETE in capital letters.',
@@ -171,7 +169,6 @@ const MESSAGES: Record<Locale, AccountMessages> = {
       passwordTooShort: 'Använd minst 12 tecken.',
       passwordChanged: 'Ditt lösenord är bytt.',
       codeRejected: 'Koden fungerade inte. Försök med den aktuella koden.',
-      totpRemoved: 'Tvåstegsverifiering är avstängd.',
       saved: 'Sparat.',
       deletionScheduled: 'Ditt konto raderas den {detail}. Du har loggats ut.',
       confirmMismatch: 'Skriv DELETE med versaler.',
