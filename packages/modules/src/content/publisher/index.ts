@@ -1,0 +1,244 @@
+import { PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
+import { MAX_READS, type Sql } from '@qmath/events';
+import { ulid } from '@qmath/server';
+import type { ModuleDb } from '../../db.js';
+import { toCatalog, type Locale } from '../domain/catalog.js';
+import { emitContentPublished } from '../events/producers.js';
+import { catalogRows } from '../repo/content-repo.js';
+import { buildArtifacts, buildOutline, PublishRejected, type OutlineLesson, type PublishItem } from './bundle.js';
+
+export { PublishRejected } from './bundle.js';
+
+const QUEUE = 'content_publish';
+const LOCALES: readonly Locale[] = ['en', 'sv'];
+/** Longer than one job: Storage writes and a few queries. */
+const VISIBILITY_SEC = 60;
+/** Stop taking jobs after this long, inside a 30 s function budget. */
+const DRAIN_BUDGET_MS = 15_000;
+const PUBLISHER_LOCK = `select pg_try_advisory_xact_lock(hashtextextended('content-publisher', 0)) as ok`;
+
+/** Supabase Storage. Keys never start with `/`. */
+export interface PublishStore {
+  /** `content-published`, served at `/content/v1/{key}` through the Vercel CDN. */
+  putPublic(key: string, json: string): Promise<void>;
+  /** A private bucket for tutor context packs and grading packs, read by key and never served. */
+  putPrivate(key: string, json: string): Promise<void>;
+}
+
+export interface ContentPublisherDeps {
+  db: ModuleDb;
+  store: PublishStore;
+  /** Purges `/content/v1/...` paths from the Vercel cache. Best effort: catalogue and outlines expire after `s-maxage=300` anyway. */
+  purge: (paths: string[]) => Promise<void>;
+  /** IDs and outcomes only. */
+  log?: (entry: { jobId?: string; msgId: string; outcome: PublishOutcome; errorCode?: string }) => void;
+  now?: () => number;
+}
+
+export type PublishOutcome = 'succeeded' | 'skipped' | 'retried' | 'failed' | 'busy';
+export type PublishResult = Record<PublishOutcome, number> & { read: number };
+
+interface QueueMessage {
+  msg_id: string | number;
+  read_ct: number;
+  message: unknown;
+}
+
+interface JobRow {
+  id: string;
+  item_id: string;
+  version: number;
+  action: 'publish' | 'unpublish';
+  status: string;
+  correlation_id: string | null;
+  item_type: PublishItem['itemType'];
+  course_id: string | null;
+  premium: boolean;
+  topic_ids: string[];
+}
+
+const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+
+function jobIdOf(message: unknown): string | undefined {
+  const id = (message as { jobId?: unknown } | null)?.jobId;
+  return typeof id === 'string' && ULID.test(id) ? id : undefined;
+}
+
+const archive = (tx: Sql, msgId: string) => tx.query(`select pgmq.archive('${QUEUE}', $1::bigint)`, [msgId]);
+
+async function writeOutlinesAndCatalogs(tx: Sql, store: PublishStore, courseId: string): Promise<string[]> {
+  const { rows: courses } = await tx.query<{ slug: string }>('select slug from content.courses where id = $1', [courseId]);
+  const course = { id: courseId, slug: courses[0]?.slug ?? courseId.toLowerCase() };
+  const paths: string[] = [];
+  for (const locale of LOCALES) {
+    const { rows } = await tx.query<OutlineLesson>(
+      `select i.id as lesson_id, i.premium, v.body, v.content_hash
+         from content.items i
+         join content.courses c on c.id = i.course_id and c.archived_at is null
+         join content.item_versions v
+           on v.item_id = i.id and v.version = i.published_version and v.locale = $1 and v.status = 'published'
+        where i.item_type = 'lesson' and i.course_id = $2 and i.unpublished_at is null
+        order by i.position, i.id`,
+      [locale, courseId],
+    );
+    const outline = `${locale}/courses/${courseId}/outline.json`;
+    await store.putPublic(outline, JSON.stringify(buildOutline(locale, course, rows)));
+    paths.push(`/content/v1/${outline}`);
+  }
+  // Catalogues last (README §5.2): until they change, readers keep the previous, still valid, set.
+  for (const locale of LOCALES) {
+    const catalog = `${locale}/catalog.json`;
+    await store.putPublic(catalog, JSON.stringify(toCatalog(locale, await catalogRows(tx, locale))));
+    paths.push(`/content/v1/${catalog}`);
+  }
+  return paths;
+}
+
+/**
+ * The content publisher (README §5.2, events.md §3): drains `content_publish`, one `{jobId}` at a time under an advisory
+ * lock, so only one publisher runs. A job runs in one transaction: it marks the version published, writes the immutable
+ * bundle and packs, then the outlines and catalogues, then emits `content.published` and archives the message. Any error
+ * rolls the database back, so the job and the old catalogue stay as they were; Storage keys are content-hashed or
+ * per-version, so a retry rewrites the same objects. A transient error retries until the fifth read, then the job is
+ * `failed` and the message dead-letters on its next read (alarm). A `PublishRejected` fails the job at once.
+ */
+export function createContentPublisher(deps: ContentPublisherDeps) {
+  const now = deps.now ?? Date.now;
+  const system = <T>(fn: (tx: Sql) => Promise<T>) => deps.db.run({ kind: 'system' }, fn);
+
+  async function runJob(tx: Sql, jobId: string, msgId: string): Promise<{ outcome: PublishOutcome; purge: string[] }> {
+    const lock = await tx.query<{ ok: boolean }>(PUBLISHER_LOCK);
+    if (!lock.rows[0]?.ok) return { outcome: 'busy', purge: [] };
+    const { rows } = await tx.query<JobRow>(
+      `select j.id, j.item_id, j.version, j.action, j.status, j.correlation_id, i.item_type, i.course_id, i.premium, i.topic_ids
+         from content.publish_jobs j join content.items i on i.id = j.item_id
+        where j.id = $1 for update of j, i`,
+      [jobId],
+    );
+    const job = rows[0];
+    if (!job || job.status === 'succeeded' || job.status === 'failed') {
+      await archive(tx, msgId);
+      return { outcome: 'skipped', purge: [] };
+    }
+    if (!job.course_id) throw new PublishRejected('COURSE_REQUIRED');
+
+    // An item has one live version (`items.published_version`), so every earlier live row, in either locale, is superseded.
+    await tx.query(`update content.item_versions set status = 'superseded' where item_id = $1 and status = 'published'`, [job.item_id]);
+    let locale: Locale | undefined;
+    let contextPackKey: string | undefined;
+    if (job.action === 'publish') {
+      const { rows: versions } = await tx.query<{ locale: Locale; status: string; body: Record<string, unknown> }>(
+        'select locale, status, body from content.item_versions where item_id = $1 and version = $2',
+        [job.item_id, job.version],
+      );
+      const version = versions[0];
+      if (version?.status !== 'approved') throw new PublishRejected('VERSION_NOT_APPROVED');
+      locale = version.locale;
+      const artifacts = buildArtifacts({
+        itemId: job.item_id,
+        itemType: job.item_type,
+        courseId: job.course_id,
+        premium: job.premium,
+        topicIds: job.topic_ids,
+        version: job.version,
+        locale,
+        body: version.body,
+      });
+      if (artifacts.bundle) await deps.store.putPublic(artifacts.bundle.key, artifacts.bundle.json);
+      for (const pack of [artifacts.contextPack, artifacts.gradingPack]) if (pack) await deps.store.putPrivate(pack.key, pack.json);
+      contextPackKey = artifacts.contextPack?.key;
+      await tx.query(
+        `update content.item_versions set status = 'published', content_hash = $3, context_pack_key = $4, published_at = now()
+          where item_id = $1 and version = $2`,
+        [job.item_id, job.version, artifacts.contentHash, contextPackKey ?? null],
+      );
+      await tx.query('update content.items set published_version = $2, unpublished_at = null where id = $1', [job.item_id, job.version]);
+    } else {
+      // The admin port already set `unpublished_at` and emitted content.unpublished.
+      await tx.query('update content.items set published_version = null where id = $1', [job.item_id]);
+    }
+
+    const purge = job.item_type === 'lesson' ? await writeOutlinesAndCatalogs(tx, deps.store, job.course_id) : [];
+    await tx.query(`update content.publish_jobs set status = 'succeeded', error_code = null, finished_at = now() where id = $1`, [jobId]);
+    if (locale) {
+      await emitContentPublished(
+        tx,
+        {
+          itemType: job.item_type,
+          itemId: job.item_id,
+          version: job.version,
+          courseId: job.course_id,
+          topicIds: job.topic_ids,
+          locales: [locale],
+          ...(contextPackKey ? { contextPackKey } : {}),
+          publishJobId: jobId,
+        },
+        { correlationId: job.correlation_id ?? ulid() },
+      );
+    }
+    await archive(tx, msgId);
+    return { outcome: 'succeeded', purge };
+  }
+
+  async function handle(msg: QueueMessage): Promise<{ outcome: PublishOutcome; jobId?: string; errorCode?: string }> {
+    const msgId = String(msg.msg_id);
+    const jobId = jobIdOf(msg.message);
+    if (!jobId) {
+      // Can never succeed: straight to the dead-letter queue, which alarms.
+      await system(async (tx) => {
+        await tx.query(`select pgmq.send('${QUEUE}_dlq', $1::jsonb)`, [JSON.stringify(msg.message)]);
+        await archive(tx, msgId);
+      });
+      return { outcome: 'failed', errorCode: 'INVALID_MESSAGE' };
+    }
+    try {
+      const { outcome, purge } = await system((tx) => runJob(tx, jobId, msgId));
+      if (purge.length > 0) await deps.purge(purge).catch(() => undefined);
+      return { outcome, jobId };
+    } catch (error) {
+      const rejected = error instanceof PublishRejected;
+      const errorCode = rejected ? error.code : 'PUBLISH_ERROR';
+      const final = rejected || msg.read_ct >= MAX_READS;
+      // If this write fails too, the job stays queued and the message comes back after the visibility timeout.
+      await system(async (tx) => {
+        await tx.query(
+          `update content.publish_jobs set error_code = $2,
+             status = case when $3 then 'failed' else status end, finished_at = case when $3 then now() else finished_at end
+           where id = $1 and status in ('queued', 'running')`,
+          [jobId, errorCode, final],
+        );
+        if (rejected) await archive(tx, msgId);
+      }).catch(() => undefined);
+      return { outcome: final ? 'failed' : 'retried', jobId, errorCode };
+    }
+  }
+
+  return async function drain(): Promise<PublishResult> {
+    const result: PublishResult = { read: 0, succeeded: 0, skipped: 0, retried: 0, failed: 0, busy: 0 };
+    const deadline = now() + DRAIN_BUDGET_MS;
+    while (now() < deadline) {
+      const { rows } = await system((tx) =>
+        tx.query<QueueMessage>(`select msg_id, read_ct, message from content.read_events(1, $1, $2, '${QUEUE}')`, [VISIBILITY_SEC, MAX_READS]),
+      );
+      const msg = rows[0];
+      if (!msg) break;
+      result.read += 1;
+      const { outcome, jobId, errorCode } = await handle(msg);
+      result[outcome] += 1;
+      deps.log?.({ msgId: String(msg.msg_id), outcome, ...(jobId ? { jobId } : {}), ...(errorCode ? { errorCode } : {}) });
+      // Another publisher holds the lock; it drains the rest.
+      if (outcome === 'busy') break;
+    }
+    return result;
+  };
+}
+
+/** Supabase Storage through its S3 protocol. Packs go to `content-assets`, which is private. */
+export function s3PublishStore(client: S3Client, buckets = { public: 'content-published', private: 'content-assets' }): PublishStore {
+  const put = async (bucket: string, key: string, json: string) => {
+    await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: json, ContentType: 'application/json' }), {
+      abortSignal: AbortSignal.timeout(5_000),
+    });
+  };
+  return { putPublic: (key, json) => put(buckets.public, key, json), putPrivate: (key, json) => put(buckets.private, key, json) };
+}
