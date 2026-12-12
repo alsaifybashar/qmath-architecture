@@ -108,35 +108,20 @@ end
 $$;
 
 create or replace function planner.purge_retention()
-returns integer
+returns void
 language plpgsql
 security definer
 set search_path = pg_catalog
 as $$
-declare
-  n integer;
-  total integer := 0;
 begin
   -- Reminders cascade from items.
   delete from planner.items where completed_at < now() - interval '12 months';
-  get diagnostics n = row_count;
-  total := total + n;
   delete from planner.ical_tokens where revoked_at < now() - interval '30 days';
-  get diagnostics n = row_count;
-  total := total + n;
   -- Backstop for erasure (events.md §6): anything left for a tombstoned user.
   delete from planner.items i using planner.tombstones t where i.user_id = t.user_id;
-  get diagnostics n = row_count;
-  total := total + n;
   delete from planner.habit_days h using planner.tombstones t where h.user_id = t.user_id;
-  get diagnostics n = row_count;
-  total := total + n;
   delete from planner.streaks s using planner.tombstones t where s.user_id = t.user_id;
-  get diagnostics n = row_count;
-  total := total + n;
   delete from planner.ical_tokens k using planner.tombstones t where k.user_id = t.user_id;
-  get diagnostics n = row_count;
-  return total + n;
 end
 $$;
 revoke all on function planner.purge_retention() from public, anon, authenticated, service_role, qm_planner;
