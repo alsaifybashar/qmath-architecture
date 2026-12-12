@@ -166,6 +166,7 @@ describe('POST /v1/items/{id}/complete', () => {
     const { result } = await call(api.completeItem, { itemId: ITEM }, { method: 'POST' });
     expect(contractErrors('PlannerItem', result?.body)).toEqual([]);
     expect(result?.body).toMatchObject({ completed: true, completedAt: '2026-12-12T10:00:00.456Z' });
+    expect(calls.find((q) => q.text.includes('update planner.reminders set fired_at'))?.values).toEqual([USER, ITEM]);
     const outbox = calls.find((q) => q.text.includes('.outbox'));
     expect(outbox?.actor).toEqual({ kind: 'student', claims });
     const envelope = JSON.parse(outbox?.values.find((v) => typeof v === 'string' && v.startsWith('{')) as string);

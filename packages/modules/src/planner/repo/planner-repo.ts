@@ -70,7 +70,7 @@ export async function reminderOffsets(tx: Sql, userId: string, itemId: string): 
   return rows;
 }
 
-/** Replaces the item's reminders. */
+/** Replaces the item's reminders. A completed item's reminders are stored as fired, so they never go out. */
 export async function replaceReminders(
   tx: Sql,
   ids: { userId: string; tenantId: string; itemId: string },
@@ -80,7 +80,8 @@ export async function replaceReminders(
   if (reminders.length === 0) return;
   await tx.query(
     `insert into planner.reminders (reminder_id, item_id, user_id, tenant_id, offset_min, channels, due_at, fired_at)
-     select r.reminder_id, $1, $2, $3, r.offset_min, r.channels, r.due_at, r.fired_at
+     select r.reminder_id, $1, $2, $3, r.offset_min, r.channels, r.due_at,
+            coalesce(r.fired_at, (select i.completed_at from planner.items i where i.item_id = $1 and i.user_id = $2))
        from jsonb_to_recordset($4::jsonb) as r(reminder_id text, offset_min integer, channels text[], due_at timestamptz, fired_at timestamptz)`,
     [
       ids.itemId,
@@ -111,6 +112,7 @@ export async function completeItem(tx: Sql, userId: string, itemId: string, corr
   );
   const done = rows[0];
   if (done) {
+    await tx.query('update planner.reminders set fired_at = now() where user_id = $1 and item_id = $2 and fired_at is null', [userId, itemId]);
     const completedAt = new Date(done.completed_at).toISOString().replace(/\.\d{3}Z$/, 'Z');
     await writeOutbox(
       tx,
