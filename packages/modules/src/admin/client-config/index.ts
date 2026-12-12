@@ -20,7 +20,7 @@ export const moduleFlagKey = (module: ModuleKey): string => `module.${module}`;
 
 export const CLIENT_CONFIG_BUCKET = 'client-config';
 export const CLIENT_CONFIG_KEY = 'client.json';
-const CACHE_CONTROL = 'public, max-age=60, s-maxage=60';
+const CACHE_CONTROL = 'public, s-maxage=60';
 const ATTEMPTS = 3;
 const TIMEOUT_MS = 2_000;
 
