@@ -5,7 +5,7 @@ import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/mo
 // Relative path until @qmath/modules exports ./billing (its package.json is outside this task).
 import { createBillingApi, parsePlans } from '../../../../../packages/modules/dist/billing/index.js';
 import type { BillingApi, StripeGateway } from '../../../../../packages/modules/dist/billing/index.js';
-import { route } from '../../../../../packages/server/dist/next/index.js';
+import { errorFields, logJson, route } from '../../../../../packages/server/dist/next/index.js';
 
 // shortcut: no Stripe adapter yet (the SDK is not a dependency), so Checkout and Portal answer 503 BILLING_UNAVAILABLE; wire one in before launch.
 const noStripe: StripeGateway = {
@@ -20,7 +20,13 @@ export function billingApi(): BillingApi {
   if (api) return api;
   const db = createModuleDb('billing');
   const supabaseUrl = process.env['NEXT_PUBLIC_SUPABASE_URL'] ?? '';
-  const plans = parsePlans(process.env['BILLING_PLANS']);
+  let plans: ReturnType<typeof parsePlans> = [];
+  try {
+    plans = parsePlans(process.env['BILLING_PLANS']);
+  } catch (error) {
+    // An empty list makes health answer 503 instead of every route answering 500.
+    logJson({ level: 'error', msg: 'BILLING_PLANS is invalid', ...errorFields(error) });
+  }
   api = createBillingApi({
     db,
     maintenance: new MaintenanceChecker({ module: 'billing', load: maintenanceSource(db, 'billing') }),

@@ -19,6 +19,7 @@ describe('isBilling', () => {
     expect(isBilling(row('active'))).toBe(true);
     expect(isBilling(row('past_due'))).toBe(true);
     expect(isBilling(row('canceled'))).toBe(false);
+    expect(isBilling(row('incomplete'))).toBe(false);
     expect(isBilling(undefined)).toBe(false);
   });
 });

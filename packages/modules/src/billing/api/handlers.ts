@@ -79,7 +79,8 @@ export function createBillingApi(deps: BillingApiDeps) {
     const body = parseCheckout(parseJsonBody(raw), deps.plans());
     const key = readIdempotencyKey(ctx.headers, true) as string;
     const userId = identity.qmathUserId;
-    return deps.idempotency({ scope: userId, key, bodyHash: hashBody(raw) }, async () => {
+    // The route prefix keeps one key sent to checkout and portal from replaying the other's URL.
+    return deps.idempotency({ scope: userId, key: `checkout:${key}`, bodyHash: hashBody(raw) }, async () => {
       const { row, customer } = await deps.db.run(actor, async (tx) => ({
         row: await repo.subscription(tx, userId),
         customer: await repo.stripeCustomerId(tx, userId),
@@ -102,7 +103,7 @@ export function createBillingApi(deps: BillingApiDeps) {
       const session = await callStripe(() => deps.stripe.createPortalSession({ stripeCustomerId: customer, locale }));
       return ok({ url: session.url });
     };
-    return key === undefined ? create() : deps.idempotency({ scope: identity.qmathUserId, key, bodyHash: hashBody('') }, create);
+    return key === undefined ? create() : deps.idempotency({ scope: identity.qmathUserId, key: `portal:${key}`, bodyHash: hashBody('') }, create);
   };
 
   const getHealth: BillingHandler = async () => {

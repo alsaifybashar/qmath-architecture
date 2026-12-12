@@ -64,7 +64,7 @@ export function toSubscription(row: SubscriptionRow | undefined): Subscription {
 
 /** A second Checkout while one subscription still bills would charge twice; changes go through the Portal. */
 export function isBilling(row: SubscriptionRow | undefined): boolean {
-  return row !== undefined && ['active', 'trialing', 'past_due', 'incomplete'].includes(row.status);
+  return row !== undefined && ['active', 'trialing', 'past_due'].includes(row.status);
 }
 
 /**
