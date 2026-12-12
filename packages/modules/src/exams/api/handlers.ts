@@ -14,12 +14,12 @@ import {
   ulid,
 } from '@qmath/server';
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
-import type { Sql } from '@qmath/events';
 import type { ModuleDb } from '../../db.js';
-import { GRACE_MS, gradeItem, gradingStatusOf, isExpired, parseExamStart, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
+import { GRACE_MS, isExpired, parseExamStart, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
 import { checkAnswer, iso, maxScoreOf, parseAnswerBody, toAttempt, toTemplate } from '../domain/grading.js';
 import type { Locale } from '../domain/grading.js';
 import * as repo from '../repo/exams-repo.js';
+import { submitAttempt } from '../autosubmit/submit.js';
 
 const MODULE = 'exams';
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -164,28 +164,6 @@ export function createExamsApi(deps: ExamsApiDeps) {
     );
   };
 
-  /** Submits an ACTIVE attempt: auto items graded in process, symbolic items queued (ADR-0032). Undefined when not ACTIVE. */
-  async function submitFlow(tx: Sql, userId: string, attemptId: string, reason: 'manual' | 'timeout', correlationId: string, at = now()) {
-    const submittedAt = iso(new Date(at));
-    const closed = await repo.closeExam(tx, userId, attemptId, submittedAt);
-    if (!closed) return undefined;
-    const items = await repo.itemsToGrade(tx, userId, attemptId);
-    const grades = items.map((item) => ({ questionId: item.question_id, ...gradeItem(item, item.answer) }));
-    await repo.saveGrades(tx, userId, attemptId, grades);
-    const gradingStatus = gradingStatusOf(grades.map((g) => g.status));
-    await repo.finishGrading(tx, userId, attemptId, gradingStatus);
-    const pending = (status: string) => grades.filter((g) => g.status === status);
-    for (const g of pending('PENDING_SYMBOLIC')) await repo.enqueueSymbolic(tx, { attemptId, userId, questionId: g.questionId, kind: 'exam' });
-    // shortcut: ai.grading.requested and exam.graded (final, with perTopic and passed) are left to EXM-06; emit them in this transaction then.
-    await repo.emit(tx, 'exam.submitted', {
-      userId, attemptId, reason, submittedAt,
-      durationSec: Math.max(0, Math.round((at - new Date(closed.created_at).getTime()) / 1000)),
-      pendingAiItems: pending('GRADING_AI').length,
-      pendingSymbolicItems: pending('PENDING_SYMBOLIC').length,
-    }, correlationId);
-    return { attemptId, gradingStatus, items: grades.map(({ questionId, status }) => ({ questionId, status })) };
-  }
-
   /** Reads the caller's attempt and lazily submits it when the deadline and grace have passed (README §5.3). */
   async function settledExam({ identity, actor }: Awaited<ReturnType<typeof authenticate>>, attemptId: string, ctx: ApiContext) {
     const read = () => deps.db.run(actor, (tx) => repo.exam(tx, identity.qmathUserId, attemptId));
@@ -194,7 +172,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
     if (!isExpired(exam, now())) return exam;
     // A timed-out attempt closed at deadline + grace, however late the student comes back.
     const closedAt = new Date(exam.deadline).getTime() + GRACE_MS;
-    await deps.db.run(system, (tx) => submitFlow(tx, identity.qmathUserId, attemptId, 'timeout', ctx.correlationId, closedAt));
+    await deps.db.run(system, (tx) => submitAttempt(tx, identity.qmathUserId, attemptId, 'timeout', ctx.correlationId, closedAt));
     return (await read()) ?? exam;
   }
 
@@ -247,7 +225,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const userId = identity.qmathUserId;
     return deps.idempotency({ scope: userId, key, bodyHash: hashBody(await readBody(request)) }, () =>
       deps.db.run(system, async (tx) => {
-        const submitted = await submitFlow(tx, userId, attemptId, 'manual', ctx.correlationId);
+        const submitted = await submitAttempt(tx, userId, attemptId, 'manual', ctx.correlationId, now());
         if (submitted) return ok(200, submitted);
         if (await repo.exam(tx, userId, attemptId)) throw problems.conflict({ detail: 'The exam is already submitted' });
         throw problems.notFound();
