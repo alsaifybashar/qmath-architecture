@@ -33,7 +33,12 @@ select is(
   0,
   'every subscribed detail-type has a producer'
 );
-select is((select count(*)::int from pgmq.list_queues()), 24, 'every consumer queue has a dead-letter queue');
+select is(
+  (select count(*)::int from pgmq.list_queues() q
+   where q.queue_name not like '%\_dlq'
+     and not exists (select 1 from pgmq.list_queues() d where d.queue_name = q.queue_name || '_dlq')),
+  0, 'every consumer queue has a dead-letter queue'
+);
 select is((select schedule from cron.job where jobname = 'outbox-dispatch'), '10 seconds', 'outbox-dispatch runs every 10 s');
 select is((select schedule from cron.job where jobname = 'consumer-drain'), '30 seconds', 'consumer-drain runs every 30 s');
 

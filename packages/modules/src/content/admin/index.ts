@@ -1,10 +1,11 @@
 import { hasAdminGroup } from '@qmath/authz';
 import type { AdminGroup, AdminIdentity } from '@qmath/authz';
 import type { AdminComponents } from '@qmath/contracts/api';
-import type { Sql } from '@qmath/events';
+import { buildEnvelope, writeOutbox, type Sql } from '@qmath/events';
 import { buildPage, problems, ulid } from '@qmath/server';
 import type { Page } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
+import { assertSafeContent } from './sanitize.js';
 
 type S = AdminComponents['schemas'];
 export type CmsCourse = S['CmsCourse'];
@@ -13,6 +14,8 @@ export type CmsLessonInput = S['CmsLessonCreate'];
 export type CmsItem = S['CmsItem'];
 export type CmsVersion = S['CmsVersion'];
 export type CmsVersionInput = S['CmsVersionCreate'];
+export type Question = S['Question'];
+export type QuestionInput = S['QuestionWrite'];
 type CmsState = S['CmsState'];
 type Bilingual = S['CmsCourse']['title'];
 
@@ -34,17 +37,45 @@ export interface ContentAdminPort {
   createLesson(admin: AdminIdentity, courseId: string, input: CmsLessonInput): Promise<CmsItem>;
   getItem(admin: AdminIdentity, itemId: string): Promise<CmsItem>;
   listVersions(admin: AdminIdentity, itemId: string, page: PageRequest): Promise<Page<CmsVersion>>;
-  /** Saves a new draft. Versions are numbered per item, across locales, so `/versions/{version}` names one row. */
+  /**
+   * Saves a new draft. Versions are numbered per item, across locales, so `/versions/{version}` names one row. The body,
+   * change note and widgets are sanitised on write: unsafe markup is refused with 400.
+   */
   createVersion(admin: AdminIdentity, itemId: string, input: CmsVersionInput): Promise<CmsVersion>;
   getVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
+  /** draft → review. */
+  submitVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
+  /** review → approved; the reviewer must not be the author (403). */
+  approveVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
+  /** review → draft. The comments stay in the admin audit row. */
+  rejectVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
+  /**
+   * Queues an approved version for the publisher: a `content.publish_jobs` row and a `{jobId}` message on the
+   * `content_publish` queue, in one transaction. The publisher marks the version published and emits content.published.
+   */
+  publishVersion(admin: AdminIdentity, itemId: string, version: number, ctx: CallContext): Promise<{ publishJobId: string }>;
+  /** Takes a published item offline now, emits content.unpublished and queues an `unpublish` job for the catalogue. */
+  unpublishItem(admin: AdminIdentity, itemId: string, ctx: CallContext): Promise<CmsItem>;
+  /** The latest version of each question. */
+  listQuestions(admin: AdminIdentity, page: PageRequest): Promise<Page<Question>>;
+  createQuestion(admin: AdminIdentity, input: QuestionInput): Promise<Question>;
+  /** Saves the next version. A question keeps its type: changing it is 409. */
+  updateQuestion(admin: AdminIdentity, questionId: string, input: QuestionInput): Promise<Question>;
+}
+
+export interface CallContext {
+  correlationId: string;
 }
 
 const EDITOR: readonly AdminGroup[] = ['cms-editor'];
+const REVIEWER: readonly AdminGroup[] = ['cms-reviewer'];
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
-function assertEditor(admin: AdminIdentity): void {
-  if (!ULID.test(admin.adminId) || !Array.isArray(admin.groups) || !hasAdminGroup(admin, EDITOR)) throw problems.forbidden();
+function assertGroup(admin: AdminIdentity, groups: readonly AdminGroup[]): void {
+  if (!ULID.test(admin.adminId) || !Array.isArray(admin.groups) || !hasAdminGroup(admin, groups)) throw problems.forbidden();
 }
+
+const assertEditor = (admin: AdminIdentity) => assertGroup(admin, EDITOR);
 
 function assertId(id: string): void {
   if (!ULID.test(id)) throw problems.notFound();
@@ -165,6 +196,109 @@ const toVersion = (r: VersionRow): CmsVersion => ({
   createdAt: iso(r.created_at),
 });
 
+async function lockVersion(tx: Sql, itemId: string, version: number, expected: string): Promise<VersionRow> {
+  if (!Number.isInteger(version) || version < 1) throw problems.notFound();
+  const { rows } = await tx.query<VersionRow>(
+    `select ${VERSION_COLUMNS} from content.item_versions where item_id = $1 and version = $2 for update`,
+    [itemId, version],
+  );
+  const row = rows[0];
+  if (!row) throw problems.notFound();
+  if (row.status !== expected) throw problems.conflict({ detail: `The version is ${versionState(row.status)}, not ${expected}.` });
+  return row;
+}
+
+async function setStatus(tx: Sql, row: VersionRow, status: string, reviewerId: string | null): Promise<CmsVersion> {
+  const { rows } = await tx.query<VersionRow>(
+    `update content.item_versions set status = $3, reviewer_id = $4, reviewed_at = case when $4::text is null then null else now() end
+     where item_id = $1 and version = $2 returning ${VERSION_COLUMNS}`,
+    [row.item_id, row.version, status, reviewerId],
+  );
+  return toVersion(rows[0] as VersionRow);
+}
+
+/** One publish or unpublish at a time per item; the publisher owns the job's later states. */
+async function queueJob(
+  tx: Sql,
+  itemId: string,
+  version: number,
+  action: 'publish' | 'unpublish',
+  requestedBy: string,
+  correlationId: string,
+): Promise<string> {
+  const active = await tx.query(`select 1 from content.publish_jobs where item_id = $1 and status in ('queued', 'running') limit 1`, [itemId]);
+  if (active.rows.length > 0) throw problems.conflict({ detail: 'A publish job is already queued or running for this item.' });
+  const jobId = ulid();
+  await tx.query(
+    `insert into content.publish_jobs (id, item_id, version, action, requested_by, correlation_id) values ($1, $2, $3, $4, $5, $6)`,
+    [jobId, itemId, version, action, requestedBy, correlationId],
+  );
+  await tx.query(`select pgmq.send('content_publish', $1::jsonb)`, [JSON.stringify({ jobId })]);
+  return jobId;
+}
+
+interface QuestionRow {
+  question_id: string;
+  version: number;
+  type: Question['type'];
+  stem: Question['stem'];
+  answer_key: unknown;
+  tolerance: string | null;
+  units: string | null;
+  symbolic_form: string | null;
+  rubric: NonNullable<Question['rubric']> | null;
+  created_at: Date;
+}
+
+const QUESTION_COLUMNS = 'question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, created_at';
+
+const toQuestion = (r: QuestionRow): Question => ({
+  questionId: r.question_id,
+  version: r.version,
+  type: r.type,
+  stem: r.stem,
+  answerKey: r.answer_key,
+  ...(r.tolerance !== null ? { tolerance: Number(r.tolerance) } : {}),
+  ...(r.units !== null ? { units: r.units } : {}),
+  ...(r.symbolic_form !== null ? { symbolicForm: r.symbolic_form } : {}),
+  ...(r.rubric !== null ? { rubric: r.rubric } : {}),
+  updatedAt: iso(r.created_at),
+});
+
+/** The answer key must fit the question type (QuestionWrite.answerKey); an AI-graded question needs its rubric. */
+function assertQuestion(input: QuestionInput): void {
+  const key = input.answerKey;
+  const fits: Record<Question['type'], boolean> = {
+    mc: Array.isArray(key) && key.length > 0 && key.every((k) => typeof k === 'string' && k.length > 0 && k.length <= 64),
+    tf: typeof key === 'boolean',
+    numeric: typeof key === 'number' && Number.isFinite(key),
+    symbolic: typeof key === 'string' && key.length > 0 && key.length <= 500,
+    aiGraded: (input.rubric?.length ?? 0) > 0,
+  };
+  if (!fits[input.type]) throw problems.validationFailed([{ path: 'answerKey', message: `Does not fit a ${input.type} question` }]);
+  assertSafeContent({ stem: input.stem, rubric: input.rubric });
+}
+
+async function insertQuestion(tx: Sql, questionId: string, version: number, input: QuestionInput, authorId: string): Promise<Question> {
+  const { rows } = await tx.query<QuestionRow>(
+    `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, author_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning ${QUESTION_COLUMNS}`,
+    [
+      questionId,
+      version,
+      input.type,
+      input.stem,
+      JSON.stringify(input.answerKey ?? null),
+      input.tolerance ?? null,
+      input.units ?? null,
+      input.symbolicForm ?? null,
+      input.rubric ? JSON.stringify(input.rubric) : null,
+      authorId,
+    ],
+  );
+  return toQuestion(rows[0] as QuestionRow);
+}
+
 export function createContentAdmin(db: ModuleDb): ContentAdminPort {
   const system = <T>(fn: (tx: Sql) => Promise<T>) => db.run({ kind: 'system' }, fn);
 
@@ -269,6 +403,7 @@ export function createContentAdmin(db: ModuleDb): ContentAdminPort {
     async createVersion(admin, itemId, input) {
       assertEditor(admin);
       assertId(itemId);
+      assertSafeContent({ body: input.body, changeNote: input.changeNote, widgets: input.widgets });
       return system(async (tx) => {
         const item = await findItem(tx, itemId, true);
         const version = (item.latest_version ?? 0) + 1;
@@ -298,6 +433,92 @@ export function createContentAdmin(db: ModuleDb): ContentAdminPort {
       );
       if (!rows[0]) throw problems.notFound();
       return toVersion(rows[0]);
+    },
+
+    async submitVersion(admin, itemId, version) {
+      assertEditor(admin);
+      assertId(itemId);
+      return system(async (tx) => setStatus(tx, await lockVersion(tx, itemId, version, 'draft'), 'review', null));
+    },
+
+    async approveVersion(admin, itemId, version) {
+      assertGroup(admin, REVIEWER);
+      assertId(itemId);
+      return system(async (tx) => {
+        const row = await lockVersion(tx, itemId, version, 'review');
+        if (row.author_id === admin.adminId) throw problems.forbidden({ detail: 'A reviewer cannot approve their own version.' });
+        return setStatus(tx, row, 'approved', admin.adminId);
+      });
+    },
+
+    async rejectVersion(admin, itemId, version) {
+      assertGroup(admin, REVIEWER);
+      assertId(itemId);
+      return system(async (tx) => setStatus(tx, await lockVersion(tx, itemId, version, 'review'), 'draft', null));
+    },
+
+    async publishVersion(admin, itemId, version, ctx) {
+      assertGroup(admin, REVIEWER);
+      assertId(itemId);
+      return system(async (tx) => {
+        await findItem(tx, itemId, true);
+        await lockVersion(tx, itemId, version, 'approved');
+        return { publishJobId: await queueJob(tx, itemId, version, 'publish', admin.adminId, ctx.correlationId) };
+      });
+    },
+
+    async unpublishItem(admin, itemId, ctx) {
+      assertGroup(admin, REVIEWER);
+      assertId(itemId);
+      return system(async (tx) => {
+        const item = await findItem(tx, itemId, true);
+        if (item.published_version === null || item.unpublished_at !== null) throw problems.conflict({ detail: 'The item is not published.' });
+        const version = item.published_version;
+        await queueJob(tx, itemId, version, 'unpublish', admin.adminId, ctx.correlationId);
+        await tx.query('update content.items set unpublished_at = now() where id = $1', [itemId]);
+        await writeOutbox(
+          tx,
+          'content',
+          buildEnvelope('content', 'content.unpublished', { itemType: item.item_type, itemId, version }, { correlationId: ctx.correlationId }),
+        );
+        return toItem(await findItem(tx, itemId));
+      });
+    },
+
+    async listQuestions(admin, page) {
+      assertEditor(admin);
+      const { rows } = await system((tx) =>
+        tx.query<QuestionRow>(
+          `select distinct on (question_id) ${QUESTION_COLUMNS} from content.questions
+           where ($1::text is null or question_id < $1) order by question_id desc, version desc limit $2`,
+          [typeof page.cursor?.['id'] === 'string' ? page.cursor['id'] : null, page.limit + 1],
+        ),
+      );
+      return buildPage(rows.map(toQuestion), page.limit, (q) => ({ id: q.questionId }));
+    },
+
+    async createQuestion(admin, input) {
+      assertEditor(admin);
+      assertQuestion(input);
+      return system((tx) => insertQuestion(tx, ulid(), 1, input, admin.adminId));
+    },
+
+    async updateQuestion(admin, questionId, input) {
+      assertEditor(admin);
+      assertId(questionId);
+      assertQuestion(input);
+      return system(async (tx) => {
+        // Serialises saves of one question, so two editors cannot both write the same next version.
+        await tx.query(`select pg_advisory_xact_lock(hashtextextended('content-question:' || $1, 0))`, [questionId]);
+        const { rows } = await tx.query<{ version: number; type: string }>(
+          'select version, type from content.questions where question_id = $1 order by version desc limit 1',
+          [questionId],
+        );
+        const latest = rows[0];
+        if (!latest) throw problems.notFound();
+        if (latest.type !== input.type) throw problems.conflict({ detail: 'A question keeps its type; create a new question instead.' });
+        return insertQuestion(tx, questionId, latest.version + 1, input, admin.adminId);
+      });
     },
   };
 }
