@@ -4,6 +4,7 @@ import type { Claims } from '@qmath/authz';
 import type { IdempotencyRecord, IdempotencyStore } from '@qmath/server';
 import type { Sql } from '@qmath/events';
 import type { ModuleDb } from '../../db.js';
+import type { ClientConfig, PublishClientConfig } from '../client-config/index.js';
 import type { AiSpendPort } from '../domain/ports/index.js';
 import { ADMIN_ID, NOW, adminClaims, allUnknownPorts } from './admin.test-helper.js';
 import type { AuditInsert } from './admin.test-helper.js';
@@ -169,6 +170,7 @@ export interface ConfigApiOptions extends MemoryOptions {
   sessionToken?: string;
   aiSpend?: AiSpendPort;
   allowedOrigins?: string[];
+  publishClientConfig?: PublishClientConfig;
 }
 
 export function buildConfigApi(options: ConfigApiOptions = {}) {
@@ -176,6 +178,7 @@ export function buildConfigApi(options: ConfigApiOptions = {}) {
   const tokens = options.tokens ?? { good: adminClaims() };
   const store = memoryIdempotencyStore();
   let n = 0;
+  const published: ClientConfig[] = [];
   const api = createAdminApi({
     db: memory.db,
     verifyToken: async (token) => {
@@ -191,8 +194,9 @@ export function buildConfigApi(options: ConfigApiOptions = {}) {
     now: () => NOW,
     newId: () => `01JTESTEVT${String(++n).padStart(16, '0')}`,
     log: () => undefined,
+    publishClientConfig: options.publishClientConfig ?? (async (config) => void published.push(config)),
   });
-  return { api, store, ...memory };
+  return { api, store, published, ...memory };
 }
 
 export function put(path: string, body: unknown, init: { token?: string; headers?: Record<string, string> } = {}): Request {
