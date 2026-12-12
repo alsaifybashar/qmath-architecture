@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(21);
 
 grant usage on schema extensions to qm_profile;
 
@@ -34,22 +34,28 @@ select ok(exists (select 1 from cron.job where jobname = 'erasure-execute' and s
 
 set local role qm_profile;
 select set_config('qm.actor', 'system', true);
+select throws_ok($$select profile.complete_erasure('01JTESTDSRGDPRA00000000001')$$, '42501', null,
+  'finalisation is refused before every participant is done');
 select throws_ok($$select profile.erase_user_rows('01JTESTDSRGDPRA00000000001')$$, '42501', null,
-  'rows are not erased before every participant is done');
+  'and so is erasing the rows');
 update profile.dsr set completed_participants = '{billing,content}' where request_id = '01JTESTDSRGDPRA00000000001';
+select throws_ok($$select profile.complete_erasure('01JTESTDSRGDPRA00000000001')$$, '42501', null,
+  'finalisation is refused while the profile rows still exist');
 select is(profile.erase_user_rows('01JTESTDSRGDPRA00000000001'),
-  '{"users": 1, "consentLog": 1, "dsr": 1, "idempotencyKeys": 0}'::jsonb, 'then the module role erases them, consent log included');
+  '{"users": 1, "consentLog": 1, "dsr": 1, "idempotencyKeys": 0}'::jsonb, 'the module role erases the rows, consent log included');
 select is((select count(*)::int from profile.dsr where user_id = '01JTESTGDPRA0000000000000A'), 1, 'only the erasure tracker is kept');
-select throws_ok($$select profile.delete_auth_user('01JTESTGDPRA0000000000000A')$$, '42501', null,
-  'the auth user is not deleted before the user is recorded as erased');
-insert into profile.erased (user_id, erasure_request_id) values ('01JTESTGDPRA0000000000000A', '01JTESTDSRGDPRA00000000001');
-select is(profile.delete_auth_user('01JTESTGDPRA0000000000000A'), true, 'then it is');
-select is(profile.delete_auth_user('01JTESTGDPRA0000000000000A'), false, 'and a retry is harmless');
+select throws_ok($$insert into profile.erased (user_id, erasure_request_id) values ('01JTESTGDPRB0000000000000B', 'x')$$,
+  '42501', null, 'the module role cannot mark a user erased itself');
+select is(profile.complete_erasure('01JTESTDSRGDPRA00000000001'), '01JTESTGDPRA0000000000000A', 'then finalisation completes');
+select is(profile.complete_erasure('01JTESTDSRGDPRA00000000001'), null, 'and a retry does nothing');
 reset role;
 
 select is((select count(*)::int from auth.users where id = 'aaaaaaaa-0000-4000-8000-0000000000a1'), 0, 'the auth user is gone');
 select is((select count(*)::int from profile.identity_map where user_id = '01JTESTGDPRA0000000000000A'), 0, 'and its mapping');
-select ok(not has_function_privilege('qm_content', 'profile.delete_auth_user(text)', 'execute')
+select is((select status from profile.dsr where request_id = '01JTESTDSRGDPRA00000000001'), 'COMPLETED', 'the tracker is completed');
+select ok(exists (select 1 from profile.erased where user_id = '01JTESTGDPRA0000000000000A')
+      and exists (select 1 from profile.tombstones where user_id = '01JTESTGDPRA0000000000000A'), 'with the erased row and the tombstone');
+select ok(not has_function_privilege('qm_content', 'profile.complete_erasure(text)', 'execute')
       and not has_function_privilege('authenticated', 'profile.erase_user_rows(text)', 'execute')
       and not has_function_privilege('qm_profile', 'profile.erasure_execute(integer)', 'execute'),
   'only the profile module role calls the guarded functions; erasure-execute is cron only');

@@ -9,14 +9,14 @@ const USER = '01JTESTVSER00000000000000A';
 const NOW = new Date('2026-12-19T10:00:00.123Z');
 
 function tracker(ready = true) {
-  return { user_id: USER, tenant_id: 'b2c', participants: ['billing', 'content'], ready };
+  return { user_id: USER, participants: ['billing', 'content'], ready };
 }
 
 function setup(options: { ready?: boolean; failLedger?: boolean; alreadyCompleted?: boolean } = {}) {
   const ledger: LedgerEntry[] = [];
   const { db, calls } = fakeDb((text) => {
-    if (text.includes('select user_id, tenant_id, participants')) return [tracker(options.ready ?? true)];
-    if (text.includes("set status = 'COMPLETED'")) return options.alreadyCompleted ? [] : [{ request_id: REQ }];
+    if (text.includes('select user_id, participants')) return [tracker(options.ready ?? true)];
+    if (text.includes('complete_erasure')) return [{ user_id: options.alreadyCompleted ? null : USER }];
     return [];
   });
   const deps = {
@@ -57,9 +57,8 @@ describe('finalizeErasure', () => {
     ]);
     const steps = calls.map((c) => c.text);
     const at = (needle: string) => steps.findIndex((t) => t.includes(needle));
-    expect(at('erase_user_rows')).toBeLessThan(at('profile.erased'));
-    expect(at('profile.erased')).toBeLessThan(at('delete_auth_user'));
-    expect(at('delete_auth_user')).toBeLessThan(at('.outbox'));
+    expect(at('erase_user_rows')).toBeLessThan(at('complete_erasure'));
+    expect(at('complete_erasure')).toBeLessThan(at('.outbox'));
     expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
     const outbox = calls.find((c) => c.text.includes('.outbox'));
     const envelope = assertPublishable('profile', JSON.parse(String(outbox?.values[3])));
@@ -76,7 +75,7 @@ describe('finalizeErasure', () => {
   it('fails closed when the ledger write fails: the auth user stays and nothing is finalised', async () => {
     const { deps, calls } = setup({ failLedger: true });
     await expect(finalizeErasure(deps, REQ)).rejects.toThrow('s3 down');
-    expect(calls.some((c) => c.text.includes('delete_auth_user') || c.text.includes('profile.erased'))).toBe(false);
+    expect(calls.some((c) => c.text.includes('complete_erasure'))).toBe(false);
   });
 
   it('emits no second event when a retry finds the tracker already completed', async () => {
@@ -87,16 +86,16 @@ describe('finalizeErasure', () => {
 });
 
 describe('checkTrackers', () => {
-  it('retries ready erasures, isolates a failing one, and reports stale trackers with IDs only', async () => {
+  it('retries ready erasures, stops at the first failure, and reports stale trackers with IDs only', async () => {
     const alerts: unknown[] = [];
     let finalizeCalls = 0;
     const { db } = fakeDb((text) => {
-      if (text.includes('order by updated_at limit 100')) return [{ request_id: REQ }, { request_id: 'OTHER' }];
-      if (text.includes('select user_id, tenant_id, participants')) {
+      if (text.includes('order by updated_at limit 100')) return [{ request_id: 'OTHER' }, { request_id: REQ }, { request_id: 'THIRD' }];
+      if (text.includes('select user_id, participants')) {
         finalizeCalls += 1;
-        return finalizeCalls === 1 ? new Error('db blip') : [tracker()];
+        return finalizeCalls === 2 ? new Error('ledger down') : [tracker()];
       }
-      if (text.includes("set status = 'COMPLETED'")) return [{ request_id: 'OTHER' }];
+      if (text.includes('complete_erasure')) return [{ user_id: USER }];
       if (text.includes('make_interval')) {
         return [
           { request_id: 'EXP', kind: 'export', missing: ['billing'], deadline: false },
@@ -106,7 +105,8 @@ describe('checkTrackers', () => {
       return [];
     });
     const result = await checkTrackers({ db, now: () => NOW, ledger: { put: async () => undefined }, alert: (a) => alerts.push(a) });
-    expect(result).toEqual({ finalized: 1, alerts: 2 });
+    expect(result).toEqual({ finalized: 1, alerts: 3 });
+    expect(finalizeCalls).toBe(2);
     expect(alerts).toEqual([
       { requestId: REQ, kind: 'erasure', reason: 'finalization-failed', missing: [] },
       { requestId: 'EXP', kind: 'export', reason: 'pending-72h', missing: ['billing'] },

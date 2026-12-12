@@ -42,14 +42,14 @@ export interface FinalizeDeps {
 /**
  * Finalises an erasure every participant has acknowledged, in the order events.md §6.1 fixes:
  * 1. delete the profile module's rows; 2. write the ledger (fail closed: no ledger, no finalisation);
- * 3. in one transaction: profile.erased, the profile tombstone, the Supabase Auth user (last), COMPLETED and
- * user.erasure.finalized. Every step is idempotent, so a failed run is retried from the start by the hourly check.
+ * 3. in one transaction (profile.complete_erasure): profile.erased, the tombstone, the Supabase Auth user (last) and
+ * COMPLETED, with user.erasure.finalized. Every step is idempotent, so the hourly check retries a failed run.
  */
 export async function finalizeErasure(deps: FinalizeDeps, erasureRequestId: string): Promise<'finalized' | 'not-ready'> {
   const now = deps.now ?? (() => new Date());
   const tracker = await deps.db.run(SYSTEM, async (tx) => {
-    const { rows } = await tx.query<{ user_id: string; tenant_id: string; participants: string[]; ready: boolean }>(
-      `select user_id, tenant_id, participants, participants <@ completed_participants as ready
+    const { rows } = await tx.query<{ user_id: string; participants: string[]; ready: boolean }>(
+      `select user_id, participants, participants <@ completed_participants as ready
          from profile.dsr where request_id = $1 and kind = 'erasure' and status = 'IN_PROGRESS'`,
       [erasureRequestId],
     );
@@ -69,22 +69,9 @@ export async function finalizeErasure(deps: FinalizeDeps, erasureRequestId: stri
   });
 
   await deps.db.run(SYSTEM, async (tx) => {
-    const userId = tracker.user_id;
-    await tx.query(
-      `insert into profile.erased (user_id, tenant_id, erasure_request_id) values ($1, $2, $3) on conflict (user_id) do nothing`,
-      [userId, tracker.tenant_id, erasureRequestId],
-    );
-    await tx.query(
-      'insert into profile.tombstones (user_id, tenant_id) values ($1, $2) on conflict (user_id) do nothing',
-      [userId, tracker.tenant_id],
-    );
-    await tx.query('select profile.delete_auth_user($1)', [userId]);
-    const { rows } = await tx.query(
-      `update profile.dsr set status = 'COMPLETED', updated_at = now()
-        where request_id = $1 and status = 'IN_PROGRESS' returning request_id`,
-      [erasureRequestId],
-    );
-    if (rows.length > 0) {
+    const { rows } = await tx.query<{ user_id: string | null }>('select profile.complete_erasure($1) as user_id', [erasureRequestId]);
+    const userId = rows[0]?.user_id;
+    if (userId) {
       await writeOutbox(
         tx,
         'profile',
@@ -123,11 +110,15 @@ export async function checkTrackers(
     return rows.map((r) => r.request_id);
   });
   let finalized = 0;
+  let alerts = 0;
   for (const id of ready) {
     try {
       if ((await finalizeErasure(deps, id)) === 'finalized') finalized += 1;
     } catch {
+      // Acts as the breaker: a failing ledger or database fails every other erasure too, so stop until the next hour.
       deps.alert({ requestId: id, kind: 'erasure', reason: 'finalization-failed', missing: [] });
+      alerts += 1;
+      break;
     }
   }
 
@@ -137,7 +128,8 @@ export async function checkTrackers(
               array(select unnest(participants) except select unnest(completed_participants) order by 1) as missing,
               (kind = 'erasure' and created_at < now() - make_interval(days => $2)) as deadline
          from profile.dsr
-        where (status in ('PENDING', 'PROCESSING', 'IN_PROGRESS') and updated_at < now() - make_interval(hours => $1))
+        where (status in ('PENDING', 'PROCESSING', 'IN_PROGRESS')
+               and coalesce(case when kind = 'erasure' then execute_at end, created_at) < now() - make_interval(hours => $1))
            or (kind = 'erasure' and status in ('GRACE', 'IN_PROGRESS') and created_at < now() - make_interval(days => $2))
         order by created_at limit 500`,
       [STALE_HOURS, DEADLINE_ALERT_DAYS],
@@ -147,5 +139,5 @@ export async function checkTrackers(
   for (const r of stale) {
     deps.alert({ requestId: r.request_id, kind: r.kind, reason: r.deadline ? 'deadline-day-20' : 'pending-72h', missing: r.missing });
   }
-  return { finalized, alerts: stale.length };
+  return { finalized, alerts: alerts + stale.length };
 }

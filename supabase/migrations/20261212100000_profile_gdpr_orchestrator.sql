@@ -92,28 +92,42 @@ $$;
 revoke all on function profile.erase_user_rows(text) from public, anon, authenticated, service_role;
 grant execute on function profile.erase_user_rows(text) to qm_profile;
 
--- Deletes the Supabase Auth user (cascading its identities, sessions and refresh tokens) and the identity mapping.
--- Allowed only once profile.erased holds the user, which the orchestrator inserts after the ledger write succeeded.
-create or replace function profile.delete_auth_user(p_user_id text)
-returns boolean
+-- The last step of finalisation, in one transaction (events.md §6.1): record the user in profile.erased and the
+-- tombstone, delete the Supabase Auth user (cascading its identities, sessions and refresh tokens) and the identity
+-- mapping, and complete the tracker. The orchestrator calls it only after the ledger write succeeded. It refuses unless
+-- the tracker is IN_PROGRESS, acknowledged by every participant, and the profile rows are already gone. Returns the
+-- user ID, or NULL when there is nothing to do (already completed), so a retry emits no second event.
+create or replace function profile.complete_erasure(p_request_id text)
+returns text
 language plpgsql
 security definer
 set search_path = pg_catalog
 as $$
 declare
+  t record;
   v_auth uuid;
 begin
-  if not exists (select 1 from profile.erased where user_id = p_user_id) then
-    raise exception 'delete_auth_user: user is not erased' using errcode = '42501';
+  select user_id, tenant_id, status, participants <@ completed_participants as ready into t
+  from profile.dsr where request_id = p_request_id and kind = 'erasure'
+  for update;
+  if t.status = 'COMPLETED' then
+    return null;
   end if;
-  select auth_user_id into v_auth from profile.identity_map where user_id = p_user_id;
-  if v_auth is null then
-    return false;
+  if t.status is distinct from 'IN_PROGRESS' or not t.ready or exists (select 1 from profile.users where user_id = t.user_id) then
+    raise exception 'complete_erasure: erasure % is not ready', p_request_id using errcode = '42501';
   end if;
+  insert into profile.erased (user_id, tenant_id, erasure_request_id) values (t.user_id, t.tenant_id, p_request_id)
+  on conflict (user_id) do nothing;
+  insert into profile.tombstones (user_id, tenant_id) values (t.user_id, t.tenant_id) on conflict (user_id) do nothing;
+  select auth_user_id into v_auth from profile.identity_map where user_id = t.user_id;
   delete from auth.users where id = v_auth;
-  delete from profile.identity_map where user_id = p_user_id;
-  return true;
+  delete from profile.identity_map where user_id = t.user_id;
+  update profile.dsr set status = 'COMPLETED', updated_at = now() where request_id = p_request_id;
+  return t.user_id;
 end
 $$;
-revoke all on function profile.delete_auth_user(text) from public, anon, authenticated, service_role;
-grant execute on function profile.delete_auth_user(text) to qm_profile;
+revoke all on function profile.complete_erasure(text) from public, anon, authenticated, service_role;
+grant execute on function profile.complete_erasure(text) to qm_profile;
+
+-- Only complete_erasure records a user as erased; the module role keeps read access (ensureUser checks it).
+revoke insert, update on profile.erased from qm_profile;

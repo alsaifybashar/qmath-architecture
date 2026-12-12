@@ -14,6 +14,8 @@ export interface ErasureLedger {
 
 /** Longer than every copy that could bring the user back: Supabase backups 7 d, off-site dumps 35 d, outbox 30 d. */
 export const LEDGER_RETENTION_DAYS = 100;
+/** One attempt; the hourly check is the retry. */
+const LEDGER_TIMEOUT_MS = 5_000;
 
 /**
  * Writes `erasure-ledger/{qmathUserId}.json` to the Object Lock bucket in the Bedrock account. The runtime role may
@@ -32,6 +34,7 @@ export function s3ErasureLedger(client: S3Client, bucket: string, now: () => num
           ObjectLockMode: 'COMPLIANCE',
           ObjectLockRetainUntilDate: new Date(now() + LEDGER_RETENTION_DAYS * 86_400_000),
         }),
+        { abortSignal: AbortSignal.timeout(LEDGER_TIMEOUT_MS) },
       );
     },
   };
