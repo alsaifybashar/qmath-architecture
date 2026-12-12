@@ -15,9 +15,9 @@
       "types": "./dist/profile/index.d.ts",
       "default": "./dist/profile/index.js"
     },
-    "./content/admin": {
-      "types": "./dist/content/admin/index.d.ts",
-      "default": "./dist/content/admin/index.js"
+    "./profile/admin": {
+      "types": "./dist/profile/admin/index.d.ts",
+      "default": "./dist/profile/admin/index.js"
     }
   },
   "files": [
