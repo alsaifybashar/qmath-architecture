@@ -44,6 +44,7 @@ export function s3ExportWriter(env: Env = process.env, send?: (command: PutObjec
     if (!endpoint || !accessKeyId || !secretAccessKey) throw new Error('gdpr export storage is not configured');
     client ??= new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-north-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
     const command = new PutObjectCommand({ Bucket: 'gdpr-exports', Key: key, Body: body, ContentType: 'application/json' });
-    await (send ? send(command) : client.send(command, { abortSignal: AbortSignal.timeout(5_000) }));
+    // 1 s keeps a full batch of 10 inside the 30 s route budget after the 15 s drain window (ADR-0032).
+    await (send ? send(command) : client.send(command, { abortSignal: AbortSignal.timeout(1_000) }));
   };
 }
