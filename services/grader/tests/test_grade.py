@@ -160,3 +160,8 @@ def test_http_rejects_oversized_body(server):
 def test_http_rejects_bad_content_length(server):
     status, _, _, problem = post(server, {"answer": "x", "answerKey": "x"}, headers={"content-length": "-1"})
     assert (status, problem["code"]) == (400, "VALIDATION_FAILED")
+
+
+def test_http_defers_slow_input(server):
+    status, ctype, _, problem = post(server, {"answer": "9^9^9^9", "answerKey": "1"})
+    assert (status, ctype, problem["code"]) == (503, "application/problem+json", "DEPENDENCY_UNAVAILABLE")

@@ -18,17 +18,17 @@ The only Python in Qmath (README §5.3, ADR-0017, ADR-0032): a Vercel Python fun
 Response `200`:
 
 ```json
-{ "verdict": "CORRECT" | "INCORRECT" | "UNDETERMINED", "reason": null | "WRONG_UNIT" | "PARSE_ERROR" | "TOO_LARGE" | "TIMEOUT" | "TOO_COMPLEX" | "NOT_COMPARABLE" | "ERROR" }
+{ "verdict": "CORRECT" | "INCORRECT" | "UNDETERMINED", "reason": null | "WRONG_UNIT" | "PARSE_ERROR" | "TOO_LARGE" | "NOT_COMPARABLE" }
 ```
 
-`UNDETERMINED` sends the item to human review (ADR-0017). The same request always gives the same verdict, so the `exams_symbolic` consumer can retry freely.
+`UNDETERMINED` means the input cannot be graded and goes to human review (ADR-0017). The same request always gives the same verdict, so the `exams_symbolic` consumer can retry freely.
 
-Errors are problem+json: `401 UNAUTHENTICATED` (wrong or unset secret), `400 VALIDATION_FAILED` (bad JSON, wrong field types, unknown fields, body over 16 KB).
+Errors are problem+json: `401 UNAUTHENTICATED` (wrong or unset secret), `400 VALIDATION_FAILED` (bad JSON, wrong field types, unknown fields, body over 16 KB), and `503 DEPENDENCY_UNAVAILABLE` when grading hit the time or memory limit or failed unexpectedly. The caller treats a 503 like a timeout: `GRADING_DEFERRED` and the `exams_symbolic` queue (ADR-0032).
 
 ## Limits
 
 - Input is tokenized against a whitelist (numbers, single-letter symbols, `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs pi e`, the units in `UNITS`, and `+ - * / ^ ** ( ) ,`) before `parse_expr` sees it; nothing else is ever evaluated.
-- Each grading runs in a forked child with a 2 s limit and a 1 GB address-space limit, so a hostile input cannot hang the function. The function's `maxDuration` is 4 s: grader 4 s < client 5 s < route 10 s (ADR-0032).
+- Each grading runs in a forked child with a 2 s limit and a 1 GB address-space limit, so a hostile input cannot hang the function. A hostile input that always times out ends in the `exams_symbolic` dead-letter queue, which alarms. The function's `maxDuration` is 4 s: grader 4 s < client 5 s < route 10 s (ADR-0032).
 
 ## Develop
 

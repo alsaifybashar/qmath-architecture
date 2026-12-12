@@ -7,6 +7,7 @@ import os
 import random
 import re
 import resource
+import sys
 import tokenize
 import uuid
 from http.server import BaseHTTPRequestHandler
@@ -41,6 +42,7 @@ TOKEN = re.compile(r"\s*(?:(\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|([A-Za-z]+)|(\*\*|
 TRANSFORMS = standard_transformations + (implicit_multiplication_application, convert_xor)
 SAFE_GLOBALS = {"__builtins__": {}, "Integer": sp.Integer, "Float": sp.Float, "Rational": sp.Rational}
 FIELDS = {"answer", "answerKey", "tolerance", "units"}
+DEFERRABLE = {"TIMEOUT", "TOO_COMPLEX", "ERROR"}
 
 
 class Undetermined(Exception):
@@ -128,7 +130,7 @@ def evaluate(req):
     return symbolic_verdict(req["answer"], req["answerKey"])
 
 
-def _child(conn, req):
+def _child(conn, req, cid):
     resource.setrlimit(resource.RLIMIT_AS, (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
     try:
         result = evaluate(req)
@@ -136,19 +138,20 @@ def _child(conn, req):
         result = ("UNDETERMINED", str(e))
     except MemoryError:
         result = ("UNDETERMINED", "TOO_COMPLEX")
-    except Exception:
+    except Exception as e:
+        print(json.dumps({"level": "error", "module": "grader", "correlationId": cid, "error": type(e).__name__}), file=sys.stderr)
         result = ("UNDETERMINED", "ERROR")
     conn.send(result)
 
 
-def grade(req):
+def grade(req, cid=""):
     """Returns {verdict, reason}. A hostile input is killed after TIME_LIMIT_S and graded UNDETERMINED."""
     if any(len(str(req.get(f) or "").encode()) > MAX_INPUT_BYTES for f in ("answer", "answerKey", "units")):
         return {"verdict": "UNDETERMINED", "reason": "TOO_LARGE"}
     # fork + Pipe: Vercel's Lambda runtime has no /dev/shm, so Queue and Pool are unavailable.
     ctx = multiprocessing.get_context("fork")
     parent, child = ctx.Pipe(duplex=False)
-    proc = ctx.Process(target=_child, args=(child, {**req, "answerKey": str(req["answerKey"])}), daemon=True)
+    proc = ctx.Process(target=_child, args=(child, {**req, "answerKey": str(req["answerKey"])}, cid), daemon=True)
     proc.start()
     child.close()
     try:
@@ -195,7 +198,11 @@ class handler(BaseHTTPRequestHandler):
         errors = validate(body) if body is not None else [{"path": "", "message": "Invalid JSON"}]
         if errors:
             return self._problem(cid, 400, "VALIDATION_FAILED", "Invalid grading request", {"errors": errors})
-        self._send(cid, 200, "application/json", grade(body))
+        result = grade(body, cid)
+        if result["reason"] in DEFERRABLE:
+            # ADR-0032: UNDETERMINED is only for unparseable input; the caller defers these instead.
+            return self._problem(cid, 503, "DEPENDENCY_UNAVAILABLE", f"Grading not finished: {result['reason']}")
+        self._send(cid, 200, "application/json", result)
 
     def _problem(self, cid, status, code, detail, extra=None):
         base = os.environ.get("QMATH_PROBLEM_BASE_URL", "https://qmath.invalid/problems").rstrip("/")
