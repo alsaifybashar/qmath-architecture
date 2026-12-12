@@ -23,7 +23,7 @@ export function vercelCostSource(options: VercelCostOptions): CostSource {
       url.searchParams.set('from', from.toISOString());
       url.searchParams.set('to', to.toISOString());
       const response = await doFetch(url, { headers: { authorization: `Bearer ${options.token}` }, signal });
-      if (!response.ok) throw new CostSourceError(`vercel billing HTTP ${response.status}`);
+      if (!response.ok) throw new CostSourceError(`vercel billing HTTP ${response.status}`, response.status >= 500 || response.status === 429);
       let total = 0;
       for (const line of (await response.text()).split('\n')) {
         if (line.trim() === '') continue;
@@ -31,11 +31,11 @@ export function vercelCostSource(options: VercelCostOptions): CostSource {
         try {
           record = JSON.parse(line) as typeof record;
         } catch {
-          throw new CostSourceError('vercel billing: a line is not JSON');
+          throw new CostSourceError('vercel billing: a line is not JSON', false);
         }
-        if (record.BillingCurrency !== 'USD') throw new CostSourceError('vercel billing: currency is not USD');
+        if (record.BillingCurrency !== 'USD') throw new CostSourceError('vercel billing: currency is not USD', false);
         const cost = Number(record.BilledCost);
-        if (!Number.isFinite(cost)) throw new CostSourceError('vercel billing: BilledCost is not a number');
+        if (!Number.isFinite(cost)) throw new CostSourceError('vercel billing: BilledCost is not a number', false);
         total += cost;
       }
       return [{ scope: 'total', amountUsd: total }];

@@ -8,6 +8,10 @@ interface Write {
   values: readonly unknown[];
 }
 
+/** One row per scope, unpacked from the multi-row upsert's arrays: [day, source, scope, amount]. */
+const rows = (writes: Write[]) =>
+  writes.flatMap((w) => (w.values[3] as string[]).map((scope, i) => [w.values[0], w.values[1], scope, (w.values[4] as string[])[i]]));
+
 function fakeDb(failFor?: string) {
   const writes: Write[] = [];
   const db: ModuleDb = {
@@ -16,7 +20,7 @@ function fakeDb(failFor?: string) {
       const result = await fn({
         query: async (text: string, values?: readonly unknown[]) => {
           expect(text).toContain('on conflict (period_date, source, scope) do update');
-          if (values?.[2] === failFor) throw new Error('connection reset');
+          if (values?.[1] === failFor) throw new Error('connection reset');
           pending.push({ actor, values: values ?? [] });
           return { rows: [] };
         },
@@ -74,7 +78,7 @@ describe('runCostSnapshot', () => {
       ],
     });
     expect(writes.every((w) => w.actor.kind === 'system')).toBe(true);
-    expect(writes.map((w) => w.values.slice(1))).toEqual([
+    expect(rows(writes)).toEqual([
       ['2026-12-12', 'vercel', 'total', '12.3457'],
       ['2026-12-12', 'bedrock', 'total', '4.0000'],
       ['2026-12-12', 'bedrock', 'tutor', '4.0000'],
@@ -113,7 +117,7 @@ describe('runCostSnapshot', () => {
       { source: 'supabase', status: 'failed', lines: 0, error: 'Error' },
       { source: 'bedrock', status: 'ok', lines: 1 },
     ]);
-    expect(writes.map((w) => w.values[2])).toEqual(['bedrock']);
+    expect(rows(writes).map((r) => r[1])).toEqual(['bedrock']);
   });
 
   it('does not retry or write a reply that fails validation', async () => {
@@ -123,6 +127,14 @@ describe('runCostSnapshot', () => {
     expect(result.sources[0]).toEqual({ source: 'other', status: 'failed', lines: 0, error: 'invalid: unknown scope "x"' });
     expect(daily).toHaveBeenCalledTimes(1);
     expect(writes).toEqual([]);
+  });
+
+  it('does not retry a permanent failure', async () => {
+    const { db } = fakeDb();
+    const daily = vi.fn<CostSource['daily']>().mockRejectedValue(new CostSourceError('vercel billing HTTP 403', false));
+    const result = await runCostSnapshot(db, [source('vercel', daily)], { now, ...noSleep });
+    expect(result.sources[0]).toMatchObject({ status: 'failed', error: 'vercel billing HTTP 403' });
+    expect(daily).toHaveBeenCalledTimes(1);
   });
 
   it('gives a hanging source an abortable signal per attempt', async () => {
@@ -138,7 +150,7 @@ describe('runCostSnapshot', () => {
     const sources = [source('vercel', async () => [{ scope: 'total', amountUsd: 5 }])];
     await runCostSnapshot(db, sources, { now, ...noSleep });
     await runCostSnapshot(db, sources, { now, ...noSleep });
-    expect(writes.map((w) => w.values.slice(1))).toEqual([
+    expect(rows(writes)).toEqual([
       ['2026-12-12', 'vercel', 'total', '5.0000'],
       ['2026-12-12', 'vercel', 'total', '5.0000'],
     ]);
@@ -166,6 +178,13 @@ describe('vercelCostSource', () => {
     ['a missing cost', reply('{"BillingCurrency":"USD"}'), 'vercel billing: BilledCost is not a number'],
   ])('fails on %s without leaking the body', async (_case, fetch, message) => {
     await expect(vercelCostSource({ token: 'tok', teamId: 't', fetch }).daily('2026-12-12', AbortSignal.timeout(1000)))
-      .rejects.toThrow(new CostSourceError(message));
+      .rejects.toMatchObject({ name: 'CostSourceError', message });
+  });
+
+  it.each([[503, true], [429, true], [401, false]])('marks HTTP %i retryable=%s', async (status, retryable) => {
+    const error = await vercelCostSource({ token: 'tok', teamId: 't', fetch: reply('x', status) })
+      .daily('2026-12-12', AbortSignal.timeout(1000))
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ retryable });
   });
 });
