@@ -17,6 +17,7 @@ export interface ConsoleMessages {
   linkSent: string;
   mfaHeading: string;
   mfaEnrolLead: string;
+  mfaStart: string;
   mfaSecret: string;
   mfaQrAlt: string;
   mfaVerifyLead: string;
@@ -52,7 +53,8 @@ const MESSAGES: Record<Locale, ConsoleMessages> = {
     sendLink: 'Send sign-in link',
     linkSent: 'If this address belongs to an admin, a sign-in link is on its way.',
     mfaHeading: 'Two-factor authentication',
-    mfaEnrolLead: 'Admins must use an authenticator app. Scan the code, or enter the key by hand, then type the 6-digit code.',
+    mfaEnrolLead: 'Admins must use an authenticator app. Set one up, scan the code or enter the key by hand, then type the 6-digit code.',
+    mfaStart: 'Set up authenticator',
     mfaSecret: 'Setup key',
     mfaQrAlt: 'QR code for your authenticator app',
     mfaVerifyLead: 'Enter the 6-digit code from your authenticator app.',
@@ -86,7 +88,8 @@ const MESSAGES: Record<Locale, ConsoleMessages> = {
     sendLink: 'Skicka inloggningslänk',
     linkSent: 'Om adressen tillhör en admin är en inloggningslänk på väg.',
     mfaHeading: 'Tvåstegsverifiering',
-    mfaEnrolLead: 'Admins måste använda en autentiseringsapp. Skanna koden eller skriv in nyckeln och ange sedan den 6-siffriga koden.',
+    mfaEnrolLead: 'Admins måste använda en autentiseringsapp. Konfigurera en, skanna koden eller skriv in nyckeln och ange sedan den 6-siffriga koden.',
+    mfaStart: 'Konfigurera autentiseringsapp',
     mfaSecret: 'Nyckel',
     mfaQrAlt: 'QR-kod för din autentiseringsapp',
     mfaVerifyLead: 'Ange den 6-siffriga koden från din autentiseringsapp.',
