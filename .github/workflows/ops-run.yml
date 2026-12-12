@@ -1,0 +1,185 @@
+name: ops-run
+
+# Automatable runbook steps (README §14.3, ADR-0027, ADR-0040, CLAUDE.md §2.11). Manual only (Run workflow).
+# Only the actions in the `action` choice below can run; anything else fails the guard job.
+#   freeze-on          RB-03 step 2 / PB-02: set DEPLOY_FREEZE=true. Safe, no approval.
+#   freeze-off         set DEPLOY_FREEZE=false. Needs the `prod` environment approval.
+#   maintenance-on/off RB-02 step 2: set or remove QMATH_MAINTENANCE on both Vercel projects, redeploy, promote.
+#   rollback           RB-03 step 1: Vercel instant rollback to a named deployment.
+# Every action except freeze-on runs in the GitHub environment `prod` (1 reviewer, no self-review, main only).
+# breakglass=true (maintenance-*, rollback only) runs in `prod-breakglass` instead (same variables and secrets as
+# `prod`, a 60 min wait timer instead of reviewers, deployers limited to owner and backup, main only), needs a written reason, and opens an audit issue for the review within
+# 2 working days. Procedure and setup: docs/operations/runbooks/README.md ("Automation: ops-run").
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Runbook step to run
+        type: choice
+        required: true
+        options: [freeze-on, freeze-off, maintenance-on, maintenance-off, rollback]
+      modules:
+        description: "maintenance-on: comma-separated module names, or all (example: billing,tutor)"
+        type: string
+        required: false
+      web_deployment:
+        description: "rollback: qmath-web deployment URL or id to restore"
+        type: string
+        required: false
+      admin_deployment:
+        description: "rollback: qmath-admin deployment URL or id to restore"
+        type: string
+        required: false
+      breakglass:
+        description: Single-operator break-glass (maintenance-*, rollback only)
+        type: boolean
+        default: false
+      reason:
+        description: Written reason (required for break-glass, optional otherwise)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  VERCEL_CLI: vercel@48
+
+jobs:
+  guard:
+    name: validate inputs
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      ACTION: ${{ inputs.action }}
+      MODULES: ${{ inputs.modules }}
+      WEB: ${{ inputs.web_deployment }}
+      ADMIN: ${{ inputs.admin_deployment }}
+      BREAKGLASS: ${{ inputs.breakglass }}
+      REASON: ${{ inputs.reason }}
+    steps:
+      - run: |
+          fail() { echo "::error::$1"; exit 1; }
+          case "$ACTION" in
+            freeze-on|freeze-off|maintenance-on|maintenance-off|rollback) ;;
+            *) fail "Action '$ACTION' is not on the allowlist" ;;
+          esac
+          if [ "$BREAKGLASS" = "true" ]; then
+            case "$ACTION" in maintenance-*|rollback) ;; *) fail "Break-glass is only for RB-02 and RB-03 actions" ;; esac
+            [ "${#REASON}" -ge 10 ] || fail "Break-glass needs a written reason (at least 10 characters)"
+          fi
+          if [ "$ACTION" = "maintenance-on" ]; then
+            [[ "$MODULES" =~ ^(all|[a-z]+(,[a-z]+)*)$ ]] || fail "modules must be 'all' or a comma-separated list of module names"
+          fi
+          if [ "$ACTION" = "rollback" ]; then
+            [ -n "$WEB$ADMIN" ] || fail "rollback needs web_deployment, admin_deployment or both"
+            for v in "$WEB" "$ADMIN"; do
+              [[ -z "$v" || "$v" =~ ^[A-Za-z0-9._:/-]+$ ]] || fail "Deployment must be a Vercel URL or id"
+            done
+          fi
+          {
+            echo "### ops-run: \`$ACTION\`"
+            echo "Actor: \`${GITHUB_ACTOR}\`, break-glass: \`${BREAKGLASS}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  freeze-on:
+    name: freeze prod deploys
+    needs: guard
+    if: inputs.action == 'freeze-on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: ops-freeze
+    steps:
+      # GITHUB_TOKEN cannot write repository variables: OPS_GITHUB_TOKEN is an environment secret (`ops-freeze` and `prod` only), so freeze-off stays behind the prod approval.
+      - env:
+          GH_TOKEN: ${{ secrets.OPS_GITHUB_TOKEN }}
+        run: gh variable set DEPLOY_FREEZE --body true --repo "$GITHUB_REPOSITORY"
+
+  run:
+    name: ${{ inputs.action }}
+    needs: guard
+    if: inputs.action != 'freeze-on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ inputs.breakglass && 'prod-breakglass' || 'prod' }}
+    concurrency:
+      group: ops-run
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    env:
+      ACTION: ${{ inputs.action }}
+      MODULES: ${{ inputs.modules }}
+      WEB: ${{ inputs.web_deployment }}
+      ADMIN: ${{ inputs.admin_deployment }}
+      BREAKGLASS: ${{ inputs.breakglass }}
+      REASON: ${{ inputs.reason }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID_WEB: ${{ vars.VERCEL_PROJECT_ID_WEB }}
+      VERCEL_PROJECT_ID_ADMIN: ${{ vars.VERCEL_PROJECT_ID_ADMIN }}
+    steps:
+      - name: Audit record for break-glass
+        if: inputs.breakglass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" --label coe \
+            --title "Break-glass: ${ACTION} by ${GITHUB_ACTOR}" \
+            --body "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          Reason: ${REASON}
+          Review (PB-05) due within 2 working days."
+          echo "::warning::Break-glass used by ${GITHUB_ACTOR}. Audit issue opened."
+
+      - name: freeze-off
+        if: inputs.action == 'freeze-off'
+        env:
+          GH_TOKEN: ${{ secrets.OPS_GITHUB_TOKEN }}
+        run: gh variable set DEPLOY_FREEZE --body false --repo "$GITHUB_REPOSITORY"
+
+      - name: maintenance (set or remove QMATH_MAINTENANCE, redeploy, promote)
+        if: startsWith(inputs.action, 'maintenance-')
+        run: |
+          set -euo pipefail
+          api() { curl -fsS --max-time 30 -H "Authorization: Bearer ${VERCEL_TOKEN}" -H "Content-Type: application/json" "$@"; }
+          for pair in "web:$VERCEL_PROJECT_ID_WEB" "admin:$VERCEL_PROJECT_ID_ADMIN"; do
+            name="${pair%%:*}"; id="${pair#*:}"
+            base="https://api.vercel.com"
+            if [ "$ACTION" = "maintenance-on" ]; then
+              api -X POST "${base}/v10/projects/${id}/env?upsert=true&teamId=${VERCEL_ORG_ID}" \
+                -d "$(jq -n --arg v "$MODULES" '{key:"QMATH_MAINTENANCE",value:$v,type:"encrypted",target:["production"]}')" >/dev/null
+            else
+              for env_id in $(api "${base}/v9/projects/${id}/env?teamId=${VERCEL_ORG_ID}" | jq -r '.envs[] | select(.key=="QMATH_MAINTENANCE" and (.target | index("production"))) | .id'); do
+                api -X DELETE "${base}/v9/projects/${id}/env/${env_id}?teamId=${VERCEL_ORG_ID}" >/dev/null
+              done
+            fi
+            current="$(api "${base}/v9/projects/${id}?teamId=${VERCEL_ORG_ID}" | jq -r '.targets.production.id // empty')"
+            [ -n "$current" ] || { echo "::error::No production deployment for $name"; exit 1; }
+            # A redeploy rebuilds with the current environment variables. Auto-assign is off, so promote it.
+            url="$(VERCEL_PROJECT_ID="$id" npx --yes "$VERCEL_CLI" redeploy "$current" --target production --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" | grep -Eo 'https://[^ ]+\.vercel\.app' | tail -1)"
+            [ -n "$url" ] || { echo "::error::Redeploy of $name gave no URL"; exit 1; }
+            VERCEL_PROJECT_ID="$id" npx --yes "$VERCEL_CLI" promote "$url" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+            echo "$name done: $url" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "Confirm: a module route answers 503 MAINTENANCE and GET /api/<module>/v1/health still answers (RB-02 step 3)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: rollback (RB-03 step 1)
+        if: inputs.action == 'rollback'
+        run: |
+          set -euo pipefail
+          status=0
+          if [ -n "$WEB" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_WEB" npx --yes "$VERCEL_CLI" rollback "$WEB" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" || status=1
+          fi
+          if [ -n "$ADMIN" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_ADMIN" npx --yes "$VERCEL_CLI" rollback "$ADMIN" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" || status=1
+          fi
+          echo "Next: freeze prod (freeze-on) and open the incident (PB-02)." >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
