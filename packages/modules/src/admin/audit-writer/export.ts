@@ -7,6 +7,7 @@ export interface AuditCopyStore {
 
 /** The bucket policy refuses an `audit/` object locked for fewer than 730 days; 731 covers a leap year. */
 export const AUDIT_COPY_RETENTION_DAYS = 731;
+// shortcut: the first failed put ends the run (the breaker for a nightly job); wrap in a breaker if the job runs more often.
 const PUT_TIMEOUT_MS = 10_000;
 
 /** Object Lock COMPLIANCE store in the Bedrock account's audit bucket; the admin runtime role may only PutObject under `audit/`. */

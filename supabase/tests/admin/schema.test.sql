@@ -1,5 +1,5 @@
 begin;
-select plan(102);
+select plan(104);
 
 grant usage on schema extensions to qm_admin, qm_profile;
 
@@ -137,6 +137,7 @@ set local role qm_admin;
 select throws_ok($$select admin.verify_audit_chain()$$, '42501', null, 'verification needs an auditor or system work');
 select throws_ok($$select admin.mark_audit_exported(10)$$, '42501', null, 'marking rows exported is system work');
 select set_config('qm.actor', 'system', true);
+select is((select count(*)::int from admin.audit_log where exported_at is null), 2, 'the export job reads the unexported rows');
 select is(admin.mark_audit_exported(1), 1, 'the export job marks the rows it copied');
 reset role;
 select results_eq($$select seq::int, exported_at is not null from admin.audit_log where audit_id like '01JTEST%' order by seq$$,
@@ -221,6 +222,7 @@ select ok(not has_function_privilege('qm_profile', 'admin.is_admin(text[])', 'ex
 select ok(not has_function_privilege('authenticated', 'admin.verify_audit_chain()', 'execute'), 'nor can client sessions');
 select ok(not has_function_privilege('authenticated', 'admin.mark_audit_exported(bigint)', 'execute'), 'client sessions cannot mark audit rows exported');
 select ok(not has_function_privilege('service_role', 'admin.mark_audit_exported(bigint)', 'execute'), 'nor can service_role');
+select ok(not has_function_privilege('qm_profile', 'admin.mark_audit_exported(bigint)', 'execute'), 'nor can another module role');
 
 select * from finish();
 rollback;
