@@ -23,14 +23,16 @@ export interface PlaneMiddlewareOptions {
   intercept?: ((request: Request) => Response | undefined) | undefined;
   /** Extra headers for the forwarded request, for example the resolved locale. */
   requestHeaders?: ((request: Request) => Record<string, string>) | undefined;
+  /** Refreshes the Supabase session before the app renders: `refreshSession` from `@qmath/authz`. */
+  session?: ((request: Request) => Promise<{ cookie: string; setCookie: string[] } | undefined>) | undefined;
   supabaseUrl?: string | undefined;
   reportOnly?: boolean | undefined;
   development?: boolean | undefined;
 }
 
 /**
- * Request middleware shared by both planes: `x-correlation-id`, the maintenance 503 (student plane), problem+json for
- * failures, and the security headers (CSP with a per-request nonce, COOP). It never throws.
+ * Request middleware shared by both planes: `x-correlation-id`, the maintenance 503 (student plane), the Supabase
+ * session refresh, problem+json for failures, and the security headers (CSP with a per-request nonce, COOP). It never throws.
  */
 export function createPlaneMiddleware(options: PlaneMiddlewareOptions): (request: Request) => Promise<Response> {
   const checkers = new Map<ModuleName, MaintenanceChecker>();
@@ -82,12 +84,20 @@ export function createPlaneMiddleware(options: PlaneMiddlewareOptions): (request
       const intercepted = options.intercept?.(request);
       if (intercepted) return decorate(intercepted, correlationId, security);
 
+      // A failed refresh leaves the old cookies; the handler's own token check then decides.
+      const session = await options.session?.(request).catch((error: unknown) => {
+        logJson({ level: 'warn', msg: 'session refresh failed', correlationId, plane: options.plane, ...errorFields(error) });
+        return undefined;
+      });
       const forwarded = new Headers(request.headers);
+      if (session) forwarded.set('cookie', session.cookie);
       for (const [name, value] of Object.entries(options.requestHeaders?.(request) ?? {})) forwarded.set(name, value);
       forwarded.set(CORRELATION_HEADER, correlationId);
       forwarded.set(NONCE_HEADER, nonce);
       forwarded.set(cspHeaderName(options.reportOnly), security[cspHeaderName(options.reportOnly)] ?? '');
-      return decorate(options.forward(forwarded), correlationId, security);
+      const response = options.forward(forwarded);
+      for (const value of session?.setCookie ?? []) response.headers.append('set-cookie', value);
+      return decorate(response, correlationId, security);
     } catch (error) {
       logJson({ level: 'error', msg: 'middleware failed', correlationId, plane: options.plane, ...errorFields(error) });
       return decorate(problemResponse(problems.internal(), correlationId, requestHeaders), correlationId, security);

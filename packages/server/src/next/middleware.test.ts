@@ -54,6 +54,22 @@ describe('createPlaneMiddleware', () => {
     expect(forwarded[0]?.get('x-qmath-locale')).toBe('sv');
   });
 
+  it('forwards the refreshed session cookie and sets it on the response', async () => {
+    const session = vi.fn(async () => ({ cookie: 'sb-x=new', setCookie: ['sb-x=new; HttpOnly', 'sb-x.1=; Max-Age=0'] }));
+    const { middleware, forwarded } = setup({ session });
+    const response = await middleware(get('/en', { cookie: 'sb-x=old' }));
+    expect(forwarded[0]?.get('cookie')).toBe('sb-x=new');
+    expect(response.headers.getSetCookie()).toEqual(['sb-x=new; HttpOnly', 'sb-x.1=; Max-Age=0']);
+  });
+
+  it('serves the request with the old cookies when the session refresh fails', async () => {
+    const { middleware, forwarded } = setup({ session: () => Promise.reject(new Error('auth down')) });
+    const response = await middleware(get('/en', { cookie: 'sb-x=old' }));
+    expect(response.status).toBe(200);
+    expect(forwarded[0]?.get('cookie')).toBe('sb-x=old');
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
   it('lets the app answer the request itself, still adding correlation id and security headers', async () => {
     const { middleware, forwarded } = setup({ intercept: () => new Response(null, { status: 307, headers: { location: '/en' } }) });
     const response = await middleware(get('/'));
