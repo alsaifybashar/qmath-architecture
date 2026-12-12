@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import type { Sql } from '@qmath/events';
+import { candidates, projectPublished, projectUnpublished } from './projection.js';
+import type { ExamContentSource, PublishedQuestion, PublishedTemplate } from './projection.js';
+
+const QID = '01JF8Z3K5M7Q9R2T4V6X8Y0A1B';
+const TID = '01JF8Z3K5M7Q9R2T4V6X8Y0A1C';
+const CID = '01JF8Z3K5M7Q9R2T4V6X8Y0A1D';
+const JOB = '01JF8Z3K5M7Q9R2T4V6X8Y0A1E';
+
+function recorder(rows: object[] = []) {
+  const calls: { text: string; values: readonly unknown[] }[] = [];
+  const tx: Sql = {
+    query: async <R extends object>(text: string, values: readonly unknown[] = []) => {
+      calls.push({ text: text.replace(/\s+/g, ' '), values });
+      return { rows: rows as R[] };
+    },
+  };
+  return { tx, calls };
+}
+
+const question: PublishedQuestion = {
+  questionId: QID, version: 3, courseId: CID, type: 'numeric', stem: { en: 'x?', sv: 'x?' }, answerKey: 4,
+  tolerance: 0.01, topicIds: ['algebra'], premium: false,
+};
+const template: PublishedTemplate = {
+  templateId: TID, version: 2, courseId: CID, title: { en: 'T', sv: 'T' }, durationSec: 600, questionCount: 5,
+  selection: { topicIds: ['algebra'] }, premium: true,
+};
+const source = (over: Partial<ExamContentSource> = {}): ExamContentSource => ({
+  question: async () => question,
+  template: async () => template,
+  ...over,
+});
+const published = (itemType: 'examQuestion' | 'examTemplate' | 'lesson', itemId: string, version: number) => ({
+  itemType, itemId, version, courseId: CID, topicIds: ['algebra'], locales: ['en' as const], publishJobId: JOB,
+});
+
+describe('projectPublished', () => {
+  it('upserts a question with its answer key behind a version guard', async () => {
+    const { tx, calls } = recorder();
+    await projectPublished(tx, published('examQuestion', QID, 3), source());
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.text).toContain('insert into exams.question_bank');
+    expect(calls[0]?.text).toContain('where q.version < excluded.version or (q.version = excluded.version and q.unpublished_at is not null)');
+    expect(calls[0]?.values.slice(0, 6)).toEqual([QID, 3, CID, 'numeric', '{"en":"x?","sv":"x?"}', '4']);
+  });
+
+  it('upserts a template with a validated selection', async () => {
+    const { tx, calls } = recorder();
+    await projectPublished(tx, published('examTemplate', TID, 2), source());
+    expect(calls[0]?.text).toContain('insert into exams.templates');
+    expect(calls[0]?.text).toContain('where t.version < excluded.version');
+    expect(calls[0]?.values).toEqual([TID, 2, CID, '{"en":"T","sv":"T"}', 600, 5, '{"topicIds":["algebra"]}', true]);
+  });
+
+  it('ignores item types exams does not project', async () => {
+    const { tx, calls } = recorder();
+    await projectPublished(tx, published('lesson', QID, 1), source());
+    expect(calls).toHaveLength(0);
+  });
+
+  it('skips a version content no longer publishes, so an unpublish that arrived first wins', async () => {
+    const { tx, calls } = recorder();
+    await projectPublished(tx, published('examQuestion', QID, 3), source({ question: async () => undefined }));
+    await projectPublished(tx, published('examQuestion', QID, 4), source());
+    await projectPublished(tx, published('examTemplate', TID, 2), source({ template: async () => undefined }));
+    expect(calls).toHaveLength(0);
+  });
+
+  it('throws, so the queue retries, when content cannot be reached', async () => {
+    const { tx, calls } = recorder();
+    const down = source({ question: async () => { throw new Error('content down'); } });
+    await expect(projectPublished(tx, published('examQuestion', QID, 3), down)).rejects.toThrow('content down');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('rejects a template whose selection could widen the pool', async () => {
+    const { tx, calls } = recorder();
+    const bad = source({ template: async () => ({ ...template, selection: { topics: ['x'] } }) });
+    await expect(projectPublished(tx, published('examTemplate', TID, 2), bad)).rejects.toThrow(/unknown keys/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('is idempotent: a redelivery sends the same guarded upsert', async () => {
+    const { tx, calls } = recorder();
+    await projectPublished(tx, published('examQuestion', QID, 3), source());
+    await projectPublished(tx, published('examQuestion', QID, 3), source());
+    expect(calls[1]).toEqual(calls[0]);
+  });
+});
+
+describe('projectUnpublished', () => {
+  it('hides only the same or an older version', async () => {
+    const { tx, calls } = recorder();
+    await projectUnpublished(tx, { itemType: 'examQuestion', itemId: QID, version: 3 });
+    await projectUnpublished(tx, { itemType: 'examTemplate', itemId: TID, version: 2 });
+    await projectUnpublished(tx, { itemType: 'lesson', itemId: TID, version: 2 });
+    expect(calls.map((c) => c.text)).toEqual([
+      'update exams.question_bank set unpublished_at = now() where question_id = $1 and version <= $2 and unpublished_at is null',
+      'update exams.templates set unpublished_at = now() where template_id = $1 and version <= $2 and unpublished_at is null',
+    ]);
+  });
+});
+
+describe('candidates', () => {
+  it('reads published questions of the course and hides premium ones from free templates', async () => {
+    const { tx, calls } = recorder([{ questionId: QID, version: 3, type: 'numeric', topicIds: ['algebra'] }]);
+    expect(await candidates(tx, CID, false)).toHaveLength(1);
+    expect(calls[0]?.text).toContain('unpublished_at is null and ($2 or not premium)');
+    expect(calls[0]?.values).toEqual([CID, false]);
+  });
+});
