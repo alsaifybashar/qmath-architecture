@@ -40,7 +40,7 @@ export const STREAM_TIMEOUT_MS = 60_000;
 export const CONVERSE_TIMEOUT_MS = 20_000;
 
 // Caller mistakes, not Bedrock health; everything else (throttling, timeouts, 5xx) counts against the breaker.
-const CLIENT_FAULTS = new Set(['ValidationException', 'AccessDeniedException', 'ResourceNotFoundException', 'NonEuProfileError']);
+const CLIENT_FAULTS = new Set(['ValidationException', 'AccessDeniedException', 'ResourceNotFoundException']);
 
 export interface BedrockOptions {
   send?: Send;
