@@ -1,0 +1,38 @@
+{
+  "name": "@qmath/ai-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bedrock eu. inference-profile client, model router, price table and circuit breaker for the tutor module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1189.0",
+    "@vercel/functions": "^4.0.0"
+  },
+  "devDependencies": {
+    "@qmath/eslint-config": "workspace:*",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
