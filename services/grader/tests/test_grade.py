@@ -155,3 +155,8 @@ def test_http_rejects_malformed_request(server, body):
 def test_http_rejects_oversized_body(server):
     status, _, _, problem = post(server, {"answer": "x" * 20000, "answerKey": "x"})
     assert (status, problem["code"]) == (400, "VALIDATION_FAILED")
+
+
+def test_http_rejects_bad_content_length(server):
+    status, _, _, problem = post(server, {"answer": "x", "answerKey": "x"}, headers={"content-length": "-1"})
+    assert (status, problem["code"]) == (400, "VALIDATION_FAILED")

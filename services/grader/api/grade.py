@@ -185,11 +185,11 @@ class handler(BaseHTTPRequestHandler):
         secret = os.environ.get("GRADER_SECRET", "")
         if not secret or not hmac.compare_digest(self.headers.get("authorization", ""), f"Bearer {secret}"):
             return self._problem(cid, 401, "UNAUTHENTICATED", "Missing or invalid grader secret")
-        length = int(self.headers.get("content-length") or 0)
-        if length > MAX_BODY_BYTES:
+        length = self.headers.get("content-length") or "0"
+        if not length.isdigit() or int(length) > MAX_BODY_BYTES:
             return self._problem(cid, 400, "VALIDATION_FAILED", "Body too large")
         try:
-            body = json.loads(self.rfile.read(length))
+            body = json.loads(self.rfile.read(int(length)))
         except ValueError:
             body = None
         errors = validate(body) if body is not None else [{"path": "", "message": "Invalid JSON"}]
