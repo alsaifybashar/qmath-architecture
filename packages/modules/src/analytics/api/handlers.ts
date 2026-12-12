@@ -68,16 +68,17 @@ export function createAnalyticsApi(deps: AnalyticsApiDeps) {
     if (problem) throw problem;
   }
 
-  function accepted(total: number, filtered: Filtered, store: (rows: RawEvent[]) => Promise<void>): Promise<HttpResult> {
-    const result = async (stored: number) => {
-      for (const [reason, n] of Object.entries(filtered.dropped) as [DropReason, number][]) {
-        deps.metrics.increment('analytics_events_dropped_total', { drop_reason: reason }, n);
+  function accepted(total: number, filtered: Filtered, store: (rows: RawEvent[]) => Promise<number>): Promise<HttpResult> {
+    const result = async (stored: number, oversized = 0) => {
+      const dropped = { ...filtered.dropped, oversized: (filtered.dropped.oversized ?? 0) + oversized };
+      for (const [reason, n] of Object.entries(dropped) as [DropReason, number][]) {
+        if (n > 0) deps.metrics.increment('analytics_events_dropped_total', { drop_reason: reason }, n);
       }
       return { status: 202, body: { accepted: stored, dropped: total - stored }, headers: HEADERS };
     };
     if (filtered.rows.length === 0) return result(0);
     return store(filtered.rows).then(
-      () => result(filtered.rows.length),
+      (stored) => result(stored, filtered.rows.length - stored),
       (error: unknown) => {
         deps.logger.warn('analytics insert failed', { errorName: error instanceof Error ? error.name : typeof error, events: filtered.rows.length });
         return result(0);

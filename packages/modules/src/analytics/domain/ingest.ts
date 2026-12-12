@@ -52,6 +52,7 @@ export interface Filtered {
 
 // The events_raw check constraints: a contract-valid event the table would refuse is dropped, not the whole batch.
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
+// The insert filters on the stored jsonb size too; this catches the obvious cases without a round trip.
 const MAX_PROPS = 8192;
 const MAX_DEVICE = 4096;
 
@@ -82,7 +83,8 @@ export function filterEvents(events: readonly ClientEvent[], consent: Consent | 
       continue;
     }
     const device = consent?.deviceSignals === true && e.device ? strip(e.device) : null;
-    if (size(e.props) > MAX_PROPS || (device !== null && size(device) > MAX_DEVICE)) {
+    const props = strip(e.props);
+    if (size(props) > MAX_PROPS || (device !== null && size(device) > MAX_DEVICE)) {
       drop('oversized');
       continue;
     }
@@ -93,7 +95,7 @@ export function filterEvents(events: readonly ClientEvent[], consent: Consent | 
       session_id: e.sessionId,
       course_id: e.courseId ?? null,
       lesson_id: e.lessonId ?? null,
-      props: strip(e.props),
+      props,
       device,
       occurred_at: e.ts,
     });
@@ -112,7 +114,8 @@ export function filterAnonymous(events: readonly AnonymousEvent[], newId: () => 
   for (const e of events) {
     const { release, ...rest } = e.props;
     if (typeof release === 'string') releases.add(release.slice(0, 64));
-    if (!NAME.test(e.name) || size(rest) > MAX_PROPS) {
+    const props = strip(rest);
+    if (!NAME.test(e.name) || size(props) > MAX_PROPS) {
       const reason = NAME.test(e.name) ? 'oversized' : 'invalid';
       dropped[reason] = (dropped[reason] ?? 0) + 1;
       continue;
@@ -124,7 +127,7 @@ export function filterAnonymous(events: readonly AnonymousEvent[], newId: () => 
       session_id: null,
       course_id: null,
       lesson_id: null,
-      props: strip(rest),
+      props,
       device: null,
       occurred_at: e.ts,
     });

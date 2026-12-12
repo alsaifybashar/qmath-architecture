@@ -40,16 +40,23 @@ export async function pseudonym(tx: Sql, userId: string, tenantId: string): Prom
   return row.pseudo_id;
 }
 
-export async function insertEvents(tx: Sql, pseudoId: string, tenantId: string, rows: readonly RawEvent[]): Promise<void> {
-  if (rows.length === 0) return;
-  await tx.query(
+/**
+ * Inserts the rows the column checks accept and returns how many. The size filter uses the uncompressed jsonb size, never
+ * smaller than the stored size the check measures, so one oversized event cannot fail the batch.
+ */
+export async function insertEvents(tx: Sql, pseudoId: string, tenantId: string, rows: readonly RawEvent[]): Promise<number> {
+  if (rows.length === 0) return 0;
+  const { rows: inserted } = await tx.query(
     `insert into analytics.events_raw
        (event_id, pseudo_id, tenant_id, category, name, session_id, course_id, lesson_id, props, device, occurred_at)
      select e.event_id, $1, $2, e.category, e.name, e.session_id, e.course_id, e.lesson_id, e.props, e.device, e.occurred_at
        from jsonb_to_recordset($3::jsonb) as e(event_id text, category text, name text, session_id text, course_id text,
-            lesson_id text, props jsonb, device jsonb, occurred_at timestamptz)`,
+            lesson_id text, props jsonb, device jsonb, occurred_at timestamptz)
+      where pg_column_size(e.props) <= 8192 and (e.device is null or pg_column_size(e.device) <= 4096)
+     returning 1`,
     [pseudoId, tenantId, JSON.stringify(rows)],
   );
+  return inserted.length;
 }
 
 export async function healthProbe(tx: Sql): Promise<void> {

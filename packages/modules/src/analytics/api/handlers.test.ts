@@ -74,9 +74,12 @@ async function call(handler: AnalyticsHandler, init: { path?: string; headers?: 
 
 const ev = (category: string) => ({ name: 'lesson.viewed', ts: '2026-12-12T09:59:00Z', category, sessionId: 's1', props: {}, device: { w: 390 } });
 const batch = { events: [ev('essential'), ev('analytics'), ev('deviceSignals')] };
-const withPseudo: Responder = (text) => {
+/** The insert stores every row it is given. */
+const stored: Responder = (text, values) =>
+  text.includes('insert into analytics.events_raw') ? (JSON.parse(values[2] as string) as unknown[]).map(() => ({})) : undefined;
+const withPseudo: Responder = (text, values) => {
   if (text.includes('from analytics.pseudonyms')) return [{ pseudo_id: PSEUDO }];
-  return undefined;
+  return stored(text, values);
 };
 
 describe('POST /v1/events', () => {
@@ -92,6 +95,15 @@ describe('POST /v1/events', () => {
     expect(insert?.values[2]).not.toContain(USER);
     expect(JSON.parse(insert?.values[2] as string)[1]).toMatchObject({ category: 'analytics', device: null });
     expect(metrics).toEqual([{ name: 'analytics_events_dropped_total', dimensions: { drop_reason: 'no_consent' }, value: 1 }]);
+  });
+
+  it('counts events the insert filters out as oversized', async () => {
+    const { api, metrics } = setup((text, values) =>
+      text.includes('analytics.consent') ? consentRow(true) : text.includes('insert into') ? [{}] : withPseudo(text, values),
+    );
+    const { result } = await call(api.ingestEvents, { body: batch });
+    expect(result?.body).toEqual({ accepted: 1, dropped: 2 });
+    expect(metrics).toContainEqual({ name: 'analytics_events_dropped_total', dimensions: { drop_reason: 'oversized' }, value: 1 });
   });
 
   it('caches the consent lookup for 60 s', async () => {
@@ -144,7 +156,7 @@ describe('POST /v1/events', () => {
 
 describe('POST /v1/anonymous-events', () => {
   it('stores essential events under the anonymous pseudonym without a token, and logs the release only', async () => {
-    const { api, calls, logs } = setup(() => [], { token: undefined });
+    const { api, calls, logs } = setup(stored, { token: undefined });
     const body = { events: [{ name: 'web.vitals', ts: '2026-12-12T09:59:00Z', props: { lcp: 1800, release: 'sha1' } }] };
     const { result } = await call(api.ingestAnonymousEvents, { path: '/api/analytics/v1/anonymous-events', body });
     expect(result?.body).toEqual({ accepted: 1, dropped: 0 });
