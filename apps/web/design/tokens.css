@@ -1,0 +1,118 @@
+/* Design tokens for the student app. Colour pairs meet WCAG 2.2 AA contrast (4.5:1 text, 3:1 UI) in both schemes. */
+:root {
+  color-scheme: light dark;
+  --qm-font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --qm-font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --qm-text-sm: 0.875rem;
+  --qm-text-md: 1rem;
+  --qm-text-lg: 1.25rem;
+  --qm-space-1: 0.25rem;
+  --qm-space-2: 0.5rem;
+  --qm-space-3: 0.75rem;
+  --qm-space-4: 1rem;
+  --qm-space-6: 1.5rem;
+  --qm-radius: 0.5rem;
+  --qm-bg: #ffffff;
+  --qm-surface: #f3f4f6;
+  --qm-text: #111827;
+  --qm-muted: #4b5563;
+  --qm-border: #6b7280;
+  --qm-accent: #1d4ed8;
+  --qm-accent-text: #ffffff;
+  --qm-warning-bg: #fef3c7;
+  --qm-warning-text: #78350f;
+  --qm-focus: #1d4ed8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --qm-bg: #111827;
+    --qm-surface: #1f2937;
+    --qm-text: #f3f4f6;
+    --qm-muted: #d1d5db;
+    --qm-border: #9ca3af;
+    --qm-accent: #93c5fd;
+    --qm-accent-text: #111827;
+    --qm-warning-bg: #451a03;
+    --qm-warning-text: #fde68a;
+    --qm-focus: #93c5fd;
+  }
+}
+
+body {
+  background: var(--qm-bg);
+  color: var(--qm-text);
+  font-family: var(--qm-font);
+  line-height: 1.5;
+}
+
+a {
+  color: var(--qm-accent);
+}
+
+:focus-visible {
+  outline: 3px solid var(--qm-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.qm-skip-link {
+  position: absolute;
+  left: var(--qm-space-2);
+  top: -3rem;
+  padding: var(--qm-space-2) var(--qm-space-3);
+  background: var(--qm-accent);
+  color: var(--qm-accent-text);
+  border-radius: var(--qm-radius);
+}
+
+.qm-skip-link:focus {
+  top: var(--qm-space-2);
+}
+
+.qm-app-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2);
+  margin: 0 0 var(--qm-space-6);
+  padding: 0;
+  list-style: none;
+}
+
+.qm-app-nav a {
+  display: inline-block;
+  padding: var(--qm-space-2) var(--qm-space-3);
+  border-radius: var(--qm-radius);
+  text-decoration: none;
+}
+
+.qm-app-nav a[aria-current='page'] {
+  background: var(--qm-accent);
+  color: var(--qm-accent-text);
+}
+
+.qm-app-nav .qm-badge {
+  margin-left: var(--qm-space-1);
+  font-size: var(--qm-text-sm);
+  color: var(--qm-muted);
+}
+
+.qm-app-nav a[aria-current='page'] .qm-badge {
+  color: inherit;
+}
+
+.qm-notice {
+  padding: var(--qm-space-4);
+  border: 1px solid var(--qm-border);
+  border-radius: var(--qm-radius);
+  background: var(--qm-warning-bg);
+  color: var(--qm-warning-text);
+}
