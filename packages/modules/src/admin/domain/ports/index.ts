@@ -33,3 +33,14 @@ export const unavailableHealthPorts: HealthPorts = {
   breakers: { states: unavailable },
   availability: { monthlySli: unavailable },
 };
+
+/**
+ * AI spend against the cap for the month of `now`, in USD. The tutor module owns `tutor.ai_limits` and the spend
+ * counters; it implements this later (README §5.4), so the admin module never reads its schema.
+ */
+export interface AiSpendPort {
+  monthToDate(now: Date): Promise<{ spent: number; cap: number }>;
+}
+
+/** Default until the tutor module implements the port: `GET /v1/costs` answers 503 DEPENDENCY_UNAVAILABLE. */
+export const unavailableAiSpend: AiSpendPort = { monthToDate: unavailable };
