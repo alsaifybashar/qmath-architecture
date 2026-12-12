@@ -1,4 +1,4 @@
-import { ProblemError } from '@qmath/server';
+import { checkMaintenance, ProblemError } from '@qmath/server';
 import { createMetrics, setErrorReporter, type ErrorContext, type MetricEvent } from '@qmath/server/obs';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Actor, ModuleDb } from '../../db.js';
@@ -65,6 +65,14 @@ describe('adminMaintenance', () => {
     });
     expect(seen[0]?.values).toEqual(['admin']);
     expect(seen[0]?.actor).toEqual({ kind: 'system' });
+  });
+
+  it('answers 503 MAINTENANCE on the admin consumer route and never on /api/admin routes', async () => {
+    const checker = adminMaintenance(fakeDb(() => [{ module: 'admin', enabled: true, until: null, message_en: null, message_sv: null }]).db);
+    const problem = await checkMaintenance(checker, 'admin', 'POST', '/api/internal/consumers/admin');
+    expect(problem?.status).toBe(503);
+    expect(problem?.code).toBe('MAINTENANCE');
+    expect(await checkMaintenance(checker, 'admin', 'PUT', '/api/admin/v1/maintenance/admin')).toBeUndefined();
   });
 
   it('is off when no row exists, and reports a failed refresh while serving the default', async () => {
