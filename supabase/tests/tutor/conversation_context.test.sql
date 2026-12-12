@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(8);
 
 create function pg_temp.affected(p_sql text) returns integer language plpgsql as $$
 declare n integer;
@@ -26,6 +26,10 @@ select throws_ok(
     ('01J7TV0C00000000000000001C', '01J7TV0S00000000000000001A', 'en', 'video')$$,
   '23514', null, 'an unknown context type is rejected'
 );
+
+set local role qm_content;
+select throws_ok($$delete from tutor.conversations$$, '42501', null, 'another module role cannot delete tutor conversations');
+reset role;
 
 set local role qm_tutor;
 select set_config('request.jwt.claims', '{"qm:uid":"01J7TV0S00000000000000001A"}', true);

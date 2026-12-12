@@ -81,7 +81,7 @@ export function createTutorApi(deps: TutorApiDeps) {
       student,
       uid: student.qmathUserId,
       asStudent: <T>(fn: (tx: Sql) => Promise<T>) => as({ kind: 'student', claims }, fn),
-      // The module's own copies (exam locks, tier, pools) are not student-readable; every query filters on uid.
+      // Exam locks are not student-readable; every system query filters on uid.
       asSystem: <T>(fn: (tx: Sql) => Promise<T>) => as({ kind: 'system' }, fn),
     };
   }
