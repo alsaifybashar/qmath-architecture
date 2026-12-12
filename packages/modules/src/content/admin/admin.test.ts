@@ -215,4 +215,74 @@ describe('content admin port', () => {
       expect(await code(setup(() => [itemRow({ published_version: 2, unpublished_at: T })]).port.unpublishItem(REVIEWER, ITEM, ctx))).toBe('CONFLICT');
     });
   });
+
+  it('refuses an unsafe draft before touching the database', async () => {
+    const { port, calls } = setup();
+    expect(await code(port.createVersion(EDITOR, ITEM, { locale: 'sv', body: '<script>x</script>', changeNote: 'n' }))).toBe('VALIDATION_FAILED');
+    expect(await code(port.createVersion(EDITOR, ITEM, { locale: 'sv', body: 'ok', changeNote: 'n', widgets: [{ caption: '[x](javascript:y)' }] }))).toBe('VALIDATION_FAILED');
+    expect(calls).toHaveLength(0);
+  });
+
+  describe('question bank', () => {
+    const QID = '01JTESTQVEST10N00000000000';
+    const stem = { en: 'What is 2+2?', sv: 'Vad är 2+2?' };
+    const qRow = (over: Record<string, unknown> = {}) => ({
+      question_id: QID, version: 1, type: 'numeric', stem, answer_key: 4, tolerance: '0.01', units: null, symbolic_form: null, rubric: null, created_at: T, ...over,
+    });
+
+    it('keeps a student identity out', async () => {
+      const student = { adminId: '01JTESTSTVDENTA00000000000', groups: [] } as AdminIdentity;
+      const { port, calls } = setup();
+      expect(await code(port.listQuestions(student, page))).toBe('FORBIDDEN');
+      expect(await code(port.createQuestion(student, { type: 'tf', stem, answerKey: true }))).toBe('FORBIDDEN');
+      expect(await code(port.updateQuestion(student, QID, { type: 'tf', stem, answerKey: true }))).toBe('FORBIDDEN');
+      expect(calls).toHaveLength(0);
+    });
+
+    it('creates version 1 and returns the contract shape', async () => {
+      const { port, calls } = setup((text) => (text.includes('insert into content.questions') ? [qRow()] : []));
+      const q = await port.createQuestion(EDITOR, { type: 'numeric', stem, answerKey: 4, tolerance: 0.01 });
+      expect(q).toEqual({ questionId: QID, version: 1, type: 'numeric', stem, answerKey: 4, tolerance: 0.01, updatedAt: '2026-12-12T10:00:00Z' });
+      expect(calls[0]?.values[1]).toBe(1);
+      expect(calls[0]?.values[9]).toBe(EDITOR.adminId);
+    });
+
+    it('checks the answer key against the type, and needs a rubric for AI grading', async () => {
+      const { port, calls } = setup();
+      for (const input of [
+        { type: 'mc' as const, stem, answerKey: [] },
+        { type: 'tf' as const, stem, answerKey: 'yes' },
+        { type: 'numeric' as const, stem, answerKey: '4' },
+        { type: 'symbolic' as const, stem, answerKey: '' },
+        { type: 'aiGraded' as const, stem, answerKey: null },
+        { type: 'tf' as const, stem: { en: '<img src=x>', sv: 'ok' }, answerKey: true },
+      ]) {
+        expect(await code(port.createQuestion(EDITOR, input))).toBe('VALIDATION_FAILED');
+      }
+      expect(calls).toHaveLength(0);
+    });
+
+    it('saves the next version under a per-question lock', async () => {
+      const { port, calls } = setup((text) =>
+        text.includes('order by version desc limit 1') ? [{ version: 3, type: 'numeric' }] : text.includes('insert into content.questions') ? [qRow({ version: 4 })] : [],
+      );
+      expect((await port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 5 })).version).toBe(4);
+      expect(calls[0]?.text).toContain('pg_advisory_xact_lock');
+      expect(calls[2]?.values[1]).toBe(4);
+    });
+
+    it('refuses a type change and an unknown question', async () => {
+      const typed = setup((text) => (text.includes('order by version desc limit 1') ? [{ version: 1, type: 'numeric' }] : []));
+      expect(await code(typed.port.updateQuestion(EDITOR, QID, { type: 'tf', stem, answerKey: true }))).toBe('CONFLICT');
+      expect(await code(setup().port.updateQuestion(EDITOR, QID, { type: 'tf', stem, answerKey: true }))).toBe('NOT_FOUND');
+    });
+
+    it('lists the latest version of each question, paged by id', async () => {
+      const { port, calls } = setup(() => [qRow({ question_id: '01JTESTQVEST10N0000000000B' }), qRow()]);
+      const result = await port.listQuestions(EDITOR, { cursor: undefined, limit: 1 });
+      expect(result.items).toHaveLength(1);
+      expect(result.nextCursor).not.toBeNull();
+      expect(calls[0]?.text).toContain('distinct on (question_id)');
+    });
+  });
 });
