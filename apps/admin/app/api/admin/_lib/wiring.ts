@@ -1,10 +1,10 @@
 import { createSessionClient, createTokenVerifier, sessionAccessToken } from '@qmath/authz';
 import { createModuleDb, pgIdempotencyStore } from '@qmath/modules';
 import { createIdempotencyRunner } from '@qmath/server';
+import { route } from '@qmath/server/next';
 import { cookies } from 'next/headers';
-// Relative paths until `@qmath/modules` exports `./admin` and `@qmath/server` exports `./next` (see .factory/notes.md).
-import { createAdminApi, unavailableHealthPorts } from '../../../../../../packages/modules/dist/admin/index.js';
-import { route } from '../../../../../../packages/server/dist/next/index.js';
+// Relative path until `@qmath/modules` exports `./admin` (see .factory/notes.md).
+import { createAdminApi, unavailableAiSpend, unavailableHealthPorts } from '../../../../../../packages/modules/dist/admin/index.js';
 
 export { route };
 
@@ -30,6 +30,8 @@ export function adminApi() {
       sessionToken: async () => sessionAccessToken(createSessionClient(await cookies())),
       idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'admin') }),
       healthPorts: unavailableHealthPorts,
+      aiSpend: unavailableAiSpend,
+      allowedOrigins: (process.env['ADMIN_APP_ORIGINS'] ?? '').split(',').map((o) => o.trim()).filter((o) => o !== ''),
     });
   })();
   return api;

@@ -21,6 +21,11 @@ export interface WithAdminDeps {
   /** The access token from the SSR session cookie, used when the request has no `Authorization: Bearer`. */
   sessionToken?: (request: Request) => Promise<string | undefined>;
   idempotency?: IdempotencyRunner;
+  /**
+   * Origins of the admin app (for example `https://admin.qmath.example`). A state-changing request authenticated by the
+   * session cookie must carry one of them in `Origin`; with none configured every such request is refused.
+   */
+  allowedOrigins?: readonly string[];
   now?: () => number;
   newId?: () => string;
   log?: (entry: Record<string, unknown>) => void;
@@ -50,11 +55,25 @@ export interface AdminContext {
   run<T>(fn: (tx: Sql) => Promise<T>): Promise<T>;
   /** Set before returning to record on the outcome row: a reason, and a config-only diff with PII hashed. */
   audit: { reason?: string; diff?: Record<string, unknown> };
-  /** For routes that need `Idempotency-Key` (api.md §2.5). The key is scoped to this admin's `qm:uid`. */
-  idempotent(rawBody: string, fn: () => Promise<HttpResult>): Promise<HttpResult>;
+  /**
+   * `Idempotency-Key` handling, scoped to this admin's `qm:uid`. The key is required unless `required: false`, which
+   * runs `fn` directly when the header is absent (the contract lists the header on a route without making it mandatory).
+   */
+  idempotent(rawBody: string, fn: () => Promise<HttpResult>, options?: { required?: boolean }): Promise<HttpResult>;
 }
 
 type Handled = HttpResult | Response;
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function normalizeOrigin(value: string): string | undefined {
+  try {
+    const { origin } = new URL(value);
+    return origin === 'null' ? undefined : origin;
+  } catch {
+    return undefined;
+  }
+}
 
 function defaultLog(entry: Record<string, unknown>): void {
   process.stderr.write(`${JSON.stringify({ level: 'error', ...entry })}\n`);
@@ -71,9 +90,17 @@ export function createWithAdmin(deps: WithAdminDeps) {
   const newId = deps.newId ?? ulid;
   const log = deps.log ?? defaultLog;
 
+  const allowedOrigins = new Set((deps.allowedOrigins ?? []).map(normalizeOrigin).filter((o): o is string => o !== undefined));
+
   async function authenticate(request: Request, headers: Record<string, string>): Promise<Claims> {
     const header = bearerToken(headers['authorization']);
-    return deps.verifyToken(header ?? (await deps.sessionToken?.(request)));
+    const claims = await deps.verifyToken(header ?? (await deps.sessionToken?.(request)));
+    if (header === undefined && !SAFE_METHODS.has(request.method.toUpperCase())) {
+      // CSRF: a browser attaches the session cookie to a cross-site request, a Bearer header it cannot add.
+      const origin = headers['origin'] === undefined ? undefined : normalizeOrigin(headers['origin']);
+      if (origin === undefined || !allowedOrigins.has(origin)) throw problems.forbidden({ detail: 'Origin is not allowed' });
+    }
+    return claims;
   }
 
   return function withAdmin<Args extends unknown[]>(
@@ -135,9 +162,10 @@ export function createWithAdmin(deps: WithAdminDeps) {
         requestId,
         run,
         audit,
-        idempotent: (rawBody, fn) => {
+        idempotent: (rawBody, fn, options) => {
+          const key = readIdempotencyKey(headers, options?.required ?? true);
+          if (key === undefined) return fn();
           if (deps.idempotency === undefined) throw new Error('idempotency runner is not configured');
-          const key = readIdempotencyKey(headers, true) as string;
           return deps.idempotency({ scope: admin.adminId, key, bodyHash: hashBody(rawBody) }, fn);
         },
       };
