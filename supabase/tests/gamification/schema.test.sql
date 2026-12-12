@@ -1,5 +1,5 @@
 begin;
-select plan(36);
+select plan(37);
 
 create function pg_temp.affected(p_sql text) returns integer language plpgsql as $$
 declare n integer;
@@ -113,6 +113,11 @@ select is(pg_temp.affected($$delete from gamification.placements$$), 0, 'student
 -- The module (system actor).
 select set_config('request.jwt.claims', '', true);
 select set_config('qm.actor', 'system', true);
+select lives_ok(
+  $$insert into gamification.ledger (entry_id, user_id, source_event_id, source, points)
+    values ('01J7GM0R00000000000000000C', '01J7GM0S00000000000000000B', '01J7GM0E00000000000000000C', 'exam.graded', 20)$$,
+  'the module awards points through its own role'
+);
 select is(pg_temp.affected($$update gamification.cities set build_points = build_points - 5, version = version + 1
   where user_id = '01J7GM0S00000000000000000B' and version = 1$$), 1, 'a placement spends points with compare-and-set');
 select is(pg_temp.affected($$update gamification.cities set build_points = 0, version = version + 1
