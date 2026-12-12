@@ -37,6 +37,7 @@ jobs:
       has_supabase: ${{ steps.d.outputs.has_supabase }}
       aws_ai_eval: ${{ steps.d.outputs.aws_ai_eval }}
       ai_changed: ${{ steps.d.outputs.ai_changed }}
+      web_changed: ${{ steps.d.outputs.web_changed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,6 +69,13 @@ jobs:
             out ai_changed true
           else
             out ai_changed false
+          fi
+
+          # The student app's pages can change through the app itself, a shared package, a dependency or this check.
+          if [ -f apps/web/lighthouserc.json ] && grep -Eq '^(apps/web/|packages/|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)' <<<"$changed"; then
+            out web_changed true
+          else
+            out web_changed false
           fi
 
   # ---------------------------------------------------------------------------
@@ -256,6 +264,37 @@ jobs:
         run: semgrep scan --config .semgrep.yml --error --metrics=off --disable-version-check
 
   # ---------------------------------------------------------------------------
+  # Accessibility of the student app shell: Lighthouse CI on a production build, score >= 0.9 (WEB-01, WCAG 2.2 AA).
+  # Pages and threshold are in apps/web/lighthouserc.json. The shell makes no API call, so no backend is needed.
+  # ---------------------------------------------------------------------------
+  lighthouse:
+    name: lighthouse a11y
+    needs: detect
+    if: needs.detect.outputs.web_changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@qmath/web
+      - name: Lighthouse CI (accessibility)
+        working-directory: apps/web
+        run: pnpm dlx @lhci/cli@0.17.0 autorun
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-a11y
+          path: apps/web/.lighthouseci
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
   # Single required status check: green when every job succeeded or was skipped.
   # ---------------------------------------------------------------------------
   ci-gate:
@@ -266,6 +305,7 @@ jobs:
       - quality
       - contracts
       - db
+      - lighthouse
       - ai-golden-set
       - gitleaks
       - osv-scanner
