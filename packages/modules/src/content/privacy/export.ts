@@ -34,6 +34,8 @@ type Env = Record<string, string | undefined>;
  * (never the `service_role` key). Fails closed: without configuration every write throws, so the message is retried and
  * then dead-lettered instead of being reported as exported.
  * shortcut: copies the minimal PutObject from CNT-03's `s3PublishStore`; merge with it once PR #70 lands.
+ * shortcut: no circuit breaker (the repo has no shared breaker helper yet); a failing Storage costs one 1 s timeout per
+ * message and retries via the queue. Wrap it in the module breaker when one lands (README §12.4).
  */
 export function s3ExportWriter(env: Env = process.env, send?: (command: PutObjectCommand) => Promise<unknown>): WriteExportPart {
   let client: S3Client | undefined;
