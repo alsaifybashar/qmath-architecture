@@ -27,6 +27,8 @@ select throws_ok(
   '23514', null, 'an unknown context type is rejected'
 );
 
+grant usage on schema extensions to qm_content, qm_tutor;
+
 set local role qm_content;
 select throws_ok($$delete from tutor.conversations$$, '42501', null, 'another module role cannot delete tutor conversations');
 reset role;
