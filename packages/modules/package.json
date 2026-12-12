@@ -30,6 +30,10 @@
     "./profile/events": {
       "types": "./dist/profile/events/index.d.ts",
       "default": "./dist/profile/events/index.js"
+    },
+    "./content/privacy": {
+      "types": "./dist/content/privacy/index.d.ts",
+      "default": "./dist/content/privacy/index.js"
     }
   },
   "files": [
