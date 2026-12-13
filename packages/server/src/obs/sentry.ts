@@ -1,4 +1,4 @@
-import { CORRELATION_HEADER } from '../http.js';
+import { CORRELATION_HEADER } from '../correlation-header.js';
 import { moduleFromApiPath } from '../next/modules.js';
 import { redact, scrubString } from './redact.js';
 
