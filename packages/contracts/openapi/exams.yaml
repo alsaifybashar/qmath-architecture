@@ -275,6 +275,7 @@ components:
         title: { type: string }
         durationSec: { type: integer, minimum: 1 }
         questionCount: { type: integer, minimum: 1 }
+        passRatio: { type: number, exclusiveMinimum: 0, maximum: 1, description: 'Pass mark as a share of the maximum score (ADR-0045).' }
         premium: { type: boolean }
     ExamTemplateList:
       type: object

@@ -192,7 +192,7 @@ export const MODULE_EVENT_MATRIX = {
   },
   admin: {
     publishes: ['config.deployed'],
-    consumes: ['ai.spend.threshold.crossed', 'ai.circuit.changed', 'user.erasure.finalized', 'config.deployed'],
+    consumes: ['ai.spend.threshold.crossed', 'ai.circuit.changed', 'user.erasure.finalized', 'content.published', 'config.deployed'],
   },
   platform: {
     publishes: ['platform.deployment.completed'],

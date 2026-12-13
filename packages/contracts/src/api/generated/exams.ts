@@ -325,6 +325,8 @@ export interface components {
         ExamTemplate: {
             courseId: components["schemas"]["Id"];
             durationSec: number;
+            /** @description Pass mark as a share of the maximum score (ADR-0045). */
+            passRatio?: number;
             premium: boolean;
             questionCount: number;
             templateId: components["schemas"]["Id"];

@@ -551,7 +551,8 @@ paths:
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
     post:
       operationId: createQuestion
-      summary: Create a question
+      summary: Create a question without a course (deprecated, ADR-0045; use createExamQuestion)
+      deprecated: true
       x-qmath-auth: admin:cms-editor
       parameters:
         - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
@@ -568,7 +569,7 @@ paths:
   /v1/cms/question-bank/{questionId}:
     put:
       operationId: updateQuestion
-      summary: Versioned update
+      summary: Versioned update of the question and of its examQuestion item versions at the same number (ADR-0045)
       x-qmath-auth: admin:cms-editor
       parameters:
         - { $ref: '#/components/parameters/QuestionId' }
@@ -578,6 +579,82 @@ paths:
         content: { application/json: { schema: { $ref: '#/components/schemas/QuestionWrite' } } }
       responses:
         '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/Question' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}/exam-questions:
+    post:
+      operationId: createExamQuestion
+      summary: Create an exam question and its examQuestion item in one transaction (ADR-0045)
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ExamQuestionCreate' } } }
+      responses:
+        '201': { description: Exam question created, content: { application/json: { schema: { $ref: '#/components/schemas/Question' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/exam-templates:
+    get:
+      operationId: listCmsExamTemplates
+      summary: Exam templates in all states
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { name: courseId, in: query, required: false, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsExamTemplatePage' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}/exam-templates:
+    post:
+      operationId: createCmsExamTemplate
+      summary: Create an exam template and its examTemplate item in one transaction (ADR-0045)
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsExamTemplateWrite' } } }
+      responses:
+        '201': { description: Exam template created, content: { application/json: { schema: { $ref: '#/components/schemas/CmsExamTemplate' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/exam-templates/{templateId}:
+    put:
+      operationId: updateCmsExamTemplate
+      summary: Versioned update of the template and of its examTemplate item versions at the same number (ADR-0045)
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/TemplateId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsExamTemplateWrite' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsExamTemplate' } } } }
         '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
         '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
@@ -819,6 +896,7 @@ components:
     ItemId: { name: itemId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     Version: { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
     QuestionId: { name: questionId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    TemplateId: { name: templateId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     FlagKey: { name: flagKey, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64, pattern: '^[a-z0-9][a-z0-9._-]*$' } }
     ModuleName: { name: module, in: path, required: true, schema: { $ref: '#/components/schemas/ModuleName' } }
     QueueName: { name: queue, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 80 } }
@@ -1136,6 +1214,68 @@ components:
       required: [items, nextCursor]
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/Question' } }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
+    ExamQuestionCreate:
+      type: object
+      description: QuestionWrite plus the item fields (ADR-0045).
+      required: [type, stem, answerKey, topicIds]
+      additionalProperties: false
+      properties:
+        type: { $ref: '#/components/schemas/QuestionType' }
+        stem: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        answerKey: { description: 'Type specific key: option IDs, boolean, number or symbolic expression.' }
+        tolerance: { type: number, minimum: 0 }
+        units: { type: string, maxLength: 32 }
+        symbolicForm: { type: string, maxLength: 500 }
+        rubric:
+          type: array
+          description: AI rubric with a point cap per step.
+          items:
+            type: object
+            required: [step, maxPoints]
+            additionalProperties: false
+            properties:
+              step: { type: string, maxLength: 500 }
+              maxPoints: { type: number, minimum: 0 }
+        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        premium: { type: boolean }
+    ExamSelection:
+      type: object
+      additionalProperties: false
+      description: Which published questions of the course may be drawn. Empty means all of them.
+      properties:
+        topicIds: { type: array, maxItems: 50, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        types: { type: array, items: { $ref: '#/components/schemas/QuestionType' } }
+    CmsExamTemplateWrite:
+      type: object
+      required: [title, durationSec, questionCount, passRatio]
+      additionalProperties: false
+      properties:
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        durationSec: { type: integer, minimum: 60, maximum: 28800 }
+        questionCount: { type: integer, minimum: 1, maximum: 100 }
+        selection: { $ref: '#/components/schemas/ExamSelection' }
+        passRatio: { type: number, exclusiveMinimum: 0, maximum: 1, description: 'Pass when the non-provisional score is at least passRatio × maxScore (ADR-0045).' }
+        premium: { type: boolean }
+    CmsExamTemplate:
+      type: object
+      required: [templateId, version, courseId, title, durationSec, questionCount, passRatio, premium]
+      properties:
+        templateId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        version: { type: integer, minimum: 1 }
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        durationSec: { type: integer, minimum: 60 }
+        questionCount: { type: integer, minimum: 1 }
+        selection: { $ref: '#/components/schemas/ExamSelection' }
+        passRatio: { type: number, exclusiveMinimum: 0, maximum: 1 }
+        premium: { type: boolean }
+        updatedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    CmsExamTemplatePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CmsExamTemplate' } }
         nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
     Flag:
       type: object

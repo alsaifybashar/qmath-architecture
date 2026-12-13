@@ -148,7 +148,7 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 | POST | `/v1/exercises/{exerciseId}/attempts` | student+tier | Submit an answer. Synchronous grading (MC, T/F, numeric with tolerance and units, symbolic via SymPy; grader 4 s < client 5 s, 1 attempt < route budget 10 s < `maxDuration` 15 s) returns `200 {correct, score, maxScore, feedback}`. AI-graded types return `202 {attemptId, status:"GRADING_AI"}`. A symbolic grader **timeout or throttle** returns `202 {attemptId, status:"GRADING_DEFERRED"}` and the item is queued to `pgmq` queue `exams_symbolic`; poll `GET /v1/exercise-attempts/{attemptId}` (§2.8). `UNDETERMINED` is returned only when the answer genuinely cannot be parsed (ADR-0032) |
 | GET | `/v1/exercises/{exerciseId}/attempts` | student | Attempt history |
 | GET | `/v1/exercise-attempts/{attemptId}` | student | Poll an async attempt (`GRADING_DEFERRED` / `GRADING_AI` → graded; step feedback, `provisional`) |
-| GET | `/v1/exam-templates` | student | `?courseId=`. Duration, question count, premium flag |
+| GET | `/v1/exam-templates` | student | `?courseId=`. Duration, question count, pass ratio (ADR-0045), premium flag |
 | POST | `/v1/exams` | student+tier, Idempotency-Key | Start `{templateId \| practiceSet:{itemIds[]}, mode: timed\|adaptive}`. Returns `{attemptId, deadline, questions[]}` (randomised, no answers). Stores `deadline`; the `exam-autosubmit` job (every minute) submits it after `deadline + 15 s`. Emits `exam.started` |
 | GET | `/v1/exams` | student | Attempt history |
 | GET | `/v1/exams/{attemptId}` | student | Status, remaining seconds (server clock), saved answers. Lazily submits an expired attempt (same flow as submit: symbolic items queued, `PARTIAL`) |
@@ -277,8 +277,12 @@ Timeouts (ADR-0032 intent): function `maxDuration` 30 s, route budget 25 s, modu
 | POST | `/v1/cms/items/{itemId}/versions/{version}/publish` | admin:cms-reviewer | approved → published. **Asynchronous:** the content admin interface writes a `content.publish_jobs` row and sends it to `pgmq` queue `content_publish`, returning `202 {jobId}`. The publisher builds the bundle (lesson, `catalog.json`, `outline.json`) and packs, purges the changed paths from the Vercel cache, then emits `content.published` (ADR-0032) |
 | POST | `/v1/cms/items/{itemId}/unpublish` | admin:cms-reviewer | Emits `content.unpublished` |
 | POST | `/v1/cms/assets/upload-url` | admin:cms-editor | Signed Supabase Storage upload URL to `content-assets` (5 min; content type and size limited) |
-| GET / POST | `/v1/cms/question-bank` | admin:cms-editor | Questions (answer key, tolerance, units, symbolic form, AI rubric with per-step caps) |
-| PUT | `/v1/cms/question-bank/{questionId}` | admin:cms-editor | Versioned update |
+| GET / POST | `/v1/cms/question-bank` | admin:cms-editor | Questions (answer key, tolerance, units, symbolic form, AI rubric with per-step caps). `POST` here creates a question without a course and is **deprecated** (one more release, §2.6); use the course route below (ADR-0045) |
+| POST | `/v1/cms/courses/{courseId}/exam-questions` | admin:cms-editor | Create an exam question `{type, stem, answerKey, tolerance?, units?, symbolicForm?, rubric?, topicIds[], premium?}`: the question row (version 1) and its `examQuestion` item (`itemId = questionId`, draft version 1 in both locales) in one transaction (ADR-0045) |
+| PUT | `/v1/cms/question-bank/{questionId}` | admin:cms-editor | Versioned update. Writes version N of the question and of both locales' item versions (ADR-0045) |
+| GET | `/v1/cms/exam-templates` | admin:cms-editor | `?courseId=`. Exam templates (all states), cursor-paginated |
+| POST | `/v1/cms/courses/{courseId}/exam-templates` | admin:cms-editor | Create an exam template `{title, durationSec, questionCount, selection?, passRatio, premium?}`: the `content.exam_templates` row and its `examTemplate` item (`itemId = templateId`) at version 1 in one transaction (ADR-0045) |
+| PUT | `/v1/cms/exam-templates/{templateId}` | admin:cms-editor | Versioned update, same version rule as questions. Publishing uses the item workflow routes above |
 | GET | `/v1/flags` | admin:admin-super | Feature flags (`admin.flags`) |
 | PUT | `/v1/flags/{flagKey}` | admin:admin-super+stepup | Set; effective within 30 s. Emits `config.deployed` |
 | GET | `/v1/maintenance` | admin:admin-support | Per-module state |
