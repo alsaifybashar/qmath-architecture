@@ -13,6 +13,8 @@ describe('renderMarkdown', () => {
     expect(renderMarkdown('`$x$`')).toContain('<code>$x$</code>');
     expect(renderMarkdown('costs \\$5 and \\$6')).not.toContain('katex');
     expect(renderMarkdown('a lone $ sign')).not.toContain('katex');
+    expect(renderMarkdown('costs $5, or $10 with tax')).not.toContain('katex');
+    expect(renderMarkdown('from $ 5 to $x$')).toMatch(/from \$ 5 to <span class="katex">/);
   });
 
   it('escapes raw HTML instead of passing it through', () => {

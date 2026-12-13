@@ -19,8 +19,14 @@ md.inline.ruler.after('escape', 'math', (state, silent) => {
   if (src.charCodeAt(pos) !== 0x24) return false;
   const delimiter = src.startsWith('$$', pos) ? '$$' : '$';
   const from = pos + delimiter.length;
+  // Pandoc's rule for inline math, so prose prices such as "$5 or $10" stay text: no space after the opening `$`,
+  // and a closing `$` has no space before it and no digit after it.
+  const inline = delimiter === '$';
+  if (inline && /\s/.test(src.charAt(from))) return false;
   let end = src.indexOf(delimiter, from);
-  while (end !== -1 && src.charCodeAt(end - 1) === 0x5c) end = src.indexOf(delimiter, end + 1);
+  while (end !== -1 && (src.charCodeAt(end - 1) === 0x5c || (inline && (/\s/.test(src.charAt(end - 1)) || /\d/.test(src.charAt(end + 1)))))) {
+    end = src.indexOf(delimiter, end + 1);
+  }
   if (end === -1 || end === from) return false;
   if (!silent) {
     const token = state.push('math', 'math', 0);
