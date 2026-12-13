@@ -5,13 +5,9 @@
   "type": "module",
   "description": "Qmath cross-module contracts: domain event envelope, schemas and catalogue",
   "exports": {
-    "./events": {
-      "types": "./dist/events/index.d.ts",
-      "default": "./dist/events/index.js"
-    },
-    "./api": {
-      "types": "./dist/api/index.d.ts",
-      "default": "./dist/api/index.js"
+    "./*": {
+      "types": "./dist/*/index.d.ts",
+      "default": "./dist/*/index.js"
     }
   },
   "files": [

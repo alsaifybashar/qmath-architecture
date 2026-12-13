@@ -760,7 +760,16 @@ export interface components {
         /** @description AI limits in admin.flags (`ai-limits`). The global cap must equal the sum of the pool caps (ADR-0035). */
         AiLimits: {
             globalCap: number;
+            /**
+             * @deprecated
+             * @description Deprecated; use perUserSoftCaps. The paid-tier monthly spend soft cap in USD.
+             */
             perUserSoftCap: number;
+            /** @description Monthly spend soft cap per user in USD, by tier (ADR-0035 defaults free 0.30, paid 1.50). Takes precedence over perUserSoftCap. */
+            perUserSoftCaps?: {
+                free: number;
+                paid: number;
+            };
             pools: {
                 [key: string]: number;
             };
