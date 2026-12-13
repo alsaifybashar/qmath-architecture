@@ -6,8 +6,8 @@ import { s3ExportWriter } from '@qmath/modules/content/privacy';
 
 type Consume = ReturnType<typeof createBillingConsumer>;
 
-// shortcut: no Stripe adapter yet (the SDK is not a dependency), so user.deletion.requested and user.deleted for a user
-// with a Stripe customer fail, retry and dead-letter (alerted); wire the adapter in before launch.
+// shortcut: no Stripe adapter yet (the SDK is not a dependency), so user.deletion.requested for a user with a live
+// subscription and user.deleted for a user with a Stripe customer fail, retry and dead-letter (alerted); wire the adapter in before launch.
 const noStripe: StripeAccounts = {
   cancelSubscription: () => Promise.reject(new Error('Stripe adapter not configured')),
   deleteCustomer: () => Promise.reject(new Error('Stripe adapter not configured')),

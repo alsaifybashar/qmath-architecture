@@ -67,7 +67,7 @@ describe('createBillingConsumer', () => {
     const { consume, calls, cancels } = setup([message(1)]);
     expect((await consume()).body).toMatchObject({ read: 1, handled: 1, failed: 0 });
     expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
-    expect(calls.find((c) => c.text.includes('read_events('))?.values).toEqual([10, 60, 5, 'billing_events']);
+    expect(calls.find((c) => c.text.includes('read_events('))?.values).toEqual([3, 60, 5, 'billing_events']);
     expect(cancels).toEqual(['sub_A']);
     expect(calls.some((c) => c.text.includes('pgmq.archive'))).toBe(true);
   });

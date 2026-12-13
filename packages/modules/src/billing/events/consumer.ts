@@ -1,4 +1,4 @@
-import { DEFAULT_VISIBILITY_SEC, MAX_BATCH, drainQueue, verifyConsumerToken } from '@qmath/events';
+import { DEFAULT_VISIBILITY_SEC, drainQueue, verifyConsumerToken } from '@qmath/events';
 import type { Database, DrainLogEntry, DrainResult } from '@qmath/events';
 import { problems } from '@qmath/server';
 import type { HttpResult, SharedSecrets } from '@qmath/server';
@@ -6,8 +6,10 @@ import type { ModuleDb } from '../../db.js';
 import type { StripeAccounts, WriteExportPart } from './handlers.js';
 import { billingEventHandlers } from './handlers.js';
 
-/** Stop starting batches after this long: the route's budget is 30 s (`maxDuration`), and a batch can take several seconds. */
-const DRAIN_BUDGET_MS = 15_000;
+// A message can make a Stripe call of 3 s x 2 attempts, so a batch of 3 takes up to 18 s: a batch started just before
+// the 10 s drain window closes still ends inside the 30 s route budget (ADR-0032).
+const DRAIN_BUDGET_MS = 10_000;
+const BATCH = 3;
 
 export interface BillingConsumerDeps {
   db: ModuleDb;
@@ -35,7 +37,7 @@ function drainDatabase(db: ModuleDb): Database {
 
 /**
  * `POST /api/internal/consumers/billing` (events.md §2): checks the `pg_net` bearer token, then drains `billing_events`
- * in batches of 10 until the queue is empty or the time budget is spent. Answers with message counts.
+ * in batches of 3 until the queue is empty or the time budget is spent. Answers with message counts.
  */
 export function createBillingConsumer(deps: BillingConsumerDeps) {
   const now = deps.now ?? Date.now;
@@ -54,13 +56,13 @@ export function createBillingConsumer(deps: BillingConsumerDeps) {
         db: database,
         module: 'billing',
         handlers,
-        batchSize: MAX_BATCH,
+        batchSize: BATCH,
         visibilitySec: DEFAULT_VISIBILITY_SEC,
         ...(deps.log === undefined ? {} : { log: deps.log }),
       });
       for (const key of Object.keys(total) as (keyof DrainResult)[]) total[key] += batch[key];
       read = batch.read;
-    } while (read === MAX_BATCH && now() < deadline);
+    } while (read === BATCH && now() < deadline);
     return { status: 200, body: total, headers: { 'cache-control': 'no-store' } };
   };
 }
