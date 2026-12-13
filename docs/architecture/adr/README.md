@@ -49,3 +49,4 @@ Since ADR-0043 (2026-12-06), Qmath runs as a modular monolith on Vercel and Supa
 | [ADR-0041](ADR-0041-factory-account-agent-harness.md) | Qmath Factory on the Claude API, in its own `qmath-factory` account, dev-only deploys, human merge, USD 100/month cap (Proposed) | Proposed | docs/plans/04 §2 |
 | [ADR-0043](ADR-0043-managed-platform-vercel-supabase.md) | Managed platform: modular monolith on Vercel + Supabase in Stockholm, Claude through Bedrock EU | Accepted | [hosting-alternatives.md](../hosting-alternatives.md) |
 | [ADR-0044](ADR-0044-stripe-node-sdk.md) | Billing uses the official Stripe Node SDK (webhook signature verification, idempotent retries) | Accepted | README §5.10, api.md §4.10 |
+| [ADR-0046](ADR-0046-config-queue-per-module.md) | `config.deployed` goes to its own `{module}_config` queue, drained first even in maintenance | Accepted | README §4.4–§4.5, events.md §2–§3 |

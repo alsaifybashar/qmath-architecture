@@ -144,7 +144,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 
 - Every event is a row in the producing module's `<module>.outbox` table, holding the full envelope ([`contracts/events.md`](contracts/events.md) §1). For the six critical events (ADR-0010) the row is written in the same transaction as the state change.
 - The `platform.dispatch_outbox()` function runs every 10 s (`pg_cron`). It copies new outbox rows into one `pgmq` queue per subscribed consumer (`{module}_events`), using the subscription table `platform.subscriptions` (events.md §3), and sets `published_at`.
-- Each consumer module has a route `POST /api/internal/consumers/{module}` (protected by a shared secret) that `pg_cron` calls through `pg_net` every 30 s, and that drains its queue in batches of 10. A message read more than 5 times moves to `{module}_events_dlq`.
+- Each consumer module has a route `POST /api/internal/consumers/{module}` (protected by a shared secret) that `pg_cron` calls through `pg_net` every 30 s, and that drains its queues in batches of 10: first `{module}_config` (`config.deployed` only), always, then `{module}_events` unless the module is in maintenance (ADR-0046). A message read more than 5 times moves to the queue's dead-letter queue (`{module}_events_dlq`, `{module}_config_dlq`).
 - Consumers are idempotent on `meta.eventId` (`<module>.processed_events`, kept 7 d), apply version guards, drop events for tombstoned users and skip external side effects on replays.
 - Outbox rows are kept 30 days. Replay re-enqueues rows to chosen consumers with a `replay-name` marker (RB-07).
 

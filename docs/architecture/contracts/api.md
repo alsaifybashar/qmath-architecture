@@ -217,7 +217,8 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 | POST | `/v1/inbox/read-all` | student | Mark all as read |
 | GET | `/v1/preferences` | student | Per kind: reminders, digest, achievements, examResults, billing, product |
 | PUT | `/v1/preferences` | student | Update |
-| POST | `/v1/unsubscribe` | signed-token, firewall rate limit | RFC 8058 `List-Unsubscribe-Post` target |
+| POST | `/v1/unsubscribe` | signed-token, firewall rate limit | RFC 8058 `List-Unsubscribe-Post` target. The token comes in the `?token=` query string of the `List-Unsubscribe` URL (body `List-Unsubscribe=One-Click`), or in the body `{token}` |
+| POST | `/v1/webhooks/resend` | resend-sig (Svix headers), firewall rate limit | Raw body. Returns `200` after verifying the provider signature on the raw body, dedup on the provider event ID and enqueue to `notifications_feedback` (bounce or complaint); `400` on a bad signature. Logs provider event IDs only, never addresses |
 | GET | `/v1/health` | public | Health |
 
 ### 4.9 gamification

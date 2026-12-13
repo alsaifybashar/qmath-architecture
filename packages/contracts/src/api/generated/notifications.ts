@@ -121,6 +121,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/webhooks/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Email provider bounce and complaint webhook (raw body, provider signature) */
+        post: operations["resendWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -191,8 +208,13 @@ export interface components {
             unread: number;
         };
         UnsubscribeRequest: {
-            /** @description HMAC-signed unsubscribe token from the email link. */
-            token: string;
+            /**
+             * @description RFC 8058 one-click body.
+             * @enum {string}
+             */
+            "List-Unsubscribe"?: "One-Click";
+            /** @description HMAC-signed unsubscribe token from the email link (or use the token query parameter). */
+            token?: string;
         };
     };
     responses: {
@@ -432,12 +454,15 @@ export interface operations {
     };
     unsubscribe: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description HMAC-signed unsubscribe token from the List-Unsubscribe URL (RFC 8058). Either this or body.token is required. */
+                token?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["UnsubscribeRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["UnsubscribeRequest"];
@@ -445,6 +470,29 @@ export interface operations {
         };
         responses: {
             204: components["responses"]["NoContent"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    resendWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The raw provider event body. The signature is verified over the unparsed bytes. */
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["NoContent"];
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             429: components["responses"]["TooManyRequests"];
