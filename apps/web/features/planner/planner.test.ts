@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { call, fromLocalInput, sortItems, toLocalInput, type PlannerItem } from './api';
+import { call, fromLocalInput, plannerApi, sortItems, toLocalInput, type PlannerItem } from './api';
 import { plannerMessages } from './messages';
 
 const item = (itemId: string, dueAt: string, completed = false): PlannerItem => ({ itemId, type: 'task', title: itemId, dueAt, reminders: [], completed });
@@ -23,16 +23,11 @@ describe('sortItems', () => {
 });
 
 describe('call', () => {
-  it('sends a fresh Idempotency-Key with each mutation, none with a read', async () => {
+  it('posts JSON same-origin to the planner routes', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response('{}', { status: 201 }));
-    await call('/items', { method: 'POST', body: '{}' }, fetchImpl);
-    await call('/items', { method: 'POST', body: '{}' }, fetchImpl);
-    await call('/habits', {}, fetchImpl);
-    const headers = fetchImpl.mock.calls.map(([, init]) => (init?.headers ?? {}) as Record<string, string>);
+    expect(await call('/items', { method: 'POST', body: '{}' }, fetchImpl)).toEqual({ ok: true, body: {} });
     expect(fetchImpl.mock.calls[0]?.[0]).toBe('/api/planner/v1/items');
-    expect(headers[0]?.['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
-    expect(headers[1]?.['idempotency-key']).not.toBe(headers[0]?.['idempotency-key']);
-    expect(headers[2]?.['idempotency-key']).toBeUndefined();
+    expect(fetchImpl.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' } });
   });
 
   it('reports failures without throwing', async () => {
@@ -42,6 +37,18 @@ describe('call', () => {
 
   it('accepts an empty 204 body', async () => {
     expect(await call('/items/X', { method: 'DELETE' }, vi.fn<typeof fetch>(async () => new Response(null, { status: 204 })))).toEqual({ ok: true, body: undefined });
+  });
+});
+
+describe('plannerApi.remove', () => {
+  it('treats an item that is already gone as deleted', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = vi.fn<typeof fetch>(async () => new Response(null, { status: 404 }));
+    try {
+      expect(await plannerApi.remove('X')).toEqual({ ok: true, body: undefined });
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });
 

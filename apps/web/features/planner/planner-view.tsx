@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '../../i18n/config';
-import { plannerApi, sortItems, type Habits, type PlannerItem } from './api';
+import { plannerApi, sortItems, type ApiResult, type Habits, type PlannerItem } from './api';
 import { ItemForm } from './item-form';
 import { plannerMessages, type PlannerMessages } from './messages';
 
-const HISTORY_DAYS = 14;
+const CHAIN_DAYS = 28;
 
 function HabitChain({ habits, locale, m }: { habits: Habits; locale: Locale; m: PlannerMessages }) {
   const format = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -15,9 +15,13 @@ function HabitChain({ habits, locale, m }: { habits: Habits; locale: Locale; m: 
       <h2 id="qm-habits">{m.habitsHeading}</h2>
       <p>{habits.currentStreak > 0 ? m.streak(habits.currentStreak, habits.longestStreak) : m.noHabits}</p>
       <ol className="qm-habit-chain">
-        {habits.days.map((d) => {
+        {habits.days.slice(-CHAIN_DAYS).map((d) => {
           const label = format.format(new Date(`${d.date}T00:00:00Z`));
-          return <li key={d.date} data-active={d.active} title={label} aria-label={d.active ? m.dayActive(label) : m.dayIdle(label)} />;
+          return (
+            <li key={d.date} data-active={d.active} title={label}>
+              <span role="img" aria-label={d.active ? m.dayActive(label) : m.dayIdle(label)} />
+            </li>
+          );
         })}
       </ol>
     </section>
@@ -31,9 +35,10 @@ export function PlannerView({ locale }: { locale: Locale }) {
   const [habits, setHabits] = useState<Habits>();
   const [editing, setEditing] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [pending, setPending] = useState<string>();
 
   const load = useCallback(() => {
-    void plannerApi.items(new Date(Date.now() - HISTORY_DAYS * 86_400_000)).then((r) => setItems(r.ok ? r.body.items : 'failed'));
+    void plannerApi.items().then((r) => setItems(r.ok && Array.isArray(r.body?.items) ? r.body.items : 'failed'));
     void plannerApi.habits().then((r) => r.ok && setHabits(r.body));
   }, []);
   useEffect(load, [load]);
@@ -42,8 +47,10 @@ export function PlannerView({ locale }: { locale: Locale }) {
     setItems((list) => (Array.isArray(list) ? list.map((i) => (i.itemId === next.itemId ? next : i)) : list));
   }
 
-  async function act<T>(result: Promise<{ ok: true; body: T } | { ok: false; status: number }>, apply: (body: T) => void): Promise<boolean> {
+  async function act<T>(result: Promise<ApiResult<T>>, apply: (body: T) => void, id?: string): Promise<boolean> {
+    setPending(id);
     const r = await result;
+    setPending(undefined);
     if (r.ok) {
       apply(r.body);
       setNotice(undefined);
@@ -89,10 +96,15 @@ export function PlannerView({ locale }: { locale: Locale }) {
                   <span className="qm-planner-actions">
                     {item.completed ? null : (
                       <>
-                        <button type="button" onClick={() => void act(plannerApi.complete(item.itemId), replace)}>
+                        <button
+                          type="button"
+                          aria-label={`${m.complete}: ${item.title}`}
+                          disabled={pending === item.itemId}
+                          onClick={() => void act(plannerApi.complete(item.itemId), replace, item.itemId)}
+                        >
                           {m.complete}
                         </button>
-                        <button type="button" onClick={() => setEditing(item.itemId)}>
+                        <button type="button" aria-label={`${m.edit}: ${item.title}`} onClick={() => setEditing(item.itemId)}>
                           {m.edit}
                         </button>
                       </>
@@ -100,7 +112,8 @@ export function PlannerView({ locale }: { locale: Locale }) {
                     <button
                       type="button"
                       aria-label={`${m.remove}: ${item.title}`}
-                      onClick={() => void act(plannerApi.remove(item.itemId), () => setItems((list) => (Array.isArray(list) ? list.filter((i) => i.itemId !== item.itemId) : list)))}
+                      disabled={pending === item.itemId}
+                      onClick={() => void act(plannerApi.remove(item.itemId), () => setItems((list) => (Array.isArray(list) ? list.filter((i) => i.itemId !== item.itemId) : list)), item.itemId)}
                     >
                       {m.remove}
                     </button>
@@ -113,7 +126,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
       </section>
       <section aria-labelledby="qm-new-item">
         <h2 id="qm-new-item">{m.newItem}</h2>
-        <ItemForm m={m} onSubmit={(body) => act(plannerApi.create(body), (created) => setItems((list) => (Array.isArray(list) ? [...list, created] : [created])))} />
+        <ItemForm m={m} onSubmit={(body) => act(plannerApi.create(body), (created) => setItems((list) => (Array.isArray(list) ? [...list, created] : list)))} />
       </section>
     </div>
   );

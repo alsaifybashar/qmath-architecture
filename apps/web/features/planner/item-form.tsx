@@ -13,8 +13,11 @@ export function ItemForm({ m, item, onSubmit, onCancel }: { m: PlannerMessages; 
   const [type, setType] = useState<ItemType>(item?.type ?? 'task');
   const [title, setTitle] = useState(item?.title ?? '');
   const [due, setDue] = useState(item ? toLocalInput(item.dueAt) : '');
-  const [offset, setOffset] = useState<Offset>(first ? (String(first.offsetMin) as Offset) : 'none');
+  const known = first && (first.offsetMin === 60 || first.offsetMin === 1440);
+  const [offset, setOffset] = useState<Offset>(known ? (String(first.offsetMin) as Offset) : 'none');
   const [email, setEmail] = useState(first?.channels.includes('email') ?? false);
+  // Reminders this form cannot show (several, or other offsets) are kept unless the student changes the choice.
+  const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -22,7 +25,7 @@ export function ItemForm({ m, item, onSubmit, onCancel }: { m: PlannerMessages; 
     event.preventDefault();
     const dueAt = fromLocalInput(due);
     if (title.trim() === '' || dueAt === undefined) return setError(m.invalid);
-    const reminders = offset === 'none' ? [] : [{ offsetMin: Number(offset), channels: email ? (['inapp', 'email'] as const).slice() : ['inapp' as const] }];
+    const reminders = item && !touched ? item.reminders : offset === 'none' ? [] : [{ offsetMin: Number(offset), channels: email ? (['inapp', 'email'] as const).slice() : ['inapp' as const] }];
     setBusy(true);
     const ok = await onSubmit({ type, title: title.trim(), dueAt, reminders });
     setBusy(false);
@@ -57,7 +60,13 @@ export function ItemForm({ m, item, onSubmit, onCancel }: { m: PlannerMessages; 
       </label>
       <label>
         {m.reminder}
-        <select value={offset} onChange={(e) => setOffset(e.target.value as Offset)}>
+        <select
+          value={offset}
+          onChange={(e) => {
+            setOffset(e.target.value as Offset);
+            setTouched(true);
+          }}
+        >
           {(Object.keys(m.reminders) as Offset[]).map((o) => (
             <option key={o} value={o}>
               {m.reminders[o]}
@@ -67,7 +76,14 @@ export function ItemForm({ m, item, onSubmit, onCancel }: { m: PlannerMessages; 
       </label>
       {offset === 'none' ? null : (
         <label>
-          <input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} /> {m.byEmail}
+          <input
+            type="checkbox"
+            checked={email}
+            onChange={(e) => {
+              setEmail(e.target.checked);
+              setTouched(true);
+            }}
+          /> {m.byEmail}
         </label>
       )}
       <p className="qm-planner-actions">

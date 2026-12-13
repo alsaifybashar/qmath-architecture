@@ -12,7 +12,8 @@
   list-style: none;
 }
 
-.qm-habit-chain li {
+.qm-habit-chain li span {
+  display: block;
   width: 1.25rem;
   height: 1.25rem;
   border: 1px solid var(--qm-border);
@@ -20,7 +21,7 @@
   background: var(--qm-bg);
 }
 
-.qm-habit-chain li[data-active='true'] {
+.qm-habit-chain li[data-active='true'] span {
   border-color: var(--qm-accent);
   background: var(--qm-accent);
 }

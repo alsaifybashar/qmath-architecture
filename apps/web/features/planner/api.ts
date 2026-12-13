@@ -13,18 +13,12 @@ export type ApiResult<T> = { ok: true; body: T } | { ok: false; status: number }
 
 /** One same-origin call to the planner module. Never throws: a network failure is status 0. */
 export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: typeof fetch = fetch): Promise<ApiResult<T>> {
-  const mutating = init.method !== undefined && init.method !== 'GET';
   try {
     const response = await fetchImpl(`/api/planner/v1${path}`, {
       ...init,
       credentials: 'same-origin',
       signal: AbortSignal.timeout(10_000),
-      headers: {
-        accept: 'application/json',
-        ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
-        // A fresh key per action: a double click or a proxy retry of the same request is applied once.
-        ...(mutating ? { 'idempotency-key': crypto.randomUUID() } : {}),
-      },
+      headers: { accept: 'application/json', ...(init.body === undefined ? {} : { 'content-type': 'application/json' }) },
     });
     if (!response.ok) return { ok: false, status: response.status };
     return { ok: true, body: (await response.json().catch(() => undefined)) as T };
@@ -36,10 +30,15 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
 const item = (id: string) => `/items/${encodeURIComponent(id)}`;
 
 export const plannerApi = {
-  items: (from: Date) => call<{ items: PlannerItem[] }>(`/items?from=${encodeURIComponent(from.toISOString())}`),
+  // Unfiltered, so an old unfinished item never drops out of sight; the module caps the list at 500.
+  items: () => call<{ items: PlannerItem[] }>('/items'),
   create: (body: ItemCreate) => call<PlannerItem>('/items', { method: 'POST', body: JSON.stringify(body) }),
   update: (id: string, body: ItemUpdate) => call<PlannerItem>(item(id), { method: 'PATCH', body: JSON.stringify(body) }),
-  remove: (id: string) => call<undefined>(item(id), { method: 'DELETE' }),
+  // Already gone (a second tab, a double click) is what the student wanted.
+  remove: async (id: string): Promise<ApiResult<undefined>> => {
+    const r = await call<undefined>(item(id), { method: 'DELETE' });
+    return !r.ok && r.status === 404 ? { ok: true, body: undefined } : r;
+  },
   complete: (id: string) => call<PlannerItem>(`${item(id)}/complete`, { method: 'POST' }),
   habits: () => call<Habits>('/habits'),
 };
