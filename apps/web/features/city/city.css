@@ -94,3 +94,9 @@
   content: '★ ';
   color: var(--qm-accent);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .qm-city-building {
+    animation-delay: 0s !important;
+  }
+}

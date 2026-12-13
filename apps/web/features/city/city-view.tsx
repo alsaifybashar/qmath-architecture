@@ -128,7 +128,7 @@ export function CityView({ locale }: { locale: Locale }) {
               onClick={() => void place(x, y)}
             >
               {building ? (
-                <span aria-hidden="true" className="qm-city-building" style={{ animationDelay: `${(order.get(`${x},${y}`) ?? 0) * 40}ms` }}>
+                <span aria-hidden="true" className="qm-city-building" style={{ animationDelay: `${Math.min(order.get(`${x},${y}`) ?? 0, 10) * 40}ms` }}>
                   {ICON[building.buildingType] ?? '🏢'}
                 </span>
               ) : null}

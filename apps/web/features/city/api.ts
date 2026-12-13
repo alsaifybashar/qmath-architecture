@@ -13,6 +13,7 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
     const response = await fetchImpl(`/api/gamification/v1${path}`, {
       ...init,
       credentials: 'same-origin',
+      signal: AbortSignal.timeout(10_000),
       headers: { accept: 'application/json', ...(init.body === undefined ? {} : { 'content-type': 'application/json' }) },
     });
     const body: unknown = await response.json().catch(() => undefined);
