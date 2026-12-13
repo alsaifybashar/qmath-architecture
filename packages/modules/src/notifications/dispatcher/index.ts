@@ -1,0 +1,10 @@
+export { EMAIL_QUEUE, createDispatcher } from './dispatcher.js';
+export type { EmailJob } from './dispatcher.js';
+export { addressHash, sendEmailBatch } from './email.js';
+export type { EmailOutcome, EmailSenderDeps, Recipient } from './email.js';
+export { EmailUnavailableError, resendSender } from './resend.js';
+export type { OutgoingEmail, ResendOptions, SendEmail } from './resend.js';
+export { templates } from './templates.js';
+export type { Bilingual, Locale, Message, NotifiedType } from './templates.js';
+export { createUnsubscribe, unsubscribeToken, verifyUnsubscribeToken } from './unsubscribe.js';
+export type { UnsubscribeDeps } from './unsubscribe.js';

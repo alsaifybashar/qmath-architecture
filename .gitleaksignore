@@ -1,0 +1,4 @@
+# Synthetic unsubscribe tokens in redaction tests, replaced in a later commit (NTF-03, PR #144).
+590764d7ec5463ab84a611399ad7c1f02a6dfa49:packages/server/src/next/route.test.ts:generic-api-key:98
+590764d7ec5463ab84a611399ad7c1f02a6dfa49:packages/server/src/obs/sentry.test.ts:generic-api-key:112
+590764d7ec5463ab84a611399ad7c1f02a6dfa49:packages/server/src/obs/sentry.test.ts:generic-api-key:115
