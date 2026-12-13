@@ -87,9 +87,9 @@ tasks:
 
   - id: ADM-02i
     title: Admin billing support routes (refund, subscription cancel)
-    wave: 1
+    wave: 2
     role: ts-backend
-    depends_on: [ADM-02c, BIL:admin-port, BIL-02b]
+    depends_on: [ADM-02c, ADM-02f, BIL:admin-port, BIL-02b]
     owns_paths:
       - packages/modules/src/admin/api/**
       - packages/modules/src/admin/index.ts

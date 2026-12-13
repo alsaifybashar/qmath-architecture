@@ -39,7 +39,7 @@ const ACTIONS = {
 export async function userAction(formData: FormData): Promise<void> {
   const userId = String(formData.get('userId') ?? '');
   const action = String(formData.get('action') ?? '') as keyof typeof ACTIONS;
-  const handler = ACTIONS[action];
+  const handler = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined;
   if (handler === undefined || userId === '') redirect('/users');
   const reason = String(formData.get('reason') ?? '').trim();
   // The reinstate route reads an empty body as "no reason"; `{}` would fail its validation.
