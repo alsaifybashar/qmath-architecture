@@ -207,7 +207,7 @@ export function createStripeAdapter(config: StripeAdapterConfig): StripeAdapter 
     },
 
     verifyWebhook(rawBody, signature) {
-      if (!config.webhookSecret) throw new Error('STRIPE_WEBHOOK_SECRET is not set');
+      if (!config.webhookSecret) throw problems.billingUnavailable({ detail: 'STRIPE_WEBHOOK_SECRET is not set' });
       try {
         return eventSnapshot(Stripe.webhooks.constructEvent(rawBody, signature, config.webhookSecret));
       } catch (error) {
