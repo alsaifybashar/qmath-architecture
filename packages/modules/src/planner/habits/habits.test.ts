@@ -28,7 +28,7 @@ describe('recordActivity', () => {
   it('records the Stockholm date and emits study.streak.updated when the streak grows', async () => {
     const { tx, calls, events } = fakeTx({ before: zero, after: { current_days: 1, longest_days: 1, last_active_day: '2026-12-13' } });
     // 23:30 UTC on the 12th is already the 13th in Stockholm.
-    expect(await recordActivity(tx, { userId: USER, tenantId: 'b2c', at: '2026-12-12T23:30:00Z' }, ctx)).toBe(true);
+    expect(await recordActivity(tx, { userId: USER, tenantId: 'b2c', at: '2026-12-12T23:30:00Z' }, ctx, Date.parse('2026-12-13T08:00:00Z'))).toBe(true);
     expect(calls.find((c) => c.text.includes('insert into planner.habit_days'))?.values).toEqual([USER, 'b2c', '2026-12-13']);
     expect(events()).toEqual([
       expect.objectContaining({
@@ -66,6 +66,12 @@ describe('recordActivity', () => {
     const update = calls.find((c) => c.text.includes('update planner.streaks'))?.text ?? '';
     expect(update).toContain('row_number() over (order by day)');
     expect(update).toContain('greatest(s.longest_days');
+  });
+
+  it('reports a streak that already ended as 0 current days', async () => {
+    const { tx, events } = fakeTx({ before: zero, after: { current_days: 4, longest_days: 4, last_active_day: '2026-11-20' } });
+    await recordActivity(tx, { userId: USER, tenantId: 'b2c', at: '2026-11-19T10:00:00Z' }, ctx, Date.parse('2026-12-13T08:00:00Z'));
+    expect(events()[0]?.data).toEqual({ userId: USER, currentDays: 0, longestDays: 4, date: '2026-11-20' });
   });
 
   it('propagates a database error so the consumer retries the event', async () => {

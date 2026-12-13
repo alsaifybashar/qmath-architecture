@@ -2,7 +2,7 @@ import { buildEnvelope, writeOutbox } from '@qmath/events';
 import type { EnvelopeContext, Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
-import { stockholmDate } from '../domain/planner.js';
+import { currentStreak, stockholmDate } from '../domain/planner.js';
 
 /** Local hour of `streak-at-risk` (README §7: 19:00 Europe/Stockholm). */
 const AT_RISK_HOUR = 19;
@@ -21,7 +21,7 @@ export interface Activity {
  * events for one student never race. Emits `study.streak.updated` when the streak changed; a second event for the same
  * day changes nothing and emits nothing.
  */
-export async function recordActivity(tx: Sql, activity: Activity, ctx: EnvelopeContext): Promise<boolean> {
+export async function recordActivity(tx: Sql, activity: Activity, ctx: EnvelopeContext, nowMs = Date.now()): Promise<boolean> {
   const { userId, tenantId } = activity;
   const day = stockholmDate(Date.parse(activity.at));
   await tx.query('insert into planner.streaks (user_id, tenant_id) values ($1, $2) on conflict (user_id) do nothing', [userId, tenantId]);
@@ -57,7 +57,8 @@ export async function recordActivity(tx: Sql, activity: Activity, ctx: EnvelopeC
     buildEnvelope(
       'planner',
       'study.streak.updated',
-      { userId, currentDays: after.current_days, longestDays: after.longest_days, date: after.last_active_day ?? day },
+      // A late event can extend a run that already ended: report the live streak, as GET /v1/habits does.
+      { userId, currentDays: currentStreak(after, stockholmDate(nowMs)), longestDays: after.longest_days, date: after.last_active_day ?? day },
       ctx,
     ),
   );
