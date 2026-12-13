@@ -131,11 +131,11 @@ describe.skipIf(url === undefined)('billingPrivacy against Postgres as qm_billin
         where stripe_invoice_id = 'in_test2'`);
       await client.query('select billing.purge_retention()');
 
-      const left = async (sql: string) => (await client.query<{ n: number }>(sql, [gone])).rows[0]?.n;
-      expect(await left('select count(*)::int as n from billing.customers where user_id = $1')).toBe(0);
-      expect(await left('select count(*)::int as n from billing.subscriptions where user_id = $1')).toBe(0);
-      expect(await left(`select count(*)::int as n from billing.invoices where stripe_invoice_id = 'in_test2' and $1::text is not null`)).toBe(0);
-      expect(await left(`select count(*)::int as n from billing.stripe_events where stripe_event_id = 'evt_testexpired' and $1::text is not null`)).toBe(0);
+      const left = async (sql: string, values: unknown[] = []) => (await client.query<{ n: number }>(sql, values)).rows[0]?.n;
+      expect(await left('select count(*)::int as n from billing.customers where user_id = $1', [gone])).toBe(0);
+      expect(await left('select count(*)::int as n from billing.subscriptions where user_id = $1', [gone])).toBe(0);
+      expect(await left(`select count(*)::int as n from billing.invoices where stripe_invoice_id = 'in_test2'`)).toBe(0);
+      expect(await left(`select count(*)::int as n from billing.stripe_events where stripe_event_id = 'evt_testexpired'`)).toBe(0);
     } finally {
       await client.query('rollback');
       await client.end();
