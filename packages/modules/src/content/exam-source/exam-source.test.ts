@@ -18,7 +18,7 @@ describe('createExamContentSource', () => {
     });
     expect(calls[0]?.actor).toEqual({ kind: 'system' });
     expect(calls[0]?.values).toEqual([Q, 3]);
-    expect(calls[0]?.text).toMatch(/item_type = 'examQuestion' and i.published_version = \$2 and i.unpublished_at is null/);
+    expect(calls[0]?.text).toMatch(/\$2 in \(i.published_version_en, i.published_version_sv\)\s+and i.unpublished_at is null/);
   });
 
   it('returns undefined for a version that is not published now', async () => {

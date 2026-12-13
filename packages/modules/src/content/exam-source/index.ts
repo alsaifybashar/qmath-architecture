@@ -1,5 +1,5 @@
 import type { ModuleDb } from '../../db.js';
-import type { ExamContentSource, PublishedQuestion } from '../../exams/templates/projection.js';
+import type { ExamContentSource, PublishedQuestion } from '../../exams/templates/index.js';
 
 interface QuestionRow {
   course_id: string | null;
@@ -16,7 +16,7 @@ interface QuestionRow {
 
 /**
  * Content's reader for the exams projection (README §4.4), on content's own role. An exam question is the CMS item
- * `examQuestion` whose id is the question-bank `question_id`, published at the bank version of the same number; the
+ * `examQuestion` whose id is the question-bank `question_id`, live in either locale at the bank version of the same number (per-locale columns: versions are numbered across locales); the
  * answer data comes from `content.questions`. Returns undefined unless that exact version is the one published now. A
  * database failure throws, so the exams consumer retries. Answer data is never logged; only the item ID is.
  */
@@ -28,8 +28,9 @@ export function createExamContentSource(db: ModuleDb, log: (entry: Record<string
           `select i.course_id, i.topic_ids, i.premium, q.type, q.stem, q.answer_key, q.tolerance::text as tolerance, q.units,
                   q.symbolic_form, q.rubric
              from content.items i
-             left join content.questions q on q.question_id = i.id and q.version = i.published_version
-            where i.id = $1 and i.item_type = 'examQuestion' and i.published_version = $2 and i.unpublished_at is null`,
+             left join content.questions q on q.question_id = i.id and q.version = $2
+            where i.id = $1 and i.item_type = 'examQuestion' and $2 in (i.published_version_en, i.published_version_sv)
+              and i.unpublished_at is null`,
           [questionId, version],
         );
         return rows[0];
