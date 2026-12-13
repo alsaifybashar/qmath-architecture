@@ -110,7 +110,6 @@ export function renderCalendar(items: readonly FeedItem[], nowMs: number): strin
       `UID:${item.item_id}@planner.qmath`,
       `DTSTAMP:${stamp(nowMs)}`,
       `DTSTART:${start}`,
-      `DTEND:${start}`,
       `SUMMARY:${text(item.title)}`,
       `CATEGORIES:${item.type}`,
       'END:VEVENT',
