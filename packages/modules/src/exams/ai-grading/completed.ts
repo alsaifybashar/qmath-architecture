@@ -10,19 +10,21 @@ import { finalizeAttempt } from '../repo/exams-repo.js';
  */
 export async function applyAiGradingCompleted(event: ConsumedEvent<'ai.grading.completed'>, { tx }: HandlerContext): Promise<void> {
   const d = event.data;
-  const { rows } = await tx.query<{ user_id: string; question_id: string; max_score: string | null }>(
-    `select user_id, question_id, max_score from exams.attempt_items
+  const { rows } = await tx.query<{ user_id: string; question_id: string; max_score: string | null; status: string }>(
+    `select user_id, question_id, max_score, status from exams.attempt_items
       where ai_request_id = $1 and attempt_id = $2 and status in ('GRADING_AI', 'PENDING_AI') for update`,
     [d.requestId, d.attemptId],
   );
   const first = rows[0];
   if (first === undefined) return;
   const results = new Map(d.items.map((i) => [i.questionId, i]));
+  let changed = false;
   for (const row of rows) {
     const result = results.get(row.question_id);
     const status = d.status === 'COMPLETED' ? (result ? 'GRADED' : 'NEEDS_REVIEW')
       : d.status === 'QUOTA_EXCEEDED' || d.status === 'PENDING_AI' ? 'PENDING_AI'
       : 'NEEDS_REVIEW';
+    changed ||= status !== row.status;
     const score = status === 'GRADED' && result ? Math.min(result.score, Number(row.max_score ?? result.score)) : null;
     await tx.query(
       `update exams.attempt_items set status = $3, score = $4, provisional = $5, ai_feedback_key = coalesce($6, ai_feedback_key),
@@ -31,5 +33,6 @@ export async function applyAiGradingCompleted(event: ConsumedEvent<'ai.grading.c
       [d.attemptId, row.question_id, status, score, status === 'GRADED' ? (result?.provisional ?? true) : null, result?.feedbackS3Key ?? null],
     );
   }
-  await finalizeAttempt(tx, first.user_id, d.attemptId, { correlationId: event.meta.correlationId, causationId: event.meta.eventId });
+  // A repeated quota result leaves every item PENDING_AI: no new exam.graded for an unchanged attempt.
+  if (changed) await finalizeAttempt(tx, first.user_id, d.attemptId, { correlationId: event.meta.correlationId, causationId: event.meta.eventId });
 }

@@ -8,12 +8,12 @@ const REQUEST = '01JTESTEXAMSA1C0MP1ETER001';
 const Q = ['01JTESTEXAMSA1C0MP1ETEQ001', '01JTESTEXAMSA1C0MP1ETEQ002'];
 type Data = ConsumedEvent<'ai.grading.completed'>['data'];
 
-function run(status: Data['status'], items: Data['items'], waiting = Q) {
+function run(status: Data['status'], items: Data['items'], waiting = Q, current = 'GRADING_AI') {
   const calls: { text: string; values: readonly unknown[] }[] = [];
   const tx: Sql = {
     query: async <R extends object>(text: string, values: readonly unknown[] = []) => {
       calls.push({ text, values });
-      if (text.includes('ai_request_id = $1')) return { rows: waiting.map((question_id) => ({ user_id: USER, question_id, max_score: '4' })) as unknown as R[] };
+      if (text.includes('ai_request_id = $1')) return { rows: waiting.map((question_id) => ({ user_id: USER, question_id, max_score: '4', status: current })) as unknown as R[] };
       return { rows: [] as R[] };
     },
   };
@@ -48,6 +48,11 @@ describe('applyAiGradingCompleted', () => {
     for (const status of ['QUOTA_EXCEEDED', 'PENDING_AI'] as const) {
       expect((await run(status, [])).updates.map((u) => u[2])).toEqual(['PENDING_AI', 'PENDING_AI']);
     }
+  });
+
+  it('does not re-finalize when a repeated quota result leaves the items PENDING_AI', async () => {
+    expect((await run('QUOTA_EXCEEDED', [], Q, 'PENDING_AI')).finalized).toBe(false);
+    expect((await run('COMPLETED', [item(Q[0] as string, 1)], Q, 'PENDING_AI')).finalized).toBe(true);
   });
 
   it('changes nothing for a duplicate, a late replay or an erased user (no item of the request still waiting)', async () => {
