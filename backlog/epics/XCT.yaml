@@ -56,6 +56,7 @@ tasks:
     owns_paths:
       - apps/web/app/api/internal/jobs/**
       - apps/admin/app/api/internal/jobs/**
+      - apps/admin/vercel.json
       - apps/web/app/api/internal/consumers/admin/consumer.ts
       - apps/web/app/api/internal/consumers/content/consumer.ts
       - apps/web/app/api/internal/consumers/exams/consumer.ts
@@ -76,13 +77,14 @@ tasks:
     description: >
       Code that exists on main but nothing runs. Add internal job routes (POST /api/internal/jobs/{job}, shared consumer
       secret, 401 otherwise, api.md §1) and schedule them with pg_cron through one pg_net helper (platform.call_job,
-      modelled on platform.trigger_consumers and its vault secrets), using the README §7 job names:
-      (1) content publisher: drain the content_publish queue with createContentPublisher (CNT-03) every 30 s and right
+      modelled on platform.trigger_consumers and its vault secrets). Admin-app jobs use Vercel crons in apps/admin/vercel.json
+      like audit-export, because the admin app is behind the IP allowlist. Job names (README §7 where listed):
+      (1) content-publish: drain the content_publish queue with createContentPublisher (CNT-03) every 30 s and right
       after a publish is enqueued, with the Storage store and the Vercel cache purge;
       (2) exam-autosubmit every minute with autosubmitSweep (EXM-04);
       (3) gdpr-tracker-check hourly with checkTrackers (PRF-03), which is also what finalises erasures;
       (4) cost-snapshot at 07:00 with runCostSnapshot (ADM-04) in the admin app;
-      (5) queue and dead-letter metrics every 5 min with reportContentQueueMetrics (CNT-08) and reportAdminQueueMetrics (ADM-06).
+      (5) queue-metrics every 5 min with reportContentQueueMetrics (CNT-08) and reportAdminQueueMetrics (ADM-06).
       In every existing consumer route (admin, content, exams, profile, tutor) check the module's own maintenance copy
       first and return 503 MAINTENANCE without reading the queue. In finalizeErasure, delete the profile rows through
       profilePrivacy.erase (PRF-06) instead of calling profile.erase_user_rows directly, so the profile outbox rows go too;

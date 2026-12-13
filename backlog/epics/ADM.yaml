@@ -42,13 +42,14 @@ tasks:
       AWB-02 needs their routes too, and DELETE shares a route file with GET /users/{userId}.
       Erasure is two-person: DELETE records a pending request in the admin schema (requester, reason in the audit row
       only), and approve (admin-super, approver must differ from requester) calls a new profile admin-port operation
-      that opens the GRACE tracker with requested_by 'admin' and emits user.deletion.requested. Profile keeps its
+      that does events.md §6.1 step 1 in one transaction: open the GRACE tracker with requested_by 'admin', ban the
+      auth user with profile.ban_for_erasure and sign out all sessions, and write user.deletion.requested to the outbox. Profile keeps its
       statuses GRACE/IN_PROGRESS/COMPLETED/CANCELLED; PENDING_APPROVAL and STUCK exist only in the admin view.
-      Cancel ends a GRACE erasure through the profile port (user.deletion.cancelled). The list merges pending approvals
+      Cancel ends a GRACE erasure through the profile port, unbans the user and emits user.deletion.cancelled. The list merges pending approvals
       with profile's trackers and their per-module status. Redrive returns 202 {jobId}. Events carry IDs only.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules
       - pnpm turbo run typecheck --filter=@qmath/admin
       - pnpm run db:lint
       - pnpm run db:test
-    done_when: "Every listed route matches admin.yaml, an erasure needs a second admin-super who is not the requester, a cancelled grace erasure never runs, and tests prove a student identity and a wrong admin role are refused."
+    done_when: "Every listed route matches admin.yaml, an erasure needs a second admin-super who is not the requester, the user is banned and signed out during grace and unbanned on cancel, a cancelled grace erasure never runs, and tests prove a student identity and a wrong admin role are refused."
