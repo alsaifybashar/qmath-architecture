@@ -1,0 +1,61 @@
+.qm-course-list {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--qm-space-3);
+}
+
+.qm-lesson-body {
+  max-width: 48rem;
+}
+
+.qm-lesson-body .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.qm-math-error {
+  color: var(--qm-warning-text);
+  background: var(--qm-warning-bg);
+}
+
+.qm-widget {
+  margin: var(--qm-space-6) 0;
+  padding: var(--qm-space-4);
+  border: 1px solid var(--qm-border);
+  border-radius: var(--qm-radius);
+  background: var(--qm-surface);
+}
+
+.qm-widget svg {
+  display: block;
+  width: 100%;
+  max-width: 600px;
+  height: auto;
+}
+
+.qm-widget-curve {
+  fill: none;
+  stroke: var(--qm-accent);
+  stroke-width: 2;
+}
+
+.qm-widget-mesh {
+  stroke-width: 1;
+}
+
+.qm-widget-axis {
+  stroke: var(--qm-border);
+}
+
+.qm-widget-range {
+  font-size: var(--qm-text-sm);
+  color: var(--qm-muted);
+}
+
+.qm-widget-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qm-space-2);
+}

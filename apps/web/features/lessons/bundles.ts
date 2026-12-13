@@ -1,0 +1,61 @@
+import type { ContentComponents } from '@qmath/contracts/api';
+import type { Locale } from '../../i18n/config';
+
+type Schemas = ContentComponents['schemas'];
+export type Catalog = Schemas['Catalog'];
+export type Lesson = Schemas['Lesson'];
+// The publisher adds `bundlePath` to each outline lesson (packages/modules/src/content/publisher/bundle.ts); the
+// contract's LessonSummary does not list it yet.
+export type OutlineLesson = Schemas['LessonSummary'] & { bundlePath?: string };
+export type Outline = Omit<Schemas['CourseOutline'], 'chapters'> & { chapters: (Omit<Schemas['Chapter'], 'lessons'> & { lessons: OutlineLesson[] })[] };
+
+export type Loaded<T> = { state: 'loading' } | { state: 'ok'; data: T } | { state: 'premium' } | { state: 'error' };
+
+export const catalogPath = (locale: Locale) => `/content/v1/${locale}/catalog.json`;
+export const outlinePath = (locale: Locale, courseId: string) => `/content/v1/${locale}/courses/${encodeURIComponent(courseId)}/outline.json`;
+export const ACCESS_PATH = '/api/content/v1/access';
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const hasStrings = (v: Record<string, unknown>, ...keys: string[]) => keys.every((k) => typeof v[k] === 'string');
+
+export function isCatalog(v: unknown): v is Catalog {
+  return isRecord(v) && Array.isArray(v['courses']) && v['courses'].every((c) => isRecord(c) && hasStrings(c, 'courseId', 'title'));
+}
+
+export function isOutline(v: unknown): v is Outline {
+  return (
+    isRecord(v) &&
+    hasStrings(v, 'courseId', 'title') &&
+    Array.isArray(v['chapters']) &&
+    v['chapters'].every((c) => isRecord(c) && hasStrings(c, 'chapterId', 'title') && Array.isArray(c['lessons']) && c['lessons'].every((l) => isRecord(l) && hasStrings(l, 'lessonId', 'title')))
+  );
+}
+
+export function isLesson(v: unknown): v is Lesson {
+  return isRecord(v) && hasStrings(v, 'lessonId', 'title', 'body') && (v['widgets'] === undefined || Array.isArray(v['widgets']));
+}
+
+export function findLesson(outline: Outline, lessonId: string): OutlineLesson | undefined {
+  return outline.chapters.flatMap((c) => c.lessons).find((l) => l.lessonId === lessonId);
+}
+
+/**
+ * Reads a static bundle from the CDN; no module API is involved, so lessons load with every backend down. A premium
+ * bundle refused for want of the entitlement cookie asks the content module for one (`GET /api/content/v1/access`)
+ * and retries once; if that is refused too, the student is on the free tier.
+ */
+export async function loadBundle<T>(path: string, guard: (v: unknown) => v is T, fetchImpl: typeof fetch = fetch): Promise<Loaded<T>> {
+  try {
+    let response = await fetchImpl(path);
+    if ((response.status === 401 || response.status === 403) && path.startsWith('/content/v1/premium/')) {
+      const access = await fetchImpl(ACCESS_PATH, { credentials: 'same-origin' });
+      if (!access.ok) return { state: access.status === 403 || access.status === 401 ? 'premium' : 'error' };
+      response = await fetchImpl(path);
+    }
+    if (!response.ok) return { state: 'error' };
+    const body: unknown = await response.json();
+    return guard(body) ? { state: 'ok', data: body } : { state: 'error' };
+  } catch {
+    return { state: 'error' };
+  }
+}
