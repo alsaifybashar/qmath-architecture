@@ -4,6 +4,7 @@ export type {
   AdminContext,
   AdminRouteSpec,
   FlagRouteArgs,
+  GdprRouteArgs,
   JobRouteArgs,
   MaintenanceRouteArgs,
   RequestContext,
