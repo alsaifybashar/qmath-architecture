@@ -202,12 +202,20 @@ describe('tutor stream', () => {
     expect(t.calls.some((c) => c.text.startsWith('insert into tutor.messages'))).toBe(false);
   });
 
-  it('settles the reserved worst case when Bedrock fails after streaming text', async () => {
+  it('settles the reserved worst case but does not count the question when Bedrock fails after streaming text', async () => {
     const t = setup({ events: [{ type: 'text', text: 'Först' }, Object.assign(new Error('t'), { name: 'TimeoutError' })] });
     const { frames } = await run(t);
     expect(frames.map((f) => f.event)).toEqual(['meta', 'delta', 'error']);
     expect(frames[2]).toMatchObject({ data: { code: 'MODEL_TIMEOUT' } });
     expect(t.log.at(-1)).toBe('settle:undefined');
+    expect(t.calls.find((c) => c.text.includes('greatest(questions - 1'))?.values).toEqual([USER, '2026-12-13', '2026-12-01', 0]);
+  });
+
+  it('settles a timeout during unstreamed thinking instead of releasing it', async () => {
+    const t = setup({ events: [Object.assign(new Error('t'), { name: 'TimeoutError' })] });
+    await run(t, body({ mode: 'deep' }));
+    expect(t.log.at(-1)).toBe('settle:undefined');
+    expect(t.calls.find((c) => c.text.includes('greatest(questions - 1'))?.values.at(-1)).toBe(1);
   });
 
   it('sends a ping comment while the model is silent', async () => {

@@ -42,6 +42,8 @@ export interface TutorStreamDeps {
 }
 
 const HISTORY_TURNS = 6;
+// Errors that mean Bedrock never accepted the request, so nothing was charged (see release in quotas/reserve.ts).
+const UNCHARGED = new Set(['BreakerOpenError', 'ThrottlingException', 'ServiceQuotaExceededException', 'ValidationException', 'AccessDeniedException', 'ResourceNotFoundException']);
 const CHARS_PER_TOKEN = 3;
 const MAX_STORED_CHARS = 20_000;
 
@@ -154,9 +156,11 @@ export function createTutorStream(deps: TutorStreamDeps) {
           } else end = ev;
         }
       } catch (error) {
-        // Nothing streamed: Bedrock charged nothing we know of, so the question is not counted (api.md §5). After the
-        // first token Bedrock has been paid: settle the reserved worst case so the cap stays true.
-        await (text === '' ? quotas.release(reservation) : quotas.settle(reservation, undefined)).catch((e: unknown) => reportError(e, { module: 'tutor' }));
+        // api.md §5: the question is not counted. The spend is released only when Bedrock refused the request outright;
+        // otherwise it may have charged input and unstreamed thinking, so the reserved worst case is settled (the cap
+        // stays true) and only the question is taken off the counters.
+        const refused = text === '' && UNCHARGED.has((error as Error).name);
+        await (refused ? quotas.release(reservation) : chargeWithoutCounting(reservation)).catch((e: unknown) => reportError(e, { module: 'tutor' }));
         if (!signal.aborted) reportError(error, { correlationId: ctx.correlationId, module: 'tutor' });
         const timeout = (error as Error).name === 'TimeoutError' || (error as Error).name === 'AbortError';
         send({ event: 'error', data: { code: timeout ? 'MODEL_TIMEOUT' : 'MODEL_ERROR', retryable: true, message: STREAM_ERROR } });
@@ -191,6 +195,17 @@ export function createTutorStream(deps: TutorStreamDeps) {
       });
     });
   };
+
+  async function chargeWithoutCounting(r: Reservation): Promise<void> {
+    await quotas.settle(r, undefined);
+    await deps.db.run({ kind: 'system' }, (tx) =>
+      tx.query(
+        `update tutor.usage_counters set questions = greatest(questions - 1, 0), deep = greatest(deep - $4, 0)
+          where user_id = $1 and ((period = 'day' and period_start = $2::date) or (period = 'month' and period_start = $3::date))`,
+        [r.userId, r.day, r.month, r.deep ? 1 : 0],
+      ),
+    );
+  }
 
   type Base = {
     uid: string; tenant: string; conv: repo.ConversationRow; lessonVersion: number | undefined; question: string;
