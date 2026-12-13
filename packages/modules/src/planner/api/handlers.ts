@@ -15,6 +15,7 @@ import {
   scheduleReminders,
   stockholmDate,
 } from '../domain/planner.js';
+import * as ical from '../ical/index.js';
 import * as repo from '../repo/planner-repo.js';
 import type { ItemRow } from '../repo/planner-repo.js';
 
@@ -167,6 +168,45 @@ export function createPlannerApi(deps: PlannerApiDeps) {
     });
   };
 
+  const getIcalFeed: PlannerHandler = async (request) => {
+    const c = await caller(request);
+    return ok(200, await c.run((tx) => ical.feedState(tx, c.uid)));
+  };
+
+  // Idempotency-Key is not honoured here: a stored replay would keep the bearer URL in planner.idempotency_keys. A
+  // retried POST rotates again, which only revokes the URL the client never saw.
+  const createIcalFeed: PlannerHandler = async (request) => {
+    const c = await caller(request);
+    const token = await c.run((tx) => ical.rotateFeed(tx, { userId: c.uid, tenantId: c.tenant }, now()));
+    return ok(201, { url: `${new URL(request.url).origin}/api/planner/v1/ical/${token}.ics` });
+  };
+
+  const revokeIcalFeed: PlannerHandler = async (request) => {
+    const c = await caller(request);
+    await c.run((tx) => ical.revokeFeed(tx, c.uid));
+    return ok(204);
+  };
+
+  /**
+   * Public: the token in the path is the credential (api.md §4.7). Unknown, revoked and malformed tokens all answer the
+   * same 404. The path is redacted from logs and Sentry by @qmath/server; this handler never logs the token.
+   */
+  const getIcalCalendar: PlannerHandler<{ file: string }> = async (request, _ctx, { file }) => {
+    const problem = await checkMaintenance(deps.maintenance, MODULE, request.method, new URL(request.url).pathname, now());
+    if (problem) throw problem;
+    const token = file.endsWith('.ics') ? file.slice(0, -4) : '';
+    const items = await deps.db.run({ kind: 'system' }, async (tx) => {
+      const owner = await ical.feedOwner(tx, token);
+      return owner === undefined ? undefined : ical.feedItems(tx, owner);
+    });
+    if (items === undefined) throw problems.notFound();
+    return {
+      status: 200,
+      body: ical.renderCalendar(items, now()),
+      headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': ical.ICAL_CACHE_CONTROL, 'referrer-policy': 'no-referrer' },
+    };
+  };
+
   const getHealth: PlannerHandler = async () => {
     if (!deps.configured()) throw problems.dependencyUnavailable({ detail: 'Configuration is incomplete' });
     try {
@@ -177,7 +217,7 @@ export function createPlannerApi(deps: PlannerApiDeps) {
     return ok(200, { status: 'ok', module: MODULE, version: deps.version });
   };
 
-  return { listItems, createItem, updateItem, deleteItem, completeItem, getHabits, getHealth };
+  return { listItems, createItem, updateItem, deleteItem, completeItem, getHabits, getIcalFeed, createIcalFeed, revokeIcalFeed, getIcalCalendar, getHealth };
 }
 
 export type PlannerApi = ReturnType<typeof createPlannerApi>;
