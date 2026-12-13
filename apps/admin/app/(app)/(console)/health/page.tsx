@@ -43,7 +43,7 @@ export default async function HealthPage() {
             <tr key={h.module}>
               <th scope="row">{h.module}</th>
               <td><Status level={alarmLevel(h.alarmState)} m={m} label={h.alarmState} /></td>
-              <td className="qo-num">{num(h.p95Ms, ' ms')}</td>
+              <td className="qo-num">{num(h.p95Ms === undefined ? undefined : Math.round(h.p95Ms), ' ms')}</td>
               <td className="qo-num">{num(h.errors5xx)}</td>
               <td className="qo-num">{num(h.dlqDepth)}</td>
               <td>{h.breakerState === undefined ? <span className="qa-muted">{m.notReported}</span> : <Status level={breakerLevel(h.breakerState)} m={m} label={h.breakerState} />}</td>
