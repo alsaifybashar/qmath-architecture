@@ -1,0 +1,36 @@
+import type { Sql } from '@qmath/events';
+import { describe, expect, it } from 'vitest';
+import { examsPrivacy } from '../events/privacy.js';
+
+const USER = '01JTESTEXAMSPR1VACY0000001';
+
+function recorder() {
+  const calls: { text: string; values: readonly unknown[] }[] = [];
+  const tx: Sql = {
+    query: async <R extends object>(text: string, values: readonly unknown[] = []) => {
+      calls.push({ text, values });
+      return { rows: [{ n: 0 }] as unknown as R[] };
+    },
+  };
+  return { tx, calls };
+}
+
+// The full export and erasure run against Postgres in test/integration/exams/privacy.test.ts.
+describe('examsPrivacy', () => {
+  it('reads and deletes only the given user, never with select *', async () => {
+    const { tx, calls } = recorder();
+    await examsPrivacy.export(tx, USER);
+    await examsPrivacy.erase(tx, USER);
+    for (const c of calls) {
+      expect(c.values).toEqual([USER]);
+      expect(c.text).toMatch(/where (user_id|message ->> 'userId') = \$1/);
+      expect(c.text).not.toMatch(/select \*/);
+    }
+  });
+
+  it('propagates a database failure so the message is retried', async () => {
+    const tx: Sql = { query: async () => Promise.reject(new Error('db down')) };
+    await expect(examsPrivacy.erase(tx, USER)).rejects.toThrow('db down');
+    await expect(examsPrivacy.export(tx, USER)).rejects.toThrow('db down');
+  });
+});

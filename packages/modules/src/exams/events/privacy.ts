@@ -32,6 +32,7 @@ export const examsPrivacy: PrivacyParticipant = {
            from exams.review_requests where user_id = $1 order by request_id`,
       ),
       entitlement: (await q('select tier, status, current_period_end, updated_at from exams.entitlements where user_id = $1'))[0] ?? null,
+      idempotencyKeys: await q('select scoped_key, status, result, expires_at, created_at from exams.idempotency_keys where user_id = $1 order by scoped_key'),
     };
   },
 
@@ -49,6 +50,13 @@ export const examsPrivacy: PrivacyParticipant = {
         exercise_attempts: await gone('exercise_attempts'),
         entitlements: await gone('entitlements'),
         idempotency_keys: await eraseIdempotencyKeys(tx, 'exams', userId),
+        // Waiting symbolic-grading messages carry the userId (shortcut: the DLQ and archive need a grant first, EXM-06b).
+        symbolic_queue: count(
+          (await tx.query<{ n: number }>(
+            `with gone as (delete from pgmq.q_exams_symbolic where message ->> 'userId' = $1 returning 1) select count(*)::int as n from gone`,
+            [userId],
+          )).rows,
+        ),
       },
     };
   },

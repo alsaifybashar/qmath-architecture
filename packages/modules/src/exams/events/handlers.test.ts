@@ -52,7 +52,7 @@ describe('exams event handlers', () => {
     const [event] = outbox(calls);
     expect(event).toMatchObject({ 'detail-type': 'gdpr.erasure.completed', data: { userId: USER, module: 'exams' } });
     expect(Object.keys(event?.data['deletedCounts'] as object).sort()).toEqual(
-      ['attempt_items', 'attempts', 'entitlements', 'exercise_attempts', 'idempotency_keys', 'outbox', 'review_requests'],
+      ['attempt_items', 'attempts', 'entitlements', 'exercise_attempts', 'idempotency_keys', 'outbox', 'review_requests', 'symbolic_queue'],
     );
   });
 
