@@ -44,9 +44,11 @@ function build() {
 
 /** Built on first use so `next build` needs no database settings. */
 export async function consume(request: Request): ReturnType<Consume> {
+  const started = Date.now();
   const { consumer, email } = (built ??= build());
   // The consumer checks the bearer token first and throws 401; email goes out only after it passed.
   const events = await consumer(request);
-  const sent = await sendEmailBatch(email);
+  // maxDuration is 30 s: no send starts after 25 s, so the last one (3 s timeout) ends inside it.
+  const sent = await sendEmailBatch(email, started + 25_000);
   return { ...events, body: { events: events.body, email: sent } };
 }

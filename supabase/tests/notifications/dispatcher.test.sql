@@ -1,5 +1,5 @@
 begin;
-select plan(11);
+select plan(13);
 
 select has_column('notifications', 'inbox', 'dedupe_key', 'the inbox has a dedupe key');
 select ok(exists (select 1 from pgmq.list_queues() where queue_name = q), format('queue %s exists', q))
@@ -38,6 +38,18 @@ select is(
 select lives_ok(
   $$select pgmq.delete('notifications_email', (select max(msg_id) from pgmq.q_notifications_email))$$,
   'the sender deletes a sent job'
+);
+select set_config('qm.actor', '', true);
+
+-- Student A cannot see student B's rows, nor write inbox rows to probe B's dedupe keys.
+select set_config('request.jwt.claims', '{"role": "authenticated", "qm:uid": "01J7NT0S00000000000000001B"}', true);
+select is((select count(*)::int from notifications.inbox where user_id = '01J7NT0S00000000000000001A'), 0,
+  'a student sees no other student''s notifications');
+select throws_ok(
+  $$insert into notifications.inbox (notification_id, user_id, kind, title, body, dedupe_key)
+    values ('01J7NT0N00000000000000001D', '01J7NT0S00000000000000001B', 'examResults', '{"en": "x", "sv": "x"}',
+            '{"en": "x", "sv": "x"}', 'exam.graded:att_1')$$,
+  '42501', null, 'a student cannot write inbox rows'
 );
 reset role;
 

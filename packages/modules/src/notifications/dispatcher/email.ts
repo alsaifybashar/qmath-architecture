@@ -27,6 +27,7 @@ export interface EmailSenderDeps {
   /** `https://app.qmath.<tld>`, for the unsubscribe URL. */
   appBaseUrl: string;
   unsubscribeSecret: () => SharedSecrets;
+  now?: () => number;
   /** One entry per job: IDs and outcomes only, never the address. */
   log?: (entry: { queue: string; msgId: string; outcome: EmailOutcome; detailType?: string; errorName?: string }) => void;
 }
@@ -62,7 +63,12 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
  * send leaves the job for a retry after the visibility timeout; after 5 reads `read_events` moves it to
  * `notifications_email_dlq` for re-drive. While the provider is down the batch stops at the first unavailable error.
  */
-export async function sendEmailBatch(deps: EmailSenderDeps): Promise<Record<EmailOutcome, number> & { read: number }> {
+export async function sendEmailBatch(
+  deps: EmailSenderDeps,
+  /** Epoch ms after which no send starts: the caller's route budget minus one send timeout and 1 s (ADR-0032). */
+  stopAt = Infinity,
+): Promise<Record<EmailOutcome, number> & { read: number }> {
+  const now = deps.now ?? Date.now;
   const result = { read: 0, sent: 0, skipped: 0, 'dead-lettered': 0, failed: 0 };
   const { rows } = await deps.db.run({ kind: 'system' }, (tx) =>
     tx.query<{ msg_id: string | number; message: unknown }>('select msg_id, message from notifications.read_events($1, $2, $3, $4)', [
@@ -74,6 +80,8 @@ export async function sendEmailBatch(deps: EmailSenderDeps): Promise<Record<Emai
   );
   result.read = rows.length;
   for (const msg of rows) {
+    // Unstarted jobs become visible again after the visibility timeout.
+    if (now() >= stopAt) break;
     const msgId = String(msg.msg_id);
     const parsed = jobSchema.safeParse(msg.message);
     let outcome: EmailOutcome;

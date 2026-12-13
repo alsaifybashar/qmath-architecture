@@ -124,6 +124,16 @@ describe('sendEmailBatch', () => {
     expect(sent).toHaveLength(0);
   });
 
+  it('starts no send after the deadline', async () => {
+    let t = 0;
+    const { deps, sent } = setup({ messages: [job(), job({ key: 'evt-2' })] }, { now: () => t });
+    deps.send = async (e) => {
+      sent.push(e);
+      t = 10;
+    };
+    expect(await sendEmailBatch(deps, 10)).toMatchObject({ read: 2, sent: 1 });
+  });
+
   it('dead-letters a malformed job at once', async () => {
     const { deps, calls } = setup({ messages: [{ key: 'x', detailType: 'user.updated' }] });
     expect(await sendEmailBatch(deps)).toMatchObject({ 'dead-lettered': 1 });
