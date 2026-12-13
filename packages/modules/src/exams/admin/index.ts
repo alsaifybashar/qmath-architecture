@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { ModuleDb } from '../../db.js';
 import type { ItemStatus } from '../domain/exam.js';
 import { iso } from '../domain/grading.js';
-import { finishGrading } from '../repo/exams-repo.js';
+import { finalizeAttempt } from '../repo/exams-repo.js';
 
 type S = AdminComponents['schemas'];
 export type NeedsReviewItem = S['NeedsReviewItem'];
@@ -24,7 +24,7 @@ export type ReviewDecision = S['ReviewDecision'];
  */
 export interface ExamsAdminPort {
   listNeedsReview(admin: AdminIdentity, query: URLSearchParams): Promise<Page<NeedsReviewItem>>;
-  decide(admin: AdminIdentity, requestId: string, questionId: string, input: unknown): Promise<NeedsReviewItem>;
+  decide(admin: AdminIdentity, requestId: string, questionId: string, input: unknown, ctx: { correlationId: string }): Promise<NeedsReviewItem>;
 }
 
 const REVIEWERS: readonly AdminGroup[] = ['grader', 'admin-support'];
@@ -94,7 +94,7 @@ export function createExamsAdmin(deps: { db: ModuleDb; now?: () => number }): Ex
       return { items: built.items.map(toItem), nextCursor: built.nextCursor };
     },
 
-    async decide(admin, requestId, questionId, input) {
+    async decide(admin, requestId, questionId, input, ctx) {
       assertAdmin(admin, GRADERS);
       if (!ULID.test(requestId) || !ULID.test(questionId)) throw problems.notFound();
       const parsed = decisionSchema.safeParse(input);
@@ -102,7 +102,7 @@ export function createExamsAdmin(deps: { db: ModuleDb; now?: () => number }): Ex
         throw problems.validationFailed(parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })));
       }
       const { score, feedback } = parsed.data;
-      return db.run(system, (tx) => decideInTx(tx, admin.adminId, requestId, questionId, score, feedback, toItem));
+      return db.run(system, (tx) => decideInTx(tx, admin.adminId, requestId, questionId, score, feedback, toItem, ctx.correlationId));
     },
   };
 }
@@ -115,6 +115,7 @@ async function decideInTx(
   score: number,
   feedback: string,
   toItem: (row: QueueRow) => NeedsReviewItem,
+  correlationId: string,
 ): Promise<NeedsReviewItem> {
   const request = (
     await tx.query<{ attempt_id: string; user_id: string; decided_at: Date | null; created_at: Date }>(
@@ -149,17 +150,8 @@ async function decideInTx(
       where attempt_id = $1 and question_id = $2 and decided_at is null`,
     [attemptId, questionId, adminId, score, bilingual],
   );
-  const statuses = (
-    await tx.query<{ status: ItemStatus | null }>(`select status from exams.attempt_items where user_id = $1 and attempt_id = $2`, [
-      item.user_id,
-      attemptId,
-    ])
-  ).rows.map((r) => r.status);
-  // gradingStatusOf counts review states as done, so the attempt stays open while any item still waits for a grader.
-  if (statuses.every((st) => st === 'GRADED')) {
-    // shortcut: exam.graded is not emitted yet (no producer for it exists, see autosubmit/submit.ts); emit it here in this transaction once it does.
-    await finishGrading(tx, item.user_id, attemptId, 'COMPLETE');
-  }
+  // exam.graded carries the human score in this transaction; final once no item waits for a grader.
+  await finalizeAttempt(tx, item.user_id, attemptId, { correlationId });
   return {
     ...toItem({
       request_id: requestId,
