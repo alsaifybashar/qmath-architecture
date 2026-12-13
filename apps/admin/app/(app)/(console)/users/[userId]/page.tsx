@@ -1,16 +1,13 @@
-import type { AdminComponents } from "@qmath/contracts/api";
-import Link from "next/link";
-import { GET as getUser } from "../../../../api/admin/v1/users/[userId]/route";
-import {
-  callAdmin,
-  requireSection,
-} from "../../../../../features/ops/admin-call";
-import { Notice } from "../../../../../features/ops/views";
-import { userAction } from "../../../../../features/users/actions";
-import { outcome, userMessages } from "../../../../../features/users/messages";
-import "../../../../../features/ops/ops.css";
+import type { AdminComponents } from '@qmath/contracts/api';
+import Link from 'next/link';
+import { GET as getUser } from '../../../../api/admin/v1/users/[userId]/route';
+import { callAdmin, requireSection } from '../../../../../features/ops/admin-call';
+import { Notice } from '../../../../../features/ops/views';
+import { userAction } from '../../../../../features/users/actions';
+import { outcome, userMessages } from '../../../../../features/users/messages';
+import '../../../../../features/ops/ops.css';
 
-type UserOverview = AdminComponents["schemas"]["UserOverview"];
+type UserOverview = AdminComponents['schemas']['UserOverview'];
 
 /** Viewing is audited by the route as `pii.view`; actions show the route's correlation ID as the audit reference. */
 export default async function UserPage({
@@ -20,37 +17,22 @@ export default async function UserPage({
   params: Promise<{ userId: string }>;
   searchParams: Promise<{ done?: string; error?: string; ref?: string }>;
 }) {
-  await requireSection("users");
-  const [{ userId }, q, m] = await Promise.all([
-    params,
-    searchParams,
-    userMessages(),
-  ]);
-  const user = await callAdmin<
-    UserOverview,
-    [{ params: Promise<{ userId: string }> }]
-  >(
+  await requireSection('users');
+  const [{ userId }, q, m] = await Promise.all([params, searchParams, userMessages()]);
+  const user = await callAdmin<UserOverview, [{ params: Promise<{ userId: string }> }]>(
     getUser,
     `/users/${encodeURIComponent(userId)}`,
     {},
     { params: Promise.resolve({ userId }) },
   );
-  const action = (
-    name: string,
-    label: string,
-    reason: "required" | "optional" | "none",
-  ) => (
+  const action = (name: string, label: string, reason: 'required' | 'optional' | 'none') => (
     <form action={userAction} className="qo-form">
       <input type="hidden" name="userId" value={userId} />
       <input type="hidden" name="action" value={name} />
-      {reason !== "none" && (
+      {reason !== 'none' && (
         <label>
-          {reason === "required" ? m.reason : m.reasonOptional}
-          <input
-            name="reason"
-            maxLength={500}
-            required={reason === "required"}
-          />
+          {reason === 'required' ? m.reason : m.reasonOptional}
+          <input name="reason" maxLength={500} required={reason === 'required'} />
         </label>
       )}
       <button type="submit">{label}</button>
@@ -94,16 +76,13 @@ export default async function UserPage({
             {user.body.flags !== undefined && user.body.flags.length > 0 && (
               <>
                 <dt>{m.flags}</dt>
-                <dd>{user.body.flags.join(", ")}</dd>
+                <dd>{user.body.flags.join(', ')}</dd>
               </>
             )}
           </dl>
-          {user.body.status === "active" &&
-            action("suspend", m.suspend, "required")}
-          {user.body.status === "suspended" &&
-            action("reinstate", m.reinstate, "optional")}
-          {user.body.status !== "deleted" &&
-            action("export", m.exportData, "none")}
+          {user.body.status === 'active' && action('suspend', m.suspend, 'required')}
+          {user.body.status === 'suspended' && action('reinstate', m.reinstate, 'optional')}
+          {user.body.status !== 'deleted' && action('export', m.exportData, 'none')}
         </>
       )}
     </>

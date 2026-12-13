@@ -1,41 +1,20 @@
-"use client";
+'use client';
 
-import Link from "next/link";
-import { useActionState } from "react";
-import { searchUsers, type SearchState } from "./actions";
-import type { UserMessages } from "./messages";
+import Link from 'next/link';
+import { useActionState } from 'react';
+import { searchUsers, type SearchState } from './actions';
+import type { UserMessages } from './messages';
 
-type Labels = Pick<
-  UserMessages,
-  | "searchLabel"
-  | "search"
-  | "noMatches"
-  | "moreMatches"
-  | "searchFailed"
-  | "user"
-  | "tier"
-  | "status"
->;
+type Labels = Pick<UserMessages, 'searchLabel' | 'search' | 'noMatches' | 'moreMatches' | 'searchFailed' | 'user' | 'tier' | 'status'>;
 
 export function SearchForm({ m }: { m: Labels }) {
-  const [state, action, pending] = useActionState<SearchState, FormData>(
-    searchUsers,
-    { q: "" },
-  );
+  const [state, action, pending] = useActionState<SearchState, FormData>(searchUsers, { q: '' });
   return (
     <>
       <form action={action} role="search">
         <label>
-          {m.searchLabel}{" "}
-          <input
-            name="q"
-            type="search"
-            required
-            maxLength={254}
-            defaultValue={state.q}
-            autoComplete="off"
-          />
-        </label>{" "}
+          {m.searchLabel} <input name="q" type="search" required maxLength={254} defaultValue={state.q} autoComplete="off" />
+        </label>{' '}
         <button type="submit" disabled={pending}>
           {m.search}
         </button>
