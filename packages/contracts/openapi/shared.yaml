@@ -21,6 +21,11 @@ components:
       in: header
       name: Stripe-Signature
       description: HMAC over the raw body, 300 s tolerance.
+    resendSignature:
+      type: apiKey
+      in: header
+      name: svix-signature
+      description: Email provider webhook signature (Svix headers svix-id, svix-timestamp, svix-signature) over the raw body, verified with the provider's library and its timestamp tolerance.
 
   headers:
     CorrelationId:
