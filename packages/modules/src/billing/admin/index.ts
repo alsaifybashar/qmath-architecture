@@ -29,6 +29,7 @@ export interface StripeCharge {
  * ADR-0032), pass `idempotencyKey` to Stripe, and throw on failure.
  */
 export interface StripeBillingAdmin {
+  /** The newest 50 charges, like the invoice list. */
   listCharges(stripeCustomerId: string): Promise<StripeCharge[]>;
   /** Null when Stripe has no such charge. */
   retrieveCharge(chargeId: string): Promise<StripeCharge | null>;
