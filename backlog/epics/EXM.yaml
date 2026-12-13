@@ -74,3 +74,30 @@ tasks:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules
       - pnpm turbo run typecheck --filter=@qmath/web
     done_when: "A submitted exam's AI items are uploaded and requested exactly once in a contract-valid ai.grading.requested, a Storage failure leaves them for the next run, and erasure deletes the user's exam-artifacts."
+  - id: EXM-06f
+    title: "Exams: AI grade write-back from ai.grading.completed"
+    wave: 2
+    role: ts-backend
+    depends_on: [EXM-06d]
+    owns_paths:
+      - packages/modules/src/exams/ai-grading/**
+      - packages/modules/src/exams/events/handlers.ts
+      - packages/modules/src/exams/events/handlers.test.ts
+      - packages/modules/test/integration/exams/**
+      - backlog/epics/EXM.yaml
+    inputs:
+      - docs/architecture/README.md#5.3
+      - docs/architecture/contracts/events.md#2
+      - docs/architecture/contracts/events.md#4
+      - docs/architecture/adr/ADR-0036-ai-evaluation-grading-review.md
+    srs: [FR-EXM-03, NFR-02]
+    adrs: [ADR-0010, ADR-0036]
+    description: >
+      ai.grading.completed threw. Write the tutor's grades back to the items of that request that still wait for AI
+      (GRADING_AI, PENDING_AI): COMPLETED grades returned items with their provisional flag and feedback key and sends a
+      missing item to review; NEEDS_REVIEW and FAILED send items to human review, never 0 points; QUOTA_EXCEEDED and
+      PENDING_AI leave them PENDING_AI. Then finalizeAttempt in the same transaction, so exam.graded follows. A duplicate,
+      late replay or event for an erased user changes nothing.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "An ai.grading.completed result lands on the right items, the attempt emits exam.graded (final once nothing waits), and a duplicate is a no-op, proven against Postgres."

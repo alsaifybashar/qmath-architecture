@@ -98,9 +98,4 @@ describe('exams event handlers', () => {
     await handlers()['content.unpublished']?.(consumed('content.unpublished', { itemType: 'examQuestion', itemId: USER, version: 1 }), ctx(tx));
     expect(calls[0]?.text).toContain('update exams.question_bank set unpublished_at = now()');
   });
-
-  it('ai.grading.completed throws until EXM-06d, so a result is dead-lettered rather than dropped', async () => {
-    const { tx } = recorder();
-    await expect(handlers()['ai.grading.completed']?.(consumed('ai.grading.completed'), ctx(tx))).rejects.toThrow(/EXM-06d/);
-  });
 });
