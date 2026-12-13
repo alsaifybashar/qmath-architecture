@@ -1,8 +1,9 @@
 -- PENDING_AI parking (README §5.4, §7; ADR-0035). After the cap cut-off the AI grader parks an ai.grading.requested
 -- here instead of failing it, and ai-pending-redrive (05:00, and on ai.cap.changed) re-sends it to tutor_ai_grading
 -- once its tier pool has headroom again. The row is the unchanged event envelope, which by contract holds IDs and
--- Storage keys only (events.md §1). The grader deletes the row when it grades the request; it is idempotent on
--- data.requestId, because a re-sent envelope keeps its meta.eventId.
+-- Storage keys only (events.md §1). The grader deletes the row when it grades the request, and re-parks with an upsert
+-- on request_id. A re-send keeps meta.eventId, so the re-drive also forgets that ID in tutor.processed_events, where
+-- the drain recorded it when the grader parked the request; otherwise the drain would drop the re-sent message.
 create table tutor.pending_ai_grading (
   pending_id text primary key check (pending_id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
   envelope jsonb not null check (
@@ -56,6 +57,8 @@ begin
     update tutor.pending_ai_grading p set attempts = p.attempts + 1, last_redriven_at = now()
     from ready r where p.pending_id = r.pending_id
     returning p.envelope
+  ), forgotten as (
+    delete from tutor.processed_events e using sent where e.event_id = sent.envelope -> 'meta' ->> 'eventId'
   )
   select count(*)::int into n from sent, lateral pgmq.send('tutor_ai_grading', sent.envelope);
   return n;

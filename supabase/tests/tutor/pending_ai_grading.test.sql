@@ -1,5 +1,5 @@
 begin;
-select plan(19);
+select plan(20);
 
 create function pg_temp.env(p_request text, p_user text, p_tier text) returns jsonb language sql as $$
   select jsonb_build_object(
@@ -59,6 +59,8 @@ select throws_ok($$insert into tutor.pending_ai_grading (pending_id, envelope)
   values ('01J7TV0P00000000000000000F', jsonb_set(pg_temp.env('01J7TV0G00000000000000000F', '01J7TV0S00000000000000000A', 'paid'), '{detail-type}', '"exam.graded"'))$$,
   '23514', null, 'only ai.grading.requested is parked');
 insert into tutor.tombstones (user_id) values ('01J7TV0S00000000000000000C');
+-- The drain recorded the event when the grader parked it.
+insert into tutor.processed_events (event_id) values ('01J7TV0G00000000000000000A');
 
 -- A student sees nothing, even their own parked request; the system actor flag is required.
 select set_config('qm.actor', '', true);
@@ -83,6 +85,8 @@ select is(
 );
 select is((select attempts from tutor.pending_ai_grading where request_id = '01J7TV0G00000000000000000A'), 1,
   'the attempt is counted and the row stays until the grader finishes');
+select ok(not exists (select 1 from tutor.processed_events where event_id = '01J7TV0G00000000000000000A'),
+  'the re-sent event is no longer marked processed, so the drain hands it to the grader');
 select is(tutor.redrive_pending_ai(), 0, 'a second run within the hour sends nothing');
 select set_config('qm.actor', '', true);
 
