@@ -6,7 +6,6 @@ import { buildPage, parsePageParams, problems } from '@qmath/server';
 import type { Page } from '@qmath/server';
 import { z } from 'zod';
 import type { ModuleDb } from '../../db.js';
-import { gradingStatusOf } from '../domain/exam.js';
 import type { ItemStatus } from '../domain/exam.js';
 import { iso } from '../domain/grading.js';
 import { finishGrading } from '../repo/exams-repo.js';
@@ -78,7 +77,8 @@ export function createExamsAdmin(deps: { db: ModuleDb; now?: () => number }): Ex
       assertAdmin(admin, REVIEWERS);
       const page = parsePageParams(query);
       const c = page.cursor;
-      const after = c && typeof c['q'] === 'string' && typeof c['r'] === 'string' && typeof c['k'] === 'string' ? c : undefined;
+      const valid = (v: unknown): v is string => typeof v === 'string';
+      const after = c && valid(c['q']) && !Number.isNaN(Date.parse(c['q'])) && valid(c['r']) && valid(c['k']) ? c : undefined;
       if (c !== undefined && after === undefined) throw problems.validationFailed([{ path: 'cursor', message: 'Invalid cursor' }]);
       const rows = await db.run(system, async (tx) =>
         (
@@ -143,20 +143,23 @@ async function decideInTx(
       where attempt_id = $1 and question_id = $2`,
     [attemptId, questionId, score, bilingual],
   );
-  if (request !== undefined) {
-    await tx.query(
-      `update exams.review_requests set decided_by = $2, decided_at = now(), final_score = $3, feedback = $4::jsonb where request_id = $1`,
-      [requestId, adminId, score, bilingual],
-    );
-  }
+  // The final score also answers any open student request on the same item.
+  await tx.query(
+    `update exams.review_requests set decided_by = $3, decided_at = now(), final_score = $4, feedback = $5::jsonb
+      where attempt_id = $1 and question_id = $2 and decided_at is null`,
+    [attemptId, questionId, adminId, score, bilingual],
+  );
   const statuses = (
     await tx.query<{ status: ItemStatus | null }>(`select status from exams.attempt_items where user_id = $1 and attempt_id = $2`, [
       item.user_id,
       attemptId,
     ])
-  ).rows.map((r) => r.status ?? 'GRADED');
-  // shortcut: exam.graded is not emitted yet (no producer for it exists, see autosubmit/submit.ts); emit it here in this transaction once it does.
-  await finishGrading(tx, item.user_id, attemptId, gradingStatusOf(statuses));
+  ).rows.map((r) => r.status);
+  // gradingStatusOf counts review states as done, so the attempt stays open while any item still waits for a grader.
+  if (statuses.every((st) => st === 'GRADED')) {
+    // shortcut: exam.graded is not emitted yet (no producer for it exists, see autosubmit/submit.ts); emit it here in this transaction once it does.
+    await finishGrading(tx, item.user_id, attemptId, 'COMPLETE');
+  }
   return {
     ...toItem({
       request_id: requestId,

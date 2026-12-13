@@ -13,7 +13,7 @@ const QUESTION = '01JTESTQVEST10N00000000000';
 const NOW = Date.parse('2026-12-13T12:00:00Z');
 const QUEUED = new Date('2026-12-13T10:00:00Z');
 
-function setup(opts: { request?: 'open' | 'decided' | 'none'; status?: string; maxScore?: number; rows?: number } = {}) {
+function setup(opts: { request?: 'open' | 'decided' | 'none'; status?: string; maxScore?: number; rows?: number; others?: string[] } = {}) {
   const { db, calls } = fakeDb((text) => {
     if (text.includes('created_at from exams.review_requests')) {
       if ((opts.request ?? 'none') === 'none') return [];
@@ -22,7 +22,7 @@ function setup(opts: { request?: 'open' | 'decided' | 'none'; status?: string; m
     if (text.includes('for update') && text.includes('exams.attempt_items')) {
       return opts.status === 'missing' ? [] : [{ user_id: USER, status: opts.status ?? 'NEEDS_REVIEW', max_score: opts.maxScore ?? 4, updated_at: QUEUED }];
     }
-    if (text.includes('select status from exams.attempt_items')) return [{ status: 'GRADED' }, { status: 'GRADED' }];
+    if (text.includes('select status from exams.attempt_items')) return [{ status: 'GRADED' }, ...(opts.others ?? []).map((status) => ({ status }))];
     if (text.includes('union all')) {
       return Array.from({ length: opts.rows ?? 1 }, (_, n) => ({
         request_id: n === 0 ? ATTEMPT : REQUEST,
@@ -75,7 +75,11 @@ describe('exams admin port', () => {
 
     await port.listNeedsReview(GRADER, new URLSearchParams({ cursor: page.nextCursor ?? '' }));
     expect(calls[1]?.values).toEqual(['2026-12-13 10:00:00.123456+00', ATTEMPT, QUESTION, 21]);
-    expect(await code(port.listNeedsReview(GRADER, new URLSearchParams({ cursor: 'eyJpZCI6MX0' })))).toBe('VALIDATION_FAILED');
+    for (const key of [{ id: 1 }, { q: 'not a time', r: ATTEMPT, k: QUESTION }]) {
+      const cursor = Buffer.from(JSON.stringify(key)).toString('base64url');
+      expect(await code(port.listNeedsReview(GRADER, new URLSearchParams({ cursor })))).toBe('VALIDATION_FAILED');
+    }
+    expect(calls).toHaveLength(2);
   });
 
   it('settles a NEEDS_REVIEW item: final score, not provisional, attempt totals recomputed', async () => {
@@ -85,7 +89,8 @@ describe('exams admin port', () => {
     });
     const update = calls.find((c) => c.text.startsWith('update exams.attempt_items'));
     expect(update?.values).toEqual([ATTEMPT, QUESTION, 3, JSON.stringify({ en: body.feedback, sv: body.feedback })]);
-    expect(calls.some((c) => c.text.includes('update exams.review_requests'))).toBe(false);
+    const answered = calls.find((c) => c.text.includes('update exams.review_requests'));
+    expect(answered?.values.slice(0, 4)).toEqual([ATTEMPT, QUESTION, GRADER.adminId, 3]);
     const finish = calls.find((c) => c.text.includes('update exams.attempts'));
     expect(finish?.values).toEqual([USER, ATTEMPT, 'COMPLETE']);
   });
@@ -95,7 +100,15 @@ describe('exams admin port', () => {
     const item = await port.decide(GRADER, REQUEST, QUESTION, body);
     expect(item).toMatchObject({ requestId: REQUEST, reason: 'STUDENT_REQUEST', finalScore: 3, provisional: false });
     const decided = calls.find((c) => c.text.includes('update exams.review_requests'));
-    expect(decided?.values.slice(0, 3)).toEqual([REQUEST, GRADER.adminId, 3]);
+    expect(decided?.values.slice(0, 4)).toEqual([ATTEMPT, QUESTION, GRADER.adminId, 3]);
+  });
+
+  it('leaves the attempt open while another item still waits for a grader', async () => {
+    for (const other of ['NEEDS_REVIEW', 'UNDETERMINED', 'PENDING_AI', 'GRADING_AI', 'PENDING_SYMBOLIC']) {
+      const { port, calls } = setup({ others: [other] });
+      await port.decide(GRADER, ATTEMPT, QUESTION, body);
+      expect(calls.some((c) => c.text.includes('update exams.attempts'))).toBe(false);
+    }
   });
 
   it('answers 409 for a decided request or a settled item, 404 for unknown IDs, 400 for a bad body or a score above max', async () => {
