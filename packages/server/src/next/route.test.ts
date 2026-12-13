@@ -95,11 +95,11 @@ describe('route', () => {
       const handler = route((req) => {
         throw new Error(`failed for ${req.url}`);
       });
-      const response = await handler(new Request('https://app.example/api/notifications/v1/unsubscribe?token=01JF8Z.reminders.unsub-secret-456', { method: 'POST' }));
+      const response = await handler(new Request('https://app.example/api/notifications/v1/unsubscribe?token=SECRETSECRETSECRET', { method: 'POST' }));
       expect(response.status).toBe(500);
       const logged = [...write.mock.calls, ...out.mock.calls].map((call) => String(call[0])).join('');
       expect(logged).toContain('route handler failed');
-      expect(logged).not.toContain('unsub-secret-456');
+      expect(logged).not.toContain('SECRETSECRETSECRET');
     } finally {
       write.mockRestore();
       out.mockRestore();
