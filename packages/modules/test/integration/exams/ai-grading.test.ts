@@ -24,11 +24,11 @@ describe.skipIf(url === undefined)('dispatchAiGrading against Postgres as qm_exa
       await owner.query("select set_config('qm.actor', '', true)");
 
       const writes = new Map<string, string>();
-      expect(await dispatchAiGrading(db, async (key, body) => void writes.set(key, body))).toEqual({ requested: 1, items: 1, failed: 0 });
+      expect(await dispatchAiGrading(db, { put: async (key, body) => void writes.set(key, body), deleteUser: async () => 0 })).toEqual({ requested: 1, items: 1, failed: 0 });
       expect([...writes.keys()]).toEqual([`${USER}/${ATTEMPT}/${Q[0]}.json`]);
       expect(JSON.parse(writes.get(`${USER}/${ATTEMPT}/${Q[0]}.json`) ?? '')).toEqual({ questionId: Q[0], answer: 'because' });
       // A second run finds nothing left to request.
-      expect(await dispatchAiGrading(db, async () => undefined)).toEqual({ requested: 0, items: 0, failed: 0 });
+      expect(await dispatchAiGrading(db, { put: async () => undefined, deleteUser: async () => 0 })).toEqual({ requested: 0, items: 0, failed: 0 });
 
       const { rows } = await owner.query<{ envelope: unknown }>(
         `select envelope from exams.outbox where detail_type = 'ai.grading.requested' and envelope -> 'data' ->> 'attemptId' = $1`, [ATTEMPT],

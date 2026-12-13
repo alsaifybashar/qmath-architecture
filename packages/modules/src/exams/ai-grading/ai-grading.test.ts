@@ -9,20 +9,22 @@ const USER = '01JTESTEXAMSA1GRAD1NG00001';
 const ATTEMPT = '01JTESTEXAMSA1GRAD1NGA0001';
 const q = (n: number) => `01JTESTEXAMSA1GRAD1NGQ${String(n).padStart(4, '0')}`;
 
-function setup(count: number, opts: { claimNone?: boolean } = {}) {
+function setup(count: number, opts: { claimNone?: boolean; tombstoned?: boolean } = {}) {
   const pending = Array.from({ length: count }, (_, n) => ({
     attempt_id: ATTEMPT, user_id: USER, question_id: q(n), question_version: 2, answer: { steps: ['x'] }, max_score: '4', tier: 'premium',
   }));
   const { db, calls } = fakeDb((text, values) => {
     if (text.includes('i.ai_request_id is null') && text.includes('select')) return pending;
     if (text.includes('set ai_request_id')) return opts.claimNone ? [] : (values[1] as string[]).map((question_id) => ({ question_id }));
+    if (text.includes('exams.tombstones')) return opts.tombstoned ? [{ '?column?': 1 }] : [];
     return [];
   });
   const writes: string[] = [];
-  const write = async (key: string) => void writes.push(key);
+  const deleted: string[] = [];
+  const write = { put: async (key: string) => void writes.push(key), deleteUser: async (userId: string) => (deleted.push(userId), 1) };
   const events = () =>
     calls.filter((c) => c.text.includes('.outbox')).map((c) => JSON.parse(String(c.values[3])) as { 'detail-type': string; data: { requestId: string; items: unknown[] } });
-  return { db, calls, writes, write, events };
+  return { db, calls, writes, write, events, deleted };
 }
 
 describe('dispatchAiGrading', () => {
@@ -51,16 +53,25 @@ describe('dispatchAiGrading', () => {
     }
   });
 
-  it('requests nothing when a concurrent run already claimed the items', async () => {
-    const { db, write, events } = setup(1, { claimNone: true });
+  it('requests nothing when a concurrent run already claimed the items, and keeps its upload', async () => {
+    const { db, write, events, deleted } = setup(1, { claimNone: true });
     expect(await dispatchAiGrading(db, write)).toEqual({ requested: 0, items: 0, failed: 0 });
     expect(events()).toEqual([]);
+    expect(deleted).toEqual([]);
+  });
+
+  it('removes the uploaded answers when the user was erased between the upload and the claim', async () => {
+    const { db, write, events, deleted } = setup(1, { claimNone: true, tombstoned: true });
+    await dispatchAiGrading(db, write);
+    expect(events()).toEqual([]);
+    expect(deleted).toEqual([USER]);
   });
 
   it('leaves the items unrequested when Storage fails, so the next run retries', async () => {
     const { db, calls, events } = setup(1);
     const failed: string[] = [];
-    const result = await dispatchAiGrading(db, async () => Promise.reject(new Error('storage down')), { onError: (id) => failed.push(id) });
+    const down = { put: async () => Promise.reject(new Error('storage down')), deleteUser: async () => 0 };
+    const result = await dispatchAiGrading(db, down, { onError: (id) => failed.push(id) });
     expect(result).toEqual({ requested: 0, items: 0, failed: 1 });
     expect(failed).toEqual([ATTEMPT]);
     expect(calls.some((c) => c.text.includes('set ai_request_id'))).toBe(false);

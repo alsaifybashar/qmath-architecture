@@ -1,6 +1,7 @@
 import { buildEnvelope, writeOutbox } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
+import type { ArtifactStore } from './storage.js';
 
 /** Writes one object to the private `exam-artifacts` bucket, replacing any object at `key`. */
 export type WriteArtifact = (key: string, body: string) => Promise<void>;
@@ -41,7 +42,7 @@ export const gradingPackKey = (questionId: string, version: number) => `grading-
  */
 export async function dispatchAiGrading(
   db: ModuleDb,
-  writeArtifact: WriteArtifact,
+  store: Pick<ArtifactStore, 'put' | 'deleteUser'>,
   options: { limit?: number; now?: number; onError?: (attemptId: string, error: unknown) => void } = {},
 ): Promise<DispatchResult> {
   const pending = await db.run(system, async (tx) =>
@@ -65,13 +66,13 @@ export async function dispatchAiGrading(
   for (const [attemptId, items] of byAttempt) {
     try {
       for (const i of items) {
-        await writeArtifact(answerKey(i.user_id, attemptId, i.question_id), JSON.stringify({ questionId: i.question_id, answer: i.answer }));
+        await store.put(answerKey(i.user_id, attemptId, i.question_id), JSON.stringify({ questionId: i.question_id, answer: i.answer }));
       }
       for (let start = 0; start < items.length; start += ITEMS_PER_REQUEST) {
         const chunk = items.slice(start, start + ITEMS_PER_REQUEST);
         const first = chunk[0] as PendingItem;
         const requestId = ulid(options.now);
-        await db.run(system, async (tx) => {
+        const erased = await db.run(system, async (tx) => {
           // Only items still unrequested: a concurrent run that got there first owns them.
           const { rows } = await tx.query<{ question_id: string }>(
             `update exams.attempt_items set ai_request_id = $3
@@ -81,7 +82,10 @@ export async function dispatchAiGrading(
           );
           const claimed = new Set(rows.map((r) => r.question_id));
           const sent = chunk.filter((i) => claimed.has(i.question_id));
-          if (sent.length === 0) return;
+          if (sent.length === 0) {
+            const { rows: gone } = await tx.query(`select 1 from exams.tombstones where user_id = $1`, [first.user_id]);
+            return gone.length > 0;
+          }
           await writeOutbox(
             tx,
             'exams',
@@ -106,7 +110,10 @@ export async function dispatchAiGrading(
           );
           result.requested++;
           result.items += sent.length;
+          return false;
         });
+        // The user was erased between the upload and the claim: their erasure has run, so remove what this run wrote.
+        if (erased) await store.deleteUser(first.user_id);
       }
     } catch (error) {
       result.failed++;
