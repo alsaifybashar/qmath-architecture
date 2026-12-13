@@ -57,7 +57,12 @@
 
 .qm-dash-topics li {
   display: grid;
-  grid-template-columns: 6rem 1fr auto;
-  gap: var(--qm-space-2);
-  align-items: center;
+  grid-template-columns: 1fr auto;
+  gap: var(--qm-space-1) var(--qm-space-2);
+}
+
+.qm-dash-topics progress {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
 }

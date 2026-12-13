@@ -1,7 +1,6 @@
 import type { Locale } from '../../i18n/config';
 
 export interface DashboardMessages {
-  heading: string;
   studyNext: string;
   start: string;
   later: string;
@@ -23,7 +22,6 @@ export interface DashboardMessages {
 
 const MESSAGES: Record<Locale, DashboardMessages> = {
   en: {
-    heading: 'Dashboard',
     studyNext: 'Study next',
     start: 'Start',
     later: 'Remind me tomorrow',
@@ -43,7 +41,6 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     hidden: 'Your dashboard is not available right now. Lessons and exams work as usual.',
   },
   sv: {
-    heading: 'Översikt',
     studyNext: 'Plugga härnäst',
     start: 'Börja',
     later: 'Påminn mig i morgon',

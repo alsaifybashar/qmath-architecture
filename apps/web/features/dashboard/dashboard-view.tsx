@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Locale } from '../../i18n/config';
 import { dashboardApi, progressLine, studyHref, type Dashboard, type Recommendation } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
@@ -35,6 +35,8 @@ export function DashboardView({ locale }: { locale: Locale }) {
   const m = dashboardMessages(locale);
   const [dashboard, setDashboard] = useState<Dashboard | 'failed'>();
   const [next, setNext] = useState<Recommendation | null>();
+  const [busy, setBusy] = useState(false);
+  const nextHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     void dashboardApi.dashboard().then((r) => {
@@ -44,21 +46,34 @@ export function DashboardView({ locale }: { locale: Locale }) {
   }, []);
 
   async function later(rec: Recommendation) {
-    setNext(null);
-    await dashboardApi.dismiss(rec.recommendationId, 1);
-    const more = await dashboardApi.recommendations();
-    if (more.ok) setNext(more.body.items.find((r) => r.recommendationId !== rec.recommendationId) ?? null);
+    setBusy(true);
+    const dismissed = await dashboardApi.dismiss(rec.recommendationId, 1);
+    const more = dismissed.ok ? await dashboardApi.recommendations() : undefined;
+    setBusy(false);
+    if (!dismissed.ok) return;
+    setNext(more?.ok ? (more.body.items.find((r) => r.recommendationId !== rec.recommendationId) ?? null) : null);
+    nextHeading.current?.focus();
   }
 
   if (dashboard === undefined) return <p role="status">{m.loading}</p>;
-  if (dashboard === 'failed') return <p className="qm-notice">{m.hidden}</p>;
+  if (dashboard === 'failed') {
+    return (
+      <p role="status" className="qm-notice">
+        {m.hidden}
+      </p>
+    );
+  }
   const { progress, strengths, weaknesses, studyHabits, streak } = dashboard;
   const first = progress[0];
   const last = progress[progress.length - 1];
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
+  const date = (d: string) => day.format(new Date(`${d}T00:00:00Z`));
   return (
     <div className="qm-dash">
       <section className="qm-dash-card qm-dash-next" aria-labelledby="qm-next">
-        <h2 id="qm-next">{m.studyNext}</h2>
+        <h2 id="qm-next" ref={nextHeading} tabIndex={-1}>
+          {m.studyNext}
+        </h2>
         {next ? (
           <>
             <p>{next.reason[locale]}</p>
@@ -66,7 +81,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
               <a className="qm-button" href={studyHref(locale, next)}>
                 {m.start}
               </a>
-              <button type="button" onClick={() => void later(next)}>
+              <button type="button" disabled={busy} onClick={() => void later(next)}>
                 {m.later}
               </button>
             </p>
@@ -78,7 +93,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
       <section className="qm-dash-card" aria-labelledby="qm-progress">
         <h2 id="qm-progress">{m.progressHeading}</h2>
         {first && last ? (
-          <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img" aria-label={m.progressLabel(first.date, last.date, percent(first.mastery), percent(last.mastery))}>
+          <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img" aria-label={m.progressLabel(date(first.date), date(last.date), percent(first.mastery), percent(last.mastery))}>
             <polyline points={progressLine(progress, CHART.width, CHART.height)} className="qm-dash-line" />
           </svg>
         ) : (
