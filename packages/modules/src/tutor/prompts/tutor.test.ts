@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSystem, chooseRoute, modelName } from './prompt.js';
+import { buildSystem, chooseRoute, modelName } from './tutor.js';
 
 describe('prompt', () => {
   it('routes deep mode to R3, reasoning to R2 and short questions to R1', () => {

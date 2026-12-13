@@ -74,7 +74,7 @@ tasks:
     depends_on: [TUT:api]
     owns_paths:
       - packages/modules/src/tutor/stream/guardrails*.ts
-      - packages/modules/src/tutor/stream/prompt*.ts
+      - packages/modules/src/tutor/prompts/**
       - packages/modules/src/tutor/stream/pack*.ts
       - packages/modules/src/tutor/stream/index.ts
       - backlog/epics/TUT.yaml
@@ -87,7 +87,7 @@ tasks:
     description: >
       First half of TUT-05 (split for size). The local input guardrail (email, phone, IBAN and Luhn-checked personnummer
       scrubbed outside $…$ maths; prompt-attack refusal), the R1/R2/R3 router, the versioned system prompt (Markdown with
-      LaTeX) with cache points after the prompt and the lesson pack, and the in-memory context-pack loader for
+      LaTeX, in tutor/prompts/ so changes run the AI golden set) with cache points after the prompt and the lesson pack, and the in-memory context-pack loader for
       content-assets/context-packs/{lessonId}/{version}.json. @qmath/modules gains the @qmath/ai-core dependency.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules
@@ -100,6 +100,7 @@ tasks:
     depends_on: [TUT-05a, TUT:worker:quotas, TUT:events]
     owns_paths:
       - packages/modules/src/tutor/stream/**
+      - packages/modules/src/tutor/prompts/**
       - apps/web/app/api/tutor/v1/conversations/[conversationId]/messages/**
     inputs:
       - docs/architecture/README.md#5.4
