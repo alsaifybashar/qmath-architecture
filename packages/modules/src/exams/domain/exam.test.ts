@@ -33,9 +33,9 @@ describe('summarizeAttempt', () => {
     expect(summarizeAttempt([item({ status: 'PENDING_AI', score: null })]).gradingStatus).toBe('PENDING_AI');
   });
 
-  it('leaves provisional AI scores out of score, pass and topics, but keeps their max', () => {
+  it('counts provisional AI scores in the score but not in pass or topics', () => {
     const s = summarizeAttempt([item({ score: 0 }), item({ score: 2, provisional: true, topicIds: ['T2'] })]);
-    expect(s).toMatchObject({ final: true, score: 0, maxScore: 4, passed: false, perTopic: [{ topicId: 'T1', score: 0, max: 2 }] });
+    expect(s).toMatchObject({ final: true, score: 2, maxScore: 4, passed: false, perTopic: [{ topicId: 'T1', score: 0, max: 2 }] });
   });
 
   it('passes at PASS_RATIO of the maximum, never on an empty attempt', () => {

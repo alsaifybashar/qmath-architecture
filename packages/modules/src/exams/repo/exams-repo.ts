@@ -214,8 +214,11 @@ export async function saveGrades(tx: Sql, userId: string, attemptId: string, gra
  */
 export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string, ctx: EnvelopeContext): Promise<AttemptSummary | undefined> {
   const attempt = (
-    await tx.query<{ template_id: string | null; course_id: string | null; created_at: Date; submitted_at: Date | null }>(
-      `select a.template_id, t.course_id, a.created_at, a.submitted_at from exams.attempts a
+    await tx.query<{
+      template_id: string | null; course_id: string | null; created_at: Date; submitted_at: Date | null;
+      graded_at: Date | null; score: string | null; passed: boolean | null;
+    }>(
+      `select a.template_id, t.course_id, a.created_at, a.submitted_at, a.graded_at, a.score, a.passed from exams.attempts a
          left join exams.templates t on t.template_id = a.template_id
         where a.user_id = $1 and a.attempt_id = $2 and a.status = 'SUBMITTED' for update of a`,
       [userId, attemptId],
@@ -236,13 +239,17 @@ export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string
       topicIds: i.topic_ids ?? [],
     })),
   );
+  // The result shows a score once COMPLETE; graded_at marks that exam.graded went out with final=true.
   await tx.query(
     `update exams.attempts set grading_status = $3, max_score = $4,
-            score = case when $5::boolean then $6::numeric end, passed = case when $5::boolean then $7::boolean end,
-            graded_at = case when $5::boolean then now() end
+            score = case when $3 = 'COMPLETE' then $6::numeric end, passed = case when $3 = 'COMPLETE' then $7::boolean end,
+            graded_at = case when $5::boolean then coalesce(graded_at, now()) end
       where user_id = $1 and attempt_id = $2`,
     [userId, attemptId, summary.gradingStatus, summary.maxScore, summary.final, summary.score, summary.passed],
   );
+  // A second final with the same result would make consumers count or notify twice; a changed result is a regrade.
+  const unchanged = attempt.graded_at !== null && Number(attempt.score) === summary.score && attempt.passed === summary.passed;
+  if (summary.final && unchanged) return summary;
   // shortcut: practice-set attempts (no template) emit no exam.graded until EXM-02c gives them one.
   if (attempt.template_id === null || attempt.course_id === null) return summary;
   const { rows } = await tx.query<{ n: number }>(

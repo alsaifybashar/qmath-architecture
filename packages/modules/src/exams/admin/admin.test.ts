@@ -16,7 +16,7 @@ const NOW = Date.parse('2026-12-13T12:00:00Z');
 const CTX = { correlationId: '01JTESTC0RRE1AT10N00000000' };
 const QUEUED = new Date('2026-12-13T10:00:00Z');
 
-function setup(opts: { request?: 'open' | 'decided' | 'none'; status?: string; maxScore?: number; rows?: number; others?: string[] } = {}) {
+function setup(opts: { request?: 'open' | 'decided' | 'none'; status?: string; maxScore?: number; rows?: number; others?: string[]; final?: { score: string; passed: boolean } } = {}) {
   const { db, calls } = fakeDb((text) => {
     if (text.includes('created_at from exams.review_requests')) {
       if ((opts.request ?? 'none') === 'none') return [];
@@ -25,7 +25,10 @@ function setup(opts: { request?: 'open' | 'decided' | 'none'; status?: string; m
     if (text.includes('for update') && text.includes('exams.attempt_items')) {
       return opts.status === 'missing' ? [] : [{ user_id: USER, status: opts.status ?? 'NEEDS_REVIEW', max_score: opts.maxScore ?? 4, updated_at: QUEUED }];
     }
-    if (text.includes('for update of a')) return [{ template_id: TEMPLATE, course_id: COURSE, created_at: QUEUED, submitted_at: QUEUED }];
+    if (text.includes('for update of a')) {
+      const before = opts.final ? { graded_at: QUEUED, ...opts.final } : { graded_at: null, score: null, passed: null };
+      return [{ template_id: TEMPLATE, course_id: COURSE, created_at: QUEUED, submitted_at: QUEUED, ...before }];
+    }
     if (text.includes('q.topic_ids')) {
       return [{ status: 'GRADED', score: '3', max_score: '4', provisional: false, topic_ids: [] }, ...(opts.others ?? []).map((status) => ({ status, score: null, max_score: '4', provisional: null, topic_ids: [] }))];
     }
@@ -112,6 +115,15 @@ describe('exams admin port', () => {
     expect(item).toMatchObject({ requestId: REQUEST, reason: 'STUDENT_REQUEST', finalScore: 3, provisional: false });
     const decided = calls.find((c) => c.text.includes('update exams.review_requests'));
     expect(decided?.values.slice(0, 4)).toEqual([ATTEMPT, QUESTION, GRADER.adminId, 3]);
+  });
+
+  it('sends final=true once: an unchanged result after a review sends nothing, a changed one is a regrade', async () => {
+    const same = setup({ request: 'open', status: 'GRADED', final: { score: '3', passed: true } });
+    await same.port.decide(GRADER, REQUEST, QUESTION, body, CTX);
+    expect(graded(same.calls)).toEqual([]);
+    const changed = setup({ request: 'open', status: 'GRADED', final: { score: '2', passed: true } });
+    await changed.port.decide(GRADER, REQUEST, QUESTION, body, CTX);
+    expect(graded(changed.calls)).toMatchObject([{ final: true, score: 3 }]);
   });
 
   it('emits a non-final exam.graded while another item still waits for grading', async () => {

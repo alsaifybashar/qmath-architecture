@@ -41,6 +41,8 @@ describe.skipIf(url === undefined)('finalizeAttempt against Postgres as qm_exams
 
       await client.query(`update exams.attempt_items set status = 'GRADED', score = 1 where attempt_id = $1 and question_id = $2`, [attempt, Q[1]]);
       await finalizeAttempt(tx, USER, attempt, { correlationId: '01JTESTEXAMSGRADEDC0RR0002' });
+      // Nothing changed: no second final.
+      await finalizeAttempt(tx, USER, attempt, { correlationId: '01JTESTEXAMSGRADEDC0RR0003' });
       await client.query('reset role');
 
       const { rows: events } = await client.query<{ envelope: unknown }>(

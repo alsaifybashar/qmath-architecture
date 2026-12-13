@@ -83,10 +83,12 @@ export interface AttemptSummary {
 
 const MAX_TOPICS = 100;
 
-/** Score, pass and per-topic figures for exam.graded. Provisional AI scores count for neither (ADR-0036). */
+/** Score, pass and per-topic figures for exam.graded. Provisional AI scores count in the score but not in pass or topics (ADR-0036). */
 export function summarizeAttempt(items: readonly SummaryItem[]): AttemptSummary {
-  const counted = items.filter((i) => i.status === 'GRADED' && i.provisional !== true);
-  const score = counted.reduce((sum, i) => sum + (i.score ?? 0), 0);
+  const graded = items.filter((i) => i.status === 'GRADED');
+  const counted = graded.filter((i) => i.provisional !== true);
+  const total = (list: readonly SummaryItem[]) => list.reduce((sum, i) => sum + (i.score ?? 0), 0);
+  const score = total(graded);
   const maxScore = items.reduce((sum, i) => sum + i.maxScore, 0);
   const topics = new Map<string, { score: number; max: number }>();
   for (const item of counted) {
@@ -100,7 +102,7 @@ export function summarizeAttempt(items: readonly SummaryItem[]): AttemptSummary 
     final: items.every((i) => i.status === 'GRADED'),
     score,
     maxScore,
-    passed: isPassed(score, maxScore),
+    passed: isPassed(total(counted), maxScore),
     perTopic: [...topics].sort(([a], [b]) => (a < b ? -1 : 1)).slice(0, MAX_TOPICS).map(([topicId, t]) => ({ topicId, ...t })),
   };
 }
