@@ -16,7 +16,7 @@ const subscriptionSchema = z.object({
   customerId: stripeId('cus'),
   status: z.string().min(1).max(40),
   priceId: stripeId('price').nullable(),
-  currentPeriodEnd: z.int().positive().nullable(),
+  currentPeriodEnd: z.int().positive(),
   cancelAtPeriodEnd: z.boolean(),
 });
 

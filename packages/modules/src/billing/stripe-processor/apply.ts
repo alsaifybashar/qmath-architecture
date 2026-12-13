@@ -19,7 +19,7 @@ const STATUS: Record<string, Status> = {
 export interface SubscriptionState {
   tier: Tier;
   status: Status;
-  currentPeriodEnd: Date | null;
+  currentPeriodEnd: Date;
   cancelAtPeriodEnd: boolean;
 }
 
@@ -48,7 +48,7 @@ export function stateOf(sub: StripeSubscriptionSnapshot, plans: readonly Plan[])
   return {
     tier,
     status,
-    currentPeriodEnd: sub.currentPeriodEnd === null ? null : new Date(sub.currentPeriodEnd * 1000),
+    currentPeriodEnd: new Date(sub.currentPeriodEnd * 1000),
     cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
   };
 }
@@ -66,7 +66,7 @@ export function decide(prev: StoredSubscription | undefined, next: SubscriptionS
     prev.tier === next.tier &&
     prev.status === next.status &&
     prev.cancel_at_period_end === next.cancelAtPeriodEnd &&
-    prev.current_period_end?.getTime() === next.currentPeriodEnd?.getTime();
+    prev.current_period_end?.getTime() === next.currentPeriodEnd.getTime();
   return same ? { kind: 'unchanged' } : { kind: 'changed', previousTier: prev.tier };
 }
 

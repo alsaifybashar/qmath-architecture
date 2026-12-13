@@ -3,10 +3,12 @@ import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import type { Plan } from '../domain/billing.js';
 import { changeReason, decide, stateOf, type StoredSubscription } from './apply.js';
-import { parseEvent, parseMessage, parseSubscription, type StripeEventSnapshot, type StripeReader, type StripeSubscriptionSnapshot } from './stripe.js';
+import { parseEvent, parseMessage, parseSubscription, type StripeEventSnapshot, type StripeReader } from './stripe.js';
 
 export const STRIPE_QUEUE = 'billing_stripe';
-const BATCH = 10;
+// Worst case per message is two Stripe reads at 3 s x 2 attempts (12 s); 4 x 12 s stays inside the visibility timeout,
+// so a slow batch never lets a second drain pick up the same message.
+const BATCH = 4;
 const VISIBILITY_SEC = 60;
 const system = { kind: 'system' } as const;
 
@@ -67,14 +69,15 @@ export async function processStripeBatch(deps: StripeProcessorDeps): Promise<Str
 async function processEvent(deps: StripeProcessorDeps, msgId: string, stripeEventId: string): Promise<StripeOutcome> {
   const event = parseEvent(await deps.stripe.retrieveEvent(stripeEventId));
   if (event.id !== stripeEventId) throw new Error('Stripe returned a different event');
-  const sub = event.subscriptionId === null ? null : parseSubscription(await deps.stripe.retrieveSubscription(event.subscriptionId));
   return deps.db.run(system, async (tx) => {
     const seen = await tx.query<{ processed_at: Date | null }>(
       'select processed_at from billing.stripe_events where stripe_event_id = $1 for update',
       [stripeEventId],
     );
-    const outcome = seen.rows[0]?.processed_at ? 'duplicate' : await apply(tx, event, sub, deps.plans);
-    await tx.query(
+    const outcome = seen.rows[0]?.processed_at ? 'duplicate' : await apply(tx, event, deps);
+    // shortcut: events without a subscription (invoice.payment_failed, charge.refunded) are archived but left unprocessed,
+    // so payment.failed and refund.issued can be built from billing.stripe_events later; no backlog task covers them yet.
+    if (outcome !== 'ignored') await tx.query(
       `insert into billing.stripe_events (stripe_event_id, event_type, processed_at) values ($1, $2, now())
        on conflict (stripe_event_id) do update set processed_at = coalesce(billing.stripe_events.processed_at, now())`,
       [stripeEventId, event.type],
@@ -87,12 +90,7 @@ async function processEvent(deps: StripeProcessorDeps, msgId: string, stripeEven
 const tombstoned = async (tx: Sql, userId: string) =>
   (await tx.query('select 1 from billing.tombstones where user_id = $1', [userId])).rows.length > 0;
 
-async function apply(
-  tx: Sql,
-  event: StripeEventSnapshot,
-  sub: StripeSubscriptionSnapshot | null,
-  plans: readonly Plan[],
-): Promise<StripeOutcome> {
+async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorDeps): Promise<StripeOutcome> {
   // Checkout links a first-time Stripe customer to the user named in client_reference_id (BIL-02 sets it).
   const ref = event.checkout?.clientReferenceId ?? null;
   if (ref !== null && (await tombstoned(tx, ref))) return 'tombstoned';
@@ -102,7 +100,18 @@ async function apply(
       [ulid(), ref, event.checkout.customerId],
     );
   }
-  if (sub === null) return 'ignored';
+  if (event.subscriptionId === null) return 'ignored';
+
+  // Lock the row before re-reading Stripe, so of two overlapping runs the later read is always the one written.
+  const prev = (
+    await tx.query<StoredSubscription>(
+      `select subscription_id, tier, status, current_period_end, cancel_at_period_end, stripe_event_created
+         from billing.subscriptions where stripe_subscription_id = $1 for update`,
+      [event.subscriptionId],
+    )
+  ).rows[0];
+  const sub = parseSubscription(await deps.stripe.retrieveSubscription(event.subscriptionId));
+  if (sub.id !== event.subscriptionId) throw new Error('Stripe returned a different subscription');
 
   const owner = await tx.query<{ user_id: string }>('select user_id from billing.customers where stripe_customer_id = $1', [sub.customerId]);
   const userId = owner.rows[0]?.user_id;
@@ -110,14 +119,7 @@ async function apply(
   if (userId === undefined) throw Object.assign(new Error('no billing customer for the subscription'), { name: 'UnknownCustomer' });
   if (await tombstoned(tx, userId)) return 'tombstoned';
 
-  const prev = (
-    await tx.query<StoredSubscription>(
-      `select subscription_id, tier, status, current_period_end, cancel_at_period_end, stripe_event_created
-         from billing.subscriptions where stripe_subscription_id = $1 for update`,
-      [sub.id],
-    )
-  ).rows[0];
-  const next = stateOf(sub, plans);
+  const next = stateOf(sub, deps.plans);
   const created = new Date(event.created * 1000);
   const decision = decide(prev, next, created);
   if (decision.kind !== 'changed') return decision.kind;
@@ -149,7 +151,7 @@ async function apply(
         previousTier: decision.previousTier,
         tier: next.tier,
         status: next.status,
-        currentPeriodEnd: iso(next.currentPeriodEnd ?? created),
+        currentPeriodEnd: iso(next.currentPeriodEnd),
         cancelAtPeriodEnd: next.cancelAtPeriodEnd,
         changeReason: changeReason(event.type),
         stripeEventId: event.id,

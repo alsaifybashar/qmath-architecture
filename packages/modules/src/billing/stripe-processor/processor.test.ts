@@ -51,6 +51,7 @@ function world(w: World) {
     },
     retrieveSubscription: async (id) => {
       reads.push(id);
+      fake.calls.push({ actor: { kind: 'system' }, text: `stripe:${id}`, values: [] });
       return w.subscription ?? active;
     },
   };
@@ -77,7 +78,7 @@ describe('Stripe processor', () => {
     const w = world({ messages: [{ stripeEventId: 'evt_1' }], events: { evt_1: checkout } });
     expect(await w.run()).toEqual(counts({ read: 1, applied: 1 }));
     expect(w.calls.every((c) => c.actor.kind === 'system')).toBe(true);
-    expect(w.sql('read_events')[0]?.values).toEqual([10, 60, 5, 'billing_stripe']);
+    expect(w.sql('read_events')[0]?.values).toEqual([4, 60, 5, 'billing_stripe']);
     expect(w.sql('insert into billing.customers')[0]?.values.slice(1)).toEqual([USER, 'cus_1']);
     expect(w.sql('insert into billing.subscriptions')[0]?.values.slice(1)).toEqual([
       'premium', 'active', new Date(1798700000 * 1000), false, new Date(CREATED * 1000), USER, 'sub_1',
@@ -91,6 +92,9 @@ describe('Stripe processor', () => {
     expect(parseEventDetail('subscription.changed', { meta: event?.meta, data: event?.data }).success).toBe(true);
     expect(w.sql('insert into billing.stripe_events')[0]?.values).toEqual(['evt_1', 'checkout.session.completed']);
     expect(w.sql('pgmq.archive')[0]?.values).toEqual(['billing_stripe', '1']);
+    // The subscription row is locked before Stripe is re-read, so overlapping runs cannot write an older read.
+    const texts = w.calls.map((c) => c.text);
+    expect(texts.findIndex((t) => t.includes('for update') && t.includes('billing.subscriptions'))).toBeLessThan(texts.indexOf('stripe:sub_1'));
     // The outbox row, the processed mark and the archive share one transaction: the Stripe reads come first.
     const order = w.calls.map((c) => c.text);
     expect(order.findIndex((t) => t.includes('.outbox'))).toBeLessThan(order.findIndex((t) => t.includes('pgmq.archive')));
@@ -148,6 +152,8 @@ describe('Stripe processor', () => {
     expect(await w.run()).toEqual(counts({ read: 1, ignored: 1 }));
     expect(w.reads).toEqual(['evt_3']);
     expect(w.sql('pgmq.archive')).toHaveLength(1);
+    // Left unprocessed so payment.failed and refund.issued can be derived from it later.
+    expect(w.sql('insert into billing.stripe_events')).toEqual([]);
   });
 
   it('leaves a subscription event for a customer not yet linked on the queue for a retry', async () => {
