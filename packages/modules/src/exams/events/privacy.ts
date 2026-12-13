@@ -32,6 +32,7 @@ export const examsPrivacy: PrivacyParticipant = {
            from exams.review_requests where user_id = $1 order by request_id`,
       ),
       entitlement: (await q('select tier, status, current_period_end, updated_at from exams.entitlements where user_id = $1'))[0] ?? null,
+      idempotencyKeys: await q('select scoped_key, status, result, expires_at, created_at from exams.idempotency_keys where user_id = $1 order by scoped_key'),
     };
   },
 
