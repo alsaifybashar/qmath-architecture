@@ -1,0 +1,84 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import type { Locale } from '../../i18n/config';
+import { inboxApi, inboxHref, type Notification } from './api';
+import { inboxMessages } from './messages';
+
+/** The in-app inbox (README §5.8): newest first, cursor-paged, read one or all. */
+export function InboxView({ locale }: { locale: Locale }) {
+  const m = inboxMessages(locale);
+  const [items, setItems] = useState<Notification[] | 'failed'>();
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string>();
+
+  async function load(after?: string) {
+    const r = await inboxApi.page(after);
+    if (!r.ok) return after ? setNotice(m.failed) : setItems('failed');
+    setItems((list) => (after && Array.isArray(list) ? [...list, ...r.body.items] : r.body.items));
+    setCursor(r.body.nextCursor ?? null);
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function markRead(ids: string[] | 'all') {
+    const r = ids === 'all' ? await inboxApi.readAll() : await inboxApi.read(ids[0] ?? '');
+    if (!r.ok) return setNotice(m.failed);
+    setNotice(undefined);
+    setItems((list) => (Array.isArray(list) ? list.map((n) => (ids === 'all' || ids.includes(n.notificationId) ? { ...n, read: true } : n)) : list));
+  }
+
+  if (items === undefined) return <p role="status">{m.loading}</p>;
+  if (items === 'failed') {
+    return (
+      <p role="status" className="qm-notice">
+        {m.unavailable}
+      </p>
+    );
+  }
+  const when = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  return (
+    <section className="qm-inbox">
+      {items.some((n) => !n.read) ? (
+        <button type="button" onClick={() => void markRead('all')}>
+          {m.markAllRead}
+        </button>
+      ) : null}
+      <p role="status">{notice}</p>
+      {items.length === 0 ? <p>{m.empty}</p> : null}
+      <ul className="qm-inbox-list">
+        {items.map((n) => {
+          const href = inboxHref(n.link, locale);
+          return (
+            <li key={n.notificationId} data-read={n.read}>
+              <h2>
+                {n.read ? null : <span className="qm-inbox-unread">{m.unread}: </span>}
+                {n.title[locale]}
+              </h2>
+              <p>{n.body[locale]}</p>
+              <p className="qm-inbox-meta">
+                <time dateTime={n.createdAt}>{when.format(new Date(n.createdAt))}</time>
+                {href ? (
+                  <a href={href} onClick={() => void (n.read || markRead([n.notificationId]))}>
+                    {m.open}
+                  </a>
+                ) : null}
+                {n.read ? null : (
+                  <button type="button" onClick={() => void markRead([n.notificationId])}>
+                    {m.markRead}
+                  </button>
+                )}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+      {cursor ? (
+        <button type="button" onClick={() => void load(cursor)}>
+          {m.more}
+        </button>
+      ) : null}
+    </section>
+  );
+}
