@@ -94,6 +94,12 @@ describe('POST /v1/gdpr/requests/{requestId}/cancel', () => {
     expect(portCalls).toEqual([]);
   });
 
+  it('answers a repeated cancel of a pending approval with the cancelled request, not 404', async () => {
+    const { api, portCalls } = build(['admin-support'], { rows: (t) => (t.includes('for update') ? [pendingRow({ status: 'CANCELLED' })] : undefined) });
+    expect(await invoke(api.cancelGdprRequest, req(`/gdpr/requests/${REQ}/cancel`), request)).toMatchObject({ status: 200, body: { status: 'CANCELLED' } });
+    expect(portCalls).toEqual([]);
+  });
+
   it('cancels an approved or self-service erasure through profile', async () => {
     const { api, portCalls } = build(['admin-support']);
     expect((await invoke(api.cancelGdprRequest, req(`/gdpr/requests/${REQ}/cancel`), request)).status).toBe(200);

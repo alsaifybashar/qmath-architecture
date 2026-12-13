@@ -25,14 +25,16 @@ create policy erasure_requests_read on admin.erasure_requests for select to qm_a
   using (admin.is_admin(array['admin-support']));
 create policy erasure_requests_request on admin.erasure_requests for insert to qm_admin
   with check (admin.is_admin(array['admin-support']) and requested_by = (auth.jwt() ->> 'qm:uid') and status = 'PENDING_APPROVAL');
--- Support may cancel; only admin-super may approve, and only as themselves.
+-- Only a pending request is decided, once: support may cancel; only admin-super may approve, and only as themselves.
+-- The module role may change the decision columns only, so the requester cannot be rewritten to pass the check.
 create policy erasure_requests_decide on admin.erasure_requests for update to qm_admin
-  using (admin.is_admin(array['admin-support']))
+  using (status = 'PENDING_APPROVAL' and admin.is_admin(array['admin-support']))
   with check (
     (status = 'CANCELLED' and admin.is_admin(array['admin-support']))
     or (status = 'APPROVED' and admin.is_admin(array['admin-super']) and approved_by = (auth.jwt() ->> 'qm:uid'))
   );
-revoke delete, truncate on admin.erasure_requests from qm_admin;
+revoke update, delete, truncate on admin.erasure_requests from qm_admin;
+grant update (status, approved_by, decided_at, updated_at) on admin.erasure_requests to qm_admin;
 
 create or replace function admin.purge_erasure_requests()
 returns integer

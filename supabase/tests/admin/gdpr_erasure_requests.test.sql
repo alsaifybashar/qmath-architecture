@@ -1,5 +1,5 @@
 begin;
-select plan(11);
+select plan(14);
 
 select has_table('admin', 'erasure_requests', 'erasure_requests exists');
 select ok((select relrowsecurity from pg_class where oid = 'admin.erasure_requests'::regclass), 'RLS is on');
@@ -54,6 +54,14 @@ select throws_ok(
 select is(pg_temp.try_as('qm_admin', '01JTESTGDPRSVPER0000000001',
   $$update admin.erasure_requests set status = 'APPROVED', approved_by = '01JTESTGDPRSVPER0000000001', decided_at = now()$$),
   'ok', 'a second admin-super approves');
+select is(pg_temp.try_as('qm_admin', '01JTESTGDPRSVPER0000000002',
+  $$update admin.erasure_requests set requested_by = '01JTESTGDPRSVPER0000000001'$$),
+  '42501', 'the requester column cannot be rewritten');
+select is(pg_temp.try_as('qm_admin', '01JTESTGDPRSVPP0RT00000001',
+  $$update admin.erasure_requests set status = 'CANCELLED', approved_by = null, decided_at = now()$$),
+  'ok', 'cancelling a decided request matches no row');
+select is((select status || ':' || approved_by from admin.erasure_requests), 'APPROVED:01JTESTGDPRSVPER0000000001',
+  'a decided request cannot be changed');
 select is(pg_temp.try_as('qm_admin', '01JTESTGDPRVSER000000000A1', 'select 1 from admin.erasure_requests'), '0', 'a student sees nothing');
 select is(pg_temp.try_as('qm_tutor', '01JTESTGDPRSVPER0000000001', 'select 1 from admin.erasure_requests'), '42501', 'another module role is denied');
 

@@ -107,6 +107,7 @@ export function createGdprHandlers(withAdmin: WithAdmin, users: ProfileAdminPort
           async () => {
             const cancelled = await ctx.run(async (tx) => {
               const row = await lockErasureRequest(tx, id);
+              if (row?.status === 'CANCELLED') return pending(row, 'CANCELLED');
               if (row?.status !== 'PENDING_APPROVAL') return undefined;
               await decideErasureRequest(tx, id, 'CANCELLED', ctx.admin.adminId);
               return pending(row, 'CANCELLED');
