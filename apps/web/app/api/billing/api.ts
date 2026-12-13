@@ -4,14 +4,9 @@ import { MaintenanceChecker, STRIPE_IDEMPOTENCY_TTL_SEC, createIdempotencyRunner
 import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/modules';
 // Relative path until @qmath/modules exports ./billing (its package.json is outside this task).
 import { createBillingApi, parsePlans } from '../../../../../packages/modules/dist/billing/index.js';
-import type { BillingApi, StripeGateway } from '../../../../../packages/modules/dist/billing/index.js';
+import type { BillingApi } from '../../../../../packages/modules/dist/billing/index.js';
+import { createStripeAdapter } from '@qmath/modules/billing/stripe';
 import { errorFields, logJson, route } from '../../../../../packages/server/dist/next/index.js';
-
-// shortcut: no Stripe adapter yet (the SDK is not a dependency), so Checkout and Portal answer 503 BILLING_UNAVAILABLE; wire one in before launch.
-const noStripe: StripeGateway = {
-  createCheckoutSession: () => Promise.reject(new Error('Stripe adapter not configured')),
-  createPortalSession: () => Promise.reject(new Error('Stripe adapter not configured')),
-};
 
 let api: BillingApi | undefined;
 
@@ -20,6 +15,8 @@ export function billingApi(): BillingApi {
   if (api) return api;
   const db = createModuleDb('billing');
   const supabaseUrl = process.env['NEXT_PUBLIC_SUPABASE_URL'] ?? '';
+  const stripeKey = process.env['STRIPE_SECRET_KEY'];
+  const appBaseUrl = process.env['APP_BASE_URL'] ?? '';
   let plans: ReturnType<typeof parsePlans> = [];
   try {
     plans = parsePlans(process.env['BILLING_PLANS']);
@@ -34,9 +31,9 @@ export function billingApi(): BillingApi {
     verifyToken: createTokenVerifier({ supabaseUrl }),
     accessToken: async (request) =>
       bearerToken(request.headers.get('authorization')) ?? (await sessionAccessToken(createSessionClient(await cookies()))),
-    stripe: noStripe,
+    stripe: createStripeAdapter({ secretKey: stripeKey, webhookSecret: process.env['STRIPE_WEBHOOK_SECRET'], appBaseUrl }).gateway,
     plans: () => plans,
-    configured: () => Boolean(process.env['BILLING_DATABASE_URL'] && supabaseUrl && process.env['SUPABASE_ANON_KEY'] && plans.length > 0),
+    configured: () => Boolean(process.env['BILLING_DATABASE_URL'] && supabaseUrl && process.env['SUPABASE_ANON_KEY'] && stripeKey && appBaseUrl && plans.length > 0),
     version: process.env['VERCEL_GIT_COMMIT_SHA'] ?? 'dev',
   });
   return api;
