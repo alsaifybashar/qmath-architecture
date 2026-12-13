@@ -35,6 +35,7 @@ flowchart LR
     CNT_07["CNT-07<br/>Content / CMS: privacy participant (export, eras"]
     CNT_08["CNT-08<br/>Content / CMS: health, maintenance flag, error r"]
     CNT_09["CNT-09<br/>Content / CMS: contract and integration tests ag"]
+    ADM_02c["ADM-02c<br/>Admin user-support and GDPR routes (search, susp"]
     PLT_01["PLT-01<br/>Supabase local stack, project config and the SQL"]
     PLT_02["PLT-02<br/>Per-module schemas, module roles, RLS-by-default"]
     PLT_03["PLT-03<br/>@qmath/events: outbox, pgmq dispatcher, consumer"]
@@ -109,7 +110,7 @@ flowchart LR
     GAM_07["GAM-07<br/>Gamification (city building): contract and integ"]
     BIL_01["BIL-01<br/>Billing (Stripe): billing schema migration, RLS "]
     BIL_02["BIL-02<br/>Billing (Stripe): domain logic and /api/billing/"]
-    BIL_03["BIL-03<br/>Billing (Stripe): Stripe webhook route: signatur"]
+    BIL_03["BIL-03<br/>Billing (Stripe): Stripe webhook route: SDK sign"]
     BIL_04["BIL-04<br/>Billing (Stripe): Stripe processor: subscription"]
     BIL_05["BIL-05<br/>Billing (Stripe): Nightly Stripe reconcile job ("]
     BIL_06["BIL-06<br/>Billing (Stripe): events (pgmq consumer + outbox"]
@@ -117,6 +118,10 @@ flowchart LR
     BIL_08["BIL-08<br/>Billing (Stripe): privacy participant (export, e"]
     BIL_09["BIL-09<br/>Billing (Stripe): health, maintenance flag, erro"]
     BIL_10["BIL-10<br/>Billing (Stripe): contract and integration tests"]
+    CNT_02b["CNT-02b<br/>Content: ExamContentSource reader for the exams "]
+    PLN_02b["PLN-02b<br/>Planner: iCal routes (GET/POST/DELETE /v1/ical-f"]
+    TUT_06a["TUT-06a<br/>AI tutor: Storage buckets with policies, and the"]
+    XCT_05["XCT-05<br/>Wire built-but-unscheduled jobs, consumer mainte"]
   end
   subgraph wave3["Wave 3"]
     AWB_01["AWB-01<br/>Admin navigation, sign-in with mandatory TOTP (a"]
@@ -239,6 +244,9 @@ flowchart LR
   TUT_02 --> TUT_04
   TUT_02 --> TUT_05
   TUT_02 --> TUT_06
+  TUT_06a --> TUT_06
+  TUT_07 --> TUT_06
+  XCT_05 --> TUT_06
   TUT_02 --> TUT_07
   CON_03 --> TUT_07
   TUT_02 --> TUT_08
@@ -302,8 +310,10 @@ flowchart LR
   PLN_01 --> PLN_02
   CON_02 --> PLN_02
   PLN_02 --> PLN_03
+  XCT_05 --> PLN_03
   PLN_02 --> PLN_04
   PLN_02 --> PLN_05
+  XCT_05 --> PLN_05
   PLN_02 --> PLN_06
   CON_03 --> PLN_06
   PLN_06 --> PLN_07
@@ -363,7 +373,9 @@ flowchart LR
   CON_02 --> BIL_02
   BIL_02 --> BIL_03
   BIL_02 --> BIL_04
+  BIL_06 --> BIL_04
   BIL_02 --> BIL_05
+  XCT_05 --> BIL_05
   BIL_02 --> BIL_06
   CON_03 --> BIL_06
   BIL_02 --> BIL_07
@@ -378,19 +390,27 @@ flowchart LR
   BIL_03 --> BIL_10
   BIL_04 --> BIL_10
   BIL_05 --> BIL_10
+  ADM_02 --> ADM_02c
+  PRF_05 --> ADM_02c
+  PRF_03 --> ADM_02c
   PLT_04 --> AWB_01
   PLT_05 --> AWB_01
   ADM_02 --> AWB_01
   AWB_01 --> AWB_02
   PRF_05 --> AWB_02
   BIL_07 --> AWB_02
+  ADM_02c --> AWB_02
   AWB_01 --> AWB_03
   PRF_03 --> AWB_03
+  ADM_02c --> AWB_03
   AWB_01 --> AWB_04
   CNT_06 --> AWB_04
   WEB_04 --> AWB_04
   AWB_01 --> AWB_05
   ADM_04 --> AWB_05
+  CNT_06 --> CNT_02b
+  EXM_05 --> CNT_02b
+  EXM_06 --> CNT_02b
   MONO_01 --> CON_01
   CON_01 --> CON_02
   CON_02 --> CON_03
@@ -398,6 +418,8 @@ flowchart LR
   MONO_01 --> MONO_02
   MONO_01 --> MONO_03
   MONO_01 --> MONO_04
+  PLN_02 --> PLN_02b
+  PLN_04 --> PLN_02b
   MONO_01 --> PLT_01
   PLT_01 --> PLT_02
   PLT_02 --> PLT_03
@@ -412,6 +434,8 @@ flowchart LR
   PLT_06 --> PLT_08
   PLT_01 --> PLT_09
   PLT_04 --> PLT_09
+  TUT_01 --> TUT_06a
+  EXM_01 --> TUT_06a
   PLT_04 --> WEB_01
   CON_02 --> WEB_01
   ADM_02 --> WEB_01
@@ -451,6 +475,19 @@ flowchart LR
   PLT_09 --> XCT_03
   PLT_07 --> XCT_04
   TUT_10 --> XCT_04
+  CNT_02b --> XCT_05
+  CNT_03 --> XCT_05
+  CNT_08 --> XCT_05
+  EXM_04 --> XCT_05
+  EXM_06 --> XCT_05
+  ADM_04 --> XCT_05
+  ADM_06 --> XCT_05
+  ADM_05 --> XCT_05
+  PRF_03 --> XCT_05
+  PRF_06 --> XCT_05
+  PRF_04 --> XCT_05
+  CNT_05 --> XCT_05
+  TUT_07 --> XCT_05
   WEB_05 --> QA_01
   WEB_06 --> QA_01
   WEB_07 --> QA_01

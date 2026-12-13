@@ -6,6 +6,12 @@ export interface WorkerDef {
   srs?: string[];
   adrs?: string[];
   role?: Role;
+  /** Extra dependencies besides the module's api task, e.g. a follow-up task in an epic file. */
+  depends_on?: string[];
+  /** Route folders under the app's `app/api/` that this worker writes, e.g. `billing/v1/webhooks/stripe`. */
+  routes?: string[];
+  /** README §7 job names this worker runs through `/api/internal/jobs/{job}` (cron or pg_net). */
+  jobs?: string[];
   paths?: string[];
   acceptance?: string[];
 }
@@ -20,6 +26,10 @@ export interface ModuleDef {
   adrs?: string[];
   data_note?: string;
   api_note?: string;
+  /** Extra inputs for the api, worker and admin-port tasks, e.g. an ADR they must follow. */
+  inputs?: string[];
+  /** Folders under `apps/admin/app/api/admin/v1/` that hold the routes calling this module's admin port. */
+  admin_routes?: string[];
   workers?: WorkerDef[];
   outbox: boolean;
   consumes: boolean;
@@ -61,6 +71,14 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
   const dbGates = ["pnpm run db:lint", "pnpm run db:test"];
   const adminPlane = m.key === "admin";
   const routeDir = adminPlane ? "apps/admin/app/api/admin" : `apps/web/app/api/${m.key}`;
+  const app = adminPlane ? "apps/admin" : "apps/web";
+  // Each worker owns only its own route folders, so workers of one module can still run in parallel.
+  const workerRoutes = (w: WorkerDef) => [
+    ...(w.routes ?? []).map((r) => `${app}/app/api/${r}/**`),
+    ...(w.jobs ?? []).map((job) => `${app}/app/api/internal/jobs/${job}/**`),
+    ...(w.jobs?.length ? [`supabase/migrations/*_${m.key}_*${w.name}_schedule.sql`] : []),
+  ];
+  const extraInputs = m.inputs ?? [];
   const appGate = `pnpm turbo run typecheck --filter=${adminPlane ? "@qmath/admin" : "@qmath/web"}`;
   let n = 0;
 
@@ -105,7 +123,7 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
     role: "ts-backend",
     depends_on: [dataId, "CON-02"],
     owns_paths: [`${mod}/index.ts`, `${mod}/api/**`, `${mod}/domain/**`, `${mod}/repo/**`, `${routeDir}/**`],
-    inputs: [section, `${ARCH}/README.md#4.2`, `${ARCH}/contracts/api.md#2`, ...contractInputs.slice(0, 1)],
+    inputs: [section, `${ARCH}/README.md#4.2`, `${ARCH}/contracts/api.md#2`, ...contractInputs.slice(0, 1), ...extraInputs],
     srs: m.srs,
     description:
       `Implement every student route for ${m.key} in contracts/api.md §4 as thin Next.js route handlers that call the module's ` +
@@ -122,15 +140,15 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
     const id = add(`${m.epic}:worker:${w.name}`, {
       title: `${m.title}: ${w.title}`.slice(0, 120),
       role: w.role ?? "ts-backend",
-      depends_on: [apiId],
-      owns_paths: w.paths ?? [`${mod}/${w.name}/**`],
-      inputs: [section, ...contractInputs],
+      depends_on: [apiId, ...(w.depends_on ?? [])],
+      owns_paths: w.paths ?? [`${mod}/${w.name}/**`, ...workerRoutes(w)],
+      inputs: [section, ...contractInputs, ...extraInputs],
       srs: w.srs ?? m.srs,
       adrs: w.adrs ?? adrs,
       description:
         `${w.title}. It runs as a pgmq consumer, a pg_cron job or a Vercel function/cron, as the title says, ` +
         `and touches only the ${m.key} schema. Follow README ${m.section}.`,
-      acceptance: w.acceptance ?? [unitGate],
+      acceptance: w.acceptance ?? [unitGate, ...(w.routes?.length || w.jobs?.length ? [appGate] : [])],
       done_when: `${w.title} is implemented with unit tests for the happy path, retries/idempotency and failure isolation.`,
     });
     buildIds.push(id);
@@ -150,7 +168,8 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
       `Produce and consume exactly the detail-types listed for ${m.key} in events.md §5, with the @qmath/events helpers (PLT-03). ` +
       `Every event is written as a row in ${m.key}.outbox in the same transaction as the state change. ` +
       (m.consumes ? `Consume the ${m.key}_events queue in POST /api/internal/consumers/${m.key} (called by pg_cron through pg_net), ` +
-        `idempotent on meta.eventId, with version guards and tombstone checks; a message read more than 5 times moves to ${m.key}_events_dlq. ` : ""),
+        `idempotent on meta.eventId, with version guards and tombstone checks; a message read more than 5 times moves to ${m.key}_events_dlq. ` +
+        `While the module is in maintenance the route returns 503 MAINTENANCE and reads nothing. ` : ""),
     acceptance: [unitGate, `pnpm --filter @qmath/contracts run compat -- --module ${m.key}`],
     done_when: `All ${m.key} producer/consumer entries of events.md §5 are implemented and validated against @qmath/contracts schemas.`,
   });
@@ -161,14 +180,15 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
       title: `${m.title}: admin port (TypeScript interface used only by the admin app)`,
       role: "ts-backend",
       depends_on: [apiId],
-      owns_paths: [`${mod}/admin/**`],
-      inputs: [section, `${ARCH}/README.md#5.11`, `${ARCH}/contracts/api.md#4.11`],
+      owns_paths: [`${mod}/admin/**`, ...(m.admin_routes ?? []).map((r) => `apps/admin/app/api/admin/v1/${r}/**`)],
+      inputs: [section, `${ARCH}/README.md#5.11`, `${ARCH}/contracts/api.md#4.11`, ...extraInputs],
       srs: ["FR-ADM-03", "NFR-06"],
       adrs: ["ADR-0043"],
       description:
-        `Admin operations for ${m.key}, exported from ${mod}/admin and called only by the admin module's route handlers in apps/admin. ` +
+        `Admin operations for ${m.key}, exported from ${mod}/admin and called only by route handlers in apps/admin` +
+        (m.admin_routes?.length ? ` (this task also writes them, under apps/admin/app/api/admin/v1/{${m.admin_routes.join(",")}}). ` : ". ") +
         `Each operation takes the verified admin identity, checks its role and writes through the fail-closed audit helper. No student-plane route.`,
-      acceptance: [unitGate],
+      acceptance: [unitGate, ...(m.admin_routes?.length ? ["pnpm turbo run typecheck --filter=@qmath/admin"] : [])],
       done_when: `Admin port operations from api.md §4.11 for ${m.key} are implemented, and a test proves that a student identity cannot call them.`,
     });
   }

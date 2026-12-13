@@ -48,6 +48,52 @@ tasks:
     srs: [NFR-09, FR-AI-04]
     acceptance: ["pnpm turbo run test --filter=@qmath/server", "test -s docs/operations/alerts.md"]
     done_when: "Every alert in alerts.md has a threshold, a route and a runbook link, and the alert definitions are tested against the fixed metric table."
+  - id: XCT-05
+    title: Wire built-but-unscheduled jobs, consumer maintenance checks and the profile erasure participant
+    wave: 2
+    role: platform
+    depends_on: [CNT-02b, CNT:worker:publisher, CNT:obs, EXM:worker:autosubmit, EXM:events, ADM:worker:monitoring, ADM:obs, ADM:events, PRF:worker:gdpr-orchestrator, PRF:privacy, PRF:events, CNT:events, TUT:events]
+    owns_paths:
+      - apps/web/app/api/internal/jobs/**
+      - apps/admin/app/api/internal/jobs/**
+      - apps/web/app/api/internal/consumers/admin/consumer.ts
+      - apps/web/app/api/internal/consumers/content/consumer.ts
+      - apps/web/app/api/internal/consumers/exams/consumer.ts
+      - apps/web/app/api/internal/consumers/profile/consumer.ts
+      - apps/web/app/api/internal/consumers/tutor/consumer.ts
+      - supabase/migrations/*_platform_*job_routes.sql
+      - supabase/tests/platform/jobs_*.test.sql
+      - packages/modules/src/profile/gdpr-orchestrator/**
+    inputs:
+      - docs/architecture/README.md#7
+      - docs/architecture/README.md#4.4
+      - docs/architecture/README.md#4.5
+      - docs/architecture/README.md#13
+      - docs/architecture/contracts/api.md#1
+      - docs/architecture/contracts/events.md#6.1
+    srs: [NFR-02, NFR-09, FR-EXM-01, PRV-05]
+    adrs: [ADR-0043, ADR-0019]
+    description: >
+      Code that exists on main but nothing runs. Add internal job routes (POST /api/internal/jobs/{job}, shared consumer
+      secret, 401 otherwise, api.md §1) and schedule them with pg_cron through one pg_net helper (platform.call_job,
+      modelled on platform.trigger_consumers and its vault secrets), using the README §7 job names:
+      (1) content publisher: drain the content_publish queue with createContentPublisher (CNT-03) every 30 s and right
+      after a publish is enqueued, with the Storage store and the Vercel cache purge;
+      (2) exam-autosubmit every minute with autosubmitSweep (EXM-04);
+      (3) gdpr-tracker-check hourly with checkTrackers (PRF-03), which is also what finalises erasures;
+      (4) cost-snapshot at 07:00 with runCostSnapshot (ADM-04) in the admin app;
+      (5) queue and dead-letter metrics every 5 min with reportContentQueueMetrics (CNT-08) and reportAdminQueueMetrics (ADM-06).
+      In every existing consumer route (admin, content, exams, profile, tutor) check the module's own maintenance copy
+      first and return 503 MAINTENANCE without reading the queue. In finalizeErasure, delete the profile rows through
+      profilePrivacy.erase (PRF-06) instead of calling profile.erase_user_rows directly, so the profile outbox rows go too;
+      keep the order of events.md §6.1 (rows, ledger, then complete_erasure). Planner and billing jobs are scheduled by their
+      own worker tasks (PLN-03, PLN-05, BIL-05) with platform.call_job.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/admin
+      - pnpm run db:lint
+      - pnpm run db:test
+    deploys_dev: true
+    done_when: "Each listed job has a schedule and a route that refuses a missing or wrong secret; on dev an expired exam attempt is auto-submitted within two minutes and a published lesson appears on the CDN; a consumer in maintenance returns 503 and leaves its queue untouched; erasure removes profile outbox rows."
   - id: QA-01
     title: End-to-end student journey suite on dev (Playwright)
     wave: 4

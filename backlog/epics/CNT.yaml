@@ -1,0 +1,33 @@
+epic: CNT
+title: Content / CMS follow-ups
+description: Tasks added after the CNT module epic in modules.yaml was expanded. They use the CNT-NNx suffix so the generated IDs stay stable.
+tasks:
+  - id: CNT-02b
+    title: "Content: ExamContentSource reader for the exams question-bank projection"
+    wave: 2
+    role: ts-backend
+    depends_on: [CNT:admin-port, EXM:worker:templates, EXM:events]
+    owns_paths:
+      - packages/modules/src/content/exam-source/**
+      - apps/web/app/api/internal/consumers/exams/consumer.ts
+    inputs:
+      - docs/architecture/README.md#5.2
+      - docs/architecture/README.md#5.3
+      - docs/architecture/README.md#4.4
+      - docs/architecture/adr/ADR-0012-static-content-delivery.md
+      - packages/modules/src/exams/templates/projection.ts
+    srs: [FR-EXM-02, FR-ADM-07]
+    adrs: [ADR-0012, ADR-0043]
+    description: >
+      Implement the ExamContentSource interface that exams declares in packages/modules/src/exams/templates/projection.ts
+      (question(questionId, version) and template(templateId, version)) inside the content module, exported as
+      @qmath/modules/content/exam-source. It reads with the content module's own database role (createModuleDb('content')),
+      never the exams role, and returns the item only when that exact version is the one published now (answer key,
+      tolerance, units, symbolic form, rubric, topics, premium flag); otherwise undefined. A database failure throws so
+      the exams consumer retries the message. Then replace contentUnavailable in the exams consumer route
+      (apps/web/app/api/internal/consumers/exams/consumer.ts) with this reader. Answer keys never leave the server and
+      are never logged.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/web
+    done_when: "A content.published event for an exam question or template lands in exams.question_bank or exams.templates through the reader, an unpublished or superseded version returns undefined, and a content outage makes the consumer retry instead of dropping the event."

@@ -2,6 +2,9 @@
 # Modular monolith on Vercel + Supabase (ADR-0043, README §3.2): module code in packages/modules/src/<key>/. Every module gets: schema migration + RLS -> domain code and
 # /api/<key>/v1 route handlers -> workers -> events (outbox, pgmq consumer) -> admin port -> privacy participant
 # -> health/ops -> contract + integration tests. `workers` adds module-specific tasks.
+# `inputs` adds inputs to the api, worker and admin-port tasks; `admin_routes` lists the apps/admin/app/api/admin/v1 folders
+# the admin-port task writes. A worker owns the `routes` folders under the app's app/api/, and for `jobs` the job routes
+# plus a `<timestamp>_<key>_<worker>_schedule.sql` migration. `depends_on` adds dependencies to a worker.
 # Workers run as pgmq consumers, pg_cron jobs or Vercel functions/crons, and touch only their own schema.
 defaults:
   foundation_deps: [PLT-02, PLT-03, PLT-04, PLT-05, CON-02]
@@ -76,12 +79,13 @@ modules:
     wave: 2
     srs: [FR-AI-01, FR-AI-02, FR-AI-03, FR-AI-04, FR-AI-05, PRV-07]
     adrs: [ADR-0014, ADR-0015, ADR-0016, ADR-0035]
+    admin_routes: [ai]
     api_note: "The stream route returns SSE from a Vercel function (Node runtime, arn1) in the wire format from packages/contracts tutor-stream."
     workers:
       - { name: ai-core, title: "packages/ai-core: model router, Bedrock eu.* client (Vercel OIDC credentials), price table, circuit breaker", srs: [FR-AI-03, PRV-07], adrs: [ADR-0014], role: ai-engineer, paths: ["packages/ai-core/**"], acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/ai-core"] }
       - { name: quotas, title: "Quota reservations, free/paid pools, global cap counters in Postgres and the degradation ladder", srs: [FR-AI-02, FR-AI-04], adrs: [ADR-0015, ADR-0035], role: ai-engineer }
-      - { name: stream, title: "Tutor stream: context packs, input guardrails, LaTeX answers, scrubbed Q&A storage with 180-day purge", srs: [FR-AI-01, FR-AI-05], adrs: [ADR-0016], role: ai-engineer }
-      - { name: ai-grader, title: "AI grader: step-level grading from the tutor_ai_grading queue, counts against quota", srs: [FR-EXM-04], role: ai-engineer }
+      - { name: stream, title: "Tutor stream: context packs, input guardrails, LaTeX answers, scrubbed Q&A storage with 180-day purge", srs: [FR-AI-01, FR-AI-05], adrs: [ADR-0016], role: ai-engineer, routes: ["tutor/v1/conversations/[conversationId]/messages"] }
+      - { name: ai-grader, title: "AI grader: step-level grading from the tutor_ai_grading queue, counts against quota", srs: [FR-EXM-04], role: ai-engineer, routes: [internal/consumers/tutor], depends_on: [TUT-06a, TUT:events, XCT-05] }
     outbox: false
     consumes: true
     admin_port: true
@@ -126,9 +130,9 @@ modules:
     srs: [FR-PLN-01, FR-PLN-02, FR-PLN-03, FR-PLN-04]
     adrs: [ADR-0043]
     workers:
-      - { name: reminders, title: "pg_cron reminders -> planner.reminder.due", srs: [FR-PLN-02] }
+      - { name: reminders, title: "pg_cron reminders -> planner.reminder.due", srs: [FR-PLN-02], jobs: [planner-reminders, planner-daily-digest], depends_on: [XCT-05] }
       - { name: ical, title: "Tokenized iCal feed (hashed token lookup, CDN cache 15 min)", srs: [FR-PLN-03], role: security }
-      - { name: habits, title: "Habit chains (day and streak rows) and study.streak.updated", srs: [FR-PLN-04] }
+      - { name: habits, title: "Habit chains (day and streak rows) and study.streak.updated", srs: [FR-PLN-04], jobs: [streak-at-risk], depends_on: [XCT-05] }
     outbox: false
     consumes: true
     admin_port: false
@@ -142,7 +146,7 @@ modules:
     srs: [FR-PLN-02]
     adrs: [ADR-0043]
     workers:
-      - { name: dispatcher, title: "Email dispatcher (bilingual templates via the email provider) + in-app inbox, unsubscribe HMAC", srs: [FR-PLN-02, C-04] }
+      - { name: dispatcher, title: "Email dispatcher (bilingual templates via the email provider) + in-app inbox, unsubscribe HMAC", srs: [FR-PLN-02, C-04], routes: [notifications/v1/unsubscribe] }
       - { name: email-feedback, title: "Email provider webhook: bounces and complaints -> suppression list", srs: [FR-PLN-02] }
     outbox: false
     consumes: true
@@ -169,11 +173,13 @@ modules:
     section: "5.10"
     wave: 2
     srs: [C-02, PRV-06]
-    adrs: [ADR-0010]
+    adrs: [ADR-0010, ADR-0044]
+    inputs: [docs/architecture/adr/ADR-0044-stripe-node-sdk.md]
+    admin_routes: ["users/[userId]/billing", "users/[userId]/refunds", "users/[userId]/subscription", "users/[userId]/complimentary"]
     workers:
-      - { name: stripe-webhook, title: "Stripe webhook route: signature check, idempotent on event id, enqueue to billing_stripe", srs: [C-02, PRV-06], role: security }
-      - { name: stripe-processor, title: "Stripe processor: subscription state, subscription.changed via outbox", srs: [C-02] }
-      - { name: reconcile, title: "Nightly Stripe reconcile job (pg_cron or Vercel cron)", srs: [C-02] }
+      - { name: stripe-webhook, title: "Stripe webhook route: SDK signature check (ADR-0044), idempotent on event id, enqueue to billing_stripe", srs: [C-02, PRV-06], role: security, routes: [billing/v1/webhooks/stripe] }
+      - { name: stripe-processor, title: "Stripe processor: subscription state, subscription.changed via outbox", srs: [C-02], routes: [internal/consumers/billing], depends_on: [BIL:events] }
+      - { name: reconcile, title: "Nightly Stripe reconcile job (pg_cron or Vercel cron)", srs: [C-02], jobs: [stripe-reconcile], depends_on: [XCT-05] }
     outbox: true
     consumes: true
     admin_port: true
