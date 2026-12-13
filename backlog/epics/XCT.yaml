@@ -52,7 +52,7 @@ tasks:
     title: Wire built-but-unused code - jobs, consumers, maintenance checks, privacy participants and health
     wave: 2
     role: platform
-    depends_on: [CNT-02b, CNT:worker:publisher, CNT:obs, EXM:worker:autosubmit, EXM:events, ADM:worker:monitoring, ADM:obs, ADM:events, PRF:worker:gdpr-orchestrator, PRF:privacy, PRF:events, PRF:obs, CNT:events, TUT:events, TUT:privacy, ANL:worker:ingest, ANL:worker:domain-events, ANL:worker:daily-aggregate, ANL:events, ADP:worker:engine, ADP:events, BIL:worker:stripe-processor, BIL:events, BIL-02b]
+    depends_on: [CNT-02b, CNT:worker:publisher, CNT:obs, EXM:worker:autosubmit, EXM:events, ADM:worker:monitoring, ADM:obs, ADM:events, PRF:worker:gdpr-orchestrator, PRF:privacy, PRF:events, PRF:obs, CNT:events, TUT:events, TUT:privacy, ANL:worker:ingest, ANL:worker:domain-events, ANL:worker:daily-aggregate, ANL:events, ADP:worker:engine, ADP:events, BIL:worker:stripe-processor, BIL:events, BIL:privacy, BIL-02b]
     owns_paths:
       - apps/web/app/api/internal/jobs/**
       - apps/admin/app/api/internal/jobs/**
