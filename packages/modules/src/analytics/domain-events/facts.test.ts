@@ -72,8 +72,10 @@ describe('learningFactHandlers', () => {
 });
 
 describe('factProps', () => {
-  it('drops userId and keeps the rest', () => {
-    expect(factProps({ userId: USER, attemptId: 'a1', topicIds: ['t'] })).toEqual({ attemptId: 'a1', topicIds: ['t'] });
+  it('keeps allowed fields only: no userId and no row IDs that link back to the user', () => {
+    const props = factProps({ ...eventFixtures['tutor.question.answered'].data, attemptId: 'att_1', extra: 'x' });
+    for (const key of ['userId', 'conversationId', 'messageId', 'contextId', 'attemptId', 'extra']) expect(props).not.toHaveProperty(key);
+    expect(props).toMatchObject({ route: 'R1', topicIds: ['top_fractions', 'top_ratios'] });
   });
 
   it('keeps only scalars when the lists would break the size check', () => {

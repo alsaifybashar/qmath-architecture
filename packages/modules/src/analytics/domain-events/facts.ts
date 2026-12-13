@@ -27,12 +27,22 @@ const PROPS_BUDGET = 4096;
 const ulidOrNull = (v: unknown) => (typeof v === 'string' && ULID.test(v) ? v : null);
 
 /**
- * The event data without `userId`: what is left is IDs, codes, enums and numbers (events.md §4 carries no personal
- * data). If it would break the props size check, the lists go, so the scalar facts still land and the message never
- * dead-letters on size.
+ * Fields kept from the learning events (allow-list): content IDs, codes, enums, counts and times. Left out are `userId`
+ * and the row IDs other modules link to the user (`attemptId`, `conversationId`, `messageId`, `contextId`), so dropping
+ * the pseudonym mapping unlinks a fact (README §11.3).
  */
+const KEEP = new Set([
+  'courseId', 'lessonId', 'exerciseId', 'templateId', 'achievementId', 'topicIds', 'topics', 'perTopic', 'difficultyTags',
+  'timeSpentSec', 'durationSec', 'completedAt', 'submittedAt', 'unlockedAt', 'createdAt', 'deadline', 'resetsAt',
+  'locale', 'attemptNo', 'answerType', 'gradingMode', 'correct', 'score', 'maxScore', 'hintsUsed', 'mode',
+  'questionCount', 'reason', 'pendingAiItems', 'pendingSymbolicItems', 'passed', 'final', 'contextType', 'lessonVersion',
+  'route', 'model', 'promptVersion', 'inputTokens', 'outputTokens', 'cacheReadTokens', 'costMicroUsd', 'latencyMs',
+  'outcome', 'rating', 'reasonCode', 'category', 'pointsAwarded', 'previousLevel', 'level', 'signUpMethod', 'tier', 'window',
+]);
+
+/** The allowed fields; if they would break the props size check, the lists go, so the message never dead-letters on size. */
 export function factProps(data: Record<string, unknown>): Record<string, unknown> {
-  const { userId: _drop, ...props } = data;
+  const props = Object.fromEntries(Object.entries(data).filter(([k]) => KEEP.has(k)));
   if (Buffer.byteLength(JSON.stringify(props)) <= PROPS_BUDGET) return props;
   return Object.fromEntries(Object.entries(props).filter(([, v]) => !Array.isArray(v) && (typeof v !== 'object' || v === null)));
 }
