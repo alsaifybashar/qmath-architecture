@@ -1,0 +1,95 @@
+import type { ApiResult } from './api';
+
+/** What an input holds while the student types; `unit` only for numeric questions. */
+export interface Draft {
+  text: string;
+  unit?: string;
+}
+
+/**
+ * The `Answer` the exams module accepts for a question type (packages/modules/src/exams/domain/grading.ts): an option
+ * ID for `mc`, a boolean for `tf`, a number or `{value, unit}` for `numeric`, and text otherwise. Undefined while the
+ * draft is not yet an answer, so nothing invalid is saved.
+ */
+export function toAnswer(type: string, draft: Draft | undefined): unknown {
+  const text = draft?.text.trim() ?? '';
+  if (text === '') return undefined;
+  switch (type) {
+    case 'tf':
+      return text === 'true' ? true : text === 'false' ? false : undefined;
+    case 'numeric': {
+      const value = Number(text.replace(',', '.'));
+      if (!Number.isFinite(value)) return undefined;
+      const unit = draft?.unit?.trim();
+      return unit ? { value, unit } : value;
+    }
+    case 'mc':
+      return text;
+    default:
+      return draft?.text;
+  }
+}
+
+/** The draft that shows a saved answer again. */
+export function toDraft(answer: unknown): Draft {
+  if (typeof answer === 'string') return { text: answer };
+  if (typeof answer === 'boolean' || typeof answer === 'number') return { text: String(answer) };
+  if (Array.isArray(answer) && typeof answer[0] === 'string') return { text: answer[0] };
+  if (typeof answer === 'object' && answer !== null) {
+    const { value, unit } = answer as { value?: unknown; unit?: unknown };
+    return { text: typeof value === 'number' ? String(value) : '', ...(typeof unit === 'string' ? { unit } : {}) };
+  }
+  return { text: '' };
+}
+
+const storageKey = (attemptId: string) => `qm:exam:${attemptId}`;
+
+/** Drafts kept on this device until submit, so a reload or a lost connection loses nothing (README §5.3). */
+export function loadLocal(attemptId: string, storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): Record<string, Draft> {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(storageKey(attemptId)) ?? '{}');
+    if (typeof parsed !== 'object' || parsed === null) return {};
+    return Object.fromEntries(Object.entries(parsed).filter(([, d]) => typeof (d as Draft | null)?.text === 'string')) as Record<string, Draft>;
+  } catch {
+    return {};
+  }
+}
+
+export function saveLocal(attemptId: string, drafts: Record<string, Draft>, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): void {
+  try {
+    storage?.setItem(storageKey(attemptId), JSON.stringify(drafts));
+  } catch {
+    // Storage full or disabled: the server copy still autosaves.
+  }
+}
+
+export function clearLocal(attemptId: string, storage: Pick<Storage, 'removeItem'> | undefined = globalThis.localStorage): void {
+  try {
+    storage?.removeItem(storageKey(attemptId));
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+export type SaveOutcome = 'saved' | 'refused' | 'closed' | 'failed' | 'signedOut';
+
+/**
+ * Sends each pending answer once, in order, and says what happened to each. A sent answer leaves `pending` only if it
+ * is still the latest one for its question, so an edit made during the save is sent next time. 400/413 mean the
+ * module refused the answer (retrying cannot help); `EXAM_CLOSED` stops at once.
+ */
+export async function drainSaves(pending: Map<string, unknown>, save: (questionId: string, answer: unknown) => Promise<ApiResult<undefined>>): Promise<Map<string, SaveOutcome>> {
+  const outcomes = new Map<string, SaveOutcome>();
+  for (const [questionId, answer] of [...pending]) {
+    const result = await save(questionId, answer);
+    const { status, code } = result.ok ? { status: result.status, code: undefined } : result.problem;
+    if (code === 'EXAM_CLOSED') {
+      outcomes.set(questionId, 'closed');
+      return outcomes;
+    }
+    const outcome: SaveOutcome = result.ok ? 'saved' : status === 400 || status === 413 ? 'refused' : status === 401 ? 'signedOut' : 'failed';
+    if ((outcome === 'saved' || outcome === 'refused') && pending.get(questionId) === answer) pending.delete(questionId);
+    outcomes.set(questionId, outcome);
+  }
+  return outcomes;
+}

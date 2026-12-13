@@ -1,0 +1,186 @@
+import { describe, expect, it, vi } from 'vitest';
+import { LOCALES } from '../../i18n/config';
+import { clearLocal, drainSaves, loadLocal, saveLocal, toAnswer, toDraft } from './answers';
+import type { ApiResult } from './api';
+import { call, forgetKeyOn, idempotencyKey } from './api';
+import { endsAt, formatClock, POLL_LIMIT_MS, pollDelay, secondsLeft } from './clock';
+import { examMessages, problemText } from './messages';
+
+function memoryStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear: () => map.clear(),
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => void map.set(k, v),
+    removeItem: (k) => void map.delete(k),
+    key: (i) => [...map.keys()][i] ?? null,
+  };
+}
+
+describe('toAnswer', () => {
+  it.each([
+    ['mc', { text: 'B' }, 'B'],
+    ['tf', { text: 'false' }, false],
+    ['tf', { text: 'true' }, true],
+    ['numeric', { text: '9,81' }, 9.81],
+    ['numeric', { text: '9.81', unit: ' m/s^2 ' }, { value: 9.81, unit: 'm/s^2' }],
+    ['symbolic', { text: ' x^2 ' }, ' x^2 '],
+    ['aiGraded', { text: 'Because…' }, 'Because…'],
+  ])('encodes a %s draft as the module expects', (type, draft, answer) => {
+    expect(toAnswer(type, draft)).toEqual(answer);
+  });
+
+  it.each([
+    ['numeric', { text: 'abc' }],
+    ['numeric', { text: '' }],
+    ['tf', { text: 'maybe' }],
+    ['symbolic', { text: '   ' }],
+    ['mc', undefined],
+  ])('saves nothing for an unfinished %s draft', (type, draft) => {
+    expect(toAnswer(type, draft)).toBeUndefined();
+  });
+
+  it('round-trips saved answers into drafts', () => {
+    expect(toDraft(true)).toEqual({ text: 'true' });
+    expect(toDraft(4)).toEqual({ text: '4' });
+    expect(toDraft({ value: 2, unit: 'kg' })).toEqual({ text: '2', unit: 'kg' });
+    expect(toDraft(['A'])).toEqual({ text: 'A' });
+    expect(toDraft(null)).toEqual({ text: '' });
+  });
+});
+
+describe('local drafts', () => {
+  it('keeps drafts per attempt, drops malformed entries and clears on submit', () => {
+    const storage = memoryStorage();
+    saveLocal('A1', { q1: { text: '3' } }, storage);
+    expect(loadLocal('A1', storage)).toEqual({ q1: { text: '3' } });
+    expect(loadLocal('A2', storage)).toEqual({});
+    storage.setItem('qm:exam:A3', '{"q1":{"text":1},"q2":{"text":"ok"}}');
+    expect(loadLocal('A3', storage)).toEqual({ q2: { text: 'ok' } });
+    storage.setItem('qm:exam:A4', 'not json');
+    expect(loadLocal('A4', storage)).toEqual({});
+    clearLocal('A1', storage);
+    expect(loadLocal('A1', storage)).toEqual({});
+  });
+
+  it('never throws when storage refuses a write', () => {
+    expect(() => saveLocal('A1', {}, { setItem: () => { throw new Error('quota'); } })).not.toThrow();
+  });
+});
+
+describe('call', () => {
+  const respond = (body: string, status: number) => vi.fn<typeof fetch>(async () => new Response(body, { status }));
+
+  it('returns the body of a success and nothing for 204', async () => {
+    expect(await call('/x', {}, respond('{"a":1}', 200))).toEqual({ ok: true, status: 200, body: { a: 1 } });
+    expect(await call('/x', {}, vi.fn<typeof fetch>(async () => new Response(null, { status: 204 })))).toEqual({ ok: true, status: 204, body: undefined });
+  });
+
+  it('reads code and bilingual message from problem+json', async () => {
+    const problem = '{"status":503,"code":"MAINTENANCE","message":{"en":"Back soon","sv":"Snart tillbaka"}}';
+    expect(await call('/x', {}, respond(problem, 503))).toEqual({ ok: false, problem: { status: 503, code: 'MAINTENANCE', message: { en: 'Back soon', sv: 'Snart tillbaka' } } });
+  });
+
+  it('turns network failures and non-JSON errors into a problem instead of throwing', async () => {
+    expect(await call('/x', {}, vi.fn<typeof fetch>(async () => { throw new TypeError('offline'); }))).toEqual({ ok: false, problem: { status: 0 } });
+    expect(await call('/x', {}, respond('<html>', 502))).toEqual({ ok: false, problem: { status: 502 } });
+  });
+
+  it('sends same-origin requests under /api/exams/v1 with a JSON content type only when there is a body', async () => {
+    const fetchImpl = respond('{}', 200);
+    await call('/exams/A/answers/Q', { method: 'PUT', body: '{"answer":1}' }, fetchImpl);
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(url).toBe('/api/exams/v1/exams/A/answers/Q');
+    expect(init).toMatchObject({ credentials: 'same-origin', headers: { 'content-type': 'application/json' } });
+  });
+});
+
+describe('idempotencyKey', () => {
+  it('reuses the key for the same scope so a retry replays, and differs per scope', () => {
+    const storage = memoryStorage();
+    const first = idempotencyKey('submit:A', storage);
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(idempotencyKey('submit:A', storage)).toBe(first);
+    expect(idempotencyKey('submit:B', storage)).not.toBe(first);
+  });
+
+  it('forgets the key after a refusal but keeps it for a retry after a network or server failure', () => {
+    const storage = memoryStorage();
+    const first = idempotencyKey('start:T', storage);
+    forgetKeyOn('start:T', { status: 503 }, storage);
+    forgetKeyOn('start:T', { status: 0 }, storage);
+    expect(idempotencyKey('start:T', storage)).toBe(first);
+    forgetKeyOn('start:T', { status: 403, code: 'TIER_REQUIRED' }, storage);
+    expect(idempotencyKey('start:T', storage)).not.toBe(first);
+  });
+});
+
+describe('clock', () => {
+  it('counts down from the server remainingSec, not the device clock', () => {
+    const end = endsAt(90, 1_000);
+    expect(secondsLeft(end, 1_000)).toBe(90);
+    expect(secondsLeft(end, 31_500)).toBe(60);
+    expect(secondsLeft(end, 500_000)).toBe(0);
+    expect(endsAt(-5, 0)).toBe(0);
+  });
+
+  it('formats minutes and hours', () => {
+    expect(formatClock(0)).toBe('00:00');
+    expect(formatClock(605)).toBe('10:05');
+    expect(formatClock(3_725)).toBe('1:02:05');
+  });
+
+  it('backs off 2, 4, 8, 16 s then polls every 30 s (api.md §2.8)', () => {
+    expect([0, 1, 2, 3, 4, 9].map(pollDelay)).toEqual([2_000, 4_000, 8_000, 16_000, 30_000, 30_000]);
+    expect(POLL_LIMIT_MS).toBe(300_000);
+  });
+});
+
+describe('exam messages', () => {
+  it('has every string and item status in both locales', () => {
+    const [en, sv] = LOCALES.map(examMessages);
+    expect(Object.keys(sv ?? {})).toEqual(Object.keys(en ?? {}));
+    expect(Object.keys(sv?.status ?? {})).toEqual(['GRADED', 'PENDING_SYMBOLIC', 'GRADING_AI', 'PENDING_AI', 'NEEDS_REVIEW', 'UNDETERMINED']);
+  });
+
+  it('prefers the server bilingual maintenance message', () => {
+    const m = examMessages('sv');
+    expect(problemText(m, 'sv', { status: 503, code: 'MAINTENANCE', message: { en: 'x', sv: 'Tillbaka 10:00' } })).toBe('Tillbaka 10:00');
+    expect(problemText(m, 'sv', { status: 503, code: 'MAINTENANCE' })).toBe(m.maintenance);
+    expect(problemText(m, 'sv', { status: 403, code: 'TIER_REQUIRED' })).toBe(m.premiumRequired);
+    expect(problemText(m, 'sv', { status: 401, code: 'UNAUTHENTICATED' })).toBe(m.signedOut);
+    expect(problemText(m, 'sv', { status: 0 })).toBe(m.loadFailed);
+  });
+});
+
+describe('drainSaves', () => {
+  const ok: ApiResult<undefined> = { ok: true, status: 204, body: undefined };
+  const fail = (status: number, code?: string): ApiResult<undefined> => ({ ok: false, problem: { status, ...(code ? { code } : {}) } });
+
+  it('clears saved and refused answers, keeps failed ones for a retry', async () => {
+    const pending = new Map<string, unknown>([['a', 1], ['b', 'x'.repeat(9000)], ['c', 3], ['d', 4]]);
+    const replies: Record<string, ApiResult<undefined>> = { a: ok, b: fail(400, 'VALIDATION_FAILED'), c: fail(0), d: fail(401, 'UNAUTHENTICATED') };
+    const outcomes = await drainSaves(pending, async (q) => replies[q] ?? ok);
+    expect(Object.fromEntries(outcomes)).toEqual({ a: 'saved', b: 'refused', c: 'failed', d: 'signedOut' });
+    expect([...pending.keys()]).toEqual(['c', 'd']);
+  });
+
+  it('keeps an answer edited while its older value was being saved', async () => {
+    const pending = new Map<string, unknown>([['a', 1]]);
+    await drainSaves(pending, async () => {
+      pending.set('a', 2);
+      return ok;
+    });
+    expect(pending.get('a')).toBe(2);
+  });
+
+  it('stops at EXAM_CLOSED without sending the rest', async () => {
+    const save = vi.fn(async () => fail(409, 'EXAM_CLOSED'));
+    const outcomes = await drainSaves(new Map([['a', 1], ['b', 2]]), save);
+    expect(Object.fromEntries(outcomes)).toEqual({ a: 'closed' });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+});
