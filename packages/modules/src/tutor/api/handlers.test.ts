@@ -189,23 +189,21 @@ describe('GET /v1/health', () => {
 describe('POST /v1/messages/{messageId}/feedback', () => {
   const answer = (text: string) => (text.includes('from tutor.messages m join tutor.conversations') ? [{ context_id: LESSON }] : undefined);
 
-  it('emits tutor.feedback.given for the student\'s own answer, once per rating', async () => {
+  it('emits tutor.feedback.given for the student\'s own answer and replays an Idempotency-Key', async () => {
     const { api, calls } = setup(answer);
-    const req = { method: 'POST', body: { rating: 'not_helpful', reasonCode: 'TOO_ADVANCED' } };
+    const req = { method: 'POST', headers: { 'Idempotency-Key': '01JF9A0000000000000000000K' }, body: { rating: 'not_helpful', reasonCode: 'TOO_ADVANCED' } };
     const first = await call(api.giveFeedback, { messageId: MSG }, req);
-    const again = await call(api.giveFeedback, { messageId: MSG }, { ...req, headers: { 'Idempotency-Key': '01JF9A0000000000000000000K' } });
+    const again = await call(api.giveFeedback, { messageId: MSG }, req);
     expect(first.result?.status).toBe(204);
-    expect(again.result?.status).toBe(204);
+    expect(again.result).toEqual(first.result);
     const lookup = calls.find((q) => q.text.includes('from tutor.messages m'));
     expect(lookup).toMatchObject({ actor: { kind: 'student' }, values: [USER, MSG] });
     const outbox = calls.filter((q) => q.text.includes('outbox'));
     expect(outbox).toHaveLength(1);
-    const envelope = JSON.stringify(outbox[0]?.values);
-    expect(envelope).toContain('tutor.feedback.given');
-    const data = JSON.parse(String(outbox[0]?.values.find((v) => String(v).includes("detail-type")))) as { data: unknown };
-    expect(data.data).toEqual({ userId: USER, messageId: MSG, contextId: LESSON, rating: "not_helpful", reasonCode: "TOO_ADVANCED" });
-    await call(api.giveFeedback, { messageId: MSG }, { method: 'POST', body: { rating: 'helpful' } });
-    expect(calls.filter((q) => q.text.includes('outbox'))).toHaveLength(2);
+    const data = JSON.parse(String(outbox[0]?.values.find((v) => String(v).includes('detail-type')))) as { data: unknown };
+    expect(data.data).toEqual({ userId: USER, messageId: MSG, contextId: LESSON, rating: 'not_helpful', reasonCode: 'TOO_ADVANCED' });
+    const reused = await call(api.giveFeedback, { messageId: MSG }, { ...req, body: { rating: 'helpful' } });
+    expect(reused.error?.code).toBe('IDEMPOTENCY_KEY_REUSED');
   });
 
   it('answers 404 for another student\'s message or a malformed id, and emits nothing', async () => {

@@ -162,14 +162,11 @@ export function createTutorApi(deps: TutorApiDeps) {
   const giveFeedback: TutorHandler<{ messageId: string }> = async (request, ctx, { messageId }) => {
     const c = await caller(request);
     requireId(messageId);
-    readIdempotencyKey(ctx.headers, false);
-    const feedback = parse(feedbackSchema, await readBody(request));
-    // Repeat feedback is idempotent per answer and rating: the key is derived, so a retry without a header or with a
-    // new one still emits once. A changed rating is a new event, which analytics reads as the latest.
-    // shortcut: the derived key lives as long as idempotency keys (24 h); store ratings in a table if analytics needs
-    // one rating per answer for longer.
-    const key = { scope: c.uid, key: `feedback:${messageId}:${feedback.rating}`, bodyHash: hashBody(feedback.rating) };
-    return deps.idempotency(key, async () => {
+    const raw = await readBody(request);
+    const feedback = parse(feedbackSchema, raw);
+    // A retry with the same Idempotency-Key replays the 204 (api.md §2.5). Without one, a repeat emits the same rating
+    // again, which is harmless: analytics keeps the latest rating per answer, so an identical event changes nothing.
+    return idempotent(c, ctx, raw, async () => {
       // The student reads the answer through RLS: someone else's message, or their own question, is 404.
       const contextId = await c.asStudent((tx) => answerContext(tx, c.uid, messageId));
       if (!contextId) throw problems.notFound();
