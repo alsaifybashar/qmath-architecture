@@ -41,13 +41,16 @@ The procedure is [rb-01-database-restore.md](rb-01-database-restore.md): trigger
 - **Trigger:** planned work on a module; a module is failing and must stop taking writes; RB-01, RB-11.
 - **Diagnosis:** decide which modules (one or several) and the expected end time.
 - **Actions:**
+  0. Automated alternative for step 2: ops-run `maintenance-on` / `maintenance-off` (see "Automation: ops-run").
   1. `PUT /admin/v1/maintenance/{module}` with `{enabled: true, until, message_en, message_sv}` (step-up). Effective on the server within 30 s and in the UI within 60 s.
   2. If the admin app or the database is down: set the Vercel environment variable `QMATH_MAINTENANCE=<module,...>|all` in the affected project and redeploy (about 1 min); `@qmath/server` honours it without a database read.
   3. Confirm with a request to a module route: `503 MAINTENANCE`; `GET /v1/health` still answers.
-- **Rollback:** the same route with `enabled: false`, or remove the environment variable and redeploy.
+- **Rollback:** the same route with `enabled: false`, or ops-run `maintenance-off` (removes the environment variable and redeploys).
 - **Escalation:** owner → backup. Tell the PO for any student-visible window longer than 30 min.
 
 ## RB-03 Vercel instant rollback
+
+The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step 1 is automated by ops-run `rollback`.
 
 - **Trigger:** error-rate spike in Sentry after a deploy; failed post-deploy smoke test; a broken user journey reported.
 - **Diagnosis:** compare the current deployment with the previous one (Vercel deployments list, Sentry release tag). Check whether the deploy shipped a migration.
@@ -157,20 +160,76 @@ The procedure is [rb-01-database-restore.md](rb-01-database-restore.md): trigger
 
 ## PB-01 Exam-deadline readiness
 
-- One week before a known exam cluster: freeze prod deploys for the window (README §14.2); check Bedrock quota headroom and the AI cap; confirm the symbolic-grading queue alert; run a load test on `POST /exams/v1/exams/{id}/submit` at 10× the expected peak in dev; confirm the on-call rota and phones.
+- **Trigger:** a known exam cluster starts within a week.
+- **Diagnosis:** check Bedrock quota headroom for the `eu.` profiles, the AI cap and pools (`GET /admin/v1/ai/spend-cap`), the symbolic-grading queue alert, and the on-call rota.
+- **Actions:**
+  1. Freeze prod deploys for the window (ops-run `freeze-on`, README §14.2).
+  2. Run a load test on `POST /exams/v1/exams/{id}/submit` at 10x the expected peak in dev.
+  3. Raise the cap if needed (RB-06, PO approval); request quota increases early (RB-08).
+  4. Confirm both on-call phones receive a test page.
+- **Rollback:** lift the freeze after the window (ops-run `freeze-off`); restore the previous cap with RB-06.
+- **Escalation:** owner -> backup -> PO.
 
 ## PB-02 Incident command
 
-- Assign the incident manager (owner by default) and the communications lead (PO). Set the severity (SEV1/2/3, README §14.3). Open an incident log (GitHub issue, label `incident`) with times. Update every 30 min for SEV1. Decide on maintenance (RB-02) and rollback (RB-03) early. Close with PB-05.
+- **Trigger:** any SEV1 or SEV2 (README §14.3).
+- **Diagnosis:** set the severity: SEV1 = platform or a core journey down, or a suspected personal-data breach; SEV2 = one module degraded.
+- **Actions:**
+  1. Assign the incident manager (owner by default) and the communications lead (PO).
+  2. Open an incident log (GitHub issue, label `incident`) with times; update it every 30 min for SEV1.
+  3. Decide early on maintenance (RB-02), rollback (RB-03) and a deploy freeze.
+  4. Close with PB-05.
+- **Rollback:** not applicable; undo the containment steps through their own runbooks.
+- **Escalation:** owner -> backup -> PO. A suspected personal-data breach goes to RB-09 and the DPO at once.
 
 ## PB-03 Cost spike
 
-- Find the vendor and line item (Vercel usage, Supabase usage, AWS Cost Explorer for the Bedrock account). Common causes: function loops or retries, a scraper, a stuck queue, AI abuse. Contain with a Firewall rule, a flag, or RB-06. Check that the spend limits (Vercel Spend Management, Supabase spend cap, AWS Budgets) are still set.
+- **Trigger:** a vendor spend alert at 80 %, or an unexplained jump.
+- **Diagnosis:** find the vendor and line item (Vercel usage, Supabase usage, AWS Cost Explorer for the Bedrock account). Common causes: function loops or retries, a scraper, a stuck queue, AI abuse.
+- **Actions:**
+  1. Contain with a Firewall rule (PB-04), a feature flag, or RB-06 for AI spend.
+  2. Fix the cause (loop, retry storm, stuck queue: RB-07).
+  3. Check that the spend limits (Vercel Spend Management, Supabase spend cap, AWS Budgets) are still set.
+- **Rollback:** remove the Firewall rule or re-enable the flag once spend is normal.
+- **Escalation:** owner -> PO for any vendor limit increase.
 
 ## PB-04 Abuse and rate-limit response
 
-- Identify the pattern in Vercel Firewall and Supabase Auth logs (IPs, ASNs, user agents, routes). Add a Firewall custom rule or tighten a rate limit; enable Supabase Auth CAPTCHA for sign-up if needed; ban abusing accounts through the admin suspend route. Record changes in the incident log.
+- **Trigger:** sign-up spam, scraping, credential stuffing, or an abuse alert.
+- **Diagnosis:** identify the pattern in Vercel Firewall and Supabase Auth logs (IPs, ASNs, user agents, routes).
+- **Actions:**
+  1. Add a Vercel Firewall custom rule or tighten a rate limit.
+  2. Enable Supabase Auth CAPTCHA for sign-up if needed.
+  3. Suspend abusing accounts through the admin suspend route.
+  4. Record every change in the incident log.
+- **Rollback:** remove the rule or CAPTCHA once the pattern stops.
+- **Escalation:** owner -> backup. Personal data reached: RB-09.
 
 ## PB-05 Post-incident review
 
-- Within 5 working days: timeline, impact (students, minutes, data), root cause, what went well, what to change. Blameless. Each action is a GitHub issue labelled `coe` with an owner and date. Update the affected runbook.
+- **Trigger:** after every SEV1/SEV2 and every break-glass use (the ops-run audit issue is the reminder).
+- **Diagnosis:** collect the incident log, alerts, deploy and ops-run history.
+- **Actions:** within 5 working days (2 for break-glass), write the timeline, impact (students, minutes, data), root cause, what went well and what to change. Blameless. Each action is a GitHub issue labelled `coe` with an owner and date. Update the affected runbook.
+- **Rollback:** not applicable.
+- **Escalation:** owner -> PO signs off the actions.
+
+---
+
+## Automation: ops-run
+
+[`.github/workflows/ops-run.yml`](../../../.github/workflows/ops-run.yml) (**Run workflow**, `main` only) runs the steps below. It runs only the allowlisted `action` choices; inputs are validated first and never interpolated into commands.
+
+| Action | Runbook step | Approval |
+|---|---|---|
+| `freeze-on` | RB-03 step 2, PB-01, PB-02 | none (it only blocks prod) |
+| `freeze-off` | RB-03 step 5, PB-01 | `prod` environment |
+| `maintenance-on` (`modules`), `maintenance-off` | RB-02 step 2 and rollback | `prod` environment |
+| `rollback` (`web_deployment`, `admin_deployment`) | RB-03 step 1 | `prod` environment |
+
+Break-glass (`breakglass: true`, RB-02 and RB-03 actions only, written `reason` of 10+ characters): the job runs in `prod-breakglass`, which waits 60 min instead of asking a reviewer, and opens an issue labelled `coe` for the review within 2 working days. RB-01 and RB-06 are not automated here: RB-01 is manual with `ops/db/restore.sh`, RB-06 uses the admin route.
+
+One-time setup (a human, never commit values; see also [platform-setup.md](../platform-setup.md)):
+- Environment secret `OPS_GITHUB_TOKEN` (fine-grained token, Variables: write on this repository only), in `prod` and in `ops-freeze`. Not a repository secret, so `freeze-off` cannot run without the `prod` approval.
+- Environment `ops-freeze`: deployment branches `main` only, no reviewers (used by `freeze-on`).
+- Environment `prod-breakglass`: deployment branches `main` only, **wait timer 60 min** (the README §14.3 condition: no second reviewer answered), deployers limited to owner and backup, and the same variables and secrets as `prod` (`VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_WEB`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_TOKEN`).
+- Labels `coe` and `incident`.
