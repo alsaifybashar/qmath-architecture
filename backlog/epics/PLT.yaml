@@ -241,6 +241,7 @@ tasks:
       - npx --yes @action-validator/cli .github/workflows/ci.yml
       - pnpm turbo run typecheck --filter=@qmath/modules
     done_when: "On a PR the db job runs the integration tests against the reset database, a type error in a test file fails typecheck, and `test:integration -- profile` runs only the profile folder and fails when it is empty."
+
   - id: PLT-11
     title: next dev works for both apps (runtime-neutral observability entry)
     wave: 1

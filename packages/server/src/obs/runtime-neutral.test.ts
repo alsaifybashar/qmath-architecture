@@ -9,7 +9,7 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 function nodeImports(entry: string, seen = new Map<string, string[]>()): Map<string, string[]> {
   if (seen.has(entry)) return seen;
   const code = readFileSync(entry, 'utf8');
-  const specs = [...code.matchAll(/^(?:import|export)\s+(?!type\b)[^'"]*?from\s+'([^']+)'/gm)].map((m) => m[1] as string);
+  const specs = [...code.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'"]*?from\s+)?['"]([^'"]+)['"]/gm)].map((m) => m[1] as string);
   seen.set(entry, specs.filter((s) => s.startsWith('node:')));
   for (const spec of specs.filter((s) => s.startsWith('.'))) nodeImports(resolve(dirname(entry), spec.replace(/\.js$/, '.ts')), seen);
   return seen;
