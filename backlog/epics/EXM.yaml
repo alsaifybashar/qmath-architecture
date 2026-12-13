@@ -37,3 +37,40 @@ tasks:
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules
     done_when: "Every grade change on a submitted attempt writes a contract-valid exam.graded in the same transaction, final only when nothing is pending, and an integration test proves it against Postgres."
+  - id: EXM-06d
+    title: "Exams: AI grading requests (answers to exam-artifacts, ai.grading.requested)"
+    wave: 2
+    role: ts-backend
+    depends_on: [EXM-06c]
+    owns_paths:
+      - packages/modules/src/exams/ai-grading/**
+      - packages/modules/src/exams/autosubmit/submit.ts
+      - packages/modules/src/exams/events/handlers.ts
+      - packages/modules/src/exams/events/handlers.test.ts
+      - packages/modules/src/exams/events/consumer.ts
+      - packages/modules/src/exams/events/consumer.test.ts
+      - packages/modules/src/exams/events/privacy.ts
+      - apps/web/app/api/internal/consumers/exams/consumer.ts
+      - supabase/migrations/20261214120000_exams_ai_requests.sql
+      - supabase/tests/exams/ai_requests.test.sql
+      - packages/modules/test/integration/exams/**
+      - backlog/epics/EXM.yaml
+    inputs:
+      - docs/architecture/README.md#5.3
+      - docs/architecture/contracts/events.md#4
+      - docs/architecture/contracts/events.md#6
+      - docs/architecture/adr/ADR-0036-ai-evaluation-grading-review.md
+      - packages/contracts/src/events/schemas/exams.ts
+    srs: [FR-EXM-03, PRV-05]
+    adrs: [ADR-0010, ADR-0036]
+    description: >
+      Nothing emitted ai.grading.requested. Export dispatchAiGrading(db, writeArtifact) from exams/ai-grading: for each
+      GRADING_AI item of a submitted attempt not yet requested, upload the answer to exam-artifacts/{userId}/{attemptId}/{questionId}.json,
+      then in one transaction mark the items (attempt_items.ai_request_id, new migration) and write ai.grading.requested
+      with the contract shape (kind exam, tier from exams.entitlements, gradingPackKey grading-packs/{questionId}/{version}.json),
+      keeping each event under 8 KB. Storage stays outside the submit transaction. user.deleted also deletes
+      exam-artifacts/{userId}/*. No app route: XCT-05 runs dispatchAiGrading after autosubmitSweep in exam-autosubmit.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/web
+    done_when: "A submitted exam's AI items are uploaded and requested exactly once in a contract-valid ai.grading.requested, a Storage failure leaves them for the next run, and erasure deletes the user's exam-artifacts."

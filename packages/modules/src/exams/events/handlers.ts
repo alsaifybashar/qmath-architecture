@@ -12,6 +12,8 @@ export type WriteExportPart = (key: string, body: string) => Promise<void>;
 export interface ExamsHandlerDeps {
   content: ExamContentSource;
   writeExportPart: WriteExportPart;
+  /** Deletes `exam-artifacts/{userId}/*` and returns the object count; throws so the message is retried. */
+  deleteUserArtifacts: (userId: string) => Promise<number>;
 }
 
 /** The handlers for every detail-type exams consumes (events.md §5). Each runs in the transaction `drainQueue` opened. */
@@ -40,9 +42,11 @@ export function examsEventHandlers(deps: ExamsHandlerDeps): EventHandlers {
       const { userId, erasureRequestId } = event.data;
       const { deletedCounts } = await examsPrivacy.erase(tx, userId);
       const outbox = await eraseEventTraces(tx, 'exams', userId);
+      // Not skipped on replay: deleting the user's answers again is harmless, keeping them is not.
+      const examArtifacts = await deps.deleteUserArtifacts(userId);
       await emitErasureCompleted(
         tx,
-        { erasureRequestId, userId, deletedCounts: { ...deletedCounts, outbox } },
+        { erasureRequestId, userId, deletedCounts: { ...deletedCounts, outbox, exam_artifacts: examArtifacts } },
         { correlationId: event.meta.correlationId, causationId: event.meta.eventId },
       );
     },

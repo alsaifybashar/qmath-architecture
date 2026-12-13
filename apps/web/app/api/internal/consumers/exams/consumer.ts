@@ -1,6 +1,7 @@
 import { logJson } from '@qmath/server/next';
 import { createModuleDb } from '@qmath/modules';
 import { s3ExportWriter } from '@qmath/modules/content/privacy';
+import { s3ArtifactStore } from '@qmath/modules/exams/ai-grading';
 import { createExamsConsumer } from '@qmath/modules/exams/events';
 import type { ExamContentSource } from '@qmath/modules/exams/templates';
 
@@ -24,6 +25,7 @@ export function consume(request: Request): ReturnType<Consume> {
     }),
     // The generic Storage writer; the exams handler names its own key (staging/{exportRequestId}/exams.json).
     writeExportPart: s3ExportWriter(),
+    deleteUserArtifacts: s3ArtifactStore().deleteUser,
     content: contentUnavailable,
     log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),
   });
