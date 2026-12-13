@@ -85,6 +85,25 @@ tasks:
       - pnpm run db:test
     done_when: "Every listed route matches admin.yaml, an erasure needs a second admin-super who is not the requester, the user is banned and signed out during grace and unbanned on cancel, a cancelled grace erasure never runs, and tests prove a student identity and a wrong admin role are refused."
 
+  - id: ADM-02i
+    title: Admin billing support routes (refund, subscription cancel)
+    wave: 2
+    role: ts-backend
+    depends_on: [ADM-02c, ADM-02f, BIL:admin-port, BIL-02b]
+    owns_paths:
+      - packages/modules/src/admin/api/**
+      - packages/modules/src/admin/index.ts
+      - packages/modules/src/billing/admin/**
+      - apps/admin/app/api/admin/_lib/**
+      - apps/admin/app/api/admin/v1/users/*/refunds/**
+      - apps/admin/app/api/admin/v1/users/*/subscription/**
+    inputs:
+      - docs/architecture/contracts/api.md#4.11
+      - docs/architecture/contracts/api.md#2.5
+      - docs/architecture/README.md#5.11
+    srs: [FR-ADM-03]
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/admin"]
+    done_when: "POST /v1/users/{userId}/refunds and /subscription/cancel match admin.yaml, need admin-finance with step-up, an Idempotency-Key (refund keys kept 30 days) and a reason in the audit row; refund emits refund.issued through the billing admin port; tests prove a student identity and a wrong admin role are refused."
   - id: ADM-02d
     title: "Admin CMS routes /api/admin/v1/cms/** over the content admin port"
     wave: 1
