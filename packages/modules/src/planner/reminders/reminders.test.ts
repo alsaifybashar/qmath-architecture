@@ -32,6 +32,7 @@ describe('runReminders', () => {
     expect(await runReminders(db, NOW)).toEqual({ emitted: 1, skipped: 0 });
     expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
     expect(calls[0]?.text).toContain('for update skip locked');
+    expect(calls[0]?.text).toContain('planner.tombstones');
     expect(calls[0]?.values).toEqual([new Date(NOW), 500]);
     expect(events()).toEqual([
       expect.objectContaining({
@@ -97,6 +98,7 @@ describe('runDailyDigest', () => {
     expect(await runDailyDigest(db, at0630)).toEqual({ emitted: 1, skipped: 0 });
     expect(calls[0]?.values).toEqual(['2026-12-12']);
     expect(calls[0]?.text).toContain('distinct on (user_id)');
+    expect(calls[0]?.text).toContain('planner.tombstones');
     expect(events()[0]?.data).toMatchObject({ kind: 'digest', reminderId: 'digest:2026-12-12', itemId: ITEM, channels: ['inapp', 'email'] });
   });
 });

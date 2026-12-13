@@ -44,7 +44,9 @@ export async function runReminders(db: ModuleDb, nowMs = Date.now()): Promise<Jo
     const { rows } = await tx.query<DueRow>(
       `with due as (
          select reminder_id from planner.reminders
-          where fired_at is null and due_at <= $1 order by due_at limit $2 for update skip locked
+          where fired_at is null and due_at <= $1
+            and not exists (select 1 from planner.tombstones t where t.user_id = planner.reminders.user_id)
+          order by due_at limit $2 for update skip locked
        )
        update planner.reminders r set fired_at = $1
          from due, planner.items i
@@ -75,7 +77,8 @@ export async function runReminders(db: ModuleDb, nowMs = Date.now()): Promise<Jo
 /**
  * `planner-daily-digest` (README §7): scheduled hourly in UTC, acts only in the 06:00 Europe/Stockholm hour. One
  * `planner.reminder.due` (kind `digest`) per student with open items due today, naming the earliest. Its reminderId is
- * `digest:<date>`, so notifications notifies once per student and day however often the job runs.
+ * `digest:<date>`, and notifications (NTF-03) dedupes on it,
+ * so a second run the same day notifies nobody.
  */
 export async function runDailyDigest(db: ModuleDb, nowMs = Date.now()): Promise<JobResult> {
   const hour = Number(new Date(nowMs).toLocaleString('en-GB', { timeZone: 'Europe/Stockholm', hour: '2-digit', hourCycle: 'h23' }));
@@ -85,6 +88,7 @@ export async function runDailyDigest(db: ModuleDb, nowMs = Date.now()): Promise<
     const { rows } = await tx.query<{ user_id: string; item_id: string; type: string; title: string; due_at: Date | string }>(
       `select distinct on (user_id) user_id, item_id, type, title, due_at from planner.items
         where completed_at is null and (due_at at time zone 'Europe/Stockholm')::date = $1::date
+          and not exists (select 1 from planner.tombstones t where t.user_id = planner.items.user_id)
         order by user_id, due_at, item_id`,
       [today],
     );
