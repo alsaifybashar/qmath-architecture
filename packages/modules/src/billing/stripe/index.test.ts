@@ -167,6 +167,11 @@ describe('admin', () => {
     expect(await adapter.admin.cancelSubscription({ stripeSubscriptionId: 'sub_A', atPeriodEnd: false, idempotencyKey: 'b' })).toMatchObject({ status: 'canceled' });
     expect(sent.map((s) => [s.method, s.key])).toEqual([['POST', 'a'], ['DELETE', 'b']]);
   });
+
+  it('answers a cancel-now retry Stripe refuses with the already canceled subscription', async () => {
+    const { adapter } = setup([err(400, { message: 'already canceled' }), ok(sub({ status: 'canceled' }))]);
+    expect(await adapter.admin.cancelSubscription({ stripeSubscriptionId: 'sub_A', atPeriodEnd: false, idempotencyKey: 'b' })).toMatchObject({ status: 'canceled' });
+  });
 });
 
 describe('webhook', () => {

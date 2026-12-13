@@ -118,6 +118,19 @@ export function createStripeAdapter(config: StripeAdapterConfig): StripeAdapter 
     }
   }
 
+  // Stripe ignores idempotency keys on DELETE, so a retry after a cancel that went through is refused; read it back.
+  async function cancelNow(id: string, idempotencyKey: string): Promise<Stripe.Subscription> {
+    try {
+      return await call((s) => s.subscriptions.cancel(id, {}, { idempotencyKey }));
+    } catch (error) {
+      if (error instanceof StripeInvalidRequestError && !isMissing(error)) {
+        const sub = await call((s) => s.subscriptions.retrieve(id));
+        if (sub.status === 'canceled') return sub;
+      }
+      throw error;
+    }
+  }
+
   const returnUrl = (locale: Locale) => `${config.appBaseUrl}/${locale}/account`;
 
   return {
@@ -152,11 +165,9 @@ export function createStripeAdapter(config: StripeAdapterConfig): StripeAdapter 
     accounts: {
       async cancelSubscription(id, idempotencyKey) {
         try {
-          await call((s) => s.subscriptions.cancel(id, {}, { idempotencyKey }));
+          await cancelNow(id, idempotencyKey);
         } catch (error) {
-          if (isMissing(error)) return;
-          if (error instanceof StripeInvalidRequestError && (await call((s) => s.subscriptions.retrieve(id))).status === 'canceled') return;
-          throw error;
+          if (!isMissing(error)) throw error;
         }
       },
       async deleteCustomer(id, idempotencyKey) {
@@ -188,11 +199,9 @@ export function createStripeAdapter(config: StripeAdapterConfig): StripeAdapter 
         }
       },
       async cancelSubscription({ stripeSubscriptionId: id, atPeriodEnd, idempotencyKey }) {
-        const sub = await call((s) =>
-          atPeriodEnd
-            ? s.subscriptions.update(id, { cancel_at_period_end: true }, { idempotencyKey })
-            : s.subscriptions.cancel(id, {}, { idempotencyKey }),
-        );
+        const sub = atPeriodEnd
+          ? await call((s) => s.subscriptions.update(id, { cancel_at_period_end: true }, { idempotencyKey }))
+          : await cancelNow(id, idempotencyKey);
         return { status: sub.status, cancelAtPeriodEnd: sub.cancel_at_period_end, currentPeriodEnd: periodEnd(sub) };
       },
     },
