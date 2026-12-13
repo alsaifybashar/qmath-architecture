@@ -24,7 +24,9 @@ function consumed<K extends keyof typeof eventFixtures>(detailType: K, data?: ob
 
 const noContent: ExamContentSource = { question: async () => undefined, template: async () => undefined };
 const ctx = (tx: Sql, over: Partial<HandlerContext> = {}): HandlerContext => ({ tx, replayName: null, sideEffects: true, ...over });
-const handlers = (writeExportPart: (key: string, body: string) => Promise<void> = async () => undefined) => examsEventHandlers({ content: noContent, writeExportPart });
+const deletedArtifacts: string[] = [];
+const handlers = (writeExportPart: (key: string, body: string) => Promise<void> = async () => undefined, deleteUserArtifacts = async (userId: string) => (deletedArtifacts.push(userId), 3)) =>
+  examsEventHandlers({ content: noContent, writeExportPart, deleteUserArtifacts });
 const outbox = (calls: { text: string; values: readonly unknown[] }[]) =>
   calls.filter((c) => c.text.includes('.outbox (event_id')).map((c) => JSON.parse(c.values[3] as string) as { 'detail-type': string; data: Record<string, unknown> });
 
@@ -52,8 +54,17 @@ describe('exams event handlers', () => {
     const [event] = outbox(calls);
     expect(event).toMatchObject({ 'detail-type': 'gdpr.erasure.completed', data: { userId: USER, module: 'exams' } });
     expect(Object.keys(event?.data['deletedCounts'] as object).sort()).toEqual(
-      ['attempt_items', 'attempts', 'entitlements', 'exercise_attempts', 'idempotency_keys', 'outbox', 'review_requests'],
+      ['attempt_items', 'attempts', 'entitlements', 'exam_artifacts', 'exercise_attempts', 'idempotency_keys', 'outbox', 'review_requests'],
     );
+    expect(deletedArtifacts).toContain(USER);
+    expect((event?.data['deletedCounts'] as Record<string, number>)['exam_artifacts']).toBe(3);
+  });
+
+  it('user.deleted fails, so the message is retried, when the answers in Storage cannot be deleted', async () => {
+    const { tx, calls } = recorder(() => [{ n: 0 }]);
+    const down = async () => Promise.reject(new Error('storage down'));
+    await expect(handlers(undefined, down)['user.deleted']?.(consumed('user.deleted', { ...eventFixtures['user.deleted'].data, userId: USER }), ctx(tx))).rejects.toThrow('storage down');
+    expect(outbox(calls)).toEqual([]);
   });
 
   it('user.export.requested writes the exams part, then reports it', async () => {

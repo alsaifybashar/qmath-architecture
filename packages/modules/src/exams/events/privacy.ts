@@ -6,7 +6,7 @@ const count = (rows: { n: number }[]) => rows[0]?.n ?? 0;
 /**
  * Exams' GDPR participation (events.md §6): attempts with their items and review requests, exercise attempts, the
  * entitlement copy and stored idempotent responses. `erase` leaves the outbox and tombstone to `eraseEventTraces`.
- * shortcut: nothing writes AI-graded answers to `exam-artifacts` yet; delete `exam-artifacts/{userId}/*` here once something does.
+ * The user.deleted handler also deletes `exam-artifacts/{userId}/*` in Storage; a failure there rolls the erasure back for a retry.
  */
 export const examsPrivacy: PrivacyParticipant = {
   module: 'exams',
