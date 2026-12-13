@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { allows, CONSENT_PATH, hashText, loadServerConsent, POLICY_VERSION, syncConsent, unsyncedHash, type Consent } from './consent';
+import { allows, CONSENT_PATH, getConsent, resetConsentCache, setConsent, hashText, loadServerConsent, POLICY_VERSION, syncConsent, unsyncedHash, type Consent } from './consent';
 import { consentMessages } from './messages';
 
 const CHOICE: Consent = { analytics: true, deviceSignals: false, marketingEmail: false, policyVersion: POLICY_VERSION };
@@ -59,5 +59,25 @@ describe('banner', () => {
     const [en, sv] = LOCALES.map(consentMessages);
     expect(Object.keys(sv ?? {})).toEqual(Object.keys(en ?? {}));
     for (const v of Object.values(sv ?? {})) expect(v).toMatch(/\S/);
+  });
+});
+
+describe('blocked storage', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, 'localStorage');
+    resetConsentCache();
+  });
+
+  it('keeps working for the page when reading localStorage throws', () => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('blocked', 'SecurityError');
+      },
+    });
+    expect(getConsent()).toBeUndefined();
+    expect(() => setConsent(CHOICE)).not.toThrow();
+    expect(getConsent()).toEqual(CHOICE);
+    expect(unsyncedHash()).toBeUndefined();
   });
 });

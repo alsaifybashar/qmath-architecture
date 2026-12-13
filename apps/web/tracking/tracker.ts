@@ -56,7 +56,7 @@ export function createTracker(deps: TrackerDeps) {
       while (queue.length > 0) {
         const batch = queue.splice(0, MAX_BATCH);
         const body = JSON.stringify({ events: batch });
-        if (body.length > MAX_BYTES) continue;
+        if (new TextEncoder().encode(body).length > MAX_BYTES) continue;
         if (!(await deps.send(body))) await deps.send(body);
       }
     } catch {

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { Locale } from '../../i18n/config';
 import { getConsent, hashText, loadServerConsent, POLICY_VERSION, setConsent, syncConsent, unsyncedHash, type Consent } from './consent';
 import { consentMessages } from './messages';
@@ -19,13 +20,24 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
   const [customising, setCustomising] = useState(false);
   const [choice, setChoice] = useState<Choice>({ analytics: false, deviceSignals: false, marketingEmail: false });
 
+  const pathname = usePathname();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [focusOnOpen, setFocusOnOpen] = useState(false);
+
+  // A choice made before sign-in is sent again on each navigation until the ledger takes it; sign-in is a soft
+  // navigation, so this is what records it on first sign-in (README §11.3).
   useEffect(() => {
     const stored = getConsent();
-    if (stored) {
-      const hash = unsyncedHash();
-      if (hash !== undefined) void syncConsent(stored, hash);
-      return;
-    }
+    const hash = unsyncedHash();
+    if (stored && hash !== undefined) void syncConsent(stored, hash);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (open && focusOnOpen) heading.current?.focus();
+  }, [open, focusOnOpen]);
+
+  useEffect(() => {
+    if (getConsent()) return;
     let live = true;
     void loadServerConsent().then((server) => {
       if (!live) return;
@@ -50,6 +62,7 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
     const current = getConsent();
     if (current) setChoice({ analytics: current.analytics, deviceSignals: current.deviceSignals, marketingEmail: current.marketingEmail });
     setCustomising(true);
+    setFocusOnOpen(true);
     setOpen(true);
   }
 
@@ -69,7 +82,9 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
   ] as const;
   return (
     <section className="qm-consent" aria-labelledby={`${id}-heading`}>
-      <h2 id={`${id}-heading`}>{m.heading}</h2>
+      <h2 id={`${id}-heading`} ref={heading} tabIndex={-1}>
+        {m.heading}
+      </h2>
       <p>{m.body}</p>
       <p>{m.essentialNote}</p>
       {customising ? (

@@ -11,7 +11,14 @@ const KEY = 'qm:consent';
 const UNSYNCED = 'qm:consent:unsynced';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-const local = (): Store | undefined => (typeof localStorage === 'undefined' ? undefined : localStorage);
+// Reading localStorage throws (SecurityError) when the browser blocks storage; consent then lives for this page only.
+const local = (): Store | undefined => {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+};
 
 function parse(value: unknown): Consent | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
