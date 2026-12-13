@@ -524,3 +524,6 @@ export function createContentAdmin(db: ModuleDb): ContentAdminPort {
     },
   };
 }
+
+export { createCmsHandlers } from './http.js';
+export type { CmsRouteArgs } from './http.js';

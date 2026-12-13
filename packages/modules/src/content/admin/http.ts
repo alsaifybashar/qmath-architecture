@@ -1,0 +1,160 @@
+import type { AdminGroup } from '@qmath/authz';
+import { BODY_LIMITS, parseJsonBody, parsePageParams, problems, readBody, ulid } from '@qmath/server';
+import type { HttpResult, ValidationIssue } from '@qmath/server';
+import { z } from 'zod';
+import { createJob } from '../../admin/index.js';
+import type { AdminContext, WithAdmin } from '../../admin/index.js';
+import type { CmsCourseInput, CmsLessonInput, CmsVersionInput, ContentAdminPort } from './index.js';
+
+/** Next.js 15 passes dynamic segments as a promise. */
+export interface CmsRouteArgs {
+  params: Promise<{ courseId?: string; itemId?: string; version?: string }>;
+}
+
+const bilingual = z.strictObject({ en: z.string(), sv: z.string() });
+const ulidSchema = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+const courseSchema = z.strictObject({
+  title: bilingual,
+  description: bilingual.optional(),
+  premium: z.boolean().optional(),
+  chapters: z.array(z.strictObject({ title: bilingual, lessonIds: z.array(ulidSchema) })).optional(),
+});
+const lessonSchema = z.strictObject({ title: bilingual, chapterIndex: z.number().int().min(0).optional(), premium: z.boolean().optional() });
+const versionSchema = z.strictObject({
+  locale: z.enum(['en', 'sv']),
+  body: z.string().max(200_000),
+  widgets: z.array(z.record(z.string(), z.unknown())).max(50).optional(),
+  tutorMode: z.enum(['hint', 'socratic', 'full', 'off']).optional(),
+  changeNote: z.string().min(1).max(500),
+});
+const rejectSchema = z.strictObject({ comments: z.string().min(1).max(2000) });
+
+const EDITOR: readonly AdminGroup[] = ['cms-editor'];
+const REVIEWER: readonly AdminGroup[] = ['cms-reviewer'];
+
+/** zod leaves absent optional keys out, so the parsed value is the port's input type under exactOptionalPropertyTypes. */
+function parse<T>(schema: z.ZodType, raw: string): T {
+  const result = schema.safeParse(parseJsonBody(raw));
+  if (!result.success) throw problems.validationFailed(result.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })));
+  return result.data as T;
+}
+
+function checkQuery(request: Request, allowed: readonly string[]): URLSearchParams {
+  const params = new URL(request.url).searchParams;
+  const issues: ValidationIssue[] = [];
+  for (const name of new Set(params.keys())) {
+    if (!allowed.includes(name)) issues.push({ path: name, message: 'Unknown query parameter' });
+    else if (params.getAll(name).length > 1) issues.push({ path: name, message: 'Given more than once' });
+  }
+  if (issues.length > 0) throw problems.validationFailed(issues);
+  return params;
+}
+
+async function idOf(args: CmsRouteArgs, name: 'courseId' | 'itemId'): Promise<string> {
+  const id = (await args.params)[name];
+  if (id === undefined || !ulidSchema.safeParse(id).success) throw problems.notFound();
+  return id;
+}
+
+async function versionOf(args: CmsRouteArgs): Promise<number> {
+  const raw = (await args.params).version ?? '';
+  if (!/^[1-9]\d{0,8}$/.test(raw)) throw problems.notFound();
+  return Number(raw);
+}
+
+const ok = (body: unknown, status = 200): HttpResult => ({ status, body });
+const course = async (_r: Request, args: CmsRouteArgs) => ({ type: 'course', id: await idOf(args, 'courseId') });
+const item = async (_r: Request, args: CmsRouteArgs) => ({ type: 'item', id: await idOf(args, 'itemId') });
+
+/**
+ * The /v1/cms routes of api.md §4.11 over content's admin port (ADM-02d). `withAdmin` checks aal2, the group and
+ * writes the audit rows; the port checks the group again. Bodies are validated here against admin.yaml, up to 2 MB.
+ */
+export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, newId: () => string = ulid) {
+  /** A write: reads and validates the body, then runs once per Idempotency-Key when one is sent. */
+  const write = (
+    groups: readonly AdminGroup[],
+    action: string,
+    target: typeof course | undefined,
+    run: (ctx: AdminContext, raw: string, args: CmsRouteArgs) => Promise<HttpResult>,
+  ) =>
+    withAdmin({ groups, action, ...(target ? { target } : {}) }, async (ctx: AdminContext, args: CmsRouteArgs) => {
+      checkQuery(ctx.request, []);
+      const raw = await readBody(ctx.request, BODY_LIMITS.cms);
+      const path = new URL(ctx.request.url).pathname;
+      return ctx.idempotent(`${path}\n${raw}`, () => run(ctx, raw, args), { required: false });
+    });
+
+  const transition = (groups: readonly AdminGroup[], action: string, call: 'submitVersion' | 'approveVersion') =>
+    write(groups, action, item, async (ctx, _raw, args) => ok(await port[call](ctx.admin, await idOf(args, 'itemId'), await versionOf(args))));
+
+  return {
+    /** `GET /v1/cms/courses`. */
+    listCmsCourses: withAdmin({ groups: EDITOR, action: 'cms.course.list' }, async (ctx) =>
+      ok(await port.listCourses(ctx.admin, parsePageParams(checkQuery(ctx.request, ['cursor', 'limit'])))),
+    ),
+    /** `POST /v1/cms/courses`: 201. */
+    createCmsCourse: write(EDITOR, 'cms.course.create', undefined, async (ctx, raw) => ok(await port.createCourse(ctx.admin, parse<CmsCourseInput>(courseSchema, raw)), 201)),
+    /** `GET /v1/cms/courses/{courseId}`. */
+    getCmsCourse: withAdmin({ groups: EDITOR, action: 'cms.course.view', target: course }, async (ctx, args: CmsRouteArgs) => {
+      checkQuery(ctx.request, []);
+      return ok(await port.getCourse(ctx.admin, await idOf(args, 'courseId')));
+    }),
+    /** `PUT /v1/cms/courses/{courseId}`. */
+    putCmsCourse: write(EDITOR, 'cms.course.update', course, async (ctx, raw, args) =>
+      ok(await port.updateCourse(ctx.admin, await idOf(args, 'courseId'), parse<CmsCourseInput>(courseSchema, raw))),
+    ),
+    /** `POST /v1/cms/courses/{courseId}/lessons`: 201. */
+    createCmsLesson: write(EDITOR, 'cms.lesson.create', course, async (ctx, raw, args) =>
+      ok(await port.createLesson(ctx.admin, await idOf(args, 'courseId'), parse<CmsLessonInput>(lessonSchema, raw)), 201),
+    ),
+    /** `GET /v1/cms/items/{itemId}`. */
+    getCmsItem: withAdmin({ groups: EDITOR, action: 'cms.item.view', target: item }, async (ctx, args: CmsRouteArgs) => {
+      checkQuery(ctx.request, []);
+      return ok(await port.getItem(ctx.admin, await idOf(args, 'itemId')));
+    }),
+    /** `GET /v1/cms/items/{itemId}/versions`. */
+    listCmsItemVersions: withAdmin({ groups: EDITOR, action: 'cms.version.list', target: item }, async (ctx, args: CmsRouteArgs) =>
+      ok(await port.listVersions(ctx.admin, await idOf(args, 'itemId'), parsePageParams(checkQuery(ctx.request, ['cursor', 'limit'])))),
+    ),
+    /** `POST /v1/cms/items/{itemId}/versions`: 201, a new draft. */
+    createCmsItemVersion: write(EDITOR, 'cms.version.create', item, async (ctx, raw, args) =>
+      ok(await port.createVersion(ctx.admin, await idOf(args, 'itemId'), parse<CmsVersionInput>(versionSchema, raw)), 201),
+    ),
+    /** `GET /v1/cms/items/{itemId}/versions/{version}`. */
+    getCmsItemVersion: withAdmin({ groups: EDITOR, action: 'cms.version.view', target: item }, async (ctx, args: CmsRouteArgs) => {
+      checkQuery(ctx.request, []);
+      return ok(await port.getVersion(ctx.admin, await idOf(args, 'itemId'), await versionOf(args)));
+    }),
+    /** `POST .../submit`: draft → review. */
+    submitCmsItemVersion: transition(EDITOR, 'cms.version.submit', 'submitVersion'),
+    /** `POST .../approve`: review → approved; the reviewer is never the author. */
+    approveCmsItemVersion: transition(REVIEWER, 'cms.version.approve', 'approveVersion'),
+    /** `POST .../reject`: review → draft. The comments go to the audit row only. */
+    rejectCmsItemVersion: write(REVIEWER, 'cms.version.reject', item, async (ctx, raw, args) => {
+      ctx.audit.reason = parse<{ comments: string }>(rejectSchema, raw).comments;
+      return ok(await port.rejectVersion(ctx.admin, await idOf(args, 'itemId'), await versionOf(args)));
+    }),
+    /**
+     * `POST .../publish`: 202 {jobId}. The admin job is written in a transaction that stays open while content queues
+     * the publish, so a refused publish leaves no job; only a failed admin commit could leave a publish without one.
+     * shortcut: nothing completes the admin job yet, so it stays PENDING and the sweeper writes audit outcome UNKNOWN for
+     * every publish; add a completion handler for publish jobs (see the ADM-02d PR).
+     */
+    publishCmsItemVersion: write(REVIEWER, 'cms.version.publish', item, async (ctx, _raw, args) => {
+      const itemId = await idOf(args, 'itemId');
+      const version = await versionOf(args);
+      const jobId = newId();
+      // `{itemId, version}` names content's publish job; only admin-super may update admin.jobs, so its ID is not added after.
+      await ctx.run(async (tx) => {
+        await createJob(tx, { jobId, kind: 'publish', requestedBy: ctx.admin.adminId, requestId: ctx.requestId, params: { itemId, version } });
+        await port.publishVersion(ctx.admin, itemId, version, { correlationId: ctx.correlationId });
+      });
+      return ok({ jobId }, 202);
+    }),
+    /** `POST /v1/cms/items/{itemId}/unpublish`. */
+    unpublishCmsItem: write(REVIEWER, 'cms.item.unpublish', item, async (ctx, _raw, args) =>
+      ok(await port.unpublishItem(ctx.admin, await idOf(args, 'itemId'), { correlationId: ctx.correlationId })),
+    ),
+  };
+}
