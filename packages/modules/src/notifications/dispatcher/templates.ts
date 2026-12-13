@@ -90,6 +90,8 @@ export const templates: Templates = {
       inbox: d.channels.includes('inapp') ? (digest ? 'digest' : 'reminders') : null,
       link: '/planner',
       email: d.channels.includes('email'),
+      // The daily digest's reminderId is `digest:<date>`, so a second run of the job the same day notifies nobody.
+      dedupeKey: `planner.reminder:${d.reminderId}`,
     };
   },
   'study.streak.at-risk': (d) => ({

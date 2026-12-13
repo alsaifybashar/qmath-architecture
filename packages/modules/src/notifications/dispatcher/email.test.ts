@@ -30,7 +30,7 @@ function setup(state: State = {}, over: Partial<EmailSenderDeps> = {}) {
   const { db, calls } = fakeDb((text) => {
     if (text.includes('read_events')) return messages.map((message, i) => ({ msg_id: i + 1, message }));
     if (text.includes('tombstones')) return state.tombstoned ? [{}] : [];
-    if (text.includes('notifications.preferences')) return state.pref === undefined ? [] : [{ on: state.pref }];
+    if (text.includes('notifications.preferences')) return state.pref === undefined ? [] : [{ allowed: state.pref }];
     if (text.includes('suppressions')) return state.suppressed ? [{}] : [];
     return [{}];
   });

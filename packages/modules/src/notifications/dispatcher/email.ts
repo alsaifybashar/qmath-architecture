@@ -104,9 +104,9 @@ async function deliver(tx: Sql, deps: EmailSenderDeps, msgId: string, job: z.inf
   } else {
     if ((await tx.query('select 1 from notifications.tombstones where user_id = $1', [job.userId])).rows.length > 0) return done('skipped');
     if (job.kind !== null) {
-      const { rows } = await tx.query<{ on: boolean }>(`select (${PREF[job.kind]}) as on from notifications.preferences where user_id = $1`, [job.userId]);
+      const { rows } = await tx.query<{ allowed: boolean }>(`select (${PREF[job.kind]}) as allowed from notifications.preferences where user_id = $1`, [job.userId]);
       // No row means the defaults: every kind on except product, which also needs marketing consent.
-      if (!(rows[0]?.on ?? job.kind !== 'product')) return done('skipped');
+      if (!(rows[0]?.allowed ?? job.kind !== 'product')) return done('skipped');
     }
     to = await deps.recipient(job.userId);
   }
@@ -121,8 +121,9 @@ async function deliver(tx: Sql, deps: EmailSenderDeps, msgId: string, job: z.inf
   const footer =
     to.locale === 'sv' ? 'Du kan ändra vilka mejl du får under Inställningar i Qmath.' : 'You can change which emails you get under Settings in Qmath.';
   const headers: Record<string, string> = {};
-  if (job.userId !== null && job.kind !== null) {
-    const url = `${deps.appBaseUrl.replace(/\/$/, '')}/api/notifications/v1/unsubscribe?token=${unsubscribeToken(deps.unsubscribeSecret().current, job.userId, job.kind)}`;
+  const secret = deps.unsubscribeSecret().current;
+  if (job.userId !== null && job.kind !== null && secret !== '') {
+    const url = `${deps.appBaseUrl.replace(/\/$/, '')}/api/notifications/v1/unsubscribe?token=${unsubscribeToken(secret, job.userId, job.kind)}`;
     headers['List-Unsubscribe'] = `<${url}>`;
     headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
   }

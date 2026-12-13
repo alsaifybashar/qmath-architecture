@@ -90,6 +90,10 @@ describe('createDispatcher', () => {
     expect(inserts(emailOnly.calls)).toHaveLength(0);
     expect(sends(emailOnly.calls)).toHaveLength(1);
 
+    expect(JSON.parse(String(sends(emailOnly.calls)[0]?.values[1])).key).toBe(
+      `planner.reminder:${eventFixtures['planner.reminder.due'].data.reminderId}`,
+    );
+
     const inappOnly = recorder();
     await notify(inappOnly.tx, notification('planner.reminder.due', { userId: USER, channels: ['inapp'] }, 'reminders'));
     expect(inserts(inappOnly.calls)).toHaveLength(1);
