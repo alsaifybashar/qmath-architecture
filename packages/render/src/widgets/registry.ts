@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { compile } from '../expr.js';
 
+// The CSP has no unsafe-eval: stop zod probing `new Function` for its compiled fast path.
+z.config({ jitless: true });
+
 type Sliders = { sliders?: { name: string }[] | undefined };
 const formula = (variables: (w: Sliders) => string[]) => (w: Sliders & { fn: string }, ctx: z.RefinementCtx) => {
   try {
