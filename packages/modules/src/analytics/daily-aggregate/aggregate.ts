@@ -13,6 +13,9 @@ const facts = (join = '') => `from analytics.events_raw e
  where e.category = 'learning' and e.created_at >= $2::timestamptz and e.created_at < $3::timestamptz
    and not exists (select 1 from analytics.tombstones t where t.user_id = p.user_id)`;
 
+// A non-number can never fail the cast, so one bad fact cannot block its day on every run.
+const num = (key: string) => `case when jsonb_typeof(e.props->'${key}') = 'number' then (e.props->>'${key}')::numeric end`;
+
 const ACTIVITY = `insert into analytics.daily_activity
     (pseudo_id, day, tenant_id, lessons_completed, exercises_attempted, exams_graded, tutor_questions, active_seconds)
   select e.pseudo_id, $1::date, min(e.tenant_id),
@@ -20,7 +23,7 @@ const ACTIVITY = `insert into analytics.daily_activity
          count(*) filter (where e.name = 'exercise.attempted'),
          count(*) filter (where e.name = 'exam.graded' and e.props->>'final' = 'true'),
          count(*) filter (where e.name = 'tutor.question.answered'),
-         least(coalesce(sum(least(coalesce((e.props->>'timeSpentSec')::numeric, (e.props->>'durationSec')::numeric, 0), 86400))
+         least(coalesce(sum(least(greatest(coalesce(${num('timeSpentSec')}, ${num('durationSec')}, 0), 0), 86400))
            filter (where e.name in ('lesson.completed', 'exercise.attempted', 'exam.submitted')), 0), 86400)::integer
   ${facts()}
   group by e.pseudo_id`;
