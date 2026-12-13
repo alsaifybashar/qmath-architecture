@@ -34,6 +34,8 @@ export interface PlaneMiddlewareOptions {
  * Request middleware shared by both planes: `x-correlation-id`, the maintenance 503 (student plane), the Supabase
  * session refresh, problem+json for failures, and the security headers (CSP with a per-request nonce, COOP). It never throws.
  */
+const ICAL_PATH = /^\/api\/planner\/v1\/ical\//;
+
 export function createPlaneMiddleware(options: PlaneMiddlewareOptions): (request: Request) => Promise<Response> {
   const checkers = new Map<ModuleName, MaintenanceChecker>();
 
@@ -67,6 +69,16 @@ export function createPlaneMiddleware(options: PlaneMiddlewareOptions): (request
     return response;
   };
 
+  const forwardHeaders = (request: Request, correlationId: string, nonce: string, security: Record<string, string>, cookie: string | undefined) => {
+    const forwarded = new Headers(request.headers);
+    if (cookie !== undefined) forwarded.set('cookie', cookie);
+    for (const [name, value] of Object.entries(options.requestHeaders?.(request) ?? {})) forwarded.set(name, value);
+    forwarded.set(CORRELATION_HEADER, correlationId);
+    forwarded.set(NONCE_HEADER, nonce);
+    forwarded.set(cspHeaderName(options.reportOnly), security[cspHeaderName(options.reportOnly)] ?? '');
+    return forwarded;
+  };
+
   return async (request) => {
     const requestHeaders = lowerCaseHeaders(request.headers);
     const correlationId = resolveCorrelationId(requestHeaders);
@@ -81,6 +93,12 @@ export function createPlaneMiddleware(options: PlaneMiddlewareOptions): (request
         if (maintenance) return decorate(problemResponse(maintenance, correlationId, requestHeaders), correlationId, security);
       }
 
+      // The iCal feed URL is a bearer secret on a shared-cacheable response (api.md §4.7): no referrer, no session cookie.
+      if (ICAL_PATH.test(pathname)) {
+        security['referrer-policy'] = 'no-referrer';
+        return decorate(options.forward(forwardHeaders(request, correlationId, nonce, security, undefined)), correlationId, security);
+      }
+
       const intercepted = options.intercept?.(request);
       if (intercepted) return decorate(intercepted, correlationId, security);
 
@@ -89,13 +107,7 @@ export function createPlaneMiddleware(options: PlaneMiddlewareOptions): (request
         logJson({ level: 'warn', msg: 'session refresh failed', correlationId, plane: options.plane, ...errorFields(error) });
         return undefined;
       });
-      const forwarded = new Headers(request.headers);
-      if (session) forwarded.set('cookie', session.cookie);
-      for (const [name, value] of Object.entries(options.requestHeaders?.(request) ?? {})) forwarded.set(name, value);
-      forwarded.set(CORRELATION_HEADER, correlationId);
-      forwarded.set(NONCE_HEADER, nonce);
-      forwarded.set(cspHeaderName(options.reportOnly), security[cspHeaderName(options.reportOnly)] ?? '');
-      const response = options.forward(forwarded);
+      const response = options.forward(forwardHeaders(request, correlationId, nonce, security, session?.cookie));
       for (const value of session?.setCookie ?? []) response.headers.append('set-cookie', value);
       return decorate(response, correlationId, security);
     } catch (error) {

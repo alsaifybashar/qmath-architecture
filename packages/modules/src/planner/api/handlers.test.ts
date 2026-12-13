@@ -2,6 +2,7 @@ import { MaintenanceChecker, createIdempotencyRunner, problems } from '@qmath/se
 import type { HttpResult, IdempotencyRecord, IdempotencyStore } from '@qmath/server';
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '../../fake-db.test-helper.js';
+import { hashFeedToken } from '../ical/index.js';
 import { contractErrors } from './contract.test-helper.js';
 import { createPlannerApi } from './handlers.js';
 import type { ApiContext, PlannerApiDeps, PlannerHandler } from './handlers.js';
@@ -199,6 +200,73 @@ describe('GET /v1/habits', () => {
     expect(body.days.at(-1)).toEqual({ date: '2026-12-12', active: true });
     expect(body).toMatchObject({ currentStreak: 3, longestStreak: 8 });
     expect(calls[0]?.values).toEqual([USER, '2026-09-13']);
+  });
+});
+
+describe('iCal feed', () => {
+  const TOKEN = 'A'.repeat(43);
+  const feedPath = '/api/planner/v1/ical-feed';
+
+  it('GET says whether a live feed exists, never the token', async () => {
+    const { api, calls } = setup((text) => (text.includes('planner.ical_tokens') ? [{ created_at: new Date('2026-12-01T10:00:00Z') }] : undefined));
+    const { result } = await call(api.getIcalFeed, undefined, { path: feedPath });
+    expect(contractErrors('IcalFeedState', result?.body)).toEqual([]);
+    expect(result?.body).toEqual({ exists: true, createdAt: '2026-12-01T10:00:00.000Z' });
+    expect(calls[0]).toMatchObject({ actor: { kind: 'student' }, values: [USER] });
+    expect((await call(setup().api.getIcalFeed, undefined, { path: feedPath })).result?.body).toEqual({ exists: false });
+  });
+
+  it('POST rotates the feed and returns the URL once; only the hash is stored', async () => {
+    const { api, calls } = setup();
+    const { result } = await call(api.createIcalFeed, undefined, { method: 'POST', path: feedPath, headers: { 'Idempotency-Key': '01JF9A0000000000000000000K' } });
+    expect(result?.status).toBe(201);
+    expect(contractErrors('IcalFeedCreated', result?.body)).toEqual([]);
+    const url = (result?.body as { url: string }).url;
+    const token = /^https:\/\/qmath\.test\/api\/planner\/v1\/ical\/([A-Za-z0-9_-]{43})\.ics$/.exec(url)?.[1] ?? '';
+    expect(token).not.toBe('');
+    expect(calls.map((q) => q.text.split(' ')[0])).toEqual(['update', 'insert']);
+    expect(calls[1]?.values).toEqual([expect.any(String), USER, 'b2c', hashFeedToken(token)]);
+    expect(JSON.stringify(calls)).not.toContain(token);
+  });
+
+  it('DELETE revokes the feed, and answers 204 when there is none', async () => {
+    const { api, calls } = setup();
+    expect((await call(api.revokeIcalFeed, undefined, { method: 'DELETE', path: feedPath })).result?.status).toBe(204);
+    expect(calls[0]?.text).toContain('set revoked_at = now()');
+  });
+
+  it('the student routes need a token', async () => {
+    expect((await call(setup(() => [], { token: undefined }).api.createIcalFeed, undefined, { method: 'POST', path: feedPath })).error?.code).toBe(
+      'UNAUTHENTICATED',
+    );
+  });
+
+  it('GET {token}.ics serves the owner\'s calendar as the system actor, cacheable 15 min, no referrer', async () => {
+    const { api, calls } = setup((text) => {
+      if (text.includes('planner.ical_tokens')) return [{ user_id: USER }];
+      if (text.includes('from planner.items')) return [{ item_id: ITEM, type: 'task', title: 'Läs', due_at: new Date('2026-12-13T10:00:00Z') }];
+      return undefined;
+    });
+    const { result } = await call(api.getIcalCalendar, { file: `${TOKEN}.ics` }, { path: `/api/planner/v1/ical/${TOKEN}.ics` });
+    expect(result?.status).toBe(200);
+    expect(result?.headers).toEqual({ 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'public, s-maxage=900', 'referrer-policy': 'no-referrer' });
+    expect(String(result?.body)).toContain('SUMMARY:Läs');
+    expect(calls.every((q) => q.actor.kind === 'system')).toBe(true);
+    expect(calls[0]?.values).toEqual([hashFeedToken(TOKEN)]);
+    expect(calls[1]?.values[0]).toBe(USER);
+  });
+
+  it('GET {token}.ics answers the same 404 for an unknown, revoked or malformed token', async () => {
+    for (const file of [`${TOKEN}.ics`, TOKEN, 'short.ics', `${TOKEN}.ics.ics`]) {
+      const { api } = setup();
+      const { error } = await call(api.getIcalCalendar, { file }, { path: `/api/planner/v1/ical/${file}` });
+      expect(error?.code).toBe('NOT_FOUND');
+    }
+  });
+
+  it('GET {token}.ics answers 503 MAINTENANCE in maintenance', async () => {
+    const { error } = await call(setup(() => [], { maintenance: true }).api.getIcalCalendar, { file: `${TOKEN}.ics` }, { path: `/api/planner/v1/ical/${TOKEN}.ics` });
+    expect(error?.code).toBe('MAINTENANCE');
   });
 });
 
