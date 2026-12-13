@@ -108,6 +108,8 @@ export function createUserHandlers(withAdmin: WithAdmin, users: ProfileAdminPort
             const { exportRequestId } = await users.requestExport(ctx.admin, userId, { correlationId: ctx.correlationId });
             const jobId = newId();
             await ctx.run((tx) => recordExportJob(tx, { jobId, adminId: ctx.admin.adminId, requestId: ctx.requestId, userId, exportRequestId }));
+            // The job is already SUCCEEDED, so nothing else will write the outcome.
+            ctx.audit.settled = true;
             return { status: 202, body: { jobId, exportRequestId } };
           },
           { required: false },

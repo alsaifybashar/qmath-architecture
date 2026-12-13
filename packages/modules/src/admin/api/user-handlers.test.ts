@@ -125,13 +125,14 @@ describe('POST suspend, reinstate', () => {
 
 describe('POST /v1/users/{userId}/exports', () => {
   it('requests the export through profile and records an admin job: 202 {jobId, exportRequestId}', async () => {
-    const { api, portCalls, calls } = build();
+    const { api, portCalls, calls, audits } = build();
     const result = await invoke(api.exportUser, post(`/v1/users/${USER}/exports`), args());
     const jobId = (result.body as { jobId: string }).jobId;
     expect(result).toMatchObject({ status: 202, body: { jobId: expect.stringMatching(/^01JTESTID/), exportRequestId: '01JTESTEXP0RT000000000000A' } });
     expect(portCalls).toEqual([['requestExport', USER, { correlationId: 'corr-12345678' }]]);
     const insert = calls.find((c) => c.text.includes('insert into admin.jobs'));
     expect(insert?.text).toContain("'export'");
+    expect(audits.map((a) => [a.phase, a.result])).toEqual([['intent', null], ['outcome', 'SUCCESS']]);
     expect(insert?.values).toEqual([jobId, ADMIN_ID, expect.any(String), JSON.stringify({ userId: USER }), JSON.stringify({ exportRequestId: '01JTESTEXP0RT000000000000A' })]);
   });
 
