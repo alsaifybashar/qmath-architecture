@@ -11,7 +11,6 @@ export interface CityMessages {
   grid: string;
   cell: (x: number, y: number, what: string | undefined) => string;
   placed: (what: string) => string;
-  notEnoughPoints: string;
   taken: string;
   placeFailed: string;
   loading: string;
@@ -38,8 +37,7 @@ const MESSAGES: Record<Locale, CityMessages> = {
     grid: 'City map',
     cell: (x, y, what) => `Plot ${x + 1}, ${y + 1}: ${what ?? 'empty'}`,
     placed: (what) => `${what} built.`,
-    notEnoughPoints: 'Not enough build points for this building yet.',
-    taken: 'The map changed while you were building. It has been refreshed.',
+    taken: 'Your city changed. It has been refreshed.',
     placeFailed: 'The building could not be placed. Try again.',
     loading: 'Loading your city…',
     placeholder: 'Your city is resting for now. Your progress is safe and will show here again soon.',
@@ -63,8 +61,7 @@ const MESSAGES: Record<Locale, CityMessages> = {
     grid: 'Stadskarta',
     cell: (x, y, what) => `Tomt ${x + 1}, ${y + 1}: ${what ?? 'tom'}`,
     placed: (what) => `${what} byggd.`,
-    notEnoughPoints: 'Inte tillräckligt med byggpoäng för den här byggnaden än.',
-    taken: 'Kartan ändrades medan du byggde. Den har uppdaterats.',
+    taken: 'Din stad har ändrats. Den har uppdaterats.',
     placeFailed: 'Byggnaden kunde inte placeras. Försök igen.',
     loading: 'Laddar din stad…',
     placeholder: 'Din stad vilar en stund. Dina framsteg är sparade och visas här snart igen.',

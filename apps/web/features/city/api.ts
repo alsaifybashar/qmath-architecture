@@ -5,7 +5,7 @@ export type City = Schemas['City'];
 export type Achievement = Schemas['Achievement'];
 export type PointsSummary = Schemas['PointsSummary'];
 
-export type ApiResult<T> = { ok: true; body: T } | { ok: false; status: number; detail?: string };
+export type ApiResult<T> = { ok: true; body: T } | { ok: false; status: number };
 
 /** One same-origin call to the gamification module. Never throws: a network failure is status 0. */
 export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: typeof fetch = fetch): Promise<ApiResult<T>> {
@@ -16,10 +16,8 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
       signal: AbortSignal.timeout(10_000),
       headers: { accept: 'application/json', ...(init.body === undefined ? {} : { 'content-type': 'application/json' }) },
     });
-    const body: unknown = await response.json().catch(() => undefined);
-    if (response.ok) return { ok: true, body: body as T };
-    const detail = (body as { detail?: unknown } | undefined)?.detail;
-    return { ok: false, status: response.status, ...(typeof detail === 'string' ? { detail } : {}) };
+    if (!response.ok) return { ok: false, status: response.status };
+    return { ok: true, body: (await response.json().catch(() => undefined)) as T };
   } catch {
     return { ok: false, status: 0 };
   }

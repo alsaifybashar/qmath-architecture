@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 import type { Locale } from '../../i18n/config';
 import { BUILDING_COST, BUILDING_TYPES, cityApi, gridSize, occupancy, type Achievement, type City, type PointsSummary } from './api';
 import { cityMessages, type CityMessages } from './messages';
@@ -44,6 +44,7 @@ export function CityView({ locale }: { locale: Locale }) {
   const [selected, setSelected] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string>();
+  const [cursor, setCursor] = useState({ x: 0, y: 0 });
 
   const load = useCallback(() => {
     void cityApi.city().then((r) => setCity(r.ok ? r.body : 'failed'));
@@ -63,11 +64,20 @@ export function CityView({ locale }: { locale: Locale }) {
       setNotice(m.placed(name));
       return;
     }
-    if (result.status === 409 && result.detail?.includes('points')) setNotice(m.notEnoughPoints);
-    else if (result.status === 409) {
-      setNotice(m.taken);
-      load();
-    } else setNotice(m.placeFailed);
+    // A refusal or a timeout means our copy may be stale (another tab, a placement that landed late): reload.
+    setNotice(result.status === 409 ? m.taken : m.placeFailed);
+    load();
+  }
+
+  function move(event: KeyboardEvent<HTMLDivElement>, size: number) {
+    const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const delta = step[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    const x = Math.min(size - 1, Math.max(0, cursor.x + delta[0]));
+    const y = Math.min(size - 1, Math.max(0, cursor.y + delta[1]));
+    setCursor({ x, y });
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-cell="${x},${y}"]`)?.focus();
   }
 
   if (city === undefined) return <p role="status">{m.loading}</p>;
@@ -84,6 +94,7 @@ export function CityView({ locale }: { locale: Locale }) {
 
   const size = gridSize(city.level);
   const taken = occupancy(city);
+  const canBuild = selected !== undefined && !busy && city.buildPoints >= (BUILDING_COST[selected] ?? Infinity);
   const order = new Map([...city.buildings].sort((a, b) => (a.placedAt ?? '').localeCompare(b.placedAt ?? '')).map((b, i) => [`${b.x},${b.y}`, i]));
   return (
     <>
@@ -112,20 +123,25 @@ export function CityView({ locale }: { locale: Locale }) {
       <p role="status" className="qm-city-notice">
         {notice}
       </p>
-      <div role="group" aria-label={m.grid} className="qm-city-grid" style={{ gridTemplateColumns: `repeat(${size}, 1fr)` }}>
+      {/* One tab stop for the whole map; arrow keys move between plots (roving tabindex). */}
+      <div role="group" aria-label={m.grid} className="qm-city-grid" style={{ gridTemplateColumns: `repeat(${size}, 1fr)` }} onKeyDown={(e) => move(e, size)}>
         {Array.from({ length: size * size }, (_, i) => {
           const x = i % size;
           const y = Math.floor(i / size);
           const building = taken.get(`${x},${y}`);
           const label = building ? (m.buildings[building.buildingType] ?? building.buildingType) : undefined;
+          const usable = building === undefined && canBuild;
           return (
             <button
               key={`${x},${y}`}
               type="button"
               className="qm-city-cell"
+              data-cell={`${x},${y}`}
+              tabIndex={x === Math.min(cursor.x, size - 1) && y === Math.min(cursor.y, size - 1) ? 0 : -1}
               aria-label={m.cell(x, y, label)}
-              disabled={building !== undefined || selected === undefined || busy}
-              onClick={() => void place(x, y)}
+              aria-disabled={!usable}
+              onFocus={() => setCursor({ x, y })}
+              onClick={() => usable && void place(x, y)}
             >
               {building ? (
                 <span aria-hidden="true" className="qm-city-building" style={{ animationDelay: `${Math.min(order.get(`${x},${y}`) ?? 0, 10) * 40}ms` }}>

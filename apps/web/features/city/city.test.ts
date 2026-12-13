@@ -27,9 +27,9 @@ describe('call', () => {
     expect(fetchImpl.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' } });
   });
 
-  it('returns status and detail of a refusal, and status 0 offline, without throwing', async () => {
+  it('returns the status of a refusal, and status 0 offline, without throwing', async () => {
     const refusal = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ status: 409, code: 'CONFLICT', detail: 'Not enough build points' }), { status: 409 }));
-    expect(await call('/city/placements', {}, refusal)).toEqual({ ok: false, status: 409, detail: 'Not enough build points' });
+    expect(await call('/city/placements', {}, refusal)).toEqual({ ok: false, status: 409 });
     expect(await call('/city', {}, vi.fn<typeof fetch>(async () => new Response('<html>', { status: 502 })))).toEqual({ ok: false, status: 502 });
     expect(await call('/city', {}, vi.fn<typeof fetch>(async () => { throw new TypeError('offline'); }))).toEqual({ ok: false, status: 0 });
   });

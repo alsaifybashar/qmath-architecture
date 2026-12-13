@@ -37,16 +37,16 @@
   line-height: 1;
 }
 
-.qm-city-cell:disabled {
-  opacity: 1;
-  color: var(--qm-text);
-}
-
-.qm-city-cell:enabled {
+.qm-city-cell[aria-disabled='false'] {
   cursor: pointer;
 }
 
-.qm-city-cell:enabled:hover {
+.qm-city-cell:focus-visible {
+  outline: 3px solid var(--qm-accent);
+  outline-offset: 1px;
+}
+
+.qm-city-cell[aria-disabled='false']:hover {
   background: var(--qm-surface);
   outline: 2px solid var(--qm-accent);
 }
