@@ -1,8 +1,9 @@
 import { bearerToken, createSessionClient, createTokenVerifier, sessionAccessToken } from '@qmath/authz';
 import { cookies } from 'next/headers';
-import { MaintenanceChecker, createIdempotencyRunner } from '@qmath/server';
+import { createIdempotencyRunner } from '@qmath/server';
 import { createLogger, createMetrics, logMetricSink } from '@qmath/server/obs';
-import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/modules';
+import { createModuleDb, pgIdempotencyStore } from '@qmath/modules';
+import { analyticsMaintenance } from '@qmath/modules/analytics/ops';
 // Relative path until @qmath/modules exports its analytics module, as for tutor.
 import { createAnalyticsApi } from '../../../../../packages/modules/dist/analytics/index.js';
 import type { AnalyticsApi } from '../../../../../packages/modules/dist/analytics/index.js';
@@ -16,7 +17,7 @@ function build(): AnalyticsApi {
   const logger = createLogger({ service: 'web', module: 'analytics' });
   return createAnalyticsApi({
     db,
-    maintenance: new MaintenanceChecker({ module: 'analytics', load: maintenanceSource(db, 'analytics') }),
+    maintenance: analyticsMaintenance(db),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'analytics') }),
     verifyToken: createTokenVerifier({ supabaseUrl }),
     accessToken: async (request) =>
