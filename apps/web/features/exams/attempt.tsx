@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Locale } from '../../i18n/config';
-import { clearLocal, loadLocal, saveLocal, toAnswer, toDraft, type Draft } from './answers';
+import { clearLocal, drainSaves, loadLocal, saveLocal, toAnswer, toDraft, type Draft } from './answers';
 import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamQuestion, type ExamState } from './api';
 import { endsAt, formatClock, secondsLeft } from './clock';
 import { examMessages, problemText, type ExamMessages } from './messages';
@@ -74,7 +74,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   const [state, setState] = useState<ApiResult<ExamState>>();
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [left, setLeft] = useState<number>();
-  const [sync, setSync] = useState<'saved' | 'saving' | 'unsaved'>('saved');
+  const [sync, setSync] = useState<'saved' | 'saving' | 'unsaved' | 'signedOut'>('saved');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();
   const [rejected, setRejected] = useState<ReadonlySet<string>>(new Set());
@@ -94,23 +94,21 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     clearTimeout(timer.current);
     if (pending.current.size === 0) return setSync('saved');
     setSync('saving');
-    for (const [questionId, answer] of [...pending.current]) {
-      const saved = await examsApi.save(attemptId, questionId, answer);
-      if (!saved.ok && saved.problem.code === 'EXAM_CLOSED') return toResult();
-      // 400 or 413: the module refused this answer; retrying cannot help, so the student is told instead.
-      const refused = !saved.ok && (saved.problem.status === 400 || saved.problem.status === 413);
-      if (saved.ok || refused) {
-        if (pending.current.get(questionId) === answer) pending.current.delete(questionId);
-        setRejected((r) => {
-          const next = new Set(r);
-          if (refused) next.add(questionId);
-          else next.delete(questionId);
-          return next;
-        });
+    const outcomes = await drainSaves(pending.current, (questionId, answer) => examsApi.save(attemptId, questionId, answer));
+    const values = [...outcomes.values()];
+    if (values.includes('closed')) return toResult();
+    setRejected((r) => {
+      const next = new Set(r);
+      for (const [questionId, outcome] of outcomes) {
+        if (outcome === 'refused') next.add(questionId);
+        else if (outcome === 'saved') next.delete(questionId);
       }
-    }
+      return next;
+    });
     if (pending.current.size === 0) return setSync('saved');
-    setSync('unsaved');
+    // Only edits made during this save are left: send them now, without a warning.
+    if (!values.includes('failed') && !values.includes('signedOut')) return void flush();
+    setSync(values.includes('signedOut') ? 'signedOut' : 'unsaved');
     timer.current = setTimeout(() => void flush(), RETRY_MS);
   }, [attemptId, toResult]);
 
@@ -210,7 +208,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
         <p role="timer" aria-live="off">
           {m.timeLeft}: <strong>{formatClock(left ?? 0)}</strong>
         </p>
-        <p role="status">{left === 0 ? m.timeUp : sync === 'saving' ? m.saving : sync === 'unsaved' ? m.unsaved : rejected.size > 0 ? m.notAllSaved : m.saved}</p>
+        <p role="status">{left === 0 ? m.timeUp : sync === 'saving' ? m.saving : sync === 'unsaved' ? m.unsaved : sync === 'signedOut' ? m.signedOut : rejected.size > 0 ? m.notAllSaved : m.saved}</p>
       </div>
       {error === undefined ? null : (
         <div role="alert" className="qm-notice">

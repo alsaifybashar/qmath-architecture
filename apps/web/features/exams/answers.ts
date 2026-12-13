@@ -1,3 +1,5 @@
+import type { ApiResult } from './api';
+
 /** What an input holds while the student types; `unit` only for numeric questions. */
 export interface Draft {
   text: string;
@@ -67,4 +69,27 @@ export function clearLocal(attemptId: string, storage: Pick<Storage, 'removeItem
   } catch {
     // Nothing to clear.
   }
+}
+
+export type SaveOutcome = 'saved' | 'refused' | 'closed' | 'failed' | 'signedOut';
+
+/**
+ * Sends each pending answer once, in order, and says what happened to each. A sent answer leaves `pending` only if it
+ * is still the latest one for its question, so an edit made during the save is sent next time. 400/413 mean the
+ * module refused the answer (retrying cannot help); `EXAM_CLOSED` stops at once.
+ */
+export async function drainSaves(pending: Map<string, unknown>, save: (questionId: string, answer: unknown) => Promise<ApiResult<undefined>>): Promise<Map<string, SaveOutcome>> {
+  const outcomes = new Map<string, SaveOutcome>();
+  for (const [questionId, answer] of [...pending]) {
+    const result = await save(questionId, answer);
+    const { status, code } = result.ok ? { status: result.status, code: undefined } : result.problem;
+    if (code === 'EXAM_CLOSED') {
+      outcomes.set(questionId, 'closed');
+      return outcomes;
+    }
+    const outcome: SaveOutcome = result.ok ? 'saved' : status === 400 || status === 413 ? 'refused' : status === 401 ? 'signedOut' : 'failed';
+    if ((outcome === 'saved' || outcome === 'refused') && pending.get(questionId) === answer) pending.delete(questionId);
+    outcomes.set(questionId, outcome);
+  }
+  return outcomes;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { clearLocal, loadLocal, saveLocal, toAnswer, toDraft } from './answers';
+import { clearLocal, drainSaves, loadLocal, saveLocal, toAnswer, toDraft } from './answers';
+import type { ApiResult } from './api';
 import { call, forgetKeyOn, idempotencyKey } from './api';
 import { endsAt, formatClock, POLL_LIMIT_MS, pollDelay, secondsLeft } from './clock';
 import { examMessages, problemText } from './messages';
@@ -152,5 +153,34 @@ describe('exam messages', () => {
     expect(problemText(m, 'sv', { status: 403, code: 'TIER_REQUIRED' })).toBe(m.premiumRequired);
     expect(problemText(m, 'sv', { status: 401, code: 'UNAUTHENTICATED' })).toBe(m.signedOut);
     expect(problemText(m, 'sv', { status: 0 })).toBe(m.loadFailed);
+  });
+});
+
+describe('drainSaves', () => {
+  const ok: ApiResult<undefined> = { ok: true, status: 204, body: undefined };
+  const fail = (status: number, code?: string): ApiResult<undefined> => ({ ok: false, problem: { status, ...(code ? { code } : {}) } });
+
+  it('clears saved and refused answers, keeps failed ones for a retry', async () => {
+    const pending = new Map<string, unknown>([['a', 1], ['b', 'x'.repeat(9000)], ['c', 3], ['d', 4]]);
+    const replies: Record<string, ApiResult<undefined>> = { a: ok, b: fail(400, 'VALIDATION_FAILED'), c: fail(0), d: fail(401, 'UNAUTHENTICATED') };
+    const outcomes = await drainSaves(pending, async (q) => replies[q] ?? ok);
+    expect(Object.fromEntries(outcomes)).toEqual({ a: 'saved', b: 'refused', c: 'failed', d: 'signedOut' });
+    expect([...pending.keys()]).toEqual(['c', 'd']);
+  });
+
+  it('keeps an answer edited while its older value was being saved', async () => {
+    const pending = new Map<string, unknown>([['a', 1]]);
+    await drainSaves(pending, async () => {
+      pending.set('a', 2);
+      return ok;
+    });
+    expect(pending.get('a')).toBe(2);
+  });
+
+  it('stops at EXAM_CLOSED without sending the rest', async () => {
+    const save = vi.fn(async () => fail(409, 'EXAM_CLOSED'));
+    const outcomes = await drainSaves(new Map([['a', 1], ['b', 2]]), save);
+    expect(Object.fromEntries(outcomes)).toEqual({ a: 'closed' });
+    expect(save).toHaveBeenCalledTimes(1);
   });
 });
