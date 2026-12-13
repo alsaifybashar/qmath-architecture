@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { Locale } from '../../i18n/config';
-import { examsApi, idempotencyKey, type ApiResult, type ExamTemplate } from './api';
+import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamTemplate } from './api';
 import { examMessages, problemText } from './messages';
 
 export function ExamTemplates({ locale }: { locale: Locale }) {
@@ -22,6 +22,7 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
       window.location.assign(`/${locale}/exams/${encodeURIComponent(started.body.attemptId)}`);
       return;
     }
+    forgetKeyOn(`start:${templateId}`, started.problem);
     setStarting(undefined);
     setError(problemText(m, locale, started.problem));
   }

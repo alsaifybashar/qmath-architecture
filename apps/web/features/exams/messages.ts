@@ -22,6 +22,9 @@ export interface ExamMessages {
   trueLabel: string;
   falseLabel: string;
   noOptions: string;
+  rejected: string;
+  notAllSaved: string;
+  signedOut: string;
   saved: string;
   saving: string;
   unsaved: string;
@@ -67,6 +70,9 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     trueLabel: 'True',
     falseLabel: 'False',
     noOptions: 'The options for this question could not be loaded.',
+    notAllSaved: 'Some answers could not be saved',
+    rejected: 'This answer could not be saved: it is too long or not in a form this question accepts.',
+    signedOut: 'Your session has ended. Sign in again in another tab; your answers are kept on this device.',
     saved: 'All answers saved',
     saving: 'Saving…',
     unsaved: 'Saved on this device; will sync when the connection is back',
@@ -117,6 +123,9 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     trueLabel: 'Sant',
     falseLabel: 'Falskt',
     noOptions: 'Svarsalternativen kunde inte laddas.',
+    notAllSaved: 'Vissa svar kunde inte sparas',
+    rejected: 'Svaret kunde inte sparas: det är för långt eller i en form som frågan inte tar emot.',
+    signedOut: 'Din session har gått ut. Logga in igen i en annan flik; dina svar finns kvar på enheten.',
     saved: 'Alla svar sparade',
     saving: 'Sparar…',
     unsaved: 'Sparat på enheten; synkas när anslutningen är tillbaka',
@@ -155,6 +164,7 @@ export function examMessages(locale: Locale): ExamMessages {
 /** The problem's own bilingual message when it has one, else ours. */
 export function problemText(m: ExamMessages, locale: Locale, problem: { status: number; code?: string; message?: Record<Locale, string> }): string {
   if (problem.code === 'TIER_REQUIRED') return m.premiumRequired;
+  if (problem.status === 401) return m.signedOut;
   if (problem.code === 'MAINTENANCE') return problem.message?.[locale] ?? m.maintenance;
   return m.loadFailed;
 }

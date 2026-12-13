@@ -49,6 +49,11 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
         <div role="alert" className="qm-notice">
           <p>{notSubmitted ? m.notSubmitted : problemText(m, locale, result.problem)}</p>
           {notSubmitted ? <a href={`/${locale}/exams/${encodeURIComponent(attemptId)}`}>{m.backToExam}</a> : null}
+          {gaveUp ? (
+            <button type="button" onClick={refresh}>
+              {m.refresh}
+            </button>
+          ) : null}
         </div>
       </>
     );

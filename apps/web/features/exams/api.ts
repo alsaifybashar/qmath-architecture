@@ -25,7 +25,8 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
     const response = await fetchImpl(`${BASE}${path}`, {
       ...init,
       credentials: 'same-origin',
-      headers: { accept: 'application/json', ...(init.body === undefined ? {} : { 'content-type': 'application/json' }), ...init.headers },
+      // The page locale, not the browser default, picks the language of titles, stems and feedback (api.md §2.2).
+      headers: { accept: 'application/json', 'accept-language': globalThis.document?.documentElement.lang || 'en', ...(init.body === undefined ? {} : { 'content-type': 'application/json' }), ...init.headers },
     });
     let body: unknown;
     try {
@@ -52,6 +53,11 @@ export function idempotencyKey(scope: string, storage: Pick<Storage, 'getItem' |
   const key = crypto.randomUUID();
   storage?.setItem(name, key);
   return key;
+}
+
+/** Drops the key after a definite refusal (4xx), so a later retry is a new request rather than a replay of the refusal. */
+export function forgetKeyOn(scope: string, problem: Problem, storage: Pick<Storage, 'removeItem'> | undefined = globalThis.sessionStorage): void {
+  if (problem.status >= 400 && problem.status < 500) storage?.removeItem(`qm:idem:${scope}`);
 }
 
 export const examsApi = {

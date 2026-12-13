@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import { clearLocal, loadLocal, saveLocal, toAnswer, toDraft } from './answers';
-import { call, idempotencyKey } from './api';
+import { call, forgetKeyOn, idempotencyKey } from './api';
 import { endsAt, formatClock, POLL_LIMIT_MS, pollDelay, secondsLeft } from './clock';
 import { examMessages, problemText } from './messages';
 
@@ -105,6 +105,16 @@ describe('idempotencyKey', () => {
     expect(idempotencyKey('submit:A', storage)).toBe(first);
     expect(idempotencyKey('submit:B', storage)).not.toBe(first);
   });
+
+  it('forgets the key after a refusal but keeps it for a retry after a network or server failure', () => {
+    const storage = memoryStorage();
+    const first = idempotencyKey('start:T', storage);
+    forgetKeyOn('start:T', { status: 503 }, storage);
+    forgetKeyOn('start:T', { status: 0 }, storage);
+    expect(idempotencyKey('start:T', storage)).toBe(first);
+    forgetKeyOn('start:T', { status: 403, code: 'TIER_REQUIRED' }, storage);
+    expect(idempotencyKey('start:T', storage)).not.toBe(first);
+  });
 });
 
 describe('clock', () => {
@@ -140,6 +150,7 @@ describe('exam messages', () => {
     expect(problemText(m, 'sv', { status: 503, code: 'MAINTENANCE', message: { en: 'x', sv: 'Tillbaka 10:00' } })).toBe('Tillbaka 10:00');
     expect(problemText(m, 'sv', { status: 503, code: 'MAINTENANCE' })).toBe(m.maintenance);
     expect(problemText(m, 'sv', { status: 403, code: 'TIER_REQUIRED' })).toBe(m.premiumRequired);
+    expect(problemText(m, 'sv', { status: 401, code: 'UNAUTHENTICATED' })).toBe(m.signedOut);
     expect(problemText(m, 'sv', { status: 0 })).toBe(m.loadFailed);
   });
 });

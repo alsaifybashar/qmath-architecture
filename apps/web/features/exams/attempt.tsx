@@ -3,16 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Locale } from '../../i18n/config';
 import { clearLocal, loadLocal, saveLocal, toAnswer, toDraft, type Draft } from './answers';
-import { examsApi, idempotencyKey, type ApiResult, type ExamQuestion, type ExamState } from './api';
+import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamQuestion, type ExamState } from './api';
 import { endsAt, formatClock, secondsLeft } from './clock';
 import { examMessages, problemText, type ExamMessages } from './messages';
 import { Markdown } from './stem';
 
 const SAVE_DEBOUNCE_MS = 800;
 const RETRY_MS = 5_000;
+// The exams module's limits (grading.ts): longer answers are refused with 400.
+const MAX_LENGTH: Record<string, number> = { symbolic: 2048, aiGraded: 8000 };
 
-function AnswerInput({ q, draft, onChange, m }: { q: ExamQuestion; draft: Draft; onChange: (d: Draft) => void; m: ExamMessages }) {
+function AnswerInput({ q, draft, onChange, rejected, m }: { q: ExamQuestion; draft: Draft; onChange: (d: Draft) => void; rejected: boolean; m: ExamMessages }) {
   const id = `answer-${q.questionId}`;
+  const error = rejected ? `${id}-error` : undefined;
   if (q.type === 'mc' || q.type === 'tf') {
     const options = q.type === 'tf' ? [['true', m.trueLabel], ['false', m.falseLabel]] : (q.options ?? []).map((o) => [o, o]);
     if (options.length === 0) return <p className="qm-notice">{m.noOptions}</p>;
@@ -31,10 +34,25 @@ function AnswerInput({ q, draft, onChange, m }: { q: ExamQuestion; draft: Draft;
     <p className="qm-exam-answer">
       <label htmlFor={id}>{m.answerLabel}</label>
       {q.type === 'symbolic' || q.type === 'numeric' ? (
-        <input id={id} type="text" inputMode={q.type === 'numeric' ? 'decimal' : 'text'} autoComplete="off" value={draft.text} onChange={(e) => onChange({ ...draft, text: e.target.value })} />
+        <input
+          id={id}
+          type="text"
+          inputMode={q.type === 'numeric' ? 'decimal' : 'text'}
+          autoComplete="off"
+          maxLength={MAX_LENGTH[q.type]}
+          aria-invalid={rejected}
+          aria-describedby={error}
+          value={draft.text}
+          onChange={(e) => onChange({ ...draft, text: e.target.value })}
+        />
       ) : (
-        <textarea id={id} rows={6} value={draft.text} onChange={(e) => onChange({ ...draft, text: e.target.value })} />
+        <textarea id={id} rows={6} maxLength={MAX_LENGTH[q.type]} aria-invalid={rejected} aria-describedby={error} value={draft.text} onChange={(e) => onChange({ ...draft, text: e.target.value })} />
       )}
+      {rejected ? (
+        <span id={error} role="alert">
+          {m.rejected}
+        </span>
+      ) : null}
       {q.type === 'numeric' ? (
         <>
           <label htmlFor={`${id}-unit`}>{m.unitLabel}</label>
@@ -59,6 +77,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   const [sync, setSync] = useState<'saved' | 'saving' | 'unsaved'>('saved');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();
+  const [rejected, setRejected] = useState<ReadonlySet<string>>(new Set());
   const pending = useRef(new Map<string, unknown>());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const end = useRef(0);
@@ -77,10 +96,17 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     setSync('saving');
     for (const [questionId, answer] of [...pending.current]) {
       const saved = await examsApi.save(attemptId, questionId, answer);
-      if (saved.ok || saved.problem.status === 400) {
+      if (!saved.ok && saved.problem.code === 'EXAM_CLOSED') return toResult();
+      // 400 or 413: the module refused this answer; retrying cannot help, so the student is told instead.
+      const refused = !saved.ok && (saved.problem.status === 400 || saved.problem.status === 413);
+      if (saved.ok || refused) {
         if (pending.current.get(questionId) === answer) pending.current.delete(questionId);
-      } else if (saved.problem.code === 'EXAM_CLOSED') {
-        return toResult();
+        setRejected((r) => {
+          const next = new Set(r);
+          if (refused) next.add(questionId);
+          else next.delete(questionId);
+          return next;
+        });
       }
     }
     if (pending.current.size === 0) return setSync('saved');
@@ -96,6 +122,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     const submitted = await examsApi.submit(attemptId, idempotencyKey(`submit:${attemptId}`));
     // 409: already submitted, by the auto-submit job or a lazy read.
     if (submitted.ok || submitted.problem.status === 409) return toResult();
+    forgetKeyOn(`submit:${attemptId}`, submitted.problem);
     setSubmitting(false);
     setError(problemText(m, locale, submitted.problem));
   }, [attemptId, flush, locale, m, toResult]);
@@ -119,6 +146,21 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
       setState(loaded);
     });
   }, [attemptId, flush, toResult]);
+
+  // The device clock can stop while a laptop sleeps: take the server's remaining time again when the page is shown.
+  useEffect(() => {
+    const resync = () => {
+      if (document.visibilityState !== 'visible') return;
+      void examsApi.state(attemptId).then((loaded) => {
+        if (!loaded.ok) return;
+        if (loaded.body.status === 'SUBMITTED') return toResult();
+        end.current = endsAt(loaded.body.remainingSec);
+        setLeft(loaded.body.remainingSec);
+      });
+    };
+    document.addEventListener('visibilitychange', resync);
+    return () => document.removeEventListener('visibilitychange', resync);
+  }, [attemptId, toResult]);
 
   const running = left !== undefined;
   useEffect(() => {
@@ -158,6 +200,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   const { questions } = state.body;
   return (
     <form
+      className="qm-exam-attempt"
       onSubmit={(e) => {
         e.preventDefault();
         if (window.confirm(m.confirmSubmit)) void submit();
@@ -167,7 +210,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
         <p role="timer" aria-live="off">
           {m.timeLeft}: <strong>{formatClock(left ?? 0)}</strong>
         </p>
-        <p role="status">{left === 0 ? m.timeUp : sync === 'saved' ? m.saved : sync === 'saving' ? m.saving : m.unsaved}</p>
+        <p role="status">{left === 0 ? m.timeUp : sync === 'saving' ? m.saving : sync === 'unsaved' ? m.unsaved : rejected.size > 0 ? m.notAllSaved : m.saved}</p>
       </div>
       {error === undefined ? null : (
         <div role="alert" className="qm-notice">
@@ -180,7 +223,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
             <section aria-labelledby={`q-${q.questionId}`}>
               <h2 id={`q-${q.questionId}`}>{m.question(i + 1, questions.length)}</h2>
               <Markdown text={q.stem} />
-              <AnswerInput q={q} draft={drafts[q.questionId] ?? { text: '' }} onChange={(d) => change(q, d)} m={m} />
+              <AnswerInput q={q} draft={drafts[q.questionId] ?? { text: '' }} onChange={(d) => change(q, d)} rejected={rejected.has(q.questionId)} m={m} />
             </section>
           </li>
         ))}
