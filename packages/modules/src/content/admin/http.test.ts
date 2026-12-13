@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import { problems } from '@qmath/server';
+import { NOW, adminClaims, fakeAdminDb, invoke } from '../../admin/api/admin.test-helper.js';
+import { createWithAdmin } from '../../admin/index.js';
+import { createCmsHandlers } from './http.js';
+import type { ContentAdminPort } from './index.js';
+
+const ITEM = '01JTESTCMS1TEM000000000001';
+const COURSE = '01JTESTCMSC0VRSE0000000001';
+const ORIGIN = 'https://admin.qmath.invalid';
+const args = (p: Record<string, string> = { itemId: ITEM, version: '2' }) => ({ params: Promise.resolve(p) });
+
+function build(roles: string[] | null = ['cms-editor', 'cms-reviewer'], port: Partial<ContentAdminPort> = {}) {
+  // null: no admin.admins row, as for a student.
+  const fake = fakeAdminDb({ roles: roles ?? undefined });
+  const portCalls: unknown[][] = [];
+  const handler = new Proxy({} as ContentAdminPort, {
+    get: (_t, name: string) =>
+      (port as Record<string, unknown>)[name] ??
+      (async (...a: unknown[]) => {
+        portCalls.push([name, ...a.slice(1)]);
+        return name === 'publishVersion' ? { publishJobId: '01JTESTPVB000000000000000A' } : { ok: name };
+      }),
+  });
+  let n = 0;
+  const withAdmin = createWithAdmin({
+    db: fake.db,
+    verifyToken: async (t) => (t === 'good' ? adminClaims() : Promise.reject(problems.unauthenticated())),
+    now: () => NOW,
+    newId: () => `01JTESTID${String(++n).padStart(17, '0')}`,
+    log: () => undefined,
+  });
+  return { api: createCmsHandlers(withAdmin, handler, () => '01JTESTJ0B0000000000000001'), portCalls, ...fake };
+}
+
+const req = (path: string, method = 'GET', body?: unknown) =>
+  new Request(`${ORIGIN}/api/admin/v1/cms${path}`, {
+    method,
+    headers: { authorization: 'Bearer good', 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
+  });
+
+describe('CMS routes', () => {
+  it('creates a course from a valid body with 201, and refuses one that breaks CmsCourseCreate before calling content', async () => {
+    const { api, portCalls } = build();
+    const title = { en: 'Algebra', sv: 'Algebra' };
+    expect(await invoke(api.createCmsCourse, req('/courses', 'POST', { title }), args({}))).toMatchObject({ status: 201 });
+    expect(portCalls).toEqual([['createCourse', { title }]]);
+    for (const body of [{}, { title: { en: 'x' } }, { title, extra: 1 }, { title, chapters: [{ title, lessonIds: ['nope'] }] }, 'not json']) {
+      expect((await invoke(api.createCmsCourse, req('/courses', 'POST', body), args({}))).status).toBe(400);
+    }
+    expect(portCalls).toHaveLength(1);
+  });
+
+  it('saves a draft version up to the contract limits', async () => {
+    const { api, portCalls } = build();
+    const draft = { locale: 'sv', body: '# Hej', changeNote: 'First' };
+    expect(await invoke(api.createCmsItemVersion, req(`/items/${ITEM}/versions`, 'POST', draft), args({ itemId: ITEM }))).toMatchObject({ status: 201 });
+    expect(portCalls).toEqual([['createVersion', ITEM, draft]]);
+    for (const bad of [{ ...draft, locale: 'de' }, { ...draft, changeNote: '' }, { ...draft, tutorMode: 'loud' }, { ...draft, body: 'x'.repeat(200_001) }]) {
+      expect((await invoke(api.createCmsItemVersion, req(`/items/${ITEM}/versions`, 'POST', bad), args({ itemId: ITEM }))).status).toBe(400);
+    }
+  });
+
+  it('records reject comments in the audit row only', async () => {
+    const { api, portCalls, audits } = build();
+    const result = await invoke(api.rejectCmsItemVersion, req(`/items/${ITEM}/versions/2/reject`, 'POST', { comments: 'Fix step 3' }), args());
+    expect(result.status).toBe(200);
+    expect(portCalls).toEqual([['rejectVersion', ITEM, 2]]);
+    expect(audits[1]).toMatchObject({ action: 'cms.version.reject', targetType: 'item', targetId: ITEM, reason: 'Fix step 3' });
+  });
+
+  it('publishes with 202 {jobId} and an admin job naming the item version', async () => {
+    const { api, portCalls, calls } = build();
+    const result = await invoke(api.publishCmsItemVersion, req(`/items/${ITEM}/versions/2/publish`, 'POST'), args());
+    expect(result).toMatchObject({ status: 202, body: { jobId: '01JTESTJ0B0000000000000001' } });
+    expect(portCalls).toEqual([['publishVersion', ITEM, 2, { correlationId: 'corr-12345678' }]]);
+    const job = calls.find((c) => c.text.includes('insert into admin.jobs'));
+    expect(job?.values.slice(0, 2)).toEqual(['01JTESTJ0B0000000000000001', 'publish']);
+    expect(JSON.parse(job?.values[4] as string)).toEqual({ itemId: ITEM, version: 2 });
+  });
+
+  it('calls publish inside the admin transaction that holds the job insert, so a refusal rolls the job back', async () => {
+    let open: string[] | undefined;
+    let seenInside: string[] | undefined;
+    const fake = build(['cms-reviewer'], {
+      publishVersion: async () => {
+        seenInside = open && [...open];
+        throw problems.conflict();
+      },
+    });
+    const run = fake.db.run.bind(fake.db);
+    fake.db.run = (actor, fn) =>
+      run(actor, async (tx) => {
+        open = [];
+        const query = tx.query.bind(tx);
+        try {
+          return await fn({ query: (text: string, values?: readonly unknown[]) => (open?.push(text), query(text, values)) } as typeof tx);
+        } finally {
+          open = undefined;
+        }
+      });
+    expect((await invoke(fake.api.publishCmsItemVersion, req(`/items/${ITEM}/versions/2/publish`, 'POST'), args())).status).toBe(409);
+    expect(seenInside?.some((t) => t.includes('insert into admin.jobs'))).toBe(true);
+  });
+
+  it('answers 404 for a bad item ID or version, and 400 for unknown query parameters', async () => {
+    const { api, portCalls } = build();
+    expect((await invoke(api.getCmsItemVersion, req(`/items/x/versions/2`), args({ itemId: 'x', version: '2' }))).status).toBe(404);
+    expect((await invoke(api.getCmsItemVersion, req(`/items/${ITEM}/versions/0`), args({ itemId: ITEM, version: '0' }))).status).toBe(404);
+    expect((await invoke(api.getCmsItem, req(`/items/${ITEM}?x=1`), args({ itemId: ITEM }))).status).toBe(400);
+    expect((await invoke(api.listCmsCourses, req('/courses?limit=99'))).status).toBe(400);
+    expect(portCalls).toEqual([]);
+  });
+
+  it('passes cursor paging through to content', async () => {
+    const { api, portCalls } = build();
+    await invoke(api.listCmsItemVersions, req(`/items/${ITEM}/versions?limit=5`), args({ itemId: ITEM }));
+    expect(portCalls).toEqual([['listVersions', ITEM, { cursor: undefined, limit: 5 }]]);
+  });
+
+  it('refuses a student identity and a wrong admin role before content is called', async () => {
+    for (const roles of [null, ['grader']]) {
+      const { api, portCalls } = build(roles);
+      expect((await invoke(api.getCmsCourse, req(`/courses/${COURSE}`), args({ courseId: COURSE }))).status).toBe(403);
+      expect(portCalls).toEqual([]);
+    }
+    const editorOnly = build(['cms-editor']);
+    expect((await invoke(editorOnly.api.approveCmsItemVersion, req(`/items/${ITEM}/versions/2/approve`, 'POST'), args())).status).toBe(403);
+    expect(editorOnly.portCalls).toEqual([]);
+  });
+
+});

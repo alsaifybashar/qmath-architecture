@@ -1,0 +1,68 @@
+.qm-dash {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: var(--qm-space-4);
+}
+
+.qm-dash-card {
+  padding: var(--qm-space-4);
+  border: 1px solid var(--qm-border);
+  border-radius: var(--qm-radius);
+  background: var(--qm-surface);
+}
+
+.qm-dash-card h2 {
+  margin-top: 0;
+  font-size: var(--qm-text-lg);
+}
+
+.qm-dash-next {
+  grid-column: 1 / -1;
+}
+
+.qm-dash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2);
+  align-items: center;
+}
+
+.qm-button {
+  display: inline-block;
+  padding: var(--qm-space-2) var(--qm-space-4);
+  border-radius: var(--qm-radius);
+  background: var(--qm-accent);
+  color: var(--qm-accent-text);
+  text-decoration: none;
+}
+
+.qm-dash-card svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.qm-dash-line {
+  fill: none;
+  stroke: var(--qm-accent);
+  stroke-width: 3;
+}
+
+.qm-dash-topics {
+  display: grid;
+  gap: var(--qm-space-2);
+  padding-left: 0;
+  list-style: none;
+}
+
+.qm-dash-topics li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--qm-space-1) var(--qm-space-2);
+}
+
+.qm-dash-topics progress {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+}

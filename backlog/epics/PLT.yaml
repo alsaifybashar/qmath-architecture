@@ -241,3 +241,29 @@ tasks:
       - npx --yes @action-validator/cli .github/workflows/ci.yml
       - pnpm turbo run typecheck --filter=@qmath/modules
     done_when: "On a PR the db job runs the integration tests against the reset database, a type error in a test file fails typecheck, and `test:integration -- profile` runs only the profile folder and fails when it is empty."
+
+  - id: PLT-11
+    title: next dev works for both apps (runtime-neutral observability entry)
+    wave: 1
+    role: ts-backend
+    depends_on: [PLT-04, PLT-07]
+    owns_paths:
+      - packages/server/src/**
+      - apps/web/instrumentation.ts
+      - apps/web/next.config.ts
+      - apps/admin/instrumentation.ts
+      - apps/admin/next.config.ts
+      - backlog/epics/PLT.yaml
+    inputs:
+      - docs/architecture/README.md#4.2
+      - docs/architecture/README.md#13
+    srs: [NFR-10]
+    adrs: [ADR-0043]
+    description: >
+      Under `next dev` every apps/web page returns 500 while `next build` + `next start` work. `next dev` also compiles
+      instrumentation.ts for the edge runtime, and @qmath/server/obs reached node:zlib and node:crypto through
+      obs/sentry.ts importing CORRELATION_HEADER from http.ts. Fix it once in the shared package so the obs entry stays
+      runtime-neutral, and add a test that fails when any node: built-in becomes reachable from it.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/server
+    done_when: "`next dev` serves apps/web pages and the admin sign-in page without a 500, and a unit test fails if @qmath/server/obs reaches a node: built-in."

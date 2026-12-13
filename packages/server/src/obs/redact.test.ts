@@ -36,6 +36,10 @@ describe('redact', () => {
     expect(scrubString('Authorization: Bearer abcdefgh12345')).toBe('Authorization: Bearer [token]');
     expect(scrubString('GET https://qmath.se/api/planner/v1/ical/k3Yq9-abc_DEF.ics?x=1')).toBe('GET https://qmath.se/api/planner/v1/ical/[token]?x=1');
     expect(redact({ data: { 'url.full': '/api/planner/v1/ical/k3Yq9abc' } })).toEqual({ data: { 'url.full': '/api/planner/v1/ical/[token]' } });
+    expect(scrubString('POST /api/notifications/v1/unsubscribe?token=01JF8Z.reminders.aB-c_9&x=1')).toBe('POST /api/notifications/v1/unsubscribe?token=[token]&x=1');
+    expect(redact({ data: { 'url.full': 'https://qmath.se/api/notifications/v1/unsubscribe?a=1&TOKEN=s3cr3t#f' } })).toEqual({
+      data: { 'url.full': 'https://qmath.se/api/notifications/v1/unsubscribe?a=1&TOKEN=[token]#f' },
+    });
   });
 
   it('reduces an Error to its name, survives cycles and caps depth', () => {

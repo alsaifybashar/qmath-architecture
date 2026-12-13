@@ -26,7 +26,7 @@ tasks:
     title: GDPR export/erasure console with step-up and two-person approval
     wave: 3
     role: frontend
-    depends_on: [AWB-01, PRF:worker:gdpr-orchestrator, ADM-02c]
+    depends_on: [AWB-01, PRF:worker:gdpr-orchestrator, ADM-02f]
     owns_paths: [apps/admin/features/gdpr/**, "apps/admin/app/(app)/(console)/gdpr/**"]
     inputs: [docs/architecture/README.md#11.4, docs/architecture/adr/ADR-0019-gdpr-rights-and-retention.md]
     srs: [FR-ADM-04, PRV-05]
@@ -36,7 +36,7 @@ tasks:
     title: Bilingual CMS editor with preview, review workflow and version history
     wave: 3
     role: frontend
-    depends_on: [AWB-01, CNT:admin-port, WEB-04, ADM-02d]
+    depends_on: [AWB-01, CNT:admin-port, WEB-04, ADM-02g]
     owns_paths: [apps/admin/features/cms/**, "apps/admin/app/(app)/(console)/content/**"]
     inputs: [docs/architecture/README.md#5.2, SRS.md#2.1]
     srs: [FR-ADM-07, C-04]

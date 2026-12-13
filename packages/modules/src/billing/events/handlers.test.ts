@@ -134,7 +134,7 @@ describe('user.export.requested', () => {
     const { tx, calls } = recorder((t) => (t.includes('from billing.customers') ? [{ stripe_customer_id: 'cus_A' }] : []));
     await run('user.export.requested', tx, { write: async (key, body) => void written.push({ key, body }) });
     expect(written[0]?.key).toBe('staging/exp_01JF9A0002/billing.json');
-    expect(JSON.parse(written[0]?.body ?? '{}')).toEqual({ module: 'billing', customer: { stripe_customer_id: 'cus_A' }, subscriptions: [], invoices: [] });
+    expect(JSON.parse(written[0]?.body ?? '{}')).toEqual({ module: 'billing', customer: { stripe_customer_id: 'cus_A' }, subscriptions: [], invoices: [], idempotencyKeys: [] });
     expect(calls.at(-1)?.values[2]).toBe('gdpr.export.part.ready');
   });
 

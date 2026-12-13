@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import type { AdminIdentity } from '@qmath/authz';
+import { ProblemError, decodeCursor } from '@qmath/server';
+import { fakeDb } from '../../fake-db.test-helper.js';
+import { createExamsAdmin } from './index.js';
+
+const GRADER: AdminIdentity = { adminId: '01JTESTADM1N0000000000000A', groups: ['grader'] };
+const SUPPORT: AdminIdentity = { adminId: '01JTESTADM1N0000000000000B', groups: ['admin-support'] };
+const USER = '01JTESTSTVDENTA00000000000';
+const ATTEMPT = '01JTESTATTEMPT000000000000';
+const REQUEST = '01JTESTREQVEST000000000000';
+const QUESTION = '01JTESTQVEST10N00000000000';
+const NOW = Date.parse('2026-12-13T12:00:00Z');
+const QUEUED = new Date('2026-12-13T10:00:00Z');
+
+function setup(opts: { request?: 'open' | 'decided' | 'none'; status?: string; maxScore?: number; rows?: number; others?: string[] } = {}) {
+  const { db, calls } = fakeDb((text) => {
+    if (text.includes('created_at from exams.review_requests')) {
+      if ((opts.request ?? 'none') === 'none') return [];
+      return [{ attempt_id: ATTEMPT, user_id: USER, decided_at: opts.request === 'decided' ? QUEUED : null, created_at: QUEUED }];
+    }
+    if (text.includes('for update') && text.includes('exams.attempt_items')) {
+      return opts.status === 'missing' ? [] : [{ user_id: USER, status: opts.status ?? 'NEEDS_REVIEW', max_score: opts.maxScore ?? 4, updated_at: QUEUED }];
+    }
+    if (text.includes('select status from exams.attempt_items')) return [{ status: 'GRADED' }, ...(opts.others ?? []).map((status) => ({ status }))];
+    if (text.includes('union all')) {
+      return Array.from({ length: opts.rows ?? 1 }, (_, n) => ({
+        request_id: n === 0 ? ATTEMPT : REQUEST,
+        question_id: QUESTION,
+        reason: n === 0 ? 'NEEDS_REVIEW' : 'STUDENT_REQUEST',
+        provisional: n === 0,
+        queued_at: QUEUED,
+        queued_key: '2026-12-13 10:00:00.123456+00',
+      }));
+    }
+    return [];
+  });
+  return { port: createExamsAdmin({ db, now: () => NOW }), calls };
+}
+
+async function code(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof ProblemError) return error.code;
+    throw error;
+  }
+  throw new Error('expected a problem');
+}
+
+const body = { score: 3, feedback: 'Step 2 is right, step 3 drops a sign.' };
+
+describe('exams admin port', () => {
+  it('refuses a student identity and the wrong roles before touching the database', async () => {
+    const { port, calls } = setup();
+    const student = { adminId: USER, groups: [] } as AdminIdentity;
+    const studentClaims = { qmathUserId: USER } as unknown as AdminIdentity;
+    for (const who of [student, studentClaims]) {
+      expect(await code(port.listNeedsReview(who, new URLSearchParams()))).toBe('FORBIDDEN');
+      expect(await code(port.decide(who, ATTEMPT, QUESTION, body))).toBe('FORBIDDEN');
+    }
+    expect(await code(port.decide(SUPPORT, ATTEMPT, QUESTION, body))).toBe('FORBIDDEN');
+    expect(await code(port.listNeedsReview({ adminId: GRADER.adminId, groups: ['cms-editor'] }, new URLSearchParams()))).toBe('FORBIDDEN');
+    expect(calls).toEqual([]);
+  });
+
+  it('lists the queue oldest first with its age, and pages with a microsecond cursor', async () => {
+    const { port, calls } = setup({ rows: 2 });
+    const page = await port.listNeedsReview(SUPPORT, new URLSearchParams({ limit: '1' }));
+    expect(page.items).toEqual([
+      { requestId: ATTEMPT, questionId: QUESTION, reason: 'NEEDS_REVIEW', provisional: true, queuedAt: '2026-12-13T10:00:00Z', ageHours: 2 },
+    ]);
+    expect(decodeCursor(page.nextCursor ?? '')).toEqual({ q: '2026-12-13 10:00:00.123456+00', r: ATTEMPT, k: QUESTION });
+    expect(calls[0]?.actor).toEqual({ kind: 'system' });
+
+    await port.listNeedsReview(GRADER, new URLSearchParams({ cursor: page.nextCursor ?? '' }));
+    expect(calls[1]?.values).toEqual(['2026-12-13 10:00:00.123456+00', ATTEMPT, QUESTION, 21]);
+    for (const key of [{ id: 1 }, { q: 'not a time', r: ATTEMPT, k: QUESTION }]) {
+      const cursor = Buffer.from(JSON.stringify(key)).toString('base64url');
+      expect(await code(port.listNeedsReview(GRADER, new URLSearchParams({ cursor })))).toBe('VALIDATION_FAILED');
+    }
+    expect(calls).toHaveLength(2);
+  });
+
+  it('settles a NEEDS_REVIEW item: final score, not provisional, attempt totals recomputed', async () => {
+    const { port, calls } = setup();
+    expect(await port.decide(GRADER, ATTEMPT, QUESTION, body)).toEqual({
+      requestId: ATTEMPT, questionId: QUESTION, reason: 'NEEDS_REVIEW', provisional: false, queuedAt: '2026-12-13T10:00:00Z', ageHours: 2, finalScore: 3,
+    });
+    const update = calls.find((c) => c.text.startsWith('update exams.attempt_items'));
+    expect(update?.values).toEqual([ATTEMPT, QUESTION, 3, JSON.stringify({ en: body.feedback, sv: body.feedback })]);
+    const answered = calls.find((c) => c.text.includes('update exams.review_requests'));
+    expect(answered?.values.slice(0, 4)).toEqual([ATTEMPT, QUESTION, GRADER.adminId, 3]);
+    const finish = calls.find((c) => c.text.includes('update exams.attempts'));
+    expect(finish?.values).toEqual([USER, ATTEMPT, 'COMPLETE']);
+  });
+
+  it('decides an open student review request and records the grader', async () => {
+    const { port, calls } = setup({ request: 'open', status: 'GRADED' });
+    const item = await port.decide(GRADER, REQUEST, QUESTION, body);
+    expect(item).toMatchObject({ requestId: REQUEST, reason: 'STUDENT_REQUEST', finalScore: 3, provisional: false });
+    const decided = calls.find((c) => c.text.includes('update exams.review_requests'));
+    expect(decided?.values.slice(0, 4)).toEqual([ATTEMPT, QUESTION, GRADER.adminId, 3]);
+  });
+
+  it('leaves the attempt open while another item still waits for a grader', async () => {
+    for (const other of ['NEEDS_REVIEW', 'UNDETERMINED', 'PENDING_AI', 'GRADING_AI', 'PENDING_SYMBOLIC']) {
+      const { port, calls } = setup({ others: [other] });
+      await port.decide(GRADER, ATTEMPT, QUESTION, body);
+      expect(calls.some((c) => c.text.includes('update exams.attempts'))).toBe(false);
+    }
+  });
+
+  it('answers 409 for a decided request or a settled item, 404 for unknown IDs, 400 for a bad body or a score above max', async () => {
+    expect(await code(setup({ request: 'decided' }).port.decide(GRADER, REQUEST, QUESTION, body))).toBe('CONFLICT');
+    expect(await code(setup({ status: 'GRADED' }).port.decide(GRADER, ATTEMPT, QUESTION, body))).toBe('CONFLICT');
+    expect(await code(setup({ status: 'missing' }).port.decide(GRADER, ATTEMPT, QUESTION, body))).toBe('NOT_FOUND');
+    expect(await code(setup().port.decide(GRADER, 'nope', QUESTION, body))).toBe('NOT_FOUND');
+    expect(await code(setup().port.decide(GRADER, ATTEMPT, QUESTION, { score: -1, feedback: 'x' }))).toBe('VALIDATION_FAILED');
+    expect(await code(setup().port.decide(GRADER, ATTEMPT, QUESTION, { ...body, extra: 1 }))).toBe('VALIDATION_FAILED');
+    const tooHigh = setup({ maxScore: 2 });
+    expect(await code(tooHigh.port.decide(GRADER, ATTEMPT, QUESTION, body))).toBe('VALIDATION_FAILED');
+    expect(tooHigh.calls.some((c) => c.text.startsWith('update'))).toBe(false);
+  });
+});

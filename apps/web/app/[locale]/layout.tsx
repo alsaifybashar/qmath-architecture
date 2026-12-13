@@ -1,8 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
+import '../../design/tokens.css';
+import '../../features/consent/consent.css';
+import { ConsentBanner } from '../../features/consent/banner';
 import { isLocale } from '../../i18n/config';
 import { getMessages } from '../../i18n/messages';
+import { Tracking } from '../../tracking/tracking';
 
 type LocaleParams = { params: Promise<{ locale: string }> };
 
@@ -31,6 +35,9 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
         </nav>
       </header>
       <main style={{ padding: '2rem' }}>{children}</main>
+      {/* No non-essential event leaves the browser before the student has chosen here (PRV-01). */}
+      <ConsentBanner locale={locale} />
+      <Tracking />
     </>
   );
 }

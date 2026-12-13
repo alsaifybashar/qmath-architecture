@@ -12,7 +12,9 @@ export interface HttpResult {
   cookies?: string[];
 }
 
-export const CORRELATION_HEADER = 'x-correlation-id';
+import { CORRELATION_HEADER } from './correlation-header.js';
+
+export { CORRELATION_HEADER };
 export const COMPRESSION_THRESHOLD_BYTES = 1024;
 const CORRELATION_PATTERN = /^[A-Za-z0-9._-]{8,64}$/;
 const DEFAULT_PROBLEM_BASE_URL = 'https://qmath.invalid/problems';

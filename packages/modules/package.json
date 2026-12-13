@@ -22,15 +22,16 @@
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit false --declaration --sourceMap --rootDir src --outDir dist --tsBuildInfoFile dist/.tsbuildinfo",
     "lint": "eslint --config ../eslint-config/index.js .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p test/tsconfig.json",
     "test": "vitest run --passWithNoTests --dir src",
-    "test:integration": "vitest run --passWithNoTests --dir test/integration"
+    "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "engines": {
     "node": ">=22 <23"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
+    "@qmath/ai-core": "workspace:*",
     "@qmath/authz": "workspace:*",
     "@qmath/contracts": "workspace:*",
     "@qmath/events": "workspace:*",

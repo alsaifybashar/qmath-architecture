@@ -2,15 +2,9 @@ import { logJson } from '@qmath/server/next';
 import { createModuleDb } from '@qmath/modules';
 import { s3ExportWriter } from '@qmath/modules/content/privacy';
 import { createExamsConsumer } from '@qmath/modules/exams/events';
-import type { ExamContentSource } from '@qmath/modules/exams/templates';
+import { createExamContentSource } from '@qmath/modules/content/exam-source';
 
 type Consume = ReturnType<typeof createExamsConsumer>;
-
-// shortcut: content does not export its exam-item reader yet, so content.published fails closed (retried, then dead-lettered, replayable); wire content's ExamContentSource here once it lands.
-const contentUnavailable: ExamContentSource = {
-  question: () => Promise.reject(new Error('content exam-item reader is not wired')),
-  template: () => Promise.reject(new Error('content exam-item reader is not wired')),
-};
 
 let consumer: Consume | undefined;
 
@@ -24,7 +18,8 @@ export function consume(request: Request): ReturnType<Consume> {
     }),
     // The generic Storage writer; the exams handler names its own key (staging/{exportRequestId}/exams.json).
     writeExportPart: s3ExportWriter(),
-    content: contentUnavailable,
+    // Content's reader on content's own role: exams never reads content tables (README §4.3).
+    content: createExamContentSource(createModuleDb('content'), logJson),
     log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),
   });
   return consumer(request);

@@ -186,7 +186,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 - **Premium:** `GET /api/content/v1/access` checks the content module's entitlement copy and sets an HMAC-signed cookie (tier, expiry 24 h). Edge middleware verifies the signature without a database call, so premium lessons keep working while backends are down.
 - **Rendering:** Markdown and LaTeX are pre-rendered (KaTeX) at publish time. Widgets come from a registry with JSON-Schema-validated parameters; authors cannot supply script. `@qmath/render` rejects raw HTML, `javascript:` URLs and KaTeX `\href`. Visualisation compute runs in the browser (FR-LRN-02).
 - **Publishing:** the admin publish route enqueues `{jobId}` on `pgmq` queue `content_publish` and returns `202`. The publisher builds the bundle, the catalogue and the outlines, writes `catalog.json` last, purges the changed paths from the Vercel cache, validates that each tutor pack is ≤ 3,000 tokens, and emits `content.published` (outbox).
-- **Tables:** `courses`, `items`, `item_versions`, `publish_jobs`, `progress`, `entitlements`, `outbox`, `processed_events`, `tombstones`.
+- **Tables:** `courses`, `items`, `item_versions`, `questions`, `exam_templates` (ADR-0045), `publish_jobs`, `progress`, `entitlements`, `outbox`, `processed_events`, `tombstones`.
 - **Events.** Out: `content.published` (outbox), `content.unpublished`, `lesson.completed`. In: `subscription.changed`, `user.deleted`, `user.export.requested`.
 - **Failure behaviour:** lessons render from the CDN with every backend down. Progress writes queue in `localStorage` and retry. A failed publish leaves the old catalogue valid; the job shows as failed; the `content_publish` dead-letter queue alarms.
 - **SRS:** FR-ADM-07, FR-LRN-01, FR-LRN-02, C-02, C-04, NFR-02.
@@ -293,7 +293,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 - **Request path:** role and step-up check → write the **intent** audit row (fail closed: `503 AUDIT_UNAVAILABLE`) → call the module's admin interface → write the **outcome** row. Long operations return `202 {jobId}`; a 5-minute sweeper writes `outcome: UNKNOWN` for intents with no outcome.
 - **Audit:** `admin.audit_log` is INSERT-only for the admin role (no UPDATE or DELETE grants) and hash-chained (`prev_hash`). A nightly job copies new rows to the Object Lock bucket in the Bedrock account (2 years, §11.2).
 - **Tables:** `admins`, `audit_log`, `flags`, `maintenance`, `jobs`, `cost_snapshots`.
-- **Events.** Out: `config.deployed`. In: `ai.spend.threshold.crossed`, `ai.circuit.changed`, `user.erasure.finalized`.
+- **Events.** Out: `config.deployed`. In: `ai.spend.threshold.crossed`, `ai.circuit.changed`, `user.erasure.finalized`, `content.published` (completes CMS publish jobs, ADR-0045).
 - **SRS:** FR-ADM-01..07, NFR-07, NFR-10, FR-AI-04.
 
 ---

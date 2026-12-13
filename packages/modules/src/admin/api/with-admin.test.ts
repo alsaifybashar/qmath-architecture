@@ -130,6 +130,16 @@ describe('withAdmin audit', () => {
     expect(built.audits.map((a) => a.phase)).toEqual(['intent']);
   });
 
+  it('writes the outcome of a 202 at once when the handler marks the work settled', async () => {
+    const built = buildApi({ roles: ['admin-support'] });
+    const handler = built.api.withAdmin({ groups: ['admin-support'], action: 'test.accepted' }, (ctx) => {
+      ctx.audit.settled = true;
+      return { status: 202, body: { jobId: 'j' } };
+    });
+    await call(handler, req('/v1/x', { token: 'good' }));
+    expect(built.audits.map((a) => [a.phase, a.result])).toEqual([['intent', null], ['outcome', 'SUCCESS']]);
+  });
+
   it('still returns the result when only the outcome insert fails (the sweeper writes UNKNOWN)', async () => {
     const { handler, logs } = guarded({ roles: ['admin-support'], failAudit: (phase) => phase === 'outcome' });
     await expect(invoke(handler, req('/v1/x', { token: 'good' }))).resolves.toMatchObject({ status: 200 });

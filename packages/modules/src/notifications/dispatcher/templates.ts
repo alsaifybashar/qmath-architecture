@@ -1,0 +1,190 @@
+import type { EventData } from '@qmath/contracts/events';
+import type { NotificationKind } from '../events/handlers.js';
+
+export type Locale = 'en' | 'sv';
+export type Bilingual = Record<Locale, string>;
+
+/** The detail-types the dispatcher renders: those the consumer hands to `Notify` (events/handlers.ts). */
+export type NotifiedType =
+  | 'user.created'
+  | 'user.suspended'
+  | 'user.deletion.requested'
+  | 'user.export.ready'
+  | 'planner.reminder.due'
+  | 'study.streak.at-risk'
+  | 'exam.graded'
+  | 'achievement.unlocked'
+  | 'city.level.changed'
+  | 'recommendation.updated'
+  | 'ai.quota.exceeded'
+  | 'ai.spend.threshold.crossed'
+  | 'subscription.changed'
+  | 'payment.failed'
+  | 'refund.issued';
+
+export interface Message {
+  title: Bilingual;
+  body: Bilingual;
+  /** The inbox kind, or null for a message that is email only. */
+  inbox: NotificationKind | null;
+  link?: string;
+  email: boolean;
+  /** Notify once per key and user; defaults to the event ID. */
+  dedupeKey?: string;
+}
+
+const both = (s: string): Bilingual => ({ en: s, sv: s });
+
+const date = (iso: string, locale: Locale) =>
+  new Date(iso).toLocaleString(locale === 'sv' ? 'sv-SE' : 'en-GB', {
+    timeZone: 'Europe/Stockholm',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+const stockholmDay = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
+const dates = (iso: string): Bilingual => ({ en: date(iso, 'en'), sv: date(iso, 'sv') });
+
+type Templates = { [K in NotifiedType]: (data: EventData<K>, meta: { occurredAt: string }) => Message };
+
+/** Bilingual templates per detail-type (README §5.8). Text comes from event IDs and numbers, never from profile data. */
+export const templates: Templates = {
+  'user.created': () => ({
+    title: { en: 'Welcome to Qmath', sv: 'Välkommen till Qmath' },
+    body: { en: 'Your account is ready. Start with your first lesson.', sv: 'Ditt konto är klart. Börja med din första lektion.' },
+    inbox: 'product',
+    email: true,
+  }),
+  'user.suspended': () => ({
+    title: { en: 'Your Qmath account is suspended', sv: 'Ditt Qmath-konto är avstängt' },
+    body: { en: 'Contact support if you think this is a mistake.', sv: 'Kontakta supporten om du tror att det är fel.' },
+    inbox: null,
+    email: true,
+  }),
+  'user.deletion.requested': (d) => {
+    const at = dates(d.executeAt);
+    return {
+      title: { en: 'Your Qmath account will be deleted', sv: 'Ditt Qmath-konto kommer att raderas' },
+      body: {
+        en: `Your account and your data will be deleted on ${at.en}. Contact support before then to cancel.`,
+        sv: `Ditt konto och dina data raderas ${at.sv}. Kontakta supporten innan dess för att avbryta.`,
+      },
+      inbox: null,
+      email: true,
+    };
+  },
+  // No data and no link in the email (README §11.4): the student downloads in the app.
+  'user.export.ready': () => ({
+    title: { en: 'Your data export is ready', sv: 'Din dataexport är klar' },
+    body: {
+      en: 'Sign in to Qmath to download it. It is available for 7 days.',
+      sv: 'Logga in på Qmath för att ladda ner den. Den finns kvar i 7 dagar.',
+    },
+    inbox: 'product',
+    email: true,
+  }),
+  'planner.reminder.due': (d) => {
+    const at = dates(d.dueAt);
+    const digest = d.kind === 'digest';
+    return {
+      title: digest ? { en: 'Your plan for today', sv: 'Din plan för i dag' } : { en: `Reminder: ${d.title}`, sv: `Påminnelse: ${d.title}` },
+      body: { en: `${d.title}, ${at.en}`, sv: `${d.title}, ${at.sv}` },
+      inbox: d.channels.includes('inapp') ? (digest ? 'digest' : 'reminders') : null,
+      link: '/planner',
+      email: d.channels.includes('email'),
+      // The daily digest's reminderId is `digest:<date>`, so a second run of the job the same day notifies nobody.
+      dedupeKey: `planner.reminder:${d.reminderId}`,
+    };
+  },
+  // One nudge per Stockholm day, however often the streak-at-risk job runs.
+  'study.streak.at-risk': (d, meta) => ({
+    title: { en: 'Keep your streak going', sv: 'Håll liv i din svit' },
+    body: {
+      en: `You have studied ${d.currentDays} days in a row. Study today to keep it.`,
+      sv: `Du har pluggat ${d.currentDays} dagar i rad. Plugga i dag för att behålla den.`,
+    },
+    inbox: 'reminders',
+    link: '/planner',
+    email: true,
+    dedupeKey: `streak-at-risk:${stockholmDay(meta.occurredAt)}`,
+  }),
+  // A regrade sends exam.graded again for the same attempt (ADR-0045): notify once per attempt.
+  'exam.graded': (d) => ({
+    title: { en: 'Your exam result is ready', sv: 'Ditt tentamensresultat är klart' },
+    body: { en: `You scored ${d.score} of ${d.maxScore}.`, sv: `Du fick ${d.score} av ${d.maxScore} poäng.` },
+    inbox: 'examResults',
+    link: '/exams',
+    email: true,
+    dedupeKey: `exam.graded:${d.attemptId}`,
+  }),
+  'achievement.unlocked': (d) => ({
+    title: { en: 'Achievement unlocked', sv: 'Ny prestation' },
+    body: { en: `You earned ${d.pointsAwarded} points.`, sv: `Du fick ${d.pointsAwarded} poäng.` },
+    inbox: 'achievements',
+    link: '/city',
+    email: false,
+  }),
+  'city.level.changed': (d) => ({
+    title: { en: 'Your city grew', sv: 'Din stad har vuxit' },
+    body: { en: `Your city reached level ${d.level}.`, sv: `Din stad nådde nivå ${d.level}.` },
+    inbox: 'achievements',
+    link: '/city',
+    email: false,
+  }),
+  // Rate-limited in-app nudge (events.md §4): one per Stockholm day.
+  'recommendation.updated': (_d, meta) => ({
+    title: { en: 'A new suggestion for you', sv: 'Ett nytt förslag till dig' },
+    body: { en: 'Open Qmath to see what to study next.', sv: 'Öppna Qmath och se vad du kan plugga härnäst.' },
+    inbox: 'digest',
+    email: false,
+    dedupeKey: `recommendation:${stockholmDay(meta.occurredAt)}`,
+  }),
+  'ai.quota.exceeded': (d) => {
+    const at = dates(d.resetsAt);
+    return {
+      title: { en: 'Tutor limit reached', sv: 'Gränsen för handledaren är nådd' },
+      body: { en: `You can ask the tutor again from ${at.en}.`, sv: `Du kan fråga handledaren igen från ${at.sv}.` },
+      inbox: 'product',
+      email: false,
+    };
+  },
+  // Goes to the on-call address, not a student.
+  'ai.spend.threshold.crossed': (d) => ({
+    title: both(`AI spend ${d.thresholdPct}% of the ${d.pool} cap for ${d.month}`),
+    body: both(`Spend ${d.spendUsd} USD of a ${d.capUsd} USD cap (pool ${d.pool}, ${d.month}).`),
+    inbox: null,
+    email: true,
+  }),
+  'subscription.changed': (d) => ({
+    title: { en: 'Your subscription has changed', sv: 'Ditt abonnemang har ändrats' },
+    body: {
+      en: `Plan: ${d.tier === 'premium' ? 'Premium' : 'Free'}. Status: ${d.status}.`,
+      sv: `Abonnemang: ${d.tier === 'premium' ? 'Premium' : 'Gratis'}. Status: ${d.status}.`,
+    },
+    inbox: 'billing',
+    link: '/billing',
+    email: true,
+  }),
+  'payment.failed': () => ({
+    title: { en: 'Your payment failed', sv: 'Din betalning misslyckades' },
+    body: { en: 'Update your payment method to keep Premium.', sv: 'Uppdatera ditt betalsätt för att behålla Premium.' },
+    inbox: 'billing',
+    link: '/billing',
+    email: true,
+  }),
+  'refund.issued': (d) => {
+    const amount = (d.amountMinor / 100).toFixed(2);
+    return {
+      title: { en: 'Refund issued', sv: 'Återbetalning gjord' },
+      body: { en: `${amount} ${d.currency} is on its way back to you.`, sv: `${amount.replace('.', ',')} ${d.currency} är på väg tillbaka till dig.` },
+      inbox: 'billing',
+      link: '/billing',
+      email: true,
+    };
+  },
+};
+
+export const isNotifiedType = (detailType: string): detailType is NotifiedType => Object.hasOwn(templates, detailType);
+
+export function render(detailType: NotifiedType, data: unknown, meta: { occurredAt: string }): Message {
+  return (templates[detailType] as (d: unknown, m: { occurredAt: string }) => Message)(data, meta);
+}

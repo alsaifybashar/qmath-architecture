@@ -1,5 +1,6 @@
 import { createSessionClient, createTokenVerifier, sessionAccessToken } from '@qmath/authz';
 import { createModuleDb, pgIdempotencyStore } from '@qmath/modules';
+import { createProfileAdmin } from '@qmath/modules/profile/admin';
 import { createIdempotencyRunner } from '@qmath/server';
 import { route } from '@qmath/server/next';
 import { cookies } from 'next/headers';
@@ -31,6 +32,7 @@ export function adminApi() {
       idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'admin') }),
       healthPorts: unavailableHealthPorts,
       aiSpend: unavailableAiSpend,
+      userSupport: createProfileAdmin(createModuleDb('profile')),
       allowedOrigins: (process.env['ADMIN_APP_ORIGINS'] ?? '').split(',').map((o) => o.trim()).filter((o) => o !== ''),
     });
   })();

@@ -1,0 +1,59 @@
+/* Ops views. Bars use one validated hue per scheme; status colours always come with an icon and a label. */
+:root {
+  --qo-bar: #1d4ed8;
+  --qo-track: #dbeafe;
+  --qo-good: #006c10;
+  --qo-warning: #8a5a00;
+  --qo-critical: #b91c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --qo-bar: #3b82f6;
+    --qo-track: #1e3a5f;
+    --qo-good: #53c556;
+    --qo-warning: #fbb315;
+    --qo-critical: #fca5a5;
+  }
+}
+
+.qo-table { border-collapse: collapse; inline-size: 100%; margin-block: 1rem; }
+.qo-table th, .qo-table td { text-align: start; padding: 0.4rem 0.75rem; border-block-end: 1px solid var(--qa-border); }
+.qo-table td.qo-num { text-align: end; font-variant-numeric: tabular-nums; }
+
+.qo-status { font-weight: 600; white-space: nowrap; }
+.qo-good { color: var(--qo-good); }
+.qo-warning { color: var(--qo-warning); }
+.qo-critical { color: var(--qo-critical); }
+.qo-unknown { color: var(--qa-muted); }
+
+.qo-ok { color: var(--qo-good); }
+.qo-error { color: var(--qa-error); }
+
+.qo-tiles { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-block: 1rem 2rem; }
+.qo-tile { min-inline-size: 14rem; }
+.qo-tile .qo-value { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.qo-bars { border-collapse: separate; border-spacing: 0 2px; inline-size: 100%; max-inline-size: 48rem; margin-block: 1rem 2rem; }
+.qo-bars caption { text-align: start; font-weight: 700; margin-block-end: 0.5rem; }
+.qo-bars th { font-weight: 400; text-align: start; padding-inline-end: 1rem; inline-size: 12rem; }
+.qo-bars .qo-row { display: flex; align-items: center; gap: 0.5rem; }
+.qo-bar { display: inline-block; block-size: 0.9rem; background: var(--qo-bar); border-start-end-radius: 4px; border-end-end-radius: 4px; }
+.qo-lane { flex: 1; display: flex; }
+.qo-figure { min-inline-size: 6rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.qo-meter { display: flex; align-items: center; gap: 0.75rem; }
+.qo-track { inline-size: 14rem; block-size: 0.9rem; background: var(--qo-track); border-radius: 4px; overflow: hidden; }
+.qo-track .qo-bar { block-size: 100%; }
+
+.qo-form { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); align-items: end; }
+.qo-form label { display: grid; gap: 0.25rem; }
+
+.qo-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (forced-colors: active) {
+  .qo-bar { background: CanvasText; }
+  .qo-track { border: 1px solid CanvasText; }
+}
+
+.qa-muted { color: var(--qa-muted); }

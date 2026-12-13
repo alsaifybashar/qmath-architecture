@@ -14,7 +14,7 @@ export interface AuditFilter {
 }
 
 /** Unknown query parameters and repeated ones are rejected, as the contract lists every parameter. */
-function checkParams(params: URLSearchParams, allowed: readonly string[], issues: ValidationIssue[]): void {
+export function checkParams(params: URLSearchParams, allowed: readonly string[], issues: ValidationIssue[]): void {
   for (const name of new Set(params.keys())) {
     if (!allowed.includes(name)) issues.push({ path: name, message: 'Unknown query parameter' });
     else if (params.getAll(name).length > 1) issues.push({ path: name, message: 'Given more than once' });
