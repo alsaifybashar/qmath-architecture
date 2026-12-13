@@ -1,0 +1,106 @@
+'use client';
+
+import { useId, useState, type FormEvent } from 'react';
+import { fromLocalInput, ITEM_TYPES, toLocalInput, type ItemCreate, type ItemType, type PlannerItem } from './api';
+import type { PlannerMessages } from './messages';
+
+type Offset = 'none' | '60' | '1440';
+
+/** Create or edit form; `onSubmit` returns false when the server refused, so the form keeps its values. */
+export function ItemForm({ m, item, onSubmit, onCancel }: { m: PlannerMessages; item?: PlannerItem; onSubmit: (body: ItemCreate) => Promise<boolean>; onCancel?: () => void }) {
+  const id = useId();
+  const first = item?.reminders[0];
+  const [type, setType] = useState<ItemType>(item?.type ?? 'task');
+  const [title, setTitle] = useState(item?.title ?? '');
+  const [due, setDue] = useState(item ? toLocalInput(item.dueAt) : '');
+  const known = first && (first.offsetMin === 60 || first.offsetMin === 1440);
+  const [offset, setOffset] = useState<Offset>(known ? (String(first.offsetMin) as Offset) : 'none');
+  const [email, setEmail] = useState(first?.channels.includes('email') ?? false);
+  // Reminders this form cannot show (several, or other offsets) are kept unless the student changes the choice.
+  const [touched, setTouched] = useState(false);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const dueAt = fromLocalInput(due);
+    if (title.trim() === '' || dueAt === undefined) return setError(m.invalid);
+    const reminders = item && !touched ? item.reminders : offset === 'none' ? [] : [{ offsetMin: Number(offset), channels: email ? (['inapp', 'email'] as const).slice() : ['inapp' as const] }];
+    setBusy(true);
+    const ok = await onSubmit({ type, title: title.trim(), dueAt, reminders });
+    setBusy(false);
+    setError(ok ? undefined : m.failed);
+    if (ok && !item) {
+      setTitle('');
+      setDue('');
+    }
+  }
+
+  return (
+    <form className="qm-planner-form" onSubmit={(e) => void submit(e)} aria-describedby={error ? `${id}-error` : undefined}>
+      {item ? null : (
+        <label>
+          {m.type}
+          <select value={type} onChange={(e) => setType(e.target.value as ItemType)}>
+            {ITEM_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {m.types[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        {m.title}
+        <input value={title} maxLength={200} required onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label>
+        {m.due}
+        <input type="datetime-local" value={due} required onChange={(e) => setDue(e.target.value)} />
+      </label>
+      <label>
+        {m.reminder}
+        <select
+          value={offset}
+          onChange={(e) => {
+            setOffset(e.target.value as Offset);
+            setTouched(true);
+          }}
+        >
+          {(Object.keys(m.reminders) as Offset[]).map((o) => (
+            <option key={o} value={o}>
+              {m.reminders[o]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {offset === 'none' ? null : (
+        <label>
+          <input
+            type="checkbox"
+            checked={email}
+            onChange={(e) => {
+              setEmail(e.target.checked);
+              setTouched(true);
+            }}
+          /> {m.byEmail}
+        </label>
+      )}
+      <p className="qm-planner-actions">
+        <button type="submit" disabled={busy}>
+          {item ? m.save : m.add}
+        </button>
+        {onCancel ? (
+          <button type="button" onClick={onCancel}>
+            {m.cancel}
+          </button>
+        ) : null}
+      </p>
+      {error ? (
+        <p id={`${id}-error`} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </form>
+  );
+}
