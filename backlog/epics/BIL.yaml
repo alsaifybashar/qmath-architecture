@@ -1,0 +1,102 @@
+epic: BIL
+title: Billing follow-ups
+description: Tasks added after the BIL module epic in modules.yaml was expanded. They use the BIL-NNx suffix so the generated IDs stay stable.
+tasks:
+  - id: BIL-02b
+    title: "Billing: Stripe adapter on the official Stripe Node SDK for every billing Stripe port (ADR-0044)"
+    wave: 2
+    role: security
+    depends_on: [BIL:api, BIL:worker:stripe-processor, BIL:events, BIL:admin-port]
+    owns_paths:
+      - packages/modules/src/billing/stripe/**
+      - packages/modules/package.json
+      - pnpm-lock.yaml
+      - apps/web/app/api/billing/api.ts
+    inputs:
+      - docs/architecture/adr/ADR-0044-stripe-node-sdk.md
+      - docs/architecture/adr/ADR-0032-async-grading-timeout-budgets.md
+      - docs/architecture/README.md#5.10
+      - docs/architecture/README.md#12
+      - docs/architecture/contracts/api.md#4.10
+      - docs/architecture/contracts/events.md#6.1
+    srs: [C-02, PRV-06, PRV-05]
+    adrs: [ADR-0044, ADR-0032, ADR-0043]
+    description: >
+      Top priority: without it checkout and portal answer 503 BILLING_UNAVAILABLE, and a paid user's GDPR erasure cannot
+      finish because billing cannot delete the Stripe customer. Add the `stripe` package to @qmath/modules with a caret
+      range on one major and set apiVersion in code (ADR-0044). In packages/modules/src/billing/stripe, implement every
+      Stripe-facing interface billing already declares: StripeGateway (Checkout and Customer Portal sessions,
+      client_reference_id = qmathUserId), the fetch interface of the Stripe processor (BIL-04, flattened to its
+      StripeEventSnapshot so the processor stays free of Stripe API versions), the customer deletion used by the billing
+      privacy participant (BIL-06), StripeBillingAdmin (BIL-07: billing view, refunds, cancellation), and the webhook
+      signature check (stripe.webhooks.constructEvent on the raw body) that BIL-03 calls. Every call: 3 s timeout x 2
+      attempts inside the 10 s student-route budget (18 s for admin calls), an idempotency key per mutating operation,
+      and one circuit breaker for Stripe whose open state maps to 503 BILLING_UNAVAILABLE. Logs carry Stripe object IDs and
+      error codes only, never card data, names, emails or request bodies. Wire the adapter into
+      apps/web/app/api/billing/api.ts in place of the noStripe shortcut. Only packages/modules/src/billing imports `stripe`.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/web
+      - "! grep -rl --include=*.ts --include=*.tsx \"from 'stripe'\" apps packages | grep -v -e node_modules -e '^packages/modules/src/billing/'"
+    done_when: "Each billing Stripe port has an SDK implementation with tests for timeout, retry with the same idempotency key, open breaker (503) and an invalid webhook signature; checkout and portal no longer answer 503 when Stripe is up; no file outside the billing module imports stripe."
+
+  - id: BIL-04b
+    title: "Billing: invoice.payment_failed from Stripe -> payment.failed via the outbox"
+    wave: 2
+    role: ts-backend
+    depends_on: [BIL:worker:stripe-processor, BIL:events, BIL-02b]
+    owns_paths:
+      - packages/modules/src/billing/stripe-processor/**
+    inputs:
+      - docs/architecture/contracts/events.md#4
+      - docs/architecture/contracts/events.md#2
+      - docs/architecture/README.md#5.10
+      - docs/architecture/adr/ADR-0044-stripe-node-sdk.md
+    srs: [C-02]
+    adrs: [ADR-0010, ADR-0044]
+    description: >
+      events.md §4 already defines `payment.failed` (source qmath.billing, data userId, invoiceId, attemptCount,
+      nextAttemptAt; nextAttemptAt is null once Stripe schedules no further retry; consumer notifications). In the Stripe
+      processor, handle `invoice.payment_failed`: map the Stripe customer to the qmathUserId through billing's own tables,
+      record the invoice in billing.invoices, and write payment.failed to billing.outbox in the same transaction.
+      Idempotent on the Stripe event ID (billing.stripe_events); an event for an unknown customer or a tombstoned user is
+      dropped. The adapter (BIL-02b) supplies the invoice fields; the processor never calls Stripe itself.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm --filter @qmath/contracts run compat -- --module billing
+    done_when: "A replayed invoice.payment_failed yields exactly one payment.failed row that validates against the @qmath/contracts schema, with no personal data beyond IDs."
+
+  - id: BIL-07b
+    title: "Billing: complimentary premium in billing's own table and POST /api/admin/v1/users/{userId}/complimentary"
+    wave: 2
+    role: ts-backend
+    depends_on: [BIL:admin-port, BIL:events, ADM-02c]
+    owns_paths:
+      - supabase/migrations/*_billing_*complimentary.sql
+      - supabase/tests/billing/complimentary_*.test.sql
+      - packages/modules/src/billing/complimentary/**
+      - "apps/admin/app/api/admin/v1/users/[userId]/complimentary/**"
+    inputs:
+      - docs/architecture/contracts/api.md#4.11
+      - docs/architecture/contracts/events.md#4
+      - docs/architecture/README.md#5.10
+      - packages/contracts/openapi/admin.yaml
+    srs: [C-02, FR-ADM-03]
+    adrs: [ADR-0043, ADR-0018]
+    description: >
+      Complimentary access lives in billing's own table, not as a Stripe trial (PO decision). Migration: a
+      billing.complimentary_grants table (ULID key, user_id, tenant_id, until, granted_by admin ID, created_at, revoked_at)
+      with RLS and no student access, plus a pg_cron sweep that ends expired grants; add it to billing's retention and
+      erasure. Route: POST /api/admin/v1/users/{userId}/complimentary exactly as admin.yaml (grantComplimentary:
+      admin:admin-super+stepup, Idempotency-Key, body {until, reason}, 200 SubscriptionState), wrapped by the admin module's
+      withAdmin so the reason goes only to the audit row. Entitlement: the effective tier is premium while a Stripe
+      subscription is active or a grant is unexpired. Grant and expiry each emit subscription.changed through the outbox
+      with changeReason `complimentary` (subscriptionId and stripeEventId = the grant ID, stripeEventCreated = the change
+      time in Unix seconds), so profile, tutor, content and exams update their entitlement copies. If that use of the
+      subscription.changed fields is not acceptable to the reviewer, stop and report that the contract needs a change.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/admin
+      - pnpm run db:lint
+      - pnpm run db:test
+    done_when: "An admin-super grant makes the user premium in every consuming module, expiry or revocation downgrades only when no Stripe subscription is active, a student or other admin role is refused, and the reason appears only in the audit log."

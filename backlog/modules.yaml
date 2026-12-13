@@ -175,11 +175,11 @@ modules:
     srs: [C-02, PRV-06]
     adrs: [ADR-0010, ADR-0044]
     inputs: [docs/architecture/adr/ADR-0044-stripe-node-sdk.md]
-    admin_routes: ["users/[userId]/billing", "users/[userId]/refunds", "users/[userId]/subscription", "users/[userId]/complimentary"]
+    admin_routes: ["users/[userId]/billing", "users/[userId]/refunds", "users/[userId]/subscription"]
     workers:
-      - { name: stripe-webhook, title: "Stripe webhook route: SDK signature check (ADR-0044), idempotent on event id, enqueue to billing_stripe", srs: [C-02, PRV-06], role: security, routes: [billing/v1/webhooks/stripe] }
-      - { name: stripe-processor, title: "Stripe processor: subscription state, subscription.changed via outbox", srs: [C-02], routes: [internal/consumers/billing], depends_on: [BIL:events] }
-      - { name: reconcile, title: "Nightly Stripe reconcile job (pg_cron or Vercel cron)", srs: [C-02], jobs: [stripe-reconcile], depends_on: [XCT-05] }
+      - { name: stripe-webhook, title: "Stripe webhook route: SDK signature check (ADR-0044), idempotent on event id, enqueue to billing_stripe", srs: [C-02, PRV-06], role: security, routes: [billing/v1/webhooks/stripe], depends_on: [BIL-02b] }
+      - { name: stripe-processor, title: "Stripe processor: subscription state, subscription.changed via outbox", srs: [C-02] }
+      - { name: reconcile, title: "Nightly Stripe reconcile job (pg_cron or Vercel cron)", srs: [C-02], jobs: [stripe-reconcile], depends_on: [XCT-05, BIL-02b] }
     outbox: true
     consumes: true
     admin_port: true

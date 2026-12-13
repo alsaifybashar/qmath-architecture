@@ -37,3 +37,32 @@ tasks:
       - pnpm run db:test
     deploys_dev: true
     done_when: "The five buckets exist with the stated visibility and pgTAP proves anon and authenticated clients cannot read or list private buckets; parked rows are re-sent by ai-pending-redrive and purged with the tutor retention job."
+
+  - id: TUT-02b
+    title: "AI tutor: POST /v1/messages/{messageId}/feedback and GET /v1/quota student routes"
+    wave: 2
+    role: ts-backend
+    depends_on: [TUT:api, TUT:worker:quotas, TUT:events]
+    owns_paths:
+      - packages/modules/src/tutor/api/**
+      - packages/modules/src/tutor/index.ts
+      - apps/web/app/api/tutor/v1/messages/**
+      - apps/web/app/api/tutor/v1/quota/**
+    inputs:
+      - docs/architecture/contracts/api.md#4.4
+      - docs/architecture/contracts/events.md#4
+      - docs/architecture/README.md#5.4
+      - packages/contracts/openapi/tutor.yaml
+    srs: [FR-AI-02, FR-AI-05]
+    adrs: [ADR-0035, ADR-0043]
+    description: >
+      The two tutor routes TUT-02 left out, exactly as api.md §4.4 and tutor.yaml define them. POST
+      /api/tutor/v1/messages/{messageId}/feedback takes {rating: helpful|not_helpful, reasonCode?} for a message the student
+      owns (404 otherwise) and emits tutor.feedback.given (userId, messageId, contextId, rating, reasonCode) through the
+      tutor outbox; repeat feedback is idempotent. GET /api/tutor/v1/quota returns {tier, daily, monthly, grading,
+      globalState, poolState, spendSoftCapReached} from the quota module (TUT-04) and the per-tier soft cap (ADR-0035). It
+      reads counters only and never calls Bedrock. Both take the student from the verified token (qm:uid).
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/web
+    done_when: "Both routes match tutor.yaml, feedback on another student's message returns 404, and quota reflects the ladder state without a Bedrock call."

@@ -49,10 +49,10 @@ tasks:
     acceptance: ["pnpm turbo run test --filter=@qmath/server", "test -s docs/operations/alerts.md"]
     done_when: "Every alert in alerts.md has a threshold, a route and a runbook link, and the alert definitions are tested against the fixed metric table."
   - id: XCT-05
-    title: Wire built-but-unscheduled jobs, consumer maintenance checks and the profile erasure participant
+    title: Wire built-but-unused code - jobs, consumers, maintenance checks, privacy participants and health
     wave: 2
     role: platform
-    depends_on: [CNT-02b, CNT:worker:publisher, CNT:obs, EXM:worker:autosubmit, EXM:events, ADM:worker:monitoring, ADM:obs, ADM:events, PRF:worker:gdpr-orchestrator, PRF:privacy, PRF:events, CNT:events, TUT:events]
+    depends_on: [CNT-02b, CNT:worker:publisher, CNT:obs, EXM:worker:autosubmit, EXM:events, ADM:worker:monitoring, ADM:obs, ADM:events, PRF:worker:gdpr-orchestrator, PRF:privacy, PRF:events, PRF:obs, CNT:events, TUT:events, TUT:privacy, ANL:worker:ingest, ANL:worker:domain-events, ANL:worker:daily-aggregate, ANL:events, ADP:worker:engine, ADP:events, BIL:worker:stripe-processor, BIL:events, BIL-02b]
     owns_paths:
       - apps/web/app/api/internal/jobs/**
       - apps/admin/app/api/internal/jobs/**
@@ -62,6 +62,15 @@ tasks:
       - apps/web/app/api/internal/consumers/exams/consumer.ts
       - apps/web/app/api/internal/consumers/profile/consumer.ts
       - apps/web/app/api/internal/consumers/tutor/consumer.ts
+      - apps/web/app/api/internal/consumers/analytics/consumer.ts
+      - apps/web/app/api/internal/consumers/adaptive/consumer.ts
+      - apps/web/app/api/internal/consumers/billing/consumer.ts
+      - apps/web/app/api/profile/v1/health/**
+      - packages/modules/src/tutor/events/privacy.ts
+      - packages/modules/src/analytics/api/**
+      - packages/modules/src/analytics/domain/ingest.ts
+      - packages/modules/src/analytics/events/**
+      - packages/modules/src/adaptive/events/**
       - supabase/migrations/*_platform_*job_routes.sql
       - supabase/tests/platform/jobs_*.test.sql
       - packages/modules/src/profile/gdpr-orchestrator/**
@@ -90,12 +99,19 @@ tasks:
       profilePrivacy.erase (PRF-06) instead of calling profile.erase_user_rows directly, so the profile outbox rows go too;
       keep the order of events.md §6.1 (rows, ledger, then complete_erasure). Planner and billing jobs are scheduled by their
       own worker tasks (PLN-03, PLN-05, BIL-05) with platform.call_job.
+      Also wire, once those tasks have merged: the tutor consumer uses the TUT-09 privacy participant (one-line re-export
+      in tutor/events/privacy.ts); the profile health route uses PRF-07's profile/ops check (Postgres and configuration
+      only); the analytics route handlers call the ANL-03 rate limiter, with 'rate_limited' added to DropReason; ANL-05's
+      daily aggregate is scheduled as analytics-daily-aggregate (02:15, README §7); ANL-04's handlers are registered in
+      ANL-06's consumer; the adaptive engine (ADP-03) runs in ADP-04's consumer and reconcileDashboards is scheduled as
+      adaptive-reconcile (nightly); the billing consumer route calls the Stripe processor (BIL-04) for the billing_stripe
+      queue and passes the BIL-02b adapter to the billing privacy participant, which unblocks paid users' erasure.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/admin
       - pnpm run db:lint
       - pnpm run db:test
     deploys_dev: true
-    done_when: "Each listed job has a schedule and a route that refuses a missing or wrong secret; on dev an expired exam attempt is auto-submitted within two minutes and a published lesson appears on the CDN; a consumer in maintenance returns 503 and leaves its queue untouched; erasure removes profile outbox rows."
+    done_when: "Each listed job has a schedule and a route that refuses a missing or wrong secret; on dev an expired exam attempt is auto-submitted within two minutes and a published lesson appears on the CDN; a consumer in maintenance returns 503 and leaves its queue untouched; erasure removes profile outbox rows; each item of the second list is called from production code with a test, and a paid user's erasure deletes the Stripe customer."
   - id: QA-01
     title: End-to-end student journey suite on dev (Playwright)
     wave: 4

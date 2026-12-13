@@ -53,3 +53,32 @@ tasks:
       - pnpm run db:lint
       - pnpm run db:test
     done_when: "Every listed route matches admin.yaml, an erasure needs a second admin-super who is not the requester, the user is banned and signed out during grace and unbanned on cancel, a cancelled grace erasure never runs, and tests prove a student identity and a wrong admin role are refused."
+
+  - id: ADM-02d
+    title: "Admin CMS routes /api/admin/v1/cms/** over the content admin port"
+    wave: 1
+    role: ts-backend
+    depends_on: [ADM:api, CNT:admin-port]
+    owns_paths:
+      - apps/admin/app/api/admin/v1/cms/**
+      - packages/modules/src/content/admin/**
+    inputs:
+      - docs/architecture/contracts/api.md#4.11
+      - docs/architecture/README.md#5.2
+      - docs/architecture/README.md#5.11
+      - packages/contracts/openapi/admin.yaml
+    srs: [FR-ADM-07, C-04]
+    adrs: [ADR-0012, ADR-0018, ADR-0032, ADR-0043]
+    description: >
+      Every /v1/cms row of api.md §4.11, exactly as admin.yaml defines them: GET/POST /v1/cms/courses, GET/PUT
+      /v1/cms/courses/{courseId}, POST /v1/cms/courses/{courseId}/lessons, GET /v1/cms/items/{itemId}, GET/POST
+      /v1/cms/items/{itemId}/versions, GET /v1/cms/items/{itemId}/versions/{version} and .../preview, POST
+      .../versions/{version}/submit, .../approve, .../reject and .../publish (202 {jobId}), POST
+      /v1/cms/items/{itemId}/unpublish, POST /v1/cms/assets/upload-url, GET/POST /v1/cms/question-bank and PUT
+      /v1/cms/question-bank/{questionId}. Each handler is wrapped with the admin module's createWithAdmin (aal2, role
+      cms-editor or cms-reviewer, fail-closed audit) from a cms-local wiring file, and calls the content admin port
+      (CNT-06). Add only the port operations that are missing. Reviewer must differ from author; bodies up to 2 MB.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/admin
+    done_when: "Every /v1/cms route matches admin.yaml, editor and reviewer roles are enforced, publish returns 202 {jobId}, and a student identity is refused."

@@ -226,7 +226,7 @@ export function expandModule(m: ModuleDef, foundationDeps: string[]): { tasks: T
   add(`${m.epic}:tests`, {
     title: `${m.title}: contract and integration tests against a local Supabase stack`,
     role: "qa",
-    depends_on: [obsId, ...buildIds],
+    depends_on: [obsId, ...buildIds, "PLT-10"],
     owns_paths: [`packages/modules/test/integration/${m.key}/**`],
     inputs: [section, ...contractInputs, `${ARCH}/contracts/events.md#7`],
     srs: m.srs,
