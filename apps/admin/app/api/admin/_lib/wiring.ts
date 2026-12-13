@@ -5,6 +5,7 @@ import { route } from '@qmath/server/next';
 import { cookies } from 'next/headers';
 // Relative path until `@qmath/modules` exports `./admin` (see .factory/notes.md).
 import { createAdminApi, unavailableAiSpend, unavailableHealthPorts } from '../../../../../../packages/modules/dist/admin/index.js';
+import { createProfileAdmin } from '../../../../../../packages/modules/dist/profile/admin/index.js';
 
 export { route };
 
@@ -31,6 +32,7 @@ export function adminApi() {
       idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'admin') }),
       healthPorts: unavailableHealthPorts,
       aiSpend: unavailableAiSpend,
+      userSupport: createProfileAdmin(createModuleDb('profile')),
       allowedOrigins: (process.env['ADMIN_APP_ORIGINS'] ?? '').split(',').map((o) => o.trim()).filter((o) => o !== ''),
     });
   })();

@@ -7,6 +7,7 @@ export type {
   JobRouteArgs,
   MaintenanceRouteArgs,
   RequestContext,
+  UserRouteArgs,
   WithAdmin,
   WithAdminDeps,
 } from './api/index.js';

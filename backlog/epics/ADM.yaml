@@ -3,10 +3,46 @@ title: Admin plane follow-ups
 description: Tasks added after the ADM module epic in modules.yaml was expanded. They use the ADM-NNx suffix so the generated IDs stay stable.
 tasks:
   - id: ADM-02c
-    title: Admin user-support and GDPR routes (search, suspend, export, erasure with two-person approval)
+    title: Admin user-support routes (search, overview, suspend, reinstate, export)
     wave: 1
     role: ts-backend
-    depends_on: [ADM:api, PRF:admin-port, PRF:worker:gdpr-orchestrator]
+    depends_on: [ADM:api, PRF:admin-port]
+    owns_paths:
+      - packages/modules/src/admin/api/**
+      - packages/modules/src/admin/domain/**
+      - packages/modules/src/admin/gdpr/**
+      - packages/modules/src/admin/index.ts
+      - packages/modules/src/profile/admin/**
+      - apps/admin/app/api/admin/_lib/**
+      - apps/admin/app/api/admin/v1/users/route.ts
+      - "apps/admin/app/api/admin/v1/users/[userId]/route.ts"
+      - "apps/admin/app/api/admin/v1/users/[userId]/suspend/**"
+      - "apps/admin/app/api/admin/v1/users/[userId]/reinstate/**"
+      - "apps/admin/app/api/admin/v1/users/[userId]/exports/**"
+      - backlog/epics/ADM.yaml
+    inputs:
+      - docs/architecture/contracts/api.md#4.11
+      - docs/architecture/README.md#5.11
+      - packages/contracts/openapi/admin.yaml
+    srs: [FR-ADM-03, PRV-05]
+    adrs: [ADR-0018, ADR-0043]
+    description: >
+      Split from the original ADM-02c (round 3); the GDPR erasure part is ADM-02f. Implement these admin routes
+      exactly as api.md §4.11 and admin.yaml define them, through the admin module's withAdmin wrapper (aal2, role
+      check, step-up, fail-closed intent/outcome audit): GET /api/admin/v1/users, GET /api/admin/v1/users/{userId},
+      POST .../users/{userId}/suspend, .../reinstate and .../exports. The operations already exist on the profile
+      admin port (PRF-05), wired into the admin app. The operator's reason goes to the audit row only. The export
+      returns 202 {jobId, exportRequestId}.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/admin
+    done_when: "Every listed route matches admin.yaml, and tests prove a student identity, a wrong admin role and a missing step-up are refused before profile is called."
+
+  - id: ADM-02f
+    title: Admin GDPR erasure routes with two-person approval
+    wave: 1
+    role: ts-backend
+    depends_on: [ADM-02c, PRF:worker:gdpr-orchestrator]
     owns_paths:
       - packages/modules/src/admin/api/**
       - packages/modules/src/admin/domain/**
@@ -18,12 +54,9 @@ tasks:
       - supabase/tests/admin/gdpr_*.test.sql
       - supabase/tests/profile/admin_gdpr_*.test.sql
       - apps/admin/app/api/admin/_lib/**
-      - apps/admin/app/api/admin/v1/users/route.ts
       - "apps/admin/app/api/admin/v1/users/[userId]/route.ts"
-      - "apps/admin/app/api/admin/v1/users/[userId]/suspend/**"
-      - "apps/admin/app/api/admin/v1/users/[userId]/reinstate/**"
-      - "apps/admin/app/api/admin/v1/users/[userId]/exports/**"
       - apps/admin/app/api/admin/v1/gdpr/**
+      - backlog/epics/ADM.yaml
     inputs:
       - docs/architecture/contracts/api.md#4.11
       - docs/architecture/README.md#5.11
@@ -31,22 +64,20 @@ tasks:
       - docs/architecture/contracts/events.md#6.1
       - docs/architecture/adr/ADR-0019-gdpr-rights-and-retention.md
       - packages/contracts/openapi/admin.yaml
-    srs: [FR-ADM-03, FR-ADM-04, PRV-05]
-    adrs: [ADR-0018, ADR-0019, ADR-0043]
+    srs: [FR-ADM-04, PRV-05]
+    adrs: [ADR-0010, ADR-0018, ADR-0019]
     description: >
-      Implement these admin routes exactly as api.md §4.11 and admin.yaml define them, through the admin module's
-      withAdmin wrapper (aal2, role check, step-up, fail-closed intent/outcome audit): GET /api/admin/v1/users,
-      GET and DELETE /api/admin/v1/users/{userId}, POST .../users/{userId}/suspend, .../reinstate and .../exports,
-      GET /api/admin/v1/gdpr/requests, POST /api/admin/v1/gdpr/requests/{requestId}/approve, .../cancel and .../redrive.
-      The search, overview, suspend, reinstate and export operations already exist on the profile admin port (PRF-05);
-      AWB-02 needs their routes too, and DELETE shares a route file with GET /users/{userId}.
-      Erasure is two-person: DELETE records a pending request in the admin schema (requester, reason in the audit row
-      only), and approve (admin-super, approver must differ from requester) calls a new profile admin-port operation
-      that does events.md §6.1 step 1 in one transaction: open the GRACE tracker with requested_by 'admin', ban the
-      auth user with profile.ban_for_erasure and sign out all sessions, and write user.deletion.requested to the outbox. Profile keeps its
-      statuses GRACE/IN_PROGRESS/COMPLETED/CANCELLED; PENDING_APPROVAL and STUCK exist only in the admin view.
-      Cancel ends a GRACE erasure through the profile port, unbans the user and emits user.deletion.cancelled. The list merges pending approvals
-      with profile's trackers and their per-module status. Redrive returns 202 {jobId}. Events carry IDs only.
+      Split from the original ADM-02c (round 3). Implement DELETE /api/admin/v1/users/{userId},
+      GET /api/admin/v1/gdpr/requests, POST /api/admin/v1/gdpr/requests/{requestId}/approve, .../cancel and
+      .../redrive exactly as api.md §4.11 and admin.yaml define them, through withAdmin. Erasure is two-person:
+      DELETE records a pending request in the admin schema (requester, reason in the audit row only), and approve
+      (admin-super, approver must differ from requester, enforced in the database too) calls a new profile
+      admin-port operation that does events.md §6.1 step 1 in one transaction: open the GRACE tracker with
+      requested_by 'admin', ban the auth user with profile.ban_for_erasure and sign out all sessions, and write the
+      critical user.deletion.requested to the outbox. Profile keeps its statuses GRACE/IN_PROGRESS/COMPLETED/CANCELLED;
+      PENDING_APPROVAL and STUCK exist only in the admin view. Cancel ends a GRACE erasure through the profile port,
+      unbans the user and emits user.deletion.cancelled. The list merges pending approvals with profile's trackers
+      and their per-module status. Redrive returns 202 {jobId}. Events carry IDs only.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules
       - pnpm turbo run typecheck --filter=@qmath/admin
