@@ -6,7 +6,7 @@ const count = async (tx: Sql, sql: string, userId: string) =>
 
 /**
  * Notifications' GDPR participation (events.md §6, ADR-0019): the inbox, the preferences, idempotency keys, and email
- * jobs still queued or dead-lettered for the user (they may hold a reminder title). Suppressions hold only address
+ * jobs still queued, dead-lettered or archived for the user (they may hold a reminder title). Suppressions hold only address
  * hashes with no user link and outlive erasure (README §11.4). Runs as the system actor in the consumer transaction;
  * `erase` leaves the outbox and the tombstone to the `user.deleted` handler (`eraseEventTraces`).
  */
@@ -38,7 +38,8 @@ export const notificationsPrivacy: PrivacyParticipant = {
         idempotency_keys: await eraseIdempotencyKeys(tx, 'notifications', userId),
         email_jobs:
           (await count(tx, "delete from pgmq.q_notifications_email where message ->> 'userId' = $1", userId)) +
-          (await count(tx, "delete from pgmq.q_notifications_email_dlq where message ->> 'userId' = $1", userId)),
+          (await count(tx, "delete from pgmq.q_notifications_email_dlq where message ->> 'userId' = $1", userId)) +
+          (await count(tx, "delete from pgmq.a_notifications_email where message ->> 'userId' = $1", userId)),
       },
     };
   },
