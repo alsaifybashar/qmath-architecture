@@ -80,10 +80,27 @@ describe('createNotificationsConsumer', () => {
     expect(notified).toEqual([]);
   });
 
-  it('leaves the message for a retry when the dispatcher fails', async () => {
+  it('leaves a GDPR notification on the queue while no dispatcher works, so read_events dead-letters it after 5 reads', async () => {
     const { consume, calls } = setup([message(1)], { dispatcherDown: true });
-    expect((await consume()).body).toMatchObject({ failed: 1 });
+    expect((await consume()).body).toMatchObject({ failed: 1, handled: 0 });
     expect(calls.some((c) => c.text.includes('pgmq.archive'))).toBe(false);
+    expect(calls.find((c) => c.text.includes('read_events('))?.values[2]).toBe(5);
+  });
+
+  it('still applies state events without a dispatcher', async () => {
+    const consent = {
+      ...message(2),
+      message: {
+        source: 'qmath.profile',
+        'detail-type': 'user.consent.changed',
+        meta: { ...eventFixtures['user.consent.changed'].meta, eventId: '01JF9B02K5M7Q9R2T4V6X8Y0A1' },
+        data: eventFixtures['user.consent.changed'].data,
+      },
+    };
+    const { consume, calls } = setup([consent], { dispatcherDown: true });
+    expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
+    expect(calls.some((c) => c.text.includes('notifications.preferences'))).toBe(true);
+    expect(calls.some((c) => c.text.includes('pgmq.archive'))).toBe(true);
   });
 
   it('moves a message that breaks the contract to notifications_events_dlq at once', async () => {
