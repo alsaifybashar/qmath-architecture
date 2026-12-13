@@ -6,10 +6,10 @@ import type { Notify } from '@qmath/modules/notifications/events';
 
 type Consume = ReturnType<typeof createNotificationsConsumer>;
 
-// shortcut: the dispatcher (NTF-03) is not built yet, so notifications are logged by ID and dropped; wire
-// the dispatcher's Notify here when it lands. State (consent, erasure, export, maintenance) is applied regardless.
-const dropNotification: Notify = async (_tx, n) =>
-  logJson({ level: 'warn', msg: 'notification dropped: no dispatcher', detailType: n.detailType, eventId: n.event.meta.eventId });
+// shortcut: the dispatcher (NTF-03) is not built yet. Notifications fail, so their messages stay on the queue and
+// reach notifications_events_dlq after 5 reads, to be re-driven (RB-07) once the dispatcher's Notify is wired here.
+// Erasure, export, consent and maintenance events do not notify and are applied as usual.
+const noDispatcher: Notify = () => Promise.reject(new Error('notifications dispatcher not configured'));
 
 let consumer: Consume | undefined;
 
@@ -23,7 +23,7 @@ export function consume(request: Request): ReturnType<Consume> {
     }),
     // The generic `gdpr-exports` writer; it writes only the object the notifications handler hands it.
     writeExportPart: s3ExportWriter(),
-    notify: dropNotification,
+    notify: noDispatcher,
     log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),
   });
   return consumer(request);
