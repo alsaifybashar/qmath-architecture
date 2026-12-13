@@ -185,6 +185,14 @@ function examDb(over: Record<string, unknown> = {}) {
     passed: null, deadline: new Date(NOW + 600_000), created_at: new Date(NOW - 600_000), submitted_at: null, ...over,
   };
   const respond: Responder = (text, values) => {
+    if (text.includes('for update of a')) return exam ? [{ template_id: TEMPLATE, course_id: COURSE, created_at: exam['created_at'], submitted_at: new Date(NOW) }] : [];
+    if (text.includes('q.topic_ids')) {
+      return [
+        { status: 'GRADED', score: '1', max_score: '1', provisional: null, topic_ids: ['01JF9A00000000000000000T0P'] },
+        { status: 'PENDING_SYMBOLIC', score: null, max_score: '1', provisional: null, topic_ids: ['01JF9A00000000000000000T0P'] },
+      ];
+    }
+    if (text.includes('count(*)::int as n from exams.attempts')) return [{ n: 2 }];
     if (text.includes('from exams.templates')) return [{ course_id: COURSE, duration_sec: 3600, question_count: 2, premium: over['premium'] ?? false }];
     if (text.includes('select question_id, version')) return [{ question_id: Q1, version: 1, stem, ...tf }, { question_id: Q2, version: 3, stem, ...symbolic }];
     if (text.includes("set status = 'SUBMITTED'")) {
@@ -261,7 +269,10 @@ describe('exam state and history', () => {
     const { api, calls } = setup(examDb({ deadline: new Date(NOW - 16_000) }).respond);
     const { result } = await call(api.getExam, { attemptId: EXAM });
     expect(result?.body).toMatchObject({ status: 'SUBMITTED', remainingSec: 0 });
-    expect(outbox(calls)).toMatchObject([{ 'detail-type': 'exam.submitted', data: { reason: 'timeout', submittedAt: '2026-12-12T09:59:59Z', durationSec: 599 } }]);
+    expect(outbox(calls)).toMatchObject([
+      { 'detail-type': 'exam.submitted', data: { reason: 'timeout', submittedAt: '2026-12-12T09:59:59Z', durationSec: 599 } },
+      { 'detail-type': 'exam.graded', data: { final: false } },
+    ]);
   });
 
   it('404s on another student attempt and on a malformed ID', async () => {
@@ -307,7 +318,18 @@ describe('POST /v1/exams/{attemptId}/submit', () => {
     expect(grades?.values.slice(2, 5)).toEqual([[Q1, Q2], ['GRADED', 'PENDING_SYMBOLIC'], [1, null]]);
     const sent = calls.find((c) => c.text.includes('pgmq.send'));
     expect(JSON.parse(sent?.values[0] as string)).toEqual({ attemptId: EXAM, userId: USER, questionId: Q2, kind: 'exam' });
-    expect(outbox(calls)).toMatchObject([{ data: { reason: 'manual', durationSec: 600, pendingAiItems: 0, pendingSymbolicItems: 1 } }]);
+    expect(outbox(calls)).toMatchObject([
+      { 'detail-type': 'exam.submitted', data: { reason: 'manual', durationSec: 600, pendingAiItems: 0, pendingSymbolicItems: 1 } },
+      {
+        'detail-type': 'exam.graded',
+        data: {
+          userId: USER, attemptId: EXAM, templateId: TEMPLATE, courseId: COURSE, score: 1, maxScore: 2, passed: true, durationSec: 600,
+          attemptNo: 2, final: false, perTopic: [{ topicId: '01JF9A00000000000000000T0P', score: 1, max: 1 }],
+        },
+      },
+    ]);
+    const stored = calls.find((c) => c.text.includes('set grading_status'));
+    expect(stored?.values).toEqual([USER, EXAM, 'PARTIAL', 2, false, 1, true]);
   });
 
   it('replays the same key, refuses a second submit with 409 and an unknown attempt with 404', async () => {

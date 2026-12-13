@@ -1,0 +1,39 @@
+epic: EXM
+title: Exams follow-ups
+description: Gap tasks added after the EXM module epic in modules.yaml was expanded (coordinator-approved, round 3). They use the EXM-NNx suffix so the generated IDs stay stable.
+tasks:
+  - id: EXM-06c
+    title: "Exams: exam.graded producer on every grading path"
+    wave: 2
+    role: ts-backend
+    depends_on: [EXM:events, EXM-07]
+    owns_paths:
+      - packages/modules/src/exams/domain/**
+      - packages/modules/src/exams/repo/**
+      - packages/modules/src/exams/autosubmit/**
+      - packages/modules/src/exams/admin/**
+      - packages/modules/src/exams/api/handlers.test.ts
+      - packages/modules/src/exams/events/handlers.ts
+      - packages/modules/src/exams/events/handlers.test.ts
+      - packages/modules/test/integration/exams/**
+      - backlog/epics/EXM.yaml
+    inputs:
+      - docs/architecture/README.md#5.3
+      - docs/architecture/contracts/events.md#2
+      - docs/architecture/adr/ADR-0010-transactional-outbox.md
+      - docs/architecture/adr/ADR-0032-async-grading-timeout-budgets.md
+      - docs/architecture/adr/ADR-0036-ai-evaluation-grading-review.md
+      - packages/contracts/src/events/schemas/exams.ts
+    srs: [FR-EXM-03, FR-EXM-04, NFR-02]
+    adrs: [ADR-0010, ADR-0032, ADR-0036]
+    description: >
+      Nothing emitted exam.graded. Add one finalizeAttempt(tx) in the exams repo that locks the attempt, recomputes it
+      from its items and writes exam.graded (contract fields exactly: score, maxScore, passed, durationSec, attemptNo,
+      final, perTopic) to exams.outbox in the same transaction as the grade (ADR-0010): at submit (manual, lazy, auto)
+      and after a grader decision. final is true only when every item is GRADED. Provisional AI scores count for neither
+      passed nor perTopic (ADR-0036). passed uses one exported isPassed/PASS_RATIO in exams/domain (interim 50 %, marked
+      shortcut until a per-template pass mark is decided). attemptNo counts only that user's attempts of that template.
+      Attempts without a template (practice sets, EXM-02c) are graded but emit no exam.graded yet.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "Every grade change on a submitted attempt writes a contract-valid exam.graded in the same transaction, final only when nothing is pending, and an integration test proves it against Postgres."

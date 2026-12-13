@@ -50,9 +50,61 @@ export function gradeItem(question: Question, answer: unknown): ItemGrade {
 }
 
 /** ADR-0032: PARTIAL while any symbolic item is pending. */
-export function gradingStatusOf(statuses: readonly ItemStatus[]): GradingStatus {
+export function gradingStatusOf(statuses: readonly (ItemStatus | null)[]): GradingStatus {
   if (statuses.includes('PENDING_SYMBOLIC')) return 'PARTIAL';
-  return statuses.includes('GRADING_AI') ? 'GRADING_AI' : 'COMPLETE';
+  if (statuses.includes('GRADING_AI')) return 'GRADING_AI';
+  return statuses.includes('PENDING_AI') ? 'PENDING_AI' : 'COMPLETE';
+}
+
+/**
+ * shortcut: no pass mark in SRS/contracts; replace with a per-template pass_mark when the user decides.
+ * Every pass decision (exam.graded, the tutor's "near the pass threshold") calls isPassed, never this number.
+ */
+export const PASS_RATIO = 0.5;
+export const isPassed = (score: number, maxScore: number): boolean => maxScore > 0 && score >= PASS_RATIO * maxScore;
+
+export interface SummaryItem {
+  status: ItemStatus | null;
+  score: number | null;
+  maxScore: number;
+  provisional: boolean | null;
+  topicIds: readonly string[];
+}
+
+export interface AttemptSummary {
+  gradingStatus: GradingStatus;
+  /** Every item GRADED: nothing symbolic, AI or human-review is left (ADR-0032). */
+  final: boolean;
+  score: number;
+  maxScore: number;
+  passed: boolean;
+  perTopic: { topicId: string; score: number; max: number }[];
+}
+
+const MAX_TOPICS = 100;
+
+/** Score, pass and per-topic figures for exam.graded. Provisional AI scores count in the score but not in pass or topics (ADR-0036). */
+export function summarizeAttempt(items: readonly SummaryItem[]): AttemptSummary {
+  const graded = items.filter((i) => i.status === 'GRADED');
+  const counted = graded.filter((i) => i.provisional !== true);
+  const total = (list: readonly SummaryItem[]) => list.reduce((sum, i) => sum + (i.score ?? 0), 0);
+  const score = total(graded);
+  const maxScore = items.reduce((sum, i) => sum + i.maxScore, 0);
+  const topics = new Map<string, { score: number; max: number }>();
+  for (const item of counted) {
+    for (const topicId of item.topicIds) {
+      const t = topics.get(topicId) ?? { score: 0, max: 0 };
+      topics.set(topicId, { score: t.score + (item.score ?? 0), max: t.max + item.maxScore });
+    }
+  }
+  return {
+    gradingStatus: gradingStatusOf(items.map((i) => i.status)),
+    final: items.every((i) => i.status === 'GRADED'),
+    score,
+    maxScore,
+    passed: isPassed(total(counted), maxScore),
+    perTopic: [...topics].sort(([a], [b]) => (a < b ? -1 : 1)).slice(0, MAX_TOPICS).map(([topicId, t]) => ({ topicId, ...t })),
+  };
 }
 
 export interface ExamItemRow {
