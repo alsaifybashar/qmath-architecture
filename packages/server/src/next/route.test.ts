@@ -88,6 +88,24 @@ describe('route', () => {
     }
   });
 
+  it('never logs the unsubscribe token from the query string (CON-06)', async () => {
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const out = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      const handler = route((req) => {
+        throw new Error(`failed for ${req.url}`);
+      });
+      const response = await handler(new Request('https://app.example/api/notifications/v1/unsubscribe?token=01JF8Z.reminders.unsub-secret-456', { method: 'POST' }));
+      expect(response.status).toBe(500);
+      const logged = [...write.mock.calls, ...out.mock.calls].map((call) => String(call[0])).join('');
+      expect(logged).toContain('route handler failed');
+      expect(logged).not.toContain('unsub-secret-456');
+    } finally {
+      write.mockRestore();
+      out.mockRestore();
+    }
+  });
+
   it('answers unknown API paths with problem+json NOT_FOUND', async () => {
     const response = await notFoundRoute(request());
     expect(response.status).toBe(404);

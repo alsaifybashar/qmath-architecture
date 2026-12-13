@@ -107,4 +107,17 @@ describe('requestTags', () => {
     });
     expect(requestTags({ path: '/api/admin/v1/ops', method: 'GET', headers: {} })).toEqual({ method: 'GET', module: 'admin' });
   });
+
+  it('masks the unsubscribe token wherever the URL lands (CON-06)', () => {
+    const url = 'https://qmath.example/api/notifications/v1/unsubscribe?token=01JF8Z.reminders.unsub-secret-456';
+    const out = scrubSentryEvent({
+      message: `failed ${url}`,
+      request: { url, query_string: 'token=01JF8Z.reminders.unsub-secret-456' },
+      transaction: `POST ${url}`,
+      exception: { values: [{ value: `fetch ${url}` }] },
+      breadcrumbs: [{ message: url, data: { url } }],
+      spans: [{ description: `POST ${url}`, data: { 'url.full': url } }],
+    });
+    expect(JSON.stringify(out)).not.toContain('unsub-secret-456');
+  });
 });
