@@ -1,17 +1,27 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { call, inboxHref } from './api';
+import { appendPage, call, inboxHref, type Notification } from './api';
 import { inboxMessages } from './messages';
 
 describe('inboxHref', () => {
   it('follows same-site paths only and adds the locale when missing', () => {
     expect(inboxHref('/exams/01JG0000000000000000000E01/result', 'sv')).toBe('/sv/exams/01JG0000000000000000000E01/result');
     expect(inboxHref('/en/planner', 'sv')).toBe('/en/planner');
+    expect(inboxHref('/sv?tab=1', 'en')).toBe('/sv?tab=1');
     expect(inboxHref(undefined, 'en')).toBeUndefined();
     expect(inboxHref('https://evil.example/', 'en')).toBeUndefined();
     expect(inboxHref('//evil.example/x', 'en')).toBeUndefined();
     expect(inboxHref('/\\evil.example', 'en')).toBeUndefined();
     expect(inboxHref('javascript:alert(1)', 'en')).toBeUndefined();
+  });
+});
+
+describe('appendPage', () => {
+  const n = (id: string): Notification => ({ notificationId: id, kind: 'reminders', title: { en: id, sv: id }, body: { en: '', sv: '' }, read: false, createdAt: '2026-12-13T08:00:00Z' });
+
+  it('appends only rows not already shown', () => {
+    expect(appendPage([n('3'), n('2')], [n('2'), n('1')]).map((x) => x.notificationId)).toEqual(['3', '2', '1']);
+    expect(appendPage([n('1')], [])).toHaveLength(1);
   });
 });
 

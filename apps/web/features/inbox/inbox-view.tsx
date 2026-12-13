@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { Locale } from '../../i18n/config';
-import { inboxApi, inboxHref, type Notification } from './api';
+import { appendPage, inboxApi, inboxHref, type Notification } from './api';
 import { inboxMessages } from './messages';
 
 /** The in-app inbox (README §5.8): newest first, cursor-paged, read one or all. */
@@ -11,11 +11,16 @@ export function InboxView({ locale }: { locale: Locale }) {
   const [items, setItems] = useState<Notification[] | 'failed'>();
   const [cursor, setCursor] = useState<string | null>(null);
   const [notice, setNotice] = useState<string>();
+  const [loadingMore, setLoadingMore] = useState(false);
 
   async function load(after?: string) {
+    setLoadingMore(after !== undefined);
     const r = await inboxApi.page(after);
-    if (!r.ok) return after ? setNotice(m.failed) : setItems('failed');
-    setItems((list) => (after && Array.isArray(list) ? [...list, ...r.body.items] : r.body.items));
+    setLoadingMore(false);
+    if (!r.ok || !Array.isArray(r.body?.items)) return after ? setNotice(m.failed) : setItems('failed');
+    const page = r.body.items;
+    setNotice(undefined);
+    setItems((list) => (after && Array.isArray(list) ? appendPage(list, page) : page));
     setCursor(r.body.nextCursor ?? null);
   }
   useEffect(() => {
@@ -75,7 +80,7 @@ export function InboxView({ locale }: { locale: Locale }) {
         })}
       </ul>
       {cursor ? (
-        <button type="button" onClick={() => void load(cursor)}>
+        <button type="button" disabled={loadingMore} onClick={() => void load(cursor)}>
           {m.more}
         </button>
       ) : null}
