@@ -19,6 +19,7 @@ export const analyticsPrivacy: PrivacyParticipant = {
     const q = async (sql: string) => (await tx.query(sql, [userId])).rows;
     return {
       module: 'analytics',
+      pseudoId: (await q(PSEUDO))[0]?.['pseudo_id'] ?? null,
       consent: (await q('select analytics, device_signals, policy_version, source_event_at from analytics.consent where user_id = $1'))[0] ?? null,
       events: await q(
         `select category, name, session_id, course_id, lesson_id, props, device, occurred_at from analytics.events_raw

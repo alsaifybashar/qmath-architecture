@@ -1,4 +1,4 @@
-import { eventFixtures } from '@qmath/contracts/events';
+import { MODULE_EVENT_MATRIX, eventFixtures } from '@qmath/contracts/events';
 import type { ConsumedEvent, HandlerContext, Sql } from '@qmath/events';
 import { describe, expect, it } from 'vitest';
 import { analyticsEventHandlers } from './handlers.js';
@@ -31,8 +31,13 @@ const run = async <K extends keyof typeof eventFixtures>(
 };
 
 describe('analyticsEventHandlers', () => {
-  it('registers the privacy and config detail-types (learning events come from domain-events)', () => {
-    expect(Object.keys(analyticsEventHandlers(noWrite)).sort()).toEqual(['config.deployed', 'user.consent.changed', 'user.deleted', 'user.export.requested']);
+  it('registers every detail-type analytics consumes, so none is archived as ignored', () => {
+    expect(Object.keys(analyticsEventHandlers(noWrite)).sort()).toEqual([...MODULE_EVENT_MATRIX.analytics.consumes].sort());
+  });
+
+  it('fails a learning event until its handler is wired, so the message is retried and dead-lettered, never dropped', async () => {
+    const { tx } = recorder();
+    await expect(run('lesson.completed', tx)).rejects.toThrow('not wired');
   });
 });
 
@@ -81,10 +86,12 @@ describe('user.deleted', () => {
 describe('user.export.requested', () => {
   it('writes the analytics part, then reports it', async () => {
     const written: { key: string; body: string }[] = [];
-    const { tx, calls } = recorder((t) => (t.includes('from analytics.consent') ? [{ analytics: true }] : []));
+    const { tx, calls } = recorder((t) =>
+      t.includes('from analytics.consent') ? [{ analytics: true }] : t.startsWith('select pseudo_id') ? [{ pseudo_id: 'p1' }] : [],
+    );
     await run('user.export.requested', tx, {}, async (key, body) => void written.push({ key, body }));
     expect(written[0]?.key).toBe('staging/exp_01JF9A0002/analytics.json');
-    expect(JSON.parse(written[0]?.body ?? '{}')).toMatchObject({ module: 'analytics', consent: { analytics: true }, events: [] });
+    expect(JSON.parse(written[0]?.body ?? '{}')).toMatchObject({ module: 'analytics', pseudoId: 'p1', consent: { analytics: true }, events: [] });
     expect(calls.at(-1)?.values[2]).toBe('gdpr.export.part.ready');
   });
 
