@@ -24,7 +24,7 @@
 
 | Value | Meaning |
 |---|---|
-| `public` | No JWT. A Vercel Firewall rate limit applies (requests per minute per IP): health 300, plans 600, anonymous-events 1,200, iCal 1,200, unsubscribe 300, Stripe webhook 1,200. |
+| `public` | No JWT. A Vercel Firewall rate limit applies (requests per minute per IP): health 300, plans 600, anonymous-events 1,200, iCal 1,200, unsubscribe 300, Stripe webhook 1,200, Resend webhook 1,200. |
 | `student` | Supabase **access token** (`Authorization: Bearer`, or the Supabase SSR session cookie set by `@supabase/ssr`, `HttpOnly`, `Secure`, `SameSite=Lax`). `@qmath/authz` verifies the signature (project JWKS), `iss`, `aud = authenticated`, `exp`, and requires `qm:uid`. Tokens live 1 h; refresh-token rotation is on. |
 | `student+tier` | `student` plus a server-side entitlement check against the module's own entitlement copy. The JWT `qm:tier` claim is never trusted for access. |
 | `student (auth_time ≤ 5 min)` | Recent re-authentication required: the session's last sign-in or MFA verification (`amr` timestamps) is ≤ 5 min old. Otherwise `401 REAUTH_REQUIRED`, and the UI re-prompts for the password or a social sign-in. |
@@ -32,7 +32,8 @@
 | `admin:<group>+stepup` | As above, plus a TOTP verification in the last 10 min (`amr` method `totp`). Otherwise `401 STEP_UP_REQUIRED`. |
 | `stripe-sig` | `Stripe-Signature` HMAC over the raw body (300 s tolerance). Firewall rate limit as for `public`. |
 | `ical-token` | Opaque 256-bit token in the path, stored as SHA-256. The token is a bearer secret: the path is redacted from application logs (see §4.7). |
-| `signed-token` | HMAC-signed token in the body (unsubscribe). |
+| `resend-sig` | Email-provider (Resend) webhook signature: Svix headers `svix-id`, `svix-timestamp`, `svix-signature` over the raw body, verified with the provider's library and its timestamp tolerance. Firewall rate limit as for `public`. |
+| `signed-token` | HMAC-signed token in the `?token=` query or in the body (unsubscribe). The token is a bearer secret: the query string is redacted from application logs and Sentry. |
 
 `userId` always comes from the JWT `qm:uid` claim (internal `qmathUserId`, ADR-0026), never the Supabase auth user ID (`sub`). It is never read from the path or body on student routes. The claim is set only by the Supabase custom access-token hook from `profile.identity_map`, which fails token issuance rather than issue a token without it; `@qmath/authz` rejects any token that lacks `qm:uid` with `401 UNAUTHENTICATED` and never derives a user ID from `sub` (ADR-0028).
 
@@ -217,7 +218,7 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 | POST | `/v1/inbox/read-all` | student | Mark all as read |
 | GET | `/v1/preferences` | student | Per kind: reminders, digest, achievements, examResults, billing, product |
 | PUT | `/v1/preferences` | student | Update |
-| POST | `/v1/unsubscribe` | signed-token, firewall rate limit | RFC 8058 `List-Unsubscribe-Post` target. The token comes in the `?token=` query string of the `List-Unsubscribe` URL (body `List-Unsubscribe=One-Click`), or in the body `{token}` |
+| POST | `/v1/unsubscribe` | signed-token, firewall rate limit | RFC 8058 `List-Unsubscribe-Post` target. The token comes in the `?token=` query string of the `List-Unsubscribe` URL (body `List-Unsubscribe=One-Click`), or in the body `{token}`. The query string is redacted from application logs and Sentry |
 | POST | `/v1/webhooks/resend` | resend-sig (Svix headers), firewall rate limit | Raw body. Returns `200` after verifying the provider signature on the raw body, dedup on the provider event ID and enqueue to `notifications_feedback` (bounce or complaint); `400` on a bad signature. Logs provider event IDs only, never addresses |
 | GET | `/v1/health` | public | Health |
 
@@ -289,7 +290,7 @@ Timeouts (ADR-0032 intent): function `maxDuration` 30 s, route budget 25 s, modu
 | GET / PUT | `/v1/ai/spend-cap` | admin:admin-super (+stepup for PUT) | Global cap, pools, tier quotas, per-user spend soft caps per tier (`perUserSoftCaps.free`/`.paid`, ADR-0035; the single `perUserSoftCap` is deprecated) (versioned rows in `tutor.ai_limits`). The cap is recomputed monthly by `ai-cap-recompute` (ADR-0030); PUT is the RB-06 override and writes a new version. The schema enforces global cap = Σ pool caps (ADR-0035). Emits `ai.cap.changed` |
 | GET | `/v1/ai/needs-review` | admin:grader or admin:admin-support | AI-graded items in `NEEDS_REVIEW` (including guardrail interventions, never 0 points) and student review requests, with queue age (5-working-day SLA, ADR-0036) |
 | POST | `/v1/ai/needs-review/{requestId}/{questionId}/decision` | admin:grader | `{score, feedback}`. Final human score; the item stops being `provisional`. Audited (ADR-0036) |
-| GET | `/v1/ops/dlqs` | admin:admin-super | Dead-letter queues (`{module}_events_dlq` and internal queues' DLQs) with depths and oldest message age |
+| GET | `/v1/ops/dlqs` | admin:admin-super | Dead-letter queues (`{module}_events_dlq`, `{module}_config_dlq` (ADR-0046) and internal queues' DLQs) with depths and oldest message age |
 | POST | `/v1/ops/dlqs/{queue}/redrive` | admin:admin-super+stepup | Moves messages from the dead-letter queue back to its source `pgmq` queue. Returns `202 {jobId}` |
 | POST | `/v1/ops/event-replays` | admin:admin-super+stepup | Outbox replay `{from, to, sources[], consumers[]}`: re-enqueues matching rows from the producers' `outbox` tables (30-day window) with a `replay-name` marker. Returns `202 {jobId}`. Consumers skip external side effects for replayed events |
 | GET | `/v1/jobs/{jobId}` | admin:any (the job's own group) | Long-operation status `{jobId, kind (publish\|replay\|redrive\|export), status (QUEUED\|RUNNING\|SUCCEEDED\|FAILED), startedAt, finishedAt?, result?, error?}` (ADR-0032) |

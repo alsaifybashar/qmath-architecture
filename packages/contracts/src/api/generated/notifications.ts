@@ -455,7 +455,7 @@ export interface operations {
     unsubscribe: {
         parameters: {
             query?: {
-                /** @description HMAC-signed unsubscribe token from the List-Unsubscribe URL (RFC 8058). Either this or body.token is required. */
+                /** @description HMAC-signed unsubscribe token from the List-Unsubscribe URL (RFC 8058). Either this or body.token is required. A bearer secret: the query string is redacted from application logs and Sentry. */
                 token?: string;
             };
             header?: never;

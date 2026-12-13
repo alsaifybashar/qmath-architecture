@@ -86,7 +86,7 @@ paths:
       x-qmath-auth: signed-token, route throttle 5 rps
       security: []
       parameters:
-        - { name: token, in: query, required: false, schema: { type: string }, description: 'HMAC-signed unsubscribe token from the List-Unsubscribe URL (RFC 8058). Either this or body.token is required.' }
+        - { name: token, in: query, required: false, schema: { type: string }, description: 'HMAC-signed unsubscribe token from the List-Unsubscribe URL (RFC 8058). Either this or body.token is required. A bearer secret: the query string is redacted from application logs and Sentry.' }
       requestBody:
         required: false
         content:

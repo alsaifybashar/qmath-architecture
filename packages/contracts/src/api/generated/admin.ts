@@ -540,7 +540,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Dead-letter queues with depths */
+        /** Dead-letter queues with depths ({module}_events_dlq, {module}_config_dlq per ADR-0046, internal queues' DLQs) */
         get: operations["listDlqs"];
         put?: never;
         post?: never;
