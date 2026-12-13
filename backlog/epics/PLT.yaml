@@ -211,3 +211,33 @@ tasks:
       - npx --yes @action-validator/cli .github/workflows/deploy.yml
       - test -s docs/operations/runbooks/rb-03-deploy-rollback.md
     done_when: "The workflow validates, prod needs an approval, migrations run before promotion, and the rollback runbook is linked from the workflow."
+
+  - id: PLT-10
+    title: CI runs the module integration tests against the local database, type-checks test files, and filters by module
+    wave: 1
+    role: platform
+    depends_on: [PLT-04]
+    owns_paths:
+      - .github/workflows/ci.yml
+      - packages/modules/package.json
+      - packages/modules/tsconfig.json
+      - packages/modules/test/tsconfig.json
+      - packages/modules/vitest.integration.config.ts
+    inputs:
+      - docs/architecture/README.md#14
+      - docs/architecture/adr/ADR-0043-managed-platform-vercel-supabase.md
+      - packages/modules/test/integration/module-db.test.ts
+    srs: [NFR-10, NFR-11]
+    adrs: [ADR-0043]
+    description: >
+      Three gaps make the module `:tests` tasks' gate a no-op. (1) The `db` job in ci.yml starts Supabase and resets it but
+      never sets QMATH_TEST_DATABASE_URL, so packages/modules/test/integration skips. After db:test, run
+      `pnpm --filter @qmath/modules run test:integration` with QMATH_TEST_DATABASE_URL pointing at the local database
+      (postgres://postgres:postgres@127.0.0.1:54322/postgres, synthetic data only). (2) packages/modules/tsconfig.json
+      includes only src, so test files are never type-checked: add a test tsconfig and make the package typecheck run it.
+      (3) `pnpm --filter @qmath/modules run test:integration -- <module>` must run only test/integration/<module>/ and fail
+      when that folder has no tests, instead of running everything or passing with none. Keep the unit-test job unchanged.
+    acceptance:
+      - npx --yes @action-validator/cli .github/workflows/ci.yml
+      - pnpm turbo run typecheck --filter=@qmath/modules
+    done_when: "On a PR the db job runs the integration tests against the reset database, a type error in a test file fails typecheck, and `test:integration -- profile` runs only the profile folder and fails when it is empty."

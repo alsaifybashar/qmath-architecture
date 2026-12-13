@@ -1,0 +1,33 @@
+epic: PLN
+title: Planner follow-ups
+description: Tasks added after the PLN module epic in modules.yaml was expanded. They use the PLN-NNx suffix so the generated IDs stay stable.
+tasks:
+  - id: PLN-02b
+    title: "Planner: iCal routes (GET/POST/DELETE /v1/ical-feed, GET /v1/ical/{token}.ics)"
+    wave: 2
+    role: security
+    depends_on: [PLN:api, PLN:worker:ical]
+    owns_paths:
+      - packages/modules/src/planner/api/**
+      - packages/modules/src/planner/index.ts
+      - apps/web/app/api/planner/v1/ical-feed/**
+      - apps/web/app/api/planner/v1/ical/**
+    inputs:
+      - docs/architecture/contracts/api.md#4.7
+      - docs/architecture/contracts/api.md#3
+      - docs/architecture/README.md#5.7
+      - packages/contracts/openapi/planner.yaml
+    srs: [FR-PLN-03]
+    adrs: [ADR-0043]
+    description: >
+      The four iCal routes PLN-02 left out, as thin handlers over the planner/ical interface from PLN-04 (token
+      hashing, lookup and .ics rendering). GET /api/planner/v1/ical-feed says whether a live feed exists and never
+      returns the token; POST creates or rotates it and returns the URL once; DELETE revokes it. These three take the
+      student from the verified token (qm:uid). GET /api/planner/v1/ical/{token}.ics is public: it looks the token up
+      by SHA-256, answers text/calendar; charset=utf-8 with Referrer-Policy: no-referrer and public, s-maxage=900, and
+      returns 404 for an unknown or revoked token without telling them apart. Check that @qmath/server redacts the
+      path from logs and Sentry, and that the handler never logs the token.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/web
+    done_when: "The four routes match planner.yaml, the origin returns 404 for a rotated or revoked token, and no log line or Sentry event contains a token."

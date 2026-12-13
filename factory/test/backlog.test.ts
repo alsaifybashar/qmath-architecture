@@ -36,6 +36,16 @@ describe("the real backlog", () => {
     for (const [ref, id] of backlog.refs) if (ref.endsWith(":events")) expect(byId(id).depends_on).toContain("CON-03");
   });
 
+  it("lets workers and admin ports own their route folders", () => {
+    const byRef = (ref: string) => backlog.tasks.find((t) => t.id === backlog.refs.get(ref))!;
+    const webhook = byRef("BIL:worker:stripe-webhook");
+    expect(webhook.owns_paths).toContain("apps/web/app/api/billing/v1/webhooks/stripe/**");
+    expect(webhook.acceptance).toContain("pnpm turbo run typecheck --filter=@qmath/web");
+    expect(byRef("BIL:worker:reconcile").owns_paths).toContain("apps/web/app/api/internal/jobs/stripe-reconcile/**");
+    expect(byRef("TUT:admin-port").owns_paths).toContain("apps/admin/app/api/admin/v1/ai/**");
+    expect(byRef("EXM:worker:grader-symbolic").owns_paths).toEqual(["services/grader/**"]);
+  });
+
   it("creates the e2e package before any task gates on it", () => {
     const usesE2e = backlog.tasks.filter((t) => t.acceptance.some((a) => a.includes("@qmath/e2e")));
     const owner = backlog.tasks.find((t) => t.owns_paths.includes("tests/e2e/package.json"))!;

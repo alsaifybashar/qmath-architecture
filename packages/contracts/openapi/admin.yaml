@@ -1229,7 +1229,19 @@ components:
         tierQuotas:
           type: object
           additionalProperties: { type: number, minimum: 0 }
-        perUserSoftCap: { type: number, minimum: 0 }
+        perUserSoftCap:
+          type: number
+          minimum: 0
+          deprecated: true
+          description: Deprecated; use perUserSoftCaps. The paid-tier monthly spend soft cap in USD.
+        perUserSoftCaps:
+          type: object
+          description: Monthly spend soft cap per user in USD, by tier (ADR-0035 defaults free 0.30, paid 1.50). Takes precedence over perUserSoftCap.
+          required: [free, paid]
+          additionalProperties: false
+          properties:
+            free: { type: number, minimum: 0 }
+            paid: { type: number, minimum: 0 }
     NeedsReviewItem:
       type: object
       required: [requestId, questionId, reason, queuedAt, provisional]

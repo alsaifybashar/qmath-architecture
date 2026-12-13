@@ -16,6 +16,7 @@ export const billingEvents = defineEvents({
       changeReason: code,
       stripeEventId: opaqueId,
       // Stripe `event.created`, Unix seconds. Consumers ignore events older than the stored value.
+      // For changeReason `complimentary` (a grant in billing's own table), stripeEventId is the grant ID and this is the grant change time.
       stripeEventCreated: count,
     }),
   },

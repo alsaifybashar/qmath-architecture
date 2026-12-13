@@ -16,8 +16,8 @@ tasks:
     title: User support views (search, view, suspend, subscriptions, refunds)
     wave: 3
     role: frontend
-    depends_on: [AWB-01, PRF:admin-port, BIL:admin-port]
-    owns_paths: [apps/admin/features/users/**, apps/admin/features/billing/**]
+    depends_on: [AWB-01, PRF:admin-port, BIL:admin-port, ADM-02c]
+    owns_paths: [apps/admin/features/users/**, apps/admin/features/billing/**, "apps/admin/app/(app)/(console)/users/**", "apps/admin/app/(app)/(console)/billing/**"]
     inputs: [docs/architecture/contracts/api.md#4.11, docs/architecture/README.md#5.11]
     srs: [FR-ADM-03]
     acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin"]
@@ -26,8 +26,8 @@ tasks:
     title: GDPR export/erasure console with step-up and two-person approval
     wave: 3
     role: frontend
-    depends_on: [AWB-01, PRF:worker:gdpr-orchestrator]
-    owns_paths: [apps/admin/features/gdpr/**]
+    depends_on: [AWB-01, PRF:worker:gdpr-orchestrator, ADM-02c]
+    owns_paths: [apps/admin/features/gdpr/**, "apps/admin/app/(app)/(console)/gdpr/**"]
     inputs: [docs/architecture/README.md#11.4, docs/architecture/adr/ADR-0019-gdpr-rights-and-retention.md]
     srs: [FR-ADM-04, PRV-05]
     acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin"]
@@ -36,8 +36,8 @@ tasks:
     title: Bilingual CMS editor with preview, review workflow and version history
     wave: 3
     role: frontend
-    depends_on: [AWB-01, CNT:admin-port, WEB-04]
-    owns_paths: [apps/admin/features/cms/**]
+    depends_on: [AWB-01, CNT:admin-port, WEB-04, ADM-02d]
+    owns_paths: [apps/admin/features/cms/**, "apps/admin/app/(app)/(console)/content/**"]
     inputs: [docs/architecture/README.md#5.2, SRS.md#2.1]
     srs: [FR-ADM-07, C-04]
     acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin"]
@@ -47,7 +47,7 @@ tasks:
     wave: 3
     role: frontend
     depends_on: [AWB-01, ADM:worker:monitoring]
-    owns_paths: [apps/admin/features/ops/**]
+    owns_paths: [apps/admin/features/ops/**, "apps/admin/app/(app)/(console)/flags/**", "apps/admin/app/(app)/(console)/maintenance/**", "apps/admin/app/(app)/(console)/health/**", "apps/admin/app/(app)/(console)/costs/**"]
     inputs: [docs/architecture/README.md#4.5, docs/architecture/README.md#13]
     srs: [FR-ADM-05, FR-ADM-06, NFR-09]
     acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin"]

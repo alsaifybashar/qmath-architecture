@@ -1,0 +1,30 @@
+epic: NTF
+title: Notifications follow-ups
+description: Tasks added after the NTF module epic in modules.yaml was expanded. They use the NTF-NNx suffix so the generated IDs stay stable.
+tasks:
+  - id: NTF-04a
+    title: "Notifications: email provider bounce/complaint webhook route (blocked until the contract defines its path)"
+    wave: 2
+    role: security
+    depends_on: [NTF:worker:email-feedback, NTF:worker:dispatcher]
+    owns_paths:
+      - apps/web/app/api/notifications/v1/**
+      - packages/modules/src/notifications/email-feedback/**
+    inputs:
+      - docs/architecture/contracts/api.md#4.8
+      - docs/architecture/contracts/events.md#3
+      - docs/architecture/README.md#5.8
+    srs: [FR-PLN-02]
+    adrs: [ADR-0043]
+    description: >
+      api.md §4.8 has no route for the email provider's bounce and complaint webhook, although events.md §3 lists the
+      provider's events as internal queue messages. The contract must define the path, auth (provider signature) and
+      firewall rate limit first, in api.md §4.8 and notifications.yaml, by a PO-approved change. Do not invent a path: if
+      the contract still has none when this task starts, stop and report. Once it exists: verify the provider signature on
+      the raw body, dedupe on the provider event ID, and hand the event to the email-feedback worker (NTF-04), which
+      updates the suppression list. Log provider event IDs only, never email addresses.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/web
+      - pnpm --filter @qmath/contracts run compat -- --module notifications
+    done_when: "The webhook route exists at the path the contract defines, rejects a bad signature, and a bounce or complaint lands on the suppression list exactly once."

@@ -1,0 +1,68 @@
+epic: TUT
+title: AI tutor follow-ups
+description: Tasks added after the TUT module epic in modules.yaml was expanded. They use the TUT-NNx suffix so the generated IDs stay stable.
+tasks:
+  - id: TUT-06a
+    title: "AI tutor: Storage buckets with policies, and the PENDING_AI parking table for the AI grader"
+    wave: 2
+    role: platform
+    depends_on: [TUT:data, EXM:data]
+    owns_paths:
+      - supabase/migrations/*_platform_*storage_buckets.sql
+      - supabase/migrations/*_tutor_*pending_ai.sql
+      - supabase/tests/platform/storage_*.test.sql
+      - supabase/tests/tutor/pending_ai_*.test.sql
+    inputs:
+      - docs/architecture/README.md#4.1
+      - docs/architecture/README.md#5.4
+      - docs/architecture/README.md#7
+      - docs/architecture/README.md#11.5
+      - docs/architecture/contracts/events.md#4
+      - docs/architecture/adr/ADR-0035-ai-accounting-quotas.md
+    srs: [FR-EXM-04, FR-AI-04, PRV-04]
+    adrs: [ADR-0035, ADR-0043]
+    description: >
+      Two prerequisites of the AI grader (TUT-06). (1) One migration that creates the Supabase Storage buckets the code
+      already names: content-assets, content-published, exam-artifacts, gdpr-exports and client-config. Only
+      content-published and client-config are public (static, non-personal, served through the CDN); the others are
+      private, reached only through server credentials and short-lived signed URLs, with no anon or authenticated
+      policy on storage.objects. Set size and MIME limits per bucket (content-assets: CMS media types). exam-artifacts
+      keys start with {userId}/ so the exams erasure handler can delete one user's prefix. (2) A tutor.pending_ai_grading table (ULID key, user_id, tenant_id, request ID,
+      the ai.grading.requested payload as IDs and keys only, parked_at, attempts) with RLS on and no student access,
+      where the grader parks requests after the cap cut-off instead of failing them, and a pg_cron job
+      ai-pending-redrive (05:00) that re-sends parked rows to the tutor_ai_grading queue while the global cap has
+      headroom. Add the table to the tutor retention purge and tombstone handling.
+    acceptance:
+      - pnpm run db:lint
+      - pnpm run db:test
+    deploys_dev: true
+    done_when: "The five buckets exist with the stated visibility and pgTAP proves anon and authenticated clients cannot read or list private buckets; parked rows are re-sent by ai-pending-redrive and purged with the tutor retention job."
+
+  - id: TUT-02b
+    title: "AI tutor: POST /v1/messages/{messageId}/feedback and GET /v1/quota student routes"
+    wave: 2
+    role: ts-backend
+    depends_on: [TUT:api, TUT:worker:quotas, TUT:events]
+    owns_paths:
+      - packages/modules/src/tutor/api/**
+      - packages/modules/src/tutor/index.ts
+      - apps/web/app/api/tutor/v1/messages/**
+      - apps/web/app/api/tutor/v1/quota/**
+    inputs:
+      - docs/architecture/contracts/api.md#4.4
+      - docs/architecture/contracts/events.md#4
+      - docs/architecture/README.md#5.4
+      - packages/contracts/openapi/tutor.yaml
+    srs: [FR-AI-02, FR-AI-05]
+    adrs: [ADR-0035, ADR-0043]
+    description: >
+      The two tutor routes TUT-02 left out, exactly as api.md §4.4 and tutor.yaml define them. POST
+      /api/tutor/v1/messages/{messageId}/feedback takes {rating: helpful|not_helpful, reasonCode?} for a message the student
+      owns (404 otherwise) and emits tutor.feedback.given (userId, messageId, contextId, rating, reasonCode) through the
+      tutor outbox; repeat feedback is idempotent. GET /api/tutor/v1/quota returns {tier, daily, monthly, grading,
+      globalState, poolState, spendSoftCapReached} from the quota module (TUT-04) and the per-tier soft cap (ADR-0035). It
+      reads counters only and never calls Bedrock. Both take the student from the verified token (qm:uid).
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/web
+    done_when: "Both routes match tutor.yaml, feedback on another student's message returns 404, and quota reflects the ladder state without a Bedrock call."
