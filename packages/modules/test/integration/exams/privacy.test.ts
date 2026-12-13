@@ -30,6 +30,9 @@ describe.skipIf(url === undefined)('examsPrivacy against Postgres as qm_exams', 
         await client.query(`insert into exams.entitlements (user_id, tier) values ($1, 'premium')`, [user]);
         await client.query(`insert into exams.idempotency_keys (scoped_key, user_id, status, body_hash, expires_at)
           values ($1 || '#k', $1, 'completed', repeat('a', 64), now() + interval '1 day')`, [user]);
+        await client.query(`select pgmq.send('exams_symbolic', $1::jsonb)`, [
+          JSON.stringify({ attemptId: attempt, userId: user, questionId: QUESTION, kind: 'exam' }),
+        ]);
       }
       await client.query('set local role qm_exams');
 
@@ -41,7 +44,7 @@ describe.skipIf(url === undefined)('examsPrivacy against Postgres as qm_exams', 
 
       const first = await examsPrivacy.erase(tx, USER);
       expect(first.deletedCounts).toEqual({
-        attempts: 1, attempt_items: 1, review_requests: 1, exercise_attempts: 1, entitlements: 1, idempotency_keys: 1,
+        attempts: 1, attempt_items: 1, review_requests: 1, exercise_attempts: 1, entitlements: 1, idempotency_keys: 1, symbolic_queue: 1,
       });
       const second = await examsPrivacy.erase(tx, USER);
       expect(Object.values(second.deletedCounts).every((n) => n === 0)).toBe(true);
@@ -60,6 +63,10 @@ describe.skipIf(url === undefined)('examsPrivacy against Postgres as qm_exams', 
         expect(await count(t, USER), t).toBe(0);
       }
       expect(await count('attempts', OTHER)).toBe(1);
+      const queued = async (user: string) =>
+        (await client.query<{ n: number }>(`select count(*)::int as n from pgmq.q_exams_symbolic where message ->> 'userId' = $1`, [user])).rows[0]?.n;
+      expect(await queued(USER)).toBe(0);
+      expect(await queued(OTHER)).toBe(1);
     } finally {
       await client.query('rollback');
       await client.end();

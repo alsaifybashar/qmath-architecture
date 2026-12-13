@@ -23,7 +23,7 @@ describe('examsPrivacy', () => {
     await examsPrivacy.erase(tx, USER);
     for (const c of calls) {
       expect(c.values).toEqual([USER]);
-      expect(c.text).toMatch(/where user_id = \$1/);
+      expect(c.text).toMatch(/where (user_id|message ->> 'userId') = \$1/);
       expect(c.text).not.toMatch(/select \*/);
     }
   });

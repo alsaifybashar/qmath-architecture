@@ -50,6 +50,13 @@ export const examsPrivacy: PrivacyParticipant = {
         exercise_attempts: await gone('exercise_attempts'),
         entitlements: await gone('entitlements'),
         idempotency_keys: await eraseIdempotencyKeys(tx, 'exams', userId),
+        // Waiting symbolic-grading messages carry the userId (shortcut: the DLQ and archive need a grant first, EXM-06b).
+        symbolic_queue: count(
+          (await tx.query<{ n: number }>(
+            `with gone as (delete from pgmq.q_exams_symbolic where message ->> 'userId' = $1 returning 1) select count(*)::int as n from gone`,
+            [userId],
+          )).rows,
+        ),
       },
     };
   },
