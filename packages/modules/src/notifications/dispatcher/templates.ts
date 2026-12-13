@@ -41,6 +41,7 @@ const date = (iso: string, locale: Locale) =>
     dateStyle: 'medium',
     timeStyle: 'short',
   });
+const stockholmDay = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
 const dates = (iso: string): Bilingual => ({ en: date(iso, 'en'), sv: date(iso, 'sv') });
 
 type Templates = { [K in NotifiedType]: (data: EventData<K>, meta: { occurredAt: string }) => Message };
@@ -94,7 +95,8 @@ export const templates: Templates = {
       dedupeKey: `planner.reminder:${d.reminderId}`,
     };
   },
-  'study.streak.at-risk': (d) => ({
+  // One nudge per Stockholm day, however often the streak-at-risk job runs.
+  'study.streak.at-risk': (d, meta) => ({
     title: { en: 'Keep your streak going', sv: 'Håll liv i din svit' },
     body: {
       en: `You have studied ${d.currentDays} days in a row. Study today to keep it.`,
@@ -103,6 +105,7 @@ export const templates: Templates = {
     inbox: 'reminders',
     link: '/planner',
     email: true,
+    dedupeKey: `streak-at-risk:${stockholmDay(meta.occurredAt)}`,
   }),
   // A regrade sends exam.graded again for the same attempt (ADR-0045): notify once per attempt.
   'exam.graded': (d) => ({
@@ -133,7 +136,7 @@ export const templates: Templates = {
     body: { en: 'Open Qmath to see what to study next.', sv: 'Öppna Qmath och se vad du kan plugga härnäst.' },
     inbox: 'digest',
     email: false,
-    dedupeKey: `recommendation:${new Date(meta.occurredAt).toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' })}`,
+    dedupeKey: `recommendation:${stockholmDay(meta.occurredAt)}`,
   }),
   'ai.quota.exceeded': (d) => {
     const at = dates(d.resetsAt);
