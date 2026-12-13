@@ -53,8 +53,11 @@ export interface AdminContext {
   requestId: string;
   /** Runs `fn` in a transaction under the admin's own token, so RLS applies as that admin. */
   run<T>(fn: (tx: Sql) => Promise<T>): Promise<T>;
-  /** Set before returning to record on the outcome row: a reason, and a config-only diff with PII hashed. */
-  audit: { reason?: string; diff?: Record<string, unknown> };
+  /**
+   * Set before returning to record on the outcome row: a reason, and a config-only diff with PII hashed. A 202 leaves
+   * the outcome to the job's completion handler unless `settled` says the work behind it has already finished.
+   */
+  audit: { reason?: string; diff?: Record<string, unknown>; settled?: boolean };
   /**
    * `Idempotency-Key` handling, scoped to this admin's `qm:uid`. The key is required unless `required: false`, which
    * runs `fn` directly when the header is absent (the contract lists the header on a route without making it mandatory).
@@ -177,7 +180,7 @@ export function createWithAdmin(deps: WithAdminDeps) {
         await outcome('FAILURE');
         throw error;
       }
-      if (result.status !== 202) await outcome(result.status >= 400 ? 'FAILURE' : 'SUCCESS');
+      if (result.status !== 202 || audit.settled === true) await outcome(result.status >= 400 ? 'FAILURE' : 'SUCCESS');
       if (result instanceof Response) return result;
       return { ...result, headers: { 'cache-control': 'no-store', ...result.headers } };
     };
