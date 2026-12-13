@@ -1,7 +1,8 @@
 import { bearerToken, createSessionClient, createTokenVerifier, sessionAccessToken } from '@qmath/authz';
 import { cookies } from 'next/headers';
-import { MaintenanceChecker, createIdempotencyRunner } from '@qmath/server';
-import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/modules';
+import { createIdempotencyRunner } from '@qmath/server';
+import { createModuleDb, pgIdempotencyStore } from '@qmath/modules';
+import { adaptiveMaintenance } from '@qmath/modules/adaptive/ops';
 // Relative path until @qmath/modules exports its adaptive module, as for content.
 import { createAdaptiveApi } from '../../../../../packages/modules/dist/adaptive/index.js';
 import type { AdaptiveApi } from '../../../../../packages/modules/dist/adaptive/index.js';
@@ -14,7 +15,7 @@ function build(): AdaptiveApi {
   const supabaseUrl = process.env['NEXT_PUBLIC_SUPABASE_URL'] ?? '';
   return createAdaptiveApi({
     db,
-    maintenance: new MaintenanceChecker({ module: 'adaptive', load: maintenanceSource(db, 'adaptive') }),
+    maintenance: adaptiveMaintenance(db),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'adaptive') }),
     verifyToken: createTokenVerifier({ supabaseUrl }),
     accessToken: async (request) =>
