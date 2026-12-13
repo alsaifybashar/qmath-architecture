@@ -1,0 +1,100 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import type { Locale } from '../../i18n/config';
+import { dashboardApi, progressLine, studyHref, type Dashboard, type Recommendation } from './api';
+import { dashboardMessages, type DashboardMessages } from './messages';
+
+const CHART = { width: 600, height: 160 } as const;
+const percent = (x: number) => Math.round(x * 100);
+
+function Topics({ heading, items, m }: { heading: string; items: Dashboard['strengths']; m: DashboardMessages }) {
+  if (items.length === 0) return null;
+  return (
+    <section className="qm-dash-card">
+      <h2>{heading}</h2>
+      <ul className="qm-dash-topics">
+        {items.map((t, i) => (
+          <li key={t.topicId}>
+            {/* shortcut: the dashboard carries topic IDs only; show names when the contract adds them. */}
+            <span>{m.topic(i + 1)}</span>
+            <progress value={percent(t.mastery)} max={100} aria-label={m.topic(i + 1)} />
+            <span>{m.mastery(percent(t.mastery))}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The smart dashboard (FR-ADP-03): progress over time, strengths and weaknesses, study habits and streak, and the
+ * "study next" action. If the adaptive module is down, it says so in one line and the rest of the app is untouched.
+ */
+export function DashboardView({ locale }: { locale: Locale }) {
+  const m = dashboardMessages(locale);
+  const [dashboard, setDashboard] = useState<Dashboard | 'failed'>();
+  const [next, setNext] = useState<Recommendation | null>();
+
+  useEffect(() => {
+    void dashboardApi.dashboard().then((r) => {
+      setDashboard(r.ok ? r.body : 'failed');
+      if (r.ok) setNext(r.body.topRecommendation ?? null);
+    });
+  }, []);
+
+  async function later(rec: Recommendation) {
+    setNext(null);
+    await dashboardApi.dismiss(rec.recommendationId, 1);
+    const more = await dashboardApi.recommendations();
+    if (more.ok) setNext(more.body.items.find((r) => r.recommendationId !== rec.recommendationId) ?? null);
+  }
+
+  if (dashboard === undefined) return <p role="status">{m.loading}</p>;
+  if (dashboard === 'failed') return <p className="qm-notice">{m.hidden}</p>;
+  const { progress, strengths, weaknesses, studyHabits, streak } = dashboard;
+  const first = progress[0];
+  const last = progress[progress.length - 1];
+  return (
+    <div className="qm-dash">
+      <section className="qm-dash-card qm-dash-next" aria-labelledby="qm-next">
+        <h2 id="qm-next">{m.studyNext}</h2>
+        {next ? (
+          <>
+            <p>{next.reason[locale]}</p>
+            <p className="qm-dash-actions">
+              <a className="qm-button" href={studyHref(locale, next)}>
+                {m.start}
+              </a>
+              <button type="button" onClick={() => void later(next)}>
+                {m.later}
+              </button>
+            </p>
+          </>
+        ) : (
+          <p>{m.noRecommendation}</p>
+        )}
+      </section>
+      <section className="qm-dash-card" aria-labelledby="qm-progress">
+        <h2 id="qm-progress">{m.progressHeading}</h2>
+        {first && last ? (
+          <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img" aria-label={m.progressLabel(first.date, last.date, percent(first.mastery), percent(last.mastery))}>
+            <polyline points={progressLine(progress, CHART.width, CHART.height)} className="qm-dash-line" />
+          </svg>
+        ) : (
+          <p>{m.noProgress}</p>
+        )}
+      </section>
+      <Topics heading={m.strengths} items={strengths} m={m} />
+      <Topics heading={m.weaknesses} items={weaknesses} m={m} />
+      <section className="qm-dash-card" aria-labelledby="qm-habits">
+        <h2 id="qm-habits">{m.habitsHeading}</h2>
+        <ul>
+          <li>{m.streak(streak.current, streak.longest)}</li>
+          <li>{m.activeDays(studyHabits.activeDaysLast30)}</li>
+          <li>{m.avgSession(Math.round(studyHabits.avgSessionMin))}</li>
+        </ul>
+      </section>
+    </div>
+  );
+}
