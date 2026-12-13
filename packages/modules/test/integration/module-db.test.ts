@@ -8,7 +8,7 @@ import { applyConfigDeployed, maintenanceSource } from '../../src/maintenance.js
 const url = process.env['QMATH_TEST_DATABASE_URL'];
 
 describe.skipIf(url === undefined)('module database against Postgres', () => {
-  const db = createModuleDb('profile', { connectionString: url });
+  const db = createModuleDb('profile', { connectionString: url ?? '' });
   const scope = `it-${Date.now()}`;
   afterAll(() => db.end());
 
@@ -36,7 +36,7 @@ describe.skipIf(url === undefined)('module database against Postgres', () => {
 });
 
 describe.skipIf(url === undefined)('maintenance copy against Postgres', () => {
-  const db = createModuleDb('profile', { connectionString: url });
+  const db = createModuleDb('profile', { connectionString: url ?? '' });
   afterAll(() => db.end());
 
   it('applies config.deployed with a time guard and serves it to the maintenance checker', async () => {

@@ -157,6 +157,12 @@ jobs:
           else
             echo "no supabase/tests yet"
           fi
+      - name: Build the packages the module integration tests import
+        run: pnpm turbo run build --filter=@qmath/modules^...
+      - name: Run module integration tests (synthetic data only)
+        env:
+          QMATH_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:54322/postgres
+        run: pnpm --filter @qmath/modules run test:integration
 
   # ---------------------------------------------------------------------------
   # AI golden set on prompt or model changes (ADR-0036); calls Bedrock eu. profiles through the
