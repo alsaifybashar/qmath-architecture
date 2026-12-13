@@ -8,6 +8,17 @@ import { createTracker, sendBatch } from './tracker';
 
 const FLUSH_MS = 20_000;
 
+/** True once per browser session for `key` (every time when sessionStorage is blocked). */
+function firstInSession(key: string): boolean {
+  try {
+    if (sessionStorage.getItem(key)) return false;
+    sessionStorage.setItem(key, '1');
+  } catch {
+    // Blocked storage: at worst one event per page load.
+  }
+  return true;
+}
+
 function sessionId(): string {
   try {
     const existing = sessionStorage.getItem('qm:sid');
@@ -26,12 +37,10 @@ export function Tracking() {
   const tracker = useRef<ReturnType<typeof createTracker>>(undefined);
 
   useEffect(() => {
-    const t = createTracker({ consent: () => getConsent(), send: (body) => sendBatch(body), sessionId: sessionId() });
+    const t = createTracker({ consent: () => getConsent(), send: (body, key) => sendBatch(body, key), sessionId: sessionId() });
     tracker.current = t;
-    let deviceSent = false;
     const sendDevice = () => {
-      if (deviceSent || getConsent()?.deviceSignals !== true) return;
-      deviceSent = true;
+      if (getConsent()?.deviceSignals !== true || !firstInSession('qm:dev')) return;
       void collectDeviceSignals().then((device) => t.track('device.signals', 'deviceSignals', {}, { device }));
     };
     sendDevice();

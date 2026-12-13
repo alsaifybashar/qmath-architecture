@@ -31,20 +31,23 @@ describe('syncConsent', () => {
     expect(unsyncedHash(storage)).toBeUndefined();
   });
 
-  it('keeps the choice on the device, marked unsynced, before sign-in or when offline', async () => {
+  it('keeps the choice marked unsynced before sign-in or when offline, and gives up on any other 4xx', async () => {
     const storage = memory();
     expect(await syncConsent(CHOICE, 'h1', vi.fn<typeof fetch>(async () => new Response(null, { status: 401 })), storage)).toBe(false);
     expect(unsyncedHash(storage)).toBe('h1');
     expect(await syncConsent(CHOICE, 'h2', vi.fn<typeof fetch>(async () => { throw new TypeError('offline'); }), storage)).toBe(false);
     expect(unsyncedHash(storage)).toBe('h2');
+    expect(await syncConsent(CHOICE, 'h3', vi.fn<typeof fetch>(async () => new Response(null, { status: 400 })), storage)).toBe(false);
+    expect(unsyncedHash(storage)).toBeUndefined();
   });
 });
 
 describe('loadServerConsent', () => {
   it('adopts a recorded choice for the current policy only', async () => {
     const reply = (body: unknown, status = 200) => vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
-    expect(await loadServerConsent(reply(CHOICE))).toEqual(CHOICE);
-    expect(await loadServerConsent(reply({ ...CHOICE, policyVersion: 'old' }))).toBeUndefined();
+    expect(await loadServerConsent(reply({ ...CHOICE, updatedAt: '2026-12-01T10:00:00Z' }))).toEqual(CHOICE);
+    expect(await loadServerConsent(reply({ ...CHOICE, policyVersion: 'old', updatedAt: '2026-01-01T10:00:00Z' }))).toBe('none');
+    expect(await loadServerConsent(reply({ analytics: false, deviceSignals: false, marketingEmail: false, policyVersion: POLICY_VERSION }))).toBe('none');
     expect(await loadServerConsent(reply({ code: 'UNAUTHENTICATED' }, 401))).toBeUndefined();
     expect(await loadServerConsent(vi.fn<typeof fetch>(async () => { throw new TypeError('offline'); }))).toBeUndefined();
   });

@@ -20,7 +20,7 @@ const MAX_QUEUE = 500;
 export interface TrackerDeps {
   consent: () => Consent | undefined;
   /** Resolves true when the batch was taken (or refused for good), false to retry once. */
-  send: (body: string) => Promise<boolean>;
+  send: (body: string, idempotencyKey: string) => Promise<boolean>;
   sessionId: string;
   now?: () => Date;
 }
@@ -57,7 +57,9 @@ export function createTracker(deps: TrackerDeps) {
         const batch = queue.splice(0, MAX_BATCH);
         const body = JSON.stringify({ events: batch });
         if (new TextEncoder().encode(body).length > MAX_BYTES) continue;
-        if (!(await deps.send(body))) await deps.send(body);
+        // One key per batch, so a retry after a lost response is not stored twice.
+        const key = crypto.randomUUID();
+        if (!(await deps.send(body, key))) await deps.send(body, key);
       }
     } catch {
       // Dropped: analytics is best effort.
@@ -68,13 +70,13 @@ export function createTracker(deps: TrackerDeps) {
 }
 
 /** `fetch(keepalive)` so a batch sent as the page hides still arrives. 4xx (signed out, invalid) is final; network or 5xx retries once. */
-export async function sendBatch(body: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+export async function sendBatch(body: string, idempotencyKey: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
   try {
     const response = await fetchImpl(EVENTS_PATH, {
       method: 'POST',
       keepalive: true,
       credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'idempotency-key': idempotencyKey },
       body,
     });
     return response.status < 500;

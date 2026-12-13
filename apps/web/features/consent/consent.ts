@@ -20,7 +20,17 @@ const local = (): Store | undefined => {
   }
 };
 
-function parse(value: unknown): Consent | undefined {
+// The unsynced mark lives for this browser session only, so a choice left on a shared computer is never recorded
+// for the next student who signs in there.
+const session = (): Store | undefined => {
+  try {
+    return globalThis.sessionStorage;
+  } catch {
+    return undefined;
+  }
+};
+
+function parseConsent(value: unknown): Consent | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const v = value as Record<string, unknown>;
   const flags = ['analytics', 'deviceSignals', 'marketingEmail'] as const;
@@ -37,7 +47,7 @@ export function getConsent(storage: Store | undefined = local()): Consent | unde
   if (!loaded) {
     loaded = true;
     try {
-      current = parse(JSON.parse(storage?.getItem(KEY) ?? 'null'));
+      current = parseConsent(JSON.parse(storage?.getItem(KEY) ?? 'null'));
     } catch {
       current = undefined;
     }
@@ -77,8 +87,9 @@ export function resetConsentCache(): void {
  * Records the choice in the profile ledger (`PUT /api/profile/v1/me/consent`). Before sign-in the route answers 401:
  * the choice stays only on this device, marked unsynced, and is sent again on a later page load (README §11.3).
  */
-export async function syncConsent(consent: Consent, bannerHash: string, fetchImpl: typeof fetch = fetch, storage: Store | undefined = local()): Promise<boolean> {
+export async function syncConsent(consent: Consent, bannerHash: string, fetchImpl: typeof fetch = fetch, storage: Store | undefined = session()): Promise<boolean> {
   let ok: boolean;
+  let retry = true;
   try {
     const response = await fetchImpl(CONSENT_PATH, {
       method: 'PUT',
@@ -87,11 +98,13 @@ export async function syncConsent(consent: Consent, bannerHash: string, fetchImp
       body: JSON.stringify({ ...consent, bannerHash }),
     });
     ok = response.ok;
+    // Only "not signed in yet" is worth sending again; any other 4xx would fail the same way forever.
+    retry = response.status === 401 || response.status >= 500;
   } catch {
     ok = false;
   }
   try {
-    if (ok) storage?.removeItem(UNSYNCED);
+    if (ok || !retry) storage?.removeItem(UNSYNCED);
     else storage?.setItem(UNSYNCED, bannerHash);
   } catch {
     // Nothing to remember.
@@ -100,7 +113,7 @@ export async function syncConsent(consent: Consent, bannerHash: string, fetchImp
 }
 
 /** The banner hash of a choice not yet recorded on the server, if any. */
-export function unsyncedHash(storage: Store | undefined = local()): string | undefined {
+export function unsyncedHash(storage: Store | undefined = session()): string | undefined {
   try {
     return storage?.getItem(UNSYNCED) ?? undefined;
   } catch {
@@ -108,11 +121,17 @@ export function unsyncedHash(storage: Store | undefined = local()): string | und
   }
 }
 
-/** The signed-in student's recorded choice, so a new device need not ask again. Undefined when signed out or outdated. */
-export async function loadServerConsent(fetchImpl: typeof fetch = fetch): Promise<Consent | undefined> {
+/**
+ * The signed-in student's recorded choice, so a new device need not ask again. `'none'` when signed in without a
+ * record for the current policy (ask); undefined when signed out or unreachable.
+ */
+export async function loadServerConsent(fetchImpl: typeof fetch = fetch): Promise<Consent | 'none' | undefined> {
   try {
     const response = await fetchImpl(CONSENT_PATH, { credentials: 'same-origin', headers: { accept: 'application/json' } });
-    return response.ok ? parse(await response.json()) : undefined;
+    if (!response.ok) return undefined;
+    const body: unknown = await response.json();
+    const recorded = typeof body === 'object' && body !== null && 'updatedAt' in body;
+    return (recorded && parseConsent(body)) || 'none';
   } catch {
     return undefined;
   }

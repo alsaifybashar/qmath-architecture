@@ -10,8 +10,8 @@ type Choice = Pick<Consent, 'analytics' | 'deviceSignals' | 'marketingEmail'>;
 
 /**
  * The consent banner (README §11.3, PRV-01). Shown until the student chooses; "Essential only" is as easy as "Accept
- * all". A choice applies on this device at once and is recorded in the profile ledger when signed in, or on a later
- * page load after sign-in. "Privacy settings" reopens it, so consent can be withdrawn at any time.
+ * all". A choice applies on this device at once and is recorded in the profile ledger when signed in, or after
+ * sign-in in the same browser session. "Privacy settings" reopens it, so consent can be withdrawn at any time.
  */
 export function ConsentBanner({ locale }: { locale: Locale }) {
   const m = consentMessages(locale);
@@ -36,13 +36,14 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
     if (open && focusOnOpen) heading.current?.focus();
   }, [open, focusOnOpen]);
 
+  // The signed-in student's ledger wins over this device's copy, which may be another student's on a shared computer.
   useEffect(() => {
-    if (getConsent()) return;
+    if (unsyncedHash() !== undefined) return;
     let live = true;
     void loadServerConsent().then((server) => {
       if (!live) return;
-      if (server) setConsent(server);
-      else setOpen(true);
+      if (server === 'none' || (server === undefined && !getConsent())) setOpen(true);
+      else if (server) setConsent(server);
     });
     return () => {
       live = false;
@@ -54,7 +55,8 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
     setConsent(consent);
     setOpen(false);
     setCustomising(false);
-    const hash = await hashText([m.heading, m.body, m.essentialNote, POLICY_VERSION].join('\n')).catch(() => POLICY_VERSION);
+    const shown = Object.values(m).filter((v) => typeof v === 'string');
+    const hash = await hashText([...shown, POLICY_VERSION].join('\n')).catch(() => POLICY_VERSION);
     await syncConsent(consent, hash);
   }
 

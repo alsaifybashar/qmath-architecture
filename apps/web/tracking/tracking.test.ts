@@ -14,7 +14,7 @@ afterEach(() => resetConsentCache());
 function setup(initial: Consent | undefined) {
   let current = initial;
   const sent: unknown[] = [];
-  const send = vi.fn(async (body: string) => (sent.push(...(JSON.parse(body) as { events: unknown[] }).events), true));
+  const send = vi.fn(async (body: string, _key: string) => (sent.push(...(JSON.parse(body) as { events: unknown[] }).events), true));
   const tracker = createTracker({ consent: () => current, send, sessionId: 'S', now: () => new Date('2026-12-13T10:00:00Z') });
   return { tracker, send, sent, set: (c: Consent | undefined) => (current = c) };
 }
@@ -55,6 +55,9 @@ describe('tracker', () => {
     await tracker.flush();
     const sizes = send.mock.calls.map(([body]) => (JSON.parse(body) as { events: unknown[] }).events.length);
     expect(sizes).toEqual([50, 50, 50, 20]);
+    const keys = send.mock.calls.map(([, key]) => key);
+    expect(keys[1]).toBe(keys[0]);
+    expect(new Set(keys).size).toBe(3);
   });
 
   it('never throws into the UI, even when sending throws', async () => {
@@ -70,12 +73,12 @@ describe('tracker', () => {
 describe('sendBatch', () => {
   it('posts with keepalive to the analytics route; 4xx is final, 5xx and network errors retry', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, { status: 202 }));
-    expect(await sendBatch('{}', fetchImpl)).toBe(true);
+    expect(await sendBatch('{}', 'K', fetchImpl)).toBe(true);
     expect(fetchImpl.mock.calls[0]?.[0]).toBe(EVENTS_PATH);
-    expect(fetchImpl.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', keepalive: true, credentials: 'same-origin' });
-    expect(await sendBatch('{}', vi.fn<typeof fetch>(async () => new Response(null, { status: 401 })))).toBe(true);
-    expect(await sendBatch('{}', vi.fn<typeof fetch>(async () => new Response(null, { status: 503 })))).toBe(false);
-    expect(await sendBatch('{}', vi.fn<typeof fetch>(async () => { throw new TypeError('offline'); }))).toBe(false);
+    expect(fetchImpl.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'idempotency-key': 'K' } });
+    expect(await sendBatch('{}', 'K', vi.fn<typeof fetch>(async () => new Response(null, { status: 401 })))).toBe(true);
+    expect(await sendBatch('{}', 'K', vi.fn<typeof fetch>(async () => new Response(null, { status: 503 })))).toBe(false);
+    expect(await sendBatch('{}', 'K', vi.fn<typeof fetch>(async () => { throw new TypeError('offline'); }))).toBe(false);
   });
 });
 
