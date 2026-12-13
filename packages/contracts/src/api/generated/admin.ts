@@ -1207,6 +1207,8 @@ export interface components {
         QuestionWrite: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            /** @description Exam questions only (ADR-0045); 400 for a question without an item. */
+            premium?: boolean;
             /** @description AI rubric with a point cap per step. */
             rubric?: {
                 maxPoints: number;
@@ -1215,6 +1217,8 @@ export interface components {
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
+            /** @description Exam questions only (ADR-0045); 400 for a question without an item. */
+            topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
         };
