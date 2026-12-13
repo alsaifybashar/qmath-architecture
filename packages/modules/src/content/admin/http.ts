@@ -136,17 +136,20 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
       return ok(await port.rejectVersion(ctx.admin, await idOf(args, 'itemId'), await versionOf(args)));
     }),
     /**
-     * `POST .../publish`: 202 {jobId}. Content queues the publish; the admin job points at it so `GET /v1/jobs/{jobId}`
-     * answers. shortcut: nothing completes the admin job yet (it stays PENDING); add a completion handler when one is planned.
+     * `POST .../publish`: 202 {jobId}. The admin job is written in a transaction that stays open while content queues
+     * the publish, so a refused publish leaves no job; only a failed admin commit could leave a publish without one.
+     * shortcut: nothing completes the admin job yet, so it stays PENDING and the sweeper writes audit outcome UNKNOWN for
+     * every publish; add a completion handler for publish jobs (see the ADM-02d PR).
      */
     publishCmsItemVersion: write(REVIEWER, 'cms.version.publish', item, async (ctx, _raw, args) => {
       const itemId = await idOf(args, 'itemId');
       const version = await versionOf(args);
-      const { publishJobId } = await port.publishVersion(ctx.admin, itemId, version, { correlationId: ctx.correlationId });
       const jobId = newId();
-      await ctx.run((tx) =>
-        createJob(tx, { jobId, kind: 'publish', requestedBy: ctx.admin.adminId, requestId: ctx.requestId, params: { itemId, version, publishJobId } }),
-      );
+      // `{itemId, version}` names content's publish job; only admin-super may update admin.jobs, so its ID is not added after.
+      await ctx.run(async (tx) => {
+        await createJob(tx, { jobId, kind: 'publish', requestedBy: ctx.admin.adminId, requestId: ctx.requestId, params: { itemId, version } });
+        await port.publishVersion(ctx.admin, itemId, version, { correlationId: ctx.correlationId });
+      });
       return ok({ jobId }, 202);
     }),
     /** `POST /v1/cms/items/{itemId}/unpublish`. */
