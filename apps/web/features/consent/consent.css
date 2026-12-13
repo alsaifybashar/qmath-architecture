@@ -1,0 +1,40 @@
+.qm-consent {
+  position: fixed;
+  inset: auto var(--qm-space-4) var(--qm-space-4) var(--qm-space-4);
+  z-index: 10;
+  max-width: 40rem;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: var(--qm-space-4) var(--qm-space-6);
+  border: 1px solid var(--qm-border);
+  border-radius: var(--qm-radius);
+  background: var(--qm-bg);
+  color: var(--qm-text);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 25%);
+}
+
+.qm-consent h2 {
+  margin-top: 0;
+  font-size: var(--qm-text-lg);
+}
+
+.qm-consent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2);
+}
+
+.qm-consent-footer {
+  padding: var(--qm-space-4) var(--qm-space-6);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--qm-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
