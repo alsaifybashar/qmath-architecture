@@ -31,6 +31,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
+    "@qmath/ai-core": "workspace:*",
     "@qmath/authz": "workspace:*",
     "@qmath/contracts": "workspace:*",
     "@qmath/events": "workspace:*",

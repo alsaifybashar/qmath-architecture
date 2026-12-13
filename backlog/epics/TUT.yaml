@@ -66,3 +66,53 @@ tasks:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules
       - pnpm turbo run typecheck --filter=@qmath/web
     done_when: "Both routes match tutor.yaml, feedback on another student's message returns 404, and quota reflects the ladder state without a Bedrock call."
+
+  - id: TUT-05a
+    title: "AI tutor: stream building blocks: input guardrails, router, prompts with cache points, context-pack loader"
+    wave: 2
+    role: ai-engineer
+    depends_on: [TUT:api]
+    owns_paths:
+      - packages/modules/src/tutor/stream/guardrails*.ts
+      - packages/modules/src/tutor/stream/prompt*.ts
+      - packages/modules/src/tutor/stream/pack*.ts
+      - packages/modules/src/tutor/stream/index.ts
+      - backlog/epics/TUT.yaml
+    inputs:
+      - docs/architecture/README.md#5.4
+      - docs/architecture/adr/ADR-0016-tutor-context-guardrails-logging.md
+      - docs/architecture/adr/ADR-0035-ai-accounting-quotas.md
+    srs: [FR-AI-01, FR-AI-05]
+    adrs: [ADR-0016, ADR-0035]
+    description: >
+      First half of TUT-05 (split for size). The local input guardrail (email, phone, IBAN and Luhn-checked personnummer
+      scrubbed outside $…$ maths; prompt-attack refusal), the R1/R2/R3 router, the versioned system prompt (Markdown with
+      LaTeX) with cache points after the prompt and the lesson pack, and the in-memory context-pack loader for
+      content-assets/context-packs/{lessonId}/{version}.json. @qmath/modules gains the @qmath/ai-core dependency.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "Scrubbing never touches maths spans, attacks are flagged in English and Swedish, and the pack loader caches, size-checks and skips missing or malformed packs, all with unit tests."
+
+  - id: TUT-05b
+    title: "AI tutor: tutor stream route (SSE): pre-flight, reserve, ConverseStream, settle, scrubbed Q&A and its event"
+    wave: 2
+    role: ai-engineer
+    depends_on: [TUT-05a, TUT:worker:quotas, TUT:events]
+    owns_paths:
+      - packages/modules/src/tutor/stream/**
+      - apps/web/app/api/tutor/v1/conversations/[conversationId]/messages/**
+    inputs:
+      - docs/architecture/README.md#5.4
+      - docs/architecture/contracts/api.md#5
+      - docs/architecture/contracts/events.md#4
+    srs: [FR-AI-01, FR-AI-05]
+    adrs: [ADR-0016, ADR-0032, ADR-0035]
+    description: >
+      Second half of TUT-05. POST /api/tutor/v1/conversations/{conversationId}/messages on the Node runtime (maxDuration
+      120 s): exam lock (423), one active stream per user (409), guardrail, reserve before every Bedrock call (429/503 from
+      the quota module), EU fallback when a breaker is open, meta/delta/done/error frames with `: ping` every 15 s, settle
+      the actual cost, and store the scrubbed Q&A (180-day expiry) with tutor.question.answered in one transaction.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/web
+    done_when: "The stream matches api.md §5 with unit tests for the happy path, every pre-stream error, degradation, breaker fallback, and release versus settle on a mid-stream failure."
