@@ -18,8 +18,8 @@ import * as repo from '../repo/tutor-repo.js';
 import { isPromptAttack, scrubPii } from './guardrails.js';
 import { s3PackLoader } from './pack.js';
 import type { LoadPack } from './pack.js';
-import { MAX_TOKENS, PROMPT_VERSION, REFUSAL, STREAM_ERROR, buildSystem, chooseRoute, modelName } from './prompt.js';
-import type { AnswerRoute } from './prompt.js';
+import { MAX_TOKENS, PROMPT_VERSION, REFUSAL, STREAM_ERROR, buildSystem, chooseRoute, modelName } from '../prompts/tutor.js';
+import type { AnswerRoute } from '../prompts/tutor.js';
 
 /** The part of @qmath/ai-core's Bedrock client the stream uses. */
 export interface StreamingModel {
