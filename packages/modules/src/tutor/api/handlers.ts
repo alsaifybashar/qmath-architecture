@@ -13,13 +13,22 @@ import {
   ulid,
 } from '@qmath/server';
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
-import type { z } from 'zod';
 import type { Actor, ModuleDb } from '../../db.js';
+import { z } from 'zod';
 import { ULID, conversationCreateSchema } from '../domain/schemas.js';
+import { emitFeedbackGiven } from '../events/producers.js';
 import * as repo from '../repo/tutor-repo.js';
 import type { ConversationRow } from '../repo/tutor-repo.js';
+import { quotaView } from './quota.js';
 
 const MODULE = 'tutor';
+
+// tutor.yaml MessageFeedback. reasonCode travels on tutor.feedback.given, whose `code` primitive (no whitespace, so no
+// free text) is stricter than the API's maxLength 64.
+const feedbackSchema = z.strictObject({
+  rating: z.enum(['helpful', 'not_helpful']),
+  reasonCode: z.string().regex(/^[A-Za-z][A-Za-z0-9_.:+-]{0,63}$/).optional(),
+});
 const HEADERS = { 'cache-control': 'no-store' };
 
 export interface ApiContext {
@@ -150,6 +159,32 @@ export function createTutorApi(deps: TutorApiDeps) {
     return { status: 204, headers: HEADERS };
   };
 
+  const giveFeedback: TutorHandler<{ messageId: string }> = async (request, ctx, { messageId }) => {
+    const c = await caller(request);
+    requireId(messageId);
+    readIdempotencyKey(ctx.headers, false);
+    const feedback = parse(feedbackSchema, await readBody(request));
+    // Repeat feedback is idempotent per answer and rating: the key is derived, so a retry without a header or with a
+    // new one still emits once. A changed rating is a new event, which analytics reads as the latest.
+    // shortcut: the derived key lives as long as idempotency keys (24 h); store ratings in a table if analytics needs
+    // one rating per answer for longer.
+    const key = { scope: c.uid, key: `feedback:${messageId}:${feedback.rating}`, bodyHash: hashBody(feedback.rating) };
+    return deps.idempotency(key, async () => {
+      // The student reads the answer through RLS: someone else's message, or their own question, is 404.
+      const contextId = await c.asStudent((tx) => answerContext(tx, c.uid, messageId));
+      if (!contextId) throw problems.notFound();
+      await c.asSystem((tx) =>
+        emitFeedbackGiven(tx, { userId: c.uid, messageId, contextId, ...feedback }, { correlationId: ctx.correlationId }),
+      );
+      return { status: 204, headers: HEADERS };
+    });
+  };
+
+  const getQuota: TutorHandler = async (request) => {
+    const c = await caller(request);
+    return { status: 200, body: await c.asSystem((tx) => quotaView(tx, c.uid)), headers: HEADERS };
+  };
+
   const getHealth: TutorHandler = async () => {
     if (!deps.configured()) throw problems.dependencyUnavailable({ detail: 'Configuration is incomplete' });
     try {
@@ -165,8 +200,20 @@ export function createTutorApi(deps: TutorApiDeps) {
     listConversations,
     getConversation,
     deleteConversation,
+    giveFeedback,
+    getQuota,
     getHealth,
   };
 }
 
 export type TutorApi = ReturnType<typeof createTutorApi>;
+
+/** The context of a tutor answer the student owns and can still see (within the 180-day retention). */
+async function answerContext(tx: Sql, userId: string, messageId: string): Promise<string | undefined> {
+  const { rows } = await tx.query<{ context_id: string }>(
+    `select c.context_id from tutor.messages m join tutor.conversations c using (conversation_id, user_id)
+      where m.user_id = $1 and m.message_id = $2 and m.role = 'tutor' and m.expires_at > now() and c.context_id is not null`,
+    [userId, messageId],
+  );
+  return rows[0]?.context_id;
+}
