@@ -1,0 +1,25 @@
+.qm-billing {
+  display: grid;
+  gap: var(--qm-space-4);
+  max-width: 48rem;
+  justify-items: start;
+}
+
+.qm-billing-plans {
+  display: grid;
+  gap: var(--qm-space-4);
+  width: 100%;
+  padding-left: 0;
+  list-style: none;
+}
+
+.qm-billing-plans > li {
+  padding: var(--qm-space-4);
+  border: 1px solid var(--qm-border);
+  border-radius: var(--qm-radius);
+}
+
+.qm-billing-plans h2 {
+  margin: 0;
+  font-size: var(--qm-text-md);
+}
