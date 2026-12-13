@@ -13,9 +13,9 @@ grant select, insert, update, delete on pgmq.q_notifications_email to qm_notific
 grant insert, select (msg_id) on pgmq.a_notifications_email to qm_notifications;
 grant insert, select (msg_id) on pgmq.q_notifications_email_dlq to qm_notifications;
 
--- The sender deletes a sent message; only read_events' dead-letter path archives one. Email jobs carry personal data
--- (a reminder title), so the archive and the dead-letter queue are purged too: archive 7 days, dead letters 14 days
--- (events.md §2).
+-- The email sender and the feedback worker delete handled messages; only read_events' dead-letter path archives one.
+-- Email jobs carry personal data (a reminder title) and feedback messages an address hash, so archives and dead-letter
+-- queues are purged too: archive 7 days, dead letters 14 days (events.md §2).
 create or replace function notifications.purge_retention()
 returns void
 language plpgsql
@@ -29,6 +29,8 @@ begin
   delete from notifications.preferences p using notifications.tombstones t where p.user_id = t.user_id;
   delete from pgmq.a_notifications_email where archived_at < now() - interval '7 days';
   delete from pgmq.q_notifications_email_dlq where enqueued_at < now() - interval '14 days';
+  delete from pgmq.a_notifications_feedback where archived_at < now() - interval '7 days';
+  delete from pgmq.q_notifications_feedback_dlq where enqueued_at < now() - interval '14 days';
 end
 $$;
 revoke all on function notifications.purge_retention() from public, anon, authenticated, service_role, qm_notifications;
