@@ -1,0 +1,78 @@
+import type { EventData } from '@qmath/contracts/events';
+import { eraseEventTraces } from '@qmath/events';
+import type { ConsumedEvent, EventHandlers, Sql } from '@qmath/events';
+import { applyConfigDeployed } from '../../maintenance.js';
+import { gamificationPrivacy } from './privacy.js';
+import { emitAchievementUnlocked, emitCityLevelChanged, emitErasureCompleted, emitExportPartReady } from './producers.js';
+
+/** Writes one object to the private `gdpr-exports` Storage bucket, replacing any object at `key`. */
+export type WriteExportPart = (key: string, body: string) => Promise<void>;
+
+/** The study events that grow the city (README §5.9). */
+export type StudyEvent = ConsumedEvent<'lesson.completed' | 'exercise.attempted' | 'exam.graded' | 'planner.item.completed' | 'study.streak.updated'>;
+
+/** What one study event changed, for the events gamification publishes. */
+export interface CityOutcome {
+  unlocked: EventData<'achievement.unlocked'>[];
+  levelChanged?: EventData<'city.level.changed'>;
+}
+
+/**
+ * The gamification engine (GAM-03): awards points once per `meta.eventId` (the ledger), grows the city and advances
+ * achievements, on the handler's `tx`.
+ */
+export interface CityEngine {
+  apply(tx: Sql, event: StudyEvent): Promise<CityOutcome>;
+}
+
+export interface GamificationHandlerDeps {
+  engine: CityEngine;
+  writeExportPart: WriteExportPart;
+}
+
+const cause = (meta: { correlationId: string; eventId: string }) => ({ correlationId: meta.correlationId, causationId: meta.eventId });
+
+/**
+ * The handlers for every detail-type on `gamification_events` (events.md §3, §5). Each runs in the transaction
+ * `drainQueue` opened, as the system actor, after the eventId and tombstone checks. Unlocks and level changes are
+ * written to `gamification.outbox` in that same transaction.
+ */
+export function gamificationEventHandlers(deps: GamificationHandlerDeps): EventHandlers {
+  const study = async (event: StudyEvent, { tx }: { tx: Sql }) => {
+    const outcome = await deps.engine.apply(tx, event);
+    for (const unlocked of outcome.unlocked) await emitAchievementUnlocked(tx, unlocked, cause(event.meta));
+    if (outcome.levelChanged) await emitCityLevelChanged(tx, outcome.levelChanged, cause(event.meta));
+  };
+
+  return {
+    // Seeds an empty level-1 city; a redelivery or a city already created by a placement changes nothing.
+    'user.created': async (event, { tx }) => {
+      await tx.query('insert into gamification.cities (user_id) values ($1) on conflict (user_id) do nothing', [event.data.userId]);
+    },
+
+    'lesson.completed': study,
+    'exercise.attempted': study,
+    'exam.graded': study,
+    'planner.item.completed': study,
+    'study.streak.updated': study,
+
+    'user.deleted': async (event, { tx }) => {
+      const { userId, erasureRequestId } = event.data;
+      const { deletedCounts } = await gamificationPrivacy.erase(tx, userId);
+      const outbox = await eraseEventTraces(tx, 'gamification', userId);
+      await emitErasureCompleted(tx, { erasureRequestId, userId, deletedCounts: { ...deletedCounts, outbox } }, cause(event.meta));
+    },
+
+    // A replay skips the Storage write: replaying an old request would leave an orphaned copy of the user's data.
+    'user.export.requested': async (event, { tx, sideEffects }) => {
+      if (!sideEffects) return;
+      const { exportRequestId, userId } = event.data;
+      const body = JSON.stringify(await gamificationPrivacy.export(tx, userId));
+      const s3Key = `staging/${exportRequestId}/gamification.json`;
+      await deps.writeExportPart(s3Key, body);
+      await emitExportPartReady(tx, { exportRequestId, s3Key, bytes: Buffer.byteLength(body) }, cause(event.meta));
+    },
+
+    'config.deployed': (event, { tx }) => applyConfigDeployed(tx, 'gamification', event.data, event.meta.occurredAt),
+  };
+}
