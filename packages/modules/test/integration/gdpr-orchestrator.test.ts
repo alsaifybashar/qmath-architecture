@@ -38,7 +38,7 @@ describe.skipIf(url === undefined)('gdpr-tracker-check against Postgres', () => 
   it('times a stuck erasure from its start, not from the last acknowledgement', async () => {
     const owner = new pg.Client({ connectionString: url });
     await owner.connect();
-    const db = createModuleDb('profile', { connectionString: url });
+    const db = createModuleDb('profile', { connectionString: url ?? '' });
     const ids = ['01JTESTDSRSTVCK00000000001', '01JTESTDSRSTVCK00000000002'];
     try {
       await owner.query(`insert into profile.dsr
