@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { fakeDb } from '../../fake-db.test-helper.js';
+import { buildArtifacts } from '../publisher/bundle.js';
+import { createExamContentSource } from './index.js';
+
+const Q = '01JTESTCNTQ000000000000001';
+const COURSE = '01JTESTCNTC000000000000001';
+const row = {
+  course_id: COURSE, topic_ids: ['t1'], premium: true, type: 'numeric', stem: { en: 'What is 2+2?', sv: 'Vad är 2+2?' },
+  answer_key: 4, tolerance: '0.01', units: null, symbolic_form: null, rubric: null,
+};
+
+describe('createExamContentSource', () => {
+  it('returns the published question with its bank answer data, read as content (system), filtered on that exact version', async () => {
+    const { db, calls } = fakeDb(() => [row]);
+    expect(await createExamContentSource(db).question(Q, 3)).toEqual({
+      questionId: Q, version: 3, courseId: COURSE, type: 'numeric', stem: row.stem, answerKey: 4, tolerance: 0.01, topicIds: ['t1'], premium: true,
+    });
+    expect(calls[0]?.actor).toEqual({ kind: 'system' });
+    expect(calls[0]?.values).toEqual([Q, 3]);
+    expect(calls[0]?.text).toMatch(/\$2 in \(i.published_version_en, i.published_version_sv\)\s+and i.unpublished_at is null/);
+  });
+
+  it('returns undefined for a version that is not published now', async () => {
+    const { db } = fakeDb(() => []);
+    expect(await createExamContentSource(db).question(Q, 1)).toBeUndefined();
+  });
+
+  it('returns undefined and logs only the item ID when the published item has no bank version', async () => {
+    const logs: Record<string, string | number>[] = [];
+    const { db } = fakeDb(() => [{ ...row, type: null, stem: null, answer_key: null, tolerance: null }]);
+    expect(await createExamContentSource(db, (e) => logs.push(e)).question(Q, 2)).toBeUndefined();
+    expect(logs).toEqual([{ level: 'warn', msg: 'published exam question has no bank version or course', itemId: Q, version: 2 }]);
+  });
+
+  it('throws on a database failure, so the exams consumer retries', async () => {
+    const { db } = fakeDb(() => new Error('db down'));
+    await expect(createExamContentSource(db).question(Q, 1)).rejects.toThrow('db down');
+  });
+
+  it('reads no template until a contract lets editors author one', async () => {
+    const { db, calls } = fakeDb(() => [row]);
+    expect(await createExamContentSource(db).template(Q, 1)).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps questionId equal to the examQuestion item ID, so the grading pack key the publisher writes is the one exams reads', async () => {
+    const { db } = fakeDb(() => [row]);
+    const read = await createExamContentSource(db).question(Q, 3);
+    const pack = buildArtifacts({ itemId: Q, itemType: 'examQuestion', courseId: COURSE, premium: true, topicIds: [], version: 3, locale: 'en', body: {} }).gradingPack;
+    expect(pack?.key).toBe(`grading-packs/${read?.questionId}/${read?.version}.json`);
+  });
+});
