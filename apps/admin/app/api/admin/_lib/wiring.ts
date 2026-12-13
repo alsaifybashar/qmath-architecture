@@ -1,11 +1,11 @@
 import { createSessionClient, createTokenVerifier, sessionAccessToken } from '@qmath/authz';
 import { createModuleDb, pgIdempotencyStore } from '@qmath/modules';
+import { createProfileAdmin } from '@qmath/modules/profile/admin';
 import { createIdempotencyRunner } from '@qmath/server';
 import { route } from '@qmath/server/next';
 import { cookies } from 'next/headers';
 // Relative path until `@qmath/modules` exports `./admin` (see .factory/notes.md).
 import { createAdminApi, unavailableAiSpend, unavailableHealthPorts } from '../../../../../../packages/modules/dist/admin/index.js';
-import { createProfileAdmin } from '../../../../../../packages/modules/dist/profile/admin/index.js';
 
 export { route };
 

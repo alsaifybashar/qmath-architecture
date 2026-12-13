@@ -11,7 +11,7 @@ export async function recordExportJob(
 ): Promise<void> {
   await tx.query(
     `insert into admin.jobs (job_id, kind, status, requested_by, request_id, params, result, started_at, finished_at)
-     values ($1, 'user.export', 'SUCCEEDED', $2, $3, $4, $5, now(), now())`,
+     values ($1, 'export', 'SUCCEEDED', $2, $3, $4, $5, now(), now())`,
     [input.jobId, input.adminId, input.requestId, JSON.stringify({ userId: input.userId }), JSON.stringify({ exportRequestId: input.exportRequestId })],
   );
 }
