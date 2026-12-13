@@ -1,3 +1,5 @@
+export { createTutorStream } from './handler.js';
+export type { StreamingModel, TutorStreamDeps } from './handler.js';
 export { isPromptAttack, scrubPii } from './guardrails.js';
 export { s3PackLoader } from './pack.js';
 export type { ContextPack, LoadPack } from './pack.js';
