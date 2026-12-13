@@ -1,0 +1,72 @@
+const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
+
+export const PROGRESS_DAYS = 90;
+
+/** The progress series with today's mean mastery replacing any earlier point for the same date, last 90 days. */
+export function appendProgress(
+  series: readonly { date: string; mastery: number }[],
+  date: string,
+  mastery: number,
+): { date: string; mastery: number }[] {
+  return [...series.filter((p) => p.date !== date), { date, mastery: round4(mastery) }]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-PROGRESS_DAYS);
+}
+
+export interface TopicState {
+  topicId: string;
+  mastery: number;
+  /** Newest evidence for the topic, epoch ms. */
+  lastSeen: number;
+}
+
+export interface ContentItem {
+  itemId: string;
+  itemType: string;
+  topicIds: readonly string[];
+}
+
+export interface Recommendation {
+  itemType: string;
+  itemId: string;
+  reasonCode: 'WEAK_TOPIC' | 'REVIEW_DUE' | 'NEXT_LESSON';
+}
+
+export const WEAK = 0.4;
+export const STRONG = 0.7;
+export const REVIEW_AFTER_MS = 14 * 86_400_000;
+export const MAX_RECOMMENDATIONS = 10;
+const NEXT_LESSONS = 3;
+
+/**
+ * Ranked "study next" items: an exercise for each weak topic (weakest first), then up to three lessons that introduce a
+ * topic the student has not met, then an exercise for a strong topic not practised for 14 days. `hidden` items (dismissed or
+ * snoozed) never come back. Every item appears once.
+ */
+export function rankRecommendations(
+  topics: readonly TopicState[],
+  items: readonly ContentItem[],
+  hidden: ReadonlySet<string>,
+  now: number,
+): Recommendation[] {
+  const byId = (a: { itemId: string }, b: { itemId: string }) => a.itemId.localeCompare(b.itemId);
+  const exercises = items.filter((i) => i.itemType === 'exercise').sort(byId);
+  const lessons = items.filter((i) => i.itemType === 'lesson').sort(byId);
+  const seen = new Set(topics.map((t) => t.topicId));
+  const taken = new Set(hidden);
+  const out: Recommendation[] = [];
+  const take = (item: ContentItem | undefined, reasonCode: Recommendation['reasonCode']) => {
+    if (!item || out.length >= MAX_RECOMMENDATIONS) return;
+    taken.add(item.itemId);
+    out.push({ itemType: item.itemType, itemId: item.itemId, reasonCode });
+  };
+  const exerciseFor = (topicId: string) => exercises.find((e) => !taken.has(e.itemId) && e.topicIds.includes(topicId));
+
+  const sorted = [...topics].sort((a, b) => a.mastery - b.mastery || a.topicId.localeCompare(b.topicId));
+  for (const t of sorted.filter((t) => t.mastery < WEAK)) take(exerciseFor(t.topicId), 'WEAK_TOPIC');
+  const fresh = lessons.filter((l) => !taken.has(l.itemId) && l.topicIds.some((t) => !seen.has(t)));
+  for (const l of fresh.slice(0, NEXT_LESSONS)) take(l, 'NEXT_LESSON');
+  const due = topics.filter((t) => t.mastery >= STRONG && now - t.lastSeen >= REVIEW_AFTER_MS).sort((a, b) => a.lastSeen - b.lastSeen);
+  for (const t of due) take(exerciseFor(t.topicId), 'REVIEW_DUE');
+  return out;
+}
