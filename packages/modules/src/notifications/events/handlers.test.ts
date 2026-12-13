@@ -119,15 +119,18 @@ describe('user.deleted', () => {
     expect(steps[0]).toContain('delete from notifications.inbox');
     expect(steps[1]).toContain('delete from notifications.preferences');
     expect(steps[2]).toContain('"notifications".idempotency_keys');
-    expect(steps[3]).toContain('erase_outbox');
-    expect(steps[4]).toContain('"notifications".tombstones');
+    expect(steps[3]).toContain('delete from pgmq.q_notifications_email ');
+    expect(steps[4]).toContain('delete from pgmq.q_notifications_email_dlq');
+    expect(steps[5]).toContain('delete from pgmq.a_notifications_email');
+    expect(steps[6]).toContain('erase_outbox');
+    expect(steps[7]).toContain('"notifications".tombstones');
     expect(steps.some((s) => s.includes('suppressions'))).toBe(false);
-    const envelope = JSON.parse(String(calls[5]?.values[3])) as { data: unknown };
+    const envelope = JSON.parse(String(calls[8]?.values[3])) as { data: unknown };
     expect(envelope.data).toEqual({
       erasureRequestId: 'ers_01JF9A0001',
       userId: USER,
       module: 'notifications',
-      deletedCounts: { inbox: 1, preferences: 1, idempotency_keys: 1, outbox: 2 },
+      deletedCounts: { inbox: 1, preferences: 1, idempotency_keys: 1, email_jobs: 3, outbox: 2 },
     });
   });
 

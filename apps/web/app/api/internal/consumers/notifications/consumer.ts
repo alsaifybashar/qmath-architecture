@@ -3,6 +3,7 @@ import { createModuleDb } from '@qmath/modules';
 import { s3ExportWriter } from '@qmath/modules/content/privacy';
 import { createDispatcher, resendSender, sendEmailBatch } from '@qmath/modules/notifications/dispatcher';
 import type { EmailSenderDeps } from '@qmath/modules/notifications/dispatcher';
+import { processFeedbackBatch } from '@qmath/modules/notifications/email-feedback';
 import { createNotificationsConsumer } from '@qmath/modules/notifications/events';
 
 type Consume = ReturnType<typeof createNotificationsConsumer>;
@@ -12,7 +13,7 @@ type Consume = ReturnType<typeof createNotificationsConsumer>;
 // wired. The inbox and the ops email work without it.
 const noRecipientLookup: EmailSenderDeps['recipient'] = () => Promise.reject(new Error('recipient lookup not configured'));
 
-let built: { consumer: Consume; email: EmailSenderDeps } | undefined;
+let built: { consumer: Consume; email: EmailSenderDeps; db: ReturnType<typeof createModuleDb> } | undefined;
 
 function build() {
   const db = createModuleDb('notifications');
@@ -39,16 +40,21 @@ function build() {
     }),
     log: (entry) => logJson({ level: 'info', msg: 'email job', ...entry }),
   };
-  return { consumer, email };
+  return { consumer, email, db };
 }
 
 /** Built on first use so `next build` needs no database settings. */
 export async function consume(request: Request): ReturnType<Consume> {
   const started = Date.now();
-  const { consumer, email } = (built ??= build());
+  const { consumer, email, db } = (built ??= build());
   // The consumer checks the bearer token first and throws 401; email goes out only after it passed.
   const events = await consumer(request);
   // maxDuration is 30 s: no send starts after 25 s, so the last one (3 s timeout) ends inside it.
   const sent = await sendEmailBatch(email, started + 25_000);
-  return { ...events, body: { events: events.body, email: sent } };
+  // Suppressions are local writes; they also stop sends the email batch has not reached yet on later runs.
+  const feedback = await processFeedbackBatch(
+    { db, log: (entry) => logJson({ level: 'info', msg: 'email feedback', ...entry }) },
+    started + 27_000,
+  );
+  return { ...events, body: { events: events.body, email: sent, feedback } };
 }
