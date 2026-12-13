@@ -45,6 +45,8 @@ export function findLesson(outline: Outline, lessonId: string): OutlineLesson | 
  * and retries once; if that is refused too, the student is on the free tier.
  */
 export async function loadBundle<T>(path: string, guard: (v: unknown) => v is T, fetchImpl: typeof fetch = fetch): Promise<Loaded<T>> {
+  // Only our own static bundles: the outline names the path, so it is checked before any fetch.
+  if (!path.startsWith('/content/v1/')) return { state: 'error' };
   try {
     let response = await fetchImpl(path);
     if ((response.status === 401 || response.status === 403) && path.startsWith('/content/v1/premium/')) {

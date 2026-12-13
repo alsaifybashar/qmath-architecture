@@ -31,6 +31,12 @@ describe('loadBundle', () => {
     expect(await loadBundle('/content/v1/en/x.json', isLesson, fakeFetch(response))).toEqual({ state: 'error' });
   });
 
+  it('refuses a path outside the static bundles without fetching', async () => {
+    const fetchImpl = fakeFetch();
+    expect(await loadBundle('https://evil.example/x.json', isLesson, fetchImpl)).toEqual({ state: 'error' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('never asks for access on a free bundle', async () => {
     const fetchImpl = fakeFetch(json({}, 403));
     expect(await loadBundle('/content/v1/en/x.json', isLesson, fetchImpl)).toEqual({ state: 'error' });
