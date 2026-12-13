@@ -60,6 +60,8 @@ export function createGdprHandlers(withAdmin: WithAdmin, users: ProfileAdminPort
             const user = await users.getUser(ctx.admin, userId);
             if (user.status === 'erasure_pending') throw problems.conflict({ detail: 'An erasure is already open for this user.' });
             const row = await ctx.run((tx) => insertErasureRequest(tx, { requestId: newId(), userId, requestedBy: ctx.admin.adminId }));
+            // The request is recorded; the approval is a separate, separately audited action.
+            ctx.audit.settled = true;
             return { status: 202, body: { requestId: row.request_id, status: 'PENDING_APPROVAL' } };
           },
           { required: false },
@@ -147,6 +149,7 @@ export function createGdprHandlers(withAdmin: WithAdmin, users: ProfileAdminPort
             await ctx.run((tx) =>
               recordAcceptedJob(tx, { jobId, kind: 'redrive', adminId: ctx.admin.adminId, requestId: ctx.requestId, params: { erasureRequestId: id }, result: { erasureRequestId: id } }),
             );
+            ctx.audit.settled = true;
             return { status: 202, body: { jobId } };
           },
           { required: false },
