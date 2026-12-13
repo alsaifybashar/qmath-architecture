@@ -12,6 +12,7 @@ describe('inboxHref', () => {
     expect(inboxHref('https://evil.example/', 'en')).toBeUndefined();
     expect(inboxHref('//evil.example/x', 'en')).toBeUndefined();
     expect(inboxHref('/\\evil.example', 'en')).toBeUndefined();
+    expect(inboxHref('/\t/evil.example', 'en')).toBeUndefined();
     expect(inboxHref('javascript:alert(1)', 'en')).toBeUndefined();
   });
 });

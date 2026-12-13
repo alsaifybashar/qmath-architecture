@@ -35,7 +35,7 @@ export const inboxApi = {
  * scheme), and a path without a locale gets the student's.
  */
 export function inboxHref(link: string | undefined, locale: Locale): string | undefined {
-  if (!link?.startsWith('/') || link.startsWith('//') || link.includes('\\')) return undefined;
+  if (!link?.startsWith('/') || link.startsWith('//') || /[\\\s]/.test(link)) return undefined;
   const first = link.split(/[/?#]/)[1] ?? '';
   return isLocale(first) ? link : `/${locale}${link}`;
 }

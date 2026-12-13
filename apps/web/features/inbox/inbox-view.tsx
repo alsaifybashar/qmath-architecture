@@ -27,11 +27,12 @@ export function InboxView({ locale }: { locale: Locale }) {
     void load();
   }, []);
 
-  async function markRead(ids: string[] | 'all') {
-    const r = ids === 'all' ? await inboxApi.readAll() : await inboxApi.read(ids[0] ?? '');
-    if (!r.ok) return setNotice(m.failed);
+  async function markRead(id: string) {
+    const r = id === 'all' ? await inboxApi.readAll() : await inboxApi.read(id);
+    // 404: retention already removed it, so there is nothing left to mark.
+    if (!r.ok && r.status !== 404) return setNotice(m.failed);
     setNotice(undefined);
-    setItems((list) => (Array.isArray(list) ? list.map((n) => (ids === 'all' || ids.includes(n.notificationId) ? { ...n, read: true } : n)) : list));
+    setItems((list) => (Array.isArray(list) ? list.map((n) => (id === 'all' || n.notificationId === id ? { ...n, read: true } : n)) : list));
   }
 
   if (items === undefined) return <p role="status">{m.loading}</p>;
@@ -45,7 +46,7 @@ export function InboxView({ locale }: { locale: Locale }) {
   const when = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
   return (
     <section className="qm-inbox">
-      {items.some((n) => !n.read) ? (
+      {items.some((n) => !n.read) || cursor ? (
         <button type="button" onClick={() => void markRead('all')}>
           {m.markAllRead}
         </button>
@@ -65,12 +66,12 @@ export function InboxView({ locale }: { locale: Locale }) {
               <p className="qm-inbox-meta">
                 <time dateTime={n.createdAt}>{when.format(new Date(n.createdAt))}</time>
                 {href ? (
-                  <a href={href} onClick={() => void (n.read || markRead([n.notificationId]))}>
+                  <a href={href} onClick={() => void (n.read || markRead(n.notificationId))}>
                     {m.open}
                   </a>
                 ) : null}
                 {n.read ? null : (
-                  <button type="button" onClick={() => void markRead([n.notificationId])}>
+                  <button type="button" onClick={() => void markRead(n.notificationId)}>
                     {m.markRead}
                   </button>
                 )}
