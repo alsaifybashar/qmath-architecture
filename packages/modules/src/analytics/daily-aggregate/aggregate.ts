@@ -2,7 +2,7 @@ import type { Sql } from '@qmath/events';
 import type { ModuleDb } from '../../db.js';
 
 const DAY_MS = 86_400_000;
-/** Yesterday and the day before, so beacon retries and queue delays that land after midnight are counted. */
+/** Yesterday and the day before, so a night whose run failed is rebuilt by the next run. */
 export const DEFAULT_DAYS = 2;
 /** A day is rebuilt from events_raw, so it must still be inside the 30-day raw retention (README §5.5). */
 const MAX_AGE_DAYS = 25;
