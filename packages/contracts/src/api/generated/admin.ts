@@ -123,6 +123,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cms/courses/{courseId}/exam-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create an exam question and its examQuestion item in one transaction (ADR-0045) */
+        post: operations["createExamQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cms/courses/{courseId}/exam-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create an exam template and its examTemplate item in one transaction (ADR-0045) */
+        post: operations["createCmsExamTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cms/courses/{courseId}/lessons": {
         parameters: {
             query?: never;
@@ -134,6 +168,40 @@ export interface paths {
         put?: never;
         /** Create a lesson */
         post: operations["createCmsLesson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cms/exam-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exam templates in all states */
+        get: operations["listCmsExamTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cms/exam-templates/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Versioned update of the template and of its examTemplate item versions at the same number (ADR-0045) */
+        put: operations["updateCmsExamTemplate"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -304,7 +372,10 @@ export interface paths {
         /** Questions with answer key, tolerance, units, symbolic form and AI rubric */
         get: operations["listQuestionBank"];
         put?: never;
-        /** Create a question */
+        /**
+         * Create a question without a course (deprecated, ADR-0045; use createExamQuestion)
+         * @deprecated
+         */
         post: operations["createQuestion"];
         delete?: never;
         options?: never;
@@ -320,7 +391,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Versioned update */
+        /** Versioned update of the question and of its examQuestion item versions at the same number (ADR-0045) */
         put: operations["updateQuestion"];
         post?: never;
         delete?: never;
@@ -847,6 +918,31 @@ export interface components {
             items: components["schemas"]["CmsCourse"][];
             nextCursor: components["schemas"]["NextCursor"];
         };
+        CmsExamTemplate: {
+            courseId: components["schemas"]["Id"];
+            durationSec: number;
+            passRatio: number;
+            premium: boolean;
+            questionCount: number;
+            selection?: components["schemas"]["ExamSelection"];
+            templateId: components["schemas"]["Id"];
+            title: components["schemas"]["BilingualText"];
+            updatedAt?: components["schemas"]["Timestamp"];
+            version: number;
+        };
+        CmsExamTemplatePage: {
+            items: components["schemas"]["CmsExamTemplate"][];
+            nextCursor: components["schemas"]["NextCursor"];
+        };
+        CmsExamTemplateWrite: {
+            durationSec: number;
+            /** @description Pass when the non-provisional score is at least passRatio × maxScore (ADR-0045). */
+            passRatio: number;
+            premium?: boolean;
+            questionCount: number;
+            selection?: components["schemas"]["ExamSelection"];
+            title: components["schemas"]["BilingualText"];
+        };
         CmsItem: {
             courseId?: components["schemas"]["Id"];
             itemId: components["schemas"]["Id"];
@@ -942,6 +1038,28 @@ export interface components {
             from: components["schemas"]["Timestamp"];
             ruleArns: string[];
             to: components["schemas"]["Timestamp"];
+        };
+        /** @description QuestionWrite plus the item fields (ADR-0045). */
+        ExamQuestionCreate: {
+            /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
+            answerKey: unknown;
+            premium?: boolean;
+            /** @description AI rubric with a point cap per step. */
+            rubric?: {
+                maxPoints: number;
+                step: string;
+            }[];
+            stem: components["schemas"]["BilingualText"];
+            symbolicForm?: string;
+            tolerance?: number;
+            topicIds: components["schemas"]["Id"][];
+            type: components["schemas"]["QuestionType"];
+            units?: string;
+        };
+        /** @description Which published questions of the course may be drawn. Empty means all of them. */
+        ExamSelection: {
+            topicIds?: components["schemas"]["Id"][];
+            types?: components["schemas"]["QuestionType"][];
         };
         Flag: {
             enabled: boolean;
@@ -1089,6 +1207,8 @@ export interface components {
         QuestionWrite: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            /** @description Exam questions only (ADR-0045); 400 for a question without an item. */
+            premium?: boolean;
             /** @description AI rubric with a point cap per step. */
             rubric?: {
                 maxPoints: number;
@@ -1097,6 +1217,8 @@ export interface components {
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
+            /** @description Exam questions only (ADR-0045); 400 for a question without an item. */
+            topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
         };
@@ -1271,6 +1393,7 @@ export interface components {
         QuestionId: components["schemas"]["Id"];
         QueueName: string;
         RequestId: components["schemas"]["Id"];
+        TemplateId: components["schemas"]["Id"];
         UserId: components["schemas"]["Id"];
         Version: number;
     };
@@ -1597,6 +1720,78 @@ export interface operations {
             default: components["responses"]["ProblemDefault"];
         };
     };
+    createExamQuestion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamQuestionCreate"];
+            };
+        };
+        responses: {
+            /** @description Exam question created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    createCmsExamTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsExamTemplateWrite"];
+            };
+        };
+        responses: {
+            /** @description Exam template created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsExamTemplate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
     createCmsLesson: {
         parameters: {
             query?: never;
@@ -1622,6 +1817,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CmsItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    listCmsExamTemplates: {
+        parameters: {
+            query?: {
+                courseId?: components["schemas"]["Id"];
+                /** @description Opaque cursor from a previous nextCursor. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsExamTemplatePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    updateCmsExamTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                templateId: components["parameters"]["TemplateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsExamTemplateWrite"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsExamTemplate"];
                 };
             };
             400: components["responses"]["BadRequest"];
