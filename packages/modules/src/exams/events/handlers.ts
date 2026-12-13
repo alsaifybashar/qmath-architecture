@@ -1,6 +1,7 @@
 import { eraseEventTraces } from '@qmath/events';
 import type { ConsumedEvent, EventHandlers, HandlerContext } from '@qmath/events';
 import { applyConfigDeployed } from '../../maintenance.js';
+import { applyAiGradingCompleted } from '../ai-grading/completed.js';
 import { projectPublished, projectUnpublished } from '../templates/projection.js';
 import type { ExamContentSource } from '../templates/projection.js';
 import { examsPrivacy } from './privacy.js';
@@ -67,9 +68,6 @@ export function examsEventHandlers(deps: ExamsHandlerDeps): EventHandlers {
 
     'config.deployed': (event, { tx }) => applyConfigDeployed(tx, 'exams', event.data, event.meta.occurredAt),
 
-    // shortcut: AI grade write-back and exam.graded come in EXM-06d. Nothing emits ai.grading.requested yet; throwing keeps any stray result in the DLQ instead of dropping it.
-    'ai.grading.completed': async () => {
-      throw new Error('exams: ai.grading.completed is not handled yet (EXM-06d)');
-    },
+    'ai.grading.completed': applyAiGradingCompleted,
   };
 }
