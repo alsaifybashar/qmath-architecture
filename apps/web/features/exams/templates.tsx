@@ -1,0 +1,64 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import type { Locale } from '../../i18n/config';
+import { examsApi, idempotencyKey, type ApiResult, type ExamTemplate } from './api';
+import { examMessages, problemText } from './messages';
+
+export function ExamTemplates({ locale }: { locale: Locale }) {
+  const m = examMessages(locale);
+  const [templates, setTemplates] = useState<ApiResult<{ items: ExamTemplate[] }>>();
+  const [starting, setStarting] = useState<string>();
+  const [error, setError] = useState<string>();
+  const load = () => void examsApi.templates().then(setTemplates);
+  useEffect(load, []);
+
+  async function start(templateId: string) {
+    setStarting(templateId);
+    setError(undefined);
+    const started = await examsApi.start(templateId, idempotencyKey(`start:${templateId}`));
+    if (started.ok) {
+      sessionStorage.removeItem(`qm:idem:start:${templateId}`);
+      window.location.assign(`/${locale}/exams/${encodeURIComponent(started.body.attemptId)}`);
+      return;
+    }
+    setStarting(undefined);
+    setError(problemText(m, locale, started.problem));
+  }
+
+  if (templates === undefined) return <p role="status">{m.loading}</p>;
+  if (!templates.ok) {
+    return (
+      <div role="alert" className="qm-notice">
+        <p>{problemText(m, locale, templates.problem)}</p>
+        <button type="button" onClick={load}>
+          {m.retry}
+        </button>
+      </div>
+    );
+  }
+  if (templates.body.items.length === 0) return <p>{m.noTemplates}</p>;
+  return (
+    <>
+      {error === undefined ? null : (
+        <div role="alert" className="qm-notice">
+          <p>{error}</p>
+        </div>
+      )}
+      <ul className="qm-exam-list">
+        {templates.body.items.map((t) => (
+          <li key={t.templateId}>
+            <h2>{t.title}</h2>
+            <p>
+              {[m.minutes(Math.round(t.durationSec / 60)), m.questions(t.questionCount), ...(t.passRatio === undefined ? [] : [m.passMark(Math.round(t.passRatio * 100))])].join(' · ')}
+              {t.premium ? <span className="qm-badge"> {m.premium}</span> : null}
+            </p>
+            <button type="button" onClick={() => void start(t.templateId)} disabled={starting !== undefined}>
+              {starting === t.templateId ? m.starting : m.start}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

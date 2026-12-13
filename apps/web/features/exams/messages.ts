@@ -1,0 +1,160 @@
+import type { Locale } from '../../i18n/config';
+import type { ItemStatus } from './api';
+
+export interface ExamMessages {
+  heading: string;
+  noTemplates: string;
+  minutes: (n: number) => string;
+  questions: (n: number) => string;
+  passMark: (percent: number) => string;
+  premium: string;
+  start: string;
+  starting: string;
+  loading: string;
+  loadFailed: string;
+  premiumRequired: string;
+  maintenance: string;
+  retry: string;
+  timeLeft: string;
+  question: (n: number, total: number) => string;
+  answerLabel: string;
+  unitLabel: string;
+  trueLabel: string;
+  falseLabel: string;
+  noOptions: string;
+  saved: string;
+  saving: string;
+  unsaved: string;
+  submit: string;
+  submitting: string;
+  confirmSubmit: string;
+  timeUp: string;
+  resultHeading: string;
+  total: (score: number, max: number) => string;
+  passed: string;
+  failed: string;
+  stillGrading: string;
+  gradingGaveUp: string;
+  refresh: string;
+  notSubmitted: string;
+  backToExam: string;
+  backToExams: string;
+  provisional: string;
+  points: (score: number, max: number) => string;
+  steps: string;
+  status: Record<ItemStatus, string>;
+}
+
+const MESSAGES: Record<Locale, ExamMessages> = {
+  en: {
+    heading: 'Exams',
+    noTemplates: 'No exams are available yet.',
+    minutes: (n) => `${n} min`,
+    questions: (n) => `${n} questions`,
+    passMark: (p) => `Pass mark ${p} %`,
+    premium: 'Premium',
+    start: 'Start exam',
+    starting: 'Starting…',
+    loading: 'Loading…',
+    loadFailed: 'This could not be loaded. Check your connection and try again.',
+    premiumRequired: 'This exam is part of Premium.',
+    maintenance: 'Exams are under maintenance. Your answers are kept; try again shortly.',
+    retry: 'Try again',
+    timeLeft: 'Time left',
+    question: (n, total) => `Question ${n} of ${total}`,
+    answerLabel: 'Your answer',
+    unitLabel: 'Unit',
+    trueLabel: 'True',
+    falseLabel: 'False',
+    noOptions: 'The options for this question could not be loaded.',
+    saved: 'All answers saved',
+    saving: 'Saving…',
+    unsaved: 'Saved on this device; will sync when the connection is back',
+    submit: 'Submit exam',
+    submitting: 'Submitting…',
+    confirmSubmit: 'Submit your answers? You cannot change them afterwards.',
+    timeUp: 'Time is up. Your answers are being submitted.',
+    resultHeading: 'Exam result',
+    total: (s, m) => `Score: ${s} of ${m}`,
+    passed: 'Passed',
+    failed: 'Not passed',
+    stillGrading: 'Some answers are still being graded. This page updates by itself.',
+    gradingGaveUp: 'Grading is taking longer than usual. Check again later.',
+    refresh: 'Refresh',
+    notSubmitted: 'This exam has not been submitted yet.',
+    backToExam: 'Back to the exam',
+    backToExams: 'All exams',
+    provisional: 'Provisional AI score; not counted towards pass',
+    points: (s, m) => `${s} / ${m} points`,
+    steps: 'Steps',
+    status: {
+      GRADED: 'Graded',
+      PENDING_SYMBOLIC: 'Being checked',
+      GRADING_AI: 'Being graded',
+      PENDING_AI: 'Waiting for grading',
+      NEEDS_REVIEW: 'Waiting for a teacher',
+      UNDETERMINED: 'Answer could not be read',
+    },
+  },
+  sv: {
+    heading: 'Prov',
+    noTemplates: 'Inga prov finns ännu.',
+    minutes: (n) => `${n} min`,
+    questions: (n) => `${n} frågor`,
+    passMark: (p) => `Godkänt från ${p} %`,
+    premium: 'Premium',
+    start: 'Starta provet',
+    starting: 'Startar…',
+    loading: 'Laddar…',
+    loadFailed: 'Det gick inte att ladda. Kontrollera anslutningen och försök igen.',
+    premiumRequired: 'Det här provet ingår i Premium.',
+    maintenance: 'Proven har underhåll. Dina svar sparas; försök igen om en stund.',
+    retry: 'Försök igen',
+    timeLeft: 'Tid kvar',
+    question: (n, total) => `Fråga ${n} av ${total}`,
+    answerLabel: 'Ditt svar',
+    unitLabel: 'Enhet',
+    trueLabel: 'Sant',
+    falseLabel: 'Falskt',
+    noOptions: 'Svarsalternativen kunde inte laddas.',
+    saved: 'Alla svar sparade',
+    saving: 'Sparar…',
+    unsaved: 'Sparat på enheten; synkas när anslutningen är tillbaka',
+    submit: 'Lämna in provet',
+    submitting: 'Lämnar in…',
+    confirmSubmit: 'Lämna in dina svar? Du kan inte ändra dem efteråt.',
+    timeUp: 'Tiden är slut. Dina svar lämnas in.',
+    resultHeading: 'Provresultat',
+    total: (s, m) => `Poäng: ${s} av ${m}`,
+    passed: 'Godkänd',
+    failed: 'Inte godkänd',
+    stillGrading: 'Vissa svar rättas fortfarande. Sidan uppdateras av sig själv.',
+    gradingGaveUp: 'Rättningen tar längre tid än vanligt. Titta igen senare.',
+    refresh: 'Uppdatera',
+    notSubmitted: 'Provet är inte inlämnat än.',
+    backToExam: 'Tillbaka till provet',
+    backToExams: 'Alla prov',
+    provisional: 'Preliminär AI-poäng; räknas inte till godkänt',
+    points: (s, m) => `${s} / ${m} poäng`,
+    steps: 'Steg',
+    status: {
+      GRADED: 'Rättad',
+      PENDING_SYMBOLIC: 'Kontrolleras',
+      GRADING_AI: 'Rättas',
+      PENDING_AI: 'Väntar på rättning',
+      NEEDS_REVIEW: 'Väntar på lärare',
+      UNDETERMINED: 'Svaret kunde inte läsas',
+    },
+  },
+};
+
+export function examMessages(locale: Locale): ExamMessages {
+  return MESSAGES[locale];
+}
+
+/** The problem's own bilingual message when it has one, else ours. */
+export function problemText(m: ExamMessages, locale: Locale, problem: { status: number; code?: string; message?: Record<Locale, string> }): string {
+  if (problem.code === 'TIER_REQUIRED') return m.premiumRequired;
+  if (problem.code === 'MAINTENANCE') return problem.message?.[locale] ?? m.maintenance;
+  return m.loadFailed;
+}
