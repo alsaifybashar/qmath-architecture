@@ -9,8 +9,10 @@ const USER = '01JTESTSTVDENTA00000000000';
 const ctx = { correlationId: '01JTESTC0RRE1AT10N00000000', idempotencyKey: 'key-1' };
 const CHARGE: StripeCharge = { id: 'ch_A', customerId: 'cus_A', amount: 9900, amountRefunded: 0, currency: 'sek', created: 1796000000 };
 
-function setup(opts: { customer?: boolean; live?: boolean; charge?: StripeCharge | null; stripeDown?: boolean } = {}) {
+function setup(opts: { customer?: boolean; live?: boolean; charge?: StripeCharge | null; stripeDown?: boolean; outboxFailures?: number } = {}) {
+  let outboxFailures = opts.outboxFailures ?? 0;
   const { db, calls } = fakeDb((text) => {
+    if (text.includes('.outbox') && outboxFailures-- > 0) return new Error('connection reset');
     if (text.includes('from billing.customers')) return opts.customer === false ? [] : [{ stripe_customer_id: 'cus_A' }];
     if (text.includes("status <> 'canceled'")) return opts.live === false ? [] : [{ stripe_subscription_id: 'sub_A', tier: 'premium' }];
     if (text.includes('from billing.subscriptions')) return [{ tier: 'premium', status: 'active', current_period_end: new Date('2027-01-01T00:00:00Z'), cancel_at_period_end: false }];
@@ -24,7 +26,12 @@ function setup(opts: { customer?: boolean; live?: boolean; charge?: StripeCharge
     : {
         listCharges: async (id) => (stripeCalls.push(['list', id]), [CHARGE]),
         retrieveCharge: async (id) => (stripeCalls.push(['charge', id]), opts.charge === undefined ? CHARGE : opts.charge),
-        createRefund: async (input) => (stripeCalls.push(['refund', input]), { id: 're_A', amount: input.amount, currency: 'sek' }),
+        createRefund: async (input) => {
+          stripeCalls.push(['refund', input]);
+          const left = (opts.charge ?? CHARGE).amount - (opts.charge ?? CHARGE).amountRefunded;
+          const amount = input.amount ?? left;
+          return amount > left || left === 0 ? null : { id: 're_A', amount, currency: 'sek' };
+        },
         cancelSubscription: async (input) => (
           stripeCalls.push(['cancel', input]),
           { status: input.atPeriodEnd ? 'active' : 'canceled', cancelAtPeriodEnd: input.atPeriodEnd, currentPeriodEnd: 1798761600 }
@@ -88,7 +95,7 @@ describe('billing admin port', () => {
     it('refunds the rest of the charge with a scoped idempotency key and emits refund.issued', async () => {
       const { port, stripeCalls, outbox } = setup({ charge: { ...CHARGE, amountRefunded: 900 } });
       expect(await port.refund(FINANCE, USER, refundBody, ctx)).toEqual({ refundId: 're_A', chargeId: 'ch_A', amount: 9000, currency: 'SEK' });
-      expect(stripeCalls).toContainEqual(['refund', { chargeId: 'ch_A', amount: 9000, idempotencyKey: `refund:${USER}:key-1` }]);
+      expect(stripeCalls).toContainEqual(['refund', { chargeId: 'ch_A', idempotencyKey: `refund:${USER}:key-1` }]);
       expect(outbox()).toEqual([
         expect.objectContaining({
           'detail-type': 'refund.issued',
@@ -107,11 +114,21 @@ describe('billing admin port', () => {
       expect(await code(setup({ customer: false }).port.refund(FINANCE, USER, refundBody, ctx))).toBe('NOT_FOUND');
     });
 
-    it('refuses more than what is left with 409, and a bad body with 400', async () => {
-      const { port } = setup({ charge: { ...CHARGE, amountRefunded: 9900 } });
+    it('emits refund.issued on a retry after the first attempt failed to write it, with the same Stripe key', async () => {
+      const { port, stripeCalls, calls } = setup({ outboxFailures: 1 });
+      await expect(port.refund(FINANCE, USER, { ...refundBody, amount: 500 }, ctx)).rejects.toThrow('connection reset');
+      expect(await port.refund(FINANCE, USER, { ...refundBody, amount: 500 }, ctx)).toMatchObject({ refundId: 're_A', amount: 500 });
+      const keys = stripeCalls.filter((c) => c[0] === 'refund').map((c) => c[1]);
+      expect(keys).toEqual([0, 1].map(() => ({ chargeId: 'ch_A', amount: 500, idempotencyKey: `refund:${USER}:key-1` })));
+      expect(calls.filter((c) => c.text.includes('.outbox'))).toHaveLength(2);
+    });
+
+    it('answers 409 when Stripe refuses the amount, and a bad body with 400', async () => {
+      const { port, outbox } = setup({ charge: { ...CHARGE, amountRefunded: 9900 } });
       expect(await code(port.refund(FINANCE, USER, refundBody, ctx))).toBe('CONFLICT');
+      expect(outbox()).toEqual([]);
       expect(await code(setup().port.refund(FINANCE, USER, { ...refundBody, amount: 10_000 }, ctx))).toBe('CONFLICT');
-      for (const body of [{ ...refundBody, amount: 0 }, { ...refundBody, chargeId: 'x' }, { chargeId: 'ch_A', reason: '' }, { ...refundBody, extra: 1 }]) {
+      for (const body of [{ ...refundBody, amount: 0 }, { ...refundBody, chargeId: 'x'.repeat(65) }, { chargeId: 'ch_A', reason: '' }, { ...refundBody, extra: 1 }]) {
         expect(await code(setup().port.refund(FINANCE, USER, body as never, ctx))).toBe('VALIDATION_FAILED');
       }
     });

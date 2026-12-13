@@ -32,7 +32,11 @@ export interface StripeBillingAdmin {
   listCharges(stripeCustomerId: string): Promise<StripeCharge[]>;
   /** Null when Stripe has no such charge. */
   retrieveCharge(chargeId: string): Promise<StripeCharge | null>;
-  createRefund(input: { chargeId: string; amount: number; idempotencyKey: string }): Promise<{ id: string; amount: number; currency: string }>;
+  /**
+   * Without `amount`, refunds what is left. A retry with the same key returns the original refund. Null when Stripe
+   * refuses the amount (already refunded, or more than is left).
+   */
+  createRefund(input: { chargeId: string; amount?: number; idempotencyKey: string }): Promise<{ id: string; amount: number; currency: string } | null>;
   cancelSubscription(input: {
     stripeSubscriptionId: string;
     atPeriodEnd: boolean;
@@ -64,7 +68,7 @@ const system = { kind: 'system' } as const;
 const iso = (unixSec: number) => new Date(unixSec * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 const refundSchema = z.strictObject({
-  chargeId: z.string().regex(/^(ch|py)_[A-Za-z0-9]{1,60}$/),
+  chargeId: z.string().min(1).max(64),
   amount: z.int().min(1).exactOptional(),
   reason: z.string().min(1).max(500),
 });
@@ -136,13 +140,16 @@ export function createBillingAdmin(deps: { db: ModuleDb; stripe: StripeBillingAd
       // A charge of another customer is answered like a missing one: the path's user owns what is refunded.
       if (charge === null || charge.customerId !== customer) throw problems.notFound();
       if (charge.currency.toUpperCase() !== 'SEK') throw problems.conflict();
-      const remaining = charge.amount - charge.amountRefunded;
-      const amount = body.amount ?? remaining;
-      if (remaining <= 0 || amount > remaining) throw problems.conflict();
+      // Stripe decides what is left to refund: a retry after a failure below gets the original refund back through the
+      // idempotency key, where a local "nothing left" check would answer 409 and the event would never be written.
       const refund = await stripeCall(() =>
-        stripe.createRefund({ chargeId: charge.id, amount, idempotencyKey: `refund:${userId}:${ctx.idempotencyKey}` }),
+        stripe.createRefund({
+          chargeId: charge.id,
+          ...(body.amount === undefined ? {} : { amount: body.amount }),
+          idempotencyKey: `refund:${userId}:${ctx.idempotencyKey}`,
+        }),
       );
-      // The refund already exists in Stripe; a failure here surfaces as 500 and the route's idempotent retry re-emits it.
+      if (refund === null) throw problems.conflict();
       await db.run(system, (tx) =>
         writeOutbox(
           tx,
