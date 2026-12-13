@@ -9,8 +9,11 @@ const SUPPORT: AdminIdentity = { adminId: '01JTESTADM1N0000000000000B', groups: 
 const USER = '01JTESTSTVDENTA00000000000';
 const ATTEMPT = '01JTESTATTEMPT000000000000';
 const REQUEST = '01JTESTREQVEST000000000000';
+const TEMPLATE = '01JTESTTEMP1ATE00000000000';
+const COURSE = '01JTESTC0VRSE0000000000000';
 const QUESTION = '01JTESTQVEST10N00000000000';
 const NOW = Date.parse('2026-12-13T12:00:00Z');
+const CTX = { correlationId: '01JTESTC0RRE1AT10N00000000' };
 const QUEUED = new Date('2026-12-13T10:00:00Z');
 
 function setup(opts: { request?: 'open' | 'decided' | 'none'; status?: string; maxScore?: number; rows?: number; others?: string[] } = {}) {
@@ -22,7 +25,11 @@ function setup(opts: { request?: 'open' | 'decided' | 'none'; status?: string; m
     if (text.includes('for update') && text.includes('exams.attempt_items')) {
       return opts.status === 'missing' ? [] : [{ user_id: USER, status: opts.status ?? 'NEEDS_REVIEW', max_score: opts.maxScore ?? 4, updated_at: QUEUED }];
     }
-    if (text.includes('select status from exams.attempt_items')) return [{ status: 'GRADED' }, ...(opts.others ?? []).map((status) => ({ status }))];
+    if (text.includes('for update of a')) return [{ template_id: TEMPLATE, course_id: COURSE, created_at: QUEUED, submitted_at: QUEUED }];
+    if (text.includes('q.topic_ids')) {
+      return [{ status: 'GRADED', score: '3', max_score: '4', provisional: false, topic_ids: [] }, ...(opts.others ?? []).map((status) => ({ status, score: null, max_score: '4', provisional: null, topic_ids: [] }))];
+    }
+    if (text.includes('count(*)::int as n from exams.attempts')) return [{ n: 1 }];
     if (text.includes('union all')) {
       return Array.from({ length: opts.rows ?? 1 }, (_, n) => ({
         request_id: n === 0 ? ATTEMPT : REQUEST,
@@ -37,6 +44,9 @@ function setup(opts: { request?: 'open' | 'decided' | 'none'; status?: string; m
   });
   return { port: createExamsAdmin({ db, now: () => NOW }), calls };
 }
+
+const graded = (calls: { text: string; values: readonly unknown[] }[]) =>
+  calls.filter((c) => c.text.includes('.outbox')).map((c) => (JSON.parse(String(c.values[3])) as { data: unknown }).data);
 
 async function code(promise: Promise<unknown>): Promise<string> {
   try {
@@ -57,9 +67,9 @@ describe('exams admin port', () => {
     const studentClaims = { qmathUserId: USER } as unknown as AdminIdentity;
     for (const who of [student, studentClaims]) {
       expect(await code(port.listNeedsReview(who, new URLSearchParams()))).toBe('FORBIDDEN');
-      expect(await code(port.decide(who, ATTEMPT, QUESTION, body))).toBe('FORBIDDEN');
+      expect(await code(port.decide(who, ATTEMPT, QUESTION, body, CTX))).toBe('FORBIDDEN');
     }
-    expect(await code(port.decide(SUPPORT, ATTEMPT, QUESTION, body))).toBe('FORBIDDEN');
+    expect(await code(port.decide(SUPPORT, ATTEMPT, QUESTION, body, CTX))).toBe('FORBIDDEN');
     expect(await code(port.listNeedsReview({ adminId: GRADER.adminId, groups: ['cms-editor'] }, new URLSearchParams()))).toBe('FORBIDDEN');
     expect(calls).toEqual([]);
   });
@@ -84,42 +94,44 @@ describe('exams admin port', () => {
 
   it('settles a NEEDS_REVIEW item: final score, not provisional, attempt totals recomputed', async () => {
     const { port, calls } = setup();
-    expect(await port.decide(GRADER, ATTEMPT, QUESTION, body)).toEqual({
+    expect(await port.decide(GRADER, ATTEMPT, QUESTION, body, CTX)).toEqual({
       requestId: ATTEMPT, questionId: QUESTION, reason: 'NEEDS_REVIEW', provisional: false, queuedAt: '2026-12-13T10:00:00Z', ageHours: 2, finalScore: 3,
     });
     const update = calls.find((c) => c.text.startsWith('update exams.attempt_items'));
     expect(update?.values).toEqual([ATTEMPT, QUESTION, 3, JSON.stringify({ en: body.feedback, sv: body.feedback })]);
     const answered = calls.find((c) => c.text.includes('update exams.review_requests'));
     expect(answered?.values.slice(0, 4)).toEqual([ATTEMPT, QUESTION, GRADER.adminId, 3]);
-    const finish = calls.find((c) => c.text.includes('update exams.attempts'));
-    expect(finish?.values).toEqual([USER, ATTEMPT, 'COMPLETE']);
+    const finish = calls.find((c) => c.text.includes('set grading_status'));
+    expect(finish?.values).toEqual([USER, ATTEMPT, 'COMPLETE', 4, true, 3, true]);
+    expect(graded(calls)).toMatchObject([{ final: true, score: 3, maxScore: 4, passed: true, templateId: TEMPLATE, courseId: COURSE }]);
   });
 
   it('decides an open student review request and records the grader', async () => {
     const { port, calls } = setup({ request: 'open', status: 'GRADED' });
-    const item = await port.decide(GRADER, REQUEST, QUESTION, body);
+    const item = await port.decide(GRADER, REQUEST, QUESTION, body, CTX);
     expect(item).toMatchObject({ requestId: REQUEST, reason: 'STUDENT_REQUEST', finalScore: 3, provisional: false });
     const decided = calls.find((c) => c.text.includes('update exams.review_requests'));
     expect(decided?.values.slice(0, 4)).toEqual([ATTEMPT, QUESTION, GRADER.adminId, 3]);
   });
 
-  it('leaves the attempt open while another item still waits for a grader', async () => {
+  it('emits a non-final exam.graded while another item still waits for grading', async () => {
     for (const other of ['NEEDS_REVIEW', 'UNDETERMINED', 'PENDING_AI', 'GRADING_AI', 'PENDING_SYMBOLIC']) {
       const { port, calls } = setup({ others: [other] });
-      await port.decide(GRADER, ATTEMPT, QUESTION, body);
-      expect(calls.some((c) => c.text.includes('update exams.attempts'))).toBe(false);
+      await port.decide(GRADER, ATTEMPT, QUESTION, body, CTX);
+      expect(calls.find((c) => c.text.includes('set grading_status'))?.values[4]).toBe(false);
+      expect(graded(calls)).toMatchObject([{ final: false }]);
     }
   });
 
   it('answers 409 for a decided request or a settled item, 404 for unknown IDs, 400 for a bad body or a score above max', async () => {
-    expect(await code(setup({ request: 'decided' }).port.decide(GRADER, REQUEST, QUESTION, body))).toBe('CONFLICT');
-    expect(await code(setup({ status: 'GRADED' }).port.decide(GRADER, ATTEMPT, QUESTION, body))).toBe('CONFLICT');
-    expect(await code(setup({ status: 'missing' }).port.decide(GRADER, ATTEMPT, QUESTION, body))).toBe('NOT_FOUND');
-    expect(await code(setup().port.decide(GRADER, 'nope', QUESTION, body))).toBe('NOT_FOUND');
-    expect(await code(setup().port.decide(GRADER, ATTEMPT, QUESTION, { score: -1, feedback: 'x' }))).toBe('VALIDATION_FAILED');
-    expect(await code(setup().port.decide(GRADER, ATTEMPT, QUESTION, { ...body, extra: 1 }))).toBe('VALIDATION_FAILED');
+    expect(await code(setup({ request: 'decided' }).port.decide(GRADER, REQUEST, QUESTION, body, CTX))).toBe('CONFLICT');
+    expect(await code(setup({ status: 'GRADED' }).port.decide(GRADER, ATTEMPT, QUESTION, body, CTX))).toBe('CONFLICT');
+    expect(await code(setup({ status: 'missing' }).port.decide(GRADER, ATTEMPT, QUESTION, body, CTX))).toBe('NOT_FOUND');
+    expect(await code(setup().port.decide(GRADER, 'nope', QUESTION, body, CTX))).toBe('NOT_FOUND');
+    expect(await code(setup().port.decide(GRADER, ATTEMPT, QUESTION, { score: -1, feedback: 'x' }, CTX))).toBe('VALIDATION_FAILED');
+    expect(await code(setup().port.decide(GRADER, ATTEMPT, QUESTION, { ...body, extra: 1 }, CTX))).toBe('VALIDATION_FAILED');
     const tooHigh = setup({ maxScore: 2 });
-    expect(await code(tooHigh.port.decide(GRADER, ATTEMPT, QUESTION, body))).toBe('VALIDATION_FAILED');
+    expect(await code(tooHigh.port.decide(GRADER, ATTEMPT, QUESTION, body, CTX))).toBe('VALIDATION_FAILED');
     expect(tooHigh.calls.some((c) => c.text.startsWith('update'))).toBe(false);
   });
 });

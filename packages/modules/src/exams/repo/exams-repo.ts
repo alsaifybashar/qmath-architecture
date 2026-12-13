@@ -1,8 +1,9 @@
 import { buildEnvelope, writeOutbox } from '@qmath/events';
-import type { Sql } from '@qmath/events';
+import type { EnvelopeContext, Sql } from '@qmath/events';
 import type { DetailType, EventData } from '@qmath/contracts/events';
 import type { CursorKey } from '@qmath/server';
-import type { ExamItemRow, ExamMode, ExamRow, GradingStatus, ItemGrade } from '../domain/exam.js';
+import { summarizeAttempt } from '../domain/exam.js';
+import type { AttemptSummary, ExamItemRow, ExamMode, ExamRow, ItemGrade, ItemStatus } from '../domain/exam.js';
 import type { AttemptRow, Bilingual, Grade, Question, TemplateRow } from '../domain/grading.js';
 
 const ATTEMPT_COLUMNS = 'attempt_id, exercise_id, status, correct, score, max_score, feedback, provisional, created_at';
@@ -206,16 +207,74 @@ export async function saveGrades(tx: Sql, userId: string, attemptId: string, gra
   );
 }
 
-/** Sets the grading status; the score is final only when COMPLETE. */
-export async function finishGrading(tx: Sql, userId: string, attemptId: string, gradingStatus: GradingStatus): Promise<void> {
-  await tx.query(
-    `update exams.attempts a set grading_status = $3, score = case when $3 = 'COMPLETE' then s.score end, max_score = s.max,
-            graded_at = case when $3 = 'COMPLETE' then now() end
-       from (select coalesce(sum(score), 0) score, coalesce(sum(max_score), 0) max from exams.attempt_items
-              where user_id = $1 and attempt_id = $2) s
-      where a.user_id = $1 and a.attempt_id = $2`,
-    [userId, attemptId, gradingStatus],
+/**
+ * Recomputes the attempt from its items and writes exam.graded to the outbox in the caller's transaction (ADR-0010):
+ * at submit and after every later grade (grader, AI, symbolic). The attempt row is locked so attemptNo and the totals
+ * cannot race a concurrent grade. Score and pass are stored only once final.
+ */
+export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string, ctx: EnvelopeContext): Promise<AttemptSummary | undefined> {
+  const attempt = (
+    await tx.query<{ template_id: string | null; course_id: string | null; created_at: Date; submitted_at: Date | null }>(
+      `select a.template_id, t.course_id, a.created_at, a.submitted_at from exams.attempts a
+         left join exams.templates t on t.template_id = a.template_id
+        where a.user_id = $1 and a.attempt_id = $2 and a.status = 'SUBMITTED' for update of a`,
+      [userId, attemptId],
+    )
+  ).rows[0];
+  if (attempt === undefined) return undefined;
+  const { rows: items } = await tx.query<{ status: ItemStatus | null; score: string | null; max_score: string | null; provisional: boolean | null; topic_ids: string[] | null }>(
+    `select i.status, i.score, i.max_score, i.provisional, q.topic_ids from exams.attempt_items i
+       left join exams.question_bank q on q.question_id = i.question_id where i.user_id = $1 and i.attempt_id = $2`,
+    [userId, attemptId],
   );
+  const summary = summarizeAttempt(
+    items.map((i) => ({
+      status: i.status,
+      score: i.score === null ? null : Number(i.score),
+      maxScore: Number(i.max_score ?? 0),
+      provisional: i.provisional,
+      topicIds: i.topic_ids ?? [],
+    })),
+  );
+  await tx.query(
+    `update exams.attempts set grading_status = $3, max_score = $4,
+            score = case when $5::boolean then $6::numeric end, passed = case when $5::boolean then $7::boolean end,
+            graded_at = case when $5::boolean then now() end
+      where user_id = $1 and attempt_id = $2`,
+    [userId, attemptId, summary.gradingStatus, summary.maxScore, summary.final, summary.score, summary.passed],
+  );
+  // shortcut: practice-set attempts (no template) emit no exam.graded until EXM-02c gives them one.
+  if (attempt.template_id === null || attempt.course_id === null) return summary;
+  const { rows } = await tx.query<{ n: number }>(
+    // Compared in SQL: a JS Date drops the microseconds and the attempt would not count itself.
+    `select count(*)::int as n from exams.attempts o join exams.attempts a on a.user_id = $1 and a.attempt_id = $3
+      where o.user_id = $1 and o.template_id = $2 and (o.created_at, o.attempt_id) <= (a.created_at, a.attempt_id)`,
+    [userId, attempt.template_id, attemptId],
+  );
+  const end = attempt.submitted_at ?? attempt.created_at;
+  await writeOutbox(
+    tx,
+    'exams',
+    buildEnvelope(
+      'exams',
+      'exam.graded',
+      {
+        userId,
+        attemptId,
+        templateId: attempt.template_id,
+        courseId: attempt.course_id,
+        score: summary.score,
+        maxScore: summary.maxScore,
+        passed: summary.passed,
+        durationSec: Math.max(0, Math.round((new Date(end).getTime() - new Date(attempt.created_at).getTime()) / 1000)),
+        attemptNo: rows[0]?.n ?? 1,
+        final: summary.final,
+        perTopic: summary.perTopic,
+      },
+      ctx,
+    ),
+  );
+  return summary;
 }
 
 /** ADR-0010: call inside the transaction of the state change the event reports. */
