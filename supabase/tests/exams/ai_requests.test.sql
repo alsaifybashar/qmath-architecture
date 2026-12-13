@@ -32,9 +32,20 @@ select throws_ok(
 select set_config('request.jwt.claims', '', true);
 reset role;
 
-set local role qm_tutor;
-select throws_ok($$select ai_request_id from exams.attempt_items$$, '42501', null, 'another module role cannot read it');
-reset role;
+create function pg_temp.tutor_denied() returns boolean language plpgsql as $$
+begin
+  set local role qm_tutor;
+  begin
+    perform ai_request_id from exams.attempt_items limit 1;
+  exception when insufficient_privilege then
+    reset role;
+    return true;
+  end;
+  reset role;
+  return false;
+end
+$$;
+select ok(pg_temp.tutor_denied(), 'another module role cannot read it');
 
 select * from finish();
 rollback;
