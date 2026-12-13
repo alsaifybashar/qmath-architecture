@@ -185,3 +185,68 @@ describe('GET /v1/health', () => {
     expect((await call(down.api.getHealth, undefined)).error?.code).toBe('DEPENDENCY_UNAVAILABLE');
   });
 });
+
+describe('POST /v1/messages/{messageId}/feedback', () => {
+  const answer = (text: string) => (text.includes('from tutor.messages m join tutor.conversations') ? [{ context_id: LESSON }] : undefined);
+
+  it('emits tutor.feedback.given for the student\'s own answer and replays an Idempotency-Key', async () => {
+    const { api, calls } = setup(answer);
+    const req = { method: 'POST', headers: { 'Idempotency-Key': '01JF9A0000000000000000000K' }, body: { rating: 'not_helpful', reasonCode: 'TOO_ADVANCED' } };
+    const first = await call(api.giveFeedback, { messageId: MSG }, req);
+    const again = await call(api.giveFeedback, { messageId: MSG }, req);
+    expect(first.result?.status).toBe(204);
+    expect(again.result).toEqual(first.result);
+    const lookup = calls.find((q) => q.text.includes('from tutor.messages m'));
+    expect(lookup).toMatchObject({ actor: { kind: 'student' }, values: [USER, MSG] });
+    const outbox = calls.filter((q) => q.text.includes('outbox'));
+    expect(outbox).toHaveLength(1);
+    const data = JSON.parse(String(outbox[0]?.values.find((v) => String(v).includes('detail-type')))) as { data: unknown };
+    expect(data.data).toEqual({ userId: USER, messageId: MSG, contextId: LESSON, rating: 'not_helpful', reasonCode: 'TOO_ADVANCED' });
+    const reused = await call(api.giveFeedback, { messageId: MSG }, { ...req, body: { rating: 'helpful' } });
+    expect(reused.error?.code).toBe('IDEMPOTENCY_KEY_REUSED');
+  });
+
+  it('answers 404 for another student\'s message or a malformed id, and emits nothing', async () => {
+    const { api, calls } = setup();
+    expect((await call(api.giveFeedback, { messageId: MSG }, { method: 'POST', body: { rating: 'helpful' } })).error?.code).toBe('NOT_FOUND');
+    expect((await call(api.giveFeedback, { messageId: 'x' }, { method: 'POST', body: { rating: 'helpful' } })).error?.code).toBe('NOT_FOUND');
+    expect(calls.some((q) => q.text.includes('outbox'))).toBe(false);
+  });
+
+  it('rejects free text as reasonCode and unknown ratings', async () => {
+    const { api } = setup(answer);
+    for (const body of [{ rating: 'helpful', reasonCode: 'my email is a@b.se' }, { rating: 'meh' }, { rating: 'helpful', userId: USER }]) {
+      expect((await call(api.giveFeedback, { messageId: MSG }, { method: 'POST', body })).error?.code).toBe('VALIDATION_FAILED');
+    }
+  });
+});
+
+describe('GET /v1/quota', () => {
+  const row = {
+    tier: 'paid', quotas: {}, soft_caps: { paid: 1_000_000 }, day: '2026-12-31', month: '2026-12-01', dq: 5, dd: 1, mq: 40, md: 3, mg: 2,
+    spend: '1000000', cap: '100000000', used: '50000000', own_cap: '60000000', own_used: '55000000',
+  };
+
+  it('reports counters against the tier quotas and the ladder step, matching the contract', async () => {
+    const { api, calls } = setup((text) => (text.includes('from today t, tier') ? [row] : undefined));
+    const { result } = await call(api.getQuota, undefined, { path: '/api/tutor/v1/quota' });
+    expect(contractErrors('Quota', result?.body)).toEqual([]);
+    expect(result?.body).toEqual({
+      tier: 'premium',
+      daily: { used: 5, limit: 60, deepUsed: 1, deepLimit: 15, resetsAt: '2027-01-01T00:00:00Z' },
+      monthly: { used: 40, limit: 1000, deepUsed: 3, deepLimit: 50, resetsAt: '2027-01-01T00:00:00Z' },
+      grading: { used: 2, limit: 200, resetsAt: '2027-01-01T00:00:00Z' },
+      globalState: 'normal',
+      poolState: 'pool85',
+      spendSoftCapReached: true,
+    });
+    expect(calls[0]).toMatchObject({ actor: { kind: 'system' }, values: [USER] });
+  });
+
+  it('reads a user without counters as free and a month without pools as full', async () => {
+    const empty = { ...row, tier: null, soft_caps: {}, dq: 0, dd: 0, mq: 0, md: 0, mg: 0, spend: '0', cap: '0', used: '0', own_cap: null, own_used: null };
+    const { api } = setup((text) => (text.includes('from today t, tier') ? [empty] : undefined));
+    const { result } = await call(api.getQuota, undefined, { path: '/api/tutor/v1/quota' });
+    expect(result?.body).toMatchObject({ tier: 'free', daily: { used: 0, limit: 10 }, globalState: 'cap100', poolState: 'pool100', spendSoftCapReached: false });
+  });
+});
