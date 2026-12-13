@@ -228,9 +228,12 @@ describe.skipIf(url === undefined)('content routes and events against Postgres',
     expect(res.status).toBe(404);
   });
 
-  it('config.deployed puts content into maintenance: 503 MAINTENANCE on routes, health stays up', async () => {
-    await enqueue(ctx, 'config.deployed', ulid(), { ...eventFixtures['config.deployed'].data, modulesInMaintenance: ['content'] });
-    await drain(ctx);
+  it('config.deployed (once per eventId) puts content into maintenance: 503 MAINTENANCE on routes, health stays up', async () => {
+    const eventId = ulid();
+    const data = { ...eventFixtures['config.deployed'].data, modulesInMaintenance: ['content'] };
+    await enqueue(ctx, 'config.deployed', eventId, data);
+    await enqueue(ctx, 'config.deployed', eventId, data);
+    expect(await drain(ctx)).toMatchObject({ handled: 1, duplicate: 1 });
     const a = api(ctx);
     expect(await invoke(a.listCourses, request('/v1/courses'), undefined)).toMatchObject({ status: 503, code: 'MAINTENANCE' });
     expect(await invoke(a.getHealth, request('/v1/health'), undefined)).toMatchObject({ status: 200, body: { status: 'ok', module: 'content', version: 'it' } });
@@ -325,7 +328,7 @@ async function drain(ctx: Ctx, writeExportPart: (key: string, body: string) => P
     method: 'POST',
     headers: { authorization: `Bearer ${signConsumerToken('content', SECRET, Date.now() / 1000)}` },
   });
-  return (await consume(post)).body as { failed: number; handled: number };
+  return (await consume(post)).body as { failed: number; handled: number; duplicate: number };
 }
 
 async function putProgress(ctx: Ctx): Promise<void> {

@@ -5,7 +5,7 @@ import { createModuleDb, type ModuleDb } from '../../../src/db.js';
  * A `ModuleDb` for `qm_content` whose transactions are savepoints inside one outer transaction on a single owner
  * connection. Everything the module writes goes away on `rollback()`, so the shared local database is left as it was.
  * `owner` runs fixtures and assertions as the table owner.
- * shortcut: a copy of test/integration/admin/rolled-back-db.ts (ADM-07); move both to a shared test helper once one path owns it.
+ * shortcut: a copy of the ADM-07 helper (PR #116, test/integration/admin/rolled-back-db.ts); move both to a shared test helper once one path owns it.
  */
 export async function rolledBackContentDb(url: string): Promise<{ db: ModuleDb; owner: pg.Client; rollback: () => Promise<void> }> {
   const owner = new pg.Client({ connectionString: url });
