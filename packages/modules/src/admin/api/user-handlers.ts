@@ -2,7 +2,7 @@ import { parseJsonBody, parsePageParams, problems, readBody, ulid } from '@qmath
 import type { HttpResult, ValidationIssue } from '@qmath/server';
 import type { ProfileAdminPort } from '../../profile/admin/index.js';
 import { recordExportJob } from '../gdpr/export-job.js';
-import { assertNoQuery } from '../domain/query.js';
+import { assertNoQuery, checkParams } from '../domain/query.js';
 import type { AdminContext, WithAdmin } from './with-admin.js';
 
 /** Next.js 15 passes dynamic segments as a promise. */
@@ -37,10 +37,7 @@ async function userIdOf(_request: Request, { params }: UserRouteArgs): Promise<{
 
 function parseSearch(params: URLSearchParams): string {
   const issues: ValidationIssue[] = [];
-  for (const name of new Set(params.keys())) {
-    if (!SEARCH_PARAMS.includes(name)) issues.push({ path: name, message: 'Unknown query parameter' });
-    else if (params.getAll(name).length > 1) issues.push({ path: name, message: 'Given more than once' });
-  }
+  checkParams(params, SEARCH_PARAMS, issues);
   const q = params.get('q') ?? '';
   if (q.length < 1 || q.length > 254) issues.push({ path: 'q', message: 'Must be 1 to 254 characters' });
   if (issues.length > 0) throw problems.validationFailed(issues);
