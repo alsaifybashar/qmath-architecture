@@ -1,0 +1,45 @@
+import type { Locale } from '../../i18n/config';
+
+export interface InboxMessages {
+  heading: string;
+  empty: string;
+  markAllRead: string;
+  markRead: string;
+  unread: string;
+  open: string;
+  more: string;
+  loading: string;
+  unavailable: string;
+  failed: string;
+}
+
+const MESSAGES: Record<Locale, InboxMessages> = {
+  en: {
+    heading: 'Notifications',
+    empty: 'No notifications yet.',
+    markAllRead: 'Mark all as read',
+    markRead: 'Mark as read',
+    unread: 'Unread',
+    open: 'Open',
+    more: 'Show older',
+    loading: 'Loading notifications…',
+    unavailable: 'Notifications are not available right now. Everything else works as usual.',
+    failed: 'That did not work. Try again.',
+  },
+  sv: {
+    heading: 'Notiser',
+    empty: 'Inga notiser än.',
+    markAllRead: 'Markera alla som lästa',
+    markRead: 'Markera som läst',
+    unread: 'Oläst',
+    open: 'Öppna',
+    more: 'Visa äldre',
+    loading: 'Laddar notiser…',
+    unavailable: 'Notiserna är inte tillgängliga just nu. Allt annat fungerar som vanligt.',
+    failed: 'Det gick inte. Försök igen.',
+  },
+};
+
+export function inboxMessages(locale: Locale): InboxMessages {
+  return MESSAGES[locale];
+}
