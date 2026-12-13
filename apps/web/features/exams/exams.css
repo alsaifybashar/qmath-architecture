@@ -1,0 +1,68 @@
+.qm-exam-list,
+.qm-exam-questions {
+  display: grid;
+  gap: var(--qm-space-6);
+  padding-left: 0;
+  list-style: none;
+  max-width: 48rem;
+}
+
+.qm-exam-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--qm-space-4);
+  padding: var(--qm-space-2) var(--qm-space-4);
+  border: 1px solid var(--qm-border);
+  border-radius: var(--qm-radius);
+  background: var(--qm-surface);
+}
+
+.qm-exam-bar p {
+  margin: 0;
+}
+
+.qm-exam-option {
+  display: block;
+  padding: var(--qm-space-1) 0;
+}
+
+.qm-exam-answer {
+  display: grid;
+  gap: var(--qm-space-1);
+}
+
+.qm-exam-answer input,
+.qm-exam-answer textarea {
+  font: inherit;
+  max-width: 40rem;
+}
+
+.qm-exam-total {
+  font-size: var(--qm-text-lg);
+}
+
+.qm-exam-questions table {
+  border-collapse: collapse;
+}
+
+.qm-exam-questions th,
+.qm-exam-questions td {
+  padding: var(--qm-space-1) var(--qm-space-3);
+  text-align: left;
+  vertical-align: top;
+  font-weight: normal;
+}
+
+.qm-exam-questions th p,
+.qm-exam-questions td p {
+  margin: 0;
+}
+
+/* The tutor is closed during an exam (423 IN_EXAM): its menu entry is hidden while an attempt is on the page. */
+body:has(.qm-exam-attempt) .qm-app-nav li:has(> a[href$='/tutor']) {
+  display: none;
+}
