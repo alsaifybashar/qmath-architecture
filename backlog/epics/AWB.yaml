@@ -13,15 +13,25 @@ tasks:
     acceptance: ["pnpm turbo run lint typecheck test build --filter=@qmath/admin"]
     done_when: "Only users with an admin.admins row and aal2 get in; nav items follow roles admin-super/support/finance/cms-editor/cms-reviewer."
   - id: AWB-02
-    title: User support views (search, view, suspend, subscriptions, refunds)
+    title: User support views (search, view, suspend, reinstate, export)
     wave: 3
     role: frontend
-    depends_on: [AWB-01, PRF:admin-port, BIL:admin-port, ADM-02c]
-    owns_paths: [apps/admin/features/users/**, apps/admin/features/billing/**, "apps/admin/app/(app)/(console)/users/**", "apps/admin/app/(app)/(console)/billing/**"]
+    depends_on: [AWB-01, PRF:admin-port, ADM-02c]
+    owns_paths: [apps/admin/features/users/**, "apps/admin/app/(app)/(console)/users/**", backlog/epics/AWB.yaml, backlog/epics/ADM.yaml]
     inputs: [docs/architecture/contracts/api.md#4.11, docs/architecture/README.md#5.11]
     srs: [FR-ADM-03]
     acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin"]
-    done_when: "Suspend and refund need a reason and show the audit reference returned by the admin route."
+    done_when: "Suspend needs a reason and shows the audit reference (the route's x-correlation-id, searchable in the audit log)."
+  - id: AWB-02b
+    title: Billing support views (subscriptions, refunds)
+    wave: 3
+    role: frontend
+    depends_on: [AWB-02, BIL:admin-port, ADM-02i]
+    owns_paths: [apps/admin/features/billing/**, "apps/admin/app/(app)/(console)/billing/**", "apps/admin/app/(app)/(console)/users/*/billing/**"]
+    inputs: [docs/architecture/contracts/api.md#4.11, docs/architecture/README.md#5.11]
+    srs: [FR-ADM-03]
+    acceptance: ["pnpm turbo run lint typecheck test --filter=@qmath/admin"]
+    done_when: "Refund and subscription cancel need a reason and show the audit reference (the route's x-correlation-id, searchable in the audit log)."
   - id: AWB-03
     title: GDPR export/erasure console with step-up and two-person approval
     wave: 3
