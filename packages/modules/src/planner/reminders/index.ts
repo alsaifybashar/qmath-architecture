@@ -37,7 +37,8 @@ export interface JobResult {
 /**
  * `planner-reminders`, every minute (README §5.7, §7). In one transaction, as the system actor: marks every due
  * reminder fired and writes `planner.reminder.due` to the outbox for each, so an event goes out exactly when its row is
- * marked. `skip locked` lets an overlapping run take other rows; a crash rolls both back for the next run.
+ * marked. `skip locked` lets an overlapping run take other rows; a crash rolls both back for the next run. Reminders
+ * of a student paused for erasure (planner.reminder_pauses) stay unfired, and fire after a cancellation if still due.
  */
 export async function runReminders(db: ModuleDb, nowMs = Date.now()): Promise<JobResult> {
   return db.run({ kind: 'system' }, async (tx) => {
@@ -46,6 +47,7 @@ export async function runReminders(db: ModuleDb, nowMs = Date.now()): Promise<Jo
          select reminder_id from planner.reminders
           where fired_at is null and due_at <= $1
             and not exists (select 1 from planner.tombstones t where t.user_id = planner.reminders.user_id)
+            and not exists (select 1 from planner.reminder_pauses p where p.user_id = planner.reminders.user_id)
           order by due_at limit $2 for update skip locked
        )
        update planner.reminders r set fired_at = $1
@@ -89,6 +91,7 @@ export async function runDailyDigest(db: ModuleDb, nowMs = Date.now()): Promise<
       `select distinct on (user_id) user_id, item_id, type, title, due_at from planner.items
         where completed_at is null and (due_at at time zone 'Europe/Stockholm')::date = $1::date
           and not exists (select 1 from planner.tombstones t where t.user_id = planner.items.user_id)
+          and not exists (select 1 from planner.reminder_pauses p where p.user_id = planner.items.user_id)
         order by user_id, due_at, item_id`,
       [today],
     );
