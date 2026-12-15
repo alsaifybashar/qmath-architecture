@@ -37,6 +37,7 @@
     "@qmath/events": "workspace:*",
     "@qmath/server": "workspace:*",
     "pg": "^8.23.1",
+    "stripe": "^23.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
