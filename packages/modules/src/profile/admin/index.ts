@@ -4,6 +4,7 @@ import type { AdminGroup, AdminIdentity } from '@qmath/authz';
 import { buildEnvelope, writeOutbox, type Sql } from '@qmath/events';
 import { problems, ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
+import { ERASURE_GRACE_DAYS } from '../domain/schemas.js';
 import { iso } from '../repo/profile-repo.js';
 
 export type AdminUserStatus = 'active' | 'suspended' | 'erasure_pending';
@@ -37,9 +38,66 @@ export interface ProfileAdminPort {
   reinstateUser(admin: AdminIdentity, userId: string, ctx: AdminCallContext): Promise<AdminUserOverview>;
   /** GDPR export on the user's behalf. 429, as on the student route, while one is pending or processing. */
   requestExport(admin: AdminIdentity, userId: string, ctx: AdminCallContext): Promise<{ exportRequestId: string }>;
+  /**
+   * The approved half of a two-person erasure (events.md §6.1 step 1, one transaction): the GRACE tracker under the
+   * admin's request ID, the ban and sign-out, and user.deletion.requested. Idempotent on the request ID, so the admin
+   * side can retry; 409 when another erasure is already open for the user.
+   */
+  approveErasure(admin: AdminIdentity, requestId: string, userId: string, ctx: AdminCallContext): Promise<ErasureTracker>;
+  /** Ends an erasure in GRACE, lifts the ban unless the account is suspended, emits user.deletion.cancelled. 409 after grace. */
+  cancelErasure(admin: AdminIdentity, requestId: string, ctx: AdminCallContext): Promise<ErasureTracker>;
+  /** Erasure trackers, newest first, before the given request ID. */
+  listErasures(admin: AdminIdentity, before: string | undefined, limit: number): Promise<ErasureTracker[]>;
+  /** Re-emits user.deleted for an erasure in progress; every participant's erasure handler is idempotent. */
+  redriveErasure(admin: AdminIdentity, requestId: string, ctx: AdminCallContext): Promise<void>;
+}
+
+export interface ErasureTracker {
+  requestId: string;
+  userId: string;
+  status: 'GRACE' | 'EXECUTING' | 'COMPLETED' | 'CANCELLED' | 'STUCK';
+  modules: { module: string; status: 'PENDING' | 'DONE' }[];
+  requestedAt: string;
+  executeAt: string;
+  stuck: boolean;
+}
+
+interface DsrRow {
+  request_id: string;
+  user_id: string;
+  status: 'GRACE' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  requested_by: 'student' | 'admin';
+  participants: string[];
+  completed_participants: string[];
+  execute_at: Date;
+  created_at: Date;
+  stuck: boolean;
+}
+
+// Matches gdpr-tracker-check: an erasure in progress for more than 72 h after it started is stuck.
+const DSR_COLUMNS = `request_id, user_id, status, requested_by, participants, completed_participants, execute_at, created_at,
+  (status = 'IN_PROGRESS' and execute_at < now() - interval '72 hours') as stuck`;
+
+const tracker = (r: DsrRow): ErasureTracker => ({
+  requestId: r.request_id,
+  userId: r.user_id,
+  status: r.stuck ? 'STUCK' : r.status === 'IN_PROGRESS' ? 'EXECUTING' : r.status,
+  modules: r.participants.map((module) => ({ module, status: r.completed_participants.includes(module) ? 'DONE' : 'PENDING' })),
+  requestedAt: iso(r.created_at),
+  executeAt: iso(r.execute_at),
+  stuck: r.stuck,
+});
+
+async function findErasure(tx: Sql, requestId: string, lock = false): Promise<DsrRow | undefined> {
+  const { rows } = await tx.query<DsrRow>(
+    `select ${DSR_COLUMNS} from profile.dsr where request_id = $1 and kind = 'erasure'${lock ? ' for update' : ''}`,
+    [requestId],
+  );
+  return rows[0];
 }
 
 const SUPPORT: readonly AdminGroup[] = ['admin-support'];
+const SUPER: readonly AdminGroup[] = ['admin-super'];
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 // Events carry no free text (README §2); the operator's reason stays in the audit row.
@@ -166,6 +224,104 @@ export function createProfileAdmin(db: ModuleDb): ProfileAdminPort {
           buildEnvelope('profile', 'user.export.requested', { exportRequestId, userId }, { correlationId: ctx.correlationId }),
         );
         return { exportRequestId };
+      });
+    },
+
+    async approveErasure(admin, requestId, userId, ctx) {
+      assertAdmin(admin, SUPER);
+      assertUserId(userId);
+      if (!ULID.test(requestId)) throw problems.notFound();
+      return system(async (tx) => {
+        await lockUser(tx, userId);
+        const done = await findErasure(tx, requestId);
+        if (done) {
+          if (done.user_id !== userId) throw problems.conflict();
+          return tracker(done);
+        }
+        const { rows } = await tx.query<{ tenant_id: string }>('select tenant_id from profile.users where user_id = $1', [userId]);
+        const tenant = rows[0]?.tenant_id;
+        if (tenant === undefined) throw problems.notFound();
+        const open = await tx.query(
+          `select 1 from profile.dsr where user_id = $1 and kind = 'erasure' and status in ('GRACE', 'IN_PROGRESS') limit 1`,
+          [userId],
+        );
+        if (open.rows.length > 0) throw problems.conflict({ detail: 'An erasure is already open for this user.' });
+        const executeAt = new Date(Date.now() + ERASURE_GRACE_DAYS * 86_400_000);
+        executeAt.setUTCMilliseconds(0);
+        await tx.query(
+          `insert into profile.dsr (request_id, user_id, tenant_id, kind, status, requested_by, execute_at, participants)
+           values ($1, $2, $3, 'erasure', 'GRACE', 'admin', $4, $5)`,
+          [requestId, userId, tenant, executeAt, [...GDPR_PARTICIPANT_MODULES]],
+        );
+        await tx.query('select profile.ban_for_erasure($1)', [userId]);
+        await writeOutbox(
+          tx,
+          'profile',
+          buildEnvelope(
+            'profile',
+            'user.deletion.requested',
+            { userId, erasureRequestId: requestId, requestedBy: 'admin', executeAt: iso(executeAt) },
+            { correlationId: ctx.correlationId },
+          ),
+        );
+        return tracker((await findErasure(tx, requestId)) as DsrRow);
+      });
+    },
+
+    async cancelErasure(admin, requestId, ctx) {
+      assertAdmin(admin, SUPPORT);
+      if (!ULID.test(requestId)) throw problems.notFound();
+      return system(async (tx) => {
+        const row = await findErasure(tx, requestId, true);
+        if (!row) throw problems.notFound();
+        if (row.status === 'CANCELLED') return tracker(row);
+        if (row.status !== 'GRACE') throw problems.conflict({ detail: 'The grace period is over; the erasure is running.' });
+        await tx.query(`update profile.dsr set status = 'CANCELLED', updated_at = now() where request_id = $1`, [requestId]);
+        // Lifts the erasure ban, or keeps the account banned if it is suspended.
+        await tx.query('select profile.apply_suspension($1)', [row.user_id]);
+        await writeOutbox(
+          tx,
+          'profile',
+          buildEnvelope(
+            'profile',
+            'user.deletion.cancelled',
+            { userId: row.user_id, erasureRequestId: requestId, actor: admin.adminId },
+            { correlationId: ctx.correlationId },
+          ),
+        );
+        return tracker({ ...row, status: 'CANCELLED' });
+      });
+    },
+
+    async listErasures(admin, before, limit) {
+      assertAdmin(admin, SUPPORT);
+      return system(async (tx) => {
+        const { rows } = await tx.query<DsrRow>(
+          `select ${DSR_COLUMNS} from profile.dsr
+            where kind = 'erasure' and ($1::text is null or request_id < $1) order by request_id desc limit $2`,
+          [before ?? null, limit],
+        );
+        return rows.map(tracker);
+      });
+    },
+
+    async redriveErasure(admin, requestId, ctx) {
+      assertAdmin(admin, SUPER);
+      if (!ULID.test(requestId)) throw problems.notFound();
+      await system(async (tx) => {
+        const row = await findErasure(tx, requestId, true);
+        if (!row) throw problems.notFound();
+        if (row.status !== 'IN_PROGRESS') throw problems.conflict({ detail: 'Only an erasure in progress can be re-driven.' });
+        await writeOutbox(
+          tx,
+          'profile',
+          buildEnvelope(
+            'profile',
+            'user.deleted',
+            { userId: row.user_id, erasureRequestId: requestId, requestedBy: row.requested_by === 'student' ? 'self' : 'admin', requestedAt: iso(row.created_at) },
+            { correlationId: ctx.correlationId },
+          ),
+        );
       });
     },
   };

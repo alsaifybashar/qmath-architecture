@@ -62,6 +62,18 @@ describe('createPlaneMiddleware', () => {
     expect(response.headers.getSetCookie()).toEqual(['sb-x=new; HttpOnly', 'sb-x.1=; Max-Age=0']);
   });
 
+  it('serves the iCal feed with no referrer and never refreshes the session on it', async () => {
+    const session = vi.fn(async () => ({ cookie: 'sb-x=new', setCookie: ['sb-x=new; HttpOnly'] }));
+    const { middleware, forwarded } = setup({ session });
+    const response = await middleware(get('/api/planner/v1/ical/tok.ics', { cookie: 'sb-x=old' }));
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(session).not.toHaveBeenCalled();
+    expect(forwarded[0]?.get('cookie')).toBe('sb-x=old');
+    expect(response.headers.get('x-correlation-id')).toBeTruthy();
+    expect((await middleware(get('/api/planner/v1/ical-feed'))).headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+  });
+
   it('serves the request with the old cookies when the session refresh fails', async () => {
     const { middleware, forwarded } = setup({ session: () => Promise.reject(new Error('auth down')) });
     const response = await middleware(get('/en', { cookie: 'sb-x=old' }));

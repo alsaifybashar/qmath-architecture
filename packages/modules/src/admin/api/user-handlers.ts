@@ -1,7 +1,7 @@
 import { parseJsonBody, parsePageParams, problems, readBody, ulid } from '@qmath/server';
 import type { HttpResult, ValidationIssue } from '@qmath/server';
 import type { ProfileAdminPort } from '../../profile/admin/index.js';
-import { recordExportJob } from '../gdpr/export-job.js';
+import { recordAcceptedJob } from '../gdpr/jobs.js';
 import { assertNoQuery, checkParams } from '../domain/query.js';
 import type { AdminContext, WithAdmin } from './with-admin.js';
 
@@ -24,6 +24,10 @@ export const unavailableUserSupport: ProfileAdminPort = {
   suspendUser: unavailable,
   reinstateUser: unavailable,
   requestExport: unavailable,
+  approveErasure: unavailable,
+  cancelErasure: unavailable,
+  listErasures: unavailable,
+  redriveErasure: unavailable,
 };
 
 const ok = (body: unknown): HttpResult => ({ status: 200, body });
@@ -46,7 +50,7 @@ function parseSearch(params: URLSearchParams): string {
 }
 
 /** `{reason}` (ReasonRequest). The reason goes to the audit row only, never into an event. */
-function parseReason(raw: string, required: boolean): string | undefined {
+export function parseReason(raw: string, required: boolean): string | undefined {
   if (raw.trim() === '' && !required) return undefined;
   const body = parseJsonBody(raw);
   const reason = (body as { reason?: unknown } | null)?.reason;
@@ -107,7 +111,9 @@ export function createUserHandlers(withAdmin: WithAdmin, users: ProfileAdminPort
           async () => {
             const { exportRequestId } = await users.requestExport(ctx.admin, userId, { correlationId: ctx.correlationId });
             const jobId = newId();
-            await ctx.run((tx) => recordExportJob(tx, { jobId, adminId: ctx.admin.adminId, requestId: ctx.requestId, userId, exportRequestId }));
+            await ctx.run((tx) =>
+              recordAcceptedJob(tx, { jobId, kind: 'export', adminId: ctx.admin.adminId, requestId: ctx.requestId, params: { userId }, result: { exportRequestId } }),
+            );
             // The job is already SUCCEEDED, so nothing else will write the outcome.
             ctx.audit.settled = true;
             return { status: 202, body: { jobId, exportRequestId } };

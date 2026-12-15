@@ -131,9 +131,8 @@ describe('POST /v1/users/{userId}/exports', () => {
     expect(result).toMatchObject({ status: 202, body: { jobId: expect.stringMatching(/^01JTESTID/), exportRequestId: '01JTESTEXP0RT000000000000A' } });
     expect(portCalls).toEqual([['requestExport', USER, { correlationId: 'corr-12345678' }]]);
     const insert = calls.find((c) => c.text.includes('insert into admin.jobs'));
-    expect(insert?.text).toContain("'export'");
     expect(audits.map((a) => [a.phase, a.result])).toEqual([['intent', null], ['outcome', 'SUCCESS']]);
-    expect(insert?.values).toEqual([jobId, ADMIN_ID, expect.any(String), JSON.stringify({ userId: USER }), JSON.stringify({ exportRequestId: '01JTESTEXP0RT000000000000A' })]);
+    expect(insert?.values).toEqual([jobId, 'export', ADMIN_ID, expect.any(String), JSON.stringify({ userId: USER }), JSON.stringify({ exportRequestId: '01JTESTEXP0RT000000000000A' })]);
   });
 
   it('passes a profile refusal through and records no job', async () => {

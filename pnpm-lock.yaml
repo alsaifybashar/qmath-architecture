@@ -245,12 +245,18 @@ importers:
       '@qmath/modules':
         specifier: workspace:*
         version: link:../../packages/modules
+      '@qmath/render':
+        specifier: workspace:*
+        version: link:../../packages/render
       '@qmath/server':
         specifier: workspace:*
         version: link:../../packages/server
       '@sentry/nextjs':
         specifier: ^11.25.0
         version: 11.25.0(next@15.5.29(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+      katex:
+        specifier: ^0.19.1
+        version: 0.19.1
       next:
         specifier: ^15.5.29
         version: 15.5.29(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

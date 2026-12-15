@@ -19,8 +19,10 @@
     "@qmath/authz": "workspace:*",
     "@qmath/contracts": "workspace:*",
     "@qmath/modules": "workspace:*",
+    "@qmath/render": "workspace:*",
     "@qmath/server": "workspace:*",
     "@sentry/nextjs": "^11.25.0",
+    "katex": "^0.19.1",
     "next": "^15.5.29",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

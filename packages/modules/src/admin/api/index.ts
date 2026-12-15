@@ -4,6 +4,7 @@ import type { AiSpendPort, HealthPorts } from '../domain/ports/index.js';
 import type { PublishClientConfig } from '../client-config/index.js';
 import { createConfigHandlers } from './config-handlers.js';
 import { createAdminHandlers } from './handlers.js';
+import { createGdprHandlers } from './gdpr-handlers.js';
 import { createUserHandlers, unavailableUserSupport } from './user-handlers.js';
 import type { ProfileAdminPort } from '../../profile/admin/index.js';
 import { createWithAdmin } from './with-admin.js';
@@ -28,6 +29,7 @@ export function createAdminApi(deps: AdminApiDeps) {
     withAdmin,
     ...createAdminHandlers(withAdmin, health),
     ...createUserHandlers(withAdmin, userSupport, rest.newId),
+    ...createGdprHandlers(withAdmin, userSupport, rest.newId),
     ...createConfigHandlers(withAdmin, { aiSpend, ...clock, ...(publishClientConfig === undefined ? {} : { publishClientConfig }) }),
   };
 }
@@ -36,4 +38,5 @@ export type { AdminContext, AdminRouteSpec, RequestContext, WithAdmin, WithAdmin
 export { createWithAdmin } from './with-admin.js';
 export type { JobRouteArgs } from './handlers.js';
 export type { UserRouteArgs } from './user-handlers.js';
+export type { GdprRouteArgs } from './gdpr-handlers.js';
 export type { FlagRouteArgs, MaintenanceRouteArgs } from './config-handlers.js';
