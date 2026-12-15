@@ -15,7 +15,9 @@ Prices are list prices as of 2026-12. Check them at sign-up.
 | 5 | PLT-06, TUT, PLT-08 | AWS account for Bedrock and the off-site bucket ([bedrock-account-setup.md](bedrock-account-setup.md)) |
 | Later | BIL, NTF, PLT-05 social sign-in, launch | Stripe, Resend, Google/Microsoft/Apple OAuth apps, PostHog EU, `qmath-prod`, domain |
 
-Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#delivery-plan-2026-12-06)) needs steps 1–3 only.
+Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#delivery-plan-2026-12-06)) needs steps 1–3 only. Once they are done, every PR gets web and admin preview URLs on `qmath-dev`, and every push to `main` migrates dev and runs the smoke checks.
+
+**Check the previews:** `GET /api/<module>/v1/health` on a preview returns `200 {"status":"ok",...}` for each wired module (it also checks the database login). Send the header `x-vercel-protection-bypass` if the preview is protected. Next, `select platform.trigger_consumers();` in the dev SQL editor returns more than 0 while a queue has messages, and the Vercel logs show a 2xx from `/api/internal/consumers/<module>`.
 
 ## 1. Supabase
 
@@ -24,8 +26,22 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
 3. Note the project ref (it appears in the project URL). It becomes the GitHub variable `SUPABASE_PROJECT_REF`.
 4. Create a personal access token (Account → Access tokens). It becomes the GitHub secret `SUPABASE_ACCESS_TOKEN`.
 5. Leave extensions, schemas and RLS alone: migrations enable `pgmq`, `pg_cron`, `pg_net` and `pgtap` (PLT-01) and create the schemas (PLT-02).
-6. Auth settings that live in the dashboard are recorded here by PLT-05 when it ships: site URL and redirect URLs, the custom access-token hook, TOTP MFA, and the providers.
-7. Wait to create `qmath-prod` until launch preparation. It uses the same steps, a separate GitHub environment, and the Pro plan.
+6. Apply the migrations once from a laptop to prove they run: `pnpm exec supabase link --project-ref <ref>`, then `pnpm exec supabase db push`. From then on `deploy.yml` applies them on every push to `main`.
+7. Create one login role per module. The migrations create only the NOLOGIN roles `qm_<module>`, and `createModuleDb` (`packages/modules/src/db.ts`) runs `set local role qm_<module>` in every transaction. Run this in the SQL editor once per module, with a new generated password each time. Don't save the SQL anywhere:
+
+   ```sql
+   create role qm_profile_login login noinherit password '<generated>';
+   grant qm_profile to qm_profile_login;
+   ```
+
+   Do this for all 11 modules (`profile`, `content`, `exams`, `tutor`, `analytics`, `adaptive`, `planner`, `notifications`, `gamification`, `billing`, `admin`). Each module gets the Vercel variable `<MODULE>_DATABASE_URL`, which points at the Supavisor **transaction pooler** (port 6543). Copy the host from **Connect → Transaction pooler**. Supavisor needs the user written as `<role>.<project-ref>`:
+
+   `postgresql://qm_profile_login.<project-ref>:<password>@<pooler-host>:6543/postgres?sslmode=require`
+8. In **Vault**, create the secrets that let `pg_cron` wake the event consumers (`platform.trigger_consumers`). Until both exist, events wait in their queues:
+   - `qmath_app_base_url`: the origin of the web deployment that runs the consumers (the dev production URL of `qmath-web`, with no trailing slash);
+   - `qmath_consumer_secret`: 32 random bytes in hex, the same value as the Vercel variable `CONSUMER_SECRET`.
+9. Auth settings: set the site URL, and add the redirect URLs, including the preview wildcard `https://qmath-web-*-<team-slug>.vercel.app/**` and the admin preview equivalent. Turn on TOTP MFA (admin routes need `aal2`). When PLT-05 ships, it records the custom access-token hook and the providers here.
+10. Wait to create `qmath-prod` until launch preparation. It uses the same steps, a separate GitHub environment, and the Pro plan.
 
 **Cost:** Free plan while there is only dev. Free projects pause after a week without activity, and there are no daily backups. Pro costs USD 25/month per organization, which includes USD 10 of compute credit (one small instance), plus about USD 10/month for each additional project. Set the spend cap on.
 
@@ -36,11 +52,30 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    - `qmath-web` with root directory `apps/web`
    - `qmath-admin` with root directory `apps/admin`
 
-   Both use the Next.js framework preset, and pnpm installs from the repository root.
+   Both use the Next.js framework preset, and pnpm installs from the repository root. Import a third project, `qmath-grader`, with root directory `services/grader` (Python, `api/grade.py`). Its only variables are `GRADER_SECRET` and `QMATH_PROBLEM_BASE_URL`.
 3. In each project, check that **Settings → Functions → Region** is `arn1` (Stockholm). `vercel.json` (PLT-04) also pins it.
 4. Turn on **Spend Management** with a hard limit (PLT-07 documents the amount).
 5. Create a team access token. It becomes the GitHub secret `VERCEL_TOKEN`. Note the team ID and both project IDs for step 3.
-6. Environment variables (Supabase URL and anon key, and later Sentry DSN and OIDC role ARNs) are set per environment in each project. The task that introduces each variable lists it in its PR.
+6. Set the environment variables for **Production** and **Preview**. Both point at `qmath-dev` until `qmath-prod` exists. A module whose variables are missing answers its health route with `503 DEPENDENCY_UNAVAILABLE` ("Configuration is incomplete") but does not fail the build, so the later rows can wait.
+
+   | Project | Variable | Value | When |
+   |---|---|---|---|
+   | web, admin | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_ANON_KEY` | from the Supabase API settings | now |
+   | web | `<MODULE>_DATABASE_URL` for the 10 student modules | step 1.7 | now |
+   | admin | `ADMIN_DATABASE_URL`, `PROFILE_DATABASE_URL` | step 1.7 | now |
+   | web | `CONSUMER_SECRET` | the same value as Vault `qmath_consumer_secret` | now |
+   | web | `APP_BASE_URL` | the public origin of `qmath-web` | now |
+   | web | `CONTENT_ENTITLEMENT_KEYS`, `BILLING_PLANS` | the content and billing modules define the formats | now |
+   | admin | `ADMIN_APP_ORIGINS` | the admin origins, comma-separated | now |
+   | admin | `CRON_SECRET` | random; Vercel Cron sends it to `/api/internal/jobs/audit-export` | now |
+   | web, admin | `QMATH_CSP_REPORT_ONLY` | `true` for the first previews, then remove | now |
+   | web, admin | `QMATH_PROBLEM_BASE_URL` | the problem-type base URL | optional |
+   | web, admin | `SENTRY_DSN` | step 4 | Sentry |
+   | web, admin | `AWS_ROLE_ARN`, `AWS_REGION=eu-north-1`; admin also `AUDIT_BUCKET` | step 5 | AWS |
+   | web | `RESEND_API_KEY`, `NOTIFICATIONS_EMAIL_FROM`, `NOTIFICATIONS_UNSUBSCRIBE_SECRET`, `OPS_ALERT_EMAIL` | Resend | later |
+
+   Secrets that rotate (`CONSUMER_SECRET`, `NOTIFICATIONS_UNSUBSCRIBE_SECRET`) also accept a `*_PREVIOUS` value during rotation. A task that adds a variable adds it to this table in its PR.
+7. **Deployment Protection:** leave Vercel Authentication on for previews. Create a **Protection Bypass for Automation** secret; it becomes the GitHub secret `VERCEL_AUTOMATION_BYPASS_SECRET`, which the `deploy.yml` smoke checks use.
 
 **Cost:** about USD 20/month for one seat on Pro. Usage beyond the included allowance stays within the spend limit.
 
@@ -59,8 +94,10 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | Secret | `SUPABASE_ACCESS_TOKEN` | Supabase personal access token |
    | Secret | `SUPABASE_DB_PASSWORD` | `qmath-dev` database password |
    | Secret | `VERCEL_TOKEN` | Vercel team token |
+   | Secret | `VERCEL_AUTOMATION_BYPASS_SECRET` | step 2.7 (optional, for smoke checks on protected deployments) |
 
 4. Branch protection on `main`: require the `ci-gate` check and one approving review.
+5. Leave the repository variable `PROD_DEPLOY_ENABLED` unset until `qmath-prod` exists; `deploy.yml` then skips prod.
 
 **Cost:** USD 0 at current usage.
 
