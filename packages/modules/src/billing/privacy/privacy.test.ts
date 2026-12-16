@@ -23,6 +23,7 @@ describe('billingPrivacy.export', () => {
       if (text.includes('billing.customers')) return [{ stripe_customer_id: 'cus_1' }];
       if (text.includes('billing.subscriptions')) return [{ stripe_subscription_id: 'sub_1' }];
       if (text.includes('billing.invoices')) return [{ stripe_invoice_id: 'in_1' }, { stripe_invoice_id: 'in_2' }];
+      if (text.includes('billing.complimentary_grants')) return [{ until: 'u' }];
       if (text.includes('billing.idempotency_keys')) return [{ scoped_key: `${USER}#k` }];
       return [];
     });
@@ -31,9 +32,10 @@ describe('billingPrivacy.export', () => {
       customer: { stripe_customer_id: 'cus_1' },
       subscriptions: [{ stripe_subscription_id: 'sub_1' }],
       invoices: [{ stripe_invoice_id: 'in_1' }, { stripe_invoice_id: 'in_2' }],
+      complimentaryGrants: [{ until: 'u' }],
       idempotencyKeys: [{ scoped_key: `${USER}#k` }],
     });
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(5);
     for (const c of calls) {
       expect(c.values).toEqual([USER]);
       expect(c.text).toMatch(/where user_id = \$1/);
@@ -43,7 +45,7 @@ describe('billingPrivacy.export', () => {
 
   it('returns empty classes for a user with no billing rows', async () => {
     expect(await billingPrivacy.export(recorder().tx, USER)).toEqual({
-      module: 'billing', customer: null, subscriptions: [], invoices: [], idempotencyKeys: [],
+      module: 'billing', customer: null, subscriptions: [], invoices: [], complimentaryGrants: [], idempotencyKeys: [],
     });
   });
 });
@@ -52,7 +54,7 @@ describe('billingPrivacy.erase', () => {
   it('deletes the user rows and only minimises invoices', async () => {
     const { tx, calls } = recorder(() => [{ n: 1 }]);
     const { deletedCounts } = await billingPrivacy.erase(tx, USER);
-    expect(deletedCounts).toEqual({ subscriptions: 1, customers: 1, invoices_minimised: 1, idempotency_keys: 1 });
+    expect(deletedCounts).toEqual({ subscriptions: 1, customers: 1, invoices_minimised: 1, complimentary_grants: 1, idempotency_keys: 1 });
     for (const c of calls) expect(c.values).toEqual([USER]);
     expect(calls.find((c) => c.text.includes('billing.invoices'))?.text).toContain('update billing.invoices set user_id = null');
     expect(calls.some((c) => /delete from "?billing"?\.invoices/.test(c.text))).toBe(false);
@@ -76,6 +78,8 @@ describe.skipIf(url === undefined)('billingPrivacy against Postgres as qm_billin
     await client.query(`insert into billing.invoices (invoice_id, user_id, customer_ref, stripe_invoice_id, status, amount_minor, currency, issued_at)
       values ($2, $1, $3, 'in_test' || $4, 'paid', 9900, 'sek', now())`,
       [user, ulid(`N${n}`), ulid(`C${n}`), n]);
+    await client.query(`insert into billing.complimentary_grants (grant_id, user_id, until, granted_by) values ($2, $1, now() + interval '1 day', $3)`,
+      [user, ulid(`G${n}`), ulid('ADM')]);
     await client.query(`insert into billing.idempotency_keys (scoped_key, user_id, status, body_hash, expires_at)
       values ($1 || '#k', $1, 'completed', repeat('a', 64), now() + interval '1 day')`, [user]);
   };
@@ -96,7 +100,7 @@ describe.skipIf(url === undefined)('billingPrivacy against Postgres as qm_billin
       }
 
       const first = await billingPrivacy.erase(tx, USER);
-      expect(first.deletedCounts).toEqual({ subscriptions: 1, customers: 1, invoices_minimised: 1, idempotency_keys: 1 });
+      expect(first.deletedCounts).toEqual({ subscriptions: 1, customers: 1, invoices_minimised: 1, complimentary_grants: 1, idempotency_keys: 1 });
       const second = await billingPrivacy.erase(tx, USER);
       expect(Object.values(second.deletedCounts).every((n) => n === 0)).toBe(true);
 
@@ -134,6 +138,7 @@ describe.skipIf(url === undefined)('billingPrivacy against Postgres as qm_billin
       const left = async (sql: string, values: unknown[] = []) => (await client.query<{ n: number }>(sql, values)).rows[0]?.n;
       expect(await left('select count(*)::int as n from billing.customers where user_id = $1', [gone])).toBe(0);
       expect(await left('select count(*)::int as n from billing.subscriptions where user_id = $1', [gone])).toBe(0);
+      expect(await left('select count(*)::int as n from billing.complimentary_grants where user_id = $1', [gone])).toBe(0);
       expect(await left(`select count(*)::int as n from billing.invoices where stripe_invoice_id = 'in_test2'`)).toBe(0);
       expect(await left(`select count(*)::int as n from billing.stripe_events where stripe_event_id = 'evt_testexpired'`)).toBe(0);
     } finally {

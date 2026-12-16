@@ -1,8 +1,8 @@
 import type { Plan } from '../domain/billing.js';
+import type { Status, Tier } from '../domain/effective-tier.js';
 import type { StripeSubscriptionSnapshot } from './stripe.js';
 
-export type Tier = 'free' | 'premium';
-export type Status = 'active' | 'trialing' | 'past_due' | 'canceled' | 'incomplete';
+export type { Status, Tier };
 
 /** Stripe's statuses folded onto the five the contract knows; `unpaid` keeps dunning access, `paused` bills nothing. */
 const STATUS: Record<string, Status> = {

@@ -27,6 +27,10 @@ export const billingPrivacy: PrivacyParticipant = {
         `select stripe_invoice_id, status, amount_minor, currency, issued_at
            from billing.invoices where user_id = $1 order by issued_at, invoice_id`,
       ),
+      // The granting admin's ID is left out: it identifies someone else.
+      complimentaryGrants: await q(
+        'select until, revoked_at, ended_at, created_at from billing.complimentary_grants where user_id = $1 order by created_at, grant_id',
+      ),
       idempotencyKeys: await q(
         'select scoped_key, status, result, created_at, expires_at from billing.idempotency_keys where user_id = $1 order by created_at, scoped_key',
       ),
@@ -40,6 +44,7 @@ export const billingPrivacy: PrivacyParticipant = {
         subscriptions: await count(tx, 'delete from billing.subscriptions where user_id = $1', userId),
         customers: await count(tx, 'delete from billing.customers where user_id = $1', userId),
         invoices_minimised: await count(tx, 'update billing.invoices set user_id = null where user_id = $1', userId),
+        complimentary_grants: await count(tx, 'delete from billing.complimentary_grants where user_id = $1', userId),
         idempotency_keys: await eraseIdempotencyKeys(tx, 'billing', userId),
       },
     };

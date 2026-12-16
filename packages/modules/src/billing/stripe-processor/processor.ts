@@ -1,7 +1,9 @@
 import { buildEnvelope, MAX_READS, writeOutbox, type Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
+import { grantState, lockEntitlement } from '../complimentary/index.js';
 import type { Plan } from '../domain/billing.js';
+import { effectiveTier, type Entitlement } from '../domain/effective-tier.js';
 import { changeReason, decide, stateOf, type StoredSubscription } from './apply.js';
 import { parseEvent, parseMessage, parseSubscription, type StripeEventSnapshot, type StripeInvoiceSnapshot, type StripeReader } from './stripe.js';
 
@@ -122,6 +124,7 @@ async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorD
   // Subscription events can arrive before checkout.session.completed; the retry finds the customer once it is linked.
   if (userId === undefined) throw Object.assign(new Error('no billing customer for the subscription'), { name: 'UnknownCustomer' });
   if (await tombstoned(tx, userId)) return 'tombstoned';
+  await lockEntitlement(tx, userId);
 
   const next = stateOf(sub, deps.plans);
   const created = new Date(event.created * 1000);
@@ -143,6 +146,18 @@ async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorD
       values,
     );
   }
+  // The event carries the effective entitlement, so a Stripe cancel during a complimentary grant keeps premium. Its
+  // version is at least the last grant change, so consumers never drop it as older than a grant's own event.
+  const grant = await grantState(tx, userId);
+  const nowMs = Date.now();
+  const stored: Entitlement | undefined = prev && {
+    tier: prev.tier,
+    status: prev.status,
+    currentPeriodEnd: prev.current_period_end,
+    cancelAtPeriodEnd: prev.cancel_at_period_end,
+  };
+  const before = effectiveTier(stored, grant.until, nowMs);
+  const after = effectiveTier(next, grant.until, nowMs);
   await writeOutbox(
     tx,
     'billing',
@@ -152,14 +167,14 @@ async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorD
       {
         userId,
         subscriptionId,
-        previousTier: decision.previousTier,
-        tier: next.tier,
-        status: next.status,
-        currentPeriodEnd: iso(next.currentPeriodEnd),
-        cancelAtPeriodEnd: next.cancelAtPeriodEnd,
+        previousTier: before.tier,
+        tier: after.tier,
+        status: after.status,
+        currentPeriodEnd: iso(after.currentPeriodEnd ?? next.currentPeriodEnd),
+        cancelAtPeriodEnd: after.cancelAtPeriodEnd,
         changeReason: changeReason(event.type),
         stripeEventId: event.id,
-        stripeEventCreated: event.created,
+        stripeEventCreated: Math.max(event.created, grant.changedSec),
       },
       { correlationId: ulid() },
     ),

@@ -100,16 +100,17 @@ describe('user.deleted', () => {
     expect(steps[1]).toContain('delete from billing.subscriptions');
     expect(steps[2]).toContain('delete from billing.customers');
     expect(steps[3]).toContain('update billing.invoices set user_id = null');
-    expect(steps[4]).toContain('"billing".idempotency_keys');
-    expect(steps[5]).toContain('erase_outbox');
-    expect(steps[6]).toContain('"billing".tombstones');
-    expect(steps[7]).toContain('insert into "billing".outbox');
-    const envelope = JSON.parse(String(calls[7]?.values[3])) as { data: unknown };
+    expect(steps[4]).toContain('delete from billing.complimentary_grants');
+    expect(steps[5]).toContain('"billing".idempotency_keys');
+    expect(steps[6]).toContain('erase_outbox');
+    expect(steps[7]).toContain('"billing".tombstones');
+    expect(steps[8]).toContain('insert into "billing".outbox');
+    const envelope = JSON.parse(String(calls[8]?.values[3])) as { data: unknown };
     expect(envelope.data).toEqual({
       erasureRequestId: 'ers_01JF9A0001',
       userId: USER,
       module: 'billing',
-      deletedCounts: { subscriptions: 1, customers: 1, invoices_minimised: 1, idempotency_keys: 1, outbox: 3 },
+      deletedCounts: { subscriptions: 1, customers: 1, invoices_minimised: 1, complimentary_grants: 1, idempotency_keys: 1, outbox: 3 },
     });
   });
 
@@ -134,7 +135,7 @@ describe('user.export.requested', () => {
     const { tx, calls } = recorder((t) => (t.includes('from billing.customers') ? [{ stripe_customer_id: 'cus_A' }] : []));
     await run('user.export.requested', tx, { write: async (key, body) => void written.push({ key, body }) });
     expect(written[0]?.key).toBe('staging/exp_01JF9A0002/billing.json');
-    expect(JSON.parse(written[0]?.body ?? '{}')).toEqual({ module: 'billing', customer: { stripe_customer_id: 'cus_A' }, subscriptions: [], invoices: [], idempotencyKeys: [] });
+    expect(JSON.parse(written[0]?.body ?? '{}')).toEqual({ module: 'billing', customer: { stripe_customer_id: 'cus_A' }, subscriptions: [], invoices: [], complimentaryGrants: [], idempotencyKeys: [] });
     expect(calls.at(-1)?.values[2]).toBe('gdpr.export.part.ready');
   });
 

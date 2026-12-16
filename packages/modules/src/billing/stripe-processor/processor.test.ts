@@ -38,6 +38,7 @@ interface World {
   customer?: boolean;
   tombstoned?: boolean;
   stored?: typeof storedPremium;
+  grant?: { until: Date | null; changed: string | null };
 }
 
 function world(w: World) {
@@ -57,6 +58,7 @@ function world(w: World) {
     },
   };
   const fake = fakeDb((text) => {
+    if (text.includes('billing.complimentary_grants')) return w.grant ? [w.grant] : [];
     if (text.includes('billing.read_events')) return (w.messages ?? []).map((message, i) => ({ msg_id: i + 1, message }));
     if (text.includes('select processed_at')) return w.processed ? [{ processed_at: new Date() }] : [];
     if (text.includes('from billing.customers')) return w.customer === false ? [] : [{ customer_id: CUSTOMER, user_id: USER }];
@@ -112,6 +114,44 @@ describe('Stripe processor', () => {
     expect(await w.run()).toEqual(counts({ read: 1, applied: 1 }));
     expect(w.sql('update billing.subscriptions')[0]?.values.slice(0, 3)).toEqual([storedPremium.subscription_id, 'free', 'canceled']);
     expect(w.outbox()[0]?.data).toMatchObject({ subscriptionId: storedPremium.subscription_id, previousTier: 'premium', tier: 'free', status: 'canceled' });
+  });
+
+  it('a Stripe cancel during an active complimentary grant keeps the user premium until the grant ends', async () => {
+    const until = new Date(Date.now() + 86_400_000);
+    const w = world({
+      messages: [{ stripeEventId: 'evt_2' }],
+      events: { evt_2: updated },
+      subscription: { ...active, status: 'canceled' },
+      stored: storedPremium,
+      grant: { until, changed: String(CREATED + 100) },
+    });
+    expect(await w.run()).toEqual(counts({ read: 1, applied: 1 }));
+    // Serialised with grants and their expiry per user, before the effective tier is computed.
+    const texts = w.calls.map((c) => c.text);
+    expect(w.sql('pg_advisory_xact_lock')[0]?.values).toEqual([USER]);
+    expect(texts.findIndex((t) => t.includes('pg_advisory_xact_lock'))).toBeLessThan(texts.findIndex((t) => t.includes('complimentary_grants')));
+    // Billing's own row records Stripe's state; the event carries the effective one.
+    expect(w.sql('update billing.subscriptions')[0]?.values.slice(1, 3)).toEqual(['free', 'canceled']);
+    const [event] = w.outbox();
+    expect(event?.data).toMatchObject({
+      previousTier: 'premium', tier: 'premium', status: 'active', cancelAtPeriodEnd: true,
+      currentPeriodEnd: until.toISOString().replace(/\.\d{3}Z$/, 'Z'), changeReason: 'CUSTOMER_SUBSCRIPTION_UPDATED', stripeEventId: 'evt_2',
+      // Never older than the grant's own event, so consumers do not drop it.
+      stripeEventCreated: CREATED + 100,
+    });
+    expect(parseEventDetail('subscription.changed', { meta: event?.meta, data: event?.data }).success).toBe(true);
+  });
+
+  it('an expired grant no longer holds premium: the cancel goes through', async () => {
+    const w = world({
+      messages: [{ stripeEventId: 'evt_2' }],
+      events: { evt_2: updated },
+      subscription: { ...active, status: 'canceled' },
+      stored: storedPremium,
+      grant: { until: new Date(Date.now() - 1000), changed: String(CREATED - 100) },
+    });
+    await w.run();
+    expect(w.outbox()[0]?.data).toMatchObject({ previousTier: 'premium', tier: 'free', status: 'canceled', stripeEventCreated: CREATED });
   });
 
   it('is idempotent: an event already processed writes nothing and is archived', async () => {
