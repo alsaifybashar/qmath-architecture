@@ -107,6 +107,7 @@ describe.skipIf(url === undefined)('profile consumer against Postgres', () => {
     }
   });
 
+  // shortcut: sends config.deployed on profile_events, where the consumer reads it today; move it to profile_config when ADR-0046 is built.
   it('config.deployed sets the maintenance copy and an older one does not undo it', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
