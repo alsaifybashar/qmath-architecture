@@ -262,6 +262,13 @@ describe('content admin port', () => {
       expect(calls).toHaveLength(0);
     });
 
+    it('refuses topicIds and premium until bank questions have exam items', async () => {
+      const { port, calls } = setup();
+      expect(await code(port.createQuestion(EDITOR, { type: 'tf', stem, answerKey: true, premium: true }))).toBe('VALIDATION_FAILED');
+      expect(await code(port.updateQuestion(EDITOR, QID, { type: 'tf', stem, answerKey: true, topicIds: [QID] }))).toBe('VALIDATION_FAILED');
+      expect(calls).toHaveLength(0);
+    });
+
     it('saves the next version under a per-question lock', async () => {
       const { port, calls } = setup((text) =>
         text.includes('order by version desc limit 1') ? [{ version: 3, type: 'numeric' }] : text.includes('insert into content.questions') ? [qRow({ version: 4 })] : [],
@@ -283,6 +290,47 @@ describe('content admin port', () => {
       expect(result.items).toHaveLength(1);
       expect(result.nextCursor).not.toBeNull();
       expect(calls[0]?.text).toContain('distinct on (question_id)');
+    });
+  });
+
+  describe('preview', () => {
+    it('renders the version body sanitised, with its widgets', async () => {
+      const widgets = [{ type: 'steps', steps: [] }];
+      const { port } = setup(() => [versionRow({ version: 2, body: { markdown: '# Hej $x^2$ <script>alert(1)</script>', widgets, changeNote: 'n' } })]);
+      const preview = await port.previewVersion(EDITOR, ITEM, 2);
+      expect(preview).toMatchObject({ itemId: ITEM, version: 2, widgets });
+      expect(preview.html).toContain('<h1>');
+      expect(preview.html).toContain('katex');
+      expect(preview.html).not.toContain('<script>');
+    });
+
+    it('refuses a student and answers 404 for an unknown version', async () => {
+      const student = { adminId: '01JTESTSTVDENTA00000000000', groups: [] } as AdminIdentity;
+      expect(await code(setup().port.previewVersion(student, ITEM, 1))).toBe('FORBIDDEN');
+      expect(await code(setup().port.previewVersion(EDITOR, ITEM, 1))).toBe('NOT_FOUND');
+      expect(await code(setup().port.previewVersion(EDITOR, ITEM, 0))).toBe('NOT_FOUND');
+    });
+  });
+
+  describe('asset upload URL', () => {
+    const signed: unknown[][] = [];
+    const port = createContentAdmin(fakeDb(() => []).db, async (...a) => (signed.push(a), 'https://storage.example.test/signed'), () => T);
+
+    it('signs a server-chosen key for 5 minutes, bound to the type and size', async () => {
+      signed.length = 0;
+      const result = await port.createAssetUploadUrl(EDITOR, { contentType: 'image/svg+xml', sizeBytes: 2048, fileName: '../../etc/passwd' });
+      expect(result).toEqual({ uploadUrl: 'https://storage.example.test/signed', assetKey: expect.stringMatching(/^cms\/[0-9A-HJKMNP-TV-Z]{26}\.svg$/), expiresAt: '2026-12-12T10:05:00Z' });
+      expect(signed).toEqual([[result.assetKey, 'image/svg+xml', 2048, 300]]);
+    });
+
+    it('refuses types and sizes content-assets does not accept, and a student, without signing', async () => {
+      signed.length = 0;
+      expect(await code(port.createAssetUploadUrl(EDITOR, { contentType: 'video/mp4', sizeBytes: 10 }))).toBe('VALIDATION_FAILED');
+      expect(await code(port.createAssetUploadUrl(EDITOR, { contentType: 'image/png', sizeBytes: 10 * 1024 * 1024 + 1 }))).toBe('VALIDATION_FAILED');
+      expect(await code(port.createAssetUploadUrl(EDITOR, { contentType: 'image/png', sizeBytes: 0 }))).toBe('VALIDATION_FAILED');
+      const student = { adminId: '01JTESTSTVDENTA00000000000', groups: [] } as AdminIdentity;
+      expect(await code(port.createAssetUploadUrl(student, { contentType: 'image/png', sizeBytes: 10 }))).toBe('FORBIDDEN');
+      expect(signed).toEqual([]);
     });
   });
 });

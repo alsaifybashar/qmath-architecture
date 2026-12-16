@@ -31,10 +31,12 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@qmath/ai-core": "workspace:*",
     "@qmath/authz": "workspace:*",
     "@qmath/contracts": "workspace:*",
     "@qmath/events": "workspace:*",
+    "@qmath/render": "workspace:*",
     "@qmath/server": "workspace:*",
     "pg": "^8.23.1",
     "stripe": "^23.3.0",
