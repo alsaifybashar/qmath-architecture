@@ -9,6 +9,20 @@ const eventSchema = z.object({
   created: z.int().positive(),
   subscriptionId: stripeId('sub').nullable(),
   checkout: z.object({ clientReferenceId: ulid.nullable(), customerId: stripeId('cus').nullable() }).nullable(),
+  // Set by the adapter on invoice events; Unix seconds. Optional until the adapter maps it.
+  invoice: z
+    .object({
+      id: stripeId('in'),
+      customerId: stripeId('cus'),
+      status: z.enum(['draft', 'open', 'paid', 'void', 'uncollectible']),
+      amountMinor: z.int().nonnegative(),
+      currency: z.string().regex(/^[a-z]{3}$/),
+      created: z.int().positive(),
+      attemptCount: z.int().nonnegative(),
+      nextAttemptAt: z.int().positive().nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 
 const subscriptionSchema = z.object({
@@ -22,6 +36,7 @@ const subscriptionSchema = z.object({
 
 /** The fields of a Stripe event the processor uses, flattened by the adapter so it is free of Stripe API versions. */
 export type StripeEventSnapshot = z.infer<typeof eventSchema>;
+export type StripeInvoiceSnapshot = NonNullable<StripeEventSnapshot['invoice']>;
 /** A subscription as Stripe holds it now; `currentPeriodEnd` is Unix seconds. */
 export type StripeSubscriptionSnapshot = z.infer<typeof subscriptionSchema>;
 

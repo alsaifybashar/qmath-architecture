@@ -7,6 +7,7 @@ import type { StripeEventSnapshot, StripeReader, StripeSubscriptionSnapshot } fr
 
 const USER = '01JF9A00000000000000000001';
 const plans: Plan[] = [{ priceId: 'price_Month', tier: 'premium', interval: 'month', amount: 9900, currency: 'SEK' }];
+const CUSTOMER = '01JF9A00000000000000000031';
 const CREATED = 1796000000;
 const checkout: StripeEventSnapshot = {
   id: 'evt_1',
@@ -58,7 +59,7 @@ function world(w: World) {
   const fake = fakeDb((text) => {
     if (text.includes('billing.read_events')) return (w.messages ?? []).map((message, i) => ({ msg_id: i + 1, message }));
     if (text.includes('select processed_at')) return w.processed ? [{ processed_at: new Date() }] : [];
-    if (text.includes('from billing.customers')) return w.customer === false ? [] : [{ user_id: USER }];
+    if (text.includes('from billing.customers')) return w.customer === false ? [] : [{ customer_id: CUSTOMER, user_id: USER }];
     if (text.includes('billing.tombstones')) return w.tombstoned ? [{ '?column?': 1 }] : [];
     if (text.includes('from billing.subscriptions')) return w.stored ? [w.stored] : [];
     return [];
@@ -70,7 +71,8 @@ function world(w: World) {
 }
 
 const counts = (overrides: Record<string, number>) => ({
-  read: 0, applied: 0, unchanged: 0, stale: 0, duplicate: 0, ignored: 0, tombstoned: 0, 'dead-lettered': 0, failed: 0, ...overrides,
+  read: 0, applied: 0, unchanged: 0, stale: 0, duplicate: 0, ignored: 0, 'unknown-customer': 0, tombstoned: 0, 'dead-lettered': 0, failed: 0,
+  ...overrides,
 });
 
 describe('Stripe processor', () => {
@@ -188,5 +190,79 @@ describe('Stripe processor', () => {
     expect(w.sql('pgmq.send')[0]?.values.slice(0, 2)).toEqual(['billing_stripe_dlq', '{"id":"evt_1"}']);
     expect(w.sql('pgmq.archive')).toHaveLength(1);
     expect(w.reads).toEqual([]);
+  });
+
+  describe('invoice.payment_failed', () => {
+    const invoice = {
+      id: 'in_1', customerId: 'cus_1', status: 'open', amountMinor: 9900, currency: 'sek', created: CREATED - 60,
+      attemptCount: 2, nextAttemptAt: 1796259200,
+    } as const;
+    const failed: StripeEventSnapshot = { id: 'evt_9', type: 'invoice.payment_failed', created: CREATED, subscriptionId: 'sub_1', checkout: null, invoice };
+    const run = (w: World = {}) => world({ messages: [{ stripeEventId: 'evt_9' }], events: { evt_9: failed }, ...w });
+
+    it('records the invoice and writes payment.failed with IDs only, in one transaction, without calling Stripe again', async () => {
+      const w = run();
+      expect(await w.run()).toEqual(counts({ read: 1, applied: 1 }));
+      expect(w.reads).toEqual(['evt_9']);
+      expect(w.sql('insert into billing.invoices')[0]?.values.slice(1)).toEqual([
+        USER, CUSTOMER, 'in_1', 'open', 9900, 'sek', new Date((CREATED - 60) * 1000),
+      ]);
+      const [event] = w.outbox();
+      expect(event?.['detail-type']).toBe('payment.failed');
+      expect(event?.data).toEqual({ userId: USER, invoiceId: 'in_1', attemptCount: 2, nextAttemptAt: '2026-12-03T00:53:20Z' });
+      expect(parseEventDetail('payment.failed', { meta: event?.meta, data: event?.data }).success).toBe(true);
+      expect(w.sql('billing.subscriptions')).toEqual([]);
+      expect(w.sql('insert into billing.stripe_events')[0]?.values).toEqual(['evt_9', 'invoice.payment_failed']);
+      const order = w.calls.map((c) => c.text);
+      expect(order.findIndex((t) => t.includes('billing.invoices'))).toBeLessThan(order.findIndex((t) => t.includes('.outbox')));
+      expect(order.findIndex((t) => t.includes('.outbox'))).toBeLessThan(order.findIndex((t) => t.includes('pgmq.archive')));
+    });
+
+    it('yields exactly one payment.failed when the event is replayed', async () => {
+      const first = run();
+      await first.run();
+      const replay = run({ processed: true });
+      expect(await replay.run()).toEqual(counts({ read: 1, duplicate: 1 }));
+      expect([...first.outbox(), ...replay.outbox()]).toHaveLength(1);
+      expect(replay.sql('billing.invoices')).toEqual([]);
+    });
+
+    it('sends a null nextAttemptAt once Stripe stops retrying', async () => {
+      const w = world({ messages: [{ stripeEventId: 'evt_9' }], events: { evt_9: { ...failed, invoice: { ...invoice, nextAttemptAt: null } } } });
+      await w.run();
+      expect(w.outbox()[0]?.data.nextAttemptAt).toBeNull();
+      expect(parseEventDetail('payment.failed', { meta: w.outbox()[0]?.meta, data: w.outbox()[0]?.data }).success).toBe(true);
+    });
+
+    it('drops an event for an unknown customer and marks it processed', async () => {
+      const w = run({ customer: false });
+      expect(await w.run()).toEqual(counts({ read: 1, 'unknown-customer': 1 }));
+      expect(w.sql('billing.invoices')).toEqual([]);
+      expect(w.outbox()).toEqual([]);
+      expect(w.sql('insert into billing.stripe_events')).toHaveLength(1);
+      expect(w.sql('pgmq.archive')).toHaveLength(1);
+    });
+
+    it('drops an event for an erased user', async () => {
+      const w = run({ tombstoned: true });
+      expect(await w.run()).toEqual(counts({ read: 1, tombstoned: 1 }));
+      expect(w.sql('billing.invoices')).toEqual([]);
+      expect(w.outbox()).toEqual([]);
+      expect(w.sql('pgmq.archive')).toHaveLength(1);
+    });
+
+    it('falls back to the subscription path while the adapter sends no invoice fields', async () => {
+      const w = world({ messages: [{ stripeEventId: 'evt_9' }], events: { evt_9: { ...failed, invoice: undefined } }, stored: storedPremium });
+      expect(await w.run()).toEqual(counts({ read: 1, unchanged: 1 }));
+      expect(w.reads).toEqual(['evt_9', 'sub_1']);
+      expect(w.sql('billing.invoices')).toEqual([]);
+      expect(w.outbox()).toEqual([]);
+    });
+
+    it('rejects adapter invoice fields that break the table checks before writing', async () => {
+      const w = world({ messages: [{ stripeEventId: 'evt_9' }], events: { evt_9: { ...failed, invoice: { ...invoice, currency: 'SEK' } } } });
+      expect(await w.run()).toEqual(counts({ read: 1, failed: 1 }));
+      expect(w.calls).toHaveLength(1);
+    });
   });
 });

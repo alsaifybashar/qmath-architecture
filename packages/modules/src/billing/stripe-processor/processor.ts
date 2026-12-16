@@ -3,7 +3,7 @@ import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import type { Plan } from '../domain/billing.js';
 import { changeReason, decide, stateOf, type StoredSubscription } from './apply.js';
-import { parseEvent, parseMessage, parseSubscription, type StripeEventSnapshot, type StripeReader } from './stripe.js';
+import { parseEvent, parseMessage, parseSubscription, type StripeEventSnapshot, type StripeInvoiceSnapshot, type StripeReader } from './stripe.js';
 
 export const STRIPE_QUEUE = 'billing_stripe';
 // Worst case per message is two Stripe reads at 3 s x 2 attempts (12 s); 4 x 12 s stays inside the visibility timeout,
@@ -12,7 +12,8 @@ const BATCH = 4;
 const VISIBILITY_SEC = 60;
 const system = { kind: 'system' } as const;
 
-export type StripeOutcome = 'applied' | 'unchanged' | 'stale' | 'duplicate' | 'ignored' | 'tombstoned' | 'dead-lettered' | 'failed';
+export type StripeOutcome =
+  | 'applied' | 'unchanged' | 'stale' | 'duplicate' | 'ignored' | 'unknown-customer' | 'tombstoned' | 'dead-lettered' | 'failed';
 export type StripeBatchResult = Record<StripeOutcome, number> & { read: number };
 
 export interface StripeProcessorDeps {
@@ -33,7 +34,7 @@ const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
  */
 export async function processStripeBatch(deps: StripeProcessorDeps): Promise<StripeBatchResult> {
   const result: StripeBatchResult = {
-    read: 0, applied: 0, unchanged: 0, stale: 0, duplicate: 0, ignored: 0, tombstoned: 0, 'dead-lettered': 0, failed: 0,
+    read: 0, applied: 0, unchanged: 0, stale: 0, duplicate: 0, ignored: 0, 'unknown-customer': 0, tombstoned: 0, 'dead-lettered': 0, failed: 0,
   };
   const { rows } = await deps.db.run(system, (tx) =>
     tx.query<{ msg_id: string | number; message: unknown }>(
@@ -75,8 +76,8 @@ async function processEvent(deps: StripeProcessorDeps, msgId: string, stripeEven
       [stripeEventId],
     );
     const outcome = seen.rows[0]?.processed_at ? 'duplicate' : await apply(tx, event, deps);
-    // shortcut: events without a subscription (invoice.payment_failed, charge.refunded) are archived but left unprocessed,
-    // so payment.failed and refund.issued can be built from billing.stripe_events later; no backlog task covers them yet.
+    // shortcut: other events without a subscription (charge.refunded) are archived but left unprocessed, so
+    // refund.issued can be built from billing.stripe_events later; no backlog task covers it yet.
     if (outcome !== 'ignored') await tx.query(
       `insert into billing.stripe_events (stripe_event_id, event_type, processed_at) values ($1, $2, now())
        on conflict (stripe_event_id) do update set processed_at = coalesce(billing.stripe_events.processed_at, now())`,
@@ -91,6 +92,9 @@ const tombstoned = async (tx: Sql, userId: string) =>
   (await tx.query('select 1 from billing.tombstones where user_id = $1', [userId])).rows.length > 0;
 
 async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorDeps): Promise<StripeOutcome> {
+  // shortcut: until the adapter maps `invoice` (billing/stripe), the event takes the subscription path as before and
+  // emits no payment.failed; drop the `event.invoice` check once it does.
+  if (event.type === 'invoice.payment_failed' && event.invoice) return paymentFailed(tx, event.invoice);
   // Checkout links a first-time Stripe customer to the user named in client_reference_id (BIL-02 sets it).
   const ref = event.checkout?.clientReferenceId ?? null;
   if (ref !== null && (await tombstoned(tx, ref))) return 'tombstoned';
@@ -156,6 +160,43 @@ async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorD
         changeReason: changeReason(event.type),
         stripeEventId: event.id,
         stripeEventCreated: event.created,
+      },
+      { correlationId: ulid() },
+    ),
+  );
+  return 'applied';
+}
+
+/**
+ * `invoice.payment_failed` -> the invoice reference and `payment.failed` in one transaction. Subscription state is left
+ * to the `customer.subscription.updated` Stripe sends with it.
+ */
+async function paymentFailed(tx: Sql, invoice: StripeInvoiceSnapshot): Promise<StripeOutcome> {
+  const customer = (
+    await tx.query<{ customer_id: string; user_id: string }>(
+      'select customer_id, user_id from billing.customers where stripe_customer_id = $1',
+      [invoice.customerId],
+    )
+  ).rows[0];
+  if (customer === undefined) return 'unknown-customer';
+  if (await tombstoned(tx, customer.user_id)) return 'tombstoned';
+  // A bookkeeping reference: the first write stays, nothing here tracks later invoice status.
+  await tx.query(
+    `insert into billing.invoices (invoice_id, user_id, customer_ref, stripe_invoice_id, status, amount_minor, currency, issued_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (stripe_invoice_id) do nothing`,
+    [ulid(), customer.user_id, customer.customer_id, invoice.id, invoice.status, invoice.amountMinor, invoice.currency, new Date(invoice.created * 1000)],
+  );
+  await writeOutbox(
+    tx,
+    'billing',
+    buildEnvelope(
+      'billing',
+      'payment.failed',
+      {
+        userId: customer.user_id,
+        invoiceId: invoice.id,
+        attemptCount: invoice.attemptCount,
+        nextAttemptAt: invoice.nextAttemptAt === null ? null : iso(new Date(invoice.nextAttemptAt * 1000)),
       },
       { correlationId: ulid() },
     ),
