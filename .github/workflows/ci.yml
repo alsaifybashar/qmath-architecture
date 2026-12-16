@@ -163,6 +163,12 @@ jobs:
         env:
           QMATH_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:54322/postgres
         run: pnpm --filter @qmath/modules run test:integration
+      # Tests next to module code skip their Postgres part without this URL, so the unit job never runs it.
+      - name: Run Postgres-backed module tests under src/ (synthetic data only)
+        working-directory: packages/modules
+        env:
+          QMATH_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:54322/postgres
+        run: pnpm exec vitest run $(grep -rl --include='*.test.ts' QMATH_TEST_DATABASE_URL src)
 
   # ---------------------------------------------------------------------------
   # AI golden set on prompt or model changes (ADR-0036); calls Bedrock eu. profiles through the
