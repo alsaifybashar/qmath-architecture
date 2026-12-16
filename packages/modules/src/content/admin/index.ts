@@ -2,9 +2,11 @@ import { hasAdminGroup } from '@qmath/authz';
 import type { AdminGroup, AdminIdentity } from '@qmath/authz';
 import type { AdminComponents } from '@qmath/contracts/api';
 import { buildEnvelope, writeOutbox, type Sql } from '@qmath/events';
+import { renderMarkdown } from '@qmath/render';
 import { buildPage, problems, ulid } from '@qmath/server';
 import type { Page } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
+import { s3AssetUploadSigner, type SignAssetUpload } from './assets.js';
 import { assertSafeContent } from './sanitize.js';
 
 type S = AdminComponents['schemas'];
@@ -16,6 +18,9 @@ export type CmsVersion = S['CmsVersion'];
 export type CmsVersionInput = S['CmsVersionCreate'];
 export type Question = S['Question'];
 export type QuestionInput = S['QuestionWrite'];
+export type CmsPreview = S['CmsPreview'];
+export type AssetUploadInput = S['AssetUploadRequest'];
+export type AssetUploadUrl = S['AssetUploadUrl'];
 type CmsState = S['CmsState'];
 type Bilingual = S['CmsCourse']['title'];
 
@@ -43,6 +48,13 @@ export interface ContentAdminPort {
    */
   createVersion(admin: AdminIdentity, itemId: string, input: CmsVersionInput): Promise<CmsVersion>;
   getVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
+  /** The version's body rendered by `@qmath/render` (sanitised Markdown with KaTeX), with its widgets. */
+  previewVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsPreview>;
+  /**
+   * A presigned PUT to `content-assets` under a server-chosen key, valid 5 minutes and bound to the content type and
+   * size. Types and sizes the bucket refuses are 400 here.
+   */
+  createAssetUploadUrl(admin: AdminIdentity, input: AssetUploadInput): Promise<AssetUploadUrl>;
   /** draft → review. */
   submitVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
   /** review → approved; the reviewer must not be the author (403). */
@@ -80,6 +92,11 @@ const assertEditor = (admin: AdminIdentity) => assertGroup(admin, EDITOR);
 function assertId(id: string): void {
   if (!ULID.test(id)) throw problems.notFound();
 }
+
+/** The intersection of AssetUploadRequest and the `content-assets` bucket (20261214100000_platform_storage_buckets.sql). */
+const ASSET_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
+const ASSET_MAX_BYTES = 10 * 1024 * 1024;
+const UPLOAD_TTL_SEC = 300;
 
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
@@ -269,6 +286,10 @@ const toQuestion = (r: QuestionRow): Question => ({
 
 /** The answer key must fit the question type (QuestionWrite.answerKey); an AI-graded question needs its rubric. */
 function assertQuestion(input: QuestionInput): void {
+  // shortcut: no question has an examQuestion item yet, so topicIds and premium are always 400 (ADR-0045's rule for an
+  // item-less question); accept them once CNT-02b links bank questions to items.
+  const itemOnly = (['topicIds', 'premium'] as const).filter((k) => input[k] !== undefined);
+  if (itemOnly.length > 0) throw problems.validationFailed(itemOnly.map((path) => ({ path, message: 'Only for an exam question with an item' })));
   const key = input.answerKey;
   const fits: Record<Question['type'], boolean> = {
     mc: Array.isArray(key) && key.length > 0 && key.every((k) => typeof k === 'string' && k.length > 0 && k.length <= 64),
@@ -301,8 +322,19 @@ async function insertQuestion(tx: Sql, questionId: string, version: number, inpu
   return toQuestion(rows[0] as QuestionRow);
 }
 
-export function createContentAdmin(db: ModuleDb): ContentAdminPort {
+export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s3AssetUploadSigner(), now = () => new Date()): ContentAdminPort {
   const system = <T>(fn: (tx: Sql) => Promise<T>) => db.run({ kind: 'system' }, fn);
+
+  const readVersion = async (admin: AdminIdentity, itemId: string, version: number): Promise<VersionRow> => {
+    assertEditor(admin);
+    assertId(itemId);
+    if (!Number.isInteger(version) || version < 1) throw problems.notFound();
+    const { rows } = await system((tx) =>
+      tx.query<VersionRow>(`select ${VERSION_COLUMNS} from content.item_versions where item_id = $1 and version = $2`, [itemId, version]),
+    );
+    if (!rows[0]) throw problems.notFound();
+    return rows[0];
+  };
 
   return {
     async listCourses(admin, page) {
@@ -427,14 +459,34 @@ export function createContentAdmin(db: ModuleDb): ContentAdminPort {
     },
 
     async getVersion(admin, itemId, version) {
+      return toVersion(await readVersion(admin, itemId, version));
+    },
+
+    async previewVersion(admin, itemId, version) {
+      const row = await readVersion(admin, itemId, version);
+      return {
+        itemId: row.item_id,
+        version: row.version,
+        html: renderMarkdown(row.body.markdown ?? ''),
+        ...(row.body.widgets ? { widgets: row.body.widgets } : {}),
+      };
+    },
+
+    async createAssetUploadUrl(admin, input) {
       assertEditor(admin);
-      assertId(itemId);
-      if (!Number.isInteger(version) || version < 1) throw problems.notFound();
-      const { rows } = await system((tx) =>
-        tx.query<VersionRow>(`select ${VERSION_COLUMNS} from content.item_versions where item_id = $1 and version = $2`, [itemId, version]),
-      );
-      if (!rows[0]) throw problems.notFound();
-      return toVersion(rows[0]);
+      const ext = Object.hasOwn(ASSET_TYPES, input.contentType) ? ASSET_TYPES[input.contentType] : undefined;
+      const issues = [
+        ...(ext ? [] : [{ path: 'contentType', message: 'Not accepted by content-assets' }]),
+        ...(Number.isInteger(input.sizeBytes) && input.sizeBytes >= 1 && input.sizeBytes <= ASSET_MAX_BYTES
+          ? []
+          : [{ path: 'sizeBytes', message: `Must be 1 to ${ASSET_MAX_BYTES} bytes` }]),
+      ];
+      if (issues.length > 0 || !ext) throw problems.validationFailed(issues);
+      // The key never contains the client's file name, so it cannot traverse or overwrite another asset.
+      const assetKey = `cms/${ulid()}.${ext}`;
+      const expiresAt = new Date(now().getTime() + UPLOAD_TTL_SEC * 1000);
+      const uploadUrl = await signUpload(assetKey, input.contentType, input.sizeBytes, UPLOAD_TTL_SEC);
+      return { uploadUrl, assetKey, expiresAt: iso(expiresAt) };
     },
 
     async submitVersion(admin, itemId, version) {
@@ -525,5 +577,6 @@ export function createContentAdmin(db: ModuleDb): ContentAdminPort {
   };
 }
 
+export { s3AssetUploadSigner, type SignAssetUpload } from './assets.js';
 export { createCmsHandlers } from './http.js';
 export type { CmsRouteArgs } from './http.js';

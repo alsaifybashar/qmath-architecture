@@ -4,11 +4,11 @@ import type { HttpResult, ValidationIssue } from '@qmath/server';
 import { z } from 'zod';
 import { createJob } from '../../admin/index.js';
 import type { AdminContext, WithAdmin } from '../../admin/index.js';
-import type { CmsCourseInput, CmsLessonInput, CmsVersionInput, ContentAdminPort } from './index.js';
+import type { AssetUploadInput, CmsCourseInput, CmsLessonInput, CmsVersionInput, ContentAdminPort, QuestionInput } from './index.js';
 
 /** Next.js 15 passes dynamic segments as a promise. */
 export interface CmsRouteArgs {
-  params: Promise<{ courseId?: string; itemId?: string; version?: string }>;
+  params: Promise<{ courseId?: string; itemId?: string; version?: string; questionId?: string }>;
 }
 
 const bilingual = z.strictObject({ en: z.string(), sv: z.string() });
@@ -28,6 +28,22 @@ const versionSchema = z.strictObject({
   changeNote: z.string().min(1).max(500),
 });
 const rejectSchema = z.strictObject({ comments: z.string().min(1).max(2000) });
+const assetSchema = z.strictObject({
+  contentType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml', 'audio/mpeg', 'video/mp4']),
+  sizeBytes: z.number().int().min(1).max(52_428_800),
+  fileName: z.string().max(200).optional(),
+});
+const questionSchema = z.strictObject({
+  type: z.enum(['mc', 'tf', 'numeric', 'symbolic', 'aiGraded']),
+  stem: bilingual,
+  answerKey: z.union([z.array(z.string()), z.boolean(), z.number(), z.string()]),
+  tolerance: z.number().min(0).optional(),
+  units: z.string().max(32).optional(),
+  symbolicForm: z.string().max(500).optional(),
+  rubric: z.array(z.strictObject({ step: z.string().max(500), maxPoints: z.number().min(0) })).optional(),
+  topicIds: z.array(ulidSchema).min(1).max(20).optional(),
+  premium: z.boolean().optional(),
+});
 
 const EDITOR: readonly AdminGroup[] = ['cms-editor'];
 const REVIEWER: readonly AdminGroup[] = ['cms-reviewer'];
@@ -50,7 +66,7 @@ function checkQuery(request: Request, allowed: readonly string[]): URLSearchPara
   return params;
 }
 
-async function idOf(args: CmsRouteArgs, name: 'courseId' | 'itemId'): Promise<string> {
+async function idOf(args: CmsRouteArgs, name: 'courseId' | 'itemId' | 'questionId'): Promise<string> {
   const id = (await args.params)[name];
   if (id === undefined || !ulidSchema.safeParse(id).success) throw problems.notFound();
   return id;
@@ -65,6 +81,7 @@ async function versionOf(args: CmsRouteArgs): Promise<number> {
 const ok = (body: unknown, status = 200): HttpResult => ({ status, body });
 const course = async (_r: Request, args: CmsRouteArgs) => ({ type: 'course', id: await idOf(args, 'courseId') });
 const item = async (_r: Request, args: CmsRouteArgs) => ({ type: 'item', id: await idOf(args, 'itemId') });
+const question = async (_r: Request, args: CmsRouteArgs) => ({ type: 'question', id: await idOf(args, 'questionId') });
 
 /**
  * The /v1/cms routes of api.md §4.11 over content's admin port (ADM-02d). `withAdmin` checks aal2, the group and
@@ -126,6 +143,11 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
       checkQuery(ctx.request, []);
       return ok(await port.getVersion(ctx.admin, await idOf(args, 'itemId'), await versionOf(args)));
     }),
+    /** `GET .../preview`: the rendered body. */
+    previewCmsItemVersion: withAdmin({ groups: EDITOR, action: 'cms.version.preview', target: item }, async (ctx, args: CmsRouteArgs) => {
+      checkQuery(ctx.request, []);
+      return ok(await port.previewVersion(ctx.admin, await idOf(args, 'itemId'), await versionOf(args)));
+    }),
     /** `POST .../submit`: draft → review. */
     submitCmsItemVersion: transition(EDITOR, 'cms.version.submit', 'submitVersion'),
     /** `POST .../approve`: review → approved; the reviewer is never the author. */
@@ -155,6 +177,22 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
     /** `POST /v1/cms/items/{itemId}/unpublish`. */
     unpublishCmsItem: write(REVIEWER, 'cms.item.unpublish', item, async (ctx, _raw, args) =>
       ok(await port.unpublishItem(ctx.admin, await idOf(args, 'itemId'), { correlationId: ctx.correlationId })),
+    ),
+    /** `POST /v1/cms/assets/upload-url`: 201, a presigned upload valid 5 minutes. */
+    createAssetUploadUrl: write(EDITOR, 'cms.asset.upload_url', undefined, async (ctx, raw) =>
+      ok(await port.createAssetUploadUrl(ctx.admin, parse<AssetUploadInput>(assetSchema, raw)), 201),
+    ),
+    /** `GET /v1/cms/question-bank`. */
+    listQuestionBank: withAdmin({ groups: EDITOR, action: 'cms.question.list' }, async (ctx) =>
+      ok(await port.listQuestions(ctx.admin, parsePageParams(checkQuery(ctx.request, ['cursor', 'limit'])))),
+    ),
+    /** `POST /v1/cms/question-bank`: 201. Deprecated by ADR-0045 for `POST /v1/cms/courses/{courseId}/exam-questions`. */
+    createQuestion: write(EDITOR, 'cms.question.create', undefined, async (ctx, raw) =>
+      ok(await port.createQuestion(ctx.admin, parse<QuestionInput>(questionSchema, raw)), 201),
+    ),
+    /** `PUT /v1/cms/question-bank/{questionId}`: the next version. */
+    updateQuestion: write(EDITOR, 'cms.question.update', question, async (ctx, raw, args) =>
+      ok(await port.updateQuestion(ctx.admin, await idOf(args, 'questionId'), parse<QuestionInput>(questionSchema, raw))),
     ),
   };
 }

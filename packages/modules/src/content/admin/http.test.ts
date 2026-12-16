@@ -7,7 +7,9 @@ import type { ContentAdminPort } from './index.js';
 
 const ITEM = '01JTESTCMS1TEM000000000001';
 const COURSE = '01JTESTCMSC0VRSE0000000001';
+const QID = '01JTESTQVEST10N00000000000';
 const ORIGIN = 'https://admin.qmath.invalid';
+const question = { type: 'numeric', stem: { en: '2+2?', sv: '2+2?' }, answerKey: 4, tolerance: 0 };
 const args = (p: Record<string, string> = { itemId: ITEM, version: '2' }) => ({ params: Promise.resolve(p) });
 
 function build(roles: string[] | null = ['cms-editor', 'cms-reviewer'], port: Partial<ContentAdminPort> = {}) {
@@ -128,6 +130,48 @@ describe('CMS routes', () => {
     const editorOnly = build(['cms-editor']);
     expect((await invoke(editorOnly.api.approveCmsItemVersion, req(`/items/${ITEM}/versions/2/approve`, 'POST'), args())).status).toBe(403);
     expect(editorOnly.portCalls).toEqual([]);
+    const student = build(null);
+    const { api: sa } = student;
+    expect((await invoke(sa.previewCmsItemVersion, req(`/items/${ITEM}/versions/2/preview`), args())).status).toBe(403);
+    expect((await invoke(sa.createAssetUploadUrl, req('/assets/upload-url', 'POST', { contentType: 'image/png', sizeBytes: 1 }), args({}))).status).toBe(403);
+    expect((await invoke(sa.listQuestionBank, req('/question-bank'))).status).toBe(403);
+    expect((await invoke(sa.updateQuestion, req(`/question-bank/${QID}`, 'PUT', question), args({ questionId: QID }))).status).toBe(403);
+    expect(student.portCalls).toEqual([]);
+  });
+
+  it('previews a version', async () => {
+    const { api, portCalls } = build(['cms-editor']);
+    expect((await invoke(api.previewCmsItemVersion, req(`/items/${ITEM}/versions/2/preview`), args())).status).toBe(200);
+    expect(portCalls).toEqual([['previewVersion', ITEM, 2]]);
+  });
+
+  it('issues an upload URL with 201 for a valid AssetUploadRequest only', async () => {
+    const { api, portCalls } = build(['cms-editor']);
+    const body = { contentType: 'image/png', sizeBytes: 1024, fileName: 'graph.png' };
+    expect((await invoke(api.createAssetUploadUrl, req('/assets/upload-url', 'POST', body), args({}))).status).toBe(201);
+    expect(portCalls).toEqual([['createAssetUploadUrl', body]]);
+    for (const bad of [{}, { ...body, contentType: 'text/html' }, { ...body, sizeBytes: 52_428_801 }, { ...body, sizeBytes: 1.5 }, { ...body, path: 'x' }, { ...body, fileName: 'x'.repeat(201) }]) {
+      expect((await invoke(api.createAssetUploadUrl, req('/assets/upload-url', 'POST', bad), args({}))).status).toBe(400);
+    }
+    expect(portCalls).toHaveLength(1);
+  });
+
+  it('lists, creates and updates bank questions against QuestionWrite', async () => {
+    const { api, portCalls, audits } = build(['cms-editor']);
+    expect((await invoke(api.listQuestionBank, req('/question-bank?limit=5'))).status).toBe(200);
+    expect((await invoke(api.createQuestion, req('/question-bank', 'POST', question), args({}))).status).toBe(201);
+    expect((await invoke(api.updateQuestion, req(`/question-bank/${QID}`, 'PUT', question), args({ questionId: QID }))).status).toBe(200);
+    expect(portCalls).toEqual([
+      ['listQuestions', { cursor: undefined, limit: 5 }],
+      ['createQuestion', question],
+      ['updateQuestion', QID, question],
+    ]);
+    expect(audits.some((a) => a.action === 'cms.question.update' && a.targetType === 'question' && a.targetId === QID)).toBe(true);
+    for (const bad of [{ ...question, answerKey: undefined }, { ...question, type: 'essay' }, { ...question, units: 'x'.repeat(33) }, { ...question, rubric: [{ step: 's' }] }, { ...question, extra: 1 }]) {
+      expect((await invoke(api.createQuestion, req('/question-bank', 'POST', bad), args({}))).status).toBe(400);
+    }
+    expect((await invoke(api.updateQuestion, req('/question-bank/nope', 'PUT', question), args({ questionId: 'nope' }))).status).toBe(404);
+    expect(portCalls).toHaveLength(3);
   });
 
 });
