@@ -27,6 +27,8 @@ export interface PublishedTemplate {
   durationSec: number;
   questionCount: number;
   selection: unknown;
+  /** ADR-0045 §3: 0 < passRatio <= 1. */
+  passRatio: number;
   premium: boolean;
 }
 
@@ -73,15 +75,15 @@ export async function projectPublished(tx: Sql, data: EventData<'content.publish
     if (!t || t.templateId !== data.itemId || t.version !== data.version) return;
     await tx.query(
       `insert into exams.templates as t (template_id, version, course_id, title, duration_sec, question_count, selection,
-         premium, unpublished_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, null)
+         premium, pass_ratio, unpublished_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, null)
        on conflict (template_id) do update set version = excluded.version, course_id = excluded.course_id,
          title = excluded.title, duration_sec = excluded.duration_sec, question_count = excluded.question_count,
-         selection = excluded.selection, premium = excluded.premium, unpublished_at = null
+         selection = excluded.selection, premium = excluded.premium, pass_ratio = excluded.pass_ratio, unpublished_at = null
        where ${NEWER('t')}`,
       [
         t.templateId, t.version, t.courseId, JSON.stringify(t.title), t.durationSec, t.questionCount,
-        JSON.stringify(parseSelection(t.selection)), t.premium,
+        JSON.stringify(parseSelection(t.selection)), t.premium, t.passRatio,
       ],
     );
   }

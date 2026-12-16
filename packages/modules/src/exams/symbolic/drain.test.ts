@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import { fakeDb } from '../../fake-db.test-helper.js';
+import { drainSymbolic } from './drain.js';
+import { GraderUnavailableError } from './grader.js';
+import type { GradeRequest, GradeVerdict, SymbolicGrader } from './grader.js';
+
+const USER = '01JF9A00000000000000000001';
+const ATTEMPT = '01JF9A00000000000000000002';
+const QUESTION = '01JF9A00000000000000000003';
+const TEMPLATE = '01JF9A00000000000000000004';
+const COURSE = '01JF9A00000000000000000005';
+const exam = { attemptId: ATTEMPT, userId: USER, questionId: QUESTION, kind: 'exam', correlationId: 'corr-1' };
+const item = { answer: 'x*x', answer_key: 'x^2', symbolic_form: null, tolerance: null, units: null };
+
+function fakeGrader(outcome: GradeVerdict | Error = { verdict: 'CORRECT', reason: null }, available = true) {
+  const graded: { request: GradeRequest; correlationId: string }[] = [];
+  const grader: SymbolicGrader = {
+    available: () => available,
+    grade: async (request, correlationId) => {
+      graded.push({ request, correlationId });
+      if (outcome instanceof Error) throw outcome;
+      return outcome;
+    },
+  };
+  return { grader, graded };
+}
+
+function setup(opts: { messages?: unknown[]; item?: object | null; updated?: boolean; batches?: number } = {}) {
+  let reads = 0;
+  const { db, calls } = fakeDb((text) => {
+    if (text.includes('read_events')) {
+      reads += 1;
+      return reads > (opts.batches ?? 1) ? [] : (opts.messages ?? [exam]).map((message, i) => ({ msg_id: String(i + 1), message }));
+    }
+    if (text.includes("status = 'PENDING_SYMBOLIC' and not exists") || text.includes("status = 'GRADING_DEFERRED' and not exists")) {
+      return opts.item === null ? [] : [opts.item ?? item];
+    }
+    if (text.includes('returning 1')) return opts.updated === false ? [] : [{}];
+    if (text.includes('for update of a')) return [{ template_id: TEMPLATE, course_id: COURSE, pass_ratio: '0.5', created_at: new Date(0), submitted_at: new Date(0), graded_at: null }];
+    if (text.includes('q.topic_ids')) return [{ status: 'GRADED', score: '1', max_score: '1', provisional: null, topic_ids: [] }];
+    if (text.includes('count(*)::int')) return [{ n: 1 }];
+    return [];
+  });
+  return { db, calls };
+}
+
+const find = (calls: { text: string; values: readonly unknown[] }[], fragment: string) => calls.filter((c) => c.text.includes(fragment));
+
+describe('drainSymbolic', () => {
+  it('grades a pending exam item, finalizes the attempt with the original correlation ID and archives, as the module', async () => {
+    const { db, calls } = setup();
+    const { grader, graded } = fakeGrader();
+    const log: unknown[] = [];
+    expect(await drainSymbolic({ db, grader, log: (e) => log.push(e) })).toEqual({ read: 1, graded: 1, undetermined: 0, stale: 0, 'dead-lettered': 0, failed: 0 });
+    expect(graded).toEqual([{ request: { answer: 'x*x', answerKey: 'x^2', tolerance: null, units: null }, correlationId: 'corr-1' }]);
+    expect(find(calls, 'exams.read_events')[0]?.values).toEqual([20, 30, 5, 'exams_symbolic']);
+    expect(find(calls, 'update exams.attempt_items')[0]?.values).toEqual([ATTEMPT, USER, QUESTION, 'GRADED', 1, JSON.stringify({ en: 'Correct.', sv: 'Rätt.' })]);
+    const outbox = find(calls, '.outbox (event_id').map((c) => JSON.parse(String(c.values[3])) as { meta: { correlationId: string }; data: object });
+    expect(outbox).toMatchObject([{ meta: { correlationId: 'corr-1' }, data: { attemptId: ATTEMPT, final: true, passed: true } }]);
+    expect(find(calls, 'pgmq.archive')[0]?.values).toEqual(['exams_symbolic', '1']);
+    expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
+    expect(log).toEqual([{ msgId: '1', outcome: 'graded' }]);
+  });
+
+  it('prefers the symbolic form as the key and passes tolerance and units for numeric grading', async () => {
+    const { db } = setup({ item: { ...item, answer: '981 cm/s^2', answer_key: 9.81, symbolic_form: null, tolerance: '0.01', units: 'm/s^2' } });
+    const { grader, graded } = fakeGrader();
+    await drainSymbolic({ db, grader });
+    expect(graded[0]?.request).toEqual({ answer: '981 cm/s^2', answerKey: 9.81, tolerance: 0.01, units: 'm/s^2' });
+    const symbolicForm = setup({ item: { ...item, symbolic_form: 'x**2' } });
+    const second = fakeGrader();
+    await drainSymbolic({ db: symbolicForm.db, grader: second.grader });
+    expect(second.graded[0]?.request.answerKey).toBe('x**2');
+  });
+
+  it('marks an UNDETERMINED verdict for human review, and a wrong unit with its hint', async () => {
+    const undetermined = setup();
+    const r = await drainSymbolic({ db: undetermined.db, grader: fakeGrader({ verdict: 'UNDETERMINED', reason: 'PARSE_ERROR' }).grader });
+    expect(r).toMatchObject({ undetermined: 1, graded: 0 });
+    expect(find(undetermined.calls, 'update exams.attempt_items')[0]?.values.slice(3)).toEqual(['UNDETERMINED', null, null]);
+    const unit = setup();
+    await drainSymbolic({ db: unit.db, grader: fakeGrader({ verdict: 'INCORRECT', reason: 'WRONG_UNIT' }).grader });
+    expect(find(unit.calls, 'update exams.attempt_items')[0]?.values.slice(3)).toEqual(['GRADED', 0, JSON.stringify({ en: 'Check the unit.', sv: 'Kontrollera enheten.' })]);
+  });
+
+  it('settles a deferred exercise check without finalizing an exam', async () => {
+    const { db, calls } = setup({ messages: [{ ...exam, kind: 'exercise' }] });
+    await drainSymbolic({ db, grader: fakeGrader({ verdict: 'INCORRECT', reason: null }).grader });
+    const update = find(calls, 'update exams.exercise_attempts')[0];
+    expect(update?.text).toContain("status = 'GRADING_DEFERRED'");
+    expect(update?.values).toEqual([ATTEMPT, USER, QUESTION, 'GRADED', 0, JSON.stringify({ en: 'Not correct.', sv: 'Inte rätt.' }), false]);
+    expect(find(calls, 'set grading_status')).toHaveLength(0);
+  });
+
+  it('is idempotent: an item no longer pending, or a user erased, is archived without calling the grader', async () => {
+    const { db, calls } = setup({ item: null });
+    const { grader, graded } = fakeGrader();
+    expect(await drainSymbolic({ db, grader })).toMatchObject({ stale: 1 });
+    expect(graded).toEqual([]);
+    expect(find(calls, 'pgmq.archive')).toHaveLength(1);
+    expect(find(calls, 'exams.tombstones')).toHaveLength(1);
+    // A concurrent run graded it between the read and the write: no second exam.graded.
+    const raced = setup({ updated: false });
+    expect(await drainSymbolic({ db: raced.db, grader: fakeGrader().grader })).toMatchObject({ stale: 1 });
+    expect(find(raced.calls, '.outbox')).toHaveLength(0);
+    expect(find(raced.calls, 'pgmq.archive')).toHaveLength(1);
+  });
+
+  it('dead-letters a malformed message at once and keeps going', async () => {
+    const { db, calls } = setup({ messages: [{ attemptId: 'nope' }, exam] });
+    expect(await drainSymbolic({ db, grader: fakeGrader().grader })).toMatchObject({ read: 2, 'dead-lettered': 1, graded: 1 });
+    expect(find(calls, 'pgmq.send')[0]?.values.slice(0, 2)).toEqual(['exams_symbolic_dlq', JSON.stringify({ attemptId: 'nope' })]);
+  });
+
+  it('leaves the message for a retry when the grader fails, so read_events dead-letters it after five reads', async () => {
+    const { db, calls } = setup();
+    const log: unknown[] = [];
+    const r = await drainSymbolic({ db, grader: fakeGrader(new GraderUnavailableError('status 503')).grader, log: (e) => log.push(e) });
+    expect(r).toMatchObject({ read: 1, failed: 1 });
+    expect(find(calls, 'pgmq.archive')).toHaveLength(0);
+    expect(find(calls, 'update exams')).toHaveLength(0);
+    expect(log).toEqual([{ msgId: '1', outcome: 'failed', errorName: 'GraderUnavailableError' }]);
+  });
+
+  it('reads nothing while the breaker is open, and stops at a short batch', async () => {
+    const open = setup();
+    expect(await drainSymbolic({ db: open.db, grader: fakeGrader(undefined, false).grader })).toMatchObject({ read: 0 });
+    expect(open.calls).toEqual([]);
+    const full = setup({ messages: Array.from({ length: 20 }, () => exam), batches: 2 });
+    expect((await drainSymbolic({ db: full.db, grader: fakeGrader().grader })).read).toBe(40);
+    expect(find(full.calls, 'read_events')).toHaveLength(3);
+  });
+
+  it('stops starting batches once its time budget is spent', async () => {
+    let t = 0;
+    const { db, calls } = setup({ messages: Array.from({ length: 20 }, () => exam), batches: 5 });
+    const { grader } = fakeGrader();
+    const slow: SymbolicGrader = { available: grader.available, grade: async (r, c) => ((t += 1000), grader.grade(r, c)) };
+    await drainSymbolic({ db, grader: slow, now: () => t });
+    expect(find(calls, 'read_events')).toHaveLength(1);
+  });
+});

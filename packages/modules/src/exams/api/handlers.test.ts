@@ -89,7 +89,7 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
     expect(contractErrors('AttemptPending', result?.body)).toEqual([]);
     const { attemptId } = result?.body as { attemptId: string };
     const sent = calls.find((c) => c.text.includes('pgmq.send'));
-    expect(JSON.parse(sent?.values[0] as string)).toEqual({ attemptId, userId: USER, questionId: EXERCISE, kind: 'exercise' });
+    expect(JSON.parse(sent?.values[0] as string)).toEqual({ attemptId, userId: USER, questionId: EXERCISE, kind: 'exercise', correlationId: 'corr-0001-test' });
   });
 
   it('marks an AI-graded answer GRADING_AI with the rubric as its max score', async () => {
@@ -147,12 +147,12 @@ describe('reading attempts', () => {
 });
 
 describe('GET /v1/exam-templates', () => {
-  const row = { template_id: ATTEMPT, course_id: COURSE, title: { en: 'Final', sv: 'Slutprov' }, duration_sec: 3600, question_count: 20, premium: true };
+  const row = { template_id: ATTEMPT, course_id: COURSE, title: { en: 'Final', sv: 'Slutprov' }, duration_sec: 3600, question_count: 20, premium: true, pass_ratio: '0.6' };
 
   it('lists templates in the request locale, filtered by course', async () => {
     const { api, calls } = setup(() => [row]);
     const { result } = await call(api.listTemplates, undefined, { path: `/exam-templates?courseId=${COURSE}`, headers: { 'Accept-Language': 'sv' } });
-    expect(result?.body).toEqual({ items: [{ templateId: ATTEMPT, courseId: COURSE, title: 'Slutprov', durationSec: 3600, questionCount: 20, premium: true }] });
+    expect(result?.body).toEqual({ items: [{ templateId: ATTEMPT, courseId: COURSE, title: 'Slutprov', durationSec: 3600, questionCount: 20, passRatio: 0.6, premium: true }] });
     expect(contractErrors('ExamTemplateList', result?.body)).toEqual([]);
     expect(calls[0]?.values).toEqual([COURSE]);
     expect((await call(api.listTemplates, undefined, { path: '/exam-templates?courseId=x' })).error?.code).toBe('VALIDATION_FAILED');
@@ -185,7 +185,9 @@ function examDb(over: Record<string, unknown> = {}) {
     passed: null, deadline: new Date(NOW + 600_000), created_at: new Date(NOW - 600_000), submitted_at: null, ...over,
   };
   const respond: Responder = (text, values) => {
-    if (text.includes('for update of a')) return exam ? [{ template_id: TEMPLATE, course_id: COURSE, created_at: exam['created_at'], submitted_at: new Date(NOW) }] : [];
+    if (text.includes('for update of a')) {
+      return exam ? [{ template_id: TEMPLATE, course_id: COURSE, pass_ratio: '0.5', created_at: exam['created_at'], submitted_at: new Date(NOW) }] : [];
+    }
     if (text.includes('q.topic_ids')) {
       return [
         { status: 'GRADED', score: '1', max_score: '1', provisional: null, topic_ids: ['01JF9A00000000000000000T0P'] },
@@ -193,8 +195,17 @@ function examDb(over: Record<string, unknown> = {}) {
       ];
     }
     if (text.includes('count(*)::int as n from exams.attempts')) return [{ n: 2 }];
-    if (text.includes('from exams.templates')) return [{ course_id: COURSE, duration_sec: 3600, question_count: 2, premium: over['premium'] ?? false }];
-    if (text.includes('select question_id, version')) return [{ question_id: Q1, version: 1, stem, ...tf }, { question_id: Q2, version: 3, stem, ...symbolic }];
+    if (text.includes('from exams.templates')) {
+      return [{
+        course_id: COURSE, duration_sec: 3600, question_count: 2, premium: over['premium'] ?? false,
+        selection: over['selection'] ?? {}, pass_ratio: 'pass_ratio' in over ? over['pass_ratio'] : '0.5',
+      }];
+    }
+    if (text.includes('as "questionId"')) return [{ questionId: Q2, version: 3, type: 'symbolic', topicIds: [] }, { questionId: Q1, version: 1, type: 'tf', topicIds: [] }];
+    if (text.includes('with ordinality d(id, ord)')) {
+      const bank: Record<string, object> = { [Q1]: { question_id: Q1, version: 1, stem, ...tf }, [Q2]: { question_id: Q2, version: 3, stem, ...symbolic } };
+      return (values[0] as string[]).map((id) => bank[id] as object);
+    }
     if (text.includes("set status = 'SUBMITTED'")) {
       if (exam?.['status'] !== 'ACTIVE') return [];
       exam['status'] = 'SUBMITTED';
@@ -226,11 +237,20 @@ describe('POST /v1/exams', () => {
     const { result } = await start(api, { mode: 'timed', templateId: TEMPLATE });
     expect(result?.status).toBe(201);
     expect(contractErrors('ExamStarted', result?.body)).toEqual([]);
-    expect(result?.body).toMatchObject({ deadline: '2026-12-12T11:00:00Z', questions: [{ questionId: Q1, type: 'tf', stem: 'Is 1 odd?', maxScore: 1 }, { questionId: Q2 }] });
+    const { questions } = result?.body as { questions: { questionId: string }[] };
+    expect(result?.body).toMatchObject({ deadline: '2026-12-12T11:00:00Z' });
+    expect(questions.find((q) => q.questionId === Q1)).toEqual({ questionId: Q1, type: 'tf', stem: 'Is 1 odd?', maxScore: 1 });
     expect(JSON.stringify(result?.body)).not.toContain('answerKey');
+    // drawExam (seeded shuffle) picks the order; the items are stored in the order the student sees them.
     const items = calls.find((c) => c.text.includes('insert into exams.attempt_items'));
     expect(items?.actor).toEqual({ kind: 'system' });
-    expect(items?.values.slice(1)).toEqual([USER, 'b2c', [Q1, Q2], [1, 3], [1, 1]]);
+    const ids = items?.values[3] as string[];
+    expect(ids).toEqual(questions.map((q) => q.questionId));
+    expect([...ids].sort()).toEqual([Q1, Q2]);
+    expect(items?.values.slice(1, 3)).toEqual([USER, 'b2c']);
+    expect(items?.values[4]).toEqual(ids.map((id) => (id === Q1 ? 1 : 3)));
+    const seed = calls.find((c) => c.text.includes('insert into exams.attempts'))?.values[5];
+    expect(seed).toMatch(/^-?\d+$/);
     expect(outbox(calls)).toMatchObject([{ 'detail-type': 'exam.started', data: { userId: USER, courseId: COURSE, mode: 'timed', questionCount: 2 } }]);
   });
 
@@ -245,6 +265,14 @@ describe('POST /v1/exams', () => {
     expect((await start(api, { mode: 'timed', templateId: TEMPLATE })).result).toEqual(first.result);
     expect(calls.filter((c) => c.text.includes('insert into exams.attempts')).length).toBe(1);
     expect((await start(api, { mode: 'adaptive', templateId: TEMPLATE })).error?.code).toBe('IDEMPOTENCY_KEY_REUSED');
+  });
+
+  it('refuses a template without a pass mark, and one whose selection its pool cannot fill (ADR-0045)', async () => {
+    const noPassMark = setup(examDb({ pass_ratio: null }).respond);
+    expect((await start(noPassMark.api, { mode: 'timed', templateId: TEMPLATE })).error).toMatchObject({ code: 'CONFLICT', detail: 'The exam has no pass mark yet' });
+    const tooFew = setup(examDb({ selection: { types: ['tf'] } }).respond);
+    expect((await start(tooFew.api, { mode: 'timed', templateId: TEMPLATE })).error?.code).toBe('CONFLICT');
+    expect(tooFew.calls.some((c) => c.text.includes('insert into exams.attempts'))).toBe(false);
   });
 });
 
@@ -317,7 +345,7 @@ describe('POST /v1/exams/{attemptId}/submit', () => {
     expect(grades?.actor).toEqual({ kind: 'system' });
     expect(grades?.values.slice(2, 5)).toEqual([[Q1, Q2], ['GRADED', 'PENDING_SYMBOLIC'], [1, null]]);
     const sent = calls.find((c) => c.text.includes('pgmq.send'));
-    expect(JSON.parse(sent?.values[0] as string)).toEqual({ attemptId: EXAM, userId: USER, questionId: Q2, kind: 'exam' });
+    expect(JSON.parse(sent?.values[0] as string)).toEqual({ attemptId: EXAM, userId: USER, questionId: Q2, kind: 'exam', correlationId: 'corr-0001-test' });
     expect(outbox(calls)).toMatchObject([
       { 'detail-type': 'exam.submitted', data: { reason: 'manual', durationSec: 600, pendingAiItems: 0, pendingSymbolicItems: 1 } },
       {
@@ -353,5 +381,82 @@ describe('GET /v1/exams/{attemptId}/result', () => {
       items: [{ questionId: Q1, status: 'GRADED', score: 1, maxScore: 1, feedback: 'Rätt.' }, { questionId: Q2, status: 'PENDING_SYMBOLIC', maxScore: 1 }],
     });
     expect((await call(setup(examDb().respond).api.getExamResult, { attemptId: EXAM })).error?.code).toBe('CONFLICT');
+  });
+});
+
+describe('GET /v1/exams/{attemptId}/review', () => {
+  const withKeys = (respond: Responder): Responder => (text, values) =>
+    text.includes('q.answer_key, q.symbolic_form')
+      ? [
+          { question_id: Q1, answer: true, answer_key: true, symbolic_form: null, units: null },
+          { question_id: Q2, answer: null, answer_key: '"x^2"', symbolic_form: 'x^2', units: null },
+        ]
+      : respond(text, values);
+
+  it('shows solutions and the student answers once submitted, on the student role', async () => {
+    const { api, calls } = setup(withKeys(examDb({ status: 'SUBMITTED' }).respond));
+    const { result } = await call(api.getExamReview, { attemptId: EXAM });
+    expect(contractErrors('ExamReview', result?.body)).toEqual([]);
+    expect(result?.body).toEqual({ attemptId: EXAM, items: [{ questionId: Q1, solution: 'true', answer: true }, { questionId: Q2, solution: 'x^2' }] });
+    expect(calls.find((c) => c.text.includes('q.answer_key'))?.actor.kind).toBe('student');
+  });
+
+  it('answers 409 while the exam is open, 404 for an unknown attempt, 401 without a token and 503 in maintenance', async () => {
+    const open = setup(withKeys(examDb().respond));
+    expect((await call(open.api.getExamReview, { attemptId: EXAM })).error).toMatchObject({ code: 'CONFLICT' });
+    expect(open.calls.some((c) => c.text.includes('q.answer_key'))).toBe(false);
+    expect((await call(setup(examDb({ missing: true }).respond).api.getExamReview, { attemptId: EXAM })).error?.code).toBe('NOT_FOUND');
+    expect((await call(setup(examDb().respond).api.getExamReview, { attemptId: 'nope' })).error?.code).toBe('NOT_FOUND');
+    expect((await call(setup(examDb().respond, { token: undefined }).api.getExamReview, { attemptId: EXAM })).error?.code).toBe('UNAUTHENTICATED');
+    expect((await call(setup(examDb().respond, { maintenance: true }).api.getExamReview, { attemptId: EXAM })).error?.code).toBe('MAINTENANCE');
+  });
+});
+
+describe('POST /v1/exams/{attemptId}/review-requests', () => {
+  const body = { questionId: Q2, reason: 'Step 2 is right.' };
+  const target = (row: object | undefined, insert?: Error): Responder => (text) => {
+    if (text.includes('select i.status, q.type')) return row ? [row] : [];
+    if (text.includes('insert into exams.review_requests') && insert) return insert;
+    return undefined;
+  };
+  const ask = (respond: Responder, b: unknown = body, headers: Record<string, string> = {}) => {
+    const s = setup(respond);
+    return { ...s, run: () => call(s.api.requestExamReview, { attemptId: EXAM }, { body: b, headers }) };
+  };
+
+  it('files a request for an AI grade as the verified user, on the student role', async () => {
+    const { run, calls } = ask(target({ status: 'GRADED', type: 'aiGraded' }));
+    const { result } = await run();
+    expect(result?.status).toBe(201);
+    expect(contractErrors('ReviewRequestCreated', result?.body)).toEqual([]);
+    const { requestId } = result?.body as { requestId: string };
+    const insert = calls.find((c) => c.text.includes('insert into exams.review_requests'));
+    expect(insert?.actor.kind).toBe('student');
+    expect(insert?.values).toEqual([requestId, USER, 'b2c', EXAM, Q2, 'Step 2 is right.']);
+  });
+
+  it('replays an Idempotency-Key and refuses it with another body', async () => {
+    const s = setup(target({ status: 'NEEDS_REVIEW', type: 'aiGraded' }));
+    const post = (b: unknown) => call(s.api.requestExamReview, { attemptId: EXAM }, { body: b, headers: KEY });
+    const first = await post(body);
+    expect((await post(body)).result).toEqual(first.result);
+    expect((await post({ ...body, reason: 'Other.' })).error?.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    expect(s.calls.filter((c) => c.text.includes('insert into exams.review_requests'))).toHaveLength(1);
+  });
+
+  it('refuses items that are not AI grades, a second request, unknown items and bad bodies', async () => {
+    for (const row of [{ status: 'GRADED', type: 'tf' }, { status: 'GRADING_AI', type: 'aiGraded' }, { status: 'PENDING_AI', type: 'aiGraded' }, { status: 'UNDETERMINED', type: 'symbolic' }]) {
+      const { run, calls } = ask(target(row));
+      expect((await run()).error?.code, JSON.stringify(row)).toBe('CONFLICT');
+      expect(calls.some((c) => c.text.includes('insert into'))).toBe(false);
+    }
+    const duplicate = Object.assign(new Error('duplicate key'), { code: '23505' });
+    expect((await ask(target({ status: 'GRADED', type: 'aiGraded' }, duplicate)).run()).error).toMatchObject({ code: 'CONFLICT', detail: 'A review is already requested for this item' });
+    expect((await ask(target(undefined)).run()).error?.code).toBe('NOT_FOUND');
+    for (const bad of [{ questionId: Q2 }, { ...body, reason: '' }, { ...body, reason: 'x'.repeat(2001) }, { ...body, questionId: 'nope' }, { ...body, extra: 1 }, []]) {
+      expect((await ask(target({ status: 'GRADED', type: 'aiGraded' }), bad).run()).error?.code, JSON.stringify(bad)).toBe('VALIDATION_FAILED');
+    }
+    const s = setup(target({ status: 'GRADED', type: 'aiGraded' }), { token: undefined });
+    expect((await call(s.api.requestExamReview, { attemptId: EXAM }, { body })).error?.code).toBe('UNAUTHENTICATED');
   });
 });

@@ -57,11 +57,11 @@ export function gradingStatusOf(statuses: readonly (ItemStatus | null)[]): Gradi
 }
 
 /**
- * shortcut: no pass mark in SRS/contracts; replace with a per-template pass_mark when the user decides.
- * Every pass decision (exam.graded, the tutor's "near the pass threshold") calls isPassed, never this number.
+ * The pass mark of an attempt without a template (practice sets, EXM-02c). A template attempt uses the template's own
+ * `pass_ratio` (ADR-0045 §3), and an attempt cannot start from a template without one.
  */
-export const PASS_RATIO = 0.5;
-export const isPassed = (score: number, maxScore: number): boolean => maxScore > 0 && score >= PASS_RATIO * maxScore;
+export const DEFAULT_PASS_RATIO = 0.5;
+export const isPassed = (score: number, maxScore: number, passRatio: number): boolean => maxScore > 0 && score >= passRatio * maxScore;
 
 export interface SummaryItem {
   status: ItemStatus | null;
@@ -84,7 +84,7 @@ export interface AttemptSummary {
 const MAX_TOPICS = 100;
 
 /** Score, pass and per-topic figures for exam.graded. Provisional AI scores count in the score but not in pass or topics (ADR-0036). */
-export function summarizeAttempt(items: readonly SummaryItem[]): AttemptSummary {
+export function summarizeAttempt(items: readonly SummaryItem[], passRatio: number): AttemptSummary {
   const graded = items.filter((i) => i.status === 'GRADED');
   const counted = graded.filter((i) => i.provisional !== true);
   const total = (list: readonly SummaryItem[]) => list.reduce((sum, i) => sum + (i.score ?? 0), 0);
@@ -102,7 +102,7 @@ export function summarizeAttempt(items: readonly SummaryItem[]): AttemptSummary 
     final: items.every((i) => i.status === 'GRADED'),
     score,
     maxScore,
-    passed: isPassed(total(counted), maxScore),
+    passed: isPassed(total(counted), maxScore, passRatio),
     perTopic: [...topics].sort(([a], [b]) => (a < b ? -1 : 1)).slice(0, MAX_TOPICS).map(([topicId, t]) => ({ topicId, ...t })),
   };
 }
@@ -161,3 +161,31 @@ export const toSummary = (row: ExamRow): Schemas['ExamSummary'] => ({
   startedAt: iso(row.created_at),
   ...(row.submitted_at === null ? {} : { submittedAt: iso(row.submitted_at) }),
 });
+
+/**
+ * The solution shown after submit (api.md §4.3 `/review`).
+ * shortcut: content authors no worked solutions yet, so this is the answer key as text (symbolic form, value and unit,
+ * option IDs, true/false, model answer); serve the authored solution once content.questions carries one.
+ */
+export function solutionOf(q: { answer_key: unknown; symbolic_form: string | null; units: string | null }): string {
+  if (q.symbolic_form) return q.symbolic_form;
+  const key = q.answer_key;
+  const text = Array.isArray(key) ? key.join(', ') : typeof key === 'string' ? key : JSON.stringify(key);
+  return q.units ? `${text} ${q.units}` : text;
+}
+
+/** Strict `ReviewRequestCreate`. */
+export function parseReviewRequest(input: unknown): { questionId: string; reason: string } {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    throw problems.validationFailed([{ path: '', message: 'Body must be a JSON object' }]);
+  }
+  const body = input as Record<string, unknown>;
+  const errors = Object.keys(body)
+    .filter((name) => name !== 'questionId' && name !== 'reason')
+    .map((path) => ({ path, message: 'Unknown field' }));
+  if (typeof body['questionId'] !== 'string' || !ULID.test(body['questionId'])) errors.push({ path: 'questionId', message: 'Must be a ULID' });
+  const reason = body['reason'];
+  if (typeof reason !== 'string' || reason.trim() === '' || reason.length > 2000) errors.push({ path: 'reason', message: 'Must be 1 to 2000 characters' });
+  if (errors.length > 0) throw problems.validationFailed(errors);
+  return { questionId: body['questionId'] as string, reason: reason as string };
+}

@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import { studentFromClaims } from '@qmath/authz';
 import type { TokenVerifier } from '@qmath/authz';
 import {
@@ -15,11 +14,12 @@ import {
 } from '@qmath/server';
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
-import { GRACE_MS, isExpired, parseExamStart, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
+import { GRACE_MS, isExpired, parseExamStart, parseReviewRequest, solutionOf, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
 import { checkAnswer, iso, maxScoreOf, parseAnswerBody, toAttempt, toTemplate } from '../domain/grading.js';
 import type { Locale } from '../domain/grading.js';
 import * as repo from '../repo/exams-repo.js';
 import { submitAttempt } from '../autosubmit/submit.js';
+import { candidates, drawExam, newSeed, parseSelection } from '../templates/index.js';
 
 const MODULE = 'exams';
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -105,7 +105,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
         if (outcome === 'symbolic') {
           // shortcut: no SymPy grader yet (EXM-03), so every symbolic check is deferred; call it synchronously (4 s) once it exists.
           await repo.insertAttempt(tx, { ...base, status: 'GRADING_DEFERRED' });
-          await repo.enqueueSymbolic(tx, { attemptId, userId: identity.qmathUserId, questionId: exerciseId, kind: 'exercise' });
+          await repo.enqueueSymbolic(tx, { attemptId, userId: identity.qmathUserId, questionId: exerciseId, kind: 'exercise', correlationId: ctx.correlationId });
           return ok(202, { attemptId, status: 'GRADING_DEFERRED' });
         }
         await repo.insertAttempt(tx, { ...base, status: 'GRADED', grade: outcome });
@@ -146,9 +146,12 @@ export function createExamsApi(deps: ExamsApiDeps) {
         if (!template) throw problems.notFound();
         // shortcut: no entitlement copy yet (see submitExerciseAttempt), so premium templates are refused to everyone.
         if (template.premium) throw problems.tierRequired();
-        const seed = randomInt(2 ** 47);
-        const picked = await repo.pickQuestions(tx, template.course_id, seed, template.question_count);
-        if (picked.length === 0) throw problems.conflict({ detail: 'The exam has no published questions' });
+        // ADR-0045 §3: no attempt starts from a template published without a pass mark.
+        if (template.pass_ratio === null) throw problems.conflict({ detail: 'The exam has no pass mark yet' });
+        const seed = newSeed();
+        const pool = await candidates(tx, template.course_id, template.premium);
+        const drawn = drawExam(pool, parseSelection(template.selection), template.question_count, seed);
+        const picked = await repo.questionsByIds(tx, drawn.map((d) => d.questionId));
         const questions = picked.map((q) => ({ ...q, max_score: maxScoreOf({ ...q, answerKey: null, tolerance: null, units: null }) }));
         const attemptId = ulid(now());
         const deadline = iso(new Date(now() + template.duration_sec * 1000));
@@ -250,6 +253,49 @@ export function createExamsApi(deps: ExamsApiDeps) {
     });
   };
 
+  const getExamReview: ExamsHandler<{ attemptId: string }> = async (request, ctx, { attemptId }) => {
+    const auth = await authenticate(request);
+    const { identity, actor } = auth;
+    requireIds(attemptId);
+    const exam = await settledExam(auth, attemptId, ctx);
+    if (exam.status !== 'SUBMITTED') throw problems.conflict({ detail: 'Solutions are shown once the exam is submitted' });
+    const items = await deps.db.run(actor, (tx) => repo.reviewItems(tx, identity.qmathUserId, attemptId));
+    return ok(200, {
+      attemptId,
+      items: items.map((i) => ({ questionId: i.question_id, solution: solutionOf(i), ...(i.answer === null ? {} : { answer: i.answer }) })),
+    });
+  };
+
+  /** ADR-0036 (Art. 22): the student asks a grader to look at an AI grade; the admin queue lists it until decided. */
+  const requestExamReview: ExamsHandler<{ attemptId: string }> = async (request, ctx, { attemptId }) => {
+    const { identity, actor } = await authenticate(request);
+    requireIds(attemptId);
+    const raw = await readBody(request);
+    const { questionId, reason } = parseReviewRequest(parseJsonBody(raw));
+    const idempotencyKey = readIdempotencyKey(ctx.headers, false);
+    const userId = identity.qmathUserId;
+
+    const create = (): Promise<HttpResult> =>
+      deps.db
+        .run(actor, async (tx) => {
+          const item = await repo.reviewTarget(tx, userId, attemptId, questionId);
+          if (!item) throw problems.notFound();
+          // Only an AI grade that has landed: an auto-graded item has nothing for a human to judge.
+          if (item.type !== 'aiGraded' || (item.status !== 'GRADED' && item.status !== 'NEEDS_REVIEW')) {
+            throw problems.conflict({ detail: 'Only an AI-graded item can be reviewed' });
+          }
+          const requestId = ulid(now());
+          await repo.insertReviewRequest(tx, { requestId, userId, tenantId: identity.tenant, attemptId, questionId, reason });
+          return ok(201, { requestId, questionId });
+        })
+        .catch((error: unknown) => {
+          // exams.review_requests is unique per item: one review per AI grade.
+          throw (error as { code?: string }).code === '23505' ? problems.conflict({ detail: 'A review is already requested for this item' }) : error;
+        });
+
+    return idempotencyKey === undefined ? create() : deps.idempotency({ scope: userId, key: idempotencyKey, bodyHash: hashBody(raw) }, create);
+  };
+
   const getHealth: ExamsHandler = async () => {
     if (!deps.configured()) throw problems.dependencyUnavailable({ detail: 'Configuration is incomplete' });
     try {
@@ -262,7 +308,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
 
   return {
     listTemplates, submitExerciseAttempt, listExerciseAttempts, getExerciseAttempt,
-    startExam, listExams, getExam, saveExamAnswer, submitExam, getExamResult, getHealth,
+    startExam, listExams, getExam, saveExamAnswer, submitExam, getExamResult, getExamReview, requestExamReview, getHealth,
   };
 }
 

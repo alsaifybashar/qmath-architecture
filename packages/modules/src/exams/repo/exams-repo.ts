@@ -2,7 +2,7 @@ import { buildEnvelope, writeOutbox } from '@qmath/events';
 import type { EnvelopeContext, Sql } from '@qmath/events';
 import type { DetailType, EventData } from '@qmath/contracts/events';
 import type { CursorKey } from '@qmath/server';
-import { summarizeAttempt } from '../domain/exam.js';
+import { DEFAULT_PASS_RATIO, summarizeAttempt } from '../domain/exam.js';
 import type { AttemptSummary, ExamItemRow, ExamMode, ExamRow, ItemGrade, ItemStatus } from '../domain/exam.js';
 import type { AttemptRow, Bilingual, Grade, Question, TemplateRow } from '../domain/grading.js';
 
@@ -10,7 +10,7 @@ const ATTEMPT_COLUMNS = 'attempt_id, exercise_id, status, correct, score, max_sc
 
 export async function templates(tx: Sql, courseId: string | undefined): Promise<TemplateRow[]> {
   const { rows } = await tx.query<TemplateRow>(
-    `select template_id, course_id, title, duration_sec, question_count, premium from exams.templates
+    `select template_id, course_id, title, duration_sec, question_count, premium, pass_ratio from exams.templates
       where unpublished_at is null and ($1::text is null or course_id = $1) order by course_id, template_id limit 200`,
     [courseId ?? null],
   );
@@ -64,7 +64,10 @@ export async function insertAttempt(tx: Sql, a: NewAttempt): Promise<void> {
 }
 
 /** ADR-0032: a deferred symbolic check is graded by the `exams_symbolic` consumer. */
-export async function enqueueSymbolic(tx: Sql, message: { attemptId: string; userId: string; questionId: string; kind: 'exam' | 'exercise' }): Promise<void> {
+export async function enqueueSymbolic(
+  tx: Sql,
+  message: { attemptId: string; userId: string; questionId: string; kind: 'exam' | 'exercise'; correlationId: string },
+): Promise<void> {
   await tx.query(`select pgmq.send('exams_symbolic', $1::jsonb)`, [JSON.stringify(message)]);
 }
 
@@ -87,19 +90,22 @@ export async function attempt(tx: Sql, userId: string, attemptId: string): Promi
 }
 
 export async function template(tx: Sql, templateId: string) {
-  const { rows } = await tx.query<{ course_id: string; duration_sec: number; question_count: number; premium: boolean }>(
-    'select course_id, duration_sec, question_count, premium from exams.templates where template_id = $1 and unpublished_at is null',
+  const { rows } = await tx.query<{
+    course_id: string; duration_sec: number; question_count: number; premium: boolean; selection: unknown; pass_ratio: string | null;
+  }>(
+    `select course_id, duration_sec, question_count, premium, selection, pass_ratio from exams.templates
+      where template_id = $1 and unpublished_at is null`,
     [templateId],
   );
   return rows[0];
 }
 
-/** Seeded random pick (README §5.3): the same seed gives the same questions in the same order. */
-export async function pickQuestions(tx: Sql, courseId: string, seed: number, count: number) {
+/** The drawn questions' stems and rubrics, in the order of `questionIds`. */
+export async function questionsByIds(tx: Sql, questionIds: readonly string[]) {
   const { rows } = await tx.query<Pick<ExamItemRow, 'question_id' | 'type' | 'stem'> & Pick<Question, 'rubric'> & { version: number }>(
-    `select question_id, version, type, stem, rubric from exams.question_bank
-      where course_id = $1 and unpublished_at is null and not premium order by md5(question_id || $2::text) limit $3`,
-    [courseId, seed, count],
+    `select q.question_id, q.version, q.type, q.stem, q.rubric
+       from unnest($1::text[]) with ordinality d(id, ord) join exams.question_bank q on q.question_id = d.id order by d.ord`,
+    [questionIds],
   );
   return rows;
 }
@@ -110,7 +116,7 @@ export interface NewExam {
   tenantId: string;
   templateId: string;
   mode: ExamMode;
-  seed: number;
+  seed: string;
   deadline: string;
   items: { questionId: string; version: number; maxScore: number }[];
 }
@@ -151,6 +157,37 @@ export async function examItems(tx: Sql, userId: string, attemptId: string): Pro
     [userId, attemptId],
   );
   return rows;
+}
+
+/** Each item's answer key and the student's answer, for the solutions of a submitted attempt. */
+export async function reviewItems(tx: Sql, userId: string, attemptId: string) {
+  const { rows } = await tx.query<{ question_id: string; answer: unknown; answer_key: unknown; symbolic_form: string | null; units: string | null }>(
+    `select i.question_id, i.answer, q.answer_key, q.symbolic_form, q.units
+       from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id
+      where i.user_id = $1 and i.attempt_id = $2 order by i.position`,
+    [userId, attemptId],
+  );
+  return rows;
+}
+
+/** The caller's item a review request is about, with its question type. */
+export async function reviewTarget(tx: Sql, userId: string, attemptId: string, questionId: string) {
+  const { rows } = await tx.query<{ status: ItemStatus | null; type: Question['type'] | null }>(
+    `select i.status, q.type from exams.attempt_items i left join exams.question_bank q on q.question_id = i.question_id
+      where i.user_id = $1 and i.attempt_id = $2 and i.question_id = $3`,
+    [userId, attemptId, questionId],
+  );
+  return rows[0];
+}
+
+export async function insertReviewRequest(
+  tx: Sql,
+  r: { requestId: string; userId: string; tenantId: string; attemptId: string; questionId: string; reason: string },
+): Promise<void> {
+  await tx.query(
+    `insert into exams.review_requests (request_id, user_id, tenant_id, attempt_id, question_id, reason) values ($1, $2, $3, $4, $5, $6)`,
+    [r.requestId, r.userId, r.tenantId, r.attemptId, r.questionId, r.reason],
+  );
 }
 
 /** The item with its attempt's state and its answer key, for autosave validation. */
@@ -216,9 +253,9 @@ export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string
   const attempt = (
     await tx.query<{
       template_id: string | null; course_id: string | null; created_at: Date; submitted_at: Date | null;
-      graded_at: Date | null; score: string | null; passed: boolean | null;
+      graded_at: Date | null; score: string | null; passed: boolean | null; pass_ratio: string | null;
     }>(
-      `select a.template_id, t.course_id, a.created_at, a.submitted_at, a.graded_at, a.score, a.passed from exams.attempts a
+      `select a.template_id, t.course_id, t.pass_ratio, a.created_at, a.submitted_at, a.graded_at, a.score, a.passed from exams.attempts a
          left join exams.templates t on t.template_id = a.template_id
         where a.user_id = $1 and a.attempt_id = $2 and a.status = 'SUBMITTED' for update of a`,
       [userId, attemptId],
@@ -238,6 +275,7 @@ export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string
       provisional: i.provisional,
       topicIds: i.topic_ids ?? [],
     })),
+    attempt.pass_ratio === null ? DEFAULT_PASS_RATIO : Number(attempt.pass_ratio),
   );
   // The result shows a score once COMPLETE; graded_at marks that exam.graded went out with final=true.
   await tx.query(

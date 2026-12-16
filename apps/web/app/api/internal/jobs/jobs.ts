@@ -5,6 +5,7 @@ import { createStripeAdapter } from '@qmath/modules/billing/stripe';
 import { processStripeBatch } from '@qmath/modules/billing/stripe-processor';
 import { createContentPublisher, s3PublishStore } from '@qmath/modules/content/publisher';
 import { autosubmitSweep } from '@qmath/modules/exams/autosubmit';
+import { drainSymbolic, httpSymbolicGrader } from '@qmath/modules/exams/symbolic';
 import { checkTrackers, s3ErasureLedger } from '@qmath/modules/profile/gdpr-orchestrator';
 import { reportAdaptiveError, reportAdaptiveQueueMetrics } from '@qmath/modules/adaptive/ops';
 import { reportAdminQueueMetrics } from '@qmath/modules/admin/ops';
@@ -72,6 +73,8 @@ const publish = once(() =>
     log: (entry) => logger.info('publish job', { ...entry }),
   }),
 );
+// One instance per function instance, so the breaker remembers failures across runs.
+const grader = once(() => httpSymbolicGrader({ url: required('GRADER_URL'), secret: required('GRADER_SECRET') }));
 const ledger = once(() => s3ErasureLedger(aws(), required('AUDIT_BUCKET')));
 const stripe = once(() => ({
   stripe: createStripeAdapter({
@@ -86,6 +89,11 @@ export const jobs: Record<string, Job> = {
   'content-publish': { run: () => publish()(), report: (e) => reportContentError(e) },
   'exam-autosubmit': {
     run: () => autosubmitSweep(db('exams'), { onError: (_attemptId, e) => reportExamsError(e) }),
+    report: (e) => reportExamsError(e),
+  },
+  // ADR-0032: batches of 20 grader calls (5 s each) until the queue is empty or 20 s have passed.
+  'exams-symbolic': {
+    run: () => drainSymbolic({ db: db('exams'), grader: grader(), log: (entry) => logger.info('symbolic grade', { ...entry }) }),
     report: (e) => reportExamsError(e),
   },
   // Also what finalises erasures once every participant has acknowledged them (events.md §6.1).
