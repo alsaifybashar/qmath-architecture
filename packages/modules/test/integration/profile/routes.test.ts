@@ -224,9 +224,7 @@ describe.skipIf(url === undefined)('profile routes against Postgres', () => {
     }
   });
 
-  // Bug: repo.ensureUser reads profile.erased in the student transaction, where RLS (system-only policy) hides every row,
-  // so the erased check never fires. After a real finalisation the identity_map FK makes the insert fail with a 500.
-  it.fails('refuses a still-valid token after erasure was finalised instead of recreating the profile', async () => {
+  it('refuses a still-valid token after erasure was finalised instead of recreating the profile', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       const api = profileApi(dbFor('profile'));
@@ -234,6 +232,13 @@ describe.skipIf(url === undefined)('profile routes against Postgres', () => {
       await owner.query(`insert into profile.erased (user_id, erasure_request_id) values ($1, '01JTESTPRF08ERASED00000001')`, [a.uid]);
       await expect(api.getMe(req('GET', '/me', a.token()))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
       expect((await owner.query('select 1 from profile.users where user_id = $1', [a.uid])).rows).toHaveLength(0);
+
+      // After a real finalisation identity_map is gone too: still 401, never the foreign-key 500.
+      await owner.query('delete from profile.identity_map where user_id = $1', [a.uid]);
+      await expect(api.getMe(req('GET', '/me', a.token()))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+
+      const b = await signIn(owner, NOW_MS, 'prf08-not-erased');
+      expect((await api.getMe(req('GET', '/me', b.token()))).status).toBe(200);
     } finally {
       await rollback();
     }

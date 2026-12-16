@@ -37,15 +37,17 @@ const NO_CONSENT: ConsentState = { analytics: false, deviceSignals: false, marke
 
 /**
  * The access-token hook writes only identity_map, so the profile row is created on first use. Returns false for a user
- * whose erasure was finalised: a still-valid access token must not bring the profile back.
+ * whose erasure was finalised: a still-valid access token must not bring the profile back. profile.erased is system-only
+ * under RLS, so the check goes through profile.caller_erased(), which answers for the token's own qm:uid.
  */
 export async function ensureUser(tx: Sql, userId: string, tenant: string): Promise<boolean> {
   const { rows } = await tx.query<{ erased: boolean }>(
-    `with ins as (
+    `with erased as (select profile.caller_erased() as erased),
+     ins as (
        insert into profile.users (user_id, tenant_id)
-       select $1, $2 where not exists (select 1 from profile.erased where user_id = $1)
+       select $1, $2 from erased where not erased
        on conflict (user_id) do nothing returning 1)
-     select exists (select 1 from profile.erased where user_id = $1) as erased`,
+     select erased from erased`,
     [userId, tenant],
   );
   return rows[0]?.erased !== true;

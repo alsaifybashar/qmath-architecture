@@ -155,7 +155,7 @@ describe('profile routes', () => {
   });
 
   it('treats a user whose erasure was finalised as signed out', async () => {
-    const { api } = setup({ rows: (text) => (text.includes('profile.erased') ? [{ erased: true }] : []) });
+    const { api } = setup({ rows: (text) => (text.includes('profile.caller_erased()') ? [{ erased: true }] : []) });
     expect(await problem(api.getMe(req('GET', '/me')))).toBe('UNAUTHENTICATED');
   });
 
