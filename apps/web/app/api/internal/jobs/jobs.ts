@@ -12,6 +12,7 @@ import { reportAnalyticsError, reportAnalyticsQueueMetrics } from '@qmath/module
 import { reportContentError, reportContentQueueMetrics } from '@qmath/modules/content/ops';
 import { reportExamsError, reportExamsQueueMetrics } from '@qmath/modules/exams/ops';
 import { reportNotificationsQueueMetrics } from '@qmath/modules/notifications/ops';
+import { reportPlannerQueueMetrics } from '@qmath/modules/planner/ops';
 import { reportProfileError, reportProfileQueueMetrics } from '@qmath/modules/profile/ops';
 import { reportTutorQueueMetrics } from '@qmath/modules/tutor/ops';
 import { createLogger, createMetrics, logMetricSink, reportError } from '@qmath/server/obs';
@@ -54,7 +55,7 @@ const aws = () => new S3Client({ region: required('AWS_REGION'), credentials: aw
 const QUEUE_METRICS = [
   ['profile', reportProfileQueueMetrics], ['content', reportContentQueueMetrics], ['exams', reportExamsQueueMetrics],
   ['tutor', reportTutorQueueMetrics], ['analytics', reportAnalyticsQueueMetrics], ['adaptive', reportAdaptiveQueueMetrics],
-  ['notifications', reportNotificationsQueueMetrics], ['admin', reportAdminQueueMetrics],
+  ['notifications', reportNotificationsQueueMetrics], ['admin', reportAdminQueueMetrics], ['planner', reportPlannerQueueMetrics],
 ] as const;
 
 /** Built on first use, so `next build` needs no settings and a variable one job lacks cannot fail another job. */
