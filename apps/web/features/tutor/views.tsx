@@ -48,7 +48,10 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
       setRemaining(Math.max(0, r.body.daily.limit - r.body.daily.used));
       if (exhausted(r.body)) lock({ text: m.quotaExhausted });
     });
-    return () => controller.current?.abort();
+    return () => {
+      abort.abort();
+      controller.current?.abort();
+    };
   }, [m]);
 
   function lock(next: { text: string; problem?: Problem }) {
@@ -81,6 +84,7 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
       const id = Date.now();
       let started = false;
       let failedText: string | undefined;
+      let retryable = true;
       const result = await ask(
         conversationId.current,
         { question, context, locale, mode: 'normal' },
@@ -97,13 +101,14 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
             if (frame.data.quotaRemaining.daily === 0 || frame.data.quotaRemaining.monthly === 0) lock({ text: m.quotaExhausted });
           } else if (frame.event === 'error') {
             failedText = frame.data.message[locale];
+            retryable = frame.data.retryable;
           }
         },
         { signal: abort.signal },
       );
       if (abort.signal.aborted) return;
       // A failed answer is not counted (api.md §5), so give the question back for a retry.
-      if (failedText || (!result.ok && started)) setDraft((d) => d || question);
+      if (retryable && (failedText || (!result.ok && started))) setDraft((d) => d || question);
       if (failedText) setNotice({ text: failedText });
       else if (!result.ok) {
         if (started) setNotice({ text: m.interrupted });
