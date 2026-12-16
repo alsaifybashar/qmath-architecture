@@ -106,7 +106,7 @@ describe('Stripe webhook', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('fails the request when the enqueue fails, so the insert rolls back and Stripe retries', async () => {
+  it('fails the request when the enqueue fails in the same transaction as the insert, so Stripe retries', async () => {
     const { handle, calls } = setup({ dbFails: true });
     const body = payload();
     await expect(handle(post(body, sign(body)))).rejects.toThrow('queue down');
