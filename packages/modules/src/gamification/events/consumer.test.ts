@@ -4,6 +4,7 @@ import { signConsumerToken } from '@qmath/events';
 import type { DrainLogEntry } from '@qmath/events';
 import { ProblemError } from '@qmath/server';
 import { fakeDb } from '../../fake-db.test-helper.js';
+import { createCityEngine } from '../engine/index.js';
 import { createGamificationConsumer } from './consumer.js';
 import type { CityEngine } from './handlers.js';
 
@@ -16,6 +17,7 @@ const NOW_SEC = NOW_MS / 1000;
 
 const SOURCES: Partial<Record<keyof typeof eventFixtures, string>> = {
   'config.deployed': 'qmath.admin',
+  'lesson.completed': 'qmath.content',
   'user.created': 'qmath.profile',
 };
 
@@ -36,7 +38,7 @@ function message(detailType: keyof typeof SOURCES & keyof typeof eventFixtures, 
 
 function setup(
   batches: object[][],
-  opts: { processed?: Set<string>; tombstoned?: Set<string>; step?: number } = {},
+  opts: { processed?: Set<string>; tombstoned?: Set<string>; step?: number; engine?: CityEngine } = {},
 ) {
   const queue = [...batches];
   const processed = opts.processed ?? new Set<string>();
@@ -57,7 +59,7 @@ function setup(
     db,
     secrets: () => ({ current: SECRET, previous: PREVIOUS }),
     writeExportPart: async () => undefined,
-    engine,
+    engine: opts.engine ?? engine,
     log: (e) => log.push(e),
     now: () => (clock += opts.step ?? 0),
   });
@@ -101,6 +103,13 @@ describe('createGamificationConsumer: draining', () => {
     expect(calls.find((c) => c.text.includes('read_events('))?.values).toEqual([10, 60, 5, 'gamification_events']);
     expect(calls.filter((c) => c.text.includes('pgmq.archive'))).toHaveLength(2);
     expect(log.map((e) => e.outcome)).toEqual(['handled', 'handled']);
+  });
+
+  it('hands a study event to the city engine, which credits the ledger', async () => {
+    const { consumer, request, calls } = setup([[message('lesson.completed', 1)]], { engine: createCityEngine({ now: () => NOW_MS }) });
+    const result = await consumer(request(bearer()));
+    expect(result.body).toMatchObject({ read: 1, handled: 1, failed: 0 });
+    expect(calls.find((c) => c.text.includes('insert into gamification.ledger'))?.values).toContain('lesson.completed');
   });
 
   it('is idempotent on meta.eventId: a redelivered message changes no state', async () => {
