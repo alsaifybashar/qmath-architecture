@@ -42,7 +42,7 @@ describe.skipIf(url === undefined)('notifications student routes against Postgre
       expect(items.map((n) => n.notificationId)).toEqual([id(12), id(11)]);
       const page2 = await call(api.listInbox, `/inbox?limit=2&cursor=${nextCursor}`, { token: a });
       expect(page2.body).toMatchObject({ items: [{ notificationId: id(10) }], nextCursor: null });
-      await expect(call(api.listInbox, '/inbox?limit=51', { token: a })).rejects.toMatchObject({ status: 400 });
+      await expect(call(api.listInbox, '/inbox?limit=51', { token: a })).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
 
       const count = await call(api.getUnreadCount, '/inbox/unread-count', { token: a });
       expect(contractErrors('UnreadCount', count.body)).toEqual([]);
@@ -166,7 +166,8 @@ describe.skipIf(url === undefined)('notifications student routes against Postgre
       expect(response.status).toBe(503);
       expect(response.headers.get('content-type')).toContain('application/problem+json');
       const problem = (await response.json()) as { code: string; correlationId: string };
-      expect(problem.code).toBe('MAINTENANCE');
+      expect(problem).toMatchObject({ code: 'MAINTENANCE', extra: { module: 'notifications' } });
+      expect(response.headers.get('retry-after')).not.toBeNull();
       expect(problem.correlationId).toBe(response.headers.get('x-correlation-id'));
 
       await expect(call(notificationsApi(db, false).getHealth, '/health')).rejects.toMatchObject({ status: 503, code: 'DEPENDENCY_UNAVAILABLE' });

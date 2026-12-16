@@ -33,10 +33,11 @@ export async function ensureMigrations(owner: pg.Client): Promise<void> {
   }
 }
 
+/** `sub` is a fixed auth ID unrelated to `qm:uid`, so a handler that read `sub` as the user would fail (api.md §2.1). */
 export function tokenFor(uid: string): string {
   const now = Math.floor(Date.now() / 1000);
   return signToken({
-    iss: `${SUPABASE_URL}/auth/v1`, aud: 'authenticated', role: 'authenticated', sub: uid, iat: now, exp: now + 3600,
+    iss: `${SUPABASE_URL}/auth/v1`, aud: 'authenticated', role: 'authenticated', sub: '00000000-0000-4000-8000-000000000001', iat: now, exp: now + 3600,
     'qm:uid': uid, 'qm:tenant': 'b2c', 'qm:roles': ['student'], 'qm:tier': 'free',
   });
 }

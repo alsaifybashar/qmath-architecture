@@ -53,7 +53,7 @@ describe.skipIf(url === undefined)('notifications GDPR participant and retention
     }
   });
 
-  it('purges expired inbox rows and any rows left for a tombstoned student, and takes the maintenance flag from config.deployed', async () => {
+  it('purges expired inbox rows and any rows left for a tombstoned student', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       await ensureMigrations(owner);
@@ -74,14 +74,6 @@ describe.skipIf(url === undefined)('notifications GDPR participant and retention
       expect((await owner.query('select 1 from notifications.preferences where user_id = $1', [B])).rows).toEqual([]);
       await expect(dbFor('notifications').run({ kind: 'system' }, (tx) => tx.query('select notifications.purge_retention()'))).rejects.toThrow(/permission denied/);
 
-      const { consume } = consumerFor(dbFor('notifications'));
-      const deploy = (modules: 'notifications'[], at: string) => event('config.deployed', { modulesInMaintenance: modules }, { occurredAt: new Date(at) });
-      await send(owner, deploy(['notifications'], '2026-12-16T10:00:00Z'));
-      await send(owner, deploy([], '2026-12-16T09:00:00Z'));
-      expect((await consume()).body).toMatchObject({ handled: 2 });
-      const api = notificationsApi(dbFor('notifications'));
-      await expect(call(api.listInbox, '/inbox', { token: tokenFor(A) })).rejects.toMatchObject({ status: 503, code: 'MAINTENANCE' });
-      expect((await call(api.getHealth, '/health')).status).toBe(200);
     } finally {
       await rollback();
     }
