@@ -1,13 +1,10 @@
 import { logJson } from '@qmath/server/next';
 import { createModuleDb } from '@qmath/modules';
 import { s3ExportWriter } from '@qmath/modules/content/privacy';
+import { createCityEngine } from '@qmath/modules/gamification/engine';
 import { createGamificationConsumer } from '@qmath/modules/gamification/events';
-import type { CityEngine } from '@qmath/modules/gamification/events';
 
 type Consume = ReturnType<typeof createGamificationConsumer>;
-
-// shortcut: the city engine (GAM-03) waits on the review of the gamification values, so study events fail closed (retried, then dead-lettered, replayable); wire the engine here once it lands.
-const engineUnavailable: CityEngine = { apply: () => Promise.reject(new Error('gamification engine is not wired')) };
 
 let consumer: Consume | undefined;
 
@@ -21,7 +18,7 @@ export function consume(request: Request): ReturnType<Consume> {
     }),
     // The generic `gdpr-exports` writer; it writes only the object the gamification handler hands it.
     writeExportPart: s3ExportWriter(),
-    engine: engineUnavailable,
+    engine: createCityEngine(),
     log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),
   });
   return consumer(request);
