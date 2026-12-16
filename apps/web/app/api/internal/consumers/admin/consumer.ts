@@ -14,7 +14,6 @@ export function consume(request: Request): Promise<HttpResult> {
     const db = createModuleDb('admin');
     consumer = guardConsumer(
       'admin',
-      adminMaintenance(db),
       (error) => reportAdminError(error),
       createAdminConsumer({
         db,
@@ -22,6 +21,8 @@ export function consume(request: Request): Promise<HttpResult> {
         log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),
         signal: (level, signal, eventId) => logJson({ level, msg: 'admin signal', module: 'admin', eventId, ...signal }),
       }),
+      // Admin's maintenance state is admin.flags, not a queue message, so gating its drain cannot lock it.
+      adminMaintenance(db),
     );
   }
   return consumer(request);

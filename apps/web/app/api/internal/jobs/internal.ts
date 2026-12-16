@@ -19,17 +19,19 @@ async function reported(report: (error: unknown) => void, run: () => Promise<Htt
 }
 
 /**
- * Wraps a consumer: a module in maintenance answers 503 MAINTENANCE before the queue is read (README §4.5), and an
- * unexpected error goes to Sentry with the module tag.
+ * Wraps a consumer: an unexpected error goes to Sentry with the module tag. With `maintenance`, a module in maintenance
+ * answers 503 MAINTENANCE before the queue is read (README §4.5). Only a module whose maintenance state does not
+ * arrive on its own queue may pass one: until the ADR-0046 `{module}_config` queues exist, `config.deployed` comes on
+ * `{module}_events`, and gating that drain would keep the module in maintenance for good.
  */
 export function guardConsumer(
   module: string,
-  maintenance: MaintenanceChecker,
   report: (error: unknown) => void,
   consume: (request: Request) => Promise<HttpResult>,
+  maintenance?: MaintenanceChecker,
 ) {
   return async (request: Request): Promise<HttpResult> => {
-    const problem = await checkMaintenance(maintenance, module, request.method, new URL(request.url).pathname);
+    const problem = maintenance && (await checkMaintenance(maintenance, module, request.method, new URL(request.url).pathname));
     if (problem) throw problem;
     return reported(report, () => consume(request));
   };

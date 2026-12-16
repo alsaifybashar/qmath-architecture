@@ -38,7 +38,7 @@ $$;
 revoke all on function platform.call_job(text) from public;
 
 -- content-publish also runs right after an enqueue (README §5.2): pg_net sends after the publishing transaction
--- commits, and sends nothing if it rolls back.
+-- commits, and sends nothing if it rolls back. A failed nudge never fails the publish: the 30 s schedule picks it up.
 create or replace function platform.content_publish_enqueued()
 returns trigger
 language plpgsql
@@ -47,6 +47,9 @@ set search_path = pg_catalog
 as $$
 begin
   perform platform.call_job('content-publish');
+  return null;
+exception when others then
+  raise warning 'content-publish nudge failed: %', sqlstate;
   return null;
 end
 $$;

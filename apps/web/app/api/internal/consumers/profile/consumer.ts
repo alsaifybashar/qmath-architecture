@@ -2,7 +2,7 @@ import type { HttpResult } from '@qmath/server';
 import { logJson } from '@qmath/server/next';
 import { createModuleDb } from '@qmath/modules';
 import { createProfileConsumer } from '@qmath/modules/profile/events';
-import { profileMaintenance, reportProfileError } from '@qmath/modules/profile/ops';
+import { reportProfileError } from '@qmath/modules/profile/ops';
 import { consumerSecrets, guardConsumer } from '../../jobs/internal';
 
 let consumer: ((request: Request) => Promise<HttpResult>) | undefined;
@@ -13,7 +13,6 @@ export function consume(request: Request): Promise<HttpResult> {
     const db = createModuleDb('profile');
     consumer = guardConsumer(
       'profile',
-      profileMaintenance(db),
       (error) => reportProfileError(error),
       createProfileConsumer({
         db,

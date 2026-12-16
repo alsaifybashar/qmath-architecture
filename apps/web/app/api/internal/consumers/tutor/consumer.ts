@@ -3,7 +3,7 @@ import { logJson } from '@qmath/server/next';
 import { createModuleDb } from '@qmath/modules';
 import { s3ExportWriter } from '@qmath/modules/content/privacy';
 import { createTutorConsumer } from '@qmath/modules/tutor/events';
-import { reportTutorError, tutorMaintenance } from '@qmath/modules/tutor/ops';
+import { reportTutorError } from '@qmath/modules/tutor/ops';
 import { consumerSecrets, guardConsumer } from '../../jobs/internal';
 
 let consumer: ((request: Request) => Promise<HttpResult>) | undefined;
@@ -14,7 +14,6 @@ export function consume(request: Request): Promise<HttpResult> {
     const db = createModuleDb('tutor');
     consumer = guardConsumer(
       'tutor',
-      tutorMaintenance(db),
       (error) => reportTutorError(error),
       createTutorConsumer({
         db,

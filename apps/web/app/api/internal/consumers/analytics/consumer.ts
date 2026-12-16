@@ -3,7 +3,7 @@ import { logJson } from '@qmath/server/next';
 import { createModuleDb } from '@qmath/modules';
 import { s3ExportWriter } from '@qmath/modules/content/privacy';
 import { createAnalyticsConsumer } from '@qmath/modules/analytics/events';
-import { analyticsMaintenance, reportAnalyticsError } from '@qmath/modules/analytics/ops';
+import { reportAnalyticsError } from '@qmath/modules/analytics/ops';
 import { consumerSecrets, guardConsumer } from '../../jobs/internal';
 
 let consumer: ((request: Request) => Promise<HttpResult>) | undefined;
@@ -14,7 +14,6 @@ export function consume(request: Request): Promise<HttpResult> {
     const db = createModuleDb('analytics');
     consumer = guardConsumer(
       'analytics',
-      analyticsMaintenance(db),
       (error) => reportAnalyticsError(error),
       createAnalyticsConsumer({
         db,

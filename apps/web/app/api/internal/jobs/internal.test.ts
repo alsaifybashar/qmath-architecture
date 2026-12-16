@@ -40,20 +40,24 @@ describe('createJobRunner', () => {
 });
 
 describe('guardConsumer', () => {
-  const checker = (enabled: boolean) => new MaintenanceChecker({ module: 'exams', load: async () => ({ enabled }) });
-  const request = new Request('https://app.test/api/internal/consumers/exams', { method: 'POST' });
+  const checker = (enabled: boolean) => new MaintenanceChecker({ module: 'admin', load: async () => ({ enabled }) });
+  const request = new Request('https://app.test/api/internal/consumers/admin', { method: 'POST' });
 
-  it('answers 503 MAINTENANCE without reading the queue', async () => {
+  it('answers 503 MAINTENANCE without reading the queue when given a maintenance checker', async () => {
     const consume = vi.fn();
-    expect(await code(guardConsumer('exams', checker(true), vi.fn(), consume)(request))).toBe('MAINTENANCE');
+    expect(await code(guardConsumer('admin', vi.fn(), consume, checker(true))(request))).toBe('MAINTENANCE');
     expect(consume).not.toHaveBeenCalled();
   });
 
-  it('drains when the module is live and tags unexpected errors', async () => {
+  it('drains without a checker, so config.deployed on the events queue can end maintenance (ADR-0046)', async () => {
+    const consume = vi.fn(async () => ({ status: 200, body: {} }));
+    expect(await guardConsumer('exams', vi.fn(), consume)(request)).toMatchObject({ status: 200 });
+    expect(consume).toHaveBeenCalledOnce();
+  });
+
+  it('tags unexpected errors with the module reporter and answers 500', async () => {
     const report = vi.fn();
-    const ok = guardConsumer('exams', checker(false), report, async () => ({ status: 200, body: {} }));
-    expect(await ok(request)).toMatchObject({ status: 200 });
-    const failing = guardConsumer('exams', checker(false), report, () => Promise.reject(new Error('boom')));
+    const failing = guardConsumer('exams', report, () => Promise.reject(new Error('boom')), checker(false));
     expect(await code(failing(request))).toBe('INTERNAL_ERROR');
     expect(report).toHaveBeenCalledOnce();
   });

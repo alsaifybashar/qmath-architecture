@@ -3,7 +3,7 @@ import { logJson } from '@qmath/server/next';
 import { createModuleDb } from '@qmath/modules';
 import { s3ExportWriter } from '@qmath/modules/content/privacy';
 import { createAdaptiveConsumer, engineLearner } from '@qmath/modules/adaptive/events';
-import { adaptiveMaintenance, reportAdaptiveError } from '@qmath/modules/adaptive/ops';
+import { reportAdaptiveError } from '@qmath/modules/adaptive/ops';
 import { consumerSecrets, guardConsumer } from '../../jobs/internal';
 
 let consumer: ((request: Request) => Promise<HttpResult>) | undefined;
@@ -14,7 +14,6 @@ export function consume(request: Request): Promise<HttpResult> {
     const db = createModuleDb('adaptive');
     consumer = guardConsumer(
       'adaptive',
-      adaptiveMaintenance(db),
       (error) => reportAdaptiveError(error),
       createAdaptiveConsumer({
         db,
