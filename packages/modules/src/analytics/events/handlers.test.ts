@@ -35,9 +35,11 @@ describe('analyticsEventHandlers', () => {
     expect(Object.keys(analyticsEventHandlers(noWrite)).sort()).toEqual([...MODULE_EVENT_MATRIX.analytics.consumes].sort());
   });
 
-  it('fails a learning event until its handler is wired, so the message is retried and dead-lettered, never dropped', async () => {
-    const { tx } = recorder();
-    await expect(run('lesson.completed', tx)).rejects.toThrow('not wired');
+  it('stores a learning event through the ANL-04 fact handler, which stops at the consent check without consent', async () => {
+    const { tx, calls } = recorder();
+    await run('lesson.completed', tx);
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.some((c) => c.text.includes('analytics.events_raw'))).toBe(false);
   });
 });
 

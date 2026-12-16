@@ -236,12 +236,18 @@ importers:
 
   apps/web:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1189.0
+        version: 3.1189.0
       '@qmath/authz':
         specifier: workspace:*
         version: link:../../packages/authz
       '@qmath/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@qmath/events':
+        specifier: workspace:*
+        version: link:../../packages/events
       '@qmath/modules':
         specifier: workspace:*
         version: link:../../packages/modules
@@ -254,6 +260,9 @@ importers:
       '@sentry/nextjs':
         specifier: ^11.25.0
         version: 11.25.0(next@15.5.29(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+      '@vercel/functions':
+        specifier: ^4.0.0
+        version: 4.0.0(@aws-sdk/credential-provider-web-identity@3.972.94)
       katex:
         specifier: ^0.19.1
         version: 0.19.1

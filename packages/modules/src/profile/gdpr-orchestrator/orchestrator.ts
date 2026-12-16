@@ -1,5 +1,6 @@
 import { buildEnvelope, writeOutbox, type Sql } from '@qmath/events';
 import type { ModuleDb } from '../../db.js';
+import { profilePrivacy } from '../privacy/index.js';
 import type { ErasureLedger } from './ledger.js';
 
 const SYSTEM = { kind: 'system' } as const;
@@ -41,7 +42,7 @@ export interface FinalizeDeps {
 
 /**
  * Finalises an erasure every participant has acknowledged, in the order events.md §6.1 fixes:
- * 1. delete the profile module's rows; 2. write the ledger (fail closed: no ledger, no finalisation);
+ * 1. delete the profile module's rows and outbox rows; 2. write the ledger (fail closed: no ledger, no finalisation);
  * 3. in one transaction (profile.complete_erasure): profile.erased, the tombstone, the Supabase Auth user (last) and
  * COMPLETED, with user.erasure.finalized. Every step is idempotent, so the hourly check retries a failed run.
  */
@@ -55,7 +56,8 @@ export async function finalizeErasure(deps: FinalizeDeps, erasureRequestId: stri
     );
     const row = rows[0];
     if (!row?.ready) return undefined;
-    await tx.query('select profile.erase_user_rows($1)', [erasureRequestId]);
+    // Through the privacy participant, so the user's profile outbox rows go with the profile rows (PRF-06).
+    await profilePrivacy.erase(tx, row.user_id);
     return row;
   });
   if (!tracker) return 'not-ready';

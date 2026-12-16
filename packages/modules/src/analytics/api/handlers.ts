@@ -7,6 +7,7 @@ import type { z } from 'zod';
 import type { ModuleDb } from '../../db.js';
 import { anonymousBatchSchema, eventBatchSchema, filterAnonymous, filterEvents } from '../domain/ingest.js';
 import type { DropReason, Filtered, RawEvent } from '../domain/ingest.js';
+import { BEACON_LIMIT, createRateLimiter } from '../ingest/rate-limit.js';
 import * as repo from '../repo/analytics-repo.js';
 import type { UserState } from '../repo/analytics-repo.js';
 
@@ -53,6 +54,8 @@ export function createAnalyticsApi(deps: AnalyticsApiDeps) {
   const newId = () => ulid(now());
   // Consent and tombstone per user, cached 60 s per instance (README §5.5).
   const states = new Map<string, { state: UserState; expires: number }>();
+  // Per verified `qm:uid`; the anonymous beacon has no such key and relies on the Vercel Firewall limit (README §8).
+  const rateLimit = createRateLimiter(BEACON_LIMIT, now);
 
   async function userState(userId: string): Promise<UserState> {
     const hit = states.get(userId);
@@ -101,7 +104,7 @@ export function createAnalyticsApi(deps: AnalyticsApiDeps) {
         return { status: 202, body: { accepted: 0, dropped: events.length }, headers: HEADERS };
       }
       // An erased user's token can outlive the erasure by up to an hour; a new pseudonym would undo it.
-      const filtered = state.tombstoned ? { rows: [], dropped: { no_consent: events.length } } : filterEvents(events, state.consent, newId);
+      const filtered = state.tombstoned ? { rows: [], dropped: { no_consent: events.length } } : rateLimit(uid, filterEvents(events, state.consent, newId));
       return accepted(events.length, filtered, (rows) =>
         deps.db.run(system, async (tx) => repo.insertEvents(tx, await repo.pseudonym(tx, uid, tenant), tenant, rows)),
       );

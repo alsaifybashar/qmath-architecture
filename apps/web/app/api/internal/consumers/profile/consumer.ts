@@ -1,20 +1,25 @@
+import type { HttpResult } from '@qmath/server';
 import { logJson } from '@qmath/server/next';
 import { createModuleDb } from '@qmath/modules';
 import { createProfileConsumer } from '@qmath/modules/profile/events';
+import { reportProfileError } from '@qmath/modules/profile/ops';
+import { consumerSecrets, guardConsumer } from '../../jobs/internal';
 
-type Consume = ReturnType<typeof createProfileConsumer>;
-
-let consumer: Consume | undefined;
+let consumer: ((request: Request) => Promise<HttpResult>) | undefined;
 
 /** Built on first use so `next build` needs no database settings. */
-export function consume(request: Request): ReturnType<Consume> {
-  consumer ??= createProfileConsumer({
-    db: createModuleDb('profile'),
-    secrets: () => ({
-      current: process.env['CONSUMER_SECRET'] ?? '',
-      previous: process.env['CONSUMER_SECRET_PREVIOUS'],
-    }),
-    log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),
-  });
+export function consume(request: Request): Promise<HttpResult> {
+  if (!consumer) {
+    const db = createModuleDb('profile');
+    consumer = guardConsumer(
+      'profile',
+      (error) => reportProfileError(error),
+      createProfileConsumer({
+        db,
+        secrets: consumerSecrets,
+        log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),
+      }),
+    );
+  }
   return consumer(request);
 }

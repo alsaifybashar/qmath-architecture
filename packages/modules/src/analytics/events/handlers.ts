@@ -1,24 +1,12 @@
 import { eraseEventTraces } from '@qmath/events';
 import type { EventHandlers } from '@qmath/events';
 import { applyConfigDeployed } from '../../maintenance.js';
+import { learningFactHandlers } from '../domain-events/facts.js';
 import { analyticsPrivacy } from './privacy.js';
 import { emitErasureCompleted, emitExportPartReady } from './producers.js';
 
 /** Writes one object to the private `gdpr-exports` Storage bucket, replacing any object at `key`. */
 export type WriteExportPart = (key: string, body: string) => Promise<void>;
-
-// The learning events on analytics_events (events.md §3); their handlers are ANL-04's `learningFactHandlers`.
-const LEARNING = [
-  'lesson.completed', 'exercise.attempted', 'exam.started', 'exam.submitted', 'exam.graded', 'tutor.question.answered',
-  'tutor.feedback.given', 'achievement.unlocked', 'city.level.changed', 'profile.mastery.updated', 'user.created',
-  'ai.quota.exceeded',
-] as const;
-
-// shortcut: until ANL-04's learningFactHandlers is spread in here, a learning event fails instead of being archived as
-// `ignored`, so it stays on the queue and dead-letters where it can be re-driven. Replace with the spread once ANL-04 lands.
-const notWired = async () => {
-  throw Object.assign(new Error('learning fact handlers are not wired'), { name: 'NotWired' });
-};
 
 const cause = (meta: { correlationId: string; eventId: string }) => ({ correlationId: meta.correlationId, causationId: meta.eventId });
 
@@ -28,7 +16,8 @@ const cause = (meta: { correlationId: string; eventId: string }) => ({ correlati
  */
 export function analyticsEventHandlers(writeExportPart: WriteExportPart): EventHandlers {
   return {
-    ...Object.fromEntries(LEARNING.map((t) => [t, notWired])),
+    // The learning events (events.md §3), stored as pseudonymous `learning` facts (ANL-04).
+    ...learningFactHandlers(),
     // The consent copy the beacon route reads. Version guard on the event time: an older, redelivered change loses.
     'user.consent.changed': async (event, { tx }) => {
       const d = event.data;

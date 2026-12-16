@@ -106,6 +106,15 @@ describe('POST /v1/events', () => {
     expect(metrics).toContainEqual({ name: 'analytics_events_dropped_total', dimensions: { drop_reason: 'oversized' }, value: 1 });
   });
 
+  it('drops events over the per-user budget as rate_limited and still answers 202', async () => {
+    const { api, metrics } = setup((text, values) => (text.includes('analytics.consent') ? consentRow(true, true) : withPseudo(text, values)));
+    const full = { events: Array.from({ length: 50 }, () => ev('essential')) };
+    for (let i = 0; i < 6; i++) await call(api.ingestEvents, { body: full });
+    const { result } = await call(api.ingestEvents, { body: batch });
+    expect(result).toMatchObject({ status: 202, body: { accepted: 0, dropped: 3 } });
+    expect(metrics).toContainEqual({ name: 'analytics_events_dropped_total', dimensions: { drop_reason: 'rate_limited' }, value: 3 });
+  });
+
   it('caches the consent lookup for 60 s', async () => {
     const { api, calls } = setup((text, values) => (text.includes('analytics.consent') ? consentRow(false) : withPseudo(text, values)));
     await call(api.ingestEvents, { body: batch });

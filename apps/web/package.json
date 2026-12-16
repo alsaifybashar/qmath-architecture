@@ -16,12 +16,15 @@
     "node": ">=22 <23"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
     "@qmath/authz": "workspace:*",
     "@qmath/contracts": "workspace:*",
+    "@qmath/events": "workspace:*",
     "@qmath/modules": "workspace:*",
     "@qmath/render": "workspace:*",
     "@qmath/server": "workspace:*",
     "@sentry/nextjs": "^11.25.0",
+    "@vercel/functions": "^4.0.0",
     "katex": "^0.19.1",
     "next": "^15.5.29",
     "react": "^19.3.1",
