@@ -1,0 +1,245 @@
+import { MaintenanceChecker } from '@qmath/server';
+import type pg from 'pg';
+import { describe, expect, it } from 'vitest';
+import { createModuleDb, type ModuleDb } from '../../../src/db.js';
+import { applyConfigDeployed, maintenanceSource } from '../../../src/maintenance.js';
+import { reconcileDashboards } from '../../../src/adaptive/engine/reconcile.js';
+import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
+import { otherKey, signIn, signToken, type SignedIn } from '../profile/support.js';
+import { adaptiveApi, call, consumerFor, contractErrors, emptyQueue, event, id, send } from './support.js';
+
+// QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
+const url = process.env['QMATH_TEST_DATABASE_URL'];
+const NOW_MS = Date.now();
+const COURSE = id(1);
+const [T1, T2, T3] = [id(11), id(12), id(13)];
+const [E1, E2, L1] = [id(21), id(22), id(23)];
+
+const claimsOf = (token: string) => JSON.parse(Buffer.from(token.split('.')[1] as string, 'base64url').toString()) as Record<string, unknown>;
+
+/**
+ * Drives the real engine through the consumer: a course with two exercises and a lesson, one wrong answer on T1 and two
+ * right answers on T2, a streak, then the nightly reconciliation. Result: T1 weak, T2 strong, recommendations E1
+ * (WEAK_TOPIC) then L1 (NEXT_LESSON).
+ */
+async function seed(owner: pg.Client, db: ModuleDb, student: SignedIn) {
+  const { consume } = consumerFor(db, NOW_MS);
+  await emptyQueue(owner);
+  const published = (itemId: string, itemType: 'exercise' | 'lesson', topicIds: string[]) =>
+    event('content.published', { itemId, itemType, courseId: COURSE, topicIds, version: 1 });
+  const attempt = (exerciseId: string, topicId: string, score: number) =>
+    event('exercise.attempted', { userId: student.uid, exerciseId, lessonId: L1, topicIds: [topicId], score, maxScore: 1, correct: score === 1, durationSec: 120 });
+  for (const e of [published(E1, 'exercise', [T1]), published(E2, 'exercise', [T2]), published(L1, 'lesson', [T3])]) await send(owner, e);
+  for (const e of [attempt(E1, T1, 0), attempt(E2, T2, 1), attempt(E2, T2, 1)]) await send(owner, e);
+  await send(owner, event('study.streak.updated', { userId: student.uid, currentDays: 3, longestDays: 9, date: '2026-12-15' }));
+  expect((await consume()).body).toMatchObject({ read: 7, handled: 7, failed: 0 });
+  const dbNow = (await owner.query<{ ms: number }>('select floor(extract(epoch from now()) * 1000)::float8 as ms')).rows[0]?.ms as number;
+  expect(await reconcileDashboards(db, { now: dbNow })).toMatchObject({ rebuilt: 1, failed: 0 });
+}
+
+describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
+  it('answers 401 on every student route without a valid token carrying qm:uid; health is public', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const api = adaptiveApi(dbFor('adaptive'), NOW_MS);
+      const a = await signIn(owner, NOW_MS, 'adp07-auth');
+      const forged = signToken(claimsOf(a.token()), otherKey);
+      for (const token of [undefined, forged, a.token({ drop: ['qm:uid'] }), a.token({ drop: ['role'] })]) {
+        await expect(call(api.getDashboard, '/dashboard', { token })).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+        await expect(call(api.listRecommendations, '/recommendations', { token })).rejects.toMatchObject({ status: 401 });
+        await expect(call(api.getMastery, '/mastery', { token })).rejects.toMatchObject({ status: 401 });
+        await expect(call(api.createPracticeSet, '/practice-sets', { token, body: { courseId: COURSE, size: 1, focus: 'weak' } })).rejects.toMatchObject({
+          status: 401,
+        });
+        await expect(
+          call(api.dismissRecommendation, `/recommendations/${E1}/dismiss`, { token, body: {}, params: { recommendationId: E1 } }),
+        ).rejects.toMatchObject({ status: 401 });
+      }
+      const health = await call(api.getHealth, '/health');
+      expect(health).toMatchObject({ status: 200, body: { status: 'ok', module: 'adaptive', version: 'it' } });
+      expect(contractErrors('Health', health.body, 'shared')).toEqual([]);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('serves dashboard, mastery, recommendations, dismiss and practice sets to the contract from the engine’s state', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('adaptive');
+      const api = adaptiveApi(db, NOW_MS);
+      const a = await signIn(owner, NOW_MS, 'adp07-journey');
+      await seed(owner, db, a);
+      const t = a.token();
+
+      const dashboard = await call(api.getDashboard, '/dashboard', { token: t });
+      expect(dashboard.status).toBe(200);
+      expect(dashboard.headers).toMatchObject({ 'cache-control': 'private, no-store' });
+      expect(contractErrors('Dashboard', dashboard.body)).toEqual([]);
+      expect(dashboard.body).toMatchObject({
+        progress: [{ date: expect.any(String), mastery: expect.any(Number) }],
+        strengths: [{ topicId: T2 }],
+        weaknesses: [{ topicId: T1 }],
+        studyHabits: { activeDaysLast30: 1, avgSessionMin: 2 },
+        streak: { current: 3, longest: 9 },
+        topRecommendation: { type: 'exercise', id: E1, reasonCode: 'WEAK_TOPIC' },
+      });
+
+      const recs = await call(api.listRecommendations, '/recommendations', { token: t });
+      expect(contractErrors('RecommendationList', recs.body)).toEqual([]);
+      const items = (recs.body as { items: { recommendationId: string; id: string; reasonCode: string; reason: object }[] }).items;
+      expect(items.map((r) => [r.id, r.reasonCode])).toEqual([
+        [E1, 'WEAK_TOPIC'],
+        [L1, 'NEXT_LESSON'],
+      ]);
+      expect(items[0]?.reason).toEqual({ en: expect.any(String), sv: expect.any(String) });
+
+      const all = await call(api.getMastery, '/mastery', { token: t });
+      expect(contractErrors('MasteryList', all.body)).toEqual([]);
+      expect(all.body).toEqual({ items: [{ topicId: T1, mastery: expect.any(Number) }, { topicId: T2, mastery: expect.any(Number) }] });
+      const byCourse = await call(api.getMastery, `/mastery?courseId=${COURSE}`, { token: t });
+      expect(contractErrors('MasteryList', byCourse.body)).toEqual([]);
+      expect(byCourse.body).toMatchObject({ courseId: COURSE, items: [{ topicId: T1 }, { topicId: T2 }] });
+      expect((await call(api.getMastery, `/mastery?courseId=${id(999)}`, { token: t })).body).toEqual({ courseId: id(999), items: [] });
+      await expect(call(api.getMastery, '/mastery?courseId=nope', { token: t })).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+
+      // Practice sets need premium from the module's own tier copy; a forged qm:tier claim does not count.
+      const set = { courseId: COURSE, size: 2, focus: 'weak' };
+      const premiumClaim = signToken({ ...claimsOf(t), 'qm:tier': 'premium' });
+      await expect(call(api.createPracticeSet, '/practice-sets', { token: premiumClaim, body: set })).rejects.toMatchObject({ status: 403, code: 'TIER_REQUIRED' });
+      const { consume } = consumerFor(db, NOW_MS);
+      await send(owner, event('subscription.changed', { userId: a.uid, tier: 'premium', status: 'active' }));
+      expect((await consume()).body).toMatchObject({ handled: 1 });
+      const practice = await call(api.createPracticeSet, '/practice-sets', { token: t, body: set, key: id(31) });
+      expect(contractErrors('PracticeSet', practice.body)).toEqual([]);
+      expect(practice.body).toEqual({ itemIds: [E1, E2] });
+      expect(await call(api.createPracticeSet, '/practice-sets', { token: t, body: set, key: id(31) })).toEqual(practice);
+      await expect(call(api.createPracticeSet, '/practice-sets', { token: t, body: { ...set, size: 1 }, key: id(31) })).rejects.toMatchObject({
+        status: 409,
+        code: 'IDEMPOTENCY_KEY_REUSED',
+      });
+      for (const bad of [{ ...set, size: 0 }, { ...set, focus: 'all' }, { ...set, extra: 1 }, { size: 2, focus: 'weak' }]) {
+        await expect(call(api.createPracticeSet, '/practice-sets', { token: t, body: bad })).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+      }
+
+      // Dismiss for good, then snooze: both hide the item, and a later re-rank does not bring E1 back.
+      const [weak, lesson] = items as [(typeof items)[0], (typeof items)[0]];
+      const dismiss = (recommendationId: string, body: object, key?: string) =>
+        call(api.dismissRecommendation, `/recommendations/${recommendationId}/dismiss`, { token: t, body, params: { recommendationId }, ...(key ? { key } : {}) });
+      const dismissed = await dismiss(weak.recommendationId, {}, id(32));
+      expect(dismissed).toMatchObject({ status: 204 });
+      expect(await dismiss(weak.recommendationId, {}, id(32))).toEqual(dismissed);
+      await expect(dismiss(weak.recommendationId, { snoozeDays: 2 }, id(32))).rejects.toMatchObject({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
+      await expect(dismiss(weak.recommendationId, { snoozeDays: 0 })).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+      await expect(dismiss(id(998), {})).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+      await expect(dismiss('not-a-ulid', {})).rejects.toMatchObject({ status: 404 });
+      expect((await dismiss(lesson.recommendationId, { snoozeDays: 3 })).status).toBe(204);
+      const snoozed = await owner.query<{ days: number }>(
+        `select round(extract(epoch from snoozed_until - now()) / 86400)::int as days from adaptive.recommendations where recommendation_id = $1`,
+        [lesson.recommendationId],
+      );
+      expect(snoozed.rows).toEqual([{ days: 3 }]);
+      await send(owner, event('exercise.attempted', { userId: a.uid, exerciseId: E1, lessonId: L1, topicIds: [T1], score: 0, maxScore: 1, correct: false }));
+      expect((await consume()).body).toMatchObject({ handled: 1 });
+      expect((await call(api.listRecommendations, '/recommendations', { token: t })).body).toEqual({ items: [] });
+      const after = await call(api.getDashboard, '/dashboard', { token: t });
+      expect(contractErrors('Dashboard', after.body)).toEqual([]);
+      expect(after.body).not.toHaveProperty('topRecommendation');
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('takes the student from qm:uid only and isolates students by RLS', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('adaptive');
+      const api = adaptiveApi(db, NOW_MS);
+      const a = await signIn(owner, NOW_MS, 'adp07-rls-a');
+      const b = await signIn(owner, NOW_MS, 'adp07-rls-b');
+      await seed(owner, db, a);
+      const recA = (await owner.query<{ recommendation_id: string }>('select recommendation_id from adaptive.recommendations where user_id = $1 order by rank', [a.uid]))
+        .rows[0]?.recommendation_id as string;
+
+      // B's token with A's auth user as sub is still B: sub is never the user ID.
+      const bAsSubA = signToken({ ...claimsOf(b.token()), sub: a.authId });
+      for (const token of [b.token(), bAsSubA]) {
+        expect((await call(api.getMastery, '/mastery', { token })).body).toEqual({ items: [] });
+        expect((await call(api.listRecommendations, '/recommendations', { token })).body).toEqual({ items: [] });
+        expect((await call(api.getDashboard, '/dashboard', { token })).body).toMatchObject({ strengths: [], weaknesses: [], streak: { current: 0 } });
+      }
+      await expect(
+        call(api.dismissRecommendation, `/recommendations/${recA}/dismiss`, { token: b.token(), body: {}, params: { recommendationId: recA } }),
+      ).rejects.toMatchObject({ status: 404 });
+      expect((await owner.query('select dismissed_at from adaptive.recommendations where recommendation_id = $1', [recA])).rows).toEqual([{ dismissed_at: null }]);
+
+      const asB = { kind: 'student', claims: { 'qm:uid': b.uid } } as const;
+      const asA = { kind: 'student', claims: { 'qm:uid': a.uid } } as const;
+      const seen = await db.run(asB, (tx) =>
+        tx.query<{ n: string }>(
+          `select (select count(*) from adaptive.mastery) + (select count(*) from adaptive.recommendations) + (select count(*) from adaptive.habits)
+                + (select count(*) from adaptive.dashboard_summary) + (select count(*) from adaptive.exam_summaries)
+                + (select count(*) from adaptive.tier_projection) + (select count(*) from adaptive.topic_items) as n`,
+        ),
+      );
+      expect(Number(seen.rows[0]?.n)).toBe(0);
+      expect((await db.run(asB, (tx) => tx.query('update adaptive.recommendations set dismissed_at = now() where user_id = $1 returning 1', [a.uid]))).rows).toEqual([]);
+      await expect(
+        db.run(asA, (tx) => tx.query(`insert into adaptive.mastery (user_id, topic_id, course_id, mastery) values ($1, $2, $3, 1)`, [a.uid, id(14), COURSE])),
+      ).rejects.toThrow(/row-level security/);
+      // A student's only write is dismissing their own recommendation; re-ranking it is refused.
+      await expect(db.run(asA, (tx) => tx.query('update adaptive.recommendations set rank = 99 where recommendation_id = $1', [recA]))).rejects.toThrow(
+        /may only dismiss/,
+      );
+      await expect(db.run({ kind: 'student', claims: {} }, async () => undefined)).rejects.toThrow(/without qm:uid/);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('answers 503 MAINTENANCE on student routes in maintenance while health stays up', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('adaptive');
+      const api = adaptiveApi(db, NOW_MS);
+      const a = await signIn(owner, NOW_MS, 'adp07-maint');
+      await owner.query('delete from adaptive.maintenance_state');
+      await db.run({ kind: 'system' }, (tx) => applyConfigDeployed(tx, 'adaptive', { version: 'it-1', modulesInMaintenance: ['adaptive'] }, '2099-01-01T00:00:00Z'));
+      const t = a.token();
+      await expect(call(api.getDashboard, '/dashboard', { token: t })).rejects.toMatchObject({ status: 503, code: 'MAINTENANCE' });
+      await expect(call(api.listRecommendations, '/recommendations', { token: t })).rejects.toMatchObject({ code: 'MAINTENANCE' });
+      await expect(call(api.getMastery, '/mastery', { token: t })).rejects.toMatchObject({ code: 'MAINTENANCE' });
+      await expect(call(api.createPracticeSet, '/practice-sets', { token: t, body: { courseId: COURSE, size: 1, focus: 'weak' } })).rejects.toMatchObject({
+        code: 'MAINTENANCE',
+      });
+      await expect(
+        call(api.dismissRecommendation, `/recommendations/${E1}/dismiss`, { token: t, body: {}, params: { recommendationId: E1 } }),
+      ).rejects.toMatchObject({ code: 'MAINTENANCE' });
+      expect(await call(api.getHealth, '/health')).toMatchObject({ status: 200, body: { status: 'ok', module: 'adaptive' } });
+      // Maintenance only for another module leaves adaptive serving.
+      await db.run({ kind: 'system' }, (tx) => applyConfigDeployed(tx, 'adaptive', { version: 'it-2', modulesInMaintenance: ['tutor'] }, '2099-01-01T00:00:01Z'));
+      expect((await call(api.getMastery, '/mastery', { token: t })).status).toBe(200);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('dependency outage: health answers 503 DEPENDENCY_UNAVAILABLE and student routes fail without a partial answer', async () => {
+    const down = createModuleDb('adaptive', { connectionString: 'postgresql://qm_adaptive:x@127.0.0.1:1/postgres' });
+    const { owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const errors: unknown[] = [];
+      const maintenance = new MaintenanceChecker({ module: 'adaptive', load: maintenanceSource(down, 'adaptive'), ttlMs: 0, onError: (e) => void errors.push(e) });
+      const api = adaptiveApi(down, NOW_MS, maintenance);
+      await expect(call(api.getHealth, '/health')).rejects.toMatchObject({ status: 503, code: 'DEPENDENCY_UNAVAILABLE' });
+      await expect(call(adaptiveApi(down, NOW_MS, maintenance, false).getHealth, '/health')).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+      const a = await signIn(owner, NOW_MS, 'adp07-outage');
+      await expect(call(api.getDashboard, '/dashboard', { token: a.token() })).rejects.toThrow();
+      // The maintenance copy is unreadable too: the checker reports it and fails open rather than blocking the route.
+      expect(errors.length).toBeGreaterThan(0);
+    } finally {
+      await rollback();
+      await down.end();
+    }
+  });
+});
