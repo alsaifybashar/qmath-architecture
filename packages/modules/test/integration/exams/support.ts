@@ -1,0 +1,131 @@
+import { bearerToken } from '@qmath/authz';
+import { eventFixtures, type DetailType, type EventData } from '@qmath/contracts/events';
+import { assertPublishable, buildEnvelope, signConsumerToken, type EventEnvelope } from '@qmath/events';
+import { MaintenanceChecker, createIdempotencyRunner, type HttpResult } from '@qmath/server';
+import type pg from 'pg';
+import type { ModuleDb } from '../../../src/db.js';
+import { createExamsConsumer } from '../../../src/exams/events/index.js';
+import { createExamsApi, type ExamsHandler } from '../../../src/exams/index.js';
+import type { ExamContentSource } from '../../../src/exams/templates/projection.js';
+import { pgIdempotencyStore } from '../../../src/idempotency.js';
+import { maintenanceSource } from '../../../src/maintenance.js';
+import { verify } from '../profile/support.js';
+
+export { contractErrors } from '../../../src/exams/api/contract.test-helper.js';
+
+export const SECRET = 's'.repeat(40);
+export const corr = { correlationId: '01JTESTEXM10C0RRE1AT10N001' };
+export const SYSTEM = { kind: 'system' } as const;
+
+/** A synthetic ULID with no I, L, O or U: `id(n)` is distinct per `n`. */
+export const id = (n: number) => `01JTESTEXM10${String(n).padStart(14, '0')}`;
+
+export const COURSE = id(1);
+export const TEMPLATE = id(2);
+export const TOPIC = id(3);
+/** True/false keyed true, true/false keyed false, and a symbolic item the SymPy grader settles later (ADR-0032). */
+export const Q = { tfTrue: id(11), tfFalse: id(12), symbolic: id(13) } as const;
+
+export const START = { templateId: TEMPLATE, mode: 'timed' };
+
+/** A published three-question template of one free course, as the content.published projection leaves it. */
+export async function seedExam(owner: pg.Client, opts: { durationSec?: number } = {}) {
+  await owner.query(
+    `insert into exams.templates (template_id, course_id, version, title, duration_sec, question_count)
+     values ($1, $2, 1, '{"en": "Exam", "sv": "Tenta"}', $3, 3)`,
+    [TEMPLATE, COURSE, opts.durationSec ?? 600],
+  );
+  await owner.query(
+    `insert into exams.question_bank (question_id, version, course_id, type, stem, answer_key, topic_ids, published_at) values
+       ($1, 1, $4, 'tf', '{"en": "A", "sv": "A"}', 'true', $5, now()),
+       ($2, 1, $4, 'tf', '{"en": "B", "sv": "B"}', 'false', $5, now()),
+       ($3, 1, $4, 'symbolic', '{"en": "C", "sv": "C"}', '"x^2"', $5, now())`,
+    [Q.tfTrue, Q.tfFalse, Q.symbolic, COURSE, [TOPIC]],
+  );
+}
+
+/** The student routes with the real verifier, idempotency store and the module's own maintenance copy. */
+export function examsApi(db: ModuleDb, nowMs: number, configured = true) {
+  return createExamsApi({
+    db,
+    maintenance: new MaintenanceChecker({ module: 'exams', load: maintenanceSource(db, 'exams'), ttlMs: 0 }),
+    idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'exams') }),
+    verifyToken: verify,
+    accessToken: async (request) => bearerToken(request.headers.get('authorization')) ?? undefined,
+    configured: () => configured,
+    version: 'it',
+    now: () => nowMs,
+  });
+}
+
+/** Calls a handler like `route()` does: lower-case headers in the context and a JSON body. */
+export function call<P>(
+  handler: ExamsHandler<P>,
+  path: string,
+  init: { method?: string; token?: string | undefined; key?: string; body?: unknown; params?: P } = {},
+): Promise<HttpResult> {
+  const headers: Record<string, string> = {};
+  if (init.token !== undefined) headers['authorization'] = `Bearer ${init.token}`;
+  if (init.key !== undefined) headers['idempotency-key'] = init.key;
+  const body = init.body === undefined ? undefined : JSON.stringify(init.body);
+  const request = new Request(`https://qmath.test/api/exams/v1${path}`, {
+    method: init.method ?? (body === undefined ? 'GET' : 'POST'),
+    headers,
+    ...(body === undefined ? {} : { body }),
+  });
+  return handler(request, { correlationId: corr.correlationId, headers }, init.params as P);
+}
+
+/** The consumer route with a capturing export store; `consume(secret)` posts a signed request. */
+export function consumerFor(db: ModuleDb, nowMs: number, content: ExamContentSource) {
+  const written: { key: string; body: string }[] = [];
+  const consume = createExamsConsumer({
+    db,
+    secrets: () => ({ current: SECRET }),
+    writeExportPart: async (key, body) => void written.push({ key, body }),
+    content,
+    now: () => nowMs,
+  });
+  return {
+    written,
+    consume: (secret = SECRET) =>
+      consume(
+        new Request('https://qmath.test/api/internal/consumers/exams', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${signConsumerToken('exams', secret, Math.floor(nowMs / 1000))}` },
+        }),
+      ),
+  };
+}
+
+/** Starts from an empty exams_events inside the rolled-back transaction, so other suites' messages do not count. */
+export const emptyQueue = (owner: pg.Client) => owner.query('delete from pgmq.q_exams_events');
+
+export const send = (owner: pg.Client, envelope: EventEnvelope | object, headers?: object) =>
+  owner.query('select pgmq.send($1, $2::jsonb, $3::jsonb)', ['exams_events', JSON.stringify(envelope), JSON.stringify(headers ?? {})]);
+
+const SOURCES: Partial<Record<DetailType, Parameters<typeof buildEnvelope>[0]>> = {
+  'user.deleted': 'profile',
+  'user.export.requested': 'profile',
+  'content.published': 'content',
+  'content.unpublished': 'content',
+  'subscription.changed': 'billing',
+  'config.deployed': 'admin',
+  'ai.grading.completed': 'tutor',
+};
+
+/** An envelope from the detail-type's producer, its fixture data overridden by `data`. */
+export function event<K extends DetailType>(type: K, data: Partial<EventData<K>>, opts: { eventId?: string; occurredAt?: Date } = {}) {
+  const producer = SOURCES[type];
+  if (producer === undefined) throw new Error(`no producer for ${type}`);
+  return buildEnvelope(producer, type, { ...eventFixtures[type].data, ...data } as EventData<K>, { ...corr, ...opts });
+}
+
+/** The exams outbox rows of `type` for `userId` (or attempt), each checked against the publisher contract. */
+export async function outbox(owner: pg.Client, type: string, userId: string) {
+  const { rows } = await owner.query<{ envelope: unknown }>(
+    `select envelope from exams.outbox where detail_type = $1 and envelope -> 'data' ->> 'userId' = $2 order by created_at, event_id`,
+    [type, userId],
+  );
+  return rows.map((r) => assertPublishable('exams', r.envelope));
+}
