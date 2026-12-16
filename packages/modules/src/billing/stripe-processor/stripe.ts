@@ -36,6 +36,7 @@ const subscriptionSchema = z.object({
 
 /** The fields of a Stripe event the processor uses, flattened by the adapter so it is free of Stripe API versions. */
 export type StripeEventSnapshot = z.infer<typeof eventSchema>;
+export type StripeInvoiceSnapshot = NonNullable<StripeEventSnapshot['invoice']>;
 /** A subscription as Stripe holds it now; `currentPeriodEnd` is Unix seconds. */
 export type StripeSubscriptionSnapshot = z.infer<typeof subscriptionSchema>;
 

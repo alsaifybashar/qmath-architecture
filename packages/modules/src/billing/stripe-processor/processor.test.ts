@@ -251,11 +251,12 @@ describe('Stripe processor', () => {
       expect(w.sql('pgmq.archive')).toHaveLength(1);
     });
 
-    it('leaves an event without invoice fields on the queue for a retry and the dead-letter queue', async () => {
-      const w = world({ messages: [{ stripeEventId: 'evt_9' }], events: { evt_9: { ...failed, invoice: undefined } } });
-      expect(await w.run()).toEqual(counts({ read: 1, failed: 1 }));
+    it('falls back to the subscription path while the adapter sends no invoice fields', async () => {
+      const w = world({ messages: [{ stripeEventId: 'evt_9' }], events: { evt_9: { ...failed, invoice: undefined } }, stored: storedPremium });
+      expect(await w.run()).toEqual(counts({ read: 1, unchanged: 1 }));
+      expect(w.reads).toEqual(['evt_9', 'sub_1']);
+      expect(w.sql('billing.invoices')).toEqual([]);
       expect(w.outbox()).toEqual([]);
-      expect(w.sql('pgmq.archive')).toEqual([]);
     });
 
     it('rejects adapter invoice fields that break the table checks before writing', async () => {

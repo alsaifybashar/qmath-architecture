@@ -3,7 +3,7 @@ import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import type { Plan } from '../domain/billing.js';
 import { changeReason, decide, stateOf, type StoredSubscription } from './apply.js';
-import { parseEvent, parseMessage, parseSubscription, type StripeEventSnapshot, type StripeReader } from './stripe.js';
+import { parseEvent, parseMessage, parseSubscription, type StripeEventSnapshot, type StripeInvoiceSnapshot, type StripeReader } from './stripe.js';
 
 export const STRIPE_QUEUE = 'billing_stripe';
 // Worst case per message is two Stripe reads at 3 s x 2 attempts (12 s); 4 x 12 s stays inside the visibility timeout,
@@ -92,7 +92,9 @@ const tombstoned = async (tx: Sql, userId: string) =>
   (await tx.query('select 1 from billing.tombstones where user_id = $1', [userId])).rows.length > 0;
 
 async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorDeps): Promise<StripeOutcome> {
-  if (event.type === 'invoice.payment_failed') return paymentFailed(tx, event);
+  // shortcut: until the adapter maps `invoice` (billing/stripe), the event takes the subscription path as before and
+  // emits no payment.failed; drop the `event.invoice` check once it does.
+  if (event.type === 'invoice.payment_failed' && event.invoice) return paymentFailed(tx, event.invoice);
   // Checkout links a first-time Stripe customer to the user named in client_reference_id (BIL-02 sets it).
   const ref = event.checkout?.clientReferenceId ?? null;
   if (ref !== null && (await tombstoned(tx, ref))) return 'tombstoned';
@@ -169,10 +171,7 @@ async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorD
  * `invoice.payment_failed` -> the invoice reference and `payment.failed` in one transaction. Subscription state is left
  * to the `customer.subscription.updated` Stripe sends with it.
  */
-async function paymentFailed(tx: Sql, event: StripeEventSnapshot): Promise<StripeOutcome> {
-  const invoice = event.invoice;
-  // Retried, then dead-lettered for a re-drive: never dropped, or the student is not told the payment failed.
-  if (!invoice) throw Object.assign(new Error('invoice event without invoice fields'), { name: 'MissingInvoice' });
+async function paymentFailed(tx: Sql, invoice: StripeInvoiceSnapshot): Promise<StripeOutcome> {
   const customer = (
     await tx.query<{ customer_id: string; user_id: string }>(
       'select customer_id, user_id from billing.customers where stripe_customer_id = $1',
@@ -181,7 +180,7 @@ async function paymentFailed(tx: Sql, event: StripeEventSnapshot): Promise<Strip
   ).rows[0];
   if (customer === undefined) return 'unknown-customer';
   if (await tombstoned(tx, customer.user_id)) return 'tombstoned';
-  // First write wins: a reordered older event must not overwrite a newer status.
+  // A bookkeeping reference: the first write stays, nothing here tracks later invoice status.
   await tx.query(
     `insert into billing.invoices (invoice_id, user_id, customer_ref, stripe_invoice_id, status, amount_minor, currency, issued_at)
        values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (stripe_invoice_id) do nothing`,
