@@ -155,6 +155,7 @@ describe.skipIf(url === undefined)('tutor stream route against Postgres', () => 
       expect(await state(owner)).toMatchObject({ questions: 0, spend: 0, reserved: 0, reservations: ['released'] });
 
       // Haiku's breaker is open: Nova 2 Lite answers, then times out mid-stream; the worst case is charged, the question is not.
+      // api.md §5 says the reservation is released; handler.ts settles on purpose once Bedrock accepted the call (cap stays true).
       const [meta, delta, error] = await frames(await send());
       expect(meta).toMatchObject({ data: { model: 'nova-2-lite', degraded: true, degradedReason: 'fallback' } });
       expect([delta?.event, error]).toEqual(['delta', { event: 'error', data: expect.objectContaining({ code: 'MODEL_TIMEOUT', retryable: true }) }]);

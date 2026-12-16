@@ -158,7 +158,6 @@ const SOURCES: Partial<Record<DetailType, Parameters<typeof buildEnvelope>[0]>> 
   'subscription.changed': 'billing',
   'user.deleted': 'profile',
   'user.export.requested': 'profile',
-  'config.deployed': 'admin',
 };
 
 /** An envelope from the detail-type's producer, its fixture data overridden by `data`. */

@@ -154,7 +154,7 @@ describe('a tutor outage cannot block lessons or exams', () => {
       const dir = new URL(`../../../src/${module}/`, import.meta.url);
       const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
       expect(files.length).toBeGreaterThan(0);
-      for (const f of files) expect(readFileSync(new URL(f, dir), 'utf8')).not.toMatch(/from ['"](@qmath\/ai-core|[./]+\/tutor\/)/);
+      for (const f of files) expect(readFileSync(new URL(f, dir), 'utf8')).not.toMatch(/(from|import\() *['"](@qmath\/ai-core|@qmath\/modules\/tutor|[./]+\/tutor\/)/);
     }
   });
 });
