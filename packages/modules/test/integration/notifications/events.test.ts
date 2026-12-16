@@ -67,6 +67,8 @@ describe.skipIf(url === undefined)('notifications consumer, dispatcher and email
         event('exam.graded', { userId: A, final: true, score: 17 }, { eventId: id(52) }),
       ];
       // Through exams' outbox and the platform dispatcher, so the subscription's `final = true` filter is what is tested.
+      // dispatch_outbox takes a bounded share per module; older pending rows on a shared local stack must not crowd these out.
+      await owner.query('update exams.outbox set published_at = now() where published_at is null');
       for (const e of graded) await writeOutbox(tx, 'exams', e);
       await owner.query('select platform.dispatch_outbox()');
       const { rows } = await owner.query<{ id: string }>(`select message -> 'meta' ->> 'eventId' as id from pgmq.q_notifications_events order by msg_id`);
