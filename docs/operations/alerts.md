@@ -18,11 +18,16 @@ Every alert goes to **email and the on-call phone**: owner first, then backup af
 | Source | Where it is evaluated | Route |
 |---|---|---|
 | `uptime` | the external uptime monitor of monitoring.md §4 | the monitor's email and SMS/phone contacts |
-| `sentry` | a Sentry alert rule in `qmath-web` and `qmath-admin` (EU) | Sentry email and the Sentry mobile app / SMS integration of the on-call person |
+| `sentry` | a Sentry alert rule in `qmath-web` and `qmath-admin` (EU) | Sentry email and the Sentry mobile app of the on-call person |
 | `metric` | the metric samples (`type: "metric"` log lines, later `platform.metrics_daily`) checked by a scheduled job; on a breach the job sends a Sentry message with the tag `alert=<id>` and the `module` tag | one Sentry alert rule: "a new event with tag `alert` is set" → email and phone |
-| `pg_cron` | `cron.job_run_details` checked by the same scheduled job; on a breach a Sentry message with `alert=stale-job` and the job name in the message | the same Sentry rule |
-| `event` | the tutor event, consumed by notifications (ops email to the on-call address, `opsAddress`) and admin (health view) | ops email; the on-call mail rule forwards a subject starting `RB-` to the phone |
+| `job` | the same scheduled job reads `platform.job_runs` (README §7: each job records its last success there) and the breaker states of the admin health view; on a breach a Sentry message with `alert=<id>` (and the job name in the message for `stale-job`) | the same Sentry rule |
+| `event` | the tutor event in the outbox, consumed by notifications (`ai.spend.threshold.crossed` only: ops email to the on-call address, `opsAddress`) and admin (health and cost views) | ops email; an on-call mail rule forwards subjects starting `AI spend` to the phone |
 | `vendor` | Vercel Spend Management, Supabase usage email, AWS Budgets ([`ops/aws/budget-notification-*.json`](../../ops/aws/)) | the owner email and phone given to each vendor |
+
+### 1.1 Not wired yet
+
+- The scheduled check behind the `metric` and `job` rows does not exist yet, and `platform.job_runs` has no migration yet. Until they do, `dead-letter-depth`, `outbox-lag`, `stale-job` and `bedrock-breaker-open` show only as `ALARM` in the admin health view, and `no-exam-submissions` is not evaluated. The check needs `ALERTS` exported from `@qmath/server/obs` and a job route; both are outside this page's task.
+- The ops email subject (`AI spend 85% of the paid cap for 2026-12`) does not name RB-06; the runbook is linked here and in the Sentry and mail rule names.
 
 ## 2. Alert set
 
@@ -33,13 +38,13 @@ Every alert goes to **email and the on-call phone**: owner first, then backup af
 | `admin-new-issue` | New issue in the admin app | `sentry` | first event of a new issue with app=admin | Sentry issue alert | RB-03 |
 | `dead-letter-depth` | Dead-letter queue not empty | `metric` | dead_letter_depth > 0 for any module | job → Sentry `alert` rule; per module, `max` over 5 min | RB-07 |
 | `outbox-lag` | Outbox lag | `metric` | outbox_lag_seconds > 900 for any module | job → Sentry `alert` rule; per module, `max` over 5 min | RB-07 |
-| `stale-job` | Stale scheduled job | `pg_cron` | a named job has no successful run for 2 of its intervals | job → Sentry `alert` rule | RB-07 |
+| `stale-job` | Stale scheduled job (pg_cron, Vercel cron and GitHub Actions jobs alike) | `job` | a platform.job_runs entry has no success for 2 of its intervals | job → Sentry `alert` rule | RB-07 |
 | `ai-spend-ladder` | AI spend ladder step | `event` | ai.spend.threshold.crossed at 70, 85, 95 or 100 % | notifications ops email; admin cost view | RB-06; PB-03 |
-| `bedrock-breaker-open` | Bedrock breaker open | `event` | ai.circuit.changed with state OPEN | admin health view; ops email | RB-08 |
+| `bedrock-breaker-open` | Bedrock breaker open | `job` | the tutor breaker state is OPEN (ai.circuit.changed) | job → Sentry `alert` rule; admin health view | RB-08 |
 | `bedrock-throttles` | Bedrock throttles | `sentry` | any ThrottlingException with module=tutor | Sentry issue alert filtered on the exception type | RB-08 |
 | `no-exam-submissions` | No exam submissions | `metric` | exam_submissions_total{outcome=ok} == 0 for 2 h between 08:00 and 22:00 | job → Sentry `alert` rule; `sum` over 120 min, Europe/Stockholm hours | PB-02 |
 | `vercel-spend` | Vercel spend at 80 % | `vendor` | on-demand usage at 80 % of the Spend Management limit | Vercel email and push | PB-03 |
-| `supabase-spend` | Supabase spend at 80 % | `vendor` | organization cost at 80 % of the monthly ceiling | Supabase usage email; admin cost view | PB-03 |
+| `supabase-spend` | Supabase spend at 80 % | `vendor` | organization cost at 80 % of the monthly ceiling | read from the daily cost snapshot in the admin cost view (Supabase has no configurable cost alert; its usage emails are a second signal) | PB-03 |
 | `aws-budget` | AWS budget at 80 % | `vendor` | actual > 80 %, actual > 100 % or forecast > 100 % of a budget | AWS Budgets email to `ALERT_EMAIL` | PB-03; RB-06 for `qmath-bedrock-monthly` |
 
 The limits behind the vendor alerts (Vercel USD 50 on-demand, Supabase USD 70, AWS `qmath-bedrock-monthly` USD 132 and `qmath-aws-account-monthly` USD 150) are in monitoring.md §6. They lag by hours: the real-time AI cap in the tutor module is the control, and these alerts are the backstop (CLAUDE.md §2.9).
@@ -66,7 +71,8 @@ No dashboard holds a user ID, an e-mail or a release string as a dimension; a re
 
 | Panel | Data | Where |
 |---|---|---|
-| Live AI spend against the cap and both pools, ladder step | `GET /api/admin/v1/ai/spend-cap` | admin app, cost view |
+| Live AI spend against the cap | `GET /api/admin/v1/costs` | admin app, cost view |
+| Cap, pools and tier quotas in force | `GET /api/admin/v1/ai/spend-cap` | admin app, cost view |
 | AI cost per day by model class and pool | `ai_cost_usd_micros_total` (`sum`, by `model_class`, `pool`) | admin cost view; Vercel logs query `type:metric` |
 | Tokens per day, input and output | `ai_tokens_total` (`sum`, by `direction`, `model_class`, `pool`) | Vercel logs query `type:metric` |
 | Quota rejections by scope | `quota_rejections_total` (`sum`, by `scope`, `pool`) | Vercel logs query `type:metric` |
@@ -78,7 +84,7 @@ No dashboard holds a user ID, an e-mail or a release string as a dimension; a re
 | Panel | Data | Where |
 |---|---|---|
 | Daily cost per vendor and module | `admin.cost_snapshots` (Vercel, Supabase, Bedrock), written by the `cost-snapshot` job at 07:00 | admin app, cost view |
-| Month to date against each limit of monitoring.md §6 | the same snapshot, summed per month | admin app, cost view |
+| Month to date against each limit of monitoring.md §6 | `GET /api/admin/v1/costs` (the same snapshots, summed per month) | admin app, cost view |
 | AWS budgets | `qmath-bedrock-monthly`, `qmath-aws-account-monthly`, dev and CI cap | AWS Budgets console (EU billing view) |
 | Vercel and Supabase usage | vendor usage pages | Vercel → Usage; Supabase → Organization → Usage |
 
@@ -86,7 +92,7 @@ No dashboard holds a user ID, an e-mail or a release string as a dimension; a re
 
 Settings that can't be code (CLAUDE.md §2.11). Tick each in the PR that records it.
 
-- [ ] Sentry alert rules in both projects: `module-error-rate` (metric alert, error rate > 5 % for 5 min, split by `module`), `admin-new-issue` (issue alert, `qmath-admin`), `bedrock-throttles` (issue alert, exception type `ThrottlingException`, tag module=tutor), and the `alert` tag rule for every `metric` and `pg_cron` alert. Each rule's name starts with its runbook ID; actions: email and the on-call phone.
+- [ ] Sentry alert rules in both projects: `module-error-rate` (metric alert, error rate > 5 % for 5 min, split by `module`), `admin-new-issue` (issue alert, `qmath-admin`), `bedrock-throttles` (issue alert, exception type `ThrottlingException`, tag module=tutor), and the `alert` tag rule for every `metric` and `job` alert. Each rule's name starts with its runbook ID; actions: email and the on-call phone.
 - [ ] Sentry dashboard `Qmath ops` with the two Sentry panels of §3.1.
 - [ ] Uptime monitor alerts for `availability-check` (monitoring.md §4), description `RB-03`.
 - [ ] `opsAddress` for the notifications ops email set to the on-call address, and a mail rule that forwards subjects starting with `RB-` or `PB-` to the phone.

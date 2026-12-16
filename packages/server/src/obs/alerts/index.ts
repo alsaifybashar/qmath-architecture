@@ -4,7 +4,7 @@ import type { DimensionName, MetricKind, MetricName } from '../metrics.js';
 export type RunbookId = `RB-${number}${number}` | `PB-${number}${number}`;
 
 /** Where an alert is evaluated. Only `metric` alerts read the fixed metric table; the others are vendor rules. */
-export type AlertSource = 'metric' | 'sentry' | 'uptime' | 'event' | 'pg_cron' | 'vendor';
+export type AlertSource = 'metric' | 'job' | 'sentry' | 'uptime' | 'event' | 'vendor';
 
 /** The one aggregation that fits each metric kind: the worst gauge sample, the counter total, the histogram p95. */
 export const AGGREGATION_OF_KIND = { gauge: 'max', counter: 'sum', histogram: 'p95' } as const satisfies Record<MetricKind, string>;
@@ -55,9 +55,9 @@ export const ALERTS = [
     runbooks: ['RB-07'],
     condition: { metric: 'outbox_lag_seconds', aggregation: 'max', groupBy: ['module'], op: '>', threshold: 900, windowMinutes: 5 },
   },
-  { id: 'stale-job', title: 'Stale scheduled job', source: 'pg_cron', threshold: 'a named job has no successful run for 2 of its intervals', runbooks: ['RB-07'] },
+  { id: 'stale-job', title: 'Stale scheduled job', source: 'job', threshold: 'a platform.job_runs entry has no success for 2 of its intervals', runbooks: ['RB-07'] },
   { id: 'ai-spend-ladder', title: 'AI spend ladder step', source: 'event', threshold: 'ai.spend.threshold.crossed at 70, 85, 95 or 100 %', runbooks: ['RB-06', 'PB-03'] },
-  { id: 'bedrock-breaker-open', title: 'Bedrock breaker open', source: 'event', threshold: 'ai.circuit.changed with state OPEN', runbooks: ['RB-08'] },
+  { id: 'bedrock-breaker-open', title: 'Bedrock breaker open', source: 'job', threshold: 'the tutor breaker state is OPEN (ai.circuit.changed)', runbooks: ['RB-08'] },
   { id: 'bedrock-throttles', title: 'Bedrock throttles', source: 'sentry', threshold: 'any ThrottlingException with module=tutor', runbooks: ['RB-08'] },
   {
     id: 'no-exam-submissions',

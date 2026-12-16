@@ -9,7 +9,7 @@ const doc = (path: string) => readFileSync(fileURLToPath(new URL(`../../../../..
 const catalogue = new Set([...doc('runbooks/README.md').matchAll(/^\| ((?:RB|PB)-\d\d) \|/gm)].map((m) => m[1]));
 const alertsDoc = doc('alerts.md');
 
-const dlq: AlertDefinition = ALERTS[3];
+const dlq = ALERTS.find((a) => a.id === 'dead-letter-depth') as AlertDefinition;
 const withCondition = (patch: Record<string, unknown>) => ({ ...dlq, condition: { ...dlq.condition, ...patch } }) as AlertDefinition;
 
 describe('the alert set', () => {
