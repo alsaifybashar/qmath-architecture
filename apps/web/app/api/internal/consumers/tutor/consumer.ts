@@ -22,10 +22,18 @@ export function consume(request: Request): Promise<HttpResult> {
       log,
     });
     const grading = createAiGradingConsumer({ db, secrets: consumerSecrets, log });
-    // Both of the tutor's queues: tutor_events first (short), then tutor_ai_grading (model calls).
+    // Both of the tutor's queues: tutor_events first (short), then tutor_ai_grading (model calls). A failure in one
+    // does not skip the other; the first error is rethrown after both have run.
     consumer = guardConsumer('tutor', (error) => reportTutorError(error), async (request) => {
-      const drained = await events(request);
-      return { ...drained, body: { events: drained.body, grading: (await grading(request)).body } };
+      let failure: { error: unknown } | undefined;
+      const drain = (fn: (r: Request) => Promise<HttpResult>) =>
+        fn(request).then(
+          (r) => r.body,
+          (error: unknown) => void (failure ??= { error }),
+        );
+      const body = { events: await drain(events), grading: await drain(grading) };
+      if (failure) throw failure.error;
+      return { status: 200, body, headers: { 'cache-control': 'no-store' } };
     });
   }
   return consumer(request);

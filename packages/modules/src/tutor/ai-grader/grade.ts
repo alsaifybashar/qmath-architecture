@@ -129,9 +129,9 @@ export function createAiGrader(deps: AiGraderDeps) {
       if ((error.code === 'QUOTA_EXCEEDED' && scope === 'global') || (error.code === 'TUTOR_UNAVAILABLE' && error.detail === POOL_EXHAUSTED)) {
         // Re-parking a re-driven request only bumps parked_at: exams already knows it is PENDING_AI.
         const { rows } = await tx.query<{ parked: boolean }>(
-          `insert into tutor.pending_ai_grading (pending_id, envelope) values ($1, $2::jsonb)
+          `insert into tutor.pending_ai_grading (pending_id, envelope, tenant_id) values ($1, $2::jsonb, $3)
            on conflict (request_id) do update set parked_at = now() returning (xmax = 0) as parked`,
-          [ulid(), JSON.stringify({ source: event.source, 'detail-type': event.detailType, meta: event.meta, data: d })],
+          [ulid(), JSON.stringify({ source: event.source, 'detail-type': event.detailType, meta: event.meta, data: d }), event.meta.tenantId],
         );
         if (rows[0]?.parked) await report('PENDING_AI');
         return;

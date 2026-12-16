@@ -6,7 +6,7 @@ import type { ModuleDb } from '../../db.js';
 import type { WriteExportPart } from './handlers.js';
 import { tutorEventHandlers } from './handlers.js';
 
-/** Stop starting batches after this long: the route's budget is 30 s (`maxDuration`), and a batch can take several seconds. */
+/** Stop starting batches after this long: AI grading drains after this in the same route call, and a batch can take several seconds. */
 const DRAIN_BUDGET_MS = 15_000;
 
 export interface TutorConsumerDeps {
