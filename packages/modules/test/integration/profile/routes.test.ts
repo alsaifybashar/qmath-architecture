@@ -78,12 +78,16 @@ describe.skipIf(url === undefined)('profile access-token hook against Postgres',
     }
   });
 
-  // events.md §4: user.created comes from the access-token hook on first sign-in. The hook only writes identity_map.
-  it.fails('emits user.created on first sign-in (bug: no producer writes it)', async () => {
+  // events.md §4: the hook emits user.created when it first maps the user, and never on a later token issue.
+  it('emits user.created once, on first sign-in only', async () => {
     const { owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       const a = await signIn(owner, NOW_MS, 'prf08-created');
-      expect(await events(owner, 'user.created', a.uid)).toHaveLength(1);
+      const createdAt = (await owner.query<{ c: Date }>('select created_at as c from profile.identity_map where user_id = $1', [a.uid])).rows[0]?.c as Date;
+      const expected = [{ userId: a.uid, locale: 'sv', signUpMethod: 'email', createdAt: createdAt.toISOString().replace(/\.\d{3}Z$/, 'Z') }];
+      expect(await events(owner, 'user.created', a.uid)).toEqual(expected);
+      await runHook(owner, { user_id: a.authId, claims: { sub: a.authId, app_metadata: { provider: 'google' } } });
+      expect(await events(owner, 'user.created', a.uid)).toEqual(expected);
     } finally {
       await rollback();
     }
