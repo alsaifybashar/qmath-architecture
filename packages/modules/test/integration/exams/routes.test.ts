@@ -286,7 +286,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       const a = await signIn(owner, NOW_MS, 'exm10-rls-a');
       const b = await signIn(owner, NOW_MS, 'exm10-rls-b');
       const { attemptId } = (await call(api.startExam, '/exams', { token: a.token(), key: id(150), body: START })).body as Started;
-      const exercise = (await call(api.submitExerciseAttempt, '', { token: a.token(), body: { answer: true }, params: { exerciseId: Q.tfTrue } })).body;
+      await call(api.submitExerciseAttempt, '', { token: a.token(), body: { answer: true }, params: { exerciseId: Q.tfTrue } });
       const tb = b.token();
 
       await expect(call(api.getExam, '', { token: tb, params: { attemptId } })).rejects.toMatchObject({ status: 404 });
@@ -296,7 +296,6 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       });
       await expect(call(api.submitExam, '', { token: tb, key: id(151), params: { attemptId } })).rejects.toMatchObject({ status: 404 });
       expect((await call(api.listExams, '', { token: tb })).body).toEqual({ items: [], nextCursor: null });
-      expect(exercise).toBeDefined();
       expect((await call(api.listExerciseAttempts, '', { token: tb, params: { exerciseId: Q.tfTrue } })).body).toEqual({ items: [], nextCursor: null });
       for (const token of [undefined, a.token({ drop: ['qm:uid'] })]) {
         await expect(call(api.listExams, '', { token })).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
