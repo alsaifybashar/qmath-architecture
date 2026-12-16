@@ -43,7 +43,7 @@ export interface RawEvent {
   occurred_at: string;
 }
 
-export type DropReason = 'invalid' | 'oversized' | 'no_consent';
+export type DropReason = 'invalid' | 'oversized' | 'no_consent' | 'rate_limited';
 
 export interface Filtered {
   rows: RawEvent[];

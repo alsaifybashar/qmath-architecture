@@ -1,32 +1,41 @@
+import { MaintenanceChecker, type HttpResult } from '@qmath/server';
+import { reportError } from '@qmath/server/obs';
 import { logJson } from '@qmath/server/next';
-import { createModuleDb } from '@qmath/modules';
+import { createModuleDb, maintenanceSource } from '@qmath/modules';
 import { createBillingConsumer } from '@qmath/modules/billing/events';
-import type { StripeAccounts } from '@qmath/modules/billing/events';
+import { createStripeAdapter } from '@qmath/modules/billing/stripe';
 import { s3ExportWriter } from '@qmath/modules/content/privacy';
+import { consumerSecrets, guardConsumer } from '../../jobs/internal';
 
-type Consume = ReturnType<typeof createBillingConsumer>;
+const report = (error: unknown) => reportError(error, { module: 'billing' });
 
-// shortcut: no Stripe adapter yet (the SDK is not a dependency), so user.deletion.requested for a user with a live
-// subscription and user.deleted for a user with a Stripe customer fail, retry and dead-letter (alerted); wire the adapter in before launch.
-const noStripe: StripeAccounts = {
-  cancelSubscription: () => Promise.reject(new Error('Stripe adapter not configured')),
-  deleteCustomer: () => Promise.reject(new Error('Stripe adapter not configured')),
-};
+let consumer: ((request: Request) => Promise<HttpResult>) | undefined;
 
-let consumer: Consume | undefined;
-
-/** Built on first use so `next build` needs no database settings. */
-export function consume(request: Request): ReturnType<Consume> {
-  consumer ??= createBillingConsumer({
-    db: createModuleDb('billing'),
-    secrets: () => ({
-      current: process.env['CONSUMER_SECRET'] ?? '',
-      previous: process.env['CONSUMER_SECRET_PREVIOUS'],
-    }),
-    // The generic `gdpr-exports` writer; it writes only the object the billing handler hands it.
-    writeExportPart: s3ExportWriter(),
-    stripe: noStripe,
-    log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),
-  });
+/**
+ * Built on first use so `next build` needs no database settings. `billing_stripe` is drained by the `billing-stripe`
+ * job, not here: its worst-case batch (48 s) does not fit this route's 30 s budget (ADR-0032).
+ */
+export function consume(request: Request): Promise<HttpResult> {
+  if (!consumer) {
+    const db = createModuleDb('billing');
+    consumer = guardConsumer(
+      'billing',
+      new MaintenanceChecker({ module: 'billing', load: maintenanceSource(db, 'billing'), onError: report }),
+      report,
+      createBillingConsumer({
+        db,
+        secrets: consumerSecrets,
+        // The generic `gdpr-exports` writer; it writes only the object the billing handler hands it.
+        writeExportPart: s3ExportWriter(),
+        // Cancels subscriptions at deletion request and deletes the Stripe customer at erasure; both skipped on a replay.
+        stripe: createStripeAdapter({
+          secretKey: process.env['STRIPE_SECRET_KEY'],
+          webhookSecret: process.env['STRIPE_WEBHOOK_SECRET'],
+          appBaseUrl: process.env['APP_BASE_URL'] ?? '',
+        }).accounts,
+        log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),
+      }),
+    );
+  }
   return consumer(request);
 }

@@ -16,6 +16,7 @@ function setup(options: { ready?: boolean; failLedger?: boolean; alreadyComplete
   const ledger: LedgerEntry[] = [];
   const { db, calls } = fakeDb((text) => {
     if (text.includes('select user_id, participants')) return [tracker(options.ready ?? true)];
+    if (text.includes('select request_id from profile.dsr where user_id')) return [{ request_id: REQ }];
     if (text.includes('complete_erasure')) return [{ user_id: options.alreadyCompleted ? null : USER }];
     return [];
   });
@@ -49,7 +50,7 @@ describe('recordErasureCompleted', () => {
 });
 
 describe('finalizeErasure', () => {
-  it('erases rows, writes the ledger, then deletes the auth user last and emits user.erasure.finalized', async () => {
+  it('erases rows and outbox rows through profilePrivacy, writes the ledger, then deletes the auth user last and emits user.erasure.finalized', async () => {
     const { deps, calls, ledger } = setup();
     await expect(finalizeErasure(deps, REQ)).resolves.toBe('finalized');
     expect(ledger).toEqual([
@@ -57,7 +58,10 @@ describe('finalizeErasure', () => {
     ]);
     const steps = calls.map((c) => c.text);
     const at = (needle: string) => steps.findIndex((t) => t.includes(needle));
-    expect(at('erase_user_rows')).toBeLessThan(at('complete_erasure'));
+    expect(at('erase_user_rows')).toBeGreaterThan(-1);
+    expect(calls.find((c) => c.text.includes('erase_user_rows'))?.values).toEqual([REQ]);
+    expect(at('erase_user_rows')).toBeLessThan(at('erase_outbox'));
+    expect(at('erase_outbox')).toBeLessThan(at('complete_erasure'));
     expect(at('complete_erasure')).toBeLessThan(at('.outbox'));
     expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
     const outbox = calls.find((c) => c.text.includes('.outbox'));

@@ -1,35 +1,30 @@
+import type { HttpResult } from '@qmath/server';
 import { logJson } from '@qmath/server/next';
 import { createModuleDb } from '@qmath/modules';
 import { s3ExportWriter } from '@qmath/modules/content/privacy';
-import { createAdaptiveConsumer } from '@qmath/modules/adaptive/events';
-import type { Learner } from '@qmath/modules/adaptive/events';
+import { createAdaptiveConsumer, engineLearner } from '@qmath/modules/adaptive/events';
+import { adaptiveMaintenance, reportAdaptiveError } from '@qmath/modules/adaptive/ops';
+import { consumerSecrets, guardConsumer } from '../../jobs/internal';
 
-type Consume = ReturnType<typeof createAdaptiveConsumer>;
-
-// shortcut: the adaptive engine (ADP-03) is not on main yet, so the learning events fail closed (retried, then dead-lettered, replayable); wire the engine here once it lands.
-const engineMissing = () => Promise.reject(new Error('adaptive engine is not wired'));
-const learnerUnavailable: Learner = {
-  applyExerciseAttempt: engineMissing,
-  applyExamGraded: engineMissing,
-  applyLessonCompleted: engineMissing,
-  applyStreak: engineMissing,
-  refreshRecommendations: engineMissing,
-};
-
-let consumer: Consume | undefined;
+let consumer: ((request: Request) => Promise<HttpResult>) | undefined;
 
 /** Built on first use so `next build` needs no database settings. */
-export function consume(request: Request): ReturnType<Consume> {
-  consumer ??= createAdaptiveConsumer({
-    db: createModuleDb('adaptive'),
-    secrets: () => ({
-      current: process.env['CONSUMER_SECRET'] ?? '',
-      previous: process.env['CONSUMER_SECRET_PREVIOUS'],
-    }),
-    // The generic `gdpr-exports` writer; it writes only the object the adaptive handler hands it.
-    writeExportPart: s3ExportWriter(),
-    learner: learnerUnavailable,
-    log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),
-  });
+export function consume(request: Request): Promise<HttpResult> {
+  if (!consumer) {
+    const db = createModuleDb('adaptive');
+    consumer = guardConsumer(
+      'adaptive',
+      adaptiveMaintenance(db),
+      (error) => reportAdaptiveError(error),
+      createAdaptiveConsumer({
+        db,
+        secrets: consumerSecrets,
+        // The generic `gdpr-exports` writer; it writes only the object the adaptive handler hands it.
+        writeExportPart: s3ExportWriter(),
+        learner: engineLearner,
+        log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),
+      }),
+    );
+  }
   return consumer(request);
 }

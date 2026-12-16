@@ -1,0 +1,118 @@
+import { S3Client } from '@aws-sdk/client-s3';
+import { createModuleDb, type ModuleKey } from '@qmath/modules';
+import { parsePlans } from '@qmath/modules/billing';
+import { createStripeAdapter } from '@qmath/modules/billing/stripe';
+import { processStripeBatch } from '@qmath/modules/billing/stripe-processor';
+import { createContentPublisher, s3PublishStore } from '@qmath/modules/content/publisher';
+import { autosubmitSweep } from '@qmath/modules/exams/autosubmit';
+import { checkTrackers, s3ErasureLedger } from '@qmath/modules/profile/gdpr-orchestrator';
+import { reportAdaptiveError, reportAdaptiveQueueMetrics } from '@qmath/modules/adaptive/ops';
+import { reportAdminQueueMetrics } from '@qmath/modules/admin/ops';
+import { reportAnalyticsError, reportAnalyticsQueueMetrics } from '@qmath/modules/analytics/ops';
+import { reportContentError, reportContentQueueMetrics } from '@qmath/modules/content/ops';
+import { reportExamsError, reportExamsQueueMetrics } from '@qmath/modules/exams/ops';
+import { reportNotificationsQueueMetrics } from '@qmath/modules/notifications/ops';
+import { reportProfileError, reportProfileQueueMetrics } from '@qmath/modules/profile/ops';
+import { reportTutorQueueMetrics } from '@qmath/modules/tutor/ops';
+import { createLogger, createMetrics, logMetricSink, reportError } from '@qmath/server/obs';
+import { awsCredentialsProvider } from '@vercel/functions/oidc';
+import { revalidatePath } from 'next/cache';
+// Relative paths: these folders have no index for the `@qmath/modules/<module>/<folder>` export.
+import { dailyAggregate } from '../../../../../../packages/modules/dist/analytics/daily-aggregate/aggregate.js';
+import { reconcileDashboards } from '../../../../../../packages/modules/dist/adaptive/engine/reconcile.js';
+import type { Job } from './internal';
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value === '') throw new Error(`${name} is not set`);
+  return value;
+}
+
+const dbs = new Map<ModuleKey, ReturnType<typeof createModuleDb>>();
+function db(module: ModuleKey): ReturnType<typeof createModuleDb> {
+  const existing = dbs.get(module);
+  if (existing) return existing;
+  const created = createModuleDb(module);
+  dbs.set(module, created);
+  return created;
+}
+const logger = createLogger({ service: 'web', module: 'jobs' });
+const metrics = createMetrics({ sink: logMetricSink(logger), logger });
+
+/** Supabase Storage through its S3 protocol, with the Storage S3 key (never `service_role`). */
+const storage = () =>
+  new S3Client({
+    endpoint: required('SUPABASE_S3_ENDPOINT'),
+    region: process.env['SUPABASE_S3_REGION'] ?? 'eu-north-1',
+    forcePathStyle: true,
+    credentials: { accessKeyId: required('SUPABASE_S3_ACCESS_KEY_ID'), secretAccessKey: required('SUPABASE_S3_SECRET_ACCESS_KEY') },
+  });
+
+/** The runtime role in the AWS account, through Vercel OIDC: no long-lived AWS keys (README §10). */
+const aws = () => new S3Client({ region: required('AWS_REGION'), credentials: awsCredentialsProvider({ roleArn: required('AWS_ROLE_ARN') }) });
+
+const QUEUE_METRICS = [
+  ['profile', reportProfileQueueMetrics], ['content', reportContentQueueMetrics], ['exams', reportExamsQueueMetrics],
+  ['tutor', reportTutorQueueMetrics], ['analytics', reportAnalyticsQueueMetrics], ['adaptive', reportAdaptiveQueueMetrics],
+  ['notifications', reportNotificationsQueueMetrics], ['admin', reportAdminQueueMetrics],
+] as const;
+
+/** Built on first use, so `next build` needs no settings and a variable one job lacks cannot fail another job. */
+function once<T>(make: () => T): () => T {
+  let value: T | undefined;
+  return () => (value ??= make());
+}
+
+const publish = once(() =>
+  createContentPublisher({
+    db: db('content'),
+    store: s3PublishStore(storage()),
+    // Best effort: catalogue and outlines expire after s-maxage=300 anyway (README §5.2).
+    purge: async (paths) => paths.forEach((path) => revalidatePath(path)),
+    log: (entry) => logger.info('publish job', { ...entry }),
+  }),
+);
+const ledger = once(() => s3ErasureLedger(aws(), required('AUDIT_BUCKET')));
+const stripe = once(() => ({
+  stripe: createStripeAdapter({
+    secretKey: required('STRIPE_SECRET_KEY'),
+    webhookSecret: process.env['STRIPE_WEBHOOK_SECRET'],
+    appBaseUrl: process.env['APP_BASE_URL'] ?? '',
+  }).reader,
+  plans: parsePlans(process.env['BILLING_PLANS']),
+}));
+
+export const jobs: Record<string, Job> = {
+  'content-publish': { run: () => publish()(), report: (e) => reportContentError(e) },
+  'exam-autosubmit': {
+    run: () => autosubmitSweep(db('exams'), { onError: (_attemptId, e) => reportExamsError(e) }),
+    report: (e) => reportExamsError(e),
+  },
+  // Also what finalises erasures once every participant has acknowledged them (events.md §6.1).
+  'gdpr-tracker-check': {
+    run: () =>
+      checkTrackers({ db: db('profile'), ledger: ledger(), alert: (alert) => logger.warn('gdpr tracker alert', { type: 'gdpr_tracker_alert', ...alert }) }),
+    report: (e) => reportProfileError(e),
+  },
+  'queue-metrics': {
+    // Each reporter sends its own failure to Sentry with its module tag.
+    run: async () => {
+      const settled = await Promise.allSettled(QUEUE_METRICS.map(([module, report]) => report({ db: db(module), metrics, logger })));
+      return Object.fromEntries(QUEUE_METRICS.map(([module], i) => [module, settled[i]?.status === 'fulfilled' ? 'ok' : 'failed']));
+    },
+    report: (e) => reportError(e, { module: 'admin' }),
+  },
+  'analytics-daily-aggregate': {
+    run: () => dailyAggregate(db('analytics'), { onError: (_day, e) => reportAnalyticsError(e) }),
+    report: (e) => reportAnalyticsError(e),
+  },
+  'adaptive-reconcile': {
+    run: () => reconcileDashboards(db('adaptive'), { onError: (_userId, e) => reportAdaptiveError(e) }),
+    report: (e) => reportAdaptiveError(e),
+  },
+  // One batch per call: 4 messages x 12 s worst case (two Stripe reads at 3 s x 2) stays inside maxDuration (ADR-0032).
+  'billing-stripe': {
+    run: () => processStripeBatch({ db: db('billing'), ...stripe(), log: (entry) => logger.info('stripe event', { ...entry }) }),
+    report: (e) => reportError(e, { module: 'billing' }),
+  },
+};
