@@ -474,7 +474,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
 
     async createAssetUploadUrl(admin, input) {
       assertEditor(admin);
-      const ext = ASSET_TYPES[input.contentType];
+      const ext = Object.hasOwn(ASSET_TYPES, input.contentType) ? ASSET_TYPES[input.contentType] : undefined;
       const issues = [
         ...(ext ? [] : [{ path: 'contentType', message: 'Not accepted by content-assets' }]),
         ...(Number.isInteger(input.sizeBytes) && input.sizeBytes >= 1 && input.sizeBytes <= ASSET_MAX_BYTES
