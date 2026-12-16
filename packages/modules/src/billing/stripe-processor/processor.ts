@@ -12,7 +12,8 @@ const BATCH = 4;
 const VISIBILITY_SEC = 60;
 const system = { kind: 'system' } as const;
 
-export type StripeOutcome = 'applied' | 'unchanged' | 'stale' | 'duplicate' | 'ignored' | 'tombstoned' | 'dead-lettered' | 'failed';
+export type StripeOutcome =
+  | 'applied' | 'unchanged' | 'stale' | 'duplicate' | 'ignored' | 'unknown-customer' | 'tombstoned' | 'dead-lettered' | 'failed';
 export type StripeBatchResult = Record<StripeOutcome, number> & { read: number };
 
 export interface StripeProcessorDeps {
@@ -33,7 +34,7 @@ const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
  */
 export async function processStripeBatch(deps: StripeProcessorDeps): Promise<StripeBatchResult> {
   const result: StripeBatchResult = {
-    read: 0, applied: 0, unchanged: 0, stale: 0, duplicate: 0, ignored: 0, tombstoned: 0, 'dead-lettered': 0, failed: 0,
+    read: 0, applied: 0, unchanged: 0, stale: 0, duplicate: 0, ignored: 0, 'unknown-customer': 0, tombstoned: 0, 'dead-lettered': 0, failed: 0,
   };
   const { rows } = await deps.db.run(system, (tx) =>
     tx.query<{ msg_id: string | number; message: unknown }>(
@@ -75,8 +76,8 @@ async function processEvent(deps: StripeProcessorDeps, msgId: string, stripeEven
       [stripeEventId],
     );
     const outcome = seen.rows[0]?.processed_at ? 'duplicate' : await apply(tx, event, deps);
-    // shortcut: events without a subscription (invoice.payment_failed, charge.refunded) are archived but left unprocessed,
-    // so payment.failed and refund.issued can be built from billing.stripe_events later; no backlog task covers them yet.
+    // shortcut: other events without a subscription (charge.refunded) are archived but left unprocessed, so
+    // refund.issued can be built from billing.stripe_events later; no backlog task covers it yet.
     if (outcome !== 'ignored') await tx.query(
       `insert into billing.stripe_events (stripe_event_id, event_type, processed_at) values ($1, $2, now())
        on conflict (stripe_event_id) do update set processed_at = coalesce(billing.stripe_events.processed_at, now())`,
@@ -91,6 +92,7 @@ const tombstoned = async (tx: Sql, userId: string) =>
   (await tx.query('select 1 from billing.tombstones where user_id = $1', [userId])).rows.length > 0;
 
 async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorDeps): Promise<StripeOutcome> {
+  if (event.type === 'invoice.payment_failed') return paymentFailed(tx, event);
   // Checkout links a first-time Stripe customer to the user named in client_reference_id (BIL-02 sets it).
   const ref = event.checkout?.clientReferenceId ?? null;
   if (ref !== null && (await tombstoned(tx, ref))) return 'tombstoned';
@@ -156,6 +158,46 @@ async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorD
         changeReason: changeReason(event.type),
         stripeEventId: event.id,
         stripeEventCreated: event.created,
+      },
+      { correlationId: ulid() },
+    ),
+  );
+  return 'applied';
+}
+
+/**
+ * `invoice.payment_failed` -> the invoice reference and `payment.failed` in one transaction. Subscription state is left
+ * to the `customer.subscription.updated` Stripe sends with it.
+ */
+async function paymentFailed(tx: Sql, event: StripeEventSnapshot): Promise<StripeOutcome> {
+  const invoice = event.invoice;
+  // Retried, then dead-lettered for a re-drive: never dropped, or the student is not told the payment failed.
+  if (!invoice) throw Object.assign(new Error('invoice event without invoice fields'), { name: 'MissingInvoice' });
+  const customer = (
+    await tx.query<{ customer_id: string; user_id: string }>(
+      'select customer_id, user_id from billing.customers where stripe_customer_id = $1',
+      [invoice.customerId],
+    )
+  ).rows[0];
+  if (customer === undefined) return 'unknown-customer';
+  if (await tombstoned(tx, customer.user_id)) return 'tombstoned';
+  // First write wins: a reordered older event must not overwrite a newer status.
+  await tx.query(
+    `insert into billing.invoices (invoice_id, user_id, customer_ref, stripe_invoice_id, status, amount_minor, currency, issued_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (stripe_invoice_id) do nothing`,
+    [ulid(), customer.user_id, customer.customer_id, invoice.id, invoice.status, invoice.amountMinor, invoice.currency, new Date(invoice.created * 1000)],
+  );
+  await writeOutbox(
+    tx,
+    'billing',
+    buildEnvelope(
+      'billing',
+      'payment.failed',
+      {
+        userId: customer.user_id,
+        invoiceId: invoice.id,
+        attemptCount: invoice.attemptCount,
+        nextAttemptAt: invoice.nextAttemptAt === null ? null : iso(new Date(invoice.nextAttemptAt * 1000)),
       },
       { correlationId: ulid() },
     ),

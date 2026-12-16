@@ -9,6 +9,20 @@ const eventSchema = z.object({
   created: z.int().positive(),
   subscriptionId: stripeId('sub').nullable(),
   checkout: z.object({ clientReferenceId: ulid.nullable(), customerId: stripeId('cus').nullable() }).nullable(),
+  // Set by the adapter on invoice events; Unix seconds. Optional until the adapter maps it.
+  invoice: z
+    .object({
+      id: stripeId('in'),
+      customerId: stripeId('cus'),
+      status: z.enum(['draft', 'open', 'paid', 'void', 'uncollectible']),
+      amountMinor: z.int().nonnegative(),
+      currency: z.string().regex(/^[a-z]{3}$/),
+      created: z.int().positive(),
+      attemptCount: z.int().nonnegative(),
+      nextAttemptAt: z.int().positive().nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 
 const subscriptionSchema = z.object({
