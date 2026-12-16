@@ -1,0 +1,90 @@
+import type { AdminComponents } from '@qmath/contracts/api';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { GET as listCourses } from '../../../api/admin/v1/cms/courses/route';
+import { cmsMessages, outcome } from '../../../../features/cms/messages';
+import { CreateForm } from '../../../../features/cms/views';
+import { callAdmin, requireSection } from '../../../../features/ops/admin-call';
+import { Notice } from '../../../../features/ops/views';
+import '../../../../features/ops/ops.css';
+
+type CmsCoursePage = AdminComponents['schemas']['CmsCoursePage'];
+
+const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+
+/** Courses with their chapters and lessons; exercises and exam items open by ID. Each route checks the role again. */
+export default async function ContentPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ cursor?: string; open?: string; done?: string; error?: string; ref?: string }>;
+}) {
+  const { title } = await requireSection('content');
+  const q = await searchParams;
+  if (typeof q.open === 'string' && ULID.test(q.open.trim())) redirect(`/content/items/${q.open.trim()}`);
+  const cursor = typeof q.cursor === 'string' ? q.cursor : undefined;
+  const [m, list] = await Promise.all([
+    cmsMessages(),
+    callAdmin<CmsCoursePage, []>(listCourses, `/cms/courses${cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`}`),
+  ]);
+  return (
+    <>
+      <h1>{title}</h1>
+      <Notice notice={outcome(m, q)} />
+      {q.ref === undefined ? null : (
+        <p>
+          {m.auditRef} <code>{q.ref}</code>
+        </p>
+      )}
+      <form action="/content" className="qo-form" role="search">
+        <label>
+          {m.itemId}
+          <input name="open" required pattern="[0-9A-HJKMNP-TV-Z]{26}" maxLength={26} autoComplete="off" spellCheck={false} />
+        </label>
+        <button type="submit">{m.open}</button>
+      </form>
+      <h2>{m.newCourse}</h2>
+      <CreateForm kind="course" label={m.newCourse} m={m} />
+      <h2>{m.courses}</h2>
+      {!list.ok ? (
+        <p role="alert" className="qo-error">
+          {m.loadFailed}
+        </p>
+      ) : list.body.items.length === 0 ? (
+        <p>{m.noCourses}</p>
+      ) : (
+        list.body.items.map((c) => (
+          <section key={c.courseId} aria-labelledby={`course-${c.courseId}`}>
+            <h3 id={`course-${c.courseId}`}>
+              <span lang="en">{c.title.en}</span> / <span lang="sv">{c.title.sv}</span>{' '}
+              <span className="qa-muted">({m.states[c.state] ?? c.state})</span>
+            </h3>
+            {c.chapters.map((ch, i) => (
+              <div key={i}>
+                <h4>
+                  {m.chapter} {i + 1}: {ch.title.en} / {ch.title.sv}
+                </h4>
+                <ul>
+                  {ch.lessonIds.map((id) => (
+                    <li key={id}>
+                      <Link href={`/content/items/${id}`}>
+                        <code>{id}</code>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            <details>
+              <summary>{m.newLesson}</summary>
+              <CreateForm kind="lesson" courseId={c.courseId} chapters={c.chapters} label={m.newLesson} m={m} />
+            </details>
+          </section>
+        ))
+      )}
+      <p>
+        {cursor === undefined ? null : <Link href="/content">{m.firstPage}</Link>}{' '}
+        {list.ok && list.body.nextCursor !== null ? <Link href={`/content?cursor=${encodeURIComponent(list.body.nextCursor)}`}>{m.nextPage}</Link> : null}
+      </p>
+    </>
+  );
+}
