@@ -1,0 +1,141 @@
+import type { AdminComponents } from '@qmath/contracts/api';
+import { hasAdminGroup } from '@qmath/authz';
+import { notFound } from 'next/navigation';
+import Link from 'next/link';
+import { GET as getItem } from '../../../../../api/admin/v1/cms/items/[itemId]/route';
+import { GET as listVersions } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/route';
+import { GET as getVersion } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/route';
+import { GET as getPreview } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/preview/route';
+import { AssetUpload, Editor, type Draft } from '../../../../../../features/cms/editor';
+import { cmsMessages, outcome } from '../../../../../../features/cms/messages';
+import { SavedPreview, VersionHistory, WorkflowForm } from '../../../../../../features/cms/views';
+import { callAdmin, requireSection } from '../../../../../../features/ops/admin-call';
+import { Notice } from '../../../../../../features/ops/views';
+import '../../../../../../features/ops/ops.css';
+import '../../../../../../features/cms/cms.css';
+import 'katex/dist/katex.min.css';
+
+type S = AdminComponents['schemas'];
+type Args = [{ params: Promise<Record<string, string>> }];
+type Get = (request: Request, ...args: Args) => Promise<Response>;
+
+const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+const VERSION = /^[1-9]\d{0,8}$/;
+
+/** One item: workflow state, the editor with live preview, a saved version's preview, and the version history. */
+export default async function ItemPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ itemId: string }>;
+  searchParams: Promise<{ from?: string; preview?: string; cursor?: string; done?: string; error?: string; ref?: string }>;
+}) {
+  const { admin } = await requireSection('content');
+  const [{ itemId }, q, m] = await Promise.all([params, searchParams, cmsMessages()]);
+  if (!ULID.test(itemId)) notFound();
+  const from = typeof q.from === 'string' && VERSION.test(q.from) ? q.from : undefined;
+  const preview = typeof q.preview === 'string' && VERSION.test(q.preview) ? q.preview : undefined;
+  const cursor = typeof q.cursor === 'string' ? q.cursor : undefined;
+  const call = <T,>(handler: unknown, path: string, version?: string) =>
+    callAdmin<T, Args>(handler as Get, `/cms/items/${itemId}${path}`, {}, { params: Promise.resolve(version === undefined ? { itemId } : { itemId, version }) });
+  const [item, versions, source, saved] = await Promise.all([
+    call<S['CmsItem']>(getItem, ''),
+    call<S['CmsVersionPage']>(listVersions, `/versions${cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`}`),
+    from === undefined ? undefined : call<S['CmsVersion']>(getVersion, `/versions/${from}`, from),
+    preview === undefined ? undefined : call<S['CmsPreview']>(getPreview, `/versions/${preview}/preview`, preview),
+  ]);
+  if (!item.ok) {
+    if (item.code === 'NOT_FOUND') notFound();
+    return (
+      <p role="alert" className="qo-error">
+        {m.loadFailed}
+      </p>
+    );
+  }
+
+  const roles = { adminId: admin.adminId, groups: [...admin.groups] };
+  const editor = hasAdminGroup(roles, ['cms-editor']);
+  const reviewer = hasAdminGroup(roles, ['cms-reviewer']);
+  const v = source?.ok === true ? source.body : undefined;
+  const initial: Draft = {
+    locale: v?.locale ?? 'en',
+    body: v?.body ?? '',
+    widgets: v?.widgets === undefined || v.widgets.length === 0 ? '' : JSON.stringify(v.widgets, null, 2),
+    tutorMode: v?.tutorMode ?? '',
+    changeNote: '',
+  };
+  const previewLocale = saved?.ok === true && versions.ok ? versions.body.items.find((x) => x.version === saved.body.version)?.locale : undefined;
+  const { title, itemType, state, latestVersion, publishedVersion } = item.body;
+
+  return (
+    <>
+      <p>
+        <Link href="/content">{m.courses}</Link>
+      </p>
+      <h1>
+        {title === undefined ? <code>{itemId}</code> : `${title.en} / ${title.sv}`} <span className="qa-muted">({itemType})</span>
+      </h1>
+      <Notice notice={outcome(m, q)} />
+      {q.ref === undefined ? null : (
+        <p>
+          {m.auditRef} <code>{q.ref}</code>
+        </p>
+      )}
+      <dl>
+        <dt>{m.state}</dt>
+        <dd>{m.states[state] ?? state}</dd>
+        {latestVersion === undefined ? null : (
+          <>
+            <dt>{m.latestVersion}</dt>
+            <dd>{latestVersion}</dd>
+          </>
+        )}
+        {publishedVersion === undefined ? null : (
+          <>
+            <dt>{m.publishedVersion}</dt>
+            <dd>{publishedVersion}</dd>
+          </>
+        )}
+      </dl>
+      {reviewer ? <p className="qa-muted">{m.codeHint}</p> : null}
+      {reviewer && state === 'published' ? <WorkflowForm action="unpublish" itemId={itemId} label={m.unpublish} m={m} /> : null}
+
+      {saved === undefined ? null : saved.ok ? (
+        <SavedPreview preview={saved.body} locale={previewLocale} m={m} />
+      ) : (
+        <p role="alert" className="qo-error">
+          {m.loadFailed}
+        </p>
+      )}
+
+      {editor ? (
+        <section aria-labelledby="qc-editor">
+          <h2 id="qc-editor">{from === undefined ? m.newDraft : `${m.editFrom} ${from}`}</h2>
+          {source !== undefined && !source.ok ? (
+            <p role="alert" className="qo-error">
+              {m.loadFailed}
+            </p>
+          ) : null}
+          <Editor key={from ?? 'new'} itemId={itemId} initial={initial} m={m} />
+          <AssetUpload m={m} />
+        </section>
+      ) : null}
+
+      {!versions.ok ? (
+        <p role="alert" className="qo-error">
+          {m.loadFailed}
+        </p>
+      ) : versions.body.items.length === 0 ? (
+        <p>{m.noVersions}</p>
+      ) : (
+        <VersionHistory itemId={itemId} versions={versions.body.items} editor={editor} reviewer={reviewer} m={m} />
+      )}
+      <p>
+        {cursor === undefined ? null : <Link href={`/content/items/${itemId}`}>{m.firstPage}</Link>}{' '}
+        {versions.ok && versions.body.nextCursor !== null ? (
+          <Link href={`/content/items/${itemId}?cursor=${encodeURIComponent(versions.body.nextCursor)}`}>{m.nextPage}</Link>
+        ) : null}
+      </p>
+    </>
+  );
+}

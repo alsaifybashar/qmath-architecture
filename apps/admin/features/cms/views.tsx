@@ -1,0 +1,144 @@
+import type { AdminComponents } from '@qmath/contracts/api';
+import { LessonBody, splitBody } from '@qmath/render';
+import Link from 'next/link';
+import { cmsAction } from './actions';
+import type { CmsMessages } from './messages';
+
+type S = AdminComponents['schemas'];
+
+function CodeField({ m }: { m: CmsMessages }) {
+  return (
+    <label>
+      {m.code}
+      <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
+    </label>
+  );
+}
+
+/** A plain form posting to the Server Action, so the workflow works without client JavaScript. */
+export function WorkflowForm({ action, itemId, version, label, m }: { action: string; itemId: string; version?: number; label: string; m: CmsMessages }) {
+  return (
+    <form action={cmsAction} className="qo-form">
+      <input type="hidden" name="action" value={action} />
+      <input type="hidden" name="itemId" value={itemId} />
+      {version === undefined ? null : <input type="hidden" name="version" value={version} />}
+      {action === 'reject' ? (
+        <label>
+          {m.comments}
+          <textarea name="comments" required maxLength={2000} rows={3} />
+        </label>
+      ) : null}
+      {action === 'submit' ? null : <CodeField m={m} />}
+      <button type="submit">{label}</button>
+    </form>
+  );
+}
+
+/** Bilingual title fields for a new course, or a new lesson in `courseId`. */
+export function CreateForm({ kind, courseId, chapters = [], label, m }: { kind: 'course' | 'lesson'; courseId?: string; chapters?: S['CmsCourse']['chapters']; label: string; m: CmsMessages }) {
+  return (
+    <form action={cmsAction} className="qo-form" aria-label={label}>
+      <input type="hidden" name="action" value={kind} />
+      {courseId === undefined ? null : <input type="hidden" name="courseId" value={courseId} />}
+      <label>
+        {m.titleEn}
+        <input name="titleEn" required maxLength={200} lang="en" />
+      </label>
+      <label>
+        {m.titleSv}
+        <input name="titleSv" required maxLength={200} lang="sv" />
+      </label>
+      {chapters.length === 0 ? null : (
+        <label>
+          {m.chapter}
+          <select name="chapterIndex">
+            {chapters.map((ch, i) => (
+              <option key={i} value={i}>
+                {i + 1}: {ch.title.en} / {ch.title.sv}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button type="submit">{label}</button>
+    </form>
+  );
+}
+
+/**
+ * The history, newest first, with the step each role may take next. The routes enforce the states, the roles and
+ * reviewer ≠ author; the buttons only follow them.
+ */
+export function VersionHistory({ itemId, versions, editor, reviewer, m }: { itemId: string; versions: S['CmsVersion'][]; editor: boolean; reviewer: boolean; m: CmsMessages }) {
+  return (
+    <table className="qo-table">
+      <caption>{m.history}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{m.version}</th>
+          <th scope="col">{m.locale}</th>
+          <th scope="col">{m.state}</th>
+          <th scope="col">{m.changeNote}</th>
+          <th scope="col">{m.created}</th>
+          <th scope="col">
+            <span className="qo-sr">{m.open}</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {versions.map((v) => (
+          <tr key={v.version}>
+            <th scope="row">{v.version}</th>
+            <td>{m.locales[v.locale] ?? v.locale}</td>
+            <td>{m.states[v.state] ?? v.state}</td>
+            <td>{v.changeNote}</td>
+            <td>
+              <time dateTime={v.createdAt}>{v.createdAt}</time>
+              {v.authorId === undefined ? null : (
+                <>
+                  {' '}
+                  <span className="qa-muted">
+                    {m.author} <code>{v.authorId}</code>
+                  </span>
+                </>
+              )}
+            </td>
+            <td>
+              <Link href={`/content/items/${itemId}?from=${v.version}`}>{m.edit}</Link>{' '}
+              <Link href={`/content/items/${itemId}?preview=${v.version}`}>{m.preview}</Link>
+              {editor && v.state === 'draft' ? <WorkflowForm action="submit" itemId={itemId} version={v.version} label={m.submit} m={m} /> : null}
+              {reviewer && v.state === 'review' ? (
+                <>
+                  <WorkflowForm action="approve" itemId={itemId} version={v.version} label={m.approve} m={m} />
+                  <WorkflowForm action="reject" itemId={itemId} version={v.version} label={m.reject} m={m} />
+                </>
+              ) : null}
+              {reviewer && v.state === 'approved' ? <WorkflowForm action="publish" itemId={itemId} version={v.version} label={m.publish} m={m} /> : null}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** The route's sanitised HTML, with each widget placed where its `{{widget:N}}` paragraph stands, as students see it. */
+export function SavedPreview({ preview, locale, m }: { preview: S['CmsPreview']; locale: 'en' | 'sv' | undefined; m: CmsMessages }) {
+  const widgets = preview.widgets ?? [];
+  return (
+    <section aria-labelledby="qc-saved" className="qc-preview" lang={locale}>
+      <h2 id="qc-saved">
+        {m.previewOf} {preview.version}
+      </h2>
+      <div className="qm-lesson-body">
+        {splitBody(preview.html, widgets.length).map((part, i) =>
+          'html' in part ? (
+            <div key={i} dangerouslySetInnerHTML={{ __html: part.html }} />
+          ) : (
+            <LessonBody key={i} markdown="" widgets={[widgets[part.widget]]} locale={locale ?? 'en'} preview />
+          ),
+        )}
+      </div>
+    </section>
+  );
+}
