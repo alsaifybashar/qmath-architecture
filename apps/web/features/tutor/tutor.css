@@ -1,0 +1,42 @@
+.qm-tutor {
+  display: grid;
+  gap: var(--qm-space-4);
+  max-width: 48rem;
+}
+
+.qm-tutor h2 {
+  margin: 0;
+  font-size: var(--qm-text-md);
+}
+
+.qm-tutor-log {
+  display: grid;
+  gap: var(--qm-space-4);
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.qm-tutor-log > li {
+  padding: var(--qm-space-4);
+  border: 1px solid var(--qm-border);
+  border-radius: var(--qm-radius);
+}
+
+.qm-tutor-question {
+  white-space: pre-wrap;
+}
+
+.qm-tutor-answer {
+  overflow-x: auto;
+}
+
+.qm-tutor-form {
+  display: grid;
+  gap: var(--qm-space-2);
+  justify-items: start;
+}
+
+.qm-tutor-form textarea {
+  width: 100%;
+}
