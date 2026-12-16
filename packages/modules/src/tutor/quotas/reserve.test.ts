@@ -25,7 +25,7 @@ interface State {
   day: { questions: number; deep: number; graded: number; spend: number };
   month: { questions: number; deep: number; graded: number; spend: number };
   pools: Pool[];
-  reservations: Map<string, { amount: number; tier: string; status: string }>;
+  reservations: Map<string, { amount: number; tier: string; status: string; kind?: string }>;
   conflicts: number;
   dbDown?: boolean;
 }
@@ -71,6 +71,10 @@ function setup(patch: Partial<State> = {}) {
       p.reserved += amount;
       s.reservations.set(id, { amount, tier, status: 'reserved' });
       return [{ ok: true }];
+    }
+    if (text.includes("set kind = 'grading'")) {
+      must(s.reservations.get(v[0] as string)).kind = 'grading';
+      return [];
     }
     if (text.includes('set questions = questions +')) {
       const [, , , q, d, g] = v as number[];
@@ -170,6 +174,7 @@ describe('reserve', () => {
     expect((await fails(quotas.reserve(input({ kind: 'grading', units: 4 })))).extra).toMatchObject({ scope: 'grading' });
     const r = await quotas.reserve(input({ kind: 'grading', units: 3 }));
     expect(r).toMatchObject({ units: 3, remaining: { grading: 0 } });
+    expect(s.reservations.get(RES)?.kind).toBe('grading');
     expect(s.month).toMatchObject({ graded: 200, questions: 0 });
     await quotas.release(r);
     expect(s.month.graded).toBe(197);

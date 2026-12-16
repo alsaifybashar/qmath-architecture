@@ -96,7 +96,7 @@ export function createTutorStream(deps: TutorStreamDeps) {
       // the reservation transaction (after the counter lock) if duplicate streams show up in the reservations table.
       active: (
         await tx.query(
-          `select 1 from tutor.reservations where user_id = $1 and status = 'reserved' and created_at > now() - interval '3 minutes' limit 1`,
+          `select 1 from tutor.reservations where user_id = $1 and kind = 'question' and status = 'reserved' and created_at > now() - interval '3 minutes' limit 1`,
           [uid],
         )
       ).rows.length > 0,

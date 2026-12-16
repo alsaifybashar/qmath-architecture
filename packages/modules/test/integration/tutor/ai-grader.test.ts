@@ -24,6 +24,8 @@ async function ensurePendingAi(owner: pg.Client) {
     await owner.query(readFileSync(new URL('20261214100100_tutor_pending_ai.sql', dir), 'utf8'));
   }
   await owner.query(readFileSync(new URL('20261218110000_tutor_pending_ai_premium_tier.sql', dir), 'utf8'));
+  const kind = await owner.query(`select 1 from information_schema.columns where table_schema = 'tutor' and table_name = 'reservations' and column_name = 'kind'`);
+  if (kind.rows.length === 0) await owner.query(readFileSync(new URL('20261218110100_tutor_reservation_kind.sql', dir), 'utf8'));
 }
 
 /** @qmath/ai-core's real client (eu. check, breakers opening after one failure) over a fake Converse transport. */
@@ -99,6 +101,7 @@ describe.skipIf(url === undefined)('AI grader against Postgres', () => {
         expect.objectContaining({ status: 'COMPLETED', modelPath: 'haiku', items: [expect.objectContaining({ score: 3, provisional: true })] }),
       ]);
       expect(await accounting(owner)).toEqual({ graded: 1, reserved: 0, reservations: ['settled'] });
+      expect((await owner.query('select kind from tutor.reservations where user_id = $1', [A])).rows).toEqual([{ kind: 'grading' }]);
     } finally {
       await rollback();
     }

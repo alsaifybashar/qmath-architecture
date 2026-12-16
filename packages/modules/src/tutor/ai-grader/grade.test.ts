@@ -163,6 +163,13 @@ describe('createAiGrader: grading', () => {
     expect(t.completed()[0]).toMatchObject({ status: 'NEEDS_REVIEW', modelPath: 'haiku', items: [{ score: 2 }] });
   });
 
+  it('sends a doubtful grade to review instead of retrying while the Sonnet breaker is open', async () => {
+    const t = setup({ answer: (id) => (id === HAIKU ? verdict(2, 0.4) : named('BreakerOpenError')) });
+    await t.run();
+    expect(t.log.slice(1)).toEqual(['settle:200']);
+    expect(t.completed()[0]).toMatchObject({ status: 'NEEDS_REVIEW', modelPath: 'haiku', items: [{ score: 2 }] });
+  });
+
   it('sends unparsable or out-of-range model output to review with no points', async () => {
     const t = setup({ answer: (id) => (id === HAIKU ? 'Score: 3' : verdict(9, 0.9)) });
     await t.run();

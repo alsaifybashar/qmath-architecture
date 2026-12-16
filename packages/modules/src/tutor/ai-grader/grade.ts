@@ -169,7 +169,14 @@ export function createAiGrader(deps: AiGraderDeps) {
         calls.push(first);
         const a = first.verdict;
         const doubtful = !a || a.confidence < ESCALATE_BELOW || (symbolicFinalCorrect !== undefined && a.finalAnswerCorrect !== symbolicFinalCorrect);
-        const second = doubtful && mayEscalate(reservation.step) ? await call(MODELS.GRADE_ESCALATE, i, MAX_TOKENS.escalate) : undefined;
+        // An open Sonnet breaker means no second opinion (review), not a retry that would burn the request's reads.
+        const second =
+          doubtful && mayEscalate(reservation.step)
+            ? await call(MODELS.GRADE_ESCALATE, i, MAX_TOKENS.escalate).catch((error: unknown) => {
+                if ((error as Error).name === 'BreakerOpenError') return undefined;
+                throw error;
+              })
+            : undefined;
         if (second) calls.push(second);
         const b = second?.verdict;
         final = b ?? a;
