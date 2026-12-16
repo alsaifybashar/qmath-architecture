@@ -148,7 +148,8 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       const first = await call(api.getExamResult, '', { token: t, params: { attemptId } });
       expect(first.body).toMatchObject({ gradingStatus: 'COMPLETE', score: 2, maxScore: 3, passed: true });
 
-      // A student review request on the wrong item, decided by a grader: the corrected final replaces the first.
+      // A review request on the wrong item, decided by a grader: the corrected final replaces the first. Inserted directly:
+      // the review-requests route (AI-graded items only, api.md §4.3) is not built yet.
       const request = id(122);
       await db.run({ kind: 'student', claims: { 'qm:uid': a.uid } }, (tx) =>
         tx.query(`insert into exams.review_requests (request_id, user_id, attempt_id, question_id, reason) values ($1, $2, $3, $4, 'synthetic')`, [
@@ -254,6 +255,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       await expect(attempt(Q.tfTrue, 'x')).rejects.toMatchObject({ status: 400 });
       await expect(attempt(id(98), true)).rejects.toMatchObject({ status: 404 });
 
+      // Pins the EXM-03 shortcut (no synchronous SymPy call yet): api.md defers only on a grader timeout or throttle.
       const deferred = await attempt(Q.symbolic, 'x*x');
       expect(deferred.status).toBe(202);
       expect(contractErrors('AttemptPending', deferred.body)).toEqual([]);
