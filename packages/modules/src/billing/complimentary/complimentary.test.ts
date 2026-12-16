@@ -46,7 +46,7 @@ function harness(opts: { roles?: readonly string[] | undefined; claims?: object;
   let granted: Date | undefined;
   const billing = fakeDb((text, values) => {
     if (text.includes('insert into billing.complimentary_grants')) granted = values[2] as Date;
-    if (text.includes('from billing.complimentary_grants')) return [{ until: granted ?? null, changed: null }];
+    if (text.includes('from billing.complimentary_grants')) return [{ until: granted ?? null }];
     if (text.includes('from billing.subscriptions')) return opts.stripe ? [opts.stripe] : [];
     if (text.includes('billing.tombstones')) return opts.tombstoned ? [{ '?column?': 1 }] : [];
     return [];

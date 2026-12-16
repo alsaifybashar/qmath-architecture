@@ -38,7 +38,7 @@ interface World {
   customer?: boolean;
   tombstoned?: boolean;
   stored?: typeof storedPremium;
-  grant?: { until: Date | null; changed: string | null };
+  grant?: { until: Date | null };
 }
 
 function world(w: World) {
@@ -123,7 +123,7 @@ describe('Stripe processor', () => {
       events: { evt_2: updated },
       subscription: { ...active, status: 'canceled' },
       stored: storedPremium,
-      grant: { until, changed: String(CREATED + 100) },
+      grant: { until },
     });
     expect(await w.run()).toEqual(counts({ read: 1, applied: 1 }));
     // Serialised with grants and their expiry per user, before the effective tier is computed.
@@ -136,8 +136,7 @@ describe('Stripe processor', () => {
     expect(event?.data).toMatchObject({
       previousTier: 'premium', tier: 'premium', status: 'active', cancelAtPeriodEnd: true,
       currentPeriodEnd: until.toISOString().replace(/\.\d{3}Z$/, 'Z'), changeReason: 'CUSTOMER_SUBSCRIPTION_UPDATED', stripeEventId: 'evt_2',
-      // Never older than the grant's own event, so consumers do not drop it.
-      stripeEventCreated: CREATED + 100,
+      stripeEventCreated: CREATED,
     });
     expect(parseEventDetail('subscription.changed', { meta: event?.meta, data: event?.data }).success).toBe(true);
   });
@@ -148,7 +147,7 @@ describe('Stripe processor', () => {
       events: { evt_2: updated },
       subscription: { ...active, status: 'canceled' },
       stored: storedPremium,
-      grant: { until: new Date(Date.now() - 1000), changed: String(CREATED - 100) },
+      grant: { until: new Date(Date.now() - 1000) },
     });
     await w.run();
     expect(w.outbox()[0]?.data).toMatchObject({ previousTier: 'premium', tier: 'free', status: 'canceled', stripeEventCreated: CREATED });

@@ -146,8 +146,7 @@ async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorD
       values,
     );
   }
-  // The event carries the effective entitlement, so a Stripe cancel during a complimentary grant keeps premium. Its
-  // version is at least the last grant change, so consumers never drop it as older than a grant's own event.
+  // The event carries the effective entitlement, so a Stripe cancel during a complimentary grant keeps premium.
   const grant = await grantState(tx, userId);
   const nowMs = Date.now();
   const stored: Entitlement | undefined = prev && {
@@ -174,7 +173,7 @@ async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorD
         cancelAtPeriodEnd: after.cancelAtPeriodEnd,
         changeReason: changeReason(event.type),
         stripeEventId: event.id,
-        stripeEventCreated: Math.max(event.created, grant.changedSec),
+        stripeEventCreated: event.created,
       },
       { correlationId: ulid() },
     ),

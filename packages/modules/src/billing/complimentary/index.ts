@@ -31,15 +31,13 @@ export async function lockEntitlement(tx: Sql, userId: string): Promise<void> {
   await tx.query("select pg_advisory_xact_lock(hashtextextended('billing.entitlement:' || $1, 0))", [userId]);
 }
 
-/** The user's live grants (neither revoked nor ended): the latest `until`, and when any grant last changed (Unix s). */
-export async function grantState(tx: Sql, userId: string): Promise<{ until: Date | undefined; changedSec: number }> {
-  const { rows } = await tx.query<{ until: Date | null; changed: string | null }>(
-    `select max(until) filter (where revoked_at is null and ended_at is null) as until,
-            extract(epoch from max(greatest(created_at, revoked_at, ended_at)))::bigint::text as changed
-       from billing.complimentary_grants where user_id = $1`,
+/** The latest `until` of the user's live grants (neither revoked nor ended). */
+export async function grantState(tx: Sql, userId: string): Promise<{ until: Date | undefined }> {
+  const { rows } = await tx.query<{ until: Date | null }>(
+    'select max(until) as until from billing.complimentary_grants where user_id = $1 and revoked_at is null and ended_at is null',
     [userId],
   );
-  return { until: rows[0]?.until ?? undefined, changedSec: Number(rows[0]?.changed ?? 0) };
+  return { until: rows[0]?.until ?? undefined };
 }
 
 /** The user's effective entitlement from their newest Stripe subscription and their live grants. */
