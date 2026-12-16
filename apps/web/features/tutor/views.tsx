@@ -1,0 +1,174 @@
+'use client';
+
+import { renderMarkdown } from '@qmath/render';
+import { QUESTION_MAX_CHARS } from '@qmath/contracts/tutor-stream';
+import { memo, useDeferredValue, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import type { Locale } from '../../i18n/config';
+import { ask, exhausted, tutorApi, type MessageContext, type Problem } from './api';
+import { problemText, tutorMessages } from './messages';
+
+interface Turn {
+  id: number;
+  question: string;
+  answer: string;
+}
+
+/** The shared renderer only typesets balanced `$…$` / `$$…$$`, so a half-streamed formula stays plain text (api.md §5). */
+const Answer = memo(function Answer({ text }: { text: string }) {
+  return <div className="qm-tutor-answer" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />;
+});
+
+function formatReset(iso: string, locale: Locale): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/**
+ * The tutor chat for one lesson or exercise. Self-contained and client-only: every failure becomes a notice inside the
+ * panel, so a quota stop or a tutor outage never blocks the page around it (README §5.4, NFR-02).
+ */
+export function TutorPanel({ locale, context }: { locale: Locale; context: MessageContext }) {
+  const m = tutorMessages(locale);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [draft, setDraft] = useState('');
+  const [streaming, setStreaming] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; problem?: Problem }>();
+  const [degraded, setDegraded] = useState(false);
+  const [remaining, setRemaining] = useState<number>();
+  const [locked, setLocked] = useState(false);
+  const conversationId = useRef<string>(undefined);
+  const controller = useRef<AbortController>(undefined);
+  const deferredTurns = useDeferredValue(turns);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    controller.current = abort;
+    void tutorApi.quota().then((r) => {
+      if (abort.signal.aborted || !r.ok) return;
+      setRemaining(Math.max(0, r.body.daily.limit - r.body.daily.used));
+      if (exhausted(r.body)) lock({ text: m.quotaExhausted });
+    });
+    return () => controller.current?.abort();
+  }, [m]);
+
+  function lock(next: { text: string; problem?: Problem }) {
+    setLocked(true);
+    setNotice(next);
+  }
+
+  function refuse(problem: Problem) {
+    const text = problemText(m, locale, problem);
+    if (problem.code === 'QUOTA_EXCEEDED') lock({ text: problem.resetsAt ? `${text} ${m.quotaResets(formatReset(problem.resetsAt, locale))}` : text, problem });
+    else if (problem.code === 'IN_EXAM' || problem.code === 'TIER_REQUIRED') lock({ text, problem });
+    else setNotice({ text, problem });
+  }
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault();
+    const question = draft.trim();
+    if (!question || streaming || locked) return;
+    setStreaming(true);
+    setNotice(undefined);
+    const abort = new AbortController();
+    controller.current = abort;
+    try {
+      if (!conversationId.current) {
+        const created = await tutorApi.createConversation(context, locale);
+        if (abort.signal.aborted) return;
+        if (!created.ok) return refuse(created.problem);
+        conversationId.current = created.body.conversationId;
+      }
+      const id = Date.now();
+      let started = false;
+      let failedText: string | undefined;
+      const result = await ask(
+        conversationId.current,
+        { question, context, locale, mode: 'normal' },
+        (frame) => {
+          if (frame.event === 'meta') {
+            started = true;
+            setDraft('');
+            setDegraded(frame.data.degraded);
+            setTurns((t) => [...t, { id, question, answer: '' }]);
+          } else if (frame.event === 'delta') {
+            setTurns((t) => t.map((turn) => (turn.id === id ? { ...turn, answer: turn.answer + frame.data.text } : turn)));
+          } else if (frame.event === 'done') {
+            setRemaining(frame.data.quotaRemaining.daily);
+            if (frame.data.quotaRemaining.daily === 0 || frame.data.quotaRemaining.monthly === 0) lock({ text: m.quotaExhausted });
+          } else if (frame.event === 'error') {
+            failedText = frame.data.message[locale];
+          }
+        },
+        { signal: abort.signal },
+      );
+      if (abort.signal.aborted) return;
+      // A failed answer is not counted (api.md §5), so give the question back for a retry.
+      if (failedText || (!result.ok && started)) setDraft((d) => d || question);
+      if (failedText) setNotice({ text: failedText });
+      else if (!result.ok) {
+        if (started) setNotice({ text: m.interrupted });
+        else refuse(result.problem);
+      }
+    } finally {
+      if (!abort.signal.aborted) setStreaming(false);
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void submit();
+    }
+  }
+
+  return (
+    <section className="qm-tutor" aria-labelledby="qm-tutor-heading">
+      <h2 id="qm-tutor-heading">{m.heading}</h2>
+      <ol className="qm-tutor-log" role="log" aria-live="polite" aria-busy={streaming} aria-relevant="additions">
+        {deferredTurns.map((turn) => (
+          <li key={turn.id}>
+            <p className="qm-tutor-question">
+              <strong>{m.you}:</strong> {turn.question}
+            </p>
+            <strong>{m.tutor}:</strong>
+            <Answer text={turn.answer} />
+          </li>
+        ))}
+      </ol>
+      <p role="status" className="qm-tutor-status">
+        {streaming ? m.answering : turns.length > 0 ? m.answered : ''}
+      </p>
+      {degraded ? <p className="qm-notice">{m.degraded}</p> : null}
+      {notice ? (
+        <p role="status" className="qm-notice">
+          {notice.text}
+          {notice.problem?.code === 'TIER_REQUIRED' ? (
+            <>
+              {' '}
+              <a href={`/${locale}/pricing`}>{m.seePlans}</a>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      <form className="qm-tutor-form" onSubmit={(e) => void submit(e)}>
+        <label htmlFor="qm-tutor-question">{m.questionLabel}</label>
+        <textarea
+          id="qm-tutor-question"
+          rows={3}
+          maxLength={QUESTION_MAX_CHARS}
+          aria-describedby="qm-tutor-hint"
+          value={draft}
+          disabled={locked}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <span id="qm-tutor-hint" className="qm-tutor-hint">
+          {m.questionHint} {remaining === undefined ? '' : m.remaining(remaining)}
+        </span>
+        <button type="submit" disabled={streaming || locked || draft.trim() === ''}>
+          {m.ask}
+        </button>
+      </form>
+    </section>
+  );
+}
