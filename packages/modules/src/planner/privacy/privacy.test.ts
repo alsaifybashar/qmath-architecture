@@ -53,7 +53,7 @@ const url = process.env['QMATH_TEST_DATABASE_URL'];
 // Planner tables with user rows that the export leaves out, and why. A new user table must be exported or listed here.
 const NOT_EXPORTED: Record<string, string> = {
   reminder_pauses: 'operational flag that exists only during the erasure grace period',
-  idempotency_keys: 'cached 24 h responses that repeat exported items',
+  idempotency_keys: 'replay cache of API responses, expires after 24 h',
 };
 const EXPORTED_AS: Record<string, string> = { items: 'items', reminders: 'items', habit_days: 'habitDays', streaks: 'streak', ical_tokens: 'icalFeeds' };
 
