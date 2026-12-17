@@ -13,15 +13,22 @@ describe('grader prompt', () => {
     );
   });
 
-  it('puts the step-by-step solution of the pack in its own block, once, in the pack locale', () => {
-    const pack = JSON.stringify({ itemId: 'q', locale: 'sv', body: { answerKey: '2x', solution: { en: 'Differentiate.', sv: 'Derivera $x^2$.' } } });
-    const text = gradingRequest(pack, '2x', 4, false).messages?.[0]?.content?.[0]?.text ?? '';
+  it('puts question.solution of the pack in its own block, once, and names the answer key and solution fields', () => {
+    const pack = JSON.stringify({ itemId: 'q', locale: 'sv', question: { type: 'numeric', stem: 'Vad är 2+2?', answerKey: 4, solution: 'Addera: $2+2=4$.' } });
+    const r = gradingRequest(pack, '5', 4, false);
+    const text = r.messages?.[0]?.content?.[0]?.text ?? '';
     expect(text).toContain('Final answer checked in code: wrong');
-    expect(text).toContain('<solution>\nDerivera $x^2$.\n</solution>');
-    expect(text).not.toContain('Differentiate');
-    expect(text).toContain('"answerKey":"2x"');
-    expect(gradingRequest(JSON.stringify({ body: { solution: 'Steg 1.' } }), 'a', 1, true).messages?.[0]?.content?.[0]?.text).toContain(
-      'checked in code: correct\n<grading_pack>\n{"body":{}}\n</grading_pack>\n<solution>\nSteg 1.\n</solution>',
+    expect(text).toContain('<solution>\nAddera: $2+2=4$.\n</solution>');
+    expect(text.match(/Addera/g)).toHaveLength(1);
+    expect(text).toContain('"answerKey":4');
+    expect(JSON.stringify(r.system)).toContain('question.answerKey');
+    expect(JSON.stringify(r.system)).toContain('question.solution');
+    const old = JSON.stringify({ locale: 'sv', body: { solution: { en: 'Differentiate.', sv: 'Derivera.' } } });
+    const fallback = gradingRequest(old, 'a', 1).messages?.[0]?.content?.[0]?.text ?? '';
+    expect(fallback).toContain('<solution>\nDerivera.\n</solution>');
+    expect(fallback).not.toContain('Differentiate');
+    expect(gradingRequest('{"body":{}}', 'a', 1, true).messages?.[0]?.content?.[0]?.text).toContain(
+      'checked in code: correct\n<grading_pack>\n{"body":{}}\n</grading_pack>\n<student_answer>',
     );
   });
 
