@@ -104,6 +104,13 @@ describe('sendEmailBatch', () => {
     expect(await sendEmailBatch(without.deps)).toMatchObject({ skipped: 1 });
   });
 
+  it('drops the job when profile has no recipient (erased, unknown or no verified address)', async () => {
+    const { deps, sent, deleted } = setup({}, { recipient: async () => null });
+    expect(await sendEmailBatch(deps)).toMatchObject({ skipped: 1, sent: 0 });
+    expect(sent).toHaveLength(0);
+    expect(deleted()).toEqual(['1']);
+  });
+
   it('keeps the job when the recipient lookup fails, so it is retried and dead-lettered after 5 reads', async () => {
     const { deps, deleted, calls } = setup({}, { recipient: async () => Promise.reject(new Error('profile unavailable')) });
     expect(await sendEmailBatch(deps)).toMatchObject({ failed: 1 });

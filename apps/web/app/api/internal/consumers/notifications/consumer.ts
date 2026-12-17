@@ -5,13 +5,9 @@ import { createDispatcher, resendSender, sendEmailBatch } from '@qmath/modules/n
 import type { EmailSenderDeps } from '@qmath/modules/notifications/dispatcher';
 import { processFeedbackBatch } from '@qmath/modules/notifications/email-feedback';
 import { createNotificationsConsumer } from '@qmath/modules/notifications/events';
+import { createRecipientLookup } from '@qmath/modules/profile/recipient';
 
 type Consume = ReturnType<typeof createNotificationsConsumer>;
-
-// shortcut: profile exports no recipient lookup (address and locale by qmathUserId) yet, so student email jobs fail
-// here, stay on notifications_email and reach notifications_email_dlq after 5 reads, to be re-driven (RB-07) once it is
-// wired. The inbox and the ops email work without it.
-const noRecipientLookup: EmailSenderDeps['recipient'] = () => Promise.reject(new Error('recipient lookup not configured'));
 
 let built: { consumer: Consume; email: EmailSenderDeps; db: ReturnType<typeof createModuleDb> } | undefined;
 
@@ -31,7 +27,8 @@ function build() {
   const email: EmailSenderDeps = {
     db,
     send: resendSender({ apiKey: process.env['RESEND_API_KEY'] ?? '', from: process.env['NOTIFICATIONS_EMAIL_FROM'] ?? '' }),
-    recipient: noRecipientLookup,
+    // Profile's lookup on profile's own role: notifications never reads profile tables or auth.users (README §4.3).
+    recipient: createRecipientLookup(createModuleDb('profile')),
     opsAddress: process.env['OPS_ALERT_EMAIL'],
     appBaseUrl: process.env['APP_BASE_URL'] ?? '',
     unsubscribeSecret: () => ({
