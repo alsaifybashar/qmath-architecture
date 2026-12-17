@@ -33,7 +33,7 @@ Run `pnpm affected` before you open a PR. CI runs the same checks, and CI also r
 - Keep a PR to one concern. Split work that touches several independent parts.
 - Put the task ID and the ADRs or contract sections the change implements in the PR description.
 - A PR that changes a contract (`docs/architecture/contracts/`) must pass the contract compatibility check.
-- A PR with a destructive migration (`DROP`, `TRUNCATE`, a column type change) or that deletes a Storage bucket needs the label `destructive-migration` and approval from a second CODEOWNER (`CLAUDE.md` §2.4).
+- A PR with a destructive migration (`DROP`, `TRUNCATE`, a column type change) or that deletes a Storage bucket needs the label `destructive-migration` and the maintainer's explicit approval of the PR (`CLAUDE.md` §2.4, ADR-0048).
 - Never edit a migration that is already on `main`. Add a new one.
 - Prod deploys need approval in the GitHub environment `prod`. The approver cannot be the author.
 

@@ -136,7 +136,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 - Each module's tables are owned by a per-module Postgres role. App code connects with that module's role, so cross-schema access fails at the database, not only in review.
 - **Keys:** ULID primary keys (`text`, generated in code). Every user-scoped row carries `user_id` (the `qmathUserId`) and `tenant_id` (`'b2c'` at launch, C-01).
 - **RLS:** user-scoped tables have policies on `user_id = (auth.jwt() ->> 'qm:uid')`. Server code that acts for the system uses the module role, never the Supabase `service_role` key in request paths.
-- **Migrations:** plain SQL in `supabase/migrations/`, named `<timestamp>_<module>_<change>.sql`. Expand → backfill → contract, idempotent. A destructive statement (`DROP`, `TRUNCATE`, column type change) needs the `destructive-migration` label and a second approval.
+- **Migrations:** plain SQL in `supabase/migrations/`, named `<timestamp>_<module>_<change>.sql`. Expand → backfill → contract, idempotent. A destructive statement (`DROP`, `TRUNCATE`, column type change) needs the `destructive-migration` label and the maintainer's explicit approval (ADR-0048).
 - **Retention:** TTL-like columns (`expires_at`) purged by the nightly `retention-sweep` job (§11.5).
 - **Pseudonyms:** `analytics.pseudonyms(user_id → pseudo_id)` is readable only by the analytics module role (§11.3).
 
@@ -537,13 +537,13 @@ A monthly availability figure (uptime checks × 2xx ratio) is shown in the admin
 ### 14.1 Pipeline
 
 1. **PR (`ci.yml`):** lint, typecheck and unit tests (affected packages); contract compatibility (OpenAPI and event schemas); database job (`supabase db lint`, migrations applied to a fresh local database, pgTAP tests) once `supabase/` exists; AI golden set on prompt or model changes; gitleaks, OSV-Scanner, Semgrep. Vercel builds a preview deployment per PR.
-2. **Main:** migrations are applied to `qmath-dev` by GitHub Actions, then integration tests run against the dev preview. Prod needs approval in the GitHub environment `prod` (one reviewer, no self-review, `main` only): the workflow applies migrations to `qmath-prod`, then promotes the tested Vercel deployment to production and runs a read-only smoke suite.
+2. **Main:** migrations are applied to `qmath-dev` by GitHub Actions, then integration tests run against the dev preview. Prod needs approval in the GitHub environment `prod` (the maintainer as reviewer, prevent self-review off, `main` only; ADR-0048): the workflow applies migrations to `qmath-prod`, then promotes the tested Vercel deployment to production and runs a read-only smoke suite.
 3. **Migrations run before the app that needs them**, so every migration must be backward compatible with the running app (expand → backfill → contract).
 
 ### 14.2 Release safety
 
 - **Rollback:** Vercel instant rollback to the previous production deployment (about 1 min, RB-03). A schema change is rolled back by a forward migration, never by restoring.
-- **Destructive migrations** need the `destructive-migration` label and a second approval.
+- **Destructive migrations** need the `destructive-migration` label and the maintainer's explicit approval of the PR (ADR-0048).
 - **Deploy freeze:** prod deploys are frozen during exam-deadline clusters and declared incidents.
 
 ### 14.3 Operating model

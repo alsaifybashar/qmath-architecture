@@ -83,7 +83,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
 ## 3. GitHub
 
 1. Create the environment `dev`, deployable from `main` only.
-2. Create the environment `prod`: required reviewers = 1, **prevent self-review** on, deployment branches = `main` only. It stays unused until launch.
+2. Create the environment `prod`: required reviewer = the maintainer (you), **prevent self-review** off (ADR-0048), deployment branches = `main` only. It stays unused until launch.
 3. In the `dev` environment, add these. PLT-09 reads exactly these names:
 
    | Kind | Name | Value |

@@ -6,7 +6,7 @@ name: ops-run
 #   freeze-off         set DEPLOY_FREEZE=false. Needs the `prod` environment approval.
 #   maintenance-on/off RB-02 step 2: set or remove QMATH_MAINTENANCE on both Vercel projects, redeploy, promote.
 #   rollback           RB-03 step 1: Vercel instant rollback to a named deployment.
-# Every action except freeze-on runs in the GitHub environment `prod` (1 reviewer, no self-review, main only).
+# Every action except freeze-on runs in the GitHub environment `prod` (maintainer approves, self-review allowed, main only; ADR-0048).
 # breakglass=true (maintenance-*, rollback only) runs in `prod-breakglass` instead (same variables and secrets as
 # `prod`, a 60 min wait timer instead of reviewers, deployers limited to owner and backup, main only), needs a written reason, and opens an audit issue for the review within
 # 2 working days. Procedure and setup: docs/operations/runbooks/README.md ("Automation: ops-run").

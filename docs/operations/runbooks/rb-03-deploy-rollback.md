@@ -8,7 +8,7 @@ Every push to `main` runs `deploy.yml`:
 
 1. **dev:** link `qmath-dev`, check pending migrations for the `destructive-migration` label, `supabase db push`, wait until the Vercel deployment of the commit is `READY` (web and admin), then run the read-only smoke checks.
 2. **gate:** skips prod, without an approval request, when `DEPLOY_FREEZE` is `true` or `PROD_DEPLOY_ENABLED` is not `true`.
-3. **prod:** waits for approval in the GitHub environment `prod` (one reviewer, no self-review, `main` only). After approval it re-checks the freeze flag and that the commit is still the head of `main`, then in this order:
+3. **prod:** waits for approval in the GitHub environment `prod` (the maintainer as reviewer, prevent self-review off, `main` only; ADR-0048). After approval it re-checks the freeze flag and that the commit is still the head of `main`, then in this order:
    1. `supabase db push` to `qmath-prod`;
    2. `vercel promote` of the production deployment of the commit, for `qmath-web` and `qmath-admin`;
    3. read-only smoke checks on `PROD_WEB_URL` and `PROD_ADMIN_URL`.
@@ -16,7 +16,7 @@ Every push to `main` runs `deploy.yml`:
 
 Migrations run before the app that needs them and follow expand → backfill → contract, so the previous app version works on the new schema. That is why a rollback never touches the database.
 
-**Destructive migrations.** A pending migration that contains `DROP`, `TRUNCATE` or a column type change fails both the dev and the prod job unless the pull request that added it carries the label `destructive-migration` (a second CODEOWNER also approves it, README §14.2). Comments and `GRANT`/`REVOKE` lines are ignored. Contract steps (dropping the old column) come in a later release than the code that stopped using it.
+**Destructive migrations.** A pending migration that contains `DROP`, `TRUNCATE` or a column type change fails both the dev and the prod job unless the pull request that added it carries the label `destructive-migration` (the maintainer explicitly approves it, README §14.2, ADR-0048). Comments and `GRANT`/`REVOKE` lines are ignored. Contract steps (dropping the old column) come in a later release than the code that stopped using it.
 
 **Superseded runs.** An approval request for an old commit fails with "superseded" once a newer commit reaches `main`. Approve the newer run.
 
@@ -56,7 +56,7 @@ A human sets these once (CLAUDE.md §2.11; see also [platform-setup.md](../platf
 | `dev` and `prod` environments | Secrets | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN` | `SUPABASE_DB_PASSWORD` is per project |
 | `dev` and `prod` environments | Secret | `VERCEL_AUTOMATION_BYPASS_SECRET` | Optional. Sent as `x-vercel-protection-bypass` when Deployment Protection is on |
 | `prod` environment | Variables | `PROD_WEB_URL`, `PROD_ADMIN_URL` | Production origins for the smoke checks |
-| GitHub environment `prod` | Protection | | Required reviewers 1, prevent self-review, deployment branches `main` only |
+| GitHub environment `prod` | Protection | | Required reviewer the maintainer, prevent self-review off (ADR-0048), deployment branches `main` only |
 | Vercel projects | Setting | Production environment → **Auto-assign Custom Production Domains** off | A push to `main` builds a production deployment that stays staged until the workflow promotes it |
 
 If the admin app's Vercel Firewall IP allowlist blocks the GitHub runner, the admin smoke check fails. Exempt it for the bypass header, or set `SMOKE_ADMIN_PATHS` to a path the allowlist leaves open.
