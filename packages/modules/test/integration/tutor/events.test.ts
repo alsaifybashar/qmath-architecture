@@ -12,10 +12,13 @@ const LESSON = id(3);
 const inHour = () => new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000).toISOString();
 const create = { contextType: 'lesson', contextId: LESSON, locale: 'sv' };
 
-/** A local database older than the PENDING_AI migration gets it inside the rolled-back transaction; CI applies every migration. */
+/** A local database older than the PENDING_AI migrations gets them inside the rolled-back transaction; CI applies every migration. */
 async function ensurePendingAi(owner: pg.Client) {
-  if ((await owner.query<{ t: string | null }>(`select to_regclass('tutor.pending_ai_grading')::text as t`)).rows[0]?.t) return;
-  await owner.query(readFileSync(new URL('../../../../../supabase/migrations/20261214100100_tutor_pending_ai.sql', import.meta.url), 'utf8'));
+  const dir = new URL('../../../../../supabase/migrations/', import.meta.url);
+  if (!(await owner.query<{ t: string | null }>(`select to_regclass('tutor.pending_ai_grading')::text as t`)).rows[0]?.t) {
+    await owner.query(readFileSync(new URL('20261214100100_tutor_pending_ai.sql', dir), 'utf8'));
+  }
+  await owner.query(readFileSync(new URL('20261218110000_tutor_pending_ai_premium_tier.sql', dir), 'utf8'));
 }
 
 const park = (owner: pg.Client, pendingId: string, envelope: object) =>
@@ -55,6 +58,7 @@ describe.skipIf(url === undefined)('tutor consumer against Postgres', () => {
     try {
       const db = dbFor('tutor');
       const { consume, written } = consumerFor(db);
+      await ensurePendingAi(owner);
       await emptyQueue(owner);
       await seedConversation(owner, A, id(10), LESSON);
       await owner.query(`insert into tutor.messages (message_id, conversation_id, user_id, role, text_scrubbed) values ($1, $2, $3, 'tutor', 'svar')`, [id(11), id(10), A]);
@@ -118,21 +122,18 @@ describe.skipIf(url === undefined)('tutor consumer against Postgres', () => {
     }
   });
 
-  // Bug: ai.grading.requested carries tier free|premium (events.md, contracts primitives.tier), but the generated
-  // tutor.pending_ai_grading.tier column only accepts free|paid, so a premium request cannot be parked.
-  it.fails('parks a contract-valid premium ai.grading.requested', async () => {
+  it('parks a contract-valid premium ai.grading.requested in the paid pool', async () => {
     const { owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       await ensurePendingAi(owner);
       await park(owner, id(72), event('ai.grading.requested', { userId: A, requestId: id(82), tier: 'premium' }));
+      expect((await owner.query('select tier from tutor.pending_ai_grading where request_id = $1', [id(82)])).rows).toEqual([{ tier: 'paid' }]);
     } finally {
       await rollback();
     }
   });
 
-  // Bug: tutorPrivacy.erase (TUT-09) predates tutor.pending_ai_grading (TUT-06a) and leaves the user's parked requests;
-  // only the nightly purge removes them, after gdpr.erasure.completed has already been sent. Export misses them too.
-  it.fails('user.deleted erases the user’s parked grading requests', async () => {
+  it('user.deleted erases the user’s parked grading requests', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       const { consume } = consumerFor(dbFor('tutor'));

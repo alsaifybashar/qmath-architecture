@@ -25,6 +25,7 @@ describe('tutorPrivacy.export', () => {
       if (text.includes('tutor.reservations')) return [{ reservation_id: 'r1' }];
       if (text.includes('tutor.exam_locks')) return [{ attempt_id: 'a1' }];
       if (text.includes('tutor.tier_projection')) return [{ tier: 'paid' }];
+      if (text.includes('tutor.pending_ai_grading')) return [{ request_id: 'g1' }];
       if (text.includes('tutor.idempotency_keys')) return [{ scoped_key: `${USER}#k` }];
       return [];
     });
@@ -36,9 +37,10 @@ describe('tutorPrivacy.export', () => {
       reservations: [{ reservation_id: 'r1' }],
       examLock: { attempt_id: 'a1' },
       tier: { tier: 'paid' },
+      pendingAiGrading: [{ request_id: 'g1' }],
       idempotencyKeys: [{ scoped_key: `${USER}#k` }],
     });
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(8);
     for (const c of calls) {
       expect(c.values).toEqual([USER]);
       expect(c.text).toMatch(/where user_id = \$1/);
@@ -56,7 +58,7 @@ describe('tutorPrivacy.erase', () => {
     const { tx, calls } = recorder(() => [{ n: 1 }]);
     const { deletedCounts } = await tutorPrivacy.erase(tx, USER);
     expect(Object.keys(deletedCounts).sort()).toEqual(
-      ['conversations', 'exam_locks', 'idempotency_keys', 'messages', 'reservations', 'tier_projection', 'usage_counters'],
+      ['conversations', 'exam_locks', 'idempotency_keys', 'messages', 'pending_ai_grading', 'reservations', 'tier_projection', 'usage_counters'],
     );
     for (const c of calls) {
       expect(c.values).toEqual([USER]);
@@ -98,6 +100,9 @@ describe.skipIf(url === undefined)('tutorPrivacy against Postgres as qm_tutor', 
       await client.query(`insert into tutor.tier_projection (user_id, tier, source_event_at) values ($1, 'paid', now())`, [USER]);
       await client.query(`insert into tutor.idempotency_keys (scoped_key, user_id, status, body_hash, expires_at)
         values ($1 || '#k', $1, 'completed', repeat('a', 64), now() + interval '1 day')`, [USER]);
+      await client.query(`insert into tutor.pending_ai_grading (pending_id, envelope) values ('01JTESTTVT0RPND00000000001', $1)`, [
+        JSON.stringify({ 'detail-type': 'ai.grading.requested', data: { requestId: '01JTESTTVT0RREQ00000000001', userId: USER, tier: 'premium' } }),
+      ]);
       await client.query('set local role qm_tutor');
       await client.query("select set_config('qm.actor', 'system', true)");
 
@@ -108,7 +113,7 @@ describe.skipIf(url === undefined)('tutorPrivacy against Postgres as qm_tutor', 
 
       const first = await tutorPrivacy.erase(tx, USER);
       expect(first.deletedCounts).toEqual({
-        messages: 1, conversations: 1, usage_counters: 1, reservations: 1, exam_locks: 1, tier_projection: 1, idempotency_keys: 1,
+        messages: 1, conversations: 1, usage_counters: 1, reservations: 1, exam_locks: 1, tier_projection: 1, pending_ai_grading: 1, idempotency_keys: 1,
       });
       const second = await tutorPrivacy.erase(tx, USER);
       expect(Object.values(second.deletedCounts).every((n) => n === 0)).toBe(true);

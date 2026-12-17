@@ -53,7 +53,7 @@ function setup(o: Options = {}) {
       const step = o.step ?? normal;
       log.push(`reserve:${input.costMicros(step)}`);
       return {
-        reservationId: input.reservationId, userId: USER, tier: 'paid', kind: 'question', deep: input.deep, day: '2026-12-13',
+        reservationId: input.reservationId, userId: USER, tier: 'paid', kind: 'question', deep: input.deep, units: 0, day: '2026-12-13',
         month: '2026-12-01', amountMicros: 5_000, step, remaining: { daily: 7, monthly: 88, deepDaily: 1, grading: 200 },
       };
     },

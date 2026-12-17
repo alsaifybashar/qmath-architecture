@@ -35,6 +35,10 @@ export const tutorPrivacy: PrivacyParticipant = {
       ),
       examLock: (await q('select attempt_id, locked_until, created_at, updated_at from tutor.exam_locks where user_id = $1'))[0] ?? null,
       tier: (await q('select tier, suspended, source_event_at from tutor.tier_projection where user_id = $1'))[0] ?? null,
+      pendingAiGrading: await q(
+        `select request_id, tier, attempts, parked_at, last_redriven_at, created_at from tutor.pending_ai_grading
+          where user_id = $1 order by created_at, request_id`,
+      ),
       idempotencyKeys: await q(
         'select scoped_key, status, result, created_at, expires_at from tutor.idempotency_keys where user_id = $1 order by created_at, scoped_key',
       ),
@@ -55,6 +59,7 @@ export const tutorPrivacy: PrivacyParticipant = {
         reservations: await count(tx, "delete from tutor.reservations where user_id = $1 and status <> 'reserved'", userId),
         exam_locks: await count(tx, 'delete from tutor.exam_locks where user_id = $1', userId),
         tier_projection: await count(tx, 'delete from tutor.tier_projection where user_id = $1', userId),
+        pending_ai_grading: await count(tx, 'delete from tutor.pending_ai_grading where user_id = $1', userId),
         idempotency_keys: await eraseIdempotencyKeys(tx, 'tutor', userId),
       },
     };

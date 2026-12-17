@@ -6,7 +6,7 @@ import type { ModuleDb } from '../../db.js';
 import type { WriteExportPart } from './handlers.js';
 import { tutorEventHandlers } from './handlers.js';
 
-/** Stop starting batches after this long: the route's budget is 30 s (`maxDuration`), and a batch can take several seconds. */
+/** Stop starting batches after this long: AI grading drains after this in the same route call, and a batch can take several seconds. */
 const DRAIN_BUDGET_MS = 15_000;
 
 export interface TutorConsumerDeps {
@@ -24,7 +24,7 @@ export interface TutorConsumerDeps {
  * `ModuleDb` as the `@qmath/events` `Database`. Consumers act as the module itself (`qm.actor = 'system'`): there is no
  * student JWT, and the policies on `tutor` tables admit the system actor.
  */
-function drainDatabase(db: ModuleDb): Database {
+export function drainDatabase(db: ModuleDb): Database {
   return {
     query: (text, values) => db.run({ kind: 'system' }, (tx) => tx.query(text, values)),
     transaction: (fn) => db.run({ kind: 'system' }, fn),

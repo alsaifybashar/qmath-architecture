@@ -89,24 +89,24 @@ describe('user.deleted', () => {
     const steps = calls.map((c) => c.text);
     expect(steps.some((s) => s.includes('release_spend'))).toBe(false);
     expect(steps[3]).toContain("delete from tutor.reservations where user_id = $1 and status <> 'reserved'");
-    expect(steps.slice(0, 6).map((s) => /delete from tutor\.(\w+)/.exec(s)?.[1])).toEqual([
-      'messages', 'conversations', 'usage_counters', 'reservations', 'exam_locks', 'tier_projection',
+    expect(steps.slice(0, 7).map((s) => /delete from tutor\.(\w+)/.exec(s)?.[1])).toEqual([
+      'messages', 'conversations', 'usage_counters', 'reservations', 'exam_locks', 'tier_projection', 'pending_ai_grading',
     ]);
-    expect(steps[6]).toContain('"tutor".idempotency_keys');
-    expect(steps[7]).toBe('select "tutor".erase_outbox($1) as n');
-    expect(steps[8]).toContain('"tutor".tombstones');
-    expect(steps[9]).toContain('insert into "tutor".outbox');
-    expect(steps).toHaveLength(10);
-    for (const c of calls.slice(0, 9)) expect(c.values).toEqual([USER]);
+    expect(steps[7]).toContain('"tutor".idempotency_keys');
+    expect(steps[8]).toBe('select "tutor".erase_outbox($1) as n');
+    expect(steps[9]).toContain('"tutor".tombstones');
+    expect(steps[10]).toContain('insert into "tutor".outbox');
+    expect(steps).toHaveLength(11);
+    for (const c of calls.slice(0, 10)) expect(c.values).toEqual([USER]);
 
-    const [, source, type, json] = calls[9]?.values ?? [];
+    const [, source, type, json] = calls[10]?.values ?? [];
     expect([source, type]).toEqual(['qmath.tutor', 'gdpr.erasure.completed']);
     const envelope = JSON.parse(String(json)) as { data: unknown; meta: { causationId: string } };
     expect(envelope.data).toEqual({
       erasureRequestId: 'ers_01JF9A0001',
       userId: USER,
       module: 'tutor',
-      deletedCounts: { messages: 2, conversations: 2, usage_counters: 2, reservations: 2, exam_locks: 2, tier_projection: 2, idempotency_keys: 2, outbox: 4 },
+      deletedCounts: { messages: 2, conversations: 2, usage_counters: 2, reservations: 2, exam_locks: 2, tier_projection: 2, pending_ai_grading: 2, idempotency_keys: 2, outbox: 4 },
     });
     expect(envelope.meta.causationId).toBe(eventFixtures['user.deleted'].meta.eventId);
   });
