@@ -85,10 +85,13 @@ export function checkAnswer(question: Question, answer: unknown): Grade | 'symbo
   }
 }
 
+/** A last line that is a relation other than `=`, or more than one value: AI grades it. A decimal comma (2,5) is one value. */
+const NOT_ONE_VALUE = /[<>≤≥≠≈±∓]|!=|\\(?:le|ge|leq|geq|ne|neq|lt|gt|approx|pm|mp|lor|land|vee|wedge)\b|,(?!\d)|;|\b(?:or|and|eller|och)\b/i;
+
 /**
  * The SymPy grader request for an answer, or undefined when code cannot check it. A symbolic answer is compared whole.
  * A step-by-step answer is checked by its final answer: the text after the last `=` on its last line, against the
- * question's symbolic form or numeric key. A free-text key (a proof, a model answer) cannot be checked in code.
+ * question's symbolic form or numeric key, when that line states one value. A free-text key (a proof, a model answer) cannot be checked in code.
  */
 export function gradeRequestOf(question: Question, answer: unknown): GradeRequest | undefined {
   if (typeof answer !== 'string') return undefined;
@@ -100,6 +103,8 @@ export function gradeRequestOf(question: Question, answer: unknown): GradeReques
   if (question.type !== 'aiGraded') return undefined;
   const key = question.symbolicForm ?? (typeof question.answerKey === 'number' ? question.answerKey : undefined);
   const line = answer.trim().split('\n').at(-1) ?? '';
+  // Only a single equality is safe to read: "x >= 3" or "x = 3 or x = 5" must not earn full marks for a key of 3.
+  if (NOT_ONE_VALUE.test(line)) return undefined;
   const final = line.slice(line.lastIndexOf('=') + 1).trim();
   if (key === undefined || final === '' || Buffer.byteLength(final, 'utf8') > MAX_EXPRESSION_BYTES) return undefined;
   return { answer: final, answerKey: key, tolerance, units };

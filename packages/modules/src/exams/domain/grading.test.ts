@@ -79,6 +79,14 @@ describe('gradeRequestOf (ADR-0047: the final answer first)', () => {
     expect(gradeRequestOf(q({ type: 'aiGraded', symbolicForm: 'x' }), `= ${'1'.repeat(2049)}`)).toBeUndefined();
     expect(gradeRequestOf(q({ type: 'numeric', answerKey: 1 }), '1')).toBeUndefined();
   });
+
+  it('leaves a last line with another relation or more than one value to AI, so it never earns full marks by accident', () => {
+    const three = q({ type: 'aiGraded', answerKey: 3 });
+    for (const line of ['x >= 3', 'x <= 3', 'x != 3', 'x ≥ 3', 'x \\geq 3', 'x = ±3', 'x = 2, y = 3', 'x = 5; y = 3', 'x = 5 or x = 3', 'x = 5 eller x = 3']) {
+      expect(gradeRequestOf(three, `steps\n${line}`), line).toBeUndefined();
+    }
+    expect(gradeRequestOf(q({ type: 'aiGraded', answerKey: 2.5 }), 'x = 2,5')?.answer).toBe('2,5');
+  });
 });
 
 describe('settleVerdict', () => {
