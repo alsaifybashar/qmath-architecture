@@ -32,7 +32,7 @@ Qmath is a modular monolith: Next.js on Vercel, Postgres, Auth, Storage, `pg_cro
 - Postgres schemas are the module names. Queues are `<module>_events` and `<module>_events_dlq`. Migrations are `supabase/migrations/<timestamp>_<module>_<change>.sql` (README §4.3, §4.4).
 - Event sources are `qmath.<module>` (ADR-0025, events.md §1).
 - Public paths follow `/api/{module}/v1/...` for students and `/api/admin/v1/...` for admins. Internal consumer routes are `/api/internal/consumers/{module}` (ADR-0025, README §4.2, §4.4).
-- A breaking API change gets a new path version (`/v2`), served in parallel for at least one release (api.md §2.6).
+- A breaking API change gets a new path version (`/v2`), served in parallel for at least one release (api.md §2.6). Until the first public release, a route, property or enum value already marked deprecated on `main` may instead be removed without a `/v2`; `compat` enforces this and the rule is removed before launch (ADR-0047).
 - Configuration comes from environment variables per Vercel environment and from `admin.flags`; there is no other configuration store (README §4.5).
 
 ### 2.4 Data and migrations
@@ -70,7 +70,7 @@ Qmath is a modular monolith: Next.js on Vercel, Postgres, Auth, Storage, `pg_cro
 - Errors are RFC 9457 `application/problem+json`. Use a `code` from the table in api.md §2.3 and include `correlationId`.
 - Every response carries `x-correlation-id`. It propagates to events as `meta.correlationId` (api.md §2.2).
 - Timestamps are RFC 3339 UTC. IDs are ULIDs. Bilingual fields are `{ "en": "...", "sv": "..." }` (api.md §2.2).
-- Body limits: 16 KB for most routes, 64 KB for analytics and 2 MB for admin CMS saves (api.md §2.2).
+- Body limits: 16 KB for most routes, 64 KB for analytics, 256 KB for the Stripe webhook and 2 MB for admin CMS saves (api.md §2.2).
 - Lists use cursor pagination: `?cursor=<opaque>&limit=<1..50>`, default 20. The response is `{ "items": [], "nextCursor": ... }` (api.md §2.4).
 - Mutating routes listed in api.md §2.5 require `Idempotency-Key`. A key is stored for 24 h, or 30 d for Stripe. The same key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`.
 - Every module exposes `GET /api/{module}/v1/health`. It returns `{"status","module","version"}`, checks only Postgres and configuration, and never calls Bedrock or Stripe (api.md §2.7).
