@@ -21,7 +21,10 @@ export function examsApi(): ExamsApi {
     verifyToken: createTokenVerifier({ supabaseUrl }),
     accessToken: async (request) =>
       bearerToken(request.headers.get('authorization')) ?? (await sessionAccessToken(createSessionClient(await cookies()))),
-    configured: () => Boolean(process.env['EXAMS_DATABASE_URL'] && supabaseUrl && process.env['SUPABASE_ANON_KEY']),
+    configured: () =>
+      Boolean(
+        process.env['EXAMS_DATABASE_URL'] && supabaseUrl && process.env['SUPABASE_ANON_KEY'] && process.env['GRADER_URL'] && process.env['GRADER_SECRET'],
+      ),
     version: process.env['VERCEL_GIT_COMMIT_SHA'] ?? 'dev',
   });
   return api;

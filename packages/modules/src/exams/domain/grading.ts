@@ -85,6 +85,10 @@ function grade(correct: boolean): Grade {
   return { correct, score: correct ? 1 : 0, maxScore: 1, feedback: correct ? CORRECT : INCORRECT };
 }
 
+/** A SymPy grader verdict as a grade, with the unit hint the in-process numeric check gives. */
+export const verdictGrade = (correct: boolean, reason: string | null): Grade =>
+  reason === 'WRONG_UNIT' ? { ...grade(false), feedback: WRONG_UNIT } : grade(correct);
+
 export interface AttemptRow {
   attempt_id: string;
   exercise_id: string;
@@ -120,6 +124,7 @@ export interface TemplateRow {
   duration_sec: number;
   question_count: number;
   premium: boolean;
+  pass_ratio: string | number | null;
 }
 
 export const toTemplate = (row: TemplateRow, locale: Locale): Schemas['ExamTemplate'] => ({
@@ -128,5 +133,6 @@ export const toTemplate = (row: TemplateRow, locale: Locale): Schemas['ExamTempl
   title: row.title[locale],
   durationSec: row.duration_sec,
   questionCount: row.question_count,
+  ...(row.pass_ratio === null ? {} : { passRatio: Number(row.pass_ratio) }),
   premium: row.premium,
 });

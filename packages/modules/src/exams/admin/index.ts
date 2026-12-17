@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { ModuleDb } from '../../db.js';
 import type { ItemStatus } from '../domain/exam.js';
 import { iso } from '../domain/grading.js';
+import type { QuestionType } from '../domain/grading.js';
 import { finalizeAttempt } from '../repo/exams-repo.js';
 
 type S = AdminComponents['schemas'];
@@ -127,13 +128,20 @@ async function decideInTx(
   if (request?.decided_at) throw problems.conflict();
   const attemptId = request?.attempt_id ?? requestId;
   const item = (
-    await tx.query<{ user_id: string; status: ItemStatus | null; max_score: string | number | null; updated_at: Date }>(
-      `select user_id, status, max_score, updated_at from exams.attempt_items where attempt_id = $1 and question_id = $2 for update`,
+    await tx.query<{ user_id: string; status: ItemStatus | null; type: QuestionType | null; max_score: string | number | null; updated_at: Date }>(
+      `select i.user_id, i.status, q.type, i.max_score, i.updated_at from exams.attempt_items i
+         left join exams.question_bank q on q.question_id = i.question_id
+        where i.attempt_id = $1 and i.question_id = $2 for update of i`,
       [attemptId, questionId],
     )
   ).rows[0];
   if (item === undefined) throw problems.notFound();
-  if (request === undefined && item.status !== 'NEEDS_REVIEW' && item.status !== 'UNDETERMINED') throw problems.conflict();
+  // ADR-0036: a human decides an AI grade once it exists, or an item no grader could settle. Never an auto-graded
+  // item, and never an AI grade still in flight, which would overwrite the decision when it lands.
+  const aiGraded = item.type === 'aiGraded' && (item.status === 'GRADED' || item.status === 'NEEDS_REVIEW');
+  if (request === undefined ? !(aiGraded && item.status === 'NEEDS_REVIEW') && item.status !== 'UNDETERMINED' : !aiGraded) {
+    throw problems.conflict({ detail: 'The item is not an AI grade awaiting review' });
+  }
   if (item.max_score !== null && score > Number(item.max_score)) {
     throw problems.validationFailed([{ path: 'score', message: `Must be at most ${Number(item.max_score)}` }]);
   }

@@ -15,7 +15,7 @@ export async function submitAttempt(tx: Sql, userId: string, attemptId: string, 
   const grades = items.map((item) => ({ questionId: item.question_id, ...gradeItem(item, item.answer) }));
   await repo.saveGrades(tx, userId, attemptId, grades);
   const pending = (status: string) => grades.filter((g) => g.status === status);
-  for (const g of pending('PENDING_SYMBOLIC')) await repo.enqueueSymbolic(tx, { attemptId, userId, questionId: g.questionId, kind: 'exam' });
+  for (const g of pending('PENDING_SYMBOLIC')) await repo.enqueueSymbolic(tx, { attemptId, userId, questionId: g.questionId, kind: 'exam', correlationId });
   // shortcut: ai.grading.requested is left to EXM-06d; emit it in this transaction then.
   await repo.emit(tx, 'exam.submitted', {
     userId, attemptId, reason, submittedAt,
