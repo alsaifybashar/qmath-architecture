@@ -6,6 +6,7 @@ import { renderMarkdown } from '@qmath/render';
 import { buildPage, problems, ulid } from '@qmath/server';
 import type { Page } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
+import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
 import { s3AssetUploadSigner, type SignAssetUpload } from './assets.js';
 import { assertSafeContent } from './sanitize.js';
 
@@ -64,6 +65,8 @@ export interface ContentAdminPort {
   /**
    * Queues an approved version for the publisher: a `content.publish_jobs` row and a `{jobId}` message on the
    * `content_publish` queue, in one transaction. The publisher marks the version published and emits content.published.
+   * An exercise or exam question whose question lacks its answer key or a solution in either locale is 409 with
+   * `extra.missing[]` (ADR-0047).
    */
   publishVersion(admin: AdminIdentity, itemId: string, version: number, ctx: CallContext): Promise<{ publishJobId: string }>;
   /** Takes a published item offline now, emits content.unpublished and queues an `unpublish` job for the catalogue. */
@@ -266,10 +269,11 @@ interface QuestionRow {
   units: string | null;
   symbolic_form: string | null;
   rubric: NonNullable<Question['rubric']> | null;
+  solution: NonNullable<Question['solution']> | null;
   created_at: Date;
 }
 
-const QUESTION_COLUMNS = 'question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, created_at';
+const QUESTION_COLUMNS = 'question_id, version, type, stem, answer_key, solution, tolerance, units, symbolic_form, rubric, created_at';
 
 const toQuestion = (r: QuestionRow): Question => ({
   questionId: r.question_id,
@@ -277,6 +281,7 @@ const toQuestion = (r: QuestionRow): Question => ({
   type: r.type,
   stem: r.stem,
   answerKey: r.answer_key,
+  ...(r.solution !== null ? { solution: r.solution } : {}),
   ...(r.tolerance !== null ? { tolerance: Number(r.tolerance) } : {}),
   ...(r.units !== null ? { units: r.units } : {}),
   ...(r.symbolic_form !== null ? { symbolicForm: r.symbolic_form } : {}),
@@ -299,13 +304,13 @@ function assertQuestion(input: QuestionInput): void {
     aiGraded: (input.rubric?.length ?? 0) > 0,
   };
   if (!fits[input.type]) throw problems.validationFailed([{ path: 'answerKey', message: `Does not fit a ${input.type} question` }]);
-  assertSafeContent({ stem: input.stem, rubric: input.rubric });
+  assertSafeContent({ stem: input.stem, solution: input.solution, rubric: input.rubric });
 }
 
 async function insertQuestion(tx: Sql, questionId: string, version: number, input: QuestionInput, authorId: string): Promise<Question> {
   const { rows } = await tx.query<QuestionRow>(
-    `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, author_id)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning ${QUESTION_COLUMNS}`,
+    `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, author_id, solution)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning ${QUESTION_COLUMNS}`,
     [
       questionId,
       version,
@@ -317,9 +322,20 @@ async function insertQuestion(tx: Sql, questionId: string, version: number, inpu
       input.symbolicForm ?? null,
       input.rubric ? JSON.stringify(input.rubric) : null,
       authorId,
+      input.solution ?? null,
     ],
   );
   return toQuestion(rows[0] as QuestionRow);
+}
+
+/** ADR-0047: the item's question (same ID, same version) needs its answer key and a solution in both locales. */
+async function assertQuestionComplete(tx: Sql, questionId: string, version: number): Promise<void> {
+  const { rows } = await tx.query<QuestionPackRow>(
+    `select ${QUESTION_PACK_COLUMNS} from content.questions where question_id = $1 and version = $2`,
+    [questionId, version],
+  );
+  const missing = missingForPublish(rows[0]);
+  if (missing.length > 0) throw problems.conflict({ detail: `The question lacks: ${missing.join(', ')}.`, extra: { missing } });
 }
 
 export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s3AssetUploadSigner(), now = () => new Date()): ContentAdminPort {
@@ -515,8 +531,9 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
       assertGroup(admin, REVIEWER);
       assertId(itemId);
       return system(async (tx) => {
-        await findItem(tx, itemId, true);
+        const item = await findItem(tx, itemId, true);
         await lockVersion(tx, itemId, version, 'approved');
+        if (GRADED_ITEM_TYPES.includes(item.item_type)) await assertQuestionComplete(tx, itemId, version);
         return { publishJobId: await queueJob(tx, itemId, version, 'publish', admin.adminId, ctx.correlationId) };
       });
     },

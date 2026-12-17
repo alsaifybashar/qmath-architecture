@@ -12,6 +12,14 @@ interface QuestionRow {
   units: string | null;
   symbolic_form: string | null;
   rubric: NonNullable<PublishedQuestion['rubric']> | null;
+  solution: PublishedQuestion['stem'] | null;
+}
+
+/** ADR-0047 adds the step-by-step solution to the projection; exams shows it on the review and every exercise attempt. */
+export type ExamQuestionContent = PublishedQuestion & { solution?: PublishedQuestion['stem'] };
+
+export interface ContentExamSource extends ExamContentSource {
+  question(questionId: string, version: number): Promise<ExamQuestionContent | undefined>;
 }
 
 /**
@@ -20,13 +28,16 @@ interface QuestionRow {
  * answer data comes from `content.questions`. Returns undefined unless that exact version is the one published now. A
  * database failure throws, so the exams consumer retries. Answer data is never logged; only the item ID is.
  */
-export function createExamContentSource(db: ModuleDb, log: (entry: Record<string, string | number>) => void = () => undefined): ExamContentSource {
+export function createExamContentSource(
+  db: ModuleDb,
+  log: (entry: Record<string, string | number>) => void = () => undefined,
+): ContentExamSource {
   return {
     async question(questionId, version) {
       const row = await db.run({ kind: 'system' }, async (tx) => {
         const { rows } = await tx.query<QuestionRow>(
           `select i.course_id, i.topic_ids, i.premium, q.type, q.stem, q.answer_key, q.tolerance::text as tolerance, q.units,
-                  q.symbolic_form, q.rubric
+                  q.symbolic_form, q.rubric, q.solution
              from content.items i
              left join content.questions q on q.question_id = i.id and q.version = $2
             where i.id = $1 and i.item_type = 'examQuestion' and $2 in (i.published_version_en, i.published_version_sv)
@@ -51,6 +62,7 @@ export function createExamContentSource(db: ModuleDb, log: (entry: Record<string
         ...(row.units === null ? {} : { units: row.units }),
         ...(row.symbolic_form === null ? {} : { symbolicForm: row.symbolic_form }),
         ...(row.rubric === null ? {} : { rubric: row.rubric }),
+        ...(row.solution === null ? {} : { solution: row.solution }),
         topicIds: row.topic_ids,
         premium: row.premium,
       };

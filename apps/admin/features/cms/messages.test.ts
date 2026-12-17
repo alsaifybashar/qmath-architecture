@@ -5,7 +5,7 @@ vi.mock('next/headers', () => ({
   headers: async () => new Headers({ 'accept-language': 'sv' }),
 }));
 
-const { cmsMessages, outcome } = await import('./messages');
+const { cmsMessages, missingText, outcome } = await import('./messages');
 
 describe('cms outcome', () => {
   it('maps known codes, falls back to a generic failure, ignores unknown or inherited keys', async () => {
@@ -16,6 +16,15 @@ describe('cms outcome', () => {
     expect(outcome(m, { error: 'toString' })).toEqual({ text: m.failed, error: true });
     expect(outcome(m, { done: 'constructor' })).toBeUndefined();
     expect(outcome(m, {})).toBeUndefined();
+  });
+});
+
+describe('missingText', () => {
+  it('names each missing part of a refused publish, and drops unknown or inherited names', async () => {
+    const m = await cmsMessages();
+    expect(missingText(m, 'solution.en,solution.sv')).toEqual(['en lösning på engelska', 'en lösning på svenska']);
+    expect(missingText(m, 'answerKey,toString,<b>')).toEqual(['ett facit']);
+    expect(missingText(m, undefined)).toEqual([]);
   });
 });
 

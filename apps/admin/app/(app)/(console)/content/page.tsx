@@ -42,6 +42,9 @@ export default async function ContentPage({
         </label>
         <button type="submit">{m.open}</button>
       </form>
+      <p>
+        <Link href="/content/questions">{m.questionBank}</Link>
+      </p>
       <h2>{m.newCourse}</h2>
       <CreateForm kind="course" label={m.newCourse} m={m} />
       <h2>{m.courses}</h2>

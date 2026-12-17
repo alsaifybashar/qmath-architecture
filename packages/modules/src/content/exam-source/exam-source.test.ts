@@ -7,7 +7,7 @@ const Q = '01JTESTCNTQ000000000000001';
 const COURSE = '01JTESTCNTC000000000000001';
 const row = {
   course_id: COURSE, topic_ids: ['t1'], premium: true, type: 'numeric', stem: { en: 'What is 2+2?', sv: 'Vad är 2+2?' },
-  answer_key: 4, tolerance: '0.01', units: null, symbolic_form: null, rubric: null,
+  answer_key: 4, tolerance: '0.01', units: null, symbolic_form: null, rubric: null, solution: null,
 };
 
 describe('createExamContentSource', () => {
@@ -19,6 +19,13 @@ describe('createExamContentSource', () => {
     expect(calls[0]?.actor).toEqual({ kind: 'system' });
     expect(calls[0]?.values).toEqual([Q, 3]);
     expect(calls[0]?.text).toMatch(/\$2 in \(i.published_version_en, i.published_version_sv\)\s+and i.unpublished_at is null/);
+  });
+
+  it('carries the step-by-step solution in the projection (ADR-0047)', async () => {
+    const solution = { en: 'Add: $2+2=4$.', sv: 'Addera: $2+2=4$.' };
+    const { db, calls } = fakeDb(() => [{ ...row, solution }]);
+    expect((await createExamContentSource(db).question(Q, 3))?.solution).toEqual(solution);
+    expect(calls[0]?.text).toContain('q.solution');
   });
 
   it('returns undefined for a version that is not published now', async () => {

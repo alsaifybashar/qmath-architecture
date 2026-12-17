@@ -3,6 +3,7 @@ import { MAX_READS, type Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import { toCatalog, type Locale } from '../domain/catalog.js';
+import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
 import { emitContentPublished } from '../events/producers.js';
 import { catalogRows } from '../repo/content-repo.js';
 import { buildArtifacts, buildOutline, PublishRejected, type OutlineLesson, type PublishItem } from './bundle.js';
@@ -139,6 +140,16 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       const version = versions[0];
       if (version?.status !== 'approved') throw new PublishRejected('VERSION_NOT_APPROVED');
       locale = version.locale;
+      let question: QuestionPackRow | undefined;
+      if (GRADED_ITEM_TYPES.includes(job.item_type)) {
+        const { rows: questions } = await tx.query<QuestionPackRow>(
+          `select ${QUESTION_PACK_COLUMNS} from content.questions where question_id = $1 and version = $2`,
+          [job.item_id, job.version],
+        );
+        question = questions[0];
+        // The admin port checked this when it queued the job, and question versions are never rewritten.
+        if (missingForPublish(question).length > 0) throw new PublishRejected('QUESTION_INCOMPLETE');
+      }
       // Each locale has its own live version: only the earlier live row of this locale is superseded.
       await tx.query(`update content.item_versions set status = 'superseded' where item_id = $1 and locale = $2 and status = 'published'`, [
         job.item_id,
@@ -153,6 +164,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
         version: job.version,
         locale,
         body: version.body,
+        ...(question ? { question } : {}),
       });
       if (artifacts.bundle) await deps.store.putPublic(artifacts.bundle.key, artifacts.bundle.json);
       for (const pack of [artifacts.contextPack, artifacts.gradingPack]) if (pack) await deps.store.putPrivate(pack.key, pack.json);
