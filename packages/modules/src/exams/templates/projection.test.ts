@@ -44,6 +44,15 @@ describe('projectPublished', () => {
     expect(calls[0]?.text).toContain('insert into exams.question_bank');
     expect(calls[0]?.text).toContain('where q.version < excluded.version or (q.version = excluded.version and q.unpublished_at is not null)');
     expect(calls[0]?.values.slice(0, 6)).toEqual([QID, 3, CID, 'numeric', '{"en":"x?","sv":"x?"}', '4']);
+    expect(calls[0]?.values[12]).toBeNull();
+  });
+
+  it('copies the step-by-step solution when content provides one (ADR-0047)', async () => {
+    const { tx, calls } = recorder();
+    const solution = { en: '$x = 4$', sv: '$x = 4$' };
+    await projectPublished(tx, published('examQuestion', QID, 3), source({ question: async () => ({ ...question, solution }) }));
+    expect(calls[0]?.text).toContain('solution = excluded.solution');
+    expect(calls[0]?.values[12]).toBe(JSON.stringify(solution));
   });
 
   it('upserts a template with a validated selection', async () => {

@@ -1,5 +1,6 @@
 import type { ExamsComponents } from '@qmath/contracts/api';
 import { problems } from '@qmath/server';
+import type { GradeRequest, GradeVerdict } from '../symbolic/grader.js';
 
 type Schemas = ExamsComponents['schemas'];
 export type Locale = 'en' | 'sv';
@@ -11,6 +12,7 @@ export interface Question {
   answerKey: unknown;
   tolerance: number | null;
   units: string | null;
+  symbolicForm: string | null;
   rubric: { maxPoints: number }[] | null;
 }
 
@@ -28,10 +30,11 @@ const MAX_FREE_TEXT_CHARS = 8000;
 const CORRECT: Bilingual = { en: 'Correct.', sv: 'Rätt.' };
 const INCORRECT: Bilingual = { en: 'Not correct.', sv: 'Inte rätt.' };
 const WRONG_UNIT: Bilingual = { en: 'Check the unit.', sv: 'Kontrollera enheten.' };
+const UNREADABLE: Bilingual = { en: 'The answer could not be read.', sv: 'Svaret gick inte att läsa.' };
 
 const invalid = (message: string) => problems.validationFailed([{ path: 'answer', message }]);
 
-export function maxScoreOf(question: Question): number {
+export function maxScoreOf(question: Pick<Question, 'type' | 'rubric'>): number {
   return question.type === 'aiGraded' ? (question.rubric ?? []).reduce((sum, step) => sum + step.maxPoints, 0) : 1;
 }
 
@@ -77,8 +80,44 @@ export function checkAnswer(question: Question, answer: unknown): Grade | 'symbo
       if (typeof answer !== 'string' || answer.trim() === '' || answer.length > MAX_FREE_TEXT_CHARS) {
         throw invalid(`Must be text of at most ${MAX_FREE_TEXT_CHARS} characters`);
       }
-      return 'ai';
+      // ADR-0047: a final answer the SymPy grader can check goes there first; only a wrong or uncheckable one reaches AI.
+      return gradeRequestOf(question, answer) ? 'symbolic' : 'ai';
   }
+}
+
+/**
+ * The SymPy grader request for an answer, or undefined when code cannot check it. A symbolic answer is compared whole.
+ * A step-by-step answer is checked by its final answer: the text after the last `=` on its last line, against the
+ * question's symbolic form or numeric key. A free-text key (a proof, a model answer) cannot be checked in code.
+ */
+export function gradeRequestOf(question: Question, answer: unknown): GradeRequest | undefined {
+  if (typeof answer !== 'string') return undefined;
+  const { tolerance, units } = question;
+  if (question.type === 'symbolic') {
+    const key = question.symbolicForm ?? question.answerKey;
+    return typeof key === 'string' || typeof key === 'number' ? { answer, answerKey: key, tolerance, units } : undefined;
+  }
+  if (question.type !== 'aiGraded') return undefined;
+  const key = question.symbolicForm ?? (typeof question.answerKey === 'number' ? question.answerKey : undefined);
+  const line = answer.trim().split('\n').at(-1) ?? '';
+  const final = line.slice(line.lastIndexOf('=') + 1).trim();
+  if (key === undefined || final === '' || Buffer.byteLength(final, 'utf8') > MAX_EXPRESSION_BYTES) return undefined;
+  return { answer: final, answerKey: key, tolerance, units };
+}
+
+/** What a grader verdict means for the item: a grade, an unreadable answer (0 points), or AI grading. */
+export type Checked =
+  | { status: 'GRADED' | 'UNDETERMINED'; grade: Grade }
+  | { status: 'AI'; symbolicFinalCorrect?: false };
+
+/** ADR-0047: a correct final answer gets full marks with no AI; a wrong or unreadable one is AI-graded. */
+export function settleVerdict(type: QuestionType, v: GradeVerdict, maxScore: number): Checked {
+  if (type === 'aiGraded') {
+    if (v.verdict === 'CORRECT') return { status: 'GRADED', grade: { correct: true, score: maxScore, maxScore, feedback: CORRECT } };
+    return v.verdict === 'INCORRECT' ? { status: 'AI', symbolicFinalCorrect: false } : { status: 'AI' };
+  }
+  if (v.verdict === 'UNDETERMINED') return { status: 'UNDETERMINED', grade: { correct: false, score: 0, maxScore, feedback: UNREADABLE } };
+  return { status: 'GRADED', grade: verdictGrade(v.verdict === 'CORRECT', v.reason) };
 }
 
 function grade(correct: boolean): Grade {
@@ -89,7 +128,37 @@ function grade(correct: boolean): Grade {
 export const verdictGrade = (correct: boolean, reason: string | null): Grade =>
   reason === 'WRONG_UNIT' ? { ...grade(false), feedback: WRONG_UNIT } : grade(correct);
 
-export interface AttemptRow {
+/** The AI's feedback for one item, copied from the grader's feedback file (ADR-0047). Never exported. */
+export interface AiFeedback {
+  feedback: string;
+  steps: Schemas['StepFeedback'][];
+}
+
+/** The step-by-step solution source: the authored solution, else the answer key of a question published before it. */
+export interface SolutionSource {
+  solution: Bilingual | null;
+  answerKey: unknown;
+  symbolicForm: string | null;
+  units: string | null;
+}
+
+/**
+ * The step-by-step solution shown after every exercise attempt and on the exam review (ADR-0047).
+ * shortcut: a question projected before content sent solutions shows its answer key as text; drop the fallback once
+ * every published question carries one (content refuses to publish without it).
+ */
+export function solutionOf(q: SolutionSource, locale: Locale): string {
+  if (q.solution) return q.solution[locale];
+  if (q.symbolicForm) return q.symbolicForm;
+  const key = q.answerKey;
+  const text = Array.isArray(key) ? key.join(', ') : typeof key === 'string' ? key : JSON.stringify(key);
+  return q.units ? `${text} ${q.units}` : text;
+}
+
+/** The AI feedback text and steps, when the item was AI-graded. */
+export const aiFeedbackFields = (f: AiFeedback | null) => (f === null ? {} : { feedback: f.feedback, steps: f.steps });
+
+export interface AttemptRow extends Partial<SolutionSource> {
   attempt_id: string;
   exercise_id: string;
   status: Schemas['AttemptStatus'];
@@ -97,7 +166,7 @@ export interface AttemptRow {
   score: string | number | null;
   max_score: string | number | null;
   feedback: Bilingual | null;
-  provisional: boolean | null;
+  ai_feedback: AiFeedback | null;
   created_at: string | Date;
 }
 
@@ -112,7 +181,9 @@ export function toAttempt(row: AttemptRow, locale: Locale): Schemas['Attempt'] {
     ...(row.score === null ? {} : { score: Number(row.score) }),
     ...(row.max_score === null ? {} : { maxScore: Number(row.max_score) }),
     ...(row.feedback === null ? {} : { feedback: row.feedback[locale] }),
-    ...(row.provisional === null ? {} : { provisional: row.provisional }),
+    ...aiFeedbackFields(row.ai_feedback),
+    // A question unpublished since has no projection row left to show a solution from.
+    ...(row.answerKey === undefined || row.answerKey === null ? {} : { solution: solutionOf(row as SolutionSource, locale) }),
     submittedAt: iso(row.created_at),
   };
 }

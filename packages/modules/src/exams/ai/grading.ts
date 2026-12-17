@@ -1,9 +1,11 @@
 import type { EventData } from '@qmath/contracts/events';
 import type { EnvelopeContext, Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
+import { z } from 'zod';
 import { emitExams } from '../events/producers.js';
 import { finalizeAttempt } from '../repo/exams-repo.js';
 import { answerKey } from './artifacts.js';
+import type { ExamArtifacts } from './artifacts.js';
 
 /** Items per `ai.grading.requested`: about 250 bytes each keeps the detail under its 8 KB limit (events.md §1). */
 export const ITEMS_PER_REQUEST = 25;
@@ -12,11 +14,13 @@ export interface AiItem {
   questionId: string;
   questionVersion: number;
   maxScore: number;
+  symbolicFinalCorrect?: boolean;
 }
 
 /**
  * Writes `ai.grading.requested` for answers already stored in `exam-artifacts` (README §5.4), in the caller's
- * transaction. The tier comes from exams' own entitlement copy, never `qm:tier`.
+ * transaction. The tier comes from exams' own entitlement copy, never `qm:tier`. An exam item keeps the request ID,
+ * so a result that lists no items reaches only that request's items.
  */
 export async function emitAiGradingRequested(
   tx: Sql,
@@ -29,17 +33,25 @@ export async function emitAiGradingRequested(
     [r.userId],
   );
   for (let n = 0; n < r.items.length; n += ITEMS_PER_REQUEST) {
+    const requestId = ulid();
+    const items = r.items.slice(n, n + ITEMS_PER_REQUEST);
+    if (r.kind === 'exam') {
+      await tx.query('update exams.attempt_items set ai_request_id = $3 where attempt_id = $1 and user_id = $2 and question_id = any($4)', [
+        r.attemptId, r.userId, requestId, items.map((i) => i.questionId),
+      ]);
+    }
     await emitExams(tx, 'ai.grading.requested', {
-      requestId: ulid(),
+      requestId,
       kind: r.kind,
       attemptId: r.attemptId,
       userId: r.userId,
       tier: rows[0]?.tier ?? 'free',
-      items: r.items.slice(n, n + ITEMS_PER_REQUEST).map((i) => ({
+      items: items.map((i) => ({
         questionId: i.questionId,
         answerS3Key: answerKey(r.userId, r.attemptId, i.questionId),
         gradingPackKey: `grading-packs/${i.questionId}/${i.questionVersion}.json`,
         maxScore: i.maxScore,
+        ...(i.symbolicFinalCorrect === undefined ? {} : { symbolicFinalCorrect: i.symbolicFinalCorrect }),
       })),
     }, { correlationId });
   }
@@ -48,60 +60,111 @@ export async function emitAiGradingRequested(
 const OWNER = (table: string) =>
   `select user_id from exams.${table} x where attempt_id = $1 and not exists (select 1 from exams.tombstones t where t.user_id = x.user_id)`;
 
+/** ADR-0047: only these come after the retry window; the items are then NOT_GRADED. */
+const GAVE_UP = new Set(['QUOTA_EXCEEDED', 'FAILED']);
+
+type Completed = EventData<'ai.grading.completed'>;
+
 /**
- * The `ai.grading.completed` handler. The event carries no userId, so the owner comes from the attempt; an erased or
- * tombstoned student's result is dropped. Only items still waiting for AI are written (GRADING_AI, or PENDING_AI for
- * an exam item), so a duplicate, a late PENDING_AI or a result after a human decision changes nothing. AI scores stay
- * provisional (ADR-0036). An exam is then finalised, which writes exam.graded in this transaction (ADR-0010).
+ * The `ai.grading.completed` handler (ADR-0047). The event carries no userId, so the owner comes from the attempt; an
+ * erased or tombstoned student's result is dropped. A grade is final and counts at once: the items become GRADED with
+ * the step feedback copied from the grader's feedback file. PENDING_AI keeps them waiting, and a final QUOTA_EXCEEDED
+ * or FAILED makes them NOT_GRADED. Only items still waiting for AI are written, so a duplicate or a late result changes
+ * nothing. An exam is then finalised, which writes exam.graded in this transaction (ADR-0010).
  */
-export async function applyAiGrading(tx: Sql, d: EventData<'ai.grading.completed'>, ctx: EnvelopeContext): Promise<void> {
+export async function applyAiGrading(tx: Sql, d: Completed, ctx: EnvelopeContext, artifacts: ExamArtifacts): Promise<void> {
   const examUser = (await tx.query<{ user_id: string }>(OWNER('attempts'), [d.attemptId])).rows[0]?.user_id;
   if (examUser !== undefined) {
-    if (await gradeExamItems(tx, examUser, d)) await finalizeAttempt(tx, examUser, d.attemptId, ctx);
+    if (await gradeExamItems(tx, examUser, d, artifacts)) await finalizeAttempt(tx, examUser, d.attemptId, ctx);
     return;
   }
   const exerciseUser = (await tx.query<{ user_id: string }>(OWNER('exercise_attempts'), [d.attemptId])).rows[0]?.user_id;
-  if (exerciseUser !== undefined) await gradeExercise(tx, exerciseUser, d);
+  if (exerciseUser !== undefined) await gradeExercise(tx, exerciseUser, d, artifacts);
 }
 
-// shortcut: the calibration gate is not tracked yet, so every AI score is provisional whatever the event says (ADR-0036).
-async function gradeExamItems(tx: Sql, userId: string, d: EventData<'ai.grading.completed'>): Promise<boolean> {
-  if (d.status === 'COMPLETED' || d.status === 'NEEDS_REVIEW') {
-    // The event has no per-item review flag, so a NEEDS_REVIEW result sends every item of the request to review.
+// Any other status carries the grade: a NEEDS_REVIEW from a grader not yet updated is final too (ADR-0047).
+const isGrade = (d: Completed) => d.status !== 'PENDING_AI' && !GAVE_UP.has(d.status);
+
+async function gradeExamItems(tx: Sql, userId: string, d: Completed, artifacts: ExamArtifacts): Promise<boolean> {
+  if (isGrade(d)) {
+    const feedback = await Promise.all(d.items.map((i) => readFeedback(artifacts, userId, d.attemptId, i.feedbackS3Key)));
     const { rows } = await tx.query(
-      `update exams.attempt_items i set status = $3, score = least(g.score, i.max_score), provisional = true,
-              graded_at = case when $3 = 'GRADED' then now() end
-         from unnest($4::text[], $5::numeric[]) g(question_id, score)
+      `update exams.attempt_items i set status = 'GRADED', score = least(g.score, i.max_score), ai_feedback = g.feedback, graded_at = now()
+         from unnest($3::text[], $4::numeric[], $5::jsonb[]) g(question_id, score, feedback)
         where i.user_id = $1 and i.attempt_id = $2 and i.question_id = g.question_id and i.status in ('GRADING_AI', 'PENDING_AI')
         returning 1`,
-      [userId, d.attemptId, d.status === 'COMPLETED' ? 'GRADED' : 'NEEDS_REVIEW', d.items.map((i) => i.questionId), d.items.map((i) => i.score)],
+      [userId, d.attemptId, d.items.map((i) => i.questionId), d.items.map((i) => i.score), feedback],
     );
     return rows.length > 0;
   }
-  // PENDING_AI: parked behind the spend cap, still to be graded. QUOTA_EXCEEDED or FAILED: no AI grade will come, so
-  // the items go to the human review queue as UNDETERMINED (ADR-0036).
-  // shortcut: these results list no items, so they apply to every waiting AI item of the attempt; exact only while an exam has at most ITEMS_PER_REQUEST AI items.
-  const [to, from] = d.status === 'PENDING_AI' ? ['PENDING_AI', ['GRADING_AI']] : ['UNDETERMINED', ['GRADING_AI', 'PENDING_AI']];
+  const [to, from] = d.status === 'PENDING_AI' ? ['PENDING_AI', ['GRADING_AI']] : ['NOT_GRADED', ['GRADING_AI', 'PENDING_AI']];
   const { rows } = await tx.query(
-    `update exams.attempt_items set status = $3 where user_id = $1 and attempt_id = $2 and status = any($4::text[]) returning 1`,
-    [userId, d.attemptId, to, from],
+    `update exams.attempt_items set status = $3 where user_id = $1 and attempt_id = $2 and ai_request_id = $5 and status = any($4::text[])
+     returning 1`,
+    [userId, d.attemptId, to, from, d.requestId],
   );
   return rows.length > 0;
 }
 
-/**
- * An exercise attempt has one item and no review queue, and its API status has no NEEDS_REVIEW or PENDING_AI: a parked
- * request stays GRADING_AI, and a result that needs review or will not come is UNDETERMINED.
- */
-async function gradeExercise(tx: Sql, userId: string, d: EventData<'ai.grading.completed'>): Promise<void> {
+/** An exercise attempt has one item. Its API status has no PENDING_AI: a parked request stays GRADING_AI. */
+async function gradeExercise(tx: Sql, userId: string, d: Completed, artifacts: ExamArtifacts): Promise<void> {
   if (d.status === 'PENDING_AI') return;
-  const item = d.status === 'COMPLETED' ? d.items[0] : undefined;
+  if (!isGrade(d)) {
+    await tx.query(`update exams.exercise_attempts set status = 'NOT_GRADED' where attempt_id = $1 and user_id = $2 and status = 'GRADING_AI'`, [
+      d.attemptId, userId,
+    ]);
+    return;
+  }
+  const item = d.items[0];
+  if (item === undefined) return;
+  const feedback = await readFeedback(artifacts, userId, d.attemptId, item.feedbackS3Key);
   await tx.query(
-    `update exams.exercise_attempts set status = $3,
-            score = case when $3 = 'GRADED' then least($5::numeric, max_score) end,
-            correct = case when $3 = 'GRADED' then $5::numeric >= max_score end,
-            provisional = case when $3 = 'GRADED' then true end, graded_at = case when $3 = 'GRADED' then now() end
-      where attempt_id = $1 and user_id = $2 and status = 'GRADING_AI' and ($4::text is null or exercise_id = $4)`,
-    [d.attemptId, userId, item ? 'GRADED' : 'UNDETERMINED', item?.questionId ?? null, item?.score ?? null],
+    `update exams.exercise_attempts set status = 'GRADED', score = least($4::numeric, max_score), correct = $4::numeric >= max_score,
+            ai_feedback = $5::jsonb, graded_at = now()
+      where attempt_id = $1 and user_id = $2 and exercise_id = $3 and status = 'GRADING_AI'`,
+    [d.attemptId, userId, item.questionId, item.score, feedback],
   );
 }
+
+const feedbackFile = z.object({
+  feedback: z.string().max(2_000),
+  steps: z
+    .array(
+      z.object({
+        step: z.string().max(500),
+        comment: z.string().max(1_000).optional(),
+        correct: z.boolean().optional(),
+        awarded: z.number().nonnegative().optional(),
+        maxScore: z.number().nonnegative().optional(),
+      }),
+    )
+    .max(20),
+});
+
+/**
+ * The grader's feedback file as exams' own `ai_feedback` JSON (ADR-0047), read by this consumer, never in a student
+ * request. Only a key inside the student's own attempt prefix is read. A Storage failure throws, so the event is
+ * retried; a file that does not parse leaves the grade without feedback.
+ */
+async function readFeedback(artifacts: ExamArtifacts, userId: string, attemptId: string, key: string): Promise<string | null> {
+  if (!key.startsWith(`${userId}/${attemptId}/`) || key.includes('..')) return null;
+  const body = await artifacts.get(key);
+  let parsed: ReturnType<typeof feedbackFile.safeParse>;
+  try {
+    parsed = feedbackFile.safeParse(JSON.parse(body));
+  } catch {
+    return null;
+  }
+  if (!parsed.success) return null;
+  return JSON.stringify({
+    feedback: parsed.data.feedback,
+    // shortcut: the grader's file has no per-step points yet, so a step shows 1 of 1 when correct; read `awarded` and `maxScore` once it writes them.
+    steps: parsed.data.steps.map((s) => ({
+      step: s.step,
+      awarded: s.awarded ?? (s.correct ? 1 : 0),
+      maxScore: s.maxScore ?? 1,
+      ...(s.comment === undefined ? {} : { comment: s.comment }),
+    })),
+  });
+}
+

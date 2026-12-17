@@ -22,6 +22,7 @@ const template = (extra: object = {}): PublishedTemplate => ({
 });
 const question = (version: number): PublishedQuestion => ({
   questionId: QUESTION, version, courseId: COURSE, type: 'tf', stem: { en: `v${version}`, sv: `v${version}` }, answerKey: true, topicIds: [], premium: false,
+  solution: { en: `It is true (v${version}).`, sv: `Det är sant (v${version}).` },
 });
 const none = contentSource(new Map());
 
@@ -71,8 +72,8 @@ describe.skipIf(url === undefined)('exams consumer against Postgres', () => {
       await send(owner, published(1, 221));
       await send(owner, event('content.published', { itemType: 'lesson' }, { eventId: id(222) }));
       expect((await consume()).body).toMatchObject({ read: 3, handled: 3, failed: 0 });
-      const row = () => owner.query('select version, stem, unpublished_at is null as live from exams.question_bank where question_id = $1', [QUESTION]);
-      expect((await row()).rows).toEqual([{ version: 2, stem: { en: 'v2', sv: 'v2' }, live: true }]);
+      const row = () => owner.query('select version, stem, solution, unpublished_at is null as live from exams.question_bank where question_id = $1', [QUESTION]);
+      expect((await row()).rows).toEqual([{ version: 2, stem: { en: 'v2', sv: 'v2' }, solution: question(2).solution, live: true }]);
 
       await send(owner, event('content.unpublished', { itemType: 'examQuestion', itemId: QUESTION, version: 2 }, { eventId: id(223) }));
       expect((await consume()).body).toMatchObject({ handled: 1 });

@@ -31,7 +31,7 @@ function setup(batches: object[][]) {
     db,
     secrets: () => ({ current: SECRET }),
     writeExportPart: async () => undefined,
-    artifacts: { put: async () => undefined, erase: async () => 0, available: () => true },
+    artifacts: { put: async () => undefined, get: async () => '{}', erase: async () => 0, available: () => true },
     content: { question: async () => undefined, template: async () => undefined },
     now: () => NOW_MS,
   });

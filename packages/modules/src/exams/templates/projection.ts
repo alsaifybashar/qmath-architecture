@@ -15,6 +15,8 @@ export interface PublishedQuestion {
   units?: string;
   symbolicForm?: string;
   rubric?: { step: string; maxPoints: number }[];
+  /** The step-by-step solution, Markdown with LaTeX (ADR-0047). Content requires it to publish. */
+  solution?: Bilingual;
   topicIds: string[];
   premium: boolean;
 }
@@ -56,18 +58,18 @@ export async function projectPublished(tx: Sql, data: EventData<'content.publish
     if (!q || q.questionId !== data.itemId || q.version !== data.version) return;
     await tx.query(
       `insert into exams.question_bank as q (question_id, version, course_id, type, stem, answer_key, tolerance, units,
-         symbolic_form, rubric, topic_ids, premium, published_at, unpublished_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), null)
+         symbolic_form, rubric, topic_ids, premium, solution, published_at, unpublished_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now(), null)
        on conflict (question_id) do update set version = excluded.version, course_id = excluded.course_id,
          type = excluded.type, stem = excluded.stem, answer_key = excluded.answer_key, tolerance = excluded.tolerance,
          units = excluded.units, symbolic_form = excluded.symbolic_form, rubric = excluded.rubric,
-         topic_ids = excluded.topic_ids, premium = excluded.premium, published_at = excluded.published_at,
+         topic_ids = excluded.topic_ids, premium = excluded.premium, solution = excluded.solution, published_at = excluded.published_at,
          unpublished_at = null
        where ${NEWER('q')}`,
       [
         q.questionId, q.version, q.courseId, q.type, JSON.stringify(q.stem), JSON.stringify(q.answerKey),
         q.tolerance ?? null, q.units ?? null, q.symbolicForm ?? null, q.rubric ? JSON.stringify(q.rubric) : null,
-        q.topicIds, q.premium,
+        q.topicIds, q.premium, q.solution ? JSON.stringify(q.solution) : null,
       ],
     );
   } else if (data.itemType === 'examTemplate') {

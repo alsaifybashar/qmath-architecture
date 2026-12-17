@@ -1,9 +1,9 @@
 import { ProblemError } from '@qmath/server';
 import { describe, expect, it } from 'vitest';
-import { checkAnswer, maxScoreOf, parseAnswerBody } from './grading.js';
+import { checkAnswer, gradeRequestOf, maxScoreOf, parseAnswerBody, settleVerdict, solutionOf } from './grading.js';
 import type { Question } from './grading.js';
 
-const q = (over: Partial<Question>): Question => ({ type: 'tf', answerKey: true, tolerance: null, units: null, rubric: null, ...over });
+const q = (over: Partial<Question>): Question => ({ type: 'tf', answerKey: true, tolerance: null, units: null, symbolicForm: null, rubric: null, ...over });
 const code = (fn: () => unknown) => {
   try {
     fn();
@@ -47,12 +47,63 @@ describe('checkAnswer', () => {
     expect(code(() => checkAnswer(q({ type: 'symbolic' }), 'x'.repeat(2049)))).toBe('VALIDATION_FAILED');
     expect(code(() => checkAnswer(q({ type: 'symbolic' }), ' '))).toBe('VALIDATION_FAILED');
     expect(checkAnswer(q({ type: 'aiGraded' }), 'Because…')).toBe('ai');
+    expect(checkAnswer(q({ type: 'aiGraded', symbolicForm: '2*x' }), 'So the answer is\n= 2x')).toBe('symbolic');
     expect(code(() => checkAnswer(q({ type: 'aiGraded' }), 42))).toBe('VALIDATION_FAILED');
   });
 
   it('scores AI questions by their rubric', () => {
     expect(maxScoreOf(q({ type: 'aiGraded', rubric: [{ maxPoints: 2 }, { maxPoints: 3 }] }))).toBe(5);
     expect(maxScoreOf(q({ type: 'numeric' }))).toBe(1);
+  });
+});
+
+describe('gradeRequestOf (ADR-0047: the final answer first)', () => {
+  it('compares a symbolic answer whole against the symbolic form, else the key', () => {
+    expect(gradeRequestOf(q({ type: 'symbolic', answerKey: 'x^2', symbolicForm: 'x**2' }), 'x*x')).toEqual({ answer: 'x*x', answerKey: 'x**2', tolerance: null, units: null });
+    expect(gradeRequestOf(q({ type: 'symbolic', answerKey: 'x^2' }), 'x*x')?.answerKey).toBe('x^2');
+    expect(gradeRequestOf(q({ type: 'symbolic', answerKey: ['x'] }), 'x')).toBeUndefined();
+  });
+
+  it('checks a step-by-step answer by the text after the last = on its last line', () => {
+    const ai = q({ type: 'aiGraded', answerKey: 'model answer', symbolicForm: '6*x', tolerance: null });
+    expect(gradeRequestOf(ai, "f(x) = 3x^2\nf'(x) = 6x\n")?.answer).toBe('6x');
+    expect(gradeRequestOf(ai, 'Answer: 6x')?.answer).toBe('Answer: 6x');
+    expect(gradeRequestOf(q({ type: 'aiGraded', answerKey: 9.81, tolerance: 0.01, units: 'm/s^2' }), 'g = 9.8 m/s^2')).toEqual({
+      answer: '9.8 m/s^2', answerKey: 9.81, tolerance: 0.01, units: 'm/s^2',
+    });
+  });
+
+  it('cannot check a free-text key, an empty final line or one over 2 KB', () => {
+    expect(gradeRequestOf(q({ type: 'aiGraded', answerKey: 'Since f is continuous…' }), 'x = 2')).toBeUndefined();
+    expect(gradeRequestOf(q({ type: 'aiGraded', symbolicForm: 'x' }), 'so x =')).toBeUndefined();
+    expect(gradeRequestOf(q({ type: 'aiGraded', symbolicForm: 'x' }), `= ${'1'.repeat(2049)}`)).toBeUndefined();
+    expect(gradeRequestOf(q({ type: 'numeric', answerKey: 1 }), '1')).toBeUndefined();
+  });
+});
+
+describe('settleVerdict', () => {
+  it('gives a correct final answer full marks with no AI, and sends a wrong or unreadable one to AI', () => {
+    expect(settleVerdict('aiGraded', { verdict: 'CORRECT', reason: null }, 5)).toEqual({
+      status: 'GRADED', grade: { correct: true, score: 5, maxScore: 5, feedback: { en: 'Correct.', sv: 'Rätt.' } },
+    });
+    expect(settleVerdict('aiGraded', { verdict: 'INCORRECT', reason: null }, 5)).toEqual({ status: 'AI', symbolicFinalCorrect: false });
+    expect(settleVerdict('aiGraded', { verdict: 'UNDETERMINED', reason: 'PARSE_ERROR' }, 5)).toEqual({ status: 'AI' });
+  });
+
+  it('grades a symbolic answer, with 0 points when it cannot be read', () => {
+    expect(settleVerdict('symbolic', { verdict: 'CORRECT', reason: null }, 1)).toMatchObject({ status: 'GRADED', grade: { correct: true, score: 1 } });
+    expect(settleVerdict('symbolic', { verdict: 'INCORRECT', reason: 'WRONG_UNIT' }, 1)).toMatchObject({ grade: { correct: false, feedback: { en: 'Check the unit.' } } });
+    expect(settleVerdict('symbolic', { verdict: 'UNDETERMINED', reason: 'PARSE_ERROR' }, 1)).toMatchObject({ status: 'UNDETERMINED', grade: { correct: false, score: 0 } });
+  });
+});
+
+describe('solutionOf', () => {
+  it('shows the authored solution in the locale, else the answer key as text', () => {
+    const base = { solution: null, answerKey: 4, symbolicForm: null, units: null };
+    expect(solutionOf({ ...base, solution: { en: 'Step 1', sv: 'Steg 1' } }, 'sv')).toBe('Steg 1');
+    expect(solutionOf({ ...base, symbolicForm: 'x^2' }, 'en')).toBe('x^2');
+    expect(solutionOf({ ...base, units: 'm' }, 'en')).toBe('4 m');
+    expect(solutionOf({ ...base, answerKey: ['a', 'b'] }, 'en')).toBe('a, b');
   });
 });
 

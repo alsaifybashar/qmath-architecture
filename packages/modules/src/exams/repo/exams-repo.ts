@@ -4,9 +4,12 @@ import type { DetailType, EventData } from '@qmath/contracts/events';
 import type { CursorKey } from '@qmath/server';
 import { DEFAULT_PASS_RATIO, summarizeAttempt } from '../domain/exam.js';
 import type { AttemptSummary, ExamItemRow, ExamMode, ExamRow, ItemGrade, ItemStatus } from '../domain/exam.js';
-import type { AttemptRow, Bilingual, Grade, Question, TemplateRow } from '../domain/grading.js';
+import type { AiFeedback, AttemptRow, Bilingual, Grade, Question, SolutionSource, TemplateRow } from '../domain/grading.js';
 
-const ATTEMPT_COLUMNS = 'attempt_id, exercise_id, status, correct, score, max_score, feedback, provisional, created_at';
+/** An exercise attempt with its question's solution (the projection's current version). */
+const ATTEMPT_COLUMNS = `x.attempt_id, x.exercise_id, x.status, x.correct, x.score, x.max_score, x.feedback, x.ai_feedback, x.created_at,
+  q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units`;
+const ATTEMPTS = 'exams.exercise_attempts x left join exams.question_bank q on q.question_id = x.exercise_id';
 
 export async function templates(tx: Sql, courseId: string | undefined): Promise<TemplateRow[]> {
   const { rows } = await tx.query<TemplateRow>(
@@ -17,9 +20,12 @@ export async function templates(tx: Sql, courseId: string | undefined): Promise<
   return rows;
 }
 
-export async function publishedQuestion(tx: Sql, questionId: string): Promise<(Question & { version: number; premium: boolean }) | undefined> {
-  const { rows } = await tx.query<Question & { version: number; premium: boolean; tolerance: string | null }>(
-    `select type, answer_key as "answerKey", tolerance, units, rubric, version, premium from exams.question_bank
+export type PublishedExercise = Question & SolutionSource & { version: number; premium: boolean };
+
+export async function publishedQuestion(tx: Sql, questionId: string): Promise<PublishedExercise | undefined> {
+  const { rows } = await tx.query<PublishedExercise & { tolerance: string | null }>(
+    `select type, answer_key as "answerKey", tolerance, units, symbolic_form as "symbolicForm", rubric, solution, version, premium
+       from exams.question_bank
       where question_id = $1 and unpublished_at is null`,
     [questionId],
   );
@@ -28,7 +34,7 @@ export async function publishedQuestion(tx: Sql, questionId: string): Promise<(Q
 }
 
 const numericTolerance = <T extends { tolerance: string | null }>(row: T) => ({ ...row, tolerance: row.tolerance === null ? null : Number(row.tolerance) });
-const QUESTION_KEY = 'q.type, q.answer_key as "answerKey", q.tolerance, q.units, q.rubric';
+const QUESTION_KEY = 'q.type, q.answer_key as "answerKey", q.tolerance, q.units, q.symbolic_form as "symbolicForm", q.rubric';
 
 export interface NewAttempt {
   attemptId: string;
@@ -37,7 +43,7 @@ export interface NewAttempt {
   exerciseId: string;
   questionVersion: number;
   answer: unknown;
-  status: 'GRADED' | 'GRADING_DEFERRED' | 'GRADING_AI';
+  status: 'GRADED' | 'UNDETERMINED' | 'GRADING_DEFERRED' | 'GRADING_AI';
   maxScore: number;
   grade?: Grade;
 }
@@ -46,7 +52,7 @@ export async function insertAttempt(tx: Sql, a: NewAttempt): Promise<void> {
   await tx.query(
     `insert into exams.exercise_attempts
        (attempt_id, user_id, tenant_id, exercise_id, question_version, answer, status, correct, score, max_score, feedback, graded_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, case when $7 = 'GRADED' then now() end)`,
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, case when $7 in ('GRADED', 'UNDETERMINED') then now() end)`,
     [
       a.attemptId,
       a.userId,
@@ -74,8 +80,8 @@ export async function enqueueSymbolic(
 /** RLS limits the rows to the caller's own; the explicit owner filter keeps a forged cursor inside them too. */
 export async function attempts(tx: Sql, userId: string, exerciseId: string, cursor: CursorKey | undefined, limit: number): Promise<AttemptRow[]> {
   const { rows } = await tx.query<AttemptRow>(
-    `select ${ATTEMPT_COLUMNS} from exams.exercise_attempts
-      where user_id = $1 and exercise_id = $2 and ($3::text is null or attempt_id < $3) order by attempt_id desc limit $4`,
+    `select ${ATTEMPT_COLUMNS} from ${ATTEMPTS}
+      where x.user_id = $1 and x.exercise_id = $2 and ($3::text is null or x.attempt_id < $3) order by x.attempt_id desc limit $4`,
     [userId, exerciseId, typeof cursor?.['id'] === 'string' ? cursor['id'] : null, limit + 1],
   );
   return rows;
@@ -83,7 +89,7 @@ export async function attempts(tx: Sql, userId: string, exerciseId: string, curs
 
 export async function attempt(tx: Sql, userId: string, attemptId: string): Promise<AttemptRow | undefined> {
   const { rows } = await tx.query<AttemptRow>(
-    `select ${ATTEMPT_COLUMNS} from exams.exercise_attempts where user_id = $1 and attempt_id = $2`,
+    `select ${ATTEMPT_COLUMNS} from ${ATTEMPTS} where x.user_id = $1 and x.attempt_id = $2`,
     [userId, attemptId],
   );
   return rows[0];
@@ -151,7 +157,7 @@ export async function exam(tx: Sql, userId: string, attemptId: string): Promise<
 
 export async function examItems(tx: Sql, userId: string, attemptId: string): Promise<ExamItemRow[]> {
   const { rows } = await tx.query<ExamItemRow>(
-    `select i.question_id, q.type, q.stem, i.max_score, i.answer, i.status, i.score, i.feedback, i.provisional
+    `select i.question_id, q.type, q.stem, i.max_score, i.answer, i.status, i.score, i.feedback, i.ai_feedback
        from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id
       where i.user_id = $1 and i.attempt_id = $2 order by i.position`,
     [userId, attemptId],
@@ -159,10 +165,10 @@ export async function examItems(tx: Sql, userId: string, attemptId: string): Pro
   return rows;
 }
 
-/** Each item's answer key and the student's answer, for the solutions of a submitted attempt. */
+/** Each item's solution, the student's answer and the AI step feedback, for the review of a submitted attempt. */
 export async function reviewItems(tx: Sql, userId: string, attemptId: string) {
-  const { rows } = await tx.query<{ question_id: string; answer: unknown; answer_key: unknown; symbolic_form: string | null; units: string | null }>(
-    `select i.question_id, i.answer, q.answer_key, q.symbolic_form, q.units
+  const { rows } = await tx.query<SolutionSource & { question_id: string; answer: unknown; ai_feedback: AiFeedback | null }>(
+    `select i.question_id, i.answer, i.ai_feedback, q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units
        from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id
       where i.user_id = $1 and i.attempt_id = $2 order by i.position`,
     [userId, attemptId],
@@ -246,7 +252,7 @@ export async function saveGrades(tx: Sql, userId: string, attemptId: string, gra
 
 /**
  * Recomputes the attempt from its items and writes exam.graded to the outbox in the caller's transaction (ADR-0010):
- * at submit and after every later grade (grader, AI, symbolic). The attempt row is locked so attemptNo and the totals
+ * at submit and after every later grade (AI, symbolic). The attempt row is locked so attemptNo and the totals
  * cannot race a concurrent grade. Score and pass are stored only once final.
  */
 export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string, ctx: EnvelopeContext): Promise<AttemptSummary | undefined> {
@@ -262,8 +268,8 @@ export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string
     )
   ).rows[0];
   if (attempt === undefined) return undefined;
-  const { rows: items } = await tx.query<{ status: ItemStatus | null; score: string | null; max_score: string | null; provisional: boolean | null; topic_ids: string[] | null }>(
-    `select i.status, i.score, i.max_score, i.provisional, q.topic_ids from exams.attempt_items i
+  const { rows: items } = await tx.query<{ status: ItemStatus | null; score: string | null; max_score: string | null; topic_ids: string[] | null }>(
+    `select i.status, i.score, i.max_score, q.topic_ids from exams.attempt_items i
        left join exams.question_bank q on q.question_id = i.question_id where i.user_id = $1 and i.attempt_id = $2`,
     [userId, attemptId],
   );
@@ -272,7 +278,6 @@ export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string
       status: i.status,
       score: i.score === null ? null : Number(i.score),
       maxScore: Number(i.max_score ?? 0),
-      provisional: i.provisional,
       topicIds: i.topic_ids ?? [],
     })),
     attempt.pass_ratio === null ? DEFAULT_PASS_RATIO : Number(attempt.pass_ratio),

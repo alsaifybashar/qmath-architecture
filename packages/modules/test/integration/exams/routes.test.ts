@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createModuleDb } from '../../../src/db.js';
 import { autosubmitSweep, submitAttempt } from '../../../src/exams/autosubmit/index.js';
-import { createExamsAdmin } from '../../../src/exams/admin/index.js';
 import { finalizeAttempt } from '../../../src/exams/repo/exams-repo.js';
 import { applyConfigDeployed } from '../../../src/maintenance.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
@@ -130,7 +129,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       await seedExam(owner);
-      // The second question is AI-graded here: only an AI grade can be reviewed (ADR-0036).
+      // The second question is AI-graded here.
       await owner.query(`update exams.question_bank set type = 'aiGraded', answer_key = '"Because."', rubric = '[{"step": "s", "maxPoints": 1}]'
         where question_id = $1`, [Q.tfFalse]);
       const db = dbFor('exams');
@@ -143,22 +142,20 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       }
       await call(api.submitExam, '', { token: t, key: id(121), params: { attemptId } });
 
-      // The SymPy grader's write-back, and the AI grade (EXM-06d is not built, so written directly, past calibration).
+      // The SymPy grader's write-back and the AI grade, written directly.
       await db.run(SYSTEM, async (tx) => {
         await tx.query(`update exams.attempt_items set status = 'GRADED', score = 1 where attempt_id = $1 and question_id = $2`, [attemptId, Q.symbolic]);
-        await tx.query(`update exams.attempt_items set status = 'GRADED', score = 0, provisional = false where attempt_id = $1 and question_id = $2`, [attemptId, Q.tfFalse]);
+        await tx.query(`update exams.attempt_items set status = 'GRADED', score = 0 where attempt_id = $1 and question_id = $2`, [attemptId, Q.tfFalse]);
         await finalizeAttempt(tx, a.uid, attemptId, corr);
       });
       const first = await call(api.getExamResult, '', { token: t, params: { attemptId } });
       expect(first.body).toMatchObject({ gradingStatus: 'COMPLETE', score: 2, maxScore: 3, passed: true });
 
-      // The student asks for a review of the AI grade; a grader corrects it and the corrected final replaces the first.
-      const requested = await call(api.requestExamReview, '', { token: t, body: { questionId: Q.tfFalse, reason: 'Step 2 is right.' }, params: { attemptId } });
-      expect(requested.status).toBe(201);
-      expect(contractErrors('ReviewRequestCreated', requested.body)).toEqual([]);
-      const request = (requested.body as { requestId: string }).requestId;
-      const grader = { adminId: id(123), groups: ['grader' as const] };
-      await createExamsAdmin({ db, now: () => NOW_MS }).decide(grader, request, Q.tfFalse, { score: 1, feedback: 'Accepted.' }, corr);
+      // A later grade of the same item (for example a replay) corrects it: the corrected final replaces the first.
+      await db.run(SYSTEM, async (tx) => {
+        await tx.query(`update exams.attempt_items set score = 1 where attempt_id = $1 and question_id = $2`, [attemptId, Q.tfFalse]);
+        await finalizeAttempt(tx, a.uid, attemptId, corr);
+      });
       const corrected = await call(api.getExamResult, '', { token: t, params: { attemptId } });
       expect(contractErrors('ExamResult', corrected.body)).toEqual([]);
       expect(corrected.body).toMatchObject({ gradingStatus: 'COMPLETE', score: 3, maxScore: 3, passed: true });
@@ -261,12 +258,12 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       await expect(attempt(Q.tfTrue, 'x')).rejects.toMatchObject({ status: 400 });
       await expect(attempt(id(98), true)).rejects.toMatchObject({ status: 404 });
 
-      // Pins the EXM-03 shortcut (no synchronous SymPy call yet): api.md defers only on a grader timeout or throttle.
+      // examsApi's SymPy grader has an open breaker, so the check is deferred, with the solution (ADR-0047).
       const deferred = await attempt(Q.symbolic, 'x*x');
       expect(deferred.status).toBe(202);
       expect(contractErrors('AttemptPending', deferred.body)).toEqual([]);
       const { attemptId } = deferred.body as { attemptId: string };
-      expect(deferred.body).toEqual({ attemptId, status: 'GRADING_DEFERRED' });
+      expect(deferred.body).toEqual({ attemptId, status: 'GRADING_DEFERRED', solution: 'x^2' });
       const queued = await owner.query(`select message from pgmq.q_exams_symbolic where message ->> 'attemptId' = $1`, [attemptId]);
       expect(queued.rows).toEqual([{ message: { attemptId, userId: a.uid, questionId: Q.symbolic, kind: 'exercise', correlationId: corr.correlationId } }]);
 

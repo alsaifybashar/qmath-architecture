@@ -70,6 +70,6 @@ export function examsEventHandlers(deps: ExamsHandlerDeps): EventHandlers {
     'config.deployed': (event, { tx }) => applyConfigDeployed(tx, 'exams', event.data, event.meta.occurredAt),
 
     'ai.grading.completed': (event, { tx }) =>
-      applyAiGrading(tx, event.data, { correlationId: event.meta.correlationId, causationId: event.meta.eventId }),
+      applyAiGrading(tx, event.data, { correlationId: event.meta.correlationId, causationId: event.meta.eventId }, deps.artifacts),
   };
 }
