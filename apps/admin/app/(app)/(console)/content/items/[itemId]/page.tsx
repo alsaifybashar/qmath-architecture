@@ -123,7 +123,11 @@ export default async function ItemPage({
         </p>
       )}
 
-      {editor ? (
+      {editor && itemType === 'examQuestion' ? (
+        <p>
+          {m.examQuestionHint} <Link href={`/content/questions?edit=${itemId}`}>{m.editSolution}</Link>
+        </p>
+      ) : editor ? (
         <section aria-labelledby="qc-editor">
           <h2 id="qc-editor">{from === undefined ? m.newDraft : `${m.editFrom} ${from}`}</h2>
           {source !== undefined && !source.ok ? (

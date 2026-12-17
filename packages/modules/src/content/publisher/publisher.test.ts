@@ -11,7 +11,7 @@ const CORR = '01JTESTC0RR000000000000000';
 const TOPIC = 'top_limits';
 
 const lessonBody = { markdown: '# Gränsvärden', title: 'Gränsvärden', changeNote: 'secret reviewer note', widgets: [{ type: 'graph' }] };
-const item: PublishItem = { itemId: ITEM, itemType: 'lesson', courseId: COURSE, premium: false, topicIds: [TOPIC], version: 3, locale: 'sv', body: lessonBody };
+const item: PublishItem = { itemId: ITEM, itemType: 'lesson', courseId: COURSE, premium: false, topicIds: [TOPIC], version: 3, bodies: { sv: lessonBody } };
 
 describe('buildArtifacts', () => {
   it('builds a content-hashed lesson bundle and a context pack without the change note', () => {
@@ -25,7 +25,7 @@ describe('buildArtifacts', () => {
     expect(a.contextPack?.json).not.toContain('secret');
     expect(a.bundle?.json).not.toContain('secret');
     expect(buildArtifacts(item).contentHash).toBe(a.contentHash);
-    expect(buildArtifacts({ ...item, body: { ...lessonBody, markdown: 'changed' } }).contentHash).not.toBe(a.contentHash);
+    expect(buildArtifacts({ ...item, bodies: { sv: { ...lessonBody, markdown: 'changed' } } }).contentHash).not.toBe(a.contentHash);
   });
 
   it('puts a premium lesson under the premium prefix', () => {
@@ -33,19 +33,23 @@ describe('buildArtifacts', () => {
   });
 
   it('rejects a context pack over 3,000 tokens', () => {
-    const big = { ...item, body: { ...lessonBody, markdown: 'x'.repeat(MAX_PACK_TOKENS * 3) } };
+    const big = { ...item, bodies: { sv: { ...lessonBody, markdown: 'x'.repeat(MAX_PACK_TOKENS * 3) } } };
     expect(() => buildArtifacts(big)).toThrow(PublishRejected);
     expect(estimateTokens('abcdef')).toBe(2);
   });
 
+  it('rejects a lesson version with more than one locale instead of dropping one', () => {
+    expect(() => buildArtifacts({ ...item, bodies: { en: lessonBody, sv: lessonBody } })).toThrow(PublishRejected);
+  });
+
   it('keeps graded items off public paths', () => {
-    const a = buildArtifacts({ ...item, itemType: 'examQuestion', body: { stem: 'q', answerKey: 42, changeNote: 'n' } });
+    const a = buildArtifacts({ ...item, itemType: 'examQuestion', bodies: { en: { stem: 'q', answerKey: 42, changeNote: 'n' }, sv: { changeNote: 'n' } } });
     expect(a.bundle).toBeUndefined();
     expect(a.contextPack).toBeUndefined();
     expect(a.gradingPack?.key).toBe(`grading-packs/${ITEM}/3.json`);
     expect(a.gradingPack?.json).toContain('answerKey');
     expect(a.gradingPack?.json).not.toContain('changeNote');
-    const viz = buildArtifacts({ ...item, itemType: 'visualization', body: {} });
+    const viz = buildArtifacts({ ...item, itemType: 'visualization', bodies: { en: {} } });
     expect(viz).toEqual({ contentHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
   });
 
@@ -62,7 +66,7 @@ interface Scenario {
   messages?: { msg_id: number; read_ct: number; message: unknown }[];
   lock?: boolean;
   job?: Record<string, unknown> | null;
-  version?: Record<string, unknown> | null;
+  version?: Record<string, unknown> | Record<string, unknown>[] | null;
   question?: Record<string, unknown> | null;
 }
 
@@ -81,7 +85,7 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
     if (text.includes('read_events')) return messages.splice(0, 1);
     if (text.includes('pg_try_advisory_xact_lock')) return [{ ok: s.lock ?? true }];
     if (text.includes('from content.publish_jobs j')) return job ? [job] : [];
-    if (text.startsWith('select locale, status, body')) return version ? [version] : [];
+    if (text.startsWith('select locale, status, body')) return Array.isArray(version) ? version : version ? [version] : [];
     if (text.includes('from content.questions')) return s.question === null ? [] : [s.question ?? bankQuestion];
     if (text.startsWith('select slug')) return [{ slug: 'calculus-one' }];
     if (text.includes('v.content_hash')) return [{ lesson_id: ITEM, premium: false, body: lessonBody, content_hash: 'b'.repeat(64) }];
@@ -140,10 +144,10 @@ describe('content publisher', () => {
   it('publishing sv supersedes only sv rows and sets only the sv live version, so en stays live', async () => {
     const { publish, sql } = setup();
     await publish();
-    expect(sql("set status = 'superseded'").map((c) => [c.text.includes('locale = $2'), c.values])).toEqual([[true, [ITEM, 'sv']]]);
+    expect(sql("set status = 'superseded'").map((c) => [c.text.includes('locale = any($2)'), c.values])).toEqual([[true, [ITEM, ['sv']]]]);
     const live = sql('published_version_sv = case')[0];
-    expect(live?.text).toContain("published_version_en = case $3::text when 'en' then $2 else published_version_en end");
-    expect(live?.values).toEqual([ITEM, 3, 'sv']);
+    expect(live?.text).toContain("published_version_en = case when 'en' = any($3) then $2 else published_version_en end");
+    expect(live?.values).toEqual([ITEM, 3, ['sv']]);
   });
 
   it('skips a job that already finished, so a redelivered message is harmless', async () => {
@@ -213,16 +217,28 @@ describe('content publisher', () => {
 
   const examJob = { id: JOB, item_id: ITEM, version: 2, action: 'publish', status: 'queued', correlation_id: null, item_type: 'examQuestion', course_id: COURSE, premium: false, topic_ids: [] };
 
-  it('publishes an exam question as a private grading pack only, with the answer key and the locale\'s solution', async () => {
-    const { publish, writes, sql } = setup({ job: examJob, version: { locale: 'sv', status: 'approved', body: { stem: 'q' } } });
+  const both = [{ locale: 'en', status: 'approved', body: { markdown: 'What is 2+2?' } }, { locale: 'sv', status: 'approved', body: { markdown: 'Vad är 2+2?' } }];
+
+  it('publishes both locales of an exam question version as one private grading pack with the answer key and solutions', async () => {
+    const { publish, writes, sql } = setup({ job: examJob, version: both });
     expect((await publish()).succeeded).toBe(1);
     expect(writes.map((w) => `${w.bucket}:${w.key}`)).toEqual([`private:grading-packs/${ITEM}/2.json`]);
     expect(sql('from content.questions')[0]?.values).toEqual([ITEM, 2]);
-    expect(JSON.parse(writes[0]?.json ?? '').question).toEqual({
-      type: 'numeric', stem: 'Vad är 2+2?', answerKey: 4, solution: 'Addera: $2+2=4$.', tolerance: 0.5,
-    });
+    const pack = JSON.parse(writes[0]?.json ?? '');
+    expect(pack.bodies).toEqual({ en: { markdown: 'What is 2+2?' }, sv: { markdown: 'Vad är 2+2?' } });
+    expect(pack.question).toEqual({ type: 'numeric', stem: bankQuestion.stem, answerKey: 4, solution: bankQuestion.solution, tolerance: 0.5 });
+    expect(sql("set status = 'superseded'")[0]?.values).toEqual([ITEM, ['en', 'sv']]);
+    expect(sql('published_version_en = case')[0]?.values).toEqual([ITEM, 2, ['en', 'sv']]);
     const envelope = JSON.parse(String(sql('.outbox (')[0]?.values[3]));
+    expect(envelope.data.locales).toEqual(['en', 'sv']);
     expect(envelope.data).not.toHaveProperty('contextPackKey');
+  });
+
+  it('refuses a version whose other locale is not approved', async () => {
+    const { publish, writes, sql } = setup({ job: examJob, version: [both[0] as Record<string, unknown>, { ...both[1], status: 'review' }] });
+    expect((await publish()).failed).toBe(1);
+    expect(writes).toEqual([]);
+    expect(sql('set error_code')[0]?.values).toEqual([JOB, 'VERSION_NOT_APPROVED', true]);
   });
 
   it('fails and dead-letters a graded item whose question is missing or has no solution, writing nothing', async () => {

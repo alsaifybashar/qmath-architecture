@@ -1,7 +1,7 @@
 import type { AdminComponents } from '@qmath/contracts/api';
 import Link from 'next/link';
 import { GET as listQuestions } from '../../../../api/admin/v1/cms/question-bank/route';
-import { SolutionEditor } from '../../../../../features/cms/editor';
+import { QuestionEditor, type QuestionDraft } from '../../../../../features/cms/editor';
 import { cmsMessages, outcome } from '../../../../../features/cms/messages';
 import { callAdmin, requireSection } from '../../../../../features/ops/admin-call';
 import { Notice } from '../../../../../features/ops/views';
@@ -11,15 +11,37 @@ import 'katex/dist/katex.min.css';
 
 type Question = AdminComponents['schemas']['Question'];
 
-/** The question bank, newest first, with the step-by-step solution editor for the question picked by `?edit=`. */
+const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+const BLANK: QuestionDraft = {
+  type: 'numeric', stemEn: '', stemSv: '', answerKey: '', tolerance: '', units: '', symbolicForm: '', rubric: '', solutionEn: '', solutionSv: '',
+};
+
+const draftOf = (x: Question): QuestionDraft => ({
+  type: x.type,
+  stemEn: x.stem.en,
+  stemSv: x.stem.sv,
+  answerKey: typeof x.answerKey === 'string' ? x.answerKey : JSON.stringify(x.answerKey),
+  tolerance: x.tolerance === undefined ? '' : String(x.tolerance),
+  units: x.units ?? '',
+  symbolicForm: x.symbolicForm ?? '',
+  rubric: x.rubric === undefined ? '' : JSON.stringify(x.rubric),
+  solutionEn: x.solution?.en ?? '',
+  solutionSv: x.solution?.sv ?? '',
+});
+
+/**
+ * The question bank, newest first. `?course=` opens a new exam question for that course; `?edit=` opens a question of
+ * this page in the editor (answer key and step-by-step solution, ADR-0045, ADR-0047).
+ */
 export default async function QuestionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string; edit?: string; done?: string; error?: string; ref?: string }>;
+  searchParams: Promise<{ cursor?: string; edit?: string; course?: string; done?: string; error?: string; ref?: string }>;
 }) {
   const { title } = await requireSection('content');
   const q = await searchParams;
   const cursor = typeof q.cursor === 'string' ? q.cursor : undefined;
+  const course = typeof q.course === 'string' && ULID.test(q.course) ? q.course : undefined;
   const query = cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`;
   const [m, list] = await Promise.all([
     cmsMessages(),
@@ -41,18 +63,18 @@ export default async function QuestionsPage({
           {m.auditRef} <code>{q.ref}</code>
         </p>
       )}
+      {course === undefined ? null : (
+        <section aria-labelledby="qc-question">
+          <h2 id="qc-question">{m.newExamQuestion}</h2>
+          <QuestionEditor courseId={course} initial={BLANK} m={m} />
+        </section>
+      )}
       {editing === undefined ? null : (
-        <section aria-labelledby="qc-solution">
-          <h2 id="qc-solution">
-            {m.solution}: <span lang="en">{editing.stem.en}</span>
+        <section aria-labelledby="qc-question">
+          <h2 id="qc-question">
+            {m.editSolution}: <code>{editing.questionId}</code> <Link href={`/content/items/${editing.questionId}`}>{m.reviewItem}</Link>
           </h2>
-          <SolutionEditor
-            key={editing.questionId}
-            questionId={editing.questionId}
-            question={JSON.stringify(questionWrite(editing))}
-            initial={editing.solution ?? { en: '', sv: '' }}
-            m={m}
-          />
+          <QuestionEditor key={`${editing.questionId}-${editing.version}`} questionId={editing.questionId} initial={draftOf(editing)} m={m} />
         </section>
       )}
       {!list.ok ? (
@@ -62,14 +84,14 @@ export default async function QuestionsPage({
       ) : list.body.items.length === 0 ? (
         <p>{m.noQuestions}</p>
       ) : (
-        <table>
+        <table className="qo-table">
           <thead>
             <tr>
               <th scope="col">{m.question}</th>
               <th scope="col">{m.version}</th>
               <th scope="col">{m.solution}</th>
               <th scope="col">
-                <span className="qa-muted">{m.edit}</span>
+                <span className="qo-sr">{m.edit}</span>
               </th>
             </tr>
           </thead>
@@ -102,9 +124,4 @@ export default async function QuestionsPage({
       </p>
     </>
   );
-}
-
-/** The QuestionWrite fields the save sends back unchanged; the read-only ones are left out. */
-function questionWrite({ questionId: _id, version: _v, updatedAt: _u, solution: _s, ...write }: Question) {
-  return write;
 }

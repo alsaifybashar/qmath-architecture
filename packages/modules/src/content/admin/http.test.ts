@@ -178,4 +178,20 @@ describe('CMS routes', () => {
     expect(portCalls[3]).toEqual(['updateQuestion', QID, solved]);
   });
 
+  it('creates an exam question under a course against ExamQuestionCreate (topicIds required), editors only', async () => {
+    const { api, portCalls, audits } = build(['cms-editor']);
+    const body = { ...question, topicIds: [QID], premium: true, solution: { en: 'a', sv: 'b' } };
+    const at = `/courses/${COURSE}/exam-questions`;
+    expect((await invoke(api.createExamQuestion, req(at, 'POST', body), args({ courseId: COURSE }))).status).toBe(201);
+    expect(portCalls).toEqual([['createExamQuestion', COURSE, body]]);
+    expect(audits.some((a) => a.action === 'cms.question.create' && a.targetType === 'course' && a.targetId === COURSE)).toBe(true);
+    for (const bad of [question, { ...body, topicIds: [] }, { ...body, topicIds: ['nope'] }, { ...body, extra: 1 }]) {
+      expect((await invoke(api.createExamQuestion, req(at, 'POST', bad), args({ courseId: COURSE }))).status).toBe(400);
+    }
+    expect((await invoke(api.createExamQuestion, req('/courses/x/exam-questions', 'POST', body), args({ courseId: 'x' }))).status).toBe(404);
+    const reviewer = build(['cms-reviewer']);
+    expect((await invoke(reviewer.api.createExamQuestion, req(at, 'POST', body), args({ courseId: COURSE }))).status).toBe(403);
+    expect(reviewer.portCalls).toEqual([]);
+    expect(portCalls).toHaveLength(1);
+  });
 });

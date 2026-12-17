@@ -4,7 +4,7 @@ import type { HttpResult, ValidationIssue } from '@qmath/server';
 import { z } from 'zod';
 import { createJob } from '../../admin/index.js';
 import type { AdminContext, WithAdmin } from '../../admin/index.js';
-import type { AssetUploadInput, CmsCourseInput, CmsLessonInput, CmsVersionInput, ContentAdminPort, QuestionInput } from './index.js';
+import type { AssetUploadInput, CmsCourseInput, CmsLessonInput, CmsVersionInput, ContentAdminPort, ExamQuestionInput, QuestionInput } from './index.js';
 
 /** Next.js 15 passes dynamic segments as a promise. */
 export interface CmsRouteArgs {
@@ -45,6 +45,7 @@ const questionSchema = z.strictObject({
   topicIds: z.array(ulidSchema).min(1).max(20).optional(),
   premium: z.boolean().optional(),
 });
+const examQuestionSchema = questionSchema.extend({ topicIds: z.array(ulidSchema).min(1).max(20) });
 
 const EDITOR: readonly AdminGroup[] = ['cms-editor'];
 const REVIEWER: readonly AdminGroup[] = ['cms-reviewer'];
@@ -190,6 +191,10 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
     /** `POST /v1/cms/question-bank`: 201. Deprecated by ADR-0045 for `POST /v1/cms/courses/{courseId}/exam-questions`. */
     createQuestion: write(EDITOR, 'cms.question.create', undefined, async (ctx, raw) =>
       ok(await port.createQuestion(ctx.admin, parse<QuestionInput>(questionSchema, raw)), 201),
+    ),
+    /** `POST /v1/cms/courses/{courseId}/exam-questions`: 201, the question and its examQuestion item at version 1. */
+    createExamQuestion: write(EDITOR, 'cms.question.create', course, async (ctx, raw, args) =>
+      ok(await port.createExamQuestion(ctx.admin, await idOf(args, 'courseId'), parse<ExamQuestionInput>(examQuestionSchema, raw)), 201),
     ),
     /** `PUT /v1/cms/question-bank/{questionId}`: the next version. */
     updateQuestion: write(EDITOR, 'cms.question.update', question, async (ctx, raw, args) =>
