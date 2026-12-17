@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ExamContentSource, PublishedQuestion, PublishedTemplate } from '../../../src/exams/templates/projection.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { signIn } from '../profile/support.js';
-import { COURSE, START, TEMPLATE, call, consumerFor, emptyQueue, event, examsApi, id, outbox, seedExam, send } from './support.js';
+import { COURSE, START, TEMPLATE, call, consumerFor, emptyQueue, event, examsApi, id, memoryArtifacts, outbox, seedExam, send } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -115,11 +115,12 @@ describe.skipIf(url === undefined)('exams consumer against Postgres', () => {
   it('dead-letters a malformed message at once and a failing one after its fifth read, without blocking the rest', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
-      const { consume } = consumerFor(dbFor('exams'), NOW_MS, none);
+      const storageDown = { ...memoryArtifacts(), erase: async () => Promise.reject(new Error('storage down')) };
+      const { consume } = consumerFor(dbFor('exams'), NOW_MS, none, storageDown);
       await emptyQueue(owner);
       await owner.query('delete from pgmq.q_exams_events_dlq');
-      // ai.grading.completed has no exams handler yet (EXM-06d), so the handler throws and the message is retried.
-      await send(owner, event('ai.grading.completed', {}, { eventId: id(230) }));
+      // Storage is down, so the erasure throws before deleting anything and the message is retried.
+      await send(owner, event('user.deleted', { userId: id(233) }, { eventId: id(230) }));
       await send(owner, { ...event('subscription.changed', {}, { eventId: id(232) }), data: { userId: 'not-a-subscription' } });
       await send(owner, event('config.deployed', { version: 'it-2', modulesInMaintenance: [] }, { eventId: id(231) }));
       expect((await consume()).body).toMatchObject({ read: 3, failed: 1, 'dead-lettered': 1, handled: 1 });
@@ -127,7 +128,7 @@ describe.skipIf(url === undefined)('exams consumer against Postgres', () => {
       await owner.query(`update pgmq.q_exams_events set read_ct = 5, vt = now()`);
       expect((await consume()).body).toMatchObject({ read: 0 });
       const dlq = await owner.query<{ type: string | null }>(`select message ->> 'detail-type' as type from pgmq.q_exams_events_dlq order by msg_id`);
-      expect(dlq.rows).toEqual([{ type: 'subscription.changed' }, { type: 'ai.grading.completed' }]);
+      expect(dlq.rows).toEqual([{ type: 'subscription.changed' }, { type: 'user.deleted' }]);
       expect((await owner.query('select count(*)::int as n from pgmq.q_exams_events')).rows[0]).toEqual({ n: 0 });
     } finally {
       await rollback();

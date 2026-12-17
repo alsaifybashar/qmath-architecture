@@ -5,6 +5,7 @@ import { endComplimentaryGrants } from '@qmath/modules/billing/complimentary';
 import { createStripeAdapter } from '@qmath/modules/billing/stripe';
 import { processStripeBatch } from '@qmath/modules/billing/stripe-processor';
 import { createContentPublisher, s3PublishStore } from '@qmath/modules/content/publisher';
+import { s3ExamArtifacts } from '@qmath/modules/exams/ai';
 import { autosubmitSweep } from '@qmath/modules/exams/autosubmit';
 import { drainSymbolic, httpSymbolicGrader } from '@qmath/modules/exams/symbolic';
 import { checkTrackers, s3ErasureLedger } from '@qmath/modules/profile/gdpr-orchestrator';
@@ -78,6 +79,7 @@ const publish = once(() =>
 // One instance per function instance, so the breaker remembers failures across runs.
 const grader = once(() => httpSymbolicGrader({ url: required('GRADER_URL'), secret: required('GRADER_SECRET') }));
 const ledger = once(() => s3ErasureLedger(aws(), required('AUDIT_BUCKET')));
+const examArtifacts = once(() => s3ExamArtifacts());
 const stripe = once(() => ({
   stripe: createStripeAdapter({
     secretKey: required('STRIPE_SECRET_KEY'),
@@ -90,7 +92,7 @@ const stripe = once(() => ({
 export const jobs: Record<string, Job> = {
   'content-publish': { run: () => publish()(), report: (e) => reportContentError(e) },
   'exam-autosubmit': {
-    run: () => autosubmitSweep(db('exams'), { onError: (_attemptId, e) => reportExamsError(e) }),
+    run: () => autosubmitSweep(db('exams'), examArtifacts(), { onError: (_attemptId, e) => reportExamsError(e) }),
     report: (e) => reportExamsError(e),
   },
   // ADR-0032: batches of 20 grader calls (5 s each) until the queue is empty or 20 s have passed.

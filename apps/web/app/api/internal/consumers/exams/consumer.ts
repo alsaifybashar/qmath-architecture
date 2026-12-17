@@ -2,6 +2,7 @@ import type { HttpResult } from '@qmath/server';
 import { logJson } from '@qmath/server/next';
 import { createModuleDb } from '@qmath/modules';
 import { s3ExportWriter } from '@qmath/modules/content/privacy';
+import { s3ExamArtifacts } from '@qmath/modules/exams/ai';
 import { createExamsConsumer } from '@qmath/modules/exams/events';
 import { reportExamsError } from '@qmath/modules/exams/ops';
 import { createExamContentSource } from '@qmath/modules/content/exam-source';
@@ -21,6 +22,7 @@ export function consume(request: Request): Promise<HttpResult> {
         secrets: consumerSecrets,
         // The generic Storage writer; the exams handler names its own key (staging/{exportRequestId}/exams.json).
         writeExportPart: s3ExportWriter(),
+        artifacts: s3ExamArtifacts(),
         // Content's reader on content's own role: exams never reads content tables (README §4.3).
         content: createExamContentSource(createModuleDb('content'), logJson),
         log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),

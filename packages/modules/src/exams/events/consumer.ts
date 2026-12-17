@@ -3,6 +3,7 @@ import type { Database, DrainLogEntry, DrainResult } from '@qmath/events';
 import { problems } from '@qmath/server';
 import type { HttpResult, SharedSecrets } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
+import type { ExamArtifacts } from '../ai/artifacts.js';
 import type { ExamContentSource } from '../templates/projection.js';
 import { examsEventHandlers } from './handlers.js';
 import type { WriteExportPart } from './handlers.js';
@@ -16,6 +17,8 @@ export interface ExamsConsumerDeps {
   secrets: () => SharedSecrets;
   /** Stores GDPR export parts in the `gdpr-exports` bucket (events.md §6.2). */
   writeExportPart: WriteExportPart;
+  /** The `exam-artifacts` bucket; erasure deletes the student's prefix. */
+  artifacts: ExamArtifacts;
   /** Reads published exam questions and templates, answer keys included, from content (README §4.4). */
   content: ExamContentSource;
   /** Receives one entry per message: IDs and outcomes only. */
@@ -41,7 +44,7 @@ export function drainDatabase(db: ModuleDb): Database {
 export function createExamsConsumer(deps: ExamsConsumerDeps) {
   const now = deps.now ?? Date.now;
   const database = drainDatabase(deps.db);
-  const handlers = examsEventHandlers({ content: deps.content, writeExportPart: deps.writeExportPart });
+  const handlers = examsEventHandlers({ content: deps.content, writeExportPart: deps.writeExportPart, artifacts: deps.artifacts });
 
   return async function consume(request: Request): Promise<HttpResult> {
     if (!verifyConsumerToken(request.headers.get('authorization'), 'exams', deps.secrets(), now() / 1000)) {

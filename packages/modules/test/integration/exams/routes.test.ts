@@ -6,7 +6,7 @@ import { finalizeAttempt } from '../../../src/exams/repo/exams-repo.js';
 import { applyConfigDeployed } from '../../../src/maintenance.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { signIn } from '../profile/support.js';
-import { COURSE, Q, START, SYSTEM, TEMPLATE, TOPIC, call, contractErrors, corr, examsApi, id, outbox, seedExam } from './support.js';
+import { COURSE, Q, START, SYSTEM, TEMPLATE, TOPIC, call, contractErrors, corr, examsApi, id, memoryArtifacts, outbox, seedExam } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -111,7 +111,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       const boom = new Error('crash after the outbox write');
       await expect(
         db.run(SYSTEM, async (tx) => {
-          expect(await submitAttempt(tx, a.uid, attemptId, 'manual', corr.correlationId, NOW_MS)).toMatchObject({ gradingStatus: 'COMPLETE' });
+          expect(await submitAttempt(tx, memoryArtifacts(), a.uid, attemptId, 'manual', corr.correlationId, NOW_MS)).toMatchObject({ gradingStatus: 'COMPLETE' });
           throw boom;
         }),
       ).rejects.toBe(boom);
@@ -226,12 +226,12 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       expect(closedAfter.rows).toEqual([{ sec: 15 }]);
 
       const errors: string[] = [];
-      const sweep = await autosubmitSweep(db, { now: NOW_MS + 60_000 + 15_001, onError: (attemptId) => errors.push(attemptId) });
+      const sweep = await autosubmitSweep(db, memoryArtifacts(), { now: NOW_MS + 60_000 + 15_001, onError: (attemptId) => errors.push(attemptId) });
       expect(errors).toEqual([]);
       expect(sweep.submitted).toBeGreaterThanOrEqual(2);
       const statuses = await owner.query(`select attempt_id, status from exams.attempts where user_id = $1 order by attempt_id`, [a.uid]);
       expect(statuses.rows.every((r: { status: string }) => r.status === 'SUBMITTED')).toBe(true);
-      const again = await autosubmitSweep(db, { now: NOW_MS + 60_000 + 15_001 });
+      const again = await autosubmitSweep(db, memoryArtifacts(), { now: NOW_MS + 60_000 + 15_001 });
       expect(again.submitted).toBe(0);
 
       const submittedEvents = (await outbox(owner, 'exam.submitted', a.uid)).map((e) => e.data as { attemptId: string; reason: string });

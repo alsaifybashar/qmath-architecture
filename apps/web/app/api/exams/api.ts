@@ -2,6 +2,7 @@ import { bearerToken, createSessionClient, createTokenVerifier, sessionAccessTok
 import { cookies } from 'next/headers';
 import { MaintenanceChecker, createIdempotencyRunner } from '@qmath/server';
 import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/modules';
+import { s3ExamArtifacts } from '@qmath/modules/exams/ai';
 // Relative path until @qmath/modules exports ./exams (its package.json is outside this task).
 import { createExamsApi } from '../../../../../packages/modules/dist/exams/index.js';
 import type { ExamsApi } from '../../../../../packages/modules/dist/exams/index.js';
@@ -19,6 +20,7 @@ export function examsApi(): ExamsApi {
     maintenance: new MaintenanceChecker({ module: 'exams', load: maintenanceSource(db, 'exams') }),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'exams') }),
     verifyToken: createTokenVerifier({ supabaseUrl }),
+    artifacts: s3ExamArtifacts(),
     accessToken: async (request) =>
       bearerToken(request.headers.get('authorization')) ?? (await sessionAccessToken(createSessionClient(await cookies()))),
     configured: () =>

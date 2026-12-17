@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eventFixtures } from '@qmath/contracts/events';
 import type { ConsumedEvent, HandlerContext, Sql } from '@qmath/events';
+import type { ExamArtifacts } from '../ai/artifacts.js';
 import type { ExamContentSource } from '../templates/projection.js';
 import { examsEventHandlers } from './handlers.js';
 
@@ -24,7 +25,9 @@ function consumed<K extends keyof typeof eventFixtures>(detailType: K, data?: ob
 
 const noContent: ExamContentSource = { question: async () => undefined, template: async () => undefined };
 const ctx = (tx: Sql, over: Partial<HandlerContext> = {}): HandlerContext => ({ tx, replayName: null, sideEffects: true, ...over });
-const handlers = (writeExportPart: (key: string, body: string) => Promise<void> = async () => undefined) => examsEventHandlers({ content: noContent, writeExportPart });
+const noArtifacts: ExamArtifacts = { put: async () => undefined, erase: async () => 0 };
+const handlers = (writeExportPart: (key: string, body: string) => Promise<void> = async () => undefined, artifacts = noArtifacts) =>
+  examsEventHandlers({ content: noContent, writeExportPart, artifacts });
 const outbox = (calls: { text: string; values: readonly unknown[] }[]) =>
   calls.filter((c) => c.text.includes('.outbox (event_id')).map((c) => JSON.parse(c.values[3] as string) as { 'detail-type': string; data: Record<string, unknown> });
 
@@ -43,17 +46,28 @@ describe('exams event handlers', () => {
     expect(calls[0]?.text).toContain('where e.stripe_event_created is null or e.stripe_event_created < excluded.stripe_event_created');
   });
 
-  it('user.deleted erases the user, tombstones them and reports counts in the same transaction', async () => {
+  it('user.deleted erases the user and their exam-artifacts files, tombstones them and reports counts in the same transaction', async () => {
     const { tx, calls } = recorder((text) => (text.includes('count(*)') || text.includes('erase_outbox') ? [{ n: 2 }] : []));
-    await handlers()['user.deleted']?.(consumed('user.deleted', { ...eventFixtures['user.deleted'].data, userId: USER }), ctx(tx));
+    const erased: string[] = [];
+    const artifacts = { put: async () => undefined, erase: async (userId: string) => (erased.push(userId), 3) };
+    await handlers(undefined, artifacts)['user.deleted']?.(consumed('user.deleted', { ...eventFixtures['user.deleted'].data, userId: USER }), ctx(tx));
+    expect(erased).toEqual([USER]);
     const sql = calls.map((c) => c.text).join('\n');
     for (const table of ['attempts', 'exercise_attempts', 'entitlements']) expect(sql).toContain(`delete from exams.${table} where user_id = $1`);
     expect(sql).toMatch(/insert into "?exams"?\.tombstones/);
     const [event] = outbox(calls);
     expect(event).toMatchObject({ 'detail-type': 'gdpr.erasure.completed', data: { userId: USER, module: 'exams' } });
     expect(Object.keys(event?.data['deletedCounts'] as object).sort()).toEqual(
-      ['attempt_items', 'attempts', 'entitlements', 'exercise_attempts', 'idempotency_keys', 'outbox', 'review_requests', 'symbolic_queue'],
+      ['attempt_items', 'attempts', 'entitlements', 'exam_artifacts', 'exercise_attempts', 'idempotency_keys', 'outbox', 'review_requests', 'symbolic_queue'],
     );
+    expect(event?.data['deletedCounts']).toMatchObject({ exam_artifacts: 3 });
+  });
+
+  it('user.deleted deletes no rows and reports nothing when Storage fails, so the message retries', async () => {
+    const { tx, calls } = recorder();
+    const artifacts = { put: async () => undefined, erase: async () => { throw new Error('storage down'); } };
+    await expect(handlers(undefined, artifacts)['user.deleted']?.(consumed('user.deleted'), ctx(tx))).rejects.toThrow('storage down');
+    expect(calls).toEqual([]);
   });
 
   it('user.export.requested writes the exams part, then reports it', async () => {
@@ -88,8 +102,11 @@ describe('exams event handlers', () => {
     expect(calls[0]?.text).toContain('update exams.question_bank set unpublished_at = now()');
   });
 
-  it('ai.grading.completed throws until EXM-06d, so a result is dead-lettered rather than dropped', async () => {
-    const { tx } = recorder();
-    await expect(handlers()['ai.grading.completed']?.(consumed('ai.grading.completed'), ctx(tx))).rejects.toThrow(/EXM-06d/);
+  it('ai.grading.completed writes the grade back and finalises the exam with the event as cause', async () => {
+    const { tx, calls } = recorder((text) => (text.includes('select user_id from exams.attempts') ? [{ user_id: USER }] : text.includes('returning 1') ? [{}] : []));
+    const completed = consumed('ai.grading.completed');
+    await handlers()['ai.grading.completed']?.(completed, ctx(tx));
+    expect(calls.some((c) => c.text.includes('update exams.attempt_items'))).toBe(true);
+    expect(calls.some((c) => c.text.includes('for update of a'))).toBe(true);
   });
 });

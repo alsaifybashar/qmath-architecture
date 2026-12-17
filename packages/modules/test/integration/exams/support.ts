@@ -4,6 +4,7 @@ import { assertPublishable, buildEnvelope, signConsumerToken, type EventEnvelope
 import { MaintenanceChecker, createIdempotencyRunner, type HttpResult } from '@qmath/server';
 import type pg from 'pg';
 import type { ModuleDb } from '../../../src/db.js';
+import type { ExamArtifacts } from '../../../src/exams/ai/index.js';
 import { createExamsConsumer } from '../../../src/exams/events/index.js';
 import { createExamsApi, type ExamsHandler } from '../../../src/exams/index.js';
 import type { ExamContentSource } from '../../../src/exams/templates/projection.js';
@@ -47,13 +48,28 @@ export async function seedExam(owner: pg.Client, opts: { durationSec?: number } 
   );
 }
 
+/** An in-memory `exam-artifacts` bucket. */
+export function memoryArtifacts(): ExamArtifacts & { files: Map<string, string> } {
+  const files = new Map<string, string>();
+  return {
+    files,
+    put: async (key, body) => void files.set(key, body),
+    erase: async (userId) => {
+      const keys = [...files.keys()].filter((k) => k.startsWith(`${userId}/`));
+      for (const k of keys) files.delete(k);
+      return keys.length;
+    },
+  };
+}
+
 /** The student routes with the real verifier, idempotency store and the module's own maintenance copy. */
-export function examsApi(db: ModuleDb, nowMs: number, configured = true) {
+export function examsApi(db: ModuleDb, nowMs: number, configured = true, artifacts: ExamArtifacts = memoryArtifacts()) {
   return createExamsApi({
     db,
     maintenance: new MaintenanceChecker({ module: 'exams', load: maintenanceSource(db, 'exams'), ttlMs: 0 }),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'exams') }),
     verifyToken: verify,
+    artifacts,
     accessToken: async (request) => bearerToken(request.headers.get('authorization')) ?? undefined,
     configured: () => configured,
     version: 'it',
@@ -80,17 +96,19 @@ export function call<P>(
 }
 
 /** The consumer route with a capturing export store; `consume(secret)` posts a signed request. */
-export function consumerFor(db: ModuleDb, nowMs: number, content: ExamContentSource) {
+export function consumerFor(db: ModuleDb, nowMs: number, content: ExamContentSource, artifacts = memoryArtifacts()) {
   const written: { key: string; body: string }[] = [];
   const consume = createExamsConsumer({
     db,
     secrets: () => ({ current: SECRET }),
     writeExportPart: async (key, body) => void written.push({ key, body }),
+    artifacts,
     content,
     now: () => nowMs,
   });
   return {
     written,
+    artifacts,
     consume: (secret = SECRET) =>
       consume(
         new Request('https://qmath.test/api/internal/consumers/exams', {

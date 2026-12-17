@@ -219,8 +219,8 @@ export async function closeExam(tx: Sql, userId: string, attemptId: string, subm
 }
 
 export async function itemsToGrade(tx: Sql, userId: string, attemptId: string) {
-  const { rows } = await tx.query<Question & { question_id: string; answer: unknown; tolerance: string | null }>(
-    `select i.question_id, i.answer, ${QUESTION_KEY}
+  const { rows } = await tx.query<Question & { question_id: string; question_version: number; answer: unknown; tolerance: string | null }>(
+    `select i.question_id, i.question_version, i.answer, ${QUESTION_KEY}
        from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id where i.user_id = $1 and i.attempt_id = $2`,
     [userId, attemptId],
   );

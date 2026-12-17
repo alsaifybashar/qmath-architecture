@@ -9,6 +9,7 @@ const A2 = '01JF9A00000000000000000012';
 const A3 = '01JF9A00000000000000000013';
 const Q1 = '01JF9A00000000000000000007';
 const Q2 = '01JF9A00000000000000000008';
+const artifacts = { put: async () => undefined, erase: async () => 0 };
 const tf = { type: 'tf', answerKey: true, tolerance: null, units: null, rubric: null };
 const symbolic = { type: 'symbolic', answerKey: 'x^2', tolerance: null, units: null, rubric: null };
 
@@ -34,7 +35,7 @@ const outbox = (calls: { text: string; values: readonly unknown[] }[]) =>
 describe('exam-autosubmit sweep', () => {
   it('scans only attempts past deadline + 15 s, as the system actor, oldest first', async () => {
     const { db, calls } = world([]);
-    expect(await autosubmitSweep(db, { now: NOW })).toEqual({ due: 0, submitted: 0, skipped: 0, failed: 0 });
+    expect(await autosubmitSweep(db, artifacts, { now: NOW })).toEqual({ due: 0, submitted: 0, skipped: 0, failed: 0 });
     expect(calls[0]?.actor).toEqual({ kind: 'system' });
     expect(calls[0]?.text).toContain('order by deadline limit $2');
     expect(calls[0]?.values).toEqual(['2026-12-12T09:59:45.000Z', 500]);
@@ -43,7 +44,7 @@ describe('exam-autosubmit sweep', () => {
   it('submits each due attempt at deadline + grace, grades auto items, queues symbolic ones and emits exam.submitted', async () => {
     const deadline = new Date(NOW - 120_000);
     const { db, calls } = world([{ attempt_id: A1, deadline }]);
-    expect(await autosubmitSweep(db, { now: NOW })).toEqual({ due: 1, submitted: 1, skipped: 0, failed: 0 });
+    expect(await autosubmitSweep(db, artifacts, { now: NOW })).toEqual({ due: 1, submitted: 1, skipped: 0, failed: 0 });
     expect(calls.find((c) => c.text.includes("set status = 'SUBMITTED'"))?.values).toEqual([USER, A1, '2026-12-12T09:58:15Z']);
     expect(calls.some((c) => c.text.includes("pgmq.send('exams_symbolic'"))).toBe(true);
     expect(calls.filter((c) => c.actor.kind !== 'system')).toEqual([]);
@@ -55,7 +56,7 @@ describe('exam-autosubmit sweep', () => {
   it('is idempotent: an attempt the student or another sweep already submitted is skipped with no event', async () => {
     const due = [{ attempt_id: A1, deadline: new Date(NOW - 60_000) }];
     const { db, calls } = world(due, { active: new Set() });
-    expect(await autosubmitSweep(db, { now: NOW })).toEqual({ due: 1, submitted: 0, skipped: 1, failed: 0 });
+    expect(await autosubmitSweep(db, artifacts, { now: NOW })).toEqual({ due: 1, submitted: 0, skipped: 1, failed: 0 });
     expect(outbox(calls)).toEqual([]);
     expect(calls.some((c) => c.text.includes('pgmq.send'))).toBe(false);
   });
@@ -64,7 +65,7 @@ describe('exam-autosubmit sweep', () => {
     const due = [A1, A2, A3].map((attempt_id) => ({ attempt_id, deadline: new Date(NOW - 60_000) }));
     const errors: string[] = [];
     const { db, calls } = world(due, { failOn: A2 });
-    const result = await autosubmitSweep(db, { now: NOW, onError: (id) => errors.push(id) });
+    const result = await autosubmitSweep(db, artifacts, { now: NOW, onError: (id) => errors.push(id) });
     expect(result).toEqual({ due: 3, submitted: 2, skipped: 0, failed: 1 });
     expect(errors).toEqual([A2]);
     expect(outbox(calls).map((e) => e.data['attemptId'])).toEqual([A1, A3]);
@@ -72,6 +73,6 @@ describe('exam-autosubmit sweep', () => {
 
   it('propagates a failed scan so the job run is marked failed', async () => {
     const { db } = { db: fakeDb(() => new Error('database down')).db };
-    await expect(autosubmitSweep(db, { now: NOW })).rejects.toThrow('database down');
+    await expect(autosubmitSweep(db, artifacts, { now: NOW })).rejects.toThrow('database down');
   });
 });
