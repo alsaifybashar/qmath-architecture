@@ -1,5 +1,5 @@
-import { MaintenanceChecker } from '@qmath/server';
-import { createModuleDb, maintenanceSource } from '@qmath/modules';
+import { createModuleDb } from '@qmath/modules';
+import { billingMaintenance } from '@qmath/modules/billing/ops';
 import { createStripeAdapter } from '@qmath/modules/billing/stripe';
 import { createStripeWebhook } from '@qmath/modules/billing/stripe-webhook';
 import { route } from '../../../api';
@@ -16,7 +16,7 @@ function webhook() {
   const stripe = createStripeAdapter({ secretKey: undefined, webhookSecret: process.env['STRIPE_WEBHOOK_SECRET'], appBaseUrl: '' });
   handle = createStripeWebhook({
     db,
-    maintenance: new MaintenanceChecker({ module: 'billing', load: maintenanceSource(db, 'billing') }),
+    maintenance: billingMaintenance(db),
     verify: stripe.verifyWebhook,
   });
   return handle;

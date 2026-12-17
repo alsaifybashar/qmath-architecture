@@ -10,11 +10,15 @@ import { drainSymbolic, httpSymbolicGrader } from '@qmath/modules/exams/symbolic
 import { checkTrackers, s3ErasureLedger } from '@qmath/modules/profile/gdpr-orchestrator';
 import { reportAdaptiveError, reportAdaptiveQueueMetrics } from '@qmath/modules/adaptive/ops';
 import { reportAdminQueueMetrics } from '@qmath/modules/admin/ops';
+import { reportBillingError, reportBillingQueueMetrics } from '@qmath/modules/billing/ops';
 import { reportAnalyticsError, reportAnalyticsQueueMetrics } from '@qmath/modules/analytics/ops';
 import { reportContentError, reportContentQueueMetrics } from '@qmath/modules/content/ops';
 import { reportExamsError, reportExamsQueueMetrics } from '@qmath/modules/exams/ops';
+import { reportGamificationQueueMetrics } from '@qmath/modules/gamification/ops';
 import { reportNotificationsQueueMetrics } from '@qmath/modules/notifications/ops';
-import { reportPlannerQueueMetrics } from '@qmath/modules/planner/ops';
+import { runStreakAtRisk } from '@qmath/modules/planner/habits';
+import { reportPlannerError, reportPlannerQueueMetrics } from '@qmath/modules/planner/ops';
+import { runDailyDigest, runReminders } from '@qmath/modules/planner/reminders';
 import { reportProfileError, reportProfileQueueMetrics } from '@qmath/modules/profile/ops';
 import { reportTutorQueueMetrics } from '@qmath/modules/tutor/ops';
 import { createLogger, createMetrics, logMetricSink, reportError } from '@qmath/server/obs';
@@ -58,6 +62,7 @@ const QUEUE_METRICS = [
   ['profile', reportProfileQueueMetrics], ['content', reportContentQueueMetrics], ['exams', reportExamsQueueMetrics],
   ['tutor', reportTutorQueueMetrics], ['analytics', reportAnalyticsQueueMetrics], ['adaptive', reportAdaptiveQueueMetrics],
   ['notifications', reportNotificationsQueueMetrics], ['admin', reportAdminQueueMetrics], ['planner', reportPlannerQueueMetrics],
+  ['gamification', reportGamificationQueueMetrics], ['billing', reportBillingQueueMetrics],
 ] as const;
 
 /** Built on first use, so `next build` needs no settings and a variable one job lacks cannot fail another job. */
@@ -123,7 +128,11 @@ export const jobs: Record<string, Job> = {
   // One batch per call: 4 messages x 12 s worst case (two Stripe reads at 3 s x 2) stays inside maxDuration (ADR-0032).
   'billing-stripe': {
     run: () => processStripeBatch({ db: db('billing'), ...stripe(), log: (entry) => logger.info('stripe event', { ...entry }) }),
-    report: (e) => reportError(e, { module: 'billing' }),
+    report: (e) => reportBillingError(e),
   },
-  'billing-complimentary': { run: () => endComplimentaryGrants(db('billing')), report: (e) => reportError(e, { module: 'billing' }) },
+  'billing-complimentary': { run: () => endComplimentaryGrants(db('billing')), report: (e) => reportBillingError(e) },
+  'planner-reminders': { run: () => runReminders(db('planner')), report: (e) => reportPlannerError(e) },
+  // Hourly; each acts only in its Europe/Stockholm hour (06:30 digest, 19:00 streak-at-risk), so DST needs no reschedule.
+  'planner-daily-digest': { run: () => runDailyDigest(db('planner')), report: (e) => reportPlannerError(e) },
+  'streak-at-risk': { run: () => runStreakAtRisk(db('planner')), report: (e) => reportPlannerError(e) },
 };

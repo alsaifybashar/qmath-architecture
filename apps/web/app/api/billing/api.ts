@@ -1,7 +1,8 @@
 import { bearerToken, createSessionClient, createTokenVerifier, sessionAccessToken } from '@qmath/authz';
 import { cookies } from 'next/headers';
-import { MaintenanceChecker, STRIPE_IDEMPOTENCY_TTL_SEC, createIdempotencyRunner } from '@qmath/server';
-import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/modules';
+import { STRIPE_IDEMPOTENCY_TTL_SEC, createIdempotencyRunner } from '@qmath/server';
+import { createModuleDb, pgIdempotencyStore } from '@qmath/modules';
+import { billingMaintenance } from '@qmath/modules/billing/ops';
 // Relative path until @qmath/modules exports ./billing (its package.json is outside this task).
 import { createBillingApi, parsePlans } from '../../../../../packages/modules/dist/billing/index.js';
 import type { BillingApi } from '../../../../../packages/modules/dist/billing/index.js';
@@ -26,7 +27,7 @@ export function billingApi(): BillingApi {
   }
   api = createBillingApi({
     db,
-    maintenance: new MaintenanceChecker({ module: 'billing', load: maintenanceSource(db, 'billing') }),
+    maintenance: billingMaintenance(db),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'billing'), expiresAfterSeconds: STRIPE_IDEMPOTENCY_TTL_SEC }),
     verifyToken: createTokenVerifier({ supabaseUrl }),
     accessToken: async (request) =>

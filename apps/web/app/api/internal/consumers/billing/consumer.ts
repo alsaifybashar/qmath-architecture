@@ -1,13 +1,11 @@
 import type { HttpResult } from '@qmath/server';
-import { reportError } from '@qmath/server/obs';
 import { logJson } from '@qmath/server/next';
 import { createModuleDb } from '@qmath/modules';
 import { createBillingConsumer } from '@qmath/modules/billing/events';
+import { reportBillingError } from '@qmath/modules/billing/ops';
 import { createStripeAdapter } from '@qmath/modules/billing/stripe';
 import { s3ExportWriter } from '@qmath/modules/content/privacy';
 import { consumerSecrets, guardConsumer } from '../../jobs/internal';
-
-const report = (error: unknown) => reportError(error, { module: 'billing' });
 
 let consumer: ((request: Request) => Promise<HttpResult>) | undefined;
 
@@ -20,7 +18,7 @@ export function consume(request: Request): Promise<HttpResult> {
     const db = createModuleDb('billing');
     consumer = guardConsumer(
       'billing',
-      report,
+      (error) => reportBillingError(error),
       createBillingConsumer({
         db,
         secrets: consumerSecrets,
