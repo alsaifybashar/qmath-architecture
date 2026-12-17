@@ -1,5 +1,5 @@
 begin;
-select plan(11);
+select plan(13);
 
 select has_column('exams', 'question_bank', 'solution', 'exams.question_bank carries the step-by-step solution');
 select has_column('exams', 'attempt_items', 'ai_feedback', 'exam items carry the AI step feedback');
@@ -39,6 +39,14 @@ select throws_ok(
     values ('01J7EXGQ000000000000000002', 1, 'tf', '{"en":"Q","sv":"Q"}', 'true', '"text"', now())$$,
   '23514', null, 'the solution is a bilingual object'
 );
+
+-- Another student sees none of the AI feedback; the owner sees their own.
+select set_config('qm.actor', '', true);
+select set_config('request.jwt.claims', '{"role": "authenticated", "qm:uid": "01J7EXGS000000000000000002"}', true);
+select is_empty($$select ai_feedback from exams.attempt_items union all select ai_feedback from exams.exercise_attempts$$,
+  'another student cannot read the AI feedback');
+select set_config('request.jwt.claims', '{"role": "authenticated", "qm:uid": "01J7EXGS000000000000000001"}', true);
+select is((select ai_feedback ->> 'feedback' from exams.attempt_items), 'f', 'the owner reads their own AI feedback');
 reset role;
 
 set local role qm_content;
