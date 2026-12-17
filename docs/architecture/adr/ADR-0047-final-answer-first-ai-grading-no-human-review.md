@@ -53,6 +53,8 @@
   - Tutor AI grader: drop `NEEDS_REVIEW` and Nova, send oversized answers straight to Sonnet, add the solution to the prompt, and make the Bedrock calls outside the drain transaction. Today they run inside it and hold a database connection for up to 150 s.
   - Content: add the `solution` field, the publish check and the solution in the grading pack.
   - Admin: drop the needs-review routes and the `grader` role. The CMS UI gets the solution editor.
-  - Web: the exercise flow shows `NOT_GRADED` with the solution and the step feedback.
+  - Web: the exercise flow shows `NOT_GRADED` with the solution and the step feedback, and drops the `NEEDS_REVIEW` label. A synchronous `UNDETERMINED` fetches the attempt for its `solution`.
+  - Billing and `@qmath/server`: add a 256 KB Stripe entry to `BODY_LIMITS`, use it in the webhook's `readBody`, and update the 16 KB webhook test.
+  - Exams and content: add `solution` to the question-bank projection that exams reads through content's exported interface. Exams never reads the grading pack itself.
 - ADR-0045 point 4 (a corrected final grade replaces the old one, side effects once) stays as the consumer rule for any repeated final `exam.graded`, for example after a replay. No review produces corrections any more.
 - Launch gates G-4 (calibration) and G-5 (reviewer staffing) in `traceability.md` are removed.
