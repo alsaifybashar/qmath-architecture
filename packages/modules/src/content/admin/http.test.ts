@@ -167,11 +167,15 @@ describe('CMS routes', () => {
       ['updateQuestion', QID, question],
     ]);
     expect(audits.some((a) => a.action === 'cms.question.update' && a.targetType === 'question' && a.targetId === QID)).toBe(true);
-    for (const bad of [{ ...question, answerKey: undefined }, { ...question, type: 'essay' }, { ...question, units: 'x'.repeat(33) }, { ...question, rubric: [{ step: 's' }] }, { ...question, extra: 1 }]) {
+    for (const bad of [{ ...question, answerKey: undefined }, { ...question, type: 'essay' }, { ...question, units: 'x'.repeat(33) }, { ...question, rubric: [{ step: 's' }] }, { ...question, extra: 1 },
+      { ...question, solution: { en: 'x'.repeat(20_001), sv: 'ok' } }, { ...question, solution: { en: 'ok' } }, { ...question, solution: { en: 'a', sv: 'b', de: 'c' } }]) {
       expect((await invoke(api.createQuestion, req('/question-bank', 'POST', bad), args({}))).status).toBe(400);
     }
     expect((await invoke(api.updateQuestion, req('/question-bank/nope', 'PUT', question), args({ questionId: 'nope' }))).status).toBe(404);
     expect(portCalls).toHaveLength(3);
+    const solved = { ...question, solution: { en: 'x'.repeat(20_000), sv: '$4$' } };
+    expect((await invoke(api.updateQuestion, req(`/question-bank/${QID}`, 'PUT', solved), args({ questionId: QID }))).status).toBe(200);
+    expect(portCalls[3]).toEqual(['updateQuestion', QID, solved]);
   });
 
 });

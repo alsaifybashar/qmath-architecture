@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const calls: { path: string; init: { method?: string; body?: unknown }; params: unknown }[] = [];
 const verified: string[] = [];
 let codeAccepted = true;
-let reply: { ok: boolean; body?: unknown; code?: string; status?: number } = { ok: true, body: {} };
+let reply: { ok: boolean; body?: unknown; code?: string; status?: number; extra?: Record<string, unknown> } = { ok: true, body: {} };
 
 vi.mock('../ops/admin-call', () => ({
   requireSection: async () => ({ admin: { adminId: 'A', groups: ['cms-reviewer'] }, title: 'Content' }),
@@ -44,8 +44,9 @@ for (const route of [
 ]) {
   vi.doMock(`../../app/api/admin/v1/cms/${route}/route`, () => ({ POST: vi.fn() }));
 }
+vi.doMock('../../app/api/admin/v1/cms/question-bank/[questionId]/route', () => ({ PUT: vi.fn() }));
 
-const { cmsAction, requestUpload, saveDraft } = await import('./actions');
+const { cmsAction, requestUpload, saveDraft, saveSolution } = await import('./actions');
 const ID = '01JTESTCMS00000000000000A1';
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -81,6 +82,13 @@ describe('cmsAction', () => {
     reply = { ok: false, status: 403, code: 'FORBIDDEN' };
     await expect(cmsAction(form({ action: 'approve', itemId: ID, version: '1', code: '123456' }))).rejects.toThrow(
       `redirect:/content/items/${ID}?error=FORBIDDEN&ref=corr-1`,
+    );
+  });
+
+  it('lists what a refused publish is missing (ADR-0047), keeping only known names', async () => {
+    reply = { ok: false, status: 409, code: 'CONFLICT', extra: { missing: ['solution.sv', '<script>', 'answerKey'] } };
+    await expect(cmsAction(form({ action: 'publish', itemId: ID, version: '2', code: '123456' }))).rejects.toThrow(
+      `redirect:/content/items/${ID}?error=CONFLICT&missing=answerKey,solution.sv&ref=corr-1`,
     );
   });
 
@@ -159,5 +167,30 @@ describe('requestUpload', () => {
   it('passes the route error through', async () => {
     reply = { ok: false, status: 503, code: 'DEPENDENCY_UNAVAILABLE' };
     await expect(requestUpload('image/webp', 10)).resolves.toEqual({ ok: false, code: 'DEPENDENCY_UNAVAILABLE' });
+  });
+});
+
+describe('saveSolution', () => {
+  const question = { type: 'numeric', stem: { en: '2+2?', sv: '2+2?' }, answerKey: 4 };
+  const fields = { questionId: ID, question: JSON.stringify(question), solutionEn: 'Add: $2+2=4$', solutionSv: 'Addera: $2+2=4$' };
+
+  it('saves the next question version with both solutions and goes back to the bank', async () => {
+    reply = { ok: true, body: { version: 2 } };
+    await expect(saveSolution({}, form(fields))).rejects.toThrow('redirect:/content/questions?done=solution&ref=corr-1');
+    expect(calls[0]).toEqual({
+      path: `/cms/question-bank/${ID}`,
+      init: { method: 'PUT', body: { ...question, solution: { en: 'Add: $2+2=4$', sv: 'Addera: $2+2=4$' } } },
+      params: { questionId: ID },
+    });
+  });
+
+  it('returns the route error, so the editor keeps the text', async () => {
+    reply = { ok: false, status: 400, code: 'VALIDATION_FAILED' };
+    await expect(saveSolution({}, form(fields))).resolves.toEqual({ error: 'VALIDATION_FAILED', ref: 'corr-1' });
+  });
+
+  it.each([{ questionId: '../x' }, { question: '{' }, { question: '[1]' }, { question: 'null' }])('refuses %o without calling the route', async (bad) => {
+    await expect(saveSolution({}, form({ ...fields, ...bad }))).resolves.toEqual({ error: 'VALIDATION_FAILED' });
+    expect(calls).toEqual([]);
   });
 });

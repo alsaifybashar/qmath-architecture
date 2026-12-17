@@ -2,7 +2,7 @@
 
 import { LessonBody } from '@qmath/render';
 import { useActionState, useDeferredValue, useMemo, useState, useTransition } from 'react';
-import { requestUpload, saveDraft, type SaveState } from './actions';
+import { requestUpload, saveDraft, saveSolution, type SaveState } from './actions';
 import type { CmsMessages } from './messages';
 import { ASSET_MAX_BYTES, ASSET_TYPES, parseWidgets } from './widgets';
 
@@ -91,6 +91,67 @@ export function Editor({ itemId, initial, m }: { itemId: string; initial: Draft;
         <LessonBody markdown={body} widgets={widgets ?? []} locale={draft.locale} preview />
       </section>
     </div>
+  );
+}
+
+/**
+ * The step-by-step solution of one question, per language, rendered live as students will see it on the review
+ * (ADR-0047). `question` is the rest of the QuestionWrite, sent back unchanged with the new solution.
+ */
+export function SolutionEditor({
+  questionId,
+  question,
+  initial,
+  m,
+}: {
+  questionId: string;
+  question: string;
+  initial: { en: string; sv: string };
+  m: CmsMessages;
+}) {
+  const [solution, setSolution] = useState(initial);
+  const [state, save, saving] = useActionState<SaveState, FormData>(saveSolution, {});
+  const shown = useDeferredValue(solution);
+  const error = state.error === undefined ? undefined : Object.hasOwn(m.errors, state.error) ? m.errors[state.error] : m.failed;
+
+  return (
+    <form action={save} className="qo-form">
+      <input type="hidden" name="questionId" value={questionId} />
+      <input type="hidden" name="question" value={question} />
+      <p className="qa-muted">{m.solutionHint}</p>
+      {(['en', 'sv'] as const).map((locale) => (
+        <div key={locale} className="qc-editor">
+          <label className="qc-fields">
+            {locale === 'en' ? m.solutionEn : m.solutionSv}
+            <textarea
+              name={locale === 'en' ? 'solutionEn' : 'solutionSv'}
+              value={solution[locale]}
+              onChange={(e) => setSolution((s) => ({ ...s, [locale]: e.target.value }))}
+              rows={12}
+              maxLength={20_000}
+              spellCheck
+            />
+          </label>
+          <section aria-label={`${m.livePreview}: ${m.locales[locale]}`} className="qc-preview" lang={locale}>
+            <LessonBody markdown={shown[locale]} widgets={[]} locale={locale} preview />
+          </section>
+        </div>
+      ))}
+      {error === undefined ? null : (
+        <p role="alert" className="qo-error">
+          {error}
+          {state.ref === undefined ? null : (
+            <>
+              {' '}
+              {m.auditRef} <code>{state.ref}</code>
+            </>
+          )}
+        </p>
+      )}
+      <button type="submit" disabled={saving}>
+        {saving ? m.saving : m.saveSolution}
+      </button>
+    </form>
   );
 }
 

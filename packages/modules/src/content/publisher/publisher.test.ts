@@ -63,7 +63,13 @@ interface Scenario {
   lock?: boolean;
   job?: Record<string, unknown> | null;
   version?: Record<string, unknown> | null;
+  question?: Record<string, unknown> | null;
 }
+
+const bankQuestion = {
+  type: 'numeric', stem: { en: 'What is 2+2?', sv: 'Vad är 2+2?' }, answer_key: 4, solution: { en: 'Add: $2+2=4$.', sv: 'Addera: $2+2=4$.' },
+  tolerance: '0.5', units: null, symbolic_form: null, rubric: null,
+};
 
 function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (paths: string[]) => Promise<void> = async () => undefined) {
   const messages = [...(s.messages ?? [{ msg_id: 7, read_ct: 1, message: { jobId: JOB } }])];
@@ -76,6 +82,7 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
     if (text.includes('pg_try_advisory_xact_lock')) return [{ ok: s.lock ?? true }];
     if (text.includes('from content.publish_jobs j')) return job ? [job] : [];
     if (text.startsWith('select locale, status, body')) return version ? [version] : [];
+    if (text.includes('from content.questions')) return s.question === null ? [] : [s.question ?? bankQuestion];
     if (text.startsWith('select slug')) return [{ slug: 'calculus-one' }];
     if (text.includes('v.content_hash')) return [{ lesson_id: ITEM, premium: false, body: lessonBody, content_hash: 'b'.repeat(64) }];
     if (text.includes('bool_or(i.premium)')) return [{ course_id: COURSE, slug: 'calculus-one', premium: false }];
@@ -204,13 +211,33 @@ describe('content publisher', () => {
     expect((await publish()).succeeded).toBe(1);
   });
 
-  it('publishes an exam question as a private grading pack only', async () => {
-    const job = { id: JOB, item_id: ITEM, version: 2, action: 'publish', status: 'queued', correlation_id: null, item_type: 'examQuestion', course_id: COURSE, premium: false, topic_ids: [] };
-    const { publish, writes, sql } = setup({ job, version: { locale: 'en', status: 'approved', body: { stem: 'q', answerKey: 1 } } });
+  const examJob = { id: JOB, item_id: ITEM, version: 2, action: 'publish', status: 'queued', correlation_id: null, item_type: 'examQuestion', course_id: COURSE, premium: false, topic_ids: [] };
+
+  it('publishes an exam question as a private grading pack only, with the answer key and the locale\'s solution', async () => {
+    const { publish, writes, sql } = setup({ job: examJob, version: { locale: 'sv', status: 'approved', body: { stem: 'q' } } });
     expect((await publish()).succeeded).toBe(1);
     expect(writes.map((w) => `${w.bucket}:${w.key}`)).toEqual([`private:grading-packs/${ITEM}/2.json`]);
+    expect(sql('from content.questions')[0]?.values).toEqual([ITEM, 2]);
+    expect(JSON.parse(writes[0]?.json ?? '').question).toEqual({
+      type: 'numeric', stem: 'Vad är 2+2?', answerKey: 4, solution: 'Addera: $2+2=4$.', tolerance: 0.5,
+    });
     const envelope = JSON.parse(String(sql('.outbox (')[0]?.values[3]));
     expect(envelope.data).not.toHaveProperty('contextPackKey');
+  });
+
+  it('fails and dead-letters a graded item whose question is missing or has no solution, writing nothing', async () => {
+    for (const question of [null, { ...bankQuestion, solution: { en: 'x', sv: '' } }]) {
+      const { publish, writes, sql } = setup({ job: examJob, question, version: { locale: 'en', status: 'approved', body: {} } });
+      expect((await publish()).failed).toBe(1);
+      expect(writes).toEqual([]);
+      expect(sql('set error_code')[0]?.values).toEqual([JOB, 'QUESTION_INCOMPLETE', true]);
+    }
+  });
+
+  it('never puts a solution in a public lesson bundle', async () => {
+    const { writes, publish } = setup();
+    await publish();
+    expect(writes.filter((w) => w.bucket === 'public').some((w) => w.json.includes('$2+2=4$'))).toBe(false);
   });
 
   it('unpublishes both locales, so republishing one later cannot bring the other back', async () => {

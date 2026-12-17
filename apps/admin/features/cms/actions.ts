@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { POST as uploadUrlRoute } from '../../app/api/admin/v1/cms/assets/upload-url/route';
 import { POST as createCourseRoute } from '../../app/api/admin/v1/cms/courses/route';
 import { POST as createLessonRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/lessons/route';
+import { PUT as updateQuestionRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/route';
 import { POST as unpublishRoute } from '../../app/api/admin/v1/cms/items/[itemId]/unpublish/route';
 import { POST as createVersionRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/route';
 import { POST as approveRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/[version]/approve/route';
@@ -19,6 +20,8 @@ const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const VERSION = /^[1-9]\d{0,8}$/;
 const TOTP_CODE = /^\d{6}$/;
 const TUTOR_MODES = ['hint', 'socratic', 'full', 'off'];
+/** api.md's publish `extra.missing[]` entries (ADR-0047). */
+const MISSING = ['answerKey', 'solution.en', 'solution.sv'];
 
 type Handler = (request: Request, args: { params: Promise<Record<string, string>> }) => Promise<Response>;
 
@@ -88,7 +91,9 @@ export async function cmsAction(formData: FormData): Promise<void> {
     { method: 'POST', ...(name === 'reject' ? { body: { comments: field(formData, 'comments').trim() } } : {}) },
     { params: Promise.resolve(t.versioned ? { itemId, version } : { itemId }) },
   );
-  redirect(`${back}?${r.ok ? `done=${name}` : `error=${encodeURIComponent(r.code)}`}${refOf(r.correlationId)}`);
+  const missing = r.ok || !Array.isArray(r.extra?.['missing']) ? [] : MISSING.filter((k) => (r.extra?.['missing'] as unknown[]).includes(k));
+  const gaps = missing.length > 0 ? `&missing=${missing.join(',')}` : '';
+  redirect(`${back}?${r.ok ? `done=${name}` : `error=${encodeURIComponent(r.code)}${gaps}`}${refOf(r.correlationId)}`);
 }
 
 export interface SaveState {
@@ -141,4 +146,24 @@ export async function requestUpload(contentType: string, sizeBytes: number): Pro
   );
   if (!r.ok) return { ok: false, code: r.code };
   return { ok: true, uploadUrl: r.body.uploadUrl, assetKey: r.body.assetKey };
+}
+
+/**
+ * Saves a question's step-by-step solution as its next version (ADR-0047). The other QuestionWrite fields come back as
+ * the page sent them; the route validates the whole body, so a tampered field is refused there.
+ */
+export async function saveSolution(_previous: SaveState, formData: FormData): Promise<SaveState> {
+  await requireSection('content');
+  const questionId = field(formData, 'questionId');
+  let question: unknown;
+  try {
+    question = JSON.parse(field(formData, 'question'));
+  } catch {
+    question = undefined;
+  }
+  if (!ULID.test(questionId) || typeof question !== 'object' || question === null || Array.isArray(question)) return { error: 'VALIDATION_FAILED' };
+  const body = { ...question, solution: { en: field(formData, 'solutionEn'), sv: field(formData, 'solutionSv') } };
+  const r = await callAdmin(updateQuestionRoute as Handler, `/cms/question-bank/${questionId}`, { method: 'PUT', body }, { params: Promise.resolve({ questionId }) });
+  if (!r.ok) return { error: r.code, ...(r.correlationId === undefined ? {} : { ref: r.correlationId }) };
+  redirect(`/content/questions?done=solution${refOf(r.correlationId)}`);
 }

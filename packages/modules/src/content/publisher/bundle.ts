@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { toLesson, toOutline, type Locale } from '../domain/catalog.js';
+import type { QuestionPackRow } from '../domain/question.js';
 
 /** ADR-0016: one tutor context pack per lesson version and locale. */
 export const MAX_PACK_TOKENS = 3_000;
@@ -13,6 +14,8 @@ export interface PublishItem {
   version: number;
   locale: Locale;
   body: Record<string, unknown>;
+  /** The item's bank question, for an exercise or exam question. */
+  question?: QuestionPackRow;
 }
 
 export interface Artifacts {
@@ -66,7 +69,27 @@ export function buildArtifacts(item: PublishItem): Artifacts {
     };
   }
   const { changeNote: _changeNote, ...body } = item.body;
-  const json = JSON.stringify({ itemId: item.itemId, itemType: item.itemType, version: item.version, locale: item.locale, topicIds: item.topicIds, body });
+  const q = item.question;
+  // The grader compares the answer with the key and the step-by-step solution in the item's locale (ADR-0047).
+  const question = q && {
+    type: q.type,
+    stem: q.stem[item.locale],
+    answerKey: q.answer_key,
+    solution: q.solution?.[item.locale],
+    ...(q.tolerance === null ? {} : { tolerance: Number(q.tolerance) }),
+    ...(q.units === null ? {} : { units: q.units }),
+    ...(q.symbolic_form === null ? {} : { symbolicForm: q.symbolic_form }),
+    ...(q.rubric === null ? {} : { rubric: q.rubric }),
+  };
+  const json = JSON.stringify({
+    itemId: item.itemId,
+    itemType: item.itemType,
+    version: item.version,
+    locale: item.locale,
+    topicIds: item.topicIds,
+    body,
+    ...(question ? { question } : {}),
+  });
   const graded = item.itemType === 'exercise' || item.itemType === 'examQuestion';
   return { contentHash: sha256(json), ...(graded ? { gradingPack: { key: `grading-packs/${item.itemId}/${item.version}.json`, json } } : {}) };
 }

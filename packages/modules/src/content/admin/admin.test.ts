@@ -200,6 +200,59 @@ describe('content admin port', () => {
       expect(busy.calls.some((c) => c.text.includes('pgmq.send'))).toBe(false);
     });
 
+    describe('a graded item needs its answer key and a solution in both locales (ADR-0047)', () => {
+      const solution = { en: 'Add: $2+2=4$.', sv: 'Addera: $2+2=4$.' };
+      const graded = (itemType: string, question: Record<string, unknown> | undefined) =>
+        withVersion('approved', (text) =>
+          text.includes('from content.publish_jobs')
+            ? []
+            : text.includes('from content.questions')
+              ? question === undefined ? [] : [{ type: 'numeric', stem: {}, answer_key: 4, solution, ...question }]
+              : text.includes('from content.items i')
+                ? [itemRow({ item_type: itemType })]
+                : undefined,
+        );
+      async function missing(promise: Promise<unknown>): Promise<unknown> {
+        try {
+          await promise;
+        } catch (error) {
+          if (error instanceof ProblemError && error.code === 'CONFLICT') return error.extra?.['missing'];
+          throw error;
+        }
+        throw new Error('expected a conflict');
+      }
+
+      it('publishes an exam question or exercise whose question at that version is complete', async () => {
+        for (const type of ['examQuestion', 'exercise']) {
+          const { port, calls } = graded(type, {});
+          await port.publishVersion(REVIEWER, ITEM, 1, ctx);
+          expect(calls.find((c) => c.text.includes('from content.questions'))?.values).toEqual([ITEM, 1]);
+          expect(calls.some((c) => c.text.includes('pgmq.send'))).toBe(true);
+        }
+      });
+
+      it('refuses each missing or blank locale, a missing key and a missing question with 409 extra.missing, queueing nothing', async () => {
+        const cases: [Record<string, unknown> | undefined, string[]][] = [
+          [{ solution: null }, ['solution.en', 'solution.sv']],
+          [{ solution: { en: solution.en, sv: '  ' } }, ['solution.sv']],
+          [{ solution: { en: '', sv: solution.sv } }, ['solution.en']],
+          [{ answer_key: null }, ['answerKey']],
+          [undefined, ['answerKey', 'solution.en', 'solution.sv']],
+        ];
+        for (const [question, expected] of cases) {
+          const { port, calls } = graded('examQuestion', question);
+          expect(await missing(port.publishVersion(REVIEWER, ITEM, 1, ctx))).toEqual(expected);
+          expect(calls.some((c) => c.text.includes('insert into content.publish_jobs') || c.text.includes('pgmq.send'))).toBe(false);
+        }
+      });
+
+      it('does not ask a lesson for a question', async () => {
+        const { port, calls } = graded('lesson', undefined);
+        await port.publishVersion(REVIEWER, ITEM, 1, ctx);
+        expect(calls.some((c) => c.text.includes('from content.questions'))).toBe(false);
+      });
+    });
+
     it('unpublishes: marks the item, queues the catalogue rebuild and emits content.unpublished', async () => {
       const { port, calls } = setup((text) => (text.includes('from content.items i') ? [itemRow({ published_version: 3 })] : []));
       await port.unpublishItem(REVIEWER, ITEM, ctx);
@@ -227,7 +280,7 @@ describe('content admin port', () => {
     const QID = '01JTESTQVEST10N00000000000';
     const stem = { en: 'What is 2+2?', sv: 'Vad är 2+2?' };
     const qRow = (over: Record<string, unknown> = {}) => ({
-      question_id: QID, version: 1, type: 'numeric', stem, answer_key: 4, tolerance: '0.01', units: null, symbolic_form: null, rubric: null, created_at: T, ...over,
+      question_id: QID, version: 1, type: 'numeric', stem, answer_key: 4, tolerance: '0.01', units: null, symbolic_form: null, rubric: null, solution: null, created_at: T, ...over,
     });
 
     it('keeps a student identity out', async () => {
@@ -245,6 +298,23 @@ describe('content admin port', () => {
       expect(q).toEqual({ questionId: QID, version: 1, type: 'numeric', stem, answerKey: 4, tolerance: 0.01, updatedAt: '2026-12-12T10:00:00Z' });
       expect(calls[0]?.values[1]).toBe(1);
       expect(calls[0]?.values[9]).toBe(EDITOR.adminId);
+    });
+
+    it('saves an optional bilingual solution and returns it', async () => {
+      const solution = { en: '$2+2=4$', sv: '$2+2=4$' };
+      const { port, calls } = setup((text) => (text.includes('insert into content.questions') ? [qRow({ solution })] : []));
+      expect((await port.createQuestion(EDITOR, { type: 'numeric', stem, answerKey: 4, solution })).solution).toEqual(solution);
+      expect(calls[0]?.values[10]).toEqual(solution);
+      const none = setup((text) => (text.includes('insert into content.questions') ? [qRow()] : []));
+      expect(await none.port.createQuestion(EDITOR, { type: 'numeric', stem, answerKey: 4 })).not.toHaveProperty('solution');
+      expect(none.calls[0]?.values[10]).toBeNull();
+    });
+
+    it('refuses unsafe markup in a solution', async () => {
+      const { port, calls } = setup();
+      const solution = { en: 'ok', sv: '[x](javascript:alert(1))' };
+      expect(await code(port.createQuestion(EDITOR, { type: 'tf', stem, answerKey: true, solution }))).toBe('VALIDATION_FAILED');
+      expect(calls).toHaveLength(0);
     });
 
     it('checks the answer key against the type, and needs a rubric for AI grading', async () => {
