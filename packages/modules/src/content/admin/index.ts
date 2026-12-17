@@ -368,7 +368,8 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
     assertId(itemId);
     if (!Number.isInteger(version) || version < 1) throw problems.notFound();
     const { rows } = await system((tx) =>
-      tx.query<VersionRow>(`select ${VERSION_COLUMNS} from content.item_versions where item_id = $1 and version = $2`, [itemId, version]),
+      // An exam question version has a row per locale; read the same one every time.
+      tx.query<VersionRow>(`select ${VERSION_COLUMNS} from content.item_versions where item_id = $1 and version = $2 order by locale limit 1`, [itemId, version]),
     );
     if (!rows[0]) throw problems.notFound();
     return rows[0];

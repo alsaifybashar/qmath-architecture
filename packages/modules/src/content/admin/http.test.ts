@@ -185,7 +185,10 @@ describe('CMS routes', () => {
     expect((await invoke(api.createExamQuestion, req(at, 'POST', body), args({ courseId: COURSE }))).status).toBe(201);
     expect(portCalls).toEqual([['createExamQuestion', COURSE, body]]);
     expect(audits.some((a) => a.action === 'cms.question.create' && a.targetType === 'course' && a.targetId === COURSE)).toBe(true);
-    for (const bad of [question, { ...body, topicIds: [] }, { ...body, topicIds: ['nope'] }, { ...body, extra: 1 }]) {
+    const prefixed = { ...body, topicIds: ['top_limits'] };
+    expect((await invoke(api.createExamQuestion, req(at, 'POST', prefixed), args({ courseId: COURSE }))).status).toBe(201);
+    portCalls.pop();
+    for (const bad of [question, { ...body, topicIds: [] }, { ...body, topicIds: [''] }, { ...body, topicIds: ['x'.repeat(65)] }, { ...body, extra: 1 }]) {
       expect((await invoke(api.createExamQuestion, req(at, 'POST', bad), args({ courseId: COURSE }))).status).toBe(400);
     }
     expect((await invoke(api.createExamQuestion, req('/courses/x/exam-questions', 'POST', body), args({ courseId: 'x' }))).status).toBe(404);

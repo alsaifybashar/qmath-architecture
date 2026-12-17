@@ -13,6 +13,8 @@ export interface CmsRouteArgs {
 
 const bilingual = z.strictObject({ en: z.string(), sv: z.string() });
 const ulidSchema = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+/** shared.yaml `Id`: an opaque ID, a ULID with an optional type prefix such as `top_`. */
+const opaqueId = z.string().min(1).max(64);
 const courseSchema = z.strictObject({
   title: bilingual,
   description: bilingual.optional(),
@@ -42,10 +44,10 @@ const questionSchema = z.strictObject({
   units: z.string().max(32).optional(),
   symbolicForm: z.string().max(500).optional(),
   rubric: z.array(z.strictObject({ step: z.string().max(500), maxPoints: z.number().min(0) })).optional(),
-  topicIds: z.array(ulidSchema).min(1).max(20).optional(),
+  topicIds: z.array(opaqueId).min(1).max(20).optional(),
   premium: z.boolean().optional(),
 });
-const examQuestionSchema = questionSchema.extend({ topicIds: z.array(ulidSchema).min(1).max(20) });
+const examQuestionSchema = questionSchema.extend({ topicIds: z.array(opaqueId).min(1).max(20) });
 
 const EDITOR: readonly AdminGroup[] = ['cms-editor'];
 const REVIEWER: readonly AdminGroup[] = ['cms-reviewer'];

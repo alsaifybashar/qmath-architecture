@@ -201,6 +201,12 @@ describe('saveQuestion', () => {
     });
   });
 
+  it('keeps a symbolic key that looks like a number as text', async () => {
+    reply = { ok: true, body: { questionId: ID } };
+    await expect(saveQuestion({}, form({ ...fields, type: 'symbolic', answerKey: '42', questionId: ID }))).rejects.toThrow('done=question');
+    expect((calls[0]?.init.body as { answerKey: unknown }).answerKey).toBe('42');
+  });
+
   it('returns the route error, so the editor keeps the text', async () => {
     reply = { ok: false, status: 400, code: 'VALIDATION_FAILED' };
     await expect(saveQuestion({}, form({ ...fields, questionId: ID }))).resolves.toEqual({ error: 'VALIDATION_FAILED', ref: 'corr-1' });

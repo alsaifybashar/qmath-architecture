@@ -159,8 +159,8 @@ const json = (text: string): { ok: true; value: unknown } | { ok: false } => {
 
 /**
  * Creates an exam question under `courseId` (ADR-0045), or saves the next version of `questionId`, with its answer key and
- * step-by-step solution (ADR-0047). The route validates the whole body against admin.yaml. An answer key that is not
- * JSON is sent as text, so a symbolic key can be typed as written.
+ * step-by-step solution (ADR-0047). The route validates the whole body against admin.yaml. A symbolic key, or one that is
+ * not JSON, is sent as text, so it can be typed as written.
  */
 export async function saveQuestion(_previous: SaveState, formData: FormData): Promise<SaveState> {
   await requireSection('content');
@@ -179,7 +179,7 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
   const body = {
     type: field(formData, 'type'),
     stem: { en: field(formData, 'stemEn').trim(), sv: field(formData, 'stemSv').trim() },
-    answerKey: key.ok ? key.value : keyText,
+    answerKey: key.ok && field(formData, 'type') !== 'symbolic' ? key.value : keyText,
     solution: { en: field(formData, 'solutionEn'), sv: field(formData, 'solutionSv') },
     ...(tolerance === '' ? {} : { tolerance: Number(tolerance) }),
     ...optional('units'),
