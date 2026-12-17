@@ -4,7 +4,7 @@ select plan(6);
 select is((select schedule from cron.job where jobname = 'planner-reminders'), '* * * * *', 'planner-reminders runs every minute');
 select is((select schedule from cron.job where jobname = 'planner-daily-digest'), '30 * * * *',
   'planner-daily-digest runs hourly at :30 and acts in the 06 Stockholm hour');
-select is((select schedule from cron.job where jobname = 'streak-at-risk'), '0 * * * *',
+select is((select schedule from cron.job where jobname = 'streak-at-risk'), '2 * * * *',
   'streak-at-risk runs hourly and acts in the 19 Stockholm hour');
 
 delete from vault.secrets where name in ('qmath_app_base_url', 'qmath_consumer_secret');
