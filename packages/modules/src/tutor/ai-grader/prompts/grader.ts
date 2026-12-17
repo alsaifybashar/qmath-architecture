@@ -15,7 +15,7 @@ const SYSTEM = `You grade one student answer to one maths question for Qmath, st
 - Reply with one JSON object and nothing else:
   {"score": number, "confidence": number, "finalAnswerCorrect": boolean, "steps": [{"step": string, "correct": boolean, "comment": string}], "feedback": string}
   score is between 0 and the maximum score. confidence (0 to 1) is how sure you are of the score. steps has at most 20 entries.
-  Write comments and feedback for the student, in the language of the grading pack, with formulas in LaTeX ($...$).`;
+  Write comments and feedback for the student, in the language of the student answer (Swedish or English; Swedish when unclear), with formulas in LaTeX ($...$).`;
 
 const TAGS = /<\/?(grading_pack|solution|student_answer)>/gi;
 // A closing tag inside the data would end its block early and let the rest read as prompt.
@@ -26,9 +26,15 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 
 /**
  * Moves the step-by-step solution (ADR-0047) out of the grading pack JSON, so the prompt carries it once and as its own
- * block: `question.solution` (a string in the pack's locale), else `body.solution` (a string or one per locale) of a
- * pack published before content wrote `question`. A pack without one is sent unchanged.
+ * block: `question.solution`, else `body.solution` of an older pack. It is a string, or one per locale: the pack's
+ * locale when it has one, otherwise every language present, each labelled. A pack without one is sent unchanged.
  */
+function perLocale(s: Obj, locale: unknown): string | undefined {
+  if (typeof locale === 'string') return typeof s[locale] === 'string' ? s[locale] : undefined;
+  const parts = Object.entries(s).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1] !== '');
+  return parts.length === 0 ? undefined : parts.map(([lang, text]) => `[${lang}]\n${text}`).join('\n\n');
+}
+
 function splitSolution(pack: string): { pack: string; solution?: string } {
   let p: unknown;
   try {
@@ -41,8 +47,8 @@ function splitSolution(pack: string): { pack: string; solution?: string } {
     const holder = p[field];
     if (!isObj(holder)) continue;
     const s = holder['solution'];
-    const solution = typeof s === 'string' ? s : isObj(s) && typeof p['locale'] === 'string' ? s[p['locale']] : undefined;
-    if (typeof solution !== 'string') continue;
+    const solution = typeof s === 'string' ? s : isObj(s) ? perLocale(s, p['locale']) : undefined;
+    if (solution === undefined) continue;
     const { solution: _solution, ...rest } = holder;
     return { pack: JSON.stringify({ ...p, [field]: rest }), solution };
   }
