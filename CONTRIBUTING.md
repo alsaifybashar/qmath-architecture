@@ -8,7 +8,8 @@ Read `CLAUDE.md` first. It holds the binding architecture and engineering rules.
 2. Install pnpm. The version is pinned by `packageManager` in `package.json`.
 3. Run `pnpm install`.
 4. For database work, install Docker and run `pnpm run db:start` to start the local Supabase stack.
-5. With Claude Code, the project settings in `.claude/` apply. A hook blocks edits to `SRS.md`, to Accepted ADRs and to migrations already on `main`. The skills `qmath-task`, `qmath-migration` and `qmath-route` and the `conformance-reviewer` subagent apply the rules in `CLAUDE.md`. Factory agents may not change `.claude/`.
+5. To run the apps locally with synthetic data, run `pnpm dev:setup`, then `pnpm dev` ([docs/operations/local-dev.md](docs/operations/local-dev.md)).
+6. With Claude Code, the project settings in `.claude/` apply. A hook blocks edits to `SRS.md`, to Accepted ADRs and to migrations already on `main`. The skills `qmath-task`, `qmath-migration` and `qmath-route` and the `conformance-reviewer` subagent apply the rules in `CLAUDE.md`. Factory agents may not change `.claude/`.
 
 ## Check your change
 

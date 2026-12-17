@@ -17,3 +17,7 @@ cdk.out/
 out/
 next-env.d.ts
 .vercel/
+
+# Local dev stack (pnpm dev:setup): generated config, grader venv and logins
+.local-dev/
+!.env.local.example

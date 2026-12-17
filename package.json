@@ -17,7 +17,11 @@
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "db:lint": "supabase db lint --level warning --fail-on error",
-    "db:test": "supabase test db"
+    "db:test": "supabase test db",
+    "dev": "bash scripts/dev/dev.sh",
+    "dev:setup": "bash scripts/dev/setup.sh",
+    "dev:stop": "bash -c \"source scripts/dev/stack.sh && sb stop\"",
+    "dev:reset": "bash -c \"source scripts/dev/stack.sh && sb db reset\" && bash scripts/dev/setup.sh"
   },
   "devDependencies": {
     "supabase": "^3.5.0",
