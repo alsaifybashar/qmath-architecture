@@ -282,6 +282,7 @@ export function createAiGrader(deps: AiGraderDeps) {
 
     const calls = graded.flatMap((g) => g.calls);
     const costMicroUsd = calls.reduce((s, c) => s + c.cost, 0);
+    // shortcut: a crash after this settle and before recording counts the answers again on the retry; fine while crashes are rare.
     await quotas.settle(reservation, costMicroUsd);
     return {
       status: 'COMPLETED',

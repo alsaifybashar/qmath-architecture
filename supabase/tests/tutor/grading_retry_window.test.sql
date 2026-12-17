@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(19);
 
 create function pg_temp.env(p_request text, p_user text) returns jsonb language sql as $$
   select jsonb_build_object(
@@ -18,7 +18,11 @@ select has_column('tutor', 'reservations', 'units', 'a reservation records the a
 select ok((select command from cron.job where jobname = 'ai-pending-redrive') like '%tutor.redrive_pending_ai_daily()%',
   'the 05:00 job runs the counting re-drive');
 select ok(not has_function_privilege('anon', 'tutor.redrive_pending_ai_daily()', 'execute')
-  and not has_function_privilege('authenticated', 'tutor.redrive_pending_ai_daily()', 'execute'), 'only the module may re-drive');
+  and not has_function_privilege('authenticated', 'tutor.redrive_pending_ai_daily()', 'execute')
+  and not has_function_privilege('service_role', 'tutor.redrive_pending_ai_daily()', 'execute'), 'only the module may re-drive');
+select ok(not has_function_privilege('qm_exams', 'tutor.redrive_pending_ai_daily()', 'execute'), 'another module role may not re-drive');
+select ok(not has_function_privilege('qm_tutor', 'tutor.sweep_reservations()', 'execute')
+  and not has_function_privilege('service_role', 'tutor.sweep_reservations()', 'execute'), 'only pg_cron runs the sweep');
 
 -- The free pool is full: the daily re-drive still sends, the cap-change re-drive does not.
 set local role qm_tutor;
