@@ -10,7 +10,7 @@
 ## Decision
 While Qmath has one maintainer:
 - **Prod releases:** the GitHub environment `prod` has that maintainer as its required reviewer, with **prevent self-review off**. The approval click stays as a deliberate release gate. Deployment branches stay `main` only, and the deploy freeze still applies.
-- **Destructive migrations** (`DROP`, `TRUNCATE`, a column type change, deleting a Storage bucket) still need the `destructive-migration` label and the maintainer's explicit approval of that PR. No second CODEOWNER is needed.
+- **Destructive migrations** (`DROP`, `TRUNCATE`, a column type change, deleting a Storage bucket) still need the `destructive-migration` label and the maintainer's explicit approval of that PR. No second CODEOWNER is needed. GitHub does not let an author approve their own PR, so when the maintainer opened the PR, the maintainer adding the label is that approval.
 - **Revert trigger:** as soon as a second maintainer joins, both rules return to a second reviewer (`prod` with prevent self-review on; a second CODEOWNER for destructive migrations), through a new ADR that supersedes this one.
 
 ## Alternatives
