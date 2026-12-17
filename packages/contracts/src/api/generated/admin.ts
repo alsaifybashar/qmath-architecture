@@ -483,7 +483,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Second-person approval. The approver must differ from the requester */
+        /** Second-person approval. The approver must differ from the requester, except while there is one admin, when the requester may approve 24 h after creation (ADR-0048) */
         post: operations["approveGdprRequest"];
         delete?: never;
         options?: never;
@@ -689,7 +689,7 @@ export interface paths {
         get: operations["getUser"];
         put?: never;
         post?: never;
-        /** GDPR erasure request. Pending until a second admin approves */
+        /** GDPR erasure request. Pending until a second admin approves (or the requester after 24 h while there is one admin, ADR-0048) */
         delete: operations["requestUserErasure"];
         options?: never;
         head?: never;

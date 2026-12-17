@@ -60,7 +60,7 @@ paths:
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
     delete:
       operationId: requestUserErasure
-      summary: GDPR erasure request. Pending until a second admin approves
+      summary: GDPR erasure request. Pending until a second admin approves (or the requester after 24 h while there is one admin, ADR-0048)
       x-qmath-auth: admin:admin-support+stepup
       parameters:
         - { $ref: '#/components/parameters/UserId' }
@@ -148,7 +148,7 @@ paths:
   /v1/gdpr/requests/{requestId}/approve:
     post:
       operationId: approveGdprRequest
-      summary: Second-person approval. The approver must differ from the requester
+      summary: Second-person approval. The approver must differ from the requester, except while there is one admin, when the requester may approve 24 h after creation (ADR-0048)
       x-qmath-auth: admin:admin-super+stepup
       parameters:
         - { $ref: '#/components/parameters/RequestId' }

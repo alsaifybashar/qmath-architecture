@@ -62,7 +62,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    |---|---|---|---|
    | web, admin | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_ANON_KEY` | from the Supabase API settings | now |
    | web | `<MODULE>_DATABASE_URL` for the 10 student modules | step 1.7 | now |
-   | admin | `ADMIN_DATABASE_URL`, `PROFILE_DATABASE_URL` | step 1.7 | now |
+   | admin | `ADMIN_DATABASE_URL`, `PROFILE_DATABASE_URL`, `CONTENT_DATABASE_URL`, `BILLING_DATABASE_URL`, `TUTOR_DATABASE_URL` | step 1.7 | now |
    | web | `CONSUMER_SECRET` | the same value as Vault `qmath_consumer_secret` | now |
    | web | `APP_BASE_URL` | the public origin of `qmath-web` | now |
    | web | `GRADER_URL`, `GRADER_SECRET` | the `qmath-grader` origin, and the same value as that project's `GRADER_SECRET` | now |
