@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(18);
 
 select has_table('billing', 'complimentary_grants', 'billing.complimentary_grants exists');
 select columns_are('billing', 'complimentary_grants',
@@ -59,6 +59,8 @@ select set_config('qm.actor', '', true);
 select set_config('request.jwt.claims', '{"role": "authenticated", "qm:uid": "01J7BB0S00000000000000000A"}', true);
 select is((select array_agg(grant_id) from billing.complimentary_grants), array['01J7BB0G00000000000000000A'], 'a student sees only their own grant');
 select is((select count(*)::int from billing.complimentary_grants where user_id = '01J7BB0S00000000000000000C'), 0, 'not another student''s');
+select throws_ok($$select granted_by from billing.complimentary_grants$$, '42501', null,
+  'a student cannot read who granted their premium');
 select is_empty($$update billing.complimentary_grants set until = now() + interval '10 years' returning 1$$,
   'a student cannot extend their own grant');
 select throws_ok(
