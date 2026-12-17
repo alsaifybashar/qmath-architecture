@@ -8,7 +8,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** AI-graded items in NEEDS_REVIEW and student review requests with queue age */
+        /**
+         * Retired (ADR-0047). No human review of AI grades; the route is not served
+         * @deprecated
+         */
         get: operations["listNeedsReview"];
         put?: never;
         post?: never;
@@ -27,7 +30,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Final human score. The item stops being provisional */
+        /**
+         * Retired (ADR-0047). No human review of AI grades; the route is not served
+         * @deprecated
+         */
         post: operations["decideNeedsReview"];
         delete?: never;
         options?: never;
@@ -320,7 +326,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** approved to published. Asynchronous: content-admin-port queues a publish job */
+        /** approved to published. Asynchronous: content-admin-port queues a publish job. 409 when a question lacks its answer key or solution (ADR-0047) */
         post: operations["publishCmsItemVersion"];
         delete?: never;
         options?: never;
@@ -813,7 +819,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @enum {string} */
+        /**
+         * @description grader is retired with human review of AI grades (ADR-0047) and is no longer granted.
+         * @enum {string}
+         */
         AdminGroup: "admin-support" | "admin-finance" | "admin-super" | "cms-editor" | "cms-reviewer" | "grader" | "auditor";
         /** @description Operational dashboard, cached 5 minutes. */
         AdminHealth: {
@@ -936,7 +945,7 @@ export interface components {
         };
         CmsExamTemplateWrite: {
             durationSec: number;
-            /** @description Pass when the non-provisional score is at least passRatio × maxScore (ADR-0045). */
+            /** @description Pass when the score is at least passRatio × maxScore (ADR-0045); AI scores count, NOT_GRADED items are left out (ADR-0047). */
             passRatio: number;
             premium?: boolean;
             questionCount: number;
@@ -1049,6 +1058,7 @@ export interface components {
                 maxPoints: number;
                 step: string;
             }[];
+            solution?: components["schemas"]["QuestionSolution"];
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
@@ -1150,6 +1160,7 @@ export interface components {
         };
         /** @enum {string} */
         ModuleName: "profile" | "content" | "exams" | "tutor" | "analytics" | "adaptive" | "planner" | "notifications" | "gamification" | "billing" | "admin";
+        /** @deprecated */
         NeedsReviewItem: {
             ageHours?: number;
             finalScore?: number;
@@ -1160,6 +1171,7 @@ export interface components {
             reason: "NEEDS_REVIEW" | "GUARDRAIL" | "STUDENT_REQUEST";
             requestId: components["schemas"]["Id"];
         };
+        /** @deprecated */
         NeedsReviewPage: {
             items: components["schemas"]["NeedsReviewItem"][];
             nextCursor: components["schemas"]["NextCursor"];
@@ -1190,6 +1202,7 @@ export interface components {
             rubric?: {
                 [key: string]: unknown;
             }[];
+            solution?: components["schemas"]["QuestionSolution"];
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
@@ -1201,6 +1214,11 @@ export interface components {
         QuestionPage: {
             items: components["schemas"]["Question"][];
             nextCursor: components["schemas"]["NextCursor"];
+        };
+        /** @description Step-by-step solution in Markdown with LaTeX, per locale. Optional on save; publishing needs it in both locales (409 CONFLICT, ADR-0047). Part of the private grading pack, shown to students only on review. */
+        QuestionSolution: {
+            en: string;
+            sv: string;
         };
         /** @enum {string} */
         QuestionType: "mc" | "tf" | "numeric" | "symbolic" | "aiGraded";
@@ -1214,6 +1232,7 @@ export interface components {
                 maxPoints: number;
                 step: string;
             }[];
+            solution?: components["schemas"]["QuestionSolution"];
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
@@ -1239,6 +1258,7 @@ export interface components {
             chargeId: string;
             reason: string;
         };
+        /** @deprecated */
         ReviewDecision: {
             feedback: string;
             score: number;

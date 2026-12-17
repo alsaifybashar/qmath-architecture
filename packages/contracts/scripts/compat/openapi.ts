@@ -134,7 +134,7 @@ function compareOperation(route: string, base: Operation, head: Operation, baseD
     if (!next) add('parameter-removed', location, 'parameter removed');
     else {
       if (next.required && !param.required) add('parameter-now-required', location, 'optional parameter is now required');
-      if (param.schema && next.schema) out.push(...compareSchemas(baseDocs, headDocs, param.schema, next.schema, location, { mode: 'request' }));
+      if (param.schema && next.schema) out.push(...compareSchemas(baseDocs, headDocs, param.schema, next.schema, location, { mode: 'request', allowDeprecatedRemoval: true }));
     }
   }
   for (const [key, param] of headParams) {
@@ -192,7 +192,7 @@ function compareContent(
   const b = asObj(baseEntry)['schema'];
   const h = asObj(headEntry)['schema'];
   if (b === undefined || h === undefined) return [];
-  return compareSchemas(baseDocs, headDocs, { schema: b, doc: baseDoc }, { schema: h, doc: headDoc }, location, { mode });
+  return compareSchemas(baseDocs, headDocs, { schema: b, doc: baseDoc }, { schema: h, doc: headDoc }, location, { mode, allowDeprecatedRemoval: true });
 }
 
 const apiDocs = (docs: Docs): string[] => Object.keys(docs).filter((name) => name !== SHARED_DOC && isObj(asObj(docs[name])['paths']));
@@ -210,9 +210,10 @@ export function compareOpenApi(baseDocs: Docs, headDocs: Docs, module?: string):
     const head = headOperations.get(route);
     if (head) out.push(...compareOperation(route, base, head, baseDocs, headDocs));
     else {
-      // api.md §2.6: a /v1 route may go once its /v2 has been served in parallel for a release.
+      // api.md §2.6: a /v1 route may go once its /v2 has been served in parallel for a release, or (pre-launch rule)
+      // once the base marks it `deprecated`.
       const v2 = route.replace('/v1/', '/v2/');
-      const retired = v2 !== route && baseOperations.has(v2) && headOperations.has(v2);
+      const retired = base.op['deprecated'] === true || (v2 !== route && baseOperations.has(v2) && headOperations.has(v2));
       if (!retired) out.push({ kind: 'operation-removed', location: route, message: 'route removed' });
     }
   }

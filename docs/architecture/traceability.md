@@ -59,8 +59,8 @@ Status: **✔** met, **◐** met with a documented compromise.
 | FR-EXM-01 | Timed practice exams, auto-submitted | Server deadline per attempt, `exam-autosubmit` job every minute, lazy submit on read, conditional `ACTIVE → SUBMITTED` (README §5.3) | ✔ |
 | FR-EXM-02 | Randomized questions & numeric parameters | Question-bank projection from `content.published`, seeded PRNG parameters stored per attempt (README §5.3) | ✔ |
 | FR-EXM-03 | Auto-grade MC, T/F, numeric (tolerance+units), symbolic (SymPy equivalence) | In-process MC/TF/numeric grading; Python SymPy function on Vercel, synchronous for single exercises within the timeout budget (`GRADING_DEFERRED` on timeout), asynchronous through the `exams_symbolic` queue on exam submit (`PARTIAL`) (README §5.3) | ✔ |
-| FR-EXM-04 | AI grading of step-by-step/free-text with step feedback; counts against AI quota | `ai.grading.requested` → `tutor_ai_grading` queue → Bedrock Haiku → Sonnet, quota-counted, `ai.grading.completed` with `promptVersion`; provisional until the calibration gate; `grader` role with 5-working-day SLA (README §5.3, §5.4) | ✔ |
-| FR-EXM-05 | Exam results feed student profile | `exam.graded` (outbox) → adaptive, gamification, planner, analytics; provisional AI grades excluded from pass/fail and mastery until calibrated (README §5.3) | ✔ |
+| FR-EXM-04 | AI grading of step-by-step/free-text with step feedback; counts against AI quota | `ai.grading.requested` → `tutor_ai_grading` queue → Bedrock Haiku → Sonnet, quota-counted, `ai.grading.completed` with `promptVersion`; final answer checked in code first, AI only for wrong or uncheckable answers; AI grades final, no human review; `NOT_GRADED` with the solution when the AI cannot grade (README §5.3, §5.4, ADR-0047) | ✔ |
+| FR-EXM-05 | Exam results feed student profile | `exam.graded` (outbox) → adaptive, gamification, planner, analytics; AI grades count toward pass/fail and mastery when they arrive (README §5.3, ADR-0047) | ✔ |
 
 ## Functional — Planning & gamification (FR-PLN / FR-GAM)
 | ID | Requirement | Component(s) | Status |
@@ -105,7 +105,8 @@ Status: **✔** met, **◐** met with a documented compromise.
 | ADR-0043 | Modular monolith on Vercel + Supabase in Stockholm; Claude through Bedrock EU | C-05, C-06, C-08, C-09, NFR-01, NFR-04, NFR-05, NFR-11 |
 | ADR-0013 | Consent-gated, pseudonymous analytics | FR-ANL-01..03, PRV-01..04 |
 | ADR-0014, ADR-0015, ADR-0035 | Model portfolio, quotas, spend cap, AI accounting | FR-AI-01..04, C-06, PRV-07 |
-| ADR-0016, ADR-0036 | Tutor context packs, guardrails, evaluation, calibration gate, human review | FR-AI-01, FR-AI-05, FR-EXM-04, FR-EXM-05 |
+| ADR-0016, ADR-0036 | Tutor context packs, guardrails, evaluation | FR-AI-01, FR-AI-05, FR-EXM-04 |
+| ADR-0047 | Final answer checked first, AI grades final, no human review, step-by-step solutions required | FR-EXM-03, FR-EXM-04, FR-EXM-05, FR-ADM-07 |
 | ADR-0028 | `qm:uid` from the profile identity map only, fail-closed | FR-AUTH-01/02, PRV-03, PRV-05, NFR-06 |
 | ADR-0010, ADR-0012, ADR-0017–ADR-0019, ADR-0029, ADR-0032, ADR-0037, ADR-0040 (intent kept) | Outbox, static lessons, timed exams, audit, GDPR flows, erasure ledger, timeout budgets, incident response, readiness | FR-EXM-01..05, FR-ADM-02, FR-ADM-04, PRV-04, PRV-05, NFR-02, NFR-07, NFR-09, NFR-10, NFR-12 |
 | hosting-alternatives.md §7 | Verified prices, 1k/10k/idle totals | C-06, C-05 |
@@ -119,8 +120,8 @@ Launch is blocked until each gate is closed and recorded in the readiness review
 | G-1 | **DPIA completed and DPO sign-off** on README §16 Q8–Q15, including DPAs with Vercel, Supabase, Resend, Sentry and PostHog | PO + DPO | ADR-0037 | PRV-01..07 |
 | G-2 | **External penetration test** (identity flows, access-token hook, admin app) passed; STRIDE pass per module | Platform owner | ADR-0037 | NFR-06, NFR-07 |
 | G-3 | **Readiness review** signed: roster named, alerts fired end to end, RB-01/02/03/06 and break-glass rehearsed, Bedrock quotas granted, exam-deadline load test (10× peak) passed | Platform owner, PO sponsor | ADR-0040 | NFR-09, NFR-10, NFR-05, C-07 |
-| G-4 | **AI grading calibration gate**: AI grades are provisional until ≥ 200 human-labelled items per course and locale with ≥ 90 % within ±10 % | PO + content lead | ADR-0036 | FR-EXM-04, FR-EXM-05 |
-| G-5 | **Human reviewer staffing**: named grader role with a 5-working-day SLA and a queue-age alert | PO | ADR-0036 | FR-EXM-04 |
+| G-4 | Removed: AI grades are final, no calibration gate | — | ADR-0047 | — |
+| G-5 | Removed: no human review, no grader role | — | ADR-0047 | — |
 | G-6 | **Platform baseline**: Supabase prod project in `eu-north-1`, spend limits set on Vercel, Supabase and AWS, first dynamic AI cap published | Platform owner | ADR-0043 | C-06, C-09 |
 
 ## Coverage check

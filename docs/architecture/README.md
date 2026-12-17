@@ -173,7 +173,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 
 ### 5.2 Content / CMS
 
-- **Responsibilities:** bilingual, versioned CMS (courses, lessons, visualisations, exercises, exam questions, exam templates; each locale moves draft → review → approved → published; reviewer ≠ author); publishing to static bundles; tutor context packs and grading packs; lesson progress; premium entitlement (ADR-0012).
+- **Responsibilities:** bilingual, versioned CMS (courses, lessons, visualisations, exercises, exam questions, exam templates; each locale moves draft → review → approved → published; reviewer ≠ author); publishing to static bundles; tutor context packs and grading packs (answer key and step-by-step solution; every question must have both in both locales before it can be published, ADR-0047); lesson progress; premium entitlement (ADR-0012).
 - **Delivery layout:**
   ```
   /content/v1/{locale}/catalog.json                                 (short TTL, stale-while-revalidate, stale-if-error)
@@ -194,11 +194,11 @@ Every module follows one pattern: a schema with its tables, route handlers under
 ### 5.3 Exams
 
 - **Responsibilities:** practice exercises and timed exams; randomised selection and numeric parameters (seeded PRNG, seed stored on the attempt); auto-grading; auto-submit; results for the profile (ADR-0017, ADR-0032).
-- **Grading:** MC, true/false and numeric (tolerance and units) in process. Symbolic answers go to the SymPy grader: synchronously for single exercise checks (grader 4 s < client 5 s < route 10 s; on timeout `GRADING_DEFERRED` and the item is queued), asynchronously through the `exams_symbolic` queue for exams. Step-by-step and free-text answers go to AI grading through `ai.grading.requested`.
+- **Grading** (ADR-0047): the final answer is checked first, in code. MC, true/false and numeric (tolerance and units) are checked in process. Symbolic answers go to the SymPy grader: synchronously for single exercise checks (grader 4 s < client 5 s < route 10 s; on timeout `GRADING_DEFERRED` and the item is queued), asynchronously through the `exams_symbolic` queue for exams. A correct final answer gets full marks with no AI call. Only answers whose final answer is wrong or cannot be checked in code go to AI grading through `ai.grading.requested`.
 - **Timed flow:** `POST /v1/exams` creates the attempt `{status: ACTIVE, deadline}` and emits `exam.started`. The `exam-autosubmit` job runs every minute and submits every attempt past `deadline + 15 s`; a `GET` on an expired attempt submits it lazily; manual submit and auto-submit run the same conditional update `ACTIVE → SUBMITTED`. Answer saves after the grace period return `409 EXAM_CLOSED`.
-- **AI grades and review (ADR-0036):** provisional until each course and locale has ≥ 200 human-labelled items with ≥ 90 % within ±10 %; review queue for `NEEDS_REVIEW`, student review requests and `UNDETERMINED`; named `grader` role with a 5-working-day SLA.
+- **AI grades are final (ADR-0047):** there is no human review, no review queue and no provisional state. AI scores count toward `passed` and mastery when they arrive. Exams copies the per-step feedback into its own rows and returns it on the result, the review and the exercise attempt. The feedback is erased with the user and left out of the GDPR export. AI grading is retried first (errors: 5 queue reads, then parked; no budget: parked; up to 7 daily re-drives, §5.4), and `exam.graded` stays non-final meanwhile. An answer the AI still cannot grade becomes `NOT_GRADED`; in an exam it is left out of `score` and `maxScore`, and an attempt left with `maxScore` 0 is not passed. Students see the step-by-step solution after every exercise attempt and on the exam review. `UNDETERMINED` means the answer could not be parsed and scores 0.
 - **SymPy grader:** whitelisted tokenizer, never `sympify`/`eval` on raw input, input ≤ 2 KB, 2 s per expression; a parse failure returns `UNDETERMINED`.
-- **Tables:** `question_bank` (projection of published questions; answer keys never public), `templates`, `attempts`, `attempt_items`, `exercise_attempts`, `review_requests`, `outbox`, `processed_events`, `tombstones`. AI-graded answers are stored in `exam-artifacts`.
+- **Tables:** `question_bank` (projection of published questions; answer keys never public), `templates`, `attempts`, `attempt_items`, `exercise_attempts`, `outbox`, `processed_events`, `tombstones`. AI-graded answers are stored in `exam-artifacts`.
 - **Events.** Out: `exercise.attempted`, `exam.started`, `exam.submitted`, `ai.grading.requested`, `exam.graded` (outbox; `final=true` when no item is pending). In: `ai.grading.completed`, `content.published`, `content.unpublished`, `subscription.changed`, `user.deleted`, `user.export.requested`.
 - **Failure behaviour:** exams never read content tables or call the tutor synchronously. A tutor or Bedrock outage leaves AI items in `GRADING_AI`/`PENDING_AI` while auto-graded scores return immediately. A grader backlog at a deadline only delays symbolic items (`PARTIAL`). The server deadline is authoritative; answers autosave locally.
 - **SRS:** FR-EXM-01..05, FR-ADP-02, NFR-02.
@@ -223,7 +223,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
   - **Global ladder** on Σ pools: 70 % alert; 85 % R3 off for free users; 95 % free tutor paused, paid Haiku only; 100 % hard cut-off, AI grading parked as `PENDING_AI`.
   - **Per-pool ladder:** 85 % of a pool moves that tier's R3 to Haiku; 100 % gives that tier Haiku-R1 only.
   - **Backstop:** AWS Budgets on Bedrock at 1.1 × the cap in the Bedrock account.
-- **AI grading:** `ai.grading.requested` → queue `tutor_ai_grading` → consumer: reserve quota, grade with Haiku 5.5 (structured JSON output), escalate to Sonnet 5.5 on low confidence or near the pass threshold, `NEEDS_REVIEW` on disagreement; emits `ai.grading.completed` with `promptVersion`. While the breaker is open, messages stay queued; after the cap cut-off they are parked as `PENDING_AI` and re-driven daily or on `ai.cap.changed`. Target P95 < 2 h at exam deadlines.
+- **AI grading:** `ai.grading.requested` → queue `tutor_ai_grading` → consumer: reserve quota, grade with Haiku 5.5 (structured JSON output) against the answer key and the step-by-step solution, step by step; escalate to Sonnet 5.5 when Haiku's confidence is below 0.7, and Sonnet's grade stands when the two differ by more than 20 %; answers or packs over 12,000 characters go straight to Sonnet; when Sonnet is unavailable (ladder or breaker), Haiku's grade stands. No Opus and no Nova fallback for grading. The grade is final (ADR-0047); emits `ai.grading.completed` with `promptVersion`. A request still failing after 5 reads (Bedrock error, open breaker) and one without budget (cap cut-off or the student's grading quota) is parked as `PENDING_AI` and re-driven daily, at most 7 times (extra re-drives on `ai.cap.changed` do not count); then it is reported as `FAILED` or `QUOTA_EXCEEDED` and exams marks the items `NOT_GRADED` (ADR-0047). Target P95 < 2 h at exam deadlines.
 - **Evaluation** (ADR-0036): golden set per course run in CI on prompt or model changes (`ai-golden-set` job); weekly ~1 % production sample scored by an LLM judge.
 - **Tables:** `conversations`, `messages` (scrubbed, TTL 180 d), `usage_counters`, `spend_pools`, `ai_limits`, `exam_locks`, `tier_projection`, `breakers`, `outbox`, `processed_events`, `tombstones`.
 - **Events.** Out: `tutor.question.answered`, `tutor.feedback.given`, `ai.grading.completed`, `ai.quota.exceeded`, `ai.spend.threshold.crossed`, `ai.circuit.changed`, `ai.cap.changed`. In: `ai.grading.requested`, `exam.started`, `exam.submitted`, `subscription.changed`, `content.published`, `user.suspended`, `user.reinstated`, `user.deleted`, `user.export.requested`.
@@ -289,7 +289,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 ### 5.11 Admin
 
 - **Responsibilities:** the separate admin app and domain: account search, view, suspend and reinstate; subscriptions and refunds; GDPR export and erasure on a user's behalf (two-person rule for erasure); the CMS UI; feature flags and maintenance; health and cost views; the AI cap; dead-letter re-drive and event replay; the audit log.
-- **Identity** (gap G2, hosting-alternatives §6): admins sign in to the same Supabase Auth instance as students, are invited only, and must enrol TOTP. Access needs a row in `admin.admins` with one or more roles (`admin-super`, `admin-support`, `admin-finance`, `cms-editor`, `cms-reviewer`, `auditor`, `grader`) **and** a session at `aal2`. Step-up for refunds, exports, erasure, suspend and flag or maintenance changes needs an MFA verification in the last 10 min. The admin app is reachable only from allowlisted IPs (Vercel Firewall).
+- **Identity** (gap G2, hosting-alternatives §6): admins sign in to the same Supabase Auth instance as students, are invited only, and must enrol TOTP. Access needs a row in `admin.admins` with one or more roles (`admin-super`, `admin-support`, `admin-finance`, `cms-editor`, `cms-reviewer`, `auditor`) **and** a session at `aal2`. Step-up for refunds, exports, erasure, suspend and flag or maintenance changes needs an MFA verification in the last 10 min. The admin app is reachable only from allowlisted IPs (Vercel Firewall).
 - **Request path:** role and step-up check → write the **intent** audit row (fail closed: `503 AUDIT_UNAVAILABLE`) → call the module's admin interface → write the **outcome** row. Long operations return `202 {jobId}`; a 5-minute sweeper writes `outcome: UNKNOWN` for intents with no outcome.
 - **Audit:** `admin.audit_log` is INSERT-only for the admin role (no UPDATE or DELETE grants) and hash-chained (`prev_hash`). A nightly job copies new rows to the Object Lock bucket in the Bedrock account (2 years, §11.2).
 - **Tables:** `admins`, `audit_log`, `flags`, `maintenance`, `jobs`, `cost_snapshots`.
@@ -301,7 +301,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 ## 6. Key cross-module sequences
 
 1. **Learning loop:** `lesson.completed` and `exercise.attempted` fan out to adaptive, planner (habit days), gamification and analytics.
-2. **Exam with AI:** §5.3 and §5.4. Results show `gradingStatus: PARTIAL | GRADING_AI | COMPLETE`; AI grades are provisional until calibrated.
+2. **Exam with AI:** §5.3 and §5.4. Results show `gradingStatus: PARTIAL | GRADING_AI | COMPLETE`; AI grades are final (ADR-0047).
 3. **Tier change:** Stripe → billing → `subscription.changed` → profile (claims), content (entitlement), exams, tutor (tier projection), adaptive, notifications. Each module enforces its own entitlement copy; `qm:tier` is a UI hint only.
 4. **GDPR erasure and export:** §11.4 and [`contracts/events.md`](contracts/events.md) §6.
 
@@ -594,7 +594,7 @@ At 1k students the dynamic AI cap resolves to its full USD 120.
 3. Admin access: do admins have a fixed-egress IP or VPN for the Vercel Firewall allowlist? If not, the allowlist is replaced by mandatory TOTP plus step-up, documented as a risk acceptance.
 4. Should admins use a separate Supabase Auth project (+ USD 10/month) instead of roles on the shared instance (gap G2)?
 5. Microsoft sign-in covers personal accounts at launch; university accounts need per-tenant SSO (Supabase SAML).
-6. Staff the AI-grading reviewer pool (`grader` role) for a 5-working-day SLA (ADR-0036).
+6. Confirm that Qmath exam results have no official or significant effect (no course credit, certificate or admission use). ADR-0047 removed human review of AI grades on that basis, as an accepted GDPR Art. 22 risk; any official use means revisiting it first.
 7. Revise the SRS wording "AWS is the primary infrastructure provider" (§1) and the §6 objective to match ADR-0043.
 
 ### For the DPO and legal
@@ -603,7 +603,7 @@ At 1k students the dynamic AI cap resolves to its full USD 120.
 10. DPAs and subprocessor review for Vercel, Supabase, Resend, Sentry and PostHog (§11.6), including any US support access under SCCs.
 11. Vercel's global CDN caches static, non-personal lesson bundles outside the EU; Bedrock EU cross-region routing spans several EU regions. Record both in the DPIA and ROPA.
 12. Whether a backup copy in another **EU** region would be acceptable (currently off).
-13. **The DPIA is a launch gate** (ADR-0037): profiling, device signals, AI tutor and grading, minors (13–17), EU cross-region inference, Anthropic's role. Confirm the Art. 22 position for practice grades.
+13. **The DPIA is a launch gate** (ADR-0037): profiling, device signals, AI tutor and grading, minors (13–17), EU cross-region inference, Anthropic's role. Record the Art. 22 position of ADR-0047 (AI grades final, no human review) and the AI feedback left out of the export.
 14. Lawful basis for keeping Q&A for the student profile, for analytics (consent) and for quality review of scrubbed Q&A text.
 15. Swedish bookkeeping retention for minimised invoice references (7 years).
 

@@ -52,6 +52,14 @@ describe('event compatibility', () => {
     expect(kinds(compareSnapshots(before, head))).toEqual(['enum-value-added']);
   });
 
+  it('rejects removing a deprecated event field: the pre-launch rule covers routes only', () => {
+    const before = base();
+    (before.events['order.placed'] as any).properties.data.properties.total.deprecated = true;
+    const head = clone(before) as typeof before;
+    delete (head.events['order.placed'] as any).properties.data.properties.total;
+    expect(kinds(compareSnapshots(before, head))).toContain('property-removed');
+  });
+
   it('rejects a detail-type that loses its last publisher while it still has consumers', () => {
     const head = mutated((s) => {
       (s.matrix as any).orders.publishes = ['order.shipped'];

@@ -422,7 +422,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The raw Stripe event body. The signature is verified over the unparsed bytes. */
+        /** @description The raw Stripe event body, at most 256 KB (api.md section 2.2). The signature is verified over the unparsed bytes. */
         requestBody: {
             content: {
                 "application/json": {

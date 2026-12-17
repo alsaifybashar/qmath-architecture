@@ -11,6 +11,8 @@ export interface SchemaOptions {
   readonly mode: Mode;
   /** Report values added to an enum. Events need it because consumers validate enums strictly. */
   readonly strictEnums?: boolean;
+  /** api.md §2.6 pre-launch rule, OpenAPI only: a property marked `deprecated` or an enum value in `x-deprecated-values` may go. */
+  readonly allowDeprecatedRemoval?: boolean;
 }
 
 interface Ctx {
@@ -29,6 +31,8 @@ interface Norm {
   additional: Node | false | null;
   variants: Node[] | null;
   constraints: Obj;
+  /** Enum values the base lists in `x-deprecated-values`; api.md §2.6 lets them go. */
+  deprecatedValues: unknown[];
 }
 
 const LOWER_BOUNDS = ['minimum', 'exclusiveMinimum', 'minLength', 'minItems', 'minProperties'];
@@ -44,6 +48,7 @@ function merge(into: Norm, from: Norm): void {
   into.additional = from.additional ?? into.additional;
   into.variants = from.variants ?? into.variants;
   Object.assign(into.constraints, from.constraints);
+  into.deprecatedValues.push(...from.deprecatedValues);
 }
 
 function normalize(docs: Docs, node: Node): Norm {
@@ -59,6 +64,7 @@ function normalize(docs: Docs, node: Node): Norm {
     additional: null,
     variants: null,
     constraints: {},
+    deprecatedValues: Array.isArray(s['x-deprecated-values']) ? s['x-deprecated-values'] : [],
   };
   if (Array.isArray(s['allOf'])) for (const part of s['allOf']) merge(out, normalize(docs, { schema: part, doc }));
   if (typeof s['type'] === 'string') out.types = [s['type']];
@@ -80,6 +86,8 @@ function normalize(docs: Docs, node: Node): Norm {
 }
 
 const show = (value: unknown): string => JSON.stringify(value);
+
+const isDeprecated = (node: Node): boolean => isObj(node.schema) && node.schema['deprecated'] === true;
 
 function typesAccept(accepting: string[] | null, offered: string[] | null): boolean {
   if (accepting === null) return true;
@@ -129,7 +137,7 @@ function compare(ctx: Ctx, b: Node, h: Node, loc: string, out: Violation[]): voi
   for (const [key, baseProp] of nb.props) {
     const headProp = nh.props.get(key);
     if (headProp) compare(ctx, baseProp, headProp, `${loc}.${key}`, out);
-    else add(out, 'property-removed', `${loc}.${key}`, 'property removed');
+    else if (!(ctx.opts.allowDeprecatedRemoval && isDeprecated(baseProp))) add(out, 'property-removed', `${loc}.${key}`, 'property removed');
   }
   if (request) {
     for (const key of nh.required) {
@@ -155,7 +163,7 @@ function compareValues(ctx: Ctx, nb: Norm, nh: Norm, loc: string, out: Violation
     if (nb.values && nh.values) {
       const kept = new Set(nh.values.map(show));
       for (const value of nb.values) {
-        if (!kept.has(show(value))) add(out, 'enum-value-removed', loc, `value ${show(value)} is no longer accepted`);
+        if (!kept.has(show(value)) && !(ctx.opts.allowDeprecatedRemoval && nb.deprecatedValues.some((d) => show(d) === show(value)))) add(out, 'enum-value-removed', loc, `value ${show(value)} is no longer accepted`);
       }
     } else if (!nb.values && nh.values) {
       add(out, 'constraint-tightened', loc, 'values are now restricted to an enum');
