@@ -22,7 +22,7 @@
 6. **AI feedback is stored by exams** *(PO)*. When `ai.grading.completed` arrives, exams copies the per-step scores and comments from the feedback object into its own row for the item (`attempt_items`, `exercise_attempts`). It returns them on the exam result, on the exam review and on the exercise attempt. The feedback is erased with the user (`user.deleted`). It is **not** part of the GDPR export.
 7. **`NOT_GRADED` for answers the AI cannot grade** *(PO)*. A grading request can end in `QUOTA_EXCEEDED` (the student's monthly grading quota) or `FAILED` (invalid input, or a student the grader may not serve). The item then gets the new status `NOT_GRADED`, and the student sees the step-by-step solution instead of a grade.
    - A practice exercise attempt ends as `NOT_GRADED`.
-   - In an exam, a `NOT_GRADED` item is left out of both `score` and `maxScore`. An answer we could not grade is neither right nor wrong. The attempt becomes final once no item is pending.
+   - In an exam, a `NOT_GRADED` item is left out of both `score` and `maxScore`. An answer we could not grade is neither right nor wrong. An attempt left with `maxScore` 0 is not passed. The attempt becomes final once no item is pending.
    - A cap cut-off is not a failure. The request is parked as `PENDING_AI` and re-driven, as before (README §5.4).
    - `UNDETERMINED` keeps its meaning: the answer could not be parsed. That is the student's input, so it scores 0. It also shows the solution.
 8. **The spend cap is unchanged** *(PO)*. The real-time AI spend cap (ADR-0015, ADR-0035) still applies before every grading call. The PO sets it high.
