@@ -29,13 +29,13 @@ export const Q = { tfTrue: id(11), tfFalse: id(12), symbolic: id(13) } as const;
 export const START = { templateId: TEMPLATE, mode: 'timed' };
 
 /**
- * A published three-question template of one free course, as the content.published projection leaves it.
- * No pass ratio: `passed` follows the interim PASS_RATIO 0.5; set one here once ADR-0045 §3 is built.
+ * A published three-question template of one free course with a pass ratio of 0.5 (ADR-0045), as the content.published
+ * projection leaves it.
  */
 export async function seedExam(owner: pg.Client, opts: { durationSec?: number } = {}) {
   await owner.query(
-    `insert into exams.templates (template_id, course_id, version, title, duration_sec, question_count)
-     values ($1, $2, 1, '{"en": "Exam", "sv": "Tenta"}', $3, 3)`,
+    `insert into exams.templates (template_id, course_id, version, title, duration_sec, question_count, pass_ratio)
+     values ($1, $2, 1, '{"en": "Exam", "sv": "Tenta"}', $3, 3, 0.5)`,
     [TEMPLATE, COURSE, opts.durationSec ?? 600],
   );
   await owner.query(

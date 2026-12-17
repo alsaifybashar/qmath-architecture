@@ -18,7 +18,7 @@ function contentSource(published: Map<string, PublishedQuestion>, templates: Pub
 }
 const template = (extra: object = {}): PublishedTemplate => ({
   templateId: TEMPLATE, version: 1, courseId: COURSE, title: { en: 'Exam', sv: 'Tenta' }, durationSec: 900, questionCount: 1,
-  selection: { types: ['tf'] }, premium: false, ...extra,
+  selection: { types: ['tf'] }, passRatio: 0.5, premium: false, ...extra,
 });
 const question = (version: number): PublishedQuestion => ({
   questionId: QUESTION, version, courseId: COURSE, type: 'tf', stem: { en: `v${version}`, sv: `v${version}` }, answerKey: true, topicIds: [], premium: false,
@@ -96,9 +96,7 @@ describe.skipIf(url === undefined)('exams consumer against Postgres', () => {
     }
   });
 
-  // Bug: ADR-0045 §3 makes the pass mark per template and has exams copy passRatio into the projection and serve it on
-  // GET /v1/exam-templates; exams.templates has no pass_ratio and isPassed still uses the fixed interim PASS_RATIO.
-  it.fails('projects the template passRatio and serves it to students (ADR-0045)', async () => {
+  it('projects the template passRatio and serves it to students (ADR-0045)', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       const db = dbFor('exams');

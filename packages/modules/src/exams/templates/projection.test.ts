@@ -25,7 +25,7 @@ const question: PublishedQuestion = {
 };
 const template: PublishedTemplate = {
   templateId: TID, version: 2, courseId: CID, title: { en: 'T', sv: 'T' }, durationSec: 600, questionCount: 5,
-  selection: { topicIds: ['algebra'] }, premium: true,
+  selection: { topicIds: ['algebra'] }, passRatio: 0.6, premium: true,
 };
 const source = (over: Partial<ExamContentSource> = {}): ExamContentSource => ({
   question: async () => question,
@@ -51,7 +51,7 @@ describe('projectPublished', () => {
     await projectPublished(tx, published('examTemplate', TID, 2), source());
     expect(calls[0]?.text).toContain('insert into exams.templates');
     expect(calls[0]?.text).toContain('where t.version < excluded.version');
-    expect(calls[0]?.values).toEqual([TID, 2, CID, '{"en":"T","sv":"T"}', 600, 5, '{"topicIds":["algebra"]}', true]);
+    expect(calls[0]?.values).toEqual([TID, 2, CID, '{"en":"T","sv":"T"}', 600, 5, '{"topicIds":["algebra"]}', true, 0.6]);
   });
 
   it('ignores item types exams does not project', async () => {

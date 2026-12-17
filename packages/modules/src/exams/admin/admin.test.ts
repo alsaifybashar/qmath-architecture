@@ -16,18 +16,18 @@ const NOW = Date.parse('2026-12-13T12:00:00Z');
 const CTX = { correlationId: '01JTESTC0RRE1AT10N00000000' };
 const QUEUED = new Date('2026-12-13T10:00:00Z');
 
-function setup(opts: { request?: 'open' | 'decided' | 'none'; status?: string; maxScore?: number; rows?: number; others?: string[]; final?: { score: string; passed: boolean } } = {}) {
+function setup(opts: { request?: 'open' | 'decided' | 'none'; status?: string; type?: string; maxScore?: number; rows?: number; others?: string[]; final?: { score: string; passed: boolean } } = {}) {
   const { db, calls } = fakeDb((text) => {
     if (text.includes('created_at from exams.review_requests')) {
       if ((opts.request ?? 'none') === 'none') return [];
       return [{ attempt_id: ATTEMPT, user_id: USER, decided_at: opts.request === 'decided' ? QUEUED : null, created_at: QUEUED }];
     }
     if (text.includes('for update') && text.includes('exams.attempt_items')) {
-      return opts.status === 'missing' ? [] : [{ user_id: USER, status: opts.status ?? 'NEEDS_REVIEW', max_score: opts.maxScore ?? 4, updated_at: QUEUED }];
+      return opts.status === 'missing' ? [] : [{ user_id: USER, status: opts.status ?? 'NEEDS_REVIEW', type: opts.type ?? 'aiGraded', max_score: opts.maxScore ?? 4, updated_at: QUEUED }];
     }
     if (text.includes('for update of a')) {
       const before = opts.final ? { graded_at: QUEUED, ...opts.final } : { graded_at: null, score: null, passed: null };
-      return [{ template_id: TEMPLATE, course_id: COURSE, created_at: QUEUED, submitted_at: QUEUED, ...before }];
+      return [{ template_id: TEMPLATE, course_id: COURSE, pass_ratio: '0.5', created_at: QUEUED, submitted_at: QUEUED, ...before }];
     }
     if (text.includes('q.topic_ids')) {
       return [{ status: 'GRADED', score: '3', max_score: '4', provisional: false, topic_ids: [] }, ...(opts.others ?? []).map((status) => ({ status, score: null, max_score: '4', provisional: null, topic_ids: [] }))];
@@ -142,6 +142,21 @@ describe('exams admin port', () => {
     expect(await code(setup().port.decide(GRADER, 'nope', QUESTION, body, CTX))).toBe('NOT_FOUND');
     expect(await code(setup().port.decide(GRADER, ATTEMPT, QUESTION, { score: -1, feedback: 'x' }, CTX))).toBe('VALIDATION_FAILED');
     expect(await code(setup().port.decide(GRADER, ATTEMPT, QUESTION, { ...body, extra: 1 }, CTX))).toBe('VALIDATION_FAILED');
+    // Only AI grades: not an auto-graded item, not an AI grade still in flight, not NEEDS_REVIEW on a non-AI item.
+    for (const opts of [
+      { request: 'open' as const, status: 'GRADED', type: 'tf' },
+      { request: 'open' as const, status: 'GRADING_AI' },
+      { request: 'open' as const, status: 'PENDING_AI' },
+      { request: 'open' as const, status: 'UNDETERMINED' },
+      { status: 'NEEDS_REVIEW', type: 'mc' },
+      { status: 'GRADING_AI' },
+    ]) {
+      const refused = setup(opts);
+      expect(await code(refused.port.decide(GRADER, opts.request ? REQUEST : ATTEMPT, QUESTION, body, CTX)), JSON.stringify(opts)).toBe('CONFLICT');
+      expect(refused.calls.some((c) => c.text.startsWith('update'))).toBe(false);
+    }
+    // An item the SymPy grader could not parse goes to the same queue, whatever its type.
+    await setup({ status: 'UNDETERMINED', type: 'symbolic' }).port.decide(GRADER, ATTEMPT, QUESTION, body, CTX);
     const tooHigh = setup({ maxScore: 2 });
     expect(await code(tooHigh.port.decide(GRADER, ATTEMPT, QUESTION, body, CTX))).toBe('VALIDATION_FAILED');
     expect(tooHigh.calls.some((c) => c.text.startsWith('update'))).toBe(false);

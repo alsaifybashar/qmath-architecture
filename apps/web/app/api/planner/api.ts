@@ -1,7 +1,8 @@
 import { bearerToken, createSessionClient, createTokenVerifier, sessionAccessToken } from '@qmath/authz';
 import { cookies } from 'next/headers';
-import { MaintenanceChecker, createIdempotencyRunner } from '@qmath/server';
-import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/modules';
+import { createIdempotencyRunner } from '@qmath/server';
+import { createModuleDb, pgIdempotencyStore } from '@qmath/modules';
+import { plannerMaintenance } from '@qmath/modules/planner/ops';
 // Relative path until @qmath/modules exports its planner module, as for content.
 import { createPlannerApi } from '../../../../../packages/modules/dist/planner/index.js';
 import type { PlannerApi } from '../../../../../packages/modules/dist/planner/index.js';
@@ -14,7 +15,7 @@ function build(): PlannerApi {
   const supabaseUrl = process.env['NEXT_PUBLIC_SUPABASE_URL'] ?? '';
   return createPlannerApi({
     db,
-    maintenance: new MaintenanceChecker({ module: 'planner', load: maintenanceSource(db, 'planner') }),
+    maintenance: plannerMaintenance(db),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'planner') }),
     verifyToken: createTokenVerifier({ supabaseUrl }),
     accessToken: async (request) =>

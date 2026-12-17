@@ -65,6 +65,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | admin | `ADMIN_DATABASE_URL`, `PROFILE_DATABASE_URL` | step 1.7 | now |
    | web | `CONSUMER_SECRET` | the same value as Vault `qmath_consumer_secret` | now |
    | web | `APP_BASE_URL` | the public origin of `qmath-web` | now |
+   | web | `GRADER_URL`, `GRADER_SECRET` | the `qmath-grader` origin, and the same value as that project's `GRADER_SECRET` | now |
    | web | `CONTENT_ENTITLEMENT_KEYS`, `BILLING_PLANS` | the content and billing modules define the formats | now |
    | admin | `ADMIN_APP_ORIGINS` | the admin origins, comma-separated | now |
    | admin | `CRON_SECRET` | random; Vercel Cron sends it to `/api/internal/jobs/audit-export` | now |

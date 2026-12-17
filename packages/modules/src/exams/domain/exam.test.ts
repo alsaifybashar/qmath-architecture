@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gradeItem, gradingStatusOf, isPassed, PASS_RATIO, summarizeAttempt } from './exam.js';
+import { gradeItem, gradingStatusOf, isPassed, summarizeAttempt } from './exam.js';
 import type { SummaryItem } from './exam.js';
 
 const tf = { type: 'tf' as const, answerKey: true, tolerance: null, units: null, rubric: null };
@@ -22,26 +22,29 @@ describe('summarizeAttempt', () => {
   const item = (over: Partial<SummaryItem> = {}): SummaryItem => ({ status: 'GRADED', score: 1, maxScore: 2, provisional: null, topicIds: ['T1'], ...over });
 
   it('is final only when every item is GRADED, and adds up per topic', () => {
-    const s = summarizeAttempt([item(), item({ score: 2, topicIds: ['T1', 'T2'] })]);
+    const s = summarizeAttempt([item(), item({ score: 2, topicIds: ['T1', 'T2'] })], 0.5);
     expect(s).toEqual({
       gradingStatus: 'COMPLETE', final: true, score: 3, maxScore: 4, passed: true,
       perTopic: [{ topicId: 'T1', score: 3, max: 4 }, { topicId: 'T2', score: 2, max: 2 }],
     });
     for (const status of ['PENDING_SYMBOLIC', 'GRADING_AI', 'PENDING_AI', 'NEEDS_REVIEW', 'UNDETERMINED'] as const) {
-      expect(summarizeAttempt([item(), item({ status, score: null })]).final, status).toBe(false);
+      expect(summarizeAttempt([item(), item({ status, score: null })], 0.5).final, status).toBe(false);
     }
-    expect(summarizeAttempt([item({ status: 'PENDING_AI', score: null })]).gradingStatus).toBe('PENDING_AI');
+    expect(summarizeAttempt([item({ status: 'PENDING_AI', score: null })], 0.5).gradingStatus).toBe('PENDING_AI');
   });
 
   it('counts provisional AI scores in the score but not in pass or topics', () => {
-    const s = summarizeAttempt([item({ score: 0 }), item({ score: 2, provisional: true, topicIds: ['T2'] })]);
+    const s = summarizeAttempt([item({ score: 0 }), item({ score: 2, provisional: true, topicIds: ['T2'] })], 0.5);
     expect(s).toMatchObject({ final: true, score: 2, maxScore: 4, passed: false, perTopic: [{ topicId: 'T1', score: 0, max: 2 }] });
   });
 
-  it('passes at PASS_RATIO of the maximum, never on an empty attempt', () => {
-    expect(isPassed(PASS_RATIO * 10, 10)).toBe(true);
-    expect(isPassed(PASS_RATIO * 10 - 0.01, 10)).toBe(false);
-    expect(isPassed(0, 0)).toBe(false);
-    expect(summarizeAttempt([])).toMatchObject({ final: true, passed: false, perTopic: [] });
+  it("passes at the template's pass ratio of the maximum, never on an empty attempt", () => {
+    expect(isPassed(8, 10, 0.8)).toBe(true);
+    expect(isPassed(7.99, 10, 0.8)).toBe(false);
+    expect(isPassed(1, 1, 1)).toBe(true);
+    expect(isPassed(0, 0, 0.5)).toBe(false);
+    expect(summarizeAttempt([item({ score: 1 })], 0.5).passed).toBe(true);
+    expect(summarizeAttempt([item({ score: 1 })], 0.75).passed).toBe(false);
+    expect(summarizeAttempt([], 0.5)).toMatchObject({ final: true, passed: false, perTopic: [] });
   });
 });

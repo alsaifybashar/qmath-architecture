@@ -6,6 +6,7 @@ import { createStripeAdapter } from '@qmath/modules/billing/stripe';
 import { processStripeBatch } from '@qmath/modules/billing/stripe-processor';
 import { createContentPublisher, s3PublishStore } from '@qmath/modules/content/publisher';
 import { autosubmitSweep } from '@qmath/modules/exams/autosubmit';
+import { drainSymbolic, httpSymbolicGrader } from '@qmath/modules/exams/symbolic';
 import { checkTrackers, s3ErasureLedger } from '@qmath/modules/profile/gdpr-orchestrator';
 import { reportAdaptiveError, reportAdaptiveQueueMetrics } from '@qmath/modules/adaptive/ops';
 import { reportAdminQueueMetrics } from '@qmath/modules/admin/ops';
@@ -13,6 +14,7 @@ import { reportAnalyticsError, reportAnalyticsQueueMetrics } from '@qmath/module
 import { reportContentError, reportContentQueueMetrics } from '@qmath/modules/content/ops';
 import { reportExamsError, reportExamsQueueMetrics } from '@qmath/modules/exams/ops';
 import { reportNotificationsQueueMetrics } from '@qmath/modules/notifications/ops';
+import { reportPlannerQueueMetrics } from '@qmath/modules/planner/ops';
 import { reportProfileError, reportProfileQueueMetrics } from '@qmath/modules/profile/ops';
 import { reportTutorQueueMetrics } from '@qmath/modules/tutor/ops';
 import { createLogger, createMetrics, logMetricSink, reportError } from '@qmath/server/obs';
@@ -55,7 +57,7 @@ const aws = () => new S3Client({ region: required('AWS_REGION'), credentials: aw
 const QUEUE_METRICS = [
   ['profile', reportProfileQueueMetrics], ['content', reportContentQueueMetrics], ['exams', reportExamsQueueMetrics],
   ['tutor', reportTutorQueueMetrics], ['analytics', reportAnalyticsQueueMetrics], ['adaptive', reportAdaptiveQueueMetrics],
-  ['notifications', reportNotificationsQueueMetrics], ['admin', reportAdminQueueMetrics],
+  ['notifications', reportNotificationsQueueMetrics], ['admin', reportAdminQueueMetrics], ['planner', reportPlannerQueueMetrics],
 ] as const;
 
 /** Built on first use, so `next build` needs no settings and a variable one job lacks cannot fail another job. */
@@ -73,6 +75,8 @@ const publish = once(() =>
     log: (entry) => logger.info('publish job', { ...entry }),
   }),
 );
+// One instance per function instance, so the breaker remembers failures across runs.
+const grader = once(() => httpSymbolicGrader({ url: required('GRADER_URL'), secret: required('GRADER_SECRET') }));
 const ledger = once(() => s3ErasureLedger(aws(), required('AUDIT_BUCKET')));
 const stripe = once(() => ({
   stripe: createStripeAdapter({
@@ -87,6 +91,11 @@ export const jobs: Record<string, Job> = {
   'content-publish': { run: () => publish()(), report: (e) => reportContentError(e) },
   'exam-autosubmit': {
     run: () => autosubmitSweep(db('exams'), { onError: (_attemptId, e) => reportExamsError(e) }),
+    report: (e) => reportExamsError(e),
+  },
+  // ADR-0032: batches of 20 grader calls (5 s each) until the queue is empty or 20 s have passed.
+  'exams-symbolic': {
+    run: () => drainSymbolic({ db: db('exams'), grader: grader(), log: (entry) => logger.info('symbolic grade', { ...entry }) }),
     report: (e) => reportExamsError(e),
   },
   // Also what finalises erasures once every participant has acknowledged them (events.md §6.1).

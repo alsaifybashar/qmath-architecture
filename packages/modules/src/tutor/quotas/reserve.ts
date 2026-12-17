@@ -12,6 +12,8 @@ export interface ReserveInput {
   kind: QuotaKind;
   /** The request would use R3 (mode deep or the router's choice); it counts against the deep quota. */
   deep: boolean;
+  /** For grading: the answers this reservation grades, each counting against the monthly grading quota. Default 1. */
+  units?: number;
   /** Worst-case cost in micro-USD of the call the ladder step allows (its `noDeep`/`haikuOnly`). */
   costMicros: (step: LadderStep) => number;
 }
@@ -23,6 +25,8 @@ export interface Reservation {
   kind: QuotaKind;
   /** R3 is allowed and was counted against the deep quota. */
   deep: boolean;
+  /** Answers counted against the grading quota (0 for a question). */
+  units: number;
   day: string;
   month: string;
   amountMicros: number;
@@ -49,6 +53,9 @@ interface Pool {
 // Serialization failure, deadlock, lock timeout: the reservation lost a race, not the quota (ADR-0035).
 const CONFLICTS = new Set(['40001', '40P01', '55P03']);
 const RETRIES = 3;
+
+/** `TUTOR_UNAVAILABLE` detail when the tier pool cannot take even Haiku-R1; the grader parks on it. */
+export const POOL_EXHAUSTED = 'The AI spend pool for this tier is exhausted';
 
 const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString();
 const nextMonth = (month: string) => {
@@ -129,8 +136,10 @@ export function createQuotas(db: ModuleDb, options: QuotaOptions = {}) {
       );
       const q = quotasFor(tier, limits[0]);
 
+      const graded = input.kind === 'grading' ? (input.units ?? 1) : 0;
+      if (!Number.isSafeInteger(graded) || graded < 0) throw new Error('units must be a non-negative integer');
       if (input.kind === 'grading') {
-        if (m.graded >= q.grading) throw problems.quotaExceeded('grading', { resetsAt: nextMonth(month) });
+        if (m.graded + graded > q.grading) throw problems.quotaExceeded('grading', { resetsAt: nextMonth(month) });
       } else {
         if (d.questions >= q.daily) throw problems.quotaExceeded('daily', { resetsAt: nextDay(day) });
         if (m.questions >= q.monthly) throw problems.quotaExceeded('monthly', { resetsAt: nextMonth(month) });
@@ -173,11 +182,12 @@ export function createQuotas(db: ModuleDb, options: QuotaOptions = {}) {
       }
       // Not 429: an exhausted tier pool is not a quota the student used up (api.md §2.3). reserve_spend cannot lend
       // the other pool's headroom, so the tier's tutor is unavailable until the cap changes.
-      if (amount === undefined) throw problems.tutorUnavailable({ detail: 'The AI spend pool for this tier is exhausted' });
+      if (amount === undefined) throw problems.tutorUnavailable({ detail: POOL_EXHAUSTED });
 
+      // Grading reservations must not count as the student's open tutor stream (stream pre-flight).
+      if (input.kind === 'grading') await tx.query(`update tutor.reservations set kind = 'grading' where reservation_id = $1`, [input.reservationId]);
       const deep = input.kind === 'question' && input.deep && !step.noDeep;
       const questions = input.kind === 'question' ? 1 : 0;
-      const graded = input.kind === 'grading' ? 1 : 0;
       await tx.query(
         `update tutor.usage_counters set questions = questions + $4, deep = deep + $5, graded = graded + $6 where ${COUNTERS}`,
         [input.userId, day, month, questions, deep ? 1 : 0, graded],
@@ -188,6 +198,7 @@ export function createQuotas(db: ModuleDb, options: QuotaOptions = {}) {
         tier,
         kind: input.kind,
         deep,
+        units: graded,
         day,
         month,
         amountMicros: amount,
@@ -238,7 +249,7 @@ export function createQuotas(db: ModuleDb, options: QuotaOptions = {}) {
       await tx.query(
         `update tutor.usage_counters set questions = greatest(questions - $4, 0), deep = greatest(deep - $5, 0),
            graded = greatest(graded - $6, 0) where ${COUNTERS}`,
-        [r.userId, r.day, r.month, r.kind === 'question' ? 1 : 0, r.deep ? 1 : 0, r.kind === 'grading' ? 1 : 0],
+        [r.userId, r.day, r.month, r.kind === 'question' ? 1 : 0, r.deep ? 1 : 0, r.units],
       );
       await tx.query('select tutor.release_spend($1)', [r.reservationId]);
     });

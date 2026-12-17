@@ -76,7 +76,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       await expect(call(api.submitExam, '', { token: t, key: id(102), params: { attemptId } })).rejects.toMatchObject({ status: 409 });
       await expect(save(Q.tfTrue, false)).rejects.toMatchObject({ status: 409, code: 'EXAM_CLOSED' });
       const queued = await owner.query(`select message from pgmq.q_exams_symbolic where message ->> 'attemptId' = $1`, [attemptId]);
-      expect(queued.rows).toEqual([{ message: { attemptId, userId: a.uid, questionId: Q.symbolic, kind: 'exam' } }]);
+      expect(queued.rows).toEqual([{ message: { attemptId, userId: a.uid, questionId: Q.symbolic, kind: 'exam', correlationId: corr.correlationId } }]);
 
       const result = await call(api.getExamResult, `/exams/${attemptId}/result`, { token: t, params: { attemptId } });
       expect(contractErrors('ExamResult', result.body)).toEqual([]);
@@ -130,32 +130,33 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       await seedExam(owner);
+      // The second question is AI-graded here: only an AI grade can be reviewed (ADR-0036).
+      await owner.query(`update exams.question_bank set type = 'aiGraded', answer_key = '"Because."', rubric = '[{"step": "s", "maxPoints": 1}]'
+        where question_id = $1`, [Q.tfFalse]);
       const db = dbFor('exams');
       const api = examsApi(db, NOW_MS);
       const a = await signIn(owner, NOW_MS, 'exm10-regrade');
       const t = a.token();
       const { attemptId } = (await call(api.startExam, '/exams', { token: t, key: id(120), body: START })).body as Started;
-      for (const [questionId, answer] of [[Q.tfTrue, true], [Q.tfFalse, true], [Q.symbolic, 'x*x']] as const) {
+      for (const [questionId, answer] of [[Q.tfTrue, true], [Q.tfFalse, 'It is odd.'], [Q.symbolic, 'x*x']] as const) {
         await call(api.saveExamAnswer, '', { method: 'PUT', token: t, body: { answer }, params: { attemptId, questionId } });
       }
       await call(api.submitExam, '', { token: t, key: id(121), params: { attemptId } });
 
-      // The SymPy grader's write-back: the item graded, then the attempt finalized in the same transaction.
+      // The SymPy grader's write-back, and the AI grade (EXM-06d is not built, so written directly, past calibration).
       await db.run(SYSTEM, async (tx) => {
         await tx.query(`update exams.attempt_items set status = 'GRADED', score = 1 where attempt_id = $1 and question_id = $2`, [attemptId, Q.symbolic]);
+        await tx.query(`update exams.attempt_items set status = 'GRADED', score = 0, provisional = false where attempt_id = $1 and question_id = $2`, [attemptId, Q.tfFalse]);
         await finalizeAttempt(tx, a.uid, attemptId, corr);
       });
       const first = await call(api.getExamResult, '', { token: t, params: { attemptId } });
       expect(first.body).toMatchObject({ gradingStatus: 'COMPLETE', score: 2, maxScore: 3, passed: true });
 
-      // A review request on the wrong item, decided by a grader: the corrected final replaces the first. Inserted directly:
-      // the review-requests route (AI-graded items only, api.md §4.3) is not built yet.
-      const request = id(122);
-      await db.run({ kind: 'student', claims: { 'qm:uid': a.uid } }, (tx) =>
-        tx.query(`insert into exams.review_requests (request_id, user_id, attempt_id, question_id, reason) values ($1, $2, $3, $4, 'synthetic')`, [
-          request, a.uid, attemptId, Q.tfFalse,
-        ]),
-      );
+      // The student asks for a review of the AI grade; a grader corrects it and the corrected final replaces the first.
+      const requested = await call(api.requestExamReview, '', { token: t, body: { questionId: Q.tfFalse, reason: 'Step 2 is right.' }, params: { attemptId } });
+      expect(requested.status).toBe(201);
+      expect(contractErrors('ReviewRequestCreated', requested.body)).toEqual([]);
+      const request = (requested.body as { requestId: string }).requestId;
       const grader = { adminId: id(123), groups: ['grader' as const] };
       await createExamsAdmin({ db, now: () => NOW_MS }).decide(grader, request, Q.tfFalse, { score: 1, feedback: 'Accepted.' }, corr);
       const corrected = await call(api.getExamResult, '', { token: t, params: { attemptId } });
@@ -175,18 +176,23 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
     }
   });
 
-  // Bug: startExam draws with repo.pickQuestions, which ignores exams.templates.selection; templates/select.ts drawExam
-  // (topic and type filters, 409 when the pool is too small) is never called, so a template can draw any course question.
-  it.fails("draws only questions the template's selection allows, and refuses a template its pool cannot fill", async () => {
+  it("draws only questions the template's selection allows, and refuses a template its pool cannot fill", async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       await seedExam(owner);
       await owner.query(`update exams.templates set selection = '{"types": ["tf"]}' where template_id = $1`, [TEMPLATE]);
       const a = await signIn(owner, NOW_MS, 'exm10-selection');
       // Three questions wanted, two true/false questions published: drawExam answers 409.
-      await expect(call(examsApi(dbFor('exams'), NOW_MS).startExam, '/exams', { token: a.token(), key: id(125), body: START })).rejects.toMatchObject({
+      const api = examsApi(dbFor('exams'), NOW_MS);
+      await expect(call(api.startExam, '/exams', { token: a.token(), key: id(125), body: START })).rejects.toMatchObject({
         status: 409,
       });
+      await owner.query(`update exams.templates set question_count = 2 where template_id = $1`, [TEMPLATE]);
+      const started = await call(api.startExam, '/exams', { token: a.token(), key: id(126), body: START });
+      expect((started.body as Started).questions.map((q) => q.questionId).sort()).toEqual([Q.tfTrue, Q.tfFalse].sort());
+      // ADR-0045 §3: a template without a pass mark starts nothing.
+      await owner.query(`update exams.templates set pass_ratio = null where template_id = $1`, [TEMPLATE]);
+      await expect(call(api.startExam, '/exams', { token: a.token(), key: id(127), body: START })).rejects.toMatchObject({ status: 409 });
     } finally {
       await rollback();
     }
@@ -262,7 +268,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       const { attemptId } = deferred.body as { attemptId: string };
       expect(deferred.body).toEqual({ attemptId, status: 'GRADING_DEFERRED' });
       const queued = await owner.query(`select message from pgmq.q_exams_symbolic where message ->> 'attemptId' = $1`, [attemptId]);
-      expect(queued.rows).toEqual([{ message: { attemptId, userId: a.uid, questionId: Q.symbolic, kind: 'exercise' } }]);
+      expect(queued.rows).toEqual([{ message: { attemptId, userId: a.uid, questionId: Q.symbolic, kind: 'exercise', correlationId: corr.correlationId } }]);
 
       const one = await call(api.getExerciseAttempt, '', { token: t, params: { attemptId } });
       expect(contractErrors('Attempt', one.body)).toEqual([]);
