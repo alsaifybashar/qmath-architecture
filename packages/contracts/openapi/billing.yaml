@@ -78,7 +78,7 @@ paths:
       security: [{ stripeSignature: [] }]
       requestBody:
         required: true
-        description: The raw Stripe event body. The signature is verified over the unparsed bytes.
+        description: The raw Stripe event body, at most 256 KB (api.md section 2.2). The signature is verified over the unparsed bytes.
         content: { application/json: { schema: { type: object, additionalProperties: true } } }
       responses:
         '200': { $ref: 'shared.yaml#/components/responses/NoContent' }

@@ -113,7 +113,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Request human review of an AI-graded item. Handled by the grader role within 5 working days */
+        /**
+         * Retired (ADR-0047). AI grades are final and there is no human review; the route is not served
+         * @deprecated
+         */
         post: operations["requestExamReview"];
         delete?: never;
         options?: never;
@@ -205,9 +208,14 @@ export interface components {
             exerciseId: components["schemas"]["Id"];
             feedback?: string;
             maxScore?: number;
-            /** @description True until the course and locale pass the AI-grading calibration gate. */
+            /**
+             * @deprecated
+             * @description Always false. AI grades are final (ADR-0047).
+             */
             provisional?: boolean;
             score?: number;
+            /** @description Step-by-step solution in Markdown with LaTeX, returned when status is NOT_GRADED or UNDETERMINED (ADR-0047). */
+            solution?: string;
             status: components["schemas"]["AttemptStatus"];
             steps?: components["schemas"]["StepFeedback"][];
             submittedAt: components["schemas"]["Timestamp"];
@@ -227,8 +235,11 @@ export interface components {
             /** @enum {string} */
             status: "GRADING_AI" | "GRADING_DEFERRED";
         };
-        /** @enum {string} */
-        AttemptStatus: "GRADED" | "GRADING_AI" | "GRADING_DEFERRED" | "UNDETERMINED";
+        /**
+         * @description NOT_GRADED means the AI could not grade the answer; the attempt carries the solution instead (ADR-0047).
+         * @enum {string}
+         */
+        AttemptStatus: "GRADED" | "GRADING_AI" | "GRADING_DEFERRED" | "NOT_GRADED" | "UNDETERMINED";
         AttemptSubmission: {
             answer: components["schemas"]["Answer"];
         };
@@ -265,7 +276,10 @@ export interface components {
         ExamResultItem: {
             feedback?: string;
             maxScore?: number;
-            /** @description AI-graded items are provisional until the calibration gate passes. They are excluded from passed and from mastery. */
+            /**
+             * @deprecated
+             * @description Always false. AI grades are final and count toward passed and mastery (ADR-0047).
+             */
             provisional?: boolean;
             questionId: components["schemas"]["Id"];
             score?: number;
@@ -279,8 +293,10 @@ export interface components {
         ExamReviewItem: {
             answer?: components["schemas"]["Answer"];
             questionId: components["schemas"]["Id"];
-            /** @description Worked solution in Markdown with LaTeX. */
+            /** @description Step-by-step solution in Markdown with LaTeX. */
             solution: string;
+            /** @description AI step feedback for an AI-graded item, stored by exams (ADR-0047). */
+            steps?: components["schemas"]["StepFeedback"][];
         };
         ExamStart: {
             mode: components["schemas"]["ExamMode"];
@@ -347,10 +363,10 @@ export interface components {
         /** @description Opaque entity ID (a ULID, optionally with a type prefix such as les_). */
         Id: string;
         /**
-         * @description UNDETERMINED is returned only when the answer cannot be parsed.
+         * @description UNDETERMINED is returned only when the answer cannot be parsed (0 points). NOT_GRADED means the AI could not grade the answer; the item is left out of score and maxScore. NEEDS_REVIEW is deprecated and never returned, because there is no human review (ADR-0047).
          * @enum {string}
          */
-        ItemStatus: "GRADED" | "PENDING_SYMBOLIC" | "GRADING_AI" | "PENDING_AI" | "NEEDS_REVIEW" | "UNDETERMINED";
+        ItemStatus: "GRADED" | "PENDING_SYMBOLIC" | "GRADING_AI" | "PENDING_AI" | "NEEDS_REVIEW" | "NOT_GRADED" | "UNDETERMINED";
         /** @description Opaque cursor, or null on the last page. */
         NextCursor: string | null;
         /** @description RFC 9457 problem details, served as application/problem+json. */

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Qmath exams API
   version: 1.0.0
-  summary: Exercise attempts, timed and adaptive exams, grading results and review requests.
+  summary: Exercise attempts, timed and adaptive exams, grading results and solutions.
   description: |
     Student plane, Next.js route handlers in the student app on Vercel. Public path `/api/exams/v1/...`.
     Route catalogue: docs/architecture/contracts/api.md section 4.3.
@@ -173,7 +173,8 @@ paths:
   /v1/exams/{attemptId}/review-requests:
     post:
       operationId: requestExamReview
-      summary: Request human review of an AI-graded item. Handled by the grader role within 5 working days
+      summary: Retired (ADR-0047). AI grades are final and there is no human review; the route is not served
+      deprecated: true
       x-qmath-auth: student
       parameters:
         - { $ref: '#/components/parameters/AttemptId' }
@@ -210,14 +211,15 @@ components:
       description: The learner's answer. Its shape depends on the question type (option IDs, a number with units, an expression or free text).
     ItemStatus:
       type: string
-      enum: [GRADED, PENDING_SYMBOLIC, GRADING_AI, PENDING_AI, NEEDS_REVIEW, UNDETERMINED]
-      description: UNDETERMINED is returned only when the answer cannot be parsed.
+      enum: [GRADED, PENDING_SYMBOLIC, GRADING_AI, PENDING_AI, NEEDS_REVIEW, NOT_GRADED, UNDETERMINED]
+      description: UNDETERMINED is returned only when the answer cannot be parsed (0 points). NOT_GRADED means the AI could not grade the answer; the item is left out of score and maxScore. NEEDS_REVIEW is deprecated and never returned, because there is no human review (ADR-0047).
     GradingStatus:
       type: string
       enum: [COMPLETE, PARTIAL, GRADING_AI, PENDING_AI]
     AttemptStatus:
       type: string
-      enum: [GRADED, GRADING_AI, GRADING_DEFERRED, UNDETERMINED]
+      enum: [GRADED, GRADING_AI, GRADING_DEFERRED, NOT_GRADED, UNDETERMINED]
+      description: NOT_GRADED means the AI could not grade the answer; the attempt carries the solution instead (ADR-0047).
     StepFeedback:
       type: object
       required: [step, awarded, maxScore]
@@ -258,7 +260,8 @@ components:
         maxScore: { type: number }
         feedback: { type: string }
         steps: { type: array, items: { $ref: '#/components/schemas/StepFeedback' } }
-        provisional: { type: boolean, description: True until the course and locale pass the AI-grading calibration gate. }
+        provisional: { type: boolean, deprecated: true, description: Always false. AI grades are final (ADR-0047). }
+        solution: { type: string, description: 'Step-by-step solution in Markdown with LaTeX, returned when status is NOT_GRADED or UNDETERMINED (ADR-0047).' }
         submittedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
     AttemptPage:
       type: object
@@ -380,7 +383,7 @@ components:
         maxScore: { type: number }
         feedback: { type: string }
         steps: { type: array, items: { $ref: '#/components/schemas/StepFeedback' } }
-        provisional: { type: boolean, description: AI-graded items are provisional until the calibration gate passes. They are excluded from passed and from mastery. }
+        provisional: { type: boolean, deprecated: true, description: Always false. AI grades are final and count toward passed and mastery (ADR-0047). }
     ExamResult:
       type: object
       required: [attemptId, gradingStatus, items]
@@ -396,8 +399,9 @@ components:
       required: [questionId, solution]
       properties:
         questionId: { $ref: 'shared.yaml#/components/schemas/Id' }
-        solution: { type: string, description: Worked solution in Markdown with LaTeX. }
+        solution: { type: string, description: Step-by-step solution in Markdown with LaTeX. }
         answer: { $ref: '#/components/schemas/Answer' }
+        steps: { type: array, items: { $ref: '#/components/schemas/StepFeedback' }, description: 'AI step feedback for an AI-graded item, stored by exams (ADR-0047).' }
     ExamReview:
       type: object
       required: [attemptId, items]

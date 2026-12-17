@@ -488,7 +488,7 @@ paths:
   /v1/cms/items/{itemId}/versions/{version}/publish:
     post:
       operationId: publishCmsItemVersion
-      summary: 'approved to published. Asynchronous: content-admin-port queues a publish job'
+      summary: 'approved to published. Asynchronous: content-admin-port queues a publish job. 409 when a question lacks its answer key or solution (ADR-0047)'
       x-qmath-auth: admin:cms-reviewer
       parameters:
         - { $ref: '#/components/parameters/ItemId' }
@@ -775,7 +775,8 @@ paths:
   /v1/ai/needs-review:
     get:
       operationId: listNeedsReview
-      summary: AI-graded items in NEEDS_REVIEW and student review requests with queue age
+      summary: Retired (ADR-0047). No human review of AI grades; the route is not served
+      deprecated: true
       x-qmath-auth: admin:grader or admin:admin-support
       parameters:
         - { $ref: 'shared.yaml#/components/parameters/Cursor' }
@@ -789,7 +790,8 @@ paths:
   /v1/ai/needs-review/{requestId}/{questionId}/decision:
     post:
       operationId: decideNeedsReview
-      summary: Final human score. The item stops being provisional
+      summary: Retired (ADR-0047). No human review of AI grades; the route is not served
+      deprecated: true
       x-qmath-auth: admin:grader
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
@@ -908,6 +910,7 @@ components:
     AdminGroup:
       type: string
       enum: [admin-support, admin-finance, admin-super, cms-editor, cms-reviewer, grader, auditor]
+      description: grader is retired with human review of AI grades (ADR-0047) and is no longer granted.
     ReasonRequest:
       type: object
       required: [reason]
@@ -1174,6 +1177,14 @@ components:
     QuestionType:
       type: string
       enum: [mc, tf, numeric, symbolic, aiGraded]
+    QuestionSolution:
+      type: object
+      description: 'Step-by-step solution in Markdown with LaTeX, per locale. Optional on save; publishing needs it in both locales (409 CONFLICT, ADR-0047). Part of the private grading pack, shown to students only on review.'
+      required: [en, sv]
+      additionalProperties: false
+      properties:
+        en: { type: string, maxLength: 20000 }
+        sv: { type: string, maxLength: 20000 }
     QuestionWrite:
       type: object
       required: [type, stem, answerKey]
@@ -1182,6 +1193,7 @@ components:
         type: { $ref: '#/components/schemas/QuestionType' }
         stem: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
         answerKey: { description: 'Type specific key: option IDs, boolean, number or symbolic expression.' }
+        solution: { $ref: '#/components/schemas/QuestionSolution' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         symbolicForm: { type: string, maxLength: 500 }
@@ -1206,6 +1218,7 @@ components:
         type: { $ref: '#/components/schemas/QuestionType' }
         stem: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
         answerKey: { description: 'Type specific key: option IDs, boolean, number or symbolic expression.' }
+        solution: { $ref: '#/components/schemas/QuestionSolution' }
         tolerance: { type: number }
         units: { type: string }
         symbolicForm: { type: string }
@@ -1226,6 +1239,7 @@ components:
         type: { $ref: '#/components/schemas/QuestionType' }
         stem: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
         answerKey: { description: 'Type specific key: option IDs, boolean, number or symbolic expression.' }
+        solution: { $ref: '#/components/schemas/QuestionSolution' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         symbolicForm: { type: string, maxLength: 500 }
@@ -1257,7 +1271,7 @@ components:
         durationSec: { type: integer, minimum: 60, maximum: 28800 }
         questionCount: { type: integer, minimum: 1, maximum: 100 }
         selection: { $ref: '#/components/schemas/ExamSelection' }
-        passRatio: { type: number, exclusiveMinimum: 0, maximum: 1, description: 'Pass when the non-provisional score is at least passRatio × maxScore (ADR-0045).' }
+        passRatio: { type: number, exclusiveMinimum: 0, maximum: 1, description: 'Pass when the score is at least passRatio × maxScore (ADR-0045); AI scores count, NOT_GRADED items are left out (ADR-0047).' }
         premium: { type: boolean }
     CmsExamTemplate:
       type: object
