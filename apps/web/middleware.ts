@@ -1,5 +1,8 @@
 import { refreshSession } from '@qmath/authz';
+import { PREMIUM_PREFIX } from '@qmath/modules/content/premium-access';
+import { problemResponse } from '@qmath/server';
 import { NextResponse } from 'next/server';
+import { premiumDecision } from './app/content/v1/premium';
 import { createPlaneMiddleware } from '../../packages/server/dist/next/index.js';
 import { LOCALE_HEADER } from './i18n/config';
 import { localeRedirectPath, requestLocale } from './i18n/routing';
@@ -10,8 +13,13 @@ export const middleware = createPlaneMiddleware({
   forward: (headers) => NextResponse.next({ request: { headers } }),
   // No maintenanceSource here: each module's route handlers check its own maintenance_state copy, kept from
   // config.deployed events (README §4.5, api.md §2.6).
-  intercept: (request) => {
+  intercept: (request, correlationId) => {
     const url = new URL(request.url);
+    // Premium bundles: the entitlement cookie decides, with no session refresh or database call (README §5.2).
+    if (url.pathname.startsWith(PREMIUM_PREFIX)) {
+      const decision = premiumDecision(request);
+      return decision.ok ? NextResponse.next() : problemResponse(decision.problem, correlationId);
+    }
     const target = localeRedirectPath(url.pathname, url.search, request.headers.get('accept-language'));
     if (target === undefined) return undefined;
     return new Response(null, { status: 307, headers: { location: new URL(target, url).toString(), vary: 'Accept-Language' } });

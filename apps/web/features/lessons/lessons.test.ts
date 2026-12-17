@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { ACCESS_PATH, catalogPath, findLesson, isCatalog, isLesson, isOutline, loadBundle, outlinePath, type Outline } from './bundles';
+import { contextFrom } from '../tutor/api';
+import { ACCESS_PATH, catalogPath, findLesson, isCatalog, isLesson, isOutline, loadBundle, outlinePath, tutorHref, type Outline } from './bundles';
 import { lessonMessages } from './messages';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -82,6 +83,14 @@ describe('bundle guards', () => {
   it('builds the static paths of README §5.2', () => {
     expect(catalogPath('sv')).toBe('/content/v1/sv/catalog.json');
     expect(outlinePath('en', '01JC')).toBe('/content/v1/en/courses/01JC/outline.json');
+  });
+});
+
+describe('tutor link', () => {
+  it('opens the tutor page on this lesson and version', () => {
+    const url = new URL(tutorHref('sv', LESSON.lessonId, 3), 'https://app.example');
+    expect(url.pathname).toBe('/sv/tutor');
+    expect(contextFrom(Object.fromEntries(url.searchParams))).toEqual({ contextType: 'lesson', contextId: LESSON.lessonId, lessonVersion: 3 });
   });
 });
 
