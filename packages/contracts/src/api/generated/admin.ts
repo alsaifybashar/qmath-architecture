@@ -163,6 +163,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cms/courses/{courseId}/exercises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a practice exercise and its exercise item, linked to a lesson, in one transaction (ADR-0048) */
+        post: operations["createExercise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cms/courses/{courseId}/lessons": {
         parameters: {
             query?: never;
@@ -258,7 +275,7 @@ export interface paths {
         /** Version history */
         get: operations["listCmsItemVersions"];
         put?: never;
-        /** Save a new draft. The body is sanitised on write */
+        /** Save a new draft. The body is sanitised on write. examQuestion and exercise items return 409; their versions come from updateQuestion (ADR-0048) */
         post: operations["createCmsItemVersion"];
         delete?: never;
         options?: never;
@@ -292,7 +309,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** review to approved. The reviewer must differ from the author */
+        /** review to approved. The reviewer must differ from the author. examQuestion and exercise items move both locales of the version together (ADR-0048). */
         post: operations["approveCmsItemVersion"];
         delete?: never;
         options?: never;
@@ -326,7 +343,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** approved to published. Asynchronous: content-admin-port queues a publish job. 409 when a question lacks its answer key or solution (ADR-0047) */
+        /** approved to published. Asynchronous: content-admin-port queues a publish job. 409 when a question lacks its answer key or solution (ADR-0047). examQuestion and exercise items move both locales of the version together (ADR-0048). */
         post: operations["publishCmsItemVersion"];
         delete?: never;
         options?: never;
@@ -343,7 +360,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** review to draft with comments */
+        /** review to draft with comments. examQuestion and exercise items move both locales of the version together (ADR-0048). */
         post: operations["rejectCmsItemVersion"];
         delete?: never;
         options?: never;
@@ -360,7 +377,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** draft to review */
+        /** draft to review. examQuestion and exercise items move both locales of the version together (ADR-0048). */
         post: operations["submitCmsItemVersion"];
         delete?: never;
         options?: never;
@@ -379,7 +396,7 @@ export interface paths {
         get: operations["listQuestionBank"];
         put?: never;
         /**
-         * Create a question without a course (deprecated, ADR-0045; use createExamQuestion)
+         * Create a question without a course (deprecated, ADR-0045; use createExamQuestion or createExercise)
          * @deprecated
          */
         post: operations["createQuestion"];
@@ -397,7 +414,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Versioned update of the question and of its examQuestion item versions at the same number (ADR-0045) */
+        /** Versioned update of the question and of its examQuestion or exercise item versions at the same number (ADR-0045, ADR-0048) */
         put: operations["updateQuestion"];
         post?: never;
         delete?: never;
@@ -1071,6 +1088,28 @@ export interface components {
             topicIds?: components["schemas"]["Id"][];
             types?: components["schemas"]["QuestionType"][];
         };
+        /** @description QuestionWrite plus the item fields and the lesson link (ADR-0048). */
+        ExerciseCreate: {
+            /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
+            answerKey: unknown;
+            /** @description A lesson item of the same course; kept in every item version. */
+            lessonId: components["schemas"]["Id"];
+            /** @description Order among the lesson's exercises. Default: after the last one. */
+            position?: number;
+            premium?: boolean;
+            /** @description AI rubric with a point cap per step. */
+            rubric?: {
+                maxPoints: number;
+                step: string;
+            }[];
+            solution?: components["schemas"]["QuestionSolution"];
+            stem: components["schemas"]["BilingualText"];
+            symbolicForm?: string;
+            tolerance?: number;
+            topicIds: components["schemas"]["Id"][];
+            type: components["schemas"]["QuestionType"];
+            units?: string;
+        };
         Flag: {
             enabled: boolean;
             flagKey: string;
@@ -1225,7 +1264,7 @@ export interface components {
         QuestionWrite: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
-            /** @description Exam questions only (ADR-0045); 400 for a question without an item. */
+            /** @description Exam questions and exercises only (ADR-0045, ADR-0048); 400 for a question without an item. */
             premium?: boolean;
             /** @description AI rubric with a point cap per step. */
             rubric?: {
@@ -1236,7 +1275,7 @@ export interface components {
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
-            /** @description Exam questions only (ADR-0045); 400 for a question without an item. */
+            /** @description Exam questions and exercises only (ADR-0045, ADR-0048); 400 for a question without an item. */
             topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
@@ -1801,6 +1840,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CmsExamTemplate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    createExercise: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExerciseCreate"];
+            };
+        };
+        responses: {
+            /** @description Exercise created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
                 };
             };
             400: components["responses"]["BadRequest"];
