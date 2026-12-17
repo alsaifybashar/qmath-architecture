@@ -548,9 +548,9 @@ A monthly availability figure (uptime checks × 2xx ratio) is shown in the admin
 
 ### 14.3 Operating model
 
-- Minimum launch team: platform owner (primary) and backup operator (secondary). Best-effort on-call Mon–Fri 08–18 Europe/Stockholm; out-of-hours alerts only for the availability check and dead-letter growth.
+- Team: one maintainer, who is primary on-call (ADR-0048; a backup operator per ADR-0027 returns when a second maintainer joins). Best-effort on-call Mon–Fri 08–18 Europe/Stockholm; out-of-hours alerts only for the availability check and dead-letter growth.
 - Severity: SEV1 = platform or a core journey (lessons, exams, sign-in) down, or a suspected personal-data breach; SEV2 = one module degraded; SEV3 = minor.
-- Break-glass for RB-01, RB-02, RB-03 and RB-06 when no second reviewer answers within 60 min: written reason, audit record, review within 2 working days.
+- Break-glass for RB-01, RB-02, RB-03 and RB-06: the maintainer runs them directly, with a written reason, alarm, audit record and self-review within 2 working days; no 60-min wait (ADR-0048).
 - Blameless post-incident review for every SEV1/SEV2 and every break-glass use; actions are GitHub issues labelled `coe`.
 - The runbook catalogue is in [`../operations/runbooks/README.md`](../operations/runbooks/README.md).
 

@@ -1,17 +1,21 @@
 # ADR-0048: Single-maintainer approvals
 
-- **Status:** Accepted (2026-12-17). Decided by the project owner *(PO)*.
+- **Status:** Accepted (2026-12-17). Decided by the project owner *(PO)*. Partly supersedes [ADR-0027](ADR-0027-operating-model-paging.md) (team size, `prod-ops` reviewers, break-glass trigger) for the single-maintainer period.
 - **Sources:** README §4.3, §14.1, §14.2; CLAUDE.md §2.4, §3; ADR-0027; ADR-0043.
 
 ## Context
 - The rules required a prod approval with "no self-review" and a second CODEOWNER on every destructive migration.
+- ADR-0027 requires a launch team of 2 named people, a `prod-ops` environment with 2 reviewers, and break-glass only when the second reviewer has not answered within 60 minutes.
 - Qmath has one maintainer. GitHub cannot satisfy either rule with one person, so every prod release and every destructive migration would be blocked.
 
 ## Decision
 While Qmath has one maintainer:
 - **Prod releases:** the GitHub environment `prod` has that maintainer as its required reviewer, with **prevent self-review off**. The approval click stays as a deliberate release gate. Deployment branches stay `main` only, and the deploy freeze still applies.
 - **Destructive migrations** (`DROP`, `TRUNCATE`, a column type change, deleting a Storage bucket) still need the `destructive-migration` label and the maintainer's explicit approval of that PR. No second CODEOWNER is needed. GitHub does not let an author approve their own PR, so when the maintainer opened the PR, the maintainer adding the label is that approval.
-- **Revert trigger:** as soon as a second maintainer joins, both rules return to a second reviewer (`prod` with prevent self-review on; a second CODEOWNER for destructive migrations), through a new ADR that supersedes this one.
+- **Operating model (partly supersedes ADR-0027):** the team is one named person, the maintainer. The `prod-ops` environment has the maintainer as sole reviewer.
+- **Break-glass:** the maintainer runs RB-01, RB-02, RB-03 and RB-06 directly. The written reason, critical alarm, audit record and post-hoc review within 2 working days stay; the review is a self-review. The 60-minute wait for a second reviewer does not apply.
+- **Branch protection on `main`:** `ci-gate` stays required; no approving review is required, because GitHub blocks approving your own PR.
+- **Revert trigger:** as soon as a second maintainer joins, these rules return to a second reviewer (`prod` with prevent self-review on; a second CODEOWNER for destructive migrations; ADR-0027's two-person team, `prod-ops` reviewers and break-glass trigger; one approving review on `main`), through a new ADR that supersedes this one.
 
 ## Alternatives
 - **Keep the second-reviewer rule.** No release or destructive migration could ship. Rejected.
@@ -20,4 +24,4 @@ While Qmath has one maintainer:
 ## Consequences
 - **Accepted risk:** no four-eyes check on prod releases or destructive migrations. One person's mistake can reach production.
 - **Mitigations:** the CI gates (`ci.yml`, including the database job and the destructive-migration label check in `deploy.yml`), a conformance review by agents before each PR, the label as an explicit marker, expand → backfill → contract migrations, and RB-03 rollback (about 1 min).
-- Break-glass (ADR-0027) is unchanged.
+- The rest of ADR-0027 (on-call hours, paging, restore drills) is unchanged.

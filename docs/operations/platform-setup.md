@@ -97,7 +97,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | Secret | `VERCEL_TOKEN` | Vercel team token |
    | Secret | `VERCEL_AUTOMATION_BYPASS_SECRET` | step 2.7 (optional, for smoke checks on protected deployments) |
 
-4. Branch protection on `main`: require the `ci-gate` check and one approving review.
+4. Branch protection on `main`: require the `ci-gate` check. No required approving review while there is one maintainer, because GitHub blocks approving your own PR (ADR-0048).
 5. Leave the repository variable `PROD_DEPLOY_ENABLED` unset until `qmath-prod` exists; `deploy.yml` then skips prod.
 
 **Cost:** USD 0 at current usage.
