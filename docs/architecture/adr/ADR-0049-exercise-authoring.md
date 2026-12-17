@@ -1,4 +1,4 @@
-# ADR-0048: Exercises are authored like exam questions
+# ADR-0049: Exercises are authored like exam questions
 
 - **Status:** Accepted (2026-12-17). Decided by the project owner *(PO)*. Extends ADR-0045 point 1 to exercises.
 - **Sources:** README §5.2; `contracts/api.md` §4.3, §4.11; `contracts/events.md` §3 (`exercise.attempted`), §4 (`content.published`); ADR-0045, ADR-0047.
