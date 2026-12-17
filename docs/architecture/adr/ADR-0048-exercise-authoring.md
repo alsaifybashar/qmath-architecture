@@ -18,6 +18,7 @@
 - **Lesson link only in the item row.** Cleaner, but the student list already reads `lessonId` from the item version. Rejected to avoid a migration.
 
 ## Consequences
-- Content gets the create route in `apps/admin`, extends the question PUT and the version-POST guard to `exercise` items, and publishes exercise items like exam questions. No migration.
+- Content gets the create route in `apps/admin`, extends the question PUT and the version-POST guard to `exercise` items, and publishes exercise items like exam questions. Content needs no migration.
+- Exams grade exercise attempts from their question-bank projection, which today takes only `examQuestion` items (`content.published`, `ExamContentSource`). Both must take `exercise` items too, keep the item type and `lessonId` for `exercise.attempted`, and exam templates must keep drawing only `examQuestion` rows.
 - The admin CMS question editor gets a "New exercise" entry per lesson.
 - Moving an exercise to another lesson, or reordering exercises, has no route yet.

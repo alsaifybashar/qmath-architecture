@@ -1092,7 +1092,7 @@ export interface components {
         ExerciseCreate: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
-            /** @description A lesson item of the same course; kept in every item version. */
+            /** @description A lesson item of the same course, else 400 VALIDATION_FAILED; kept in every item version. */
             lessonId: components["schemas"]["Id"];
             /** @description Order among the lesson's exercises. Default: after the last one. */
             position?: number;
