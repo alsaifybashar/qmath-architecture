@@ -250,6 +250,7 @@ components:
       properties:
         attemptId: { $ref: 'shared.yaml#/components/schemas/Id' }
         status: { type: string, enum: [GRADING_AI, GRADING_DEFERRED] }
+        solution: { type: string, description: 'Step-by-step solution in Markdown with LaTeX; it does not wait for grading (ADR-0047).' }
     Attempt:
       type: object
       required: [attemptId, exerciseId, status, submittedAt]

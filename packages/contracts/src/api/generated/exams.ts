@@ -234,6 +234,8 @@ export interface components {
         };
         AttemptPending: {
             attemptId: components["schemas"]["Id"];
+            /** @description Step-by-step solution in Markdown with LaTeX; it does not wait for grading (ADR-0047). */
+            solution?: string;
             /** @enum {string} */
             status: "GRADING_AI" | "GRADING_DEFERRED";
         };

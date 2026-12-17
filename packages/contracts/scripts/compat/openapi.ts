@@ -134,7 +134,7 @@ function compareOperation(route: string, base: Operation, head: Operation, baseD
     if (!next) add('parameter-removed', location, 'parameter removed');
     else {
       if (next.required && !param.required) add('parameter-now-required', location, 'optional parameter is now required');
-      if (param.schema && next.schema) out.push(...compareSchemas(baseDocs, headDocs, param.schema, next.schema, location, { mode: 'request' }));
+      if (param.schema && next.schema) out.push(...compareSchemas(baseDocs, headDocs, param.schema, next.schema, location, { mode: 'request', allowDeprecatedRemoval: true }));
     }
   }
   for (const [key, param] of headParams) {
@@ -192,7 +192,7 @@ function compareContent(
   const b = asObj(baseEntry)['schema'];
   const h = asObj(headEntry)['schema'];
   if (b === undefined || h === undefined) return [];
-  return compareSchemas(baseDocs, headDocs, { schema: b, doc: baseDoc }, { schema: h, doc: headDoc }, location, { mode });
+  return compareSchemas(baseDocs, headDocs, { schema: b, doc: baseDoc }, { schema: h, doc: headDoc }, location, { mode, allowDeprecatedRemoval: true });
 }
 
 const apiDocs = (docs: Docs): string[] => Object.keys(docs).filter((name) => name !== SHARED_DOC && isObj(asObj(docs[name])['paths']));

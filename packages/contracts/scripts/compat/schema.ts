@@ -11,6 +11,8 @@ export interface SchemaOptions {
   readonly mode: Mode;
   /** Report values added to an enum. Events need it because consumers validate enums strictly. */
   readonly strictEnums?: boolean;
+  /** api.md §2.6 pre-launch rule, OpenAPI only: a property marked `deprecated` or an enum value in `x-deprecated-values` may go. */
+  readonly allowDeprecatedRemoval?: boolean;
 }
 
 interface Ctx {
@@ -85,9 +87,7 @@ function normalize(docs: Docs, node: Node): Norm {
 
 const show = (value: unknown): string => JSON.stringify(value);
 
-/** api.md §2.6 pre-launch rule: a schema marked `deprecated` (beside its `$ref` or on the target) may be removed. */
-const isDeprecated = (docs: Docs, node: Node): boolean =>
-  [node.schema, deref(docs, node).node.schema].some((s) => isObj(s) && s['deprecated'] === true);
+const isDeprecated = (node: Node): boolean => isObj(node.schema) && node.schema['deprecated'] === true;
 
 function typesAccept(accepting: string[] | null, offered: string[] | null): boolean {
   if (accepting === null) return true;
@@ -137,7 +137,7 @@ function compare(ctx: Ctx, b: Node, h: Node, loc: string, out: Violation[]): voi
   for (const [key, baseProp] of nb.props) {
     const headProp = nh.props.get(key);
     if (headProp) compare(ctx, baseProp, headProp, `${loc}.${key}`, out);
-    else if (!isDeprecated(ctx.base, baseProp)) add(out, 'property-removed', `${loc}.${key}`, 'property removed');
+    else if (!(ctx.opts.allowDeprecatedRemoval && isDeprecated(baseProp))) add(out, 'property-removed', `${loc}.${key}`, 'property removed');
   }
   if (request) {
     for (const key of nh.required) {
@@ -163,7 +163,7 @@ function compareValues(ctx: Ctx, nb: Norm, nh: Norm, loc: string, out: Violation
     if (nb.values && nh.values) {
       const kept = new Set(nh.values.map(show));
       for (const value of nb.values) {
-        if (!kept.has(show(value)) && !nb.deprecatedValues.some((d) => show(d) === show(value))) add(out, 'enum-value-removed', loc, `value ${show(value)} is no longer accepted`);
+        if (!kept.has(show(value)) && !(ctx.opts.allowDeprecatedRemoval && nb.deprecatedValues.some((d) => show(d) === show(value)))) add(out, 'enum-value-removed', loc, `value ${show(value)} is no longer accepted`);
       }
     } else if (!nb.values && nh.values) {
       add(out, 'constraint-tightened', loc, 'values are now restricted to an enum');
