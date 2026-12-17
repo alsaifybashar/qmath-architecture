@@ -5,6 +5,7 @@ import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/s
 import type { ModuleDb } from '../../db.js';
 import { isBilling, parseCheckout, parseSync, toSubscription } from '../domain/billing.js';
 import type { Plan, StripeGateway } from '../domain/billing.js';
+import { grantState } from '../complimentary/index.js';
 import * as repo from '../repo/billing-repo.js';
 
 const MODULE = 'billing';
@@ -69,8 +70,9 @@ export function createBillingApi(deps: BillingApiDeps) {
     const { identity, actor } = await authenticate(request);
     // shortcut: sync=true is validated but served from Postgres; re-read Stripe (1/min) once the BIL-04 processor exists.
     parseSync(new URL(request.url).searchParams.get('sync'));
-    const row = await deps.db.run(actor, (tx) => repo.subscription(tx, identity.qmathUserId));
-    return ok(toSubscription(row));
+    const userId = identity.qmathUserId;
+    const { row, grant } = await deps.db.run(actor, async (tx) => ({ row: await repo.subscription(tx, userId), grant: await grantState(tx, userId) }));
+    return ok(toSubscription(row, grant.until, now()));
   };
 
   const createCheckoutSession: BillingHandler = async (request, ctx) => {

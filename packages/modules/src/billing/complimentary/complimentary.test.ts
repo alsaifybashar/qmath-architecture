@@ -1,5 +1,5 @@
 import { assertPublishable, type Sql } from '@qmath/events';
-import { createIdempotencyRunner, type HttpResult, type IdempotencyStore } from '@qmath/server';
+import { MaintenanceChecker, createIdempotencyRunner, type HttpResult, type IdempotencyStore } from '@qmath/server';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import { ADMIN_ID, NOW, adminClaims, fakeAdminDb } from '../../admin/api/admin.test-helper.js';
@@ -7,6 +7,8 @@ import { createWithAdmin } from '../../admin/api/with-admin.js';
 import type { ModuleDb } from '../../db.js';
 import { fakeDb } from '../../fake-db.test-helper.js';
 import { effectiveTier, type Entitlement } from '../domain/effective-tier.js';
+import { createBillingAdmin } from '../admin/index.js';
+import { createBillingApi } from '../api/handlers.js';
 import { createComplimentaryHandler, endComplimentaryGrants, grantComplimentary } from './index.js';
 
 const USER = '01JTESTB07BVSER00000000001';
@@ -170,7 +172,10 @@ function savepointDb(client: pg.Client): ModuleDb {
     run: async (actor, fn) => {
       await client.query('savepoint run');
       await client.query('set local role qm_billing');
-      await client.query("select set_config('qm.actor', $1, true)", [actor.kind === 'system' ? 'system' : '']);
+      await client.query("select set_config('qm.actor', $1, true), set_config('request.jwt.claims', $2, true)", [
+        actor.kind === 'system' ? 'system' : '',
+        actor.kind === 'student' ? JSON.stringify(actor.claims) : '',
+      ]);
       const tx: Sql = { query: async (text, values) => client.query(text, values as unknown[]) as never };
       try {
         const result = await fn(tx);
@@ -230,11 +235,79 @@ describe.skipIf(url === undefined)('complimentary grants against Postgres as qm_
       expect(await endComplimentaryGrants(db, now + 180_000)).toEqual({ ended: 1, downgraded: 1 });
       expect((await events(client, C)).at(-1)).toMatchObject({ tier: 'free' });
 
-      // RLS: a student transaction sees no grant, not even their own.
+      // RLS: a student transaction sees only their own grant.
       await client.query('set local role qm_billing');
       await client.query("select set_config('qm.actor', '', true), set_config('request.jwt.claims', $1, true)", [JSON.stringify({ 'qm:uid': A })]);
-      expect((await client.query('select count(*)::int as n from billing.complimentary_grants')).rows[0]).toEqual({ n: 0 });
+      expect((await client.query('select array_agg(distinct user_id) as u from billing.complimentary_grants')).rows[0]).toEqual({ u: [A] });
       await client.query('reset role');
+    } finally {
+      await client.query('rollback');
+      await client.end();
+    }
+  });
+
+  it('the student subscription read and the admin billing view answer the effective tier', async () => {
+    const client = new pg.Client({ connectionString: url });
+    await client.connect();
+    try {
+      await client.query('begin');
+      const db = savepointDb(client);
+      const now = Date.now();
+      const users = {
+        grantOnly: '01JTESTB07RA00000000000001',
+        canceledDuringGrant: '01JTESTB07RB00000000000001',
+        paidWithGrant: '01JTESTB07RC00000000000001',
+        expired: '01JTESTB07RD00000000000001',
+        revoked: '01JTESTB07RE00000000000001',
+      };
+      const sub = (user: string, n: number, tier: string, status: string) =>
+        client.query(
+          `insert into billing.subscriptions (subscription_id, user_id, stripe_subscription_id, tier, status, current_period_end, stripe_event_created)
+           values ($1, $2, $3, $4, $5, '2027-06-01T00:00:00Z', now())`,
+          [`01JTESTB07RS0000000000000${n}`, user, `sub_TestR${n}`, tier, status],
+        );
+      await sub(users.canceledDuringGrant, 1, 'free', 'canceled');
+      await sub(users.paidWithGrant, 2, 'premium', 'active');
+      const until = '2099-01-01T00:00:00Z';
+      const grant = (n: number, user: string, end: string, created: string, revoked: string | null) =>
+        client.query(
+          `insert into billing.complimentary_grants (grant_id, user_id, until, granted_by, created_at, revoked_at) values ($1, $2, $3, $4, $5, $6)`,
+          [`01JTESTB07RG0000000000000${n}`, user, end, ADMIN_ID, created, revoked],
+        );
+      await grant(1, users.grantOnly, until, '2026-01-01T00:00:00Z', null);
+      await grant(2, users.canceledDuringGrant, until, '2026-01-01T00:00:00Z', null);
+      await grant(3, users.paidWithGrant, until, '2026-01-01T00:00:00Z', null);
+      await grant(4, users.expired, '2026-02-01T00:00:00Z', '2026-01-01T00:00:00Z', null);
+      await grant(5, users.revoked, until, '2026-01-01T00:00:00Z', '2026-06-01T00:00:00Z');
+
+      const read = async (userId: string) => {
+        const api = createBillingApi({
+          db,
+          maintenance: new MaintenanceChecker({ module: 'billing', load: async () => ({ enabled: false, until: null }) }),
+          idempotency: (async () => undefined) as never,
+          verifyToken: async () => ({ 'qm:uid': userId, 'qm:tenant': 'b2c', role: 'authenticated' }),
+          accessToken: async () => 'jwt',
+          stripe: {} as never,
+          plans: () => [],
+          configured: () => true,
+          version: 'it',
+          now: () => now,
+        });
+        const request = new Request('https://qmath.test/api/billing/v1/subscription');
+        return (await api.getSubscription(request, { correlationId: 'it', headers: {} }, undefined)).body;
+      };
+      const comp = { tier: 'premium', status: 'active', currentPeriodEnd: '2099-01-01T00:00:00.000Z', cancelAtPeriodEnd: true };
+      const none = { tier: 'free', status: 'none', currentPeriodEnd: null, cancelAtPeriodEnd: false };
+      expect(await read(users.grantOnly)).toEqual(comp);
+      expect(await read(users.canceledDuringGrant)).toEqual(comp);
+      expect(await read(users.paidWithGrant)).toEqual({ tier: 'premium', status: 'active', currentPeriodEnd: '2027-06-01T00:00:00.000Z', cancelAtPeriodEnd: false });
+      expect(await read(users.expired)).toEqual(none);
+      expect(await read(users.revoked)).toEqual(none);
+
+      const admin = createBillingAdmin({ db, stripe: {} as never, now: () => now });
+      const finance = { adminId: ADMIN_ID, groups: ['admin-finance'] } as never;
+      expect((await admin.getUserBilling(finance, users.canceledDuringGrant)).subscription).toEqual({ ...comp, complimentaryUntil: until });
+      expect((await admin.getUserBilling(finance, users.revoked)).subscription).toEqual(none);
     } finally {
       await client.query('rollback');
       await client.end();
