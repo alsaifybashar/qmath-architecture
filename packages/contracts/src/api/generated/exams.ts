@@ -104,26 +104,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/exams/{attemptId}/review-requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Retired (ADR-0047). AI grades are final and there is no human review; the route is not served
-         * @deprecated
-         */
-        post: operations["requestExamReview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/exams/{attemptId}/submit": {
         parameters: {
             query?: never;
@@ -208,11 +188,6 @@ export interface components {
             exerciseId: components["schemas"]["Id"];
             feedback?: string;
             maxScore?: number;
-            /**
-             * @deprecated
-             * @description Always false. AI grades are final (ADR-0047).
-             */
-            provisional?: boolean;
             score?: number;
             /** @description Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047). */
             solution?: string;
@@ -280,11 +255,6 @@ export interface components {
         ExamResultItem: {
             feedback?: string;
             maxScore?: number;
-            /**
-             * @deprecated
-             * @description Always false. AI grades are final and count toward passed and mastery (ADR-0047).
-             */
-            provisional?: boolean;
             questionId: components["schemas"]["Id"];
             score?: number;
             status: components["schemas"]["ItemStatus"];
@@ -367,10 +337,10 @@ export interface components {
         /** @description Opaque entity ID (a ULID, optionally with a type prefix such as les_). */
         Id: string;
         /**
-         * @description UNDETERMINED is returned only when the answer cannot be parsed (0 points). NOT_GRADED means the AI could not grade the answer after its retry window; the item is left out of score and maxScore. NEEDS_REVIEW is deprecated and never returned, because there is no human review (ADR-0047).
+         * @description UNDETERMINED is returned only when the answer cannot be parsed (0 points). NOT_GRADED means the AI could not grade the answer after its retry window; the item is left out of score and maxScore (ADR-0047).
          * @enum {string}
          */
-        ItemStatus: "GRADED" | "PENDING_SYMBOLIC" | "GRADING_AI" | "PENDING_AI" | "NEEDS_REVIEW" | "NOT_GRADED" | "UNDETERMINED";
+        ItemStatus: "GRADED" | "PENDING_SYMBOLIC" | "GRADING_AI" | "PENDING_AI" | "NOT_GRADED" | "UNDETERMINED";
         /** @description Opaque cursor, or null on the last page. */
         NextCursor: string | null;
         /** @description RFC 9457 problem details, served as application/problem+json. */
@@ -390,16 +360,6 @@ export interface components {
         };
         /** @enum {string} */
         ProblemCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "REAUTH_REQUIRED" | "STEP_UP_REQUIRED" | "FORBIDDEN" | "TIER_REQUIRED" | "NOT_FOUND" | "CONFLICT" | "EXAM_CLOSED" | "IDEMPOTENCY_KEY_REUSED" | "IN_EXAM" | "QUOTA_EXCEEDED" | "RATE_LIMITED" | "MAINTENANCE" | "TUTOR_UNAVAILABLE" | "BILLING_UNAVAILABLE" | "AUDIT_UNAVAILABLE" | "DEPENDENCY_UNAVAILABLE" | "TUTOR_BUSY";
-        /** @deprecated */
-        ReviewRequestCreate: {
-            questionId: components["schemas"]["Id"];
-            reason: string;
-        };
-        /** @deprecated */
-        ReviewRequestCreated: {
-            questionId: components["schemas"]["Id"];
-            requestId: components["schemas"]["Id"];
-        };
         StepFeedback: {
             awarded: number;
             comment?: string;
@@ -717,40 +677,6 @@ export interface operations {
                     "application/json": components["schemas"]["ExamReview"];
                 };
             };
-            401: components["responses"]["Unauthenticated"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            default: components["responses"]["ProblemDefault"];
-        };
-    };
-    requestExamReview: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                attemptId: components["parameters"]["AttemptId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviewRequestCreate"];
-            };
-        };
-        responses: {
-            /** @description Review requested */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReviewRequestCreated"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];

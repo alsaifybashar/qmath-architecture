@@ -13,13 +13,7 @@ export const ADMIN_GROUPS = [
   'auditor',
 ] as const;
 
-/**
- * ADR-0047 retired `grader` with human review of AI grades: it is never recognised, so an admin row holding only
- * `grader` is refused. It stays in the type only until the exams review queue that names it is deleted.
- */
-type RetiredAdminGroup = 'grader';
-
-export type AdminGroup = (typeof ADMIN_GROUPS)[number] | RetiredAdminGroup;
+export type AdminGroup = (typeof ADMIN_GROUPS)[number];
 
 export const STEP_UP_MAX_AGE_SEC = 600;
 
@@ -36,7 +30,7 @@ export interface AdminRequirement {
   nowMs?: number;
 }
 
-function isAdminGroup(value: string): value is (typeof ADMIN_GROUPS)[number] {
+function isAdminGroup(value: string): value is AdminGroup {
   return (ADMIN_GROUPS as readonly string[]).includes(value);
 }
 
