@@ -1,12 +1,13 @@
 begin;
-select plan(15);
+select plan(18);
 
 select has_table('billing', 'complimentary_grants', 'billing.complimentary_grants exists');
 select columns_are('billing', 'complimentary_grants',
   array['grant_id', 'user_id', 'tenant_id', 'until', 'granted_by', 'revoked_at', 'ended_at', 'created_at', 'updated_at'],
   'grants hold IDs and times only; the reason stays in the admin audit log');
 select ok((select relrowsecurity from pg_class where oid = 'billing.complimentary_grants'::regclass), 'RLS is on');
-select policies_are('billing', 'complimentary_grants', array['complimentary_grants_system'], 'only the module itself has a policy');
+select policies_are('billing', 'complimentary_grants', array['complimentary_grants_system', 'complimentary_grants_own_read'],
+  'the module writes; a student only reads their own');
 select is((select schedule from cron.job where jobname = 'billing-complimentary'), '* * * * *', 'the end-of-grant job runs every minute when due');
 
 grant usage on schema extensions to qm_profile, qm_content, qm_exams, qm_tutor, qm_analytics, qm_adaptive, qm_planner,
@@ -50,10 +51,18 @@ select throws_ok(
     values ('01J7BB0G00000000000000000C', 'a@example.com', now() + interval '1 day', '01J7BB0D00000000000000000A')$$,
   '23514', null, 'a grant names a ULID, never an email');
 
--- Student A through the module role with A's claims: no access at all, not even to their own grant.
+insert into billing.complimentary_grants (grant_id, user_id, until, granted_by)
+values ('01J7BB0G00000000000000000F', '01J7BB0S00000000000000000C', now() + interval '30 days', '01J7BB0D00000000000000000A');
+
+-- Student A through the module role with A's claims: reads their own grant (GET /v1/subscription), nobody else's.
 select set_config('qm.actor', '', true);
 select set_config('request.jwt.claims', '{"role": "authenticated", "qm:uid": "01J7BB0S00000000000000000A"}', true);
-select is((select count(*)::int from billing.complimentary_grants), 0, 'a student sees no grant, not even their own');
+select is((select array_agg(grant_id) from billing.complimentary_grants), array['01J7BB0G00000000000000000A'], 'a student sees only their own grant');
+select is((select count(*)::int from billing.complimentary_grants where user_id = '01J7BB0S00000000000000000C'), 0, 'not another student''s');
+select throws_ok($$select granted_by from billing.complimentary_grants$$, '42501', null,
+  'a student cannot read who granted their premium');
+select is_empty($$update billing.complimentary_grants set until = now() + interval '10 years' returning 1$$,
+  'a student cannot extend their own grant');
 select throws_ok(
   $$insert into billing.complimentary_grants (grant_id, user_id, until, granted_by)
     values ('01J7BB0G00000000000000000D', '01J7BB0S00000000000000000A', now() + interval '1 day', '01J7BB0S00000000000000000A')$$,

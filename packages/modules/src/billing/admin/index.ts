@@ -5,6 +5,7 @@ import { buildEnvelope, writeOutbox } from '@qmath/events';
 import { problems } from '@qmath/server';
 import { z } from 'zod';
 import type { ModuleDb } from '../../db.js';
+import { grantState } from '../complimentary/index.js';
 import { toSubscription } from '../domain/billing.js';
 import { stripeCustomerId, subscription } from '../repo/billing-repo.js';
 
@@ -66,7 +67,8 @@ export interface BillingAdminPort {
 const FINANCE: readonly AdminGroup[] = ['admin-finance'];
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const system = { kind: 'system' } as const;
-const iso = (unixSec: number) => new Date(unixSec * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+const isoDate = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+const iso = (unixSec: number) => isoDate(new Date(unixSec * 1000));
 
 const refundSchema = z.strictObject({
   chargeId: z.string().min(1).max(64),
@@ -94,15 +96,16 @@ async function stripeCall<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-export function createBillingAdmin(deps: { db: ModuleDb; stripe: StripeBillingAdmin }): BillingAdminPort {
-  const { db, stripe } = deps;
+export function createBillingAdmin(deps: { db: ModuleDb; stripe: StripeBillingAdmin; now?: () => number }): BillingAdminPort {
+  const { db, stripe, now = Date.now } = deps;
   const customerOf = (userId: string) => db.run(system, (tx) => stripeCustomerId(tx, userId));
 
   return {
     async getUserBilling(admin, userId) {
       assertCall(admin, userId);
-      const { sub, customer, invoices } = await db.run(system, async (tx) => ({
+      const { sub, grant, customer, invoices } = await db.run(system, async (tx) => ({
         sub: await subscription(tx, userId),
+        grant: await grantState(tx, userId),
         customer: await stripeCustomerId(tx, userId),
         invoices: (
           await tx.query<{ stripe_invoice_id: string; amount_minor: string | number; status: string; issued_at: Date }>(
@@ -112,15 +115,19 @@ export function createBillingAdmin(deps: { db: ModuleDb; stripe: StripeBillingAd
           )
         ).rows,
       }));
+      const nowMs = now();
       const charges = customer === undefined ? [] : await stripeCall(() => stripe.listCharges(customer));
       return {
-        subscription: toSubscription(sub),
+        subscription: {
+          ...toSubscription(sub, grant.until, nowMs),
+          ...(grant.until && grant.until.getTime() > nowMs ? { complimentaryUntil: isoDate(grant.until) } : {}),
+        },
         invoices: invoices.map((i) => ({
           invoiceId: i.stripe_invoice_id,
           amount: Number(i.amount_minor),
           currency: 'SEK' as const,
           status: i.status,
-          createdAt: i.issued_at.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+          createdAt: isoDate(i.issued_at),
         })),
         charges: charges.map((c) => ({
           chargeId: c.id,

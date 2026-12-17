@@ -1,7 +1,8 @@
 import { bearerToken, createSessionClient, createTokenVerifier, sessionAccessToken } from '@qmath/authz';
 import { cookies } from 'next/headers';
-import { MaintenanceChecker, createIdempotencyRunner } from '@qmath/server';
-import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/modules';
+import { createIdempotencyRunner } from '@qmath/server';
+import { createModuleDb, pgIdempotencyStore } from '@qmath/modules';
+import { gamificationMaintenance } from '@qmath/modules/gamification/ops';
 // Relative path until @qmath/modules exports ./gamification (its package.json is outside this task).
 import { createGamificationApi } from '../../../../../packages/modules/dist/gamification/index.js';
 import type { GamificationApi } from '../../../../../packages/modules/dist/gamification/index.js';
@@ -16,7 +17,7 @@ export function gamificationApi(): GamificationApi {
   const supabaseUrl = process.env['NEXT_PUBLIC_SUPABASE_URL'] ?? '';
   api = createGamificationApi({
     db,
-    maintenance: new MaintenanceChecker({ module: 'gamification', load: maintenanceSource(db, 'gamification') }),
+    maintenance: gamificationMaintenance(db),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'gamification') }),
     verifyToken: createTokenVerifier({ supabaseUrl }),
     accessToken: async (request) =>

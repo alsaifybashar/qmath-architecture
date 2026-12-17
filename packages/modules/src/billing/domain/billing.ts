@@ -1,6 +1,7 @@
 import type { BillingComponents } from '@qmath/contracts/api';
 import { problems } from '@qmath/server';
 import { z } from 'zod';
+import { effectiveTier, type Status } from './effective-tier.js';
 
 type Schemas = BillingComponents['schemas'];
 export type Plan = Schemas['Plan'];
@@ -52,14 +53,20 @@ export interface SubscriptionRow {
 
 const NONE: Subscription = { tier: 'free', status: 'none', currentPeriodEnd: null, cancelAtPeriodEnd: false };
 
-export function toSubscription(row: SubscriptionRow | undefined): Subscription {
-  if (!row) return NONE;
-  return {
+/**
+ * The effective subscription (`effectiveTier`): a live complimentary grant shows as premium until `grantUntil`, so the
+ * reads agree with `subscription.changed`. `none` only when the user never subscribed and has no live grant.
+ */
+export function toSubscription(row: SubscriptionRow | undefined, grantUntil: Date | undefined, nowMs: number): Subscription {
+  const stripe = row && {
     tier: row.tier,
-    status: row.status,
-    currentPeriodEnd: row.current_period_end?.toISOString() ?? null,
+    status: row.status as Status,
+    currentPeriodEnd: row.current_period_end,
     cancelAtPeriodEnd: row.cancel_at_period_end,
   };
+  const e = effectiveTier(stripe, grantUntil, nowMs);
+  if (!row && e.tier === 'free') return NONE;
+  return { tier: e.tier, status: e.status, currentPeriodEnd: e.currentPeriodEnd?.toISOString() ?? null, cancelAtPeriodEnd: e.cancelAtPeriodEnd };
 }
 
 /** A second Checkout while one subscription still bills would charge twice; changes go through the Portal. */
