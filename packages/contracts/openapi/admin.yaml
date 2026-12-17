@@ -609,14 +609,11 @@ paths:
   /v1/cms/question-bank/{questionId}/exam-question:
     post:
       operationId: attachExamQuestion
-      summary: Attach an existing question as an examQuestion item. 409 when it already has one or has no item (ADR-0049)
+      summary: Attach an existing question as an examQuestion item, copying topicIds and premium from the existing item. 409 when it already has one or has no item (ADR-0049)
       x-qmath-auth: admin:cms-editor
       parameters:
         - { $ref: '#/components/parameters/QuestionId' }
         - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/ExamQuestionAttach' } } }
       responses:
         '201': { description: Item created, content: { application/json: { schema: { $ref: '#/components/schemas/CmsItem' } } } }
         '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
@@ -1274,7 +1271,7 @@ components:
         topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item.' }
         premium: { type: boolean, description: 'Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item.' }
         lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'Moves the exercise item to another lesson of the same course with this version; 400 without an exercise item (ADR-0049).' }
-        position: { type: integer, minimum: 0, description: "Reorders the exercise item among its lesson's exercises at once; 400 without an exercise item (ADR-0049)." }
+        position: { type: integer, minimum: 0, description: "Reorders the exercise item among its lesson's exercises: at once when sent alone, with lessonId when both are sent; 400 without an exercise item (ADR-0049)." }
     Question:
       type: object
       required: [questionId, version, type, stem, answerKey]
@@ -1359,22 +1356,12 @@ components:
         position: { type: integer, minimum: 0, description: "Order among the lesson's exercises. Default: after the last one." }
     ExerciseAttach:
       type: object
-      description: Attach an existing question as an exercise (ADR-0049).
+      description: Attach an existing question as an exercise; topicIds and premium are copied from the existing item (ADR-0049).
       required: [lessonId]
       additionalProperties: false
       properties:
         lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'A lesson item of the course of the question, else 400 VALIDATION_FAILED.' }
         position: { type: integer, minimum: 0, description: "Order among the lesson's exercises. Default: after the last one." }
-        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: "Default: the lesson's topics; 400 when both are empty." }
-        premium: { type: boolean }
-    ExamQuestionAttach:
-      type: object
-      description: Attach an existing question as an exam question (ADR-0049).
-      required: [topicIds]
-      additionalProperties: false
-      properties:
-        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
-        premium: { type: boolean }
     ExamSelection:
       type: object
       additionalProperties: false

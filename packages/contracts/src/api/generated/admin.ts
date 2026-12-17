@@ -432,7 +432,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Attach an existing question as an examQuestion item. 409 when it already has one or has no item (ADR-0049) */
+        /** Attach an existing question as an examQuestion item, copying topicIds and premium from the existing item. 409 when it already has one or has no item (ADR-0049) */
         post: operations["attachExamQuestion"];
         delete?: never;
         options?: never;
@@ -1105,11 +1105,6 @@ export interface components {
             ruleArns: string[];
             to: components["schemas"]["Timestamp"];
         };
-        /** @description Attach an existing question as an exam question (ADR-0049). */
-        ExamQuestionAttach: {
-            premium?: boolean;
-            topicIds: components["schemas"]["Id"][];
-        };
         /** @description QuestionWrite plus the item fields (ADR-0045). */
         ExamQuestionCreate: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
@@ -1133,15 +1128,12 @@ export interface components {
             topicIds?: components["schemas"]["Id"][];
             types?: components["schemas"]["QuestionType"][];
         };
-        /** @description Attach an existing question as an exercise (ADR-0049). */
+        /** @description Attach an existing question as an exercise; topicIds and premium are copied from the existing item (ADR-0049). */
         ExerciseAttach: {
             /** @description A lesson item of the course of the question, else 400 VALIDATION_FAILED. */
             lessonId: components["schemas"]["Id"];
             /** @description Order among the lesson's exercises. Default: after the last one. */
             position?: number;
-            premium?: boolean;
-            /** @description Default: the lesson's topics; 400 when both are empty. */
-            topicIds?: components["schemas"]["Id"][];
         };
         /** @description QuestionWrite plus the item fields and the lesson link (ADR-0049). */
         ExerciseCreate: {
@@ -1328,7 +1320,7 @@ export interface components {
             answerKey: unknown;
             /** @description Moves the exercise item to another lesson of the same course with this version; 400 without an exercise item (ADR-0049). */
             lessonId?: components["schemas"]["Id"];
-            /** @description Reorders the exercise item among its lesson's exercises at once; 400 without an exercise item (ADR-0049). */
+            /** @description Reorders the exercise item among its lesson's exercises: at once when sent alone, with lessonId when both are sent; 400 without an exercise item (ADR-0049). */
             position?: number;
             /** @description Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item. */
             premium?: boolean;
@@ -2469,11 +2461,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExamQuestionAttach"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Item created */
             201: {
