@@ -7,11 +7,13 @@ export interface ExamArtifacts {
   put(key: string, body: string): Promise<void>;
   /** Deletes every object under `{userId}/` and returns how many there were. */
   erase(userId: string): Promise<number>;
+  /** False while the breaker is open: the AI request job then reads nothing, so an outage uses up no read counts. */
+  available(): boolean;
 }
 
 const BUCKET = 'exam-artifacts';
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
-// Short enough for a batch of 10 erasures, or a submit with several AI items, to stay inside the route budget (ADR-0032).
+// Short enough for a batch of 10 erasures, or a batch of AI requests, to stay inside the route budget (ADR-0032).
 const TIMEOUT_MS = 2_000;
 
 /** The key the AI grader reads, inside the student's own prefix (TUT-06). */
@@ -21,13 +23,20 @@ type Command = PutObjectCommand | ListObjectsV2Command | DeleteObjectsCommand;
 type Send = (command: Command) => Promise<unknown>;
 
 /**
- * `ExamArtifacts` on Supabase Storage through its S3 protocol, with the Storage S3 key (never `service_role`). Fails
- * closed: without configuration every call throws, so the request or message fails and is retried.
- * shortcut: no circuit breaker (no shared helper yet, as in `s3ExportWriter`); add one with the module breaker (README §12.4).
+ * `ExamArtifacts` on Supabase Storage through its S3 protocol, with the Storage S3 key (never `service_role`). Only
+ * jobs and consumers use it, never a student route. Fails closed: without configuration every call throws, so the
+ * message is retried. A breaker (README §12.4) opens after 5 failures in a row for 30 s, as the SymPy grader's does.
+ * shortcut: breaker state is per function instance, like the SymPy grader's; share it in Postgres if instances multiply.
  */
-export function s3ExamArtifacts(env: Record<string, string | undefined> = process.env, send?: Send): ExamArtifacts {
+export function s3ExamArtifacts(
+  env: Record<string, string | undefined> = process.env,
+  send?: Send,
+  now: () => number = Date.now,
+): ExamArtifacts {
   let client: S3Client | undefined;
-  const run = <T>(command: Command): Promise<T> => {
+  let failures = 0;
+  let openUntil = 0;
+  const call = <T>(command: Command): Promise<T> => {
     if (send) return send(command) as Promise<T>;
     const endpoint = env['SUPABASE_S3_ENDPOINT'];
     const accessKeyId = env['SUPABASE_S3_ACCESS_KEY_ID'];
@@ -36,7 +45,22 @@ export function s3ExamArtifacts(env: Record<string, string | undefined> = proces
     client ??= new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-north-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
     return client.send(command as never, { abortSignal: AbortSignal.timeout(TIMEOUT_MS) }) as Promise<T>;
   };
+  const run = async <T>(command: Command): Promise<T> => {
+    if (now() < openUntil) throw new Error('exam-artifacts storage breaker open');
+    try {
+      const out = await call<T>(command);
+      failures = 0;
+      return out;
+    } catch (error) {
+      if (++failures >= 5) {
+        failures = 0;
+        openUntil = now() + 30_000;
+      }
+      throw error;
+    }
+  };
   return {
+    available: () => now() >= openUntil,
     async put(key, body) {
       await run(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: 'application/json' }));
     },

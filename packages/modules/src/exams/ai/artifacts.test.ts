@@ -37,4 +37,13 @@ describe('s3ExamArtifacts', () => {
     await expect(s3ExamArtifacts({}, send).erase(USER)).rejects.toThrow('erase failed');
     await expect(s3ExamArtifacts({}).put('k', 'b')).rejects.toThrow('not configured');
   });
+
+  it('opens the breaker after 5 failures in a row: no call goes out, and available() says so', async () => {
+    let calls = 0;
+    const store = s3ExamArtifacts({}, async () => { calls += 1; throw new Error('timeout'); }, () => 0);
+    for (let n = 0; n < 5; n++) await expect(store.put('k', 'b')).rejects.toThrow('timeout');
+    expect(store.available()).toBe(false);
+    await expect(store.put('k', 'b')).rejects.toThrow('open');
+    expect(calls).toBe(5);
+  });
 });

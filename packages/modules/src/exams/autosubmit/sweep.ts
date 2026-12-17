@@ -1,6 +1,5 @@
 import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
-import type { ExamArtifacts } from '../ai/artifacts.js';
 import { GRACE_MS } from '../domain/exam.js';
 import { submitAttempt } from './submit.js';
 
@@ -23,7 +22,6 @@ const system = { kind: 'system' } as const;
  */
 export async function autosubmitSweep(
   db: ModuleDb,
-  artifacts: ExamArtifacts,
   options: { now?: number; limit?: number; onError?: (attemptId: string, error: unknown) => void } = {},
 ): Promise<SweepResult> {
   const now = options.now ?? Date.now();
@@ -39,7 +37,7 @@ export async function autosubmitSweep(
   for (const a of due) {
     try {
       const closedAt = new Date(a.deadline).getTime() + GRACE_MS;
-      const done = await db.run(system, (tx) => submitAttempt(tx, artifacts, a.user_id, a.attempt_id, 'timeout', correlationId, closedAt));
+      const done = await db.run(system, (tx) => submitAttempt(tx, a.user_id, a.attempt_id, 'timeout', correlationId, closedAt));
       if (done) result.submitted++;
       else result.skipped++;
     } catch (error) {

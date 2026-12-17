@@ -14,8 +14,7 @@ import {
 } from '@qmath/server';
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
-import type { ExamArtifacts } from '../ai/artifacts.js';
-import { requestAiGrading } from '../ai/grading.js';
+import { enqueueAiGrading } from '../ai/drain.js';
 import { GRACE_MS, isExpired, parseExamStart, parseReviewRequest, solutionOf, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
 import { checkAnswer, iso, maxScoreOf, parseAnswerBody, toAttempt, toTemplate } from '../domain/grading.js';
 import type { Locale } from '../domain/grading.js';
@@ -38,8 +37,6 @@ export interface ExamsApiDeps {
   maintenance: MaintenanceChecker;
   idempotency: IdempotencyRunner;
   verifyToken: TokenVerifier;
-  /** The `exam-artifacts` bucket, where AI-graded answers go for the AI grader. */
-  artifacts: ExamArtifacts;
   /** The Supabase access token of the request: `Authorization: Bearer`, else the SSR session cookie. */
   accessToken: (request: Request) => Promise<string | undefined>;
   /** True when every environment variable the module needs is present. */
@@ -103,10 +100,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
         };
         if (outcome === 'ai') {
           await repo.insertAttempt(tx, { ...base, status: 'GRADING_AI' });
-          await requestAiGrading(tx, deps.artifacts, {
-            kind: 'exercise', attemptId, userId: base.userId,
-            items: [{ questionId: exerciseId, questionVersion: question.version, maxScore: base.maxScore, answer }],
-          }, ctx.correlationId);
+          await enqueueAiGrading(tx, { attemptId, userId: identity.qmathUserId, kind: 'exercise', correlationId: ctx.correlationId });
           return ok(202, { attemptId, status: 'GRADING_AI' });
         }
         if (outcome === 'symbolic') {
@@ -182,7 +176,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
     if (!isExpired(exam, now())) return exam;
     // A timed-out attempt closed at deadline + grace, however late the student comes back.
     const closedAt = new Date(exam.deadline).getTime() + GRACE_MS;
-    await deps.db.run(system, (tx) => submitAttempt(tx, deps.artifacts, identity.qmathUserId, attemptId, 'timeout', ctx.correlationId, closedAt));
+    await deps.db.run(system, (tx) => submitAttempt(tx, identity.qmathUserId, attemptId, 'timeout', ctx.correlationId, closedAt));
     return (await read()) ?? exam;
   }
 
@@ -235,7 +229,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const userId = identity.qmathUserId;
     return deps.idempotency({ scope: userId, key, bodyHash: hashBody(await readBody(request)) }, () =>
       deps.db.run(system, async (tx) => {
-        const submitted = await submitAttempt(tx, deps.artifacts, userId, attemptId, 'manual', ctx.correlationId, now());
+        const submitted = await submitAttempt(tx, userId, attemptId, 'manual', ctx.correlationId, now());
         if (submitted) return ok(200, submitted);
         if (await repo.exam(tx, userId, attemptId)) throw problems.conflict({ detail: 'The exam is already submitted' });
         throw problems.notFound();

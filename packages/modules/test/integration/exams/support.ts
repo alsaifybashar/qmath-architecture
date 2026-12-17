@@ -49,27 +49,34 @@ export async function seedExam(owner: pg.Client, opts: { durationSec?: number } 
 }
 
 /** An in-memory `exam-artifacts` bucket. */
-export function memoryArtifacts(): ExamArtifacts & { files: Map<string, string> } {
+export function memoryArtifacts(): ExamArtifacts & { files: Map<string, string>; down: boolean } {
   const files = new Map<string, string>();
-  return {
+  const store: ExamArtifacts & { files: Map<string, string>; down: boolean } = {
     files,
-    put: async (key, body) => void files.set(key, body),
-    erase: async (userId) => {
+    /** Set to make every call fail, as a Storage outage would. */
+    down: false,
+    available: () => true,
+    async put(key, body) {
+      if (store.down) throw new Error('storage down');
+      files.set(key, body);
+    },
+    async erase(userId) {
+      if (store.down) throw new Error('storage down');
       const keys = [...files.keys()].filter((k) => k.startsWith(`${userId}/`));
       for (const k of keys) files.delete(k);
       return keys.length;
     },
   };
+  return store;
 }
 
 /** The student routes with the real verifier, idempotency store and the module's own maintenance copy. */
-export function examsApi(db: ModuleDb, nowMs: number, configured = true, artifacts: ExamArtifacts = memoryArtifacts()) {
+export function examsApi(db: ModuleDb, nowMs: number, configured = true) {
   return createExamsApi({
     db,
     maintenance: new MaintenanceChecker({ module: 'exams', load: maintenanceSource(db, 'exams'), ttlMs: 0 }),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'exams') }),
     verifyToken: verify,
-    artifacts,
     accessToken: async (request) => bearerToken(request.headers.get('authorization')) ?? undefined,
     configured: () => configured,
     version: 'it',

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { eventFixtures } from '@qmath/contracts/events';
 import type { EventData } from '@qmath/contracts/events';
 import type { Sql } from '@qmath/events';
-import { ITEMS_PER_REQUEST, applyAiGrading, requestAiGrading } from './grading.js';
+import { ITEMS_PER_REQUEST, applyAiGrading, emitAiGradingRequested } from './grading.js';
 
 const USER = '01JF8Z3K5M7Q9R2T4V6X8Y0A1B';
 const ATTEMPT = '01JF9A00000000000000000004';
@@ -107,35 +107,25 @@ describe('applyAiGrading on an exercise attempt', () => {
   });
 });
 
-describe('requestAiGrading', () => {
-  const item = (n: number) => ({ questionId: `01JF9A000000000000000${String(n).padStart(5, '0')}`, questionVersion: 2, maxScore: 4, answer: `answer ${n}` });
+describe('emitAiGradingRequested', () => {
+  const item = (n: number) => ({ questionId: `01JF9A000000000000000${String(n).padStart(5, '0')}`, questionVersion: 2, maxScore: 4 });
 
-  it('stores each answer, then emits one event per ITEMS_PER_REQUEST items with the entitlement tier', async () => {
-    const puts: string[] = [];
+  it('emits one event per ITEMS_PER_REQUEST items with the entitlement tier and the stored answer keys', async () => {
     const { tx, calls } = recorder((text) => (text.includes('from exams.entitlements') ? [{ tier: 'premium' }] : []));
     const items = Array.from({ length: ITEMS_PER_REQUEST + 1 }, (_, n) => item(n));
-    await requestAiGrading(tx, { put: async (key) => void puts.push(key), erase: async () => 0 }, { kind: 'exam', attemptId: ATTEMPT, userId: USER, items }, CTX.correlationId);
-    expect(puts).toHaveLength(ITEMS_PER_REQUEST + 1);
-    expect(puts[0]).toBe(`${USER}/${ATTEMPT}/${item(0).questionId}.json`);
+    await emitAiGradingRequested(tx, { kind: 'exam', attemptId: ATTEMPT, userId: USER, items }, CTX.correlationId);
     const events = outbox(calls);
     expect(events.map((e) => (e.data['items'] as unknown[]).length)).toEqual([ITEMS_PER_REQUEST, 1]);
     expect(events[0]?.data).toMatchObject({ kind: 'exam', attemptId: ATTEMPT, userId: USER, tier: 'premium' });
+    expect((events[0]?.data['items'] as object[])[0]).toEqual({
+      questionId: item(0).questionId, answerS3Key: `${USER}/${ATTEMPT}/${item(0).questionId}.json`, gradingPackKey: `grading-packs/${item(0).questionId}/2.json`, maxScore: 4,
+    });
     expect(events[0]?.data['requestId']).not.toBe(events[1]?.data['requestId']);
   });
 
-  it('defaults to free without an entitlement copy, and does nothing without items', async () => {
+  it('defaults to free without an entitlement copy', async () => {
     const { tx, calls } = recorder();
-    await requestAiGrading(tx, { put: async () => undefined, erase: async () => 0 }, { kind: 'exercise', attemptId: ATTEMPT, userId: USER, items: [item(1)] }, CTX.correlationId);
+    await emitAiGradingRequested(tx, { kind: 'exercise', attemptId: ATTEMPT, userId: USER, items: [item(1)] }, CTX.correlationId);
     expect(outbox(calls)[0]?.data['tier']).toBe('free');
-    const empty = recorder();
-    await requestAiGrading(empty.tx, { put: async () => undefined, erase: async () => 0 }, { kind: 'exam', attemptId: ATTEMPT, userId: USER, items: [] }, CTX.correlationId);
-    expect(empty.calls).toEqual([]);
-  });
-
-  it('emits nothing when a Storage write fails', async () => {
-    const { tx, calls } = recorder();
-    const failing = { put: async () => { throw new Error('storage down'); }, erase: async () => 0 };
-    await expect(requestAiGrading(tx, failing, { kind: 'exam', attemptId: ATTEMPT, userId: USER, items: [item(1)] }, CTX.correlationId)).rejects.toThrow('storage down');
-    expect(outbox(calls)).toEqual([]);
   });
 });

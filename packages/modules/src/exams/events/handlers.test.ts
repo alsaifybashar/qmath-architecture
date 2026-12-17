@@ -25,7 +25,7 @@ function consumed<K extends keyof typeof eventFixtures>(detailType: K, data?: ob
 
 const noContent: ExamContentSource = { question: async () => undefined, template: async () => undefined };
 const ctx = (tx: Sql, over: Partial<HandlerContext> = {}): HandlerContext => ({ tx, replayName: null, sideEffects: true, ...over });
-const noArtifacts: ExamArtifacts = { put: async () => undefined, erase: async () => 0 };
+const noArtifacts: ExamArtifacts = { put: async () => undefined, erase: async () => 0, available: () => true };
 const handlers = (writeExportPart: (key: string, body: string) => Promise<void> = async () => undefined, artifacts = noArtifacts) =>
   examsEventHandlers({ content: noContent, writeExportPart, artifacts });
 const outbox = (calls: { text: string; values: readonly unknown[] }[]) =>
@@ -49,7 +49,7 @@ describe('exams event handlers', () => {
   it('user.deleted erases the user and their exam-artifacts files, tombstones them and reports counts in the same transaction', async () => {
     const { tx, calls } = recorder((text) => (text.includes('count(*)') || text.includes('erase_outbox') ? [{ n: 2 }] : []));
     const erased: string[] = [];
-    const artifacts = { put: async () => undefined, erase: async (userId: string) => (erased.push(userId), 3) };
+    const artifacts = { ...noArtifacts, erase: async (userId: string) => (erased.push(userId), 3) };
     await handlers(undefined, artifacts)['user.deleted']?.(consumed('user.deleted', { ...eventFixtures['user.deleted'].data, userId: USER }), ctx(tx));
     expect(erased).toEqual([USER]);
     const sql = calls.map((c) => c.text).join('\n');
@@ -58,14 +58,14 @@ describe('exams event handlers', () => {
     const [event] = outbox(calls);
     expect(event).toMatchObject({ 'detail-type': 'gdpr.erasure.completed', data: { userId: USER, module: 'exams' } });
     expect(Object.keys(event?.data['deletedCounts'] as object).sort()).toEqual(
-      ['attempt_items', 'attempts', 'entitlements', 'exam_artifacts', 'exercise_attempts', 'idempotency_keys', 'outbox', 'review_requests', 'symbolic_queue'],
+      ['ai_request_queue', 'attempt_items', 'attempts', 'entitlements', 'exam_artifacts', 'exercise_attempts', 'idempotency_keys', 'outbox', 'review_requests', 'symbolic_queue'],
     );
     expect(event?.data['deletedCounts']).toMatchObject({ exam_artifacts: 3 });
   });
 
   it('user.deleted deletes no rows and reports nothing when Storage fails, so the message retries', async () => {
     const { tx, calls } = recorder();
-    const artifacts = { put: async () => undefined, erase: async () => { throw new Error('storage down'); } };
+    const artifacts = { ...noArtifacts, erase: async () => { throw new Error('storage down'); } };
     await expect(handlers(undefined, artifacts)['user.deleted']?.(consumed('user.deleted'), ctx(tx))).rejects.toThrow('storage down');
     expect(calls).toEqual([]);
   });

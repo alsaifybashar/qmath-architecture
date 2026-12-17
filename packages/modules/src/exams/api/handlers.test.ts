@@ -2,7 +2,6 @@ import { MaintenanceChecker, createIdempotencyRunner, problems } from '@qmath/se
 import type { HttpResult, IdempotencyRecord, IdempotencyStore } from '@qmath/server';
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '../../fake-db.test-helper.js';
-import type { ExamArtifacts } from '../ai/artifacts.js';
 import { contractErrors } from './contract.test-helper.js';
 import { createExamsApi } from './handlers.js';
 import type { ApiContext, ExamsHandler } from './handlers.js';
@@ -16,9 +15,8 @@ const claims = { 'qm:uid': USER, 'qm:tenant': 'b2c', 'qm:tier': 'premium', role:
 
 type Responder = (text: string, values: readonly unknown[]) => unknown[] | Error | undefined;
 
-function setup(respond: Responder = () => [], options: { maintenance?: boolean; configured?: boolean; token?: string | undefined; artifacts?: ExamArtifacts } = {}) {
+function setup(respond: Responder = () => [], options: { maintenance?: boolean; configured?: boolean; token?: string | undefined } = {}) {
   const { db, calls } = fakeDb((text, values) => respond(text, values) ?? []);
-  const puts: { key: string; body: string }[] = [];
   const records = new Map<string, IdempotencyRecord>();
   const store: IdempotencyStore = {
     claim: async (key, record) => records.get(key) ?? void records.set(key, record),
@@ -37,12 +35,11 @@ function setup(respond: Responder = () => [], options: { maintenance?: boolean; 
       return claims;
     },
     accessToken: async () => ('token' in options ? options.token : 'jwt'),
-    artifacts: options.artifacts ?? { put: async (key, body) => void puts.push({ key, body }), erase: async () => 0 },
     configured: () => options.configured ?? true,
     version: 'abc123',
     now: () => NOW,
   });
-  return { api, calls, puts };
+  return { api, calls };
 }
 
 async function call<P>(handler: ExamsHandler<P>, params: P, init: { path?: string; method?: string; headers?: Record<string, string>; body?: unknown } = {}) {
@@ -97,24 +94,15 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
     expect(JSON.parse(sent?.values[0] as string)).toEqual({ attemptId, userId: USER, questionId: EXERCISE, kind: 'exercise', correlationId: 'corr-0001-test' });
   });
 
-  it('marks an AI-graded answer GRADING_AI, stores it under the student prefix and requests AI grading', async () => {
-    const { api, calls, puts } = setup(withQuestion(question({ type: 'aiGraded', rubric: [{ maxPoints: 3 }] })));
+  it('marks an AI-graded answer GRADING_AI and queues it for the AI request job in the same transaction', async () => {
+    const { api, calls } = setup(withQuestion(question({ type: 'aiGraded', rubric: [{ maxPoints: 3 }] })));
     const { result } = await submit(api, { answer: 'Because the derivative is zero.' });
     expect(result?.body).toMatchObject({ status: 'GRADING_AI' });
     expect(calls.find((c) => c.text.includes('insert into'))?.values.slice(6, 10)).toEqual(['GRADING_AI', null, null, 3]);
     const { attemptId } = result?.body as { attemptId: string };
-    const key = `${USER}/${attemptId}/${EXERCISE}.json`;
-    expect(puts).toEqual([{ key, body: '"Because the derivative is zero."' }]);
-    expect(outbox(calls)).toMatchObject([{
-      'detail-type': 'ai.grading.requested',
-      data: { kind: 'exercise', attemptId, userId: USER, tier: 'free', items: [{ questionId: EXERCISE, answerS3Key: key, gradingPackKey: `grading-packs/${EXERCISE}/2.json`, maxScore: 3 }] },
-    }]);
-  });
-
-  it('fails the attempt and requests nothing when Storage refuses the answer', async () => {
-    const artifacts = { put: async () => { throw new Error('storage down'); }, erase: async () => 0 };
-    const { api, calls } = setup(withQuestion(question({ type: 'aiGraded', rubric: [{ maxPoints: 3 }] })), { artifacts });
-    expect((await submit(api, { answer: 'Because.' })).error).toMatchObject({ message: 'storage down' });
+    const sent = calls.find((c) => c.text.includes("pgmq.send('exams_ai_requests'"));
+    expect(sent?.actor).toEqual({ kind: 'system' });
+    expect(JSON.parse(sent?.values[0] as string)).toEqual({ attemptId, userId: USER, kind: 'exercise', correlationId: 'corr-0001-test' });
     expect(outbox(calls)).toEqual([]);
   });
 

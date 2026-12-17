@@ -4,7 +4,6 @@ import { ulid } from '@qmath/server';
 import { emitExams } from '../events/producers.js';
 import { finalizeAttempt } from '../repo/exams-repo.js';
 import { answerKey } from './artifacts.js';
-import type { ExamArtifacts } from './artifacts.js';
 
 /** Items per `ai.grading.requested`: about 250 bytes each keeps the detail under its 8 KB limit (events.md §1). */
 export const ITEMS_PER_REQUEST = 25;
@@ -13,22 +12,17 @@ export interface AiItem {
   questionId: string;
   questionVersion: number;
   maxScore: number;
-  answer: unknown;
 }
 
 /**
- * Sends AI-graded answers to the tutor's grader (README §5.4): each answer goes to `exam-artifacts` under the student's
- * prefix, then `ai.grading.requested` goes to the outbox in the caller's transaction. A failed write throws before any
- * event, so the caller's transaction rolls back. The tier comes from exams' own entitlement copy, never `qm:tier`.
+ * Writes `ai.grading.requested` for answers already stored in `exam-artifacts` (README §5.4), in the caller's
+ * transaction. The tier comes from exams' own entitlement copy, never `qm:tier`.
  */
-export async function requestAiGrading(
+export async function emitAiGradingRequested(
   tx: Sql,
-  artifacts: ExamArtifacts,
   r: { kind: 'exam' | 'exercise'; attemptId: string; userId: string; items: readonly AiItem[] },
   correlationId: string,
 ): Promise<void> {
-  if (r.items.length === 0) return;
-  await Promise.all(r.items.map((i) => artifacts.put(answerKey(r.userId, r.attemptId, i.questionId), JSON.stringify(i.answer))));
   const { rows } = await tx.query<{ tier: 'free' | 'premium' }>(
     `select case when tier = 'premium' and status in ('active', 'trialing', 'past_due') then 'premium' else 'free' end as tier
        from exams.entitlements where user_id = $1`,

@@ -6,7 +6,7 @@ import { maintenanceSource } from '../../maintenance.js';
 const MODULE = 'exams';
 
 /** The exams module's pgmq queues; each has a `_dlq` twin (README §4.4, §5.3). */
-export const EXAMS_QUEUES = ['exams_events', 'exams_symbolic'] as const;
+export const EXAMS_QUEUES = ['exams_events', 'exams_symbolic', 'exams_ai_requests'] as const;
 export type ExamsQueue = (typeof EXAMS_QUEUES)[number];
 
 export interface QueueDepth {
