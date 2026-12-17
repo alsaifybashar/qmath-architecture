@@ -214,7 +214,7 @@ export interface components {
              */
             provisional?: boolean;
             score?: number;
-            /** @description Step-by-step solution in Markdown with LaTeX, returned when status is NOT_GRADED or UNDETERMINED (ADR-0047). */
+            /** @description Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047). */
             solution?: string;
             status: components["schemas"]["AttemptStatus"];
             steps?: components["schemas"]["StepFeedback"][];
@@ -225,6 +225,8 @@ export interface components {
             feedback: string;
             maxScore: number;
             score: number;
+            /** @description Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047). */
+            solution?: string;
         };
         AttemptPage: {
             items: components["schemas"]["Attempt"][];
@@ -236,7 +238,7 @@ export interface components {
             status: "GRADING_AI" | "GRADING_DEFERRED";
         };
         /**
-         * @description NOT_GRADED means the AI could not grade the answer; the attempt carries the solution instead (ADR-0047).
+         * @description NOT_GRADED means the AI could not grade the answer (ADR-0047).
          * @enum {string}
          */
         AttemptStatus: "GRADED" | "GRADING_AI" | "GRADING_DEFERRED" | "NOT_GRADED" | "UNDETERMINED";
@@ -363,7 +365,7 @@ export interface components {
         /** @description Opaque entity ID (a ULID, optionally with a type prefix such as les_). */
         Id: string;
         /**
-         * @description UNDETERMINED is returned only when the answer cannot be parsed (0 points). NOT_GRADED means the AI could not grade the answer; the item is left out of score and maxScore. NEEDS_REVIEW is deprecated and never returned, because there is no human review (ADR-0047).
+         * @description UNDETERMINED is returned only when the answer cannot be parsed (0 points). NOT_GRADED means the AI could not grade the answer after its retry window; the item is left out of score and maxScore. NEEDS_REVIEW is deprecated and never returned, because there is no human review (ADR-0047).
          * @enum {string}
          */
         ItemStatus: "GRADED" | "PENDING_SYMBOLIC" | "GRADING_AI" | "PENDING_AI" | "NEEDS_REVIEW" | "NOT_GRADED" | "UNDETERMINED";
@@ -386,10 +388,12 @@ export interface components {
         };
         /** @enum {string} */
         ProblemCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "REAUTH_REQUIRED" | "STEP_UP_REQUIRED" | "FORBIDDEN" | "TIER_REQUIRED" | "NOT_FOUND" | "CONFLICT" | "EXAM_CLOSED" | "IDEMPOTENCY_KEY_REUSED" | "IN_EXAM" | "QUOTA_EXCEEDED" | "RATE_LIMITED" | "MAINTENANCE" | "TUTOR_UNAVAILABLE" | "BILLING_UNAVAILABLE" | "AUDIT_UNAVAILABLE" | "DEPENDENCY_UNAVAILABLE" | "TUTOR_BUSY";
+        /** @deprecated */
         ReviewRequestCreate: {
             questionId: components["schemas"]["Id"];
             reason: string;
         };
+        /** @deprecated */
         ReviewRequestCreated: {
             questionId: components["schemas"]["Id"];
             requestId: components["schemas"]["Id"];

@@ -99,3 +99,15 @@ describe('compatible OpenAPI changes', () => {
     expect(compareOpenApi(base, head, 'a')).toEqual([]);
   });
 });
+
+describe('retiring deprecated contract parts (api.md §2.6, pre-launch)', () => {
+  it('accepts removing a route the base marks deprecated, but no other route', () => {
+    const base = clone(baseDoc()) as Record<string, any>;
+    base['paths']['/v1/things/{id}'].delete.deprecated = true;
+    const head = clone(base) as Record<string, any>;
+    delete head['paths']['/v1/things/{id}'];
+    expect(compareOpenApi({ 'demo.yaml': base }, { 'demo.yaml': head })).toEqual([]);
+    delete head['paths']['/v1/things'].post;
+    expect(kinds(compareOpenApi({ 'demo.yaml': base }, { 'demo.yaml': head }))).toEqual(['operation-removed']);
+  });
+});

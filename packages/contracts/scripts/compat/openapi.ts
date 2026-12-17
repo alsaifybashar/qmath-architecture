@@ -210,9 +210,10 @@ export function compareOpenApi(baseDocs: Docs, headDocs: Docs, module?: string):
     const head = headOperations.get(route);
     if (head) out.push(...compareOperation(route, base, head, baseDocs, headDocs));
     else {
-      // api.md §2.6: a /v1 route may go once its /v2 has been served in parallel for a release.
+      // api.md §2.6: a /v1 route may go once its /v2 has been served in parallel for a release, or (pre-launch rule)
+      // once the base marks it `deprecated`.
       const v2 = route.replace('/v1/', '/v2/');
-      const retired = v2 !== route && baseOperations.has(v2) && headOperations.has(v2);
+      const retired = base.op['deprecated'] === true || (v2 !== route && baseOperations.has(v2) && headOperations.has(v2));
       if (!retired) out.push({ kind: 'operation-removed', location: route, message: 'route removed' });
     }
   }

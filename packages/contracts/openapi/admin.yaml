@@ -910,6 +910,7 @@ components:
     AdminGroup:
       type: string
       enum: [admin-support, admin-finance, admin-super, cms-editor, cms-reviewer, grader, auditor]
+      x-deprecated-values: [grader]
       description: grader is retired with human review of AI grades (ADR-0047) and is no longer granted.
     ReasonRequest:
       type: object
@@ -1400,6 +1401,7 @@ components:
             paid: { type: number, minimum: 0 }
     NeedsReviewItem:
       type: object
+      deprecated: true
       required: [requestId, questionId, reason, queuedAt, provisional]
       properties:
         requestId: { $ref: 'shared.yaml#/components/schemas/Id' }
@@ -1411,12 +1413,14 @@ components:
         finalScore: { type: number, minimum: 0 }
     NeedsReviewPage:
       type: object
+      deprecated: true
       required: [items, nextCursor]
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/NeedsReviewItem' } }
         nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
     ReviewDecision:
       type: object
+      deprecated: true
       required: [score, feedback]
       additionalProperties: false
       properties:

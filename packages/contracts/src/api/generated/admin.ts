@@ -1160,6 +1160,7 @@ export interface components {
         };
         /** @enum {string} */
         ModuleName: "profile" | "content" | "exams" | "tutor" | "analytics" | "adaptive" | "planner" | "notifications" | "gamification" | "billing" | "admin";
+        /** @deprecated */
         NeedsReviewItem: {
             ageHours?: number;
             finalScore?: number;
@@ -1170,6 +1171,7 @@ export interface components {
             reason: "NEEDS_REVIEW" | "GUARDRAIL" | "STUDENT_REQUEST";
             requestId: components["schemas"]["Id"];
         };
+        /** @deprecated */
         NeedsReviewPage: {
             items: components["schemas"]["NeedsReviewItem"][];
             nextCursor: components["schemas"]["NextCursor"];
@@ -1256,6 +1258,7 @@ export interface components {
             chargeId: string;
             reason: string;
         };
+        /** @deprecated */
         ReviewDecision: {
             feedback: string;
             score: number;

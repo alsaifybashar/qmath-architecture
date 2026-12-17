@@ -95,3 +95,19 @@ describe('compatible schema changes', () => {
     expect(schemaDiff(tree, tree, request)).toEqual([]);
   });
 });
+
+describe('retiring deprecated schema parts (api.md §2.6, pre-launch)', () => {
+  it('accepts removing a property the base marks deprecated', () => {
+    const marked = withProps({ note: { type: 'string', deprecated: true } });
+    const { note: _note, ...rest } = base.properties;
+    const head = { ...base, properties: rest };
+    expect(schemaDiff(marked, head, request)).toEqual([]);
+    expect(schemaDiff(marked, head, response)).toEqual([]);
+  });
+
+  it('accepts removing an enum value the base lists in x-deprecated-values, but no other value', () => {
+    const marked = withProps({ status: { type: 'string', enum: ['open', 'closed'], 'x-deprecated-values': ['closed'] } });
+    expect(schemaDiff(marked, withProps({ status: { type: 'string', enum: ['open'] } }), request)).toEqual([]);
+    expect(kinds(schemaDiff(marked, withProps({ status: { type: 'string', enum: ['closed'] } }), request))).toEqual(['enum-value-removed']);
+  });
+});

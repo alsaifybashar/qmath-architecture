@@ -212,14 +212,15 @@ components:
     ItemStatus:
       type: string
       enum: [GRADED, PENDING_SYMBOLIC, GRADING_AI, PENDING_AI, NEEDS_REVIEW, NOT_GRADED, UNDETERMINED]
-      description: UNDETERMINED is returned only when the answer cannot be parsed (0 points). NOT_GRADED means the AI could not grade the answer; the item is left out of score and maxScore. NEEDS_REVIEW is deprecated and never returned, because there is no human review (ADR-0047).
+      x-deprecated-values: [NEEDS_REVIEW]
+      description: UNDETERMINED is returned only when the answer cannot be parsed (0 points). NOT_GRADED means the AI could not grade the answer after its retry window; the item is left out of score and maxScore. NEEDS_REVIEW is deprecated and never returned, because there is no human review (ADR-0047).
     GradingStatus:
       type: string
       enum: [COMPLETE, PARTIAL, GRADING_AI, PENDING_AI]
     AttemptStatus:
       type: string
       enum: [GRADED, GRADING_AI, GRADING_DEFERRED, NOT_GRADED, UNDETERMINED]
-      description: NOT_GRADED means the AI could not grade the answer; the attempt carries the solution instead (ADR-0047).
+      description: NOT_GRADED means the AI could not grade the answer (ADR-0047).
     StepFeedback:
       type: object
       required: [step, awarded, maxScore]
@@ -242,6 +243,7 @@ components:
         score: { type: number }
         maxScore: { type: number }
         feedback: { type: string }
+        solution: { type: string, description: 'Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047).' }
     AttemptPending:
       type: object
       required: [attemptId, status]
@@ -261,7 +263,7 @@ components:
         feedback: { type: string }
         steps: { type: array, items: { $ref: '#/components/schemas/StepFeedback' } }
         provisional: { type: boolean, deprecated: true, description: Always false. AI grades are final (ADR-0047). }
-        solution: { type: string, description: 'Step-by-step solution in Markdown with LaTeX, returned when status is NOT_GRADED or UNDETERMINED (ADR-0047).' }
+        solution: { type: string, description: 'Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047).' }
         submittedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
     AttemptPage:
       type: object
@@ -410,6 +412,7 @@ components:
         items: { type: array, items: { $ref: '#/components/schemas/ExamReviewItem' } }
     ReviewRequestCreate:
       type: object
+      deprecated: true
       required: [questionId, reason]
       additionalProperties: false
       properties:
@@ -417,6 +420,7 @@ components:
         reason: { type: string, minLength: 1, maxLength: 2000 }
     ReviewRequestCreated:
       type: object
+      deprecated: true
       required: [requestId, questionId]
       properties:
         requestId: { $ref: 'shared.yaml#/components/schemas/Id' }

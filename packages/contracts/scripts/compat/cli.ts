@@ -23,7 +23,7 @@ export function formatReport(violations: readonly Violation[], base: string, mod
   return [
     `contract compatibility: ${violations.length} breaking change(s) in ${scope} against ${base}`,
     ...lines,
-    'Breaking events need a new `.v2` detail-type and breaking routes a new path version (events.md §1, api.md §2.6).',
+    'Breaking events need a new `.v2` detail-type and breaking routes a new path version (events.md §1, api.md §2.6). Pre-launch, a route, property or enum value (`x-deprecated-values`) marked deprecated in the base may be removed (api.md §2.6).',
   ].join('\n');
 }
 
