@@ -1,6 +1,8 @@
 import { eraseEventTraces } from '@qmath/events';
 import type { ConsumedEvent, EventHandlers, HandlerContext } from '@qmath/events';
 import { applyConfigDeployed } from '../../maintenance.js';
+import type { ExamArtifacts } from '../ai/artifacts.js';
+import { applyAiGrading } from '../ai/grading.js';
 import { projectPublished, projectUnpublished } from '../templates/projection.js';
 import type { ExamContentSource } from '../templates/projection.js';
 import { examsPrivacy } from './privacy.js';
@@ -12,6 +14,7 @@ export type WriteExportPart = (key: string, body: string) => Promise<void>;
 export interface ExamsHandlerDeps {
   content: ExamContentSource;
   writeExportPart: WriteExportPart;
+  artifacts: ExamArtifacts;
 }
 
 /** The handlers for every detail-type exams consumes (events.md §5). Each runs in the transaction `drainQueue` opened. */
@@ -39,10 +42,13 @@ export function examsEventHandlers(deps: ExamsHandlerDeps): EventHandlers {
     'user.deleted': async (event, { tx }) => {
       const { userId, erasureRequestId } = event.data;
       const { deletedCounts } = await examsPrivacy.erase(tx, userId);
+      // Files after rows: the row deletes hold locks that make a running AI request job wait (it re-erases if it wrote
+      // late). A Storage failure throws and rolls the row deletes back, so the retry finds everything in place.
+      const files = await deps.artifacts.erase(userId);
       const outbox = await eraseEventTraces(tx, 'exams', userId);
       await emitErasureCompleted(
         tx,
-        { erasureRequestId, userId, deletedCounts: { ...deletedCounts, outbox } },
+        { erasureRequestId, userId, deletedCounts: { ...deletedCounts, exam_artifacts: files, outbox } },
         { correlationId: event.meta.correlationId, causationId: event.meta.eventId },
       );
     },
@@ -63,9 +69,7 @@ export function examsEventHandlers(deps: ExamsHandlerDeps): EventHandlers {
 
     'config.deployed': (event, { tx }) => applyConfigDeployed(tx, 'exams', event.data, event.meta.occurredAt),
 
-    // shortcut: AI grade write-back and exam.graded come in EXM-06d. Nothing emits ai.grading.requested yet; throwing keeps any stray result in the DLQ instead of dropping it.
-    'ai.grading.completed': async () => {
-      throw new Error('exams: ai.grading.completed is not handled yet (EXM-06d)');
-    },
+    'ai.grading.completed': (event, { tx }) =>
+      applyAiGrading(tx, event.data, { correlationId: event.meta.correlationId, causationId: event.meta.eventId }),
   };
 }

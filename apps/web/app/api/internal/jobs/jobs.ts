@@ -5,6 +5,7 @@ import { endComplimentaryGrants } from '@qmath/modules/billing/complimentary';
 import { createStripeAdapter } from '@qmath/modules/billing/stripe';
 import { processStripeBatch } from '@qmath/modules/billing/stripe-processor';
 import { createContentPublisher, s3PublishStore } from '@qmath/modules/content/publisher';
+import { drainAiRequests, s3ExamArtifacts } from '@qmath/modules/exams/ai';
 import { autosubmitSweep } from '@qmath/modules/exams/autosubmit';
 import { drainSymbolic, httpSymbolicGrader } from '@qmath/modules/exams/symbolic';
 import { checkTrackers, s3ErasureLedger } from '@qmath/modules/profile/gdpr-orchestrator';
@@ -83,6 +84,8 @@ const publish = once(() =>
 // One instance per function instance, so the breaker remembers failures across runs.
 const grader = once(() => httpSymbolicGrader({ url: required('GRADER_URL'), secret: required('GRADER_SECRET') }));
 const ledger = once(() => s3ErasureLedger(aws(), required('AUDIT_BUCKET')));
+// One instance per function instance, so the Storage breaker remembers failures across runs.
+const examArtifacts = once(() => s3ExamArtifacts());
 const stripe = once(() => ({
   stripe: createStripeAdapter({
     secretKey: required('STRIPE_SECRET_KEY'),
@@ -101,6 +104,11 @@ export const jobs: Record<string, Job> = {
   // ADR-0032: batches of 20 grader calls (5 s each) until the queue is empty or 20 s have passed.
   'exams-symbolic': {
     run: () => drainSymbolic({ db: db('exams'), grader: grader(), log: (entry) => logger.info('symbolic grade', { ...entry }) }),
+    report: (e) => reportExamsError(e),
+  },
+  // README §5.4: stores queued AI-graded answers in exam-artifacts, then emits ai.grading.requested.
+  'exams-ai-requests': {
+    run: () => drainAiRequests({ db: db('exams'), artifacts: examArtifacts(), log: (entry) => logger.info('ai grading request', { ...entry }) }),
     report: (e) => reportExamsError(e),
   },
   // Also what finalises erasures once every participant has acknowledged them (events.md §6.1).

@@ -68,6 +68,8 @@ const attemptRow = {
   attempt_id: ATTEMPT, exercise_id: EXERCISE, status: 'GRADED', correct: true, score: '1', max_score: '1',
   feedback: { en: 'Correct.', sv: 'Rätt.' }, provisional: null, created_at: new Date(NOW),
 };
+const outbox = (calls: { text: string; values: readonly unknown[] }[]) =>
+  calls.filter((c) => c.text.includes('.outbox (event_id')).map((c) => JSON.parse(c.values[3] as string) as { 'detail-type': string; data: Record<string, unknown> });
 const submit = (api: ReturnType<typeof setup>['api'], body: unknown, headers: Record<string, string> = {}) =>
   call(api.submitExerciseAttempt, { exerciseId: EXERCISE }, { body, headers });
 
@@ -92,11 +94,16 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
     expect(JSON.parse(sent?.values[0] as string)).toEqual({ attemptId, userId: USER, questionId: EXERCISE, kind: 'exercise', correlationId: 'corr-0001-test' });
   });
 
-  it('marks an AI-graded answer GRADING_AI with the rubric as its max score', async () => {
+  it('marks an AI-graded answer GRADING_AI and queues it for the AI request job in the same transaction', async () => {
     const { api, calls } = setup(withQuestion(question({ type: 'aiGraded', rubric: [{ maxPoints: 3 }] })));
     const { result } = await submit(api, { answer: 'Because the derivative is zero.' });
     expect(result?.body).toMatchObject({ status: 'GRADING_AI' });
     expect(calls.find((c) => c.text.includes('insert into'))?.values.slice(6, 10)).toEqual(['GRADING_AI', null, null, 3]);
+    const { attemptId } = result?.body as { attemptId: string };
+    const sent = calls.find((c) => c.text.includes("pgmq.send('exams_ai_requests'"));
+    expect(sent?.actor).toEqual({ kind: 'system' });
+    expect(JSON.parse(sent?.values[0] as string)).toEqual({ attemptId, userId: USER, kind: 'exercise', correlationId: 'corr-0001-test' });
+    expect(outbox(calls)).toEqual([]);
   });
 
   it('refuses unknown, unpublished and premium questions and malformed bodies', async () => {
@@ -225,9 +232,6 @@ function examDb(over: Record<string, unknown> = {}) {
   };
   return { exam, respond };
 }
-
-const outbox = (calls: { text: string; values: readonly unknown[] }[]) =>
-  calls.filter((c) => c.text.includes('.outbox (event_id')).map((c) => JSON.parse(c.values[3] as string) as { 'detail-type': string; data: Record<string, unknown> });
 
 describe('POST /v1/exams', () => {
   const start = (api: ReturnType<typeof setup>['api'], body: unknown, headers: Record<string, string> = KEY) => call(api.startExam, undefined, { body, headers });

@@ -31,7 +31,7 @@ function capture() {
 afterEach(() => setErrorReporter(undefined));
 
 describe('reportExamsQueueMetrics', () => {
-  it('reads both queues and their DLQs as the system actor and gauges the summed dead-letter depth', async () => {
+  it('reads every queue and its DLQ as the system actor and gauges the summed dead-letter depth', async () => {
     const { db, seen } = fakeDb((text) => [text.includes('exams_symbolic') ? { depth: '3', dlq: '1' } : { depth: '0', dlq: '2' }]);
     const { events, metrics } = capture();
     const logged: unknown[] = [];
@@ -40,11 +40,12 @@ describe('reportExamsQueueMetrics', () => {
     expect(depths).toEqual([
       { queue: 'exams_events', depth: 0, deadLetterDepth: 2 },
       { queue: 'exams_symbolic', depth: 3, deadLetterDepth: 1 },
+      { queue: 'exams_ai_requests', depth: 0, deadLetterDepth: 2 },
     ]);
     expect(seen.every((s) => s.actor.kind === 'system')).toBe(true);
-    expect(seen.map((s) => s.text).join()).toMatch(/q_exams_events_dlq[\s\S]*q_exams_symbolic_dlq/);
-    expect(events).toEqual([{ name: 'dead_letter_depth', kind: 'gauge', unit: 'messages', value: 3, dimensions: { module: 'exams' } }]);
-    expect(logged).toHaveLength(2);
+    expect(seen.map((s) => s.text).join()).toMatch(/q_exams_events_dlq[\s\S]*q_exams_symbolic_dlq[\s\S]*q_exams_ai_requests_dlq/);
+    expect(events).toEqual([{ name: 'dead_letter_depth', kind: 'gauge', unit: 'messages', value: 5, dimensions: { module: 'exams' } }]);
+    expect(logged).toHaveLength(3);
   });
 
   it('reports a database failure to Sentry with the module tag, emits no gauge and rethrows', async () => {

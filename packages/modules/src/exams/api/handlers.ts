@@ -14,6 +14,7 @@ import {
 } from '@qmath/server';
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
+import { enqueueAiGrading } from '../ai/drain.js';
 import { GRACE_MS, isExpired, parseExamStart, parseReviewRequest, solutionOf, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
 import { checkAnswer, iso, maxScoreOf, parseAnswerBody, toAttempt, toTemplate } from '../domain/grading.js';
 import type { Locale } from '../domain/grading.js';
@@ -98,8 +99,8 @@ export function createExamsApi(deps: ExamsApiDeps) {
           maxScore: maxScoreOf(question),
         };
         if (outcome === 'ai') {
-          // shortcut: ai.grading.requested is not emitted until EXM-06, so the attempt stays GRADING_AI; emit it in this transaction then.
           await repo.insertAttempt(tx, { ...base, status: 'GRADING_AI' });
+          await enqueueAiGrading(tx, { attemptId, userId: identity.qmathUserId, kind: 'exercise', correlationId: ctx.correlationId });
           return ok(202, { attemptId, status: 'GRADING_AI' });
         }
         if (outcome === 'symbolic') {
