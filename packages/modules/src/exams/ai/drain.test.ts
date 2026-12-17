@@ -15,23 +15,25 @@ const items = [
 
 function store(fail?: (key: string) => boolean, available = true) {
   const files = new Map<string, string>();
+  const erased: string[] = [];
   const artifacts: ExamArtifacts = {
     available: () => available,
-    erase: async () => 0,
+    erase: async (userId) => (erased.push(userId), 0),
     put: async (key, body) => {
       if (fail?.(key)) throw Object.assign(new Error('storage down'), { name: 'TimeoutError' });
       files.set(key, body);
     },
   };
-  return { artifacts, files };
+  return { artifacts, files, erased };
 }
 
-function setup(opts: { messages?: unknown[]; waiting?: object[][] } = {}) {
+function setup(opts: { messages?: unknown[]; waiting?: object[][]; tombstoned?: boolean } = {}) {
   let reads = 0;
   const waiting = [...(opts.waiting ?? [items, items])];
   const { db, calls } = fakeDb((text) => {
     if (text.includes('read_events')) return reads++ > 0 ? [] : (opts.messages ?? [exam]).map((message, i) => ({ msg_id: String(i + 1), message }));
     if (text.includes("status = 'GRADING_AI' and not exists")) return waiting.shift() ?? [];
+    if (text.includes('from exams.tombstones where user_id')) return opts.tombstoned ? [{}] : [];
     return [];
   });
   return { db, calls };
@@ -71,20 +73,25 @@ describe('drainAiRequests', () => {
     expect(files.size).toBe(2);
   });
 
-  it('archives without Storage work or an event when nothing waits (graded, erased or tombstoned)', async () => {
+  it('archives without Storage work or an event when nothing waits, and erases nothing for a live student', async () => {
     const { db, calls } = setup({ waiting: [[]] });
-    const { artifacts, files } = store();
+    const { artifacts, files, erased } = store();
     expect(await drainAiRequests({ db, artifacts })).toMatchObject({ stale: 1 });
     expect(files.size).toBe(0);
+    expect(erased).toEqual([]);
     expect(outbox(calls)).toEqual([]);
     expect(find(calls, 'pgmq.archive')).toHaveLength(1);
     expect(find(calls, "status = 'GRADING_AI'")[0]?.text).toContain('not exists (select 1 from exams.tombstones');
   });
 
-  it('emits nothing when the student is erased between the writes and the transaction', async () => {
-    const { db, calls } = setup({ waiting: [items, []] });
-    expect(await drainAiRequests({ db, artifacts: store().artifacts })).toMatchObject({ stale: 1 });
+  it('erased between the writes and the transaction: locks the re-read, emits nothing and erases the late files', async () => {
+    const { db, calls } = setup({ waiting: [items, []], tombstoned: true });
+    const { artifacts, erased } = store();
+    expect(await drainAiRequests({ db, artifacts })).toMatchObject({ stale: 1 });
+    expect(find(calls, "status = 'GRADING_AI'")[1]?.text).toContain('for update of x');
     expect(outbox(calls)).toEqual([]);
+    expect(erased).toEqual([USER]);
+    expect(find(calls, 'pgmq.archive')).toHaveLength(1);
   });
 
   it('dead-letters a malformed message, and reads nothing while the Storage breaker is open', async () => {

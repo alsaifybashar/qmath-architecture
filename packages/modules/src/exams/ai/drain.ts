@@ -87,28 +87,35 @@ async function processMessage(deps: AiRequestDrainDeps, msgId: string, raw: unkn
 }
 
 async function requestOne(deps: AiRequestDrainDeps, msgId: string, m: AiRequestMessage): Promise<AiRequestOutcome> {
-  const items = await deps.db.run(system, (tx) => waitingItems(tx, m));
-  if (items.length === 0) {
-    // Already answered by the grader, or the student was erased: nothing left to send.
-    await deps.db.run(system, (tx) => archive(tx, msgId));
-    return 'stale';
-  }
+  const items = await deps.db.run(system, (tx) => waitingItems(tx, m, false));
+  if (items.length === 0) return settleStale(deps, msgId, m);
   await Promise.all(items.map((i) => deps.artifacts.put(answerKey(m.userId, m.attemptId, i.question_id), JSON.stringify(i.answer))));
-  return deps.db.run(system, async (tx) => {
-    // Re-read in the transaction: an erasure between the writes and now leaves nothing to request.
-    const still = await waitingItems(tx, m);
-    if (still.length > 0) {
-      await emitAiGradingRequested(tx, {
-        kind: m.kind, attemptId: m.attemptId, userId: m.userId,
-        items: still.map((i) => ({ questionId: i.question_id, questionVersion: i.question_version, maxScore: Number(i.max_score) })),
-      }, m.correlationId ?? ulid());
-    }
+  const requested = await deps.db.run(system, async (tx) => {
+    // Locked re-read: an erasure in flight finishes first, and then nothing is left to request.
+    const still = await waitingItems(tx, m, true);
+    if (still.length === 0) return false;
+    await emitAiGradingRequested(tx, {
+      kind: m.kind, attemptId: m.attemptId, userId: m.userId,
+      items: still.map((i) => ({ questionId: i.question_id, questionVersion: i.question_version, maxScore: Number(i.max_score) })),
+    }, m.correlationId ?? ulid());
     await archive(tx, msgId);
-    return still.length > 0 ? 'requested' : 'stale';
+    return true;
   });
+  return requested ? 'requested' : settleStale(deps, msgId, m);
 }
 
-async function waitingItems(tx: Sql, m: AiRequestMessage): Promise<WaitingItem[]> {
+/**
+ * Nothing waits: the grader already answered, or the student was erased. For an erased student a write of this job may
+ * have landed after the erasure listed the files, so the prefix is erased again before the message goes.
+ */
+async function settleStale(deps: AiRequestDrainDeps, msgId: string, m: AiRequestMessage): Promise<AiRequestOutcome> {
+  const { rows } = await deps.db.run(system, (tx) => tx.query('select 1 from exams.tombstones where user_id = $1', [m.userId]));
+  if (rows.length > 0) await deps.artifacts.erase(m.userId);
+  await deps.db.run(system, (tx) => archive(tx, msgId));
+  return 'stale';
+}
+
+async function waitingItems(tx: Sql, m: AiRequestMessage, lock: boolean): Promise<WaitingItem[]> {
   const sql =
     m.kind === 'exam'
       ? `select question_id, question_version, max_score::text as max_score, answer from exams.attempt_items x
@@ -116,7 +123,7 @@ async function waitingItems(tx: Sql, m: AiRequestMessage): Promise<WaitingItem[]
       : `select exercise_id as question_id, question_version, max_score::text as max_score, answer from exams.exercise_attempts x
           where attempt_id = $1 and user_id = $2 and status = 'GRADING_AI'`;
   const { rows } = await tx.query<WaitingItem>(
-    `${sql} and not exists (select 1 from exams.tombstones t where t.user_id = x.user_id) order by question_id`,
+    `${sql} and not exists (select 1 from exams.tombstones t where t.user_id = x.user_id) order by question_id${lock ? ' for update of x' : ''}`,
     [m.attemptId, m.userId],
   );
   return rows;

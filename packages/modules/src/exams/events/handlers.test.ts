@@ -63,11 +63,12 @@ describe('exams event handlers', () => {
     expect(event?.data['deletedCounts']).toMatchObject({ exam_artifacts: 3 });
   });
 
-  it('user.deleted deletes no rows and reports nothing when Storage fails, so the message retries', async () => {
+  it('user.deleted throws before reporting or tombstoning when Storage fails, so the row deletes roll back and the message retries', async () => {
     const { tx, calls } = recorder();
     const artifacts = { ...noArtifacts, erase: async () => { throw new Error('storage down'); } };
     await expect(handlers(undefined, artifacts)['user.deleted']?.(consumed('user.deleted'), ctx(tx))).rejects.toThrow('storage down');
-    expect(calls).toEqual([]);
+    expect(outbox(calls)).toEqual([]);
+    expect(calls.some((c) => /tombstones/.test(c.text))).toBe(false);
   });
 
   it('user.export.requested writes the exams part, then reports it', async () => {

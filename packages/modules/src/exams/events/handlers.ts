@@ -41,9 +41,10 @@ export function examsEventHandlers(deps: ExamsHandlerDeps): EventHandlers {
 
     'user.deleted': async (event, { tx }) => {
       const { userId, erasureRequestId } = event.data;
-      // Files first: a Storage failure throws before any row goes, and the retry finds everything in place.
-      const files = await deps.artifacts.erase(userId);
       const { deletedCounts } = await examsPrivacy.erase(tx, userId);
+      // Files after rows: the row deletes hold locks that make a running AI request job wait (it re-erases if it wrote
+      // late). A Storage failure throws and rolls the row deletes back, so the retry finds everything in place.
+      const files = await deps.artifacts.erase(userId);
       const outbox = await eraseEventTraces(tx, 'exams', userId);
       await emitErasureCompleted(
         tx,
