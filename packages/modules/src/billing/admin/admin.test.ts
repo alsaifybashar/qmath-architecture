@@ -9,13 +9,17 @@ const USER = '01JTESTSTVDENTA00000000000';
 const ctx = { correlationId: '01JTESTC0RRE1AT10N00000000', idempotencyKey: 'key-1' };
 const CHARGE: StripeCharge = { id: 'ch_A', customerId: 'cus_A', amount: 9900, amountRefunded: 0, currency: 'sek', created: 1796000000 };
 
-function setup(opts: { customer?: boolean; live?: boolean; charge?: StripeCharge | null; stripeDown?: boolean; outboxFailures?: number } = {}) {
+function setup(opts: { customer?: boolean; live?: boolean; charge?: StripeCharge | null; stripeDown?: boolean; outboxFailures?: number; sub?: object | null; grantUntil?: Date } = {}) {
   let outboxFailures = opts.outboxFailures ?? 0;
   const { db, calls } = fakeDb((text) => {
     if (text.includes('.outbox') && outboxFailures-- > 0) return new Error('connection reset');
     if (text.includes('from billing.customers')) return opts.customer === false ? [] : [{ stripe_customer_id: 'cus_A' }];
     if (text.includes("status <> 'canceled'")) return opts.live === false ? [] : [{ stripe_subscription_id: 'sub_A', tier: 'premium' }];
-    if (text.includes('from billing.subscriptions')) return [{ tier: 'premium', status: 'active', current_period_end: new Date('2027-01-01T00:00:00Z'), cancel_at_period_end: false }];
+    if (text.includes('from billing.complimentary_grants')) return [{ until: opts.grantUntil ?? null }];
+    if (text.includes('from billing.subscriptions')) {
+      if (opts.sub === null) return [];
+      return [opts.sub ?? { tier: 'premium', status: 'active', current_period_end: new Date('2027-01-01T00:00:00Z'), cancel_at_period_end: false }];
+    }
     if (text.includes('from billing.invoices')) return [{ stripe_invoice_id: 'in_A', amount_minor: '9900', status: 'paid', issued_at: new Date('2026-12-01T00:00:00Z') }];
     return [];
   });
@@ -38,7 +42,7 @@ function setup(opts: { customer?: boolean; live?: boolean; charge?: StripeCharge
         ),
       };
   const outbox = () => calls.filter((c) => c.text.includes('.outbox')).map((c) => JSON.parse(String(c.values[3])) as { 'detail-type': string; data: unknown });
-  return { port: createBillingAdmin({ db, stripe }), calls, stripeCalls, outbox };
+  return { port: createBillingAdmin({ db, stripe, now: () => NOW }), calls, stripeCalls, outbox };
 }
 
 async function code(promise: Promise<unknown>): Promise<string> {
@@ -51,6 +55,7 @@ async function code(promise: Promise<unknown>): Promise<string> {
   throw new Error('expected a problem');
 }
 
+const NOW = Date.parse('2026-12-17T12:00:00Z');
 const refundBody = { chargeId: 'ch_A', reason: 'double charge' };
 
 describe('billing admin port', () => {
@@ -82,6 +87,27 @@ describe('billing admin port', () => {
       charges: [{ chargeId: 'ch_A', amount: 9900, currency: 'SEK', refunded: false, createdAt: '2026-11-30T00:53:20Z' }],
     });
     expect(calls.every((c) => c.actor.kind === 'system' && c.values[0] === USER)).toBe(true);
+  });
+
+  it('shows the effective tier and complimentaryUntil while a grant is live', async () => {
+    const until = new Date('2027-03-01T00:00:00Z');
+    const canceled = { tier: 'free', status: 'canceled', current_period_end: new Date('2026-12-01T00:00:00Z'), cancel_at_period_end: false };
+    const comp = { tier: 'premium', status: 'active', currentPeriodEnd: '2027-03-01T00:00:00.000Z', cancelAtPeriodEnd: true, complimentaryUntil: '2027-03-01T00:00:00Z' };
+    expect((await setup({ sub: null, customer: false, grantUntil: until }).port.getUserBilling(FINANCE, USER)).subscription).toEqual(comp);
+    expect((await setup({ sub: canceled, grantUntil: until }).port.getUserBilling(FINANCE, USER)).subscription).toEqual(comp);
+    expect((await setup({ grantUntil: until }).port.getUserBilling(FINANCE, USER)).subscription).toEqual({
+      tier: 'premium',
+      status: 'active',
+      currentPeriodEnd: '2027-01-01T00:00:00.000Z',
+      cancelAtPeriodEnd: false,
+      complimentaryUntil: '2027-03-01T00:00:00Z',
+    });
+    expect((await setup({ sub: canceled, grantUntil: new Date(NOW) }).port.getUserBilling(FINANCE, USER)).subscription).toEqual({
+      tier: 'free',
+      status: 'canceled',
+      currentPeriodEnd: '2026-12-01T00:00:00.000Z',
+      cancelAtPeriodEnd: false,
+    });
   });
 
   it('skips Stripe for a user who never paid, and maps a Stripe failure to 503', async () => {

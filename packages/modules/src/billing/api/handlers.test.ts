@@ -104,6 +104,53 @@ describe('GET /v1/subscription', () => {
     expect(contractErrors('Subscription', result?.body)).toEqual([]);
   });
 
+  describe('with a complimentary grant (the effective tier)', () => {
+    const LIVE = new Date('2027-03-01T00:00:00Z');
+    const grant =
+      (sub: unknown, until: Date | null): Responder =>
+      (text, values) =>
+        text.includes('from billing.complimentary_grants') ? [{ until }] : withRows(sub)(text, values);
+    const read = async (respond: Responder) => {
+      const { api, calls } = setup(respond);
+      const { result } = await call(api.getSubscription, { path: '/subscription' });
+      expect(contractErrors('Subscription', result?.body)).toEqual([]);
+      return { body: result?.body, calls };
+    };
+    const COMP = { tier: 'premium', status: 'active', currentPeriodEnd: '2027-03-01T00:00:00.000Z', cancelAtPeriodEnd: true };
+
+    it('shows premium until the grant ends for a user without a Stripe subscription, read as the student', async () => {
+      const { body, calls } = await read(grant(undefined, LIVE));
+      expect(body).toEqual(COMP);
+      expect(calls.every((c) => c.actor.kind === 'student' && c.values[0] === USER)).toBe(true);
+    });
+
+    it('shows premium when Stripe was canceled during the grant', async () => {
+      expect((await read(grant({ ...subRow('canceled'), tier: 'free' }, LIVE))).body).toEqual(COMP);
+    });
+
+    it('keeps the Stripe state while Stripe itself grants premium', async () => {
+      expect((await read(grant(subRow('active'), LIVE))).body).toEqual({
+        tier: 'premium',
+        status: 'active',
+        currentPeriodEnd: '2027-01-12T10:00:00.000Z',
+        cancelAtPeriodEnd: false,
+      });
+    });
+
+    it('ignores a grant that expired before the job ended it, and a revoked or ended one (no live row)', async () => {
+      const none = { tier: 'free', status: 'none', currentPeriodEnd: null, cancelAtPeriodEnd: false };
+      expect((await read(grant(undefined, new Date(NOW)))).body).toEqual(none);
+      expect((await read(grant(undefined, null))).body).toEqual(none);
+      const canceled = { ...subRow('canceled'), tier: 'free' };
+      expect((await read(grant(canceled, new Date(NOW - 1)))).body).toEqual({
+        tier: 'free',
+        status: 'canceled',
+        currentPeriodEnd: '2027-01-12T10:00:00.000Z',
+        cancelAtPeriodEnd: false,
+      });
+    });
+  });
+
   it('refuses a missing token, a bad sync value and maintenance', async () => {
     expect((await call(setup(undefined, { token: undefined }).api.getSubscription)).error?.code).toBe('UNAUTHENTICATED');
     expect((await call(setup().api.getSubscription, { path: '/subscription?sync=yes' })).error?.code).toBe('VALIDATION_FAILED');
