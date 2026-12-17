@@ -93,6 +93,7 @@ describe('premium entitlement in the middleware', () => {
   it('passes an entitled request on without a session refresh', async () => {
     const response = await middleware(get(PREMIUM, ent('premium')) as never);
     expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('x-middleware-request-x-correlation-id')).toBe(response.headers.get('x-correlation-id'));
   });
 
   it.each([

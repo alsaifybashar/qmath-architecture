@@ -18,7 +18,10 @@ export const middleware = createPlaneMiddleware({
     // Premium bundles: the entitlement cookie decides, with no session refresh or database call (README §5.2).
     if (url.pathname.startsWith(PREMIUM_PREFIX)) {
       const decision = premiumDecision(request);
-      return decision.ok ? NextResponse.next() : problemResponse(decision.problem, correlationId);
+      if (!decision.ok) return problemResponse(decision.problem, correlationId);
+      const headers = new Headers(request.headers);
+      headers.set('x-correlation-id', correlationId);
+      return NextResponse.next({ request: { headers } });
     }
     const target = localeRedirectPath(url.pathname, url.search, request.headers.get('accept-language'));
     if (target === undefined) return undefined;
