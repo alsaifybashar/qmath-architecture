@@ -31,7 +31,8 @@ grant usage on schema extensions to qm_tutor, qm_exams;
 
 select has_table('tutor', 'pending_ai_grading', 'the parking table exists');
 select columns_are('tutor', 'pending_ai_grading', array['pending_id', 'envelope', 'request_id', 'user_id', 'tier',
-  'tenant_id', 'attempts', 'parked_at', 'last_redriven_at', 'created_at', 'updated_at'], 'it holds IDs and keys only');
+  'tenant_id', 'attempts', 'parked_at', 'last_redriven_at', 'created_at', 'updated_at', 'reason', 'daily_redrives'],
+  'it holds IDs and keys only');
 select ok((select relrowsecurity from pg_class where oid = 'tutor.pending_ai_grading'::regclass), 'RLS is on');
 select is((select schedule from cron.job where jobname = 'ai-pending-redrive'), '0 5 * * *', 'the re-drive runs at 05:00');
 
