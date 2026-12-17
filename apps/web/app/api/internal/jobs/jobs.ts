@@ -1,6 +1,7 @@
 import { S3Client } from '@aws-sdk/client-s3';
 import { createModuleDb, type ModuleKey } from '@qmath/modules';
 import { parsePlans } from '@qmath/modules/billing';
+import { endComplimentaryGrants } from '@qmath/modules/billing/complimentary';
 import { createStripeAdapter } from '@qmath/modules/billing/stripe';
 import { processStripeBatch } from '@qmath/modules/billing/stripe-processor';
 import { createContentPublisher, s3PublishStore } from '@qmath/modules/content/publisher';
@@ -124,4 +125,5 @@ export const jobs: Record<string, Job> = {
     run: () => processStripeBatch({ db: db('billing'), ...stripe(), log: (entry) => logger.info('stripe event', { ...entry }) }),
     report: (e) => reportError(e, { module: 'billing' }),
   },
+  'billing-complimentary': { run: () => endComplimentaryGrants(db('billing')), report: (e) => reportError(e, { module: 'billing' }) },
 };
