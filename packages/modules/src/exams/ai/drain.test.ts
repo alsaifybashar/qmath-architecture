@@ -19,6 +19,7 @@ function store(fail?: (key: string) => boolean, available = true) {
   const artifacts: ExamArtifacts = {
     available: () => available,
     erase: async (userId) => (erased.push(userId), 0),
+    get: async () => '{}',
     put: async (key, body) => {
       if (fail?.(key)) throw Object.assign(new Error('storage down'), { name: 'TimeoutError' });
       files.set(key, body);
@@ -32,7 +33,7 @@ function setup(opts: { messages?: unknown[]; waiting?: object[][]; tombstoned?: 
   const waiting = [...(opts.waiting ?? [items, items])];
   const { db, calls } = fakeDb((text) => {
     if (text.includes('read_events')) return reads++ > 0 ? [] : (opts.messages ?? [exam]).map((message, i) => ({ msg_id: String(i + 1), message }));
-    if (text.includes("status = 'GRADING_AI' and not exists")) return waiting.shift() ?? [];
+    if (text.includes("status = 'GRADING_AI'") && text.includes('not exists')) return waiting.shift() ?? [];
     if (text.includes('from exams.tombstones where user_id')) return opts.tombstoned ? [{}] : [];
     return [];
   });
@@ -57,6 +58,17 @@ describe('drainAiRequests', () => {
     }]);
     expect(find(calls, 'pgmq.archive')[0]?.values).toEqual(['exams_ai_requests', '1']);
     expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
+  });
+
+  it('requests only the items the message names, with what the code check found (ADR-0047)', async () => {
+    const { db, calls } = setup({ messages: [{ ...exam, questionIds: [Q1], symbolicFinalCorrect: false }], waiting: [[items[0] as object], [items[0] as object]] });
+    expect(await drainAiRequests({ db, artifacts: store().artifacts })).toMatchObject({ requested: 1 });
+    expect(find(calls, "status = 'GRADING_AI'")[0]?.values).toEqual([ATTEMPT, USER, [Q1]]);
+    expect(outbox(calls)[0]?.data['items']).toMatchObject([{ questionId: Q1, symbolicFinalCorrect: false }]);
+    // An exercise has one item; a message without questionIds requests every waiting item.
+    const exercise = setup({ messages: [{ ...exam, kind: 'exercise' }] });
+    await drainAiRequests({ db: exercise.db, artifacts: store().artifacts });
+    expect(find(exercise.calls, "status = 'GRADING_AI'")[0]?.values).toEqual([ATTEMPT, USER]);
   });
 
   it('leaves the message for a retry when a Storage write fails: no event, no archive, and a retry rewrites the same keys', async () => {

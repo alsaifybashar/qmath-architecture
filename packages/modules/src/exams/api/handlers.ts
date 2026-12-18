@@ -15,10 +15,11 @@ import {
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import { enqueueAiGrading } from '../ai/drain.js';
-import { GRACE_MS, isExpired, parseExamStart, parseReviewRequest, solutionOf, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
-import { checkAnswer, iso, maxScoreOf, parseAnswerBody, toAttempt, toTemplate } from '../domain/grading.js';
-import type { Locale } from '../domain/grading.js';
+import { GRACE_MS, isExpired, parseExamStart, parseReviewRequest, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
+import { checkAnswer, gradeRequestOf, iso, maxScoreOf, parseAnswerBody, settleVerdict, solutionOf, toAttempt, toTemplate } from '../domain/grading.js';
+import type { Checked, Locale } from '../domain/grading.js';
 import * as repo from '../repo/exams-repo.js';
+import type { SymbolicGrader } from '../symbolic/grader.js';
 import { submitAttempt } from '../autosubmit/submit.js';
 import { candidates, drawExam, newSeed, parseSelection } from '../templates/index.js';
 
@@ -37,6 +38,8 @@ export interface ExamsApiDeps {
   maintenance: MaintenanceChecker;
   idempotency: IdempotencyRunner;
   verifyToken: TokenVerifier;
+  /** The SymPy grader for single exercise checks (README §5.3): one call, grader 4 s < client 5 s < route 10 s. */
+  grader: SymbolicGrader;
   /** The Supabase access token of the request: `Authorization: Bearer`, else the SSR session cookie. */
   accessToken: (request: Request) => Promise<string | undefined>;
   /** True when every environment variable the module needs is present. */
@@ -81,42 +84,58 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const idempotencyKey = readIdempotencyKey(ctx.headers, false);
 
     // Exercise attempts are created by the module (exams.guard_student_writes); the owner is the verified qm:uid.
-    const record = (): Promise<HttpResult> =>
-      deps.db.run(system, async (tx) => {
-        const question = await repo.publishedQuestion(tx, exerciseId);
-        if (!question) throw problems.notFound();
-        // shortcut: exams has no entitlement copy yet, so premium items are refused to everyone; add the copy (fed by subscription.changed) before premium launch.
-        if (question.premium) throw problems.tierRequired();
-        const outcome = checkAnswer(question, answer);
-        const attemptId = ulid(now());
-        const base = {
-          attemptId,
-          userId: identity.qmathUserId,
-          tenantId: identity.tenant,
-          exerciseId,
-          questionVersion: question.version,
-          answer,
-          maxScore: maxScoreOf(question),
-        };
-        if (outcome === 'ai') {
-          await repo.insertAttempt(tx, { ...base, status: 'GRADING_AI' });
-          await enqueueAiGrading(tx, { attemptId, userId: identity.qmathUserId, kind: 'exercise', correlationId: ctx.correlationId });
-          return ok(202, { attemptId, status: 'GRADING_AI' });
-        }
-        if (outcome === 'symbolic') {
-          // shortcut: no SymPy grader yet (EXM-03), so every symbolic check is deferred; call it synchronously (4 s) once it exists.
+    // ADR-0047: the final answer is checked in code first, the SymPy call outside any transaction; only a wrong or
+    // uncheckable answer goes to AI. The step-by-step solution comes with every response.
+    const record = async (): Promise<HttpResult> => {
+      const question = await deps.db.run(system, (tx) => repo.publishedQuestion(tx, exerciseId));
+      if (!question) throw problems.notFound();
+      // shortcut: exams has no entitlement copy yet, so premium items are refused to everyone; add the copy (fed by subscription.changed) before premium launch.
+      if (question.premium) throw problems.tierRequired();
+      const outcome = checkAnswer(question, answer);
+      const maxScore = maxScoreOf(question);
+      const checked: Checked | 'deferred' =
+        outcome === 'ai' ? { status: 'AI' } : outcome === 'symbolic' ? await checkNow(question, answer, maxScore, ctx.correlationId) : { status: 'GRADED', grade: outcome };
+      const solution = solutionOf(question, localeOf(ctx));
+      const attemptId = ulid(now());
+      const base = { attemptId, userId: identity.qmathUserId, tenantId: identity.tenant, exerciseId, questionVersion: question.version, answer, maxScore };
+      return deps.db.run(system, async (tx) => {
+        if (checked === 'deferred') {
           await repo.insertAttempt(tx, { ...base, status: 'GRADING_DEFERRED' });
           await repo.enqueueSymbolic(tx, { attemptId, userId: identity.qmathUserId, questionId: exerciseId, kind: 'exercise', correlationId: ctx.correlationId });
-          return ok(202, { attemptId, status: 'GRADING_DEFERRED' });
+          return ok(202, { attemptId, status: 'GRADING_DEFERRED', solution });
         }
-        await repo.insertAttempt(tx, { ...base, status: 'GRADED', grade: outcome });
-        return ok(200, { correct: outcome.correct, score: outcome.score, maxScore: outcome.maxScore, feedback: outcome.feedback[localeOf(ctx)] });
+        if (checked.status === 'AI') {
+          await repo.insertAttempt(tx, { ...base, status: 'GRADING_AI' });
+          const { symbolicFinalCorrect } = checked;
+          await enqueueAiGrading(tx, {
+            attemptId, userId: identity.qmathUserId, kind: 'exercise', correlationId: ctx.correlationId,
+            ...(symbolicFinalCorrect === undefined ? {} : { symbolicFinalCorrect }),
+          });
+          return ok(202, { attemptId, status: 'GRADING_AI', solution });
+        }
+        const { grade } = checked;
+        await repo.insertAttempt(tx, { ...base, status: checked.status, grade });
+        return ok(200, { correct: grade.correct, score: grade.score, maxScore: grade.maxScore, feedback: grade.feedback[localeOf(ctx)], solution });
       });
+    };
 
     return idempotencyKey === undefined
       ? record()
       : deps.idempotency({ scope: identity.qmathUserId, key: idempotencyKey, bodyHash: hashBody(raw) }, record);
   };
+
+  /** One synchronous SymPy check; a timeout, a throttle or an open breaker defers it to `exams_symbolic` (ADR-0032). */
+  async function checkNow(question: repo.PublishedExercise, answer: unknown, maxScore: number, correlationId: string): Promise<Checked | 'deferred'> {
+    const request = gradeRequestOf(question, answer);
+    if (!request) return settleVerdict(question.type, { verdict: 'UNDETERMINED', reason: 'NOT_COMPARABLE' }, maxScore);
+    if (!deps.grader.available()) return 'deferred';
+    try {
+      return settleVerdict(question.type, await deps.grader.grade(request, correlationId), maxScore);
+    } catch {
+      // A rejected request (400, 401) is ours: the queue retries it and dead-letters it, which alarms.
+      return 'deferred';
+    }
+  }
 
   const listExerciseAttempts: ExamsHandler<{ exerciseId: string }> = async (request, ctx, { exerciseId }) => {
     const { identity, actor } = await authenticate(request);
@@ -153,7 +172,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
         const pool = await candidates(tx, template.course_id, template.premium);
         const drawn = drawExam(pool, parseSelection(template.selection), template.question_count, seed);
         const picked = await repo.questionsByIds(tx, drawn.map((d) => d.questionId));
-        const questions = picked.map((q) => ({ ...q, max_score: maxScoreOf({ ...q, answerKey: null, tolerance: null, units: null }) }));
+        const questions = picked.map((q) => ({ ...q, max_score: maxScoreOf(q) }));
         const attemptId = ulid(now());
         const deadline = iso(new Date(now() + template.duration_sec * 1000));
         await repo.insertExam(tx, {
@@ -263,7 +282,12 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const items = await deps.db.run(actor, (tx) => repo.reviewItems(tx, identity.qmathUserId, attemptId));
     return ok(200, {
       attemptId,
-      items: items.map((i) => ({ questionId: i.question_id, solution: solutionOf(i), ...(i.answer === null ? {} : { answer: i.answer }) })),
+      items: items.map((i) => ({
+        questionId: i.question_id,
+        solution: solutionOf(i, localeOf(ctx)),
+        ...(i.answer === null ? {} : { answer: i.answer }),
+        ...(i.ai_feedback === null ? {} : { steps: i.ai_feedback.steps }),
+      })),
     });
   };
 

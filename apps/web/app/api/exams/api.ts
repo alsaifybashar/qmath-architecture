@@ -4,6 +4,7 @@ import { MaintenanceChecker, createIdempotencyRunner } from '@qmath/server';
 import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/modules';
 // Relative path until @qmath/modules exports ./exams (its package.json is outside this task).
 import { createExamsApi } from '../../../../../packages/modules/dist/exams/index.js';
+import { httpSymbolicGrader } from '@qmath/modules/exams/symbolic';
 import type { ExamsApi } from '../../../../../packages/modules/dist/exams/index.js';
 import { route } from '../../../../../packages/server/dist/next/index.js';
 
@@ -19,6 +20,7 @@ export function examsApi(): ExamsApi {
     maintenance: new MaintenanceChecker({ module: 'exams', load: maintenanceSource(db, 'exams') }),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'exams') }),
     verifyToken: createTokenVerifier({ supabaseUrl }),
+    grader: httpSymbolicGrader({ url: process.env['GRADER_URL'] ?? '', secret: process.env['GRADER_SECRET'] ?? '' }),
     accessToken: async (request) =>
       bearerToken(request.headers.get('authorization')) ?? (await sessionAccessToken(createSessionClient(await cookies()))),
     configured: () =>

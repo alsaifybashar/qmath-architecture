@@ -51,10 +51,13 @@ describe.skipIf(url === undefined)('AI grading round trip against Postgres', () 
       });
       expect((await call(api.getExamResult, '', { token: t, params: { attemptId } })).body).toMatchObject({ gradingStatus: 'GRADING_AI' });
 
+      // The grader's feedback file beside the answer (ADR-0047): exams copies it into its own row.
+      const feedbackKey = `${a.uid}/${attemptId}/${Q.tfFalse}.feedback.json`;
+      artifacts.files.set(feedbackKey, JSON.stringify({ feedback: 'Show f(-x).', steps: [{ step: 'Odd', correct: true, comment: 'Right.' }] }));
       const result = (status: 'COMPLETED' | 'PENDING_AI', n: number) =>
         event('ai.grading.completed', {
           requestId: (requested?.data as { requestId: string }).requestId, attemptId, status,
-          items: status === 'PENDING_AI' ? [] : [{ questionId: Q.tfFalse, score: 1.5, maxScore: 2, provisional: true, confidence: 0.9, feedbackS3Key: `${a.uid}/${attemptId}/${Q.tfFalse}.feedback.json` }],
+          items: status === 'PENDING_AI' ? [] : [{ questionId: Q.tfFalse, score: 1.5, maxScore: 2, provisional: false, confidence: 0.9, feedbackS3Key: feedbackKey }],
         }, { eventId: id(n) });
       const done = result('COMPLETED', 310);
       await send(owner, done);
@@ -67,16 +70,71 @@ describe.skipIf(url === undefined)('AI grading round trip against Postgres', () 
       const view = await call(api.getExamResult, '', { token: t, params: { attemptId } });
       expect(contractErrors('ExamResult', view.body)).toEqual([]);
       expect(view.body).toMatchObject({ gradingStatus: 'COMPLETE', score: 2.5, maxScore: 4 });
-      expect((view.body as { items: object[] }).items).toContainEqual(expect.objectContaining({ questionId: Q.tfFalse, status: 'GRADED', score: 1.5, provisional: true }));
+      const steps = [{ step: 'Odd', awarded: 1, maxScore: 1, comment: 'Right.' }];
+      expect((view.body as { items: object[] }).items).toContainEqual({ questionId: Q.tfFalse, status: 'GRADED', score: 1.5, maxScore: 2, feedback: 'Show f(-x).', steps });
+      const review = await call(api.getExamReview, '', { token: t, params: { attemptId } });
+      expect(contractErrors('ExamReview', review.body)).toEqual([]);
+      expect((review.body as { items: object[] }).items).toContainEqual(expect.objectContaining({ questionId: Q.tfFalse, steps }));
       const graded = (await outbox(owner, 'exam.graded', a.uid)).map((e) => e.data as { final: boolean; score: number; passed: boolean });
-      // The provisional 1.5 counts in the score but not in passed: 1 of 4 counted points is below the 0.5 pass ratio (ADR-0036).
-      expect(graded.filter((g) => g.final)).toEqual([expect.objectContaining({ final: true, score: 2.5, passed: false })]);
+      // ADR-0047: the AI grade is final and counts in passed: 2.5 of 4 meets the 0.5 pass ratio.
+      expect(graded.filter((g) => g.final)).toEqual([expect.objectContaining({ final: true, score: 2.5, passed: true })]);
+      // The feedback stays out of the GDPR export.
+      await send(owner, event('user.export.requested', { userId: a.uid }, { eventId: id(313) }));
+      const exported = consumerFor(db, NOW_MS, none, artifacts);
+      await exported.consume();
+      expect(exported.written).toHaveLength(1);
+      expect(exported.written[0]?.body).not.toContain('Show f(-x).');
     } finally {
       await rollback();
     }
   });
 
-  it('routes an exercise the grader cannot grade to UNDETERMINED; erasure deletes files and queued requests, and later results are dropped', async () => {
+  it('leaves an exam item the AI could not grade out of score and maxScore, and only that request\'s items (ADR-0047)', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await seedExam(owner);
+      // Every item is AI-graded (2 points each); a free-text key cannot be checked in code, so each goes straight to AI.
+      await owner.query(`update exams.question_bank set type = 'aiGraded', answer_key = '"Because."', rubric = '[{"step": "s", "maxPoints": 2}]'
+        where question_id = any($1)`, [[Q.tfTrue, Q.tfFalse, Q.symbolic]]);
+      const db = dbFor('exams');
+      const artifacts = memoryArtifacts();
+      const api = examsApi(db, NOW_MS);
+      const { consume } = consumerFor(db, NOW_MS, none, artifacts);
+      await emptyQueue(owner);
+      await owner.query('delete from pgmq.q_exams_ai_requests');
+      const a = await signIn(owner, NOW_MS, 'exm-ai-not-graded');
+      const t = a.token();
+      const { attemptId } = (await call(api.startExam, '/exams', { token: t, key: id(330), body: START })).body as { attemptId: string };
+      for (const questionId of [Q.tfTrue, Q.tfFalse, Q.symbolic]) {
+        await call(api.saveExamAnswer, '', { method: 'PUT', token: t, body: { answer: 'Because.' }, params: { attemptId, questionId } });
+      }
+      await call(api.submitExam, '', { token: t, key: id(331), params: { attemptId } });
+      expect(await drainAiRequests({ db, artifacts })).toMatchObject({ requested: 1 });
+      const [requested] = await outbox(owner, 'ai.grading.requested', a.uid);
+      const requestId = (requested?.data as { requestId: string }).requestId;
+
+      // A result for another request changes nothing; PENDING_AI keeps the attempt non-final.
+      await send(owner, event('ai.grading.completed', { requestId: id(332), attemptId, status: 'FAILED', items: [] }, { eventId: id(333) }));
+      await send(owner, event('ai.grading.completed', { requestId, attemptId, status: 'PENDING_AI', items: [] }, { eventId: id(334) }));
+      expect((await consume()).body).toMatchObject({ handled: 2, failed: 0 });
+      expect((await call(api.getExamResult, '', { token: t, params: { attemptId } })).body).toMatchObject({ gradingStatus: 'PENDING_AI' });
+      expect((await outbox(owner, 'exam.graded', a.uid)).some((e) => (e.data as { final: boolean }).final)).toBe(false);
+
+      // After the retry window: NOT_GRADED, left out of score and maxScore; nothing left to grade, so not passed.
+      await send(owner, event('ai.grading.completed', { requestId, attemptId, status: 'QUOTA_EXCEEDED', items: [] }, { eventId: id(335) }));
+      expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
+      const view = await call(api.getExamResult, '', { token: t, params: { attemptId } });
+      expect(contractErrors('ExamResult', view.body)).toEqual([]);
+      expect(view.body).toMatchObject({ gradingStatus: 'COMPLETE', score: 0, maxScore: 0, passed: false });
+      expect((view.body as { items: { status: string }[] }).items.map((i) => i.status)).toEqual(['NOT_GRADED', 'NOT_GRADED', 'NOT_GRADED']);
+      const finals = (await outbox(owner, 'exam.graded', a.uid)).filter((e) => (e.data as { final: boolean }).final);
+      expect(finals.map((e) => e.data)).toEqual([expect.objectContaining({ score: 0, maxScore: 0, passed: false, perTopic: [] })]);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('routes an exercise the AI cannot grade to NOT_GRADED; erasure deletes files and queued requests, and later results are dropped', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       await seedExam(owner);
@@ -102,7 +160,9 @@ describe.skipIf(url === undefined)('AI grading round trip against Postgres', () 
 
       await send(owner, event('ai.grading.completed', { attemptId: first, status: 'QUOTA_EXCEEDED', items: [] }, { eventId: id(320) }));
       expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
-      expect((await call(api.getExerciseAttempt, '', { token: t, params: { attemptId: first } })).body).toMatchObject({ status: 'UNDETERMINED' });
+      const notGraded = await call(api.getExerciseAttempt, '', { token: t, params: { attemptId: first } });
+      expect(notGraded.body).toMatchObject({ status: 'NOT_GRADED', solution: 'Because.' });
+      expect(contractErrors('Attempt', notGraded.body)).toEqual([]);
 
       await send(owner, event('user.deleted', { userId: a.uid, erasureRequestId: id(321) }, { eventId: id(322) }));
       expect((await consume()).body).toMatchObject({ handled: 1 });

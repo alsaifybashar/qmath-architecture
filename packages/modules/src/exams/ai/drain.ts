@@ -31,6 +31,10 @@ const messageSchema = z.object({
   userId: ID,
   kind: z.enum(['exam', 'exercise']),
   correlationId: z.string().min(1).max(64).optional(),
+  /** The exam items to request; without it, every item still waiting for AI. Each item is requested once. */
+  questionIds: z.array(ID).min(1).max(200).optional(),
+  /** ADR-0047: the code check found the final answer wrong (only for a single item). */
+  symbolicFinalCorrect: z.literal(false).optional(),
 });
 type AiRequestMessage = z.infer<typeof messageSchema>;
 
@@ -96,7 +100,10 @@ async function requestOne(deps: AiRequestDrainDeps, msgId: string, m: AiRequestM
     if (still.length === 0) return false;
     await emitAiGradingRequested(tx, {
       kind: m.kind, attemptId: m.attemptId, userId: m.userId,
-      items: still.map((i) => ({ questionId: i.question_id, questionVersion: i.question_version, maxScore: Number(i.max_score) })),
+      items: still.map((i) => ({
+        questionId: i.question_id, questionVersion: i.question_version, maxScore: Number(i.max_score),
+        ...(m.symbolicFinalCorrect === undefined ? {} : { symbolicFinalCorrect: m.symbolicFinalCorrect }),
+      })),
     }, m.correlationId ?? ulid());
     await archive(tx, msgId);
     return true;
@@ -119,12 +126,12 @@ async function waitingItems(tx: Sql, m: AiRequestMessage, lock: boolean): Promis
   const sql =
     m.kind === 'exam'
       ? `select question_id, question_version, max_score::text as max_score, answer from exams.attempt_items x
-          where attempt_id = $1 and user_id = $2 and status = 'GRADING_AI'`
+          where attempt_id = $1 and user_id = $2 and status = 'GRADING_AI' and ($3::text[] is null or question_id = any($3))`
       : `select exercise_id as question_id, question_version, max_score::text as max_score, answer from exams.exercise_attempts x
           where attempt_id = $1 and user_id = $2 and status = 'GRADING_AI'`;
   const { rows } = await tx.query<WaitingItem>(
     `${sql} and not exists (select 1 from exams.tombstones t where t.user_id = x.user_id) order by question_id${lock ? ' for update of x' : ''}`,
-    [m.attemptId, m.userId],
+    m.kind === 'exam' ? [m.attemptId, m.userId, m.questionIds ?? null] : [m.attemptId, m.userId],
   );
   return rows;
 }

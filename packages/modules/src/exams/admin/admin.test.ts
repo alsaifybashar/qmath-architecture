@@ -127,7 +127,7 @@ describe('exams admin port', () => {
   });
 
   it('emits a non-final exam.graded while another item still waits for grading', async () => {
-    for (const other of ['NEEDS_REVIEW', 'UNDETERMINED', 'PENDING_AI', 'GRADING_AI', 'PENDING_SYMBOLIC']) {
+    for (const other of ['PENDING_AI', 'GRADING_AI', 'PENDING_SYMBOLIC']) {
       const { port, calls } = setup({ others: [other] });
       await port.decide(GRADER, ATTEMPT, QUESTION, body, CTX);
       expect(calls.find((c) => c.text.includes('set grading_status'))?.values[4]).toBe(false);

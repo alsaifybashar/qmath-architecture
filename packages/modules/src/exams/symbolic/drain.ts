@@ -2,7 +2,9 @@ import { MAX_READS, type Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import { z } from 'zod';
 import type { ModuleDb } from '../../db.js';
-import { verdictGrade } from '../domain/grading.js';
+import { enqueueAiGrading } from '../ai/drain.js';
+import { gradeRequestOf, settleVerdict } from '../domain/grading.js';
+import type { Checked, Question } from '../domain/grading.js';
 import { finalizeAttempt } from '../repo/exams-repo.js';
 import type { GradeVerdict, SymbolicGrader } from './grader.js';
 
@@ -14,7 +16,7 @@ const VISIBILITY_SEC = 30;
 const BUDGET_MS = 20_000;
 const system = { kind: 'system' } as const;
 
-export type SymbolicOutcome = 'graded' | 'undetermined' | 'stale' | 'dead-lettered' | 'failed';
+export type SymbolicOutcome = 'graded' | 'undetermined' | 'ai' | 'stale' | 'dead-lettered' | 'failed';
 export type SymbolicDrainResult = Record<SymbolicOutcome, number> & { read: number };
 
 export interface SymbolicDrainDeps {
@@ -35,25 +37,20 @@ const messageSchema = z.object({
 });
 type SymbolicMessage = z.infer<typeof messageSchema>;
 
-interface PendingItem {
-  answer: unknown;
-  answer_key: unknown;
-  symbolic_form: string | null;
-  tolerance: string | null;
-  units: string | null;
-}
+type PendingItem = Omit<Question, 'tolerance'> & { answer: unknown; max_score: string; tolerance: string | null };
 
 /**
  * The `exams-symbolic` job (ADR-0032, README §5.3): grades queued symbolic exam items and deferred exercise checks
  * through the SymPy grader. The grader is called outside any transaction; the grade, `exam.graded` (through
- * finalizeAttempt) and the archive commit together. The write is conditional on the item still being pending, so a
+ * finalizeAttempt) and the archive commit together. A step-by-step answer whose final answer is not correct moves on to
+ * AI grading (ADR-0047). The write is conditional on the item still being pending, so a
  * redelivery changes nothing. A failure leaves the message for a retry after the visibility timeout;
  * `exams.read_events` dead-letters it after five reads. While the grader's breaker is open nothing is read.
  */
 export async function drainSymbolic(deps: SymbolicDrainDeps): Promise<SymbolicDrainResult> {
   const now = deps.now ?? Date.now;
   const stopAt = now() + BUDGET_MS;
-  const result: SymbolicDrainResult = { read: 0, graded: 0, undetermined: 0, stale: 0, 'dead-lettered': 0, failed: 0 };
+  const result: SymbolicDrainResult = { read: 0, graded: 0, undetermined: 0, ai: 0, stale: 0, 'dead-lettered': 0, failed: 0 };
   while (deps.grader.available()) {
     const { rows } = await deps.db.run(system, (tx) =>
       tx.query<{ msg_id: string | number; message: unknown }>(
@@ -90,30 +87,35 @@ async function gradeOne(deps: SymbolicDrainDeps, msgId: string, m: SymbolicMessa
     await deps.db.run(system, (tx) => archive(tx, msgId));
     return 'stale';
   }
-  const key = item.symbolic_form ?? item.answer_key;
-  const verdict: GradeVerdict =
-    typeof item.answer === 'string' && (typeof key === 'string' || typeof key === 'number')
-      ? await deps.grader.grade(
-          { answer: item.answer, answerKey: key, tolerance: item.tolerance === null ? null : Number(item.tolerance), units: item.units },
-          correlationId,
-        )
-      : { verdict: 'UNDETERMINED', reason: 'NOT_COMPARABLE' };
+  const question = { ...item, tolerance: item.tolerance === null ? null : Number(item.tolerance) };
+  const request = gradeRequestOf(question, item.answer);
+  const verdict: GradeVerdict = request ? await deps.grader.grade(request, correlationId) : { verdict: 'UNDETERMINED', reason: 'NOT_COMPARABLE' };
+  const checked = settleVerdict(item.type, verdict, Number(item.max_score));
   return deps.db.run(system, async (tx) => {
-    const written = await writeGrade(tx, m, verdict);
+    const written = await writeGrade(tx, m, checked);
+    if (written && checked.status === 'AI') {
+      const { symbolicFinalCorrect } = checked;
+      await enqueueAiGrading(tx, {
+        attemptId: m.attemptId, userId: m.userId, kind: m.kind, correlationId, questionIds: [m.questionId],
+        ...(symbolicFinalCorrect === undefined ? {} : { symbolicFinalCorrect }),
+      });
+    }
     if (written && m.kind === 'exam') await finalizeAttempt(tx, m.userId, m.attemptId, { correlationId });
     await archive(tx, msgId);
     if (!written) return 'stale';
-    return verdict.verdict === 'UNDETERMINED' ? 'undetermined' : 'graded';
+    return checked.status === 'AI' ? 'ai' : checked.status === 'UNDETERMINED' ? 'undetermined' : 'graded';
   });
 }
+
+const KEY = 'q.type, q.answer_key as "answerKey", q.tolerance::text as tolerance, q.units, q.symbolic_form as "symbolicForm", q.rubric';
 
 async function pendingItem(tx: Sql, m: SymbolicMessage): Promise<PendingItem | undefined> {
   const sql =
     m.kind === 'exam'
-      ? `select i.answer, q.answer_key, q.symbolic_form, q.tolerance::text as tolerance, q.units
+      ? `select i.answer, i.max_score::text as max_score, ${KEY}
            from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id
           where i.attempt_id = $1 and i.user_id = $2 and i.question_id = $3 and i.status = 'PENDING_SYMBOLIC'`
-      : `select x.answer, q.answer_key, q.symbolic_form, q.tolerance::text as tolerance, q.units
+      : `select x.answer, x.max_score::text as max_score, ${KEY}
            from exams.exercise_attempts x join exams.question_bank q on q.question_id = x.exercise_id
           where x.attempt_id = $1 and x.user_id = $2 and x.exercise_id = $3 and x.status = 'GRADING_DEFERRED'`;
   const { rows } = await tx.query<PendingItem>(
@@ -123,23 +125,23 @@ async function pendingItem(tx: Sql, m: SymbolicMessage): Promise<PendingItem | u
   return rows[0];
 }
 
-/** Writes the grade only while the item is still pending: false when another run got there first. */
-async function writeGrade(tx: Sql, m: SymbolicMessage, v: GradeVerdict): Promise<boolean> {
-  const graded = v.verdict !== 'UNDETERMINED';
-  const grade = verdictGrade(v.verdict === 'CORRECT', v.reason);
-  const values = [m.attemptId, m.userId, m.questionId, graded ? 'GRADED' : 'UNDETERMINED', graded ? grade.score : null, graded ? JSON.stringify(grade.feedback) : null];
+/** Writes the outcome only while the item is still pending: false when another run got there first. */
+async function writeGrade(tx: Sql, m: SymbolicMessage, c: Checked): Promise<boolean> {
+  const grade = c.status === 'AI' ? undefined : c.grade;
+  const status = c.status === 'AI' ? 'GRADING_AI' : c.status;
+  const values = [m.attemptId, m.userId, m.questionId, status, grade?.score ?? null, grade ? JSON.stringify(grade.feedback) : null];
   const { rows } =
     m.kind === 'exam'
       ? await tx.query(
-          `update exams.attempt_items set status = $4, score = $5, feedback = $6::jsonb, graded_at = case when $4 = 'GRADED' then now() end
+          `update exams.attempt_items set status = $4, score = $5, feedback = $6::jsonb, graded_at = case when $4 <> 'GRADING_AI' then now() end
             where attempt_id = $1 and user_id = $2 and question_id = $3 and status = 'PENDING_SYMBOLIC' returning 1`,
           values,
         )
       : await tx.query(
           `update exams.exercise_attempts set status = $4, score = $5, feedback = $6::jsonb, correct = $7,
-                  graded_at = case when $4 = 'GRADED' then now() end
+                  graded_at = case when $4 <> 'GRADING_AI' then now() end
             where attempt_id = $1 and user_id = $2 and exercise_id = $3 and status = 'GRADING_DEFERRED' returning 1`,
-          [...values, graded ? grade.correct : null],
+          [...values, grade?.correct ?? null],
         );
   return rows.length > 0;
 }

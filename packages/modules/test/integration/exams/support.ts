@@ -7,6 +7,7 @@ import type { ModuleDb } from '../../../src/db.js';
 import type { ExamArtifacts } from '../../../src/exams/ai/index.js';
 import { createExamsConsumer } from '../../../src/exams/events/index.js';
 import { createExamsApi, type ExamsHandler } from '../../../src/exams/index.js';
+import type { SymbolicGrader } from '../../../src/exams/symbolic/index.js';
 import type { ExamContentSource } from '../../../src/exams/templates/projection.js';
 import { pgIdempotencyStore } from '../../../src/idempotency.js';
 import { maintenanceSource } from '../../../src/maintenance.js';
@@ -60,6 +61,12 @@ export function memoryArtifacts(): ExamArtifacts & { files: Map<string, string>;
       if (store.down) throw new Error('storage down');
       files.set(key, body);
     },
+    async get(key) {
+      if (store.down) throw new Error('storage down');
+      const body = files.get(key);
+      if (body === undefined) throw Object.assign(new Error('no such key'), { name: 'NoSuchKey' });
+      return body;
+    },
     async erase(userId) {
       if (store.down) throw new Error('storage down');
       const keys = [...files.keys()].filter((k) => k.startsWith(`${userId}/`));
@@ -70,9 +77,18 @@ export function memoryArtifacts(): ExamArtifacts & { files: Map<string, string>;
   return store;
 }
 
+/** A SymPy grader whose breaker is open: every synchronous check is deferred to `exams_symbolic`. */
+export const openGrader: SymbolicGrader = {
+  available: () => false,
+  grade: async () => {
+    throw new Error('breaker open');
+  },
+};
+
 /** The student routes with the real verifier, idempotency store and the module's own maintenance copy. */
-export function examsApi(db: ModuleDb, nowMs: number, configured = true) {
+export function examsApi(db: ModuleDb, nowMs: number, configured = true, grader: SymbolicGrader = openGrader) {
   return createExamsApi({
+    grader,
     db,
     maintenance: new MaintenanceChecker({ module: 'exams', load: maintenanceSource(db, 'exams'), ttlMs: 0 }),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'exams') }),
