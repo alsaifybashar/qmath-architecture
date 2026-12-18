@@ -132,16 +132,16 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     }
     if (!job.course_id) throw new PublishRejected('COURSE_REQUIRED');
 
-    let locale: Locale | undefined;
+    let locales: Locale[] = [];
     let contextPackKey: string | undefined;
     if (job.action === 'publish') {
+      // An exam question has both locales at one version (ADR-0045); a lesson version has one.
       const { rows: versions } = await tx.query<{ locale: Locale; status: string; body: Record<string, unknown> }>(
-        'select locale, status, body from content.item_versions where item_id = $1 and version = $2',
+        'select locale, status, body from content.item_versions where item_id = $1 and version = $2 order by locale',
         [job.item_id, job.version],
       );
-      const version = versions[0];
-      if (version?.status !== 'approved') throw new PublishRejected('VERSION_NOT_APPROVED');
-      locale = version.locale;
+      if (versions.length === 0 || versions.some((v) => v.status !== 'approved')) throw new PublishRejected('VERSION_NOT_APPROVED');
+      locales = versions.map((v) => v.locale);
       let question: QuestionPackRow | undefined;
       if (GRADED_ITEM_TYPES.includes(job.item_type)) {
         const { rows: questions } = await tx.query<QuestionPackRow>(
@@ -152,10 +152,10 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
         // The admin port checked this when it queued the job, and question versions are never rewritten.
         if (missingForPublish(question).length > 0) throw new PublishRejected('QUESTION_INCOMPLETE');
       }
-      // Each locale has its own live version: only the earlier live row of this locale is superseded.
-      await tx.query(`update content.item_versions set status = 'superseded' where item_id = $1 and locale = $2 and status = 'published'`, [
+      // Each locale has its own live version: only the earlier live rows of these locales are superseded.
+      await tx.query(`update content.item_versions set status = 'superseded' where item_id = $1 and locale = any($2) and status = 'published'`, [
         job.item_id,
-        locale,
+        locales,
       ]);
       const artifacts = buildArtifacts({
         itemId: job.item_id,
@@ -164,8 +164,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
         premium: job.premium,
         topicIds: job.topic_ids,
         version: job.version,
-        locale,
-        body: version.body,
+        bodies: Object.fromEntries(versions.map((v) => [v.locale, v.body])),
         ...(question ? { question } : {}),
       });
       if (artifacts.bundle) {
@@ -182,10 +181,10 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       // `published_version` stays in step until the contract migration drops it.
       await tx.query(
         `update content.items set published_version = $2, unpublished_at = null,
-           published_version_en = case $3::text when 'en' then $2 else published_version_en end,
-           published_version_sv = case $3::text when 'sv' then $2 else published_version_sv end
+           published_version_en = case when 'en' = any($3) then $2 else published_version_en end,
+           published_version_sv = case when 'sv' = any($3) then $2 else published_version_sv end
          where id = $1`,
-        [job.item_id, job.version, locale],
+        [job.item_id, job.version, locales],
       );
     } else {
       // The admin port already set `unpublished_at` and emitted content.unpublished. Both locales go offline, so
@@ -198,7 +197,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
 
     const purge = job.item_type === 'lesson' ? await writeOutlinesAndCatalogs(tx, deps.store, job.course_id) : [];
     await tx.query(`update content.publish_jobs set status = 'succeeded', error_code = null, finished_at = now() where id = $1`, [jobId]);
-    if (locale) {
+    if (locales.length > 0) {
       await emitContentPublished(
         tx,
         {
@@ -207,7 +206,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
           version: job.version,
           courseId: job.course_id,
           topicIds: job.topic_ids,
-          locales: [locale],
+          locales,
           ...(contextPackKey ? { contextPackKey } : {}),
           publishJobId: jobId,
         },

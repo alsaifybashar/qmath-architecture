@@ -143,7 +143,7 @@ describe('exam messages', () => {
   it('has every string and item status in both locales', () => {
     const [en, sv] = LOCALES.map(examMessages);
     expect(Object.keys(sv ?? {})).toEqual(Object.keys(en ?? {}));
-    expect(Object.keys(sv?.status ?? {})).toEqual(['GRADED', 'PENDING_SYMBOLIC', 'GRADING_AI', 'PENDING_AI', 'NEEDS_REVIEW', 'NOT_GRADED', 'UNDETERMINED']);
+    expect(Object.keys(sv?.status ?? {})).toEqual(['GRADED', 'PENDING_SYMBOLIC', 'GRADING_AI', 'PENDING_AI', 'NOT_GRADED', 'UNDETERMINED']);
   });
 
   it('prefers the server bilingual maintenance message', () => {

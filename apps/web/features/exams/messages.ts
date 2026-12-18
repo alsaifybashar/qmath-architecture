@@ -42,7 +42,6 @@ export interface ExamMessages {
   notSubmitted: string;
   backToExam: string;
   backToExams: string;
-  provisional: string;
   points: (score: number, max: number) => string;
   steps: string;
   status: Record<ItemStatus, string>;
@@ -90,7 +89,6 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     notSubmitted: 'This exam has not been submitted yet.',
     backToExam: 'Back to the exam',
     backToExams: 'All exams',
-    provisional: 'Provisional AI score; not counted towards pass',
     points: (s, m) => `${s} / ${m} points`,
     steps: 'Steps',
     status: {
@@ -98,7 +96,6 @@ const MESSAGES: Record<Locale, ExamMessages> = {
       PENDING_SYMBOLIC: 'Being checked',
       GRADING_AI: 'Being graded',
       PENDING_AI: 'Waiting for grading',
-      NEEDS_REVIEW: 'Waiting for a teacher',
       NOT_GRADED: 'Not graded, see the solution',
       UNDETERMINED: 'Answer could not be read',
     },
@@ -144,7 +141,6 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     notSubmitted: 'Provet är inte inlämnat än.',
     backToExam: 'Tillbaka till provet',
     backToExams: 'Alla prov',
-    provisional: 'Preliminär AI-poäng; räknas inte till godkänt',
     points: (s, m) => `${s} / ${m} poäng`,
     steps: 'Steg',
     status: {
@@ -152,7 +148,6 @@ const MESSAGES: Record<Locale, ExamMessages> = {
       PENDING_SYMBOLIC: 'Kontrolleras',
       GRADING_AI: 'Rättas',
       PENDING_AI: 'Väntar på rättning',
-      NEEDS_REVIEW: 'Väntar på lärare',
       NOT_GRADED: 'Inte rättad, se lösningen',
       UNDETERMINED: 'Svaret kunde inte läsas',
     },

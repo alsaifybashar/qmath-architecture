@@ -12,8 +12,8 @@ export interface PublishItem {
   premium: boolean;
   topicIds: string[];
   version: number;
-  locale: Locale;
-  body: Record<string, unknown>;
+  /** The version's body per locale: one locale for a lesson, both for an exam question (ADR-0045). */
+  bodies: Partial<Record<Locale, Record<string, unknown>>>;
   /** The item's bank question, for an exercise or exam question. */
   question?: QuestionPackRow;
 }
@@ -55,33 +55,37 @@ export const bundleUrlPath = (premium: boolean, key: string) => `/content/v1/${p
  * tutor context pack; exercises and exam questions get a grading pack, which may hold answers and so is never public.
  */
 export function buildArtifacts(item: PublishItem): Artifacts {
+  const [entry, ...more] = Object.entries(item.bodies) as [Locale, Record<string, unknown>][];
   if (item.itemType === 'lesson') {
+    if (!entry || more.length > 0) throw new PublishRejected('ONE_LOCALE_PER_LESSON_VERSION');
+    const [locale, lessonBody] = entry;
     const lesson = toLesson({
       lesson_id: item.itemId,
       course_id: item.courseId,
       premium: item.premium,
       topic_ids: item.topicIds,
       version: item.version,
-      body: item.body,
+      body: lessonBody,
     });
     const json = JSON.stringify(lesson);
     const contentHash = sha256(json);
-    const pack = JSON.stringify({ ...lesson, locale: item.locale, topicIds: item.topicIds });
+    const pack = JSON.stringify({ ...lesson, locale, topicIds: item.topicIds });
     if (estimateTokens(pack) > MAX_PACK_TOKENS) throw new PublishRejected('CONTEXT_PACK_TOO_LARGE');
     return {
       contentHash,
-      bundle: { key: lessonBundlePath(item.locale, item.courseId, contentHash, item.itemId), json, premium: item.premium },
+      bundle: { key: lessonBundlePath(locale, item.courseId, item.premium, contentHash, item.itemId), json },
       contextPack: { key: `context-packs/${item.itemId}/${item.version}.json`, json: pack },
     };
   }
-  const { changeNote: _changeNote, ...body } = item.body;
+  const bodies = Object.fromEntries(Object.entries(item.bodies).map(([l, { changeNote: _changeNote, ...body }]) => [l, body]));
   const q = item.question;
-  // The grader compares the answer with the key and the step-by-step solution in the item's locale (ADR-0047).
+  // One pack per version, read by exams at `grading-packs/{id}/{version}.json`, so it holds every published locale. The
+  // grader compares the answer with the key and the step-by-step solution (ADR-0047).
   const question = q && {
     type: q.type,
-    stem: q.stem[item.locale],
+    stem: q.stem,
     answerKey: q.answer_key,
-    solution: q.solution?.[item.locale],
+    solution: q.solution,
     ...(q.tolerance === null ? {} : { tolerance: Number(q.tolerance) }),
     ...(q.units === null ? {} : { units: q.units }),
     ...(q.symbolic_form === null ? {} : { symbolicForm: q.symbolic_form }),
@@ -91,9 +95,8 @@ export function buildArtifacts(item: PublishItem): Artifacts {
     itemId: item.itemId,
     itemType: item.itemType,
     version: item.version,
-    locale: item.locale,
     topicIds: item.topicIds,
-    body,
+    bodies,
     ...(question ? { question } : {}),
   });
   const graded = item.itemType === 'exercise' || item.itemType === 'examQuestion';

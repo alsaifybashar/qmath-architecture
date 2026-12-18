@@ -829,43 +829,6 @@ paths:
         '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
         '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
-  /v1/ai/needs-review:
-    get:
-      operationId: listNeedsReview
-      summary: Retired (ADR-0047). No human review of AI grades; the route is not served
-      deprecated: true
-      x-qmath-auth: admin:grader or admin:admin-support
-      parameters:
-        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
-        - { $ref: 'shared.yaml#/components/parameters/Limit' }
-      responses:
-        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/NeedsReviewPage' } } } }
-        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
-        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
-        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
-        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
-  /v1/ai/needs-review/{requestId}/{questionId}/decision:
-    post:
-      operationId: decideNeedsReview
-      summary: Retired (ADR-0047). No human review of AI grades; the route is not served
-      deprecated: true
-      x-qmath-auth: admin:grader
-      parameters:
-        - { $ref: '#/components/parameters/RequestId' }
-        - { $ref: '#/components/parameters/QuestionId' }
-        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/ReviewDecision' } } }
-      responses:
-        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/NeedsReviewItem' } } } }
-        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
-        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
-        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
-        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
-        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
-        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
-        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/ops/dlqs:
     get:
       operationId: listDlqs
@@ -966,9 +929,7 @@ components:
       enum: [profile, content, exams, tutor, analytics, adaptive, planner, notifications, gamification, billing, admin]
     AdminGroup:
       type: string
-      enum: [admin-support, admin-finance, admin-super, cms-editor, cms-reviewer, grader, auditor]
-      x-deprecated-values: [grader]
-      description: grader is retired with human review of AI grades (ADR-0047) and is no longer granted.
+      enum: [admin-support, admin-finance, admin-super, cms-editor, cms-reviewer, auditor]
     ReasonRequest:
       type: object
       required: [reason]
@@ -1505,33 +1466,6 @@ components:
           properties:
             free: { type: number, minimum: 0 }
             paid: { type: number, minimum: 0 }
-    NeedsReviewItem:
-      type: object
-      deprecated: true
-      required: [requestId, questionId, reason, queuedAt, provisional]
-      properties:
-        requestId: { $ref: 'shared.yaml#/components/schemas/Id' }
-        questionId: { $ref: 'shared.yaml#/components/schemas/Id' }
-        reason: { type: string, enum: [NEEDS_REVIEW, GUARDRAIL, STUDENT_REQUEST] }
-        provisional: { type: boolean }
-        queuedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
-        ageHours: { type: number, minimum: 0 }
-        finalScore: { type: number, minimum: 0 }
-    NeedsReviewPage:
-      type: object
-      deprecated: true
-      required: [items, nextCursor]
-      properties:
-        items: { type: array, items: { $ref: '#/components/schemas/NeedsReviewItem' } }
-        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
-    ReviewDecision:
-      type: object
-      deprecated: true
-      required: [score, feedback]
-      additionalProperties: false
-      properties:
-        score: { type: number, minimum: 0 }
-        feedback: { type: string, minLength: 1, maxLength: 2000 }
     DlqList:
       type: object
       required: [items]

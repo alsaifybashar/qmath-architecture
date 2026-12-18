@@ -23,8 +23,6 @@ describe.skipIf(url === undefined)('examsPrivacy against Postgres as qm_exams', 
         await client.query(`insert into exams.attempts (attempt_id, user_id, mode, seed, deadline) values ($1, $2, 'timed', 7, now())`, [attempt, user]);
         await client.query(`insert into exams.attempt_items (attempt_id, question_id, user_id, question_version, position, answer, ai_feedback)
           values ($1, $2, $3, 1, 0, '{"value": "synthetic"}', '{"feedback": "synthetic AI feedback", "steps": []}')`, [attempt, QUESTION, user]);
-        await client.query(`insert into exams.review_requests (request_id, user_id, attempt_id, question_id, reason)
-          values ($1, $2, $3, $4, 'synthetic reason')`, [user === USER ? '01JTESTEXAMSREQVEST0000001' : '01JTESTEXAMSREQVEST0000002', user, attempt, QUESTION]);
         await client.query(`insert into exams.exercise_attempts (attempt_id, user_id, exercise_id, question_version, answer)
           values ($1, $2, $3, 1, '{"value": "synthetic"}')`, [user === USER ? '01JTESTEXAMSEXERC1SE000001' : '01JTESTEXAMSEXERC1SE000002', user, QUESTION]);
         await client.query(`insert into exams.entitlements (user_id, tier) values ($1, 'premium')`, [user]);
@@ -47,11 +45,11 @@ describe.skipIf(url === undefined)('examsPrivacy against Postgres as qm_exams', 
 
       const first = await examsPrivacy.erase(tx, USER);
       expect(first.deletedCounts).toEqual({
-        attempts: 1, attempt_items: 1, review_requests: 1, exercise_attempts: 1, entitlements: 1, idempotency_keys: 1, ai_request_queue: 1, symbolic_queue: 1,
+        attempts: 1, attempt_items: 1, exercise_attempts: 1, entitlements: 1, idempotency_keys: 1, ai_request_queue: 1, symbolic_queue: 1,
       });
       const second = await examsPrivacy.erase(tx, USER);
       expect(Object.values(second.deletedCounts).every((n) => n === 0)).toBe(true);
-      expect(await examsPrivacy.export(tx, USER)).toMatchObject({ attempts: [], reviewRequests: [], entitlement: null, idempotencyKeys: [] });
+      expect(await examsPrivacy.export(tx, USER)).toMatchObject({ attempts: [], attemptItems: [], entitlement: null, idempotencyKeys: [] });
 
       await client.query('reset role');
       // Outbox rows and the tombstone are eraseEventTraces' job (user.deleted handler); processed_events holds no user_id.
