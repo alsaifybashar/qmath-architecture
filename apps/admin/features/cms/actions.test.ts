@@ -45,8 +45,9 @@ for (const route of [
   vi.doMock(`../../app/api/admin/v1/cms/${route}/route`, () => ({ POST: vi.fn() }));
 }
 vi.doMock('../../app/api/admin/v1/cms/question-bank/[questionId]/route', () => ({ PUT: vi.fn() }));
+vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route', () => ({ POST: vi.fn() }));
 
-const { cmsAction, requestUpload, saveDraft, saveSolution } = await import('./actions');
+const { cmsAction, requestUpload, saveDraft, saveQuestion } = await import('./actions');
 const ID = '01JTESTCMS00000000000000A1';
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -170,27 +171,52 @@ describe('requestUpload', () => {
   });
 });
 
-describe('saveSolution', () => {
-  const question = { type: 'numeric', stem: { en: '2+2?', sv: '2+2?' }, answerKey: 4 };
-  const fields = { questionId: ID, question: JSON.stringify(question), solutionEn: 'Add: $2+2=4$', solutionSv: 'Addera: $2+2=4$' };
+describe('saveQuestion', () => {
+  const COURSE = '01JTESTCMSC0VRSE0000000001';
+  const fields = {
+    type: 'numeric', stemEn: ' 2+2? ', stemSv: '2+2?', answerKey: '4', tolerance: '0.5', units: '', symbolicForm: '', rubric: '',
+    solutionEn: 'Add: $2+2=4$', solutionSv: 'Addera: $2+2=4$',
+  };
+  const written = { type: 'numeric', stem: { en: '2+2?', sv: '2+2?' }, answerKey: 4, solution: { en: 'Add: $2+2=4$', sv: 'Addera: $2+2=4$' }, tolerance: 0.5 };
 
-  it('saves the next question version with both solutions and goes back to the bank', async () => {
-    reply = { ok: true, body: { version: 2 } };
-    await expect(saveSolution({}, form(fields))).rejects.toThrow('redirect:/content/questions?done=solution&ref=corr-1');
+  it('creates an exam question under a course with its topics, then opens it in the editor', async () => {
+    reply = { ok: true, body: { questionId: ID, version: 1 } };
+    await expect(saveQuestion({}, form({ ...fields, courseId: COURSE, topicIds: `${ID}, ${ID}`, premium: 'true' }))).rejects.toThrow(
+      `redirect:/content/questions?edit=${ID}&done=question&ref=corr-1`,
+    );
+    expect(calls[0]).toEqual({
+      path: `/cms/courses/${COURSE}/exam-questions`,
+      init: { method: 'POST', body: { ...written, topicIds: [ID, ID], premium: true } },
+      params: { courseId: COURSE },
+    });
+  });
+
+  it('saves the next version of a question, sending a non-JSON key as text and the rubric as JSON', async () => {
+    reply = { ok: true, body: { questionId: ID, version: 2 } };
+    await expect(saveQuestion({}, form({ ...fields, type: 'symbolic', answerKey: 'x^2', tolerance: '', rubric: '[{"step":"s","maxPoints":1}]', questionId: ID }))).rejects.toThrow('done=question');
     expect(calls[0]).toEqual({
       path: `/cms/question-bank/${ID}`,
-      init: { method: 'PUT', body: { ...question, solution: { en: 'Add: $2+2=4$', sv: 'Addera: $2+2=4$' } } },
+      init: { method: 'PUT', body: { type: 'symbolic', stem: written.stem, answerKey: 'x^2', solution: written.solution, rubric: [{ step: 's', maxPoints: 1 }] } },
       params: { questionId: ID },
     });
   });
 
-  it('returns the route error, so the editor keeps the text', async () => {
-    reply = { ok: false, status: 400, code: 'VALIDATION_FAILED' };
-    await expect(saveSolution({}, form(fields))).resolves.toEqual({ error: 'VALIDATION_FAILED', ref: 'corr-1' });
+  it('keeps a symbolic key that looks like a number as text', async () => {
+    reply = { ok: true, body: { questionId: ID } };
+    await expect(saveQuestion({}, form({ ...fields, type: 'symbolic', answerKey: '42', questionId: ID }))).rejects.toThrow('done=question');
+    expect((calls[0]?.init.body as { answerKey: unknown }).answerKey).toBe('42');
   });
 
-  it.each([{ questionId: '../x' }, { question: '{' }, { question: '[1]' }, { question: 'null' }])('refuses %o without calling the route', async (bad) => {
-    await expect(saveSolution({}, form({ ...fields, ...bad }))).resolves.toEqual({ error: 'VALIDATION_FAILED' });
-    expect(calls).toEqual([]);
+  it('returns the route error, so the editor keeps the text', async () => {
+    reply = { ok: false, status: 400, code: 'VALIDATION_FAILED' };
+    await expect(saveQuestion({}, form({ ...fields, questionId: ID }))).resolves.toEqual({ error: 'VALIDATION_FAILED', ref: 'corr-1' });
   });
+
+  it.each([{ questionId: '../x' }, { courseId: 'x' }, { questionId: ID, courseId: COURSE }, { questionId: ID, answerKey: ' ' }, { questionId: ID, rubric: '[' }, { questionId: ID, tolerance: 'abc' }, {}])(
+    'refuses %o without calling the route',
+    async (bad) => {
+      await expect(saveQuestion({}, form({ ...fields, ...bad }))).resolves.toEqual({ error: 'VALIDATION_FAILED' });
+      expect(calls).toEqual([]);
+    },
+  );
 });

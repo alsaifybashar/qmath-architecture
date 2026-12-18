@@ -87,7 +87,7 @@ export function VersionHistory({ itemId, versions, editor, reviewer, m }: { item
       </thead>
       <tbody>
         {versions.map((v) => (
-          <tr key={v.version}>
+          <tr key={`${v.version}-${v.locale}`}>
             <th scope="row">{v.version}</th>
             <td>{m.locales[v.locale] ?? v.locale}</td>
             <td>{m.states[v.state] ?? v.state}</td>
