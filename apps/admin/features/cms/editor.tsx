@@ -2,7 +2,7 @@
 
 import { LessonBody } from '@qmath/render';
 import { useActionState, useDeferredValue, useMemo, useState, useTransition } from 'react';
-import { requestUpload, saveDraft, saveSolution, type SaveState } from './actions';
+import { requestUpload, saveDraft, saveQuestion, type SaveState } from './actions';
 import type { CmsMessages } from './messages';
 import { ASSET_MAX_BYTES, ASSET_TYPES, parseWidgets } from './widgets';
 
@@ -94,49 +94,108 @@ export function Editor({ itemId, initial, m }: { itemId: string; initial: Draft;
   );
 }
 
+/** What the question editor starts from: a saved question, or a blank one to create under a course. */
+export interface QuestionDraft {
+  type: string;
+  stemEn: string;
+  stemSv: string;
+  answerKey: string;
+  tolerance: string;
+  units: string;
+  symbolicForm: string;
+  rubric: string;
+  solutionEn: string;
+  solutionSv: string;
+}
+
+const QUESTION_TYPES = ['mc', 'tf', 'numeric', 'symbolic', 'aiGraded'];
+
 /**
- * The step-by-step solution of one question, per language, rendered live as students will see it on the review
- * (ADR-0047). `question` is the rest of the QuestionWrite, sent back unchanged with the new solution.
+ * An exam question with its answer key and step-by-step solution (ADR-0045, ADR-0047). Created under `courseId`, or saved
+ * as the next version of `questionId`, which writes the item's versions in both languages at the same number. The
+ * solutions are rendered live as students will see them on the review.
  */
-export function SolutionEditor({
+export function QuestionEditor({
+  courseId,
   questionId,
-  question,
   initial,
   m,
 }: {
-  questionId: string;
-  question: string;
-  initial: { en: string; sv: string };
+  courseId?: string;
+  questionId?: string;
+  initial: QuestionDraft;
   m: CmsMessages;
 }) {
-  const [solution, setSolution] = useState(initial);
-  const [state, save, saving] = useActionState<SaveState, FormData>(saveSolution, {});
-  const shown = useDeferredValue(solution);
+  const [draft, setDraft] = useState(initial);
+  const [state, save, saving] = useActionState<SaveState, FormData>(saveQuestion, {});
+  const shown = useDeferredValue(draft);
+  const set = (key: keyof QuestionDraft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }));
   const error = state.error === undefined ? undefined : Object.hasOwn(m.errors, state.error) ? m.errors[state.error] : m.failed;
+  const text = (key: keyof QuestionDraft, label: string, maxLength: number) => (
+    <label>
+      {label}
+      <input name={key} value={draft[key]} onChange={set(key)} maxLength={maxLength} spellCheck={false} />
+    </label>
+  );
 
   return (
     <form action={save} className="qo-form">
-      <input type="hidden" name="questionId" value={questionId} />
-      <input type="hidden" name="question" value={question} />
-      <p className="qa-muted">{m.solutionHint}</p>
-      {(['en', 'sv'] as const).map((locale) => (
-        <div key={locale} className="qc-editor">
-          <label className="qc-fields">
-            {locale === 'en' ? m.solutionEn : m.solutionSv}
-            <textarea
-              name={locale === 'en' ? 'solutionEn' : 'solutionSv'}
-              value={solution[locale]}
-              onChange={(e) => setSolution((s) => ({ ...s, [locale]: e.target.value }))}
-              rows={12}
-              maxLength={20_000}
-              spellCheck
-            />
-          </label>
-          <section aria-label={`${m.livePreview}: ${m.locales[locale]}`} className="qc-preview" lang={locale}>
-            <LessonBody markdown={shown[locale]} widgets={[]} locale={locale} preview />
-          </section>
-        </div>
+      {courseId === undefined ? null : <input type="hidden" name="courseId" value={courseId} />}
+      {questionId === undefined ? null : <input type="hidden" name="questionId" value={questionId} />}
+      <label>
+        {m.questionType}
+        <select name="type" value={draft.type} onChange={set('type')} disabled={questionId !== undefined}>
+          {QUESTION_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </label>
+      {questionId === undefined ? null : <input type="hidden" name="type" value={draft.type} />}
+      {(['en', 'sv'] as const).map((l) => (
+        <label key={l}>
+          {l === 'en' ? m.stemEn : m.stemSv}
+          <textarea name={l === 'en' ? 'stemEn' : 'stemSv'} value={l === 'en' ? draft.stemEn : draft.stemSv} onChange={set(l === 'en' ? 'stemEn' : 'stemSv')} rows={3} required lang={l} />
+        </label>
       ))}
+      <label>
+        {m.answerKey}
+        <input name="answerKey" value={draft.answerKey} onChange={set('answerKey')} required spellCheck={false} />
+      </label>
+      {text('tolerance', m.tolerance, 32)}
+      {text('units', m.units, 32)}
+      {text('symbolicForm', m.symbolicForm, 500)}
+      <label>
+        {m.rubric}
+        <textarea name="rubric" value={draft.rubric} onChange={set('rubric')} rows={3} spellCheck={false} />
+      </label>
+      {courseId === undefined ? null : (
+        <>
+          <label>
+            {m.topicIds}
+            <input name="topicIds" required spellCheck={false} />
+          </label>
+          <label>
+            <input type="checkbox" name="premium" value="true" /> {m.premiumQuestion}
+          </label>
+        </>
+      )}
+      <p className="qa-muted">{m.solutionHint}</p>
+      {(['en', 'sv'] as const).map((l) => {
+        const key = l === 'en' ? 'solutionEn' : 'solutionSv';
+        return (
+          <div key={l} className="qc-editor">
+            <label className="qc-fields">
+              {l === 'en' ? m.solutionEn : m.solutionSv}
+              <textarea name={key} value={draft[key]} onChange={set(key)} rows={12} maxLength={20_000} spellCheck lang={l} />
+            </label>
+            <section aria-label={`${m.livePreview}: ${m.locales[l]}`} className="qc-preview" lang={l}>
+              <LessonBody markdown={shown[key]} widgets={[]} locale={l} preview />
+            </section>
+          </div>
+        );
+      })}
       {error === undefined ? null : (
         <p role="alert" className="qo-error">
           {error}
@@ -149,7 +208,7 @@ export function SolutionEditor({
         </p>
       )}
       <button type="submit" disabled={saving}>
-        {saving ? m.saving : m.saveSolution}
+        {saving ? m.saving : m.saveQuestion}
       </button>
     </form>
   );

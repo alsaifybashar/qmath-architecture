@@ -11,35 +11,44 @@ const url = process.env['QMATH_TEST_DATABASE_URL'];
 const CORR = 'corr-content-solution-0001';
 const stem = { en: 'What is 2 + 2?', sv: 'Vad är 2 + 2?' };
 const solution = { en: 'Add the terms: $2 + 2 = 4$.', sv: 'Addera termerna: $2 + 2 = 4$.' };
+const TOPIC = '01JTESTT0P1C00000000000001';
 
-describe.skipIf(url === undefined)('ADR-0047 question solutions against Postgres as qm_content', () => {
-  it('blocks publishing until the question has a solution in both locales, then puts it in the grading pack and the exams projection only', async () => {
+describe.skipIf(url === undefined)('exam question authoring and ADR-0047 solutions against Postgres as qm_content', () => {
+  it('authors, reviews and publishes an exam question through the CMS port: blocked until both solutions, then one pack and the projection', async () => {
     const { db, owner, rollback } = await rolledBackContentDb(url as string);
     try {
       const author: AdminIdentity = { adminId: ulid(), groups: ['cms-editor'] };
       const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
       const cms = createContentAdmin(db);
       const { courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } });
-      const { questionId } = await cms.createQuestion(author, { type: 'numeric', stem, answerKey: 4, tolerance: 0.01, solution: { en: solution.en, sv: '' } });
-      // The course exam-question route (ADR-0045) is not built yet, so the examQuestion item is a fixture row.
-      await owner.query(`insert into content.items (id, course_id, item_type, created_by) values ($1, $2, 'examQuestion', $3)`, [questionId, courseId, author.adminId]);
-      const approved = async (version: number) => {
-        await owner.query(
-          `insert into content.item_versions (item_id, version, locale, status, body, author_id, reviewer_id, reviewed_at)
-           values ($1, $2, 'sv', 'approved', '{}', $3, $4, now())`,
-          [questionId, version, author.adminId, approver.adminId],
-        );
-      };
+      const created = await cms.createExamQuestion(author, courseId, {
+        type: 'numeric', stem, answerKey: 4, tolerance: 0.01, topicIds: [TOPIC], solution: { en: solution.en, sv: '' },
+      });
+      const id = created.questionId;
+      expect(created.version).toBe(1);
+      const rows = async () =>
+        (await owner.query(`select version, locale, status from content.item_versions where item_id = $1 order by version, locale`, [id])).rows;
+      expect(await rows()).toEqual([
+        { version: 1, locale: 'en', status: 'draft' },
+        { version: 1, locale: 'sv', status: 'draft' },
+      ]);
+      await expect(cms.createVersion(author, id, { locale: 'en', body: 'x', changeNote: 'n' })).rejects.toMatchObject({ code: 'CONFLICT' });
 
-      await approved(1);
-      const refused = await cms.publishVersion(approver, questionId, 1, { correlationId: CORR }).catch((e: unknown) => e);
+      const review = async (version: number) => {
+        await cms.submitVersion(author, id, version);
+        await cms.approveVersion(approver, id, version);
+      };
+      await review(1);
+      const refused = await cms.publishVersion(approver, id, 1, { correlationId: CORR }).catch((e: unknown) => e);
       expect(refused).toBeInstanceOf(ProblemError);
       expect(refused).toMatchObject({ code: 'CONFLICT', extra: { missing: ['solution.sv'] } });
-      expect((await owner.query('select 1 from content.publish_jobs where item_id = $1', [questionId])).rows).toHaveLength(0);
+      expect((await owner.query('select 1 from content.publish_jobs where item_id = $1', [id])).rows).toHaveLength(0);
 
-      await cms.updateQuestion(author, questionId, { type: 'numeric', stem, answerKey: 4, tolerance: 0.01, solution });
-      await approved(2);
-      await cms.publishVersion(approver, questionId, 2, { correlationId: CORR });
+      const updated = await cms.updateQuestion(author, id, { type: 'numeric', stem, answerKey: 4, tolerance: 0.01, solution, premium: true });
+      expect(updated.version).toBe(2);
+      expect((await rows()).filter((r) => r.version === 2).map((r) => r.locale)).toEqual(['en', 'sv']);
+      await review(2);
+      await cms.publishVersion(approver, id, 2, { correlationId: CORR });
       const stored: { bucket: string; key: string; json: string }[] = [];
       const publish = createContentPublisher({
         db,
@@ -51,9 +60,11 @@ describe.skipIf(url === undefined)('ADR-0047 question solutions against Postgres
       });
       expect((await publish()).succeeded).toBe(1);
 
-      expect(stored.map((s) => `${s.bucket}:${s.key}`)).toEqual([`private:grading-packs/${questionId}/2.json`]);
-      expect(JSON.parse(stored[0]?.json ?? '').question).toMatchObject({ answerKey: 4, solution: solution.sv, stem: stem.sv });
-      expect((await createExamContentSource(db).question(questionId, 2))?.solution).toEqual(solution);
+      expect(stored.map((s) => `${s.bucket}:${s.key}`)).toEqual([`private:grading-packs/${id}/2.json`]);
+      expect(JSON.parse(stored[0]?.json ?? '').question).toMatchObject({ answerKey: 4, solution, stem });
+      const item = (await owner.query('select published_version_en, published_version_sv, premium, topic_ids from content.items where id = $1', [id])).rows[0];
+      expect(item).toEqual({ published_version_en: 2, published_version_sv: 2, premium: true, topic_ids: [TOPIC] });
+      expect(await createExamContentSource(db).question(id, 2)).toMatchObject({ questionId: id, version: 2, courseId, answerKey: 4, solution, premium: true });
     } finally {
       await rollback();
     }
