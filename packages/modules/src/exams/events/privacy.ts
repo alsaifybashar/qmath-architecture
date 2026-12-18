@@ -4,9 +4,9 @@ import { eraseIdempotencyKeys } from '../../idempotency.js';
 const count = (rows: { n: number }[]) => rows[0]?.n ?? 0;
 
 /**
- * Exams' GDPR participation (events.md §6): attempts with their items and review requests, exercise attempts, the
- * entitlement copy and stored idempotent responses. The AI step feedback (`ai_feedback`) is erased with its rows but
- * left out of the export (ADR-0047, an accepted Art. 15 risk). `erase` leaves the outbox and tombstone to `eraseEventTraces`, and
+ * Exams' GDPR participation (events.md §6): attempts with their items, exercise attempts, the entitlement copy and
+ * stored idempotent responses. The AI step feedback (`ai_feedback`) is erased with its rows but left out of the export
+ * (ADR-0047, an accepted Art. 15 risk). `erase` leaves the outbox and tombstone to `eraseEventTraces`, and
  * the `exam-artifacts/{userId}/` files to the user.deleted handler.
  */
 export const examsPrivacy: PrivacyParticipant = {
@@ -21,16 +21,12 @@ export const examsPrivacy: PrivacyParticipant = {
            from exams.attempts where user_id = $1 order by attempt_id`,
       ),
       attemptItems: await q(
-        `select attempt_id, question_id, position, answer, answered_at, status, score, max_score, feedback, provisional, graded_at
+        `select attempt_id, question_id, position, answer, answered_at, status, score, max_score, feedback, graded_at
            from exams.attempt_items where user_id = $1 order by attempt_id, position`,
       ),
       exerciseAttempts: await q(
-        `select attempt_id, exercise_id, answer, status, correct, score, max_score, feedback, provisional, graded_at, created_at
+        `select attempt_id, exercise_id, answer, status, correct, score, max_score, feedback, graded_at, created_at
            from exams.exercise_attempts where user_id = $1 order by attempt_id`,
-      ),
-      reviewRequests: await q(
-        `select request_id, attempt_id, question_id, reason, decided_at, final_score, feedback, created_at
-           from exams.review_requests where user_id = $1 order by request_id`,
       ),
       entitlement: (await q('select tier, status, current_period_end, updated_at from exams.entitlements where user_id = $1'))[0] ?? null,
       idempotencyKeys: await q('select scoped_key, status, result, expires_at, created_at from exams.idempotency_keys where user_id = $1 order by scoped_key'),
@@ -40,14 +36,12 @@ export const examsPrivacy: PrivacyParticipant = {
   async erase(tx, userId) {
     const gone = async (table: string) =>
       count((await tx.query<{ n: number }>(`with gone as (delete from exams.${table} where user_id = $1 returning 1) select count(*)::int as n from gone`, [userId])).rows);
-    // Attempt items and review requests cascade from attempts; count them first so the receipt is complete.
+    // Attempt items cascade from attempts; count them first so the receipt is complete.
     const items = count((await tx.query<{ n: number }>('select count(*)::int as n from exams.attempt_items where user_id = $1', [userId])).rows);
-    const reviews = count((await tx.query<{ n: number }>('select count(*)::int as n from exams.review_requests where user_id = $1', [userId])).rows);
     return {
       deletedCounts: {
         attempts: await gone('attempts'),
         attempt_items: items,
-        review_requests: reviews,
         exercise_attempts: await gone('exercise_attempts'),
         entitlements: await gone('entitlements'),
         idempotency_keys: await eraseIdempotencyKeys(tx, 'exams', userId),

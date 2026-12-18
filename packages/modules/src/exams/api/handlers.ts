@@ -15,7 +15,7 @@ import {
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import { enqueueAiGrading } from '../ai/drain.js';
-import { GRACE_MS, isExpired, parseExamStart, parseReviewRequest, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
+import { GRACE_MS, isExpired, parseExamStart, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
 import { checkAnswer, gradeRequestOf, iso, maxScoreOf, parseAnswerBody, settleVerdict, solutionOf, toAttempt, toTemplate } from '../domain/grading.js';
 import type { Checked, Locale } from '../domain/grading.js';
 import * as repo from '../repo/exams-repo.js';
@@ -291,36 +291,6 @@ export function createExamsApi(deps: ExamsApiDeps) {
     });
   };
 
-  /** ADR-0036 (Art. 22): the student asks a grader to look at an AI grade; the admin queue lists it until decided. */
-  const requestExamReview: ExamsHandler<{ attemptId: string }> = async (request, ctx, { attemptId }) => {
-    const { identity, actor } = await authenticate(request);
-    requireIds(attemptId);
-    const raw = await readBody(request);
-    const { questionId, reason } = parseReviewRequest(parseJsonBody(raw));
-    const idempotencyKey = readIdempotencyKey(ctx.headers, false);
-    const userId = identity.qmathUserId;
-
-    const create = (): Promise<HttpResult> =>
-      deps.db
-        .run(actor, async (tx) => {
-          const item = await repo.reviewTarget(tx, userId, attemptId, questionId);
-          if (!item) throw problems.notFound();
-          // Only an AI grade that has landed: an auto-graded item has nothing for a human to judge.
-          if (item.type !== 'aiGraded' || (item.status !== 'GRADED' && item.status !== 'NEEDS_REVIEW')) {
-            throw problems.conflict({ detail: 'Only an AI-graded item can be reviewed' });
-          }
-          const requestId = ulid(now());
-          await repo.insertReviewRequest(tx, { requestId, userId, tenantId: identity.tenant, attemptId, questionId, reason });
-          return ok(201, { requestId, questionId });
-        })
-        .catch((error: unknown) => {
-          // exams.review_requests is unique per item: one review per AI grade.
-          throw (error as { code?: string }).code === '23505' ? problems.conflict({ detail: 'A review is already requested for this item' }) : error;
-        });
-
-    return idempotencyKey === undefined ? create() : deps.idempotency({ scope: userId, key: idempotencyKey, bodyHash: hashBody(raw) }, create);
-  };
-
   const getHealth: ExamsHandler = async () => {
     if (!deps.configured()) throw problems.dependencyUnavailable({ detail: 'Configuration is incomplete' });
     try {
@@ -333,7 +303,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
 
   return {
     listTemplates, submitExerciseAttempt, listExerciseAttempts, getExerciseAttempt,
-    startExam, listExams, getExam, saveExamAnswer, submitExam, getExamResult, getExamReview, requestExamReview, getHealth,
+    startExam, listExams, getExam, saveExamAnswer, submitExam, getExamResult, getExamReview, getHealth,
   };
 }
 

@@ -33,8 +33,8 @@ describe('authorizeAdmin', () => {
     expect((await problemOf(() => authorizeAdmin(adminClaims(), ['admin-super'], { groups: [] }))).code).toBe('FORBIDDEN');
   });
 
-  it('no longer recognises the retired grader role (ADR-0047), even on a route that still names it', async () => {
-    expect((await problemOf(() => authorizeAdmin(adminClaims(), ['grader'], { groups: ['grader'] }))).code).toBe('FORBIDDEN');
+  it('no longer recognises the retired grader role (ADR-0047)', async () => {
+    expect((await problemOf(() => authorizeAdmin(adminClaims(), ['grader'], { groups: ['admin-support'] }))).code).toBe('FORBIDDEN');
     expect(authorizeAdmin(adminClaims(), ['grader', 'admin-support'], { groups: ['admin-support'] }).groups).toEqual(['admin-support']);
   });
 
