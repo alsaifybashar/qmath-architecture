@@ -73,7 +73,7 @@ export function buildArtifacts(item: PublishItem): Artifacts {
     if (estimateTokens(pack) > MAX_PACK_TOKENS) throw new PublishRejected('CONTEXT_PACK_TOO_LARGE');
     return {
       contentHash,
-      bundle: { key: lessonBundlePath(locale, item.courseId, item.premium, contentHash, item.itemId), json },
+      bundle: { key: lessonBundlePath(locale, item.courseId, contentHash, item.itemId), json, premium: item.premium },
       contextPack: { key: `context-packs/${item.itemId}/${item.version}.json`, json: pack },
     };
   }
