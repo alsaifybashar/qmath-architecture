@@ -6,15 +6,9 @@ import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/mo
 import { createContentApi, usableEntitlementKey } from '../../../../../packages/modules/dist/content/index.js';
 import type { ContentApi } from '../../../../../packages/modules/dist/content/index.js';
 import { route } from '../../../../../packages/server/dist/next/index.js';
+import { entitlementKeys } from '../../content/v1/premium';
 
 let api: ContentApi | undefined;
-
-function entitlementKeys(): string[] {
-  return (process.env['CONTENT_ENTITLEMENT_KEYS'] ?? '')
-    .split(',')
-    .map((key) => key.trim())
-    .filter((key) => key !== '');
-}
 
 function build(): ContentApi {
   const db = createModuleDb('content');

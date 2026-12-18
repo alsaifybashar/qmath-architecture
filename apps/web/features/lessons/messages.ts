@@ -11,6 +11,7 @@ export interface LessonMessages {
   backToCourses: string;
   backToCourse: string;
   chapters: string;
+  askTutor: string;
 }
 
 const MESSAGES: Record<Locale, LessonMessages> = {
@@ -25,6 +26,7 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     backToCourses: 'All courses',
     backToCourse: 'Back to the course',
     chapters: 'Chapters',
+    askTutor: 'Ask the tutor about this lesson',
   },
   sv: {
     coursesHeading: 'Kurser',
@@ -37,6 +39,7 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     backToCourses: 'Alla kurser',
     backToCourse: 'Tillbaka till kursen',
     chapters: 'Kapitel',
+    askTutor: 'Fråga handledaren om den här lektionen',
   },
 };
 
