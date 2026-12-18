@@ -11,7 +11,9 @@ const FORWARDED = ['x-correlation-id', 'x-vercel-forwarded-for', 'x-real-ip', 'x
 type Admin = Awaited<ReturnType<typeof requireAdmin>>;
 
 /** `correlationId` is the route's `x-correlation-id`: the audit rows carry it, so it is the reference an admin searches the audit log by. */
-export type AdminResult<T> = ({ ok: true; body: T } | { ok: false; status: number; code: string }) & { correlationId: string | undefined };
+export type AdminResult<T> = ({ ok: true; body: T } | { ok: false; status: number; code: string; extra?: Record<string, unknown> }) & {
+  correlationId: string | undefined;
+};
 
 type Handler<Args extends unknown[]> = (request: Request, ...args: Args) => Promise<Response>;
 
@@ -44,8 +46,14 @@ export async function callAdmin<T, Args extends unknown[]>(
   const body = (await response.json().catch(() => undefined)) as unknown;
   const correlationId = response.headers.get('x-correlation-id') ?? undefined;
   if (response.ok) return { ok: true, body: body as T, correlationId };
-  const code = (body as { code?: unknown } | undefined)?.code;
-  return { ok: false, status: response.status, code: typeof code === 'string' ? code : 'INTERNAL', correlationId };
+  const { code, extra } = (body ?? {}) as { code?: unknown; extra?: unknown };
+  return {
+    ok: false,
+    status: response.status,
+    code: typeof code === 'string' ? code : 'INTERNAL',
+    ...(typeof extra === 'object' && extra !== null ? { extra: extra as Record<string, unknown> } : {}),
+    correlationId,
+  };
 }
 
 /** Like the `[section]` page: a section outside the admin's roles is a 404, checked before any route runs. */

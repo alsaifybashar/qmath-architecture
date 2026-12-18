@@ -33,6 +33,11 @@ describe('authorizeAdmin', () => {
     expect((await problemOf(() => authorizeAdmin(adminClaims(), ['admin-super'], { groups: [] }))).code).toBe('FORBIDDEN');
   });
 
+  it('no longer recognises the retired grader role (ADR-0047), even on a route that still names it', async () => {
+    expect((await problemOf(() => authorizeAdmin(adminClaims(), ['grader'], { groups: ['grader'] }))).code).toBe('FORBIDDEN');
+    expect(authorizeAdmin(adminClaims(), ['grader', 'admin-support'], { groups: ['admin-support'] }).groups).toEqual(['admin-support']);
+  });
+
   it('step-up needs a TOTP verification within 10 minutes; a recent password sign-in does not count', async () => {
     expect(() => authorizeAdmin(adminClaims(), ['admin-finance'], { groups: ['admin-finance'], stepUp: true, nowMs })).not.toThrow();
     const oldTotp = adminClaims({ amr: [{ method: 'password', timestamp: NOW_SEC - 5 }, { method: 'totp', timestamp: NOW_SEC - 601 }] });

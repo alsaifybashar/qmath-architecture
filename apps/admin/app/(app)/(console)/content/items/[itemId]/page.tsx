@@ -7,7 +7,7 @@ import { GET as listVersions } from '../../../../../api/admin/v1/cms/items/[item
 import { GET as getVersion } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/route';
 import { GET as getPreview } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/preview/route';
 import { AssetUpload, Editor, type Draft } from '../../../../../../features/cms/editor';
-import { cmsMessages, outcome } from '../../../../../../features/cms/messages';
+import { cmsMessages, missingText, outcome } from '../../../../../../features/cms/messages';
 import { SavedPreview, VersionHistory, WorkflowForm } from '../../../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../../../features/ops/admin-call';
 import { Notice } from '../../../../../../features/ops/views';
@@ -28,7 +28,7 @@ export default async function ItemPage({
   searchParams,
 }: {
   params: Promise<{ itemId: string }>;
-  searchParams: Promise<{ from?: string; preview?: string; cursor?: string; done?: string; error?: string; ref?: string }>;
+  searchParams: Promise<{ from?: string; preview?: string; cursor?: string; done?: string; error?: string; ref?: string; missing?: string }>;
 }) {
   const { admin } = await requireSection('content');
   const [{ itemId }, q, m] = await Promise.all([params, searchParams, cmsMessages()]);
@@ -66,6 +66,7 @@ export default async function ItemPage({
   };
   const previewLocale = saved?.ok === true && versions.ok ? versions.body.items.find((x) => x.version === saved.body.version)?.locale : undefined;
   const { title, itemType, state, latestVersion, publishedVersion } = item.body;
+  const missing = missingText(m, q.missing);
 
   return (
     <>
@@ -75,7 +76,21 @@ export default async function ItemPage({
       <h1>
         {title === undefined ? <code>{itemId}</code> : `${title.en} / ${title.sv}`} <span className="qa-muted">({itemType})</span>
       </h1>
-      <Notice notice={outcome(m, q)} />
+      {missing.length > 0 ? (
+        <div role="alert" className="qo-error">
+          <p>{m.missingTitle}</p>
+          <ul>
+            {missing.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+          <p>
+            {m.missingFix} <Link href="/content/questions">{m.questionBank}</Link>
+          </p>
+        </div>
+      ) : (
+        <Notice notice={outcome(m, q)} />
+      )}
       {q.ref === undefined ? null : (
         <p>
           {m.auditRef} <code>{q.ref}</code>

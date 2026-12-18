@@ -57,6 +57,20 @@ const en = {
   reject: 'Reject',
   publish: 'Publish',
   unpublish: 'Unpublish',
+  questionBank: 'Question bank',
+  noQuestions: 'No questions yet.',
+  question: 'Question',
+  editSolution: 'Edit solution',
+  solution: 'Step-by-step solution',
+  solutionHint: 'Markdown with LaTeX, at most 20,000 characters per language. Required in both languages before an item can be published.',
+  solutionEn: 'Solution (English)',
+  solutionSv: 'Solution (Swedish)',
+  saveSolution: 'Save solution',
+  solutionMissing: 'Missing in:',
+  solutionComplete: 'Both languages',
+  missingTitle: 'Publishing was refused. The question first needs:',
+  missingFix: 'Add it in the question bank, approve a new version and publish again.',
+  missingNames: { answerKey: 'an answer key', 'solution.en': 'a solution in English', 'solution.sv': 'a solution in Swedish' } as Record<string, string>,
   done: {
     course: 'Course created.',
     lesson: 'Lesson created.',
@@ -66,6 +80,7 @@ const en = {
     reject: 'Rejected and returned to draft.',
     publish: 'Publishing queued. The lesson goes live when the publisher has built it.',
     unpublish: 'Unpublished.',
+    solution: 'Solution saved as a new version of the question.',
   } as Record<string, string>,
   auditRef: 'Audit reference (search the audit log by correlation ID):',
   errors: {
@@ -139,6 +154,20 @@ const sv: CmsMessages = {
   reject: 'Avvisa',
   publish: 'Publicera',
   unpublish: 'Avpublicera',
+  questionBank: 'Frågebank',
+  noQuestions: 'Inga frågor än.',
+  question: 'Fråga',
+  editSolution: 'Redigera lösning',
+  solution: 'Steg-för-steg-lösning',
+  solutionHint: 'Markdown med LaTeX, högst 20 000 tecken per språk. Krävs på båda språken innan ett objekt kan publiceras.',
+  solutionEn: 'Lösning (engelska)',
+  solutionSv: 'Lösning (svenska)',
+  saveSolution: 'Spara lösning',
+  solutionMissing: 'Saknas på:',
+  solutionComplete: 'Båda språken',
+  missingTitle: 'Publiceringen nekades. Frågan behöver först:',
+  missingFix: 'Lägg till det i frågebanken, godkänn en ny version och publicera igen.',
+  missingNames: { answerKey: 'ett facit', 'solution.en': 'en lösning på engelska', 'solution.sv': 'en lösning på svenska' },
   done: {
     course: 'Kursen är skapad.',
     lesson: 'Lektionen är skapad.',
@@ -148,6 +177,7 @@ const sv: CmsMessages = {
     reject: 'Avvisad och tillbaka som utkast.',
     publish: 'Publiceringen är köad. Lektionen blir synlig när publiceraren har byggt den.',
     unpublish: 'Avpublicerad.',
+    solution: 'Lösningen är sparad som en ny version av frågan.',
   },
   auditRef: 'Granskningsreferens (sök i granskningsloggen på korrelations-ID):',
   errors: {
@@ -175,3 +205,7 @@ export function outcome(m: CmsMessages, q: { done?: string; error?: string }): {
 }
 
 export const errorText = (m: CmsMessages, code: string): string => (Object.hasOwn(m.errors, code) ? (m.errors[code] as string) : m.failed);
+
+/** The `?missing=` a refused publish redirects back with, as the editor's words; unknown names are dropped. */
+export const missingText = (m: CmsMessages, missing: string | undefined): string[] =>
+  (missing ?? '').split(',').flatMap((k) => (Object.hasOwn(m.missingNames, k) ? [m.missingNames[k] as string] : []));

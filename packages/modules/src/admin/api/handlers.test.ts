@@ -24,9 +24,14 @@ describe('GET /v1/me', () => {
 
   it('is open to every admin group, and never reads roles from the token', async () => {
     const tokens = { good: adminClaims({ 'qm:roles': ['admin-super'] }) };
-    const { api } = buildApi({ roles: ['grader'], tokens });
+    const { api } = buildApi({ roles: ['auditor'], tokens });
     const result = await invoke(api.me, req('/v1/me', { token: 'good' }));
-    expect(result.body).toMatchObject({ groups: ['grader'] });
+    expect(result.body).toMatchObject({ groups: ['auditor'] });
+  });
+
+  it('refuses an admin whose only role is the retired grader (ADR-0047) with 403', async () => {
+    const { api } = buildApi({ roles: ['grader'], tokens: { good: adminClaims() } });
+    expect(await invoke(api.me, req('/v1/me', { token: 'good' }))).toMatchObject({ status: 403 });
   });
 
   it('reports webauthn when that was the latest factor', async () => {
