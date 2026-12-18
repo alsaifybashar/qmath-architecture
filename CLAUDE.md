@@ -40,7 +40,7 @@ Qmath is a modular monolith: Next.js on Vercel, Postgres, Auth, Storage, `pg_cro
 - Every table has Row-Level Security enabled. User-scoped policies match `user_id = (auth.jwt() ->> 'qm:uid')` (README §4.3). The Supabase `service_role` key is never used in a request path.
 - IDs are ULIDs. Every user-scoped row carries `user_id` (the `qmathUserId`) and `tenant_id` (README §4.3).
 - Migrations are plain SQL, never edited after they reach `main`, and follow expand → backfill → contract so the running app keeps working (README §14.1). Each one has pgTAP tests in `supabase/tests/`.
-- A migration with `DROP`, `TRUNCATE` or a column type change needs the label `destructive-migration` and approval from a second CODEOWNER (README §4.3, §14.2).
+- A migration with `DROP`, `TRUNCATE` or a column type change needs the label `destructive-migration` and the maintainer's explicit approval of the PR (README §4.3, §14.2, ADR-0048).
 
 ### 2.5 Code and runtime
 - Code is TypeScript in strict mode, using ESM. Python appears only in the SymPy grader (`services/grader`, a Vercel Python function) (README §2, §4.1).
@@ -96,7 +96,7 @@ Qmath is a modular monolith: Next.js on Vercel, Postgres, Auth, Storage, `pg_cro
 
 - PR CI (`ci.yml`) must pass before merge: lint, typecheck and unit tests (affected packages); contract compatibility; the database job (`supabase db lint`, migrations on a fresh database, pgTAP tests) once `supabase/` exists; the AI golden set on prompt or model changes; gitleaks, OSV-Scanner and Semgrep (README §14.1).
 - Vercel builds a preview deployment for every PR (README §14.1).
-- Main applies migrations to the dev project, then runs integration tests. Prod needs approval from the GitHub environment `prod`: one reviewer, no self-review, `main` only. The prod workflow applies migrations first, then promotes the tested Vercel deployment and runs a read-only smoke suite (README §14.1).
+- Main applies migrations to the dev project, then runs integration tests. Prod needs approval from the GitHub environment `prod`: the maintainer as reviewer, prevent self-review off, `main` only (ADR-0048). The prod workflow applies migrations first, then promotes the tested Vercel deployment and runs a read-only smoke suite (README §14.1).
 - Rollback is RB-03, a Vercel instant rollback that takes about one minute. Schema changes roll forward, never back by restore (README §14.2).
 - Prod deploys are frozen during exam deadline clusters and declared incidents (README §14.2).
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { signEntitlement } from '../domain/entitlement.js';
-import { checkPremiumRequest } from './index.js';
+import { checkPremiumRequest, publicBundle } from './index.js';
 
 const KEY = 'k'.repeat(32);
 const OLD_KEY = 'o'.repeat(32);
@@ -52,5 +52,38 @@ describe('premium access gate', () => {
 
   it('fails closed with 503 when no usable key is configured', () => {
     expect(code(checkPremiumRequest(PATH, premium, [undefined, 'short'], NOW))).toBe('DEPENDENCY_UNAVAILABLE');
+  });
+});
+
+describe('public bundle paths', () => {
+  const COURSE = '01JTESTC0VRSE0000000000000';
+
+  it('gives the catalogue and outlines a short shared cache that outlives a Storage outage', () => {
+    for (const key of ['en/catalog.json', `sv/courses/${COURSE}/outline.json`]) {
+      expect(publicBundle(`/content/v1/${key}`)).toEqual({
+        objectKey: key,
+        cacheControl: 'public, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400',
+      });
+    }
+  });
+
+  it('caches content-hashed bundles forever', () => {
+    const key = `en/courses/${COURSE}/${HASH}/01JTEST1TEM00000000000000A.json`;
+    expect(publicBundle(`/content/v1/${key}`)).toEqual({ objectKey: key, cacheControl: 'public, max-age=31536000, immutable' });
+  });
+
+  it('knows nothing else, premium bundles included', () => {
+    for (const path of [
+      PATH,
+      '/content/v1/de/catalog.json',
+      '/content/v1/en/catalog.json.bak',
+      '/content/v1/en/courses/not-a-ulid/outline.json',
+      `/content/v1/en/courses/${COURSE}/${HASH}/../../catalog.json`,
+      `/content/v1/en/courses/${COURSE}/${HASH}/`,
+      `/content/v1/en/courses/${COURSE}/notahash/a.json`,
+      '/content/v1/context-packs/01JTEST1TEM00000000000000A/1.json',
+    ]) {
+      expect(publicBundle(path)).toBeUndefined();
+    }
   });
 });

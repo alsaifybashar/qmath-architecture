@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import type { Locale } from '../../i18n/config';
-import { catalogPath, findLesson, isCatalog, isLesson, isOutline, outlinePath, type Loaded } from './bundles';
+import { catalogPath, findLesson, isCatalog, isLesson, isOutline, outlinePath, tutorHref, type Loaded } from './bundles';
 import { lessonMessages, type LessonMessages } from './messages';
 import { useBundle } from './use-bundle';
 
@@ -120,6 +120,9 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
         <>
           <h1>{lesson.data.title}</h1>
           <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} />
+          <p>
+            <a href={tutorHref(locale, lesson.data.lessonId, lesson.data.version)}>{m.askTutor}</a>
+          </p>
         </>
       )}
     </article>

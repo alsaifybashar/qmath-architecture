@@ -14,6 +14,9 @@ export type Loaded<T> = { state: 'loading' } | { state: 'ok'; data: T } | { stat
 export const catalogPath = (locale: Locale) => `/content/v1/${locale}/catalog.json`;
 export const outlinePath = (locale: Locale, courseId: string) => `/content/v1/${locale}/courses/${encodeURIComponent(courseId)}/outline.json`;
 export const ACCESS_PATH = '/api/content/v1/access';
+/** A plain link: the lesson never calls the tutor (CLAUDE.md §2.10). */
+export const tutorHref = (locale: Locale, lessonId: string, version: number) =>
+  `/${locale}/tutor?${new URLSearchParams({ contextType: 'lesson', contextId: lessonId, lessonVersion: String(version) }).toString()}`;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const hasStrings = (v: Record<string, unknown>, ...keys: string[]) => keys.every((k) => typeof v[k] === 'string');

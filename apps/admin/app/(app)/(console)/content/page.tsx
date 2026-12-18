@@ -77,6 +77,9 @@ export default async function ContentPage({
                 </ul>
               </div>
             ))}
+            <p>
+              <Link href={`/content/questions?course=${c.courseId}`}>{m.newExamQuestion}</Link>
+            </p>
             <details>
               <summary>{m.newLesson}</summary>
               <CreateForm kind="lesson" courseId={c.courseId} chapters={c.chapters} label={m.newLesson} m={m} />

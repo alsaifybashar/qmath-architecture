@@ -1,6 +1,6 @@
 # RB-01 Database restore
 
-Break-glass: yes (README §14.3). Owner: platform owner, backup: backup operator. Catalogue: [runbooks/README.md](README.md). Backup design: [architecture README §12](../../architecture/README.md) and [ADR-0043](../../architecture/adr/ADR-0043-managed-platform-vercel-supabase.md).
+Break-glass: yes (README §14.3). Owner: platform owner, backup: backup operator (vacant while there is one maintainer, ADR-0048). Catalogue: [runbooks/README.md](README.md). Backup design: [architecture README §12](../../architecture/README.md) and [ADR-0043](../../architecture/adr/ADR-0043-managed-platform-vercel-supabase.md).
 
 ## Targets
 
@@ -127,7 +127,7 @@ The first drill must confirm that the `postgres` role can write the `auth` table
 ## Escalation
 
 1. Owner (primary on-call, incident manager).
-2. Backup operator, if the owner is unavailable for 60 minutes. Break-glass applies.
+2. Backup operator, if the owner is unavailable for 60 minutes. Break-glass applies. Vacant while there is one maintainer (ADR-0048).
 3. Supabase support: a Pro ticket marked "production down", if the dashboard restore fails.
 4. PO: if the restore cannot finish within 8 working hours, or if a move to another region is considered (RB-11).
 5. DPO (RB-09): if personal data was lost, or if RB-05 cannot erase a user.

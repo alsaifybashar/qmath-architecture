@@ -89,6 +89,7 @@ describe('tutor admin port', () => {
     expect(calls.find((c) => c.text.startsWith('insert into tutor.spend_pools'))?.values).toEqual([40_000_000, 80_000_000, 4]);
     const event = JSON.parse(String(calls.find((c) => c.text.includes('outbox'))?.values.find((v) => String(v).includes('detail-type')))) as Record<string, unknown>;
     expect(event['detail-type']).toBe('ai.cap.changed');
+    expect(calls.some((c) => c.text === 'select tutor.redrive_pending_ai()')).toBe(true);
     expect(event['data']).toEqual({ month: '2026-12', oldCapUsd: 100, newCapUsd: 120, pools: { free: 40, paid: 80 }, actorAdminId: SUPER.adminId });
     expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
   });

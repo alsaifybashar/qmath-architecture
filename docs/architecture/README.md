@@ -136,7 +136,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 - Each module's tables are owned by a per-module Postgres role. App code connects with that module's role, so cross-schema access fails at the database, not only in review.
 - **Keys:** ULID primary keys (`text`, generated in code). Every user-scoped row carries `user_id` (the `qmathUserId`) and `tenant_id` (`'b2c'` at launch, C-01).
 - **RLS:** user-scoped tables have policies on `user_id = (auth.jwt() ->> 'qm:uid')`. Server code that acts for the system uses the module role, never the Supabase `service_role` key in request paths.
-- **Migrations:** plain SQL in `supabase/migrations/`, named `<timestamp>_<module>_<change>.sql`. Expand → backfill → contract, idempotent. A destructive statement (`DROP`, `TRUNCATE`, column type change) needs the `destructive-migration` label and a second approval.
+- **Migrations:** plain SQL in `supabase/migrations/`, named `<timestamp>_<module>_<change>.sql`. Expand → backfill → contract, idempotent. A destructive statement (`DROP`, `TRUNCATE`, column type change) needs the `destructive-migration` label and the maintainer's explicit approval (ADR-0048).
 - **Retention:** TTL-like columns (`expires_at`) purged by the nightly `retention-sweep` job (§11.5).
 - **Pseudonyms:** `analytics.pseudonyms(user_id → pseudo_id)` is readable only by the analytics module role (§11.3).
 
@@ -288,7 +288,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 
 ### 5.11 Admin
 
-- **Responsibilities:** the separate admin app and domain: account search, view, suspend and reinstate; subscriptions and refunds; GDPR export and erasure on a user's behalf (two-person rule for erasure); the CMS UI; feature flags and maintenance; health and cost views; the AI cap; dead-letter re-drive and event replay; the audit log.
+- **Responsibilities:** the separate admin app and domain: account search, view, suspend and reinstate; subscriptions and refunds; GDPR export and erasure on a user's behalf (two-person rule for erasure; while there is one admin, the requester may approve after 24 h, ADR-0048); the CMS UI; feature flags and maintenance; health and cost views; the AI cap; dead-letter re-drive and event replay; the audit log.
 - **Identity** (gap G2, hosting-alternatives §6): admins sign in to the same Supabase Auth instance as students, are invited only, and must enrol TOTP. Access needs a row in `admin.admins` with one or more roles (`admin-super`, `admin-support`, `admin-finance`, `cms-editor`, `cms-reviewer`, `auditor`) **and** a session at `aal2`. Step-up for refunds, exports, erasure, suspend and flag or maintenance changes needs an MFA verification in the last 10 min. The admin app is reachable only from allowlisted IPs (Vercel Firewall).
 - **Request path:** role and step-up check → write the **intent** audit row (fail closed: `503 AUDIT_UNAVAILABLE`) → call the module's admin interface → write the **outcome** row. Long operations return `202 {jobId}`; a 5-minute sweeper writes `outcome: UNKNOWN` for intents with no outcome.
 - **Audit:** `admin.audit_log` is INSERT-only for the admin role (no UPDATE or DELETE grants) and hash-chained (`prev_hash`). A nightly job copies new rows to the Object Lock bucket in the Bedrock account (2 years, §11.2).
@@ -408,7 +408,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 
 - **Export:** `POST /profile/v1/me/exports` (recent re-authentication) or the admin route creates a tracker in `profile.dsr` and emits `user.export.requested`. Each module writes `gdpr-exports/staging/{id}/{module}.json` and emits `gdpr.export.part.ready`. The orchestrator zips the parts (JSON plus a sv/en README) and emits `user.export.ready`; the email contains no data and no link. The student downloads in-app through a 15-minute signed URL; files expire after 7 days.
 - **Erasure (7-day grace):**
-  1. `DELETE /profile/v1/me` (recent re-authentication) or the admin route (step-up plus a second approver) bans the auth user (`banned_until`), revokes sessions, creates the tracker and emits `user.deletion.requested`. Billing cancels the subscription and planner pauses reminders. Support can cancel during the grace period (`user.deletion.cancelled`).
+  1. `DELETE /profile/v1/me` (recent re-authentication) or the admin route (step-up plus a second approver, or the requester after 24 h while there is one admin, ADR-0048) bans the auth user (`banned_until`), revokes sessions, creates the tracker and emits `user.deletion.requested`. Billing cancels the subscription and planner pauses reminders. Support can cancel during the grace period (`user.deletion.cancelled`).
   2. At T + 7 d the `erasure-execute` job emits `user.deleted` (outbox). Every module deletes its rows and files idempotently, writes a tombstone (35 d) and emits `gdpr.erasure.completed`. Analytics deletes curated rows by `pseudo_id`, then the mapping. Billing deletes the Stripe customer and minimises invoices. Notifications keeps the suppression hash.
   3. When all modules are done, the orchestrator writes the **erasure ledger record** `erasure-ledger/{qmathUserId}.json` to the Object Lock bucket in the Bedrock account (retention ≈ 100 days). This write is **fail-closed**: erasure does not finalise without it. The ledger lives outside the database so that a database restore cannot lose it.
   4. It deletes the profile and the auth user last, and emits `user.erasure.finalized`.
@@ -537,20 +537,20 @@ A monthly availability figure (uptime checks × 2xx ratio) is shown in the admin
 ### 14.1 Pipeline
 
 1. **PR (`ci.yml`):** lint, typecheck and unit tests (affected packages); contract compatibility (OpenAPI and event schemas); database job (`supabase db lint`, migrations applied to a fresh local database, pgTAP tests) once `supabase/` exists; AI golden set on prompt or model changes; gitleaks, OSV-Scanner, Semgrep. Vercel builds a preview deployment per PR.
-2. **Main:** migrations are applied to `qmath-dev` by GitHub Actions, then integration tests run against the dev preview. Prod needs approval in the GitHub environment `prod` (one reviewer, no self-review, `main` only): the workflow applies migrations to `qmath-prod`, then promotes the tested Vercel deployment to production and runs a read-only smoke suite.
+2. **Main:** migrations are applied to `qmath-dev` by GitHub Actions, then integration tests run against the dev preview. Prod needs approval in the GitHub environment `prod` (the maintainer as reviewer, prevent self-review off, `main` only; ADR-0048): the workflow applies migrations to `qmath-prod`, then promotes the tested Vercel deployment to production and runs a read-only smoke suite.
 3. **Migrations run before the app that needs them**, so every migration must be backward compatible with the running app (expand → backfill → contract).
 
 ### 14.2 Release safety
 
 - **Rollback:** Vercel instant rollback to the previous production deployment (about 1 min, RB-03). A schema change is rolled back by a forward migration, never by restoring.
-- **Destructive migrations** need the `destructive-migration` label and a second approval.
+- **Destructive migrations** need the `destructive-migration` label and the maintainer's explicit approval of the PR (ADR-0048).
 - **Deploy freeze:** prod deploys are frozen during exam-deadline clusters and declared incidents.
 
 ### 14.3 Operating model
 
-- Minimum launch team: platform owner (primary) and backup operator (secondary). Best-effort on-call Mon–Fri 08–18 Europe/Stockholm; out-of-hours alerts only for the availability check and dead-letter growth.
+- Team: one maintainer, who is primary on-call (ADR-0048; a backup operator per ADR-0027 returns when a second maintainer joins). Best-effort on-call Mon–Fri 08–18 Europe/Stockholm; out-of-hours alerts only for the availability check and dead-letter growth.
 - Severity: SEV1 = platform or a core journey (lessons, exams, sign-in) down, or a suspected personal-data breach; SEV2 = one module degraded; SEV3 = minor.
-- Break-glass for RB-01, RB-02, RB-03 and RB-06 when no second reviewer answers within 60 min: written reason, audit record, review within 2 working days.
+- Break-glass for RB-01, RB-02, RB-03 and RB-06: the maintainer runs them directly, with a written reason, alarm, audit record and self-review within 2 working days; no 60-min wait (ADR-0048).
 - Blameless post-incident review for every SEV1/SEV2 and every break-glass use; actions are GitHub issues labelled `coe`.
 - The runbook catalogue is in [`../operations/runbooks/README.md`](../operations/runbooks/README.md).
 

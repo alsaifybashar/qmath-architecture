@@ -54,7 +54,7 @@ describe('createExamContentSource', () => {
   it('keeps questionId equal to the examQuestion item ID, so the grading pack key the publisher writes is the one exams reads', async () => {
     const { db } = fakeDb(() => [row]);
     const read = await createExamContentSource(db).question(Q, 3);
-    const pack = buildArtifacts({ itemId: Q, itemType: 'examQuestion', courseId: COURSE, premium: true, topicIds: [], version: 3, locale: 'en', body: {} }).gradingPack;
+    const pack = buildArtifacts({ itemId: Q, itemType: 'examQuestion', courseId: COURSE, premium: true, topicIds: [], version: 3, bodies: { en: {} } }).gradingPack;
     expect(pack?.key).toBe(`grading-packs/${read?.questionId}/${read?.version}.json`);
   });
 });

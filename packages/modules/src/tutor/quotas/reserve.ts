@@ -184,8 +184,11 @@ export function createQuotas(db: ModuleDb, options: QuotaOptions = {}) {
       // the other pool's headroom, so the tier's tutor is unavailable until the cap changes.
       if (amount === undefined) throw problems.tutorUnavailable({ detail: POOL_EXHAUSTED });
 
-      // Grading reservations must not count as the student's open tutor stream (stream pre-flight).
-      if (input.kind === 'grading') await tx.query(`update tutor.reservations set kind = 'grading' where reservation_id = $1`, [input.reservationId]);
+      // Grading reservations must not count as the student's open tutor stream (stream pre-flight); `units` lets the
+      // sweep give the answers back if the grader dies before settling.
+      if (input.kind === 'grading') {
+        await tx.query(`update tutor.reservations set kind = 'grading', units = $2 where reservation_id = $1`, [input.reservationId, graded]);
+      }
       const deep = input.kind === 'question' && input.deep && !step.noDeep;
       const questions = input.kind === 'question' ? 1 : 0;
       await tx.query(

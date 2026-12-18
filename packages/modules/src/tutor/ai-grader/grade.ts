@@ -1,7 +1,8 @@
 import { MODELS, costUsd, createBedrock } from '@qmath/ai-core';
 import type { AskInput, AskResult, ModelSpec } from '@qmath/ai-core';
 import type { EventData } from '@qmath/contracts/events';
-import type { ConsumedEvent, HandlerContext } from '@qmath/events';
+import { MAX_READS } from '@qmath/events';
+import type { ConsumedEvent, DrainOutcome, Sql } from '@qmath/events';
 import { ProblemError, ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import { emitGradingCompleted, emitQuotaExceeded } from '../events/producers.js';
@@ -9,7 +10,6 @@ import type { LadderStep } from '../quotas/ladder.js';
 import { POOL_EXHAUSTED, createQuotas } from '../quotas/reserve.js';
 import type { Quotas, Reservation } from '../quotas/reserve.js';
 import { MAX_TOKENS, PROMPT_VERSION, gradingRequest, parseVerdict } from './prompts/grader.js';
-import type { Verdict } from './prompts/grader.js';
 import { s3GradingStore } from './store.js';
 import type { GradingStore } from './store.js';
 
@@ -30,21 +30,33 @@ export interface AiGraderDeps {
   budgetMs?: number;
 }
 
-type GradingRequested = ConsumedEvent<'ai.grading.requested'>;
+/** One message read from `tutor_ai_grading`. */
+export interface GradingMessage {
+  msgId: string;
+  readCt: number;
+  /** Set when a replay re-enqueued it: apply no side effects. */
+  replayName: string | null;
+  event: ConsumedEvent<'ai.grading.requested'>;
+}
+
 type Completed = EventData<'ai.grading.completed'>;
 type Status = Completed['status'];
 type Result = Omit<Completed, 'requestId' | 'attemptId' | 'status' | 'promptVersion'>;
+type Outcome = { status: Status; result?: Result } | { park: 'budget'; quotaResetsAt?: string };
 interface Input {
-  item: GradingRequested['data']['items'][number];
+  item: ConsumedEvent<'ai.grading.requested'>['data']['items'][number];
   answer: string;
   pack: string;
 }
 
+export const AI_GRADING_QUEUE = 'tutor_ai_grading';
 export const GRADING_BUDGET_MS = 150_000;
-// README §5.4: escalate to Sonnet on low confidence; NEEDS_REVIEW when the two models disagree.
+/** ADR-0047: parked requests get at most this many daily re-drives before the grader gives up. */
+export const MAX_DAILY_REDRIVES = 7;
+// README §5.4, ADR-0047: escalate to Sonnet on low confidence. Whenever Sonnet grades, its grade stands, which covers
+// the "more than 20 % apart" rule.
 const ESCALATE_BELOW = 0.7;
-const DISAGREE_ABOVE = 0.2;
-// Larger inputs go to human review rather than buying an expensive call.
+// Larger answers or packs go straight to Sonnet (ADR-0047).
 const MAX_INPUT_CHARS = 12_000;
 const CHARS_PER_TOKEN = 3;
 const CONCURRENCY = 4;
@@ -54,8 +66,10 @@ const UNCHARGED = new Set(['BreakerOpenError', 'ThrottlingException', 'ServiceQu
 const micros = (usd: number) => Math.ceil(usd * 1_000_000);
 const oversized = (i: Input) => i.answer.length > MAX_INPUT_CHARS || i.pack.length > MAX_INPUT_CHARS;
 const mayEscalate = (step: LadderStep) => !step.haikuOnly && !step.noDeep;
+const prompt = (i: Input) => gradingRequest(i.pack, i.answer, i.item.maxScore, i.item.symbolicFinalCorrect);
 const worstCost = (spec: ModelSpec, i: Input, maxTokens: number) =>
-  micros(costUsd(spec.profileId, { inputTokens: Math.ceil(JSON.stringify(gradingRequest(i.pack, i.answer, i.item.maxScore)).length / CHARS_PER_TOKEN), outputTokens: maxTokens }));
+  micros(costUsd(spec.profileId, { inputTokens: Math.ceil(JSON.stringify(prompt(i)).length / CHARS_PER_TOKEN), outputTokens: maxTokens }));
+const named = (name: string, message: string) => Object.assign(new Error(message), { name });
 
 /**
  * The answer key inside `exam-artifacts`, which must sit under the user's own prefix (TUT-06a). The contract fixture
@@ -68,37 +82,99 @@ function answerKey(userId: string, key: string): string | undefined {
 }
 
 /**
- * The `ai.grading.requested` handler for `tutor_ai_grading` (README §5.4, ADR-0015, ADR-0035, ADR-0036). One reservation
- * covers every answer of the request; each answer is graded step by step by Haiku and escalated to Sonnet on low
- * confidence or when it contradicts the symbolic check. Feedback goes to `exam-artifacts` under the user's prefix and the
- * result to exams as `ai.grading.completed`; AI scores are always provisional. After the cap cut-off the request is parked
- * in `tutor.pending_ai_grading` (PENDING_AI). Runs in the drain transaction; reserve and settle commit on their own, so
- * the pool row is never locked during a model call.
+ * Grades one `ai.grading.requested` from `tutor_ai_grading` (README §5.4, ADR-0015, ADR-0035, ADR-0047). No transaction
+ * is open during a Storage read or a model call: a short one checks the request, `reserve` commits the reservation on
+ * its own, the models run, `settle` commits, and a last short one records the result (outbox, processed event,
+ * archive). A crash in between leaves the message to come back after its visibility timeout and the reservation to the
+ * sweep, which settles it at its worst case; recording is idempotent on `meta.eventId`.
+ *
+ * Each answer is graded step by step by Haiku and escalated to Sonnet on low confidence or when it contradicts the
+ * symbolic check; oversized ones go straight to Sonnet. If Sonnet is unavailable (ladder or breaker) Haiku's grade
+ * stands. The AI grade is final. Retry window (ADR-0047): no budget parks the request as PENDING_AI at once, an error
+ * parks it on the 5th read; after the 7th daily re-drive it is reported QUOTA_EXCEEDED or FAILED. Invalid input is
+ * FAILED at once.
  */
 export function createAiGrader(deps: AiGraderDeps) {
   const bedrock = deps.bedrock ?? createBedrock();
   const store = deps.store ?? s3GradingStore();
   const quotas = deps.quotas ?? createQuotas(deps.db);
   const budgetMs = deps.budgetMs ?? GRADING_BUDGET_MS;
+  const inTx = <T>(fn: (tx: Sql) => Promise<T>) => deps.db.run({ kind: 'system' }, fn);
 
-  return async function grade(event: GradingRequested, { tx, sideEffects }: HandlerContext): Promise<void> {
-    // A replay must not buy a second grade: the original result already reached exams.
-    if (!sideEffects) return;
+  return async function grade(m: GradingMessage): Promise<DrainOutcome> {
+    const { event } = m;
     const d = event.data;
     const cause = { correlationId: event.meta.correlationId, causationId: event.meta.eventId };
-    const report = (status: Status, result: Result = { items: [], modelPath: 'haiku', inputTokens: 0, outputTokens: 0, costMicroUsd: 0 }) =>
+    const archive = (tx: Sql) => tx.query('select pgmq.archive($1, $2::bigint)', [AI_GRADING_QUEUE, m.msgId]);
+    /** Records `meta.eventId` and archives; false when another delivery already recorded it. */
+    const record = async (tx: Sql) => {
+      const fresh = await tx.query('insert into tutor.processed_events (event_id) values ($1) on conflict do nothing returning event_id', [event.meta.eventId]);
+      await archive(tx);
+      return fresh.rows.length > 0;
+    };
+    const report = (tx: Sql, status: Status, result: Result = { items: [], modelPath: 'haiku', inputTokens: 0, outputTokens: 0, costMicroUsd: 0 }) =>
       emitGradingCompleted(tx, { requestId: d.requestId, attemptId: d.attemptId, status, promptVersion: PROMPT_VERSION, ...result }, cause);
-    const finish = async (status: Status, result?: Result) => {
+    const finish = async (tx: Sql, status: Status, result?: Result): Promise<DrainOutcome> => {
+      if (!(await record(tx))) return 'duplicate';
       await tx.query('delete from tutor.pending_ai_grading where request_id = $1', [d.requestId]);
-      await report(status, result);
+      await report(tx, status, result);
+      return 'handled';
+    };
+    const park = async (tx: Sql, reason: 'budget' | 'error', quotaResetsAt?: string): Promise<DrainOutcome> => {
+      const { rows: was } = await tx.query<{ daily_redrives: number }>(
+        'select daily_redrives from tutor.pending_ai_grading where request_id = $1 for update',
+        [d.requestId],
+      );
+      if ((was[0]?.daily_redrives ?? 0) >= MAX_DAILY_REDRIVES) return finish(tx, reason === 'budget' ? 'QUOTA_EXCEEDED' : 'FAILED');
+      if (!(await record(tx))) return 'duplicate';
+      // Re-parking a re-driven request only updates the row: exams already knows it is PENDING_AI.
+      const { rows } = await tx.query<{ parked: boolean }>(
+        `insert into tutor.pending_ai_grading (pending_id, envelope, tenant_id, reason) values ($1, $2::jsonb, $3, $4)
+         on conflict (request_id) do update set parked_at = now(), reason = excluded.reason returning (xmax = 0) as parked`,
+        [ulid(), JSON.stringify({ source: event.source, 'detail-type': event.detailType, meta: event.meta, data: d }), event.meta.tenantId, reason],
+      );
+      if (rows[0]?.parked) {
+        if (quotaResetsAt !== undefined) await emitQuotaExceeded(tx, { userId: d.userId, tier: d.tier, window: 'grading', resetsAt: quotaResetsAt }, cause);
+        await report(tx, 'PENDING_AI');
+      }
+      return 'handled';
     };
 
     const keys = d.items.map((i) => answerKey(d.userId, i.answerS3Key));
-    if (keys.some((k) => k === undefined)) return finish('FAILED');
+    const early = await inTx(async (tx): Promise<DrainOutcome | undefined> => {
+      if ((await tx.query('select 1 from tutor.processed_events where event_id = $1', [event.meta.eventId])).rows.length > 0) {
+        await archive(tx);
+        return 'duplicate';
+      }
+      if ((await tx.query('select 1 from tutor.tombstones where user_id = $1', [d.userId])).rows.length > 0) {
+        return (await record(tx)) ? 'tombstoned' : 'duplicate';
+      }
+      // A replay must not buy a second grade: the original result already reached exams.
+      if (m.replayName !== null) return (await record(tx)) ? 'handled' : 'duplicate';
+      if (keys.some((k) => k === undefined)) return finish(tx, 'FAILED');
+      // Read MAX_READS + 1 times only when the 5th attempt died before it could park.
+      if (m.readCt > MAX_READS) return park(tx, 'error');
+      return undefined;
+    });
+    if (early !== undefined) return early;
+
+    let outcome: Outcome;
+    try {
+      outcome = await gradeRequest(event, keys as string[]);
+    } catch (error) {
+      if (m.readCt < MAX_READS) throw error;
+      return inTx((tx) => park(tx, 'error'));
+    }
+    return inTx((tx) => ('park' in outcome ? park(tx, outcome.park, outcome.quotaResetsAt) : finish(tx, outcome.status, outcome.result)));
+  };
+
+  /** Everything outside a transaction: Storage, reservation, models, feedback files, settlement. Throws to retry. */
+  async function gradeRequest(event: ConsumedEvent<'ai.grading.requested'>, keys: string[]): Promise<Outcome> {
+    const d = event.data;
     const inputs: Input[] = await Promise.all(
       d.items.map(async (item, n) => {
         const [answer, pack] = await Promise.all([store.read('exam-artifacts', keys[n] as string), store.read('content-assets', item.gradingPackKey)]);
-        if (answer === undefined || pack === undefined) throw Object.assign(new Error('grading input is missing'), { name: 'GradingInputMissing' });
+        if (answer === undefined || pack === undefined) throw named('GradingInputMissing', 'grading input is missing');
         return { item, answer, pack };
       }),
     );
@@ -113,30 +189,16 @@ export function createAiGrader(deps: AiGraderDeps) {
         deep: false,
         units: d.items.length,
         costMicros: (step) =>
-          inputs.reduce(
-            (sum, i) =>
-              oversized(i) ? sum : sum + worstCost(MODELS.GRADE, i, MAX_TOKENS.grade) + (mayEscalate(step) ? worstCost(MODELS.GRADE_ESCALATE, i, MAX_TOKENS.escalate) : 0),
-            0,
-          ),
+          inputs.reduce((sum, i) => sum + worstCost(MODELS.GRADE, i, MAX_TOKENS.grade) + (mayEscalate(step) ? worstCost(MODELS.GRADE_ESCALATE, i, MAX_TOKENS.escalate) : 0), 0),
       });
     } catch (error) {
       if (!(error instanceof ProblemError)) throw error;
       const scope = error.extra?.['scope'];
-      if (error.code === 'QUOTA_EXCEEDED' && scope === 'grading') {
-        await emitQuotaExceeded(tx, { userId: d.userId, tier: d.tier, window: 'grading', resetsAt: String(error.extra?.['resetsAt']) }, cause);
-        return finish('QUOTA_EXCEEDED');
-      }
+      if (error.code === 'QUOTA_EXCEEDED' && scope === 'grading') return { park: 'budget', quotaResetsAt: String(error.extra?.['resetsAt']) };
       if ((error.code === 'QUOTA_EXCEEDED' && scope === 'global') || (error.code === 'TUTOR_UNAVAILABLE' && error.detail === POOL_EXHAUSTED)) {
-        // Re-parking a re-driven request only bumps parked_at: exams already knows it is PENDING_AI.
-        const { rows } = await tx.query<{ parked: boolean }>(
-          `insert into tutor.pending_ai_grading (pending_id, envelope, tenant_id) values ($1, $2::jsonb, $3)
-           on conflict (request_id) do update set parked_at = now() returning (xmax = 0) as parked`,
-          [ulid(), JSON.stringify({ source: event.source, 'detail-type': event.detailType, meta: event.meta, data: d }), event.meta.tenantId],
-        );
-        if (rows[0]?.parked) await report('PENDING_AI');
-        return;
+        return { park: 'budget' };
       }
-      if (error.code === 'FORBIDDEN') return finish('FAILED');
+      if (error.code === 'FORBIDDEN') return { status: 'FAILED' };
       throw error;
     }
 
@@ -145,9 +207,10 @@ export function createAiGrader(deps: AiGraderDeps) {
     let charged = false;
     const call = async (spec: ModelSpec, i: Input, maxTokens: number) => {
       try {
-        const out = await bedrock.converse({ model: spec, ...gradingRequest(i.pack, i.answer, i.item.maxScore), maxTokens, signal });
+        const out = await bedrock.converse({ model: spec, ...prompt(i), maxTokens, signal });
         charged = true;
         return {
+          spec,
           verdict: parseVerdict(out.text, i.item.maxScore),
           inputTokens: out.usage?.inputTokens ?? 0,
           outputTokens: out.usage?.outputTokens ?? 0,
@@ -161,35 +224,39 @@ export function createAiGrader(deps: AiGraderDeps) {
 
     const gradeItem = async (i: Input) => {
       const { questionId, maxScore, symbolicFinalCorrect } = i.item;
-      const calls = [];
-      let final: Verdict | undefined;
-      let review = true;
-      if (!oversized(i)) {
-        const first = await call(MODELS.GRADE, i, MAX_TOKENS.grade);
-        calls.push(first);
-        const a = first.verdict;
+      const calls: Awaited<ReturnType<typeof call>>[] = [];
+      const ask = async (spec: ModelSpec, maxTokens: number) => {
+        const c = await call(spec, i, maxTokens);
+        calls.push(c);
+        return c.verdict;
+      };
+      // Sonnet unavailable (the ladder forbids it or its breaker is open): the other grade stands, no retry.
+      const sonnet = async () =>
+        mayEscalate(reservation.step)
+          ? ask(MODELS.GRADE_ESCALATE, MAX_TOKENS.escalate).catch((error: unknown) => {
+              if ((error as Error).name === 'BreakerOpenError') return undefined;
+              throw error;
+            })
+          : undefined;
+      const big = oversized(i);
+      let final = big ? await sonnet() : undefined;
+      if (!final) {
+        const a = await ask(MODELS.GRADE, MAX_TOKENS.grade);
         const doubtful = !a || a.confidence < ESCALATE_BELOW || (symbolicFinalCorrect !== undefined && a.finalAnswerCorrect !== symbolicFinalCorrect);
-        // An open Sonnet breaker means no second opinion (review), not a retry that would burn the request's reads.
-        const second =
-          doubtful && mayEscalate(reservation.step)
-            ? await call(MODELS.GRADE_ESCALATE, i, MAX_TOKENS.escalate).catch((error: unknown) => {
-                if ((error as Error).name === 'BreakerOpenError') return undefined;
-                throw error;
-              })
-            : undefined;
-        if (second) calls.push(second);
-        const b = second?.verdict;
-        final = b ?? a;
-        review = !final || (doubtful && !b) || (a !== undefined && b !== undefined && Math.abs(a.score - b.score) > DISAGREE_ABOVE * maxScore);
+        final = (doubtful && !big ? await sonnet() : undefined) ?? a;
       }
-      const score = final?.score ?? 0;
-      const confidence = final?.confidence ?? 0;
+      // No usable verdict from any model: an error like any other, retried and then parked.
+      if (!final) throw named('GradingVerdictInvalid', 'no model returned a valid verdict');
       const feedbackS3Key = `${d.userId}/${d.attemptId}/${questionId}.feedback.json`;
       await store.writeFeedback(
         feedbackS3Key,
-        JSON.stringify({ questionId, score, maxScore, provisional: true, confidence, needsReview: review, steps: final?.steps ?? [], feedback: final?.feedback ?? '', promptVersion: PROMPT_VERSION }),
+        JSON.stringify({ questionId, score: final.score, maxScore, confidence: final.confidence, steps: final.steps, feedback: final.feedback, promptVersion: PROMPT_VERSION }),
       );
-      return { item: { questionId, score, maxScore, provisional: true, confidence, feedbackS3Key }, review, escalated: calls.length > 1, calls };
+      return {
+        item: { questionId, score: final.score, maxScore, provisional: false, confidence: final.confidence, feedbackS3Key },
+        sonnet: calls.some((c) => c.spec === MODELS.GRADE_ESCALATE),
+        calls,
+      };
     };
 
     let graded: Awaited<ReturnType<typeof gradeItem>>[];
@@ -215,15 +282,20 @@ export function createAiGrader(deps: AiGraderDeps) {
 
     const calls = graded.flatMap((g) => g.calls);
     const costMicroUsd = calls.reduce((s, c) => s + c.cost, 0);
+    // shortcut: a crash after this settle and before recording counts the answers again on the retry; fine while crashes are rare.
     await quotas.settle(reservation, costMicroUsd);
-    await finish(graded.some((g) => g.review) ? 'NEEDS_REVIEW' : 'COMPLETED', {
-      items: graded.map((g) => g.item),
-      modelPath: graded.some((g) => g.escalated) ? 'haiku+sonnet' : 'haiku',
-      inputTokens: calls.reduce((s, c) => s + c.inputTokens, 0),
-      outputTokens: calls.reduce((s, c) => s + c.outputTokens, 0),
-      costMicroUsd,
-    });
-  };
+    return {
+      status: 'COMPLETED',
+      result: {
+        items: graded.map((g) => g.item),
+        // The contract has no Sonnet-only path: an oversized answer graded by Sonnet alone reports haiku+sonnet too.
+        modelPath: graded.some((g) => g.sonnet) ? 'haiku+sonnet' : 'haiku',
+        inputTokens: calls.reduce((s, c) => s + c.inputTokens, 0),
+        outputTokens: calls.reduce((s, c) => s + c.outputTokens, 0),
+        costMicroUsd,
+      },
+    };
+  }
 }
 
 /**

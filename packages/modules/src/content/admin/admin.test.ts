@@ -135,9 +135,10 @@ describe('content admin port', () => {
 
   it('lists versions newest first for an existing item only', async () => {
     const { port, calls } = setup((text) => (text.includes('from content.items i') ? [itemRow()] : [versionRow({ version: 2 }), versionRow()]));
-    const result = await port.listVersions(EDITOR, ITEM, { cursor: { version: 3 }, limit: 20 });
+    const result = await port.listVersions(EDITOR, ITEM, { cursor: { version: 3, locale: 'en' }, limit: 20 });
     expect(result.items.map((v) => v.version)).toEqual([2, 1]);
-    expect(calls[1]?.values).toEqual([ITEM, 3, 21]);
+    expect(calls[1]?.values).toEqual([ITEM, 3, 21, 'en']);
+    expect(calls[1]?.text).toContain('(version, locale) < ($2, $4)');
     expect(await code(setup().port.listVersions(EDITOR, ITEM, page))).toBe('NOT_FOUND');
   });
 
@@ -191,6 +192,24 @@ describe('content admin port', () => {
       expect(insert?.values).toEqual([publishJobId, ITEM, 1, 'publish', REVIEWER.adminId, ctx.correlationId]);
       const send = calls.find((c) => c.text.includes('pgmq.send'));
       expect(JSON.parse(String(send?.values[0]))).toEqual({ jobId: publishJobId });
+    });
+
+    it('moves both locale rows of a version together and refuses if either is in another state', async () => {
+      const both = setup((text) =>
+        text.includes('content.item_versions') ? [versionRow({ locale: 'en', status: 'review' }), versionRow({ status: 'draft' })] : [],
+      );
+      expect(await code(both.port.approveVersion(REVIEWER, ITEM, 1))).toBe('CONFLICT');
+      expect(both.calls.some((c) => c.text.startsWith('update'))).toBe(false);
+      const authored = setup((text) =>
+        text.includes('content.item_versions') ? [versionRow({ locale: 'en', status: 'review', author_id: REVIEWER.adminId }), versionRow({ status: 'review' })] : [],
+      );
+      expect(await code(authored.port.approveVersion(REVIEWER, ITEM, 1))).toBe('FORBIDDEN');
+    });
+
+    it('refuses a free-text draft on an exam question: its versions come from the question bank', async () => {
+      const { port, calls } = setup((text) => (text.includes('from content.items i') ? [itemRow({ item_type: 'examQuestion' })] : []));
+      expect(await code(port.createVersion(EDITOR, ITEM, { locale: 'sv', body: 'x', changeNote: 'n' }))).toBe('CONFLICT');
+      expect(calls.some((c) => c.text.includes('insert into content.item_versions'))).toBe(false);
     });
 
     it('refuses to publish a draft or while a job is active', async () => {
@@ -332,20 +351,70 @@ describe('content admin port', () => {
       expect(calls).toHaveLength(0);
     });
 
-    it('refuses topicIds and premium until bank questions have exam items', async () => {
+    it('refuses topicIds and premium on a question without an exam item, writing nothing', async () => {
       const { port, calls } = setup();
       expect(await code(port.createQuestion(EDITOR, { type: 'tf', stem, answerKey: true, premium: true }))).toBe('VALIDATION_FAILED');
-      expect(await code(port.updateQuestion(EDITOR, QID, { type: 'tf', stem, answerKey: true, topicIds: [QID] }))).toBe('VALIDATION_FAILED');
       expect(calls).toHaveLength(0);
+      const bankOnly = setup((text) => (text.includes('order by version desc limit 1') ? [{ version: 1, type: 'tf' }] : []));
+      expect(await code(bankOnly.port.updateQuestion(EDITOR, QID, { type: 'tf', stem, answerKey: true, topicIds: [QID] }))).toBe('VALIDATION_FAILED');
+      expect(bankOnly.calls.some((c) => c.text.includes('insert into'))).toBe(false);
     });
 
-    it('saves the next version under a per-question lock', async () => {
+    it('saves the next version of a bank-only question under a per-question lock, with no item versions', async () => {
       const { port, calls } = setup((text) =>
         text.includes('order by version desc limit 1') ? [{ version: 3, type: 'numeric' }] : text.includes('insert into content.questions') ? [qRow({ version: 4 })] : [],
       );
       expect((await port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 5 })).version).toBe(4);
       expect(calls[0]?.text).toContain('pg_advisory_xact_lock');
-      expect(calls[2]?.values[1]).toBe(4);
+      expect(calls.find((c) => c.text.includes('insert into content.questions'))?.values[1]).toBe(4);
+      expect(calls.some((c) => c.text.includes('insert into content.item_versions'))).toBe(false);
+    });
+
+    it('writes version N of an exam question and both locales of its item together, so they cannot drift (ADR-0045)', async () => {
+      const { port, calls } = setup((text) =>
+        text.includes('order by version desc limit 1')
+          ? [{ version: 3, type: 'numeric' }]
+          : text.includes("item_type = 'examQuestion' for update")
+            ? [{ latest: 5 }]
+            : text.includes('insert into content.questions')
+              ? [qRow({ version: 6 })]
+              : [],
+      );
+      const topicIds = ['01JTESTT0P1C00000000000000'];
+      await port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 5, topicIds });
+      const items = calls.find((c) => c.text.includes('insert into content.item_versions'));
+      expect(items?.text).toContain("unnest(array['en', 'sv'])");
+      expect(items?.values).toEqual([QID, 6, JSON.stringify(stem), EDITOR.adminId]);
+      expect(calls.find((c) => c.text.includes('insert into content.questions'))?.values[1]).toBe(6);
+      expect(calls.find((c) => c.text.includes('update content.items set topic_ids'))?.values).toEqual([QID, topicIds, null]);
+    });
+
+    describe('createExamQuestion', () => {
+      const COURSE_ID = COURSE;
+      const input = { type: 'numeric' as const, stem, answerKey: 4, topicIds: ['01JTESTT0P1C00000000000000'], premium: true };
+
+      it('creates the question, its examQuestion item and draft versions 1 in both locales in one transaction', async () => {
+        const { port, calls } = setup((text) =>
+          text.includes('from content.courses c') ? [courseRow()] : text.includes('insert into content.questions') ? [qRow()] : [],
+        );
+        const q = await port.createExamQuestion(EDITOR, COURSE_ID, input);
+        expect(q.version).toBe(1);
+        const item = calls.find((c) => c.text.includes('insert into content.items'));
+        const id = item?.values[0];
+        expect(item?.values).toEqual([id, COURSE_ID, true, input.topicIds, EDITOR.adminId]);
+        expect(calls.find((c) => c.text.includes('insert into content.item_versions'))?.values.slice(0, 2)).toEqual([id, 1]);
+        expect(calls.find((c) => c.text.includes('insert into content.questions'))?.values.slice(0, 2)).toEqual([id, 1]);
+        expect(new Set(calls.map((c) => c.actor.kind))).toEqual(new Set(['system']));
+      });
+
+      it('refuses a student, an unknown course and a bad answer key', async () => {
+        const student = { adminId: '01JTESTSTVDENTA00000000000', groups: [] } as AdminIdentity;
+        expect(await code(setup().port.createExamQuestion(student, COURSE_ID, input))).toBe('FORBIDDEN');
+        const none = setup();
+        expect(await code(none.port.createExamQuestion(EDITOR, COURSE_ID, input))).toBe('NOT_FOUND');
+        expect(none.calls.some((c) => c.text.includes('insert into'))).toBe(false);
+        expect(await code(setup().port.createExamQuestion(EDITOR, COURSE_ID, { ...input, answerKey: 'four' }))).toBe('VALIDATION_FAILED');
+      });
     });
 
     it('refuses a type change and an unknown question', async () => {

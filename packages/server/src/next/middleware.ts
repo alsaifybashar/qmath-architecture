@@ -19,8 +19,8 @@ export interface PlaneMiddlewareOptions {
   forward: (requestHeaders: Headers) => Response;
   /** Student plane only: where the maintenance flag of a module is read from (30 s cache per module). */
   maintenanceSource?: MaintenanceSource | undefined;
-  /** Answers a request itself (a redirect, for example) instead of forwarding it. */
-  intercept?: ((request: Request) => Response | undefined) | undefined;
+  /** Answers a request itself (a redirect, for example) instead of forwarding it, without the session refresh. */
+  intercept?: ((request: Request, correlationId: string) => Response | undefined) | undefined;
   /** Extra headers for the forwarded request, for example the resolved locale. */
   requestHeaders?: ((request: Request) => Record<string, string>) | undefined;
   /** Refreshes the Supabase session before the app renders: `refreshSession` from `@qmath/authz`. */
@@ -99,7 +99,7 @@ export function createPlaneMiddleware(options: PlaneMiddlewareOptions): (request
         return decorate(options.forward(forwardHeaders(request, correlationId, nonce, security, undefined)), correlationId, security);
       }
 
-      const intercepted = options.intercept?.(request);
+      const intercepted = options.intercept?.(request, correlationId);
       if (intercepted) return decorate(intercepted, correlationId, security);
 
       // A failed refresh leaves the old cookies; the handler's own token check then decides.

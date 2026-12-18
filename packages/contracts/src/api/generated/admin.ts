@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cms/courses/{courseId}/exercises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a practice exercise and its exercise item, linked to a lesson, in one transaction (ADR-0049) */
+        post: operations["createExercise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cms/courses/{courseId}/lessons": {
         parameters: {
             query?: never;
@@ -218,7 +235,7 @@ export interface paths {
         /** Version history */
         get: operations["listCmsItemVersions"];
         put?: never;
-        /** Save a new draft. The body is sanitised on write */
+        /** Save a new draft. The body is sanitised on write. examQuestion and exercise items return 409; their versions come from updateQuestion (ADR-0049) */
         post: operations["createCmsItemVersion"];
         delete?: never;
         options?: never;
@@ -252,7 +269,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** review to approved. The reviewer must differ from the author */
+        /** review to approved. The reviewer must differ from the author. examQuestion and exercise items move both locales of the version together (ADR-0049). */
         post: operations["approveCmsItemVersion"];
         delete?: never;
         options?: never;
@@ -286,7 +303,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** approved to published. Asynchronous: content-admin-port queues a publish job. 409 when a question lacks its answer key or solution (ADR-0047) */
+        /** approved to published. Asynchronous: content-admin-port queues a publish job. 409 when a question lacks its answer key or solution (ADR-0047). examQuestion and exercise items move both locales of the version together (ADR-0049). */
         post: operations["publishCmsItemVersion"];
         delete?: never;
         options?: never;
@@ -303,7 +320,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** review to draft with comments */
+        /** review to draft with comments. examQuestion and exercise items move both locales of the version together (ADR-0049). */
         post: operations["rejectCmsItemVersion"];
         delete?: never;
         options?: never;
@@ -320,7 +337,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** draft to review */
+        /** draft to review. examQuestion and exercise items move both locales of the version together (ADR-0049). */
         post: operations["submitCmsItemVersion"];
         delete?: never;
         options?: never;
@@ -339,7 +356,7 @@ export interface paths {
         get: operations["listQuestionBank"];
         put?: never;
         /**
-         * Create a question without a course (deprecated, ADR-0045; use createExamQuestion)
+         * Create a question without a course (deprecated, ADR-0045; use createExamQuestion or createExercise)
          * @deprecated
          */
         post: operations["createQuestion"];
@@ -357,9 +374,43 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Versioned update of the question and of its examQuestion item versions at the same number (ADR-0045) */
+        /** Versioned update of the question and of the versions of every item it backs (examQuestion, exercise) at the same number (ADR-0045, ADR-0049) */
         put: operations["updateQuestion"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cms/question-bank/{questionId}/exam-question": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attach an existing question as an examQuestion item, copying topicIds and premium from the existing item. 409 when it already has one or has no item (ADR-0049) */
+        post: operations["attachExamQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cms/question-bank/{questionId}/exercise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attach an existing question as an exercise item in a lesson. 409 when it already has one or has no item (ADR-0049) */
+        post: operations["attachExercise"];
         delete?: never;
         options?: never;
         head?: never;
@@ -443,7 +494,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Second-person approval. The approver must differ from the requester */
+        /** Second-person approval. The approver must differ from the requester, except while there is one admin, when the requester may approve 24 h after creation (ADR-0048) */
         post: operations["approveGdprRequest"];
         delete?: never;
         options?: never;
@@ -649,7 +700,7 @@ export interface paths {
         get: operations["getUser"];
         put?: never;
         post?: never;
-        /** GDPR erasure request. Pending until a second admin approves */
+        /** GDPR erasure request. Pending until a second admin approves (or the requester after 24 h while there is one admin, ADR-0048) */
         delete: operations["requestUserErasure"];
         options?: never;
         head?: never;
@@ -914,7 +965,13 @@ export interface components {
             itemId: components["schemas"]["Id"];
             itemType: components["schemas"]["CmsItemType"];
             latestVersion?: number;
+            /** @description exercise items: the lesson of the latest version (ADR-0049). */
+            lessonId?: components["schemas"]["Id"];
+            /** @description exercise items: order among the lesson's exercises (ADR-0049). */
+            position?: number;
             publishedVersion?: number;
+            /** @description examQuestion and exercise items: the question that backs the item (ADR-0049). */
+            questionId?: components["schemas"]["Id"];
             state: components["schemas"]["CmsState"];
             title?: components["schemas"]["BilingualText"];
         };
@@ -1028,6 +1085,36 @@ export interface components {
             topicIds?: components["schemas"]["Id"][];
             types?: components["schemas"]["QuestionType"][];
         };
+        /** @description Attach an existing question as an exercise; topicIds and premium are copied from the existing item (ADR-0049). */
+        ExerciseAttach: {
+            /** @description A lesson item of the course of the question, else 400 VALIDATION_FAILED. */
+            lessonId: components["schemas"]["Id"];
+            /** @description Order among the lesson's exercises. Default: after the last one. */
+            position?: number;
+        };
+        /** @description QuestionWrite plus the item fields and the lesson link (ADR-0049). */
+        ExerciseCreate: {
+            /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
+            answerKey: unknown;
+            /** @description A lesson item of the same course, else 400 VALIDATION_FAILED; kept in every item version. */
+            lessonId: components["schemas"]["Id"];
+            /** @description Order among the lesson's exercises. Default: after the last one. */
+            position?: number;
+            premium?: boolean;
+            /** @description AI rubric with a point cap per step. */
+            rubric?: {
+                maxPoints: number;
+                step: string;
+            }[];
+            solution?: components["schemas"]["QuestionSolution"];
+            stem: components["schemas"]["BilingualText"];
+            symbolicForm?: string;
+            tolerance?: number;
+            /** @description Default: the lesson's topics; 400 when both are empty. */
+            topicIds?: components["schemas"]["Id"][];
+            type: components["schemas"]["QuestionType"];
+            units?: string;
+        };
         Flag: {
             enabled: boolean;
             flagKey: string;
@@ -1139,6 +1226,12 @@ export interface components {
         Question: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            /** @description The items this question backs, at most one per type (ADR-0049). */
+            items?: {
+                itemId: components["schemas"]["Id"];
+                /** @enum {string} */
+                itemType: "exercise" | "examQuestion";
+            }[];
             questionId: components["schemas"]["Id"];
             rubric?: {
                 [key: string]: unknown;
@@ -1166,7 +1259,11 @@ export interface components {
         QuestionWrite: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
-            /** @description Exam questions only (ADR-0045); 400 for a question without an item. */
+            /** @description Moves the exercise item to another lesson of the same course with this version; 400 without an exercise item (ADR-0049). */
+            lessonId?: components["schemas"]["Id"];
+            /** @description Reorders the exercise item among its lesson's exercises: at once when sent alone, with lessonId when both are sent; 400 without an exercise item (ADR-0049). */
+            position?: number;
+            /** @description Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item. */
             premium?: boolean;
             /** @description AI rubric with a point cap per step. */
             rubric?: {
@@ -1177,7 +1274,7 @@ export interface components {
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
-            /** @description Exam questions only (ADR-0045); 400 for a question without an item. */
+            /** @description Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item. */
             topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
@@ -1683,6 +1780,42 @@ export interface operations {
             default: components["responses"]["ProblemDefault"];
         };
     };
+    createExercise: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExerciseCreate"];
+            };
+        };
+        responses: {
+            /** @description Exercise created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
     createCmsLesson: {
         parameters: {
             query?: never;
@@ -2176,6 +2309,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    attachExamQuestion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Item created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    attachExercise: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExerciseAttach"];
+            };
+        };
+        responses: {
+            /** @description Item created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsItem"];
                 };
             };
             400: components["responses"]["BadRequest"];
