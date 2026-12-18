@@ -25,7 +25,7 @@ function consumed<K extends keyof typeof eventFixtures>(detailType: K, data?: ob
 
 const noContent: ExamContentSource = { question: async () => undefined, template: async () => undefined };
 const ctx = (tx: Sql, over: Partial<HandlerContext> = {}): HandlerContext => ({ tx, replayName: null, sideEffects: true, ...over });
-const noArtifacts: ExamArtifacts = { put: async () => undefined, erase: async () => 0, available: () => true };
+const noArtifacts: ExamArtifacts = { put: async () => undefined, get: async () => '{}', erase: async () => 0, available: () => true };
 const handlers = (writeExportPart: (key: string, body: string) => Promise<void> = async () => undefined, artifacts = noArtifacts) =>
   examsEventHandlers({ content: noContent, writeExportPart, artifacts });
 const outbox = (calls: { text: string; values: readonly unknown[] }[]) =>

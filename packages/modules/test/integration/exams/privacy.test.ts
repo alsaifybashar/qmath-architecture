@@ -21,8 +21,8 @@ describe.skipIf(url === undefined)('examsPrivacy against Postgres as qm_exams', 
       for (const user of [USER, OTHER]) {
         const attempt = user === USER ? ATTEMPT : '01JTESTEXAMSATTEMPT0000002';
         await client.query(`insert into exams.attempts (attempt_id, user_id, mode, seed, deadline) values ($1, $2, 'timed', 7, now())`, [attempt, user]);
-        await client.query(`insert into exams.attempt_items (attempt_id, question_id, user_id, question_version, position, answer)
-          values ($1, $2, $3, 1, 0, '{"value": "synthetic"}')`, [attempt, QUESTION, user]);
+        await client.query(`insert into exams.attempt_items (attempt_id, question_id, user_id, question_version, position, answer, ai_feedback)
+          values ($1, $2, $3, 1, 0, '{"value": "synthetic"}', '{"feedback": "synthetic AI feedback", "steps": []}')`, [attempt, QUESTION, user]);
         await client.query(`insert into exams.review_requests (request_id, user_id, attempt_id, question_id, reason)
           values ($1, $2, $3, $4, 'synthetic reason')`, [user === USER ? '01JTESTEXAMSREQVEST0000001' : '01JTESTEXAMSREQVEST0000002', user, attempt, QUESTION]);
         await client.query(`insert into exams.exercise_attempts (attempt_id, user_id, exercise_id, question_version, answer)
@@ -42,6 +42,8 @@ describe.skipIf(url === undefined)('examsPrivacy against Postgres as qm_exams', 
         if (key !== 'module') expect(Array.isArray(value) ? value.length : value, key).toBeTruthy();
       }
       expect(JSON.stringify(exported)).not.toContain(OTHER);
+      // ADR-0047: the AI step feedback is erased with the rows but left out of the export.
+      expect(JSON.stringify(exported)).not.toContain('synthetic AI feedback');
 
       const first = await examsPrivacy.erase(tx, USER);
       expect(first.deletedCounts).toEqual({

@@ -1,7 +1,7 @@
 import type { ExamsComponents } from '@qmath/contracts/api';
 import { problems } from '@qmath/server';
-import { checkAnswer, iso } from './grading.js';
-import type { Bilingual, Locale, Question, QuestionType } from './grading.js';
+import { aiFeedbackFields, checkAnswer, iso } from './grading.js';
+import type { AiFeedback, Bilingual, Locale, Question, QuestionType } from './grading.js';
 
 type Schemas = ExamsComponents['schemas'];
 export type ItemStatus = Schemas['ItemStatus'];
@@ -67,13 +67,12 @@ export interface SummaryItem {
   status: ItemStatus | null;
   score: number | null;
   maxScore: number;
-  provisional: boolean | null;
   topicIds: readonly string[];
 }
 
 export interface AttemptSummary {
   gradingStatus: GradingStatus;
-  /** Every item GRADED: nothing symbolic, AI or human-review is left (ADR-0032). */
+  /** No item is still waiting for the SymPy grader or the AI (ADR-0032, ADR-0047). */
   final: boolean;
   score: number;
   maxScore: number;
@@ -82,27 +81,30 @@ export interface AttemptSummary {
 }
 
 const MAX_TOPICS = 100;
+const PENDING: readonly (ItemStatus | null)[] = ['PENDING_SYMBOLIC', 'GRADING_AI', 'PENDING_AI'];
 
-/** Score, pass and per-topic figures for exam.graded. Provisional AI scores count in the score but not in pass or topics (ADR-0036). */
+/**
+ * Score, pass and per-topic figures for exam.graded (ADR-0047). AI grades count like any other grade. A NOT_GRADED item
+ * is left out of score and maxScore; an UNDETERMINED one scores 0. An attempt left with maxScore 0 is not passed.
+ */
 export function summarizeAttempt(items: readonly SummaryItem[], passRatio: number): AttemptSummary {
-  const graded = items.filter((i) => i.status === 'GRADED');
-  const counted = graded.filter((i) => i.provisional !== true);
-  const total = (list: readonly SummaryItem[]) => list.reduce((sum, i) => sum + (i.score ?? 0), 0);
-  const score = total(graded);
-  const maxScore = items.reduce((sum, i) => sum + i.maxScore, 0);
+  const kept = items.filter((i) => i.status !== 'NOT_GRADED');
+  const settled = kept.filter((i) => !PENDING.includes(i.status));
+  const score = settled.reduce((sum, i) => sum + (i.status === 'GRADED' ? (i.score ?? 0) : 0), 0);
+  const maxScore = kept.reduce((sum, i) => sum + i.maxScore, 0);
   const topics = new Map<string, { score: number; max: number }>();
-  for (const item of counted) {
+  for (const item of settled) {
     for (const topicId of item.topicIds) {
       const t = topics.get(topicId) ?? { score: 0, max: 0 };
-      topics.set(topicId, { score: t.score + (item.score ?? 0), max: t.max + item.maxScore });
+      topics.set(topicId, { score: t.score + (item.status === 'GRADED' ? (item.score ?? 0) : 0), max: t.max + item.maxScore });
     }
   }
   return {
     gradingStatus: gradingStatusOf(items.map((i) => i.status)),
-    final: items.every((i) => i.status === 'GRADED'),
+    final: settled.length === kept.length,
     score,
     maxScore,
-    passed: isPassed(total(counted), maxScore, passRatio),
+    passed: isPassed(score, maxScore, passRatio),
     perTopic: [...topics].sort(([a], [b]) => (a < b ? -1 : 1)).slice(0, MAX_TOPICS).map(([topicId, t]) => ({ topicId, ...t })),
   };
 }
@@ -116,7 +118,7 @@ export interface ExamItemRow {
   status: ItemStatus | null;
   score: string | number | null;
   feedback: Bilingual | null;
-  provisional: boolean | null;
+  ai_feedback: AiFeedback | null;
 }
 
 export const toExamQuestion = (row: Pick<ExamItemRow, 'question_id' | 'type' | 'stem' | 'max_score'>, locale: Locale): Schemas['ExamQuestion'] => ({
@@ -132,7 +134,7 @@ export const toResultItem = (row: ExamItemRow, locale: Locale): Schemas['ExamRes
   ...(row.score === null ? {} : { score: Number(row.score) }),
   maxScore: Number(row.max_score),
   ...(row.feedback === null ? {} : { feedback: row.feedback[locale] }),
-  ...(row.provisional === null ? {} : { provisional: row.provisional }),
+  ...aiFeedbackFields(row.ai_feedback),
 });
 
 export interface ExamRow {
@@ -161,18 +163,6 @@ export const toSummary = (row: ExamRow): Schemas['ExamSummary'] => ({
   startedAt: iso(row.created_at),
   ...(row.submitted_at === null ? {} : { submittedAt: iso(row.submitted_at) }),
 });
-
-/**
- * The solution shown after submit (api.md §4.3 `/review`).
- * shortcut: content authors no worked solutions yet, so this is the answer key as text (symbolic form, value and unit,
- * option IDs, true/false, model answer); serve the authored solution once content.questions carries one.
- */
-export function solutionOf(q: { answer_key: unknown; symbolic_form: string | null; units: string | null }): string {
-  if (q.symbolic_form) return q.symbolic_form;
-  const key = q.answer_key;
-  const text = Array.isArray(key) ? key.join(', ') : typeof key === 'string' ? key : JSON.stringify(key);
-  return q.units ? `${text} ${q.units}` : text;
-}
 
 /** Strict `ReviewRequestCreate`. */
 export function parseReviewRequest(input: unknown): { questionId: string; reason: string } {

@@ -28,6 +28,12 @@ describe('examsPrivacy', () => {
     }
   });
 
+  it('leaves the AI step feedback out of the export (ADR-0047)', async () => {
+    const { tx, calls } = recorder();
+    await examsPrivacy.export(tx, USER);
+    expect(calls.map((c) => c.text).join('\n')).not.toContain('ai_feedback');
+  });
+
   it('propagates a database failure so the message is retried', async () => {
     const tx: Sql = { query: async () => Promise.reject(new Error('db down')) };
     await expect(examsPrivacy.erase(tx, USER)).rejects.toThrow('db down');

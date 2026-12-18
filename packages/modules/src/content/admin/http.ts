@@ -37,6 +37,7 @@ const questionSchema = z.strictObject({
   type: z.enum(['mc', 'tf', 'numeric', 'symbolic', 'aiGraded']),
   stem: bilingual,
   answerKey: z.union([z.array(z.string()), z.boolean(), z.number(), z.string()]),
+  solution: z.strictObject({ en: z.string().max(20_000), sv: z.string().max(20_000) }).optional(),
   tolerance: z.number().min(0).optional(),
   units: z.string().max(32).optional(),
   symbolicForm: z.string().max(500).optional(),

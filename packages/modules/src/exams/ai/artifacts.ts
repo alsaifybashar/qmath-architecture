@@ -1,10 +1,12 @@
-import { DeleteObjectsCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import type { DeleteObjectsCommandOutput, ListObjectsV2CommandOutput } from '@aws-sdk/client-s3';
+import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import type { DeleteObjectsCommandOutput, GetObjectCommandOutput, ListObjectsV2CommandOutput } from '@aws-sdk/client-s3';
 
 /** The private `exam-artifacts` bucket: answers to AI-graded items, and the tutor's feedback files beside them. */
 export interface ExamArtifacts {
   /** Writes (or replaces) one object. */
   put(key: string, body: string): Promise<void>;
+  /** Reads one object as text: the grader's feedback file (ADR-0047). */
+  get(key: string): Promise<string>;
   /** Deletes every object under `{userId}/` and returns how many there were. */
   erase(userId: string): Promise<number>;
   /** False while the breaker is open: the AI request job then reads nothing, so an outage uses up no read counts. */
@@ -19,7 +21,7 @@ const TIMEOUT_MS = 2_000;
 /** The key the AI grader reads, inside the student's own prefix (TUT-06). */
 export const answerKey = (userId: string, attemptId: string, questionId: string) => `${userId}/${attemptId}/${questionId}.json`;
 
-type Command = PutObjectCommand | ListObjectsV2Command | DeleteObjectsCommand;
+type Command = PutObjectCommand | GetObjectCommand | ListObjectsV2Command | DeleteObjectsCommand;
 type Send = (command: Command) => Promise<unknown>;
 
 /**
@@ -63,6 +65,11 @@ export function s3ExamArtifacts(
     available: () => now() >= openUntil,
     async put(key, body) {
       await run(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: 'application/json' }));
+    },
+    async get(key) {
+      const out = await run<GetObjectCommandOutput>(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+      if (!out.Body) throw new Error('exam-artifacts object has no body');
+      return out.Body.transformToString();
     },
     async erase(userId) {
       // An empty or malformed ID would widen the prefix to other students' files.

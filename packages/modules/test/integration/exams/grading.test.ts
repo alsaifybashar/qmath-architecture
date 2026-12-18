@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { createExamsAdmin } from '../../../src/exams/admin/index.js';
+import { drainAiRequests } from '../../../src/exams/ai/index.js';
 import { drainSymbolic } from '../../../src/exams/symbolic/index.js';
 import type { GradeRequest, GradeVerdict, SymbolicGrader } from '../../../src/exams/symbolic/index.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { signIn } from '../profile/support.js';
-import { COURSE, Q, START, TEMPLATE, call, contractErrors, corr, examsApi, id, outbox, seedExam } from './support.js';
+import { COURSE, Q, START, TEMPLATE, call, contractErrors, corr, examsApi, id, memoryArtifacts, outbox, seedExam } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
 const NOW_MS = Math.floor(Date.now() / 1000) * 1000;
-const grader = { adminId: id(400), groups: ['grader' as const] };
 
 type Started = { attemptId: string; questions: { questionId: string }[] };
 
@@ -88,34 +87,109 @@ describe.skipIf(url === undefined)('exams grading pipeline against Postgres', ()
     }
   });
 
-  it('sends an UNDETERMINED symbolic item to human review, and lets a grader decide only that or an AI grade', async () => {
+  it('scores an UNDETERMINED symbolic item 0 and finalises the attempt: no human review (ADR-0047)', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       await seedExam(owner);
       await owner.query('delete from pgmq.q_exams_symbolic');
       const db = dbFor('exams');
       const api = examsApi(db, NOW_MS);
-      const a = await signIn(owner, NOW_MS, 'exm-grading-review');
+      const a = await signIn(owner, NOW_MS, 'exm-grading-undetermined');
       const t = a.token();
       const { attemptId } = (await call(api.startExam, '/exams', { token: t, key: id(310), body: START })).body as Started;
+      await call(api.saveExamAnswer, '', { method: 'PUT', token: t, body: { answer: true }, params: { attemptId, questionId: Q.tfTrue } });
       await call(api.saveExamAnswer, '', { method: 'PUT', token: t, body: { answer: 'x**' }, params: { attemptId, questionId: Q.symbolic } });
       await call(api.submitExam, '', { token: t, key: id(311), params: { attemptId } });
       expect(await drainSymbolic({ db, grader: stubGrader({ verdict: 'UNDETERMINED', reason: 'PARSE_ERROR' }).g })).toMatchObject({ undetermined: 1 });
 
-      const admin = createExamsAdmin({ db, now: () => NOW_MS });
-      const queue = await admin.listNeedsReview(grader, new URLSearchParams());
-      expect(queue.items).toContainEqual(expect.objectContaining({ requestId: attemptId, questionId: Q.symbolic, reason: 'NEEDS_REVIEW' }));
-      // An auto-graded item is not the grader's to change.
-      await expect(admin.decide(grader, attemptId, Q.tfTrue, { score: 1, feedback: 'No.' }, corr)).rejects.toMatchObject({ code: 'CONFLICT' });
-      await admin.decide(grader, attemptId, Q.symbolic, { score: 1, feedback: 'Read as x squared.' }, corr);
       const result = await call(api.getExamResult, '', { token: t, params: { attemptId } });
       expect(result.body).toMatchObject({ gradingStatus: 'COMPLETE', score: 1, maxScore: 3, passed: false });
+      expect((result.body as { items: object[] }).items).toContainEqual(expect.objectContaining({ questionId: Q.symbolic, status: 'UNDETERMINED', score: 0 }));
+      const finals = (await outbox(owner, 'exam.graded', a.uid)).filter((e) => (e.data as { final: boolean }).final);
+      expect(finals).toHaveLength(1);
     } finally {
       await rollback();
     }
   });
 
-  it('serves solutions only after submit, and review requests only for the caller own AI grades', async () => {
+  it('checks the final answer of a step-by-step answer first: correct gets full marks with no AI, wrong goes to AI (ADR-0047)', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await seedExam(owner);
+      // Two step-by-step questions (3 points) whose final answer the SymPy grader can check against 2*x.
+      await owner.query(`update exams.question_bank set type = 'aiGraded', answer_key = '"Differentiate."', symbolic_form = '2*x',
+        rubric = '[{"step": "a", "maxPoints": 1}, {"step": "b", "maxPoints": 2}]' where question_id = any($1)`, [[Q.tfFalse, Q.symbolic]]);
+      await owner.query('delete from pgmq.q_exams_symbolic');
+      await owner.query('delete from pgmq.q_exams_ai_requests');
+      const db = dbFor('exams');
+      const api = examsApi(db, NOW_MS);
+      const a = await signIn(owner, NOW_MS, 'exm-grading-final-first');
+      const t = a.token();
+      const { attemptId } = (await call(api.startExam, '/exams', { token: t, key: id(340), body: START })).body as Started;
+      for (const [questionId, answer] of [[Q.tfTrue, true], [Q.tfFalse, "f(x) = x^2\nf'(x) = 2x"], [Q.symbolic, "f'(x) = 3x"]] as const) {
+        await call(api.saveExamAnswer, '', { method: 'PUT', token: t, body: { answer }, params: { attemptId, questionId } });
+      }
+      const submitted = await call(api.submitExam, '', { token: t, key: id(341), params: { attemptId } });
+      expect(submitted.body).toMatchObject({ gradingStatus: 'PARTIAL' });
+      expect((await owner.query('select count(*)::int as n from pgmq.q_exams_ai_requests')).rows).toEqual([{ n: 0 }]);
+
+      const asked: string[] = [];
+      const sympy: SymbolicGrader = {
+        available: () => true,
+        grade: async (r) => (asked.push(r.answer), { verdict: r.answer === '2x' ? 'CORRECT' : 'INCORRECT', reason: null }),
+      };
+      expect(await drainSymbolic({ db, grader: sympy })).toMatchObject({ graded: 1, ai: 1 });
+      expect(asked.sort()).toEqual(['2x', '3x']);
+      const [correctQ, wrongQ] = [Q.tfFalse, Q.symbolic];
+
+      const result = await call(api.getExamResult, '', { token: t, params: { attemptId } });
+      expect(result.body).toMatchObject({ gradingStatus: 'GRADING_AI', maxScore: 7 });
+      const items = (result.body as { items: { questionId: string; status: string; score?: number }[] }).items;
+      expect(items.find((i) => i.questionId === correctQ)).toMatchObject({ status: 'GRADED', score: 3 });
+      expect(items.find((i) => i.questionId === wrongQ)).toMatchObject({ status: 'GRADING_AI' });
+
+      // Only the wrong one reaches AI, told that the code found its final answer wrong.
+      expect(await drainAiRequests({ db, artifacts: memoryArtifacts() })).toMatchObject({ requested: 1 });
+      const [requested] = await outbox(owner, 'ai.grading.requested', a.uid);
+      expect((requested?.data as { items: object[] }).items).toEqual([expect.objectContaining({ questionId: wrongQ, maxScore: 3, symbolicFinalCorrect: false })]);
+      expect((await outbox(owner, 'exam.graded', a.uid)).some((e) => (e.data as { final: boolean }).final)).toBe(false);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('grades a single exercise check synchronously, and serves the step-by-step solution with every attempt (ADR-0047)', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await seedExam(owner);
+      const solution = { en: 'Expand: $x \\cdot x = x^2$.', sv: 'Utveckla: $x \\cdot x = x^2$.' };
+      await owner.query('update exams.question_bank set solution = $2::jsonb where question_id = $1', [Q.symbolic, JSON.stringify(solution)]);
+      await owner.query('delete from pgmq.q_exams_symbolic');
+      const db = dbFor('exams');
+      const sympy = stubGrader({ verdict: 'CORRECT', reason: null });
+      const api = examsApi(db, NOW_MS, true, sympy.g);
+      const a = await signIn(owner, NOW_MS, 'exm-grading-sync');
+      const t = a.token();
+      const now = await call(api.submitExerciseAttempt, '', { token: t, body: { answer: 'x*x' }, params: { exerciseId: Q.symbolic } });
+      expect(now.status).toBe(200);
+      expect(contractErrors('AttemptGraded', now.body)).toEqual([]);
+      expect(now.body).toMatchObject({ correct: true, score: 1, maxScore: 1, solution: solution.en });
+      expect((await owner.query('select count(*)::int as n from pgmq.q_exams_symbolic')).rows).toEqual([{ n: 0 }]);
+
+      // A grader timeout defers it: 202 with the solution, and the poll shows the solution too.
+      const slow = examsApi(db, NOW_MS, true, stubGrader(Object.assign(new Error('timeout'), { name: 'TimeoutError' })).g);
+      const deferred = await call(slow.submitExerciseAttempt, '', { token: t, body: { answer: 'x+x' }, params: { exerciseId: Q.symbolic } });
+      expect(deferred).toMatchObject({ status: 202, body: { status: 'GRADING_DEFERRED', solution: solution.en } });
+      expect((await owner.query('select count(*)::int as n from pgmq.q_exams_symbolic')).rows).toEqual([{ n: 1 }]);
+      const polled = await call(api.getExerciseAttempt, '', { token: t, params: { attemptId: (deferred.body as { attemptId: string }).attemptId } });
+      expect(contractErrors('Attempt', polled.body)).toEqual([]);
+      expect(polled.body).toMatchObject({ status: 'GRADING_DEFERRED', solution: solution.en });
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('serves solutions only after submit, and only to the caller', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       await seedExam(owner);
@@ -138,11 +212,6 @@ describe.skipIf(url === undefined)('exams grading pipeline against Postgres', ()
         [Q.symbolic]: ['x^2', undefined],
       });
       await expect(call(api.getExamReview, '', { token: b.token(), params: { attemptId } })).rejects.toMatchObject({ status: 404 });
-
-      const body = { questionId: Q.tfTrue, reason: 'Please check.' };
-      await expect(call(api.requestExamReview, '', { token: t, body, params: { attemptId } })).rejects.toMatchObject({ status: 409 });
-      await expect(call(api.requestExamReview, '', { token: b.token(), body, params: { attemptId } })).rejects.toMatchObject({ status: 404 });
-      expect((await owner.query('select count(*)::int as n from exams.review_requests where attempt_id = $1', [attemptId])).rows).toEqual([{ n: 0 }]);
     } finally {
       await rollback();
     }

@@ -127,7 +127,7 @@ jobs:
   # ---------------------------------------------------------------------------
   # Database migrations (Supabase CLI): lint the schema and apply every migration to a fresh local
   # database, so a migration that cannot run from scratch fails here, not on dev. A PR that drops or
-  # rewrites existing data needs the `destructive-migration` label and a second CODEOWNER approval.
+  # rewrites existing data needs the `destructive-migration` label and the maintainer's approval (ADR-0048).
   # ---------------------------------------------------------------------------
   db:
     name: database migrations

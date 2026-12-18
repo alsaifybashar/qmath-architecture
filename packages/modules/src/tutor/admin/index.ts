@@ -133,6 +133,8 @@ export function createTutorAdmin(deps: { db: ModuleDb }): TutorAdminPort {
             },
             { correlationId: ctx.correlationId },
           );
+          // Parked grading with headroom under the new caps goes back now; this re-drive does not count toward the 7 (ADR-0047).
+          await tx.query('select tutor.redrive_pending_ai()');
           return rows[0];
         });
         return toLimits(row);

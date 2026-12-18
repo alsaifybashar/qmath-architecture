@@ -24,8 +24,10 @@ async function ensurePendingAi(owner: pg.Client) {
     await owner.query(readFileSync(new URL('20261214100100_tutor_pending_ai.sql', dir), 'utf8'));
   }
   await owner.query(readFileSync(new URL('20261218110000_tutor_pending_ai_premium_tier.sql', dir), 'utf8'));
-  const kind = await owner.query(`select 1 from information_schema.columns where table_schema = 'tutor' and table_name = 'reservations' and column_name = 'kind'`);
-  if (kind.rows.length === 0) await owner.query(readFileSync(new URL('20261218110100_tutor_reservation_kind.sql', dir), 'utf8'));
+  const has = async (table: string, column: string) =>
+    (await owner.query(`select 1 from information_schema.columns where table_schema = 'tutor' and table_name = $1 and column_name = $2`, [table, column])).rows.length > 0;
+  if (!(await has('reservations', 'kind'))) await owner.query(readFileSync(new URL('20261218110100_tutor_reservation_kind.sql', dir), 'utf8'));
+  if (!(await has('pending_ai_grading', 'daily_redrives'))) await owner.query(readFileSync(new URL('20261221110000_tutor_grading_retry_window.sql', dir), 'utf8'));
 }
 
 /** @qmath/ai-core's real client (eu. check, breakers opening after one failure) over a fake Converse transport. */
@@ -98,10 +100,11 @@ describe.skipIf(url === undefined)('AI grader against Postgres', () => {
       expect(fake.sent).toEqual([HAIKU]);
       expect(feedback).toEqual([`${A}/${ATTEMPT}/${id(3)}.feedback.json`]);
       expect(await outbox(owner, 'ai.grading.completed', id(4), 'requestId')).toEqual([
-        expect.objectContaining({ status: 'COMPLETED', modelPath: 'haiku', items: [expect.objectContaining({ score: 3, provisional: true })] }),
+        expect.objectContaining({ status: 'COMPLETED', modelPath: 'haiku', items: [expect.objectContaining({ score: 3, provisional: false })] }),
       ]);
       expect(await accounting(owner)).toEqual({ graded: 1, reserved: 0, reservations: ['settled'] });
-      expect((await owner.query('select kind from tutor.reservations where user_id = $1', [A])).rows).toEqual([{ kind: 'grading' }]);
+      expect((await owner.query('select kind, units from tutor.reservations where user_id = $1', [A])).rows).toEqual([{ kind: 'grading', units: 1 }]);
+      expect((await owner.query('select count(*)::int as n from pgmq.q_tutor_ai_grading')).rows).toEqual([{ n: 0 }]);
     } finally {
       await rollback();
     }
@@ -137,7 +140,7 @@ describe.skipIf(url === undefined)('AI grader against Postgres', () => {
     }
   });
 
-  it('a Bedrock outage leaves the request queued, charges no answer and stops reading while the breaker is open', async () => {
+  it('a Bedrock outage leaves the request queued, settles the worst case without counting the answer, and stops reading while the breaker is open', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       await ensurePendingAi(owner);
@@ -148,13 +151,65 @@ describe.skipIf(url === undefined)('AI grader against Postgres', () => {
       await enqueue(owner, requested(id(12)));
 
       expect(await consume()).toMatchObject({ read: 1, failed: 1 });
-      // Here the reservation's savepoint rolls back with the drain's; in production it commits on its own connection and
-      // is settled at the worst case (unit-tested in grade.test.ts). Either way nothing is left reserved or counted.
-      expect(await accounting(owner)).toMatchObject({ graded: 0, reserved: 0 });
+      // Bedrock may have charged: the cap keeps the reserved worst case, and the retry counts the answer again.
+      expect(await accounting(owner)).toMatchObject({ graded: 0, reserved: 0, reservations: ['settled'] });
       expect(await outbox(owner, 'ai.grading.completed', id(4), 'requestId')).toEqual([]);
       expect((await owner.query('select count(*)::int as n from pgmq.q_tutor_ai_grading')).rows).toEqual([{ n: 1 }]);
       await owner.query('update pgmq.q_tutor_ai_grading set vt = now()');
       expect(await consume()).toMatchObject({ read: 0 });
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('parks a request that still fails on its 5th read as PENDING_AI, never in the dead-letter queue', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await ensurePendingAi(owner);
+      await owner.query('delete from pgmq.q_tutor_ai_grading');
+      await owner.query('delete from pgmq.q_tutor_ai_grading_dlq');
+      await seedPools(owner, { free: BIG, paid: BIG });
+      const fake = fakeBedrock(() => named('InternalServerException'));
+      const { consume } = grader(dbFor('tutor'), fake.bedrock);
+      await enqueue(owner, requested(id(13)));
+      await owner.query('update pgmq.q_tutor_ai_grading set read_ct = 4');
+
+      expect(await consume()).toMatchObject({ read: 1, handled: 1, failed: 0 });
+      expect((await owner.query('select request_id, reason, daily_redrives from tutor.pending_ai_grading')).rows).toEqual([
+        { request_id: id(4), reason: 'error', daily_redrives: 0 },
+      ]);
+      expect(await outbox(owner, 'ai.grading.completed', id(4), 'requestId')).toEqual([expect.objectContaining({ status: 'PENDING_AI' })]);
+      expect((await owner.query('select (select count(*) from pgmq.q_tutor_ai_grading)::int as q, (select count(*) from pgmq.q_tutor_ai_grading_dlq)::int as dlq')).rows)
+        .toEqual([{ q: 0, dlq: 0 }]);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('reports QUOTA_EXCEEDED once the 7th daily re-drive still finds no budget', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('tutor');
+      await ensurePendingAi(owner);
+      await owner.query('delete from pgmq.q_tutor_ai_grading');
+      await seedPools(owner, { free: 1_000, paid: 1_000, freeUsed: 1_000, paidUsed: 1_000 });
+      const fake = fakeBedrock();
+      const { consume } = grader(db, fake.bedrock);
+      await enqueue(owner, requested(id(14)));
+      expect(await consume()).toMatchObject({ handled: 1 });
+
+      const daily = () => db.run(SYSTEM, async (tx) => (await tx.query<{ n: number }>('select tutor.redrive_pending_ai_daily() as n')).rows[0]?.n);
+      for (let day = 1; day <= 7; day++) {
+        await owner.query(`update tutor.pending_ai_grading set last_redriven_at = now() - interval '1 day'`);
+        expect(await daily()).toBe(1);
+        expect(await consume()).toMatchObject({ read: 1, handled: 1 });
+      }
+      expect(fake.sent).toEqual([]);
+      expect((await owner.query('select 1 from tutor.pending_ai_grading')).rows).toEqual([]);
+      expect(await outbox(owner, 'ai.grading.completed', id(4), 'requestId')).toEqual([
+        expect.objectContaining({ status: 'PENDING_AI' }),
+        expect.objectContaining({ status: 'QUOTA_EXCEEDED', items: [] }),
+      ]);
     } finally {
       await rollback();
     }

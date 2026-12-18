@@ -258,8 +258,8 @@ Timeouts (ADR-0032 intent): function `maxDuration` 30 s, route budget 25 s, modu
 | POST | `/v1/users/{userId}/suspend` | admin:admin-support+stepup | `{reason}`: bans the Supabase auth user and revokes all sessions. Emits `user.suspended` |
 | POST | `/v1/users/{userId}/reinstate` | admin:admin-support+stepup | Emits `user.reinstated` |
 | POST | `/v1/users/{userId}/exports` | admin:admin-support+stepup | GDPR export on the user's behalf. Returns `202 {jobId, exportRequestId}` |
-| DELETE | `/v1/users/{userId}` | admin:admin-support+stepup | GDPR erasure request `{reason}`. Pending until a second admin approves |
-| POST | `/v1/gdpr/requests/{requestId}/approve` | admin:admin-super+stepup | Second-person approval (approver ≠ requester) |
+| DELETE | `/v1/users/{userId}` | admin:admin-support+stepup | GDPR erasure request `{reason}`. Pending until a second admin approves (or the requester after 24 h while there is one admin, ADR-0048) |
+| POST | `/v1/gdpr/requests/{requestId}/approve` | admin:admin-super+stepup | Second-person approval (approver ≠ requester; while there is one admin, the requester may approve 24 h after creation, ADR-0048) |
 | POST | `/v1/gdpr/requests/{requestId}/cancel` | admin:admin-support+stepup | Cancel an erasure during the 7-day grace. Emits `user.deletion.cancelled` |
 | GET | `/v1/gdpr/requests` | admin:admin-support | Trackers with per-module status, stuck list |
 | POST | `/v1/gdpr/requests/{requestId}/redrive` | admin:admin-super | Re-emit to failed modules. Returns `202 {jobId}` |

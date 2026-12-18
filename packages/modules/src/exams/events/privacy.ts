@@ -5,7 +5,8 @@ const count = (rows: { n: number }[]) => rows[0]?.n ?? 0;
 
 /**
  * Exams' GDPR participation (events.md §6): attempts with their items and review requests, exercise attempts, the
- * entitlement copy and stored idempotent responses. `erase` leaves the outbox and tombstone to `eraseEventTraces`, and
+ * entitlement copy and stored idempotent responses. The AI step feedback (`ai_feedback`) is erased with its rows but
+ * left out of the export (ADR-0047, an accepted Art. 15 risk). `erase` leaves the outbox and tombstone to `eraseEventTraces`, and
  * the `exam-artifacts/{userId}/` files to the user.deleted handler.
  */
 export const examsPrivacy: PrivacyParticipant = {
