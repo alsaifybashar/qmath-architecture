@@ -48,7 +48,11 @@ async function publishLesson(ctx: Ctx, courseId: string, premium: boolean, markd
   await cms.publishVersion(approver, item.itemId, version, { correlationId: CORR });
   const publisher = createContentPublisher({
     db: ctx.db,
-    store: { putPublic: async (key) => void ctx.stored.push(key), putPrivate: async (key) => void ctx.stored.push(key) },
+    store: {
+      putPublic: async (key) => void ctx.stored.push(key),
+      putPremium: async (key) => void ctx.stored.push(key),
+      putPrivate: async (key) => void ctx.stored.push(key),
+    },
     purge: async () => undefined,
   });
   expect((await publisher()).succeeded).toBeGreaterThanOrEqual(1);

@@ -19,7 +19,7 @@ const LISTING_PATH = new RegExp(`^\\/content\\/v1\\/(?:(?:en|sv)\\/catalog\\.jso
 const IMMUTABLE_PATH = new RegExp(`^\\/content\\/v1\\/${COURSE}\\/${HASHED}$`);
 
 export interface BundleObject {
-  /** The path inside the `content-published` bucket. */
+  /** The path inside the bucket: `content-published`, or `content-premium` for premium bundles. */
   objectKey: string;
   cacheControl: string;
 }
@@ -40,7 +40,7 @@ export type PremiumDecision =
 /**
  * The edge check for premium bundles (README §5.2): a well-formed path and an unexpired `__Host-qm_ent` cookie for the
  * premium tier, signed with one of `keys` (rotation: all verify). No database call, so premium lessons keep working with
- * every backend down. `objectKey` is the path inside the `content-published` bucket.
+ * every backend down. `objectKey` is the key in the private `content-premium` bucket.
  */
 export function checkPremiumRequest(pathname: string, cookie: string | undefined, keys: readonly (string | undefined)[], nowMs: number): PremiumDecision {
   if (!PREMIUM_PATH.test(pathname)) return { ok: false, problem: problems.notFound() };
@@ -49,5 +49,23 @@ export function checkPremiumRequest(pathname: string, cookie: string | undefined
   const tier = verifyEntitlement(cookie, usable, nowMs);
   if (tier === undefined) return { ok: false, problem: problems.unauthenticated({ detail: `Call GET /api/content/v1/access for a ${ENTITLEMENT_COOKIE} cookie.` }) };
   if (tier !== 'premium') return { ok: false, problem: problems.tierRequired() };
-  return { ok: true, objectKey: pathname.slice('/content/v1/'.length), cacheControl: PREMIUM_CACHE_CONTROL };
+  return { ok: true, objectKey: pathname.slice(PREMIUM_PREFIX.length), cacheControl: PREMIUM_CACHE_CONTROL };
+}
+
+export const PREMIUM_BUCKET = 'content-premium';
+
+/**
+ * Why `CONTENT_PREMIUM_READ_TOKEN` cannot be used, or undefined when it can. The token is a JWT for the role
+ * `qm_content_premium_reader` with a bounded `exp` (platform-setup.md); a missing or expired one fails closed.
+ */
+export function premiumReadTokenProblem(token: string | undefined, nowMs: number): 'missing' | 'malformed' | 'expired' | undefined {
+  if (!token) return 'missing';
+  let exp: unknown;
+  try {
+    exp = (JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')) as { exp?: unknown }).exp;
+  } catch {
+    return 'malformed';
+  }
+  if (typeof exp !== 'number') return 'malformed';
+  return exp * 1000 <= nowMs ? 'expired' : undefined;
 }

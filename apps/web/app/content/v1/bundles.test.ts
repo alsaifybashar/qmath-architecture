@@ -10,6 +10,8 @@ const HASH = 'a'.repeat(64);
 const LESSON = `${COURSE}/${HASH}/01JTEST1TEM00000000000000A.json`;
 const PREMIUM = `/content/v1/premium/en/courses/${LESSON}`;
 const BUCKET = 'https://db.example/storage/v1/object/public/content-published/';
+const READ_TOKEN = `h.${Buffer.from(JSON.stringify({ role: 'qm_content_premium_reader', exp: 4102444800 })).toString('base64url')}.s`;
+const storageError = (statusCode: string) => new Response(JSON.stringify({ statusCode, error: 'x', message: 'x' }), { status: 400 });
 
 const get = (path: string, cookie?: string) => new Request(`https://app.example${path}`, cookie ? { headers: { cookie } } : {});
 const ent = (tier: 'free' | 'premium') => `sb-x=1; __Host-qm_ent=${signEntitlement(tier, KEY, Date.now())}`;
@@ -24,6 +26,8 @@ function storage(response: Response | Error) {
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://db.example');
   vi.stubEnv('CONTENT_ENTITLEMENT_KEYS', KEY);
+  vi.stubEnv('CONTENT_PREMIUM_READ_TOKEN', READ_TOKEN);
+  vi.stubEnv('SUPABASE_ANON_KEY', 'anon');
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -42,11 +46,41 @@ describe('/content/v1/[...path]', () => {
     expect(await response.text()).toBe('{"a":1}');
   });
 
-  it('serves a premium bundle privately to an entitled browser', async () => {
+  it('serves a premium bundle privately to an entitled browser, read from the private bucket with the reader token', async () => {
     const fetchImpl = storage(new Response('{}'));
     const response = await serveBundle(get(PREMIUM, ent('premium')), fetchImpl);
-    expect(fetchImpl.mock.calls[0]?.[0]).toBe(`${BUCKET}premium/en/courses/${LESSON}`);
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(url).toBe(`https://db.example/storage/v1/object/authenticated/content-premium/en/courses/${LESSON}`);
+    expect(init?.headers).toEqual({ authorization: `Bearer ${READ_TOKEN}`, apikey: 'anon' });
     expect(response.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+  });
+
+  it.each([
+    ['missing', ''],
+    ['expired', `h.${Buffer.from(JSON.stringify({ exp: 1 })).toString('base64url')}.s`],
+    ['malformed', 'garbage'],
+  ])('fails closed with 503 when the reader token is %s, and logs without the token', async (reason, token) => {
+    vi.stubEnv('CONTENT_PREMIUM_READ_TOKEN', token);
+    const log = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const fetchImpl = vi.fn<typeof fetch>();
+    await expect(serveBundle(get(PREMIUM, ent('premium')), fetchImpl)).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const logged = log.mock.calls.flat().join(' ');
+    log.mockRestore();
+    expect(logged).toContain(reason);
+    if (token) expect(logged).not.toContain(token);
+  });
+
+  it.each([
+    ['Storage rejects the reader token', () => storageError('403')],
+    ['the gateway rejects the apikey', () => new Response('', { status: 401 })],
+  ])('answers 503 and logs when %s', async (_name, response) => {
+    const log = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    await expect(serveBundle(get(PREMIUM, ent('premium')), storage(response()))).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+    const logged = log.mock.calls.flat().join(' ');
+    log.mockRestore();
+    expect(logged).toContain('rejected');
+    expect(logged).not.toContain(READ_TOKEN);
   });
 
   it.each([
@@ -64,8 +98,12 @@ describe('/content/v1/[...path]', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it.each([400, 404])('answers 404 when Storage has no such bundle (%i)', async (status) => {
-    await expect(serveBundle(get('/content/v1/en/catalog.json'), storage(new Response('{}', { status })))).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  it.each([
+    ['a 400 carrying 404', () => storageError('404')],
+    ['a plain 404', () => new Response('', { status: 404 })],
+  ])('answers 404 when Storage has no such bundle (%s)', async (_name, response) => {
+    await expect(serveBundle(get('/content/v1/en/catalog.json'), storage(response()))).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(serveBundle(get(PREMIUM, ent('premium')), storage(response()))).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   it('answers 404 for a path that is no bundle, without reading Storage', async () => {
@@ -78,6 +116,7 @@ describe('/content/v1/[...path]', () => {
 
   it.each([
     ['a Storage error', new Response('', { status: 502 })],
+    ['an unreadable 400', new Response('<html>', { status: 400 })],
     ['a timeout', new DOMException('timeout', 'TimeoutError')],
   ])('answers 503 on %s, so the CDN serves its stale copy', async (_name, response) => {
     await expect(serveBundle(get('/content/v1/en/catalog.json'), storage(response))).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });

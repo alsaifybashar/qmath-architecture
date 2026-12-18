@@ -54,6 +54,7 @@ describe.skipIf(url === undefined)('exam question authoring and ADR-0047 solutio
         db,
         store: {
           putPublic: async (key, json) => void stored.push({ bucket: 'public', key, json }),
+          putPremium: async (key, json) => void stored.push({ bucket: 'premium', key, json }),
           putPrivate: async (key, json) => void stored.push({ bucket: 'private', key, json }),
         },
         purge: async () => undefined,

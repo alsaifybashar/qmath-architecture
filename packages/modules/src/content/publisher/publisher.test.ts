@@ -28,8 +28,11 @@ describe('buildArtifacts', () => {
     expect(buildArtifacts({ ...item, bodies: { sv: { ...lessonBody, markdown: 'changed' } } }).contentHash).not.toBe(a.contentHash);
   });
 
-  it('puts a premium lesson under the premium prefix', () => {
-    expect(buildArtifacts({ ...item, premium: true }).bundle?.key).toMatch(new RegExp(`^premium/sv/courses/${COURSE}/[0-9a-f]{64}/${ITEM}\\.json$`));
+  it('marks a premium lesson for the private bucket, under the same key layout', () => {
+    const bundle = buildArtifacts({ ...item, premium: true }).bundle;
+    expect(bundle?.premium).toBe(true);
+    expect(bundle?.key).toMatch(new RegExp(`^sv/courses/${COURSE}/[0-9a-f]{64}/${ITEM}\\.json$`));
+    expect(buildArtifacts(item).bundle?.premium).toBe(false);
   });
 
   it('rejects a context pack over 3,000 tokens', () => {
@@ -92,9 +95,10 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
     if (text.includes('bool_or(i.premium)')) return [{ course_id: COURSE, slug: 'calculus-one', premium: false }];
     return [];
   });
-  const writes: { bucket: 'public' | 'private'; key: string; json: string }[] = [];
+  const writes: { bucket: 'public' | 'premium' | 'private'; key: string; json: string }[] = [];
   const fullStore: PublishStore = {
     putPublic: store.putPublic ?? (async (key, json) => void writes.push({ bucket: 'public', key, json })),
+    putPremium: store.putPremium ?? (async (key, json) => void writes.push({ bucket: 'premium', key, json })),
     putPrivate: store.putPrivate ?? (async (key, json) => void writes.push({ bucket: 'private', key, json })),
   };
   const purged: string[][] = [];
@@ -111,6 +115,13 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
 }
 
 describe('content publisher', () => {
+  it('writes a premium lesson to the private bucket only', async () => {
+    const { publish, writes } = setup({ job: { id: JOB, item_id: ITEM, version: 3, action: 'publish', status: 'queued', correlation_id: CORR, item_type: 'lesson', course_id: COURSE, premium: true, topic_ids: [TOPIC] } });
+    expect((await publish()).succeeded).toBe(1);
+    expect(writes[0]?.bucket).toBe('premium');
+    expect(writes.filter((w) => w.key.endsWith(`/${ITEM}.json`)).map((w) => w.bucket)).toEqual(['premium']);
+  });
+
   it('publishes a lesson: bundle and pack first, outlines, catalogues last, then the event and the archive', async () => {
     const { publish, writes, purged, sql, calls } = setup();
     expect(await publish()).toEqual({ read: 1, succeeded: 1, skipped: 0, retried: 0, failed: 0, busy: 0 });
@@ -275,14 +286,16 @@ describe('content publisher', () => {
 });
 
 describe('s3PublishStore', () => {
-  it('writes public bundles and private packs to their buckets', async () => {
+  it('writes public bundles, premium bundles and private packs to their buckets', async () => {
     const sent: { input: Record<string, unknown> }[] = [];
     const client = { send: async (command: { input: Record<string, unknown> }) => void sent.push(command) } as unknown as S3Client;
     const store = s3PublishStore(client);
     await store.putPublic('en/catalog.json', '{}');
+    await store.putPremium('en/courses/c/h/l.json', '{}');
     await store.putPrivate('context-packs/x/1.json', '{}');
     expect(sent.map((c) => [c.input['Bucket'], c.input['Key'], c.input['ContentType']])).toEqual([
       ['content-published', 'en/catalog.json', 'application/json'],
+      ['content-premium', 'en/courses/c/h/l.json', 'application/json'],
       ['content-assets', 'context-packs/x/1.json', 'application/json'],
     ]);
   });

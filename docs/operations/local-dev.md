@@ -43,11 +43,11 @@ Exam questions are not seeded. Content has no way yet to make an exam template r
 - Sign-in, the access-token hook (`qm:uid`), RLS through the module login roles, and the admin console at `aal2`.
 - Events and jobs: `pg_cron` and `pg_net` in Docker call the web app at `http://host.docker.internal:3000` (the Vault secret `qmath_app_base_url`), signed with the local `CONSUMER_SECRET`. While Next.js compiles a route for the first time, a call can time out after 5 s; the next tick retries it.
 - Content publishing to local Storage through its S3 protocol, and the content API.
+- Lesson pages, served from local Storage by `/content/v1/[...path]`. Premium lessons are read from the private `content-premium` bucket with the local `CONTENT_PREMIUM_READ_TOKEN`, which `dev:setup` mints with `supabase gen bearer-jwt` (valid for a year; run `dev:setup` again to renew it).
 - Symbolic grading through the local grader.
 
 ## What doesn't
 
-- **Lesson pages:** the web app has no `/content/v1/[...path]` route yet (README §5.2), so published bundles in Storage are not served, locally or on Vercel. Until it exists, lesson pages show their error state. You can read a bundle at `http://127.0.0.1:55321/storage/v1/object/public/content-published/en/catalog.json`.
 - **AI tutor and AI grading:** need Bedrock, which needs AWS credentials (`AWS_ROLE_ARN`, `AWS_REGION`). Not set locally.
 - **Email:** needs `RESEND_API_KEY` and `NOTIFICATIONS_EMAIL_FROM`. Without them, notification email jobs fail and dead-letter; nothing is sent.
 - **Billing:** health answers `503` until you set Stripe **test-mode** keys (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`) in `apps/web/.env.local`. Never use live keys locally.
