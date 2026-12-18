@@ -34,6 +34,8 @@ done
 psql_db <<<"$role_sql" >/dev/null
 
 export CONSUMER_SECRET=$(secret) GRADER_SECRET=$(secret) ENTITLEMENT_KEY=$(secret) UNSUBSCRIBE_SECRET=$(secret) CRON_SECRET=$(secret)
+# Signed with the local stack's key; hosted projects mint it as in platform-setup.md step 1.10.
+export PREMIUM_READ_TOKEN=$(sb gen bearer-jwt --role qm_content_premium_reader --valid-for 8760h --payload '{"aud":"qm-content-premium"}')
 # pg_cron and pg_net run inside Docker: host.docker.internal is the host, where `pnpm dev` serves the web app.
 psql_db >/dev/null <<SQL
 with v(name, value) as (values ('qmath_app_base_url', 'http://host.docker.internal:3000'), ('qmath_consumer_secret', '$CONSUMER_SECRET'))

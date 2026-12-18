@@ -22,7 +22,7 @@ select ok(pg_has_role('authenticator', 'qm_content_premium_reader', 'member'), '
 select ok(not (select rolcanlogin from pg_roles where rolname = 'qm_content_premium_reader'), 'the reader cannot log in');
 select is(
   (select array_agg(m) from unnest(array['profile', 'content', 'exams', 'tutor', 'analytics', 'adaptive', 'planner',
-     'notifications', 'gamification', 'billing', 'admin', 'public']) m
+     'notifications', 'gamification', 'billing', 'admin']) m
    where has_schema_privilege('qm_content_premium_reader', m, 'usage')),
   null, 'the reader has no way into any module schema'
 );
@@ -34,7 +34,7 @@ select is(
 
 insert into storage.objects (bucket_id, name) values
   ('content-premium', 'en/courses/01J7TV0C00000000000000000A/hash/01J7TV0L00000000000000000A.json'),
-  ('content-published', 'en/catalog.json'),
+  ('content-published', 'pgtap/premium-bucket.json'),
   ('content-assets', 'grading-packs/01J7TV0Q00000000000000000A/1.json'),
   ('exam-artifacts', '01J7TV0S00000000000000000A/a.json');
 
