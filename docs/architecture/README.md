@@ -114,7 +114,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 | Web and API | Next.js (TypeScript strict, ESM) on Vercel Pro. Two projects: `qmath-web`, `qmath-admin`. Functions pinned to `arn1`. Default function timeout 30 s, tutor stream 120 s |
 | Database | Supabase Postgres, one schema per module (§4.3). Row-Level Security on every table that a user-scoped client can reach |
 | Auth | Supabase Auth: email with verification, Google, Microsoft (Azure provider), Apple, optional TOTP MFA (required for admins). Custom access-token hook adds `qm:uid` (§10) |
-| Files | Supabase Storage: `content-assets` (CMS uploads), `content-published` (lesson bundles), `content-premium` (premium lesson bundles, private), `exam-artifacts` (AI-graded answers), `gdpr-exports`. Private buckets use signed URLs |
+| Files | Supabase Storage: `content-assets` (CMS uploads), `content-published` (lesson bundles), `content-premium` (premium lesson bundles, private), `exam-artifacts` (AI-graded answers), `gdpr-exports`. Private buckets use signed URLs, except `content-premium`, which the premium route reads with a token for a role scoped to that bucket |
 | Events and jobs | Per-module outbox table, `pgmq` queues, `pg_cron` schedules, `pg_net` to call consumer routes (§4.4, §7) |
 | AI | AWS Bedrock `eu.` profiles (Haiku 5.5, Sonnet 5.5, Nova Micro router). Credentials through Vercel OIDC federation to an IAM role, no long-lived keys ([operations](../operations/bedrock-account-setup.md)) |
 | Symbolic grading | Python 3.13 SymPy function on Vercel (`services/grader`), `arn1` |

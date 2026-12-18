@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(17);
 -- pgTAP lives in extensions; the grant is rolled back with the test.
 grant usage on schema extensions to qm_content_premium_reader;
 
@@ -20,6 +20,17 @@ select is(
 );
 select ok(pg_has_role('authenticator', 'qm_content_premium_reader', 'member'), 'Storage can switch to the reader role');
 select ok(not (select rolcanlogin from pg_roles where rolname = 'qm_content_premium_reader'), 'the reader cannot log in');
+select is(
+  (select array_agg(m) from unnest(array['profile', 'content', 'exams', 'tutor', 'analytics', 'adaptive', 'planner',
+     'notifications', 'gamification', 'billing', 'admin', 'public']) m
+   where has_schema_privilege('qm_content_premium_reader', m, 'usage')),
+  null, 'the reader has no way into any module schema'
+);
+select is(
+  (select array_agg(policyname) from pg_policies where schemaname = 'storage' and qual like '%content-premium%'
+     and not roles = array['qm_content_premium_reader']::name[]),
+  null, 'no other role, module roles included, has a policy on content-premium'
+);
 
 insert into storage.objects (bucket_id, name) values
   ('content-premium', 'en/courses/01J7TV0C00000000000000000A/hash/01J7TV0L00000000000000000A.json'),

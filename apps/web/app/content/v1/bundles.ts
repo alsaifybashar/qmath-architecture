@@ -46,10 +46,11 @@ export async function serveBundle(request: Request, fetchImpl: typeof fetch = fe
     throw problems.dependencyUnavailable();
   }
   if (!upstream.ok) {
-    // Storage wraps most errors in a 400 whose body carries the real status: 404 not found, 403 a rejected token.
+    // Storage wraps most errors in a 400 whose body carries the real status: 404 not found, 403 a rejected token;
+    // the gateway answers a bad apikey with a plain 401.
     const status = upstream.status === 400 ? await storageStatus(upstream) : String(upstream.status);
     if (status === '404') throw problems.notFound();
-    if (premium && status === '403') logJson({ level: 'error', msg: 'premium read token unusable', reason: 'rejected' });
+    if (premium && (status === '401' || status === '403')) logJson({ level: 'error', msg: 'premium read token unusable', reason: 'rejected' });
     // A 5xx lets the CDN fall back to its stale copy (stale-if-error).
     throw problems.dependencyUnavailable();
   }

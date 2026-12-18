@@ -71,9 +71,12 @@ describe('/content/v1/[...path]', () => {
     if (token) expect(logged).not.toContain(token);
   });
 
-  it('answers 503 and logs when Storage rejects the reader token', async () => {
+  it.each([
+    ['Storage rejects the reader token', () => storageError('403')],
+    ['the gateway rejects the apikey', () => new Response('', { status: 401 })],
+  ])('answers 503 and logs when %s', async (_name, response) => {
     const log = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    await expect(serveBundle(get(PREMIUM, ent('premium')), storage(storageError('403')))).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+    await expect(serveBundle(get(PREMIUM, ent('premium')), storage(response()))).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
     const logged = log.mock.calls.flat().join(' ');
     log.mockRestore();
     expect(logged).toContain('rejected');
