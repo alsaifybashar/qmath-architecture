@@ -176,26 +176,6 @@ export async function reviewItems(tx: Sql, userId: string, attemptId: string) {
   return rows;
 }
 
-/** The caller's item a review request is about, with its question type. */
-export async function reviewTarget(tx: Sql, userId: string, attemptId: string, questionId: string) {
-  const { rows } = await tx.query<{ status: ItemStatus | null; type: Question['type'] | null }>(
-    `select i.status, q.type from exams.attempt_items i left join exams.question_bank q on q.question_id = i.question_id
-      where i.user_id = $1 and i.attempt_id = $2 and i.question_id = $3`,
-    [userId, attemptId, questionId],
-  );
-  return rows[0];
-}
-
-export async function insertReviewRequest(
-  tx: Sql,
-  r: { requestId: string; userId: string; tenantId: string; attemptId: string; questionId: string; reason: string },
-): Promise<void> {
-  await tx.query(
-    `insert into exams.review_requests (request_id, user_id, tenant_id, attempt_id, question_id, reason) values ($1, $2, $3, $4, $5, $6)`,
-    [r.requestId, r.userId, r.tenantId, r.attemptId, r.questionId, r.reason],
-  );
-}
-
 /** The item with its attempt's state and its answer key, for autosave validation. */
 export async function itemForSave(tx: Sql, userId: string, attemptId: string, questionId: string) {
   const { rows } = await tx.query<Question & Pick<ExamRow, 'status' | 'deadline'> & { tolerance: string | null }>(

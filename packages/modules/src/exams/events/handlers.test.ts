@@ -58,7 +58,7 @@ describe('exams event handlers', () => {
     const [event] = outbox(calls);
     expect(event).toMatchObject({ 'detail-type': 'gdpr.erasure.completed', data: { userId: USER, module: 'exams' } });
     expect(Object.keys(event?.data['deletedCounts'] as object).sort()).toEqual(
-      ['ai_request_queue', 'attempt_items', 'attempts', 'entitlements', 'exam_artifacts', 'exercise_attempts', 'idempotency_keys', 'outbox', 'review_requests', 'symbolic_queue'],
+      ['ai_request_queue', 'attempt_items', 'attempts', 'entitlements', 'exam_artifacts', 'exercise_attempts', 'idempotency_keys', 'outbox', 'symbolic_queue'],
     );
     expect(event?.data['deletedCounts']).toMatchObject({ exam_artifacts: 3 });
   });

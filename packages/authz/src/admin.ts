@@ -11,7 +11,6 @@ export const ADMIN_GROUPS = [
   'cms-editor',
   'cms-reviewer',
   'auditor',
-  'grader',
 ] as const;
 
 export type AdminGroup = (typeof ADMIN_GROUPS)[number];

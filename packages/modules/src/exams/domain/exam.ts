@@ -163,19 +163,3 @@ export const toSummary = (row: ExamRow): Schemas['ExamSummary'] => ({
   startedAt: iso(row.created_at),
   ...(row.submitted_at === null ? {} : { submittedAt: iso(row.submitted_at) }),
 });
-
-/** Strict `ReviewRequestCreate`. */
-export function parseReviewRequest(input: unknown): { questionId: string; reason: string } {
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    throw problems.validationFailed([{ path: '', message: 'Body must be a JSON object' }]);
-  }
-  const body = input as Record<string, unknown>;
-  const errors = Object.keys(body)
-    .filter((name) => name !== 'questionId' && name !== 'reason')
-    .map((path) => ({ path, message: 'Unknown field' }));
-  if (typeof body['questionId'] !== 'string' || !ULID.test(body['questionId'])) errors.push({ path: 'questionId', message: 'Must be a ULID' });
-  const reason = body['reason'];
-  if (typeof reason !== 'string' || reason.trim() === '' || reason.length > 2000) errors.push({ path: 'reason', message: 'Must be 1 to 2000 characters' });
-  if (errors.length > 0) throw problems.validationFailed(errors);
-  return { questionId: body['questionId'] as string, reason: reason as string };
-}

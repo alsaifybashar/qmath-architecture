@@ -81,7 +81,6 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
             <p>
               <strong>{m.status[item.status]}</strong>
               {item.score !== undefined && item.maxScore !== undefined ? ` · ${m.points(item.score, item.maxScore)}` : null}
-              {item.provisional ? <span className="qm-badge"> {m.provisional}</span> : null}
             </p>
             {item.feedback ? <Markdown text={item.feedback} /> : null}
             {item.steps && item.steps.length > 0 ? (

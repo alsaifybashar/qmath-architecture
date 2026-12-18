@@ -28,7 +28,7 @@ describe('gateFromMe', () => {
 
 describe('visibleSections', () => {
   it('follows the roles: each role sees overview plus its own sections', () => {
-    expect(visibleSections(['admin-support'])).toEqual(['overview', 'users', 'gdpr', 'grading', 'maintenance', 'health']);
+    expect(visibleSections(['admin-support'])).toEqual(['overview', 'users', 'gdpr', 'maintenance', 'health']);
     expect(visibleSections(['admin-finance'])).toEqual(['overview', 'billing']);
     expect(visibleSections(['cms-editor'])).toEqual(['overview', 'content']);
     expect(visibleSections(['cms-reviewer'])).toEqual(['overview', 'content']);
@@ -47,5 +47,6 @@ describe('visibleSections', () => {
   it('recognises only known section keys', () => {
     expect(isSectionKey('flags')).toBe(true);
     expect(isSectionKey('api')).toBe(false);
+    expect(isSectionKey('grading')).toBe(false);
   });
 });

@@ -6,7 +6,6 @@ export type SectionKey =
   | 'gdpr'
   | 'billing'
   | 'content'
-  | 'grading'
   | 'maintenance'
   | 'health'
   | 'flags'
@@ -20,7 +19,6 @@ export const SECTIONS: readonly { key: SectionKey; groups: readonly AdminGroup[]
   { key: 'gdpr', groups: ['admin-support'] },
   { key: 'billing', groups: ['admin-finance'] },
   { key: 'content', groups: ['cms-editor', 'cms-reviewer'] },
-  { key: 'grading', groups: ['grader', 'admin-support'] },
   { key: 'maintenance', groups: ['admin-support'] },
   { key: 'health', groups: ['admin-support'] },
   { key: 'flags', groups: ['admin-super'] },

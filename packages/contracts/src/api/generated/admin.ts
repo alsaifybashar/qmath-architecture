@@ -1,46 +1,6 @@
 // Generated from packages/contracts/openapi by `pnpm run openapi:generate`. Do not edit.
 
 export interface paths {
-    "/v1/ai/needs-review": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Retired (ADR-0047). No human review of AI grades; the route is not served
-         * @deprecated
-         */
-        get: operations["listNeedsReview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/ai/needs-review/{requestId}/{questionId}/decision": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Retired (ADR-0047). No human review of AI grades; the route is not served
-         * @deprecated
-         */
-        post: operations["decideNeedsReview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/ai/spend-cap": {
         parameters: {
             query?: never;
@@ -819,11 +779,8 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * @description grader is retired with human review of AI grades (ADR-0047) and is no longer granted.
-         * @enum {string}
-         */
-        AdminGroup: "admin-support" | "admin-finance" | "admin-super" | "cms-editor" | "cms-reviewer" | "grader" | "auditor";
+        /** @enum {string} */
+        AdminGroup: "admin-support" | "admin-finance" | "admin-super" | "cms-editor" | "cms-reviewer" | "auditor";
         /** @description Operational dashboard, cached 5 minutes. */
         AdminHealth: {
             /** @description Monthly availability SLI. */
@@ -1160,22 +1117,6 @@ export interface components {
         };
         /** @enum {string} */
         ModuleName: "profile" | "content" | "exams" | "tutor" | "analytics" | "adaptive" | "planner" | "notifications" | "gamification" | "billing" | "admin";
-        /** @deprecated */
-        NeedsReviewItem: {
-            ageHours?: number;
-            finalScore?: number;
-            provisional: boolean;
-            questionId: components["schemas"]["Id"];
-            queuedAt: components["schemas"]["Timestamp"];
-            /** @enum {string} */
-            reason: "NEEDS_REVIEW" | "GUARDRAIL" | "STUDENT_REQUEST";
-            requestId: components["schemas"]["Id"];
-        };
-        /** @deprecated */
-        NeedsReviewPage: {
-            items: components["schemas"]["NeedsReviewItem"][];
-            nextCursor: components["schemas"]["NextCursor"];
-        };
         /** @description Opaque cursor, or null on the last page. */
         NextCursor: string | null;
         /** @description RFC 9457 problem details, served as application/problem+json. */
@@ -1257,11 +1198,6 @@ export interface components {
             amount?: number;
             chargeId: string;
             reason: string;
-        };
-        /** @deprecated */
-        ReviewDecision: {
-            feedback: string;
-            score: number;
         };
         SubscriptionCancelRequest: {
             /** @enum {string} */
@@ -1428,71 +1364,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    listNeedsReview: {
-        parameters: {
-            query?: {
-                /** @description Opaque cursor from a previous nextCursor. */
-                cursor?: components["parameters"]["Cursor"];
-                limit?: components["parameters"]["Limit"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NeedsReviewPage"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            503: components["responses"]["ServiceUnavailable"];
-            default: components["responses"]["ProblemDefault"];
-        };
-    };
-    decideNeedsReview: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                questionId: components["parameters"]["QuestionId"];
-                requestId: components["parameters"]["RequestId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviewDecision"];
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NeedsReviewItem"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            503: components["responses"]["ServiceUnavailable"];
-            default: components["responses"]["ProblemDefault"];
-        };
-    };
     getAiSpendCap: {
         parameters: {
             query?: never;
