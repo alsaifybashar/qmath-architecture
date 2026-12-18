@@ -6,6 +6,7 @@ import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/mo
 import { createContentApi, usableEntitlementKey } from '../../../../../packages/modules/dist/content/index.js';
 import type { ContentApi } from '../../../../../packages/modules/dist/content/index.js';
 import { route } from '../../../../../packages/server/dist/next/index.js';
+import { premiumReadTokenProblem } from '@qmath/modules/content/premium-access';
 import { entitlementKeys } from '../../content/v1/premium';
 
 let api: ContentApi | undefined;
@@ -25,7 +26,8 @@ function build(): ContentApi {
     configured: () =>
       Boolean(process.env['CONTENT_DATABASE_URL'] && supabaseUrl && process.env['SUPABASE_ANON_KEY']) &&
       entitlementKeys().length > 0 &&
-      entitlementKeys().every(usableEntitlementKey),
+      entitlementKeys().every(usableEntitlementKey) &&
+      premiumReadTokenProblem(process.env['CONTENT_PREMIUM_READ_TOKEN'], Date.now()) === undefined,
     version: process.env['VERCEL_GIT_COMMIT_SHA'] ?? 'dev',
   });
 }

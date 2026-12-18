@@ -22,6 +22,8 @@ const PUBLISHER_LOCK = `select pg_try_advisory_xact_lock(hashtextextended('conte
 export interface PublishStore {
   /** `content-published`, served at `/content/v1/{key}` through the Vercel CDN. */
   putPublic(key: string, json: string): Promise<void>;
+  /** `content-premium`, private: served at `/content/v1/premium/{key}` only after the entitlement check. */
+  putPremium(key: string, json: string): Promise<void>;
   /** A private bucket for tutor context packs and grading packs, read by key and never served. */
   putPrivate(key: string, json: string): Promise<void>;
 }
@@ -166,7 +168,10 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
         body: version.body,
         ...(question ? { question } : {}),
       });
-      if (artifacts.bundle) await deps.store.putPublic(artifacts.bundle.key, artifacts.bundle.json);
+      if (artifacts.bundle) {
+        const { key, json, premium } = artifacts.bundle;
+        await (premium ? deps.store.putPremium(key, json) : deps.store.putPublic(key, json));
+      }
       for (const pack of [artifacts.contextPack, artifacts.gradingPack]) if (pack) await deps.store.putPrivate(pack.key, pack.json);
       contextPackKey = artifacts.contextPack?.key;
       await tx.query(
@@ -263,11 +268,18 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
 }
 
 /** Supabase Storage through its S3 protocol. Packs go to `content-assets`, which is private. */
-export function s3PublishStore(client: S3Client, buckets = { public: 'content-published', private: 'content-assets' }): PublishStore {
+export function s3PublishStore(
+  client: S3Client,
+  buckets = { public: 'content-published', premium: 'content-premium', private: 'content-assets' },
+): PublishStore {
   const put = async (bucket: string, key: string, json: string) => {
     await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: json, ContentType: 'application/json' }), {
       abortSignal: AbortSignal.timeout(5_000),
     });
   };
-  return { putPublic: (key, json) => put(buckets.public, key, json), putPrivate: (key, json) => put(buckets.private, key, json) };
+  return {
+    putPublic: (key, json) => put(buckets.public, key, json),
+    putPremium: (key, json) => put(buckets.premium, key, json),
+    putPrivate: (key, json) => put(buckets.private, key, json),
+  };
 }

@@ -45,6 +45,7 @@ describe.skipIf(url === undefined)('ADR-0047 question solutions against Postgres
         db,
         store: {
           putPublic: async (key, json) => void stored.push({ bucket: 'public', key, json }),
+          putPremium: async (key, json) => void stored.push({ bucket: 'premium', key, json }),
           putPrivate: async (key, json) => void stored.push({ bucket: 'private', key, json }),
         },
         purge: async () => undefined,

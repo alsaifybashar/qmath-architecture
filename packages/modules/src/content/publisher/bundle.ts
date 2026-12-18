@@ -20,8 +20,11 @@ export interface PublishItem {
 
 export interface Artifacts {
   contentHash: string;
-  /** Key in `content-published`: served at `/content/v1/{key}`, immutable. */
-  bundle?: { key: string; json: string };
+  /**
+   * Served at `/content/v1/{key}`, immutable: from `content-published`, or for premium from the private `content-premium`
+   * at `/content/v1/premium/{key}`, behind the entitlement cookie.
+   */
+  bundle?: { key: string; json: string; premium: boolean };
   /** Keys in the private bucket, never served. */
   contextPack?: { key: string; json: string };
   gradingPack?: { key: string; json: string };
@@ -40,12 +43,15 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 // shortcut: about 3 characters per token is conservative for Markdown with LaTeX; use the Bedrock token count if packs come near the cap.
 export const estimateTokens = (text: string) => Math.ceil(text.length / 3);
 
-export function lessonBundlePath(locale: Locale, courseId: string, premium: boolean, hash: string, lessonId: string): string {
-  return `${premium ? 'premium/' : ''}${locale}/courses/${courseId}/${hash}/${lessonId}.json`;
+export function lessonBundlePath(locale: Locale, courseId: string, hash: string, lessonId: string): string {
+  return `${locale}/courses/${courseId}/${hash}/${lessonId}.json`;
 }
 
+/** The URL path a bundle is served at. Premium bundles are never reachable by a Storage URL. */
+export const bundleUrlPath = (premium: boolean, key: string) => `/content/v1/${premium ? 'premium/' : ''}${key}`;
+
 /**
- * Builds what one published version puts in Storage. Lessons get a public bundle (premium ones under `premium/`) and a
+ * Builds what one published version puts in Storage. Lessons get a bundle (premium ones in the private bucket) and a
  * tutor context pack; exercises and exam questions get a grading pack, which may hold answers and so is never public.
  */
 export function buildArtifacts(item: PublishItem): Artifacts {
@@ -64,7 +70,7 @@ export function buildArtifacts(item: PublishItem): Artifacts {
     if (estimateTokens(pack) > MAX_PACK_TOKENS) throw new PublishRejected('CONTEXT_PACK_TOO_LARGE');
     return {
       contentHash,
-      bundle: { key: lessonBundlePath(item.locale, item.courseId, item.premium, contentHash, item.itemId), json },
+      bundle: { key: lessonBundlePath(item.locale, item.courseId, contentHash, item.itemId), json, premium: item.premium },
       contextPack: { key: `context-packs/${item.itemId}/${item.version}.json`, json: pack },
     };
   }
@@ -104,7 +110,7 @@ export interface OutlineLesson {
 /** The static outline also tells the client where each lesson bundle is, as `bundlePath` under `/content/v1/`. */
 export function buildOutline(locale: Locale, course: { id: string; slug: string }, rows: readonly OutlineLesson[]) {
   const outline = toOutline(course, rows);
-  const paths = new Map(rows.map((r) => [r.lesson_id, `/content/v1/${lessonBundlePath(locale, course.id, r.premium, r.content_hash, r.lesson_id)}`]));
+  const paths = new Map(rows.map((r) => [r.lesson_id, bundleUrlPath(r.premium, lessonBundlePath(locale, course.id, r.content_hash, r.lesson_id))]));
   return {
     ...outline,
     chapters: outline.chapters.map((c) => ({ ...c, lessons: c.lessons.map((l) => ({ ...l, bundlePath: paths.get(l.lessonId) })) })),

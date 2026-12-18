@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { signEntitlement } from '../domain/entitlement.js';
-import { checkPremiumRequest, publicBundle } from './index.js';
+import { checkPremiumRequest, premiumReadTokenProblem, publicBundle } from './index.js';
 
 const KEY = 'k'.repeat(32);
 const OLD_KEY = 'o'.repeat(32);
@@ -12,10 +12,10 @@ const premium = signEntitlement('premium', KEY, NOW);
 const code = (d: ReturnType<typeof checkPremiumRequest>) => (d.ok ? 'OK' : d.problem.code);
 
 describe('premium access gate', () => {
-  it('serves a premium cookie the bucket path with a private immutable cache', () => {
+  it('serves a premium cookie the content-premium key with a private immutable cache', () => {
     expect(checkPremiumRequest(PATH, premium, [KEY], NOW)).toEqual({
       ok: true,
-      objectKey: `premium/sv/courses/01JTESTC0VRSE0000000000000/${HASH}/lessons/01JTEST1TEM00000000000000A.json`,
+      objectKey: `sv/courses/01JTESTC0VRSE0000000000000/${HASH}/lessons/01JTEST1TEM00000000000000A.json`,
       cacheControl: 'private, max-age=31536000, immutable',
     });
   });
@@ -85,5 +85,21 @@ describe('public bundle paths', () => {
     ]) {
       expect(publicBundle(path)).toBeUndefined();
     }
+  });
+});
+
+describe('premium read token', () => {
+  const jwt = (payload: unknown) => `h.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.s`;
+
+  it('accepts an unexpired token', () => {
+    expect(premiumReadTokenProblem(jwt({ role: 'qm_content_premium_reader', exp: NOW / 1000 + 60 }), NOW)).toBeUndefined();
+  });
+
+  it('fails closed on a missing, expired or malformed token', () => {
+    expect(premiumReadTokenProblem(undefined, NOW)).toBe('missing');
+    expect(premiumReadTokenProblem('', NOW)).toBe('missing');
+    expect(premiumReadTokenProblem(jwt({ exp: NOW / 1000 }), NOW)).toBe('expired');
+    expect(premiumReadTokenProblem(jwt({ role: 'x' }), NOW)).toBe('malformed');
+    expect(premiumReadTokenProblem('not-a-jwt', NOW)).toBe('malformed');
   });
 });

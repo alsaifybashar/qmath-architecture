@@ -41,7 +41,42 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    - `qmath_app_base_url`: the origin of the web deployment that runs the consumers (the dev production URL of `qmath-web`, with no trailing slash);
    - `qmath_consumer_secret`: 32 random bytes in hex, the same value as the Vercel variable `CONSUMER_SECRET`.
 9. Auth settings: set the site URL, and add the redirect URLs, including the preview wildcard `https://qmath-web-*-<team-slug>.vercel.app/**` and the admin preview equivalent. Turn on TOTP MFA (admin routes need `aal2`). When PLT-05 ships, it records the custom access-token hook and the providers here.
-10. Wait to create `qmath-prod` until launch preparation. It uses the same steps, a separate GitHub environment, and the Pro plan.
+10. **Premium reader token** (`CONTENT_PREMIUM_READ_TOKEN`). The `/content/v1/premium/*` route reads premium lessons from the private bucket `content-premium` after the entitlement cookie check. It uses a JWT for the role `qm_content_premium_reader`, which can read that bucket and nothing else (migration `20261222100000_content_premium_bucket.sql`). The Storage S3 key and `service_role` never appear in a request path. The project signs JWTs with asymmetric keys (`@qmath/authz` verifies ES256/RS256 against the JWKS), so mint the token with a signing key you import:
+    1. On a trusted machine, in an empty directory outside the repository: `pnpm exec supabase gen signing-key --algorithm ES256 > premium-reader-key.json`. The file is a JWK that includes the private part `d`.
+    2. Go to Dashboard → Project settings → JWT Keys → **Create standby key** → import an existing private key, and paste the JWK. Do not rotate to it: Auth keeps signing user tokens with the current key. Wait 20 minutes for the JWKS cache to update.
+    3. Mint a token valid for one year. Run this from `packages/authz`, where `jose` is installed:
+
+       ```sh
+       KEY_FILE=/path/to/premium-reader-key.json node --input-type=module -e '
+       import { importJWK, SignJWT } from "jose";
+       import { readFileSync } from "node:fs";
+       const { key_ops, ...jwk } = [JSON.parse(readFileSync(process.env.KEY_FILE, "utf8"))].flat()[0];
+       console.log(await new SignJWT({ role: "qm_content_premium_reader" })
+         .setProtectedHeader({ alg: "ES256", kid: jwk.kid, typ: "JWT" })
+         .setAudience("qm-content-premium").setIssuedAt().setExpirationTime("365d")
+         .sign(await importJWK(jwk, "ES256")));'
+       ```
+
+       The audience `qm-content-premium` means no `/api` route accepts the token: those routes require `authenticated`.
+    4. Check it: `curl -s "$NEXT_PUBLIC_SUPABASE_URL/storage/v1/object/authenticated/content-premium/x" -H "authorization: Bearer <token>" -H "apikey: $SUPABASE_ANON_KEY"`.
+       - `"Object not found"` means Storage accepted the token.
+       - `"AccessDenied"` or a `jwt` error means Storage did not accept the standby key. Then rotate to the imported key under JWT Keys. Signed-in users stay signed in, and the old key stays trusted.
+    5. Delete `premium-reader-key.json`; rotation never reuses a key. Set `CONTENT_PREMIUM_READ_TOKEN` in `qmath-web` for Production and Preview (step 2.6), then redeploy. While the token is missing, malformed or expired, premium lessons and the content health route answer `503 DEPENDENCY_UNAVAILABLE`. The log line gives the reason but never the token.
+    6. Put the token's expiry date in the calendar. **Rotate** a month before it: repeat steps 1–5 with a new key, and once the new token is live, revoke the previous imported key. **If the token leaks**, revoke its key at once; premium lessons answer 503 until a new token is set.
+    7. **Once per project, after the first deploy of this change:** move premium bundles published before it out of the public bucket. Use the Storage S3 key (Storage → S3 Configuration), from an operator machine only, never from the app:
+
+       ```sh
+       export AWS_ACCESS_KEY_ID=<key id> AWS_SECRET_ACCESS_KEY=<secret> AWS_DEFAULT_REGION=eu-north-1
+       S3=https://<project-ref>.storage.supabase.co/storage/v1/s3
+       aws s3 cp --recursive s3://content-published/premium/ ./premium/ --endpoint-url $S3
+       aws s3 cp --recursive ./premium/ s3://content-premium/ --content-type application/json --endpoint-url $S3
+       aws s3 ls --recursive s3://content-premium/ --endpoint-url $S3   # the same keys, without premium/
+       aws s3 rm --recursive s3://content-published/premium/ --endpoint-url $S3
+       rm -r ./premium
+       ```
+
+       Until the copy runs, already published premium lessons answer 404, and new publishes go straight to `content-premium`.
+11. Wait to create `qmath-prod` until launch preparation. It uses the same steps, a separate GitHub environment, and the Pro plan.
 
 **Cost:** Free plan while there is only dev. Free projects pause after a week without activity, and there are no daily backups. Pro costs USD 25/month per organization, which includes USD 10 of compute credit (one small instance), plus about USD 10/month for each additional project. Set the spend cap on.
 
@@ -67,6 +102,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | web | `APP_BASE_URL` | the public origin of `qmath-web` | now |
    | web | `GRADER_URL`, `GRADER_SECRET` | the `qmath-grader` origin, and the same value as that project's `GRADER_SECRET` | now |
    | web | `CONTENT_ENTITLEMENT_KEYS`, `BILLING_PLANS` | the content and billing modules define the formats | now |
+   | web | `CONTENT_PREMIUM_READ_TOKEN` | the premium reader token, step 1.10 (rotate yearly) | now |
    | admin | `ADMIN_APP_ORIGINS` | the admin origins, comma-separated | now |
    | admin | `CRON_SECRET` | random; Vercel Cron sends it to `/api/internal/jobs/audit-export` | now |
    | web, admin | `QMATH_CSP_REPORT_ONLY` | `true` for the first previews, then remove | now |
