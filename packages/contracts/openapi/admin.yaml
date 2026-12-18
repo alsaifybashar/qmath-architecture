@@ -267,6 +267,26 @@ paths:
         '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
         '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/users/{userId}/complimentary/revoke:
+    post:
+      operationId: revokeComplimentary
+      summary: Revoke the user's live complimentary grants. Emits subscription.changed when no Stripe subscription keeps premium. 404 without a live grant
+      x-qmath-auth: admin:admin-super+stepup
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ComplimentaryRevokeRequest' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/SubscriptionState' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/cms/courses:
     get:
       operationId: listCmsCourses
@@ -1033,9 +1053,11 @@ components:
         createdAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
     UserBilling:
       type: object
-      required: [subscription, invoices, charges]
+      required: [subscription, source, stripeStatus, invoices, charges]
       properties:
         subscription: { $ref: '#/components/schemas/SubscriptionState' }
+        source: { type: string, enum: [stripe, complimentary, none], description: 'What grants the effective tier.' }
+        stripeStatus: { type: [string, 'null'], description: 'Status of the newest Stripe subscription, null when the user never subscribed.' }
         invoices: { type: array, items: { $ref: '#/components/schemas/Invoice' } }
         charges: { type: array, items: { $ref: '#/components/schemas/Charge' } }
     RefundRequest:
@@ -1065,7 +1087,15 @@ components:
       required: [until, reason]
       additionalProperties: false
       properties:
-        until: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        until:
+          $ref: 'shared.yaml#/components/schemas/Timestamp'
+          description: In the future and at most 12 months ahead, else 400 VALIDATION_FAILED.
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    ComplimentaryRevokeRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
         reason: { type: string, minLength: 1, maxLength: 500 }
     CmsState:
       type: string

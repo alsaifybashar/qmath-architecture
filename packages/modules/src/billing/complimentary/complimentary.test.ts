@@ -9,7 +9,7 @@ import { fakeDb } from '../../fake-db.test-helper.js';
 import { effectiveTier, type Entitlement } from '../domain/effective-tier.js';
 import { createBillingAdmin } from '../admin/index.js';
 import { createBillingApi } from '../api/handlers.js';
-import { createComplimentaryHandler, endComplimentaryGrants, grantComplimentary } from './index.js';
+import { createComplimentaryHandler, createComplimentaryRevokeHandler, endComplimentaryGrants, grantComplimentary, revokeComplimentary } from './index.js';
 
 const USER = '01JTESTB07BVSER00000000001';
 const KEY = '01JTESTB07BKEY000000000001';
@@ -42,13 +42,21 @@ function memoryStore(): IdempotencyStore {
   };
 }
 
+const GRANT = '01JTESTB07BGRANT0000000001';
+
 /** The real withAdmin over a fake admin.admins and audit log, with a fake billing database. */
-function harness(opts: { roles?: readonly string[] | undefined; claims?: object; stripe?: object; tombstoned?: boolean } = {}) {
+function harness(opts: { roles?: readonly string[] | undefined; claims?: object; stripe?: object; tombstoned?: boolean; live?: Date } = {}) {
   const admin = fakeAdminDb({ roles: 'roles' in opts ? opts.roles && [...opts.roles] : ['admin-super'] });
   let granted: Date | undefined;
+  let live = opts.live;
   const billing = fakeDb((text, values) => {
     if (text.includes('insert into billing.complimentary_grants')) granted = values[2] as Date;
-    if (text.includes('from billing.complimentary_grants')) return [{ until: granted ?? null }];
+    if (text.includes('update billing.complimentary_grants')) {
+      const revoked = live ? [{ grant_id: GRANT, until: live }] : [];
+      live = undefined;
+      return revoked;
+    }
+    if (text.includes('from billing.complimentary_grants')) return [{ until: granted ?? live ?? null }];
     if (text.includes('from billing.subscriptions')) return opts.stripe ? [opts.stripe] : [];
     if (text.includes('billing.tombstones')) return opts.tombstoned ? [{ '?column?': 1 }] : [];
     return [];
@@ -60,14 +68,15 @@ function harness(opts: { roles?: readonly string[] | undefined; claims?: object;
     now: () => NOW,
   });
   const handler = createComplimentaryHandler(withAdmin, billing.db, () => NOW);
-  const call = (body: unknown, { userId = USER, key = KEY as string | null } = {}) => {
+  const revokeHandler = createComplimentaryRevokeHandler(withAdmin, billing.db, () => NOW);
+  const call = (body: unknown, { userId = USER, key = KEY as string | null, revoke = false } = {}) => {
     const headers: Record<string, string> = { authorization: 'Bearer t', ...(key === null ? {} : { 'idempotency-key': key }) };
-    const request = new Request(`https://admin.test/api/admin/v1/users/${userId}/complimentary`, {
+    const request = new Request(`https://admin.test/api/admin/v1/users/${userId}/complimentary${revoke ? '/revoke' : ''}`, {
       method: 'POST',
       headers,
       body: typeof body === 'string' ? body : JSON.stringify(body),
     });
-    return handler(request, { correlationId: '01JTESTB07BC0RRE1AT10N0001', headers }, { params: Promise.resolve({ userId }) }) as Promise<HttpResult>;
+    return (revoke ? revokeHandler : handler)(request, { correlationId: '01JTESTB07BC0RRE1AT10N0001', headers }, { params: Promise.resolve({ userId }) }) as Promise<HttpResult>;
   };
   const events = () =>
     billing.calls.filter((c) => c.text.includes('outbox (event_id')).map((c) => assertPublishable('billing', JSON.parse(c.values[3] as string)));
@@ -155,10 +164,95 @@ describe('POST /api/admin/v1/users/{userId}/complimentary', () => {
     expect(h.events()).toEqual([]);
   });
 
+  it('caps a grant at 12 months ahead', async () => {
+    const h = harness();
+    const year = new Date(NOW);
+    year.setUTCMonth(year.getUTCMonth() + 12);
+    await expect(h.call({ ...body, until: new Date(year.getTime() + 1000).toISOString() })).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+    expect(h.events()).toEqual([]);
+    await expect(h.call({ ...body, until: year.toISOString() }, { key: '01JTESTB07BKEY000000000002' })).resolves.toMatchObject({ status: 200 });
+  });
+
   it('the billing port re-checks the role, so a direct call without admin-super is refused', async () => {
     const { db, calls } = fakeDb();
     const finance = { adminId: ADMIN_ID, groups: ['admin-finance'] } as never;
     await expect(grantComplimentary(db, finance, USER, UNTIL, { correlationId: 'c', nowMs: NOW })).rejects.toMatchObject({ status: 403 });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('POST /api/admin/v1/users/{userId}/complimentary/revoke', () => {
+  const revokeBody = { reason: 'Grant was a mistake, ticket 4712' };
+  const canceledSub = { tier: 'free', status: 'canceled', current_period_end: null, cancel_at_period_end: false };
+
+  it('ends the live grant, emits the downgrade in the same transaction and keeps the reason in the audit log only', async () => {
+    const h = harness({ stripe: canceledSub, live: UNTIL });
+    const result = await h.call(revokeBody, { revoke: true });
+    expect(result).toMatchObject({ status: 200, body: { tier: 'free', status: 'canceled', currentPeriodEnd: null, cancelAtPeriodEnd: false } });
+    expect(result.body).not.toHaveProperty('complimentaryUntil');
+    expect(await h.call(revokeBody, { revoke: true })).toEqual(result);
+
+    const update = h.billing.calls.find((c) => c.text.includes('update billing.complimentary_grants'));
+    expect(update?.values).toEqual([USER, new Date(NOW)]);
+    expect(update?.text).toContain('until > $2');
+    const events = h.events();
+    expect(events).toHaveLength(1);
+    expect(events[0]?.data).toEqual({
+      userId: USER,
+      subscriptionId: GRANT,
+      previousTier: 'premium',
+      tier: 'free',
+      status: 'canceled',
+      currentPeriodEnd: new Date(NOW).toISOString().replace('.000Z', 'Z'),
+      cancelAtPeriodEnd: false,
+      changeReason: 'complimentary',
+      stripeEventId: GRANT,
+      stripeEventCreated: NOW / 1000,
+    });
+    expect(events[0]?.meta.correlationId).toBe('01JTESTB07BC0RRE1AT10N0001');
+    expect(h.billing.calls.every((c) => c.actor.kind === 'system')).toBe(true);
+    expect(JSON.stringify(h.billing.calls)).not.toContain('ticket 4712');
+    expect(h.audits.map((a) => [a.phase, a.action, a.targetId, a.reason, a.result])).toEqual([
+      ['intent', 'user.complimentary.revoke', USER, null, null],
+      ['outcome', 'user.complimentary.revoke', USER, revokeBody.reason, 'SUCCESS'],
+      ['intent', 'user.complimentary.revoke', USER, null, null],
+      ['outcome', 'user.complimentary.revoke', USER, revokeBody.reason, 'SUCCESS'],
+    ]);
+  });
+
+  it('emits nothing when Stripe keeps the user premium, and needs no Idempotency-Key', async () => {
+    const h = harness({ stripe: { tier: 'premium', status: 'active', current_period_end: new Date(NOW + DAY), cancel_at_period_end: false }, live: UNTIL });
+    expect((await h.call(revokeBody, { revoke: true, key: null })).body).toMatchObject({ tier: 'premium', status: 'active' });
+    expect(h.events()).toEqual([]);
+  });
+
+  it('answers 404 without a live grant (none, expired, revoked) or for an erased user, and emits nothing', async () => {
+    for (const h of [harness({ stripe: canceledSub }), harness({ live: UNTIL, tombstoned: true })]) {
+      await expect(h.call(revokeBody, { revoke: true })).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+      expect(h.events()).toEqual([]);
+    }
+  });
+
+  it('refuses other admin roles and a stale step-up before anything is written, and validates the body', async () => {
+    for (const [opts, status, code] of [
+      [{ roles: undefined }, 403, 'FORBIDDEN'],
+      [{ roles: ['admin-finance', 'admin-support'] }, 403, 'FORBIDDEN'],
+      [{ claims: { amr: [{ method: 'totp', timestamp: NOW / 1000 - 3600 }] } }, 401, 'STEP_UP_REQUIRED'],
+    ] as const) {
+      const h = harness({ ...opts, live: UNTIL });
+      await expect(h.call(revokeBody, { revoke: true })).rejects.toMatchObject({ status, code });
+      expect(h.billing.calls).toEqual([]);
+    }
+    const h = harness({ live: UNTIL });
+    for (const bad of [{}, { reason: '' }, { ...revokeBody, until: UNTIL.toISOString() }]) {
+      await expect(h.call(bad, { revoke: true, key: null })).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+    }
+    expect(h.billing.calls).toEqual([]);
+  });
+
+  it('the billing port re-checks the role', async () => {
+    const { db, calls } = fakeDb();
+    await expect(revokeComplimentary(db, { adminId: ADMIN_ID, groups: ['admin-finance'] } as never, USER, { correlationId: 'c' })).rejects.toMatchObject({ status: 403 });
     expect(calls).toEqual([]);
   });
 });
@@ -235,6 +329,14 @@ describe.skipIf(url === undefined)('complimentary grants against Postgres as qm_
       expect(await endComplimentaryGrants(db, now + 180_000)).toEqual({ ended: 1, downgraded: 1 });
       expect((await events(client, C)).at(-1)).toMatchObject({ tier: 'free' });
 
+      // An admin revoke ends the grant and emits the downgrade at once; a second revoke finds nothing live.
+      const E = '01JTESTB07BE00000000000001';
+      await grantComplimentary(db, superAdmin, E, new Date(now + 10 * DAY), { correlationId: 'it', nowMs: now });
+      expect(await revokeComplimentary(db, superAdmin, E, { correlationId: 'it', nowMs: now + 1000 })).toMatchObject({ tier: 'free' });
+      expect((await events(client, E)).at(-1)).toMatchObject({ previousTier: 'premium', tier: 'free', changeReason: 'complimentary' });
+      await expect(revokeComplimentary(db, superAdmin, E, { correlationId: 'it', nowMs: now + 2000 })).rejects.toMatchObject({ status: 404 });
+      expect(await endComplimentaryGrants(db, now + 3000)).toEqual({ ended: 0, downgraded: 0 });
+
       // RLS: a student transaction sees only their own grant.
       await client.query('set local role qm_billing');
       await client.query("select set_config('qm.actor', '', true), set_config('request.jwt.claims', $1, true)", [JSON.stringify({ 'qm:uid': A })]);
@@ -296,18 +398,25 @@ describe.skipIf(url === undefined)('complimentary grants against Postgres as qm_
         const request = new Request('https://qmath.test/api/billing/v1/subscription');
         return (await api.getSubscription(request, { correlationId: 'it', headers: {} }, undefined)).body;
       };
-      const comp = { tier: 'premium', status: 'active', currentPeriodEnd: '2099-01-01T00:00:00.000Z', cancelAtPeriodEnd: true };
-      const none = { tier: 'free', status: 'none', currentPeriodEnd: null, cancelAtPeriodEnd: false };
+      const comp = { tier: 'premium', status: 'active', currentPeriodEnd: '2099-01-01T00:00:00.000Z', cancelAtPeriodEnd: true, complimentaryUntil: '2099-01-01T00:00:00.000Z' };
+      const none = { tier: 'free', status: 'none', currentPeriodEnd: null, cancelAtPeriodEnd: false, complimentaryUntil: null };
       expect(await read(users.grantOnly)).toEqual(comp);
       expect(await read(users.canceledDuringGrant)).toEqual(comp);
-      expect(await read(users.paidWithGrant)).toEqual({ tier: 'premium', status: 'active', currentPeriodEnd: '2027-06-01T00:00:00.000Z', cancelAtPeriodEnd: false });
+      expect(await read(users.paidWithGrant)).toEqual({
+        tier: 'premium',
+        status: 'active',
+        currentPeriodEnd: '2027-06-01T00:00:00.000Z',
+        cancelAtPeriodEnd: false,
+        complimentaryUntil: comp.complimentaryUntil,
+      });
       expect(await read(users.expired)).toEqual(none);
       expect(await read(users.revoked)).toEqual(none);
 
       const admin = createBillingAdmin({ db, stripe: {} as never, now: () => now });
       const finance = { adminId: ADMIN_ID, groups: ['admin-finance'] } as never;
-      expect((await admin.getUserBilling(finance, users.canceledDuringGrant)).subscription).toEqual({ ...comp, complimentaryUntil: until });
-      expect((await admin.getUserBilling(finance, users.revoked)).subscription).toEqual(none);
+      expect((await admin.getUserBilling(finance, users.canceledDuringGrant)).subscription).toEqual(comp);
+      const { complimentaryUntil: _, ...noneState } = none;
+      expect((await admin.getUserBilling(finance, users.revoked)).subscription).toEqual(noneState);
     } finally {
       await client.query('rollback');
       await client.end();

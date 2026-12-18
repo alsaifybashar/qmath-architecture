@@ -93,14 +93,20 @@ describe('GET /v1/subscription', () => {
   it('reads the verified user’s subscription as the student', async () => {
     const { api, calls } = setup(withRows(subRow('active')));
     const { result } = await call(api.getSubscription, { path: '/subscription' });
-    expect(result?.body).toEqual({ tier: 'premium', status: 'active', currentPeriodEnd: '2027-01-12T10:00:00.000Z', cancelAtPeriodEnd: false });
+    expect(result?.body).toEqual({
+      tier: 'premium',
+      status: 'active',
+      currentPeriodEnd: '2027-01-12T10:00:00.000Z',
+      cancelAtPeriodEnd: false,
+      complimentaryUntil: null,
+    });
     expect(contractErrors('Subscription', result?.body)).toEqual([]);
     expect(calls[0]).toMatchObject({ actor: { kind: 'student', claims }, values: [USER] });
   });
 
   it('answers free/none for a user who never subscribed', async () => {
     const { result } = await call(setup().api.getSubscription, { path: '/subscription?sync=true' });
-    expect(result?.body).toEqual({ tier: 'free', status: 'none', currentPeriodEnd: null, cancelAtPeriodEnd: false });
+    expect(result?.body).toEqual({ tier: 'free', status: 'none', currentPeriodEnd: null, cancelAtPeriodEnd: false, complimentaryUntil: null });
     expect(contractErrors('Subscription', result?.body)).toEqual([]);
   });
 
@@ -116,7 +122,13 @@ describe('GET /v1/subscription', () => {
       expect(contractErrors('Subscription', result?.body)).toEqual([]);
       return { body: result?.body, calls };
     };
-    const COMP = { tier: 'premium', status: 'active', currentPeriodEnd: '2027-03-01T00:00:00.000Z', cancelAtPeriodEnd: true };
+    const COMP = {
+      tier: 'premium',
+      status: 'active',
+      currentPeriodEnd: '2027-03-01T00:00:00.000Z',
+      cancelAtPeriodEnd: true,
+      complimentaryUntil: '2027-03-01T00:00:00.000Z',
+    };
 
     it('shows premium until the grant ends for a user without a Stripe subscription, read as the student', async () => {
       const { body, calls } = await read(grant(undefined, LIVE));
@@ -134,11 +146,12 @@ describe('GET /v1/subscription', () => {
         status: 'active',
         currentPeriodEnd: '2027-01-12T10:00:00.000Z',
         cancelAtPeriodEnd: false,
+        complimentaryUntil: '2027-03-01T00:00:00.000Z',
       });
     });
 
     it('ignores a grant that expired before the job ended it, and a revoked or ended one (no live row)', async () => {
-      const none = { tier: 'free', status: 'none', currentPeriodEnd: null, cancelAtPeriodEnd: false };
+      const none = { tier: 'free', status: 'none', currentPeriodEnd: null, cancelAtPeriodEnd: false, complimentaryUntil: null };
       expect((await read(grant(undefined, new Date(NOW)))).body).toEqual(none);
       expect((await read(grant(undefined, null))).body).toEqual(none);
       const canceled = { ...subRow('canceled'), tier: 'free' };
@@ -147,6 +160,7 @@ describe('GET /v1/subscription', () => {
         status: 'canceled',
         currentPeriodEnd: '2027-01-12T10:00:00.000Z',
         cancelAtPeriodEnd: false,
+        complimentaryUntil: null,
       });
     });
   });

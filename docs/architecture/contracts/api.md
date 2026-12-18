@@ -237,7 +237,7 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/v1/plans` | public, not cached, firewall rate limit | **Fallback.** Plans and prices in SEK. Primary path: static `/config/plans.{locale}.json`, republished by billing on every price change |
-| GET | `/v1/subscription` | student | `{tier, status, currentPeriodEnd, cancelAtPeriodEnd}` from `billing.subscriptions`. `?sync=true` (1/min) re-reads Stripe |
+| GET | `/v1/subscription` | student | `{tier, status, currentPeriodEnd, cancelAtPeriodEnd, complimentaryUntil}`: the effective tier from `billing.subscriptions` and live complimentary grants; `complimentaryUntil` is the grant's end or `null`. `?sync=true` (1/min) re-reads Stripe |
 | POST | `/v1/checkout-session` | student, Idempotency-Key | `{priceId, locale}` → `{url}` (Stripe-hosted Checkout, `mode=subscription`) |
 | POST | `/v1/portal-session` | student | `{url}` for the Stripe Customer Portal |
 | POST | `/v1/webhooks/stripe` | stripe-sig, firewall rate limit | Raw body. Returns `200` after verify, dedup (`billing.stripe_events`) and enqueue (`billing_stripe`); `400` on a bad signature. Stripe API calls elsewhere in billing use 3 s × 2 attempts inside the 10 s route budget (ADR-0032) |
@@ -262,10 +262,11 @@ Timeouts (ADR-0032 intent): function `maxDuration` 30 s, route budget 25 s, modu
 | POST | `/v1/gdpr/requests/{requestId}/cancel` | admin:admin-support+stepup | Cancel an erasure during the 7-day grace. Emits `user.deletion.cancelled` |
 | GET | `/v1/gdpr/requests` | admin:admin-support | Trackers with per-module status, stuck list |
 | POST | `/v1/gdpr/requests/{requestId}/redrive` | admin:admin-super | Re-emit to failed modules. Returns `202 {jobId}` |
-| GET | `/v1/users/{userId}/billing` | admin:admin-finance | Subscription, invoices and charges (through Stripe) |
+| GET | `/v1/users/{userId}/billing` | admin:admin-finance | Subscription (effective tier, `complimentaryUntil`), `source` (`stripe` \| `complimentary` \| `none`), `stripeStatus`, invoices and charges (through Stripe). Audited as `user.billing.view` |
 | POST | `/v1/users/{userId}/refunds` | admin:admin-finance+stepup, Idempotency-Key | `{chargeId, amount?, reason}`. Emits `refund.issued` |
 | POST | `/v1/users/{userId}/subscription/cancel` | admin:admin-finance+stepup, Idempotency-Key | `{at: now\|period_end}` |
-| POST | `/v1/users/{userId}/complimentary` | admin:admin-super+stepup | Grant premium until a date |
+| POST | `/v1/users/{userId}/complimentary` | admin:admin-super+stepup | Grant premium until a date at most 12 months ahead (else `400 VALIDATION_FAILED`) |
+| POST | `/v1/users/{userId}/complimentary/revoke` | admin:admin-super+stepup | `{reason}`: revokes the user's live grants. Emits `subscription.changed` when no Stripe subscription keeps premium. `404` without a live grant |
 | GET / POST | `/v1/cms/courses` | admin:cms-editor | List (all states) or create (bilingual `title.en`/`title.sv`) |
 | GET / PUT | `/v1/cms/courses/{courseId}` | admin:cms-editor | Metadata and structure |
 | POST | `/v1/cms/courses/{courseId}/lessons` | admin:cms-editor | Create a lesson |

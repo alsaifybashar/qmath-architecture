@@ -51,11 +51,12 @@ export interface SubscriptionRow {
   cancel_at_period_end: boolean;
 }
 
-const NONE: Subscription = { tier: 'free', status: 'none', currentPeriodEnd: null, cancelAtPeriodEnd: false };
+const NONE: Subscription = { tier: 'free', status: 'none', currentPeriodEnd: null, cancelAtPeriodEnd: false, complimentaryUntil: null };
 
 /**
  * The effective subscription (`effectiveTier`): a live complimentary grant shows as premium until `grantUntil`, so the
- * reads agree with `subscription.changed`. `none` only when the user never subscribed and has no live grant.
+ * reads agree with `subscription.changed`, and `complimentaryUntil` is its end (null without one). `none` only when the
+ * user never subscribed and has no live grant.
  */
 export function toSubscription(row: SubscriptionRow | undefined, grantUntil: Date | undefined, nowMs: number): Subscription {
   const stripe = row && {
@@ -66,7 +67,13 @@ export function toSubscription(row: SubscriptionRow | undefined, grantUntil: Dat
   };
   const e = effectiveTier(stripe, grantUntil, nowMs);
   if (!row && e.tier === 'free') return NONE;
-  return { tier: e.tier, status: e.status, currentPeriodEnd: e.currentPeriodEnd?.toISOString() ?? null, cancelAtPeriodEnd: e.cancelAtPeriodEnd };
+  return {
+    tier: e.tier,
+    status: e.status,
+    currentPeriodEnd: e.currentPeriodEnd?.toISOString() ?? null,
+    cancelAtPeriodEnd: e.cancelAtPeriodEnd,
+    complimentaryUntil: grantUntil !== undefined && grantUntil.getTime() > nowMs ? grantUntil.toISOString() : null,
+  };
 }
 
 /** A second Checkout while one subscription still bills would charge twice; changes go through the Portal. */

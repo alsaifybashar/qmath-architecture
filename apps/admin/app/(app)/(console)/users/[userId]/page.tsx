@@ -1,5 +1,6 @@
 import type { AdminComponents } from '@qmath/contracts/api';
 import Link from 'next/link';
+import { GET as getBilling } from '../../../../api/admin/v1/users/[userId]/billing/route';
 import { GET as getUser } from '../../../../api/admin/v1/users/[userId]/route';
 import { callAdmin, requireSection } from '../../../../../features/ops/admin-call';
 import { Notice } from '../../../../../features/ops/views';
@@ -8,6 +9,8 @@ import { outcome, userMessages } from '../../../../../features/users/messages';
 import '../../../../../features/ops/ops.css';
 
 type UserOverview = AdminComponents['schemas']['UserOverview'];
+type UserBilling = AdminComponents['schemas']['UserBilling'];
+type Args = [{ params: Promise<{ userId: string }> }];
 
 /** Viewing is audited by the route as `pii.view`; actions show the route's correlation ID as the audit reference. */
 export default async function UserPage({
@@ -17,14 +20,15 @@ export default async function UserPage({
   params: Promise<{ userId: string }>;
   searchParams: Promise<{ done?: string; error?: string; ref?: string }>;
 }) {
-  await requireSection('users');
+  const { admin } = await requireSection('users');
   const [{ userId }, q, m] = await Promise.all([params, searchParams, userMessages()]);
-  const user = await callAdmin<UserOverview, [{ params: Promise<{ userId: string }> }]>(
-    getUser,
-    `/users/${encodeURIComponent(userId)}`,
-    {},
-    { params: Promise.resolve({ userId }) },
-  );
+  const path = `/users/${encodeURIComponent(userId)}`;
+  const args = { params: Promise.resolve({ userId }) };
+  // The billing route is admin-finance: a support admin gets 403 and sees no billing section.
+  const [user, billing] = await Promise.all([
+    callAdmin<UserOverview, Args>(getUser, path, {}, args),
+    callAdmin<UserBilling, Args>(getBilling, `${path}/billing`, {}, args),
+  ]);
   const action = (name: string, label: string, reason: 'required' | 'optional' | 'none') => (
     <form action={userAction} className="qo-form">
       <input type="hidden" name="userId" value={userId} />
@@ -84,6 +88,30 @@ export default async function UserPage({
           {user.body.status === 'suspended' && action('reinstate', m.reinstate, 'optional')}
           {user.body.status !== 'deleted' && action('export', m.exportData, 'none')}
         </>
+      )}
+      {billing.ok ? (
+        <section aria-labelledby="billing">
+          <h2 id="billing">{m.billing}</h2>
+          <dl>
+            <dt>{m.tier}</dt>
+            <dd>{billing.body.subscription.tier}</dd>
+            <dt>{m.source}</dt>
+            <dd>{billing.body.source}</dd>
+            <dt>{m.stripeStatus}</dt>
+            <dd>{billing.body.stripeStatus ?? '-'}</dd>
+            <dt>{m.complimentaryUntil}</dt>
+            <dd>{billing.body.subscription.complimentaryUntil ?? '-'}</dd>
+          </dl>
+          {billing.body.subscription.complimentaryUntil !== undefined &&
+            admin.groups.includes('admin-super') &&
+            action('complimentary/revoke', m.revokeComplimentary, 'required')}
+        </section>
+      ) : (
+        billing.code !== 'FORBIDDEN' && (
+          <p role="alert" className="qo-error">
+            {m.billingFailed}
+          </p>
+        )
       )}
     </>
   );

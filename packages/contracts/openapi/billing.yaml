@@ -124,6 +124,9 @@ components:
         status: { type: string, description: 'Stripe subscription status, or none when the user never subscribed.' }
         currentPeriodEnd: { oneOf: [{ $ref: 'shared.yaml#/components/schemas/Timestamp' }, { type: 'null' }] }
         cancelAtPeriodEnd: { type: boolean }
+        complimentaryUntil:
+          oneOf: [{ $ref: 'shared.yaml#/components/schemas/Timestamp' }, { type: 'null' }]
+          description: End of the live complimentary grant, null without one. Always sent.
     CheckoutSessionRequest:
       type: object
       required: [priceId, locale]

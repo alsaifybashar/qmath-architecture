@@ -14,6 +14,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('../../app/api/admin/v1/users/route', () => ({ GET: vi.fn() }));
 vi.mock('../../app/api/admin/v1/users/[userId]/exports/route', () => ({ POST: vi.fn() }));
+vi.mock('../../app/api/admin/v1/users/[userId]/complimentary/revoke/route', () => ({ POST: vi.fn() }));
 vi.mock('../../app/api/admin/v1/users/[userId]/reinstate/route', () => ({ POST: vi.fn() }));
 vi.mock('../../app/api/admin/v1/users/[userId]/suspend/route', () => ({ POST: vi.fn() }));
 
@@ -36,10 +37,14 @@ describe('userAction', () => {
     );
     await expect(userAction(form({ userId: USER, action: 'reinstate', reason: '' }))).rejects.toThrow('done=reinstate');
     await expect(userAction(form({ userId: USER, action: 'export' }))).rejects.toThrow('done=export');
+    await expect(userAction(form({ userId: USER, action: 'complimentary/revoke', reason: 'ticket 4711' }))).rejects.toThrow(
+      'done=complimentary/revoke',
+    );
     expect(calls).toEqual([
       { path: `/users/${USER}/suspend`, init: { method: 'POST', body: { reason: 'abuse' } } },
       { path: `/users/${USER}/reinstate`, init: { method: 'POST' } },
       { path: `/users/${USER}/exports`, init: { method: 'POST' } },
+      { path: `/users/${USER}/complimentary/revoke`, init: { method: 'POST', body: { reason: 'ticket 4711' } } },
     ]);
   });
 

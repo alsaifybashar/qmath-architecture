@@ -3,6 +3,7 @@
 import type { AdminComponents } from '@qmath/contracts/api';
 import { redirect } from 'next/navigation';
 import { GET as searchRoute } from '../../app/api/admin/v1/users/route';
+import { POST as revokeRoute } from '../../app/api/admin/v1/users/[userId]/complimentary/revoke/route';
 import { POST as exportRoute } from '../../app/api/admin/v1/users/[userId]/exports/route';
 import { POST as reinstateRoute } from '../../app/api/admin/v1/users/[userId]/reinstate/route';
 import { POST as suspendRoute } from '../../app/api/admin/v1/users/[userId]/suspend/route';
@@ -33,9 +34,10 @@ const ACTIONS = {
   suspend: suspendRoute,
   reinstate: reinstateRoute,
   export: exportRoute,
+  'complimentary/revoke': revokeRoute,
 } as const;
 
-/** One form handler for the three account actions; the route decides who may do what and records the reason. */
+/** One form handler for the account actions; the route decides who may do what and records the reason. */
 export async function userAction(formData: FormData): Promise<void> {
   const userId = String(formData.get('userId') ?? '');
   const action = String(formData.get('action') ?? '') as keyof typeof ACTIONS;

@@ -85,9 +85,11 @@ describe('Stripe webhook', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('refuses a body over 16 KB before verifying it', async () => {
+  it('accepts an event over the 16 KB default and refuses a body over 256 KB before verifying it (api.md §2.2)', async () => {
+    const big = JSON.stringify({ ...JSON.parse(payload()), pad: 'x'.repeat(200 * 1024) });
+    expect((await setup().handle(post(big, sign(big)))).status).toBe(200);
     const { handle, calls } = setup();
-    const body = JSON.stringify({ id: 'evt_1', pad: 'x'.repeat(16 * 1024) });
+    const body = JSON.stringify({ id: 'evt_1', pad: 'x'.repeat(256 * 1024) });
     expect((await problemOf(handle(post(body, sign(body))))).status).toBe(400);
     expect(calls).toHaveLength(0);
   });
