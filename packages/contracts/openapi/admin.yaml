@@ -383,7 +383,7 @@ paths:
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
     post:
       operationId: createCmsItemVersion
-      summary: Save a new draft. The body is sanitised on write
+      summary: Save a new draft. The body is sanitised on write. examQuestion and exercise items return 409; their versions come from updateQuestion (ADR-0049)
       x-qmath-auth: admin:cms-editor
       parameters:
         - { $ref: '#/components/parameters/ItemId' }
@@ -433,7 +433,7 @@ paths:
   /v1/cms/items/{itemId}/versions/{version}/submit:
     post:
       operationId: submitCmsItemVersion
-      summary: draft to review
+      summary: draft to review. examQuestion and exercise items move both locales of the version together (ADR-0049).
       x-qmath-auth: admin:cms-editor
       parameters:
         - { $ref: '#/components/parameters/ItemId' }
@@ -450,7 +450,7 @@ paths:
   /v1/cms/items/{itemId}/versions/{version}/approve:
     post:
       operationId: approveCmsItemVersion
-      summary: review to approved. The reviewer must differ from the author
+      summary: review to approved. The reviewer must differ from the author. examQuestion and exercise items move both locales of the version together (ADR-0049).
       x-qmath-auth: admin:cms-reviewer
       parameters:
         - { $ref: '#/components/parameters/ItemId' }
@@ -467,7 +467,7 @@ paths:
   /v1/cms/items/{itemId}/versions/{version}/reject:
     post:
       operationId: rejectCmsItemVersion
-      summary: review to draft with comments
+      summary: review to draft with comments. examQuestion and exercise items move both locales of the version together (ADR-0049).
       x-qmath-auth: admin:cms-reviewer
       parameters:
         - { $ref: '#/components/parameters/ItemId' }
@@ -488,7 +488,7 @@ paths:
   /v1/cms/items/{itemId}/versions/{version}/publish:
     post:
       operationId: publishCmsItemVersion
-      summary: 'approved to published. Asynchronous: content-admin-port queues a publish job. 409 when a question lacks its answer key or solution (ADR-0047)'
+      summary: 'approved to published. Asynchronous: content-admin-port queues a publish job. 409 when a question lacks its answer key or solution (ADR-0047). examQuestion and exercise items move both locales of the version together (ADR-0049).'
       x-qmath-auth: admin:cms-reviewer
       parameters:
         - { $ref: '#/components/parameters/ItemId' }
@@ -551,7 +551,7 @@ paths:
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
     post:
       operationId: createQuestion
-      summary: Create a question without a course (deprecated, ADR-0045; use createExamQuestion)
+      summary: Create a question without a course (deprecated, ADR-0045; use createExamQuestion or createExercise)
       deprecated: true
       x-qmath-auth: admin:cms-editor
       parameters:
@@ -569,7 +569,7 @@ paths:
   /v1/cms/question-bank/{questionId}:
     put:
       operationId: updateQuestion
-      summary: Versioned update of the question and of its examQuestion item versions at the same number (ADR-0045)
+      summary: Versioned update of the question and of the versions of every item it backs (examQuestion, exercise) at the same number (ADR-0045, ADR-0049)
       x-qmath-auth: admin:cms-editor
       parameters:
         - { $ref: '#/components/parameters/QuestionId' }
@@ -579,6 +579,43 @@ paths:
         content: { application/json: { schema: { $ref: '#/components/schemas/QuestionWrite' } } }
       responses:
         '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/Question' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/question-bank/{questionId}/exercise:
+    post:
+      operationId: attachExercise
+      summary: Attach an existing question as an exercise item in a lesson. 409 when it already has one or has no item (ADR-0049)
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/QuestionId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ExerciseAttach' } } }
+      responses:
+        '201': { description: Item created, content: { application/json: { schema: { $ref: '#/components/schemas/CmsItem' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/question-bank/{questionId}/exam-question:
+    post:
+      operationId: attachExamQuestion
+      summary: Attach an existing question as an examQuestion item, copying topicIds and premium from the existing item. 409 when it already has one or has no item (ADR-0049)
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/QuestionId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      responses:
+        '201': { description: Item created, content: { application/json: { schema: { $ref: '#/components/schemas/CmsItem' } } } }
         '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
         '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
@@ -599,6 +636,26 @@ paths:
         content: { application/json: { schema: { $ref: '#/components/schemas/ExamQuestionCreate' } } }
       responses:
         '201': { description: Exam question created, content: { application/json: { schema: { $ref: '#/components/schemas/Question' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}/exercises:
+    post:
+      operationId: createExercise
+      summary: Create a practice exercise and its exercise item, linked to a lesson, in one transaction (ADR-0049)
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ExerciseCreate' } } }
+      responses:
+        '201': { description: Exercise created, content: { application/json: { schema: { $ref: '#/components/schemas/Question' } } } }
         '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
         '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
@@ -1116,6 +1173,9 @@ components:
         state: { $ref: '#/components/schemas/CmsState' }
         latestVersion: { type: integer, minimum: 1 }
         publishedVersion: { type: integer, minimum: 1 }
+        questionId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'examQuestion and exercise items: the question that backs the item (ADR-0049).' }
+        lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'exercise items: the lesson of the latest version (ADR-0049).' }
+        position: { type: integer, minimum: 0, description: "exercise items: order among the lesson's exercises (ADR-0049)." }
     CmsVersionCreate:
       type: object
       required: [locale, body, changeNote]
@@ -1208,8 +1268,10 @@ components:
             properties:
               step: { type: string, maxLength: 500 }
               maxPoints: { type: number, minimum: 0 }
-        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'Exam questions only (ADR-0045); 400 for a question without an item.' }
-        premium: { type: boolean, description: 'Exam questions only (ADR-0045); 400 for a question without an item.' }
+        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item.' }
+        premium: { type: boolean, description: 'Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item.' }
+        lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'Moves the exercise item to another lesson of the same course with this version; 400 without an exercise item (ADR-0049).' }
+        position: { type: integer, minimum: 0, description: "Reorders the exercise item among its lesson's exercises: at once when sent alone, with lessonId when both are sent; 400 without an exercise item (ADR-0049)." }
     Question:
       type: object
       required: [questionId, version, type, stem, answerKey]
@@ -1225,6 +1287,15 @@ components:
         symbolicForm: { type: string }
         rubric: { type: array, items: { type: object, additionalProperties: true } }
         updatedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        items:
+          type: array
+          description: The items this question backs, at most one per type (ADR-0049).
+          items:
+            type: object
+            required: [itemId, itemType]
+            properties:
+              itemId: { $ref: 'shared.yaml#/components/schemas/Id' }
+              itemType: { type: string, enum: [exercise, examQuestion] }
     QuestionPage:
       type: object
       required: [items, nextCursor]
@@ -1256,6 +1327,41 @@ components:
               maxPoints: { type: number, minimum: 0 }
         topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
         premium: { type: boolean }
+    ExerciseCreate:
+      type: object
+      description: QuestionWrite plus the item fields and the lesson link (ADR-0049).
+      required: [type, stem, answerKey, lessonId]
+      additionalProperties: false
+      properties:
+        type: { $ref: '#/components/schemas/QuestionType' }
+        stem: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        answerKey: { description: 'Type specific key: option IDs, boolean, number or symbolic expression.' }
+        solution: { $ref: '#/components/schemas/QuestionSolution' }
+        tolerance: { type: number, minimum: 0 }
+        units: { type: string, maxLength: 32 }
+        symbolicForm: { type: string, maxLength: 500 }
+        rubric:
+          type: array
+          description: AI rubric with a point cap per step.
+          items:
+            type: object
+            required: [step, maxPoints]
+            additionalProperties: false
+            properties:
+              step: { type: string, maxLength: 500 }
+              maxPoints: { type: number, minimum: 0 }
+        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: "Default: the lesson's topics; 400 when both are empty." }
+        premium: { type: boolean }
+        lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'A lesson item of the same course, else 400 VALIDATION_FAILED; kept in every item version.' }
+        position: { type: integer, minimum: 0, description: "Order among the lesson's exercises. Default: after the last one." }
+    ExerciseAttach:
+      type: object
+      description: Attach an existing question as an exercise; topicIds and premium are copied from the existing item (ADR-0049).
+      required: [lessonId]
+      additionalProperties: false
+      properties:
+        lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'A lesson item of the course of the question, else 400 VALIDATION_FAILED.' }
+        position: { type: integer, minimum: 0, description: "Order among the lesson's exercises. Default: after the last one." }
     ExamSelection:
       type: object
       additionalProperties: false
