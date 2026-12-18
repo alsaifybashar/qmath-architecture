@@ -2,9 +2,9 @@
 
 > Platform: Vercel + Supabase + one AWS account for Bedrock and off-site storage ([ADR-0043](../../architecture/adr/ADR-0043-managed-platform-vercel-supabase.md), [architecture README](../../architecture/README.md) §12–§14). This catalogue replaces the v1.1 catalogue (RB-01..RB-15, PB-01..PB-06 as SSM Automation documents), which is at tag [`aws-design-v1.1`](https://github.com/alsaifybashar/qmath-architecture/blob/aws-design-v1.1/docs/architecture/README.md). The numbers below are new; do not map them to the old ones.
 
-Each runbook states its trigger, diagnosis, actions, rollback and escalation, and every critical alert names its runbook ID in its description. Runbooks that change prod data are scripts in `ops/runbooks/` (TypeScript or SQL, run from GitHub Actions with the `prod` environment approval) once they are written; until then the steps below are the procedure. **Break-glass:** RB-01, RB-02, RB-03 and RB-06 may be run by one operator when no second reviewer answers within 60 min: written reason, audit record, review within 2 working days (README §14.3).
+Each runbook states its trigger, diagnosis, actions, rollback and escalation, and every critical alert names its runbook ID in its description. Runbooks that change prod data are scripts in `ops/runbooks/` (TypeScript or SQL, run from GitHub Actions with the `prod` environment approval) once they are written; until then the steps below are the procedure. **Break-glass:** RB-01, RB-02, RB-03 and RB-06 are run by the maintainer directly: written reason, audit record, self-review within 2 working days (README §14.3, ADR-0048).
 
-Roles: **owner** = platform owner (primary on-call); **backup** = backup operator; **PO** = product owner; **DPO** = data protection officer.
+Roles: **owner** = platform owner (primary on-call); **backup** = backup operator (vacant while there is one maintainer, ADR-0048); **PO** = product owner; **DPO** = data protection officer.
 
 ## Index
 
@@ -226,10 +226,10 @@ The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step
 | `maintenance-on` (`modules`), `maintenance-off` | RB-02 step 2 and rollback | `prod` environment |
 | `rollback` (`web_deployment`, `admin_deployment`) | RB-03 step 1 | `prod` environment |
 
-Break-glass (`breakglass: true`, RB-02 and RB-03 actions only, written `reason` of 10+ characters): the job runs in `prod-breakglass`, which waits 60 min instead of asking a reviewer, and opens an issue labelled `coe` for the review within 2 working days. RB-01 and RB-06 are not automated here: RB-01 is manual with `ops/db/restore.sh`, RB-06 uses the admin route.
+Break-glass (`breakglass: true`, RB-02 and RB-03 actions only, written `reason` of 10+ characters): the job runs in `prod-breakglass`, which needs no reviewer and has no wait timer (ADR-0048), and opens an issue labelled `coe` for the review within 2 working days. RB-01 and RB-06 are not automated here: RB-01 is manual with `ops/db/restore.sh`, RB-06 uses the admin route.
 
 One-time setup (a human, never commit values; see also [platform-setup.md](../platform-setup.md)):
 - Environment secret `OPS_GITHUB_TOKEN` (fine-grained token, Variables: write on this repository only), in `prod` and in `ops-freeze`. Not a repository secret, so `freeze-off` cannot run without the `prod` approval.
 - Environment `ops-freeze`: deployment branches `main` only, no reviewers (used by `freeze-on`).
-- Environment `prod-breakglass`: deployment branches `main` only, **wait timer 60 min** (the README §14.3 condition: no second reviewer answered), deployers limited to owner and backup, and the same variables and secrets as `prod` (`VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_WEB`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_TOKEN`).
+- Environment `prod-breakglass`: deployment branches `main` only, no wait timer, deployer limited to the maintainer (ADR-0048), and the same variables and secrets as `prod` (`VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_WEB`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_TOKEN`).
 - Labels `coe` and `incident`.

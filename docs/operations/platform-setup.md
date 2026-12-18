@@ -62,7 +62,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    |---|---|---|---|
    | web, admin | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_ANON_KEY` | from the Supabase API settings | now |
    | web | `<MODULE>_DATABASE_URL` for the 10 student modules | step 1.7 | now |
-   | admin | `ADMIN_DATABASE_URL`, `PROFILE_DATABASE_URL` | step 1.7 | now |
+   | admin | `ADMIN_DATABASE_URL`, `PROFILE_DATABASE_URL`, `CONTENT_DATABASE_URL`, `BILLING_DATABASE_URL`, `TUTOR_DATABASE_URL` | step 1.7 | now |
    | web | `CONSUMER_SECRET` | the same value as Vault `qmath_consumer_secret` | now |
    | web | `APP_BASE_URL` | the public origin of `qmath-web` | now |
    | web | `GRADER_URL`, `GRADER_SECRET` | the `qmath-grader` origin, and the same value as that project's `GRADER_SECRET` | now |
@@ -83,7 +83,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
 ## 3. GitHub
 
 1. Create the environment `dev`, deployable from `main` only.
-2. Create the environment `prod`: required reviewers = 1, **prevent self-review** on, deployment branches = `main` only. It stays unused until launch.
+2. Create the environment `prod`: required reviewer = the maintainer (you), **prevent self-review** off (ADR-0048), deployment branches = `main` only. It stays unused until launch.
 3. In the `dev` environment, add these. PLT-09 reads exactly these names:
 
    | Kind | Name | Value |
@@ -97,7 +97,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | Secret | `VERCEL_TOKEN` | Vercel team token |
    | Secret | `VERCEL_AUTOMATION_BYPASS_SECRET` | step 2.7 (optional, for smoke checks on protected deployments) |
 
-4. Branch protection on `main`: require the `ci-gate` check and one approving review.
+4. Branch protection on `main`: require the `ci-gate` check. No required approving review while there is one maintainer, because GitHub blocks approving your own PR (ADR-0048).
 5. Leave the repository variable `PROD_DEPLOY_ENABLED` unset until `qmath-prod` exists; `deploy.yml` then skips prod.
 
 **Cost:** USD 0 at current usage.

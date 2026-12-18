@@ -2,7 +2,7 @@ name: deploy
 
 # Main pipeline (README §14.1, ADR-0043, CLAUDE.md §3).
 #   dev:  apply migrations to qmath-dev, wait for the Vercel deployment of this commit, run the smoke checks.
-#   prod: needs the GitHub environment `prod` (1 reviewer, no self-review, main only). Applies migrations to qmath-prod
+#   prod: needs the GitHub environment `prod` (maintainer approves, self-review allowed, main only; ADR-0048). Applies migrations to qmath-prod
 #         FIRST, then promotes the Vercel production deployment of this commit, then smoke-tests production.
 #
 # Rollback: Vercel instant rollback, schema changes roll forward only. See
@@ -177,7 +177,7 @@ jobs:
           exit "$fail"
 
   # ---------------------------------------------------------------------------
-  # Prod: the GitHub environment `prod` holds the approval (1 reviewer, no self-review, main only).
+  # Prod: the GitHub environment `prod` holds the approval (maintainer approves, self-review allowed, main only; ADR-0048).
   # Order is fixed: migrations, then promotion, then smoke. Migrations are expand/contract, so the previous app
   # version keeps working until the promotion, and after a rollback.
   # ---------------------------------------------------------------------------

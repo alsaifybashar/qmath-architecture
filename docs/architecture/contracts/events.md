@@ -163,7 +163,7 @@ Timers that were Scheduler schedules in v1.1 are now rows plus jobs: exam auto-s
 ### 6.1 Erasure (FR-AUTH-04, FR-ADM-04, PRV-05)
 
 ```
-Student DELETE /profile/v1/me (auth_time ≤ 5 min)    or    Admin DELETE /admin/v1/users/{id} + second-admin approve
+Student DELETE /profile/v1/me (auth_time ≤ 5 min)    or    Admin DELETE /admin/v1/users/{id} + second-admin approve (or the requester after 24 h while there is one admin, ADR-0048)
   │
   ▼ profile
   1. Supabase Auth admin: ban the auth user (banned_until) + sign out all sessions (access tokens expire ≤ 1 h)

@@ -17,7 +17,7 @@ description: Write a Qmath Supabase SQL migration with RLS and its pgTAP test, f
   - Student-owned rows: `using (user_id = (auth.jwt() ->> 'qm:uid'))`, with a matching `with check` on write policies.
   - Grant the module's own role (created by PLT-02; see `supabase/migrations/*_platform_schemas.sql`) only the DML it needs. No `using (true)` on personal data. Never rely on `service_role`.
 - Expand → backfill → contract. The previous app version must keep working after each step: add nullable columns or defaults first, backfill in a separate migration, and drop or tighten later.
-- `DROP`, `TRUNCATE` or a column type change makes the migration destructive. Say so in your reply: the PR needs the `destructive-migration` label and a second CODEOWNER.
+- `DROP`, `TRUNCATE` or a column type change makes the migration destructive. Say so in your reply: the PR needs the `destructive-migration` label and the maintainer's explicit approval (ADR-0048).
 - Queues: `pgmq.create('<module>_events')` and `'<module>_events_dlq'`. Jobs: `cron.schedule('<module>-<job>', ...)` with a unique, idempotent job name.
 - Columns that hold personal data need a retention rule (README §11.5): an `expires_at` column, or a purge in the module's retention job.
 - No real personal data in seeds or tests.
