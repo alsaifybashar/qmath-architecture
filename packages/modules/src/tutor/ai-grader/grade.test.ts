@@ -5,7 +5,7 @@ import type { ConsumedEvent, Sql } from '@qmath/events';
 import { problems } from '@qmath/server';
 import type { ProblemError } from '@qmath/server';
 import { describe, expect, it } from 'vitest';
-import { fakeDb } from '../../fake-db.test-helper.js';
+import type { ModuleDb } from '../../db.js';
 import type { LadderStep } from '../quotas/ladder.js';
 import { POOL_EXHAUSTED } from '../quotas/reserve.js';
 import type { Quotas, Reservation, ReserveInput } from '../quotas/reserve.js';
@@ -19,6 +19,7 @@ const SONNET = 'eu.anthropic.claude-sonnet-5-5';
 const normal: LadderStep = {
   refuse: false, noDeep: false, haikuOnly: false, reason: null, globalState: 'normal', poolState: 'normal', spendSoftCapReached: false,
 };
+const cheap: LadderStep = { ...normal, haikuOnly: true, noDeep: true, reason: 'pool100' };
 const usage = { inputTokens: 1_000, outputTokens: 200, totalTokens: 1_200 };
 const verdict = (score: number, confidence: number, finalAnswerCorrect = true) =>
   JSON.stringify({ score, confidence, finalAnswerCorrect, steps: [{ step: '$2x$', correct: true, comment: 'Rätt.' }], feedback: 'Bra.' });
@@ -44,25 +45,56 @@ interface Options {
   step?: LadderStep;
   reserveError?: ProblemError;
   objects?: Partial<Record<Bucket, Record<string, string>>>;
+  /** The request already has a parked row (re-driven). */
   parked?: boolean;
+  /** Daily re-drives the parked row has had. */
+  redrives?: number;
+  /** Another delivery recorded the event first. */
+  recordedElsewhere?: boolean;
+  processed?: boolean;
+  tombstoned?: boolean;
+  /** The recording transaction fails (the function dies after grading). */
+  crashOnRecord?: boolean;
 }
 
 function setup(o: Options = {}) {
   const log: string[] = [];
   const emitted: { type: string; data: Record<string, unknown> }[] = [];
   const sql: string[] = [];
-  const tx: Sql = {
-    query: async <R extends object>(text: string, values: readonly unknown[] = []) => {
-      sql.push(text);
-      if (text.includes('.outbox')) {
-        const env = JSON.parse(String(values[3])) as { 'detail-type': string; data: Record<string, unknown> };
-        emitted.push({ type: env['detail-type'], data: env.data });
+  let open = 0;
+  /** Set when a Storage read or a model call ran with a transaction open. */
+  const heldDuring: string[] = [];
+  const db: ModuleDb = {
+    run: async (_actor, fn) => {
+      open += 1;
+      const pending: { type: string; data: Record<string, unknown> }[] = [];
+      const tx: Sql = {
+        query: async <R extends object>(text: string, values: readonly unknown[] = []) => {
+          sql.push(text);
+          if (text.includes('.outbox')) {
+            if (o.crashOnRecord) throw new Error('connection lost');
+            const env = JSON.parse(String(values[3])) as { 'detail-type': string; data: Record<string, unknown> };
+            pending.push({ type: env['detail-type'], data: env.data });
+          }
+          const rows = (r: unknown[]) => ({ rows: r as R[] });
+          if (text.startsWith('select 1 from tutor.processed_events')) return rows(o.processed ? [{}] : []);
+          if (text.startsWith('select 1 from tutor.tombstones')) return rows(o.tombstoned ? [{}] : []);
+          if (text.startsWith('insert into tutor.processed_events')) return rows(o.recordedElsewhere ? [] : [{ event_id: 'e' }]);
+          if (text.includes('select daily_redrives')) return rows(o.parked ? [{ daily_redrives: o.redrives ?? 0 }] : []);
+          if (text.includes('insert into tutor.pending_ai_grading')) return rows([{ parked: !o.parked }]);
+          return rows([]);
+        },
+      };
+      try {
+        const out = await fn(tx);
+        emitted.push(...pending);
+        return out;
+      } finally {
+        open -= 1;
       }
-      if (text.includes('insert into tutor.pending_ai_grading')) return { rows: [{ parked: !o.parked }] as R[] };
-      return { rows: [] as R[] };
     },
+    end: async () => undefined,
   };
-  const { db, calls: dbCalls } = fakeDb();
   let reserved: ReserveInput | undefined;
   const quotas = {
     reserve: async (input: ReserveInput): Promise<Reservation> => {
@@ -82,6 +114,7 @@ function setup(o: Options = {}) {
   const bedrock = {
     breaker: () => ({ current: 'CLOSED' }),
     converse: async (input: AskInput): Promise<AskResult> => {
+      if (open > 0) heldDuring.push('converse');
       const id = input.model.profileId;
       sent.push(id);
       const out = (o.answer ?? (() => verdict(3, 0.9)))(id, sent.length);
@@ -95,47 +128,57 @@ function setup(o: Options = {}) {
   };
   const feedback = new Map<string, Record<string, unknown>>();
   const store = {
-    read: async (bucket: Bucket, key: string) => objects[bucket][key],
+    read: async (bucket: Bucket, key: string) => {
+      if (open > 0) heldDuring.push('read');
+      return objects[bucket][key];
+    },
     writeFeedback: async (key: string, body: string) => void feedback.set(key, JSON.parse(body) as Record<string, unknown>),
   };
   const grade = createAiGrader({ db, bedrock, store, quotas });
-  const run = (e = request(), sideEffects = true) => grade(e, { tx, replayName: sideEffects ? null : 'replay-1', sideEffects });
+  const run = (e = request(), readCt = 1, replayName: string | null = null) => grade({ msgId: '7', readCt, replayName, event: e });
   const completed = () => emitted.filter((e) => e.type === 'ai.grading.completed').map((e) => e.data);
-  return { run, log, emitted, completed, sent, feedback, sql, dbCalls, reserved: () => reserved };
+  const parkSql = () => sql.find((s) => s.includes('insert into tutor.pending_ai_grading'));
+  return { run, log, emitted, completed, sent, feedback, sql, heldDuring, parkSql, reserved: () => reserved };
 }
 
 const named = (name: string) => Object.assign(new Error(name), { name });
+const archived = (sql: string[]) => sql.filter((s) => s.includes('pgmq.archive')).length;
 
 describe('createAiGrader: grading', () => {
-  it('grades a confident answer with Haiku only, writes provisional feedback under the user prefix and reports COMPLETED', async () => {
+  it('grades a confident answer with Haiku only, with no transaction open during Storage or Bedrock, and reports a final COMPLETED', async () => {
     const t = setup();
-    await t.run();
+    expect(await t.run()).toBe('handled');
+    expect(t.heldDuring).toEqual([]);
     expect(t.sent).toEqual([HAIKU]);
     expect(t.log).toEqual([expect.stringMatching(/^reserve:1:\d+$/), 'settle:200']);
     const key = `${USER}/${ATTEMPT}/q1.feedback.json`;
-    expect(t.feedback.get(key)).toMatchObject({ score: 3, maxScore: 4, provisional: true, needsReview: false, feedback: 'Bra.' });
+    const file = t.feedback.get(key);
+    expect(file).toMatchObject({ score: 3, maxScore: 4, confidence: 0.9, feedback: 'Bra.', promptVersion: 'grader-2026.12.2' });
+    expect(file).not.toHaveProperty('provisional');
+    expect(file).not.toHaveProperty('needsReview');
     expect(t.completed()).toEqual([
       {
         requestId: '01JF9A0000000000000000000R', attemptId: ATTEMPT, status: 'COMPLETED',
-        items: [{ questionId: 'q1', score: 3, maxScore: 4, provisional: true, confidence: 0.9, feedbackS3Key: key }],
-        modelPath: 'haiku', promptVersion: 'grader-2026.12.1', inputTokens: 1_000, outputTokens: 200, costMicroUsd: 200,
+        items: [{ questionId: 'q1', score: 3, maxScore: 4, provisional: false, confidence: 0.9, feedbackS3Key: key }],
+        modelPath: 'haiku', promptVersion: 'grader-2026.12.2', inputTokens: 1_000, outputTokens: 200, costMicroUsd: 200,
       },
     ]);
     expect(t.sql.some((s) => s.startsWith('delete from tutor.pending_ai_grading'))).toBe(true);
+    expect(archived(t.sql)).toBe(1);
   });
 
   it('reserves every answer of the request and the Sonnet worst case only when the ladder allows escalation', async () => {
     const full = setup();
     await full.run(request([item('q1'), item('q2')]));
-    const cheap = setup({ step: { ...normal, noDeep: true } });
-    await cheap.run(request([item('q1'), item('q2')]));
+    const low = setup({ step: { ...normal, noDeep: true } });
+    await low.run(request([item('q1'), item('q2')]));
     const [, units, fullCost] = (full.log[0] ?? '').split(':');
-    const [, , cheapCost] = (cheap.log[0] ?? '').split(':');
+    const [, , lowCost] = (low.log[0] ?? '').split(':');
     expect(units).toBe('2');
-    expect(Number(fullCost)).toBeGreaterThan(Number(cheapCost));
+    expect(Number(fullCost)).toBeGreaterThan(Number(lowCost));
   });
 
-  it('escalates a low-confidence grade to Sonnet and keeps Sonnet’s score when the two agree', async () => {
+  it('escalates a low-confidence grade to Sonnet and keeps Sonnet’s score', async () => {
     const t = setup({ answer: (id) => (id === HAIKU ? verdict(3, 0.5) : verdict(3.5, 0.9)) });
     await t.run();
     expect(t.sent).toEqual([HAIKU, SONNET]);
@@ -146,61 +189,98 @@ describe('createAiGrader: grading', () => {
     const t = setup({ answer: (id) => (id === HAIKU ? verdict(4, 0.95, true) : verdict(1, 0.9, false)) });
     await t.run(request([item('q1', { symbolicFinalCorrect: false })]));
     expect(t.sent).toEqual([HAIKU, SONNET]);
-    expect(t.completed()[0]).toMatchObject({ status: 'NEEDS_REVIEW', items: [{ score: 1 }] });
+    expect(t.completed()[0]).toMatchObject({ status: 'COMPLETED', items: [{ score: 1, provisional: false }] });
   });
 
-  it('sends a model disagreement to NEEDS_REVIEW, never a silent final grade', async () => {
+  it('keeps Sonnet’s grade as final when the two models differ by more than 20 %', async () => {
     const t = setup({ answer: (id) => (id === HAIKU ? verdict(0.5, 0.4) : verdict(4, 0.9)) });
     await t.run();
-    expect(t.completed()[0]).toMatchObject({ status: 'NEEDS_REVIEW', items: [{ score: 4, provisional: true }] });
-    expect(t.feedback.get(`${USER}/${ATTEMPT}/q1.feedback.json`)).toMatchObject({ needsReview: true });
+    expect(t.completed()[0]).toMatchObject({ status: 'COMPLETED', items: [{ score: 4, confidence: 0.9 }] });
   });
 
-  it('does not escalate when the spend ladder forbids it, and sends the doubtful grade to review', async () => {
-    const t = setup({ step: { ...normal, haikuOnly: true, noDeep: true, reason: 'pool100' }, answer: () => verdict(2, 0.3) });
+  it('keeps Haiku’s doubtful grade, with its confidence, when the spend ladder forbids Sonnet', async () => {
+    const t = setup({ step: cheap, answer: () => verdict(2, 0.3) });
     await t.run();
     expect(t.sent).toEqual([HAIKU]);
-    expect(t.completed()[0]).toMatchObject({ status: 'NEEDS_REVIEW', modelPath: 'haiku', items: [{ score: 2 }] });
+    expect(t.completed()[0]).toMatchObject({ status: 'COMPLETED', modelPath: 'haiku', items: [{ score: 2, confidence: 0.3 }] });
   });
 
-  it('sends a doubtful grade to review instead of retrying while the Sonnet breaker is open', async () => {
+  it('keeps Haiku’s grade instead of retrying while the Sonnet breaker is open', async () => {
     const t = setup({ answer: (id) => (id === HAIKU ? verdict(2, 0.4) : named('BreakerOpenError')) });
-    await t.run();
+    expect(await t.run()).toBe('handled');
     expect(t.log.slice(1)).toEqual(['settle:200']);
-    expect(t.completed()[0]).toMatchObject({ status: 'NEEDS_REVIEW', modelPath: 'haiku', items: [{ score: 2 }] });
+    expect(t.completed()[0]).toMatchObject({ status: 'COMPLETED', modelPath: 'haiku', items: [{ score: 2, confidence: 0.4 }] });
   });
 
-  it('sends unparsable or out-of-range model output to review with no points', async () => {
-    const t = setup({ answer: (id) => (id === HAIKU ? 'Score: 3' : verdict(9, 0.9)) });
+  it('uses Sonnet’s verdict when Haiku’s output cannot be parsed', async () => {
+    const t = setup({ answer: (id) => (id === HAIKU ? 'Score: 3' : verdict(2.5, 0.8)) });
     await t.run();
     expect(t.sent).toEqual([HAIKU, SONNET]);
-    expect(t.completed()[0]).toMatchObject({ status: 'NEEDS_REVIEW', items: [{ score: 0, confidence: 0 }] });
+    expect(t.completed()[0]).toMatchObject({ status: 'COMPLETED', items: [{ score: 2.5 }] });
   });
 
-  it('sends an oversized answer to review without a model call', async () => {
+  it('retries when no model returns a valid verdict, never a silent zero', async () => {
+    const t = setup({ answer: (id) => (id === HAIKU ? 'Score: 3' : verdict(9, 0.9)) });
+    await expect(t.run()).rejects.toMatchObject({ name: 'GradingVerdictInvalid' });
+    expect(t.log.slice(1)).toEqual(['settle:undefined']);
+    expect(t.emitted).toEqual([]);
+  });
+
+  it('sends an oversized answer straight to Sonnet', async () => {
     const t = setup({ objects: { 'exam-artifacts': { [`${USER}/${ATTEMPT}/q1.json`]: 'x'.repeat(12_001) } } });
     await t.run();
-    expect(t.sent).toEqual([]);
-    expect(t.completed()[0]).toMatchObject({ status: 'NEEDS_REVIEW', items: [{ score: 0 }], costMicroUsd: 0 });
+    expect(t.sent).toEqual([SONNET]);
+    expect(t.completed()[0]).toMatchObject({ status: 'COMPLETED', modelPath: 'haiku+sonnet', items: [{ score: 3 }] });
   });
 
-  it('does nothing on a replay: no reservation, no Bedrock call, no event', async () => {
+  it('sends an oversized grading pack straight to Sonnet', async () => {
+    const t = setup({ objects: { 'content-assets': { 'grading-packs/q1/1.json': 'p'.repeat(12_001) } } });
+    await t.run();
+    expect(t.sent).toEqual([SONNET]);
+  });
+
+  it.each([
+    ['the ladder forbids Sonnet', { step: cheap }],
+    ['the Sonnet breaker is open', { answer: (id: string) => (id === SONNET ? named('BreakerOpenError') : verdict(2, 0.5)) }],
+  ])('lets Haiku grade an oversized answer when %s', async (_name, o: Options) => {
+    const t = setup({ ...o, objects: { 'exam-artifacts': { [`${USER}/${ATTEMPT}/q1.json`]: 'x'.repeat(12_001) } } });
+    await t.run();
+    expect(t.sent.at(-1)).toBe(HAIKU);
+    expect(t.sent.filter((s) => s === HAIKU)).toHaveLength(1);
+    expect(t.completed()[0]).toMatchObject({ status: 'COMPLETED', modelPath: 'haiku' });
+  });
+
+  it('does nothing on a replay but record it: no reservation, no Bedrock call, no event', async () => {
     const t = setup();
-    await t.run(request(), false);
+    expect(await t.run(request(), 1, 'replay-1')).toBe('handled');
+    expect([t.log, t.sent, t.emitted]).toEqual([[], [], []]);
+    expect(archived(t.sql)).toBe(1);
+  });
+
+  it('archives a duplicate delivery without grading it', async () => {
+    const t = setup({ processed: true });
+    expect(await t.run()).toBe('duplicate');
+    expect([t.log, t.sent, t.emitted]).toEqual([[], [], []]);
+    expect(archived(t.sql)).toBe(1);
+  });
+
+  it('drops a request of a tombstoned user', async () => {
+    const t = setup({ tombstoned: true });
+    expect(await t.run()).toBe('tombstoned');
     expect([t.log, t.sent, t.emitted]).toEqual([[], [], []]);
   });
 });
 
-describe('createAiGrader: refusals and failures', () => {
+describe('createAiGrader: retry window (ADR-0047)', () => {
   it('parks the request after the cap cut-off and reports PENDING_AI once', async () => {
     const t = setup({ reserveError: problems.quotaExceeded('global', { resetsAt: '2027-01-01T00:00:00.000Z' }) });
-    await t.run();
+    expect(await t.run()).toBe('handled');
     expect(t.sent).toEqual([]);
-    const park = t.sql.find((s) => s.includes('insert into tutor.pending_ai_grading'));
-    expect(park).toContain('on conflict (request_id)');
+    expect(t.parkSql()).toContain('on conflict (request_id)');
     expect(t.completed()).toEqual([expect.objectContaining({ status: 'PENDING_AI', items: [] })]);
+    expect(archived(t.sql)).toBe(1);
 
-    const again = setup({ reserveError: problems.quotaExceeded('global'), parked: true });
+    const again = setup({ reserveError: problems.quotaExceeded('global'), parked: true, redrives: 3 });
     await again.run();
     expect(again.completed()).toEqual([]);
   });
@@ -211,27 +291,72 @@ describe('createAiGrader: refusals and failures', () => {
     expect(t.completed()).toEqual([expect.objectContaining({ status: 'PENDING_AI' })]);
   });
 
-  it('reports QUOTA_EXCEEDED and ai.quota.exceeded when the student’s grading quota is used up', async () => {
+  it('parks at once when the student’s grading quota is used up, and tells notifications', async () => {
     const t = setup({ reserveError: problems.quotaExceeded('grading', { resetsAt: '2027-01-01T00:00:00.000Z' }) });
     await t.run(request(undefined, 'premium'));
     expect(t.emitted.map((e) => e.type)).toEqual(['ai.quota.exceeded', 'ai.grading.completed']);
     expect(t.emitted[0]?.data).toEqual({ userId: USER, tier: 'premium', window: 'grading', resetsAt: '2027-01-01T00:00:00.000Z' });
-    expect(t.completed()[0]).toMatchObject({ status: 'QUOTA_EXCEEDED', items: [] });
+    expect(t.completed()[0]).toMatchObject({ status: 'PENDING_AI', items: [] });
   });
 
-  it('reports FAILED for a suspended user', async () => {
+  it('reports QUOTA_EXCEEDED when the 7th daily re-drive still has no budget', async () => {
+    const t = setup({ reserveError: problems.quotaExceeded('grading', { resetsAt: '2027-01-01T00:00:00.000Z' }), parked: true, redrives: 7 });
+    expect(await t.run()).toBe('handled');
+    expect(t.completed()).toEqual([expect.objectContaining({ status: 'QUOTA_EXCEEDED', items: [] })]);
+    expect(t.sql.some((s) => s.startsWith('delete from tutor.pending_ai_grading'))).toBe(true);
+    expect(t.parkSql()).toBeUndefined();
+  });
+
+  it('parks a 6th daily re-drive again without reporting', async () => {
+    const t = setup({ reserveError: problems.quotaExceeded('global'), parked: true, redrives: 6 });
+    await t.run();
+    expect(t.completed()).toEqual([]);
+    expect(t.parkSql()).toBeDefined();
+  });
+
+  it('leaves an error on reads 1 to 4 for the queue to retry', async () => {
+    const t = setup({ answer: () => named('ModelErrorException') });
+    await expect(t.run(request(), 4)).rejects.toMatchObject({ name: 'ModelErrorException' });
+    expect(t.emitted).toEqual([]);
+    expect(archived(t.sql)).toBe(0);
+  });
+
+  it('parks the request as PENDING_AI on the 5th failed read instead of dead-lettering it', async () => {
+    const t = setup({ answer: () => named('ModelErrorException') });
+    expect(await t.run(request(), 5)).toBe('handled');
+    expect(t.completed()).toEqual([expect.objectContaining({ status: 'PENDING_AI' })]);
+    expect(t.parkSql()).toBeDefined();
+    expect(archived(t.sql)).toBe(1);
+  });
+
+  it('parks an accounting outage on the 5th read too', async () => {
+    const t = setup({ reserveError: problems.tutorUnavailable({ detail: 'AI accounting is unavailable' }) });
+    await expect(t.run(request(), 1)).rejects.toMatchObject({ code: 'TUTOR_UNAVAILABLE' });
+    const last = setup({ reserveError: problems.tutorUnavailable({ detail: 'AI accounting is unavailable' }) });
+    expect(await last.run(request(), 5)).toBe('handled');
+    expect(last.completed()).toEqual([expect.objectContaining({ status: 'PENDING_AI' })]);
+  });
+
+  it('parks without trying when the 5th attempt died before it could park', async () => {
+    const t = setup();
+    expect(await t.run(request(), 6)).toBe('handled');
+    expect([t.log, t.sent]).toEqual([[], []]);
+    expect(t.completed()).toEqual([expect.objectContaining({ status: 'PENDING_AI' })]);
+  });
+
+  it('reports FAILED when the 7th daily re-drive still fails with errors', async () => {
+    const t = setup({ answer: () => named('ModelErrorException'), parked: true, redrives: 7 });
+    expect(await t.run(request(), 5)).toBe('handled');
+    expect(t.completed()).toEqual([expect.objectContaining({ status: 'FAILED', items: [] })]);
+  });
+
+  it('reports FAILED at once for a suspended user', async () => {
     const t = setup({ reserveError: problems.forbidden({ detail: 'Account suspended' }) });
     await t.run();
     expect(t.completed()[0]).toMatchObject({ status: 'FAILED' });
   });
 
-  it('rethrows an accounting outage so the message is retried', async () => {
-    const t = setup({ reserveError: problems.tutorUnavailable({ detail: 'AI accounting is unavailable' }) });
-    await expect(t.run()).rejects.toMatchObject({ code: 'TUTOR_UNAVAILABLE' });
-    expect(t.emitted).toEqual([]);
-  });
-
-  it('refuses an answer outside the user’s prefix without reading it or reserving', async () => {
+  it('refuses an answer outside the user’s prefix at once, without reading it or reserving', async () => {
     const t = setup();
     await t.run(request([item('q1', { answerS3Key: `01JF9A00000000000000000002/${ATTEMPT}/q1.json` })]));
     expect(t.log).toEqual([]);
@@ -249,7 +374,9 @@ describe('createAiGrader: refusals and failures', () => {
     await expect(t.run(request([item('q3')]))).rejects.toMatchObject({ name: 'GradingInputMissing' });
     expect(t.log).toEqual([]);
   });
+});
 
+describe('createAiGrader: accounting and crashes', () => {
   it('releases the reservation when Bedrock refused the call, and rethrows for a retry', async () => {
     const t = setup({ answer: () => named('ThrottlingException') });
     await expect(t.run()).rejects.toMatchObject({ name: 'ThrottlingException' });
@@ -261,8 +388,7 @@ describe('createAiGrader: refusals and failures', () => {
     const t = setup({ answer: (id) => (id === HAIKU ? verdict(3, 0.5) : named('InternalServerException')) });
     await expect(t.run()).rejects.toMatchObject({ name: 'InternalServerException' });
     expect(t.log.slice(1)).toEqual(['settle:undefined']);
-    expect(t.dbCalls.map((c) => c.text)).toEqual([expect.stringContaining('set graded = greatest(graded - $3, 0)')]);
-    expect(t.dbCalls[0]?.values).toEqual([USER, '2026-12-01', 1]);
+    expect(t.sql.some((s) => s.includes('set graded = greatest(graded - $3, 0)'))).toBe(true);
     expect(t.emitted).toEqual([]);
   });
 
@@ -273,5 +399,19 @@ describe('createAiGrader: refusals and failures', () => {
     const t = setup({ objects: { 'exam-artifacts': objects, 'content-assets': packs }, answer: (_id, n) => (n === 1 ? named('ModelErrorException') : verdict(3, 0.9)) });
     await expect(t.run(request(items))).rejects.toMatchObject({ name: 'ModelErrorException' });
     expect(t.sent.length).toBeLessThan(8);
+  });
+
+  it('a crash between settling and recording leaves the message for a retry, with nothing reported', async () => {
+    const t = setup({ crashOnRecord: true });
+    await expect(t.run()).rejects.toThrow('connection lost');
+    expect(t.log.slice(1)).toEqual(['settle:200']);
+    expect(t.emitted).toEqual([]);
+  });
+
+  it('a delivery that finishes after another one recorded the request reports nothing twice', async () => {
+    const t = setup({ recordedElsewhere: true });
+    expect(await t.run()).toBe('duplicate');
+    expect(t.emitted).toEqual([]);
+    expect(archived(t.sql)).toBe(1);
   });
 });
