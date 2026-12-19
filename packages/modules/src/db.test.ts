@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createModuleDb } from './db.js';
+import { createModuleDb, poolSsl } from './db.js';
 
 function fakePool() {
   const queries: [string, unknown[] | undefined][] = [];
@@ -53,5 +53,18 @@ describe('createModuleDb', () => {
   it('needs the module connection string', async () => {
     delete process.env['PROFILE_DATABASE_URL'];
     await expect(createModuleDb('profile').run({ kind: 'system' }, async () => 1)).rejects.toThrow('PROFILE_DATABASE_URL is not set');
+  });
+});
+
+describe('poolSsl', () => {
+  it('pins the Supabase root CA for the pooler and direct hosts', () => {
+    for (const host of ['aws-0-eu-central-1.pooler.supabase.com:6543', 'db.abcdefghijklmnopqrst.supabase.co:5432']) {
+      expect(poolSsl(`postgresql://u.ref:p@${host}/postgres`)?.ca).toContain('BEGIN CERTIFICATE');
+    }
+  });
+
+  it('leaves local and look-alike hosts alone', () => {
+    expect(poolSsl('postgres://postgres:postgres@127.0.0.1:54322/postgres')).toBeUndefined();
+    expect(poolSsl('postgresql://u:p@aws-0.pooler.supabase.com.example.net:6543/postgres')).toBeUndefined();
   });
 });

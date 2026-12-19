@@ -1,6 +1,7 @@
 import pg from 'pg';
 import type { Sql } from '@qmath/events';
 import type { ModuleKey } from './index.js';
+import { SUPABASE_ROOT_CA } from './supabase-root-ca.js';
 
 /** Who a transaction acts for: a student (the verified token's claims) or the module itself (consumers, jobs). */
 export type Actor = { kind: 'student'; claims: Readonly<Record<string, unknown>> } | { kind: 'system' };
@@ -17,6 +18,11 @@ export interface ModuleDbOptions {
   pool?: Pick<pg.Pool, 'connect' | 'end'>;
 }
 
+/** Supabase hosts present a chain under Supabase's own root CA, which Node does not trust: verify against the pinned root. */
+export function poolSsl(connectionString: string): { ca: string } | undefined {
+  return /\.supabase\.(com|co)$/.test(new URL(connectionString).hostname) ? { ca: SUPABASE_ROOT_CA } : undefined;
+}
+
 /**
  * Connection source for one module. The login role is a NOINHERIT member of `qm_<module>`, so every transaction
  * switches role first, then sets the request's claims or the system flag. RLS does the rest; neither set sees nothing.
@@ -28,7 +34,7 @@ export function createModuleDb(module: ModuleKey, options: ModuleDbOptions = {})
     const connectionString = options.connectionString ?? process.env[`${module.toUpperCase()}_DATABASE_URL`];
     if (!connectionString) throw new Error(`${module.toUpperCase()}_DATABASE_URL is not set`);
     // Fail fast so callers fall back (MaintenanceChecker serves its last good value) inside the 10 s route budget.
-    pool = new pg.Pool({ connectionString, max: 3, connectionTimeoutMillis: 2000, statement_timeout: 4000, query_timeout: 5000 });
+    pool = new pg.Pool({ connectionString, ssl: poolSsl(connectionString), max: 3, connectionTimeoutMillis: 2000, statement_timeout: 4000, query_timeout: 5000 });
     return pool;
   };
   return {

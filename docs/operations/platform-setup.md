@@ -36,7 +36,9 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
 
    Do this for all 11 modules (`profile`, `content`, `exams`, `tutor`, `analytics`, `adaptive`, `planner`, `notifications`, `gamification`, `billing`, `admin`). Each module gets the Vercel variable `<MODULE>_DATABASE_URL`, which points at the Supavisor **transaction pooler** (port 6543). Copy the host from **Connect → Transaction pooler**. Supavisor needs the user written as `<role>.<project-ref>`:
 
-   `postgresql://qm_profile_login.<project-ref>:<password>@<pooler-host>:6543/postgres?sslmode=require`
+   `postgresql://qm_profile_login.<project-ref>:<password>@<pooler-host>:6543/postgres`
+
+   Leave `sslmode` out: `createModuleDb` verifies the pooler's certificate and host name against Supabase's root CA, pinned in `packages/modules/src/supabase-root-ca.ts`. An `sslmode` in the URL replaces that check, and `pg` then rejects the certificate.
 8. In **Vault**, create the secrets that let `pg_cron` wake the event consumers (`platform.trigger_consumers`). Until both exist, events wait in their queues:
    - `qmath_app_base_url`: the origin of the web deployment that runs the consumers (the dev production URL of `qmath-web`, with no trailing slash);
    - `qmath_consumer_secret`: 32 random bytes in hex, the same value as the Vercel variable `CONSUMER_SECRET`.
