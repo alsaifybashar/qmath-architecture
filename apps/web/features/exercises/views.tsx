@@ -44,7 +44,7 @@ function ExerciseItem({ exercise, n, locale, m, latest }: { exercise: Exercise; 
   useEffect(() => {
     const resumed = resume(latest, answered.current);
     if (resumed === undefined) return;
-    setCheck({ shown: resumed.shown, resumed: true });
+    setCheck({ shown: resumed.shown, stillGrading: resumed.stillGrading, resumed: true });
     if (resumed.poll !== undefined) follow(resumed.poll);
   }, [latest]);
 

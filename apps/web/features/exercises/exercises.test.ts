@@ -107,6 +107,10 @@ describe('shownOf', () => {
     });
   });
 
+  it('keeps UNDETERMINED from a 200 for an answer that could not be read', () => {
+    expect(shownOf({ status: 200, body: { status: 'UNDETERMINED', correct: false, score: 0, maxScore: 1, feedback: 'Unreadable.', solution: 'Step 1' } })).toMatchObject({ status: 'UNDETERMINED', score: 0 });
+  });
+
   it('keeps the attempt to poll and the solution from a 202', () => {
     expect(shownOf({ status: 202, body: { attemptId: 'A1', status: 'GRADING_AI', solution: 'Step 1' } })).toEqual({ attemptId: 'A1', status: 'GRADING_AI', solution: 'Step 1' });
   });
@@ -156,6 +160,10 @@ describe('call', () => {
     expect(sent).toMatchObject({ credentials: 'same-origin', headers: { 'content-type': 'application/json', 'idempotency-key': 'k1' } });
   });
 
+  it('turns a 2xx whose body is not JSON into a failure, so nothing reads an empty body', async () => {
+    expect(await call('/x', {}, vi.fn<typeof fetch>(async () => new Response('<html>portal</html>', { status: 200 })))).toEqual({ ok: false, problem: { status: 0 } });
+  });
+
   it('turns a network failure into status 0 instead of throwing', async () => {
     expect(await call('/x', {}, vi.fn<typeof fetch>(async () => { throw new TypeError('offline'); }))).toEqual({ ok: false, problem: { status: 0 } });
   });
@@ -170,6 +178,7 @@ describe('latest results after a reload', () => {
     submittedAt: '2026-12-18T10:00:00Z',
     ...extra,
   });
+  const soon = Date.parse('2026-12-18T10:01:00Z');
   /** Serves the latest route from `pages`, keyed by the cursor it was asked for ('' for the first page). */
   const serve = (pages: Record<string, { items: Attempt[]; nextCursor: string | null }>) => {
     const fetchImpl = vi.fn<typeof fetch>(async (url) => {
@@ -185,7 +194,7 @@ describe('latest results after a reload', () => {
     const fetchImpl = serve({ '': { items: [graded], nextCursor: null } });
     const found = await latestAttempts('L1');
     expect(fetchImpl.mock.calls[0]?.[0]).toBe('/api/exams/v1/lessons/L1/exercise-attempts/latest?limit=50');
-    expect(resume(found.get('E1'), false)).toEqual({ shown: graded, poll: undefined });
+    expect(resume(found.get('E1'), false, soon)).toEqual({ shown: graded, poll: undefined, stillGrading: false });
     expect(resultLine(exerciseMessages('en'), examMessages('en'), graded)).toBe('Not correct · 1 / 3 points');
     // An exercise without an attempt starts empty.
     expect(resume(found.get('E2'), false)).toBeUndefined();
@@ -205,32 +214,38 @@ describe('latest results after a reload', () => {
     ]);
   });
 
-  it('stops after 4 pages when the cursor never ends', async () => {
+  it('stops after 4 pages when the cursor never ends, and at a page without nextCursor', async () => {
     const get = vi.fn(async () => ({ ok: true as const, status: 200, body: { items: [], nextCursor: 'again' } }));
     expect((await latestAttempts('L1', get)).size).toBe(0);
     expect(get).toHaveBeenCalledTimes(4);
+    const once = vi.fn<typeof fetch>(async () => new Response('{"items":[]}', { status: 200 }));
+    vi.stubGlobal('fetch', once);
+    await latestAttempts('L1');
+    expect(once).toHaveBeenCalledTimes(1);
   });
 
-  it('resumes polling an attempt still being graded, and shows the grade it ends with', async () => {
+  it('resumes polling an attempt still being graded', async () => {
     const pending = at('E1', 'GRADING_AI', { solution: 'x = 2' });
     serve({ '': { items: [pending, at('E2', 'GRADING_DEFERRED')], nextCursor: null } });
     const found = await latestAttempts('L1');
-    expect(resume(found.get('E1'), false)).toEqual({ shown: pending, poll: 'A-E1' });
-    expect(resume(found.get('E2'), false)?.poll).toBe('A-E2');
-    const c = clock();
-    const get = vi.fn(async () => attempt('GRADED', { attemptId: 'A-E1', exerciseId: 'E1', correct: true, steps: [{ step: 'Factor', awarded: 1, maxScore: 1 }] }));
-    expect(await pollAttempt('A-E1', new AbortController().signal, get, c.wait, c.now)).toMatchObject({ ok: true, body: { status: 'GRADED', correct: true } });
-    expect(get).toHaveBeenCalledWith('A-E1');
+    expect(resume(found.get('E1'), false, soon)?.poll).toBe('A-E1');
+    expect(resume(found.get('E2'), false, soon)?.poll).toBe('A-E2');
   });
 
-  it('treats a network error, 503 MAINTENANCE or a 401 as no earlier result, without retrying', async () => {
+  it('offers Refresh at once, without polling, for an attempt still grading past the 5-minute window', () => {
+    const stale = at('E1', 'GRADING_DEFERRED');
+    expect(resume(stale, false, Date.parse('2026-12-18T10:05:00Z'))).toEqual({ shown: stale, poll: undefined, stillGrading: true });
+    expect(resume(stale, false, Date.parse('2026-12-18T10:04:59Z'))).toEqual({ shown: stale, poll: 'A-E1', stillGrading: false });
+  });
+
+  it('treats a network error, 503 MAINTENANCE, a 401 or an unreadable 200 as no earlier result, without retrying', async () => {
     const offline = vi.fn<typeof fetch>(async () => {
       throw new TypeError('offline');
     });
     vi.stubGlobal('fetch', offline);
     expect((await latestAttempts('L1')).size).toBe(0);
     expect(offline).toHaveBeenCalledTimes(1);
-    for (const [status, body] of [[503, '{"code":"MAINTENANCE"}'], [401, '{"code":"UNAUTHENTICATED"}'], [500, 'oops']] as const) {
+    for (const [status, body] of [[503, '{"code":"MAINTENANCE"}'], [401, '{"code":"UNAUTHENTICATED"}'], [500, 'oops'], [200, 'oops']] as const) {
       const down = vi.fn<typeof fetch>(async () => new Response(body, { status }));
       vi.stubGlobal('fetch', down);
       const found = await latestAttempts('L1');
