@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import type { ApiResult } from '../exams/api';
 import { examMessages } from '../exams/messages';
-import { call, pollAttempt, shownOf, type Attempt } from './api';
+import { call, pollAttempt, shownOf, withRetry, type Attempt } from './api';
 import { exerciseMessages, problemText, resultLine } from './messages';
 
 const attempt = (status: Attempt['status'], extra: Partial<Attempt> = {}): ApiResult<Attempt> => ({
@@ -68,6 +68,33 @@ describe('pollAttempt', () => {
   });
 });
 
+describe('withRetry', () => {
+  const ok = attempt('GRADED');
+  const fail = (status: number, code?: string): ApiResult<Attempt> => ({ ok: false, problem: { status, ...(code ? { code } : {}) } });
+
+  it('retries network errors, 5xx and an in-progress duplicate after 2 then 4 s', async () => {
+    const waits: number[] = [];
+    const replies = [fail(0), fail(409, 'CONFLICT'), ok];
+    const request = vi.fn(async () => replies.shift() ?? ok);
+    expect(await withRetry(request, async (ms) => void waits.push(ms))).toEqual(ok);
+    expect(waits).toEqual([2_000, 4_000]);
+  });
+
+  it('gives up after two retries with the last failure', async () => {
+    const request = vi.fn(async () => fail(502));
+    expect(await withRetry(request, async () => undefined)).toEqual(fail(502));
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not retry maintenance or a definite refusal', async () => {
+    for (const reply of [fail(503, 'MAINTENANCE'), fail(400, 'VALIDATION_FAILED'), fail(403, 'TIER_REQUIRED')]) {
+      const request = vi.fn(async () => reply);
+      expect(await withRetry(request, async () => undefined)).toEqual(reply);
+      expect(request).toHaveBeenCalledTimes(1);
+    }
+  });
+});
+
 describe('shownOf', () => {
   it('reads a synchronous grade as GRADED with its solution', () => {
     expect(shownOf({ status: 200, body: { correct: false, score: 0, maxScore: 1, feedback: 'Not correct.', solution: 'Step 1' } })).toEqual({
@@ -120,12 +147,13 @@ describe('exercise messages', () => {
 });
 
 describe('call', () => {
-  it('sends same-origin requests under /api and reads problem+json', async () => {
+  it('sends same-origin requests under /api with the Idempotency-Key and reads problem+json', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response('{"code":"TIER_REQUIRED"}', { status: 403 }));
-    expect(await call('/exams/v1/exercises/E1/attempts', { method: 'POST', body: '{"answer":1}' }, fetchImpl)).toEqual({ ok: false, problem: { status: 403, code: 'TIER_REQUIRED' } });
-    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    const init = { method: 'POST', headers: { 'idempotency-key': 'k1' }, body: '{"answer":1}' };
+    expect(await call('/exams/v1/exercises/E1/attempts', init, fetchImpl)).toEqual({ ok: false, problem: { status: 403, code: 'TIER_REQUIRED' } });
+    const [url, sent] = fetchImpl.mock.calls[0] ?? [];
     expect(url).toBe('/api/exams/v1/exercises/E1/attempts');
-    expect(init).toMatchObject({ credentials: 'same-origin', headers: { 'content-type': 'application/json' } });
+    expect(sent).toMatchObject({ credentials: 'same-origin', headers: { 'content-type': 'application/json', 'idempotency-key': 'k1' } });
   });
 
   it('turns a network failure into status 0 instead of throwing', async () => {

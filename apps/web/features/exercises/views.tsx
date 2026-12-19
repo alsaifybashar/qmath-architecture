@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Locale } from '../../i18n/config';
-import { toAnswer, type Draft } from '../exams/answers';
+import { clearLocal, loadLocal, saveLocal, toAnswer, type Draft } from '../exams/answers';
 import type { ApiResult, Problem } from '../exams/api';
 import { AnswerInput } from '../exams/attempt';
 import { examMessages } from '../exams/messages';
 import { Markdown } from '../exams/stem';
-import { exercisesApi, isGrading, pollAttempt, shownOf, type Exercise, type Shown } from './api';
+import { exercisesApi, isGrading, pollAttempt, shownOf, withRetry, type Exercise, type Shown } from './api';
 import { exerciseMessages, problemText, resultLine, type ExerciseMessages } from './messages';
 
 interface Check {
@@ -19,7 +19,9 @@ interface Check {
 
 function ExerciseItem({ exercise, n, locale, m }: { exercise: Exercise; n: number; locale: Locale; m: ExerciseMessages }) {
   const e = examMessages(locale);
-  const [draft, setDraft] = useState<Draft>({ text: '' });
+  // The unsent answer is kept on this device, so a reload loses nothing (README §9).
+  const scope = `exercise:${exercise.exerciseId}`;
+  const [draft, setDraft] = useState<Draft>(() => loadLocal(scope).answer ?? { text: '' });
   const [check, setCheck] = useState<Check>({});
   const polling = useRef<AbortController>(undefined);
   useEffect(() => () => polling.current?.abort(), []);
@@ -41,8 +43,10 @@ function ExerciseItem({ exercise, n, locale, m }: { exercise: Exercise; n: numbe
     if (answer === undefined) return;
     polling.current?.abort();
     setCheck({ busy: true });
-    const submitted = await exercisesApi.submit(exercise.exerciseId, answer);
+    const key = crypto.randomUUID();
+    const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key));
     if (!submitted.ok) return setCheck({ problem: submitted.problem });
+    clearLocal(scope);
     const shown = shownOf(submitted);
     setCheck({ shown });
     if (shown.attemptId !== undefined && isGrading(shown.status)) follow(shown.attemptId);
@@ -50,6 +54,8 @@ function ExerciseItem({ exercise, n, locale, m }: { exercise: Exercise; n: numbe
 
   const { shown, problem } = check;
   const rejected = problem?.status === 400 || problem?.status === 413;
+  // AnswerInput shows the refusal under a text field only; for options it is shown below with the other notices.
+  const fieldRejected = rejected && exercise.type !== 'mc' && exercise.type !== 'tf';
   const stillGradingId = check.stillGrading ? shown?.attemptId : undefined;
   const id = `exercise-${exercise.exerciseId}`;
   return (
@@ -58,14 +64,20 @@ function ExerciseItem({ exercise, n, locale, m }: { exercise: Exercise; n: numbe
         <h3 id={id}>{m.exercise(n)}</h3>
         <Markdown text={exercise.stem} />
         <form onSubmit={(event) => void submit(event)}>
-          <AnswerInput q={{ ...exercise, questionId: exercise.exerciseId }} draft={draft} onChange={setDraft} rejected={rejected} m={{ ...e, rejected: m.rejected }} />
+          <AnswerInput
+            q={{ ...exercise, questionId: exercise.exerciseId }}
+            draft={draft}
+            onChange={(d) => (setDraft(d), saveLocal(scope, { answer: d }))}
+            rejected={fieldRejected}
+            m={{ ...e, rejected: m.rejected }}
+          />
           <button type="submit" disabled={check.busy || toAnswer(exercise.type, draft) === undefined}>
             {m.check}
           </button>
         </form>
         <div aria-live="polite">
           {check.busy ? <p>{m.checking}</p> : null}
-          {problem && !rejected ? <p className="qm-notice">{problemText(m, locale, problem, m.checkFailed)}</p> : null}
+          {problem && !fieldRejected ? <p className="qm-notice">{rejected ? m.rejected : problemText(m, locale, problem, m.checkFailed)}</p> : null}
           {shown ? (
             <p>
               <strong>{resultLine(m, e, shown)}</strong>
@@ -109,16 +121,42 @@ function ExerciseItem({ exercise, n, locale, m }: { exercise: Exercise; n: numbe
   );
 }
 
+/** README §9: a render failure in the exercises collapses to `fallback`, never to the lesson's error page. */
+class Contained extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
 /**
  * The lesson's exercises, loaded after hydration. The lesson renders without them (CLAUDE.md §2.10): any failure here
  * shows a short notice in this section only.
  */
 export function LessonExercises({ locale, lessonId }: { locale: Locale; lessonId: string }) {
   const m = exerciseMessages(locale);
+  return (
+    <Contained
+      fallback={
+        <div role="alert" className="qm-notice">
+          <p>{m.loadFailed}</p>
+        </div>
+      }
+    >
+      <ExerciseList locale={locale} lessonId={lessonId} />
+    </Contained>
+  );
+}
+
+function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }) {
+  const m = exerciseMessages(locale);
   const [list, setList] = useState<ApiResult<{ items: Exercise[] }>>();
   useEffect(() => {
     let live = true;
-    void exercisesApi.list(lessonId).then((loaded) => {
+    void withRetry(() => exercisesApi.list(lessonId)).then((loaded) => {
       if (live) setList(loaded);
     });
     return () => {
@@ -133,7 +171,8 @@ export function LessonExercises({ locale, lessonId }: { locale: Locale; lessonId
       {list === undefined ? (
         <p role="status">{m.loading}</p>
       ) : !list.ok ? (
-        <div role="alert" className="qm-notice">
+        // A status, not an alert: free lessons are open to visitors who are not signed in, and the lesson itself is fine.
+        <div role="status" className="qm-notice">
           <p>{problemText(m, locale, list.problem, m.loadFailed)}</p>
         </div>
       ) : (
