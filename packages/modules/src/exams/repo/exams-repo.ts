@@ -8,7 +8,7 @@ import type { AiFeedback, AttemptRow, Bilingual, Grade, Question, SolutionSource
 
 /** An exercise attempt with its question's solution (the projection's current version). */
 const ATTEMPT_COLUMNS = `x.attempt_id, x.exercise_id, x.status, x.correct, x.score, x.max_score, x.feedback, x.ai_feedback, x.created_at,
-  q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units`;
+  q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units, q.premium`;
 const ATTEMPTS = 'exams.exercise_attempts x left join exams.question_bank q on q.item_id = x.exercise_id';
 /** Grading messages carry the question ID; an exercise attempt maps `$3` back to the items of that question (ADR-0049). */
 export const EXERCISE_OF = 'select item_id from exams.question_bank where question_id = $3';

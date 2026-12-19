@@ -299,9 +299,15 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       await submit(NOW_MS, X.tfTrue, false);
       await submit(NOW_MS + 1000, X.tfTrue, true);
       await submit(NOW_MS, X.tfFalse, true);
-      expect((await submit(NOW_MS, X.symbolic, 'x*x')).status).toBe(202);
+      const deferred = await submit(NOW_MS, X.symbolic, 'x*x');
+      expect(deferred.status).toBe(202);
+      const { attemptId } = deferred.body as { attemptId: string };
 
       const api = examsApi(db, NOW_MS);
+      const poll = (token: string) => call(api.getExerciseAttempt, '', { token, params: { attemptId } });
+      const history = (exerciseId: string) => call(api.listExerciseAttempts, '', { token: t, params: { exerciseId } });
+      expect((await poll(t)).body).toMatchObject({ attemptId, status: 'GRADING_DEFERRED', solution: 'x^2' });
+      expect((await history(X.symbolic)).body).toMatchObject({ items: [{ attemptId, solution: 'x^2' }] });
       const latest = (token: string | undefined, query = '', lessonId = LESSON) =>
         call(api.listLatestLessonExerciseAttempts, `/lessons/${lessonId}/exercise-attempts/latest${query}`, { token, params: { lessonId } });
       const all = await latest(t);
@@ -321,6 +327,15 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       await owner.query(`update exams.entitlements set tier = 'free' where user_id = $1`, [a.uid]);
       const shown = async () => ((await latest(t)).body as { items: { exerciseId: string }[] }).items.map((i) => i.exerciseId);
       expect(await shown()).toEqual([X.tfTrue, X.tfFalse]);
+      // Downgraded: the student's own premium attempt stays readable, its solution does not; a free exercise keeps it.
+      const polled = await poll(t);
+      expect(contractErrors('Attempt', polled.body)).toEqual([]);
+      expect(polled.body).toEqual({ attemptId, exerciseId: X.symbolic, status: 'GRADING_DEFERRED', maxScore: 1, submittedAt: expect.any(String) });
+      const premiumHistory = await history(X.symbolic);
+      expect(contractErrors('AttemptPage', premiumHistory.body)).toEqual([]);
+      expect(premiumHistory.body).toEqual({ items: [polled.body], nextCursor: null });
+      expect((await history(X.tfTrue)).body).toMatchObject({ items: [{ correct: true, solution: 'true' }, { correct: false, solution: 'true' }] });
+      await expect(poll(b.token())).rejects.toMatchObject({ status: 404 });
       await owner.query(`update exams.question_bank set unpublished_at = now() where item_id = $1`, [X.tfFalse]);
       expect(await shown()).toEqual([X.tfTrue]);
       expect((await latest(b.token())).body).toEqual({ items: [], nextCursor: null });

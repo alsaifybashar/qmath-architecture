@@ -140,26 +140,33 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const { identity, actor } = await authenticate(request);
     requireIds(exerciseId);
     const page = parsePageParams(new URL(request.url).searchParams);
-    const rows = await deps.db.run(actor, (tx) => repo.attempts(tx, identity.qmathUserId, exerciseId, page.cursor, page.limit));
-    return ok(200, buildPage(rows.map((row) => toAttempt(row, localeOf(ctx))), page.limit, (a) => ({ id: a.attemptId })));
+    const { rows, premium } = await deps.db.run(actor, async (tx) => ({
+      rows: await repo.attempts(tx, identity.qmathUserId, exerciseId, page.cursor, page.limit),
+      premium: await repo.hasPremium(tx, identity.qmathUserId),
+    }));
+    return ok(200, buildPage(rows.map((row) => toAttempt(row, localeOf(ctx), premium)), page.limit, (a) => ({ id: a.attemptId })));
   };
 
   const getExerciseAttempt: ExamsHandler<{ attemptId: string }> = async (request, ctx, { attemptId }) => {
     const { identity, actor } = await authenticate(request);
     requireIds(attemptId);
-    const row = await deps.db.run(actor, (tx) => repo.attempt(tx, identity.qmathUserId, attemptId));
+    const { row, premium } = await deps.db.run(actor, async (tx) => ({
+      row: await repo.attempt(tx, identity.qmathUserId, attemptId),
+      premium: await repo.hasPremium(tx, identity.qmathUserId),
+    }));
     if (!row) throw problems.notFound();
-    return ok(200, toAttempt(row, localeOf(ctx)));
+    return ok(200, toAttempt(row, localeOf(ctx), premium));
   };
 
   const listLatestLessonExerciseAttempts: ExamsHandler<{ lessonId: string }> = async (request, ctx, { lessonId }) => {
     const { identity, actor } = await authenticate(request);
     requireIds(lessonId);
     const page = parsePageParams(new URL(request.url).searchParams);
-    const rows = await deps.db.run(actor, async (tx) =>
-      repo.latestLessonAttempts(tx, identity.qmathUserId, lessonId, await repo.hasPremium(tx, identity.qmathUserId), page.cursor, page.limit),
-    );
-    return ok(200, buildPage(rows.map((row) => toAttempt(row, localeOf(ctx))), page.limit, (a) => ({ id: a.exerciseId })));
+    const { rows, premium } = await deps.db.run(actor, async (tx) => {
+      const premium = await repo.hasPremium(tx, identity.qmathUserId);
+      return { premium, rows: await repo.latestLessonAttempts(tx, identity.qmathUserId, lessonId, premium, page.cursor, page.limit) };
+    });
+    return ok(200, buildPage(rows.map((row) => toAttempt(row, localeOf(ctx), premium)), page.limit, (a) => ({ id: a.exerciseId })));
   };
 
   const startExam: ExamsHandler = async (request, ctx) => {
