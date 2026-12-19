@@ -173,6 +173,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/lessons/{lessonId}/exercise-attempts/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's latest attempt at each published exercise of a lesson, ordered by exerciseId
+         * @description Exercises without an attempt are left out. Premium exercises are left out without a premium entitlement. The lesson page calls it after render; a lesson never needs it to render.
+         */
+        get: operations["listLatestLessonExerciseAttempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -483,6 +503,7 @@ export interface components {
         IdempotencyKey: string;
         /** @description UUID or ULID. Stored 24 h (30 d for Stripe operations). The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
         IdempotencyKeyRequired: string;
+        LessonId: components["schemas"]["Id"];
         Limit: number;
         QuestionId: components["schemas"]["Id"];
     };
@@ -824,6 +845,36 @@ export interface operations {
         responses: {
             200: components["responses"]["Health"];
             401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    listLatestLessonExerciseAttempts: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous nextCursor. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest attempts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["ProblemDefault"];
         };
     };
