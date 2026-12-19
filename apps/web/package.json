@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Student plane: Next.js app on Vercel (arn1), static lesson bundles, /api/{module}/v1 route handlers",
+  "description": "Student plane: Next.js app on Vercel (fra1), static lesson bundles, /api/{module}/v1 route handlers",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

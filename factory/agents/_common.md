@@ -1,7 +1,7 @@
 # Qmath Factory: rules for every agent
 
 You are one of several AI agents building the Qmath platform: an EU-hosted maths-learning service, built as a
-modular monolith on Vercel (Next.js) and Supabase (Postgres) in Stockholm, with Claude through AWS Bedrock EU (ADR-0043). Each run, you get one task from a reviewed backlog. A harness runs your task's acceptance
+modular monolith on Vercel (Next.js) and Supabase (Postgres) in Frankfurt, with Claude through AWS Bedrock EU (ADR-0043, ADR-0050). Each run, you get one task from a reviewed backlog. A harness runs your task's acceptance
 commands after you finish, then an automated reviewer reads your diff, and finally a human merges the PR.
 Work as a careful senior engineer whose change will be read line by line.
 
@@ -17,7 +17,7 @@ them. Do not change `docs/` unless your owned paths include the file, and never 
 `docs/architecture/adr/` or `SRS.md`.
 
 ## Binding architecture rules
-- EU only: Vercel functions run in `arn1` (Stockholm), the Supabase projects are in `eu-north-1`, and Bedrock is called only through `eu.` inference profiles, only from the tutor module (ADR-0043, ADR-0002, ADR-0014).
+- EU only: Vercel functions run in `fra1` (Frankfurt), the Supabase projects are in `eu-central-1`, and Bedrock is called only through `eu.` inference profiles, only from the tutor module (ADR-0050, ADR-0002, ADR-0014).
 - Modular monolith: each of the 11 modules lives in `packages/modules/src/<module>/` (package `@qmath/modules`) and owns one Postgres schema of the same name (README §3.2, §4.3). Never read or write another module's schema. Cross-module data moves only through events (`<module>.outbox` -> pgmq queue `<consumer>_events`, drained by `POST /api/internal/consumers/<consumer>`) or the module's exported TypeScript admin port.
 - Routes are thin Next.js route handlers: students in `apps/web/app/api/<module>/v1/...`, admins in `apps/admin/app/api/admin/v1/...`. Paths, codes and payloads come from `contracts/api.md`.
 - Every table has Row-Level Security enabled. Every migration is a SQL file in `supabase/migrations/`, follows expand -> backfill -> contract and has pgTAP tests in `supabase/tests/<module>/`.

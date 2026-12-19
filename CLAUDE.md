@@ -15,7 +15,7 @@ These rules bind agents and humans. Each rule is concrete and checkable. Where C
 Qmath is a modular monolith: Next.js on Vercel, Postgres, Auth, Storage, `pg_cron` and `pgmq` on Supabase, and Claude through AWS Bedrock EU (ADR-0043, README §2–§4).
 
 ### 2.1 EU only, managed platforms only
-- Supabase projects are in `eu-north-1`. Vercel functions are pinned to `arn1` (Stockholm) in each app's `vercel.json`. Only static, non-personal assets may be served from Vercel's global CDN (README §2, ADR-0043).
+- Supabase projects are in `eu-central-1`. Vercel functions are pinned to `fra1` (Frankfurt) in each app's `vercel.json`. Only static, non-personal assets may be served from Vercel's global CDN (README §2, ADR-0043, ADR-0050).
 - Bedrock is called only through `eu.` inference profiles, never `global.`, `us.` or `apac.` (ADR-0002, ADR-0014). The Bedrock account's role policy and `ops/aws/scp-bedrock-eu-only.json` enforce this; Semgrep rejects a non-`eu.` profile ID in code.
 - Only the tutor module calls Bedrock (ADR-0015).
 - No self-managed servers, containers or VMs. A new service needs a new ADR (ADR-0043).

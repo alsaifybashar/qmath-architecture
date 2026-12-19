@@ -6,8 +6,8 @@ describe.each(['web', 'admin'])('apps/%s/vercel.json', (app) => {
   const path = fileURLToPath(new URL(`../../../../apps/${app}/vercel.json`, import.meta.url));
   const config = JSON.parse(readFileSync(path, 'utf8')) as { regions?: string[]; framework?: string };
 
-  it('pins functions to arn1 (Stockholm) only', () => {
-    expect(config.regions).toEqual(['arn1']);
+  it('pins functions to fra1 (Frankfurt) only', () => {
+    expect(config.regions).toEqual(['fra1']);
   });
 
   it('is a Next.js project', () => {

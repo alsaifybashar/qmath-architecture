@@ -22,7 +22,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
 ## 1. Supabase
 
 1. Create an organization, for example `qmath`.
-2. Create the project `qmath-dev` in region **eu-north-1 (Stockholm)**. Store the database password in a password manager, then as the GitHub secret `SUPABASE_DB_PASSWORD` (step 3).
+2. Create the project `qmath-dev` in region **eu-central-1 (Frankfurt)** (ADR-0050). Store the database password in a password manager, then as the GitHub secret `SUPABASE_DB_PASSWORD` (step 3).
 3. Note the project ref (it appears in the project URL). It becomes the GitHub variable `SUPABASE_PROJECT_REF`.
 4. Create a personal access token (Account → Access tokens). It becomes the GitHub secret `SUPABASE_ACCESS_TOKEN`.
 5. Leave extensions, schemas and RLS alone: migrations enable `pgmq`, `pg_cron`, `pg_net` and `pgtap` (PLT-01) and create the schemas (PLT-02).
@@ -66,7 +66,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
     7. **Once per project, after the first deploy of this change:** move premium bundles published before it out of the public bucket. Use the Storage S3 key (Storage → S3 Configuration), from an operator machine only, never from the app:
 
        ```sh
-       export AWS_ACCESS_KEY_ID=<key id> AWS_SECRET_ACCESS_KEY=<secret> AWS_DEFAULT_REGION=eu-north-1
+       export AWS_ACCESS_KEY_ID=<key id> AWS_SECRET_ACCESS_KEY=<secret> AWS_DEFAULT_REGION=eu-central-1
        S3=https://<project-ref>.storage.supabase.co/storage/v1/s3
        aws s3 cp --recursive s3://content-published/premium/ ./premium/ --endpoint-url $S3
        aws s3 cp --recursive ./premium/ s3://content-premium/ --content-type application/json --endpoint-url $S3
@@ -88,7 +88,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    - `qmath-admin` with root directory `apps/admin`
 
    Both use the Next.js framework preset, and pnpm installs from the repository root. Import a third project, `qmath-grader`, with root directory `services/grader` (Python, `api/grade.py`). Its only variables are `GRADER_SECRET` and `QMATH_PROBLEM_BASE_URL`.
-3. In each project, check that **Settings → Functions → Region** is `arn1` (Stockholm). `vercel.json` (PLT-04) also pins it.
+3. In each project, check that **Settings → Functions → Region** is `fra1` (Frankfurt). `vercel.json` (PLT-04) also pins it.
 4. Turn on **Spend Management** with a hard limit (PLT-07 documents the amount).
 5. Create a team access token. It becomes the GitHub secret `VERCEL_TOKEN`. Note the team ID and both project IDs for step 3.
 6. Set the environment variables for **Production** and **Preview**. Both point at `qmath-dev` until `qmath-prod` exists. A module whose variables are missing answers its health route with `503 DEPENDENCY_UNAVAILABLE` ("Configuration is incomplete") but does not fail the build, so the later rows can wait.

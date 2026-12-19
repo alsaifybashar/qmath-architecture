@@ -29,7 +29,7 @@ export function s3PackLoader(env: Record<string, string | undefined> = process.e
       const accessKeyId = env['SUPABASE_S3_ACCESS_KEY_ID'];
       const secretAccessKey = env['SUPABASE_S3_SECRET_ACCESS_KEY'];
       if (!endpoint || !accessKeyId || !secretAccessKey) return undefined;
-      client ??= new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-north-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
+      client ??= new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-central-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
       // 1 s: the pack loads in parallel with the pre-flight and must not hold up the first frame.
       const out = await client.send(new GetObjectCommand({ Bucket: 'content-assets', Key: key }), { abortSignal: AbortSignal.timeout(1_000) });
       return out.Body?.transformToString();

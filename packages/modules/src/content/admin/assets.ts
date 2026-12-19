@@ -19,7 +19,7 @@ export function s3AssetUploadSigner(env: Env = process.env): SignAssetUpload {
     const accessKeyId = env['SUPABASE_S3_ACCESS_KEY_ID'];
     const secretAccessKey = env['SUPABASE_S3_SECRET_ACCESS_KEY'];
     if (!endpoint || !accessKeyId || !secretAccessKey) throw problems.dependencyUnavailable();
-    client ??= new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-north-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
+    client ??= new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-central-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
     const command = new PutObjectCommand({ Bucket: 'content-assets', Key: key, ContentType: contentType, ContentLength: sizeBytes });
     return getSignedUrl(client, command, { expiresIn: expiresInSec, signableHeaders: new Set(['content-type', 'content-length']) });
   };

@@ -31,7 +31,7 @@ describe('web middleware', () => {
     expect(response.headers.get('x-middleware-next')).toBe('1');
   });
 
-  it('runs on the Node.js runtime, which Vercel executes in the pinned arn1 region', () => {
+  it('runs on the Node.js runtime, which Vercel executes in the pinned fra1 region', () => {
     expect(config.runtime).toBe('nodejs');
   });
 

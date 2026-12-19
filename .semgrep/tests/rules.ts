@@ -18,6 +18,8 @@ const r2 = "ap-southeast-2";
 const r3 = "us-east-1";
 // ok: qmath-non-eu-region-literal
 const r4 = "eu-north-1";
+// ok: qmath-non-eu-region-literal
+const r5 = "eu-central-1";
 
 // ---- qmath-bedrock-non-eu-inference-profile ----
 // ruleid: qmath-bedrock-non-eu-inference-profile

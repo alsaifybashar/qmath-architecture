@@ -3,6 +3,6 @@
   "framework": null,
   "installCommand": "",
   "buildCommand": "",
-  "regions": ["arn1"],
+  "regions": ["fra1"],
   "functions": { "api/grade.py": { "maxDuration": 4 } }
 }

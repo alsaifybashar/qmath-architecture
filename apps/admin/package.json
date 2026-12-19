@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Admin plane: separate Next.js app and domain on Vercel (arn1), /api/admin/v1 route handlers",
+  "description": "Admin plane: separate Next.js app and domain on Vercel (fra1), /api/admin/v1 route handlers",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
