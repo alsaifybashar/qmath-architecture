@@ -38,12 +38,19 @@ function reasonOf(f: FormData): string | undefined {
   return reason.length >= 1 && reason.length <= 500 ? reason : undefined;
 }
 
+/**
+ * The form posts what is left of each charge (`left.<chargeId>`, öre): an empty amount becomes exactly that, and more is
+ * refused here. Only a check for the admin: the route and Stripe decide.
+ */
 function readRefund(f: FormData): S['RefundRequest'] | undefined {
   const chargeId = field(f, 'chargeId');
   const amount = field(f, 'amount');
-  const minor = amount === '' ? undefined : toMinor(amount);
+  const posted = field(f, `left.${chargeId}`);
+  const left = /^\d{1,9}$/.test(posted) ? Number(posted) : undefined;
+  const minor = amount === '' ? left : toMinor(amount);
   const reason = reasonOf(f);
-  if (chargeId === '' || chargeId.length > 64 || minor === null || reason === undefined) return undefined;
+  if (chargeId === '' || chargeId.length > 64 || minor === null || minor === 0 || reason === undefined) return undefined;
+  if (left !== undefined && minor !== undefined && minor > left) return undefined;
   return { chargeId, ...(minor === undefined ? {} : { amount: minor }), reason };
 }
 
