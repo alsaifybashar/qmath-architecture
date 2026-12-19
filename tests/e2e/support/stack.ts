@@ -13,11 +13,15 @@ export const MODULES = [
   'profile', 'content', 'exams', 'tutor', 'analytics', 'adaptive', 'planner', 'notifications', 'gamification', 'billing', 'admin',
 ] as const;
 
-/** False where `pnpm dev:setup` never ran, as in CI: the suites skip instead of failing. */
+/** False where `pnpm dev:setup` never ran, as in CI: there a bare `playwright test` skips the suites. */
 export const hasLocalStack = existsSync(webEnvFile);
 
-/** The student app. The default is the one `pnpm dev` serves. */
-export const WEB_URL = process.env['E2E_WEB_URL'] ?? 'http://127.0.0.1:3000';
+/** The student app `pnpm dev` serves. Fixed: the database, Auth and the consumer secret all come from the local stack. */
+export const WEB_URL = 'http://127.0.0.1:3000';
+
+/** Settings that make the local app call a hosted service (AWS, Resend, Stripe, Sentry). The suites refuse to run with them. */
+const HOSTED = ['AWS_ROLE_ARN', 'RESEND_API_KEY', 'STRIPE_SECRET_KEY', 'SENTRY_DSN'];
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /** Whether the student app answers. `pnpm affected` runs the suites too, usually without `pnpm dev`. */
 export const webIsUp = () => fetch(`${WEB_URL}/api/profile/v1/health`).then((res) => res.ok, () => false);
@@ -37,16 +41,26 @@ export interface Stack {
   end(): Promise<void>;
 }
 
-/** The `qmath_localdev` stack from `pnpm dev:setup`: keys from `supabase status`, secrets from `.env.local`. */
+/**
+ * The `qmath_localdev` stack from `pnpm dev:setup`: keys from `supabase status`, secrets from `.env.local`. Throws unless
+ * the web app is configured for this local stack and for no hosted service.
+ */
 export function localStack(): Stack {
   const status = parseEnv(
     execFileSync('pnpm', ['exec', 'supabase', '--workdir', '.local-dev', 'status', '-o', 'env'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
   );
   const need = (name: string) => status[name] ?? fail(`supabase status has no ${name}`);
+  const web = parseEnv(readFileSync(webEnvFile, 'utf8'));
+  const apiUrl = need('API_URL');
+  if (web['NEXT_PUBLIC_SUPABASE_URL'] !== apiUrl || !LOOPBACK.has(new URL(apiUrl).hostname)) {
+    fail('apps/web/.env.local does not point at the local stack: run pnpm dev:setup');
+  }
+  const hosted = HOSTED.filter((name) => Boolean(web[name] || process.env[name]));
+  if (hosted.length > 0) fail(`unset ${hosted.join(', ')}: the e2e suites never call hosted services`);
   const pool = new pg.Pool({ connectionString: need('DB_URL'), max: 2 });
   return {
-    web: parseEnv(readFileSync(webEnvFile, 'utf8')),
-    apiUrl: need('API_URL'),
+    web,
+    apiUrl,
     anonKey: need('ANON_KEY'),
     serviceRoleKey: need('SERVICE_ROLE_KEY'),
     sql: async <T>(text: string, values: unknown[] = []) => (await pool.query(text, values)).rows as T[],

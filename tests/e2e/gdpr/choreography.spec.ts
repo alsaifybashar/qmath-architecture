@@ -18,7 +18,7 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
 
   let stack: Stack;
   let student: Student;
-  let profileDb: ModuleDb | undefined;
+  let profileDb: ModuleDb;
   let pseudoIds: string[] = [];
   let exportRequestId = '';
   let erasureRequestId = '';
@@ -34,6 +34,7 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
   test.beforeAll(async () => {
     test.skip(!(await webIsUp()), `Needs the web app at ${WEB_URL}: pnpm dev`);
     stack = localStack();
+    profileDb = createModuleDb('profile', { connectionString: stack.web['PROFILE_DATABASE_URL'] ?? '' });
     // Publishes the seeded course now instead of on the next 30 s tick; a no-op once it is published.
     expect((await postInternal(stack, 'jobs', 'content-publish')).status).toBe(200);
     student = await createStudent(stack);
@@ -128,6 +129,9 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
   });
 
   test('erasure: the request bans the account and starts the 7-day grace', async () => {
+    const emailJobs = async () =>
+      Number((await stack.sql<{ n: string }>("select total_messages as n from pgmq.metrics('notifications_email')"))[0]?.n);
+    const emailJobsBefore = await emailJobs();
     await student.signIn();
     const requested = await student.api('DELETE', '/api/profile/v1/me', { confirm: 'DELETE' });
     expect(requested.status).toBe(202);
@@ -144,6 +148,17 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
       await pump(stack);
       return (await stack.sql('select 1 from planner.reminder_pauses where user_id = $1', [student.userId])).length;
     }, SETTLE).toBe(1);
+    // notifications queued the confirmation email, and the sender dropped it at the suppression check (createStudent):
+    // a job that reached the provider would wait for a retry or be dead-lettered.
+    expect(await emailJobs()).toBeGreaterThan(emailJobsBefore);
+    await expect.poll(async () => {
+      await pump(stack);
+      return (await stack.sql(
+        `select 1 from pgmq.q_notifications_email where message ->> 'userId' = $1
+         union all select 1 from pgmq.q_notifications_email_dlq where message ->> 'userId' = $1`,
+        [student.userId],
+      )).length;
+    }, SETTLE).toBe(0);
   });
 
   test('erasure: after the grace every participant erases the user and acknowledges it', async () => {
@@ -161,13 +176,13 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
     }
   });
 
-  test('erasure: finalisation fails closed while the erasure ledger is unreachable', async () => {
-    test.skip(Boolean(stack.web['AWS_ROLE_ARN']), 'AWS is configured in apps/web/.env.local: the job would write to the hosted ledger');
-    // gdpr-tracker-check finalises ready erasures; locally it has no AWS account, so the ledger write cannot happen.
-    expect((await postInternal(stack, 'jobs', 'gdpr-tracker-check')).status).toBe(500);
+  test('erasure: finalisation fails closed while the erasure ledger is unavailable', async () => {
+    const unavailable = { put: () => Promise.reject(new Error('ledger unavailable')) };
+    await expect(finalizeErasure({ db: profileDb, ledger: unavailable }, erasureRequestId)).rejects.toThrow('ledger unavailable');
+    // Step 1 (profile.erase_user_rows) ran; nothing after the ledger write did.
     expect((await dsr(erasureRequestId))?.status).toBe('IN_PROGRESS');
     expect(await authUserExists()).toBe(true);
-    expect((await userRows(stack, student.userId, pseudoIds))['profile']).toHaveProperty('users', 1);
+    expect((await userRows(stack, student.userId, pseudoIds))['profile']).toEqual({ dsr: 1, identity_map: 1 });
   });
 
   test('erasure: finalisation writes the ledger for every module, then deletes the auth user last', async () => {
@@ -180,7 +195,6 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
         writes.push({ entry, authUser: await authUserExists(), profileUser: r?.profile ?? true });
       },
     };
-    profileDb = createModuleDb('profile', { connectionString: stack.web['PROFILE_DATABASE_URL'] ?? '' });
     expect(await finalizeErasure({ db: profileDb, ledger }, erasureRequestId)).toBe('finalized');
 
     expect(writes).toHaveLength(1);
@@ -201,10 +215,26 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
     }
   });
 
+  test('erasure: Supabase Auth keeps no trace of the user', async () => {
+    test.fail(true, 'Auth audit log keeps the email after erasure (product gap): auth.audit_log_entries has no foreign key to '
+      + 'auth.users, so its sign-in rows (actor_id, actor_username) survive the deletion');
+    const rows = await stack.sql(
+      'select 1 from auth.audit_log_entries where strpos(payload::text, $1) > 0 or strpos(payload::text, $2) > 0',
+      [student.authUserId, student.email],
+    );
+    expect(rows).toHaveLength(0);
+  });
+
   test('erasure: admin consumes user.erasure.finalized', async () => {
     test.fail(true, 'Bug: the web app serves POST /api/internal/consumers/admin but has no ADMIN_DATABASE_URL '
       + '(apps/web/.env.local.example, docs/operations/platform-setup.md), so the route answers 500 and admin_events dead-letters');
+    const [finalized] = await stack.sql<{ event_id: string }>(
+      "select event_id from profile.outbox where detail_type = 'user.erasure.finalized' and envelope -> 'data' ->> 'userId' = $1",
+      [student.userId],
+    );
     await pump(stack, ['admin']);
+    // A consumer answers 200 even when a handler failed, so check the event was processed.
+    expect((await stack.sql('select 1 from admin.processed_events where event_id = $1', [finalized?.event_id])).length).toBe(1);
   });
 
   test('erasure: no export copy outlives the user', async () => {
