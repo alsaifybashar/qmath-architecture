@@ -1320,6 +1320,8 @@ export interface components {
         SubscriptionCancelRequest: {
             /** @enum {string} */
             at: "now" | "period_end";
+            /** @description Kept in the audit row only. */
+            reason?: string;
         };
         SubscriptionState: {
             cancelAtPeriodEnd: boolean;

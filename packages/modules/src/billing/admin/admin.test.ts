@@ -318,7 +318,7 @@ describe('POST /api/admin/v1/users/{userId}/refunds', () => {
 });
 
 describe('POST /api/admin/v1/users/{userId}/subscription/cancel', () => {
-  it('cancels for admin-finance with step-up and audits it without a reason', async () => {
+  it('cancels for admin-finance with step-up and audits it without a reason when none is sent', async () => {
     const r = routes();
     expect(await r.call('subscription/cancel', { at: 'period_end' })).toEqual({
       status: 200,
@@ -334,6 +334,22 @@ describe('POST /api/admin/v1/users/{userId}/subscription/cancel', () => {
     await expect(r.call('subscription/cancel', { at: 'now' })).rejects.toMatchObject({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
     await expect(r.call('subscription/cancel', { at: 'now' }, null)).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
     await expect(r.call('subscription/cancel', { at: 'later' }, '01JTESTREFVNDKEY0000000002')).rejects.toMatchObject({ status: 400 });
+    for (const reason of ['', 'x'.repeat(501)]) {
+      await expect(r.call('subscription/cancel', { at: 'now', reason }, '01JTESTREFVNDKEY0000000003')).rejects.toMatchObject({ status: 400 });
+    }
+  });
+
+  it('keeps an optional reason in the audit row only, never in Stripe, the database or an event', async () => {
+    const reason = 'Customer asked by phone, ticket 4711';
+    const r = routes();
+    expect(await r.call('subscription/cancel', { at: 'now', reason })).toMatchObject({ status: 200, body: { tier: 'free', status: 'canceled' } });
+    expect(r.billing.stripeCalls).toEqual([['cancel', { stripeSubscriptionId: 'sub_A', atPeriodEnd: false, idempotencyKey: `admin-cancel:${USER}:${KEY}` }]]);
+    expect(JSON.stringify([r.billing.stripeCalls, r.billing.calls])).not.toContain(reason);
+    expect(r.billing.outbox()).toEqual([]);
+    expect(audited(r.audits)).toEqual([
+      ['intent', 'user.subscription.cancel', USER, null, null],
+      ['outcome', 'user.subscription.cancel', USER, reason, 'SUCCESS'],
+    ]);
   });
 
   it('answers 503 when Stripe fails', async () => {
