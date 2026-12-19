@@ -41,6 +41,8 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
         published(L1, 'lesson', [T2]),
         first,
         first,
+        // A second, untimed attempt: activity for the day, but neither evidence nor a session.
+        event('exercise.attempted', { userId: A, exerciseId: E1, lessonId: L1, topicIds: [T1], attemptNo: 2, score: 1, maxScore: 1, correct: true, durationSec: 0 }),
         attempt(B, 0),
         event('tutor.question.answered', { userId: A }),
         event('achievement.unlocked', { userId: A }),
@@ -49,7 +51,7 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
       }
 
       await expect(consume('x'.repeat(40))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
-      expect((await consume()).body).toEqual({ read: 8, handled: 6, duplicate: 1, tombstoned: 1, ignored: 0, 'dead-lettered': 0, failed: 0 });
+      expect((await consume()).body).toEqual({ read: 9, handled: 7, duplicate: 1, tombstoned: 1, ignored: 0, 'dead-lettered': 0, failed: 0 });
 
       expect(await rows(owner, 'select user_id, topic_id, course_id, mastery::float8 as m, attempts, correct from adaptive.mastery where user_id = any($1)', [[A, B]])).toEqual([
         { user_id: A, topic_id: T1, course_id: COURSE, m: 0.1458, attempts: 1, correct: 0 },

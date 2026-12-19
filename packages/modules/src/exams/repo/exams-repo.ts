@@ -88,14 +88,15 @@ export async function insertAttempt(tx: Sql, a: NewAttempt): Promise<void> {
 /**
  * `exercise.attempted` for an attempt that has just turned GRADED or UNDETERMINED (0 points, ADR-0047). Call it once, in the
  * transaction whose state change made it final, and only when that change matched a row (ADR-0010). NOT_GRADED never
- * emits: it is our outage, not the student's answer. An exercise projected before ADR-0049 has no lesson and emits nothing.
+ * emits: it is our outage, not the student's answer. An exercise without a lesson (not possible through the CMS) emits nothing.
+ * The event time is when the student answered, so a late AI grade still credits the day of the attempt.
  */
 export async function emitExerciseAttempted(tx: Sql, attemptId: string, gradingMode: 'auto' | 'symbolic' | 'ai', ctx: EnvelopeContext): Promise<void> {
   const { rows } = await tx.query<{
     user_id: string; exercise_id: string; lesson_id: string | null; topic_ids: string[]; type: string;
-    correct: boolean | null; score: number | null; max_score: number | null; attempt_no: number;
+    correct: boolean; score: number; max_score: number; attempt_no: number; created_at: Date;
   }>(
-    `select x.user_id, x.exercise_id, q.lesson_id, q.topic_ids, q.type, x.correct, x.score::float8 as score, x.max_score::float8 as max_score,
+    `select x.user_id, x.exercise_id, q.lesson_id, q.topic_ids, q.type, x.correct, x.score::float8 as score, x.max_score::float8 as max_score, x.created_at,
             (select count(*)::int from exams.exercise_attempts p where p.user_id = x.user_id and p.exercise_id = x.exercise_id
                 and p.created_at <= x.created_at) as attempt_no
        from exams.exercise_attempts x join exams.question_bank q on q.item_id = x.exercise_id
@@ -115,15 +116,15 @@ export async function emitExerciseAttempted(tx: Sql, attemptId: string, gradingM
       attemptNo: a.attempt_no,
       answerType: a.type,
       gradingMode,
-      correct: a.correct === true,
-      score: a.score ?? 0,
-      maxScore: a.max_score ?? 0,
+      correct: a.correct,
+      score: a.score,
+      maxScore: a.max_score,
       // shortcut: no server-side start time / no hint feature; 0 = not measured. Upgrade: optional client-measured
       // durationSec/hintsUsed in AttemptSubmission (contract change, needs the PO).
       durationSec: 0,
       hintsUsed: 0,
     },
-    ctx,
+    { ...ctx, occurredAt: a.created_at },
   );
 }
 

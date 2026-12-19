@@ -152,12 +152,12 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
 
   it('gives a step-by-step answer with a correct final answer full marks, with no AI (ADR-0047)', async () => {
     const q = question({ type: 'aiGraded', answerKey: 'Differentiate.', symbolicForm: '2*x', tolerance: null, rubric: [{ maxPoints: 1 }, { maxPoints: 2 }] });
-    const { api, calls, graded } = setup(withQuestion(q));
+    const { api, calls, graded: sent } = setup(graded(q));
     const { result } = await submit(api, { answer: "f'(x) = 2x" });
     expect(result).toMatchObject({ status: 200, body: { correct: true, score: 3, maxScore: 3, solution: SOLUTION.en } });
-    expect(graded[0]?.answer).toBe('2x');
+    expect(sent[0]?.answer).toBe('2x');
     expect(calls.some((c) => c.text.includes('exams_ai_requests'))).toBe(false);
-    expect(outbox(calls)).toEqual([]);
+    expect(outbox(calls).map((e) => [e['detail-type'], e.data['gradingMode']])).toEqual([['exercise.attempted', 'symbolic']]);
   });
 
   it('sends a step-by-step answer with a wrong final answer to AI, saying what the code found', async () => {

@@ -159,7 +159,7 @@ describe('applyAiGrading on an exercise attempt', () => {
   });
 
   it.each(['QUOTA_EXCEEDED', 'FAILED'] as const)('a final %s makes the attempt NOT_GRADED', async (status) => {
-    const { tx, calls } = recorder(owner('exercise_attempts'));
+    const { tx, calls } = recorder(graded());
     await applyAiGrading(tx, completed({ status, items: [] }), CTX, artifacts().store);
     expect(exerciseUpdate(calls)?.text).toContain("set status = 'NOT_GRADED'");
     expect(exerciseUpdate(calls)?.values).toEqual([ATTEMPT, USER]);

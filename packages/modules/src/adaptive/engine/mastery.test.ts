@@ -83,6 +83,13 @@ describe('applyExerciseAttempt', () => {
     expect(find('update adaptive.mastery m')?.values).toEqual([USER, [T1, T2], [m1, m2], [1, 1], AT]);
   });
 
+  it('counts a later attempt as activity but not as evidence: the solution was already shown', async () => {
+    const { tx, calls, find } = fakeTx(known);
+    expect(await applyExerciseAttempt(tx, attempt({ attemptNo: 2 }), AT)).toBeUndefined();
+    expect(find('adaptive.habits')?.values).toEqual([USER, AT, 90]);
+    expect(calls.filter((c) => c.text.includes('adaptive.mastery') || c.text.includes('adaptive.topic_items'))).toEqual([]);
+  });
+
   it('scores partial credit by the share of points', async () => {
     const { tx } = fakeTx(known);
     const change = await applyExerciseAttempt(tx, attempt({ correct: false, score: 1, maxScore: 4 }), AT);

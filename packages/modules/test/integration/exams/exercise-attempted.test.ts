@@ -49,15 +49,21 @@ describe.skipIf(url === undefined)('exercise.attempted against Postgres', () => 
       expect(deferred.status).toBe(202);
       expect(await outbox(owner, 'exercise.attempted', a.uid)).toHaveLength(2);
 
-      // The drainer settles it and writes the event with the grade; a redelivery finds it settled and writes nothing.
-      expect(await drainSymbolic({ db, grader: grader({ verdict: 'INCORRECT', reason: null }) })).toMatchObject({ graded: 1 });
+      // The drainer settles it and writes the event with the grade, dated when the student answered; a redelivery finds it
+      // settled and writes nothing.
       const { attemptId } = deferred.body as { attemptId: string };
+      await owner.query('set local session_replication_role = replica');
+      const moved = await owner.query(`update exams.exercise_attempts set created_at = '2026-12-14T09:30:00Z' where attempt_id = $1`, [attemptId]);
+      await owner.query('set local session_replication_role = origin');
+      expect(moved.rowCount).toBe(1);
+      expect(await drainSymbolic({ db, grader: grader({ verdict: 'INCORRECT', reason: null }) })).toMatchObject({ graded: 1 });
       await owner.query(`select pgmq.send('exams_symbolic', $1::jsonb)`, [
         JSON.stringify({ attemptId, userId: a.uid, questionId: Q.symbolic, kind: 'exercise', correlationId: corr.correlationId }),
       ]);
       expect(await drainSymbolic({ db, grader: grader({ verdict: 'CORRECT', reason: null }) })).toMatchObject({ stale: 1 });
       const settled = (await outbox(owner, 'exercise.attempted', a.uid)).filter((e) => (e.data as { exerciseId: string }).exerciseId === X.symbolic);
       expect(settled.map((e) => e.data)).toMatchObject([{ answerType: 'symbolic', gradingMode: 'symbolic', correct: false, score: 0, attemptNo: 1 }]);
+      expect(settled[0]?.meta.occurredAt).toBe('2026-12-14T09:30:00Z');
     } finally {
       await rollback();
     }
