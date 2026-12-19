@@ -21,11 +21,15 @@ values (:'course', 'local-demo-calculus',
         :'admin_uid')
 on conflict (id) do nothing;
 
-insert into content.items (id, course_id, item_type, question_id, position, title, created_by) values
-  ('01JDEVSEED1ESS0N1000000000', :'course', 'lesson', null, 1, '{"en": "Limits", "sv": "Gränsvärden"}', :'admin_uid'),
-  ('01JDEVSEED1ESS0N2000000000', :'course', 'lesson', null, 2, '{"en": "Derivatives", "sv": "Derivator"}', :'admin_uid'),
-  ('01JDEVSEEDEXERC1SE10000000', :'course', 'exercise', '01JDEVSEEDEXERC1SE10000000', 1, null, :'admin_uid'),
-  ('01JDEVSEEDEXERC1SE20000000', :'course', 'exercise', '01JDEVSEEDEXERC1SE20000000', 2, null, :'admin_uid')
+-- Topics are opaque IDs (no table): limits for the first lesson and its exercises, derivatives for the second. The CMS
+-- requires a topic on an exercise (ADR-0049); adaptive records mastery per topic.
+\set limits '01JDEVSEEDT0P1C10000000000'
+\set derivatives '01JDEVSEEDT0P1C20000000000'
+insert into content.items (id, course_id, item_type, question_id, position, title, topic_ids, created_by) values
+  ('01JDEVSEED1ESS0N1000000000', :'course', 'lesson', null, 1, '{"en": "Limits", "sv": "Gränsvärden"}', array[:'limits'], :'admin_uid'),
+  ('01JDEVSEED1ESS0N2000000000', :'course', 'lesson', null, 2, '{"en": "Derivatives", "sv": "Derivator"}', array[:'derivatives'], :'admin_uid'),
+  ('01JDEVSEEDEXERC1SE10000000', :'course', 'exercise', '01JDEVSEEDEXERC1SE10000000', 1, null, array[:'limits'], :'admin_uid'),
+  ('01JDEVSEEDEXERC1SE20000000', :'course', 'exercise', '01JDEVSEEDEXERC1SE20000000', 2, null, array[:'limits'], :'admin_uid')
 on conflict (id) do nothing;
 
 -- mc options are the same in both locales: the answer key is one list of option IDs for every locale.
@@ -47,7 +51,9 @@ from (values
   ('01JDEVSEED1ESS0N1000000000', 2, 'sv', '{"title": "Gränsvärden", "chapter": {"id": "ch1", "title": "Grunder"}, "markdown": "Ett gränsvärde beskriver vad $f(x)$ närmar sig när $x$ går mot $a$.\n\n$$\\lim_{x \\to 2} (3x + 1) = 7$$"}'),
   ('01JDEVSEED1ESS0N2000000000', 1, 'en', '{"title": "Derivatives", "chapter": {"id": "ch1", "title": "Basics"}, "markdown": "The derivative of $x^2$ is $2x$."}'),
   ('01JDEVSEED1ESS0N2000000000', 2, 'sv', '{"title": "Derivator", "chapter": {"id": "ch1", "title": "Grunder"}, "markdown": "Derivatan av $x^2$ är $2x$."}'),
-  -- An exercise version holds both locales at its question's version, shaped like the CMS writes it (content/admin).
+  -- An exercise version holds both locales at its question's version, shaped like the CMS writes it (content/admin), except
+  -- `options`. shortcut: the CMS cannot write mc options yet (QuestionWrite has none); a CMS-made mc exercise shows
+  -- noOptions. Drop once it can.
   ('01JDEVSEEDEXERC1SE10000000', 1, 'en', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "numeric", "markdown": "Compute $\\lim_{x \\to 2} (3x + 1)$.", "stem": "Compute $\\lim_{x \\to 2} (3x + 1)$."}'),
   ('01JDEVSEEDEXERC1SE10000000', 1, 'sv', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "numeric", "markdown": "Beräkna $\\lim_{x \\to 2} (3x + 1)$.", "stem": "Beräkna $\\lim_{x \\to 2} (3x + 1)$."}'),
   ('01JDEVSEEDEXERC1SE20000000', 1, 'en', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "mc", "markdown": "What is $\\lim_{x \\to 0} x$?", "stem": "What is $\\lim_{x \\to 0} x$?", "options": ["0", "1", "2"]}'),
