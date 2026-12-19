@@ -38,7 +38,8 @@ const cause = (meta: { correlationId: string; eventId: string }) => ({ correlati
  * written to `gamification.outbox` in that same transaction.
  */
 export function gamificationEventHandlers(deps: GamificationHandlerDeps): EventHandlers {
-  // A replay still grows the city but emits nothing: both events drive push and in-app notifications (events.md §2).
+  // A replay still grows the city but emits neither event, so notifications never pushes because of a replay.
+  // shortcut: adaptive and analytics miss an unlock that only a replay applied; carry the replay marker through the outbox if they need it.
   const study = async (event: StudyEvent, { tx, sideEffects }: HandlerContext) => {
     const outcome = await deps.engine.apply(tx, event);
     if (!sideEffects) return;
