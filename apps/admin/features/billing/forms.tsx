@@ -3,10 +3,13 @@
 import type { AdminComponents } from '@qmath/contracts/api';
 import { useActionState, useEffect, type ReactNode } from 'react';
 import { cancelAction, refundAction, type BillingForm } from './actions';
-import { errorText, mayStartNew, sek } from './format';
+import { errorText, keepOnThrow, mayStartNew, sek } from './format';
 import type { BillingMessages } from './messages';
 
 type S = AdminComponents['schemas'];
+
+const refund = keepOnThrow(refundAction);
+const cancel = keepOnThrow(cancelAction);
 
 /**
  * Fields until reviewed; then the fixed request with a step-up code and Confirm (Retry once sent), the outcome and the
@@ -64,7 +67,7 @@ function Steps<B>(p: { state: BillingForm<B>; pending: boolean; m: BillingMessag
 }
 
 export function RefundForm({ userId, charges, initialKey, m }: { userId: string; charges: S['Charge'][]; initialKey: string; m: BillingMessages }) {
-  const [state, action, pending] = useActionState<BillingForm<S['RefundRequest']>, FormData>(refundAction, { key: initialKey });
+  const [state, action, pending] = useActionState<BillingForm<S['RefundRequest']>, FormData>(refund, { key: initialKey });
   const open = charges.filter((c) => !c.refunded);
   const b = state.body;
   const charge = charges.find((c) => c.chargeId === b?.chargeId);
@@ -127,7 +130,7 @@ export function RefundForm({ userId, charges, initialKey, m }: { userId: string;
 }
 
 export function CancelForm({ userId, live, initialKey, m }: { userId: string; live: boolean; initialKey: string; m: BillingMessages }) {
-  const [state, action, pending] = useActionState<BillingForm<S['SubscriptionCancelRequest']>, FormData>(cancelAction, { key: initialKey });
+  const [state, action, pending] = useActionState<BillingForm<S['SubscriptionCancelRequest']>, FormData>(cancel, { key: initialKey });
   const b = state.body;
   return (
     <form action={action} className="qo-form">

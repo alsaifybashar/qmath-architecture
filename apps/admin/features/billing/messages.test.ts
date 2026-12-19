@@ -4,13 +4,14 @@ let language = 'sv';
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'accept-language': language }) }));
 
 const { billingMessages } = await import('./messages');
-const { errorText, mayStartNew, sek, toMinor } = await import('./format');
+const { errorText, keepOnThrow, mayStartNew, sek, toMinor } = await import('./format');
+const { redirect } = await import('next/navigation');
 
 describe('billing messages', () => {
   it.each(['en', 'sv'])('maps each route refusal to its own text in %s, anything else to the generic failure', async (lang) => {
     language = lang;
     const m = await billingMessages();
-    const codes = ['FORBIDDEN', 'STEP_UP_REQUIRED', 'CODE_REJECTED', 'UNAUTHENTICATED', 'IDEMPOTENCY_KEY_REUSED', 'BILLING_UNAVAILABLE', 'CONFLICT', 'NOT_FOUND', 'VALIDATION_FAILED'];
+    const codes = ['NETWORK_ERROR', 'FORBIDDEN', 'STEP_UP_REQUIRED', 'CODE_REJECTED', 'UNAUTHENTICATED', 'IDEMPOTENCY_KEY_REUSED', 'BILLING_UNAVAILABLE', 'CONFLICT', 'NOT_FOUND', 'VALIDATION_FAILED'];
     const texts = codes.map((c) => errorText(m, c));
     expect(new Set([...texts, m.failed]).size).toBe(codes.length + 1);
     expect(errorText(m, 'WHATEVER')).toBe(m.failed);
@@ -59,10 +60,51 @@ describe('mayStartNew', () => {
     }
   });
 
-  it.each(['BILLING_UNAVAILABLE', 'INTERNAL_ERROR', 'INTERNAL', 'CONFLICT', 'IDEMPOTENCY_KEY_REUSED', 'CODE_REJECTED', 'REAUTH_REQUIRED', 'constructor'])(
+  it.each(['NETWORK_ERROR', 'BILLING_UNAVAILABLE', 'INTERNAL_ERROR', 'INTERNAL', 'CONFLICT', 'IDEMPOTENCY_KEY_REUSED', 'CODE_REJECTED', 'REAUTH_REQUIRED', 'constructor'])(
     'keeps the key after a failed send with %s',
     (code) => {
       expect(mayStartNew({ ok: false, code })).toBe(false);
     },
   );
+});
+
+describe('keepOnThrow', () => {
+  const KEY = '00000000-0000-4000-8000-000000000001';
+  type State = { key: string; body?: unknown; ok?: boolean; code?: string; ref?: string };
+  const sent: State = { key: KEY, body: { chargeId: 'ch_1', reason: 'r' }, ok: false, code: 'BILLING_UNAVAILABLE', ref: 'corr-1' };
+  const intent = (value: string) => {
+    const f = new FormData();
+    f.set('intent', value);
+    return f;
+  };
+  const dropped = async (): Promise<State> => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  it('turns a dropped retry into a failed send with the same key, body and ref, so only Retry is offered', async () => {
+    const state = await keepOnThrow(dropped)(sent, intent('send'));
+    expect(state).toEqual({ ...sent, code: 'NETWORK_ERROR' });
+    expect(mayStartNew(state)).toBe(false);
+  });
+
+  it('turns a dropped first confirm into a failed send', async () => {
+    const reviewed: State = { key: KEY, body: { chargeId: 'ch_1', reason: 'r' } };
+    expect(await keepOnThrow(async (): Promise<State> => Promise.reject(new Error('offline')))(reviewed, intent('send'))).toEqual({
+      ...reviewed,
+      ok: false,
+      code: 'NETWORK_ERROR',
+    });
+  });
+
+  it('marks nothing as sent when a review drops', async () => {
+    const state = await keepOnThrow(async (): Promise<State> => Promise.reject(new Error('offline')))({ key: KEY }, intent('review'));
+    expect(state).toEqual({ key: KEY, code: 'NETWORK_ERROR' });
+    expect(mayStartNew(state)).toBe(true);
+  });
+
+  it("passes results through and rethrows Next's redirects", async () => {
+    expect(await keepOnThrow(async (): Promise<State> => ({ ...sent, ok: true }))(sent, intent('send'))).toEqual({ ...sent, ok: true });
+    const redirecting = async (): Promise<State> => redirect('/sign-in');
+    await expect(keepOnThrow(redirecting)(sent, intent('send'))).rejects.toMatchObject({ digest: expect.stringContaining('NEXT_REDIRECT') });
+  });
 });

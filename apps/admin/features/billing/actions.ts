@@ -89,7 +89,8 @@ async function step<B>(previous: BillingForm<B>, f: FormData, read: (f: FormData
   const userId = field(f, 'userId');
   const user = `/users/${encodeURIComponent(userId)}`;
   const r = await callAdmin(withKey(handler, previous.key), `${user}/${path}`, { method: 'POST', body: previous.body }, { params: Promise.resolve({ userId }) });
-  // Not after a failure: the reload reads Stripe again, in the same function, right after it failed.
+  // Step-up's cookie write already re-renders the page after every send (one more billing read, inside maxDuration);
+  // a success asks for it explicitly, so the new charge state does not rest on that.
   if (r.ok) revalidatePath(`${user}/billing`);
   return {
     key: previous.key,

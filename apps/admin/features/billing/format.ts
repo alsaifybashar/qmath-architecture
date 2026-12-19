@@ -1,4 +1,6 @@
-/** Pure view helpers for the billing views, shared by the server pages and the client forms. */
+import { unstable_rethrow } from 'next/navigation';
+
+/** View helpers for the billing views, shared by the server pages and the client forms. */
 
 /** Minor units (öre) as SEK in the admin's language. */
 export const sek = (minor: number, locale: string): string =>
@@ -21,6 +23,25 @@ const NOTHING_DONE = new Set(['VALIDATION_FAILED', 'UNAUTHENTICATED', 'STEP_UP_R
 
 /** A new Idempotency-Key is safe only when the last send did nothing at Stripe: a new key there is a new refund. */
 export const mayStartNew = (s: { ok?: boolean; code?: string }): boolean => s.ok !== false || NOTHING_DONE.has(s.code ?? '');
+
+type Form = { body?: unknown; ok?: boolean; code?: string };
+
+/**
+ * Wraps a form's Server Action on the client. A send that throws (the connection dropped) may have reached Stripe, so it
+ * becomes a failed send that keeps key, body and ref, and offers only Retry. Thrown, it would reach the error boundary,
+ * whose "Try again" remounts the form with a fresh key. Next's redirects and not-found pass through.
+ */
+export const keepOnThrow =
+  <F extends Form>(act: (previous: F, f: FormData) => Promise<F>) =>
+  async (previous: F, f: FormData): Promise<F> => {
+    try {
+      return await act(previous, f);
+    } catch (error) {
+      unstable_rethrow(error);
+      const sent = f.get('intent') === 'send' && previous.body !== undefined;
+      return { ...previous, ...(sent ? { ok: false } : {}), code: 'NETWORK_ERROR' };
+    }
+  };
 
 /** A problem `code` as text; an unknown code (or `constructor`) is the generic failure. */
 export const errorText = (m: { errors: Record<string, string>; failed: string }, code: string): string =>

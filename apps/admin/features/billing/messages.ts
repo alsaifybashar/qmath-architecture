@@ -58,6 +58,7 @@ const en = {
     IDEMPOTENCY_KEY_REUSED: 'The earlier request with this form already finished. Reload to see it.',
     BILLING_UNAVAILABLE: 'Stripe did not answer, so the request may or may not have gone through. Retry it.',
     AUDIT_UNAVAILABLE: 'The audit log is unavailable, so nothing was done. Retry in a moment.',
+    NETWORK_ERROR: 'The connection dropped. The request may or may not have gone through. Retry with the same key.',
   } as Record<string, string>,
   failed: 'The request failed. Retry it.',
 };
@@ -121,6 +122,7 @@ const sv: BillingMessages = {
     IDEMPOTENCY_KEY_REUSED: 'Den tidigare begäran från formuläret är redan klar. Ladda om sidan för att se den.',
     BILLING_UNAVAILABLE: 'Stripe svarade inte, så begäran kan ha gått igenom eller inte. Försök igen.',
     AUDIT_UNAVAILABLE: 'Granskningsloggen är inte tillgänglig, så inget gjordes. Försök igen om en stund.',
+    NETWORK_ERROR: 'Anslutningen bröts. Begäran kan ha gått igenom eller inte. Försök igen med samma nyckel.',
   },
   failed: 'Begäran misslyckades. Försök igen.',
 };
