@@ -30,7 +30,13 @@ export async function lockErasureRequest(tx: Sql, requestId: string): Promise<Er
   return rows[0];
 }
 
-/** Approval by a second admin: the table's check constraint refuses an approver who is the requester. */
+/** ADR-0048, on the database clock: one active admin, and the request is at least 24 hours old. */
+export async function maySelfApprove(tx: Sql, requestId: string): Promise<boolean> {
+  const { rows } = await tx.query<{ ok: boolean }>('select admin.may_self_approve(created_at) as ok from admin.erasure_requests where request_id = $1', [requestId]);
+  return rows[0]?.ok === true;
+}
+
+/** Approval by a second admin, or by the requester under ADR-0048: the table and its policy refuse anything else. */
 export async function decideErasureRequest(tx: Sql, requestId: string, to: 'APPROVED' | 'CANCELLED', adminId: string): Promise<void> {
   await tx.query(
     `update admin.erasure_requests set status = $2, approved_by = case when $2 = 'APPROVED' then $3 end, decided_at = now(), updated_at = now()

@@ -3,7 +3,7 @@ import type { HttpResult } from '@qmath/server';
 import type { ErasureTracker, ProfileAdminPort } from '../../profile/admin/index.js';
 import { checkParams, assertNoQuery } from '../domain/query.js';
 import { recordAcceptedJob } from '../gdpr/jobs.js';
-import { decideErasureRequest, insertErasureRequest, listPendingErasureRequests, lockErasureRequest } from '../gdpr/requests.js';
+import { decideErasureRequest, insertErasureRequest, listPendingErasureRequests, lockErasureRequest, maySelfApprove } from '../gdpr/requests.js';
 import type { ErasureRequestRow } from '../gdpr/requests.js';
 import { parseReason } from './user-handlers.js';
 import type { UserRouteArgs } from './user-handlers.js';
@@ -69,7 +69,7 @@ export function createGdprHandlers(withAdmin: WithAdmin, users: ProfileAdminPort
       },
     ),
 
-    /** `POST /v1/gdpr/requests/{requestId}/approve`: admin-super+stepup; the approver is never the requester. */
+    /** `POST /v1/gdpr/requests/{requestId}/approve`: admin-super+stepup; a second admin, or the requester under ADR-0048. */
     approveGdprRequest: withAdmin(
       { groups: ['admin-super'], stepUp: true, action: 'gdpr.erasure.approve', target: requestIdOf },
       async (ctx, args: GdprRouteArgs) => {
@@ -84,7 +84,12 @@ export function createGdprHandlers(withAdmin: WithAdmin, users: ProfileAdminPort
               const row = await lockErasureRequest(tx, id);
               if (!row) throw problems.notFound();
               if (row.status === 'CANCELLED') throw problems.conflict({ detail: 'This request was cancelled.' });
-              if (row.requested_by === ctx.admin.adminId) throw problems.forbidden({ detail: 'A second admin must approve.' });
+              if (row.requested_by === ctx.admin.adminId) {
+                if (!(await maySelfApprove(tx, id))) {
+                  throw problems.forbidden({ detail: 'A second admin must approve. While there is one admin, the requester may approve 24 hours after the request.' });
+                }
+                ctx.audit.reason = 'Self-approval: the only active admin, 24 hours after the request (ADR-0048)';
+              }
               const t = await users.approveErasure(ctx.admin, id, row.user_id, { correlationId: ctx.correlationId });
               await decideErasureRequest(tx, id, 'APPROVED', ctx.admin.adminId);
               return t;

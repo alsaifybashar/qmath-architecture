@@ -68,17 +68,33 @@ describe('DELETE /v1/users/{userId}', () => {
 
 describe('POST /v1/gdpr/requests/{requestId}/approve', () => {
   it('opens the grace through profile under the same request ID and marks the request approved', async () => {
-    const { api, portCalls, calls } = build(['admin-super'], { rows: (t) => (t.includes('for update') ? [pendingRow()] : undefined) });
+    const { api, portCalls, calls, audits } = build(['admin-super'], { rows: (t) => (t.includes('for update') ? [pendingRow()] : undefined) });
     const result = await invoke(api.approveGdprRequest, req(`/gdpr/requests/${REQ}/approve`), request);
     expect(result).toMatchObject({ status: 200, body: { requestId: REQ, kind: 'erasure', status: 'GRACE' } });
     expect(portCalls).toEqual([['approveErasure', REQ, USER, { correlationId: 'corr-12345678' }]]);
     expect(calls.find((c) => c.text.includes('update admin.erasure_requests'))?.values).toEqual([REQ, 'APPROVED', ADMIN_ID]);
+    expect(calls.some((c) => c.text.includes('may_self_approve'))).toBe(false);
+    expect(audits[1]).toMatchObject({ action: 'gdpr.erasure.approve', reason: null, result: 'SUCCESS' });
   });
 
-  it('refuses the requester as approver, a cancelled request, and a non-super', async () => {
-    const own = build(['admin-super'], { rows: (t) => (t.includes('for update') ? [pendingRow({ requested_by: ADMIN_ID })] : undefined) });
+  it('lets the requester approve when the database allows a self-approval (ADR-0048), and marks the audit row', async () => {
+    const own = build(['admin-super'], {
+      rows: (t) => (t.includes('for update') ? [pendingRow({ requested_by: ADMIN_ID })] : t.includes('may_self_approve') ? [{ ok: true }] : undefined),
+    });
+    expect((await invoke(own.api.approveGdprRequest, req(`/gdpr/requests/${REQ}/approve`), request)).status).toBe(200);
+    expect(own.calls.find((c) => c.text.includes('may_self_approve'))?.values).toEqual([REQ]);
+    expect(own.calls.find((c) => c.text.includes('update admin.erasure_requests'))?.values).toEqual([REQ, 'APPROVED', ADMIN_ID]);
+    expect(own.audits[1]).toMatchObject({ action: 'gdpr.erasure.approve', reason: expect.stringContaining('Self-approval'), result: 'SUCCESS' });
+  });
+
+  it('refuses the requester before 24 h or with a second active admin, a cancelled request, and a non-super', async () => {
+    const own = build(['admin-super'], {
+      rows: (t) => (t.includes('for update') ? [pendingRow({ requested_by: ADMIN_ID })] : t.includes('may_self_approve') ? [{ ok: false }] : undefined),
+    });
     expect((await invoke(own.api.approveGdprRequest, req(`/gdpr/requests/${REQ}/approve`), request)).status).toBe(403);
     expect(own.portCalls).toEqual([]);
+    expect(own.calls.some((c) => c.text.includes('update admin.erasure_requests'))).toBe(false);
+    expect(own.audits[1]).toMatchObject({ reason: null, result: 'FAILURE' });
     const gone = build(['admin-super'], { rows: (t) => (t.includes('for update') ? [pendingRow({ status: 'CANCELLED' })] : undefined) });
     expect((await invoke(gone.api.approveGdprRequest, req(`/gdpr/requests/${REQ}/approve`), request)).status).toBe(409);
     const support = build(['admin-support']);
