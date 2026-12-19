@@ -107,7 +107,7 @@ jobs:
 
       - name: Require the destructive-migration label for pending migrations
         run: |
-          out="$(pnpm exec supabase db push --dry-run 2>&1)" || { echo "$out"; echo "::error::supabase db push --dry-run failed"; exit 1; }
+          out="$(pnpm exec supabase db push --remote --dry-run 2>&1)" || { echo "$out"; echo "::error::supabase db push --dry-run failed"; exit 1; }
           echo "$out"
           bad=0
           for f in $(grep -oE '[0-9]{14}_[A-Za-z0-9_]+\.sql' <<<"$out" | sort -u); do
@@ -128,7 +128,7 @@ jobs:
           exit "$bad"
 
       - name: Apply migrations to qmath-dev
-        run: pnpm exec supabase db push --yes
+        run: pnpm exec supabase db push --remote --yes
 
       - name: Wait for the Vercel deployments of this commit
         id: vercel
@@ -236,7 +236,7 @@ jobs:
 
       - name: Require the destructive-migration label for pending migrations
         run: |
-          out="$(pnpm exec supabase db push --dry-run 2>&1)" || { echo "$out"; echo "::error::supabase db push --dry-run failed"; exit 1; }
+          out="$(pnpm exec supabase db push --remote --dry-run 2>&1)" || { echo "$out"; echo "::error::supabase db push --dry-run failed"; exit 1; }
           echo "$out"
           bad=0
           for f in $(grep -oE '[0-9]{14}_[A-Za-z0-9_]+\.sql' <<<"$out" | sort -u); do
@@ -256,7 +256,7 @@ jobs:
           exit "$bad"
 
       - name: Apply migrations to qmath-prod
-        run: pnpm exec supabase db push --yes
+        run: pnpm exec supabase db push --remote --yes
 
       - name: Wait for the Vercel production deployments of this commit
         id: vercel
