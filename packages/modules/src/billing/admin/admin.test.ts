@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { CircuitBreaker } from '@qmath/ai-core';
 import type { AdminIdentity } from '@qmath/authz';
-import { ProblemError } from '@qmath/server';
+import { ProblemError, STRIPE_IDEMPOTENCY_TTL_SEC, createIdempotencyRunner, type HttpResult, type IdempotencyStore } from '@qmath/server';
 import { NOW as ADMIN_NOW, adminClaims, fakeAdminDb } from '../../admin/api/admin.test-helper.js';
 import { createWithAdmin } from '../../admin/index.js';
 import { fakeDb } from '../../fake-db.test-helper.js';
-import { createBillingAdmin, createUserBillingHandler, type StripeBillingAdmin, type StripeCharge } from './index.js';
+import { createStripeAdapter } from '../stripe/index.js';
+import {
+  createBillingAdmin,
+  createRefundHandler,
+  createSubscriptionCancelHandler,
+  createUserBillingHandler,
+  type BillingAdminPort,
+  type StripeBillingAdmin,
+  type StripeCharge,
+} from './index.js';
 
 const FINANCE: AdminIdentity = { adminId: '01JTESTADM1N0000000000000A', groups: ['admin-finance'] };
 const USER = '01JTESTSTVDENTA00000000000';
@@ -205,5 +215,148 @@ describe('billing admin port', () => {
       expect(await code(setup({ live: false }).port.cancelSubscription(FINANCE, USER, { at: 'now' }, ctx))).toBe('NOT_FOUND');
       expect(await code(setup().port.cancelSubscription(FINANCE, USER, { at: 'later' } as never, ctx))).toBe('VALIDATION_FAILED');
     });
+  });
+});
+
+const KEY = '01JTESTREFVNDKEY0000000001';
+
+function memoryStore(expiries: number[]): IdempotencyStore {
+  const records = new Map<string, Parameters<IdempotencyStore['claim']>[1] & { result?: HttpResult }>();
+  return {
+    claim: async (key, record) => records.get(key) ?? void records.set(key, record),
+    complete: async (key, result, expiresAt) => {
+      expiries.push(expiresAt);
+      const record = records.get(key);
+      if (record) records.set(key, { ...record, status: 'completed', result });
+    },
+    release: async (key) => void records.delete(key),
+  };
+}
+
+/** The real withAdmin over a fake admin.admins and audit log, in front of the billing port. */
+function routes(opts: { roles?: string[] | undefined; claims?: Record<string, unknown>; port?: BillingAdminPort; stripeDown?: boolean } = {}) {
+  const admin = fakeAdminDb({ roles: 'roles' in opts ? opts.roles : ['admin-finance'] });
+  const billing = setup({ ...(opts.stripeDown ? { stripeDown: true } : {}) });
+  const expiries: number[] = [];
+  const withAdmin = createWithAdmin({
+    db: admin.db,
+    verifyToken: async () => adminClaims(opts.claims),
+    stripeIdempotency: createIdempotencyRunner({ store: memoryStore(expiries), expiresAfterSeconds: STRIPE_IDEMPOTENCY_TTL_SEC, now: () => ADMIN_NOW }),
+    now: () => ADMIN_NOW,
+  });
+  const port = opts.port ?? billing.port;
+  const handlers = { refunds: createRefundHandler(withAdmin, port), 'subscription/cancel': createSubscriptionCancelHandler(withAdmin, port) };
+  const call = (path: keyof typeof handlers, body: unknown, key: string | null = KEY) => {
+    const headers: Record<string, string> = { authorization: 'Bearer t', ...(key === null ? {} : { 'idempotency-key': key }) };
+    const request = new Request(`https://admin.test/api/admin/v1/users/${USER}/${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    return handlers[path](request, { correlationId: ctx.correlationId, headers }, { params: Promise.resolve({ userId: USER }) });
+  };
+  return { call, audits: admin.audits, billing, expiries };
+}
+
+const audited = (audits: ReturnType<typeof routes>['audits']) => audits.map((a) => [a.phase, a.action, a.targetId, a.reason, a.result]);
+
+describe('POST /api/admin/v1/users/{userId}/refunds', () => {
+  it('refunds for admin-finance with step-up, answers 201, keeps the key 30 days and the reason in the audit row only', async () => {
+    const r = routes();
+    const result = await r.call('refunds', refundBody);
+    expect(result).toEqual({
+      status: 201,
+      body: { refundId: 're_A', chargeId: 'ch_A', amount: 9900, currency: 'SEK' },
+      headers: { 'cache-control': 'no-store' },
+    });
+    expect(r.expiries).toEqual([ADMIN_NOW + STRIPE_IDEMPOTENCY_TTL_SEC * 1000]);
+    expect(r.billing.stripeCalls).toContainEqual(['refund', { chargeId: 'ch_A', idempotencyKey: `refund:${USER}:${KEY}` }]);
+    expect(r.billing.outbox()).toEqual([
+      expect.objectContaining({
+        'detail-type': 'refund.issued',
+        meta: expect.objectContaining({ correlationId: ctx.correlationId }),
+        data: { userId: USER, refundId: 're_A', amountMinor: 9900, currency: 'SEK', initiatedBy: adminClaims()['qm:uid'] },
+      }),
+    ]);
+    expect(JSON.stringify(r.billing.calls)).not.toContain(refundBody.reason);
+    expect(audited(r.audits)).toEqual([
+      ['intent', 'user.refund', USER, null, null],
+      ['outcome', 'user.refund', USER, refundBody.reason, 'SUCCESS'],
+    ]);
+  });
+
+  it('replays the stored answer for the same key and body, and refuses the key with another body', async () => {
+    const r = routes();
+    const first = await r.call('refunds', refundBody);
+    expect(await r.call('refunds', refundBody)).toEqual(first);
+    await expect(r.call('refunds', { ...refundBody, amount: 100 })).rejects.toMatchObject({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
+    expect(r.billing.stripeCalls.filter((c) => c[0] === 'refund')).toHaveLength(1);
+    expect(r.billing.outbox()).toHaveLength(1);
+  });
+
+  it('needs an Idempotency-Key and a valid body', async () => {
+    const r = routes();
+    await expect(r.call('refunds', refundBody, null)).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+    await expect(r.call('refunds', refundBody, 'not-a-key')).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+    for (const body of [{ chargeId: 'ch_A' }, { ...refundBody, amount: 0 }, { ...refundBody, extra: 1 }]) {
+      await expect(r.call('refunds', body)).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+    }
+    expect(r.billing.stripeCalls).toEqual([]);
+  });
+
+  it('answers 503 when Stripe fails or its breaker is open, refunds nothing, and lets the same key retry', async () => {
+    const down = routes({ stripeDown: true });
+    for (let i = 0; i < 2; i++) await expect(down.call('refunds', refundBody)).rejects.toMatchObject({ status: 503, code: 'BILLING_UNAVAILABLE' });
+    expect(down.billing.outbox()).toEqual([]);
+    expect(audited(down.audits).filter((a) => a[0] === 'outcome')).toEqual([0, 1].map(() => ['outcome', 'user.refund', USER, refundBody.reason, 'FAILURE']));
+
+    const breaker = new CircuitBreaker({ failureThreshold: 1 });
+    breaker.failure('stripe');
+    let sent = 0;
+    const stripe = createStripeAdapter({ secretKey: 'sk_test_x', webhookSecret: undefined, appBaseUrl: '', breaker, fetch: async () => (sent++, new Response()) });
+    const { db } = fakeDb((text) => (text.includes('from billing.customers') ? [{ stripe_customer_id: 'cus_A' }] : []));
+    const r = routes({ port: createBillingAdmin({ db, stripe: stripe.admin }) });
+    await expect(r.call('refunds', refundBody)).rejects.toMatchObject({ status: 503, code: 'BILLING_UNAVAILABLE' });
+    expect(sent).toBe(0);
+  });
+});
+
+describe('POST /api/admin/v1/users/{userId}/subscription/cancel', () => {
+  it('cancels for admin-finance with step-up and audits it without a reason', async () => {
+    const r = routes();
+    expect(await r.call('subscription/cancel', { at: 'period_end' })).toEqual({
+      status: 200,
+      body: { tier: 'premium', status: 'active', currentPeriodEnd: '2027-01-01T00:00:00Z', cancelAtPeriodEnd: true },
+      headers: { 'cache-control': 'no-store' },
+    });
+    expect(r.billing.stripeCalls).toEqual([['cancel', { stripeSubscriptionId: 'sub_A', atPeriodEnd: true, idempotencyKey: `admin-cancel:${USER}:${KEY}` }]]);
+    expect(r.expiries).toEqual([ADMIN_NOW + STRIPE_IDEMPOTENCY_TTL_SEC * 1000]);
+    expect(audited(r.audits)).toEqual([
+      ['intent', 'user.subscription.cancel', USER, null, null],
+      ['outcome', 'user.subscription.cancel', USER, null, 'SUCCESS'],
+    ]);
+    await expect(r.call('subscription/cancel', { at: 'now' })).rejects.toMatchObject({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
+    await expect(r.call('subscription/cancel', { at: 'now' }, null)).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+    await expect(r.call('subscription/cancel', { at: 'later' }, '01JTESTREFVNDKEY0000000002')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('answers 503 when Stripe fails', async () => {
+    await expect(routes({ stripeDown: true }).call('subscription/cancel', { at: 'now' })).rejects.toMatchObject({ status: 503, code: 'BILLING_UNAVAILABLE' });
+  });
+});
+
+describe('refund and cancel authorization', () => {
+  it.each(['refunds', 'subscription/cancel'] as const)('%s refuses a student, other admin roles and a stale step-up before any audit, database or Stripe work', async (path) => {
+    for (const [opts, status, code] of [
+      [{ roles: undefined }, 403, 'FORBIDDEN'],
+      [{ roles: undefined, claims: { aal: 'aal1', amr: [{ method: 'password', timestamp: ADMIN_NOW / 1000 - 60 }] } }, 403, 'FORBIDDEN'],
+      [{ roles: ['admin-support', 'cms-editor', 'auditor'] }, 403, 'FORBIDDEN'],
+      [{ claims: { amr: [{ method: 'totp', timestamp: ADMIN_NOW / 1000 - 3600 }] } }, 401, 'STEP_UP_REQUIRED'],
+      [{ claims: { aal: 'aal1' } }, 401, 'STEP_UP_REQUIRED'],
+    ] as const) {
+      const r = routes(opts as Parameters<typeof routes>[0]);
+      await expect(r.call(path, path === 'refunds' ? refundBody : { at: 'now' })).rejects.toMatchObject({ status, code });
+      expect([r.audits, r.billing.calls, r.billing.stripeCalls]).toEqual([[], [], []]);
+    }
+  });
+
+  it('lets admin-super through', async () => {
+    expect(await routes({ roles: ['admin-super'] }).call('refunds', refundBody)).toMatchObject({ status: 201 });
   });
 });

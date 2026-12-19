@@ -2,7 +2,7 @@ import { hasAdminGroup } from '@qmath/authz';
 import type { AdminGroup, AdminIdentity } from '@qmath/authz';
 import type { AdminComponents } from '@qmath/contracts/api';
 import { buildEnvelope, writeOutbox } from '@qmath/events';
-import { problems } from '@qmath/server';
+import { parseJsonBody, problems, readBody, readIdempotencyKey } from '@qmath/server';
 import { z } from 'zod';
 import type { UserRouteArgs, WithAdmin } from '../../admin/index.js';
 import type { ModuleDb } from '../../db.js';
@@ -209,5 +209,31 @@ export function createUserBillingHandler(withAdmin: WithAdmin, port: BillingAdmi
   return withAdmin({ groups: FINANCE, action: 'user.billing.view', target: userIdOf }, async (ctx, args: UserRouteArgs) => {
     const { id } = await userIdOf(ctx.request, args);
     return { status: 200, body: await port.getUserBilling(ctx.admin, id) };
+  });
+}
+
+/**
+ * `POST /api/admin/v1/users/{userId}/refunds` (admin.yaml refundUser): admin:admin-finance+stepup, Idempotency-Key required
+ * and kept 30 days. `withAdmin` audits it; the reason goes to the audit row only.
+ */
+export function createRefundHandler(withAdmin: WithAdmin, port: BillingAdminPort) {
+  return withAdmin({ groups: FINANCE, stepUp: true, action: 'user.refund', target: userIdOf }, async (ctx, args: UserRouteArgs) => {
+    const { id } = await userIdOf(ctx.request, args);
+    const raw = await readBody(ctx.request);
+    const body = parse(refundSchema, parseJsonBody(raw));
+    ctx.audit.reason = body.reason;
+    const call = { correlationId: ctx.correlationId, idempotencyKey: readIdempotencyKey(ctx.headers, true) as string };
+    return ctx.idempotent(`${id}\n${raw}`, async () => ({ status: 201, body: await port.refund(ctx.admin, id, body, call) }), { stripe: true });
+  });
+}
+
+/** `POST /api/admin/v1/users/{userId}/subscription/cancel` (admin.yaml cancelUserSubscription): admin:admin-finance+stepup, Idempotency-Key required. */
+export function createSubscriptionCancelHandler(withAdmin: WithAdmin, port: BillingAdminPort) {
+  return withAdmin({ groups: FINANCE, stepUp: true, action: 'user.subscription.cancel', target: userIdOf }, async (ctx, args: UserRouteArgs) => {
+    const { id } = await userIdOf(ctx.request, args);
+    const raw = await readBody(ctx.request);
+    const body = parse(cancelSchema, parseJsonBody(raw));
+    const call = { correlationId: ctx.correlationId, idempotencyKey: readIdempotencyKey(ctx.headers, true) as string };
+    return ctx.idempotent(`${id}\n${raw}`, async () => ({ status: 200, body: await port.cancelSubscription(ctx.admin, id, body, call) }), { stripe: true });
   });
 }
