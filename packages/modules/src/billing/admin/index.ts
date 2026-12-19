@@ -2,7 +2,7 @@ import { hasAdminGroup } from '@qmath/authz';
 import type { AdminGroup, AdminIdentity } from '@qmath/authz';
 import type { AdminComponents } from '@qmath/contracts/api';
 import { buildEnvelope, writeOutbox } from '@qmath/events';
-import { problems } from '@qmath/server';
+import { parseJsonBody, problems, readBody, readIdempotencyKey } from '@qmath/server';
 import { z } from 'zod';
 import type { UserRouteArgs, WithAdmin } from '../../admin/index.js';
 import type { ModuleDb } from '../../db.js';
@@ -71,12 +71,13 @@ const system = { kind: 'system' } as const;
 const isoDate = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
 const iso = (unixSec: number) => isoDate(new Date(unixSec * 1000));
 
+const reason = z.string().min(1).max(500);
 const refundSchema = z.strictObject({
   chargeId: z.string().min(1).max(64),
   amount: z.int().min(1).exactOptional(),
-  reason: z.string().min(1).max(500),
+  reason,
 });
-const cancelSchema = z.strictObject({ at: z.enum(['now', 'period_end']) });
+const cancelSchema = z.strictObject({ at: z.enum(['now', 'period_end']), reason: reason.exactOptional() });
 
 function assertCall(admin: AdminIdentity, userId: string): void {
   if (!ULID.test(admin?.adminId) || !Array.isArray(admin.groups) || !hasAdminGroup(admin, FINANCE)) throw problems.forbidden();
@@ -132,6 +133,7 @@ export function createBillingAdmin(deps: { db: ModuleDb; stripe: StripeBillingAd
         charges: charges.map((c) => ({
           chargeId: c.id,
           amount: c.amount,
+          amountRefunded: c.amountRefunded,
           currency: 'SEK' as const,
           refunded: c.amountRefunded >= c.amount,
           createdAt: iso(c.created),
@@ -209,5 +211,35 @@ export function createUserBillingHandler(withAdmin: WithAdmin, port: BillingAdmi
   return withAdmin({ groups: FINANCE, action: 'user.billing.view', target: userIdOf }, async (ctx, args: UserRouteArgs) => {
     const { id } = await userIdOf(ctx.request, args);
     return { status: 200, body: await port.getUserBilling(ctx.admin, id) };
+  });
+}
+
+/**
+ * `POST /api/admin/v1/users/{userId}/refunds` (admin.yaml refundUser): admin:admin-finance+stepup, Idempotency-Key required
+ * and kept 30 days. `withAdmin` audits it; the reason goes to the audit row only.
+ */
+export function createRefundHandler(withAdmin: WithAdmin, port: BillingAdminPort) {
+  return withAdmin({ groups: FINANCE, stepUp: true, action: 'user.refund', target: userIdOf }, async (ctx, args: UserRouteArgs) => {
+    const { id } = await userIdOf(ctx.request, args);
+    const raw = await readBody(ctx.request);
+    const body = parse(refundSchema, parseJsonBody(raw));
+    ctx.audit.reason = body.reason;
+    const call = { correlationId: ctx.correlationId, idempotencyKey: readIdempotencyKey(ctx.headers, true) as string };
+    return ctx.idempotent(`${id}\n${raw}`, async () => ({ status: 201, body: await port.refund(ctx.admin, id, body, call) }), { stripe: true });
+  });
+}
+
+/**
+ * `POST /api/admin/v1/users/{userId}/subscription/cancel` (admin.yaml cancelUserSubscription): admin:admin-finance+stepup,
+ * Idempotency-Key required and kept 30 days. The optional reason goes to the audit row only.
+ */
+export function createSubscriptionCancelHandler(withAdmin: WithAdmin, port: BillingAdminPort) {
+  return withAdmin({ groups: FINANCE, stepUp: true, action: 'user.subscription.cancel', target: userIdOf }, async (ctx, args: UserRouteArgs) => {
+    const { id } = await userIdOf(ctx.request, args);
+    const raw = await readBody(ctx.request);
+    const body = parse(cancelSchema, parseJsonBody(raw));
+    if (body.reason !== undefined) ctx.audit.reason = body.reason;
+    const call = { correlationId: ctx.correlationId, idempotencyKey: readIdempotencyKey(ctx.headers, true) as string };
+    return ctx.idempotent(`${id}\n${raw}`, async () => ({ status: 200, body: await port.cancelSubscription(ctx.admin, id, body, call) }), { stripe: true });
   });
 }

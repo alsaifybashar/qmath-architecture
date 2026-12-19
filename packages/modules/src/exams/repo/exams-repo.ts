@@ -8,7 +8,7 @@ import type { AiFeedback, AttemptRow, Bilingual, Grade, Question, SolutionSource
 
 /** An exercise attempt with its question's solution (the projection's current version). */
 const ATTEMPT_COLUMNS = `x.attempt_id, x.exercise_id, x.status, x.correct, x.score, x.max_score, x.feedback, x.ai_feedback, x.created_at,
-  q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units`;
+  q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units, q.premium`;
 const ATTEMPTS = 'exams.exercise_attempts x left join exams.question_bank q on q.item_id = x.exercise_id';
 /** Grading messages carry the question ID; an exercise attempt maps `$3` back to the items of that question (ADR-0049). */
 export const EXERCISE_OF = 'select item_id from exams.question_bank where question_id = $3';
@@ -102,6 +102,21 @@ export async function attempts(tx: Sql, userId: string, exerciseId: string, curs
   return rows;
 }
 
+/** The caller's latest attempt per published exercise of the lesson, paged by exercise; premium ones only with `premium`. */
+export async function latestLessonAttempts(
+  tx: Sql, userId: string, lessonId: string, premium: boolean, cursor: CursorKey | undefined, limit: number,
+): Promise<AttemptRow[]> {
+  const { rows } = await tx.query<AttemptRow>(
+    `select ${ATTEMPT_COLUMNS} from exams.question_bank q
+      cross join lateral (select * from exams.exercise_attempts a where a.user_id = $1 and a.exercise_id = q.item_id
+                           order by a.attempt_id desc limit 1) x
+      where q.lesson_id = $2 and q.item_type = 'exercise' and q.unpublished_at is null and ($3::boolean or not q.premium)
+        and ($4::text is null or q.item_id > $4) order by q.item_id limit $5`,
+    [userId, lessonId, premium, typeof cursor?.['id'] === 'string' ? cursor['id'] : null, limit + 1],
+  );
+  return rows;
+}
+
 export async function attempt(tx: Sql, userId: string, attemptId: string): Promise<AttemptRow | undefined> {
   const { rows } = await tx.query<AttemptRow>(
     `select ${ATTEMPT_COLUMNS} from ${ATTEMPTS} where x.user_id = $1 and x.attempt_id = $2`,
@@ -183,8 +198,8 @@ export async function examItems(tx: Sql, userId: string, attemptId: string): Pro
 
 /** Each item's solution, the student's answer and the AI step feedback, for the review of a submitted attempt. */
 export async function reviewItems(tx: Sql, userId: string, attemptId: string) {
-  const { rows } = await tx.query<SolutionSource & { question_id: string; answer: unknown; ai_feedback: AiFeedback | null }>(
-    `select i.question_id, i.answer, i.ai_feedback, q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units
+  const { rows } = await tx.query<SolutionSource & { question_id: string; answer: unknown; ai_feedback: AiFeedback | null; premium: boolean }>(
+    `select i.question_id, i.answer, i.ai_feedback, q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units, q.premium
        from exams.attempt_items i ${EXAM_ROW}
       where i.user_id = $1 and i.attempt_id = $2 order by i.position`,
     [userId, attemptId],

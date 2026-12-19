@@ -7,6 +7,11 @@ export const IDEMPOTENCY_HEADER = 'idempotency-key';
 export const DEFAULT_IDEMPOTENCY_TTL_SEC = 24 * 60 * 60;
 /** Stripe operations keep keys for 30 days (api.md §2.5). */
 export const STRIPE_IDEMPOTENCY_TTL_SEC = 30 * 24 * 60 * 60;
+/**
+ * How long an in-progress claim holds its key: longer than the longest route `maxDuration` (300 s), so a running request
+ * keeps it, while one that died without releasing it (timeout, crash, failed release) frees it for a same-key retry.
+ */
+export const IDEMPOTENCY_LEASE_MS = 10 * 60 * 1000;
 
 const MAX_KEY_LENGTH = 64;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -69,8 +74,9 @@ export interface IdempotentCall {
 export type IdempotencyRunner = (call: IdempotentCall, fn: () => Promise<HttpResult>) => Promise<HttpResult>;
 
 /**
- * Wraps a handler body. A replay with the same key and body returns the stored result; the same key with a different
- * body is `409 IDEMPOTENCY_KEY_REUSED`; a concurrent duplicate is `409 CONFLICT`. Failed attempts are not stored.
+ * Wraps a handler body. A replay with the same key and body returns the stored result until the TTL ends; the same key
+ * with a different body is `409 IDEMPOTENCY_KEY_REUSED`; a concurrent duplicate is `409 CONFLICT` for up to the lease.
+ * Failed attempts are not stored.
  */
 export function createIdempotencyRunner(options: IdempotencyRunnerOptions): IdempotencyRunner {
   const ttlMs = (options.expiresAfterSeconds ?? DEFAULT_IDEMPOTENCY_TTL_SEC) * 1000;
@@ -81,7 +87,7 @@ export function createIdempotencyRunner(options: IdempotencyRunnerOptions): Idem
     const started = now();
     const existing = await options.store.claim(
       scopedKey,
-      { status: 'in_progress', bodyHash: call.bodyHash, expiresAt: started + ttlMs },
+      { status: 'in_progress', bodyHash: call.bodyHash, expiresAt: started + Math.min(ttlMs, IDEMPOTENCY_LEASE_MS) },
       started,
     );
     if (existing) {

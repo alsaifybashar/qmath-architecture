@@ -114,7 +114,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
         }
         const { grade } = checked;
         await repo.insertAttempt(tx, { ...base, status: checked.status, grade });
-        return ok(200, { correct: grade.correct, score: grade.score, maxScore: grade.maxScore, feedback: grade.feedback[localeOf(ctx)], solution });
+        return ok(200, { status: checked.status, correct: grade.correct, score: grade.score, maxScore: grade.maxScore, feedback: grade.feedback[localeOf(ctx)], solution });
       });
     };
 
@@ -140,16 +140,33 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const { identity, actor } = await authenticate(request);
     requireIds(exerciseId);
     const page = parsePageParams(new URL(request.url).searchParams);
-    const rows = await deps.db.run(actor, (tx) => repo.attempts(tx, identity.qmathUserId, exerciseId, page.cursor, page.limit));
-    return ok(200, buildPage(rows.map((row) => toAttempt(row, localeOf(ctx))), page.limit, (a) => ({ id: a.attemptId })));
+    const { rows, premium } = await deps.db.run(actor, async (tx) => ({
+      rows: await repo.attempts(tx, identity.qmathUserId, exerciseId, page.cursor, page.limit),
+      premium: await repo.hasPremium(tx, identity.qmathUserId),
+    }));
+    return ok(200, buildPage(rows.map((row) => toAttempt(row, localeOf(ctx), premium)), page.limit, (a) => ({ id: a.attemptId })));
   };
 
   const getExerciseAttempt: ExamsHandler<{ attemptId: string }> = async (request, ctx, { attemptId }) => {
     const { identity, actor } = await authenticate(request);
     requireIds(attemptId);
-    const row = await deps.db.run(actor, (tx) => repo.attempt(tx, identity.qmathUserId, attemptId));
+    const { row, premium } = await deps.db.run(actor, async (tx) => ({
+      row: await repo.attempt(tx, identity.qmathUserId, attemptId),
+      premium: await repo.hasPremium(tx, identity.qmathUserId),
+    }));
     if (!row) throw problems.notFound();
-    return ok(200, toAttempt(row, localeOf(ctx)));
+    return ok(200, toAttempt(row, localeOf(ctx), premium));
+  };
+
+  const listLatestLessonExerciseAttempts: ExamsHandler<{ lessonId: string }> = async (request, ctx, { lessonId }) => {
+    const { identity, actor } = await authenticate(request);
+    requireIds(lessonId);
+    const page = parsePageParams(new URL(request.url).searchParams);
+    const { rows, premium } = await deps.db.run(actor, async (tx) => {
+      const premium = await repo.hasPremium(tx, identity.qmathUserId);
+      return { premium, rows: await repo.latestLessonAttempts(tx, identity.qmathUserId, lessonId, premium, page.cursor, page.limit) };
+    });
+    return ok(200, buildPage(rows.map((row) => toAttempt(row, localeOf(ctx), premium)), page.limit, (a) => ({ id: a.exerciseId })));
   };
 
   const startExam: ExamsHandler = async (request, ctx) => {
@@ -277,7 +294,12 @@ export function createExamsApi(deps: ExamsApiDeps) {
     requireIds(attemptId);
     const exam = await settledExam(auth, attemptId, ctx);
     if (exam.status !== 'SUBMITTED') throw problems.conflict({ detail: 'Solutions are shown once the exam is submitted' });
-    const items = await deps.db.run(actor, (tx) => repo.reviewItems(tx, identity.qmathUserId, attemptId));
+    const items = await deps.db.run(actor, async (tx) => {
+      const rows = await repo.reviewItems(tx, identity.qmathUserId, attemptId);
+      // A premium question's solution needs premium now (exams' own copy); /result keeps the student's own grades.
+      if (rows.some((i) => i.premium !== false) && !(await repo.hasPremium(tx, identity.qmathUserId))) throw problems.tierRequired();
+      return rows;
+    });
     return ok(200, {
       attemptId,
       items: items.map((i) => ({
@@ -300,7 +322,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
   };
 
   return {
-    listTemplates, submitExerciseAttempt, listExerciseAttempts, getExerciseAttempt,
+    listTemplates, submitExerciseAttempt, listExerciseAttempts, getExerciseAttempt, listLatestLessonExerciseAttempts,
     startExam, listExams, getExam, saveExamAnswer, submitExam, getExamResult, getExamReview, getHealth,
   };
 }

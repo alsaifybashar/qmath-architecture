@@ -94,7 +94,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Solutions, available only after SUBMITTED */
+        /**
+         * Solutions, available only after SUBMITTED
+         * @description 403 TIER_REQUIRED when the attempt has a premium question and the caller has no premium entitlement (exams' own copy).
+         */
         get: operations["getExamReview"];
         put?: never;
         post?: never;
@@ -173,6 +176,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/lessons/{lessonId}/exercise-attempts/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's latest attempt at each published exercise of a lesson, ordered by exerciseId
+         * @description Exercises without an attempt are left out. Premium exercises are left out without a premium entitlement. The lesson page calls it after render; a lesson never needs it to render.
+         */
+        get: operations["listLatestLessonExerciseAttempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -189,7 +212,7 @@ export interface components {
             feedback?: string;
             maxScore?: number;
             score?: number;
-            /** @description Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047). */
+            /** @description Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047). Omitted for a premium exercise when the caller has no premium entitlement (exams' own copy). */
             solution?: string;
             status: components["schemas"]["AttemptStatus"];
             steps?: components["schemas"]["StepFeedback"][];
@@ -202,6 +225,11 @@ export interface components {
             score: number;
             /** @description Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047). */
             solution?: string;
+            /**
+             * @description UNDETERMINED means the answer could not be read: it scores 0, the solution is still returned, and it is not retried (ADR-0047).
+             * @enum {string}
+             */
+            status?: "GRADED" | "UNDETERMINED";
         };
         AttemptPage: {
             items: components["schemas"]["Attempt"][];
@@ -483,6 +511,7 @@ export interface components {
         IdempotencyKey: string;
         /** @description UUID or ULID. Stored 24 h (30 d for Stripe operations). The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
         IdempotencyKeyRequired: string;
+        LessonId: components["schemas"]["Id"];
         Limit: number;
         QuestionId: components["schemas"]["Id"];
     };
@@ -678,6 +707,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             default: components["responses"]["ProblemDefault"];
@@ -824,6 +854,36 @@ export interface operations {
         responses: {
             200: components["responses"]["Health"];
             401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    listLatestLessonExerciseAttempts: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous nextCursor. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest attempts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["ProblemDefault"];
         };
     };

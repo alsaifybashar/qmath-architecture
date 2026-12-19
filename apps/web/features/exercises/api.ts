@@ -9,7 +9,7 @@ export type AttemptStatus = Exams['AttemptStatus'];
 /** What the page shows for an attempt: the polled `Attempt`, or what the submit returned. */
 export type Shown = Omit<Attempt, 'attemptId' | 'exerciseId' | 'submittedAt'> & { attemptId?: string };
 
-/** One same-origin call under /api. Never throws: network failures come back as status 0. */
+/** One same-origin call under /api. Never throws: network failures and an unreadable 2xx body come back as status 0. */
 export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: typeof fetch = fetch): Promise<ApiResult<T>> {
   try {
     const response = await fetchImpl(`/api${path}`, {
@@ -24,7 +24,7 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
     } catch {
       body = undefined;
     }
-    if (response.ok) return { ok: true, status: response.status, body: body as T };
+    if (response.ok) return body === undefined ? { ok: false, problem: { status: 0 } } : { ok: true, status: response.status, body: body as T };
     const p = (typeof body === 'object' && body !== null ? body : {}) as { code?: unknown; message?: Record<'en' | 'sv', string> };
     return { ok: false, problem: { status: response.status, ...(typeof p.code === 'string' ? { code: p.code } : {}), ...(p.message ? { message: p.message } : {}) } };
   } catch {
@@ -41,9 +41,48 @@ export const exercisesApi = {
       body: JSON.stringify({ answer }),
     }),
   attempt: (attemptId: string) => call<Attempt>(`/exams/v1/exercise-attempts/${encodeURIComponent(attemptId)}`),
+  latest: (lessonId: string, cursor?: string) =>
+    call<Exams['AttemptPage']>(
+      `/exams/v1/lessons/${encodeURIComponent(lessonId)}/exercise-attempts/latest?limit=50${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`,
+    ),
 };
 
 export const isGrading = (status: AttemptStatus) => status === 'GRADING_AI' || status === 'GRADING_DEFERRED';
+
+// The content list stops at 200 exercises a lesson, 4 pages of 50; the bound only stops a list that never ends.
+const LATEST_PAGES = 4;
+
+/**
+ * The student's latest attempt at each exercise of the lesson, by exerciseId, following `nextCursor` to the end. Any
+ * failure means no earlier result (CLAUDE.md §2.10): no retry and no notice, only the pages read before it are kept.
+ */
+export async function latestAttempts(lessonId: string, get = exercisesApi.latest): Promise<Map<string, Attempt>> {
+  const found = new Map<string, Attempt>();
+  let cursor: string | null | undefined;
+  for (let page = 0; page < LATEST_PAGES && cursor !== null; page++) {
+    const got = await get(lessonId, cursor);
+    if (!got.ok) break;
+    for (const a of got.body.items) found.set(a.exerciseId, a);
+    cursor = got.body.nextCursor ?? null;
+  }
+  return found;
+}
+
+/**
+ * How an exercise resumes after a reload: its latest attempt shown as it was, and `poll` while it is still being
+ * graded. An attempt older than the poll window may never finish (a dead-lettered deferred check), so it offers
+ * Refresh (`stillGrading`) instead. Nothing once the student has checked an answer on this page, as that newer attempt wins.
+ */
+export function resume(
+  latest: Attempt | undefined,
+  answered: boolean,
+  now: number = Date.now(),
+): { shown: Shown; poll: string | undefined; stillGrading: boolean } | undefined {
+  if (latest === undefined || answered) return undefined;
+  const grading = isGrading(latest.status);
+  const fresh = now - Date.parse(latest.submittedAt) < POLL_LIMIT_MS;
+  return { shown: latest, poll: grading && fresh ? latest.attemptId : undefined, stillGrading: grading && !fresh };
+}
 
 /** `200` is graded in process (an unreadable answer too, as 0 points); `202` names the attempt to poll. Both carry the solution (ADR-0047). */
 export function shownOf(submitted: { status: number; body: Exams['AttemptGraded'] | Exams['AttemptPending'] }): Shown {

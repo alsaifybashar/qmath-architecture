@@ -62,6 +62,22 @@ paths:
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
         '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/lessons/{lessonId}/exercise-attempts/latest:
+    get:
+      operationId: listLatestLessonExerciseAttempts
+      summary: The caller's latest attempt at each published exercise of a lesson, ordered by exerciseId
+      description: Exercises without an attempt are left out. Premium exercises are left out without a premium entitlement. The lesson page calls it after render; a lesson never needs it to render.
+      x-qmath-auth: student+tier
+      parameters:
+        - { $ref: '#/components/parameters/LessonId' }
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Latest attempts, content: { application/json: { schema: { $ref: '#/components/schemas/AttemptPage' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/exam-templates:
     get:
       operationId: listExamTemplates
@@ -162,11 +178,13 @@ paths:
     get:
       operationId: getExamReview
       summary: Solutions, available only after SUBMITTED
+      description: "403 TIER_REQUIRED when the attempt has a premium question and the caller has no premium entitlement (exams' own copy)."
       x-qmath-auth: student
       parameters: [{ $ref: '#/components/parameters/AttemptId' }]
       responses:
         '200': { description: Solutions, content: { application/json: { schema: { $ref: '#/components/schemas/ExamReview' } } } }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
         '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
         '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
@@ -185,6 +203,7 @@ components:
     studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
   parameters:
     ExerciseId: { name: exerciseId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    LessonId: { name: lessonId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     AttemptId: { name: attemptId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     QuestionId: { name: questionId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
   schemas:
@@ -219,6 +238,10 @@ components:
       type: object
       required: [correct, score, maxScore, feedback]
       properties:
+        status:
+          type: string
+          enum: [GRADED, UNDETERMINED]
+          description: 'UNDETERMINED means the answer could not be read: it scores 0, the solution is still returned, and it is not retried (ADR-0047).'
         correct: { type: boolean }
         score: { type: number }
         maxScore: { type: number }
@@ -243,7 +266,7 @@ components:
         maxScore: { type: number }
         feedback: { type: string }
         steps: { type: array, items: { $ref: '#/components/schemas/StepFeedback' } }
-        solution: { type: string, description: 'Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047).' }
+        solution: { type: string, description: "Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047). Omitted for a premium exercise when the caller has no premium entitlement (exams' own copy)." }
         submittedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
     AttemptPage:
       type: object

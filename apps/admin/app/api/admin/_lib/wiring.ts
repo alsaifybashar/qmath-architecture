@@ -1,7 +1,9 @@
 import { createSessionClient, createTokenVerifier, sessionAccessToken } from '@qmath/authz';
 import { createModuleDb, pgIdempotencyStore } from '@qmath/modules';
+import { createBillingAdmin } from '@qmath/modules/billing/admin';
+import { createStripeAdapter } from '@qmath/modules/billing/stripe';
 import { createProfileAdmin } from '@qmath/modules/profile/admin';
-import { createIdempotencyRunner } from '@qmath/server';
+import { STRIPE_IDEMPOTENCY_TTL_SEC, createIdempotencyRunner } from '@qmath/server';
 import { route } from '@qmath/server/next';
 import { cookies } from 'next/headers';
 // Relative path until `@qmath/modules` exports `./admin` (see .factory/notes.md).
@@ -25,11 +27,13 @@ let api: ReturnType<typeof createAdminApi> | undefined;
 export function adminApi() {
   api ??= (() => {
     const db = createModuleDb('admin');
+    const store = pgIdempotencyStore(db, 'admin');
     return createAdminApi({
       db,
       verifyToken: createTokenVerifier({ supabaseUrl: required('NEXT_PUBLIC_SUPABASE_URL') }),
       sessionToken: async () => sessionAccessToken(createSessionClient(await cookies())),
-      idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'admin') }),
+      idempotency: createIdempotencyRunner({ store }),
+      stripeIdempotency: createIdempotencyRunner({ store, expiresAfterSeconds: STRIPE_IDEMPOTENCY_TTL_SEC }),
       healthPorts: unavailableHealthPorts,
       aiSpend: unavailableAiSpend,
       userSupport: createProfileAdmin(createModuleDb('profile')),
@@ -37,4 +41,15 @@ export function adminApi() {
     });
   })();
   return api;
+}
+
+let billing: ReturnType<typeof createBillingAdmin> | undefined;
+
+/** Billing's admin port, built on first use like `adminApi`. Without STRIPE_SECRET_KEY its Stripe calls answer 503. */
+export function billingAdmin() {
+  billing ??= createBillingAdmin({
+    db: createModuleDb('billing'),
+    stripe: createStripeAdapter({ secretKey: process.env['STRIPE_SECRET_KEY'], webhookSecret: undefined, appBaseUrl: '' }).admin,
+  });
+  return billing;
 }

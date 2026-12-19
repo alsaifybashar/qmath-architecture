@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createModuleDb } from './db.js';
 import { fakeDb } from './fake-db.test-helper.js';
 import { eraseIdempotencyKeys, pgIdempotencyStore, userIdOfScopedKey } from './idempotency.js';
 
@@ -54,4 +55,43 @@ describe('user scoping', () => {
     expect(await db.run({ kind: 'system' }, (tx) => eraseIdempotencyKeys(tx, 'exams', UID))).toBe(2);
     expect(calls[0]?.text).toContain('"exams".idempotency_keys where user_id = $1');
   });
+});
+
+// QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Deletes its own rows afterwards.
+const url = process.env['QMATH_TEST_DATABASE_URL'];
+
+describe.skipIf(url === undefined)('pgIdempotencyStore.claim against Postgres as qm_profile', () => {
+  it('takes over only an expired in-progress claim, never a live claim or a completed key inside its TTL', async () => {
+    const db = createModuleDb('profile', { connectionString: url ?? '' });
+    const store = pgIdempotencyStore(db, 'profile');
+    const prefix = `${UID}#it-lease-${Date.now()}`;
+    const [expired, live, done] = ['expired', 'live', 'done'].map((k) => `${prefix}-${k}`) as [string, string, string];
+    const t = Date.now();
+    const [a, b] = ['a'.repeat(64), 'b'.repeat(64)];
+    const claiming = (bodyHash: string, expiresAt: number) => ({ status: 'in_progress' as const, bodyHash, expiresAt });
+    const bodyHashOf = async (key: string) =>
+      (await db.run({ kind: 'system' }, (tx) => tx.query<{ body_hash: string }>('select body_hash from profile.idempotency_keys where scoped_key = $1', [key]))).rows[0]?.body_hash;
+    try {
+      for (const [key, expiresAt] of [[expired, t - 1_000], [live, t + 60_000], [done, t + 60_000]] as const) {
+        expect(await store.claim(key, claiming(a, expiresAt), t - 2_000)).toBeUndefined();
+      }
+      await store.complete(done, { status: 201, body: { id: 'x' } }, t + 86_400_000);
+
+      expect(await store.claim(expired, claiming(b, t + 600_000), t)).toBeUndefined();
+      expect(await bodyHashOf(expired)).toBe(b);
+
+      expect(await store.claim(live, claiming(b, t + 600_000), t)).toMatchObject({ status: 'in_progress', bodyHash: a });
+      expect(await bodyHashOf(live)).toBe(a);
+
+      expect(await store.claim(done, claiming(b, t + 1_300_000), t + 700_000)).toMatchObject({
+        status: 'completed',
+        bodyHash: a,
+        result: { status: 201, body: { id: 'x' } },
+      });
+      expect(await bodyHashOf(done)).toBe(a);
+    } finally {
+      await db.run({ kind: 'system' }, (tx) => tx.query('delete from profile.idempotency_keys where scoped_key like $1', [`${prefix}%`]));
+      await db.end();
+    }
+  }, 60_000);
 });
