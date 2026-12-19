@@ -9,18 +9,18 @@ import { drainAiRequests, s3ExamArtifacts } from '@qmath/modules/exams/ai';
 import { autosubmitSweep } from '@qmath/modules/exams/autosubmit';
 import { drainSymbolic, httpSymbolicGrader } from '@qmath/modules/exams/symbolic';
 import { checkTrackers, s3ErasureLedger } from '@qmath/modules/profile/gdpr-orchestrator';
-import { reportAdaptiveError, reportAdaptiveQueueMetrics } from '@qmath/modules/adaptive/ops';
+import { adaptiveMaintenance, reportAdaptiveError, reportAdaptiveQueueMetrics } from '@qmath/modules/adaptive/ops';
 import { reportAdminQueueMetrics } from '@qmath/modules/admin/ops';
-import { reportBillingError, reportBillingQueueMetrics } from '@qmath/modules/billing/ops';
-import { reportAnalyticsError, reportAnalyticsQueueMetrics } from '@qmath/modules/analytics/ops';
-import { reportContentError, reportContentQueueMetrics } from '@qmath/modules/content/ops';
-import { reportExamsError, reportExamsQueueMetrics } from '@qmath/modules/exams/ops';
+import { billingMaintenance, reportBillingError, reportBillingQueueMetrics } from '@qmath/modules/billing/ops';
+import { analyticsMaintenance, reportAnalyticsError, reportAnalyticsQueueMetrics } from '@qmath/modules/analytics/ops';
+import { contentMaintenance, reportContentError, reportContentQueueMetrics } from '@qmath/modules/content/ops';
+import { examsMaintenance, reportExamsError, reportExamsQueueMetrics } from '@qmath/modules/exams/ops';
 import { reportGamificationQueueMetrics } from '@qmath/modules/gamification/ops';
 import { reportNotificationsQueueMetrics } from '@qmath/modules/notifications/ops';
 import { runStreakAtRisk } from '@qmath/modules/planner/habits';
-import { reportPlannerError, reportPlannerQueueMetrics } from '@qmath/modules/planner/ops';
+import { plannerMaintenance, reportPlannerError, reportPlannerQueueMetrics } from '@qmath/modules/planner/ops';
 import { runDailyDigest, runReminders } from '@qmath/modules/planner/reminders';
-import { reportProfileError, reportProfileQueueMetrics } from '@qmath/modules/profile/ops';
+import { profileMaintenance, reportProfileError, reportProfileQueueMetrics } from '@qmath/modules/profile/ops';
 import { reportTutorQueueMetrics } from '@qmath/modules/tutor/ops';
 import { createLogger, createMetrics, logMetricSink, reportError } from '@qmath/server/obs';
 import { awsCredentialsProvider } from '@vercel/functions/oidc';
@@ -59,6 +59,17 @@ const storage = () =>
 /** The runtime role in the AWS account, through Vercel OIDC: no long-lived AWS keys (README §10). */
 const aws = () => new S3Client({ region: required('AWS_REGION'), credentials: awsCredentialsProvider({ roleArn: required('AWS_ROLE_ARN') }) });
 
+// One checker per module, so its jobs share the 30 s cache. queue-metrics has none: it must keep reporting during maintenance.
+const paused = {
+  content: contentMaintenance(db('content')),
+  exams: examsMaintenance(db('exams')),
+  profile: profileMaintenance(db('profile')),
+  analytics: analyticsMaintenance(db('analytics')),
+  adaptive: adaptiveMaintenance(db('adaptive')),
+  billing: billingMaintenance(db('billing')),
+  planner: plannerMaintenance(db('planner')),
+};
+
 const QUEUE_METRICS = [
   ['profile', reportProfileQueueMetrics], ['content', reportContentQueueMetrics], ['exams', reportExamsQueueMetrics],
   ['tutor', reportTutorQueueMetrics], ['analytics', reportAnalyticsQueueMetrics], ['adaptive', reportAdaptiveQueueMetrics],
@@ -96,26 +107,30 @@ const stripe = once(() => ({
 }));
 
 export const jobs: Record<string, Job> = {
-  'content-publish': { run: () => publish()(), report: (e) => reportContentError(e) },
+  'content-publish': { run: () => publish()(), report: (e) => reportContentError(e), maintenance: paused.content },
   'exam-autosubmit': {
     run: () => autosubmitSweep(db('exams'), { onError: (_attemptId, e) => reportExamsError(e) }),
     report: (e) => reportExamsError(e),
+    maintenance: paused.exams,
   },
   // ADR-0032: batches of 20 grader calls (5 s each) until the queue is empty or 20 s have passed.
   'exams-symbolic': {
     run: () => drainSymbolic({ db: db('exams'), grader: grader(), log: (entry) => logger.info('symbolic grade', { ...entry }) }),
     report: (e) => reportExamsError(e),
+    maintenance: paused.exams,
   },
   // README §5.4: stores queued AI-graded answers in exam-artifacts, then emits ai.grading.requested.
   'exams-ai-requests': {
     run: () => drainAiRequests({ db: db('exams'), artifacts: examArtifacts(), log: (entry) => logger.info('ai grading request', { ...entry }) }),
     report: (e) => reportExamsError(e),
+    maintenance: paused.exams,
   },
   // Also what finalises erasures once every participant has acknowledged them (events.md §6.1).
   'gdpr-tracker-check': {
     run: () =>
       checkTrackers({ db: db('profile'), ledger: ledger(), alert: (alert) => logger.warn('gdpr tracker alert', { type: 'gdpr_tracker_alert', ...alert }) }),
     report: (e) => reportProfileError(e),
+    maintenance: paused.profile,
   },
   'queue-metrics': {
     // Each reporter sends its own failure to Sentry with its module tag.
@@ -128,19 +143,22 @@ export const jobs: Record<string, Job> = {
   'analytics-daily-aggregate': {
     run: () => dailyAggregate(db('analytics'), { onError: (_day, e) => reportAnalyticsError(e) }),
     report: (e) => reportAnalyticsError(e),
+    maintenance: paused.analytics,
   },
   'adaptive-reconcile': {
     run: () => reconcileDashboards(db('adaptive'), { onError: (_userId, e) => reportAdaptiveError(e) }),
     report: (e) => reportAdaptiveError(e),
+    maintenance: paused.adaptive,
   },
   // One batch per call: 4 messages x 12 s worst case (two Stripe reads at 3 s x 2) stays inside maxDuration (ADR-0032).
   'billing-stripe': {
     run: () => processStripeBatch({ db: db('billing'), ...stripe(), log: (entry) => logger.info('stripe event', { ...entry }) }),
     report: (e) => reportBillingError(e),
+    maintenance: paused.billing,
   },
-  'billing-complimentary': { run: () => endComplimentaryGrants(db('billing')), report: (e) => reportBillingError(e) },
-  'planner-reminders': { run: () => runReminders(db('planner')), report: (e) => reportPlannerError(e) },
+  'billing-complimentary': { run: () => endComplimentaryGrants(db('billing')), report: (e) => reportBillingError(e), maintenance: paused.billing },
+  'planner-reminders': { run: () => runReminders(db('planner')), report: (e) => reportPlannerError(e), maintenance: paused.planner },
   // Hourly; each acts only in its Europe/Stockholm hour (06:30 digest, 19:00 streak-at-risk), so DST needs no reschedule.
-  'planner-daily-digest': { run: () => runDailyDigest(db('planner')), report: (e) => reportPlannerError(e) },
-  'streak-at-risk': { run: () => runStreakAtRisk(db('planner')), report: (e) => reportPlannerError(e) },
+  'planner-daily-digest': { run: () => runDailyDigest(db('planner')), report: (e) => reportPlannerError(e), maintenance: paused.planner },
+  'streak-at-risk': { run: () => runStreakAtRisk(db('planner')), report: (e) => reportPlannerError(e), maintenance: paused.planner },
 };

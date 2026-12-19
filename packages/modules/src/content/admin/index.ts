@@ -115,9 +115,11 @@ function assertId(id: string): void {
   if (!ULID.test(id)) throw problems.notFound();
 }
 
-/** The intersection of AssetUploadRequest and the `content-assets` bucket (20261214100000_platform_storage_buckets.sql). */
-const ASSET_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
-const ASSET_MAX_BYTES = 10 * 1024 * 1024;
+/** The intersection of AssetUploadRequest and the `content-assets` bucket (20261223140000_content_assets_media.sql). */
+const ASSET_TYPES: Record<string, string> = {
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'audio/mpeg': 'mp3', 'video/mp4': 'mp4',
+};
+const ASSET_MAX_BYTES = 50 * 1024 * 1024;
 const UPLOAD_TTL_SEC = 300;
 
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');

@@ -1,6 +1,7 @@
 import { verifyConsumerToken } from '@qmath/events';
 import { ProblemError, checkMaintenance, problems } from '@qmath/server';
 import type { HttpResult, MaintenanceChecker, SharedSecrets } from '@qmath/server';
+import { createLogger, type Logger } from '@qmath/server/obs';
 
 export const consumerSecrets = (): SharedSecrets => ({
   current: process.env['CONSUMER_SECRET'] ?? '',
@@ -40,17 +41,29 @@ export function guardConsumer(
 export interface Job {
   run: () => Promise<unknown>;
   report: (error: unknown) => void;
+  /** The owning module's maintenance copy (README §4.5): while it is on, the job does no work. */
+  maintenance?: MaintenanceChecker;
 }
 
 /**
  * `POST /api/internal/jobs/{job}` (api.md §1): the `platform.call_job` bearer, an HMAC over `<job>.<unix seconds>` with
  * the shared consumer secret. An unknown job also answers 401, so the route tells a caller nothing without the secret.
  */
-export function createJobRunner(jobs: Record<string, Job>, secrets: () => SharedSecrets = consumerSecrets, now: () => number = Date.now) {
+export function createJobRunner(
+  jobs: Record<string, Job>,
+  secrets: () => SharedSecrets = consumerSecrets,
+  now: () => number = Date.now,
+  logger: Pick<Logger, 'info'> = createLogger({ service: 'web', module: 'jobs' }),
+) {
   return async (request: Request, name: string): Promise<HttpResult> => {
     const job = Object.hasOwn(jobs, name) ? jobs[name] : undefined;
     if (!job || !verifyConsumerToken(request.headers.get('authorization'), name, secrets(), now() / 1000)) {
       throw problems.unauthenticated();
+    }
+    // A 200, not a 503: a paused job is not a failure, so pg_net records success and nothing reaches Sentry.
+    if ((await job.maintenance?.get())?.enabled) {
+      logger.info('job skipped', { type: 'job_skipped', job: name, reason: 'maintenance' });
+      return { status: 200, body: { skipped: 'maintenance' }, headers: { 'cache-control': 'no-store' } };
     }
     return reported(job.report, async () => ({ status: 200, body: await job.run(), headers: { 'cache-control': 'no-store' } }));
   };

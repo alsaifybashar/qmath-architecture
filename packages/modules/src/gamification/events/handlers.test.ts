@@ -63,6 +63,14 @@ describe('study events', () => {
     expect(envelope('achievement.unlocked').meta.causationId).toBe(eventFixtures[detailType].meta.eventId);
   });
 
+  it.each(STUDY)('a replayed %s still goes to the engine but emits no unlock or level change', async (detailType) => {
+    const seen: string[] = [];
+    const { tx, outbox } = recorder();
+    await run(detailType, tx, { engine: { apply: async (_tx, event) => (seen.push(event.meta.eventId), outcome) }, ctx: { replayName: 'rb07', sideEffects: false } });
+    expect(seen).toEqual([eventFixtures[detailType].meta.eventId]);
+    expect(outbox()).toEqual([]);
+  });
+
   it('emits nothing when the event changed nothing (a redelivery the ledger already holds)', async () => {
     const { tx, outbox } = recorder();
     await run('exercise.attempted', tx);
