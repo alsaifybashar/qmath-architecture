@@ -173,11 +173,14 @@ export interface AttemptRow extends Partial<SolutionSource> {
   feedback: Bilingual | null;
   ai_feedback: AiFeedback | null;
   created_at: string | Date;
+  /** The exercise's premium flag; null without a projection row. */
+  premium: boolean | null;
 }
 
 export const iso = (value: string | Date): string => new Date(value).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-export function toAttempt(row: AttemptRow, locale: Locale): Schemas['Attempt'] {
+/** `entitled`: the caller's premium entitlement now, from exams' own copy. A premium exercise's solution needs it; the attempt stays the student's. */
+export function toAttempt(row: AttemptRow, locale: Locale, entitled: boolean): Schemas['Attempt'] {
   return {
     attemptId: row.attempt_id,
     exerciseId: row.exercise_id,
@@ -187,8 +190,8 @@ export function toAttempt(row: AttemptRow, locale: Locale): Schemas['Attempt'] {
     ...(row.max_score === null ? {} : { maxScore: Number(row.max_score) }),
     ...(row.feedback === null ? {} : { feedback: row.feedback[locale] }),
     ...aiFeedbackFields(row.ai_feedback),
-    // A question unpublished since has no projection row left to show a solution from.
-    ...(row.answerKey === undefined || row.answerKey === null ? {} : { solution: solutionOf(row as SolutionSource, locale) }),
+    // No projection row: no solution, and premium is unknown, so it stays hidden.
+    ...(row.answerKey === undefined || row.answerKey === null || (row.premium !== false && !entitled) ? {} : { solution: solutionOf(row as SolutionSource, locale) }),
     submittedAt: iso(row.created_at),
   };
 }
