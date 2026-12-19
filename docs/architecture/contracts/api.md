@@ -264,7 +264,7 @@ Timeouts (ADR-0032 intent): function `maxDuration` 30 s, route budget 25 s, modu
 | POST | `/v1/gdpr/requests/{requestId}/redrive` | admin:admin-super | Re-emit to failed modules. Returns `202 {jobId}` |
 | GET | `/v1/users/{userId}/billing` | admin:admin-finance | Subscription (effective tier, `complimentaryUntil`), `source` (`stripe` \| `complimentary` \| `none`), `stripeStatus`, invoices and charges (through Stripe). Audited as `user.billing.view` |
 | POST | `/v1/users/{userId}/refunds` | admin:admin-finance+stepup, Idempotency-Key | `{chargeId, amount?, reason}`. Emits `refund.issued` |
-| POST | `/v1/users/{userId}/subscription/cancel` | admin:admin-finance+stepup, Idempotency-Key | `{at: now\|period_end}` |
+| POST | `/v1/users/{userId}/subscription/cancel` | admin:admin-finance+stepup, Idempotency-Key | `{at: now\|period_end, reason?}`. The reason is kept in the audit row only |
 | POST | `/v1/users/{userId}/complimentary` | admin:admin-super+stepup | Grant premium until a date at most 12 months ahead (else `400 VALIDATION_FAILED`) |
 | POST | `/v1/users/{userId}/complimentary/revoke` | admin:admin-super+stepup | `{reason}`: revokes the user's live grants. Emits `subscription.changed` when no Stripe subscription keeps premium. `404` without a live grant |
 | GET / POST | `/v1/cms/courses` | admin:cms-editor | List (all states) or create (bilingual `title.en`/`title.sv`) |

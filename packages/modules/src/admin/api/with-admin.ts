@@ -21,6 +21,8 @@ export interface WithAdminDeps {
   /** The access token from the SSR session cookie, used when the request has no `Authorization: Bearer`. */
   sessionToken?: (request: Request) => Promise<string | undefined>;
   idempotency?: IdempotencyRunner;
+  /** Keeps keys 30 d (`STRIPE_IDEMPOTENCY_TTL_SEC`) for routes that call Stripe (api.md §2.5). */
+  stripeIdempotency?: IdempotencyRunner;
   /**
    * Origins of the admin app (for example `https://admin.qmath.example`). A state-changing request authenticated by the
    * session cookie must carry one of them in `Origin`; with none configured every such request is refused.
@@ -61,8 +63,9 @@ export interface AdminContext {
   /**
    * `Idempotency-Key` handling, scoped to this admin's `qm:uid`. The key is required unless `required: false`, which
    * runs `fn` directly when the header is absent (the contract lists the header on a route without making it mandatory).
+   * `stripe: true` keeps the key 30 days instead of 24 hours.
    */
-  idempotent(rawBody: string, fn: () => Promise<HttpResult>, options?: { required?: boolean }): Promise<HttpResult>;
+  idempotent(rawBody: string, fn: () => Promise<HttpResult>, options?: { required?: boolean; stripe?: boolean }): Promise<HttpResult>;
 }
 
 type Handled = HttpResult | Response;
@@ -168,8 +171,9 @@ export function createWithAdmin(deps: WithAdminDeps) {
         idempotent: (rawBody, fn, options) => {
           const key = readIdempotencyKey(headers, options?.required ?? true);
           if (key === undefined) return fn();
-          if (deps.idempotency === undefined) throw new Error('idempotency runner is not configured');
-          return deps.idempotency({ scope: admin.adminId, key, bodyHash: hashBody(rawBody) }, fn);
+          const runner = options?.stripe === true ? deps.stripeIdempotency : deps.idempotency;
+          if (runner === undefined) throw new Error('idempotency runner is not configured');
+          return runner({ scope: admin.adminId, key, bodyHash: hashBody(rawBody) }, fn);
         },
       };
 
