@@ -21,10 +21,10 @@ rules:
     languages: [typescript, javascript]
     severity: ERROR
     message: >-
-      Everything runs in eu-north-1 (Supabase, Vercel arn1, the Bedrock account). Take the region from configuration
-      instead of hard-coding another one.
+      Supabase runs in eu-central-1 and Vercel functions in fra1 (ADR-0050); the Bedrock account is in eu-north-1.
+      Take the region from configuration instead of hard-coding another one.
     pattern-regex: |-
-      ["'`](?!eu-north-1["'`])(us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+-\d["'`]
+      ["'`](?!(eu-north-1|eu-central-1)["'`])(us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+-\d["'`]
     paths:
       include:
         - "packages/"

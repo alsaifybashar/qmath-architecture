@@ -1,6 +1,6 @@
 # SymPy grader
 
-The only Python in Qmath (README §5.3, ADR-0017, ADR-0032): a Vercel Python function in `arn1` that grades symbolic and numeric answers. It is stateless and touches no database; the exams module stores the result.
+The only Python in Qmath (README §5.3, ADR-0017, ADR-0032): a Vercel Python function in `fra1` that grades symbolic and numeric answers. It is stateless and touches no database; the exams module stores the result.
 
 ## Contract
 

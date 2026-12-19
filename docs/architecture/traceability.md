@@ -14,8 +14,8 @@ Status: **✔** met, **◐** met with a documented compromise.
 | C-05 | <1k students yr1, ~10k yr3, growth beyond without redesign | Vercel functions scale automatically; Supabase compute sizes up to 16XL and read replicas; per-route firewall limits; dynamic AI cap; modules can be split out later (README §8) | ◐ (G1) |
 | C-06 | Budget USD 200–300/month at launch incl. AI; minimize idle/per-user cost | ≈ USD 198 at 1k (platform ≈ 91.5 + AI ≈ 106.5), idle ≈ 71; dynamic AI cap at its full USD 120; Vercel Spend Management, Supabase spend cap, AWS Budgets on Bedrock (hosting-alternatives §7, README §13.2, §15) | ✔ |
 | C-07 | 99.5% availability, daily backups, recovery within one working day | Supabase daily backups (7 d), nightly off-site `pg_dump` to S3 eu-north-1 (35 d), PITR from ≈ 10k, RB-01 restore with erasure-ledger replay, quarterly drill, uptime checks, SLOs; no vendor SLA below Supabase Team / Vercel Enterprise (README §12, §13.1) | ◐ |
-| C-08 | Single region eu-north-1; EU-only AI inference fallback | Supabase `eu-north-1`, Vercel functions `arn1`; Bedrock `eu.` profiles only, `scp-bedrock-eu-only` and the runtime role policy (README §2, `ops/aws/`) | ✔ |
-| C-09 | Student data stored/processed in eu-north-1 | Postgres, Auth and Storage in Supabase `eu-north-1`; functions in `arn1`; off-site and audit buckets in S3 eu-north-1; only static non-personal assets are cached globally (README §2, §11.6) | ✔ |
+| C-08 | Single region eu-central-1; EU-only AI inference fallback | Supabase `eu-central-1`, Vercel functions `fra1` (ADR-0050); Bedrock `eu.` profiles only, `scp-bedrock-eu-only` and the runtime role policy (README §2, `ops/aws/`) | ✔ |
+| C-09 | Student data stored/processed in eu-central-1; off-site backups in another EU region | Postgres, Auth and Storage in Supabase `eu-central-1`; functions in `fra1` (ADR-0050); off-site and audit buckets in S3 eu-north-1; only static non-personal assets are cached globally (README §2, §11.6) | ✔ |
 
 ## Functional — Authentication & administration (FR-AUTH / FR-ADM)
 | ID | Requirement | Component(s) | Status |
@@ -80,7 +80,7 @@ Status: **✔** met, **◐** met with a documented compromise.
 | PRV-04 | Retention periods; aggregate then delete raw events | Retention schedule enforced by the nightly `retention-sweep`, daily partitions for raw events (30 d), curated 24 months, aggregates k ≥ 10, erasure ledger ≈ 100 d (README §11.5) | ✔ |
 | PRV-05 | Student data access, export, erasure | Export/erasure choreography (`user.export.requested`, `user.deleted`, `gdpr.*`), privacy participant per module, `gdpr-exports` bucket, erasure ledger in the Object Lock bucket written before the auth user is deleted, ledger replay before any restore cut-over, breach runbook RB-09 (README §11.4) | ✔ |
 | PRV-06 | Card data only at payment provider | Stripe hosted Checkout/Portal (SAQ-A), billing stores Stripe IDs only, restricted key in Vercel environment variables (README §5.10) | ✔ |
-| PRV-07 | EU residency for storage, processing and AI inference | Supabase `eu-north-1`, Vercel `arn1`, Bedrock `eu.` profiles only (SCP and role policy in `ops/aws/`), invocation logging off; EU cross-region inference and CDN caching of static assets recorded in the DPIA (README §2, §11.6) | ✔ |
+| PRV-07 | EU residency for storage, processing and AI inference | Supabase `eu-central-1`, Vercel `fra1` (ADR-0050), Bedrock `eu.` profiles only (SCP and role policy in `ops/aws/`), invocation logging off; EU cross-region inference and CDN caching of static assets recorded in the DPIA (README §2, §11.6) | ✔ |
 
 ## Non-functional (NFR)
 | ID | Requirement | Component(s) | Status |
@@ -103,6 +103,7 @@ Status: **✔** met, **◐** met with a documented compromise.
 | Source | Component / decision | Requirements |
 |---|---|---|
 | ADR-0043 | Modular monolith on Vercel + Supabase in Stockholm; Claude through Bedrock EU | C-05, C-06, C-08, C-09, NFR-01, NFR-04, NFR-05, NFR-11 |
+| ADR-0050 | Supabase in `eu-central-1` (Frankfurt), Vercel functions in `fra1`; the AWS account stays in `eu-north-1` | C-07, C-08, C-09, PRV-07 |
 | ADR-0013 | Consent-gated, pseudonymous analytics | FR-ANL-01..03, PRV-01..04 |
 | ADR-0014, ADR-0015, ADR-0035 | Model portfolio, quotas, spend cap, AI accounting | FR-AI-01..04, C-06, PRV-07 |
 | ADR-0016, ADR-0036 | Tutor context packs, guardrails, evaluation | FR-AI-01, FR-AI-05, FR-EXM-04 |
@@ -122,7 +123,7 @@ Launch is blocked until each gate is closed and recorded in the readiness review
 | G-3 | **Readiness review** signed: roster named, alerts fired end to end, RB-01/02/03/06 and break-glass rehearsed, Bedrock quotas granted, exam-deadline load test (10× peak) passed | Platform owner, PO sponsor | ADR-0040 | NFR-09, NFR-10, NFR-05, C-07 |
 | G-4 | Removed: AI grades are final, no calibration gate | — | ADR-0047 | — |
 | G-5 | Removed: no human review, no grader role | — | ADR-0047 | — |
-| G-6 | **Platform baseline**: Supabase prod project in `eu-north-1`, spend limits set on Vercel, Supabase and AWS, first dynamic AI cap published | Platform owner | ADR-0043 | C-06, C-09 |
+| G-6 | **Platform baseline**: Supabase prod project in `eu-central-1`, spend limits set on Vercel, Supabase and AWS, first dynamic AI cap published | Platform owner | ADR-0043, ADR-0050 | C-06, C-09 |
 
 ## Coverage check
 

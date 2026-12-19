@@ -62,7 +62,7 @@ Each nightly run uploads two encrypted files under the same timestamp to `pg_dum
 2. **If the restore point is covered by a Supabase backup or PITR:** in the Supabase dashboard, use Backups → restore to a new project at the chosen time. Go to step 4 when the project is ready.
    - Good: the new project opens and `select count(*) from profile.users;` returns a plausible count.
 3. **Otherwise, restore the off-site dump:**
-   a. Create a scratch project in `eu-north-1`, named `qmath-restore-<yyyymmdd>`. It must not be the prod or dev project. Copy its session pooler URL.
+   a. Create a scratch project in `eu-central-1`, named `qmath-restore-<yyyymmdd>`. It must not be the prod or dev project. Copy its session pooler URL.
    b. Apply the migrations of the commit that is deployed in prod to the scratch project, in filename order. Run this from the repo checkout at that commit:
    ```
    export SCRATCH_DATABASE_URL='postgresql://...pooler.supabase.com:5432/postgres?sslmode=require'
@@ -120,7 +120,7 @@ Each nightly run uploads two encrypted files under the same timestamp to `pg_dum
 
 ## Drill
 
-Quarterly, into a new scratch project in `eu-north-1`, from the latest **dev** off-site dump (`pg_dump/dev/`). The dev project holds synthetic data only (architecture README, environments table), so the drill never restores a prod dump. Run steps 3 to 7 with no cut-over. Delete the scratch project after the drill.
+Quarterly, into a new scratch project in `eu-central-1`, from the latest **dev** off-site dump (`pg_dump/dev/`). The dev project holds synthetic data only (architecture README, environments table), so the drill never restores a prod dump. Run steps 3 to 7 with no cut-over. Delete the scratch project after the drill.
 
 The first drill must confirm that the `postgres` role can write the `auth` tables and truncate them. If the Auth load fails with `permission denied`, record the error and escalate to Supabase support. Do not change the script to skip the Auth load. Record the start time, the time the smoke test passed, and the RTO. Escalate if the RTO is over 4 hours. A drill that takes more than 8 working hours is a failed drill.
 

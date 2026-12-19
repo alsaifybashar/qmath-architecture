@@ -51,7 +51,7 @@ const metrics = createMetrics({ sink: logMetricSink(logger), logger });
 const storage = () =>
   new S3Client({
     endpoint: required('SUPABASE_S3_ENDPOINT'),
-    region: process.env['SUPABASE_S3_REGION'] ?? 'eu-north-1',
+    region: process.env['SUPABASE_S3_REGION'] ?? 'eu-central-1',
     forcePathStyle: true,
     credentials: { accessKeyId: required('SUPABASE_S3_ACCESS_KEY_ID'), secretAccessKey: required('SUPABASE_S3_SECRET_ACCESS_KEY') },
   });

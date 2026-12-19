@@ -44,7 +44,7 @@ export function s3ExamArtifacts(
     const accessKeyId = env['SUPABASE_S3_ACCESS_KEY_ID'];
     const secretAccessKey = env['SUPABASE_S3_SECRET_ACCESS_KEY'];
     if (!endpoint || !accessKeyId || !secretAccessKey) throw new Error('exam-artifacts storage is not configured');
-    client ??= new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-north-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
+    client ??= new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-central-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
     return client.send(command as never, { abortSignal: AbortSignal.timeout(TIMEOUT_MS) }) as Promise<T>;
   };
   const run = async <T>(command: Command): Promise<T> => {

@@ -33,7 +33,7 @@ Every alert goes to **email and the on-call phone**: owner first, then backup af
 
 | ID | Alert | Source | Threshold | Route | Runbook |
 |---|---|---|---|---|---|
-| `availability-check` | Availability check failing (static `/health.json`, profile and billing health) | `uptime` | any of the 3 checks fails for 5 consecutive minutes | uptime monitor | RB-03; RB-11 if Supabase `eu-north-1` is down |
+| `availability-check` | Availability check failing (static `/health.json`, profile and billing health) | `uptime` | any of the 3 checks fails for 5 consecutive minutes | uptime monitor | RB-03; RB-11 if Supabase `eu-central-1` is down |
 | `module-error-rate` | Error-rate spike per module | `sentry` | errors > 5 % of transactions per module tag for 5 min | Sentry metric alert, split by `module` | RB-03 |
 | `admin-new-issue` | New issue in the admin app | `sentry` | first event of a new issue with app=admin | Sentry issue alert | RB-03 |
 | `dead-letter-depth` | Dead-letter queue not empty | `metric` | dead_letter_depth > 0 for any module | job → Sentry `alert` rule; per module, `max` over 5 min | RB-07 |

@@ -1,7 +1,7 @@
 # Qmath — REST API contract
 
 > Normative route catalogue for every module. The machine-readable form is OpenAPI 3.1 per module in `packages/contracts/api/{module}.yaml`. CI fails a PR that removes a route or field, or adds a required field, without a new version (`/v2`).
-> Platform: Next.js route handlers on Vercel (functions in `arn1`) over Supabase in `eu-north-1` ([ADR-0043](../adr/ADR-0043-managed-platform-vercel-supabase.md), [README](../README.md) §4.2). Route names, auth values, codes and payloads are unchanged from design v1.1; only the mechanisms behind them changed.
+> Platform: Next.js route handlers on Vercel (functions in `fra1`) over Supabase in `eu-central-1` ([ADR-0043](../adr/ADR-0043-managed-platform-vercel-supabase.md), [ADR-0050](../adr/ADR-0050-region-frankfurt.md), [README](../README.md) §4.2). Route names, auth values, codes and payloads are unchanged from design v1.1; only the mechanisms behind them changed.
 
 ## 1. Base URLs and topology
 

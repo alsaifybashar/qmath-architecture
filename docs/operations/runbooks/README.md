@@ -20,7 +20,7 @@ Roles: **owner** = platform owner (primary on-call); **backup** = backup operato
 | RB-08 | Bedrock outage or throttling | Breaker open, Bedrock 5xx or throttle alerts | |
 | RB-09 | Personal-data breach | Suspected unauthorised access to personal data | |
 | RB-10 | Credential or secret exposure | Secret in a commit, log or screenshot; vendor leak notice | |
-| RB-11 | Supabase region outage | Supabase `eu-north-1` unavailable for > 30 min | |
+| RB-11 | Supabase region outage | Supabase `eu-central-1` unavailable for > 30 min | |
 
 | ID | Playbook | Use when |
 |---|---|---|
@@ -146,13 +146,13 @@ The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step
 
 ## RB-11 Supabase region outage
 
-- **Trigger:** Supabase status shows `eu-north-1` degraded or down for > 30 min; Postgres or Auth unreachable from all functions.
+- **Trigger:** Supabase status shows `eu-central-1` degraded or down for > 30 min; Postgres or Auth unreachable from all functions.
 - **Diagnosis:** Supabase status page and support; Vercel functions healthy? Static lessons still served (they should be).
 - **Actions:**
   1. RB-02 with the environment variable (`all`), so students see the bilingual maintenance page; lessons keep rendering from the CDN.
   2. Wait if Supabase gives an ETA within the RTO (2–4 h).
-  3. Otherwise, with PO approval (C-09): create a project in `eu-central-1`, restore the latest off-site dump (RB-01 step 3), run RB-05, re-point Vercel, and record the residency exception.
-  4. When `eu-north-1` returns, plan the move back as a scheduled RB-01.
+  3. Otherwise, with PO approval (C-09): create a project in another EU region, restore the latest off-site dump (RB-01 step 3), run RB-05, re-point Vercel, and record the residency exception.
+  4. When `eu-central-1` returns, plan the move back as a scheduled RB-01.
 - **Rollback:** re-point to the original project.
 - **Escalation:** owner → Supabase support → PO (region decision) → DPO (residency exception).
 

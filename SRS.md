@@ -2,7 +2,7 @@ Qmath — Platform and Architecture Requirements
 1. Context and vision
 Qmath is a web-based learning platform for university students studying engineering, mathematics, calculus and related subjects. Its purpose is to make learning easier, more effective and engaging through interactive visualizations, adaptive learning, study planning and AI-assisted explanations.
 
-The platform must be simple to use, secure, scalable, robust and inexpensive to operate. The platform runs on managed services: Vercel for the web applications and Supabase for the database, authentication, storage and scheduled jobs, both in Stockholm, with AWS used for EU-only AI inference (Amazon Bedrock) and off-site backups (ADR-0043). The architecture must support future expansion without requiring a major redesign.
+The platform must be simple to use, secure, scalable, robust and inexpensive to operate. The platform runs on managed services: Vercel for the web applications and Supabase for the database, authentication, storage and scheduled jobs, both in Frankfurt, with AWS used for EU-only AI inference (Amazon Bedrock) and off-site backups (ADR-0043). The architecture must support future expansion without requiring a major redesign.
 Business and scope
 - Business model: B2C at launch; university licences, teacher accounts, institutional SSO and multi-tenancy are future capabilities.
 - Pricing: Freemium with limited content and lower AI quotas than the paid tier; affordable monthly subscription of SEK 100–200. Support subscription lifecycle management and payment-provider integration. External payment provider (e.g. Stripe); no card data stored or processed by Qmath.
@@ -10,8 +10,8 @@ Business and scope
 - Languages: English and Swedish for both interface and learning content from launch; build in internationalization (i18n).
 - Scale: Fewer than 1,000 registered students in year one, approximately 10,000 by year three, with capacity to grow beyond this without redesign.
 - Budget: Target USD 200–300/month at launch, including Vercel, Supabase, AWS and AI. The original requirements also mention USD 3,000/month for infrastructure; its role as a future budget or ceiling requires confirmation. Minimize idle and per-user costs to support early ROI.
-- Availability: 99.5% best-effort availability, daily backups and recovery within one working day. Single-region deployment in eu-north-1; no multi-region setup required, except EU AI inference where necessary.
-- Data residency: Student data stored and processed in eu-north-1 (Stockholm); where an AI model is unavailable there, inference must run in another EU region.
+- Availability: 99.5% best-effort availability, daily backups and recovery within one working day. Single-region deployment in eu-central-1 (Frankfurt); no multi-region setup required, except EU AI inference where necessary.
+- Data residency: Student data stored and processed in eu-central-1 (Frankfurt); where an AI model is unavailable there, inference must run in another EU region. Off-site backups may be kept in another EU region.
 2. Functional requirements (SRS)
 2.1 Authentication and administration
 - Students register and sign in using verified email/password or Google, Microsoft or Apple. Support optional TOTP MFA, password reset and self-service account deletion.

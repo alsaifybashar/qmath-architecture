@@ -56,7 +56,7 @@ function s3Put(env: Env): Put | undefined {
   const accessKeyId = env['SUPABASE_S3_ACCESS_KEY_ID'];
   const secretAccessKey = env['SUPABASE_S3_SECRET_ACCESS_KEY'];
   if (!endpoint || !accessKeyId || !secretAccessKey) return undefined;
-  const client = new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-north-1', forcePathStyle: true, maxAttempts: 1, credentials: { accessKeyId, secretAccessKey } });
+  const client = new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-central-1', forcePathStyle: true, maxAttempts: 1, credentials: { accessKeyId, secretAccessKey } });
   return (command) => client.send(command, { abortSignal: AbortSignal.timeout(TIMEOUT_MS) });
 }
 

@@ -24,7 +24,7 @@ The domain placeholder is `qmath.<tld>`.
 
 ## 2. Principles
 
-1. **EU only (C-08, C-09, PRV-07).** Data is stored and processed in Stockholm: Supabase `eu-north-1` and Vercel functions in `arn1`. Claude is called only through Bedrock `eu.` inference profiles. Static, non-personal assets may be cached on Vercel's global CDN.
+1. **EU only (C-08, C-09, PRV-07).** Data is stored and processed in Frankfurt: Supabase `eu-central-1` and Vercel functions in `fra1` (ADR-0050). Claude is called only through Bedrock `eu.` inference profiles. Static, non-personal assets may be cached on Vercel's global CDN.
 2. **A modular monolith with hard module boundaries (NFR-01, NFR-03).** One codebase, 11 modules. A module owns one Postgres schema and writes only to it. Other modules use its exported TypeScript interface (synchronous reads and admin commands) or consume its events (asynchronous). No module reads another module's tables.
 3. **Failures stay inside the module (NFR-02).** Lessons are static and render with every backend down. The tutor and Bedrock are never on the path of lessons or exams. Each consumer has its own queue and dead-letter queue, and each module has its own maintenance flag.
 4. **Events carry IDs, not personal data.** Every event goes through the producing module's outbox. Analytics uses pseudonyms. Every privacy-relevant store has a retention period and an erasure handler.
@@ -37,10 +37,10 @@ The domain placeholder is `qmath.<tld>`.
 
 ```mermaid
 flowchart LR
-  S[Student browser] -->|HTTPS| WEB[Vercel project qmath-web<br/>app.qmath.tld, functions arn1]
-  A[Admin browser] -->|HTTPS + IP allowlist| ADM[Vercel project qmath-admin<br/>admin.qmath.tld, functions arn1]
+  S[Student browser] -->|HTTPS| WEB[Vercel project qmath-web<br/>app.qmath.tld, functions fra1]
+  A[Admin browser] -->|HTTPS + IP allowlist| ADM[Vercel project qmath-admin<br/>admin.qmath.tld, functions fra1]
   WEB -->|static lessons, catalogue| CDN[(Vercel CDN cache)]
-  WEB -->|SQL + RLS| DB[(Supabase Postgres<br/>eu-north-1)]
+  WEB -->|SQL + RLS| DB[(Supabase Postgres<br/>eu-central-1)]
   ADM -->|server role, MFA aal2| DB
   WEB -->|sign-in| AU[Supabase Auth]
   ADM -->|sign-in + TOTP| AU
@@ -60,7 +60,7 @@ Student browser ──HTTPS──► Vercel qmath-web (app.qmath.<tld>, Vercel F
    ├─ /*                          → Next.js pages (SSR/static), apps/web
    ├─ /content/v1/{locale}/...    → static lesson bundles, immutable, cached on the CDN (§5.2)
    ├─ /content/v1/premium/...     → same, behind an HMAC-signed entitlement cookie checked in middleware
-   ├─ /api/{module}/v1/*          → Next.js route handlers (functions in arn1)
+   ├─ /api/{module}/v1/*          → Next.js route handlers (functions in fra1)
    └─ /api/tutor/v1/.../messages  → streaming route handler (SSE)
 Student browser ──OAuth2 PKCE──► Supabase Auth (email, Google, Microsoft, Apple; optional TOTP)
 
@@ -95,7 +95,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 
 | | local | dev | prod |
 |---|---|---|---|
-| Database and auth | `supabase start` (Docker) | Supabase project `qmath-dev` (Micro), synthetic data only | Supabase project `qmath-prod` (Small at launch), `eu-north-1` |
+| Database and auth | `supabase start` (Docker) | Supabase project `qmath-dev` (Micro), synthetic data only | Supabase project `qmath-prod` (Small at launch), `eu-central-1` |
 | Apps | `pnpm dev` | Vercel preview deployments, one per PR, against `qmath-dev` | Vercel production deployments of `main` |
 | Domains | localhost | `*.vercel.app` previews, `app.dev.qmath.<tld>` | `app.qmath.<tld>`, `admin.qmath.<tld>` |
 | Bedrock | mocked; optional dev role | dev role, Budgets cap USD 15/month | prod role, dynamic AI cap (§5.4) |
@@ -111,13 +111,13 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 
 | Concern | Choice |
 |---|---|
-| Web and API | Next.js (TypeScript strict, ESM) on Vercel Pro. Two projects: `qmath-web`, `qmath-admin`. Functions pinned to `arn1`. Default function timeout 30 s, tutor stream 120 s |
+| Web and API | Next.js (TypeScript strict, ESM) on Vercel Pro. Two projects: `qmath-web`, `qmath-admin`. Functions pinned to `fra1`. Default function timeout 30 s, tutor stream 120 s |
 | Database | Supabase Postgres, one schema per module (§4.3). Row-Level Security on every table that a user-scoped client can reach |
 | Auth | Supabase Auth: email with verification, Google, Microsoft (Azure provider), Apple, optional TOTP MFA (required for admins). Custom access-token hook adds `qm:uid` (§10) |
 | Files | Supabase Storage: `content-assets` (CMS uploads), `content-published` (lesson bundles), `content-premium` (premium lesson bundles, private), `exam-artifacts` (AI-graded answers), `gdpr-exports`. Private buckets use signed URLs, except `content-premium`, which the premium route reads with a token for a role scoped to that bucket |
 | Events and jobs | Per-module outbox table, `pgmq` queues, `pg_cron` schedules, `pg_net` to call consumer routes (§4.4, §7) |
 | AI | AWS Bedrock `eu.` profiles (Haiku 5.5, Sonnet 5.5, Nova Micro router). Credentials through Vercel OIDC federation to an IAM role, no long-lived keys ([operations](../operations/bedrock-account-setup.md)) |
-| Symbolic grading | Python 3.13 SymPy function on Vercel (`services/grader`), `arn1` |
+| Symbolic grading | Python 3.13 SymPy function on Vercel (`services/grader`), `fra1` |
 | Email | Resend (EU), bilingual templates, one-click unsubscribe |
 | Payments | Stripe Checkout and Customer Portal (hosted) |
 | Observability | Sentry (EU data region), Vercel and Supabase metrics, uptime checks, PostHog EU for consented UX analytics (§13) |
@@ -437,7 +437,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 
 ### 11.6 Subprocessors
 
-- **Vercel** (hosting, functions in Stockholm; global CDN for static assets) and **Supabase** (database, auth, storage in Stockholm): processors with DPAs; SCCs for any US support access.
+- **Vercel** (hosting, functions in Frankfurt; global CDN for static assets) and **Supabase** (database, auth, storage in Frankfurt): processors with DPAs; SCCs for any US support access.
 - **AWS** (Bedrock EU inference, off-site and audit buckets in eu-north-1): processor; Anthropic is not a subprocessor when reached through Bedrock (confirm).
 - **Stripe Payments Europe:** processor, and independent controller for fraud and KYC.
 - **Resend** (email), **Sentry** (EU region, errors without PII), **PostHog** (EU Cloud, consented UX analytics only): processors.
@@ -471,7 +471,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 | Rebuildable | Lesson bundles (re-run the publisher), app deployments (Vercel keeps every deployment) |
 | Not backed up | Raw analytics (transient), GDPR exports, logs |
 
-There is no copy outside eu-north-1, because "stored in eu-north-1" is read strictly (open question 12).
+The off-site copy is in eu-north-1, a different EU region from the database (`eu-central-1`, ADR-0050). There is no copy outside the EU (open question 12).
 
 ### 12.3 Restore summary (RB-01)
 
@@ -497,8 +497,8 @@ There is no copy outside eu-north-1, because "stored in eu-north-1" is read stri
 | Poison event | One consumer queue | Dead-letter queue after 5 reads, alert, admin re-drive |
 | Exam-deadline burst | Symbolic grading delayed | `exams_symbolic` queue buffers; result `PARTIAL` |
 | AI reservation contention | Some tutor requests | Retries, then `503 TUTOR_BUSY` |
-| Vercel `arn1` incident | All functions | Accepted under 99.5 %; Enterprise failover is not used |
-| Supabase cannot provision in Stockholm | New projects | Fallback `eu-central-1` (needs PO approval, C-09) |
+| Vercel `fra1` incident | All functions | Accepted under 99.5 %; Enterprise failover is not used |
+| Supabase cannot provision in Stockholm | New projects | Resolved by ADR-0050: both projects are in `eu-central-1` |
 
 ---
 
@@ -602,16 +602,16 @@ At 1k students the dynamic AI cap resolves to its full USD 120.
 9. The 7-day erasure grace period, and the statement that backups expire within 35 days.
 10. DPAs and subprocessor review for Vercel, Supabase, Resend, Sentry and PostHog (§11.6), including any US support access under SCCs.
 11. Vercel's global CDN caches static, non-personal lesson bundles outside the EU; Bedrock EU cross-region routing spans several EU regions. Record both in the DPIA and ROPA.
-12. Whether a backup copy in another **EU** region would be acceptable (currently off).
+12. The off-site backup copy is in a different **EU** region (eu-north-1) from the database (eu-central-1, ADR-0050). Record it in the DPIA and ROPA.
 13. **The DPIA is a launch gate** (ADR-0037): profiling, device signals, AI tutor and grading, minors (13–17), EU cross-region inference, Anthropic's role. Record the Art. 22 position of ADR-0047 (AI grades final, no human review) and the AI feedback left out of the export.
 14. Lawful basis for keeping Q&A for the student profile, for analytics (consent) and for quality review of scrubbed Q&A text.
 15. Swedish bookkeeping retention for minimised invoice references (7 years).
 
 ### Technical risks to verify before build
-16. Supabase Stockholm: create the prod and dev projects early; capacity pauses have happened (fallback `eu-central-1`, needs PO approval).
+16. Supabase region: resolved by ADR-0050; `qmath-dev` is in `eu-central-1`, and `qmath-prod` uses the same region.
 17. Supabase custom access-token hook: fail-closed behaviour on error, and latency at sign-in (PLT-05).
 18. `pg_cron` sub-minute schedules and `pg_net` calls from Supabase to Vercel: measure dispatch latency and failure handling (PLT-03).
-19. Vercel streaming: tutor SSE over 60 s with 15 s pings in `arn1` (PLT-04).
+19. Vercel streaming: tutor SSE over 60 s with 15 s pings in `fra1` (PLT-04).
 20. Python SymPy cold start on Vercel within the 4 s grading budget; if not, keep a warm path or move symbolic checks fully asynchronous.
 21. Bedrock: `eu.` profiles for Haiku 5.5, Sonnet 5.5 and Nova Micro from eu-north-1; TPM/RPM quotas; Vercel OIDC federation to the runtime role (PLT-06).
 22. Prompt-cache hit rates under EU cross-region routing (cost assumes 10–20 % for lesson packs at 1k).

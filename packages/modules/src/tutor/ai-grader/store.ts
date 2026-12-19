@@ -20,7 +20,7 @@ export function s3GradingStore(env: Record<string, string | undefined> = process
     const accessKeyId = env['SUPABASE_S3_ACCESS_KEY_ID'];
     const secretAccessKey = env['SUPABASE_S3_SECRET_ACCESS_KEY'];
     if (!endpoint || !accessKeyId || !secretAccessKey) throw new Error('SUPABASE_S3_* must be set for the AI grader');
-    client ??= new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-north-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
+    client ??= new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-central-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
     return client;
   };
   return {

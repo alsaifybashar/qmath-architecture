@@ -5,7 +5,7 @@ import { route } from '@qmath/server/next';
 import { createModuleDb, maintenanceSource } from '@qmath/modules';
 import { createTutorStream } from '@qmath/modules/tutor/stream';
 
-// api.md §5: SSE on the Node runtime in arn1 (vercel.json), 120 s for up to 60 s of generation (ADR-0032).
+// api.md §5: SSE on the Node runtime in fra1 (vercel.json), 120 s for up to 60 s of generation (ADR-0032).
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;

@@ -1,5 +1,5 @@
 # Local Supabase stack (`pnpm run db:start`). The hosted projects qmath-dev and qmath-prod live in
-# eu-north-1 (ADR-0043); they are linked at deploy time from SUPABASE_PROJECT_REF, never committed.
+# eu-central-1 (ADR-0050); they are linked at deploy time from SUPABASE_PROJECT_REF, never committed.
 # Keys not set here use the CLI defaults. Auth providers and hooks are added by PLT-05.
 project_id = "qmath"
 
