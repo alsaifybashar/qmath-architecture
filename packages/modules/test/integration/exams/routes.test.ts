@@ -299,9 +299,15 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       await submit(NOW_MS, X.tfTrue, false);
       await submit(NOW_MS + 1000, X.tfTrue, true);
       await submit(NOW_MS, X.tfFalse, true);
-      expect((await submit(NOW_MS, X.symbolic, 'x*x')).status).toBe(202);
+      const deferred = await submit(NOW_MS, X.symbolic, 'x*x');
+      expect(deferred.status).toBe(202);
+      const { attemptId } = deferred.body as { attemptId: string };
 
       const api = examsApi(db, NOW_MS);
+      const poll = (token: string) => call(api.getExerciseAttempt, '', { token, params: { attemptId } });
+      const history = (exerciseId: string) => call(api.listExerciseAttempts, '', { token: t, params: { exerciseId } });
+      expect((await poll(t)).body).toMatchObject({ attemptId, status: 'GRADING_DEFERRED', solution: 'x^2' });
+      expect((await history(X.symbolic)).body).toMatchObject({ items: [{ attemptId, solution: 'x^2' }] });
       const latest = (token: string | undefined, query = '', lessonId = LESSON) =>
         call(api.listLatestLessonExerciseAttempts, `/lessons/${lessonId}/exercise-attempts/latest${query}`, { token, params: { lessonId } });
       const all = await latest(t);
@@ -321,11 +327,50 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       await owner.query(`update exams.entitlements set tier = 'free' where user_id = $1`, [a.uid]);
       const shown = async () => ((await latest(t)).body as { items: { exerciseId: string }[] }).items.map((i) => i.exerciseId);
       expect(await shown()).toEqual([X.tfTrue, X.tfFalse]);
+      // Downgraded: the student's own premium attempt stays readable, its solution does not; a free exercise keeps it.
+      const polled = await poll(t);
+      expect(contractErrors('Attempt', polled.body)).toEqual([]);
+      expect(polled.body).toEqual({ attemptId, exerciseId: X.symbolic, status: 'GRADING_DEFERRED', maxScore: 1, submittedAt: expect.any(String) });
+      const premiumHistory = await history(X.symbolic);
+      expect(contractErrors('AttemptPage', premiumHistory.body)).toEqual([]);
+      expect(premiumHistory.body).toEqual({ items: [polled.body], nextCursor: null });
+      expect((await history(X.tfTrue)).body).toMatchObject({ items: [{ correct: true, solution: 'true' }, { correct: false, solution: 'true' }] });
+      await expect(poll(b.token())).rejects.toMatchObject({ status: 404 });
       await owner.query(`update exams.question_bank set unpublished_at = now() where item_id = $1`, [X.tfFalse]);
       expect(await shown()).toEqual([X.tfTrue]);
       expect((await latest(b.token())).body).toEqual({ items: [], nextCursor: null });
       expect((await latest(t, '', id(161))).body).toEqual({ items: [], nextCursor: null });
       await expect(latest(a.token({ drop: ['qm:uid'] }))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+    } finally {
+      await rollback();
+    }
+  });
+
+  it("serves a premium exam's review only while the entitlement copy is premium; the result stays the student's", async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await seedExam(owner);
+      await owner.query(`update exams.templates set premium = true where template_id = $1`, [TEMPLATE]);
+      await owner.query(`update exams.question_bank set premium = true where item_id = $1`, [Q.symbolic]);
+      const api = examsApi(dbFor('exams'), NOW_MS);
+      const a = await signIn(owner, NOW_MS, 'exm-review-premium-a');
+      const b = await signIn(owner, NOW_MS, 'exm-review-premium-b');
+      const t = a.token();
+      await owner.query(`insert into exams.entitlements (user_id, tier, status) values ($1, 'premium', 'active')`, [a.uid]);
+      const { attemptId } = (await call(api.startExam, '/exams', { token: t, key: id(170), body: START })).body as Started;
+      await call(api.submitExam, '', { token: t, key: id(171), params: { attemptId } });
+      const review = (token: string) => call(api.getExamReview, '', { token, params: { attemptId } });
+
+      const entitled = await review(t);
+      expect(contractErrors('ExamReview', entitled.body)).toEqual([]);
+      expect((entitled.body as { items: object[] }).items).toContainEqual(expect.objectContaining({ questionId: Q.symbolic, solution: 'x^2' }));
+
+      await owner.query(`update exams.entitlements set tier = 'free' where user_id = $1`, [a.uid]);
+      await expect(review(t)).rejects.toMatchObject({ status: 403, code: 'TIER_REQUIRED' });
+      const result = await call(api.getExamResult, '', { token: t, params: { attemptId } });
+      expect(contractErrors('ExamResult', result.body)).toEqual([]);
+      expect(result.body).toMatchObject({ attemptId, maxScore: 3 });
+      await expect(review(b.token())).rejects.toMatchObject({ status: 404 });
     } finally {
       await rollback();
     }

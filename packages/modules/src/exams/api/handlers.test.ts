@@ -88,7 +88,7 @@ const withQuestion =
 const attemptRow = {
   attempt_id: ATTEMPT, exercise_id: EXERCISE, status: 'GRADED', correct: true, score: '1', max_score: '1',
   feedback: { en: 'Correct.', sv: 'Rätt.' }, ai_feedback: null, created_at: new Date(NOW),
-  solution: SOLUTION, answerKey: 4, symbolicForm: null, units: null,
+  solution: SOLUTION, answerKey: 4, symbolicForm: null, units: null, premium: false,
 };
 const outbox = (calls: { text: string; values: readonly unknown[] }[]) =>
   calls.filter((c) => c.text.includes('.outbox (event_id')).map((c) => JSON.parse(c.values[3] as string) as { 'detail-type': string; data: Record<string, unknown> });
@@ -232,10 +232,48 @@ describe('reading attempts', () => {
   });
 });
 
+describe('reading attempts at a premium exercise', () => {
+  const steps = [{ step: '$2x$', awarded: 1, maxScore: 1, comment: 'Rätt.' }];
+  const premiumRow = { ...attemptRow, correct: false, score: '2', max_score: '3', feedback: null, ai_feedback: { feedback: 'Bra början.', steps }, premium: true };
+  const own = { attemptId: ATTEMPT, exerciseId: EXERCISE, status: 'GRADED', correct: false, score: 2, maxScore: 3, feedback: 'Bra början.', steps, submittedAt: '2026-12-12T10:00:00Z' };
+  // The token always says premium; only exams' own entitlement copy counts.
+  const reads = (entitled: boolean, rows: unknown[] = [premiumRow]) =>
+    setup((text) => (text.includes('from exams.entitlements') ? (entitled ? [{}] : []) : text.includes('from exams.exercise_attempts') ? rows : undefined));
+  const both = async (api: ReturnType<typeof setup>['api']) => ({
+    one: (await call(api.getExerciseAttempt, { attemptId: ATTEMPT })).result?.body,
+    page: (await call(api.listExerciseAttempts, { exerciseId: EXERCISE }, { path: '/exercises/x/attempts' })).result?.body,
+  });
+
+  it('shows the solution on both routes while the entitlement copy is premium, read as the student', async () => {
+    const { api, calls } = reads(true);
+    const { one, page } = await both(api);
+    expect(one).toEqual({ ...own, solution: SOLUTION.en });
+    expect(page).toEqual({ items: [{ ...own, solution: SOLUTION.en }], nextCursor: null });
+    expect(calls.filter((c) => c.text.includes('exams.entitlements')).map((c) => [c.actor.kind, c.values])).toEqual([['student', [USER]], ['student', [USER]]]);
+  });
+
+  it("hides it on both routes once the student is downgraded, keeping the student's own score, status and AI feedback", async () => {
+    const { one, page } = await both(reads(false).api);
+    expect(one).toEqual(own);
+    expect(page).toEqual({ items: [own], nextCursor: null });
+    expect(contractErrors('Attempt', one)).toEqual([]);
+    expect(contractErrors('AttemptPage', page)).toEqual([]);
+  });
+
+  it('leaves a free exercise unchanged without premium, and still 404s on an attempt that is not the caller own', async () => {
+    const free = await both(reads(false, [{ ...premiumRow, premium: false }]).api);
+    expect(free.one).toEqual({ ...own, solution: SOLUTION.en });
+    expect(free.page).toEqual({ items: [{ ...own, solution: SOLUTION.en }], nextCursor: null });
+    const { api, calls } = reads(true, []);
+    expect((await call(api.getExerciseAttempt, { attemptId: ATTEMPT })).error?.code).toBe('NOT_FOUND');
+    expect(calls.find((c) => c.text.includes('x.attempt_id = $2'))?.values).toEqual([USER, ATTEMPT]);
+  });
+});
+
 describe('GET /v1/lessons/{lessonId}/exercise-attempts/latest', () => {
   const LESSON = '01JF9A00000000000000000006';
   const OTHER = '01JF9A00000000000000000007';
-  const aiRow = { ...attemptRow, exercise_id: OTHER, attempt_id: OTHER, correct: false, score: '2', max_score: '3', feedback: null,
+  const aiRow = { ...attemptRow, exercise_id: OTHER, attempt_id: OTHER, correct: false, score: '2', max_score: '3', feedback: null, premium: true,
     ai_feedback: { feedback: 'Bra början.', steps: [{ step: '$2x$', awarded: 1, maxScore: 1, comment: 'Rätt.' }] } };
   const latest = (rows: unknown[], premium: boolean) =>
     setup((text) => (text.includes('cross join lateral') ? rows : text.includes('exams.entitlements') ? (premium ? [{}] : []) : undefined));
@@ -556,13 +594,17 @@ describe('GET /v1/exams/{attemptId}/result', () => {
 
 describe('GET /v1/exams/{attemptId}/review', () => {
   const steps = [{ step: '$x^2$', awarded: 1, maxScore: 2, comment: 'Half way.' }];
-  const withKeys = (respond: Responder): Responder => (text, values) =>
+  /** `premium`: whether Q2 is a premium question; `entitled`: exams' own entitlement copy (the token always says premium). */
+  const withKeys = (respond: Responder, { premium = false, entitled = false } = {}): Responder => (text, values) =>
     text.includes('i.ai_feedback, q.solution')
       ? [
-          { question_id: Q1, answer: true, ai_feedback: null, solution: SOLUTION, answerKey: true, symbolicForm: null, units: null },
-          { question_id: Q2, answer: 'x', ai_feedback: { feedback: 'Close.', steps }, solution: null, answerKey: 'x^2', symbolicForm: 'x^2', units: null },
+          { question_id: Q1, answer: true, ai_feedback: null, solution: SOLUTION, answerKey: true, symbolicForm: null, units: null, premium: false },
+          { question_id: Q2, answer: 'x', ai_feedback: { feedback: 'Close.', steps }, solution: null, answerKey: 'x^2', symbolicForm: 'x^2', units: null, premium },
         ]
-      : respond(text, values);
+      : text.includes('from exams.entitlements')
+        ? (entitled ? [{}] : [])
+        : respond(text, values);
+  const review = { attemptId: EXAM, items: [{ questionId: Q1, solution: SOLUTION.en, answer: true }, { questionId: Q2, solution: 'x^2', answer: 'x', steps }] };
 
   it('shows the step-by-step solutions, the student answers and the AI steps once submitted, on the student role', async () => {
     const { api, calls } = setup(withKeys(examDb({ status: 'SUBMITTED' }).respond));
@@ -573,6 +615,24 @@ describe('GET /v1/exams/{attemptId}/review', () => {
       items: [{ questionId: Q1, solution: SOLUTION.sv, answer: true }, { questionId: Q2, solution: 'x^2', answer: 'x', steps }],
     });
     expect(calls.find((c) => c.text.includes('q.solution'))?.actor.kind).toBe('student');
+    // A free exam pays no entitlement read.
+    expect(calls.some((c) => c.text.includes('exams.entitlements'))).toBe(false);
+  });
+
+  it('shows a premium question solution while the entitlement copy is premium, read in the student transaction', async () => {
+    const { api, calls } = setup(withKeys(examDb({ status: 'SUBMITTED' }).respond, { premium: true, entitled: true }));
+    expect((await call(api.getExamReview, { attemptId: EXAM })).result?.body).toEqual(review);
+    expect(calls.find((c) => c.text.includes('exams.entitlements'))).toMatchObject({ actor: { kind: 'student' }, values: [USER] });
+  });
+
+  it('refuses the review with 403 TIER_REQUIRED once the student is downgraded, and still 404s on another student attempt', async () => {
+    const downgraded = setup(withKeys(examDb({ status: 'SUBMITTED', grading_status: 'PARTIAL', max_score: '2' }).respond, { premium: true }));
+    expect((await call(downgraded.api.getExamReview, { attemptId: EXAM })).error?.code).toBe('TIER_REQUIRED');
+    // The result keeps the student's own grades.
+    expect((await call(downgraded.api.getExamResult, { attemptId: EXAM })).result?.status).toBe(200);
+    const other = setup(withKeys(examDb({ missing: true }).respond, { premium: true, entitled: true }));
+    expect((await call(other.api.getExamReview, { attemptId: EXAM })).error?.code).toBe('NOT_FOUND');
+    expect(other.calls.some((c) => c.text.includes('q.solution'))).toBe(false);
   });
 
   it('answers 409 while the exam is open, 404 for an unknown attempt, 401 without a token and 503 in maintenance', async () => {
