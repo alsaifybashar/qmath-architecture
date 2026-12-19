@@ -462,10 +462,19 @@ describe('content admin port', () => {
       expect(signed).toEqual([[result.assetKey, 'image/svg+xml', 2048, 300]]);
     });
 
+    it('signs audio and video up to 50 MB', async () => {
+      signed.length = 0;
+      const video = await port.createAssetUploadUrl(EDITOR, { contentType: 'video/mp4', sizeBytes: 52_428_800 });
+      const audio = await port.createAssetUploadUrl(EDITOR, { contentType: 'audio/mpeg', sizeBytes: 1 });
+      expect(video.assetKey).toMatch(/^cms\/[0-9A-HJKMNP-TV-Z]{26}\.mp4$/);
+      expect(audio.assetKey).toMatch(/\.mp3$/);
+      expect(signed).toEqual([[video.assetKey, 'video/mp4', 52_428_800, 300], [audio.assetKey, 'audio/mpeg', 1, 300]]);
+    });
+
     it('refuses types and sizes content-assets does not accept, and a student, without signing', async () => {
       signed.length = 0;
-      expect(await code(port.createAssetUploadUrl(EDITOR, { contentType: 'video/mp4', sizeBytes: 10 }))).toBe('VALIDATION_FAILED');
-      expect(await code(port.createAssetUploadUrl(EDITOR, { contentType: 'image/png', sizeBytes: 10 * 1024 * 1024 + 1 }))).toBe('VALIDATION_FAILED');
+      expect(await code(port.createAssetUploadUrl(EDITOR, { contentType: 'text/html' as never, sizeBytes: 10 }))).toBe('VALIDATION_FAILED');
+      expect(await code(port.createAssetUploadUrl(EDITOR, { contentType: 'video/mp4', sizeBytes: 52_428_801 }))).toBe('VALIDATION_FAILED');
       expect(await code(port.createAssetUploadUrl(EDITOR, { contentType: 'image/png', sizeBytes: 0 }))).toBe('VALIDATION_FAILED');
       const student = { adminId: '01JTESTSTVDENTA00000000000', groups: [] } as AdminIdentity;
       expect(await code(port.createAssetUploadUrl(student, { contentType: 'image/png', sizeBytes: 10 }))).toBe('FORBIDDEN');
