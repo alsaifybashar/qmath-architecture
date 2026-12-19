@@ -127,8 +127,9 @@ async function waitingItems(tx: Sql, m: AiRequestMessage, lock: boolean): Promis
     m.kind === 'exam'
       ? `select question_id, question_version, max_score::text as max_score, answer from exams.attempt_items x
           where attempt_id = $1 and user_id = $2 and status = 'GRADING_AI' and ($3::text[] is null or question_id = any($3))`
-      : `select exercise_id as question_id, question_version, max_score::text as max_score, answer from exams.exercise_attempts x
-          where attempt_id = $1 and user_id = $2 and status = 'GRADING_AI'`;
+      : `select q.question_id, x.question_version, x.max_score::text as max_score, x.answer
+           from exams.exercise_attempts x join exams.question_bank q on q.item_id = x.exercise_id
+          where x.attempt_id = $1 and x.user_id = $2 and x.status = 'GRADING_AI'`;
   const { rows } = await tx.query<WaitingItem>(
     `${sql} and not exists (select 1 from exams.tombstones t where t.user_id = x.user_id) order by question_id${lock ? ' for update of x' : ''}`,
     m.kind === 'exam' ? [m.attemptId, m.userId, m.questionIds ?? null] : [m.attemptId, m.userId],

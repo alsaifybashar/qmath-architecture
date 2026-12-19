@@ -333,6 +333,8 @@ function assertQuestion(input: QuestionInput): void {
   assertSafeContent({ stem: input.stem, solution: input.solution, rubric: input.rubric });
 }
 
+/** An exam question saved by the release before ADR-0049 has no question_id; its ID is the question's. */
+const ITEM_OF_QUESTION = 'coalesce(i.question_id, i.id)';
 const ITEM_FIELDS = ['topicIds', 'premium', 'lessonId', 'position'] as const;
 
 /** ADR-0045, ADR-0049: item fields belong to an item, so a question without that item refuses them. */
@@ -422,7 +424,7 @@ async function questionItems(tx: Sql, questionId: string): Promise<QuestionItemR
     `select i.id, i.item_type, i.course_id, i.premium, i.topic_ids, v.version as latest, v.body ->> 'lessonId' as lesson_id
        from content.items i
        left join lateral (select version, body from content.item_versions where item_id = i.id order by version desc limit 1) v on true
-      where i.question_id = $1 order by i.item_type for update of i`,
+      where ${ITEM_OF_QUESTION} = $1 order by i.item_type for update of i`,
     [questionId],
   );
   return rows;
@@ -694,7 +696,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
         tx.query<QuestionRow>(
           `select distinct on (question_id) ${QUESTION_COLUMNS},
              (select coalesce(jsonb_agg(jsonb_build_object('itemId', i.id, 'itemType', i.item_type) order by i.item_type), '[]')
-                from content.items i where i.question_id = q.question_id) as items
+                from content.items i where ${ITEM_OF_QUESTION} = q.question_id) as items
            from content.questions q
            where ($1::text is null or question_id < $1) order by question_id desc, version desc limit $2`,
           [typeof page.cursor?.['id'] === 'string' ? page.cursor['id'] : null, page.limit + 1],
@@ -724,7 +726,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
         const version = Math.max(latest.version, ...items.map((i) => i.latest ?? 0)) + 1;
         if (items.length > 0) {
           await tx.query(
-            'update content.items set topic_ids = coalesce($2, topic_ids), premium = coalesce($3, premium), updated_at = now() where question_id = $1',
+            `update content.items i set topic_ids = coalesce($2, topic_ids), premium = coalesce($3, premium), updated_at = now() where ${ITEM_OF_QUESTION} = $1`,
             [questionId, input.topicIds ?? null, input.premium ?? null],
           );
         }

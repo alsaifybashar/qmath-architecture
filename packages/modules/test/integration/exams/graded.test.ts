@@ -24,8 +24,8 @@ describe.skipIf(url === undefined)('finalizeAttempt against Postgres as qm_exams
       await client.query(`insert into exams.templates (template_id, course_id, version, title, duration_sec, question_count)
         values ($1, $2, 1, '{"en": "T", "sv": "T"}', 3600, 2)`, [TEMPLATE, COURSE]);
       for (const q of Q) {
-        await client.query(`insert into exams.question_bank (question_id, version, course_id, type, stem, answer_key, topic_ids, published_at)
-          values ($1, 1, $2, 'tf', '{"en": "Q", "sv": "Q"}', 'true', $3, now())`, [q, COURSE, [TOPIC]]);
+        await client.query(`insert into exams.question_bank (item_id, question_id, version, course_id, type, stem, answer_key, topic_ids, published_at)
+          values ($1, $1, 1, $2, 'tf', '{"en": "Q", "sv": "Q"}', 'true', $3, now())`, [q, COURSE, [TOPIC]]);
       }
       for (const [n, attempt] of ATTEMPTS.entries()) {
         await client.query(`insert into exams.attempts (attempt_id, user_id, template_id, mode, status, seed, deadline, submitted_at, created_at)

@@ -2,6 +2,7 @@ import type { AdminIdentity } from '@qmath/authz';
 import { ulid } from '@qmath/server';
 import { describe, expect, it } from 'vitest';
 import { createContentAdmin } from '../../../src/content/admin/index.js';
+import { createExamContentSource } from '../../../src/content/exam-source/index.js';
 import { createContentPublisher } from '../../../src/content/publisher/index.js';
 import { publishedExercises } from '../../../src/content/repo/content-repo.js';
 import { rolledBackContentDb } from './rolled-back-db.js';
@@ -63,6 +64,10 @@ describe.skipIf(url === undefined)('exercise authoring (ADR-0049) against Postgr
       expect(await cms.getItem(author, id)).toMatchObject({ state: 'published', position: 4, lessonId: other.itemId });
       const listed = await db.run({ kind: 'system' }, (tx) => publishedExercises(tx, courseId, other.itemId, 'sv', false));
       expect(listed.map((r) => r.exercise_id)).toEqual([id]);
+      // The exams projection reads each item with the shared question; only the exercise has a lesson.
+      const source = createExamContentSource(db);
+      expect(await source.question(id, 2)).toMatchObject({ itemId: id, itemType: 'exercise', questionId: id, lessonId: other.itemId });
+      expect(await source.question(exam.itemId, 2)).toMatchObject({ itemId: exam.itemId, itemType: 'examQuestion', questionId: id, stem });
 
       const { items } = await cms.listQuestions(author, { cursor: { id: ulid() }, limit: 50 });
       expect(items.find((q) => q.questionId === id)?.items).toEqual([

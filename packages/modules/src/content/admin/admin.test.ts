@@ -371,7 +371,7 @@ describe('content admin port', () => {
       setup((text) =>
         text.startsWith('select version, type, stem')
           ? latest === undefined ? [] : [{ type: 'numeric', stem, ...latest }]
-          : text.includes('where i.question_id = $1')
+          : text.includes('where coalesce(i.question_id, i.id) = $1')
             ? items
             : text.includes("item_type = 'lesson'")
               ? lessons
@@ -414,7 +414,7 @@ describe('content admin port', () => {
       expect(items?.text).toContain("unnest(array['en', 'sv'])");
       expect(items?.values).toEqual([QID, 6, JSON.stringify(stem), EDITOR.adminId, null]);
       expect(calls.find((c) => c.text.includes('insert into content.questions'))?.values[1]).toBe(6);
-      expect(calls.find((c) => c.text.includes('update content.items set topic_ids'))?.values).toEqual([QID, topicIds, null]);
+      expect(calls.find((c) => c.text.includes('update content.items i set topic_ids'))?.values).toEqual([QID, topicIds, null]);
     });
 
     describe('exercises (ADR-0049)', () => {
@@ -425,7 +425,7 @@ describe('content admin port', () => {
         const { port, calls } = bank({ version: 2 }, [examItem, exerciseItem]);
         await port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 4, premium: false });
         expect(versions(calls)).toEqual([[QID, 3, null], [ITEM, 3, JSON.stringify({ type: 'numeric', lessonId: LESSON })]]);
-        expect(calls.find((c) => c.text.includes('update content.items set topic_ids'))?.text).toContain('where question_id = $1');
+        expect(calls.find((c) => c.text.includes('update content.items i set topic_ids'))?.text).toContain('where coalesce(i.question_id, i.id) = $1');
         expect(calls.some((c) => c.text.includes('set position'))).toBe(false);
       });
 

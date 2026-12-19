@@ -5,7 +5,12 @@ import { parseSelection } from './select.js';
 import type { Candidate } from './select.js';
 
 export interface PublishedQuestion {
+  /** The exercise or exam question item; its question may back one of each (ADR-0049). */
+  itemId: string;
+  itemType: 'exercise' | 'examQuestion';
   questionId: string;
+  /** An exercise's lesson in this version, for exercise.attempted. */
+  lessonId?: string;
   version: number;
   courseId: string;
   type: QuestionType;
@@ -35,40 +40,43 @@ export interface PublishedTemplate {
 }
 
 /**
- * Reads one published exam item, answer key included, through the content module's exported interface (README §4.4).
- * `content.published` carries only IDs, and exams never reads content tables. Returns undefined when that exact
- * version is not the one published now; a failure to reach content throws.
+ * Reads one published exercise, exam question or template, answer key included, through the content module's exported
+ * interface (README §4.4). `content.published` carries only IDs, and exams never reads content tables. Returns undefined
+ * when that exact version is not the one published now; a failure to reach content throws.
  */
 export interface ExamContentSource {
-  question(questionId: string, version: number): Promise<PublishedQuestion | undefined>;
+  question(itemId: string, version: number): Promise<PublishedQuestion | undefined>;
   template(templateId: string, version: number): Promise<PublishedTemplate | undefined>;
 }
 
 // Version guard: only a newer version, or the same version republished after an unpublish, replaces the row.
 const NEWER = (t: string) => `${t}.version < excluded.version or (${t}.version = excluded.version and ${t}.unpublished_at is not null)`;
 
+const GRADED = ['exercise', 'examQuestion'];
+
 /**
- * Applies `content.published` for exam questions and templates; other item types are not the exams module's.
+ * Applies `content.published` for exercises, exam questions and templates; other item types are not the exams module's.
  * Events arrive unordered, so content is asked at apply time: a version it no longer publishes is skipped, and an
  * unpublish that arrived first therefore wins. A content failure throws, so the message is retried.
  */
 export async function projectPublished(tx: Sql, data: EventData<'content.published'>, source: ExamContentSource): Promise<void> {
-  if (data.itemType === 'examQuestion') {
+  if (GRADED.includes(data.itemType)) {
     const q = await source.question(data.itemId, data.version);
-    if (!q || q.questionId !== data.itemId || q.version !== data.version) return;
+    if (!q || q.itemId !== data.itemId || q.itemType !== data.itemType || q.version !== data.version) return;
     await tx.query(
-      `insert into exams.question_bank as q (question_id, version, course_id, type, stem, answer_key, tolerance, units,
-         symbolic_form, rubric, topic_ids, premium, solution, published_at, unpublished_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now(), null)
-       on conflict (question_id) do update set version = excluded.version, course_id = excluded.course_id,
+      `insert into exams.question_bank as q (item_id, item_type, question_id, lesson_id, version, course_id, type, stem, answer_key,
+         tolerance, units, symbolic_form, rubric, topic_ids, premium, solution, published_at, unpublished_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now(), null)
+       on conflict (item_id) do update set question_id = excluded.question_id, lesson_id = excluded.lesson_id,
+         version = excluded.version, course_id = excluded.course_id,
          type = excluded.type, stem = excluded.stem, answer_key = excluded.answer_key, tolerance = excluded.tolerance,
          units = excluded.units, symbolic_form = excluded.symbolic_form, rubric = excluded.rubric,
          topic_ids = excluded.topic_ids, premium = excluded.premium, solution = excluded.solution, published_at = excluded.published_at,
          unpublished_at = null
        where ${NEWER('q')}`,
       [
-        q.questionId, q.version, q.courseId, q.type, JSON.stringify(q.stem), JSON.stringify(q.answerKey),
-        q.tolerance ?? null, q.units ?? null, q.symbolicForm ?? null, q.rubric ? JSON.stringify(q.rubric) : null,
+        q.itemId, q.itemType, q.questionId, q.lessonId ?? null, q.version, q.courseId, q.type, JSON.stringify(q.stem),
+        JSON.stringify(q.answerKey), q.tolerance ?? null, q.units ?? null, q.symbolicForm ?? null, q.rubric ? JSON.stringify(q.rubric) : null,
         q.topicIds, q.premium, q.solution ? JSON.stringify(q.solution) : null,
       ],
     );
@@ -93,20 +101,23 @@ export async function projectPublished(tx: Sql, data: EventData<'content.publish
 
 /** Applies `content.unpublished`: hides the item unless a newer version has already been projected. */
 export async function projectUnpublished(tx: Sql, data: EventData<'content.unpublished'>): Promise<void> {
-  const table = data.itemType === 'examQuestion' ? 'question_bank' : data.itemType === 'examTemplate' ? 'templates' : null;
+  const table = GRADED.includes(data.itemType) ? 'question_bank' : data.itemType === 'examTemplate' ? 'templates' : null;
   if (!table) return;
-  const id = table === 'question_bank' ? 'question_id' : 'template_id';
+  const id = table === 'question_bank' ? 'item_id' : 'template_id';
   await tx.query(
     `update exams.${table} set unpublished_at = now() where ${id} = $1 and version <= $2 and unpublished_at is null`,
     [data.itemId, data.version],
   );
 }
 
-/** The published questions a template of this course may draw from; free templates never draw premium questions. */
+/**
+ * The published exam questions a template of this course may draw from (never exercises, ADR-0049); free templates never
+ * draw premium questions.
+ */
 export async function candidates(tx: Sql, courseId: string, premium: boolean): Promise<Candidate[]> {
   const { rows } = await tx.query<Candidate>(
     `select question_id as "questionId", version, type, topic_ids as "topicIds" from exams.question_bank
-      where course_id = $1 and unpublished_at is null and ($2 or not premium)`,
+      where course_id = $1 and item_type = 'examQuestion' and unpublished_at is null and ($2 or not premium)`,
     [courseId, premium],
   );
   return rows;

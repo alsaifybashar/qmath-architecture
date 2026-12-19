@@ -5,7 +5,7 @@ import { finalizeAttempt } from '../../../src/exams/repo/exams-repo.js';
 import { applyConfigDeployed } from '../../../src/maintenance.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { signIn } from '../profile/support.js';
-import { COURSE, Q, START, SYSTEM, TEMPLATE, TOPIC, call, contractErrors, corr, examsApi, id, outbox, seedExam } from './support.js';
+import { COURSE, Q, START, SYSTEM, TEMPLATE, TOPIC, call, contractErrors, corr, examsApi, id, outbox, seedExam, X } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -249,17 +249,17 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       const attempt = (exerciseId: string, answer: unknown, key?: string) =>
         call(api.submitExerciseAttempt, '', { token: t, body: { answer }, params: { exerciseId }, ...(key === undefined ? {} : { key }) });
 
-      const graded = await attempt(Q.tfTrue, true, id(140));
+      const graded = await attempt(X.tfTrue, true, id(140));
       expect(graded.status).toBe(200);
       expect(contractErrors('AttemptGraded', graded.body)).toEqual([]);
       expect(graded.body).toMatchObject({ correct: true, score: 1, maxScore: 1 });
-      expect(await attempt(Q.tfTrue, true, id(140))).toEqual(graded);
-      await expect(attempt(Q.tfTrue, false, id(140))).rejects.toMatchObject({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
-      await expect(attempt(Q.tfTrue, 'x')).rejects.toMatchObject({ status: 400 });
+      expect(await attempt(X.tfTrue, true, id(140))).toEqual(graded);
+      await expect(attempt(X.tfTrue, false, id(140))).rejects.toMatchObject({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
+      await expect(attempt(X.tfTrue, 'x')).rejects.toMatchObject({ status: 400 });
       await expect(attempt(id(98), true)).rejects.toMatchObject({ status: 404 });
 
       // examsApi's SymPy grader has an open breaker, so the check is deferred, with the solution (ADR-0047).
-      const deferred = await attempt(Q.symbolic, 'x*x');
+      const deferred = await attempt(X.symbolic, 'x*x');
       expect(deferred.status).toBe(202);
       expect(contractErrors('AttemptPending', deferred.body)).toEqual([]);
       const { attemptId } = deferred.body as { attemptId: string };
@@ -270,12 +270,12 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       const one = await call(api.getExerciseAttempt, '', { token: t, params: { attemptId } });
       expect(contractErrors('Attempt', one.body)).toEqual([]);
       // A later ULID, so it pages first (attempt IDs order the history).
-      await call(examsApi(dbFor('exams'), NOW_MS + 1000).submitExerciseAttempt, '', { token: t, body: { answer: false }, params: { exerciseId: Q.tfTrue } });
-      const page = await call(api.listExerciseAttempts, '?limit=1', { token: t, params: { exerciseId: Q.tfTrue } });
+      await call(examsApi(dbFor('exams'), NOW_MS + 1000).submitExerciseAttempt, '', { token: t, body: { answer: false }, params: { exerciseId: X.tfTrue } });
+      const page = await call(api.listExerciseAttempts, '?limit=1', { token: t, params: { exerciseId: X.tfTrue } });
       expect(contractErrors('AttemptPage', page.body)).toEqual([]);
       const { items, nextCursor } = page.body as { items: { correct: boolean }[]; nextCursor: string };
       expect(items).toMatchObject([{ correct: false }]);
-      const rest = await call(api.listExerciseAttempts, `?limit=1&cursor=${nextCursor}`, { token: t, params: { exerciseId: Q.tfTrue } });
+      const rest = await call(api.listExerciseAttempts, `?limit=1&cursor=${nextCursor}`, { token: t, params: { exerciseId: X.tfTrue } });
       expect(rest.body).toMatchObject({ items: [{ correct: true }], nextCursor: null });
     } finally {
       await rollback();
@@ -291,7 +291,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       const a = await signIn(owner, NOW_MS, 'exm10-rls-a');
       const b = await signIn(owner, NOW_MS, 'exm10-rls-b');
       const { attemptId } = (await call(api.startExam, '/exams', { token: a.token(), key: id(150), body: START })).body as Started;
-      await call(api.submitExerciseAttempt, '', { token: a.token(), body: { answer: true }, params: { exerciseId: Q.tfTrue } });
+      await call(api.submitExerciseAttempt, '', { token: a.token(), body: { answer: true }, params: { exerciseId: X.tfTrue } });
       const tb = b.token();
 
       await expect(call(api.getExam, '', { token: tb, params: { attemptId } })).rejects.toMatchObject({ status: 404 });
@@ -301,7 +301,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       });
       await expect(call(api.submitExam, '', { token: tb, key: id(151), params: { attemptId } })).rejects.toMatchObject({ status: 404 });
       expect((await call(api.listExams, '', { token: tb })).body).toEqual({ items: [], nextCursor: null });
-      expect((await call(api.listExerciseAttempts, '', { token: tb, params: { exerciseId: Q.tfTrue } })).body).toEqual({ items: [], nextCursor: null });
+      expect((await call(api.listExerciseAttempts, '', { token: tb, params: { exerciseId: X.tfTrue } })).body).toEqual({ items: [], nextCursor: null });
       for (const token of [undefined, a.token({ drop: ['qm:uid'] })]) {
         await expect(call(api.listExams, '', { token })).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
       }
@@ -342,7 +342,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       const t = a.token();
       await owner.query('delete from exams.maintenance_state');
       await db.run(SYSTEM, (tx) => applyConfigDeployed(tx, 'exams', { version: 'it-1', modulesInMaintenance: ['exams'] }, '2099-01-01T00:00:00Z'));
-      const p = { attemptId: id(160), questionId: Q.tfTrue, exerciseId: Q.tfTrue };
+      const p = { attemptId: id(160), questionId: Q.tfTrue, exerciseId: X.tfTrue };
       const calls = [
         () => call(api.listTemplates, '/exam-templates', { token: t }),
         () => call(api.startExam, '/exams', { token: t, key: id(161), body: START }),

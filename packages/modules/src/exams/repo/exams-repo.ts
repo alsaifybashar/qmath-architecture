@@ -9,7 +9,11 @@ import type { AiFeedback, AttemptRow, Bilingual, Grade, Question, SolutionSource
 /** An exercise attempt with its question's solution (the projection's current version). */
 const ATTEMPT_COLUMNS = `x.attempt_id, x.exercise_id, x.status, x.correct, x.score, x.max_score, x.feedback, x.ai_feedback, x.created_at,
   q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units`;
-const ATTEMPTS = 'exams.exercise_attempts x left join exams.question_bank q on q.question_id = x.exercise_id';
+const ATTEMPTS = 'exams.exercise_attempts x left join exams.question_bank q on q.item_id = x.exercise_id';
+/** Grading messages carry the question ID; an exercise attempt maps `$3` back to the items of that question (ADR-0049). */
+export const EXERCISE_OF = 'select item_id from exams.question_bank where question_id = $3';
+/** A question may also back an exercise (ADR-0049): exam items join only its exam question row. */
+const EXAM_ROW = "join exams.question_bank q on q.question_id = i.question_id and q.item_type = 'examQuestion'";
 
 export async function templates(tx: Sql, courseId: string | undefined): Promise<TemplateRow[]> {
   const { rows } = await tx.query<TemplateRow>(
@@ -20,17 +24,28 @@ export async function templates(tx: Sql, courseId: string | undefined): Promise<
   return rows;
 }
 
-export type PublishedExercise = Question & SolutionSource & { version: number; premium: boolean };
+export type PublishedExercise = Question & SolutionSource & { questionId: string; version: number; premium: boolean };
 
-export async function publishedQuestion(tx: Sql, questionId: string): Promise<PublishedExercise | undefined> {
+/** A published exercise item; an exam question is never practised as one (ADR-0049). */
+export async function publishedQuestion(tx: Sql, exerciseId: string): Promise<PublishedExercise | undefined> {
   const { rows } = await tx.query<PublishedExercise & { tolerance: string | null }>(
-    `select type, answer_key as "answerKey", tolerance, units, symbolic_form as "symbolicForm", rubric, solution, version, premium
+    `select question_id as "questionId", type, answer_key as "answerKey", tolerance, units, symbolic_form as "symbolicForm", rubric,
+            solution, version, premium
        from exams.question_bank
-      where question_id = $1 and unpublished_at is null`,
-    [questionId],
+      where item_id = $1 and item_type = 'exercise' and unpublished_at is null`,
+    [exerciseId],
   );
   const row = rows[0];
   return row && numericTolerance(row);
+}
+
+/** Premium from exams' own copy of `subscription.changed`, never `qm:tier` (CLAUDE.md §2.6). */
+export async function hasPremium(tx: Sql, userId: string): Promise<boolean> {
+  const { rows } = await tx.query(
+    `select 1 from exams.entitlements where user_id = $1 and tier = 'premium' and status in ('active', 'trialing', 'past_due')`,
+    [userId],
+  );
+  return rows.length > 0;
 }
 
 const numericTolerance = <T extends { tolerance: string | null }>(row: T) => ({ ...row, tolerance: row.tolerance === null ? null : Number(row.tolerance) });
@@ -110,7 +125,8 @@ export async function template(tx: Sql, templateId: string) {
 export async function questionsByIds(tx: Sql, questionIds: readonly string[]) {
   const { rows } = await tx.query<Pick<ExamItemRow, 'question_id' | 'type' | 'stem'> & Pick<Question, 'rubric'> & { version: number }>(
     `select q.question_id, q.version, q.type, q.stem, q.rubric
-       from unnest($1::text[]) with ordinality d(id, ord) join exams.question_bank q on q.question_id = d.id order by d.ord`,
+       from unnest($1::text[]) with ordinality d(id, ord)
+       join exams.question_bank q on q.question_id = d.id and q.item_type = 'examQuestion' order by d.ord`,
     [questionIds],
   );
   return rows;
@@ -158,7 +174,7 @@ export async function exam(tx: Sql, userId: string, attemptId: string): Promise<
 export async function examItems(tx: Sql, userId: string, attemptId: string): Promise<ExamItemRow[]> {
   const { rows } = await tx.query<ExamItemRow>(
     `select i.question_id, q.type, q.stem, i.max_score, i.answer, i.status, i.score, i.feedback, i.ai_feedback
-       from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id
+       from exams.attempt_items i ${EXAM_ROW}
       where i.user_id = $1 and i.attempt_id = $2 order by i.position`,
     [userId, attemptId],
   );
@@ -169,7 +185,7 @@ export async function examItems(tx: Sql, userId: string, attemptId: string): Pro
 export async function reviewItems(tx: Sql, userId: string, attemptId: string) {
   const { rows } = await tx.query<SolutionSource & { question_id: string; answer: unknown; ai_feedback: AiFeedback | null }>(
     `select i.question_id, i.answer, i.ai_feedback, q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units
-       from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id
+       from exams.attempt_items i ${EXAM_ROW}
       where i.user_id = $1 and i.attempt_id = $2 order by i.position`,
     [userId, attemptId],
   );
@@ -180,7 +196,7 @@ export async function reviewItems(tx: Sql, userId: string, attemptId: string) {
 export async function itemForSave(tx: Sql, userId: string, attemptId: string, questionId: string) {
   const { rows } = await tx.query<Question & Pick<ExamRow, 'status' | 'deadline'> & { tolerance: string | null }>(
     `select a.status, a.deadline, ${QUESTION_KEY}
-       from exams.attempt_items i join exams.attempts a on a.attempt_id = i.attempt_id join exams.question_bank q on q.question_id = i.question_id
+       from exams.attempt_items i join exams.attempts a on a.attempt_id = i.attempt_id ${EXAM_ROW}
       where i.user_id = $1 and i.attempt_id = $2 and i.question_id = $3`,
     [userId, attemptId, questionId],
   );
@@ -207,7 +223,7 @@ export async function closeExam(tx: Sql, userId: string, attemptId: string, subm
 export async function itemsToGrade(tx: Sql, userId: string, attemptId: string) {
   const { rows } = await tx.query<Question & { question_id: string; answer: unknown; tolerance: string | null }>(
     `select i.question_id, i.answer, ${QUESTION_KEY}
-       from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id where i.user_id = $1 and i.attempt_id = $2`,
+       from exams.attempt_items i ${EXAM_ROW} where i.user_id = $1 and i.attempt_id = $2`,
     [userId, attemptId],
   );
   return rows.map(numericTolerance);
@@ -250,7 +266,7 @@ export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string
   if (attempt === undefined) return undefined;
   const { rows: items } = await tx.query<{ status: ItemStatus | null; score: string | null; max_score: string | null; topic_ids: string[] | null }>(
     `select i.status, i.score, i.max_score, q.topic_ids from exams.attempt_items i
-       left join exams.question_bank q on q.question_id = i.question_id where i.user_id = $1 and i.attempt_id = $2`,
+       left ${EXAM_ROW} where i.user_id = $1 and i.attempt_id = $2`,
     [userId, attemptId],
   );
   const summary = summarizeAttempt(

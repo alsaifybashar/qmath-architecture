@@ -1,5 +1,6 @@
 begin;
 select plan(6);
+grant usage on schema extensions to qm_content, qm_profile;
 
 grant usage on schema extensions to qm_content, qm_profile;
 

@@ -32,7 +32,7 @@ describe.skipIf(url === undefined)('content exam-source against Postgres as qm_c
       );
       const source = createExamContentSource(db);
       expect(await source.question(Q1, 2)).toEqual({
-        questionId: Q1, version: 2, courseId: COURSE, type: 'numeric', stem: { en: 'New', sv: 'Ny' }, answerKey: 4, tolerance: 0.1, topicIds: ['alg'], premium: false,
+        itemId: Q1, itemType: 'examQuestion', questionId: Q1, version: 2, courseId: COURSE, type: 'numeric', stem: { en: 'New', sv: 'Ny' }, answerKey: 4, tolerance: 0.1, topicIds: ['alg'], premium: false,
       });
       // en is live at 2 and sv at 3: both versions are readable, an older one is not.
       expect((await source.question(Q1, 3))?.answerKey).toBe(5);

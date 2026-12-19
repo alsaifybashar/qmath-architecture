@@ -35,8 +35,8 @@ select throws_ok(
   '23514', null, 'the AI feedback is an object'
 );
 select throws_ok(
-  $$insert into exams.question_bank (question_id, version, type, stem, answer_key, solution, published_at)
-    values ('01J7EXGQ000000000000000002', 1, 'tf', '{"en":"Q","sv":"Q"}', 'true', '"text"', now())$$,
+  $$insert into exams.question_bank (item_id, question_id, version, type, stem, answer_key, solution, published_at)
+    values ('01J7EXGQ000000000000000002', '01J7EXGQ000000000000000002', 1, 'tf', '{"en":"Q","sv":"Q"}', 'true', '"text"', now())$$,
   '23514', null, 'the solution is a bilingual object'
 );
 

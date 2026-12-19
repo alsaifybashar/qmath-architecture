@@ -4,7 +4,7 @@ import { drainSymbolic } from '../../../src/exams/symbolic/index.js';
 import type { GradeRequest, GradeVerdict, SymbolicGrader } from '../../../src/exams/symbolic/index.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { signIn } from '../profile/support.js';
-import { COURSE, Q, START, TEMPLATE, call, contractErrors, corr, examsApi, id, memoryArtifacts, outbox, seedExam } from './support.js';
+import { COURSE, Q, START, TEMPLATE, call, contractErrors, corr, examsApi, id, memoryArtifacts, outbox, seedExam, X } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -72,7 +72,7 @@ describe.skipIf(url === undefined)('exams grading pipeline against Postgres', ()
       expect(await outbox(owner, 'exam.graded', a.uid)).toHaveLength(2);
 
       // A deferred exercise check: GRADING_DEFERRED until the drainer settles it.
-      const deferred = await call(api.submitExerciseAttempt, '', { token: t, body: { answer: 'x+x' }, params: { exerciseId: Q.symbolic } });
+      const deferred = await call(api.submitExerciseAttempt, '', { token: t, body: { answer: 'x+x' }, params: { exerciseId: X.symbolic } });
       const exerciseAttempt = (deferred.body as { attemptId: string }).attemptId;
       expect(await drainSymbolic({ db, grader: stubGrader({ verdict: 'INCORRECT', reason: null }).g })).toMatchObject({ graded: 1 });
       const attempt = await call(api.getExerciseAttempt, '', { token: t, params: { attemptId: exerciseAttempt } });
@@ -170,7 +170,7 @@ describe.skipIf(url === undefined)('exams grading pipeline against Postgres', ()
       const api = examsApi(db, NOW_MS, true, sympy.g);
       const a = await signIn(owner, NOW_MS, 'exm-grading-sync');
       const t = a.token();
-      const now = await call(api.submitExerciseAttempt, '', { token: t, body: { answer: 'x*x' }, params: { exerciseId: Q.symbolic } });
+      const now = await call(api.submitExerciseAttempt, '', { token: t, body: { answer: 'x*x' }, params: { exerciseId: X.symbolic } });
       expect(now.status).toBe(200);
       expect(contractErrors('AttemptGraded', now.body)).toEqual([]);
       expect(now.body).toMatchObject({ correct: true, score: 1, maxScore: 1, solution: solution.en });
@@ -178,7 +178,7 @@ describe.skipIf(url === undefined)('exams grading pipeline against Postgres', ()
 
       // A grader timeout defers it: 202 with the solution, and the poll shows the solution too.
       const slow = examsApi(db, NOW_MS, true, stubGrader(Object.assign(new Error('timeout'), { name: 'TimeoutError' })).g);
-      const deferred = await call(slow.submitExerciseAttempt, '', { token: t, body: { answer: 'x+x' }, params: { exerciseId: Q.symbolic } });
+      const deferred = await call(slow.submitExerciseAttempt, '', { token: t, body: { answer: 'x+x' }, params: { exerciseId: X.symbolic } });
       expect(deferred).toMatchObject({ status: 202, body: { status: 'GRADING_DEFERRED', solution: solution.en } });
       expect((await owner.query('select count(*)::int as n from pgmq.q_exams_symbolic')).rows).toEqual([{ n: 1 }]);
       const polled = await call(api.getExerciseAttempt, '', { token: t, params: { attemptId: (deferred.body as { attemptId: string }).attemptId } });
