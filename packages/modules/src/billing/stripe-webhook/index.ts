@@ -16,6 +16,9 @@ export interface StripeWebhookDeps {
 // Matches the billing.stripe_events checks, so a signed but odd event is refused before it reaches the table.
 const eventSchema = z.object({ id: z.string().regex(/^evt_[A-Za-z0-9]{1,250}$/), type: z.string().min(1).max(100) });
 
+/** api.md §2.2: Stripe event payloads can exceed the 16 KB default. */
+export const WEBHOOK_BODY_LIMIT = 256 * 1024;
+
 const badSignature = () => problems.validationFailed([{ path: 'stripe-signature', message: 'Stripe-Signature does not verify' }]);
 
 /**
@@ -31,7 +34,7 @@ export function createStripeWebhook(deps: StripeWebhookDeps) {
     if (problem) throw problem;
     const signature = request.headers.get('stripe-signature');
     if (!signature) throw badSignature();
-    const raw = await readBody(request);
+    const raw = await readBody(request, WEBHOOK_BODY_LIMIT);
     const verified = deps.verify(raw, signature);
     if (!verified) throw badSignature();
     const event = eventSchema.safeParse(verified);

@@ -1,9 +1,9 @@
 begin;
-select plan(18);
+select plan(19);
 
 select has_table('billing', 'complimentary_grants', 'billing.complimentary_grants exists');
 select columns_are('billing', 'complimentary_grants',
-  array['grant_id', 'user_id', 'tenant_id', 'until', 'granted_by', 'revoked_at', 'ended_at', 'created_at', 'updated_at'],
+  array['grant_id', 'user_id', 'tenant_id', 'until', 'granted_by', 'revoked_at', 'ended_at', 'created_at', 'updated_at', 'event_created'],
   'grants hold IDs and times only; the reason stays in the admin audit log');
 select ok((select relrowsecurity from pg_class where oid = 'billing.complimentary_grants'::regclass), 'RLS is on');
 select policies_are('billing', 'complimentary_grants', array['complimentary_grants_system', 'complimentary_grants_own_read'],
@@ -42,6 +42,9 @@ select lives_ok(
   $$insert into billing.complimentary_grants (grant_id, user_id, until, granted_by)
     values ('01J7BB0G00000000000000000A', '01J7BB0S00000000000000000A', now() + interval '30 days', '01J7BB0D00000000000000000A')$$,
   'qm_billing as the system actor writes a grant');
+select lives_ok(
+  $$update billing.complimentary_grants set event_created = now() where grant_id = '01J7BB0G00000000000000000A' returning event_created$$,
+  'qm_billing as the system actor records and reads the event version of a grant');
 select throws_ok(
   $$insert into billing.complimentary_grants (grant_id, user_id, until, granted_by)
     values ('01J7BB0G00000000000000000B', '01J7BB0S00000000000000000A', now() - interval '1 day', '01J7BB0D00000000000000000A')$$,

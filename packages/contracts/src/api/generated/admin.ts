@@ -714,7 +714,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Subscription, invoices and charges read through Stripe */
+        /** Subscription, source, Stripe status, invoices and charges read through Stripe. Audited as user.billing.view */
         get: operations["getUserBilling"];
         put?: never;
         post?: never;
@@ -735,6 +735,23 @@ export interface paths {
         put?: never;
         /** Grant premium until a date */
         post: operations["grantComplimentary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users/{userId}/complimentary/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke the user's live complimentary grants. Emits subscription.changed when no Stripe subscription keeps premium. 404 without a live grant */
+        post: operations["revokeComplimentary"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1028,7 +1045,11 @@ export interface components {
         };
         ComplimentaryRequest: {
             reason: string;
+            /** @description In the future and at most 12 months ahead, else 400 VALIDATION_FAILED. */
             until: components["schemas"]["Timestamp"];
+        };
+        ComplimentaryRevokeRequest: {
+            reason: string;
         };
         CostLine: {
             /** @description USD month to date. */
@@ -1317,6 +1338,13 @@ export interface components {
         UserBilling: {
             charges: components["schemas"]["Charge"][];
             invoices: components["schemas"]["Invoice"][];
+            /**
+             * @description What grants the effective tier.
+             * @enum {string}
+             */
+            source: "stripe" | "complimentary" | "none";
+            /** @description Status of the newest Stripe subscription, null when the user never subscribed. */
+            stripeStatus: string | null;
             subscription: components["schemas"]["SubscriptionState"];
         };
         UserExportAccepted: {
@@ -2925,6 +2953,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ComplimentaryRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionState"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    revokeComplimentary: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComplimentaryRevokeRequest"];
             };
         };
         responses: {

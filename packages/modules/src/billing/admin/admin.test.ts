@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { AdminIdentity } from '@qmath/authz';
 import { ProblemError } from '@qmath/server';
+import { NOW as ADMIN_NOW, adminClaims, fakeAdminDb } from '../../admin/api/admin.test-helper.js';
+import { createWithAdmin } from '../../admin/index.js';
 import { fakeDb } from '../../fake-db.test-helper.js';
-import { createBillingAdmin, type StripeBillingAdmin, type StripeCharge } from './index.js';
+import { createBillingAdmin, createUserBillingHandler, type StripeBillingAdmin, type StripeCharge } from './index.js';
 
 const FINANCE: AdminIdentity = { adminId: '01JTESTADM1N0000000000000A', groups: ['admin-finance'] };
 const USER = '01JTESTSTVDENTA00000000000';
@@ -83,6 +85,8 @@ describe('billing admin port', () => {
     const { port, calls } = setup();
     expect(await port.getUserBilling(FINANCE, USER)).toEqual({
       subscription: { tier: 'premium', status: 'active', currentPeriodEnd: '2027-01-01T00:00:00.000Z', cancelAtPeriodEnd: false },
+      source: 'stripe',
+      stripeStatus: 'active',
       invoices: [{ invoiceId: 'in_A', amount: 9900, currency: 'SEK', status: 'paid', createdAt: '2026-12-01T00:00:00Z' }],
       charges: [{ chargeId: 'ch_A', amount: 9900, currency: 'SEK', refunded: false, createdAt: '2026-11-30T00:53:20Z' }],
     });
@@ -92,21 +96,22 @@ describe('billing admin port', () => {
   it('shows the effective tier and complimentaryUntil while a grant is live', async () => {
     const until = new Date('2027-03-01T00:00:00Z');
     const canceled = { tier: 'free', status: 'canceled', current_period_end: new Date('2026-12-01T00:00:00Z'), cancel_at_period_end: false };
-    const comp = { tier: 'premium', status: 'active', currentPeriodEnd: '2027-03-01T00:00:00.000Z', cancelAtPeriodEnd: true, complimentaryUntil: '2027-03-01T00:00:00Z' };
-    expect((await setup({ sub: null, customer: false, grantUntil: until }).port.getUserBilling(FINANCE, USER)).subscription).toEqual(comp);
-    expect((await setup({ sub: canceled, grantUntil: until }).port.getUserBilling(FINANCE, USER)).subscription).toEqual(comp);
-    expect((await setup({ grantUntil: until }).port.getUserBilling(FINANCE, USER)).subscription).toEqual({
-      tier: 'premium',
-      status: 'active',
-      currentPeriodEnd: '2027-01-01T00:00:00.000Z',
-      cancelAtPeriodEnd: false,
-      complimentaryUntil: '2027-03-01T00:00:00Z',
+    const comp = { tier: 'premium', status: 'active', currentPeriodEnd: '2027-03-01T00:00:00.000Z', cancelAtPeriodEnd: true, complimentaryUntil: '2027-03-01T00:00:00.000Z' };
+    const view = async (opts: Parameters<typeof setup>[0]) => {
+      const { subscription, source, stripeStatus } = await setup(opts).port.getUserBilling(FINANCE, USER);
+      return { subscription, source, stripeStatus };
+    };
+    expect(await view({ sub: null, customer: false, grantUntil: until })).toEqual({ subscription: comp, source: 'complimentary', stripeStatus: null });
+    expect(await view({ sub: canceled, grantUntil: until })).toEqual({ subscription: comp, source: 'complimentary', stripeStatus: 'canceled' });
+    expect(await view({ grantUntil: until })).toEqual({
+      subscription: { tier: 'premium', status: 'active', currentPeriodEnd: '2027-01-01T00:00:00.000Z', cancelAtPeriodEnd: false, complimentaryUntil: comp.complimentaryUntil },
+      source: 'stripe',
+      stripeStatus: 'active',
     });
-    expect((await setup({ sub: canceled, grantUntil: new Date(NOW) }).port.getUserBilling(FINANCE, USER)).subscription).toEqual({
-      tier: 'free',
-      status: 'canceled',
-      currentPeriodEnd: '2026-12-01T00:00:00.000Z',
-      cancelAtPeriodEnd: false,
+    expect(await view({ sub: canceled, grantUntil: new Date(NOW) })).toEqual({
+      subscription: { tier: 'free', status: 'canceled', currentPeriodEnd: '2026-12-01T00:00:00.000Z', cancelAtPeriodEnd: false },
+      source: 'none',
+      stripeStatus: 'canceled',
     });
   });
 
@@ -115,6 +120,24 @@ describe('billing admin port', () => {
     expect((await free.port.getUserBilling(FINANCE, USER)).charges).toEqual([]);
     expect(free.stripeCalls).toEqual([]);
     expect(await code(setup({ stripeDown: true }).port.getUserBilling(FINANCE, USER))).toBe('BILLING_UNAVAILABLE');
+  });
+
+  it('serves GET /users/{userId}/billing to admin-finance through withAdmin, audited as user.billing.view', async () => {
+    const call = (roles: string[]) => {
+      const admin = fakeAdminDb({ roles });
+      const withAdmin = createWithAdmin({ db: admin.db, verifyToken: async () => adminClaims(), now: () => ADMIN_NOW });
+      const headers = { authorization: 'Bearer t' };
+      const request = new Request(`https://admin.test/api/admin/v1/users/${USER}/billing`, { headers });
+      const result = createUserBillingHandler(withAdmin, setup().port)(request, { correlationId: ctx.correlationId, headers }, { params: Promise.resolve({ userId: USER }) });
+      return { result, audits: admin.audits };
+    };
+    const finance = call(['admin-finance']);
+    expect(await finance.result).toMatchObject({ status: 200, body: { source: 'stripe', stripeStatus: 'active' } });
+    expect(finance.audits.map((a) => [a.phase, a.action, a.targetId, a.result])).toEqual([
+      ['intent', 'user.billing.view', USER, null],
+      ['outcome', 'user.billing.view', USER, 'SUCCESS'],
+    ]);
+    await expect(call(['admin-support']).result).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
   });
 
   describe('refund', () => {

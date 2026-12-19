@@ -4,8 +4,9 @@ import type { AdminComponents } from '@qmath/contracts/api';
 import { buildEnvelope, writeOutbox } from '@qmath/events';
 import { problems } from '@qmath/server';
 import { z } from 'zod';
+import type { UserRouteArgs, WithAdmin } from '../../admin/index.js';
 import type { ModuleDb } from '../../db.js';
-import { grantState } from '../complimentary/index.js';
+import { grantState, userIdOf } from '../complimentary/index.js';
 import { toSubscription } from '../domain/billing.js';
 import { stripeCustomerId, subscription } from '../repo/billing-repo.js';
 
@@ -115,13 +116,12 @@ export function createBillingAdmin(deps: { db: ModuleDb; stripe: StripeBillingAd
           )
         ).rows,
       }));
-      const nowMs = now();
       const charges = customer === undefined ? [] : await stripeCall(() => stripe.listCharges(customer));
+      const { complimentaryUntil, ...state } = toSubscription(sub, grant.until, now());
       return {
-        subscription: {
-          ...toSubscription(sub, grant.until, nowMs),
-          ...(grant.until && grant.until.getTime() > nowMs ? { complimentaryUntil: isoDate(grant.until) } : {}),
-        },
+        subscription: complimentaryUntil ? { ...state, complimentaryUntil } : state,
+        source: sub?.tier === 'premium' ? 'stripe' : complimentaryUntil ? 'complimentary' : 'none',
+        stripeStatus: sub?.status ?? null,
         invoices: invoices.map((i) => ({
           invoiceId: i.stripe_invoice_id,
           amount: Number(i.amount_minor),
@@ -202,4 +202,12 @@ export function createBillingAdmin(deps: { db: ModuleDb; stripe: StripeBillingAd
       };
     },
   };
+}
+
+/** `GET /api/admin/v1/users/{userId}/billing` (admin.yaml getUserBilling): admin:admin-finance, audited as `user.billing.view`. */
+export function createUserBillingHandler(withAdmin: WithAdmin, port: BillingAdminPort) {
+  return withAdmin({ groups: FINANCE, action: 'user.billing.view', target: userIdOf }, async (ctx, args: UserRouteArgs) => {
+    const { id } = await userIdOf(ctx.request, args);
+    return { status: 200, body: await port.getUserBilling(ctx.admin, id) };
+  });
 }
