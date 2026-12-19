@@ -14,9 +14,10 @@ const ajv = new Ajv2020.default({ strict: false, allErrors: true });
 (addFormats as unknown as { default: (a: unknown) => void }).default(ajv);
 ajv.addSchema(load('shared.yaml'));
 ajv.addSchema(load('billing.yaml'));
+ajv.addSchema(load('admin.yaml'));
 
-/** Validates `value` against a component schema of the billing OpenAPI document (`billing.yaml` or `shared.yaml`). */
-export function contractErrors(schema: string, value: unknown, file: 'billing' | 'shared' = 'billing'): string[] {
+/** Validates `value` against a component schema of `billing.yaml`, `shared.yaml` or `admin.yaml`. */
+export function contractErrors(schema: string, value: unknown, file: 'billing' | 'shared' | 'admin' = 'billing'): string[] {
   const validate = ajv.getSchema(`https://qmath.test/openapi/${file}.yaml#/components/schemas/${schema}`);
   if (!validate) throw new Error(`no schema ${schema}`);
   return validate(value) ? [] : (validate.errors ?? []).map((e) => `${e.instancePath} ${e.message ?? ''}`);

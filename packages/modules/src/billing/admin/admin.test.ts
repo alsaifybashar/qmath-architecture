@@ -1,15 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import Ajv2020 from 'ajv/dist/2020.js';
-import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
 import { CircuitBreaker } from '@qmath/ai-core';
 import type { AdminIdentity } from '@qmath/authz';
 import { ProblemError, STRIPE_IDEMPOTENCY_TTL_SEC, createIdempotencyRunner, type HttpResult, type IdempotencyStore } from '@qmath/server';
 import { NOW as ADMIN_NOW, adminClaims, fakeAdminDb } from '../../admin/api/admin.test-helper.js';
 import { createWithAdmin } from '../../admin/index.js';
 import { fakeDb } from '../../fake-db.test-helper.js';
+import { contractErrors } from '../api/contract.test-helper.js';
 import { createStripeAdapter } from '../stripe/index.js';
 import {
   createBillingAdmin,
@@ -25,16 +21,6 @@ const FINANCE: AdminIdentity = { adminId: '01JTESTADM1N0000000000000A', groups: 
 const USER = '01JTESTSTVDENTA00000000000';
 const ctx = { correlationId: '01JTESTC0RRE1AT10N00000000', idempotencyKey: 'key-1' };
 const CHARGE: StripeCharge = { id: 'ch_A', customerId: 'cus_A', amount: 9900, amountRefunded: 0, currency: 'sek', created: 1796000000 };
-
-const dir = fileURLToPath(new URL('../../../../contracts/openapi/', import.meta.url));
-const ajv = new Ajv2020.default({ strict: false, allErrors: true });
-(addFormats as unknown as { default: (a: unknown) => void }).default(ajv);
-for (const f of ['shared.yaml', 'admin.yaml']) ajv.addSchema({ ...(parse(readFileSync(dir + f, 'utf8')) as object), $id: `https://qmath.test/openapi/${f}` });
-const userBillingErrors = (value: unknown) => {
-  const validate = ajv.getSchema('https://qmath.test/openapi/admin.yaml#/components/schemas/UserBilling');
-  if (!validate) throw new Error('no UserBilling schema');
-  return validate(value) ? [] : validate.errors;
-};
 
 function setup(opts: { customer?: boolean; live?: boolean; charge?: StripeCharge | null; stripeDown?: boolean; outboxFailures?: number; sub?: object | null; grantUntil?: Date } = {}) {
   let outboxFailures = opts.outboxFailures ?? 0;
@@ -125,7 +111,7 @@ describe('billing admin port', () => {
   ])('shows a charge with %i refunded as refunded: %s, matching the contract', async (amountRefunded, refunded) => {
     const view = await setup({ charge: { ...CHARGE, amountRefunded } }).port.getUserBilling(FINANCE, USER);
     expect(view.charges).toEqual([expect.objectContaining({ amount: 9900, amountRefunded, refunded })]);
-    expect(userBillingErrors(view)).toEqual([]);
+    expect(contractErrors('UserBilling', view, 'admin')).toEqual([]);
   });
 
   it('shows the effective tier and complimentaryUntil while a grant is live', async () => {
