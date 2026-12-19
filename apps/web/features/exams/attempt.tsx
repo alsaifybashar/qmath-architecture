@@ -13,7 +13,7 @@ const RETRY_MS = 5_000;
 // The exams module's limits (grading.ts): longer answers are refused with 400.
 const MAX_LENGTH: Record<string, number> = { symbolic: 2048, aiGraded: 8000 };
 
-function AnswerInput({ q, draft, onChange, rejected, m }: { q: ExamQuestion; draft: Draft; onChange: (d: Draft) => void; rejected: boolean; m: ExamMessages }) {
+export function AnswerInput({ q, draft, onChange, rejected, m }: { q: ExamQuestion; draft: Draft; onChange: (d: Draft) => void; rejected: boolean; m: ExamMessages }) {
   const id = `answer-${q.questionId}`;
   const error = rejected ? `${id}-error` : undefined;
   if (q.type === 'mc' || q.type === 'tf') {

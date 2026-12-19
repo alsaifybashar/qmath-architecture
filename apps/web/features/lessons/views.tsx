@@ -8,6 +8,8 @@ import { useBundle } from './use-bundle';
 
 // Markdown, KaTeX and the widget registry load only on lesson pages, after the shell has painted.
 const LessonBody = dynamic(() => import('@qmath/render').then((m) => m.LessonBody), { ssr: false });
+// Exercises call module APIs, so they load as their own island after the lesson has rendered (CLAUDE.md §2.10).
+const LessonExercises = dynamic(() => import('../exercises/views').then((m) => m.LessonExercises), { ssr: false });
 
 const coursesHref = (locale: Locale) => `/${locale}/courses`;
 const courseHref = (locale: Locale, courseId: string) => `${coursesHref(locale)}/${encodeURIComponent(courseId)}`;
@@ -120,6 +122,7 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
         <>
           <h1>{lesson.data.title}</h1>
           <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} />
+          <LessonExercises locale={locale} lessonId={lesson.data.lessonId} />
           <p>
             <a href={tutorHref(locale, lesson.data.lessonId, lesson.data.version)}>{m.askTutor}</a>
           </p>

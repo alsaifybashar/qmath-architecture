@@ -1,0 +1,187 @@
+'use client';
+
+import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import type { Locale } from '../../i18n/config';
+import { clearLocal, loadLocal, saveLocal, toAnswer, type Draft } from '../exams/answers';
+import type { ApiResult, Problem } from '../exams/api';
+import { AnswerInput } from '../exams/attempt';
+import { examMessages } from '../exams/messages';
+import { Markdown } from '../exams/stem';
+import { exercisesApi, isGrading, pollAttempt, shownOf, withRetry, type Exercise, type Shown } from './api';
+import { exerciseMessages, problemText, resultLine, type ExerciseMessages } from './messages';
+
+interface Check {
+  busy?: boolean;
+  shown?: Shown;
+  problem?: Problem | undefined;
+  stillGrading?: boolean;
+}
+
+function ExerciseItem({ exercise, n, locale, m }: { exercise: Exercise; n: number; locale: Locale; m: ExerciseMessages }) {
+  const e = examMessages(locale);
+  // The unsent answer is kept on this device, so a reload loses nothing (README §9).
+  const scope = `exercise:${exercise.exerciseId}`;
+  const [draft, setDraft] = useState<Draft>(() => loadLocal(scope).answer ?? { text: '' });
+  const [check, setCheck] = useState<Check>({});
+  const polling = useRef<AbortController>(undefined);
+  useEffect(() => () => polling.current?.abort(), []);
+
+  function follow(attemptId: string) {
+    polling.current?.abort();
+    const controller = (polling.current = new AbortController());
+    setCheck((c) => ({ ...c, stillGrading: false, problem: undefined }));
+    void pollAttempt(attemptId, controller.signal).then((polled) => {
+      if (controller.signal.aborted) return;
+      // The solution from the submit stays on screen whatever the poll brings.
+      setCheck((c) => (polled === undefined ? { ...c, stillGrading: true } : polled.ok ? { shown: { ...c.shown, ...polled.body } } : { ...c, problem: polled.problem }));
+    });
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const answer = toAnswer(exercise.type, draft);
+    if (answer === undefined) return;
+    polling.current?.abort();
+    setCheck({ busy: true });
+    const key = crypto.randomUUID();
+    const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key));
+    if (!submitted.ok) return setCheck({ problem: submitted.problem });
+    clearLocal(scope);
+    const shown = shownOf(submitted);
+    setCheck({ shown });
+    if (shown.attemptId !== undefined && isGrading(shown.status)) follow(shown.attemptId);
+  }
+
+  const { shown, problem } = check;
+  const rejected = problem?.status === 400 || problem?.status === 413;
+  // AnswerInput shows the refusal under a text field only; for options it is shown below with the other notices.
+  const fieldRejected = rejected && exercise.type !== 'mc' && exercise.type !== 'tf';
+  const stillGradingId = check.stillGrading ? shown?.attemptId : undefined;
+  const id = `exercise-${exercise.exerciseId}`;
+  return (
+    <li>
+      <section aria-labelledby={id}>
+        <h3 id={id}>{m.exercise(n)}</h3>
+        <Markdown text={exercise.stem} />
+        <form onSubmit={(event) => void submit(event)}>
+          <AnswerInput
+            q={{ ...exercise, questionId: exercise.exerciseId }}
+            draft={draft}
+            onChange={(d) => (setDraft(d), saveLocal(scope, { answer: d }))}
+            rejected={fieldRejected}
+            m={{ ...e, rejected: m.rejected }}
+          />
+          <button type="submit" disabled={check.busy || toAnswer(exercise.type, draft) === undefined}>
+            {m.check}
+          </button>
+        </form>
+        <div aria-live="polite">
+          {check.busy ? <p>{m.checking}</p> : null}
+          {problem && !fieldRejected ? <p className="qm-notice">{rejected ? m.rejected : problemText(m, locale, problem, m.checkFailed)}</p> : null}
+          {shown ? (
+            <p>
+              <strong>{resultLine(m, e, shown)}</strong>
+            </p>
+          ) : null}
+          {stillGradingId !== undefined ? (
+            <p>
+              {e.gradingGaveUp}{' '}
+              <button type="button" onClick={() => follow(stillGradingId)}>
+                {e.refresh}
+              </button>
+            </p>
+          ) : null}
+          {shown?.feedback ? <Markdown text={shown.feedback} /> : null}
+        </div>
+        {shown?.steps && shown.steps.length > 0 ? (
+          <table>
+            <caption>{e.steps}</caption>
+            <tbody>
+              {shown.steps.map((s, j) => (
+                <tr key={j}>
+                  <th scope="row">
+                    <Markdown text={s.step} />
+                  </th>
+                  <td>{e.points(s.awarded, s.maxScore)}</td>
+                  <td>{s.comment ? <Markdown text={s.comment} /> : null}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+        {/* ADR-0047: the step-by-step solution after every attempt, right, wrong or still grading. */}
+        {shown?.solution ? (
+          <>
+            <h4>{m.solution}</h4>
+            <Markdown text={shown.solution} />
+          </>
+        ) : null}
+      </section>
+    </li>
+  );
+}
+
+/** README §9: a render failure in the exercises collapses to `fallback`, never to the lesson's error page. */
+class Contained extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+/**
+ * The lesson's exercises, loaded after hydration. The lesson renders without them (CLAUDE.md §2.10): any failure here
+ * shows a short notice in this section only.
+ */
+export function LessonExercises({ locale, lessonId }: { locale: Locale; lessonId: string }) {
+  const m = exerciseMessages(locale);
+  return (
+    <Contained
+      fallback={
+        <div role="alert" className="qm-notice">
+          <p>{m.loadFailed}</p>
+        </div>
+      }
+    >
+      <ExerciseList locale={locale} lessonId={lessonId} />
+    </Contained>
+  );
+}
+
+function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }) {
+  const m = exerciseMessages(locale);
+  const [list, setList] = useState<ApiResult<{ items: Exercise[] }>>();
+  useEffect(() => {
+    let live = true;
+    void withRetry(() => exercisesApi.list(lessonId)).then((loaded) => {
+      if (live) setList(loaded);
+    });
+    return () => {
+      live = false;
+    };
+  }, [lessonId]);
+
+  if (list?.ok && list.body.items.length === 0) return null;
+  return (
+    <section aria-labelledby="qm-exercises">
+      <h2 id="qm-exercises">{m.heading}</h2>
+      {list === undefined ? (
+        <p role="status">{m.loading}</p>
+      ) : !list.ok ? (
+        // A status, not an alert: free lessons are open to visitors who are not signed in, and the lesson itself is fine.
+        <div role="status" className="qm-notice">
+          <p>{problemText(m, locale, list.problem, m.loadFailed)}</p>
+        </div>
+      ) : (
+        <ol className="qm-exam-questions">
+          {list.body.items.map((exercise, i) => (
+            <ExerciseItem key={exercise.exerciseId} exercise={exercise} n={i + 1} locale={locale} m={m} />
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
