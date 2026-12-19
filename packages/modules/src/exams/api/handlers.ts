@@ -114,7 +114,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
         }
         const { grade } = checked;
         await repo.insertAttempt(tx, { ...base, status: checked.status, grade });
-        return ok(200, { correct: grade.correct, score: grade.score, maxScore: grade.maxScore, feedback: grade.feedback[localeOf(ctx)], solution });
+        return ok(200, { status: checked.status, correct: grade.correct, score: grade.score, maxScore: grade.maxScore, feedback: grade.feedback[localeOf(ctx)], solution });
       });
     };
 

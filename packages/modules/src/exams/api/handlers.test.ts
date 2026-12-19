@@ -99,7 +99,7 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
   it('grades a numeric answer in process and stores it as the verified user', async () => {
     const { api, calls } = setup(withQuestion(question()));
     const { result } = await submit(api, { answer: 4.005 }, { 'Accept-Language': 'sv' });
-    expect(result).toMatchObject({ status: 200, body: { correct: true, score: 1, maxScore: 1, feedback: 'Rätt.', solution: SOLUTION.sv } });
+    expect(result).toMatchObject({ status: 200, body: { status: 'GRADED', correct: true, score: 1, maxScore: 1, feedback: 'Rätt.', solution: SOLUTION.sv } });
     expect(contractErrors('AttemptGraded', result?.body)).toEqual([]);
     const insert = calls.find((c) => c.text.includes('insert into exams.exercise_attempts'));
     expect(insert?.actor).toEqual({ kind: 'system' });
@@ -109,17 +109,20 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
   it('grades a symbolic answer with one synchronous SymPy call, outside any transaction', async () => {
     const { api, calls, graded } = setup(withQuestion(question({ type: 'symbolic', answerKey: 'x^2', tolerance: null })), { grader: { verdict: 'INCORRECT', reason: null } });
     const { result } = await submit(api, { answer: 'x*x*x' });
-    expect(result).toMatchObject({ status: 200, body: { correct: false, score: 0, maxScore: 1, feedback: 'Not correct.', solution: SOLUTION.en } });
+    expect(result).toMatchObject({ status: 200, body: { status: 'GRADED', correct: false, score: 0, maxScore: 1, feedback: 'Not correct.', solution: SOLUTION.en } });
     expect(contractErrors('AttemptGraded', result?.body)).toEqual([]);
     expect(graded).toEqual([{ answer: 'x*x*x', answerKey: 'x^2', tolerance: null, units: null }]);
     expect(calls.find((c) => c.text.includes('insert into'))?.values.slice(6, 9)).toEqual(['GRADED', false, 0]);
     expect(calls.some((c) => c.text.includes('pgmq.send'))).toBe(false);
   });
 
-  it('scores an unreadable symbolic answer 0 as UNDETERMINED', async () => {
+  it('scores an unreadable symbolic answer 0 as UNDETERMINED, with the solution', async () => {
     const { api, calls } = setup(withQuestion(question({ type: 'symbolic', answerKey: 'x^2' })), { grader: { verdict: 'UNDETERMINED', reason: 'PARSE_ERROR' } });
     const { result } = await submit(api, { answer: 'x**' });
-    expect(result).toMatchObject({ status: 200, body: { correct: false, score: 0, feedback: 'The answer could not be read.' } });
+    expect(result).toMatchObject({
+      status: 200, body: { status: 'UNDETERMINED', correct: false, score: 0, maxScore: 1, feedback: 'The answer could not be read.', solution: SOLUTION.en },
+    });
+    expect(contractErrors('AttemptGraded', result?.body)).toEqual([]);
     expect(calls.find((c) => c.text.includes('insert into'))?.values.slice(6, 9)).toEqual(['UNDETERMINED', false, 0]);
   });
 

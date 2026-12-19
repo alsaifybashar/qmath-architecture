@@ -222,6 +222,11 @@ export interface components {
             score: number;
             /** @description Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047). */
             solution?: string;
+            /**
+             * @description UNDETERMINED means the answer could not be read: it scores 0, the solution is still returned, and it is not retried (ADR-0047).
+             * @enum {string}
+             */
+            status?: "GRADED" | "UNDETERMINED";
         };
         AttemptPage: {
             items: components["schemas"]["Attempt"][];

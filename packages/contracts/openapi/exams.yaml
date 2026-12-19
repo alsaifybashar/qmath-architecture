@@ -236,6 +236,10 @@ components:
       type: object
       required: [correct, score, maxScore, feedback]
       properties:
+        status:
+          type: string
+          enum: [GRADED, UNDETERMINED]
+          description: 'UNDETERMINED means the answer could not be read: it scores 0, the solution is still returned, and it is not retried (ADR-0047).'
         correct: { type: boolean }
         score: { type: number }
         maxScore: { type: number }
