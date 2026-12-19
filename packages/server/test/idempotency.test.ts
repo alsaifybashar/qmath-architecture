@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createIdempotencyRunner, hashBody, readIdempotencyKey } from '../src/idempotency.js';
+import {
+  DEFAULT_IDEMPOTENCY_TTL_SEC,
+  IDEMPOTENCY_LEASE_MS,
+  STRIPE_IDEMPOTENCY_TTL_SEC,
+  createIdempotencyRunner,
+  hashBody,
+  readIdempotencyKey,
+} from '../src/idempotency.js';
 import type { HttpResult } from '../src/http.js';
 import { ProblemError } from '../src/problem.js';
 import { InMemoryIdempotencyStore } from './helpers.js';
@@ -117,5 +124,64 @@ describe('createIdempotencyRunner', () => {
     now += 61_000;
     await run(call({ bodyHash: 'h2' }), fn);
     expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  describe.each([
+    ['default', DEFAULT_IDEMPOTENCY_TTL_SEC],
+    ['Stripe', STRIPE_IDEMPOTENCY_TTL_SEC],
+  ])('in-progress lease (%s TTL)', (_name, ttlSec) => {
+    let now = 0;
+    const runner = () => createIdempotencyRunner({ store, expiresAfterSeconds: ttlSec, now: () => now });
+    const hang = () => new Promise<HttpResult>(() => undefined);
+
+    beforeEach(() => {
+      now = 0;
+    });
+
+    it('frees the key of a request that died without releasing it once the lease ends', async () => {
+      const run = runner();
+      void run(call(), hang);
+      await vi.waitFor(() => expect(store.records.size).toBe(1));
+      now = IDEMPOTENCY_LEASE_MS + 1;
+      const fn = vi.fn(() => Promise.resolve(result));
+      expect(await run(call(), fn)).toEqual(result);
+      expect(fn).toHaveBeenCalledOnce();
+    });
+
+    it('frees the key after the lease when the release itself fails', async () => {
+      const failing = { claim: store.claim.bind(store), complete: store.complete.bind(store), release: () => Promise.reject(new Error('db down')) };
+      const run = createIdempotencyRunner({ store: failing, expiresAfterSeconds: ttlSec, now: () => now });
+      await expect(run(call(), () => Promise.reject(new Error('boom')))).rejects.toThrow('db down');
+      now = IDEMPOTENCY_LEASE_MS - 1;
+      await expect(run(call(), () => Promise.resolve(result))).rejects.toMatchObject({ code: 'CONFLICT' });
+      now = IDEMPOTENCY_LEASE_MS + 1;
+      expect(await run(call(), () => Promise.resolve(result))).toEqual(result);
+    });
+
+    it('still answers 409 CONFLICT to a same-key retry inside the lease', async () => {
+      const run = runner();
+      void run(call(), hang);
+      await vi.waitFor(() => expect(store.records.size).toBe(1));
+      now = IDEMPOTENCY_LEASE_MS - 1;
+      const fn = vi.fn(() => Promise.resolve(result));
+      const error = await run(call(), fn).catch(problemOf);
+      expect(error).toMatchObject({ code: 'CONFLICT', status: 409 });
+      expect(fn).not.toHaveBeenCalled();
+    });
+
+    it('replays a completed key until the full TTL, long after the lease', async () => {
+      const run = runner();
+      const fn = vi.fn(() => Promise.resolve(result));
+      now = 1_000;
+      await run(call(), fn);
+      for (const at of [1_000 + IDEMPOTENCY_LEASE_MS + 1, ttlSec * 1000]) {
+        now = at;
+        expect(await run(call(), fn)).toEqual(result);
+      }
+      await expect(run(call({ bodyHash: 'h2' }), fn)).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED' });
+      now = 1_000 + ttlSec * 1000 + 1;
+      await run(call(), fn);
+      expect(fn).toHaveBeenCalledTimes(2);
+    });
   });
 });
