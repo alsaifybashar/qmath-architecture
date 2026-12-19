@@ -282,6 +282,52 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
     }
   });
 
+  it("returns the caller's latest attempt per exercise of a lesson, premium ones only with an entitlement, page by page", async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await seedExam(owner);
+      const LESSON = id(160);
+      await owner.query(`update exams.question_bank set lesson_id = $1 where item_type = 'exercise'`, [LESSON]);
+      await owner.query(`update exams.question_bank set premium = true where item_id = $1`, [X.symbolic]);
+      const db = dbFor('exams');
+      const a = await signIn(owner, NOW_MS, 'exm-latest-a');
+      const b = await signIn(owner, NOW_MS, 'exm-latest-b');
+      const t = a.token();
+      const submit = (nowMs: number, exerciseId: string, answer: unknown) =>
+        call(examsApi(db, nowMs).submitExerciseAttempt, '', { token: t, body: { answer }, params: { exerciseId } });
+      await owner.query(`insert into exams.entitlements (user_id, tier, status) values ($1, 'premium', 'active')`, [a.uid]);
+      await submit(NOW_MS, X.tfTrue, false);
+      await submit(NOW_MS + 1000, X.tfTrue, true);
+      await submit(NOW_MS, X.tfFalse, true);
+      expect((await submit(NOW_MS, X.symbolic, 'x*x')).status).toBe(202);
+
+      const api = examsApi(db, NOW_MS);
+      const latest = (token: string | undefined, query = '', lessonId = LESSON) =>
+        call(api.listLatestLessonExerciseAttempts, `/lessons/${lessonId}/exercise-attempts/latest${query}`, { token, params: { lessonId } });
+      const all = await latest(t);
+      expect(contractErrors('AttemptPage', all.body)).toEqual([]);
+      expect(all.body).toMatchObject({
+        items: [
+          { exerciseId: X.tfTrue, status: 'GRADED', correct: true, score: 1 },
+          { exerciseId: X.tfFalse, status: 'GRADED', correct: false, score: 0 },
+          { exerciseId: X.symbolic, status: 'GRADING_DEFERRED', solution: 'x^2' },
+        ],
+        nextCursor: null,
+      });
+      const first = (await latest(t, '?limit=2')).body as { items: { exerciseId: string }[]; nextCursor: string };
+      expect(first.items.map((i) => i.exerciseId)).toEqual([X.tfTrue, X.tfFalse]);
+      expect((await latest(t, `?limit=2&cursor=${first.nextCursor}`)).body).toMatchObject({ items: [{ exerciseId: X.symbolic }], nextCursor: null });
+
+      await owner.query(`update exams.entitlements set tier = 'free' where user_id = $1`, [a.uid]);
+      expect(((await latest(t)).body as { items: { exerciseId: string }[] }).items.map((i) => i.exerciseId)).toEqual([X.tfTrue, X.tfFalse]);
+      expect((await latest(b.token())).body).toEqual({ items: [], nextCursor: null });
+      expect((await latest(t, '', id(161))).body).toEqual({ items: [], nextCursor: null });
+      await expect(latest(a.token({ drop: ['qm:uid'] }))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+    } finally {
+      await rollback();
+    }
+  });
+
   it("isolates students by qm:uid: another student's attempt is not found, and the database refuses direct writes", async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
@@ -342,7 +388,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       const t = a.token();
       await owner.query('delete from exams.maintenance_state');
       await db.run(SYSTEM, (tx) => applyConfigDeployed(tx, 'exams', { version: 'it-1', modulesInMaintenance: ['exams'] }, '2099-01-01T00:00:00Z'));
-      const p = { attemptId: id(160), questionId: Q.tfTrue, exerciseId: X.tfTrue };
+      const p = { attemptId: id(160), questionId: Q.tfTrue, exerciseId: X.tfTrue, lessonId: id(163) };
       const calls = [
         () => call(api.listTemplates, '/exam-templates', { token: t }),
         () => call(api.startExam, '/exams', { token: t, key: id(161), body: START }),
@@ -354,6 +400,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
         () => call(api.submitExerciseAttempt, '', { token: t, body: { answer: true }, params: p }),
         () => call(api.listExerciseAttempts, '', { token: t, params: p }),
         () => call(api.getExerciseAttempt, '', { token: t, params: p }),
+        () => call(api.listLatestLessonExerciseAttempts, '', { token: t, params: p }),
       ];
       for (const route of calls) await expect(route()).rejects.toMatchObject({ status: 503, code: 'MAINTENANCE' });
       const health = await call(api.getHealth, '/health');

@@ -102,6 +102,21 @@ export async function attempts(tx: Sql, userId: string, exerciseId: string, curs
   return rows;
 }
 
+/** The caller's latest attempt per published exercise of the lesson, paged by exercise; premium ones only with `premium`. */
+export async function latestLessonAttempts(
+  tx: Sql, userId: string, lessonId: string, premium: boolean, cursor: CursorKey | undefined, limit: number,
+): Promise<AttemptRow[]> {
+  const { rows } = await tx.query<AttemptRow>(
+    `select ${ATTEMPT_COLUMNS} from exams.question_bank q
+      cross join lateral (select * from exams.exercise_attempts a where a.user_id = $1 and a.exercise_id = q.item_id
+                           order by a.attempt_id desc limit 1) x
+      where q.lesson_id = $2 and q.item_type = 'exercise' and q.unpublished_at is null and ($3::boolean or not q.premium)
+        and ($4::text is null or q.item_id > $4) order by q.item_id limit $5`,
+    [userId, lessonId, premium, typeof cursor?.['id'] === 'string' ? cursor['id'] : null, limit + 1],
+  );
+  return rows;
+}
+
 export async function attempt(tx: Sql, userId: string, attemptId: string): Promise<AttemptRow | undefined> {
   const { rows } = await tx.query<AttemptRow>(
     `select ${ATTEMPT_COLUMNS} from ${ATTEMPTS} where x.user_id = $1 and x.attempt_id = $2`,

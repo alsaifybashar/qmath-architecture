@@ -152,6 +152,16 @@ export function createExamsApi(deps: ExamsApiDeps) {
     return ok(200, toAttempt(row, localeOf(ctx)));
   };
 
+  const listLatestLessonExerciseAttempts: ExamsHandler<{ lessonId: string }> = async (request, ctx, { lessonId }) => {
+    const { identity, actor } = await authenticate(request);
+    requireIds(lessonId);
+    const page = parsePageParams(new URL(request.url).searchParams);
+    const rows = await deps.db.run(actor, async (tx) =>
+      repo.latestLessonAttempts(tx, identity.qmathUserId, lessonId, await repo.hasPremium(tx, identity.qmathUserId), page.cursor, page.limit),
+    );
+    return ok(200, buildPage(rows.map((row) => toAttempt(row, localeOf(ctx))), page.limit, (a) => ({ id: a.exerciseId })));
+  };
+
   const startExam: ExamsHandler = async (request, ctx) => {
     const { identity } = await authenticate(request);
     const key = readIdempotencyKey(ctx.headers, true) as string;
@@ -300,7 +310,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
   };
 
   return {
-    listTemplates, submitExerciseAttempt, listExerciseAttempts, getExerciseAttempt,
+    listTemplates, submitExerciseAttempt, listExerciseAttempts, getExerciseAttempt, listLatestLessonExerciseAttempts,
     startExam, listExams, getExam, saveExamAnswer, submitExam, getExamResult, getExamReview, getHealth,
   };
 }

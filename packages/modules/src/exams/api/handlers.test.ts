@@ -229,6 +229,56 @@ describe('reading attempts', () => {
   });
 });
 
+describe('GET /v1/lessons/{lessonId}/exercise-attempts/latest', () => {
+  const LESSON = '01JF9A00000000000000000006';
+  const OTHER = '01JF9A00000000000000000007';
+  const aiRow = { ...attemptRow, exercise_id: OTHER, attempt_id: OTHER, correct: false, score: '2', max_score: '3', feedback: null,
+    ai_feedback: { feedback: 'Bra början.', steps: [{ step: '$2x$', awarded: 1, maxScore: 1, comment: 'Rätt.' }] } };
+  const latest = (rows: unknown[], premium: boolean) =>
+    setup((text) => (text.includes('cross join lateral') ? rows : text.includes('exams.entitlements') ? (premium ? [{}] : []) : undefined));
+  const get = (api: ReturnType<typeof setup>['api'], query = '', headers: Record<string, string> = {}) =>
+    call(api.listLatestLessonExerciseAttempts, { lessonId: LESSON }, { path: `/lessons/${LESSON}/exercise-attempts/latest${query}`, headers });
+
+  it("returns the caller's latest attempt per exercise, with the AI feedback and the solution, as the student", async () => {
+    const { api, calls } = latest([attemptRow, aiRow], true);
+    const { result } = await get(api, '', { 'Accept-Language': 'sv' });
+    expect(contractErrors('AttemptPage', result?.body)).toEqual([]);
+    expect(result?.body).toEqual({
+      items: [
+        { attemptId: ATTEMPT, exerciseId: EXERCISE, status: 'GRADED', correct: true, score: 1, maxScore: 1, feedback: 'Rätt.', solution: SOLUTION.sv, submittedAt: '2026-12-12T10:00:00Z' },
+        { attemptId: OTHER, exerciseId: OTHER, status: 'GRADED', correct: false, score: 2, maxScore: 3, feedback: 'Bra början.', steps: aiRow.ai_feedback.steps, solution: SOLUTION.sv, submittedAt: '2026-12-12T10:00:00Z' },
+      ],
+      nextCursor: null,
+    });
+    expect(result?.headers).toEqual({ 'cache-control': 'private, no-store' });
+    expect(calls.every((c) => c.actor.kind === 'student')).toBe(true);
+    expect(calls.find((c) => c.text.includes('exams.entitlements'))?.values).toEqual([USER]);
+    expect(calls.find((c) => c.text.includes('cross join lateral'))?.values).toEqual([USER, LESSON, true, null, 21]);
+  });
+
+  it('leaves premium exercises out without a premium entitlement, and returns an empty page for a lesson without attempts', async () => {
+    const { api, calls } = latest([], false);
+    expect((await get(api)).result?.body).toEqual({ items: [], nextCursor: null });
+    expect(calls.find((c) => c.text.includes('cross join lateral'))?.values[2]).toBe(false);
+  });
+
+  it('pages by exercise ID', async () => {
+    const first = await get(latest([attemptRow, aiRow], false).api, '?limit=1');
+    const { items, nextCursor } = first.result?.body as { items: { exerciseId: string }[]; nextCursor: string };
+    expect(items.map((i) => i.exerciseId)).toEqual([EXERCISE]);
+    const { api, calls } = latest([aiRow], false);
+    expect((await get(api, `?limit=1&cursor=${nextCursor}`)).result?.body).toMatchObject({ items: [{ exerciseId: OTHER }], nextCursor: null });
+    expect(calls.find((c) => c.text.includes('cross join lateral'))?.values.slice(3)).toEqual([EXERCISE, 2]);
+  });
+
+  it('refuses a malformed lesson ID or limit, a missing token, and answers 503 in maintenance', async () => {
+    expect((await call(setup().api.listLatestLessonExerciseAttempts, { lessonId: 'nope' })).error?.code).toBe('NOT_FOUND');
+    expect((await get(setup().api, '?limit=51')).error?.code).toBe('VALIDATION_FAILED');
+    expect((await get(setup(undefined, { token: undefined }).api)).error?.code).toBe('UNAUTHENTICATED');
+    expect((await get(setup(undefined, { maintenance: true }).api)).error?.code).toBe('MAINTENANCE');
+  });
+});
+
 describe('a polled AI-graded attempt (ADR-0047)', () => {
   const aiFeedback = { feedback: 'Bra början.', steps: [{ step: '$2x$', awarded: 1, maxScore: 1, comment: 'Rätt.' }] };
 
