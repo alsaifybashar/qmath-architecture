@@ -276,12 +276,13 @@ export function createAiGrader(deps: AiGraderDeps) {
     } catch (error) {
       if (charged) {
         // Bedrock may have charged: keep the cap true with the reserved worst case, but give the answers back to the
-        // student's quota, since the retry counts them again. One transaction, as the sweep does it after a crash.
+        // student's quota, since the retry counts them again. One transaction, as the sweep does it after a crash. Both
+        // counter rows, as reserve and release lock them, so the lock order stays the same.
         await quotas.settle(reservation, undefined, (sql) =>
           sql.query(
-            `update tutor.usage_counters set graded = greatest(graded - $3, 0)
-              where user_id = $1 and period = 'month' and period_start = $2::date`,
-            [reservation.userId, reservation.month, reservation.units],
+            `update tutor.usage_counters set graded = greatest(graded - $4, 0)
+              where user_id = $1 and ((period = 'day' and period_start = $2::date) or (period = 'month' and period_start = $3::date))`,
+            [reservation.userId, reservation.day, reservation.month, reservation.units],
           ),
         );
       } else {

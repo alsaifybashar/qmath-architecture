@@ -409,7 +409,7 @@ describe('createAiGrader: accounting and crashes', () => {
     const t = setup({ answer: (id) => (id === HAIKU ? verdict(3, 0.5) : named('InternalServerException')) });
     await expect(t.run()).rejects.toMatchObject({ name: 'InternalServerException' });
     expect(t.log.slice(1)).toEqual(['settle:undefined']);
-    expect(t.txs.at(-1)).toEqual([expect.stringContaining('set graded = greatest(graded - $3, 0)'), expect.stringContaining('tutor.settle_spend')]);
+    expect(t.txs.at(-1)).toEqual([expect.stringContaining('set graded = greatest(graded - $4, 0)'), expect.stringContaining('tutor.settle_spend')]);
     expect(t.emitted).toEqual([]);
     expect(archived(t.sql)).toBe(0);
   });
