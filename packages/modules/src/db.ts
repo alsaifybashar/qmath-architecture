@@ -20,7 +20,7 @@ export interface ModuleDbOptions {
 
 /** Supabase hosts present a chain under Supabase's own root CA, which Node does not trust: verify against the pinned root. */
 export function poolSsl(connectionString: string): { ca: string } | undefined {
-  return /\.supabase\.(com|co)$/.test(new URL(connectionString).hostname) ? { ca: SUPABASE_ROOT_CA } : undefined;
+  return /\.supabase\.(com|co)$/i.test(new URL(connectionString).hostname) ? { ca: SUPABASE_ROOT_CA } : undefined;
 }
 
 /**

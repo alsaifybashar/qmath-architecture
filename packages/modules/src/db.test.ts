@@ -58,7 +58,7 @@ describe('createModuleDb', () => {
 
 describe('poolSsl', () => {
   it('pins the Supabase root CA for the pooler and direct hosts', () => {
-    for (const host of ['aws-0-eu-central-1.pooler.supabase.com:6543', 'db.abcdefghijklmnopqrst.supabase.co:5432']) {
+    for (const host of ['aws-0-eu-central-1.pooler.supabase.com:6543', 'db.abcdefghijklmnopqrst.supabase.co:5432', 'AWS-0-EU-CENTRAL-1.POOLER.SUPABASE.COM:6543']) {
       expect(poolSsl(`postgresql://u.ref:p@${host}/postgres`)?.ca).toContain('BEGIN CERTIFICATE');
     }
   });
