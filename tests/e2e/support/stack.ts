@@ -19,6 +19,9 @@ export const hasLocalStack = existsSync(webEnvFile);
 /** The student app. The default is the one `pnpm dev` serves. */
 export const WEB_URL = process.env['E2E_WEB_URL'] ?? 'http://127.0.0.1:3000';
 
+/** Whether the student app answers. `pnpm affected` runs the suites too, usually without `pnpm dev`. */
+export const webIsUp = () => fetch(`${WEB_URL}/api/profile/v1/health`).then((res) => res.ok, () => false);
+
 /** For `expect.poll`: events move through the outbox and the queues within seconds once something drains them. */
 export const SETTLE = { timeout: 120_000, intervals: [500, 1_000, 2_000] };
 
@@ -63,12 +66,13 @@ export function postInternal(stack: Stack, kind: 'consumers' | 'jobs', name: str
 
 /**
  * One turn of the event pipeline, instead of waiting for pg_cron: dispatches every outbox to its queues
- * (`outbox-dispatch`, 10 s) and drains every consumer (`consumer-drain`, 30 s). Throws when a consumer fails.
+ * (`outbox-dispatch`, 10 s) and drains the consumers (`consumer-drain`, 30 s). Throws when a consumer fails.
+ * admin is left out: its consumer in the web app has no ADMIN_DATABASE_URL and always answers 500.
  */
-export async function pump(stack: Stack): Promise<void> {
+export async function pump(stack: Stack, modules: readonly string[] = MODULES.filter((m) => m !== 'admin')): Promise<void> {
   await stack.sql('select platform.dispatch_outbox()');
   await Promise.all(
-    MODULES.map(async (module) => {
+    modules.map(async (module) => {
       const res = await postInternal(stack, 'consumers', module);
       if (!res.ok) throw new Error(`consumer ${module} answered ${res.status}: ${await res.text()}`);
     }),

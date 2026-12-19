@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { createModuleDb, type ModuleDb } from '@qmath/modules';
 import { finalizeErasure, type LedgerEntry } from '@qmath/modules/profile/gdpr-orchestrator';
-import { SETTLE, hasLocalStack, localStack, postInternal, pump, userRows, type Stack } from '../support/stack.js';
+import { SETTLE, WEB_URL, hasLocalStack, localStack, postInternal, pump, userRows, webIsUp, type Stack } from '../support/stack.js';
 import { createStudent, type Student } from '../support/student.js';
 
 // events.md §6: the nine participants plus profile, which orchestrates and erases last. admin, the eleventh module,
 // holds no erasable user data (backlog/modules.yaml `privacy: false`; its audit log is kept 2 years, README §11.5).
 const ERASED = ['adaptive', 'analytics', 'billing', 'content', 'exams', 'gamification', 'notifications', 'planner', 'profile', 'tutor'];
 const PARTICIPANTS = ERASED.filter((m) => m !== 'profile');
-// Seeded by scripts/dev/seed.sql: the free lesson "Limits" and its numeric exercise (answer 7).
+// Seeded by scripts/dev/seed.sql: the free lesson "Limits" and its numeric exercise.
 const LESSON = '01JDEVSEED1ESS0N1000000000';
 const EXERCISE = '01JDEVSEEDEXERC1SE10000000';
 
@@ -32,6 +32,7 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
     (await stack.sql<{ n: number }>('select count(*)::int as n from auth.users where id = $1', [student.authUserId]))[0]?.n === 1;
 
   test.beforeAll(async () => {
+    test.skip(!(await webIsUp()), `Needs the web app at ${WEB_URL}: pnpm dev`);
     stack = localStack();
     // Publishes the seeded course now instead of on the next 30 s tick; a no-op once it is published.
     expect((await postInternal(stack, 'jobs', 'content-publish')).status).toBe(200);
@@ -59,11 +60,7 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
     const conversation = await api('POST', '/api/tutor/v1/conversations', { contextType: 'lesson', contextId: LESSON, locale: 'en' });
     expect(conversation.status).toBe(201);
 
-    // Exams answers once its copy of the published exercise exists; analytics accepts once the consent event arrived.
-    await expect.poll(async () => {
-      await pump(stack);
-      return (await api('POST', `/api/exams/v1/exercises/${EXERCISE}/attempts`, { answer: 7 })).status;
-    }, SETTLE).toBe(200);
+    // Analytics accepts events once the consent event has reached it.
     await expect.poll(async () => {
       await pump(stack);
       const ts = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -72,7 +69,14 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
     }, SETTLE).toBe(1);
 
     // Seeded directly: a tutor answer needs Bedrock, and billing rows come from Stripe. No billing.customers row, because
-    // erasing one deletes the Stripe customer through the Stripe API.
+    // erasing one deletes the Stripe customer through the Stripe API. The dev seed's exercises no longer publish
+    // (QUESTION_INCOMPLETE), so exams has no exercise to answer and gets a graded attempt directly, written as the module.
+    await stack.sql(
+      `with module as (select set_config('qm.actor', 'system', true))
+       insert into exams.exercise_attempts (attempt_id, user_id, exercise_id, question_version, answer, status, correct, score, max_score, graded_at)
+       select profile.new_ulid(), $1, $2, 1, '7', 'GRADED', true, 1, 1, now() from module`,
+      [student.userId, EXERCISE],
+    );
     await stack.sql(
       `insert into tutor.messages (message_id, conversation_id, user_id, role, text_scrubbed)
        values (profile.new_ulid(), $1, $2, 'student', 'What is a limit?'), (profile.new_ulid(), $1, $2, 'tutor', 'A synthetic answer.')`,
@@ -195,6 +199,12 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
       );
       expect(events.map((e) => e.detail_type), module).toEqual([module === 'profile' ? 'user.erasure.finalized' : 'gdpr.erasure.completed']);
     }
+  });
+
+  test('erasure: admin consumes user.erasure.finalized', async () => {
+    test.fail(true, 'Bug: the web app serves POST /api/internal/consumers/admin but has no ADMIN_DATABASE_URL '
+      + '(apps/web/.env.local.example, docs/operations/platform-setup.md), so the route answers 500 and admin_events dead-letters');
+    await pump(stack, ['admin']);
   });
 
   test('erasure: no export copy outlives the user', async () => {
