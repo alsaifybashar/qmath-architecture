@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AdminIdentity } from '@qmath/authz';
 import { ProblemError } from '@qmath/server';
 import { NOW as ADMIN_NOW, adminClaims, fakeAdminDb } from '../../admin/api/admin.test-helper.js';
-import { createWithAdmin } from '../../admin/api/with-admin.js';
+import { createWithAdmin } from '../../admin/index.js';
 import { fakeDb } from '../../fake-db.test-helper.js';
 import { createBillingAdmin, createUserBillingHandler, type StripeBillingAdmin, type StripeCharge } from './index.js';
 

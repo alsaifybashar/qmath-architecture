@@ -196,7 +196,7 @@ paths:
   /v1/users/{userId}/billing:
     get:
       operationId: getUserBilling
-      summary: Subscription, invoices and charges read through Stripe
+      summary: Subscription, source, Stripe status, invoices and charges read through Stripe. Audited as user.billing.view
       x-qmath-auth: admin:admin-finance
       parameters:
         - { $ref: '#/components/parameters/UserId' }

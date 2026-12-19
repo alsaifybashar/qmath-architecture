@@ -126,7 +126,7 @@ components:
         cancelAtPeriodEnd: { type: boolean }
         complimentaryUntil:
           oneOf: [{ $ref: 'shared.yaml#/components/schemas/Timestamp' }, { type: 'null' }]
-          description: End of the live complimentary grant, null without one. Always sent.
+          description: End of the live complimentary grant, or null without one.
     CheckoutSessionRequest:
       type: object
       required: [priceId, locale]

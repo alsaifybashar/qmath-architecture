@@ -172,8 +172,9 @@ export async function revokeComplimentary(
     const latest = rows.reduce<(typeof rows)[number] | undefined>((a, r) => (a && a.until >= r.until ? a : r), undefined);
     if (latest === undefined) throw problems.notFound({ detail: 'No live complimentary grant' });
     const after = await entitlementOf(tx, userId, nowMs);
-    // shortcut: a revoke in the same second as its grant carries the same stripeEventCreated and stripeEventId, so the
-    // consumers' version guard keeps the grant; give revocations their own event ID if admins ever do that.
+    // shortcut: a revoke in the same second as its grant (same stripeEventCreated and stripeEventId) or as a Stripe event
+    // (`evt_` sorts after a ULID) loses the consumers' version-guard tie, like the grant-end vs Stripe ordering race that
+    // is out of scope for now; bump stripeEventCreated past the last emitted one if it is ever seen.
     if (after.tier !== 'premium') await emitGrantEnded(tx, userId, latest, after, nowMs, ctx.correlationId);
     return stateOf(after);
   });

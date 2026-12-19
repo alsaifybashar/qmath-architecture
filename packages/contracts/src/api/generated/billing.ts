@@ -166,7 +166,7 @@ export interface components {
         };
         Subscription: {
             cancelAtPeriodEnd: boolean;
-            /** @description End of the live complimentary grant, null without one. Always sent. */
+            /** @description End of the live complimentary grant, or null without one. */
             complimentaryUntil?: components["schemas"]["Timestamp"] | null;
             currentPeriodEnd: components["schemas"]["Timestamp"] | null;
             /** @description Stripe subscription status, or none when the user never subscribed. */

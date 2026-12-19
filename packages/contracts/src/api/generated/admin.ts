@@ -714,7 +714,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Subscription, invoices and charges read through Stripe */
+        /** Subscription, source, Stripe status, invoices and charges read through Stripe. Audited as user.billing.view */
         get: operations["getUserBilling"];
         put?: never;
         post?: never;
