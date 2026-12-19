@@ -7,7 +7,7 @@ import type { ApiResult, Problem } from '../exams/api';
 import { AnswerInput } from '../exams/attempt';
 import { examMessages } from '../exams/messages';
 import { Markdown } from '../exams/stem';
-import { exercisesApi, isGrading, pollAttempt, shownOf, withRetry, type Exercise, type Shown } from './api';
+import { exercisesApi, isGrading, latestAttempts, pollAttempt, resume, shownOf, withRetry, type Attempt, type Exercise, type Shown } from './api';
 import { exerciseMessages, problemText, resultLine, type ExerciseMessages } from './messages';
 
 interface Check {
@@ -15,15 +15,18 @@ interface Check {
   shown?: Shown;
   problem?: Problem | undefined;
   stillGrading?: boolean;
+  /** Shown from an earlier visit: not announced, or a reload would read every past result aloud. */
+  resumed?: boolean;
 }
 
-function ExerciseItem({ exercise, n, locale, m }: { exercise: Exercise; n: number; locale: Locale; m: ExerciseMessages }) {
+function ExerciseItem({ exercise, n, locale, m, latest }: { exercise: Exercise; n: number; locale: Locale; m: ExerciseMessages; latest: Attempt | undefined }) {
   const e = examMessages(locale);
   // The unsent answer is kept on this device, so a reload loses nothing (README §9).
   const scope = `exercise:${exercise.exerciseId}`;
   const [draft, setDraft] = useState<Draft>(() => loadLocal(scope).answer ?? { text: '' });
   const [check, setCheck] = useState<Check>({});
   const polling = useRef<AbortController>(undefined);
+  const answered = useRef(false);
   useEffect(() => () => polling.current?.abort(), []);
 
   function follow(attemptId: string) {
@@ -37,10 +40,19 @@ function ExerciseItem({ exercise, n, locale, m }: { exercise: Exercise; n: numbe
     });
   }
 
+  // The latest attempt from an earlier visit arrives after the list is on screen.
+  useEffect(() => {
+    const resumed = resume(latest, answered.current);
+    if (resumed === undefined) return;
+    setCheck({ shown: resumed.shown, stillGrading: resumed.stillGrading, resumed: true });
+    if (resumed.poll !== undefined) follow(resumed.poll);
+  }, [latest]);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     const answer = toAnswer(exercise.type, draft);
     if (answer === undefined) return;
+    answered.current = true;
     polling.current?.abort();
     setCheck({ busy: true });
     const key = crypto.randomUUID();
@@ -75,7 +87,7 @@ function ExerciseItem({ exercise, n, locale, m }: { exercise: Exercise; n: numbe
             {m.check}
           </button>
         </form>
-        <div aria-live="polite">
+        <div aria-live={check.resumed ? 'off' : 'polite'}>
           {check.busy ? <p>{m.checking}</p> : null}
           {problem && !fieldRejected ? <p className="qm-notice">{rejected ? m.rejected : problemText(m, locale, problem, m.checkFailed)}</p> : null}
           {shown ? (
@@ -154,10 +166,17 @@ export function LessonExercises({ locale, lessonId }: { locale: Locale; lessonId
 function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }) {
   const m = exerciseMessages(locale);
   const [list, setList] = useState<ApiResult<{ items: Exercise[] }>>();
+  const [latest, setLatest] = useState<Map<string, Attempt>>();
   useEffect(() => {
     let live = true;
     void withRetry(() => exercisesApi.list(lessonId)).then((loaded) => {
-      if (live) setList(loaded);
+      if (!live) return;
+      setList(loaded);
+      // Earlier results fill in after the list renders; without them each exercise simply starts empty.
+      if (!loaded.ok || loaded.body.items.length === 0) return;
+      void latestAttempts(lessonId).then((found) => {
+        if (live) setLatest(found);
+      });
     });
     return () => {
       live = false;
@@ -178,7 +197,7 @@ function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }
       ) : (
         <ol className="qm-exam-questions">
           {list.body.items.map((exercise, i) => (
-            <ExerciseItem key={exercise.exerciseId} exercise={exercise} n={i + 1} locale={locale} m={m} />
+            <ExerciseItem key={exercise.exerciseId} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest?.get(exercise.exerciseId)} />
           ))}
         </ol>
       )}

@@ -114,7 +114,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
         }
         const { grade } = checked;
         await repo.insertAttempt(tx, { ...base, status: checked.status, grade });
-        return ok(200, { correct: grade.correct, score: grade.score, maxScore: grade.maxScore, feedback: grade.feedback[localeOf(ctx)], solution });
+        return ok(200, { status: checked.status, correct: grade.correct, score: grade.score, maxScore: grade.maxScore, feedback: grade.feedback[localeOf(ctx)], solution });
       });
     };
 
@@ -150,6 +150,16 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const row = await deps.db.run(actor, (tx) => repo.attempt(tx, identity.qmathUserId, attemptId));
     if (!row) throw problems.notFound();
     return ok(200, toAttempt(row, localeOf(ctx)));
+  };
+
+  const listLatestLessonExerciseAttempts: ExamsHandler<{ lessonId: string }> = async (request, ctx, { lessonId }) => {
+    const { identity, actor } = await authenticate(request);
+    requireIds(lessonId);
+    const page = parsePageParams(new URL(request.url).searchParams);
+    const rows = await deps.db.run(actor, async (tx) =>
+      repo.latestLessonAttempts(tx, identity.qmathUserId, lessonId, await repo.hasPremium(tx, identity.qmathUserId), page.cursor, page.limit),
+    );
+    return ok(200, buildPage(rows.map((row) => toAttempt(row, localeOf(ctx))), page.limit, (a) => ({ id: a.exerciseId })));
   };
 
   const startExam: ExamsHandler = async (request, ctx) => {
@@ -300,7 +310,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
   };
 
   return {
-    listTemplates, submitExerciseAttempt, listExerciseAttempts, getExerciseAttempt,
+    listTemplates, submitExerciseAttempt, listExerciseAttempts, getExerciseAttempt, listLatestLessonExerciseAttempts,
     startExam, listExams, getExam, saveExamAnswer, submitExam, getExamResult, getExamReview, getHealth,
   };
 }

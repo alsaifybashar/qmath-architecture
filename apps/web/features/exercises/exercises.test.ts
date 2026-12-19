@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import type { ApiResult } from '../exams/api';
 import { examMessages } from '../exams/messages';
-import { call, pollAttempt, shownOf, withRetry, type Attempt } from './api';
+import { call, latestAttempts, pollAttempt, resume, shownOf, withRetry, type Attempt } from './api';
 import { exerciseMessages, problemText, resultLine } from './messages';
 
 const attempt = (status: Attempt['status'], extra: Partial<Attempt> = {}): ApiResult<Attempt> => ({
@@ -107,6 +107,10 @@ describe('shownOf', () => {
     });
   });
 
+  it('keeps UNDETERMINED from a 200 for an answer that could not be read', () => {
+    expect(shownOf({ status: 200, body: { status: 'UNDETERMINED', correct: false, score: 0, maxScore: 1, feedback: 'Unreadable.', solution: 'Step 1' } })).toMatchObject({ status: 'UNDETERMINED', score: 0 });
+  });
+
   it('keeps the attempt to poll and the solution from a 202', () => {
     expect(shownOf({ status: 202, body: { attemptId: 'A1', status: 'GRADING_AI', solution: 'Step 1' } })).toEqual({ attemptId: 'A1', status: 'GRADING_AI', solution: 'Step 1' });
   });
@@ -156,7 +160,108 @@ describe('call', () => {
     expect(sent).toMatchObject({ credentials: 'same-origin', headers: { 'content-type': 'application/json', 'idempotency-key': 'k1' } });
   });
 
+  it('turns a 2xx whose body is not JSON into a failure, so nothing reads an empty body', async () => {
+    expect(await call('/x', {}, vi.fn<typeof fetch>(async () => new Response('<html>portal</html>', { status: 200 })))).toEqual({ ok: false, problem: { status: 0 } });
+  });
+
   it('turns a network failure into status 0 instead of throwing', async () => {
     expect(await call('/x', {}, vi.fn<typeof fetch>(async () => { throw new TypeError('offline'); }))).toEqual({ ok: false, problem: { status: 0 } });
+  });
+});
+
+describe('latest results after a reload', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const at = (exerciseId: string, status: Attempt['status'], extra: Partial<Attempt> = {}): Attempt => ({
+    attemptId: `A-${exerciseId}`,
+    exerciseId,
+    status,
+    submittedAt: '2026-12-18T10:00:00Z',
+    ...extra,
+  });
+  const soon = Date.parse('2026-12-18T10:01:00Z');
+  /** Serves the latest route from `pages`, keyed by the cursor it was asked for ('' for the first page). */
+  const serve = (pages: Record<string, { items: Attempt[]; nextCursor: string | null }>) => {
+    const fetchImpl = vi.fn<typeof fetch>(async (url) => {
+      const page = pages[new URL(String(url), 'http://x').searchParams.get('cursor') ?? ''];
+      return new Response(JSON.stringify(page), { status: page ? 200 : 404 });
+    });
+    vi.stubGlobal('fetch', fetchImpl);
+    return fetchImpl;
+  };
+
+  it('seeds each exercise from its latest attempt with the grade, feedback, AI steps and solution', async () => {
+    const graded = at('E1', 'GRADED', { correct: false, score: 1, maxScore: 3, feedback: 'Check step 2.', steps: [{ step: 'Expand', awarded: 1, maxScore: 2 }], solution: 'x = 2' });
+    const fetchImpl = serve({ '': { items: [graded], nextCursor: null } });
+    const found = await latestAttempts('L1');
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe('/api/exams/v1/lessons/L1/exercise-attempts/latest?limit=50');
+    expect(resume(found.get('E1'), false, soon)).toEqual({ shown: graded, poll: undefined, stillGrading: false });
+    expect(resultLine(exerciseMessages('en'), examMessages('en'), graded)).toBe('Not correct · 1 / 3 points');
+    // An exercise without an attempt starts empty.
+    expect(resume(found.get('E2'), false)).toBeUndefined();
+  });
+
+  it('follows nextCursor until it is null', async () => {
+    const fetchImpl = serve({
+      '': { items: [at('E1', 'GRADED')], nextCursor: 'c/1' },
+      'c/1': { items: [at('E2', 'NOT_GRADED')], nextCursor: 'c2' },
+      c2: { items: [at('E3', 'UNDETERMINED')], nextCursor: null },
+    });
+    expect([...(await latestAttempts('L1')).keys()]).toEqual(['E1', 'E2', 'E3']);
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      '/api/exams/v1/lessons/L1/exercise-attempts/latest?limit=50',
+      '/api/exams/v1/lessons/L1/exercise-attempts/latest?limit=50&cursor=c%2F1',
+      '/api/exams/v1/lessons/L1/exercise-attempts/latest?limit=50&cursor=c2',
+    ]);
+  });
+
+  it('stops after 4 pages when the cursor never ends, and at a page without nextCursor', async () => {
+    const get = vi.fn(async () => ({ ok: true as const, status: 200, body: { items: [], nextCursor: 'again' } }));
+    expect((await latestAttempts('L1', get)).size).toBe(0);
+    expect(get).toHaveBeenCalledTimes(4);
+    const once = vi.fn<typeof fetch>(async () => new Response('{"items":[]}', { status: 200 }));
+    vi.stubGlobal('fetch', once);
+    await latestAttempts('L1');
+    expect(once).toHaveBeenCalledTimes(1);
+  });
+
+  it('resumes polling an attempt still being graded', async () => {
+    const pending = at('E1', 'GRADING_AI', { solution: 'x = 2' });
+    serve({ '': { items: [pending, at('E2', 'GRADING_DEFERRED')], nextCursor: null } });
+    const found = await latestAttempts('L1');
+    expect(resume(found.get('E1'), false, soon)?.poll).toBe('A-E1');
+    expect(resume(found.get('E2'), false, soon)?.poll).toBe('A-E2');
+  });
+
+  it('offers Refresh at once, without polling, for an attempt still grading past the 5-minute window', () => {
+    const stale = at('E1', 'GRADING_DEFERRED');
+    expect(resume(stale, false, Date.parse('2026-12-18T10:05:00Z'))).toEqual({ shown: stale, poll: undefined, stillGrading: true });
+    expect(resume(stale, false, Date.parse('2026-12-18T10:04:59Z'))).toEqual({ shown: stale, poll: 'A-E1', stillGrading: false });
+  });
+
+  it('treats a network error, 503 MAINTENANCE, a 401 or an unreadable 200 as no earlier result, without retrying', async () => {
+    const offline = vi.fn<typeof fetch>(async () => {
+      throw new TypeError('offline');
+    });
+    vi.stubGlobal('fetch', offline);
+    expect((await latestAttempts('L1')).size).toBe(0);
+    expect(offline).toHaveBeenCalledTimes(1);
+    for (const [status, body] of [[503, '{"code":"MAINTENANCE"}'], [401, '{"code":"UNAUTHENTICATED"}'], [500, 'oops'], [200, 'oops']] as const) {
+      const down = vi.fn<typeof fetch>(async () => new Response(body, { status }));
+      vi.stubGlobal('fetch', down);
+      const found = await latestAttempts('L1');
+      expect(found.size).toBe(0);
+      expect(resume(found.get('E1'), false)).toBeUndefined();
+      expect(down).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('keeps the pages read before a failure', async () => {
+    serve({ '': { items: [at('E1', 'GRADED')], nextCursor: 'gone' } });
+    expect([...(await latestAttempts('L1')).keys()]).toEqual(['E1']);
+  });
+
+  it('lets an answer checked on this page replace the seeded result', () => {
+    expect(resume(at('E1', 'GRADED', { correct: false }), true)).toBeUndefined();
+    expect(resume(at('E1', 'GRADING_AI'), true)).toBeUndefined();
   });
 });
