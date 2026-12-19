@@ -15,7 +15,7 @@ Status: **✔** met, **◐** met with a documented compromise.
 | C-06 | Budget USD 200–300/month at launch incl. AI; minimize idle/per-user cost | ≈ USD 198 at 1k (platform ≈ 91.5 + AI ≈ 106.5), idle ≈ 71; dynamic AI cap at its full USD 120; Vercel Spend Management, Supabase spend cap, AWS Budgets on Bedrock (hosting-alternatives §7, README §13.2, §15) | ✔ |
 | C-07 | 99.5% availability, daily backups, recovery within one working day | Supabase daily backups (7 d), nightly off-site `pg_dump` to S3 eu-north-1 (35 d), PITR from ≈ 10k, RB-01 restore with erasure-ledger replay, quarterly drill, uptime checks, SLOs; no vendor SLA below Supabase Team / Vercel Enterprise (README §12, §13.1) | ◐ |
 | C-08 | Single region eu-central-1; EU-only AI inference fallback | Supabase `eu-central-1`, Vercel functions `fra1` (ADR-0050); Bedrock `eu.` profiles only, `scp-bedrock-eu-only` and the runtime role policy (README §2, `ops/aws/`) | ✔ |
-| C-09 | Student data stored/processed in eu-central-1; off-site backups in another EU region | Postgres, Auth and Storage in Supabase `eu-central-1`; functions in `fra1` (ADR-0050); off-site and audit buckets in S3 eu-north-1; only static non-personal assets are cached globally (README §2, §11.6) | ✔ |
+| C-09 | Student data stored/processed in eu-central-1; off-site backups and the audit copy (admin audit log and erasure ledger) may be in another EU region | Postgres, Auth and Storage in Supabase `eu-central-1`; functions in `fra1` (ADR-0050); off-site and audit buckets in S3 eu-north-1; only static non-personal assets are cached globally (README §2, §11.6) | ✔ |
 
 ## Functional — Authentication & administration (FR-AUTH / FR-ADM)
 | ID | Requirement | Component(s) | Status |

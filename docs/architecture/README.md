@@ -24,7 +24,7 @@ The domain placeholder is `qmath.<tld>`.
 
 ## 2. Principles
 
-1. **EU only (C-08, C-09, PRV-07).** Data is stored and processed in Frankfurt: Supabase `eu-central-1` and Vercel functions in `fra1` (ADR-0050). Claude is called only through Bedrock `eu.` inference profiles. Static, non-personal assets may be cached on Vercel's global CDN.
+1. **EU only (C-08, C-09, PRV-07).** Data is stored and processed in the EU: Supabase `eu-central-1` and Vercel functions in `fra1` (ADR-0050); the off-site backup and audit buckets are in S3 `eu-north-1`. Claude is called only through Bedrock `eu.` inference profiles. Static, non-personal assets may be cached on Vercel's global CDN.
 2. **A modular monolith with hard module boundaries (NFR-01, NFR-03).** One codebase, 11 modules. A module owns one Postgres schema and writes only to it. Other modules use its exported TypeScript interface (synchronous reads and admin commands) or consume its events (asynchronous). No module reads another module's tables.
 3. **Failures stay inside the module (NFR-02).** Lessons are static and render with every backend down. The tutor and Bedrock are never on the path of lessons or exams. Each consumer has its own queue and dead-letter queue, and each module has its own maintenance flag.
 4. **Events carry IDs, not personal data.** Every event goes through the producing module's outbox. Analytics uses pseudonyms. Every privacy-relevant store has a retention period and an erasure handler.
