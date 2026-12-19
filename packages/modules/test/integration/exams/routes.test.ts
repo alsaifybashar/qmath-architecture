@@ -319,7 +319,10 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       expect((await latest(t, `?limit=2&cursor=${first.nextCursor}`)).body).toMatchObject({ items: [{ exerciseId: X.symbolic }], nextCursor: null });
 
       await owner.query(`update exams.entitlements set tier = 'free' where user_id = $1`, [a.uid]);
-      expect(((await latest(t)).body as { items: { exerciseId: string }[] }).items.map((i) => i.exerciseId)).toEqual([X.tfTrue, X.tfFalse]);
+      const shown = async () => ((await latest(t)).body as { items: { exerciseId: string }[] }).items.map((i) => i.exerciseId);
+      expect(await shown()).toEqual([X.tfTrue, X.tfFalse]);
+      await owner.query(`update exams.question_bank set unpublished_at = now() where item_id = $1`, [X.tfFalse]);
+      expect(await shown()).toEqual([X.tfTrue]);
       expect((await latest(b.token())).body).toEqual({ items: [], nextCursor: null });
       expect((await latest(t, '', id(161))).body).toEqual({ items: [], nextCursor: null });
       await expect(latest(a.token({ drop: ['qm:uid'] }))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
