@@ -2,8 +2,8 @@
 
 import type { AdminComponents } from '@qmath/contracts/api';
 import { useActionState, useEffect, type ReactNode } from 'react';
-import { cancelAction, refundAction, type BillingForm } from './actions';
-import { errorText, keepOnThrow, mayStartNew, sek } from './format';
+import { cancelAction, refundAction, type BillingForm, type RefundBody } from './actions';
+import { errorText, keepOnThrow, leftOf, mayStartNew, sek } from './format';
 import type { BillingMessages } from './messages';
 
 type S = AdminComponents['schemas'];
@@ -67,8 +67,8 @@ function Steps<B>(p: { state: BillingForm<B>; pending: boolean; m: BillingMessag
 }
 
 export function RefundForm({ userId, charges, initialKey, m }: { userId: string; charges: S['Charge'][]; initialKey: string; m: BillingMessages }) {
-  const [state, action, pending] = useActionState<BillingForm<S['RefundRequest']>, FormData>(refund, { key: initialKey });
-  const open = charges.filter((c) => !c.refunded);
+  const [state, action, pending] = useActionState<BillingForm<RefundBody>, FormData>(refund, { key: initialKey });
+  const open = charges.filter((c) => leftOf(c) > 0);
   const b = state.body;
   const charge = charges.find((c) => c.chargeId === b?.chargeId);
   return (
@@ -90,11 +90,14 @@ export function RefundForm({ userId, charges, initialKey, m }: { userId: string;
                 <select name="chargeId" required>
                   {open.map((c) => (
                     <option key={c.chargeId} value={c.chargeId}>
-                      {`${c.createdAt.slice(0, 10)} · ${sek(c.amount, m.locale)} · ${c.chargeId}`}
+                      {`${c.createdAt.slice(0, 10)} · ${m.leftToRefund.replace('{left}', sek(leftOf(c), m.locale))} · ${c.chargeId}`}
                     </option>
                   ))}
                 </select>
               </label>
+              {open.map((c) => (
+                <input key={c.chargeId} type="hidden" name={`left.${c.chargeId}`} value={leftOf(c)} />
+              ))}
               <label>
                 {m.amount}
                 <input name="amount" inputMode="decimal" pattern="\d{1,7}([.,]\d{1,2})?" autoComplete="off" />
@@ -117,8 +120,14 @@ export function RefundForm({ userId, charges, initialKey, m }: { userId: string;
                 <code>{b.chargeId}</code>
                 {charge !== undefined && ` (${m.charged} ${sek(charge.amount, m.locale)})`}
               </dd>
+              {charge !== undefined && (
+                <>
+                  <dt>{m.refundedSoFar}</dt>
+                  <dd>{sek(charge.amountRefunded, m.locale)}</dd>
+                </>
+              )}
               <dt>{m.refundAmount}</dt>
-              <dd>{b.amount === undefined ? m.rest : sek(b.amount, m.locale)}</dd>
+              <dd>{sek(b.amount, m.locale)}</dd>
               <dt>{m.reasonShort}</dt>
               <dd>{b.reason}</dd>
             </>

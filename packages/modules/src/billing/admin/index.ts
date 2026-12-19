@@ -133,6 +133,7 @@ export function createBillingAdmin(deps: { db: ModuleDb; stripe: StripeBillingAd
         charges: charges.map((c) => ({
           chargeId: c.id,
           amount: c.amount,
+          amountRefunded: c.amountRefunded,
           currency: 'SEK' as const,
           refunded: c.amountRefunded >= c.amount,
           createdAt: iso(c.created),

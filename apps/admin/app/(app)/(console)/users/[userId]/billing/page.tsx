@@ -1,7 +1,7 @@
 import type { AdminComponents } from '@qmath/contracts/api';
 import { randomUUID } from 'node:crypto';
 import { GET as getBilling } from '../../../../../api/admin/v1/users/[userId]/billing/route';
-import { sek } from '../../../../../../features/billing/format';
+import { refundedText, sek } from '../../../../../../features/billing/format';
 import { CancelForm, RefundForm } from '../../../../../../features/billing/forms';
 import { billingMessages } from '../../../../../../features/billing/messages';
 import { callAdmin, requireSection } from '../../../../../../features/ops/admin-call';
@@ -73,7 +73,7 @@ export default async function UserBillingPage({ params }: { params: Promise<{ us
                       </th>
                       <td>{date(c.createdAt)}</td>
                       <td className="qo-num">{sek(c.amount, m.locale)}</td>
-                      <td>{c.refunded ? m.yes : m.no}</td>
+                      <td>{refundedText(c, m) ?? '-'}</td>
                     </tr>
                   ))}
                 </tbody>

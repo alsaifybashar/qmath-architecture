@@ -38,13 +38,22 @@ function reasonOf(f: FormData): string | undefined {
   return reason.length >= 1 && reason.length <= 500 ? reason : undefined;
 }
 
-function readRefund(f: FormData): S['RefundRequest'] | undefined {
+/** Every reviewed refund names its amount. */
+export type RefundBody = Required<S['RefundRequest']>;
+
+/**
+ * The form posts what is left of each charge (`left.<chargeId>`, öre): an empty amount means exactly that, and more, or a
+ * charge without it, is refused. Only a check for the admin: the route and Stripe decide.
+ */
+function readRefund(f: FormData): RefundBody | undefined {
   const chargeId = field(f, 'chargeId');
   const amount = field(f, 'amount');
-  const minor = amount === '' ? undefined : toMinor(amount);
+  const posted = field(f, `left.${chargeId}`);
+  const left = /^\d{1,9}$/.test(posted) ? Number(posted) : undefined;
   const reason = reasonOf(f);
-  if (chargeId === '' || chargeId.length > 64 || minor === null || reason === undefined) return undefined;
-  return { chargeId, ...(minor === undefined ? {} : { amount: minor }), reason };
+  if (left === undefined || chargeId.length > 64 || reason === undefined) return undefined;
+  const minor = amount === '' ? left : toMinor(amount);
+  return minor === null || minor === 0 || minor > left ? undefined : { chargeId, amount: minor, reason };
 }
 
 function readCancel(f: FormData): S['SubscriptionCancelRequest'] | undefined {
@@ -102,7 +111,7 @@ async function step<B>(previous: BillingForm<B>, f: FormData, read: (f: FormData
 }
 
 /** Server Actions can be called directly: the section is checked first, and the route checks role, step-up and body again. */
-export async function refundAction(previous: BillingForm<S['RefundRequest']>, formData: FormData): Promise<BillingForm<S['RefundRequest']>> {
+export async function refundAction(previous: BillingForm<RefundBody>, formData: FormData): Promise<BillingForm<RefundBody>> {
   return step(previous, formData, readRefund, refundRoute, 'refunds');
 }
 

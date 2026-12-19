@@ -5,6 +5,7 @@ import { ProblemError, STRIPE_IDEMPOTENCY_TTL_SEC, createIdempotencyRunner, type
 import { NOW as ADMIN_NOW, adminClaims, fakeAdminDb } from '../../admin/api/admin.test-helper.js';
 import { createWithAdmin } from '../../admin/index.js';
 import { fakeDb } from '../../fake-db.test-helper.js';
+import { contractErrors } from '../api/contract.test-helper.js';
 import { createStripeAdapter } from '../stripe/index.js';
 import {
   createBillingAdmin,
@@ -40,7 +41,7 @@ function setup(opts: { customer?: boolean; live?: boolean; charge?: StripeCharge
   const stripe: StripeBillingAdmin = opts.stripeDown
     ? { listCharges: down, retrieveCharge: down, createRefund: down, cancelSubscription: down }
     : {
-        listCharges: async (id) => (stripeCalls.push(['list', id]), [CHARGE]),
+        listCharges: async (id) => (stripeCalls.push(['list', id]), [opts.charge ?? CHARGE]),
         retrieveCharge: async (id) => (stripeCalls.push(['charge', id]), opts.charge === undefined ? CHARGE : opts.charge),
         createRefund: async (input) => {
           stripeCalls.push(['refund', input]);
@@ -98,9 +99,19 @@ describe('billing admin port', () => {
       source: 'stripe',
       stripeStatus: 'active',
       invoices: [{ invoiceId: 'in_A', amount: 9900, currency: 'SEK', status: 'paid', createdAt: '2026-12-01T00:00:00Z' }],
-      charges: [{ chargeId: 'ch_A', amount: 9900, currency: 'SEK', refunded: false, createdAt: '2026-11-30T00:53:20Z' }],
+      charges: [{ chargeId: 'ch_A', amount: 9900, amountRefunded: 0, currency: 'SEK', refunded: false, createdAt: '2026-11-30T00:53:20Z' }],
     });
     expect(calls.every((c) => c.actor.kind === 'system' && c.values[0] === USER)).toBe(true);
+  });
+
+  it.each([
+    [0, false],
+    [900, false],
+    [9900, true],
+  ])('shows a charge with %i refunded as refunded: %s, matching the contract', async (amountRefunded, refunded) => {
+    const view = await setup({ charge: { ...CHARGE, amountRefunded } }).port.getUserBilling(FINANCE, USER);
+    expect(view.charges).toEqual([expect.objectContaining({ amount: 9900, amountRefunded, refunded })]);
+    expect(contractErrors('UserBilling', view, 'admin')).toEqual([]);
   });
 
   it('shows the effective tier and complimentaryUntil while a grant is live', async () => {
