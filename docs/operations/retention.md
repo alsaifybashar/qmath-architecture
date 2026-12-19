@@ -11,7 +11,7 @@ This page shows how each period in the README retention schedule ([README §11.5
 | Data | Period | Enforced by | Checked by |
 |---|---|---|---|
 | Account and profile | Account lifetime; inactive 24 months → warning → erasure | Erasure ([README §11.4](../architecture/README.md#114-gdpr-rights-adr-0019-adr-0029-intent)). **No inactivity job** (gap 1) | `todo` in schedule.test.sql |
-| Learning profile, exam attempts, planner, city | Account lifetime | Erasure handlers. `adaptive-`, `exams-`, `planner-` and `gamification-retention` delete what is left for tombstoned users | schedule.test.sql (jobs scheduled); module tests |
+| Learning profile, exam attempts and feedback, planner, city | Account lifetime | Erasure handlers. `adaptive-`, `exams-`, `planner-` and `gamification-retention` delete what is left for tombstoned users | schedule.test.sql (jobs scheduled); module tests |
 | Completed planner items | 12 months | `planner-retention` (04:30) | schedule.test.sql |
 | Tutor Q&A text | 180 days | `tutor.messages.expires_at` (capped at +180 d by a check); `tutor-retention` (04:15) deletes messages, then emptied conversations | schedule.test.sql |
 | Raw analytics events and device signals | 30 days | `analytics-retention` (03:45) on `analytics.events_raw` | schedule.test.sql |
@@ -21,13 +21,15 @@ This page shows how each period in the README retention schedule ([README §11.5
 | Billing invoice references | 7 years | `billing.invoices.expires_at` (default +7 y); `billing-retention` (04:30) | schedule.test.sql |
 | Outbox / processed events / tombstones | 30 / 7 / 35 days | `event-tables-purge` (03:15), which refuses shorter windows | `events/retention.test.sql`; schedule.test.sql |
 | Application logs | Plan default, at most 30 days | Platform settings, below | Dashboard |
-| Admin audit | 2 years | `admin.audit_log.retain_until` (+2 y); `admin-retention` (03:45) deletes rows only once they are copied off-site. S3 `audit/`: 731 days | schedule.test.sql; policies.test.mjs |
+| Admin audit | 2 years | `admin.audit_log.retain_until` (+2 y); `admin-retention` (03:45) deletes rows only once they are copied off-site. S3 `audit/`: 731 days | schedule.test.sql; `admin/schema.test.sql` (unexported rows stay); policies.test.mjs |
 | Erasure ledger | ≈ 100 days | S3 `erasure-ledger/`: Object Lock 100 days, expiry 101 days. The database copy `profile.erased` is deleted after 100 days by `profile-retention` (03:30) | policies.test.mjs; schedule.test.sql |
 | Supabase daily backups / off-site dumps / PITR | 7 / 35 / 7 days | Supabase plan (below). S3 `qmath-prod-offsite` lifecycle: 35 days | Dashboard; policies.test.mjs |
-| GDPR exports | 7 days | `profile-retention` marks expired export trackers `EXPIRED`. **Nothing deletes the files in the `gdpr-exports` bucket** (gap 2) | schedule.test.sql (`todo`) |
+| GDPR exports | 7 days | **Not enforced** (gap 2). `profile-retention` would mark a `READY` tracker `EXPIRED` once its `expires_at` passes, but no code sets either | `todo` in schedule.test.sql; `profile/schema.test.sql` (tracker expiry) |
 | Bedrock invocation logs | Disabled in prod | Bedrock account setting (ADR-0016) | Checklist in [bedrock-account-setup.md](bedrock-account-setup.md) |
 
-README §8 lists a single `retention-sweep` job at 03:30. The code runs one job per module instead, between 03:15 and 05:15. The times above come from the migrations.
+Times are UTC (the pg_cron default) and come from the migrations. The architecture docs name a single nightly `retention-sweep` job (README §7 line 327, README §4.3 line 140, `contracts/events.md` line 67, `traceability.md` line 80). The code runs one job per module instead, between 03:15 and 05:15 UTC.
+
+The 7-day erasure grace ([README §11.4](../architecture/README.md#114-gdpr-rights-adr-0019-adr-0029-intent)) is a deadline, not a retention period. `erasure-execute` enforces it, and the profile tests cover it.
 
 ## Log and backup settings
 
@@ -36,8 +38,8 @@ None of these were confirmed in a dashboard for this page. "To confirm" means: r
 | Platform | Setting | Required | Value | Status |
 |---|---|---|---|---|
 | Vercel (`qmath-web`, `qmath-admin`, `qmath-grader`) | Runtime log retention | At most 30 days, no personal data (README §11.5, §13) | Plan default. Logs are JSON from `@qmath/server` with `email`, `name`, `prompt`, `answer` and `Authorization` redacted | To confirm in the dashboard |
-| Vercel | Log drains | None, unless this page is updated | None in the repo | To confirm in the dashboard |
-| Supabase (`qmath-dev`, `qmath-prod`) | Log retention (API, Postgres, Auth, Storage) | At most 30 days | Plan default | To confirm in the dashboard |
+| Vercel | Log drains | None (proposed, for the DPO) | None in the repo | To confirm in the dashboard |
+| Supabase (`qmath-dev`, `qmath-prod`) | Log retention (API, Postgres, Auth, Storage) | At most 30 days (proposed, for the DPO; README §11.5 names only Vercel and Sentry) | Plan default | To confirm in the dashboard |
 | Supabase `qmath-dev` | Daily backups | None needed | Free plan: no daily backups ([platform-setup.md](platform-setup.md)) | From the repo |
 | Supabase `qmath-prod` | Daily backups / PITR | 7 days / 7 days from about 10k students | Pro plan: 7 days. PITR is not on yet | Set at prod creation |
 | Sentry (EU region) | Event data retention | At most 30 days, no personal data | Plan default (Developer plan for development). The SDK sends no default PII and scrubs events (`packages/server/src/obs/sentry.ts`) | To confirm in the dashboard |
@@ -50,8 +52,8 @@ If a plan's retention cannot be lowered to 30 days, record the actual value here
 
 These were found by XCT-02 and are not fixed in it.
 
-1. **Inactive accounts.** No job reads `profile.users.last_active_at` or sets `inactivity_warned_at`, so no warning or erasure happens after 24 months.
-2. **GDPR export files.** Export parts and archives in the `gdpr-exports` bucket are never deleted. The 7-day expiry only changes the tracker. Storage objects must be removed through the Storage API, not by deleting `storage.objects` rows.
+1. **Inactive accounts.** Nothing updates `profile.users.last_active_at` after sign-up, and no job reads it for inactivity. Build the activity update before any inactivity job, or every student is warned and erased 24 months after sign-up.
+2. **GDPR exports.** No code assembles the archive, marks the tracker `READY` or sets `expires_at` (+7 d). Staging parts and archives in the `gdpr-exports` bucket are never deleted. Storage objects must be removed through the Storage API, not by deleting `storage.objects` rows.
 3. **PostHog** stores consented UX analytics, but README §11.5 gives it no retention period.
 
-When a gap is closed, remove its `todo` in `supabase/tests/retention/schedule.test.sql` and update the row above.
+When a gap is closed, replace its `todo` and `fail` in `supabase/tests/retention/schedule.test.sql` with a real test, and update the row above.

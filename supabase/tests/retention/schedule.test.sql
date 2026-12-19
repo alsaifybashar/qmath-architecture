@@ -2,13 +2,14 @@
 -- Each check runs the job's own cron command, so an unscheduled, renamed or inactive job fails here. Stores outside
 -- Postgres (logs, backups, the erasure ledger and audit copy in S3) are covered in docs/operations/retention.md.
 begin;
-select plan(18);
+select plan(19);
 
 create function pg_temp.run_job(p_job text) returns void language plpgsql as $$
 declare
   c text;
 begin
-  select command into strict c from cron.job where jobname = p_job and active;
+  select command into strict c from cron.job
+  where jobname = p_job and active and username = current_user and database = current_database();
   execute c;
 end
 $$;
@@ -22,14 +23,13 @@ select set_has(
 );
 
 -- Account and profile: inactive for 24 months → warning → erasure.
-select todo('gap: no job warns or erases accounts inactive for 24 months (profile.users.last_active_at is never read)', 1);
-select ok(exists (select 1 from cron.job where active and (jobname || command) ~* 'inactiv'),
-          'a scheduled job warns, then erases, accounts inactive for 24 months');
+select todo('gap: nothing updates profile.users.last_active_at after sign-up and no job reads it for inactivity', 1);
+select fail('a scheduled job warns, then erases, accounts inactive for 24 months');
 
 -- Completed planner items: 12 months.
 insert into planner.items (item_id, user_id, type, title, due_at, completed_at, created_at) values
   ('01JXCT020000000000000000A1', '01JXCT0200000000000000VSR1', 'task', 'x', now(), now() - interval '12 months 1 day', now() - interval '2 years'),
-  ('01JXCT020000000000000000A2', '01JXCT0200000000000000VSR1', 'task', 'x', now(), now() - interval '11 months', now() - interval '2 years'),
+  ('01JXCT020000000000000000A2', '01JXCT0200000000000000VSR1', 'task', 'x', now(), now() - interval '12 months' + interval '1 day', now() - interval '2 years'),
   ('01JXCT020000000000000000A3', '01JXCT0200000000000000VSR1', 'task', 'x', now(), null, now() - interval '2 years');
 select pg_temp.run_job('planner-retention');
 select results_eq($$select item_id from planner.items where item_id like '01JXCT02%' order by item_id$$,
@@ -39,21 +39,26 @@ select results_eq($$select item_id from planner.items where item_id like '01JXCT
 -- Tutor Q&A text: 180 days.
 insert into tutor.conversations (conversation_id, user_id, locale, created_at) values
   ('01JXCT020000000000000000B1', '01JXCT0200000000000000VSR1', 'en', now() - interval '181 days'),
-  ('01JXCT020000000000000000B2', '01JXCT0200000000000000VSR1', 'en', now() - interval '179 days');
+  ('01JXCT020000000000000000B2', '01JXCT0200000000000000VSR1', 'en', now() - interval '179 days'),
+  ('01JXCT020000000000000000B3', '01JXCT0200000000000000VSR1', 'en', now() - interval '179 days'),
+  ('01JXCT020000000000000000B4', '01JXCT0200000000000000VSR1', 'en', now() - interval '181 days');
 insert into tutor.messages (message_id, conversation_id, user_id, role, text_scrubbed, created_at, expires_at) values
   ('01JXCT020000000000000000C1', '01JXCT020000000000000000B1', '01JXCT0200000000000000VSR1', 'student', 'x',
    now() - interval '181 days', now() - interval '1 day'),
   ('01JXCT020000000000000000C2', '01JXCT020000000000000000B2', '01JXCT0200000000000000VSR1', 'student', 'x',
-   now() - interval '179 days', now() + interval '1 day');
+   now() - interval '179 days', now() + interval '1 day'),
+  ('01JXCT020000000000000000C4', '01JXCT020000000000000000B4', '01JXCT0200000000000000VSR1', 'student', 'x',
+   now() - interval '1 day', now() + interval '179 days');
 select throws_ok($$insert into tutor.messages (message_id, conversation_id, user_id, role, text_scrubbed, expires_at)
                    values ('01JXCT020000000000000000C3', '01JXCT020000000000000000B2', '01JXCT0200000000000000VSR1',
                            'student', 'x', now() + interval '181 days')$$,
                  '23514', null, 'tutor: a message cannot be kept longer than 180 days');
 select pg_temp.run_job('tutor-retention');
-select results_eq($$select message_id from tutor.messages where message_id like '01JXCT02%'$$,
-  $$values ('01JXCT020000000000000000C2')$$, 'tutor: messages past 180 days are purged');
-select results_eq($$select conversation_id from tutor.conversations where conversation_id like '01JXCT02%'$$,
-  $$values ('01JXCT020000000000000000B2')$$, 'tutor: emptied conversations past 180 days are purged');
+select results_eq($$select message_id from tutor.messages where message_id like '01JXCT02%' order by 1$$,
+  $$values ('01JXCT020000000000000000C2'), ('01JXCT020000000000000000C4')$$, 'tutor: messages past 180 days are purged');
+select results_eq($$select conversation_id from tutor.conversations where conversation_id like '01JXCT02%' order by 1$$,
+  $$values ('01JXCT020000000000000000B2'), ('01JXCT020000000000000000B3'), ('01JXCT020000000000000000B4')$$,
+  'tutor: only emptied conversations past 180 days are purged');
 
 -- Raw analytics events and device signals: 30 days. Curated (pseudonymous): 24 months. Anonymous aggregates: kept.
 do $$
@@ -73,21 +78,22 @@ insert into analytics.events_raw (event_id, pseudo_id, category, name, occurred_
   ('01JXCT020000000000000000D3', gen_random_uuid(), 'analytics', 'x', now(), now() - interval '29 days');
 insert into analytics.daily_activity (pseudo_id, day) values
   ('00000000-0000-4000-8000-00000000c702', (current_date - interval '24 months 1 day')::date),
-  ('00000000-0000-4000-8000-00000000c702', (current_date - interval '23 months')::date);
+  ('00000000-0000-4000-8000-00000000c702', (current_date - interval '24 months' + interval '1 day')::date);
 insert into analytics.ux_funnel (pseudo_id, day, funnel, step) values
-  ('00000000-0000-4000-8000-00000000c702', (current_date - interval '24 months 1 day')::date, 'x', 'x');
+  ('00000000-0000-4000-8000-00000000c702', (current_date - interval '24 months 1 day')::date, 'x', 'x'),
+  ('00000000-0000-4000-8000-00000000c702', (current_date - interval '24 months' + interval '1 day')::date, 'x', 'x');
 insert into analytics.tutor_topics (pseudo_id, day, topic_id) values
-  ('00000000-0000-4000-8000-00000000c702', (current_date - interval '24 months 1 day')::date, '01JXCT020000000000000000E1');
+  ('00000000-0000-4000-8000-00000000c702', (current_date - interval '24 months 1 day')::date, '01JXCT020000000000000000E1'),
+  ('00000000-0000-4000-8000-00000000c702', (current_date - interval '24 months' + interval '1 day')::date, '01JXCT020000000000000000E1');
 insert into analytics.daily_aggregates (day, metric, value, subjects) values
   ((current_date - interval '5 years')::date, 'xct02', 1, 10);
 select pg_temp.run_job('analytics-retention');
 select results_eq($$select event_id from analytics.events_raw where event_id like '01JXCT02%'$$,
   $$values ('01JXCT020000000000000000D3')$$, 'analytics: raw events and device signals past 30 days are purged');
-select results_eq(
-  $$select (select count(*) from analytics.daily_activity where pseudo_id = '00000000-0000-4000-8000-00000000c702')
-         + (select count(*) from analytics.ux_funnel where pseudo_id = '00000000-0000-4000-8000-00000000c702')
-         + (select count(*) from analytics.tutor_topics where pseudo_id = '00000000-0000-4000-8000-00000000c702')$$,
-  $$values (1::bigint)$$, 'analytics: curated rows past 24 months are purged, newer ones stay');
+select results_eq(format('select day from analytics.%I where pseudo_id = %L', t, '00000000-0000-4000-8000-00000000c702'),
+  $$values ((current_date - interval '24 months' + interval '1 day')::date)$$,
+  'analytics: ' || t || ' rows past 24 months are purged, newer ones stay')
+from unnest(array['daily_activity', 'ux_funnel', 'tutor_topics']) t;
 select is((select count(*)::int from analytics.daily_aggregates where metric = 'xct02'), 1,
           'analytics: anonymous aggregates are kept indefinitely');
 
@@ -121,30 +127,28 @@ select is((select command from cron.job where jobname = 'event-tables-purge'), '
 -- Admin audit: 2 years, purged only once copied to the Object Lock bucket.
 select set_config('qm.actor', 'system', true);
 insert into admin.audit_log (audit_id, phase, request_id, actor_user_id, actor_roles, aal, action)
-values ('01JXCT020000000000000000H1', 'intent', 'xct02', '01JXCT0200000000000000VSR1', '{admin-super}', 'aal2', 'x');
+values ('01JXCT020000000000000000H1', 'intent', 'xct02', '01JXCT0200000000000000VSR1', '{admin-super}', 'aal2', 'x'),
+       ('01JXCT020000000000000000H2', 'intent', 'xct02', '01JXCT0200000000000000VSR1', '{admin-super}', 'aal2', 'x');
 select is((select retain_until from admin.audit_log where audit_id = '01JXCT020000000000000000H1'), now() + interval '2 years',
           'admin: audit rows are retained for 2 years');
-update admin.audit_log set retain_until = now() - interval '1 day', exported_at = now() - interval '2 days'
-where audit_id = '01JXCT020000000000000000H1';
+update admin.audit_log set exported_at = now() - interval '2 days',
+  retain_until = case audit_id when '01JXCT020000000000000000H1' then now() - interval '1 day' else now() + interval '1 day' end
+where audit_id like '01JXCT02%';
 select pg_temp.run_job('admin-retention');
-select is((select count(*)::int from admin.audit_log where audit_id = '01JXCT020000000000000000H1'), 0,
-          'admin: exported audit rows past retention are purged');
+select results_eq($$select audit_id from admin.audit_log where audit_id like '01JXCT02%'$$,
+  $$values ('01JXCT020000000000000000H2')$$, 'admin: exported audit rows past retention are purged, others stay');
 
 -- Erasure ledger: the database copy (profile.erased) is kept 100 days, like the Object Lock record.
--- GDPR exports: 7 days.
 insert into profile.erased (user_id, erasure_request_id, erased_at) values
   ('01JXCT020000000000000000J1', '01JXCT020000000000000000J9', now() - interval '101 days'),
   ('01JXCT020000000000000000J2', '01JXCT020000000000000000J9', now() - interval '99 days');
-insert into profile.dsr (request_id, user_id, kind, status, requested_by, expires_at) values
-  ('01JXCT020000000000000000K1', '01JXCT0200000000000000VSR1', 'export', 'READY', 'student', now() - interval '1 minute');
 select pg_temp.run_job('profile-retention');
 select results_eq($$select user_id from profile.erased where user_id like '01JXCT02%'$$,
   $$values ('01JXCT020000000000000000J2')$$, 'profile: erasure records past 100 days are purged');
-select is((select status from profile.dsr where request_id = '01JXCT020000000000000000K1'), 'EXPIRED',
-          'profile: an export past its download window expires');
-select todo('gap: no job deletes gdpr-exports Storage objects after 7 days; the tracker expires but the files stay', 1);
-select ok(exists (select 1 from cron.job where active and (jobname || command) ~* 'export'),
-          'a scheduled job deletes GDPR export files after 7 days');
+
+-- GDPR exports: 7 days.
+select todo('gap: no code assembles the archive, marks the tracker READY or sets expires_at (+7 d); staging parts and archives are never deleted', 1);
+select fail('GDPR exports expire and their files are deleted after 7 days');
 
 select * from finish();
 rollback;
