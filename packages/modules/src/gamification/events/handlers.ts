@@ -1,6 +1,6 @@
 import type { EventData } from '@qmath/contracts/events';
 import { eraseEventTraces } from '@qmath/events';
-import type { ConsumedEvent, EventHandlers, Sql } from '@qmath/events';
+import type { ConsumedEvent, EventHandlers, HandlerContext, Sql } from '@qmath/events';
 import { applyConfigDeployed } from '../../maintenance.js';
 import { gamificationPrivacy } from './privacy.js';
 import { emitAchievementUnlocked, emitCityLevelChanged, emitErasureCompleted, emitExportPartReady } from './producers.js';
@@ -38,8 +38,10 @@ const cause = (meta: { correlationId: string; eventId: string }) => ({ correlati
  * written to `gamification.outbox` in that same transaction.
  */
 export function gamificationEventHandlers(deps: GamificationHandlerDeps): EventHandlers {
-  const study = async (event: StudyEvent, { tx }: { tx: Sql }) => {
+  // A replay still grows the city but emits nothing: both events drive push and in-app notifications (events.md §2).
+  const study = async (event: StudyEvent, { tx, sideEffects }: HandlerContext) => {
     const outcome = await deps.engine.apply(tx, event);
+    if (!sideEffects) return;
     for (const unlocked of outcome.unlocked) await emitAchievementUnlocked(tx, unlocked, cause(event.meta));
     if (outcome.levelChanged) await emitCityLevelChanged(tx, outcome.levelChanged, cause(event.meta));
   };
