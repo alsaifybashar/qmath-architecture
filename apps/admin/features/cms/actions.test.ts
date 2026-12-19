@@ -35,6 +35,9 @@ for (const route of [
   'assets/upload-url',
   'courses',
   'courses/[courseId]/lessons',
+  'courses/[courseId]/exercises',
+  'question-bank/[questionId]/exercise',
+  'question-bank/[questionId]/exam-question',
   'items/[itemId]/unpublish',
   'items/[itemId]/versions',
   'items/[itemId]/versions/[version]/approve',
@@ -47,7 +50,7 @@ for (const route of [
 vi.doMock('../../app/api/admin/v1/cms/question-bank/[questionId]/route', () => ({ PUT: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route', () => ({ POST: vi.fn() }));
 
-const { cmsAction, requestUpload, saveDraft, saveQuestion } = await import('./actions');
+const { attachItem, cmsAction, requestUpload, saveDraft, saveQuestion } = await import('./actions');
 const ID = '01JTESTCMS00000000000000A1';
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -191,6 +194,15 @@ describe('saveQuestion', () => {
     });
   });
 
+  it('creates an exercise of a lesson, leaving empty topics to the lesson, and moves one with a position', async () => {
+    reply = { ok: true, body: { questionId: ID, version: 1 } };
+    const LESSON = '01JTESTCMS1ESS0N000000000A';
+    await expect(saveQuestion({}, form({ ...fields, courseId: COURSE, lessonId: LESSON, topicIds: '', position: '2' }))).rejects.toThrow('done=question');
+    expect(calls[0]).toEqual({ path: `/cms/courses/${COURSE}/exercises`, init: { method: 'POST', body: { ...written, lessonId: LESSON, position: 2 } }, params: { courseId: COURSE } });
+    await expect(saveQuestion({}, form({ ...fields, questionId: ID, lessonId: LESSON, position: '0' }))).rejects.toThrow('done=question');
+    expect(calls[1]?.init.body).toEqual({ ...written, lessonId: LESSON, position: 0 });
+  });
+
   it('saves the next version of a question, sending a non-JSON key as text and the rubric as JSON', async () => {
     reply = { ok: true, body: { questionId: ID, version: 2 } };
     await expect(saveQuestion({}, form({ ...fields, type: 'symbolic', answerKey: 'x^2', tolerance: '', rubric: '[{"step":"s","maxPoints":1}]', questionId: ID }))).rejects.toThrow('done=question');
@@ -212,11 +224,33 @@ describe('saveQuestion', () => {
     await expect(saveQuestion({}, form({ ...fields, questionId: ID }))).resolves.toEqual({ error: 'VALIDATION_FAILED', ref: 'corr-1' });
   });
 
-  it.each([{ questionId: '../x' }, { courseId: 'x' }, { questionId: ID, courseId: COURSE }, { questionId: ID, answerKey: ' ' }, { questionId: ID, rubric: '[' }, { questionId: ID, tolerance: 'abc' }, {}])(
+  it.each([{ questionId: '../x' }, { courseId: 'x' }, { questionId: ID, courseId: COURSE }, { questionId: ID, answerKey: ' ' }, { questionId: ID, rubric: '[' }, { questionId: ID, tolerance: 'abc' }, { questionId: ID, lessonId: 'x' }, { questionId: ID, position: '-1' }, {}])(
     'refuses %o without calling the route',
     async (bad) => {
       await expect(saveQuestion({}, form({ ...fields, ...bad }))).resolves.toEqual({ error: 'VALIDATION_FAILED' });
       expect(calls).toEqual([]);
     },
   );
+});
+
+describe('attachItem', () => {
+  const LESSON = '01JTESTCMS1ESS0N000000000A';
+  it('backs an exercise of a lesson or an exam question with the question, then opens the new item', async () => {
+    reply = { ok: true, body: { itemId: ID } };
+    await expect(attachItem(form({ questionId: ID, itemType: 'exercise', lessonId: ` ${LESSON} ` }))).rejects.toThrow(`redirect:/content/items/${ID}?done=attached&ref=corr-1`);
+    await expect(attachItem(form({ questionId: ID, itemType: 'examQuestion' }))).rejects.toThrow('done=attached');
+    expect(calls).toEqual([
+      { path: `/cms/question-bank/${ID}/exercise`, init: { method: 'POST', body: { lessonId: LESSON } }, params: { questionId: ID } },
+      { path: `/cms/question-bank/${ID}/exam-question`, init: { method: 'POST' }, params: { questionId: ID } },
+    ]);
+  });
+
+  it('returns to the bank with the route error, and refuses bad IDs without calling the route', async () => {
+    reply = { ok: false, status: 409, code: 'CONFLICT' };
+    await expect(attachItem(form({ questionId: ID, itemType: 'examQuestion' }))).rejects.toThrow('redirect:/content/questions?error=CONFLICT&ref=corr-1');
+    calls.length = 0;
+    await expect(attachItem(form({ questionId: ID, itemType: 'exercise', lessonId: 'x' }))).rejects.toThrow('error=VALIDATION_FAILED');
+    await expect(attachItem(form({ questionId: '../x', itemType: 'examQuestion' }))).rejects.toThrow('error=VALIDATION_FAILED');
+    expect(calls).toEqual([]);
+  });
 });

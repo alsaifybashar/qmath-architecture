@@ -58,6 +58,8 @@ interface JobRow {
   course_id: string | null;
   premium: boolean;
   topic_ids: string[];
+  /** The bank question of an exercise or exam question (ADR-0049); an item made before it has its own ID. */
+  question_id: string;
 }
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -120,7 +122,8 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     const lock = await tx.query<{ ok: boolean }>(PUBLISHER_LOCK);
     if (!lock.rows[0]?.ok) return { outcome: 'busy', purge: [] };
     const { rows } = await tx.query<JobRow>(
-      `select j.id, j.item_id, j.version, j.action, j.status, j.correlation_id, i.item_type, i.course_id, i.premium, i.topic_ids
+      `select j.id, j.item_id, j.version, j.action, j.status, j.correlation_id, i.item_type, i.course_id, i.premium, i.topic_ids,
+              coalesce(i.question_id, i.id) as question_id
          from content.publish_jobs j join content.items i on i.id = j.item_id
         where j.id = $1 for update of j, i`,
       [jobId],
@@ -146,7 +149,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       if (GRADED_ITEM_TYPES.includes(job.item_type)) {
         const { rows: questions } = await tx.query<QuestionPackRow>(
           `select ${QUESTION_PACK_COLUMNS} from content.questions where question_id = $1 and version = $2`,
-          [job.item_id, job.version],
+          [job.question_id, job.version],
         );
         question = questions[0];
         // The admin port checked this when it queued the job, and question versions are never rewritten.
@@ -160,6 +163,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       const artifacts = buildArtifacts({
         itemId: job.item_id,
         itemType: job.item_type,
+        questionId: job.question_id,
         courseId: job.course_id,
         premium: job.premium,
         topicIds: job.topic_ids,
@@ -178,11 +182,13 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
           where item_id = $1 and version = $2`,
         [job.item_id, job.version, artifacts.contentHash, contextPackKey ?? null],
       );
-      // `published_version` stays in step until the contract migration drops it.
+      // `published_version` stays in step until the contract migration drops it. An exercise moved to another lesson takes
+      // the position saved with that version now (ADR-0049).
       await tx.query(
         `update content.items set published_version = $2, unpublished_at = null,
            published_version_en = case when 'en' = any($3) then $2 else published_version_en end,
-           published_version_sv = case when 'sv' = any($3) then $2 else published_version_sv end
+           published_version_sv = case when 'sv' = any($3) then $2 else published_version_sv end,
+           position = coalesce((select (body ->> 'position')::int from content.item_versions where item_id = $1 and version = $2 limit 1), position)
          where id = $1`,
         [job.item_id, job.version, locales],
       );

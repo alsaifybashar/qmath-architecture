@@ -4,7 +4,17 @@ import type { HttpResult, ValidationIssue } from '@qmath/server';
 import { z } from 'zod';
 import { createJob } from '../../admin/index.js';
 import type { AdminContext, WithAdmin } from '../../admin/index.js';
-import type { AssetUploadInput, CmsCourseInput, CmsLessonInput, CmsVersionInput, ContentAdminPort, ExamQuestionInput, QuestionInput } from './index.js';
+import type {
+  AssetUploadInput,
+  CmsCourseInput,
+  CmsLessonInput,
+  CmsVersionInput,
+  ContentAdminPort,
+  ExamQuestionInput,
+  ExerciseAttachInput,
+  ExerciseInput,
+  QuestionInput,
+} from './index.js';
 
 /** Next.js 15 passes dynamic segments as a promise. */
 export interface CmsRouteArgs {
@@ -48,6 +58,11 @@ const questionSchema = z.strictObject({
   premium: z.boolean().optional(),
 });
 const examQuestionSchema = questionSchema.extend({ topicIds: z.array(opaqueId).min(1).max(20) });
+/** content.items.position is a Postgres integer. */
+const position = z.number().int().min(0).max(2_147_483_647).optional();
+const exerciseAttachSchema = z.strictObject({ lessonId: opaqueId, position });
+const exerciseSchema = questionSchema.extend(exerciseAttachSchema.shape);
+const questionUpdateSchema = questionSchema.extend({ lessonId: opaqueId.optional(), position });
 
 const EDITOR: readonly AdminGroup[] = ['cms-editor'];
 const REVIEWER: readonly AdminGroup[] = ['cms-reviewer'];
@@ -198,9 +213,22 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
     createExamQuestion: write(EDITOR, 'cms.question.create', course, async (ctx, raw, args) =>
       ok(await port.createExamQuestion(ctx.admin, await idOf(args, 'courseId'), parse<ExamQuestionInput>(examQuestionSchema, raw)), 201),
     ),
+    /** `POST /v1/cms/courses/{courseId}/exercises`: 201, the question and its exercise item at version 1 (ADR-0049). */
+    createExercise: write(EDITOR, 'cms.question.create', course, async (ctx, raw, args) =>
+      ok(await port.createExercise(ctx.admin, await idOf(args, 'courseId'), parse<ExerciseInput>(exerciseSchema, raw)), 201),
+    ),
     /** `PUT /v1/cms/question-bank/{questionId}`: the next version. */
     updateQuestion: write(EDITOR, 'cms.question.update', question, async (ctx, raw, args) =>
-      ok(await port.updateQuestion(ctx.admin, await idOf(args, 'questionId'), parse<QuestionInput>(questionSchema, raw))),
+      ok(await port.updateQuestion(ctx.admin, await idOf(args, 'questionId'), parse<QuestionInput>(questionUpdateSchema, raw))),
+    ),
+    /** `POST /v1/cms/question-bank/{questionId}/exercise`: 201, a new exercise item for the question (ADR-0049). */
+    attachExercise: write(EDITOR, 'cms.question.attach', question, async (ctx, raw, args) => {
+      const lesson = parse<ExerciseAttachInput>(exerciseAttachSchema, raw);
+      return ok(await port.attachItem(ctx.admin, await idOf(args, 'questionId'), { itemType: 'exercise', ...lesson }), 201);
+    }),
+    /** `POST /v1/cms/question-bank/{questionId}/exam-question`: 201, a new examQuestion item; any body is ignored. */
+    attachExamQuestion: write(EDITOR, 'cms.question.attach', question, async (ctx, _raw, args) =>
+      ok(await port.attachItem(ctx.admin, await idOf(args, 'questionId'), { itemType: 'examQuestion' }), 201),
     ),
   };
 }

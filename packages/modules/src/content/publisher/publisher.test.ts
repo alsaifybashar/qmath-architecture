@@ -226,7 +226,7 @@ describe('content publisher', () => {
     expect((await publish()).succeeded).toBe(1);
   });
 
-  const examJob = { id: JOB, item_id: ITEM, version: 2, action: 'publish', status: 'queued', correlation_id: null, item_type: 'examQuestion', course_id: COURSE, premium: false, topic_ids: [] };
+  const examJob = { id: JOB, item_id: ITEM, version: 2, action: 'publish', status: 'queued', correlation_id: null, item_type: 'examQuestion', course_id: COURSE, premium: false, topic_ids: [], question_id: ITEM };
 
   const both = [{ locale: 'en', status: 'approved', body: { markdown: 'What is 2+2?' } }, { locale: 'sv', status: 'approved', body: { markdown: 'Vad är 2+2?' } }];
 

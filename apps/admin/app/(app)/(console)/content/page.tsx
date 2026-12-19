@@ -71,7 +71,8 @@ export default async function ContentPage({
                     <li key={id}>
                       <Link href={`/content/items/${id}`}>
                         <code>{id}</code>
-                      </Link>
+                      </Link>{' '}
+                      <Link href={`/content/questions?course=${c.courseId}&lesson=${id}`}>{m.newExercise}</Link>
                     </li>
                   ))}
                 </ul>

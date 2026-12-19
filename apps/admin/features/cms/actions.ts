@@ -6,6 +6,9 @@ import { redirect } from 'next/navigation';
 import { POST as uploadUrlRoute } from '../../app/api/admin/v1/cms/assets/upload-url/route';
 import { POST as createCourseRoute } from '../../app/api/admin/v1/cms/courses/route';
 import { POST as createExamQuestionRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route';
+import { POST as createExerciseRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/exercises/route';
+import { POST as attachExamQuestionRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/exam-question/route';
+import { POST as attachExerciseRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/exercise/route';
 import { POST as createLessonRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/lessons/route';
 import { PUT as updateQuestionRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/route';
 import { POST as unpublishRoute } from '../../app/api/admin/v1/cms/items/[itemId]/unpublish/route';
@@ -19,6 +22,7 @@ import { ASSET_MAX_BYTES, ASSET_TYPES, parseWidgets } from './widgets';
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const VERSION = /^[1-9]\d{0,8}$/;
+const POSITION = /^\d{1,9}$/;
 const TOTP_CODE = /^\d{6}$/;
 const TUTOR_MODES = ['hint', 'socratic', 'full', 'off'];
 /** api.md's publish `extra.missing[]` entries (ADR-0047). */
@@ -158,9 +162,9 @@ const json = (text: string): { ok: true; value: unknown } | { ok: false } => {
 };
 
 /**
- * Creates an exam question under `courseId` (ADR-0045), or saves the next version of `questionId`, with its answer key and
- * step-by-step solution (ADR-0047). The route validates the whole body against admin.yaml. A symbolic key, or one that is
- * not JSON, is sent as text, so it can be typed as written.
+ * Creates an exam question under `courseId` (ADR-0045), or an exercise when a `lessonId` comes with it (ADR-0049), or saves
+ * the next version of `questionId`, with its answer key and step-by-step solution (ADR-0047). The route validates the
+ * whole body against admin.yaml. A symbolic key, or one that is not JSON, is sent as text, so it can be typed as written.
  */
 export async function saveQuestion(_previous: SaveState, formData: FormData): Promise<SaveState> {
   await requireSection('content');
@@ -173,7 +177,17 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
   const tolerance = field(formData, 'tolerance').trim();
   const optional = (name: string) => (field(formData, name).trim() === '' ? {} : { [name]: field(formData, name).trim() });
   const creating = courseId !== '';
-  if ((creating ? !ULID.test(courseId) || questionId !== '' : !ULID.test(questionId)) || keyText === '' || !rubric.ok || (tolerance !== '' && !Number.isFinite(Number(tolerance)))) {
+  const lessonId = field(formData, 'lessonId').trim();
+  const position = field(formData, 'position').trim();
+  const topicIds = field(formData, 'topicIds').split(/[\s,]+/).filter(Boolean);
+  if (
+    (creating ? !ULID.test(courseId) || questionId !== '' : !ULID.test(questionId)) ||
+    keyText === '' ||
+    !rubric.ok ||
+    (tolerance !== '' && !Number.isFinite(Number(tolerance))) ||
+    (lessonId !== '' && !ULID.test(lessonId)) ||
+    (position !== '' && !POSITION.test(position))
+  ) {
     return { error: 'VALIDATION_FAILED' };
   }
   const body = {
@@ -185,14 +199,37 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
     ...optional('units'),
     ...optional('symbolicForm'),
     ...(rubric.value === undefined ? {} : { rubric: rubric.value }),
-    ...(creating
-      ? { topicIds: field(formData, 'topicIds').split(/[\s,]+/).filter(Boolean), ...(formData.get('premium') === 'true' ? { premium: true } : {}) }
-      : {}),
+    ...(creating && (topicIds.length > 0 || lessonId === '') ? { topicIds } : {}),
+    ...(creating && formData.get('premium') === 'true' ? { premium: true } : {}),
+    ...(lessonId === '' ? {} : { lessonId }),
+    ...(position === '' ? {} : { position: Number(position) }),
   };
-  const r = creating
-    ? await callAdmin(createExamQuestionRoute as Handler, `/cms/courses/${courseId}/exam-questions`, { method: 'POST', body }, { params: Promise.resolve({ courseId }) })
-    : await callAdmin(updateQuestionRoute as Handler, `/cms/question-bank/${questionId}`, { method: 'PUT', body }, { params: Promise.resolve({ questionId }) });
+  const params = { params: Promise.resolve(creating ? { courseId } : { questionId }) };
+  const r = !creating
+    ? await callAdmin(updateQuestionRoute as Handler, `/cms/question-bank/${questionId}`, { method: 'PUT', body }, params)
+    : lessonId === ''
+      ? await callAdmin(createExamQuestionRoute as Handler, `/cms/courses/${courseId}/exam-questions`, { method: 'POST', body }, params)
+      : await callAdmin(createExerciseRoute as Handler, `/cms/courses/${courseId}/exercises`, { method: 'POST', body }, params);
   if (!r.ok) return { error: r.code, ...(r.correlationId === undefined ? {} : { ref: r.correlationId }) };
   const id = (r.body as { questionId?: unknown }).questionId;
   redirect(`/content/questions?${typeof id === 'string' && ULID.test(id) ? `edit=${id}&` : ''}done=question${refOf(r.correlationId)}`);
+}
+
+/**
+ * Backs an exercise in a lesson, or an exam question, with an existing question (ADR-0049). The new item opens as a draft
+ * at the question's latest version; the route refuses a second item of a type and a question without a course.
+ */
+export async function attachItem(formData: FormData): Promise<void> {
+  await requireSection('content');
+  const questionId = field(formData, 'questionId');
+  const lessonId = field(formData, 'lessonId').trim();
+  const exercise = field(formData, 'itemType') === 'exercise';
+  if (!ULID.test(questionId) || (exercise && !ULID.test(lessonId))) redirect('/content/questions?error=VALIDATION_FAILED');
+  const params = { params: Promise.resolve({ questionId }) };
+  const r = exercise
+    ? await callAdmin(attachExerciseRoute as Handler, `/cms/question-bank/${questionId}/exercise`, { method: 'POST', body: { lessonId } }, params)
+    : await callAdmin(attachExamQuestionRoute as Handler, `/cms/question-bank/${questionId}/exam-question`, { method: 'POST' }, params);
+  const itemId = r.ok ? (r.body as { itemId?: unknown }).itemId : undefined;
+  if (typeof itemId === 'string' && ULID.test(itemId)) redirect(`/content/items/${itemId}?done=attached${refOf(r.correlationId)}`);
+  redirect(`/content/questions?error=${encodeURIComponent(r.ok ? 'INTERNAL' : r.code)}${refOf(r.correlationId)}`);
 }

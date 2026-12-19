@@ -111,18 +111,23 @@ export interface QuestionDraft {
 const QUESTION_TYPES = ['mc', 'tf', 'numeric', 'symbolic', 'aiGraded'];
 
 /**
- * An exam question with its answer key and step-by-step solution (ADR-0045, ADR-0047). Created under `courseId`, or saved
- * as the next version of `questionId`, which writes the item's versions in both languages at the same number. The
+ * A question with its answer key and step-by-step solution (ADR-0045, ADR-0047). Created under `courseId` as an exam
+ * question, or as an exercise of `lessonId` (ADR-0049), or saved as the next version of `questionId`, which writes the
+ * versions of every item it backs in both languages at the same number; `exercise` offers moving its exercise. The
  * solutions are rendered live as students will see them on the review.
  */
 export function QuestionEditor({
   courseId,
   questionId,
+  lessonId,
+  exercise = false,
   initial,
   m,
 }: {
   courseId?: string;
   questionId?: string;
+  lessonId?: string;
+  exercise?: boolean;
   initial: QuestionDraft;
   m: CmsMessages;
 }) {
@@ -170,11 +175,23 @@ export function QuestionEditor({
         {m.rubric}
         <textarea name="rubric" value={draft.rubric} onChange={set('rubric')} rows={3} spellCheck={false} />
       </label>
+      {lessonId === undefined && !exercise ? null : (
+        <>
+          <label>
+            {m.lessonId}
+            <input name="lessonId" defaultValue={lessonId} required={lessonId !== undefined} pattern="[0-9A-HJKMNP-TV-Z]{26}" maxLength={26} spellCheck={false} />
+          </label>
+          <label>
+            {m.position}
+            <input name="position" inputMode="numeric" pattern="[0-9]{1,9}" maxLength={9} />
+          </label>
+        </>
+      )}
       {courseId === undefined ? null : (
         <>
           <label>
-            {m.topicIds}
-            <input name="topicIds" required spellCheck={false} />
+            {lessonId === undefined ? m.topicIds : m.topicIdsExercise}
+            <input name="topicIds" required={lessonId === undefined} spellCheck={false} />
           </label>
           <label>
             <input type="checkbox" name="premium" value="true" /> {m.premiumQuestion}

@@ -1,0 +1,76 @@
+import type { AdminIdentity } from '@qmath/authz';
+import { ulid } from '@qmath/server';
+import { describe, expect, it } from 'vitest';
+import { createContentAdmin } from '../../../src/content/admin/index.js';
+import { createContentPublisher } from '../../../src/content/publisher/index.js';
+import { publishedExercises } from '../../../src/content/repo/content-repo.js';
+import { rolledBackContentDb } from './rolled-back-db.js';
+
+// QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
+const url = process.env['QMATH_TEST_DATABASE_URL'];
+const CORR = 'corr-content-exercise-0001';
+const stem = { en: 'What is 3 + 4?', sv: 'Vad är 3 + 4?' };
+const solution = { en: '$3 + 4 = 7$.', sv: '$3 + 4 = 7$.' };
+const TOPIC = '01JTESTT0P1C00000000000002';
+
+describe.skipIf(url === undefined)('exercise authoring (ADR-0049) against Postgres as qm_content', () => {
+  it('creates an exercise in a lesson, attaches an exam question to it, versions both together and publishes each on its own', async () => {
+    const { db, owner, rollback } = await rolledBackContentDb(url as string);
+    try {
+      const author: AdminIdentity = { adminId: ulid(), groups: ['cms-editor'] };
+      const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
+      const cms = createContentAdmin(db);
+      const { courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } });
+      const title = { en: 'Lesson', sv: 'Lektion' };
+      const [lesson, other] = [await cms.createLesson(author, courseId, { title }), await cms.createLesson(author, courseId, { title })];
+      const write = { type: 'numeric' as const, stem, answerKey: 7 };
+
+      const first = await cms.createExercise(author, courseId, { ...write, lessonId: lesson.itemId, topicIds: [TOPIC] });
+      const second = await cms.createExercise(author, courseId, { ...write, lessonId: lesson.itemId, topicIds: [TOPIC] });
+      const id = first.questionId;
+      expect(await cms.getItem(author, id)).toMatchObject({ itemType: 'exercise', questionId: id, lessonId: lesson.itemId, position: 0, latestVersion: 1 });
+      expect(await cms.getItem(author, second.questionId)).toMatchObject({ position: 1 });
+      await expect(cms.createExercise(author, courseId, { ...write, lessonId: lesson.itemId })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+      await expect(cms.createVersion(author, id, { locale: 'en', body: 'x', changeNote: 'n' })).rejects.toMatchObject({ code: 'CONFLICT' });
+
+      const exam = await cms.attachItem(author, id, { itemType: 'examQuestion' });
+      expect(exam).toMatchObject({ itemType: 'examQuestion', courseId, questionId: id, latestVersion: 1 });
+      await expect(cms.attachItem(author, id, { itemType: 'exercise', lessonId: lesson.itemId })).rejects.toMatchObject({ code: 'CONFLICT' });
+
+      expect((await cms.updateQuestion(author, id, { ...write, solution, lessonId: other.itemId, position: 4 })).version).toBe(2);
+      const v2 = await owner.query(`select item_id, locale, body from content.item_versions where version = 2 and item_id = any($1) order by item_id, locale`, [
+        [id, exam.itemId],
+      ]);
+      expect(v2.rows.map((r) => [r.item_id, r.locale])).toEqual(
+        [id, exam.itemId].sort().flatMap((item) => [[item, 'en'], [item, 'sv']]),
+      );
+      expect(v2.rows.find((r) => r.item_id === id && r.locale === 'sv')?.body).toEqual({ markdown: stem.sv, stem: stem.sv, type: 'numeric', lessonId: other.itemId, position: 4 });
+      expect(await cms.getItem(author, id)).toMatchObject({ position: 0 });
+
+      const stored: string[] = [];
+      const publish = createContentPublisher({
+        db,
+        store: { putPublic: async () => undefined, putPremium: async () => undefined, putPrivate: async (key) => void stored.push(key) },
+        purge: async () => undefined,
+      });
+      for (const itemId of [id, exam.itemId]) {
+        await cms.submitVersion(author, itemId, 2);
+        await cms.approveVersion(approver, itemId, 2);
+        await cms.publishVersion(approver, itemId, 2, { correlationId: CORR });
+        expect((await publish()).succeeded).toBe(1);
+      }
+      expect(stored).toEqual([`grading-packs/${id}/2.json`, `grading-packs/${id}/2.json`]);
+      expect(await cms.getItem(author, id)).toMatchObject({ state: 'published', position: 4, lessonId: other.itemId });
+      const listed = await db.run({ kind: 'system' }, (tx) => publishedExercises(tx, courseId, other.itemId, 'sv', false));
+      expect(listed.map((r) => r.exercise_id)).toEqual([id]);
+
+      const { items } = await cms.listQuestions(author, { cursor: { id: ulid() }, limit: 50 });
+      expect(items.find((q) => q.questionId === id)?.items).toEqual([
+        { itemId: exam.itemId, itemType: 'examQuestion' },
+        { itemId: id, itemType: 'exercise' },
+      ]);
+    } finally {
+      await rollback();
+    }
+  });
+});

@@ -1,8 +1,9 @@
 import type { AdminComponents } from '@qmath/contracts/api';
 import Link from 'next/link';
 import { GET as listQuestions } from '../../../../api/admin/v1/cms/question-bank/route';
+import { attachItem } from '../../../../../features/cms/actions';
 import { QuestionEditor, type QuestionDraft } from '../../../../../features/cms/editor';
-import { cmsMessages, outcome } from '../../../../../features/cms/messages';
+import { cmsMessages, outcome, type CmsMessages } from '../../../../../features/cms/messages';
 import { callAdmin, requireSection } from '../../../../../features/ops/admin-call';
 import { Notice } from '../../../../../features/ops/views';
 import '../../../../../features/ops/ops.css';
@@ -29,19 +30,54 @@ const draftOf = (x: Question): QuestionDraft => ({
   solutionSv: x.solution?.sv ?? '',
 });
 
+/** The items a question backs, and a form to back the missing kind; a question without an item has no course (ADR-0049). */
+function QuestionItems({ question, m }: { question: Question; m: CmsMessages }) {
+  const items = question.items ?? [];
+  const has = (t: string) => items.some((i) => i.itemType === t);
+  return (
+    <>
+      {items.map((i) => (
+        <span key={i.itemId}>
+          <Link href={`/content/items/${i.itemId}`}>{i.itemType}</Link>{' '}
+        </span>
+      ))}
+      {items.length === 0 || has('examQuestion') ? null : (
+        <form action={attachItem}>
+          <input type="hidden" name="questionId" value={question.questionId} />
+          <input type="hidden" name="itemType" value="examQuestion" />
+          <button type="submit">{m.useAsExamQuestion}</button>
+        </form>
+      )}
+      {items.length === 0 || has('exercise') ? null : (
+        <form action={attachItem}>
+          <input type="hidden" name="questionId" value={question.questionId} />
+          <input type="hidden" name="itemType" value="exercise" />
+          <label>
+            {m.lessonId}
+            <input name="lessonId" required pattern="[0-9A-HJKMNP-TV-Z]{26}" maxLength={26} spellCheck={false} />
+          </label>
+          <button type="submit">{m.useAsExercise}</button>
+        </form>
+      )}
+    </>
+  );
+}
+
 /**
- * The question bank, newest first. `?course=` opens a new exam question for that course; `?edit=` opens a question of
- * this page in the editor (answer key and step-by-step solution, ADR-0045, ADR-0047).
+ * The question bank, newest first. `?course=` opens a new exam question for that course, with `&lesson=` an exercise of
+ * that lesson; `?edit=` opens a question of this page in the editor (answer key and step-by-step solution, ADR-0045,
+ * ADR-0047, ADR-0049).
  */
 export default async function QuestionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string; edit?: string; course?: string; done?: string; error?: string; ref?: string }>;
+  searchParams: Promise<{ cursor?: string; edit?: string; course?: string; lesson?: string; done?: string; error?: string; ref?: string }>;
 }) {
   const { title } = await requireSection('content');
   const q = await searchParams;
   const cursor = typeof q.cursor === 'string' ? q.cursor : undefined;
   const course = typeof q.course === 'string' && ULID.test(q.course) ? q.course : undefined;
+  const lesson = typeof q.lesson === 'string' && ULID.test(q.lesson) ? q.lesson : undefined;
   const query = cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`;
   const [m, list] = await Promise.all([
     cmsMessages(),
@@ -65,16 +101,27 @@ export default async function QuestionsPage({
       )}
       {course === undefined ? null : (
         <section aria-labelledby="qc-question">
-          <h2 id="qc-question">{m.newExamQuestion}</h2>
-          <QuestionEditor courseId={course} initial={BLANK} m={m} />
+          <h2 id="qc-question">{lesson === undefined ? m.newExamQuestion : m.newExercise}</h2>
+          <QuestionEditor courseId={course} {...(lesson === undefined ? {} : { lessonId: lesson })} initial={BLANK} m={m} />
         </section>
       )}
       {editing === undefined ? null : (
         <section aria-labelledby="qc-question">
           <h2 id="qc-question">
-            {m.editSolution}: <code>{editing.questionId}</code> <Link href={`/content/items/${editing.questionId}`}>{m.reviewItem}</Link>
+            {m.editSolution}: <code>{editing.questionId}</code>{' '}
+            {(editing.items ?? []).map((i) => (
+              <Link key={i.itemId} href={`/content/items/${i.itemId}`}>
+                {m.reviewItem} ({i.itemType}){' '}
+              </Link>
+            ))}
           </h2>
-          <QuestionEditor key={`${editing.questionId}-${editing.version}`} questionId={editing.questionId} initial={draftOf(editing)} m={m} />
+          <QuestionEditor
+            key={`${editing.questionId}-${editing.version}`}
+            questionId={editing.questionId}
+            exercise={(editing.items ?? []).some((i) => i.itemType === 'exercise')}
+            initial={draftOf(editing)}
+            m={m}
+          />
         </section>
       )}
       {!list.ok ? (
@@ -90,6 +137,7 @@ export default async function QuestionsPage({
               <th scope="col">{m.question}</th>
               <th scope="col">{m.version}</th>
               <th scope="col">{m.solution}</th>
+              <th scope="col">{m.items}</th>
               <th scope="col">
                 <span className="qo-sr">{m.edit}</span>
               </th>
@@ -107,6 +155,9 @@ export default async function QuestionsPage({
                   </td>
                   <td>{x.version}</td>
                   <td className={missing.length > 0 ? 'qo-error' : undefined}>{missing.length > 0 ? `${m.solutionMissing} ${missing.join(', ')}` : m.solutionComplete}</td>
+                  <td>
+                    <QuestionItems question={x} m={m} />
+                  </td>
                   <td>
                     <Link href={editLink(x.questionId)}>{m.editSolution}</Link>
                   </td>
