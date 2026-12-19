@@ -162,6 +162,47 @@ describe.skipIf(url === undefined)('AI grader against Postgres', () => {
     }
   });
 
+  it('a save that dies commits neither the grade nor the spend; the retry grades once and the sweep settles the abandoned reservation', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await ensurePendingAi(owner);
+      await owner.query('delete from pgmq.q_tutor_ai_grading');
+      await seedPools(owner, { free: BIG, paid: BIG });
+      const db = dbFor('tutor');
+      let crashes = 1;
+      // The save transaction dies at its outbox insert once, as a crash after the model call would.
+      const flaky: ModuleDb = {
+        ...db,
+        run: (actor, fn) =>
+          db.run(actor, (tx) =>
+            fn({
+              query: <R extends object>(text: string, values?: readonly unknown[]) =>
+                text.includes('.outbox') && crashes-- > 0 ? Promise.reject(new Error('connection lost')) : tx.query<R>(text, values),
+            }),
+          ),
+      };
+      const fake = fakeBedrock();
+      const { consume } = grader(flaky, fake.bedrock);
+      await enqueue(owner, requested(id(15)));
+
+      expect(await consume()).toMatchObject({ read: 1, failed: 1 });
+      expect(await accounting(owner)).toMatchObject({ graded: 1, reservations: ['reserved'] });
+      expect(await outbox(owner, 'ai.grading.completed', id(4), 'requestId')).toEqual([]);
+
+      await owner.query('update pgmq.q_tutor_ai_grading set vt = now()');
+      expect(await consume()).toMatchObject({ read: 1, handled: 1 });
+      expect(fake.sent).toEqual([HAIKU, HAIKU]);
+      expect(await outbox(owner, 'ai.grading.completed', id(4), 'requestId')).toEqual([expect.objectContaining({ status: 'COMPLETED' })]);
+      expect((await owner.query('select count(*)::int as n from pgmq.q_tutor_ai_grading')).rows).toEqual([{ n: 0 }]);
+
+      await owner.query(`update tutor.reservations set created_at = now() - interval '11 minutes' where status = 'reserved'`);
+      await owner.query('select tutor.sweep_reservations()');
+      expect(await accounting(owner)).toEqual({ graded: 1, reserved: 0, reservations: ['settled', 'settled'] });
+    } finally {
+      await rollback();
+    }
+  });
+
   it('parks a request that still fails on its 5th read as PENDING_AI, never in the dead-letter queue', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {

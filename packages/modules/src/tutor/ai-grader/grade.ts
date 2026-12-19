@@ -42,7 +42,7 @@ export interface GradingMessage {
 type Completed = EventData<'ai.grading.completed'>;
 type Status = Completed['status'];
 type Result = Omit<Completed, 'requestId' | 'attemptId' | 'status' | 'promptVersion'>;
-type Outcome = { status: Status; result?: Result } | { park: 'budget'; quotaResetsAt?: string };
+type Outcome = { status: Status; result?: Result; reservation?: Reservation } | { park: 'budget'; quotaResetsAt?: string };
 interface Input {
   item: ConsumedEvent<'ai.grading.requested'>['data']['items'][number];
   answer: string;
@@ -83,10 +83,12 @@ function answerKey(userId: string, key: string): string | undefined {
 
 /**
  * Grades one `ai.grading.requested` from `tutor_ai_grading` (README §5.4, ADR-0015, ADR-0035, ADR-0047). No transaction
- * is open during a Storage read or a model call: a short one checks the request, `reserve` commits the reservation on
- * its own, the models run, `settle` commits, and a last short one records the result (outbox, processed event,
- * archive). A crash in between leaves the message to come back after its visibility timeout and the reservation to the
- * sweep, which settles it at its worst case; recording is idempotent on `meta.eventId`.
+ * is open during a Storage read or a model call. (1) Short transactions check the request (processed event, tombstone,
+ * replay) and, after the Storage reads, `reserve` the worst case against the hard cap. (2) The models run with no
+ * connection held. (3) One short transaction saves the result: outbox event, processed event, archive and the settled
+ * cost commit together or not at all. A crash before (3) commits leaves the message to come back after its visibility
+ * timeout and the open reservation to the sweep, which settles it at its worst case and gives its answers back. After
+ * (3) a redelivery finds the processed event and is a no-op.
  *
  * Each answer is graded step by step by Haiku and escalated to Sonnet on low confidence or when it contradicts the
  * symbolic check; oversized ones go straight to Sonnet. If Sonnet is unavailable (ladder or breaker) Haiku's grade
@@ -165,10 +167,16 @@ export function createAiGrader(deps: AiGraderDeps) {
       if (m.readCt < MAX_READS) throw error;
       return inTx((tx) => park(tx, 'error'));
     }
-    return inTx((tx) => ('park' in outcome ? park(tx, outcome.park, outcome.quotaResetsAt) : finish(tx, outcome.status, outcome.result)));
+    if ('park' in outcome) {
+      const { park: reason, quotaResetsAt } = outcome;
+      return inTx((tx) => park(tx, reason, quotaResetsAt));
+    }
+    const { status, result, reservation } = outcome;
+    const save = (tx: Sql) => finish(tx, status, result);
+    return reservation ? quotas.settle(reservation, result?.costMicroUsd, save) : inTx(save);
   };
 
-  /** Everything outside a transaction: Storage, reservation, models, feedback files, settlement. Throws to retry. */
+  /** Storage, reservation, models and feedback files; the caller saves the result and settles. Throws to retry. */
   async function gradeRequest(event: ConsumedEvent<'ai.grading.requested'>, keys: string[]): Promise<Outcome> {
     const d = event.data;
     const inputs: Input[] = await Promise.all(
@@ -181,6 +189,9 @@ export function createAiGrader(deps: AiGraderDeps) {
 
     let reservation: Reservation;
     try {
+      // shortcut: a retry after a crash mid-call reserves again while the abandoned reservation still holds its answers,
+      // until the sweep (within 15 min) settles it and gives them back; link reservations to the request if such
+      // retries get parked for the grading quota.
       reservation = await quotas.reserve({
         reservationId: ulid(),
         userId: d.userId,
@@ -265,13 +276,13 @@ export function createAiGrader(deps: AiGraderDeps) {
     } catch (error) {
       if (charged) {
         // Bedrock may have charged: keep the cap true with the reserved worst case, but give the answers back to the
-        // student's quota, since the retry counts them again.
-        await quotas.settle(reservation, undefined);
-        await deps.db.run({ kind: 'system' }, (sql) =>
+        // student's quota, since the retry counts them again. One transaction, as the sweep does it after a crash. Both
+        // counter rows, as reserve and release lock them, so the lock order stays the same.
+        await quotas.settle(reservation, undefined, (sql) =>
           sql.query(
-            `update tutor.usage_counters set graded = greatest(graded - $3, 0)
-              where user_id = $1 and period = 'month' and period_start = $2::date`,
-            [reservation.userId, reservation.month, reservation.units],
+            `update tutor.usage_counters set graded = greatest(graded - $4, 0)
+              where user_id = $1 and ((period = 'day' and period_start = $2::date) or (period = 'month' and period_start = $3::date))`,
+            [reservation.userId, reservation.day, reservation.month, reservation.units],
           ),
         );
       } else {
@@ -282,10 +293,9 @@ export function createAiGrader(deps: AiGraderDeps) {
 
     const calls = graded.flatMap((g) => g.calls);
     const costMicroUsd = calls.reduce((s, c) => s + c.cost, 0);
-    // shortcut: a crash after this settle and before recording counts the answers again on the retry; fine while crashes are rare.
-    await quotas.settle(reservation, costMicroUsd);
     return {
       status: 'COMPLETED',
+      reservation,
       result: {
         items: graded.map((g) => g.item),
         // The contract has no Sonnet-only path: an oversized answer graded by Sonnet alone reports haiku+sonnet too.

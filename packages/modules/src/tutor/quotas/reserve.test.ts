@@ -46,7 +46,7 @@ function setup(patch: Partial<State> = {}) {
   const both = (f: (c: State['day']) => void) => [s.day, s.month].forEach(f);
   const { db, calls } = fakeDb((text, v) => {
     if (s.dbDown) return new Error('connect ECONNREFUSED');
-    if (text.startsWith('set local')) return [];
+    if (text.startsWith('set local') || text === 'select also') return [];
     if (text.includes('from tutor.tier_projection')) {
       if (s.conflicts > 0) {
         s.conflicts--;
@@ -253,6 +253,27 @@ describe('settle and release', () => {
     await quotas.settle(r, 1234.2);
     expect(s.pools[1]).toMatchObject({ reserved: 0, spent: 1235 });
     expect(s.month.spend).toBe(1235);
+  });
+
+  it('runs `also` first, in the same transaction as the spend, and returns its result', async () => {
+    const { s, quotas, calls } = setup();
+    const r = await quotas.reserve(input());
+    const from = calls.length;
+    expect(await quotas.settle(r, 500, async (tx) => (await tx.query('select also'), 'saved'))).toBe('saved');
+    const texts = calls.slice(from).map((c) => c.text);
+    expect(texts.slice(0, 2)).toEqual([expect.stringMatching(/^set local lock_timeout/), 'select also']);
+    expect(texts.slice(1).some((t) => t.startsWith('set local'))).toBe(false);
+    expect(texts.at(-1)).toContain('tutor.settle_spend');
+    expect(must(s.pools[1])).toMatchObject({ reserved: 0, spent: 500 });
+  });
+
+  it('settles nothing when `also` fails, so the reservation stays open for the sweep', async () => {
+    const { s, quotas } = setup();
+    const r = await quotas.reserve(input());
+    const e = await fails(quotas.settle(r, 500, async () => { throw new Error('outbox down'); }));
+    expect(e.code).toBe('TUTOR_UNAVAILABLE');
+    expect(must(s.pools[1])).toMatchObject({ reserved: 20_000, spent: 0 });
+    expect(must(s.reservations.get(RES)).status).toBe('reserved');
   });
 
   it('charges the reserved worst case when the call ended without usage', async () => {

@@ -53,14 +53,19 @@ interface Options {
   recordedElsewhere?: boolean;
   processed?: boolean;
   tombstoned?: boolean;
-  /** The recording transaction fails (the function dies after grading). */
+  /** The save transaction fails (the function dies after grading). */
   crashOnRecord?: boolean;
 }
+
+const SYSTEM = { kind: 'system' } as const;
 
 function setup(o: Options = {}) {
   const log: string[] = [];
   const emitted: { type: string; data: Record<string, unknown> }[] = [];
   const sql: string[] = [];
+  /** The statements of each committed transaction, in order. */
+  const txs: string[][] = [];
+  const recorded = new Set<unknown>(o.processed ? ['01JF9A0000000000000000000E'] : []);
   let open = 0;
   /** Set when a Storage read or a model call ran with a transaction open. */
   const heldDuring: string[] = [];
@@ -68,18 +73,25 @@ function setup(o: Options = {}) {
     run: async (_actor, fn) => {
       open += 1;
       const pending: { type: string; data: Record<string, unknown> }[] = [];
+      const statements: string[] = [];
+      const records: unknown[] = [];
       const tx: Sql = {
         query: async <R extends object>(text: string, values: readonly unknown[] = []) => {
           sql.push(text);
+          statements.push(text);
           if (text.includes('.outbox')) {
             if (o.crashOnRecord) throw new Error('connection lost');
             const env = JSON.parse(String(values[3])) as { 'detail-type': string; data: Record<string, unknown> };
             pending.push({ type: env['detail-type'], data: env.data });
           }
           const rows = (r: unknown[]) => ({ rows: r as R[] });
-          if (text.startsWith('select 1 from tutor.processed_events')) return rows(o.processed ? [{}] : []);
+          if (text.startsWith('select 1 from tutor.processed_events')) return rows(recorded.has(values[0]) ? [{}] : []);
           if (text.startsWith('select 1 from tutor.tombstones')) return rows(o.tombstoned ? [{}] : []);
-          if (text.startsWith('insert into tutor.processed_events')) return rows(o.recordedElsewhere ? [] : [{ event_id: 'e' }]);
+          if (text.startsWith('insert into tutor.processed_events')) {
+            if (o.recordedElsewhere || recorded.has(values[0])) return rows([]);
+            records.push(values[0]);
+            return rows([{ event_id: values[0] }]);
+          }
           if (text.includes('select daily_redrives')) return rows(o.parked ? [{ daily_redrives: o.redrives ?? 0 }] : []);
           if (text.includes('insert into tutor.pending_ai_grading')) return rows([{ parked: !o.parked }]);
           return rows([]);
@@ -88,6 +100,8 @@ function setup(o: Options = {}) {
       try {
         const out = await fn(tx);
         emitted.push(...pending);
+        for (const r of records) recorded.add(r);
+        txs.push(statements);
         return out;
       } finally {
         open -= 1;
@@ -107,7 +121,14 @@ function setup(o: Options = {}) {
         day: '2026-12-18', month: '2026-12-01', amountMicros: 9_999, step, remaining: { daily: 0, monthly: 0, deepDaily: 0, grading: 5 },
       };
     },
-    settle: async (_r: Reservation, actual: number | undefined) => void log.push(`settle:${actual}`),
+    // Like the real settle: `also` first, then the spend, in one transaction.
+    settle: (r: Reservation, actual: number | undefined, also?: (tx: Sql) => Promise<unknown>) =>
+      db.run(SYSTEM, async (tx) => {
+        const out = await also?.(tx);
+        await tx.query('select tutor.settle_spend($1, $2)', [r.reservationId, actual]);
+        log.push(`settle:${actual}`);
+        return out;
+      }),
     release: async () => void log.push('release'),
   } as Quotas;
   const sent: string[] = [];
@@ -138,7 +159,7 @@ function setup(o: Options = {}) {
   const run = (e = request(), readCt = 1, replayName: string | null = null) => grade({ msgId: '7', readCt, replayName, event: e });
   const completed = () => emitted.filter((e) => e.type === 'ai.grading.completed').map((e) => e.data);
   const parkSql = () => sql.find((s) => s.includes('insert into tutor.pending_ai_grading'));
-  return { run, log, emitted, completed, sent, feedback, sql, heldDuring, parkSql, reserved: () => reserved };
+  return { run, log, emitted, completed, sent, feedback, sql, txs, heldDuring, parkSql, reserved: () => reserved };
 }
 
 const named = (name: string) => Object.assign(new Error(name), { name });
@@ -275,7 +296,7 @@ describe('createAiGrader: retry window (ADR-0047)', () => {
   it('parks the request after the cap cut-off and reports PENDING_AI once', async () => {
     const t = setup({ reserveError: problems.quotaExceeded('global', { resetsAt: '2027-01-01T00:00:00.000Z' }) });
     expect(await t.run()).toBe('handled');
-    expect(t.sent).toEqual([]);
+    expect([t.sent, t.log]).toEqual([[], []]);
     expect(t.parkSql()).toContain('on conflict (request_id)');
     expect(t.completed()).toEqual([expect.objectContaining({ status: 'PENDING_AI', items: [] })]);
     expect(archived(t.sql)).toBe(1);
@@ -384,12 +405,13 @@ describe('createAiGrader: accounting and crashes', () => {
     expect(t.emitted).toEqual([]);
   });
 
-  it('charges the worst case and gives the answers back to the quota when a call may have been charged', async () => {
+  it('charges the worst case and gives the answers back to the quota in one transaction when a call may have been charged', async () => {
     const t = setup({ answer: (id) => (id === HAIKU ? verdict(3, 0.5) : named('InternalServerException')) });
     await expect(t.run()).rejects.toMatchObject({ name: 'InternalServerException' });
     expect(t.log.slice(1)).toEqual(['settle:undefined']);
-    expect(t.sql.some((s) => s.includes('set graded = greatest(graded - $3, 0)'))).toBe(true);
+    expect(t.txs.at(-1)).toEqual([expect.stringContaining('set graded = greatest(graded - $4, 0)'), expect.stringContaining('tutor.settle_spend')]);
     expect(t.emitted).toEqual([]);
+    expect(archived(t.sql)).toBe(0);
   });
 
   it('stops starting answers after the first failure', async () => {
@@ -401,17 +423,39 @@ describe('createAiGrader: accounting and crashes', () => {
     expect(t.sent.length).toBeLessThan(8);
   });
 
-  it('a crash between settling and recording leaves the message for a retry, with nothing reported', async () => {
-    const t = setup({ crashOnRecord: true });
-    await expect(t.run()).rejects.toThrow('connection lost');
-    expect(t.log.slice(1)).toEqual(['settle:200']);
-    expect(t.emitted).toEqual([]);
+  it('saves the result, the outbox event, the processed event, the archive and the settled cost in one transaction', async () => {
+    const t = setup();
+    expect(await t.run()).toBe('handled');
+    expect(t.heldDuring).toEqual([]);
+    const save = t.txs.at(-1) ?? [];
+    for (const part of ['insert into tutor.processed_events', 'pgmq.archive', '.outbox', 'tutor.settle_spend']) {
+      expect(save.some((s) => s.includes(part))).toBe(true);
+    }
+    expect(t.txs.filter((tx) => tx.some((s) => s.includes('settle_spend') || s.includes('.outbox')))).toHaveLength(1);
   });
 
-  it('a delivery that finishes after another one recorded the request reports nothing twice', async () => {
+  it('a failed save commits neither the result nor the settlement: the message is retried and the open reservation is left to the sweep', async () => {
+    const t = setup({ crashOnRecord: true });
+    await expect(t.run()).rejects.toThrow('connection lost');
+    expect(t.log).toEqual([expect.stringMatching(/^reserve:/)]);
+    expect(t.emitted).toEqual([]);
+    expect(t.txs.flat().filter((s) => s.includes('pgmq.archive') || s.includes('settle_spend'))).toEqual([]);
+  });
+
+  it('a redelivery after the save is a no-op: no second reservation, Bedrock call, settlement or event', async () => {
+    const t = setup();
+    expect(await t.run()).toBe('handled');
+    expect(await t.run(request(), 2)).toBe('duplicate');
+    expect(t.sent).toEqual([HAIKU]);
+    expect(t.log).toEqual([expect.stringMatching(/^reserve:/), 'settle:200']);
+    expect(t.completed()).toHaveLength(1);
+  });
+
+  it('a delivery that finishes after another one recorded the request reports nothing twice but still settles its own spend', async () => {
     const t = setup({ recordedElsewhere: true });
     expect(await t.run()).toBe('duplicate');
     expect(t.emitted).toEqual([]);
+    expect(t.log.slice(1)).toEqual(['settle:200']);
     expect(archived(t.sql)).toBe(1);
   });
 });

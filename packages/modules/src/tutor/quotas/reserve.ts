@@ -226,19 +226,23 @@ export function createQuotas(db: ModuleDb, options: QuotaOptions = {}) {
 
   /**
    * Records the actual cost after the call (Bedrock has been paid). Without usage (a stream cut off before its
-   * metadata) the reserved worst case is charged. A retry after success is a no-op.
+   * metadata) the reserved worst case is charged. A retry after success is a no-op. `also` runs first in the same
+   * transaction, so what the caller records commits together with the spend or not at all.
    */
-  async function settle(r: Reservation, actualMicros: number | undefined): Promise<void> {
+  async function settle<T = void>(r: Reservation, actualMicros: number | undefined, also?: (tx: Sql) => Promise<T>): Promise<T> {
     const actual = actualMicros !== undefined && Number.isFinite(actualMicros) ? Math.max(0, Math.ceil(actualMicros)) : r.amountMicros;
-    await inTx(async (tx) => {
+    return inTx(async (tx) => {
+      const out = (await also?.(tx)) as T;
       const s = await status(tx, r.reservationId);
       if (s === undefined) throw new Error(`Unknown reservation ${r.reservationId}`);
-      if (s === 'settled') return;
-      // Counters before the pool row (inside settle_spend): the same lock order as reserve.
+      if (s === 'settled') return out;
+      // Counters before the pool row (inside settle_spend): the same lock order as reserve. Last, so the shared pool
+      // row is locked only until the commit.
       await tx.query(`update tutor.usage_counters set spend_micros = spend_micros + $4 where ${COUNTERS}`, [
         r.userId, r.day, r.month, actual,
       ]);
       await tx.query('select tutor.settle_spend($1, $2)', [r.reservationId, actual]);
+      return out;
     });
   }
 
