@@ -94,7 +94,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Solutions, available only after SUBMITTED */
+        /**
+         * Solutions, available only after SUBMITTED
+         * @description 403 TIER_REQUIRED when the attempt has a premium question and the caller has no premium entitlement (exams' own copy).
+         */
         get: operations["getExamReview"];
         put?: never;
         post?: never;
@@ -209,7 +212,7 @@ export interface components {
             feedback?: string;
             maxScore?: number;
             score?: number;
-            /** @description Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047). */
+            /** @description Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047). Omitted for a premium exercise when the caller has no premium entitlement (exams' own copy). */
             solution?: string;
             status: components["schemas"]["AttemptStatus"];
             steps?: components["schemas"]["StepFeedback"][];
@@ -704,6 +707,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             default: components["responses"]["ProblemDefault"];

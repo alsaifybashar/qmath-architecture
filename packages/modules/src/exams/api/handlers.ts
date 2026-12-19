@@ -294,7 +294,12 @@ export function createExamsApi(deps: ExamsApiDeps) {
     requireIds(attemptId);
     const exam = await settledExam(auth, attemptId, ctx);
     if (exam.status !== 'SUBMITTED') throw problems.conflict({ detail: 'Solutions are shown once the exam is submitted' });
-    const items = await deps.db.run(actor, (tx) => repo.reviewItems(tx, identity.qmathUserId, attemptId));
+    const items = await deps.db.run(actor, async (tx) => {
+      const rows = await repo.reviewItems(tx, identity.qmathUserId, attemptId);
+      // A premium question's solution needs premium now (exams' own copy); /result keeps the student's own grades.
+      if (rows.some((i) => i.premium !== false) && !(await repo.hasPremium(tx, identity.qmathUserId))) throw problems.tierRequired();
+      return rows;
+    });
     return ok(200, {
       attemptId,
       items: items.map((i) => ({

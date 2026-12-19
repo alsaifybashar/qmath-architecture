@@ -178,11 +178,13 @@ paths:
     get:
       operationId: getExamReview
       summary: Solutions, available only after SUBMITTED
+      description: "403 TIER_REQUIRED when the attempt has a premium question and the caller has no premium entitlement (exams' own copy)."
       x-qmath-auth: student
       parameters: [{ $ref: '#/components/parameters/AttemptId' }]
       responses:
         '200': { description: Solutions, content: { application/json: { schema: { $ref: '#/components/schemas/ExamReview' } } } }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
         '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
         '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
@@ -264,7 +266,7 @@ components:
         maxScore: { type: number }
         feedback: { type: string }
         steps: { type: array, items: { $ref: '#/components/schemas/StepFeedback' } }
-        solution: { type: string, description: 'Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047).' }
+        solution: { type: string, description: "Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047). Omitted for a premium exercise when the caller has no premium entitlement (exams' own copy)." }
         submittedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
     AttemptPage:
       type: object

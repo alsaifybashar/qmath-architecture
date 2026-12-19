@@ -198,8 +198,8 @@ export async function examItems(tx: Sql, userId: string, attemptId: string): Pro
 
 /** Each item's solution, the student's answer and the AI step feedback, for the review of a submitted attempt. */
 export async function reviewItems(tx: Sql, userId: string, attemptId: string) {
-  const { rows } = await tx.query<SolutionSource & { question_id: string; answer: unknown; ai_feedback: AiFeedback | null }>(
-    `select i.question_id, i.answer, i.ai_feedback, q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units
+  const { rows } = await tx.query<SolutionSource & { question_id: string; answer: unknown; ai_feedback: AiFeedback | null; premium: boolean }>(
+    `select i.question_id, i.answer, i.ai_feedback, q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units, q.premium
        from exams.attempt_items i ${EXAM_ROW}
       where i.user_id = $1 and i.attempt_id = $2 order by i.position`,
     [userId, attemptId],

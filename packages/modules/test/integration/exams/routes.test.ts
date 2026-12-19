@@ -346,6 +346,36 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
     }
   });
 
+  it("serves a premium exam's review only while the entitlement copy is premium; the result stays the student's", async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await seedExam(owner);
+      await owner.query(`update exams.templates set premium = true where template_id = $1`, [TEMPLATE]);
+      await owner.query(`update exams.question_bank set premium = true where item_id = $1`, [Q.symbolic]);
+      const api = examsApi(dbFor('exams'), NOW_MS);
+      const a = await signIn(owner, NOW_MS, 'exm-review-premium-a');
+      const b = await signIn(owner, NOW_MS, 'exm-review-premium-b');
+      const t = a.token();
+      await owner.query(`insert into exams.entitlements (user_id, tier, status) values ($1, 'premium', 'active')`, [a.uid]);
+      const { attemptId } = (await call(api.startExam, '/exams', { token: t, key: id(170), body: START })).body as Started;
+      await call(api.submitExam, '', { token: t, key: id(171), params: { attemptId } });
+      const review = (token: string) => call(api.getExamReview, '', { token, params: { attemptId } });
+
+      const entitled = await review(t);
+      expect(contractErrors('ExamReview', entitled.body)).toEqual([]);
+      expect((entitled.body as { items: object[] }).items).toContainEqual(expect.objectContaining({ questionId: Q.symbolic, solution: 'x^2' }));
+
+      await owner.query(`update exams.entitlements set tier = 'free' where user_id = $1`, [a.uid]);
+      await expect(review(t)).rejects.toMatchObject({ status: 403, code: 'TIER_REQUIRED' });
+      const result = await call(api.getExamResult, '', { token: t, params: { attemptId } });
+      expect(contractErrors('ExamResult', result.body)).toEqual([]);
+      expect(result.body).toMatchObject({ attemptId, maxScore: 3 });
+      await expect(review(b.token())).rejects.toMatchObject({ status: 404 });
+    } finally {
+      await rollback();
+    }
+  });
+
   it("isolates students by qm:uid: another student's attempt is not found, and the database refuses direct writes", async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
