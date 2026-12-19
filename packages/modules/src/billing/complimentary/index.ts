@@ -77,9 +77,31 @@ const stateOf = (e: Entitlement): SubscriptionState => ({
   cancelAtPeriodEnd: e.cancelAtPeriodEnd,
 });
 
+/**
+ * `stripeEventCreated` for an admin grant or revoke: now, or one second after the newest event billing already emitted
+ * for the user (Stripe, grant, revoke or end), so the consumers' version guard (newer wins, ties by stripeEventId) cannot
+ * drop it.
+ */
+async function nextVersion(tx: Sql, userId: string, nowMs: number): Promise<number> {
+  const { rows } = await tx.query<{ last: Date | null }>(
+    `select greatest(
+        (select max(stripe_event_created) from billing.subscriptions where user_id = $1),
+        (select max(greatest(event_created, ended_at, created_at)) from billing.complimentary_grants where user_id = $1)) as last`,
+    [userId],
+  );
+  const last = rows[0]?.last;
+  return Math.max(unixSec(nowMs), last ? unixSec(last.getTime()) + 1 : 0);
+}
+
 /** The downgrade `subscription.changed` for a user whose last premium-granting grant has ended. */
-async function emitGrantEnded(tx: Sql, userId: string, grant: { grant_id: string; until: Date }, after: Entitlement, nowMs: number, correlationId: string) {
-  const now = new Date(nowMs);
+async function emitGrantEnded(
+  tx: Sql,
+  userId: string,
+  grant: { grant_id: string; until: Date },
+  after: Entitlement,
+  ctx: { nowMs: number; version: number; correlationId: string },
+) {
+  const now = new Date(ctx.nowMs);
   await emitSubscriptionChanged(
     tx,
     {
@@ -92,9 +114,9 @@ async function emitGrantEnded(tx: Sql, userId: string, grant: { grant_id: string
       cancelAtPeriodEnd: after.cancelAtPeriodEnd,
       changeReason: REASON,
       stripeEventId: grant.grant_id,
-      stripeEventCreated: unixSec(nowMs),
+      stripeEventCreated: ctx.version,
     },
-    { correlationId },
+    { correlationId: ctx.correlationId },
   );
 }
 
@@ -122,9 +144,10 @@ export async function grantComplimentary(
     if (await tombstoned(tx, userId)) throw problems.notFound();
     const before = await entitlementOf(tx, userId, nowMs);
     const grantId = ulid(nowMs);
+    const version = await nextVersion(tx, userId, nowMs);
     await tx.query(
-      'insert into billing.complimentary_grants (grant_id, user_id, until, granted_by, created_at) values ($1, $2, $3, $4, $5)',
-      [grantId, userId, until, admin.adminId, new Date(nowMs)],
+      'insert into billing.complimentary_grants (grant_id, user_id, until, granted_by, created_at, event_created) values ($1, $2, $3, $4, $5, $6)',
+      [grantId, userId, until, admin.adminId, new Date(nowMs), new Date(version * 1000)],
     );
     await emitSubscriptionChanged(
       tx,
@@ -138,7 +161,7 @@ export async function grantComplimentary(
         cancelAtPeriodEnd: true,
         changeReason: REASON,
         stripeEventId: grantId,
-        stripeEventCreated: unixSec(nowMs),
+        stripeEventCreated: version,
       },
       { correlationId: ctx.correlationId },
     );
@@ -163,19 +186,17 @@ export async function revokeComplimentary(
   return db.run(SYSTEM, async (tx) => {
     await lockEntitlement(tx, userId);
     if (await tombstoned(tx, userId)) throw problems.notFound();
+    const version = await nextVersion(tx, userId, nowMs);
     const { rows } = await tx.query<{ grant_id: string; until: Date }>(
-      `update billing.complimentary_grants set revoked_at = $2, ended_at = $2
+      `update billing.complimentary_grants set revoked_at = $2, ended_at = $2, event_created = $3
         where user_id = $1 and revoked_at is null and ended_at is null and until > $2
         returning grant_id, until`,
-      [userId, new Date(nowMs)],
+      [userId, new Date(nowMs), new Date(version * 1000)],
     );
     const latest = rows.reduce<(typeof rows)[number] | undefined>((a, r) => (a && a.until >= r.until ? a : r), undefined);
     if (latest === undefined) throw problems.notFound({ detail: 'No live complimentary grant' });
     const after = await entitlementOf(tx, userId, nowMs);
-    // shortcut: a revoke in the same second as its grant (same stripeEventCreated and stripeEventId) or as a Stripe event
-    // (`evt_` sorts after a ULID) loses the consumers' version-guard tie, like the grant-end vs Stripe ordering race that
-    // is out of scope for now; bump stripeEventCreated past the last emitted one if it is ever seen.
-    if (after.tier !== 'premium') await emitGrantEnded(tx, userId, latest, after, nowMs, ctx.correlationId);
+    if (after.tier !== 'premium') await emitGrantEnded(tx, userId, latest, after, { nowMs, version, correlationId: ctx.correlationId });
     return stateOf(after);
   });
 }
@@ -204,7 +225,7 @@ export async function endComplimentaryGrants(db: ModuleDb, nowMs = Date.now()): 
       if (await tombstoned(tx, userId)) continue;
       const after = await entitlementOf(tx, userId, nowMs);
       if (after.tier === 'premium') continue;
-      await emitGrantEnded(tx, userId, grant, after, nowMs, ulid(nowMs));
+      await emitGrantEnded(tx, userId, grant, after, { nowMs, version: unixSec(nowMs), correlationId: ulid(nowMs) });
       downgraded += 1;
     }
     return { ended: rows.length, downgraded };

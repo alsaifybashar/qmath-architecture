@@ -45,11 +45,12 @@ function memoryStore(): IdempotencyStore {
 const GRANT = '01JTESTB07BGRANT0000000001';
 
 /** The real withAdmin over a fake admin.admins and audit log, with a fake billing database. */
-function harness(opts: { roles?: readonly string[] | undefined; claims?: object; stripe?: object; tombstoned?: boolean; live?: Date } = {}) {
+function harness(opts: { roles?: readonly string[] | undefined; claims?: object; stripe?: object; tombstoned?: boolean; live?: Date; last?: Date } = {}) {
   const admin = fakeAdminDb({ roles: 'roles' in opts ? opts.roles && [...opts.roles] : ['admin-super'] });
   let granted: Date | undefined;
   let live = opts.live;
   const billing = fakeDb((text, values) => {
+    if (text.includes(') as last')) return [{ last: opts.last ?? null }];
     if (text.includes('insert into billing.complimentary_grants')) granted = values[2] as Date;
     if (text.includes('update billing.complimentary_grants')) {
       const revoked = live ? [{ grant_id: GRANT, until: live }] : [];
@@ -193,7 +194,7 @@ describe('POST /api/admin/v1/users/{userId}/complimentary/revoke', () => {
     expect(await h.call(revokeBody, { revoke: true })).toEqual(result);
 
     const update = h.billing.calls.find((c) => c.text.includes('update billing.complimentary_grants'));
-    expect(update?.values).toEqual([USER, new Date(NOW)]);
+    expect(update?.values).toEqual([USER, new Date(NOW), new Date(NOW)]);
     expect(update?.text).toContain('until > $2');
     const events = h.events();
     expect(events).toHaveLength(1);
@@ -218,6 +219,22 @@ describe('POST /api/admin/v1/users/{userId}/complimentary/revoke', () => {
       ['intent', 'user.complimentary.revoke', USER, null, null],
       ['outcome', 'user.complimentary.revoke', USER, revokeBody.reason, 'SUCCESS'],
     ]);
+  });
+
+  it('emits a revoke or grant in the same second as an earlier event one second later, so consumers cannot drop it', async () => {
+    const revoke = harness({ stripe: canceledSub, live: UNTIL, last: new Date(NOW + 400) });
+    await revoke.call(revokeBody, { revoke: true });
+    expect(revoke.events()[0]?.data).toMatchObject({ tier: 'free', stripeEventCreated: NOW / 1000 + 1 });
+    expect(revoke.billing.calls.find((c) => c.text.includes('update billing.complimentary_grants'))?.values[2]).toEqual(new Date(NOW + 1000));
+
+    const grant = harness({ last: new Date(NOW) });
+    await grant.call(body);
+    expect(grant.events()[0]?.data).toMatchObject({ tier: 'premium', stripeEventCreated: NOW / 1000 + 1 });
+    expect(grant.billing.calls.find((c) => c.text.includes('insert into billing.complimentary_grants'))?.values[5]).toEqual(new Date(NOW + 1000));
+
+    const older = harness({ stripe: canceledSub, live: UNTIL, last: new Date(NOW - 1000) });
+    await older.call(revokeBody, { revoke: true });
+    expect(older.events()[0]?.data).toMatchObject({ stripeEventCreated: NOW / 1000 });
   });
 
   it('emits nothing when Stripe keeps the user premium, and needs no Idempotency-Key', async () => {
@@ -329,11 +346,14 @@ describe.skipIf(url === undefined)('complimentary grants against Postgres as qm_
       expect(await endComplimentaryGrants(db, now + 180_000)).toEqual({ ended: 1, downgraded: 1 });
       expect((await events(client, C)).at(-1)).toMatchObject({ tier: 'free' });
 
-      // An admin revoke ends the grant and emits the downgrade at once; a second revoke finds nothing live.
+      // An admin revoke ends the grant and emits the downgrade at once, one second after a grant from the same second, so
+      // consumers' version guard keeps the revoke; a second revoke finds nothing live.
       const E = '01JTESTB07BE00000000000001';
       await grantComplimentary(db, superAdmin, E, new Date(now + 10 * DAY), { correlationId: 'it', nowMs: now });
-      expect(await revokeComplimentary(db, superAdmin, E, { correlationId: 'it', nowMs: now + 1000 })).toMatchObject({ tier: 'free' });
-      expect((await events(client, E)).at(-1)).toMatchObject({ previousTier: 'premium', tier: 'free', changeReason: 'complimentary' });
+      expect(await revokeComplimentary(db, superAdmin, E, { correlationId: 'it', nowMs: now })).toMatchObject({ tier: 'free' });
+      const [granted, revoked] = await events(client, E);
+      expect(revoked).toMatchObject({ previousTier: 'premium', tier: 'free', changeReason: 'complimentary' });
+      expect(revoked?.['stripeEventCreated']).toBe(Number(granted?.['stripeEventCreated']) + 1);
       await expect(revokeComplimentary(db, superAdmin, E, { correlationId: 'it', nowMs: now + 2000 })).rejects.toMatchObject({ status: 404 });
       expect(await endComplimentaryGrants(db, now + 3000)).toEqual({ ended: 0, downgraded: 0 });
 
