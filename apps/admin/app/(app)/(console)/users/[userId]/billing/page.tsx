@@ -2,7 +2,7 @@ import type { AdminComponents } from '@qmath/contracts/api';
 import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
 import { GET as getBilling } from '../../../../../api/admin/v1/users/[userId]/billing/route';
-import { errorText, sek } from '../../../../../../features/billing/format';
+import { sek } from '../../../../../../features/billing/format';
 import { CancelForm, RefundForm } from '../../../../../../features/billing/forms';
 import { billingMessages } from '../../../../../../features/billing/messages';
 import { callAdmin, requireSection } from '../../../../../../features/ops/admin-call';
@@ -30,7 +30,7 @@ export default async function UserBillingPage({ params }: { params: Promise<{ us
       </h1>
       {!billing.ok ? (
         <p role="alert" className="qo-error">
-          {errorText({ errors: m.errors, failed: m.loadFailed }, billing.code)}
+          {m.loadFailed}
         </p>
       ) : (
         <>
@@ -77,21 +77,22 @@ export default async function UserBillingPage({ params }: { params: Promise<{ us
               </table>
             )}
           </section>
-          {/* Each form stays mounted once it has data, so its outcome and audit reference survive the refresh after a send. */}
-          {billing.body.charges.length > 0 && (
-            <section aria-labelledby="refund">
-              <h2 id="refund">{m.refund}</h2>
-              <RefundForm userId={userId} charges={billing.body.charges} initialKey={randomUUID()} m={m} />
-            </section>
-          )}
-          {billing.body.stripeStatus !== null && (
-            <section aria-labelledby="cancel">
-              <h2 id="cancel">{m.cancel}</h2>
-              <CancelForm userId={userId} live={billing.body.stripeStatus !== 'canceled'} initialKey={randomUUID()} m={m} />
-            </section>
-          )}
         </>
       )}
+      {/* Mounted whatever the reload returns, so a failed reload after a send cannot drop a form's key, outcome or audit reference. */}
+      <section aria-labelledby="refund">
+        <h2 id="refund">{m.refund}</h2>
+        <RefundForm userId={userId} charges={billing.ok ? billing.body.charges : []} initialKey={randomUUID()} m={m} />
+      </section>
+      <section aria-labelledby="cancel">
+        <h2 id="cancel">{m.cancel}</h2>
+        <CancelForm
+          userId={userId}
+          live={billing.ok && billing.body.stripeStatus !== null && billing.body.stripeStatus !== 'canceled'}
+          initialKey={randomUUID()}
+          m={m}
+        />
+      </section>
     </>
   );
 }

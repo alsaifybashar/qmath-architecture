@@ -80,7 +80,7 @@ describe('refundAction', () => {
       { path: `/users/${USER}/refunds`, body, key: KEY },
       { path: `/users/${USER}/refunds`, body, key: KEY },
     ]);
-    expect(revalidated).toEqual([`/users/${USER}/billing`, `/users/${USER}/billing`]);
+    expect(revalidated).toEqual([`/users/${USER}/billing`]);
 
     const fresh = await refundAction(done, form({ intent: 'new' }));
     expect(fresh.body).toBeUndefined();

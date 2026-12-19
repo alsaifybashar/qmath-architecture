@@ -70,7 +70,8 @@ async function step<B>(previous: BillingForm<B>, f: FormData, read: (f: FormData
   const userId = field(f, 'userId');
   const user = `/users/${encodeURIComponent(userId)}`;
   const r = await callAdmin(withKey(handler, previous.key), `${user}/${path}`, { method: 'POST', body: previous.body }, { params: Promise.resolve({ userId }) });
-  revalidatePath(`${user}/billing`);
+  // Not after a failure: the reload reads Stripe again, in the same function, right after it failed.
+  if (r.ok) revalidatePath(`${user}/billing`);
   return {
     key: previous.key,
     body: previous.body,
