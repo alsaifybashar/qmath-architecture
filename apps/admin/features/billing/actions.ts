@@ -1,19 +1,24 @@
 'use server';
 
+import { createSessionClient } from '@qmath/authz';
 import type { AdminComponents } from '@qmath/contracts/api';
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
 import { randomUUID } from 'node:crypto';
 import { POST as refundRoute } from '../../app/api/admin/v1/users/[userId]/refunds/route';
 import { POST as cancelRoute } from '../../app/api/admin/v1/users/[userId]/subscription/cancel/route';
 import { callAdmin, requireSection } from '../ops/admin-call';
-import { toMinor } from './format';
+import { mayStartNew, toMinor } from './format';
 
 type S = AdminComponents['schemas'];
 type Handler = (request: Request, args: { params: Promise<{ userId: string }> }) => Promise<Response>;
 
+const TOTP_CODE = /^\d{6}$/;
+
 /**
- * One refund or cancel form. `review` fixes `body`; confirm and every retry then send exactly that body with `key`, so a
- * resubmit is the same request to the route and to Stripe and cannot refund twice. Only `intent=new` mints a new key.
+ * One refund or cancel form. `review` fixes `body`; confirm and every retry then send exactly that body with `key`. The
+ * route replays a finished request for 30 days and Stripe answers a repeated key with its first result for 24 h, so a
+ * retry does not refund twice. `intent=new` mints a new key only when `mayStartNew` shows nothing was done at Stripe.
  */
 export interface BillingForm<B> {
   key: string;
@@ -48,6 +53,19 @@ function readCancel(f: FormData): S['SubscriptionCancelRequest'] | undefined {
   return (at === 'now' || at === 'period_end') && reason !== undefined ? { at, reason } : undefined;
 }
 
+/**
+ * Step-up, as in the GDPR and CMS consoles: verifies a current code for the session's own TOTP factor and stores the
+ * re-stamped token in the cookies, so the route's 10-minute step-up check passes.
+ */
+async function stepUp(code: string): Promise<boolean> {
+  if (!TOTP_CODE.test(code)) return false;
+  const { auth } = createSessionClient(await cookies());
+  const { data, error } = await auth.mfa.listFactors();
+  const factorId = error === null ? data.totp[0]?.id : undefined;
+  if (factorId === undefined) return false;
+  return (await auth.mfa.challengeAndVerify({ factorId, code })).error === null;
+}
+
 /** `callAdmin` sends no extra headers, so the key goes on the request it builds. */
 const withKey =
   (handler: Handler, key: string): Handler =>
@@ -59,7 +77,7 @@ const withKey =
 async function step<B>(previous: BillingForm<B>, f: FormData, read: (f: FormData) => B | undefined, handler: Handler, path: string): Promise<BillingForm<B>> {
   await requireSection('billing');
   const intent = field(f, 'intent');
-  if (intent === 'new') return { key: randomUUID() };
+  if (intent === 'new') return mayStartNew(previous) ? { key: randomUUID() } : previous;
   if (intent !== 'send') {
     // A second click on Review must not turn into a send.
     if (previous.body !== undefined) return previous;
@@ -67,6 +85,7 @@ async function step<B>(previous: BillingForm<B>, f: FormData, read: (f: FormData
     return body === undefined ? { key: previous.key, code: 'VALIDATION_FAILED' } : { key: previous.key, body };
   }
   if (previous.body === undefined) return previous;
+  if (!(await stepUp(field(f, 'code').replace(/\s/g, '')))) return { ...previous, code: 'CODE_REJECTED' };
   const userId = field(f, 'userId');
   const user = `/users/${encodeURIComponent(userId)}`;
   const r = await callAdmin(withKey(handler, previous.key), `${user}/${path}`, { method: 'POST', body: previous.body }, { params: Promise.resolve({ userId }) });

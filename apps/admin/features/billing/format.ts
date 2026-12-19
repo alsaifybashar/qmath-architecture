@@ -12,6 +12,16 @@ export function toMinor(text: string): number | null {
   return minor >= 1 ? minor : null;
 }
 
+/**
+ * Codes the refund and cancel routes return before any Stripe write (`withAdmin`'s token, role, step-up, admin lookup
+ * and intent audit; the port's body, user, charge and subscription checks). Any other failure, `CONFLICT` and
+ * `INTERNAL_ERROR` included, may follow a Stripe write.
+ */
+const NOTHING_DONE = new Set(['VALIDATION_FAILED', 'UNAUTHENTICATED', 'STEP_UP_REQUIRED', 'FORBIDDEN', 'NOT_FOUND', 'AUDIT_UNAVAILABLE', 'DEPENDENCY_UNAVAILABLE']);
+
+/** A new Idempotency-Key is safe only when the last send did nothing at Stripe: a new key there is a new refund. */
+export const mayStartNew = (s: { ok?: boolean; code?: string }): boolean => s.ok !== false || NOTHING_DONE.has(s.code ?? '');
+
 /** A problem `code` as text; an unknown code (or `constructor`) is the generic failure. */
 export const errorText = (m: { errors: Record<string, string>; failed: string }, code: string): string =>
   Object.hasOwn(m.errors, code) ? (m.errors[code] as string) : m.failed;

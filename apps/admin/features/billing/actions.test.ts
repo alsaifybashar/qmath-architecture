@@ -7,7 +7,9 @@ type Handler = (request: Request, args: { params: Promise<{ userId: string }> })
 const sent: { path: string; body: unknown; key: string | null }[] = [];
 const sections: string[] = [];
 const revalidated: string[] = [];
+const verified: string[] = [];
 let results: Result[] = [];
+let codeAccepted = true;
 
 vi.mock('../ops/admin-call', () => ({
   requireSection: async (key: string) => {
@@ -21,6 +23,20 @@ vi.mock('../ops/admin-call', () => ({
     return results.shift() ?? { ok: true, body: {}, correlationId: 'corr-ok' };
   },
 }));
+vi.mock('@qmath/authz', () => ({
+  createSessionClient: () => ({
+    auth: {
+      mfa: {
+        listFactors: async () => ({ data: { totp: [{ id: 'factor-1' }] }, error: null }),
+        challengeAndVerify: async (p: { factorId: string; code: string }) => {
+          verified.push(p.code);
+          return { error: codeAccepted ? null : new Error('invalid') };
+        },
+      },
+    },
+  }),
+}));
+vi.mock('next/headers', () => ({ cookies: async () => ({}) }));
 vi.mock('next/cache', () => ({ revalidatePath: (path: string) => revalidated.push(path) }));
 vi.mock('../../app/api/admin/v1/users/[userId]/refunds/route', () => ({ POST: async () => new Response('{}') }));
 vi.mock('../../app/api/admin/v1/users/[userId]/subscription/cancel/route', () => ({ POST: async () => new Response('{}') }));
@@ -28,21 +44,26 @@ vi.mock('../../app/api/admin/v1/users/[userId]/subscription/cancel/route', () =>
 const { cancelAction, refundAction } = await import('./actions');
 const USER = '01JTESTVSER00000000000000B1';
 const KEY = '00000000-0000-4000-8000-000000000001';
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const BODY = { chargeId: 'ch_1', reason: 'r' };
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
   f.set('userId', USER);
   for (const [k, v] of Object.entries(fields)) f.set(k, v);
   return f;
 };
+const send = (extra: Record<string, string> = {}) => form({ intent: 'send', code: '123 456', ...extra });
+
+beforeEach(() => {
+  sent.length = 0;
+  sections.length = 0;
+  revalidated.length = 0;
+  verified.length = 0;
+  results = [];
+  codeAccepted = true;
+});
 
 describe('refundAction', () => {
-  beforeEach(() => {
-    sent.length = 0;
-    sections.length = 0;
-    revalidated.length = 0;
-    results = [];
-  });
-
   it.each([
     [{ chargeId: 'ch_1', reason: '' }],
     [{ chargeId: 'ch_1', reason: '   ' }],
@@ -69,30 +90,31 @@ describe('refundAction', () => {
     expect(sent).toEqual([]);
 
     results = [{ ok: false, status: 503, code: 'BILLING_UNAVAILABLE', correlationId: 'corr-1' }];
-    const failed = await refundAction(reviewed, form({ intent: 'send' }));
+    const failed = await refundAction(reviewed, send());
     expect(failed).toEqual({ key: KEY, body, ok: false, code: 'BILLING_UNAVAILABLE', ref: 'corr-1' });
 
     // A retry sends the stored request, whatever the posted form holds.
     results = [{ ok: true, body: {}, correlationId: 'corr-2' }];
-    const done = await refundAction(failed, form({ intent: 'send', chargeId: 'ch_9', amount: '999', reason: 'other' }));
+    const done = await refundAction(failed, send({ chargeId: 'ch_9', amount: '999', reason: 'other' }));
     expect(done).toEqual({ key: KEY, body, ok: true, ref: 'corr-2' });
     expect(sent).toEqual([
       { path: `/users/${USER}/refunds`, body, key: KEY },
       { path: `/users/${USER}/refunds`, body, key: KEY },
     ]);
+    expect(verified).toEqual(['123456', '123456']);
     expect(revalidated).toEqual([`/users/${USER}/billing`]);
 
     const fresh = await refundAction(done, form({ intent: 'new' }));
     expect(fresh.body).toBeUndefined();
-    expect(fresh.key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(fresh.key).toMatch(UUID_V4);
     expect(fresh.key).not.toBe(KEY);
-    const next = await refundAction(await refundAction(fresh, form({ intent: 'review', chargeId: 'ch_2', reason: 'goodwill' })), form({ intent: 'send' }));
+    const next = await refundAction(await refundAction(fresh, form({ intent: 'review', chargeId: 'ch_2', reason: 'goodwill' })), send());
     expect(next.ok).toBe(true);
     expect(sent[2]).toEqual({ path: `/users/${USER}/refunds`, body: { chargeId: 'ch_2', reason: 'goodwill' }, key: fresh.key });
   });
 
   it('a send before review sends nothing', async () => {
-    expect(await refundAction({ key: KEY }, form({ intent: 'send', chargeId: 'ch_1', reason: 'x' }))).toEqual({ key: KEY });
+    expect(await refundAction({ key: KEY }, send({ chargeId: 'ch_1', reason: 'x' }))).toEqual({ key: KEY });
     expect(sent).toEqual([]);
   });
 
@@ -103,32 +125,52 @@ describe('refundAction', () => {
     [503, 'BILLING_UNAVAILABLE'],
   ])('keeps a %i %s with the audit reference and the same key', async (status, code) => {
     results = [{ ok: false, status, code, correlationId: 'corr-err' }];
-    const state = await refundAction({ key: KEY, body: { chargeId: 'ch_1', reason: 'r' } }, form({ intent: 'send' }));
-    expect(state).toEqual({ key: KEY, body: { chargeId: 'ch_1', reason: 'r' }, ok: false, code, ref: 'corr-err' });
+    expect(await refundAction({ key: KEY, body: BODY }, send())).toEqual({ key: KEY, body: BODY, ok: false, code, ref: 'corr-err' });
   });
 
   it('shows no audit reference when the route sent none', async () => {
-    results = [{ ok: false, status: 500, code: 'INTERNAL' }];
-    expect((await refundAction({ key: KEY, body: { chargeId: 'ch_1', reason: 'r' } }, form({ intent: 'send' }))).ref).toBeUndefined();
+    results = [{ ok: false, status: 500, code: 'INTERNAL_ERROR' }];
+    expect((await refundAction({ key: KEY, body: BODY }, send())).ref).toBeUndefined();
+  });
+
+  it.each(['BILLING_UNAVAILABLE', 'INTERNAL_ERROR', 'CONFLICT', 'IDEMPOTENCY_KEY_REUSED', 'CODE_REJECTED'])(
+    'keeps the key after %s, where Stripe may already have refunded',
+    async (code) => {
+      const unknown = { key: KEY, body: BODY, ok: false, code, ref: 'corr-1' };
+      expect(await refundAction(unknown, form({ intent: 'new' }))).toBe(unknown);
+    },
+  );
+
+  it.each([
+    ['a success', { ok: true }],
+    ['a refusal before Stripe', { ok: false, code: 'VALIDATION_FAILED' }],
+    ['a failed review', { code: 'VALIDATION_FAILED' }],
+  ])('mints a new key after %s', async (_name, outcome) => {
+    const fresh = await refundAction({ key: KEY, body: BODY, ...outcome }, form({ intent: 'new' }));
+    expect(fresh.key).toMatch(UUID_V4);
+    expect(fresh.key).not.toBe(KEY);
+    expect(fresh.body).toBeUndefined();
+  });
+
+  it.each([['000000'], [''], ['12345']])('a rejected step-up code %o sends nothing and keeps key, body and outcome', async (code) => {
+    codeAccepted = code !== '000000';
+    const unknown = { key: KEY, body: BODY, ok: false, code: 'BILLING_UNAVAILABLE', ref: 'corr-1' };
+    expect(await refundAction(unknown, send({ code }))).toEqual({ ...unknown, code: 'CODE_REJECTED' });
+    expect(sent).toEqual([]);
   });
 });
 
 describe('cancelAction', () => {
-  beforeEach(() => {
-    sent.length = 0;
-    results = [];
-  });
-
   it('requires a reason and a known time, though the route would accept no reason', async () => {
     expect(await cancelAction({ key: KEY }, form({ intent: 'review', at: 'now' }))).toEqual({ key: KEY, code: 'VALIDATION_FAILED' });
     expect(await cancelAction({ key: KEY }, form({ intent: 'review', at: 'tomorrow', reason: 'r' }))).toEqual({ key: KEY, code: 'VALIDATION_FAILED' });
     expect(sent).toEqual([]);
   });
 
-  it('sends the reviewed cancel with its key and returns the audit reference', async () => {
+  it('sends the reviewed cancel with its key after step-up and returns the audit reference', async () => {
     const reviewed = await cancelAction({ key: KEY }, form({ intent: 'review', at: 'period_end', reason: 'customer asked' }));
     results = [{ ok: true, body: {}, correlationId: 'corr-c' }];
-    expect(await cancelAction(reviewed, form({ intent: 'send' }))).toEqual({
+    expect(await cancelAction(reviewed, send())).toEqual({
       key: KEY,
       body: { at: 'period_end', reason: 'customer asked' },
       ok: true,

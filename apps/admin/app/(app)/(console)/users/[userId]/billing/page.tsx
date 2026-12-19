@@ -1,5 +1,4 @@
 import type { AdminComponents } from '@qmath/contracts/api';
-import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
 import { GET as getBilling } from '../../../../../api/admin/v1/users/[userId]/billing/route';
 import { sek } from '../../../../../../features/billing/format';
@@ -9,6 +8,9 @@ import { callAdmin, requireSection } from '../../../../../../features/ops/admin-
 import '../../../../../../features/ops/ops.css';
 
 type UserBilling = AdminComponents['schemas']['UserBilling'];
+
+/** The refund and cancel actions run in this page's function, so they get the admin routes' `maxDuration` (api.md §2.8). */
+export const maxDuration = 30;
 type Args = [{ params: Promise<{ userId: string }> }];
 
 /**
@@ -23,7 +25,8 @@ export default async function UserBillingPage({ params }: { params: Promise<{ us
   return (
     <>
       <p>
-        <Link href="/billing">{m.back}</Link>
+        {/* A plain link, so leaving goes through the forms' beforeunload warning. */}
+        <a href="/billing">{m.back}</a>
       </p>
       <h1>
         {m.title} <code>{userId}</code>

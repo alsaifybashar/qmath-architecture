@@ -1,17 +1,29 @@
 'use client';
 
 import type { AdminComponents } from '@qmath/contracts/api';
-import { useActionState, type ReactNode } from 'react';
+import { useActionState, useEffect, type ReactNode } from 'react';
 import { cancelAction, refundAction, type BillingForm } from './actions';
-import { errorText, sek } from './format';
+import { errorText, mayStartNew, sek } from './format';
 import type { BillingMessages } from './messages';
 
 type S = AdminComponents['schemas'];
 
-/** Fields until reviewed; then the fixed request with Confirm (Retry once sent), the outcome and the audit reference. */
+/**
+ * Fields until reviewed; then the fixed request with a step-up code and Confirm (Retry once sent), the outcome and the
+ * audit reference. A new request is offered only when the last send did nothing at Stripe.
+ */
 function Steps<B>(p: { state: BillingForm<B>; pending: boolean; m: BillingMessages; fields: ReactNode; summary: ReactNode; confirm: string; done: string }) {
   const { state, pending, m } = p;
   const sent = state.ok !== undefined;
+  const fresh = mayStartNew(state);
+  const guard = pending || !fresh;
+  // A reload would drop this form's key while the outcome is unknown, and the next try would be a new request.
+  useEffect(() => {
+    if (!guard) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [guard]);
   return (
     <>
       {state.body === undefined ? (
@@ -20,19 +32,27 @@ function Steps<B>(p: { state: BillingForm<B>; pending: boolean; m: BillingMessag
         <>
           <dl>{p.summary}</dl>
           {state.ok !== true && (
-            <button type="submit" name="intent" value="send" disabled={pending}>
-              {sent ? m.retry : p.confirm}
+            <>
+              <label>
+                {m.code}
+                <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
+              </label>
+              <button type="submit" name="intent" value="send" disabled={pending}>
+                {sent ? m.retry : p.confirm}
+              </button>
+            </>
+          )}
+          {fresh && (
+            <button type="submit" name="intent" value="new" formNoValidate disabled={pending}>
+              {sent ? m.startNew : m.change}
             </button>
           )}
-          <button type="submit" name="intent" value="new" disabled={pending}>
-            {sent ? m.startNew : m.change}
-          </button>
         </>
       )}
       <div aria-live="polite">
         {state.ok === true && <p className="qo-ok">{p.done}</p>}
         {state.code !== undefined && <p className="qo-error">{errorText(m, state.code)}</p>}
-        {state.ok === false && <p className="qa-muted">{m.retryNote}</p>}
+        {!fresh && <p className="qa-muted">{m.retryNote}</p>}
         {state.ref !== undefined && (
           <p>
             {m.auditRef} <code>{state.ref}</code>
