@@ -43,7 +43,7 @@ export function resendSender(options: ResendOptions): SendEmail {
 
   return async (email) => {
     // A missing setting is not an outage: no request leaves and the breaker stays shut; the job retries, then dead-letters.
-    if (!options.apiKey || !options.from) throw new EmailUnavailableError('not configured');
+    if (!options.apiKey.trim() || !options.from.trim()) throw new EmailUnavailableError('not configured');
     if (now() < openUntil) throw new EmailUnavailableError('breaker open');
     let response: Response;
     try {

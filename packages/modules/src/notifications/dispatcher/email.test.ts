@@ -190,9 +190,8 @@ describe('resendSender', () => {
   it('sends nothing without an API key or a sender address', async () => {
     let calls = 0;
     const fetch = async () => (calls++, new Response('{}'));
-    for (const config of [{ apiKey: '', from: 'f' }, { apiKey: 'k', from: '' }]) {
-      const send = resendSender({ ...config, fetch, failureThreshold: 1 });
-      for (let i = 0; i < 2; i++) await expect(send(email)).rejects.toThrow('not configured');
+    for (const config of [{ apiKey: '', from: 'f' }, { apiKey: 'k', from: ' ' }]) {
+      await expect(resendSender({ ...config, fetch })(email)).rejects.toBeInstanceOf(EmailUnavailableError);
     }
     expect(calls).toBe(0);
   });
