@@ -14,10 +14,10 @@ export function toMinor(text: string): number | null {
   return minor >= 1 ? minor : null;
 }
 
-type Charge = { amount: number; amountRefunded: number; refunded: boolean };
+type Charge = { amount: number; amountRefunded: number };
 
 /** What is left to refund of a charge, in öre. Stripe refuses more. */
-export const leftOf = (c: Charge): number => (c.refunded ? 0 : Math.max(0, c.amount - c.amountRefunded));
+export const leftOf = (c: Charge): number => Math.max(0, c.amount - c.amountRefunded);
 
 /** "Fully refunded", "Refunded 9,00 kr of 99,00 kr", or undefined while nothing is refunded. */
 export function refundedText(c: Charge, m: { locale: string; fullyRefunded: string; refundedOf: string }): string | undefined {

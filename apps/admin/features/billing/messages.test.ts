@@ -51,13 +51,12 @@ describe('amounts', () => {
 });
 
 describe('refunded so far', () => {
-  const charge = (amountRefunded: number, refunded = false) => ({ amount: 9900, amountRefunded, refunded });
+  const charge = (amountRefunded: number) => ({ amount: 9900, amountRefunded });
 
   it.each([
     [charge(0), 9900],
     [charge(900), 9000],
-    [charge(9900, true), 0],
-    [charge(9000, true), 0],
+    [charge(9900), 0],
     [charge(12000), 0],
   ])('leaves %o with %i öre to refund', (c, left) => {
     expect(leftOf(c)).toBe(left);
@@ -66,8 +65,8 @@ describe('refunded so far', () => {
   it.each([
     ['en', charge(900), 'Refunded SEK 9.00 of SEK 99.00'],
     ['sv', charge(900), 'Återbetalt 9,00 kr av 99,00 kr'],
-    ['en', charge(9900, true), 'Fully refunded'],
-    ['sv', charge(9900, true), 'Helt återbetald'],
+    ['en', charge(9900), 'Fully refunded'],
+    ['sv', charge(9900), 'Helt återbetald'],
     ['en', charge(0), undefined],
   ])('in %s shows %o as %o', async (lang, c, text) => {
     language = lang;

@@ -2,7 +2,7 @@
 
 import type { AdminComponents } from '@qmath/contracts/api';
 import { useActionState, useEffect, type ReactNode } from 'react';
-import { cancelAction, refundAction, type BillingForm } from './actions';
+import { cancelAction, refundAction, type BillingForm, type RefundBody } from './actions';
 import { errorText, keepOnThrow, leftOf, mayStartNew, sek } from './format';
 import type { BillingMessages } from './messages';
 
@@ -67,7 +67,7 @@ function Steps<B>(p: { state: BillingForm<B>; pending: boolean; m: BillingMessag
 }
 
 export function RefundForm({ userId, charges, initialKey, m }: { userId: string; charges: S['Charge'][]; initialKey: string; m: BillingMessages }) {
-  const [state, action, pending] = useActionState<BillingForm<S['RefundRequest']>, FormData>(refund, { key: initialKey });
+  const [state, action, pending] = useActionState<BillingForm<RefundBody>, FormData>(refund, { key: initialKey });
   const open = charges.filter((c) => leftOf(c) > 0);
   const b = state.body;
   const charge = charges.find((c) => c.chargeId === b?.chargeId);
@@ -127,7 +127,7 @@ export function RefundForm({ userId, charges, initialKey, m }: { userId: string;
                 </>
               )}
               <dt>{m.refundAmount}</dt>
-              <dd>{b.amount === undefined ? m.rest : sek(b.amount, m.locale)}</dd>
+              <dd>{sek(b.amount, m.locale)}</dd>
               <dt>{m.reasonShort}</dt>
               <dd>{b.reason}</dd>
             </>

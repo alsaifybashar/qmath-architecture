@@ -45,7 +45,7 @@ const { cancelAction, refundAction } = await import('./actions');
 const USER = '01JTESTVSER00000000000000B1';
 const KEY = '00000000-0000-4000-8000-000000000001';
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const BODY = { chargeId: 'ch_1', reason: 'r' };
+const BODY = { chargeId: 'ch_1', amount: 100, reason: 'r' };
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
   f.set('userId', USER);
@@ -74,13 +74,13 @@ describe('refundAction', () => {
     [{ chargeId: 'ch_1', reason: 'double charge', amount: '1.234' }],
     [{ chargeId: 'ch_1', reason: 'double charge', amount: '-5' }],
   ])('refuses %o at review without calling the route', async (fields) => {
-    expect(await refundAction({ key: KEY }, form({ intent: 'review', ...fields }))).toEqual({ key: KEY, code: 'VALIDATION_FAILED' });
+    expect(await refundAction({ key: KEY }, form({ intent: 'review', 'left.ch_1': '9900', ...fields }))).toEqual({ key: KEY, code: 'VALIDATION_FAILED' });
     expect(sent).toEqual([]);
     expect(sections).toEqual(['billing']);
   });
 
   it('reviews without sending, then sends the reviewed body; every retry reuses the key and body, a new refund a new key', async () => {
-    const reviewed = await refundAction({ key: KEY }, form({ intent: 'review', chargeId: 'ch_1', amount: '12,50', reason: ' double charge ' }));
+    const reviewed = await refundAction({ key: KEY }, form({ intent: 'review', chargeId: 'ch_1', 'left.ch_1': '9900', amount: '12,50', reason: ' double charge ' }));
     const body = { chargeId: 'ch_1', amount: 1250, reason: 'double charge' };
     expect(reviewed).toEqual({ key: KEY, body });
     expect(sent).toEqual([]);
@@ -108,9 +108,9 @@ describe('refundAction', () => {
     expect(fresh.body).toBeUndefined();
     expect(fresh.key).toMatch(UUID_V4);
     expect(fresh.key).not.toBe(KEY);
-    const next = await refundAction(await refundAction(fresh, form({ intent: 'review', chargeId: 'ch_2', reason: 'goodwill' })), send());
+    const next = await refundAction(await refundAction(fresh, form({ intent: 'review', chargeId: 'ch_2', 'left.ch_2': '4900', reason: 'goodwill' })), send());
     expect(next.ok).toBe(true);
-    expect(sent[2]).toEqual({ path: `/users/${USER}/refunds`, body: { chargeId: 'ch_2', reason: 'goodwill' }, key: fresh.key });
+    expect(sent[2]).toEqual({ path: `/users/${USER}/refunds`, body: { chargeId: 'ch_2', amount: 4900, reason: 'goodwill' }, key: fresh.key });
   });
 
   it('uses what is left of the charge: an empty amount refunds exactly that, more is refused at review', async () => {
@@ -118,8 +118,10 @@ describe('refundAction', () => {
     expect(await review({ 'left.ch_A': '9000' })).toEqual({ key: KEY, body: { chargeId: 'ch_A', amount: 9000, reason: 'r' } });
     expect(await review({ 'left.ch_A': '9000', amount: '90' })).toEqual({ key: KEY, body: { chargeId: 'ch_A', amount: 9000, reason: 'r' } });
     expect(await review({ 'left.ch_A': '9000', amount: '90,01' })).toEqual({ key: KEY, code: 'VALIDATION_FAILED' });
-    // The left of another charge does not count.
-    expect(await review({ 'left.ch_B': '9000', amount: '90,01' })).toEqual({ key: KEY, body: { chargeId: 'ch_A', amount: 9001, reason: 'r' } });
+    // Without what is left of this charge (missing, another charge's, malformed) there is no cap, so no refund.
+    for (const fields of [{}, { 'left.ch_B': '9000' }, { 'left.ch_A': '9e3' }, { 'left.ch_A': '-1' }, { 'left.ch_A': '' }]) {
+      expect(await review({ amount: '10', ...fields })).toEqual({ key: KEY, code: 'VALIDATION_FAILED' });
+    }
     expect(sent).toEqual([]);
   });
 
