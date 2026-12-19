@@ -197,4 +197,27 @@ describe('CMS routes', () => {
     expect(reviewer.portCalls).toEqual([]);
     expect(portCalls).toHaveLength(1);
   });
+  it('creates and attaches exercises against ExerciseCreate and ExerciseAttach, and moves one through the question PUT (ADR-0049)', async () => {
+    const { api, portCalls, audits } = build(['cms-editor']);
+    const LESSON = ITEM;
+    const at = `/courses/${COURSE}/exercises`;
+    expect((await invoke(api.createExercise, req(at, 'POST', { ...question, lessonId: LESSON }), args({ courseId: COURSE }))).status).toBe(201);
+    expect(portCalls.pop()).toEqual(['createExercise', COURSE, { ...question, lessonId: LESSON }]);
+    for (const bad of [question, { ...question, lessonId: LESSON, position: -1 }, { ...question, lessonId: LESSON, position: 1.5 }, { ...question, lessonId: LESSON, topicIds: [] }]) {
+      expect((await invoke(api.createExercise, req(at, 'POST', bad), args({ courseId: COURSE }))).status).toBe(400);
+    }
+    const attach = `/question-bank/${QID}/exercise`;
+    expect((await invoke(api.attachExercise, req(attach, 'POST', { lessonId: LESSON, position: 0 }), args({ questionId: QID }))).status).toBe(201);
+    expect(portCalls.pop()).toEqual(['attachItem', QID, { itemType: 'exercise', lessonId: LESSON, position: 0 }]);
+    for (const bad of [{}, { lessonId: LESSON, topicIds: [QID] }]) {
+      expect((await invoke(api.attachExercise, req(attach, 'POST', bad), args({ questionId: QID }))).status).toBe(400);
+    }
+    expect((await invoke(api.attachExamQuestion, req(`/question-bank/${QID}/exam-question`, 'POST'), args({ questionId: QID }))).status).toBe(201);
+    expect(portCalls.pop()).toEqual(['attachItem', QID, { itemType: 'examQuestion' }]);
+    expect(audits.some((a) => a.action === 'cms.question.attach' && a.targetType === 'question' && a.targetId === QID)).toBe(true);
+    const moved = { ...question, lessonId: LESSON, position: 2 };
+    expect((await invoke(api.updateQuestion, req(`/question-bank/${QID}`, 'PUT', moved), args({ questionId: QID }))).status).toBe(200);
+    expect(portCalls.pop()).toEqual(['updateQuestion', QID, moved]);
+    expect(portCalls).toEqual([]);
+  });
 });

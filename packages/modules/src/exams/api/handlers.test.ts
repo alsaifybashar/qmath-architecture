@@ -12,6 +12,8 @@ const USER = '01JF9A00000000000000000001';
 const COURSE = '01JF9A00000000000000000002';
 const EXERCISE = '01JF9A00000000000000000003';
 const ATTEMPT = '01JF9A00000000000000000004';
+/** The question behind the exercise item: an attached exercise has its own item ID (ADR-0049). */
+const QUESTION = '01JF9A00000000000000000005';
 const NOW = Date.parse('2026-12-12T10:00:00Z');
 const claims = { 'qm:uid': USER, 'qm:tenant': 'b2c', 'qm:tier': 'premium', role: 'authenticated' };
 
@@ -77,7 +79,7 @@ async function call<P>(handler: ExamsHandler<P>, params: P, init: { path?: strin
 
 const SOLUTION = { en: '$2 + 2 = 4$', sv: '$2 + 2 = 4$ (sv)' };
 const question = (over: Record<string, unknown> = {}) => ({
-  type: 'numeric', answerKey: 4, tolerance: '0.01', units: null, symbolicForm: null, rubric: null, solution: SOLUTION, version: 2, premium: false, ...over,
+  questionId: QUESTION, type: 'numeric', answerKey: 4, tolerance: '0.01', units: null, symbolicForm: null, rubric: null, solution: SOLUTION, version: 2, premium: false, ...over,
 });
 const withQuestion =
   (q: unknown): Responder =>
@@ -133,7 +135,7 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
     expect(graded.length).toBe(outcome === 'open' ? 0 : 1);
     const { attemptId } = result?.body as { attemptId: string };
     const sent = calls.find((c) => c.text.includes('pgmq.send'));
-    expect(JSON.parse(sent?.values[0] as string)).toEqual({ attemptId, userId: USER, questionId: EXERCISE, kind: 'exercise', correlationId: 'corr-0001-test' });
+    expect(JSON.parse(sent?.values[0] as string)).toEqual({ attemptId, userId: USER, questionId: QUESTION, kind: 'exercise', correlationId: 'corr-0001-test' });
   });
 
   it('gives a step-by-step answer with a correct final answer full marks, with no AI (ADR-0047)', async () => {
@@ -171,11 +173,20 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
 
   it('refuses unknown, unpublished and premium questions and malformed bodies', async () => {
     expect((await submit(setup(withQuestion(undefined)).api, { answer: 1 })).error?.code).toBe('NOT_FOUND');
+    // The token says premium; only exams' own entitlement copy counts.
     expect((await submit(setup(withQuestion(question({ premium: true }))).api, { answer: 4 })).error?.code).toBe('TIER_REQUIRED');
     expect((await submit(setup(withQuestion(question())).api, { answer: 4, userId: USER })).error?.code).toBe('VALIDATION_FAILED');
     expect((await submit(setup(withQuestion(question())).api, { answer: 'four' })).error?.code).toBe('VALIDATION_FAILED');
     const { api } = setup(withQuestion(question()));
     expect((await call(api.submitExerciseAttempt, { exerciseId: 'nope' }, { body: { answer: 4 } })).error?.code).toBe('NOT_FOUND');
+  });
+
+  it('grades a premium exercise for a student whose entitlement copy is premium, and reads only exercise items', async () => {
+    const { api, calls } = setup((text, values) =>
+      text.includes('from exams.entitlements') ? (values[0] === USER ? [{}] : []) : withQuestion(question({ premium: true }))(text, values),
+    );
+    expect((await submit(api, { answer: 4 })).result?.status).toBe(200);
+    expect(calls.find((c) => c.text.includes('from exams.question_bank'))?.text).toContain("item_id = $1 and item_type = 'exercise'");
   });
 
   it('replays the first response for the same Idempotency-Key and refuses another body', async () => {
@@ -345,6 +356,9 @@ describe('POST /v1/exams', () => {
     expect((await start(api, { mode: 'timed', practiceSet: { itemIds: [Q1] } })).error?.code).toBe('VALIDATION_FAILED');
     expect((await start(setup(() => []).api, { mode: 'timed', templateId: TEMPLATE })).error?.code).toBe('NOT_FOUND');
     expect((await start(setup(examDb({ premium: true }).respond).api, { mode: 'timed', templateId: TEMPLATE })).error?.code).toBe('TIER_REQUIRED');
+    const entitled = examDb({ premium: true }).respond;
+    const premium = await start(setup((text, values) => (text.includes('from exams.entitlements') ? [{}] : entitled(text, values))).api, { mode: 'timed', templateId: TEMPLATE });
+    expect(premium.result?.status).toBe(201);
     const first = await start(api, { mode: 'timed', templateId: TEMPLATE });
     expect((await start(api, { mode: 'timed', templateId: TEMPLATE })).result).toEqual(first.result);
     expect(calls.filter((c) => c.text.includes('insert into exams.attempts')).length).toBe(1);

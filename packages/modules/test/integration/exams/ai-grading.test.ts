@@ -3,7 +3,7 @@ import { drainAiRequests } from '../../../src/exams/ai/index.js';
 import type { ExamContentSource } from '../../../src/exams/templates/projection.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { signIn } from '../profile/support.js';
-import { Q, START, call, consumerFor, contractErrors, emptyQueue, event, examsApi, id, memoryArtifacts, outbox, seedExam, send } from './support.js';
+import { Q, START, call, consumerFor, contractErrors, emptyQueue, event, examsApi, id, memoryArtifacts, outbox, seedExam, send, X } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -149,7 +149,7 @@ describe.skipIf(url === undefined)('AI grading round trip against Postgres', () 
       const a = await signIn(owner, NOW_MS, 'exm-ai-exercise');
       const t = a.token();
       const attempt = async () =>
-        ((await call(api.submitExerciseAttempt, '', { token: t, body: { answer: 'Odd.' }, params: { exerciseId: Q.tfFalse } })).body as { attemptId: string }).attemptId;
+        ((await call(api.submitExerciseAttempt, '', { token: t, body: { answer: 'Odd.' }, params: { exerciseId: X.tfFalse } })).body as { attemptId: string }).attemptId;
       const first = await attempt();
       expect(await drainAiRequests({ db, artifacts })).toMatchObject({ requested: 1 });
       // The second attempt's request is still queued when the student is erased.

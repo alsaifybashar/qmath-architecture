@@ -16,6 +16,8 @@ export interface PublishItem {
   bodies: Partial<Record<Locale, Record<string, unknown>>>;
   /** The item's bank question, for an exercise or exam question. */
   question?: QuestionPackRow;
+  /** Its ID, which keys the grading pack: an exercise and an exam question of one question share it (ADR-0049). */
+  questionId?: string;
 }
 
 export interface Artifacts {
@@ -79,7 +81,7 @@ export function buildArtifacts(item: PublishItem): Artifacts {
   }
   const bodies = Object.fromEntries(Object.entries(item.bodies).map(([l, { changeNote: _changeNote, ...body }]) => [l, body]));
   const q = item.question;
-  // One pack per version, read by exams at `grading-packs/{id}/{version}.json`, so it holds every published locale. The
+  // One pack per question version, read by exams at `grading-packs/{questionId}/{version}.json`, so it holds every published locale. The
   // grader compares the answer with the key and the step-by-step solution (ADR-0047).
   const question = q && {
     type: q.type,
@@ -100,7 +102,7 @@ export function buildArtifacts(item: PublishItem): Artifacts {
     ...(question ? { question } : {}),
   });
   const graded = item.itemType === 'exercise' || item.itemType === 'examQuestion';
-  return { contentHash: sha256(json), ...(graded ? { gradingPack: { key: `grading-packs/${item.itemId}/${item.version}.json`, json } } : {}) };
+  return { contentHash: sha256(json), ...(graded ? { gradingPack: { key: `grading-packs/${item.questionId ?? item.itemId}/${item.version}.json`, json } } : {}) };
 }
 
 export interface OutlineLesson {

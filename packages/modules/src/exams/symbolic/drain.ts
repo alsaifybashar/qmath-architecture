@@ -5,7 +5,7 @@ import type { ModuleDb } from '../../db.js';
 import { enqueueAiGrading } from '../ai/drain.js';
 import { gradeRequestOf, settleVerdict } from '../domain/grading.js';
 import type { Checked, Question } from '../domain/grading.js';
-import { finalizeAttempt } from '../repo/exams-repo.js';
+import { EXERCISE_OF, finalizeAttempt } from '../repo/exams-repo.js';
 import type { GradeVerdict, SymbolicGrader } from './grader.js';
 
 export const SYMBOLIC_QUEUE = 'exams_symbolic';
@@ -113,11 +113,11 @@ async function pendingItem(tx: Sql, m: SymbolicMessage): Promise<PendingItem | u
   const sql =
     m.kind === 'exam'
       ? `select i.answer, i.max_score::text as max_score, ${KEY}
-           from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id
+           from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id and q.item_type = 'examQuestion'
           where i.attempt_id = $1 and i.user_id = $2 and i.question_id = $3 and i.status = 'PENDING_SYMBOLIC'`
       : `select x.answer, x.max_score::text as max_score, ${KEY}
-           from exams.exercise_attempts x join exams.question_bank q on q.question_id = x.exercise_id
-          where x.attempt_id = $1 and x.user_id = $2 and x.exercise_id = $3 and x.status = 'GRADING_DEFERRED'`;
+           from exams.exercise_attempts x join exams.question_bank q on q.item_id = x.exercise_id
+          where x.attempt_id = $1 and x.user_id = $2 and q.question_id = $3 and x.status = 'GRADING_DEFERRED'`;
   const { rows } = await tx.query<PendingItem>(
     `${sql} and not exists (select 1 from exams.tombstones t where t.user_id = $2)`,
     [m.attemptId, m.userId, m.questionId],
@@ -140,7 +140,7 @@ async function writeGrade(tx: Sql, m: SymbolicMessage, c: Checked): Promise<bool
       : await tx.query(
           `update exams.exercise_attempts set status = $4, score = $5, feedback = $6::jsonb, correct = $7,
                   graded_at = case when $4 <> 'GRADING_AI' then now() end
-            where attempt_id = $1 and user_id = $2 and exercise_id = $3 and status = 'GRADING_DEFERRED' returning 1`,
+            where attempt_id = $1 and user_id = $2 and exercise_id in (${EXERCISE_OF}) and status = 'GRADING_DEFERRED' returning 1`,
           [...values, grade?.correct ?? null],
         );
   return rows.length > 0;

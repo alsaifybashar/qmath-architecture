@@ -39,8 +39,8 @@ select ok(not has_function_privilege('qm_exams', 'exams.purge_retention()', 'exe
 select set_config('qm.actor', 'system', true);
 insert into exams.templates (template_id, course_id, version, title, duration_sec, question_count)
 values ('01J7EX0T00000000000000000A', '01J7EX0C00000000000000000A', 1, '{"en": "Exam", "sv": "Prov"}', 3600, 2);
-insert into exams.question_bank (question_id, version, type, stem, answer_key, published_at)
-values ('01J7EX0Q00000000000000000A', 1, 'numeric', '{"en": "2+2", "sv": "2+2"}', '4', now());
+insert into exams.question_bank (item_id, question_id, version, type, stem, answer_key, published_at)
+values ('01J7EX0Q00000000000000000A', '01J7EX0Q00000000000000000A', 1, 'numeric', '{"en": "2+2", "sv": "2+2"}', '4', now());
 insert into exams.attempts (attempt_id, user_id, template_id, mode, seed, deadline)
 values ('01J7EX0A00000000000000000B', '01J7EX0S00000000000000000B', '01J7EX0T00000000000000000A', 'timed', 7, now() + interval '1 hour');
 insert into exams.attempt_items (attempt_id, question_id, user_id, question_version, position)

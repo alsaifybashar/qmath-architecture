@@ -206,10 +206,12 @@ describe('content admin port', () => {
       expect(await code(authored.port.approveVersion(REVIEWER, ITEM, 1))).toBe('FORBIDDEN');
     });
 
-    it('refuses a free-text draft on an exam question: its versions come from the question bank', async () => {
-      const { port, calls } = setup((text) => (text.includes('from content.items i') ? [itemRow({ item_type: 'examQuestion' })] : []));
-      expect(await code(port.createVersion(EDITOR, ITEM, { locale: 'sv', body: 'x', changeNote: 'n' }))).toBe('CONFLICT');
-      expect(calls.some((c) => c.text.includes('insert into content.item_versions'))).toBe(false);
+    it('refuses a free-text draft on an exam question or exercise: its versions come from the question bank', async () => {
+      for (const itemType of ['examQuestion', 'exercise']) {
+        const { port, calls } = setup((text) => (text.includes('from content.items i') ? [itemRow({ item_type: itemType })] : []));
+        expect(await code(port.createVersion(EDITOR, ITEM, { locale: 'sv', body: 'x', changeNote: 'n' }))).toBe('CONFLICT');
+        expect(calls.some((c) => c.text.includes('insert into content.item_versions'))).toBe(false);
+      }
     });
 
     it('refuses to publish a draft or while a job is active', async () => {
@@ -248,6 +250,19 @@ describe('content admin port', () => {
           expect(calls.find((c) => c.text.includes('from content.questions'))?.values).toEqual([ITEM, 1]);
           expect(calls.some((c) => c.text.includes('pgmq.send'))).toBe(true);
         }
+      });
+
+      it('checks the question an attached item names, not the item ID (ADR-0049)', async () => {
+        const QID = '01JTESTQVEST10N00000000000';
+        const { port, calls } = withVersion('approved', (text) =>
+          text.includes('from content.publish_jobs')
+            ? []
+            : text.includes('from content.questions')
+              ? [{ type: 'numeric', stem: {}, answer_key: 4, solution }]
+              : text.includes('from content.items i') ? [itemRow({ item_type: 'exercise', question_id: QID })] : undefined,
+        );
+        await port.publishVersion(REVIEWER, ITEM, 1, ctx);
+        expect(calls.find((c) => c.text.includes('from content.questions'))?.values).toEqual([QID, 1]);
       });
 
       it('refuses each missing or blank locale, a missing key and a missing question with 409 extra.missing, queueing nothing', async () => {
@@ -351,19 +366,40 @@ describe('content admin port', () => {
       expect(calls).toHaveLength(0);
     });
 
-    it('refuses topicIds and premium on a question without an exam item, writing nothing', async () => {
+    /** The latest question version, the items it backs, the lessons of the course and the inserted question row. */
+    const bank = (latest: Record<string, unknown> | undefined, items: Record<string, unknown>[], lessons: Record<string, unknown>[] = []) =>
+      setup((text) =>
+        text.startsWith('select version, type, stem')
+          ? latest === undefined ? [] : [{ type: 'numeric', stem, ...latest }]
+          : text.includes('where coalesce(i.question_id, i.id) = $1')
+            ? items
+            : text.includes("item_type = 'lesson'")
+              ? lessons
+              : text.includes('insert into content.questions')
+                ? [qRow({ version: Number(latest?.['version'] ?? 0) + 1 })]
+                : text.includes('from content.items i') ? [itemRow({ item_type: 'exercise', question_id: QID })] : [],
+      );
+    const LESSON = '01JTEST1ESS0N0000000000000';
+    const examItem = { id: QID, item_type: 'examQuestion', course_id: COURSE, premium: true, topic_ids: ['t1'], latest: 2, lesson_id: null };
+    const exerciseItem = { id: ITEM, item_type: 'exercise', course_id: COURSE, premium: false, topic_ids: ['t1'], latest: 2, lesson_id: LESSON };
+
+    it('refuses item fields on a question without that item, writing nothing', async () => {
       const { port, calls } = setup();
       expect(await code(port.createQuestion(EDITOR, { type: 'tf', stem, answerKey: true, premium: true }))).toBe('VALIDATION_FAILED');
+      expect(await code(port.createQuestion(EDITOR, { type: 'tf', stem, answerKey: true, lessonId: LESSON }))).toBe('VALIDATION_FAILED');
       expect(calls).toHaveLength(0);
-      const bankOnly = setup((text) => (text.includes('order by version desc limit 1') ? [{ version: 1, type: 'tf' }] : []));
+      const bankOnly = bank({ version: 1, type: 'tf' }, []);
       expect(await code(bankOnly.port.updateQuestion(EDITOR, QID, { type: 'tf', stem, answerKey: true, topicIds: [QID] }))).toBe('VALIDATION_FAILED');
       expect(bankOnly.calls.some((c) => c.text.includes('insert into'))).toBe(false);
+      const examOnly = bank({ version: 2 }, [examItem]);
+      for (const extra of [{ lessonId: LESSON }, { position: 1 }]) {
+        expect(await code(examOnly.port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 4, ...extra }))).toBe('VALIDATION_FAILED');
+      }
+      expect(examOnly.calls.some((c) => c.text.includes('insert into'))).toBe(false);
     });
 
     it('saves the next version of a bank-only question under a per-question lock, with no item versions', async () => {
-      const { port, calls } = setup((text) =>
-        text.includes('order by version desc limit 1') ? [{ version: 3, type: 'numeric' }] : text.includes('insert into content.questions') ? [qRow({ version: 4 })] : [],
-      );
+      const { port, calls } = bank({ version: 3 }, []);
       expect((await port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 5 })).version).toBe(4);
       expect(calls[0]?.text).toContain('pg_advisory_xact_lock');
       expect(calls.find((c) => c.text.includes('insert into content.questions'))?.values[1]).toBe(4);
@@ -371,22 +407,93 @@ describe('content admin port', () => {
     });
 
     it('writes version N of an exam question and both locales of its item together, so they cannot drift (ADR-0045)', async () => {
-      const { port, calls } = setup((text) =>
-        text.includes('order by version desc limit 1')
-          ? [{ version: 3, type: 'numeric' }]
-          : text.includes("item_type = 'examQuestion' for update")
-            ? [{ latest: 5 }]
-            : text.includes('insert into content.questions')
-              ? [qRow({ version: 6 })]
-              : [],
-      );
+      const { port, calls } = bank({ version: 3 }, [{ ...examItem, latest: 5 }]);
       const topicIds = ['01JTESTT0P1C00000000000000'];
       await port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 5, topicIds });
       const items = calls.find((c) => c.text.includes('insert into content.item_versions'));
       expect(items?.text).toContain("unnest(array['en', 'sv'])");
-      expect(items?.values).toEqual([QID, 6, JSON.stringify(stem), EDITOR.adminId]);
+      expect(items?.values).toEqual([QID, 6, JSON.stringify(stem), EDITOR.adminId, null]);
       expect(calls.find((c) => c.text.includes('insert into content.questions'))?.values[1]).toBe(6);
-      expect(calls.find((c) => c.text.includes('update content.items set topic_ids'))?.values).toEqual([QID, topicIds, null]);
+      expect(calls.find((c) => c.text.includes('update content.items i set topic_ids'))?.values).toEqual([QID, topicIds, null]);
+    });
+
+    describe('exercises (ADR-0049)', () => {
+      const versions = (calls: { text: string; values: readonly unknown[] }[]) =>
+        calls.filter((c) => c.text.includes('insert into content.item_versions')).map((c) => [c.values[0], c.values[1], c.values[4]]);
+
+      it('writes version N of every item the question backs; the exercise keeps its lesson', async () => {
+        const { port, calls } = bank({ version: 2 }, [examItem, exerciseItem]);
+        await port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 4, premium: false });
+        expect(versions(calls)).toEqual([[QID, 3, null], [ITEM, 3, JSON.stringify({ type: 'numeric', lessonId: LESSON })]]);
+        expect(calls.find((c) => c.text.includes('update content.items i set topic_ids'))?.text).toContain('where coalesce(i.question_id, i.id) = $1');
+        expect(calls.some((c) => c.text.includes('set position'))).toBe(false);
+      });
+
+      it('reorders at once on a position alone, and saves a position with a new lesson for that version to publish', async () => {
+        const alone = bank({ version: 2 }, [exerciseItem]);
+        await alone.port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 4, position: 3 });
+        expect(alone.calls.find((c) => c.text.includes('set position'))?.values).toEqual([ITEM, 3]);
+        const OTHER = '01JTEST1ESS0N000000000000B';
+        const moved = bank({ version: 2 }, [exerciseItem], [{ topic_ids: [] }]);
+        await moved.port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 4, lessonId: OTHER, position: 0 });
+        expect(moved.calls.some((c) => c.text.includes('set position'))).toBe(false);
+        expect(versions(moved.calls)).toEqual([[ITEM, 3, JSON.stringify({ type: 'numeric', lessonId: OTHER, position: 0 })]]);
+        const elsewhere = bank({ version: 2 }, [exerciseItem], []);
+        expect(await code(elsewhere.port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 4, lessonId: OTHER }))).toBe('VALIDATION_FAILED');
+        expect(elsewhere.calls.some((c) => c.text.includes('insert into'))).toBe(false);
+      });
+
+      it('creates an exercise in a lesson of the course, defaulting to the lesson topics, at version 1', async () => {
+        const { port, calls } = setup((text) =>
+          text.includes('from content.courses c') ? [courseRow()] : text.includes("item_type = 'lesson'") ? [{ topic_ids: ['t1'] }] : text.includes('insert into content.questions') ? [qRow()] : [],
+        );
+        await port.createExercise(EDITOR, COURSE, { type: 'numeric', stem, answerKey: 4, lessonId: LESSON });
+        const item = calls.find((c) => c.text.includes('insert into content.items'));
+        const id = item?.values[0];
+        expect(item?.values).toEqual([id, COURSE, 'exercise', id, false, ['t1'], EDITOR.adminId, null, LESSON]);
+        expect(versions(calls)).toEqual([[id, 1, JSON.stringify({ type: 'numeric', lessonId: LESSON })]]);
+        expect(calls.find((c) => c.text.includes('insert into content.questions'))?.values.slice(0, 2)).toEqual([id, 1]);
+      });
+
+      it('refuses a lesson of another course, and no topics anywhere, writing nothing', async () => {
+        const input = { type: 'numeric' as const, stem, answerKey: 4, lessonId: LESSON };
+        const course = (lessons: Record<string, unknown>[]) =>
+          setup((text) => (text.includes('from content.courses c') ? [courseRow()] : text.includes("item_type = 'lesson'") ? lessons : []));
+        const elsewhere = course([]);
+        expect(await code(elsewhere.port.createExercise(EDITOR, COURSE, { ...input, topicIds: ['t1'] }))).toBe('VALIDATION_FAILED');
+        const untagged = course([{ topic_ids: [] }]);
+        expect(await code(untagged.port.createExercise(EDITOR, COURSE, input))).toBe('VALIDATION_FAILED');
+        expect([...elsewhere.calls, ...untagged.calls].some((c) => c.text.includes('insert into'))).toBe(false);
+      });
+
+      it('attaches the missing item in the course of the existing one, copying topics and premium, at the latest version', async () => {
+        const asExercise = bank({ version: 4 }, [examItem], [{ topic_ids: [] }]);
+        expect(await asExercise.port.attachItem(EDITOR, QID, { itemType: 'exercise', lessonId: LESSON, position: 2 })).toMatchObject({ itemType: 'exercise', questionId: QID });
+        const item = asExercise.calls.find((c) => c.text.includes('insert into content.items'));
+        const id = item?.values[0];
+        expect(id).not.toBe(QID);
+        expect(item?.values.slice(1)).toEqual([COURSE, 'exercise', QID, true, ['t1'], EDITOR.adminId, 2, LESSON]);
+        expect(versions(asExercise.calls)).toEqual([[id, 4, JSON.stringify({ type: 'numeric', lessonId: LESSON })]]);
+        const asExam = bank({ version: 4 }, [exerciseItem]);
+        await asExam.port.attachItem(EDITOR, QID, { itemType: 'examQuestion' });
+        expect(asExam.calls.find((c) => c.text.includes('insert into content.items'))?.values.slice(1, 6)).toEqual([COURSE, 'examQuestion', QID, false, ['t1']]);
+        expect(versions(asExam.calls)[0]?.slice(1)).toEqual([4, null]);
+      });
+
+      it('409s a second item of a type and a question without items, 400s a lesson of another course, 404s an unknown question', async () => {
+        const cases: [ReturnType<typeof bank>, 'exercise' | 'examQuestion', string][] = [
+          [bank({ version: 1 }, [examItem]), 'examQuestion', 'CONFLICT'],
+          [bank({ version: 1 }, []), 'examQuestion', 'CONFLICT'],
+          [bank({ version: 1 }, [examItem], []), 'exercise', 'VALIDATION_FAILED'],
+          [bank(undefined, []), 'examQuestion', 'NOT_FOUND'],
+        ];
+        for (const [{ port, calls }, itemType, expected] of cases) {
+          const target = itemType === 'exercise' ? { itemType, lessonId: LESSON } : { itemType };
+          expect(await code(port.attachItem(EDITOR, QID, target))).toBe(expected);
+          expect(calls.some((c) => c.text.includes('insert into'))).toBe(false);
+        }
+        expect(await code(setup().port.attachItem({ adminId: EDITOR.adminId, groups: ['cms-reviewer'] }, QID, { itemType: 'examQuestion' }))).toBe('FORBIDDEN');
+      });
     });
 
     describe('createExamQuestion', () => {
@@ -401,7 +508,7 @@ describe('content admin port', () => {
         expect(q.version).toBe(1);
         const item = calls.find((c) => c.text.includes('insert into content.items'));
         const id = item?.values[0];
-        expect(item?.values).toEqual([id, COURSE_ID, true, input.topicIds, EDITOR.adminId]);
+        expect(item?.values).toEqual([id, COURSE_ID, 'examQuestion', id, true, input.topicIds, EDITOR.adminId, null, null]);
         expect(calls.find((c) => c.text.includes('insert into content.item_versions'))?.values.slice(0, 2)).toEqual([id, 1]);
         expect(calls.find((c) => c.text.includes('insert into content.questions'))?.values.slice(0, 2)).toEqual([id, 1]);
         expect(new Set(calls.map((c) => c.actor.kind))).toEqual(new Set(['system']));
@@ -418,7 +525,7 @@ describe('content admin port', () => {
     });
 
     it('refuses a type change and an unknown question', async () => {
-      const typed = setup((text) => (text.includes('order by version desc limit 1') ? [{ version: 1, type: 'numeric' }] : []));
+      const typed = bank({ version: 1 }, []);
       expect(await code(typed.port.updateQuestion(EDITOR, QID, { type: 'tf', stem, answerKey: true }))).toBe('CONFLICT');
       expect(await code(setup().port.updateQuestion(EDITOR, QID, { type: 'tf', stem, answerKey: true }))).toBe('NOT_FOUND');
     });

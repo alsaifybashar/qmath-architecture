@@ -12,7 +12,7 @@ const QUESTION = id(200);
 /** Content's exam source as content would answer it: only `published` versions exist. */
 function contentSource(published: Map<string, PublishedQuestion>, templates: PublishedTemplate[] = []): ExamContentSource {
   return {
-    question: async (questionId, version) => published.get(`${questionId}@${version}`),
+    question: async (itemId, version) => published.get(`${itemId}@${version}`),
     template: async (templateId, version) => templates.find((t) => t.templateId === templateId && t.version === version),
   };
 }
@@ -21,7 +21,7 @@ const template = (extra: object = {}): PublishedTemplate => ({
   selection: { types: ['tf'] }, passRatio: 0.5, premium: false, ...extra,
 });
 const question = (version: number): PublishedQuestion => ({
-  questionId: QUESTION, version, courseId: COURSE, type: 'tf', stem: { en: `v${version}`, sv: `v${version}` }, answerKey: true, topicIds: [], premium: false,
+  itemId: QUESTION, itemType: 'examQuestion', questionId: QUESTION, version, courseId: COURSE, type: 'tf', stem: { en: `v${version}`, sv: `v${version}` }, answerKey: true, topicIds: [], premium: false,
   solution: { en: `It is true (v${version}).`, sv: `Det är sant (v${version}).` },
 });
 const none = contentSource(new Map());
@@ -72,12 +72,37 @@ describe.skipIf(url === undefined)('exams consumer against Postgres', () => {
       await send(owner, published(1, 221));
       await send(owner, event('content.published', { itemType: 'lesson' }, { eventId: id(222) }));
       expect((await consume()).body).toMatchObject({ read: 3, handled: 3, failed: 0 });
-      const row = () => owner.query('select version, stem, solution, unpublished_at is null as live from exams.question_bank where question_id = $1', [QUESTION]);
+      const row = () => owner.query('select version, stem, solution, unpublished_at is null as live from exams.question_bank where item_id = $1', [QUESTION]);
       expect((await row()).rows).toEqual([{ version: 2, stem: { en: 'v2', sv: 'v2' }, solution: question(2).solution, live: true }]);
 
       await send(owner, event('content.unpublished', { itemType: 'examQuestion', itemId: QUESTION, version: 2 }, { eventId: id(223) }));
       expect((await consume()).body).toMatchObject({ handled: 1 });
       expect((await row()).rows).toMatchObject([{ live: false }]);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('projects a published exercise under its own item ID and grades it, premium only from the entitlement copy (ADR-0049)', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const exercise = id(201);
+      const lesson = id(202);
+      const db = dbFor('exams');
+      const source = new Map([[`${exercise}@2`, { ...question(2), itemId: exercise, itemType: 'exercise' as const, lessonId: lesson, premium: true }]]);
+      const { consume } = consumerFor(db, NOW_MS, contentSource(source));
+      await emptyQueue(owner);
+      await send(owner, event('content.published', { itemType: 'exercise', itemId: exercise, version: 2, courseId: COURSE }, { eventId: id(224) }));
+      expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
+      const { rows } = await owner.query('select item_type, question_id, lesson_id from exams.question_bank where item_id = $1', [exercise]);
+      expect(rows).toEqual([{ item_type: 'exercise', question_id: QUESTION, lesson_id: lesson }]);
+
+      const a = await signIn(owner, NOW_MS, 'exm-exercise-projected');
+      const submit = () => call(examsApi(db, NOW_MS).submitExerciseAttempt, '', { token: a.token(), body: { answer: true }, params: { exerciseId: exercise } });
+      await expect(submit()).rejects.toMatchObject({ status: 403, code: 'TIER_REQUIRED' });
+      await send(owner, event('subscription.changed', { userId: a.uid, tier: 'premium', stripeEventCreated: 2_000 }, { eventId: id(227) }));
+      expect((await consume()).body).toMatchObject({ handled: 1 });
+      expect(await submit()).toMatchObject({ status: 200, body: { correct: true, score: 1, maxScore: 1 } });
     } finally {
       await rollback();
     }

@@ -65,7 +65,7 @@ export default async function ItemPage({
     changeNote: '',
   };
   const previewLocale = saved?.ok === true && versions.ok ? versions.body.items.find((x) => x.version === saved.body.version)?.locale : undefined;
-  const { title, itemType, state, latestVersion, publishedVersion } = item.body;
+  const { title, itemType, state, latestVersion, publishedVersion, questionId } = item.body;
   const missing = missingText(m, q.missing);
 
   return (
@@ -123,9 +123,9 @@ export default async function ItemPage({
         </p>
       )}
 
-      {editor && itemType === 'examQuestion' ? (
+      {editor && (itemType === 'examQuestion' || itemType === 'exercise') ? (
         <p>
-          {m.examQuestionHint} <Link href={`/content/questions?edit=${itemId}`}>{m.editSolution}</Link>
+          {m.examQuestionHint} <Link href={`/content/questions?edit=${questionId ?? itemId}`}>{m.editSolution}</Link>
         </p>
       ) : editor ? (
         <section aria-labelledby="qc-editor">

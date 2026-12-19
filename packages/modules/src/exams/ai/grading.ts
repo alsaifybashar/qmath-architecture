@@ -3,7 +3,7 @@ import type { EnvelopeContext, Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import { z } from 'zod';
 import { emitExams } from '../events/producers.js';
-import { finalizeAttempt } from '../repo/exams-repo.js';
+import { EXERCISE_OF, finalizeAttempt } from '../repo/exams-repo.js';
 import { answerKey } from './artifacts.js';
 import type { ExamArtifacts } from './artifacts.js';
 
@@ -121,7 +121,7 @@ async function gradeExercise(tx: Sql, userId: string, d: Completed, artifacts: E
   await tx.query(
     `update exams.exercise_attempts set status = 'GRADED', score = least($4::numeric, max_score), correct = $4::numeric >= max_score,
             ai_feedback = $5::jsonb, graded_at = now()
-      where attempt_id = $1 and user_id = $2 and exercise_id = $3 and status = 'GRADING_AI'`,
+      where attempt_id = $1 and user_id = $2 and exercise_id in (${EXERCISE_OF}) and status = 'GRADING_AI'`,
     [d.attemptId, userId, item.questionId, item.score, feedback],
   );
 }

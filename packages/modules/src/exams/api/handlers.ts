@@ -89,8 +89,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const record = async (): Promise<HttpResult> => {
       const question = await deps.db.run(system, (tx) => repo.publishedQuestion(tx, exerciseId));
       if (!question) throw problems.notFound();
-      // shortcut: exams has no entitlement copy yet, so premium items are refused to everyone; add the copy (fed by subscription.changed) before premium launch.
-      if (question.premium) throw problems.tierRequired();
+      if (question.premium && !(await deps.db.run(system, (tx) => repo.hasPremium(tx, identity.qmathUserId)))) throw problems.tierRequired();
       const outcome = checkAnswer(question, answer);
       const maxScore = maxScoreOf(question);
       const checked: Checked | 'deferred' =
@@ -101,7 +100,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
       return deps.db.run(system, async (tx) => {
         if (checked === 'deferred') {
           await repo.insertAttempt(tx, { ...base, status: 'GRADING_DEFERRED' });
-          await repo.enqueueSymbolic(tx, { attemptId, userId: identity.qmathUserId, questionId: exerciseId, kind: 'exercise', correlationId: ctx.correlationId });
+          await repo.enqueueSymbolic(tx, { attemptId, userId: identity.qmathUserId, questionId: question.questionId, kind: 'exercise', correlationId: ctx.correlationId });
           return ok(202, { attemptId, status: 'GRADING_DEFERRED', solution });
         }
         if (checked.status === 'AI') {
@@ -164,8 +163,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
       deps.db.run(system, async (tx) => {
         const template = await repo.template(tx, start.templateId);
         if (!template) throw problems.notFound();
-        // shortcut: no entitlement copy yet (see submitExerciseAttempt), so premium templates are refused to everyone.
-        if (template.premium) throw problems.tierRequired();
+        if (template.premium && !(await repo.hasPremium(tx, userId))) throw problems.tierRequired();
         // ADR-0045 §3: no attempt starts from a template published without a pass mark.
         if (template.pass_ratio === null) throw problems.conflict({ detail: 'The exam has no pass mark yet' });
         const seed = newSeed();

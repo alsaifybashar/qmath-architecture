@@ -6,7 +6,7 @@ import { createExamContentSource } from './index.js';
 const Q = '01JTESTCNTQ000000000000001';
 const COURSE = '01JTESTCNTC000000000000001';
 const row = {
-  course_id: COURSE, topic_ids: ['t1'], premium: true, type: 'numeric', stem: { en: 'What is 2+2?', sv: 'Vad är 2+2?' },
+  item_type: 'examQuestion', question_id: Q, lesson_id: null, course_id: COURSE, topic_ids: ['t1'], premium: true, type: 'numeric', stem: { en: 'What is 2+2?', sv: 'Vad är 2+2?' },
   answer_key: 4, tolerance: '0.01', units: null, symbolic_form: null, rubric: null, solution: null,
 };
 
@@ -14,7 +14,7 @@ describe('createExamContentSource', () => {
   it('returns the published question with its bank answer data, read as content (system), filtered on that exact version', async () => {
     const { db, calls } = fakeDb(() => [row]);
     expect(await createExamContentSource(db).question(Q, 3)).toEqual({
-      questionId: Q, version: 3, courseId: COURSE, type: 'numeric', stem: row.stem, answerKey: 4, tolerance: 0.01, topicIds: ['t1'], premium: true,
+      itemId: Q, itemType: 'examQuestion', questionId: Q, version: 3, courseId: COURSE, type: 'numeric', stem: row.stem, answerKey: 4, tolerance: 0.01, topicIds: ['t1'], premium: true,
     });
     expect(calls[0]?.actor).toEqual({ kind: 'system' });
     expect(calls[0]?.values).toEqual([Q, 3]);
@@ -51,10 +51,14 @@ describe('createExamContentSource', () => {
     expect(calls).toEqual([]);
   });
 
-  it('keeps questionId equal to the examQuestion item ID, so the grading pack key the publisher writes is the one exams reads', async () => {
-    const { db } = fakeDb(() => [row]);
-    const read = await createExamContentSource(db).question(Q, 3);
-    const pack = buildArtifacts({ itemId: Q, itemType: 'examQuestion', courseId: COURSE, premium: true, topicIds: [], version: 3, bodies: { en: {} } }).gradingPack;
+  it('reads an attached exercise by its item ID with its own question and lesson, and keys the grading pack by question (ADR-0049)', async () => {
+    const ITEM = '01JTESTCNT1TEM000000000001';
+    const LESSON = '01JTESTCNT1ESS0N0000000001';
+    const { db, calls } = fakeDb(() => [{ ...row, item_type: 'exercise', lesson_id: LESSON }]);
+    const read = await createExamContentSource(db).question(ITEM, 3);
+    expect(read).toMatchObject({ itemId: ITEM, itemType: 'exercise', questionId: Q, lessonId: LESSON });
+    expect(calls[0]?.text).toContain('q.question_id = coalesce(i.question_id, i.id)');
+    const pack = buildArtifacts({ itemId: ITEM, itemType: 'exercise', questionId: Q, courseId: COURSE, premium: true, topicIds: [], version: 3, bodies: { en: {} } }).gradingPack;
     expect(pack?.key).toBe(`grading-packs/${read?.questionId}/${read?.version}.json`);
   });
 });

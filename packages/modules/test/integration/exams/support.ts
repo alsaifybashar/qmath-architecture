@@ -27,12 +27,14 @@ export const TEMPLATE = id(2);
 export const TOPIC = id(3);
 /** True/false keyed true, true/false keyed false, and a symbolic item the SymPy grader settles later (ADR-0032). */
 export const Q = { tfTrue: id(11), tfFalse: id(12), symbolic: id(13) } as const;
+/** The exercise items of the same questions (ADR-0049): one question backs an exam question and an exercise. */
+export const X = { tfTrue: id(14), tfFalse: id(15), symbolic: id(16) } as const;
 
 export const START = { templateId: TEMPLATE, mode: 'timed' };
 
 /**
  * A published three-question template of one free course with a pass ratio of 0.5 (ADR-0045), as the content.published
- * projection leaves it.
+ * projection leaves it, and each question also published as an exercise (`X`).
  */
 export async function seedExam(owner: pg.Client, opts: { durationSec?: number } = {}) {
   await owner.query(
@@ -41,11 +43,14 @@ export async function seedExam(owner: pg.Client, opts: { durationSec?: number } 
     [TEMPLATE, COURSE, opts.durationSec ?? 600],
   );
   await owner.query(
-    `insert into exams.question_bank (question_id, version, course_id, type, stem, answer_key, topic_ids, published_at) values
-       ($1, 1, $4, 'tf', '{"en": "A", "sv": "A"}', 'true', $5, now()),
-       ($2, 1, $4, 'tf', '{"en": "B", "sv": "B"}', 'false', $5, now()),
-       ($3, 1, $4, 'symbolic', '{"en": "C", "sv": "C"}', '"x^2"', $5, now())`,
-    [Q.tfTrue, Q.tfFalse, Q.symbolic, COURSE, [TOPIC]],
+    `insert into exams.question_bank (item_id, item_type, question_id, version, course_id, type, stem, answer_key, topic_ids, published_at) values
+       ($1, 'examQuestion', $1, 1, $4, 'tf', '{"en": "A", "sv": "A"}', 'true', $5, now()),
+       ($2, 'examQuestion', $2, 1, $4, 'tf', '{"en": "B", "sv": "B"}', 'false', $5, now()),
+       ($3, 'examQuestion', $3, 1, $4, 'symbolic', '{"en": "C", "sv": "C"}', '"x^2"', $5, now()),
+       ($6, 'exercise', $1, 1, $4, 'tf', '{"en": "A", "sv": "A"}', 'true', $5, now()),
+       ($7, 'exercise', $2, 1, $4, 'tf', '{"en": "B", "sv": "B"}', 'false', $5, now()),
+       ($8, 'exercise', $3, 1, $4, 'symbolic', '{"en": "C", "sv": "C"}', '"x^2"', $5, now())`,
+    [Q.tfTrue, Q.tfFalse, Q.symbolic, COURSE, [TOPIC], X.tfTrue, X.tfFalse, X.symbolic],
   );
 }
 
