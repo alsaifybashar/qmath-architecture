@@ -3,7 +3,7 @@ import type { EnvelopeContext, Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import { z } from 'zod';
 import { emitExams } from '../events/producers.js';
-import { EXERCISE_OF, finalizeAttempt } from '../repo/exams-repo.js';
+import { EXERCISE_OF, emitExerciseAttempted, finalizeAttempt } from '../repo/exams-repo.js';
 import { answerKey } from './artifacts.js';
 import type { ExamArtifacts } from './artifacts.js';
 
@@ -79,7 +79,7 @@ export async function applyAiGrading(tx: Sql, d: Completed, ctx: EnvelopeContext
     return;
   }
   const exerciseUser = (await tx.query<{ user_id: string }>(OWNER('exercise_attempts'), [d.attemptId])).rows[0]?.user_id;
-  if (exerciseUser !== undefined) await gradeExercise(tx, exerciseUser, d, artifacts);
+  if (exerciseUser !== undefined) await gradeExercise(tx, exerciseUser, d, artifacts, ctx);
 }
 
 // Any other status carries the grade: a NEEDS_REVIEW from a grader not yet updated is final too (ADR-0047).
@@ -107,7 +107,7 @@ async function gradeExamItems(tx: Sql, userId: string, d: Completed, artifacts: 
 }
 
 /** An exercise attempt has one item. Its API status has no PENDING_AI: a parked request stays GRADING_AI. */
-async function gradeExercise(tx: Sql, userId: string, d: Completed, artifacts: ExamArtifacts): Promise<void> {
+async function gradeExercise(tx: Sql, userId: string, d: Completed, artifacts: ExamArtifacts, ctx: EnvelopeContext): Promise<void> {
   if (d.status === 'PENDING_AI') return;
   if (!isGrade(d)) {
     await tx.query(`update exams.exercise_attempts set status = 'NOT_GRADED' where attempt_id = $1 and user_id = $2 and status = 'GRADING_AI'`, [
@@ -118,12 +118,13 @@ async function gradeExercise(tx: Sql, userId: string, d: Completed, artifacts: E
   const item = d.items[0];
   if (item === undefined) return;
   const feedback = await readFeedback(artifacts, userId, d.attemptId, item.feedbackS3Key);
-  await tx.query(
+  const { rows } = await tx.query(
     `update exams.exercise_attempts set status = 'GRADED', score = least($4::numeric, max_score), correct = $4::numeric >= max_score,
             ai_feedback = $5::jsonb, graded_at = now()
-      where attempt_id = $1 and user_id = $2 and exercise_id in (${EXERCISE_OF}) and status = 'GRADING_AI'`,
+      where attempt_id = $1 and user_id = $2 and exercise_id in (${EXERCISE_OF}) and status = 'GRADING_AI' returning 1`,
     [d.attemptId, userId, item.questionId, item.score, feedback],
   );
+  if (rows.length > 0) await emitExerciseAttempted(tx, d.attemptId, 'ai', ctx);
 }
 
 const feedbackFile = z.object({

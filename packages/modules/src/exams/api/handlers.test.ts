@@ -85,6 +85,13 @@ const withQuestion =
   (q: unknown): Responder =>
   (text) =>
     text.includes('from exams.question_bank') ? (q ? [q] : []) : undefined;
+/** The question, plus the final attempt `exercise.attempted` reads back. */
+const graded =
+  (q: unknown): Responder =>
+  (text, values) =>
+    text.includes('as attempt_no')
+      ? [{ user_id: USER, exercise_id: EXERCISE, lesson_id: '01JF9A00000000000000000L01', topic_ids: [], type: 'numeric', correct: true, score: 1, max_score: 1, attempt_no: 1 }]
+      : withQuestion(q)(text, values);
 const attemptRow = {
   attempt_id: ATTEMPT, exercise_id: EXERCISE, status: 'GRADED', correct: true, score: '1', max_score: '1',
   feedback: { en: 'Correct.', sv: 'Rätt.' }, ai_feedback: null, created_at: new Date(NOW),
@@ -96,24 +103,26 @@ const submit = (api: ReturnType<typeof setup>['api'], body: unknown, headers: Re
   call(api.submitExerciseAttempt, { exerciseId: EXERCISE }, { body, headers });
 
 describe('POST /v1/exercises/{exerciseId}/attempts', () => {
-  it('grades a numeric answer in process and stores it as the verified user', async () => {
-    const { api, calls } = setup(withQuestion(question()));
+  it('grades a numeric answer in process, stores it as the verified user and emits exercise.attempted in that transaction', async () => {
+    const { api, calls } = setup(graded(question()));
     const { result } = await submit(api, { answer: 4.005 }, { 'Accept-Language': 'sv' });
     expect(result).toMatchObject({ status: 200, body: { status: 'GRADED', correct: true, score: 1, maxScore: 1, feedback: 'Rätt.', solution: SOLUTION.sv } });
     expect(contractErrors('AttemptGraded', result?.body)).toEqual([]);
     const insert = calls.find((c) => c.text.includes('insert into exams.exercise_attempts'));
     expect(insert?.actor).toEqual({ kind: 'system' });
     expect(insert?.values.slice(1, 7)).toEqual([USER, 'b2c', EXERCISE, 2, '4.005', 'GRADED']);
+    expect(outbox(calls).map((e) => [e['detail-type'], e.data['gradingMode']])).toEqual([['exercise.attempted', 'auto']]);
   });
 
   it('grades a symbolic answer with one synchronous SymPy call, outside any transaction', async () => {
-    const { api, calls, graded } = setup(withQuestion(question({ type: 'symbolic', answerKey: 'x^2', tolerance: null })), { grader: { verdict: 'INCORRECT', reason: null } });
+    const { api, calls, graded: sent } = setup(graded(question({ type: 'symbolic', answerKey: 'x^2', tolerance: null })), { grader: { verdict: 'INCORRECT', reason: null } });
     const { result } = await submit(api, { answer: 'x*x*x' });
     expect(result).toMatchObject({ status: 200, body: { status: 'GRADED', correct: false, score: 0, maxScore: 1, feedback: 'Not correct.', solution: SOLUTION.en } });
     expect(contractErrors('AttemptGraded', result?.body)).toEqual([]);
-    expect(graded).toEqual([{ answer: 'x*x*x', answerKey: 'x^2', tolerance: null, units: null }]);
+    expect(sent).toEqual([{ answer: 'x*x*x', answerKey: 'x^2', tolerance: null, units: null }]);
     expect(calls.find((c) => c.text.includes('insert into'))?.values.slice(6, 9)).toEqual(['GRADED', false, 0]);
     expect(calls.some((c) => c.text.includes('pgmq.send'))).toBe(false);
+    expect(outbox(calls).map((e) => e.data['gradingMode'])).toEqual(['symbolic']);
   });
 
   it('scores an unreadable symbolic answer 0 as UNDETERMINED, with the solution', async () => {

@@ -5,7 +5,7 @@ import type { ModuleDb } from '../../db.js';
 import { enqueueAiGrading } from '../ai/drain.js';
 import { gradeRequestOf, settleVerdict } from '../domain/grading.js';
 import type { Checked, Question } from '../domain/grading.js';
-import { EXERCISE_OF, finalizeAttempt } from '../repo/exams-repo.js';
+import { EXERCISE_OF, emitExerciseAttempted, finalizeAttempt } from '../repo/exams-repo.js';
 import type { GradeVerdict, SymbolicGrader } from './grader.js';
 
 export const SYMBOLIC_QUEUE = 'exams_symbolic';
@@ -101,6 +101,7 @@ async function gradeOne(deps: SymbolicDrainDeps, msgId: string, m: SymbolicMessa
       });
     }
     if (written && m.kind === 'exam') await finalizeAttempt(tx, m.userId, m.attemptId, { correlationId });
+    if (written && m.kind === 'exercise' && checked.status !== 'AI') await emitExerciseAttempted(tx, m.attemptId, 'symbolic', { correlationId });
     await archive(tx, msgId);
     if (!written) return 'stale';
     return checked.status === 'AI' ? 'ai' : checked.status === 'UNDETERMINED' ? 'undetermined' : 'graded';

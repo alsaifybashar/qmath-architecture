@@ -114,6 +114,9 @@ export function createExamsApi(deps: ExamsApiDeps) {
         }
         const { grade } = checked;
         await repo.insertAttempt(tx, { ...base, status: checked.status, grade });
+        // Code grades mc, tf and numeric; anything else reached here through SymPy (ADR-0047).
+        const mode = question.type === 'mc' || question.type === 'tf' || question.type === 'numeric' ? 'auto' : 'symbolic';
+        await repo.emitExerciseAttempted(tx, attemptId, mode, { correlationId: ctx.correlationId });
         return ok(200, { status: checked.status, correct: grade.correct, score: grade.score, maxScore: grade.maxScore, feedback: grade.feedback[localeOf(ctx)], solution });
       });
     };
