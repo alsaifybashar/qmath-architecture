@@ -1,4 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { CircuitBreaker } from '@qmath/ai-core';
 import type { AdminIdentity } from '@qmath/authz';
 import { ProblemError, STRIPE_IDEMPOTENCY_TTL_SEC, createIdempotencyRunner, type HttpResult, type IdempotencyStore } from '@qmath/server';
@@ -21,6 +26,16 @@ const USER = '01JTESTSTVDENTA00000000000';
 const ctx = { correlationId: '01JTESTC0RRE1AT10N00000000', idempotencyKey: 'key-1' };
 const CHARGE: StripeCharge = { id: 'ch_A', customerId: 'cus_A', amount: 9900, amountRefunded: 0, currency: 'sek', created: 1796000000 };
 
+const dir = fileURLToPath(new URL('../../../../contracts/openapi/', import.meta.url));
+const ajv = new Ajv2020.default({ strict: false, allErrors: true });
+(addFormats as unknown as { default: (a: unknown) => void }).default(ajv);
+for (const f of ['shared.yaml', 'admin.yaml']) ajv.addSchema({ ...(parse(readFileSync(dir + f, 'utf8')) as object), $id: `https://qmath.test/openapi/${f}` });
+const userBillingErrors = (value: unknown) => {
+  const validate = ajv.getSchema('https://qmath.test/openapi/admin.yaml#/components/schemas/UserBilling');
+  if (!validate) throw new Error('no UserBilling schema');
+  return validate(value) ? [] : validate.errors;
+};
+
 function setup(opts: { customer?: boolean; live?: boolean; charge?: StripeCharge | null; stripeDown?: boolean; outboxFailures?: number; sub?: object | null; grantUntil?: Date } = {}) {
   let outboxFailures = opts.outboxFailures ?? 0;
   const { db, calls } = fakeDb((text) => {
@@ -40,7 +55,7 @@ function setup(opts: { customer?: boolean; live?: boolean; charge?: StripeCharge
   const stripe: StripeBillingAdmin = opts.stripeDown
     ? { listCharges: down, retrieveCharge: down, createRefund: down, cancelSubscription: down }
     : {
-        listCharges: async (id) => (stripeCalls.push(['list', id]), [CHARGE]),
+        listCharges: async (id) => (stripeCalls.push(['list', id]), [opts.charge ?? CHARGE]),
         retrieveCharge: async (id) => (stripeCalls.push(['charge', id]), opts.charge === undefined ? CHARGE : opts.charge),
         createRefund: async (input) => {
           stripeCalls.push(['refund', input]);
@@ -98,9 +113,19 @@ describe('billing admin port', () => {
       source: 'stripe',
       stripeStatus: 'active',
       invoices: [{ invoiceId: 'in_A', amount: 9900, currency: 'SEK', status: 'paid', createdAt: '2026-12-01T00:00:00Z' }],
-      charges: [{ chargeId: 'ch_A', amount: 9900, currency: 'SEK', refunded: false, createdAt: '2026-11-30T00:53:20Z' }],
+      charges: [{ chargeId: 'ch_A', amount: 9900, amountRefunded: 0, currency: 'SEK', refunded: false, createdAt: '2026-11-30T00:53:20Z' }],
     });
     expect(calls.every((c) => c.actor.kind === 'system' && c.values[0] === USER)).toBe(true);
+  });
+
+  it.each([
+    [0, false],
+    [900, false],
+    [9900, true],
+  ])('shows a charge with %i refunded as refunded: %s, matching the contract', async (amountRefunded, refunded) => {
+    const view = await setup({ charge: { ...CHARGE, amountRefunded } }).port.getUserBilling(FINANCE, USER);
+    expect(view.charges).toEqual([expect.objectContaining({ amount: 9900, amountRefunded, refunded })]);
+    expect(userBillingErrors(view)).toEqual([]);
   });
 
   it('shows the effective tier and complimentaryUntil while a grant is live', async () => {

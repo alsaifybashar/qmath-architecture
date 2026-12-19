@@ -1044,12 +1044,13 @@ components:
         createdAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
     Charge:
       type: object
-      required: [chargeId, amount, currency, refunded, createdAt]
+      required: [chargeId, amount, amountRefunded, currency, refunded, createdAt]
       properties:
         chargeId: { type: string }
         amount: { type: integer, description: Minor unit. }
+        amountRefunded: { type: integer, minimum: 0, description: 'Minor unit. What has been refunded so far; amount minus this is what is left to refund.' }
         currency: { type: string, const: SEK }
-        refunded: { type: boolean }
+        refunded: { type: boolean, description: True once amountRefunded reaches amount. }
         createdAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
     UserBilling:
       type: object

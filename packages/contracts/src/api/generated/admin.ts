@@ -920,10 +920,13 @@ export interface components {
         Charge: {
             /** @description Minor unit. */
             amount: number;
+            /** @description Minor unit. What has been refunded so far; amount minus this is what is left to refund. */
+            amountRefunded: number;
             chargeId: string;
             createdAt: components["schemas"]["Timestamp"];
             /** @constant */
             currency: "SEK";
+            /** @description True once amountRefunded reaches amount. */
             refunded: boolean;
         };
         CmsCourse: {
