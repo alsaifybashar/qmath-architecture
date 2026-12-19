@@ -2,6 +2,7 @@
 -- psql variables: admin_uid (the local admin's qm:uid), admin_email.
 -- One course with two approved lessons and two exercises, queued for the content publisher like a CMS publish, so the
 -- running web app publishes them through the real path. Idempotent: fixed IDs, `on conflict do nothing`.
+-- Each exercise is its own question (ADR-0049) with an answer key and a solution in both locales (ADR-0047).
 \set ON_ERROR_STOP on
 begin;
 
@@ -20,12 +21,24 @@ values (:'course', 'local-demo-calculus',
         :'admin_uid')
 on conflict (id) do nothing;
 
-insert into content.items (id, course_id, item_type, position, title, created_by) values
-  ('01JDEVSEED1ESS0N1000000000', :'course', 'lesson', 1, '{"en": "Limits", "sv": "Gränsvärden"}', :'admin_uid'),
-  ('01JDEVSEED1ESS0N2000000000', :'course', 'lesson', 2, '{"en": "Derivatives", "sv": "Derivator"}', :'admin_uid'),
-  ('01JDEVSEEDEXERC1SE10000000', :'course', 'exercise', 1, null, :'admin_uid'),
-  ('01JDEVSEEDEXERC1SE20000000', :'course', 'exercise', 2, null, :'admin_uid')
+insert into content.items (id, course_id, item_type, question_id, position, title, created_by) values
+  ('01JDEVSEED1ESS0N1000000000', :'course', 'lesson', null, 1, '{"en": "Limits", "sv": "Gränsvärden"}', :'admin_uid'),
+  ('01JDEVSEED1ESS0N2000000000', :'course', 'lesson', null, 2, '{"en": "Derivatives", "sv": "Derivator"}', :'admin_uid'),
+  ('01JDEVSEEDEXERC1SE10000000', :'course', 'exercise', '01JDEVSEEDEXERC1SE10000000', 1, null, :'admin_uid'),
+  ('01JDEVSEEDEXERC1SE20000000', :'course', 'exercise', '01JDEVSEEDEXERC1SE20000000', 2, null, :'admin_uid')
 on conflict (id) do nothing;
+
+-- mc options are the same in both locales: the answer key is one list of option IDs for every locale.
+insert into content.questions (question_id, version, type, stem, answer_key, solution, author_id) values
+  ('01JDEVSEEDEXERC1SE10000000', 1, 'numeric',
+   '{"en": "Compute $\\lim_{x \\to 2} (3x + 1)$.", "sv": "Beräkna $\\lim_{x \\to 2} (3x + 1)$."}', '7',
+   '{"en": "$3x + 1$ is continuous, so substitute $x = 2$: $3 \\cdot 2 + 1 = 7$.", "sv": "$3x + 1$ är kontinuerlig, så sätt in $x = 2$: $3 \\cdot 2 + 1 = 7$."}',
+   :'admin_uid'),
+  ('01JDEVSEEDEXERC1SE20000000', 1, 'mc',
+   '{"en": "What is $\\lim_{x \\to 0} x$?", "sv": "Vad är $\\lim_{x \\to 0} x$?"}', '["0"]',
+   '{"en": "$x$ is continuous, so the limit is its value at $0$, which is $0$.", "sv": "$x$ är kontinuerlig, så gränsvärdet är värdet i $0$, alltså $0$."}',
+   :'admin_uid')
+on conflict do nothing;
 
 insert into content.item_versions (item_id, version, locale, status, body, author_id, reviewer_id, reviewed_at)
 select v.item_id, v.version, v.locale, 'approved', v.body::jsonb, :'admin_uid', :'reviewer', now()
@@ -34,21 +47,22 @@ from (values
   ('01JDEVSEED1ESS0N1000000000', 2, 'sv', '{"title": "Gränsvärden", "chapter": {"id": "ch1", "title": "Grunder"}, "markdown": "Ett gränsvärde beskriver vad $f(x)$ närmar sig när $x$ går mot $a$.\n\n$$\\lim_{x \\to 2} (3x + 1) = 7$$"}'),
   ('01JDEVSEED1ESS0N2000000000', 1, 'en', '{"title": "Derivatives", "chapter": {"id": "ch1", "title": "Basics"}, "markdown": "The derivative of $x^2$ is $2x$."}'),
   ('01JDEVSEED1ESS0N2000000000', 2, 'sv', '{"title": "Derivator", "chapter": {"id": "ch1", "title": "Grunder"}, "markdown": "Derivatan av $x^2$ är $2x$."}'),
-  ('01JDEVSEEDEXERC1SE10000000', 1, 'en', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "numeric", "stem": "Compute $\\lim_{x \\to 2} (3x + 1)$.", "answerKey": 7, "maxScore": 1}'),
-  ('01JDEVSEEDEXERC1SE10000000', 2, 'sv', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "numeric", "stem": "Beräkna $\\lim_{x \\to 2} (3x + 1)$.", "answerKey": 7, "maxScore": 1}'),
-  ('01JDEVSEEDEXERC1SE20000000', 1, 'en', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "mc", "stem": "Is $\\lim_{x \\to 0} x = 0$?", "options": ["Yes", "No"], "answerKey": 0, "maxScore": 1}'),
-  ('01JDEVSEEDEXERC1SE20000000', 2, 'sv', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "mc", "stem": "Är $\\lim_{x \\to 0} x = 0$?", "options": ["Ja", "Nej"], "answerKey": 0, "maxScore": 1}')
+  -- An exercise version holds both locales at its question's version, shaped like the CMS writes it (content/admin).
+  ('01JDEVSEEDEXERC1SE10000000', 1, 'en', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "numeric", "markdown": "Compute $\\lim_{x \\to 2} (3x + 1)$.", "stem": "Compute $\\lim_{x \\to 2} (3x + 1)$."}'),
+  ('01JDEVSEEDEXERC1SE10000000', 1, 'sv', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "numeric", "markdown": "Beräkna $\\lim_{x \\to 2} (3x + 1)$.", "stem": "Beräkna $\\lim_{x \\to 2} (3x + 1)$."}'),
+  ('01JDEVSEEDEXERC1SE20000000', 1, 'en', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "mc", "markdown": "What is $\\lim_{x \\to 0} x$?", "stem": "What is $\\lim_{x \\to 0} x$?", "options": ["0", "1", "2"]}'),
+  ('01JDEVSEEDEXERC1SE20000000', 1, 'sv', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "mc", "markdown": "Vad är $\\lim_{x \\to 0} x$?", "stem": "Vad är $\\lim_{x \\to 0} x$?", "options": ["0", "1", "2"]}')
 ) as v(item_id, version, locale, body)
 on conflict do nothing;
 
--- One job per item version (one locale each), never twice for a version. The CMS queues one job per item at a time; the
--- seed queues both locales at once, which is safe because publishing supersedes only the same locale.
+-- One job per item version (a lesson version has one locale, an exercise version both), never twice for a version. The
+-- CMS queues one job per item at a time; the seed queues every version at once, which is safe because publishing
+-- supersedes only the same locale.
 with jobs as (
   insert into content.publish_jobs (id, item_id, version, requested_by)
   select admin.new_ulid(), v.item_id, v.version, :'admin_uid'
-  from content.item_versions v
-  where v.item_id like '01JDEVSEED%' and v.status = 'approved'
-    and not exists (select 1 from content.publish_jobs j where j.item_id = v.item_id and j.version = v.version)
+  from (select distinct item_id, version from content.item_versions where item_id like '01JDEVSEED%' and status = 'approved') v
+  where not exists (select 1 from content.publish_jobs j where j.item_id = v.item_id and j.version = v.version)
   returning id
 )
 select count(*) as queued_publish_jobs from jobs, pgmq.send('content_publish', jsonb_build_object('jobId', jobs.id));
