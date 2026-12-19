@@ -50,7 +50,7 @@ select is(pg_temp.try_as('qm_admin', '01JTESTGDPRSVPER0000000001',
   '42501', 'a super cannot approve in another admin''s name');
 select throws_ok(
   $$update admin.erasure_requests set status = 'APPROVED', approved_by = requested_by, decided_at = now()$$,
-  '23514', null, 'the requester can never be the approver, even for the table owner');
+  '23514', null, 'the requester cannot approve within 24 h, even for the table owner');
 select is(pg_temp.try_as('qm_admin', '01JTESTGDPRSVPER0000000001',
   $$update admin.erasure_requests set status = 'APPROVED', approved_by = '01JTESTGDPRSVPER0000000001', decided_at = now()$$),
   'ok', 'a second admin-super approves');
