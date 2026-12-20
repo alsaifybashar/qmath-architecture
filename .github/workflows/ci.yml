@@ -170,6 +170,9 @@ jobs:
         env:
           QMATH_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:54322/postgres
         run: pnpm exec vitest run $(grep -rl --include='*.test.ts' QMATH_TEST_DATABASE_URL src)
+      # Last: it resets the database. backup.sh's dump into restore.sh, compared row for row (RB-01).
+      - name: Restore test (RB-01 dump and restore scripts)
+        run: ops/db/restore-test.sh
 
   # ---------------------------------------------------------------------------
   # AI golden set on prompt or model changes (ADR-0036); calls Bedrock eu. profiles through the

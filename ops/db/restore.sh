@@ -81,22 +81,25 @@ psql "$SCRATCH_DATABASE_URL" -v ON_ERROR_STOP=1 -q -c "truncate ${tables}, auth.
 echo "loading Auth users from $(basename "$auth_enc") into the scratch project" >&2
 pg_restore --data-only --no-owner --single-transaction --dbname="$SCRATCH_DATABASE_URL" "$auth_plain"
 
-# The module data loads with session_replication_role = replica, which Supabase lets `postgres` set (supautils), so
-# no ordinary or foreign-key trigger fires during the load:
+# The module data loads in one transaction with session_replication_role = replica, which Supabase lets `postgres`
+# set (supautils), so no ordinary or foreign-key trigger fires during the load:
 # - the dump is a full dump in alphabetical order, so a child table (content.item_versions) loads before its parent;
 # - the row guards (exams.guard_student_writes and others) would reject copied rows;
 # - admin.audit_log_chain would rewrite ts, seq, exported_at, retain_until and the hashes, breaking the restored chain
 #   and marking exported rows for export again;
 # - updated_at and outbox triggers would change or check the copied rows.
-# The dump is one consistent snapshot, so the rows are what prod held. Every foreign key into the module schemas is
-# then checked in the same transaction, which rolls back on any orphan.
+# The dump is one consistent snapshot, so the rows are what prod held. Every foreign key of the module schemas is
+# then checked in the same transaction, which rolls back on any orphan, or if it found no foreign key to check.
 fk_check="$(
   cat <<SQL
 set session_replication_role = origin;
+-- main.sql sets client_min_messages = warning; the count below must reach the log.
+set client_min_messages = notice;
 do \$\$
 declare
   fk record;
   orphans bigint;
+  checked integer := 0;
 begin
   for fk in
     select c.conname, c.conrelid::regclass as child, c.confrelid::regclass as parent,
@@ -105,24 +108,49 @@ begin
       (select string_agg(format('p.%I', a.attname), ', ' order by k.n) from unnest(c.confkey) with ordinality k(att, n)
          join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.att) as parent_cols
     from pg_constraint c
-    where c.contype = 'f' and c.connamespace::regnamespace::text in (${schema_list})
+    where c.contype = 'f' and c.conparentid = 0 and c.connamespace::regnamespace::text in (${schema_list})
   loop
     execute format('select count(*) from %s c where row(%s) is not null and not exists (select 1 from %s p where row(%s) = row(%s))',
       fk.child, fk.child_cols, fk.parent, fk.parent_cols, fk.child_cols) into orphans;
     if orphans > 0 then
       raise exception 'restore: % rows of % break foreign key %', orphans, fk.child, fk.conname;
     end if;
+    checked := checked + 1;
+  end loop;
+  if checked = 0 then
+    raise exception 'restore: found no foreign key to check in the module schemas';
+  end if;
+  raise notice 'restore: checked % foreign keys, no orphan rows', checked;
+end
+\$\$;
+SQL
+)"
+
+# analytics.events_raw keeps one partition per month, and a scratch project migrated later lacks the older months
+# the dump holds. Create every month the dump names, with the bounds analytics.create_partitions uses.
+months="$(pg_restore --list "$main_plain" | sed -n 's/.* TABLE DATA analytics events_raw_\([0-9]\{6\}\) .*/\1/p' | paste -sd, -)"
+partitions="$(
+  cat <<SQL
+do \$\$
+declare
+  ym text;
+  m timestamp;
+begin
+  foreach ym in array string_to_array('${months}', ',') loop
+    m := to_date(ym, 'YYYYMM')::timestamp;
+    execute format('create table if not exists analytics.%I partition of analytics.events_raw for values from (%L) to (%L)',
+      'events_raw_' || ym, m at time zone 'UTC', (m + interval '1 month') at time zone 'UTC');
   end loop;
 end
 \$\$;
 SQL
 )"
 
+# psql applies --single-transaction only to -c and -f, never to SQL on stdin, so the data goes to a file first: a
+# failure anywhere, or a killed pg_restore, leaves no table half loaded.
+pg_restore --data-only --no-owner --file="${work}/main.sql" "$main_plain"
 echo "loading module data from $(basename "$main_enc") into the scratch project" >&2
-{
-  echo 'set session_replication_role = replica;'
-  pg_restore --data-only --no-owner --file=- "$main_plain"
-  printf '%s\n' "$fk_check"
-} | psql "$SCRATCH_DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -q >/dev/null
+psql "$SCRATCH_DATABASE_URL" -1 -q -v ON_ERROR_STOP=1 -c "$partitions" -c 'set session_replication_role = replica' \
+  -f "${work}/main.sql" -c "$fk_check" >/dev/null
 
 echo "data loaded. Run RB-05 before any cut-over." >&2
