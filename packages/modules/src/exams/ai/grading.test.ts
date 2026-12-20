@@ -137,21 +137,34 @@ describe('applyAiGrading on an exam attempt', () => {
 describe('applyAiGrading on an exercise attempt', () => {
   const exerciseUpdate = (calls: { text: string; values: readonly unknown[] }[]) => calls.find((c) => c.text.includes('update exams.exercise_attempts'));
 
-  it('COMPLETED grades a GRADING_AI attempt of the same exercise for good, with the step feedback', async () => {
-    const { tx, calls } = recorder(owner('exercise_attempts'));
+  const ROW = { user_id: USER, exercise_id: Q, lesson_id: '01JF9A00000000000000000L01', topic_ids: [], type: 'aiGraded', correct: false, score: 3.5, max_score: 5, attempt_no: 1 };
+  const graded = (changed = 1) => (text: string) => (text.includes('as attempt_no') ? [ROW] : owner('exercise_attempts', changed)(text));
+  const attempted = (calls: { text: string; values: readonly unknown[] }[]) => outbox(calls).filter((e) => e['detail-type'] === 'exercise.attempted');
+
+  it('COMPLETED grades a GRADING_AI attempt of the same exercise for good, with the step feedback, and emits exercise.attempted', async () => {
+    const { tx, calls } = recorder(graded());
     await applyAiGrading(tx, completed(), CTX, artifacts().store);
     const update = exerciseUpdate(calls);
     expect(update?.text).toContain("status = 'GRADING_AI'");
     expect(update?.values.slice(0, 4)).toEqual([ATTEMPT, USER, Q, 3.5]);
     expect(JSON.parse(update?.values[4] as string)).toEqual(STORED);
     expect(finalised(calls)).toBe(false);
+    expect(attempted(calls).map((e) => e.data)).toMatchObject([{ gradingMode: 'ai', score: 3.5, maxScore: 5, correct: false }]);
+  });
+
+  it('a repeated result (no attempt still GRADING_AI) emits nothing', async () => {
+    const { tx, calls } = recorder(graded(0));
+    await applyAiGrading(tx, completed(), CTX, artifacts().store);
+    expect(attempted(calls)).toEqual([]);
   });
 
   it.each(['QUOTA_EXCEEDED', 'FAILED'] as const)('a final %s makes the attempt NOT_GRADED', async (status) => {
-    const { tx, calls } = recorder(owner('exercise_attempts'));
+    const { tx, calls } = recorder(graded());
     await applyAiGrading(tx, completed({ status, items: [] }), CTX, artifacts().store);
     expect(exerciseUpdate(calls)?.text).toContain("set status = 'NOT_GRADED'");
     expect(exerciseUpdate(calls)?.values).toEqual([ATTEMPT, USER]);
+    // Our outage, not the student's answer: no learning event.
+    expect(attempted(calls)).toEqual([]);
   });
 
   it('PENDING_AI keeps the attempt GRADING_AI', async () => {
