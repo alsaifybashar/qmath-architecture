@@ -15,7 +15,7 @@ No hosted service and no AWS were touched. All data is synthetic: the dev seed c
 | | |
 |---|---|
 | Source | The shared local Supabase stack `qmath` (Postgres 17.12, GoTrue v2.199). The dump ran while holding the shared stack lock, so no other session could reset it during the dump |
-| Synthetic data added | `scripts/dev/seed.sql`, plus 30 users made through the Auth admin API, each signed in once. The sign-in creates `profile.identity_map` and `profile.users` and emits `user.created` |
+| Synthetic data added | `scripts/dev/seed.sql`, plus 30 users per setup run (60 in all) made through the Auth admin API, each signed in once. The sign-in creates `profile.identity_map` and `profile.users` and emits `user.created` |
 | Scratch target | A new local Supabase stack, `qmath_drill`, on ports 5662x, made with `supabase start`. It applies every migration of this branch's base (`efd7cc9`). This stands in for RB-01 steps 3a and 3b |
 | Dump flags | Exactly as in `ops/db/backup.sh`, which `db-backup.yml` runs. Main dump: `pg_dump --format=custom --no-owner`, excluding the 19 Supabase-managed schemas. Auth dump: `--data-only --table=auth.users --table=auth.identities --table=auth.mfa_factors`. Both were piped through `gpg --symmetric --cipher-algo AES256` with a throwaway passphrase |
 | Restore | `ops/db/restore.sh` in a `postgres:17-alpine` container with `gnupg`. The target was `postgresql://postgres:…@127.0.0.1:56622/postgres?sslmode=disable`. The URL's `sslmode` overrides the script's `PGSSLMODE=require`. `PROD_PROJECT_REF` and `DEV_PROJECT_REF` were set, so the guard was active |
@@ -41,7 +41,22 @@ This shows the local mechanics only. A hosted drill adds project creation, migra
 
 ### 1.2 Row counts per schema
 
-Exact `count(*)` over every base table, source at dump time against the restored target. **Every row matched**:
+Exact `count(*)` over every base table, source at dump time against the restored target. Run as `postgres` on both sides with `psql -tA`:
+
+```sql
+create temp table c (s text, n bigint);
+do $$ declare r record; n bigint; begin
+  for r in select schemaname, tablename from pg_tables
+    where schemaname in ('platform','profile','content','exams','tutor','analytics','adaptive','planner','notifications','gamification','billing','admin')
+       or (schemaname = 'auth' and tablename in ('users','identities','mfa_factors')) loop
+    execute format('select count(*) from %I.%I', r.schemaname, r.tablename) into n;
+    insert into c values (case when r.schemaname = 'auth' then 'auth.' || r.tablename else r.schemaname end, n);
+  end loop; end $$;
+select s || '|' || sum(n) from c group by s order by s;
+select 'identity_map_without_auth_user|' || count(*) from profile.identity_map m left join auth.users u on u.id = m.auth_user_id where u.id is null;
+```
+
+**Every row matched**:
 
 | Schema | Rows | Schema | Rows |
 |---|---|---|---|
@@ -50,6 +65,8 @@ Exact `count(*)` over every base table, source at dump time against the restored
 | `auth.mfa_factors` | 0 | `platform` | 169 |
 | `profile` | 438 | `admin` | 1 |
 | `content` | 122 | adaptive, analytics, billing, gamification, notifications, tutor | 0 each |
+
+Of the 204 Auth users, 60 were made for this drill: the setup ran twice, 30 users each time, because the first dump went untimed. The other 144 are synthetic too, left by earlier local test sessions on the shared stack.
 
 Checks on the target:
 - **3d:** 12 platform and module schemas.
@@ -68,7 +85,7 @@ As written, step 3c fails on any database where students have used exams or cont
    ```
    COPY failed for table "item_versions": ... violates foreign key constraint "item_versions_item_id_fkey"
    ```
-   The migrations create the FKs before the data-only load. The TOC keeps dump order, which is alphabetical, so `item_versions` loads before `items`. The other FK pairs in the module schemas are at the same risk, for example `exams.attempt_items` → `exams.attempts` and `planner.reminders` → `planner.items`.
+   The migrations create the FKs before the data-only load. The TOC keeps dump order, which is alphabetical, so `item_versions` loads before `items`. Other FK pairs whose child sorts before its parent are at the same risk, for example `exams.attempt_items` → `exams.attempts` and `content.exam_templates` → `content.items`.
 2. **Row guards.**
    ```
    exams: exercise_attempts rows are created by the module
