@@ -81,9 +81,8 @@ export function postInternal(stack: Stack, kind: 'consumers' | 'jobs', name: str
 /**
  * One turn of the event pipeline, instead of waiting for pg_cron: dispatches every outbox to its queues
  * (`outbox-dispatch`, 10 s) and drains the consumers (`consumer-drain`, 30 s). Throws when a consumer fails.
- * admin is left out: its consumer in the web app has no ADMIN_DATABASE_URL and always answers 500.
  */
-export async function pump(stack: Stack, modules: readonly string[] = MODULES.filter((m) => m !== 'admin')): Promise<void> {
+export async function pump(stack: Stack, modules: readonly string[] = MODULES): Promise<void> {
   await stack.sql('select platform.dispatch_outbox()');
   await Promise.all(
     modules.map(async (module) => {

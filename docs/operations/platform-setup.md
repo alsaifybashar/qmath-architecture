@@ -98,7 +98,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | Project | Variable | Value | When |
    |---|---|---|---|
    | web, admin | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_ANON_KEY` | from the Supabase API settings | now |
-   | web | `<MODULE>_DATABASE_URL` for the 10 student modules | step 1.7 | now |
+   | web | `<MODULE>_DATABASE_URL` for the 10 student modules, plus `ADMIN_DATABASE_URL` (the admin consumer runs in web) | step 1.7 | now |
    | admin | `ADMIN_DATABASE_URL`, `PROFILE_DATABASE_URL`, `CONTENT_DATABASE_URL`, `BILLING_DATABASE_URL`, `TUTOR_DATABASE_URL` | step 1.7 | now |
    | web | `CONSUMER_SECRET` | the same value as Vault `qmath_consumer_secret` | now |
    | web | `APP_BASE_URL` | the public origin of `qmath-web` | now |
@@ -110,7 +110,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | web, admin | `QMATH_CSP_REPORT_ONLY` | `true` for the first previews, then remove | now |
    | web, admin | `QMATH_PROBLEM_BASE_URL` | the problem-type base URL | optional |
    | web, admin | `SENTRY_DSN` | step 4 | Sentry |
-   | web, admin | `AWS_ROLE_ARN`, `AWS_REGION=eu-north-1`; admin also `AUDIT_BUCKET` | step 5 | AWS |
+   | web, admin | `AWS_ROLE_ARN`, `AWS_REGION=eu-north-1`, `AUDIT_BUCKET` (web's erasure ledger job writes to it) | step 5 | AWS |
    | web | `RESEND_API_KEY`, `NOTIFICATIONS_EMAIL_FROM`, `NOTIFICATIONS_UNSUBSCRIBE_SECRET`, `OPS_ALERT_EMAIL` | Resend | later |
 
    Secrets that rotate (`CONSUMER_SECRET`, `NOTIFICATIONS_UNSUBSCRIBE_SECRET`) also accept a `*_PREVIOUS` value during rotation. A task that adds a variable adds it to this table in its PR.
