@@ -115,9 +115,8 @@ export async function signUp(page: Page, stack: Stack): Promise<string> {
 type Flags = Parameters<typeof buildClientConfig>[0];
 type Maintenance = Parameters<typeof buildClientConfig>[1];
 
-/** Publishes client.json as the admin plane does, to the local Storage only. */
+/** Publishes client.json as the admin plane does. */
 async function publishClientConfig(stack: Stack, maintenance: Maintenance): Promise<void> {
-  if (new URL(stack.web['SUPABASE_S3_ENDPOINT'] ?? 'x:').hostname !== '127.0.0.1') throw new Error('SUPABASE_S3_ENDPOINT is not the local stack');
   const flags = await stack.sql<Flags[number]>('select * from admin.flags');
   await s3ClientConfigPublisher(stack.web, undefined, (entry) => {
     throw new Error(`client.json not published: ${String(entry['msg'])}`);
@@ -133,16 +132,10 @@ const tutorAnswers = (status: number) => expect.poll(async () => (await fetch(`$
  * rows are not changed. Returns a function that puts both back exactly as they were found.
  */
 export async function disableTutor(stack: Stack): Promise<() => Promise<void>> {
+  if (new URL(stack.web['SUPABASE_S3_ENDPOINT'] ?? 'x:').hostname !== '127.0.0.1') throw new Error('SUPABASE_S3_ENDPOINT is not the local stack');
   const [before] = await stack.sql<{ row: { enabled: boolean } }>("select to_jsonb(s) as row from tutor.maintenance_state s where module = 'tutor'");
   const admin = await stack.sql<Maintenance[number]>('select * from admin.maintenance');
-  await stack.sql(
-    `insert into tutor.maintenance_state (module, enabled, version, event_time) values ('tutor', true, 'e2e', now())
-     on conflict (module) do update set enabled = true, version = excluded.version, event_time = excluded.event_time, updated_at = now()`,
-  );
-  await publishClientConfig(stack, [...admin.filter((m) => m.module !== 'tutor'), { module: 'tutor', enabled: true } as Maintenance[number]]);
-  await tutorAnswers(503);
-
-  return async () => {
+  const restore = async () => {
     await (before === undefined
       ? stack.sql("delete from tutor.maintenance_state where module = 'tutor'")
       : stack.sql(
@@ -154,4 +147,18 @@ export async function disableTutor(stack: Stack): Promise<() => Promise<void>> {
     await publishClientConfig(stack, admin);
     await tutorAnswers(before?.row.enabled ? 503 : 401);
   };
+
+  try {
+    await stack.sql(
+      `insert into tutor.maintenance_state (module, enabled, version, event_time) values ('tutor', true, 'e2e', now())
+       on conflict (module) do update set enabled = true, version = excluded.version, event_time = excluded.event_time, updated_at = now()`,
+    );
+    await publishClientConfig(stack, [...admin.filter((m) => m.module !== 'tutor'), { module: 'tutor', enabled: true } as Maintenance[number]]);
+    await tutorAnswers(503);
+  } catch (error) {
+    // A half-made change would otherwise stay, and the next run would save it as the state to restore.
+    await restore().catch(() => undefined);
+    throw error;
+  }
+  return restore;
 }
