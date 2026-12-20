@@ -7,6 +7,8 @@ import { createModuleDb, type ModuleDb } from '../../../src/db.js';
 import { pgIdempotencyStore } from '../../../src/idempotency.js';
 import { createAdminApi, unavailableHealthPorts } from '../../../src/admin/index.js';
 import { createAdminConsumer } from '../../../src/admin/events/index.js';
+import { adminMaintenance, reportAdminQueueMetrics } from '../../../src/admin/ops/index.js';
+import type { Metrics } from '@qmath/server/obs';
 import type { AdminSignal } from '../../../src/admin/events/index.js';
 import type { AiSpendPort } from '../../../src/admin/domain/ports/index.js';
 import { adminClaims, invoke, NOW, req } from '../../../src/admin/api/admin.test-helper.js';
@@ -20,6 +22,8 @@ const SECRET = 'current-secret-for-tests-0123456789';
 
 interface Ctx {
   db: ModuleDb;
+  /** qm_admin_consumer, the role web runs the consumer and queue metrics as (D-01). */
+  consumerDb: ModuleDb;
   owner: pg.Client;
   rollback: () => Promise<void>;
   users: { super: string; auditor: string; support: string; none: string };
@@ -80,7 +84,7 @@ describe.skipIf(url === undefined)('admin routes and events against Postgres', (
   let ctx: Ctx;
 
   beforeEach(async () => {
-    const { db, owner, rollback } = await rolledBackAdminDb(url as string);
+    const { db, dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       const users = { super: ulid(), auditor: ulid(), support: ulid(), none: ulid() };
       const flagKey = `it-${Date.now()}`;
@@ -100,7 +104,7 @@ describe.skipIf(url === undefined)('admin routes and events against Postgres', (
          values ($1, '2026-12-05', 'other', 'total', 1.5) on conflict do nothing`,
         [ulid()],
       );
-      ctx = { db, owner, rollback, users, flagKey, jobId, published: [] };
+      ctx = { db, consumerDb: dbFor('admin', 'qm_admin_consumer'), owner, rollback, users, flagKey, jobId, published: [] };
     } catch (error) {
       await rollback();
       throw error;
@@ -238,7 +242,7 @@ describe.skipIf(url === undefined)('admin routes and events against Postgres', (
     }
 
     function consumer(signals: { signal: AdminSignal; eventId: string }[]) {
-      return createAdminConsumer({ db: ctx.db, secrets: () => ({ current: SECRET }), signal: (_level, signal, eventId) => void signals.push({ signal, eventId }) });
+      return createAdminConsumer({ db: ctx.consumerDb, secrets: () => ({ current: SECRET }), signal: (_level, signal, eventId) => void signals.push({ signal, eventId }) });
     }
     const post = () =>
       new Request('https://admin.qmath.invalid/api/internal/consumers/admin', {
@@ -265,6 +269,19 @@ describe.skipIf(url === undefined)('admin routes and events against Postgres', (
       const again: { signal: AdminSignal; eventId: string }[] = [];
       await consumer(again)(post());
       expect(again.filter((s) => s.eventId === ids['ai.circuit.changed'])).toEqual([]);
+    });
+
+    it('runs the maintenance gate and queue metrics as qm_admin_consumer, which cannot read admin.admins', async () => {
+      await ctx.owner.query(
+        "insert into admin.maintenance (maintenance_id, module, enabled) values ($1, 'admin', true) on conflict (module) do update set enabled = true",
+        [ulid()],
+      );
+      expect((await adminMaintenance(ctx.consumerDb).get()).enabled).toBe(true);
+      const gauges: number[] = [];
+      const metrics = { gauge: (_n: string, _d: unknown, v: number) => void gauges.push(v) } as unknown as Metrics;
+      const result = await reportAdminQueueMetrics({ db: ctx.consumerDb, metrics });
+      expect(gauges).toEqual([result.deadLetterDepth]);
+      await expect(ctx.consumerDb.run({ kind: 'system' }, (tx) => tx.query('select 1 from admin.admins'))).rejects.toMatchObject({ code: '42501' });
     });
 
     it('refuses a request without a valid consumer token', async () => {
