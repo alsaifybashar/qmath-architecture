@@ -75,6 +75,7 @@ Each nightly run uploads two encrypted files under the same timestamp to `pg_dum
    psql "$SCRATCH_DATABASE_URL" -tA -c "select tgrelid::regclass, tgname from pg_trigger where not tgisinternal and tgrelid::regclass::text ~ '^(platform|auth|profile|content|exams|tutor|analytics|adaptive|planner|notifications|gamification|billing|admin)\.'"
    ```
    - Good: only `outbox_producer` rows, on `<module>.outbox` tables. It checks that the producer is registered and writes nothing. Any other row: stop and escalate before step 3c.
+   - **Known gap (drill of 2026-12-20, [drills/rb-01-offsite-dump.md](../drills/rb-01-offsite-dump.md#13-defects-found-opsdbrestoresh-fails-as-written)):** today's schema also has `updated_at`, row-guard and audit-chain triggers, so this check stops the restore. `restore.sh` as written also fails at step 3c on foreign-key order and the exams row guards. Until it is fixed, escalate to the owner at this point; the drill record lists the workaround it used locally.
    c. Run the restore. Replace the placeholders and use the newest dump before the bad time. Use `set -o pipefail` so the exit code comes from the script and not from `tee`:
    ```
    set -o pipefail
