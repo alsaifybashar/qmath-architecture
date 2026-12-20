@@ -37,8 +37,8 @@ describe('exam templates page', () => {
     const html = await render({});
     expect(html).toContain('<td class="qo-num">90 min</td>');
     expect(html).toContain('<td>Published</td><td class="qo-num">2</td><td class="qo-num">1</td>');
-    expect(html).toContain('Edit exam template<span class="qo-sr">: Final / Slutprov</span>');
-    expect(html).toContain('Review and publish<span class="qo-sr">: Final / Slutprov</span>');
+    expect(html).toContain('Edit exam template<span class="qo-sr">: <span lang="en">Final</span> / <span lang="sv">Slutprov</span></span>');
+    expect(html).toContain('Review and publish<span class="qo-sr">: <span lang="en">Final</span> / <span lang="sv">Slutprov</span></span>');
     expect(html).toContain('name="titleEn" value=""');
   });
 

@@ -132,13 +132,13 @@ export default async function ExamTemplatesPage({
                     <Link href={`${page}&edit=${t.templateId}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`}>
                       {m.editTemplate}
                       <span className="qo-sr">
-                        : {t.title.en} / {t.title.sv}
+                        : <span lang="en">{t.title.en}</span> / <span lang="sv">{t.title.sv}</span>
                       </span>
                     </Link>{' '}
                     <Link href={`/content/items/${t.templateId}`}>
                       {m.reviewItem}
                       <span className="qo-sr">
-                        : {t.title.en} / {t.title.sv}
+                        : <span lang="en">{t.title.en}</span> / <span lang="sv">{t.title.sv}</span>
                       </span>
                     </Link>
                   </td>

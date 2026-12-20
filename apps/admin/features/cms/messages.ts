@@ -119,7 +119,7 @@ const en = {
   premium: 'Premium',
   yes: 'Yes',
   no: 'No',
-  jobRunning: 'If it is not live after 2 minutes, publishing failed: check the publish job or the audit log.',
+  jobRunning: 'Publishing is running. If it is not live after 2 minutes, publishing failed: check the publish job or the audit log.',
   jobDone: 'Publishing finished: the version is live.',
   templateNotOnPage: 'This template is not on this page; open it from the list.',
   done: {
@@ -267,7 +267,7 @@ const sv: CmsMessages = {
   premium: 'Premium',
   yes: 'Ja',
   no: 'Nej',
-  jobRunning: 'Om den inte är synlig efter 2 minuter misslyckades publiceringen: kontrollera publiceringsjobbet eller granskningsloggen.',
+  jobRunning: 'Publiceringen pågår. Om den inte är synlig efter 2 minuter misslyckades publiceringen: kontrollera publiceringsjobbet eller granskningsloggen.',
   jobDone: 'Publiceringen är klar: versionen är synlig.',
   templateNotOnPage: 'Mallen finns inte på den här sidan; öppna den från listan.',
   done: {
