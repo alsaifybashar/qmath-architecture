@@ -1368,7 +1368,7 @@ components:
       additionalProperties: false
       properties:
         title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
-        durationSec: { type: integer, minimum: 60, maximum: 28800 }
+        durationSec: { type: integer, minimum: 60, maximum: 28800, description: 'The server currently refuses more than 14400 (4 h; exams.templates limit, maintainer decision 2026-12-20).' }
         questionCount: { type: integer, minimum: 1, maximum: 100 }
         selection: { $ref: '#/components/schemas/ExamSelection' }
         passRatio: { type: number, exclusiveMinimum: 0, maximum: 1, description: 'Pass when the score is at least passRatio × maxScore (ADR-0045); AI scores count, NOT_GRADED items are left out (ADR-0047).' }

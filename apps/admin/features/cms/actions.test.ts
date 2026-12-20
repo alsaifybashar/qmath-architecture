@@ -49,8 +49,10 @@ for (const route of [
 }
 vi.doMock('../../app/api/admin/v1/cms/question-bank/[questionId]/route', () => ({ PUT: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route', () => ({ POST: vi.fn() }));
+vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route', () => ({ POST: vi.fn() }));
+vi.doMock('../../app/api/admin/v1/cms/exam-templates/[templateId]/route', () => ({ PUT: vi.fn() }));
 
-const { attachItem, cmsAction, requestUpload, saveDraft, saveQuestion } = await import('./actions');
+const { attachItem, cmsAction, requestUpload, saveDraft, saveQuestion, saveTemplate } = await import('./actions');
 const ID = '01JTESTCMS00000000000000A1';
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -80,6 +82,23 @@ describe('cmsAction', () => {
       { path: `/cms/items/${ID}/versions/3/publish`, init: { method: 'POST' }, params: { itemId: ID, version: '3' } },
       { path: `/cms/items/${ID}/unpublish`, init: { method: 'POST' }, params: { itemId: ID } },
     ]);
+  });
+
+  it('returns to the item with the publish job, so the page can follow it', async () => {
+    const JOB = '01JTESTJ0B000000000000000A';
+    reply = { ok: true, body: { jobId: JOB } };
+    await expect(cmsAction(form({ action: 'publish', itemId: ID, version: '2', code: '123456' }))).rejects.toThrow(
+      `redirect:/content/items/${ID}?done=publish&job=${JOB}&v=2&ref=corr-1`,
+    );
+    reply = { ok: true, body: { jobId: '../x' } };
+    await expect(cmsAction(form({ action: 'publish', itemId: ID, version: '2', code: '123456' }))).rejects.toThrow(`redirect:/content/items/${ID}?done=publish&ref=corr-1`);
+  });
+
+  it('names the missing title locale of a refused exam template publish', async () => {
+    reply = { ok: false, status: 409, code: 'CONFLICT', extra: { missing: ['title.sv'] } };
+    await expect(cmsAction(form({ action: 'publish', itemId: ID, version: '2', code: '123456' }))).rejects.toThrow(
+      `redirect:/content/items/${ID}?error=CONFLICT&missing=title.sv&ref=corr-1`,
+    );
   });
 
   it('shows the route refusal of a self-approval with the audit reference', async () => {
@@ -251,6 +270,69 @@ describe('attachItem', () => {
     calls.length = 0;
     await expect(attachItem(form({ questionId: ID, itemType: 'exercise', lessonId: 'x' }))).rejects.toThrow('error=VALIDATION_FAILED');
     await expect(attachItem(form({ questionId: '../x', itemType: 'examQuestion' }))).rejects.toThrow('error=VALIDATION_FAILED');
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('saveTemplate', () => {
+  const COURSE = '01JTESTCMSC0VRSE0000000001';
+  const fields = { courseId: COURSE, titleEn: ' Final ', titleSv: 'Slutprov', minutes: '90', questionCount: '12', passPercent: '70', topicIds: '', premium: 'true' };
+  const written = { title: { en: 'Final', sv: 'Slutprov' }, durationSec: 5400, questionCount: 12, passRatio: 0.7, premium: true };
+  const withTypes = (f: Record<string, string>, types: string[]) => {
+    const d = form(f);
+    for (const t of types) d.append('types', t);
+    return d;
+  };
+
+  it('creates a template in minutes and percent, sending seconds and a ratio, then lists the course', async () => {
+    reply = { ok: true, body: { templateId: ID, version: 1 } };
+    await expect(saveTemplate({}, withTypes({ ...fields, topicIds: `${ID}, ${ID}` }, ['mc', 'numeric']))).rejects.toThrow(
+      `redirect:/content/exam-templates?course=${COURSE}&done=template&ref=corr-1`,
+    );
+    expect(calls[0]).toEqual({
+      path: `/cms/courses/${COURSE}/exam-templates`,
+      init: { method: 'POST', body: { ...written, selection: { topicIds: [ID, ID], types: ['mc', 'numeric'] } } },
+      params: { courseId: COURSE },
+    });
+  });
+
+  it('saves the next version with a PUT of the whole template, without a selection when none is chosen', async () => {
+    reply = { ok: true, body: { templateId: ID, version: 2 } };
+    await expect(saveTemplate({}, form({ ...fields, templateId: ID, premium: '', minutes: '240', passPercent: '66.5' }))).rejects.toThrow('done=templateVersion');
+    expect(calls[0]).toEqual({
+      path: `/cms/exam-templates/${ID}`,
+      init: { method: 'PUT', body: { ...written, durationSec: 14_400, passRatio: 0.665, premium: false } },
+      params: { templateId: ID },
+    });
+  });
+
+  it('returns the route error, so the form keeps what was typed', async () => {
+    reply = { ok: false, status: 400, code: 'VALIDATION_FAILED' };
+    await expect(saveTemplate({}, form(fields))).resolves.toEqual({ error: 'VALIDATION_FAILED', ref: 'corr-1' });
+    reply = { ok: false, status: 404, code: 'NOT_FOUND' };
+    await expect(saveTemplate({}, form(fields))).resolves.toEqual({ error: 'NOT_FOUND', ref: 'corr-1' });
+  });
+
+  it.each([
+    { courseId: 'x' },
+    { templateId: '../x' },
+    { minutes: '0' },
+    { minutes: '241' },
+    { minutes: '1.5' },
+    { minutes: '' },
+    { questionCount: '0' },
+    { questionCount: '101' },
+    { passPercent: '0' },
+    { passPercent: '100.5' },
+    { passPercent: 'abc' },
+    { passPercent: '' },
+  ])('refuses %o without calling the route', async (bad) => {
+    await expect(saveTemplate({}, form({ ...fields, ...bad }))).resolves.toEqual({ error: 'VALIDATION_FAILED' });
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses an unknown question type without calling the route', async () => {
+    await expect(saveTemplate({}, withTypes(fields, ['mc', 'essay']))).resolves.toEqual({ error: 'VALIDATION_FAILED' });
     expect(calls).toEqual([]);
   });
 });

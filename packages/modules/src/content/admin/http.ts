@@ -7,6 +7,7 @@ import type { AdminContext, WithAdmin } from '../../admin/index.js';
 import type {
   AssetUploadInput,
   CmsCourseInput,
+  CmsExamTemplateInput,
   CmsLessonInput,
   CmsVersionInput,
   ContentAdminPort,
@@ -18,7 +19,7 @@ import type {
 
 /** Next.js 15 passes dynamic segments as a promise. */
 export interface CmsRouteArgs {
-  params: Promise<{ courseId?: string; itemId?: string; version?: string; questionId?: string }>;
+  params: Promise<{ courseId?: string; itemId?: string; version?: string; questionId?: string; templateId?: string }>;
 }
 
 const bilingual = z.strictObject({ en: z.string(), sv: z.string() });
@@ -45,8 +46,9 @@ const assetSchema = z.strictObject({
   sizeBytes: z.number().int().min(1).max(52_428_800),
   fileName: z.string().max(200).optional(),
 });
+const questionType = z.enum(['mc', 'tf', 'numeric', 'symbolic', 'aiGraded']);
 const questionSchema = z.strictObject({
-  type: z.enum(['mc', 'tf', 'numeric', 'symbolic', 'aiGraded']),
+  type: questionType,
   stem: bilingual,
   answerKey: z.union([z.array(z.string()), z.boolean(), z.number(), z.string()]),
   solution: z.strictObject({ en: z.string().max(20_000), sv: z.string().max(20_000) }).optional(),
@@ -63,6 +65,15 @@ const position = z.number().int().min(0).max(2_147_483_647).optional();
 const exerciseAttachSchema = z.strictObject({ lessonId: opaqueId, position });
 const exerciseSchema = questionSchema.extend(exerciseAttachSchema.shape);
 const questionUpdateSchema = questionSchema.extend({ lessonId: opaqueId.optional(), position });
+const templateSchema = z.strictObject({
+  title: bilingual,
+  // exams.templates allows at most 4 h (PO 2026-12-20); the contract's 28800 would dead-letter in the exams consumer.
+  durationSec: z.number().int().min(60).max(14_400),
+  questionCount: z.number().int().min(1).max(100),
+  selection: z.strictObject({ topicIds: z.array(opaqueId).max(50).optional(), types: z.array(questionType).optional() }).optional(),
+  passRatio: z.number().gt(0).max(1),
+  premium: z.boolean().optional(),
+});
 
 const EDITOR: readonly AdminGroup[] = ['cms-editor'];
 const REVIEWER: readonly AdminGroup[] = ['cms-reviewer'];
@@ -85,7 +96,7 @@ function checkQuery(request: Request, allowed: readonly string[]): URLSearchPara
   return params;
 }
 
-async function idOf(args: CmsRouteArgs, name: 'courseId' | 'itemId' | 'questionId'): Promise<string> {
+async function idOf(args: CmsRouteArgs, name: 'courseId' | 'itemId' | 'questionId' | 'templateId'): Promise<string> {
   const id = (await args.params)[name];
   if (id === undefined || !ulidSchema.safeParse(id).success) throw problems.notFound();
   return id;
@@ -101,6 +112,7 @@ const ok = (body: unknown, status = 200): HttpResult => ({ status, body });
 const course = async (_r: Request, args: CmsRouteArgs) => ({ type: 'course', id: await idOf(args, 'courseId') });
 const item = async (_r: Request, args: CmsRouteArgs) => ({ type: 'item', id: await idOf(args, 'itemId') });
 const question = async (_r: Request, args: CmsRouteArgs) => ({ type: 'question', id: await idOf(args, 'questionId') });
+const template = async (_r: Request, args: CmsRouteArgs) => ({ type: 'template', id: await idOf(args, 'templateId') });
 
 /**
  * The /v1/cms routes of api.md §4.11 over content's admin port (ADM-02d). `withAdmin` checks aal2, the group and
@@ -229,6 +241,21 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
     /** `POST /v1/cms/question-bank/{questionId}/exam-question`: 201, a new examQuestion item; any body is ignored. */
     attachExamQuestion: write(EDITOR, 'cms.question.attach', question, async (ctx, _raw, args) =>
       ok(await port.attachItem(ctx.admin, await idOf(args, 'questionId'), { itemType: 'examQuestion' }), 201),
+    ),
+    /** `GET /v1/cms/exam-templates?courseId=`. */
+    listCmsExamTemplates: withAdmin({ groups: EDITOR, action: 'cms.template.list' }, async (ctx) => {
+      const params = checkQuery(ctx.request, ['courseId', 'cursor', 'limit']);
+      const courseId = params.get('courseId') ?? undefined;
+      if (courseId !== undefined && !opaqueId.safeParse(courseId).success) throw problems.validationFailed([{ path: 'courseId', message: 'Not an ID' }]);
+      return ok(await port.listExamTemplates(ctx.admin, courseId, parsePageParams(params)));
+    }),
+    /** `POST /v1/cms/courses/{courseId}/exam-templates`: 201, the template and its examTemplate item at version 1 (ADR-0045). */
+    createCmsExamTemplate: write(EDITOR, 'cms.template.create', course, async (ctx, raw, args) =>
+      ok(await port.createExamTemplate(ctx.admin, await idOf(args, 'courseId'), parse<CmsExamTemplateInput>(templateSchema, raw)), 201),
+    ),
+    /** `PUT /v1/cms/exam-templates/{templateId}`: the next version. */
+    updateCmsExamTemplate: write(EDITOR, 'cms.template.update', template, async (ctx, raw, args) =>
+      ok(await port.updateExamTemplate(ctx.admin, await idOf(args, 'templateId'), parse<CmsExamTemplateInput>(templateSchema, raw))),
     ),
   };
 }

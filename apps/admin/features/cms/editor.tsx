@@ -2,8 +2,9 @@
 
 import { LessonBody } from '@qmath/render';
 import { useActionState, useDeferredValue, useMemo, useState, useTransition } from 'react';
-import { requestUpload, saveDraft, saveQuestion, type SaveState } from './actions';
+import { requestUpload, saveDraft, saveQuestion, saveTemplate, type SaveState } from './actions';
 import type { CmsMessages } from './messages';
+import { QUESTION_TYPES as TEMPLATE_TYPES, TEMPLATE_MAX_MINUTES, type TemplateDraft } from './template';
 import { ASSET_MAX_BYTES, ASSET_TYPES, parseWidgets } from './widgets';
 
 export interface Draft {
@@ -284,5 +285,80 @@ export function AssetUpload({ m }: { m: CmsMessages }) {
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * An exam template of `courseId`: created, or with `templateId` saved as its next version (ADR-0045). Every field is
+ * controlled, so a refused save keeps what was typed.
+ */
+export function TemplateEditor({ courseId, templateId, initial, m }: { courseId: string; templateId?: string; initial: TemplateDraft; m: CmsMessages }) {
+  const [draft, setDraft] = useState(initial);
+  const [state, save, saving] = useActionState<SaveState, FormData>(saveTemplate, {});
+  const set = (key: keyof TemplateDraft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }));
+  const toggle = (t: string) => setDraft((d) => ({ ...d, types: d.types.includes(t) ? d.types.filter((x) => x !== t) : [...d.types, t] }));
+  const error = state.error === undefined ? undefined : Object.hasOwn(m.errors, state.error) ? m.errors[state.error] : m.failed;
+
+  return (
+    <form action={save} className="qo-form">
+      <input type="hidden" name="courseId" value={courseId} />
+      {templateId === undefined ? null : <input type="hidden" name="templateId" value={templateId} />}
+      {templateId === undefined ? null : <p className="qa-muted">{m.editTemplateHint}</p>}
+      <label>
+        {m.titleEn}
+        <input name="titleEn" value={draft.titleEn} onChange={set('titleEn')} required maxLength={200} lang="en" />
+      </label>
+      <label>
+        {m.titleSv}
+        <input name="titleSv" value={draft.titleSv} onChange={set('titleSv')} required maxLength={200} lang="sv" />
+      </label>
+      <label>
+        {m.minutes}
+        <input name="minutes" type="number" min={1} max={TEMPLATE_MAX_MINUTES} step={1} value={draft.minutes} onChange={set('minutes')} required aria-describedby="qc-minutes-hint" />
+      </label>
+      <p id="qc-minutes-hint" className="qa-muted">
+        {m.minutesHint}
+      </p>
+      <label>
+        {m.questionCount}
+        <input name="questionCount" type="number" min={1} max={100} step={1} value={draft.questionCount} onChange={set('questionCount')} required aria-describedby="qc-count-hint" />
+      </label>
+      <p id="qc-count-hint" className="qa-muted">
+        {m.templateNote}
+      </p>
+      <label>
+        {m.passPercent}
+        <input name="passPercent" type="number" min={0.01} max={100} step={0.01} value={draft.passPercent} onChange={set('passPercent')} required />
+      </label>
+      <label>
+        {m.topicIdsTemplate}
+        <input name="topicIds" value={draft.topicIds} onChange={set('topicIds')} spellCheck={false} />
+      </label>
+      <fieldset>
+        <legend>{m.questionTypes}</legend>
+        {TEMPLATE_TYPES.map((t) => (
+          <label key={t}>
+            <input type="checkbox" name="types" value={t} checked={draft.types.includes(t)} onChange={() => toggle(t)} /> {m.typeNames[t] ?? t}
+          </label>
+        ))}
+      </fieldset>
+      <label>
+        <input type="checkbox" name="premium" value="true" checked={draft.premium} onChange={(e) => setDraft((d) => ({ ...d, premium: e.target.checked }))} /> {m.premium}
+      </label>
+      {error === undefined ? null : (
+        <p role="alert" className="qo-error">
+          {error}
+          {state.ref === undefined ? null : (
+            <>
+              {' '}
+              {m.auditRef} <code>{state.ref}</code>
+            </>
+          )}
+        </p>
+      )}
+      <button type="submit" disabled={saving}>
+        {saving ? m.saving : templateId === undefined ? m.saveTemplate : m.saveTemplateVersion}
+      </button>
+    </form>
   );
 }

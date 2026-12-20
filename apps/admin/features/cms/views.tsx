@@ -3,6 +3,7 @@ import { LessonBody, splitBody } from '@qmath/render';
 import Link from 'next/link';
 import { cmsAction } from './actions';
 import type { CmsMessages } from './messages';
+import { Refresh } from './refresh';
 
 type S = AdminComponents['schemas'];
 
@@ -140,5 +141,22 @@ export function SavedPreview({ preview, locale, m }: { preview: S['CmsPreview'];
         )}
       </div>
     </section>
+  );
+}
+
+/** A queued publish of `version`, finished once the item's published version is that version. */
+export function PublishJob({ publishedVersion, version, m }: { publishedVersion: number | undefined; version: number; m: CmsMessages }) {
+  if (publishedVersion === version) {
+    return (
+      <p role="status" className="qo-ok">
+        {m.jobDone}
+      </p>
+    );
+  }
+  return (
+    <p role="status">
+      {m.jobRunning}
+      <Refresh seconds={3} times={40} />
+    </p>
   );
 }

@@ -972,6 +972,7 @@ export interface components {
             nextCursor: components["schemas"]["NextCursor"];
         };
         CmsExamTemplateWrite: {
+            /** @description The server currently refuses more than 14400 (4 h; exams.templates limit, maintainer decision 2026-12-20). */
             durationSec: number;
             /** @description Pass when the score is at least passRatio × maxScore (ADR-0045); AI scores count, NOT_GRADED items are left out (ADR-0047). */
             passRatio: number;

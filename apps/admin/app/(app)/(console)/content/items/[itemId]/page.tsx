@@ -8,7 +8,7 @@ import { GET as getVersion } from '../../../../../api/admin/v1/cms/items/[itemId
 import { GET as getPreview } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/preview/route';
 import { AssetUpload, Editor, type Draft } from '../../../../../../features/cms/editor';
 import { cmsMessages, missingText, outcome } from '../../../../../../features/cms/messages';
-import { SavedPreview, VersionHistory, WorkflowForm } from '../../../../../../features/cms/views';
+import { PublishJob, SavedPreview, VersionHistory, WorkflowForm } from '../../../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../../../features/ops/admin-call';
 import { Notice } from '../../../../../../features/ops/views';
 import '../../../../../../features/ops/ops.css';
@@ -28,7 +28,7 @@ export default async function ItemPage({
   searchParams,
 }: {
   params: Promise<{ itemId: string }>;
-  searchParams: Promise<{ from?: string; preview?: string; cursor?: string; done?: string; error?: string; ref?: string; missing?: string }>;
+  searchParams: Promise<{ from?: string; preview?: string; cursor?: string; done?: string; error?: string; ref?: string; missing?: string; job?: string; v?: string }>;
 }) {
   const { admin } = await requireSection('content');
   const [{ itemId }, q, m] = await Promise.all([params, searchParams, cmsMessages()]);
@@ -36,6 +36,7 @@ export default async function ItemPage({
   const from = typeof q.from === 'string' && VERSION.test(q.from) ? q.from : undefined;
   const preview = typeof q.preview === 'string' && VERSION.test(q.preview) ? q.preview : undefined;
   const cursor = typeof q.cursor === 'string' ? q.cursor : undefined;
+  const jobId = typeof q.job === 'string' && ULID.test(q.job) && typeof q.v === 'string' && VERSION.test(q.v) ? q.job : undefined;
   const call = <T,>(handler: unknown, path: string, version?: string) =>
     callAdmin<T, Args>(handler as Get, `/cms/items/${itemId}${path}`, {}, { params: Promise.resolve(version === undefined ? { itemId } : { itemId, version }) });
   const [item, versions, source, saved] = await Promise.all([
@@ -65,7 +66,8 @@ export default async function ItemPage({
     changeNote: '',
   };
   const previewLocale = saved?.ok === true && versions.ok ? versions.body.items.find((x) => x.version === saved.body.version)?.locale : undefined;
-  const { title, itemType, state, latestVersion, publishedVersion, questionId } = item.body;
+  const { title, itemType, state, latestVersion, publishedVersion, questionId, courseId } = item.body;
+  const templatePage = `/content/exam-templates?course=${courseId ?? ''}&edit=${itemId}`;
   const missing = missingText(m, q.missing);
 
   return (
@@ -84,10 +86,18 @@ export default async function ItemPage({
               <li key={text}>{text}</li>
             ))}
           </ul>
-          <p>
-            {m.missingFix} <Link href="/content/questions">{m.questionBank}</Link>
-          </p>
+          {itemType === 'examTemplate' ? (
+            <p>
+              {m.missingFixTemplate} <Link href={templatePage}>{m.editTemplate}</Link>
+            </p>
+          ) : (
+            <p>
+              {m.missingFix} <Link href="/content/questions">{m.questionBank}</Link>
+            </p>
+          )}
         </div>
+      ) : jobId !== undefined ? (
+        <PublishJob publishedVersion={publishedVersion} version={Number(q.v)} m={m} />
       ) : (
         <Notice notice={outcome(m, q)} />
       )}
@@ -123,7 +133,11 @@ export default async function ItemPage({
         </p>
       )}
 
-      {editor && (itemType === 'examQuestion' || itemType === 'exercise') ? (
+      {editor && itemType === 'examTemplate' ? (
+        <p>
+          {m.templateHint} <Link href={templatePage}>{m.editTemplate}</Link>
+        </p>
+      ) : editor && (itemType === 'examQuestion' || itemType === 'exercise') ? (
         <p>
           {m.examQuestionHint} <Link href={`/content/questions?edit=${questionId ?? itemId}`}>{m.editSolution}</Link>
         </p>
