@@ -230,9 +230,9 @@ export async function exam(tx: Sql, userId: string, attemptId: string): Promise<
   return rows[0];
 }
 
-export async function examItems(tx: Sql, userId: string, attemptId: string): Promise<ExamItemRow[]> {
-  const { rows } = await tx.query<ExamItemRow>(
-    `select i.question_id, q.type, q.stem, i.max_score, i.answer, i.status, i.score, i.feedback, i.ai_feedback
+export async function examItems(tx: Sql, userId: string, attemptId: string): Promise<(ExamItemRow & { premium: boolean })[]> {
+  const { rows } = await tx.query<ExamItemRow & { premium: boolean }>(
+    `select i.question_id, q.type, q.stem, i.max_score, i.answer, i.status, i.score, i.feedback, i.ai_feedback, q.premium
        from exams.attempt_items i ${EXAM_ROW}
       where i.user_id = $1 and i.attempt_id = $2 order by i.position`,
     [userId, attemptId],

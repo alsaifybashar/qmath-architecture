@@ -227,7 +227,12 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const { identity, actor } = auth;
     requireIds(attemptId);
     const exam = await settledExam(auth, attemptId, ctx);
-    const items = await deps.db.run(actor, (tx) => repo.examItems(tx, identity.qmathUserId, attemptId));
+    const items = await deps.db.run(actor, async (tx) => {
+      const rows = await repo.examItems(tx, identity.qmathUserId, attemptId);
+      // Premium stems need premium now (exams' own copy), like the review; /result keeps the student's own grades.
+      if (rows.some((i) => i.premium !== false) && !(await repo.hasPremium(tx, identity.qmathUserId))) throw problems.tierRequired();
+      return rows;
+    });
     const deadline = new Date(exam.deadline).getTime();
     return ok(200, {
       attemptId,

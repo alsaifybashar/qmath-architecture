@@ -16,7 +16,8 @@ import { CORRELATION_HEADER } from './correlation-header.js';
 
 export { CORRELATION_HEADER };
 export const COMPRESSION_THRESHOLD_BYTES = 1024;
-const CORRELATION_PATTERN = /^[A-Za-z0-9._-]{8,64}$/;
+// The first character is alphanumeric: the event contract (meta.correlationId) rejects anything else.
+const CORRELATION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$/;
 const DEFAULT_PROBLEM_BASE_URL = 'https://qmath.invalid/problems';
 
 export function problemBaseUrl(): string {

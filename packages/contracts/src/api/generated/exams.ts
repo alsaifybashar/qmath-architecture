@@ -43,7 +43,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Status, remaining seconds (server clock) and saved answers. Lazily submits an expired attempt */
+        /**
+         * Status, remaining seconds (server clock) and saved answers. Lazily submits an expired attempt
+         * @description 403 TIER_REQUIRED when the attempt has a premium question and the caller has no premium entitlement (exams' own copy).
+         */
         get: operations["getExam"];
         put?: never;
         post?: never;
@@ -632,6 +635,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             default: components["responses"]["ProblemDefault"];
         };

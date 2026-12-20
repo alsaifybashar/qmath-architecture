@@ -20,7 +20,7 @@ import {
 const FINANCE: AdminIdentity = { adminId: '01JTESTADM1N0000000000000A', groups: ['admin-finance'] };
 const USER = '01JTESTSTVDENTA00000000000';
 const ctx = { correlationId: '01JTESTC0RRE1AT10N00000000', idempotencyKey: 'key-1' };
-const CHARGE: StripeCharge = { id: 'ch_A', customerId: 'cus_A', amount: 9900, amountRefunded: 0, currency: 'sek', created: 1796000000 };
+const CHARGE: StripeCharge = { id: 'ch_A', customerId: 'cus_A', amount: 9900, amountRefunded: 0, currency: 'sek', created: 1796000000, succeeded: true };
 
 function setup(opts: { customer?: boolean; live?: boolean; charge?: StripeCharge | null; stripeDown?: boolean; outboxFailures?: number; sub?: object | null; grantUntil?: Date } = {}) {
   let outboxFailures = opts.outboxFailures ?? 0;
@@ -114,6 +114,11 @@ describe('billing admin port', () => {
     expect(contractErrors('UserBilling', view, 'admin')).toEqual([]);
   });
 
+  it.each(['failed', 'pending'])('leaves out a %s charge, which took no money', async () => {
+    const view = await setup({ charge: { ...CHARGE, succeeded: false } }).port.getUserBilling(FINANCE, USER);
+    expect(view.charges).toEqual([]);
+  });
+
   it('shows the effective tier and complimentaryUntil while a grant is live', async () => {
     const until = new Date('2027-03-01T00:00:00Z');
     const canceled = { tier: 'free', status: 'canceled', current_period_end: new Date('2026-12-01T00:00:00Z'), cancel_at_period_end: false };
@@ -191,6 +196,13 @@ describe('billing admin port', () => {
       const keys = stripeCalls.filter((c) => c[0] === 'refund').map((c) => c[1]);
       expect(keys).toEqual([0, 1].map(() => ({ chargeId: 'ch_A', amount: 500, idempotencyKey: `refund:${USER}:key-1` })));
       expect(calls.filter((c) => c.text.includes('.outbox'))).toHaveLength(2);
+    });
+
+    it('answers 409 for a charge that did not succeed, without asking Stripe to refund it', async () => {
+      const { port, stripeCalls, outbox } = setup({ charge: { ...CHARGE, succeeded: false } });
+      expect(await code(port.refund(FINANCE, USER, refundBody, ctx))).toBe('CONFLICT');
+      expect(stripeCalls.some(([call]) => call === 'refund')).toBe(false);
+      expect(outbox()).toEqual([]);
     });
 
     it('answers 409 when Stripe refuses the amount, and a bad body with 400', async () => {
