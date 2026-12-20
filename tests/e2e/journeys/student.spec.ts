@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
-import { COURSE, EXAM_TITLE, LESSON, LIMITS_TOPIC, publishExam, see, setTutorMaintenance, signUp } from './journey.js';
+import { COURSE, EXAM_TITLE, LESSON, LIMITS_TOPIC, disableTutor, publishExam, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev (docs/operations/local-dev.md)');
 
@@ -71,7 +71,10 @@ test.describe('student journey: sign-up → lesson → tutor → exam → dashbo
     await page.getByRole('link', { name: 'Ask the tutor about this lesson' }).click();
     await see(page).toHaveURL(new RegExp(`/en/tutor\\?contextType=lesson&contextId=${LESSON}&lessonVersion=\\d+$`));
     await see(page.getByLabel('Your question')).toBeVisible();
-    test.skip(true, 'No Bedrock on the local stack (the suites refuse AWS settings), so the tutor cannot answer: asking runs against dev only');
+  });
+
+  test('tutor: the tutor answers a question', () => {
+    test.skip(true, 'Needs the AWS Bedrock account: the local stack has no Bedrock, and nothing runs this suite against dev yet (localStack refuses hosted URLs)');
   });
 
   test('exam: the student takes an exam and sees the graded result', examToResult);
@@ -94,13 +97,14 @@ test.describe('student journey: sign-up → lesson → tutor → exam → dashbo
 test.describe('tutor disabled: lessons and exams still work (NFR-02)', () => {
   test.describe.configure({ mode: 'serial' });
   // The page opens after the change: client.json has no max-age, so a browser that read it before may keep the old copy.
+  let restoreTutor: (() => Promise<void>) | undefined;
   test.beforeAll(async ({ browser }) => {
-    await setTutorMaintenance(stack, true);
+    restoreTutor = await disableTutor(stack);
     page = await browser.newPage({ baseURL: WEB_URL });
     await signUp(page, stack);
   });
   test.afterAll(async () => {
-    if (stack !== undefined) await setTutorMaintenance(stack, false);
+    await restoreTutor?.();
     await page?.close();
   });
 

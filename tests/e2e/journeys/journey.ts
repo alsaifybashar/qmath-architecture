@@ -23,7 +23,8 @@ export const see = expect.configure({ timeout: 60_000 });
 
 /**
  * A free exam of one question: an examQuestion item on the seeded numeric question, published through the content
- * publisher like a CMS publish, and a template for it. Idempotent: fixed IDs.
+ * publisher like a CMS publish, and a template for it. The exam "Limits check (e2e)" and its examQuestion item stay in
+ * the local database on purpose: fixed IDs make a re-run reuse them.
  * shortcut: the template is written into exams directly, because content cannot publish templates yet (exam-source
  * `template()` returns nothing); publish it through content once a contract lets editors author templates.
  */
@@ -80,7 +81,8 @@ async function confirmLink(mailpit: string, email: string): Promise<string | und
 /**
  * Signs a new synthetic student up through the sign-up page and the confirmation link, then leaves `page` signed in on
  * the dashboard with only essential data consented. Returns the URL the confirmation link landed on. The address is on
- * the notifications suppression list first, so no email for it reaches the provider.
+ * the notifications suppression list first, so no email for it reaches the provider. The students stay on purpose (two
+ * per run, each with a random address), so a re-run never collides with them.
  */
 export async function signUp(page: Page, stack: Stack): Promise<string> {
   const email = `e2e-${randomUUID()}@qmath.test`;
@@ -113,25 +115,43 @@ export async function signUp(page: Page, stack: Stack): Promise<string> {
 type Flags = Parameters<typeof buildClientConfig>[0];
 type Maintenance = Parameters<typeof buildClientConfig>[1];
 
-/**
- * Turns the tutor's maintenance on or off in the two places the admin plane's change reaches (README §4.5): the tutor's
- * own copy, which `config.deployed` writes and the tutor routes read, and client.json, which the student shell reads,
- * built from the admin rows plus the tutor's state. The admin rows are not changed. Waits until a tutor route answers
- * accordingly: routes cache the state for 30 s.
- */
-export async function setTutorMaintenance(stack: Stack, enabled: boolean): Promise<void> {
-  await stack.sql(
-    `insert into tutor.maintenance_state (module, enabled, version, event_time) values ('tutor', $1, 'e2e', now())
-     on conflict (module) do update set enabled = excluded.enabled, version = excluded.version, event_time = excluded.event_time, updated_at = now()`,
-    [enabled],
-  );
+/** Publishes client.json as the admin plane does, to the local Storage only. */
+async function publishClientConfig(stack: Stack, maintenance: Maintenance): Promise<void> {
+  if (new URL(stack.web['SUPABASE_S3_ENDPOINT'] ?? 'x:').hostname !== '127.0.0.1') throw new Error('SUPABASE_S3_ENDPOINT is not the local stack');
   const flags = await stack.sql<Flags[number]>('select * from admin.flags');
-  const rows = await stack.sql<Maintenance[number]>("select * from admin.maintenance where module <> 'tutor'");
-  const tutor = { module: 'tutor', enabled } as Maintenance[number];
   await s3ClientConfigPublisher(stack.web, undefined, (entry) => {
     throw new Error(`client.json not published: ${String(entry['msg'])}`);
-  })(buildClientConfig(flags, [...rows, tutor]), randomUUID());
-  // The maintenance check runs before authentication: 503 while on, 401 without a session once off.
-  const status = expect.poll(async () => (await fetch(`${WEB_URL}/api/tutor/v1/quota`)).status, SETTLE);
-  await (enabled ? status.toBe(503) : status.toBe(401));
+  })(buildClientConfig(flags, maintenance), randomUUID());
+}
+
+/** The maintenance check runs before authentication: 503 while on, 401 without a session while off. Routes cache it 30 s. */
+const tutorAnswers = (status: number) => expect.poll(async () => (await fetch(`${WEB_URL}/api/tutor/v1/quota`)).status, SETTLE).toBe(status);
+
+/**
+ * Puts the tutor in maintenance in the two places the admin plane's change reaches (README §4.5): the tutor's own copy,
+ * which `config.deployed` writes and the tutor routes read, and client.json, which the student shell reads. The admin
+ * rows are not changed. Returns a function that puts both back exactly as they were found.
+ */
+export async function disableTutor(stack: Stack): Promise<() => Promise<void>> {
+  const [before] = await stack.sql<{ row: { enabled: boolean } }>("select to_jsonb(s) as row from tutor.maintenance_state s where module = 'tutor'");
+  const admin = await stack.sql<Maintenance[number]>('select * from admin.maintenance');
+  await stack.sql(
+    `insert into tutor.maintenance_state (module, enabled, version, event_time) values ('tutor', true, 'e2e', now())
+     on conflict (module) do update set enabled = true, version = excluded.version, event_time = excluded.event_time, updated_at = now()`,
+  );
+  await publishClientConfig(stack, [...admin.filter((m) => m.module !== 'tutor'), { module: 'tutor', enabled: true } as Maintenance[number]]);
+  await tutorAnswers(503);
+
+  return async () => {
+    await (before === undefined
+      ? stack.sql("delete from tutor.maintenance_state where module = 'tutor'")
+      : stack.sql(
+          `insert into tutor.maintenance_state select * from jsonb_populate_record(null::tutor.maintenance_state, $1)
+           on conflict (module) do update set enabled = excluded.enabled, version = excluded.version,
+             event_time = excluded.event_time, updated_at = excluded.updated_at`,
+          [before.row],
+        ));
+    await publishClientConfig(stack, admin);
+    await tutorAnswers(before?.row.enabled ? 503 : 401);
+  };
 }
