@@ -127,10 +127,10 @@ export API_URL=https://<dev-ref>.supabase.co QMATH_LOAD_REMOTE_OK=yes
 # Secrets are typed on one hidden line, separated by spaces, so they stay out of shell history and the process list.
 read -rs SERVICE_ROLE_KEY ANON_KEY VERCEL_BYPASS; export SERVICE_ROLE_KEY ANON_KEY VERCEL_BYPASS
 mkdir -p tests/load/out && node tests/load/users.mjs 150 tests/load/out/users.json
-docker run --rm --network host -u "$(id -u)" -v "$PWD/tests/load:/load:ro" -v "$PWD/tests/load/out:/out" \
+docker run --rm --network host -u "$(id -u)" -e VERCEL_BYPASS -v "$PWD/tests/load:/load:ro" -v "$PWD/tests/load/out:/out" \
   grafana/k6@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7 run --no-usage-report \
   -e BASE_URL=https://<dev web host> -e PROFILE=dev -e USERS_FILE=/out/users.json -e QMATH_LOAD_REMOTE_OK=yes \
-  -e VERCEL_BYPASS -e COURSE_ID=<id> -e LESSON_ID=<id> -e NUMERIC_EXERCISE_ID=<id> -e MC_EXERCISE_ID=<id> -e TEMPLATE_ID=<id> \
+  -e COURSE_ID=<id> -e LESSON_ID=<id> -e NUMERIC_EXERCISE_ID=<id> -e MC_EXERCISE_ID=<id> -e TEMPLATE_ID=<id> \
   --summary-export /out/summary-dev.json /load/scenarios.js
 ```
 
@@ -175,7 +175,7 @@ Then project a month at §7.1's own volume, 2.5M invocations (the same figure §
 
 **2. Supabase Small holds.** During the dev spike, Supabase's CPU stays under 70 % and connections stay under the Supavisor pool size. If not, row 3 moves to Medium (+ USD 50), which puts the projection outside 10 %. The 10k column already budgets for that move.
 
-**3. Disk and egress stay in the plan.** Take both from the dev run: database growth (Supabase `pg_database_size` before and after the run) and egress (the Supabase usage page for the run window). Divide each by the run's invocations and multiply by 2.5M. Disk must stay under 8 GB and egress under 250 GB.
+**3. Disk and egress stay in the plan.** Take both from the dev run: database growth (Supabase `pg_database_size` before and after the run) and egress (the Supabase usage page for the run window). Divide each by the run's invocations and multiply by 2.5M. Egress per Vercel invocation is an approximation: static lessons come from the CDN, so they add egress without adding invocations. Disk must stay under 8 GB and egress under 250 GB.
 
 **Local sanity check only**, not a projection:
 
