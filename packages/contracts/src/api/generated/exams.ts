@@ -45,7 +45,7 @@ export interface paths {
         };
         /**
          * Status, remaining seconds (server clock) and saved answers. Lazily submits an expired attempt
-         * @description 403 TIER_REQUIRED when the attempt has a premium question and the caller has no premium entitlement (exams' own copy).
+         * @description 403 TIER_REQUIRED when the attempt is no longer ACTIVE, has a premium question and the caller has no premium entitlement (exams' own copy). A running attempt is always served.
          */
         get: operations["getExam"];
         put?: never;

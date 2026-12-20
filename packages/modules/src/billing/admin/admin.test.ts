@@ -114,7 +114,7 @@ describe('billing admin port', () => {
     expect(contractErrors('UserBilling', view, 'admin')).toEqual([]);
   });
 
-  it.each(['failed', 'pending'])('leaves out a %s charge, which took no money', async () => {
+  it('leaves out a charge that did not succeed (failed or pending), which took no money', async () => {
     const view = await setup({ charge: { ...CHARGE, succeeded: false } }).port.getUserBilling(FINANCE, USER);
     expect(view.charges).toEqual([]);
   });

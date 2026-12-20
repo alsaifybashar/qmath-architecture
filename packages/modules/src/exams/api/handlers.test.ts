@@ -506,10 +506,10 @@ describe('exam state and history', () => {
     expect((await call(setup().api.getExam, { attemptId: 'x' })).error?.code).toBe('NOT_FOUND');
   });
 
-  it('403s on an attempt with a premium question once exams own entitlement copy is gone, and shows it while premium', async () => {
+  it('403s on a finished attempt with a premium question once exams own entitlement copy is gone; a running one stays open', async () => {
     // The token always says premium; only exams' own entitlement copy counts.
-    const premiumItems = (entitled: boolean): Responder => {
-      const base = examDb().respond;
+    const premiumItems = (entitled: boolean, status = 'SUBMITTED'): Responder => {
+      const base = examDb({ status }).respond;
       return (text, values) => {
         if (text.includes('from exams.entitlements')) return entitled ? [{}] : [];
         const rows = base(text, values);
@@ -518,6 +518,7 @@ describe('exam state and history', () => {
     };
     expect((await call(setup(premiumItems(false)).api.getExam, { attemptId: EXAM })).error?.code).toBe('TIER_REQUIRED');
     expect((await call(setup(premiumItems(true)).api.getExam, { attemptId: EXAM })).result?.status).toBe(200);
+    expect((await call(setup(premiumItems(false, 'ACTIVE')).api.getExam, { attemptId: EXAM })).result?.status).toBe(200);
   });
 });
 
