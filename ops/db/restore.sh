@@ -69,11 +69,6 @@ auth_plain="${work}/auth.dump"
 decrypt "$main_local" "$main_plain"
 decrypt "$auth_local" "$auth_plain"
 
-# platform.outbox_producer rejects an outbox row whose platform.event_producers row is not loaded yet, and
-# pg_restore loads tables in dump order, which does not follow that dependency. Load platform first.
-toc="${work}/toc.list"
-pg_restore --list "$main_plain" | awk '/ TABLE DATA platform /{first = first $0 "\n"; next} {rest = rest $0 "\n"} END {printf "%s%s", first, rest}' >"$toc"
-
 # Migrations seed rows (platform.event_producers, platform.subscriptions). The dump carries the prod copies of
 # those rows, so the scratch copies are emptied first to avoid duplicate keys. Auth rows are replaced the same way.
 tables="$(psql "$SCRATCH_DATABASE_URL" -v ON_ERROR_STOP=1 -tA -c "select string_agg(format('%I.%I', schemaname, tablename), ', ') from pg_tables where schemaname in (${schema_list})")"
@@ -86,7 +81,48 @@ psql "$SCRATCH_DATABASE_URL" -v ON_ERROR_STOP=1 -q -c "truncate ${tables}, auth.
 echo "loading Auth users from $(basename "$auth_enc") into the scratch project" >&2
 pg_restore --data-only --no-owner --single-transaction --dbname="$SCRATCH_DATABASE_URL" "$auth_plain"
 
+# The module data loads with session_replication_role = replica, which Supabase lets `postgres` set (supautils), so
+# no ordinary or foreign-key trigger fires during the load:
+# - the dump is a full dump in alphabetical order, so a child table (content.item_versions) loads before its parent;
+# - the row guards (exams.guard_student_writes and others) would reject copied rows;
+# - admin.audit_log_chain would rewrite ts, seq, exported_at, retain_until and the hashes, breaking the restored chain
+#   and marking exported rows for export again;
+# - updated_at and outbox triggers would change or check the copied rows.
+# The dump is one consistent snapshot, so the rows are what prod held. Every foreign key into the module schemas is
+# then checked in the same transaction, which rolls back on any orphan.
+fk_check="$(
+  cat <<SQL
+set session_replication_role = origin;
+do \$\$
+declare
+  fk record;
+  orphans bigint;
+begin
+  for fk in
+    select c.conname, c.conrelid::regclass as child, c.confrelid::regclass as parent,
+      (select string_agg(format('c.%I', a.attname), ', ' order by k.n) from unnest(c.conkey) with ordinality k(att, n)
+         join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.att) as child_cols,
+      (select string_agg(format('p.%I', a.attname), ', ' order by k.n) from unnest(c.confkey) with ordinality k(att, n)
+         join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.att) as parent_cols
+    from pg_constraint c
+    where c.contype = 'f' and c.connamespace::regnamespace::text in (${schema_list})
+  loop
+    execute format('select count(*) from %s c where row(%s) is not null and not exists (select 1 from %s p where row(%s) = row(%s))',
+      fk.child, fk.child_cols, fk.parent, fk.parent_cols, fk.child_cols) into orphans;
+    if orphans > 0 then
+      raise exception 'restore: % rows of % break foreign key %', orphans, fk.child, fk.conname;
+    end if;
+  end loop;
+end
+\$\$;
+SQL
+)"
+
 echo "loading module data from $(basename "$main_enc") into the scratch project" >&2
-pg_restore --data-only --no-owner --single-transaction -L "$toc" --dbname="$SCRATCH_DATABASE_URL" "$main_plain"
+{
+  echo 'set session_replication_role = replica;'
+  pg_restore --data-only --no-owner --file=- "$main_plain"
+  printf '%s\n' "$fk_check"
+} | psql "$SCRATCH_DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -q >/dev/null
 
 echo "data loaded. Run RB-05 before any cut-over." >&2
