@@ -2,7 +2,7 @@ import { assertPublishable } from '@qmath/events';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import { createModuleDb } from '../../src/db.js';
-import { checkTrackers, type TrackerAlert } from '../../src/profile/gdpr-orchestrator/index.js';
+import { checkTrackers, s3ExportStore, type TrackerAlert } from '../../src/profile/gdpr-orchestrator/index.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres (needs the owner, as pg_cron does)
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -48,7 +48,7 @@ describe.skipIf(url === undefined)('gdpr-tracker-check against Postgres', () => 
                ($2, '01JTESTVSERSTVCK000000000B', 'erasure', 'IN_PROGRESS', 'student', now() - interval '10 hours',
                 '{billing,content}', '{content}', now() - interval '10 hours' - interval '7 days', now())`, ids);
       const alerts: TrackerAlert[] = [];
-      await checkTrackers({ db, ledger: { put: async () => undefined }, alert: (a) => alerts.push(a) });
+      await checkTrackers({ db, ledger: { put: async () => undefined }, exports: s3ExportStore({}), alert: (a) => alerts.push(a) });
       expect(alerts.filter((a) => ids.includes(a.requestId))).toEqual([
         { requestId: ids[0], kind: 'erasure', reason: 'pending-72h', missing: ['billing'] },
       ]);

@@ -120,16 +120,24 @@ describe('profile routes', () => {
     expect(await problem(busy.api.requestExport(req('POST', '/me/exports'), ctx()))).toBe('RATE_LIMITED');
   });
 
+  const exportRow = (expires_at: Date) => (text: string) =>
+    text.includes('from profile.dsr') ? [{ request_id: 'r', kind: 'export', status: 'READY', execute_at: null, expires_at, created_at: NOW }] : [];
+  const EXP = '01JTESTEXP0RT0000000000000';
+
   it('GET /me/exports/{id} answers 404 for unknown ids and signs the URL when READY', async () => {
-    const { api } = setup({
-      rows: (text) =>
-        text.includes('from profile.dsr')
-          ? [{ request_id: 'r', kind: 'export', status: 'READY', execute_at: null, expires_at: NOW, created_at: NOW }]
-          : [],
-    });
+    const { api } = setup({ rows: exportRow(new Date(NOW.getTime() + 1000)) });
     expect(await problem(api.getExport(req('GET', '/me/exports/x'), 'not-a-ulid'))).toBe('NOT_FOUND');
-    const res = await api.getExport(req('GET', '/me/exports/01JTESTEXP0RT0000000000000'), '01JTESTEXP0RT0000000000000');
-    expect(res.body).toMatchObject({ status: 'READY', downloadUrl: `https://storage.example/${UID}/01JTESTEXP0RT0000000000000?ttl=900` });
+    const res = await api.getExport(req('GET', `/me/exports/${EXP}`), EXP);
+    expect(res.body).toEqual({
+      exportRequestId: EXP, status: 'READY', requestedAt: '2026-12-11T12:00:00Z', expiresAt: '2026-12-11T12:00:01Z',
+      downloadUrl: `https://storage.example/${UID}/${EXP}?ttl=900`,
+    });
+  });
+
+  it('GET /me/exports/{id} answers EXPIRED without a URL once expires_at has passed, before the job has run', async () => {
+    const { api } = setup({ rows: exportRow(NOW) });
+    const res = await api.getExport(req('GET', `/me/exports/${EXP}`), EXP);
+    expect(res.body).toEqual({ exportRequestId: EXP, status: 'EXPIRED', requestedAt: '2026-12-11T12:00:00Z', expiresAt: '2026-12-11T12:00:00Z' });
   });
 
   it('DELETE /me needs the typed confirmation and schedules erasure 7 days out with its critical event', async () => {

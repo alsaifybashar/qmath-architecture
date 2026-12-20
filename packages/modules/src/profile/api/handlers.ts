@@ -146,9 +146,11 @@ export function createProfileApi(deps: ProfileApiDeps) {
       if (!ULID.test(exportRequestId)) throw problems.notFound();
       const row = await asStudent(c, (tx) => repo.findDsr(tx, 'export', exportRequestId));
       if (!row) throw problems.notFound();
-      const body: Record<string, unknown> = { exportRequestId, status: row.status, requestedAt: repo.iso(row.created_at) };
+      // The gdpr-exports job deletes and marks it EXPIRED within minutes; until then it is expired already.
+      const status = row.status === 'READY' && row.expires_at && row.expires_at <= now() ? 'EXPIRED' : row.status;
+      const body: Record<string, unknown> = { exportRequestId, status, requestedAt: repo.iso(row.created_at) };
       if (row.expires_at) body['expiresAt'] = repo.iso(row.expires_at);
-      if (row.status === 'READY') body['downloadUrl'] = await deps.signExportUrl(c.student.qmathUserId, exportRequestId, EXPORT_URL_TTL_SEC);
+      if (status === 'READY') body['downloadUrl'] = await deps.signExportUrl(c.student.qmathUserId, exportRequestId, EXPORT_URL_TTL_SEC);
       return { status: 200, body };
     },
 

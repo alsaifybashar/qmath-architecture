@@ -12,10 +12,29 @@ function tracker(ready = true) {
   return { user_id: USER, participants: ['billing', 'content'], ready };
 }
 
-function setup(options: { ready?: boolean; failLedger?: boolean; alreadyCompleted?: boolean } = {}) {
+const EXPORT = '01JTESTEXP0RT0000000000000A';
+
+/** An ExportStore that records deletes, or fails every call. */
+function fakeExports(down = false) {
+  const deleted: string[] = [];
+  const fail = () => Promise.reject(new Error('storage down'));
+  return {
+    deleted,
+    store: {
+      get: fail,
+      put: fail,
+      sign: fail,
+      delete: async (keys: readonly string[]) => (down ? fail() : void deleted.push(...keys)),
+    },
+  };
+}
+
+function setup(options: { ready?: boolean; failLedger?: boolean; alreadyCompleted?: boolean; storageDown?: boolean } = {}) {
   const ledger: LedgerEntry[] = [];
+  const exports = fakeExports(options.storageDown);
   const { db, calls } = fakeDb((text) => {
     if (text.includes('select user_id, participants')) return [tracker(options.ready ?? true)];
+    if (text.includes("kind = 'export'")) return [{ request_id: EXPORT, user_id: USER, participants: ['billing'] }];
     if (text.includes('select request_id from profile.dsr where user_id')) return [{ request_id: REQ }];
     if (text.includes('complete_erasure')) return [{ user_id: options.alreadyCompleted ? null : USER }];
     return [];
@@ -23,6 +42,7 @@ function setup(options: { ready?: boolean; failLedger?: boolean; alreadyComplete
   const deps = {
     db,
     now: () => NOW,
+    exports: exports.store,
     ledger: {
       put: async (entry: LedgerEntry) => {
         if (options.failLedger) throw new Error('s3 down');
@@ -30,7 +50,7 @@ function setup(options: { ready?: boolean; failLedger?: boolean; alreadyComplete
       },
     },
   };
-  return { deps, calls, ledger };
+  return { deps, calls, ledger, deleted: exports.deleted };
 }
 
 describe('recordErasureCompleted', () => {
@@ -67,6 +87,21 @@ describe('finalizeErasure', () => {
     const outbox = calls.find((c) => c.text.includes('.outbox'));
     const envelope = assertPublishable('profile', JSON.parse(String(outbox?.values[3])));
     expect(envelope.data).toEqual({ erasureRequestId: REQ, userId: USER, finalizedAt: '2026-12-19T10:00:00Z' });
+  });
+
+  it("deletes the user's export parts and archives before the rows that name them", async () => {
+    const { deps, calls, deleted } = setup();
+    await finalizeErasure(deps, REQ);
+    expect(deleted).toEqual([`staging/${EXPORT}/billing.json`, `exports/qmath-export-${EXPORT}.zip`]);
+    const steps = calls.map((c) => c.text);
+    expect(steps.findIndex((t) => t.includes("kind = 'export'"))).toBeLessThan(steps.findIndex((t) => t.includes('erase_user_rows')));
+  });
+
+  it('fails closed when Storage is down: no rows are erased and no ledger is written', async () => {
+    const { deps, calls, ledger } = setup({ storageDown: true });
+    await expect(finalizeErasure(deps, REQ)).rejects.toThrow('storage down');
+    expect(ledger).toEqual([]);
+    expect(calls.some((c) => c.text.includes('erase_user_rows'))).toBe(false);
   });
 
   it('does nothing until every participant is done', async () => {
@@ -108,7 +143,7 @@ describe('checkTrackers', () => {
       }
       return [];
     });
-    const result = await checkTrackers({ db, now: () => NOW, ledger: { put: async () => undefined }, alert: (a) => alerts.push(a) });
+    const result = await checkTrackers({ db, now: () => NOW, exports: fakeExports().store, ledger: { put: async () => undefined }, alert: (a) => alerts.push(a) });
     expect(result).toEqual({ finalized: 1, alerts: 3 });
     expect(finalizeCalls).toBe(2);
     expect(alerts).toEqual([

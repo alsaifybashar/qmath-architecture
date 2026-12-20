@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createModuleDb, type ModuleDb } from '@qmath/modules';
-import { finalizeErasure, type LedgerEntry } from '@qmath/modules/profile/gdpr-orchestrator';
+import { finalizeErasure, s3ExportStore, type ExportStore, type LedgerEntry } from '@qmath/modules/profile/gdpr-orchestrator';
 import { SETTLE, WEB_URL, hasLocalStack, localStack, postInternal, pump, userRows, webIsUp, type Stack } from '../support/stack.js';
 import { createStudent, type Student } from '../support/student.js';
 
@@ -19,6 +19,7 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
   let stack: Stack;
   let student: Student;
   let profileDb: ModuleDb;
+  let exports: ExportStore;
   let pseudoIds: string[] = [];
   let exportRequestId = '';
   let erasureRequestId = '';
@@ -35,6 +36,7 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
     test.skip(!(await webIsUp()), `Needs the web app at ${WEB_URL}: pnpm dev`);
     stack = localStack();
     profileDb = createModuleDb('profile', { connectionString: stack.web['PROFILE_DATABASE_URL'] ?? '' });
+    exports = s3ExportStore(stack.web);
     // Publishes the seeded course now instead of on the next 30 s tick; a no-op once it is published.
     expect((await postInternal(stack, 'jobs', 'content-publish')).status).toBe(200);
     student = await createStudent(stack);
@@ -117,12 +119,22 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
   });
 
   test('export: the parts are zipped into a download', async () => {
-    test.fail(true, 'Known gap: nothing zips the parts, sets READY or emits user.export.ready yet (events.md §6.2), and the web app '
-      + 'has no signed export URL (signExportUrl answers 503 in apps/web/app/api/profile/v1/profile-api.ts)');
+    // Instead of waiting for pg_cron: the gdpr-exports job (every minute while an export is ready to zip).
     await expect.poll(async () => {
       await pump(stack);
+      expect((await postInternal(stack, 'jobs', 'gdpr-exports')).status).toBe(200);
       return (await student.api('GET', `/api/profile/v1/me/exports/${exportRequestId}`)).body['status'];
     }, { timeout: 10_000 }).toBe('READY');
+    const ready = (await student.api('GET', `/api/profile/v1/me/exports/${exportRequestId}`)).body;
+    expect(Date.parse(String(ready['expiresAt'])) - Date.now()).toBeGreaterThan(6.99 * 86_400_000);
+    const download = await fetch(String(ready['downloadUrl']));
+    expect(download.status).toBe(200);
+    expect(Buffer.from(await download.arrayBuffer()).subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 3, 4]));
+    const [event] = await stack.sql<{ data: Record<string, unknown> }>(
+      "select envelope -> 'data' as data from profile.outbox where detail_type = 'user.export.ready' and envelope -> 'data' ->> 'exportRequestId' = $1",
+      [exportRequestId],
+    );
+    expect(event?.data).toEqual({ exportRequestId, userId: student.userId, expiresAt: ready['expiresAt'] });
   });
 
   test('erasure: the request bans the account and starts the 7-day grace', async () => {
@@ -175,7 +187,7 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
 
   test('erasure: finalisation fails closed while the erasure ledger is unavailable', async () => {
     const unavailable = { put: () => Promise.reject(new Error('ledger unavailable')) };
-    await expect(finalizeErasure({ db: profileDb, ledger: unavailable }, erasureRequestId)).rejects.toThrow('ledger unavailable');
+    await expect(finalizeErasure({ db: profileDb, ledger: unavailable, exports }, erasureRequestId)).rejects.toThrow('ledger unavailable');
     // Step 1 (profile.erase_user_rows) ran; nothing after the ledger write did.
     expect((await dsr(erasureRequestId))?.status).toBe('IN_PROGRESS');
     expect(await authUserExists()).toBe(true);
@@ -192,7 +204,7 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
         writes.push({ entry, authUser: await authUserExists(), profileUser: r?.profile ?? true });
       },
     };
-    expect(await finalizeErasure({ db: profileDb, ledger }, erasureRequestId)).toBe('finalized');
+    expect(await finalizeErasure({ db: profileDb, ledger, exports }, erasureRequestId)).toBe('finalized');
 
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({ entry: { erasureRequestId, qmathUserId: student.userId }, authUser: true, profileUser: false });
@@ -235,9 +247,10 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
   });
 
   test('erasure: no export copy outlives the user', async () => {
-    test.fail(true, 'Known gap: export parts are keyed by exportRequestId and nothing deletes or expires gdpr-exports objects '
-      + '(README §11.5 keeps exports 7 days; no erasure handler or lifecycle job removes them)');
-    const parts = await stack.sql("select 1 from storage.objects where bucket_id = 'gdpr-exports' and name like $1", [`staging/${exportRequestId}/%`]);
-    expect(parts).toHaveLength(0);
+    const objects = await stack.sql(
+      "select 1 from storage.objects where bucket_id = 'gdpr-exports' and (name like $1 or name = $2)",
+      [`staging/${exportRequestId}/%`, `exports/qmath-export-${exportRequestId}.zip`],
+    );
+    expect(objects).toHaveLength(0);
   });
 });

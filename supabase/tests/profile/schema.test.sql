@@ -75,7 +75,7 @@ insert into profile.erased (user_id, erasure_request_id, erased_at) values
   ('01JTESTERASEDNEW0000000000', '01JTESTERS0000000000000002', now() - interval '99 days');
 select profile.purge_retention();
 select results_eq($$select status from profile.dsr where request_id in ('01JTESTDSR0000000000000003', '01JTESTDSR0000000000000004') order by request_id$$,
-                  $$values ('EXPIRED'), ('READY')$$, 'exports past their download window expire');
+                  $$values ('READY'), ('READY')$$, 'the nightly purge leaves export expiry to the gdpr-exports job, which deletes the objects first');
 insert into profile.dsr (request_id, user_id, kind, status, requested_by, execute_at, updated_at, participants) values
   ('01JTESTDSR0000000000000006', '01JTESTSTVDENTA00000000000', 'erasure', 'COMPLETED', 'student', now(), now() - interval '101 days', '{content}');
 select profile.purge_retention();
