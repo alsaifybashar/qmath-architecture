@@ -5,6 +5,8 @@ name: e2e
 # Its own workflow so ci.yml's required ci-gate stays unchanged; add `student journey` to branch protection to require it.
 
 on:
+  # Manual runs check main itself, e.g. after a PR merged without a fresh e2e run.
+  workflow_dispatch:
   pull_request:
     paths:
       - apps/web/**
@@ -17,7 +19,7 @@ on:
       - .github/workflows/e2e.yml
 
 concurrency:
-  group: e2e-${{ github.event.pull_request.number }}
+  group: e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
