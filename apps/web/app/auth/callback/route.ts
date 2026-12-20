@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 /** OAuth, e-mail confirmation and invite links land here with a PKCE `code`; the session goes into HttpOnly cookies. */
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const { searchParams, origin } = request.nextUrl;
-  const target = await completeSignIn(createSessionClient(await cookies()), searchParams);
-  return NextResponse.redirect(new URL(target, origin), 303);
+  const target = await completeSignIn(createSessionClient(await cookies()), request.nextUrl.searchParams);
+  // A relative Location keeps the host the browser used; nextUrl.origin can name another host (localhost vs 127.0.0.1) than the one holding the cookies.
+  return new NextResponse(null, { status: 303, headers: { location: target } });
 }
