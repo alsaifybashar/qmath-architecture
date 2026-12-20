@@ -67,7 +67,8 @@ const exerciseSchema = questionSchema.extend(exerciseAttachSchema.shape);
 const questionUpdateSchema = questionSchema.extend({ lessonId: opaqueId.optional(), position });
 const templateSchema = z.strictObject({
   title: bilingual,
-  durationSec: z.number().int().min(60).max(28_800),
+  // exams.templates allows at most 4 h (PO 2026-12-20); the contract's 28800 would dead-letter in the exams consumer.
+  durationSec: z.number().int().min(60).max(14_400),
   questionCount: z.number().int().min(1).max(100),
   selection: z.strictObject({ topicIds: z.array(opaqueId).max(50).optional(), types: z.array(questionType).optional() }).optional(),
   passRatio: z.number().gt(0).max(1),

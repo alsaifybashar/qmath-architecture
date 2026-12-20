@@ -224,7 +224,7 @@ describe('CMS routes', () => {
   it('lists, creates and updates exam templates against CmsExamTemplateWrite, editors only (ADR-0045)', async () => {
     const { api, portCalls, audits } = build(['cms-editor']);
     const TID = ITEM;
-    const body = { title: { en: 'Exam', sv: 'Tenta' }, durationSec: 3600, questionCount: 10, passRatio: 0.6 };
+    const body = { title: { en: 'Exam', sv: 'Tenta' }, durationSec: 14_400, questionCount: 10, passRatio: 0.6 };
     expect((await invoke(api.listCmsExamTemplates, req(`/exam-templates?courseId=${COURSE}&limit=5`))).status).toBe(200);
     expect((await invoke(api.listCmsExamTemplates, req('/exam-templates'))).status).toBe(200);
     for (const bad of ['?courseId=', `?courseId=${'x'.repeat(65)}`, '?course=1', `?courseId=${COURSE}&courseId=${COURSE}`, '?limit=51']) {
@@ -243,7 +243,7 @@ describe('CMS routes', () => {
     expect(audits.some((a) => a.action === 'cms.template.create' && a.targetType === 'course' && a.targetId === COURSE)).toBe(true);
     expect(audits.some((a) => a.action === 'cms.template.update' && a.targetType === 'template' && a.targetId === TID)).toBe(true);
     for (const bad of [
-      { ...body, passRatio: undefined }, { ...body, passRatio: 0 }, { ...body, passRatio: 1.01 }, { ...body, durationSec: 59 }, { ...body, durationSec: 28_801 },
+      { ...body, passRatio: undefined }, { ...body, passRatio: 0 }, { ...body, passRatio: 1.01 }, { ...body, durationSec: 59 }, { ...body, durationSec: 14_401 },
       { ...body, durationSec: 60.5 }, { ...body, questionCount: 0 }, { ...body, questionCount: 101 }, { ...body, title: { en: 'Exam' } }, { ...body, extra: 1 },
       { ...body, selection: { types: ['essay'] } }, { ...body, selection: { lessons: [] } }, { ...body, selection: { topicIds: Array(51).fill('t') } },
     ]) {
