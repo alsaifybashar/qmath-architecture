@@ -1,3 +1,4 @@
+import type { Sql } from '@qmath/events';
 import pg from 'pg';
 import { createModuleDb, type ModuleDb } from '../../../src/db.js';
 
@@ -34,7 +35,7 @@ export async function rolledBackContentDb(url: string): Promise<{ db: ModuleDb; 
     },
     release() {},
   };
-  const db = createModuleDb('content', { pool: { connect: async () => client as never, end: async () => undefined } });
+  const db = withoutPublisherLock(createModuleDb('content', { pool: { connect: async () => client as never, end: async () => undefined } }));
   return {
     db,
     owner,
@@ -44,3 +45,15 @@ export async function rolledBackContentDb(url: string): Promise<{ db: ModuleDb; 
     },
   };
 }
+
+/**
+ * The publisher's one-runner lock is a transaction lock, so a rolled-back test would hold it until it ends and parallel
+ * suites' publishers would answer `busy`. A rolled-back test's jobs are invisible to the others, so its publisher runs unlocked.
+ */
+export const withoutPublisherLock = (db: ModuleDb): ModuleDb => ({
+  ...db,
+  run: (actor, fn) =>
+    db.run(actor, (tx) =>
+      fn({ query: (text: string, values?: readonly unknown[]) => (text.includes("'content-publisher'") ? tx.query('select true as ok') : tx.query(text, values)) } as Sql),
+    ),
+});

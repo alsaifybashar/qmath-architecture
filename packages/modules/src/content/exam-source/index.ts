@@ -1,5 +1,5 @@
 import type { ModuleDb } from '../../db.js';
-import type { ExamContentSource, PublishedQuestion } from '../../exams/templates/index.js';
+import type { ExamContentSource, PublishedQuestion, PublishedTemplate } from '../../exams/templates/index.js';
 
 interface QuestionRow {
   item_type: PublishedQuestion['itemType'];
@@ -18,6 +18,16 @@ interface QuestionRow {
   solution: PublishedQuestion['stem'] | null;
 }
 
+interface TemplateRow {
+  course_id: string | null;
+  premium: boolean;
+  title: PublishedTemplate['title'] | null;
+  duration_sec: number;
+  question_count: number;
+  selection: unknown;
+  pass_ratio: string;
+}
+
 /** ADR-0047 adds the step-by-step solution to the projection; exams shows it on the review and every exercise attempt. */
 export type ExamQuestionContent = PublishedQuestion & { solution?: PublishedQuestion['stem'] };
 
@@ -26,7 +36,8 @@ export interface ContentExamSource extends ExamContentSource {
 }
 
 /**
- * Content's reader for the exams projection (README §4.4), on content's own role. An `exercise` or `examQuestion` item is
+ * Content's reader for the exams projection (README §4.4), on content's own role. An `examTemplate` item is live at the
+ * `content.exam_templates` version with the same number (ADR-0045). An `exercise` or `examQuestion` item is
  * live in either locale at the bank version of its question with the same number (per-locale columns: versions are
  * numbered across locales); the answer data comes from `content.questions` and an exercise's lesson from that version
  * (ADR-0049). Returns undefined unless that exact version is the one published now. A database failure throws, so the
@@ -76,9 +87,34 @@ export function createExamContentSource(
       };
     },
 
-    // shortcut: no contract lets an editor author a template's duration, question count or selection, so no template is ever readable and exams skips them; implement once that contract decision is made (see CNT-02b PR).
-    async template() {
-      return undefined;
+    async template(templateId, version) {
+      const row = await db.run({ kind: 'system' }, async (tx) => {
+        const { rows } = await tx.query<TemplateRow>(
+          `select i.course_id, i.premium, t.title, t.duration_sec, t.question_count, t.selection, t.pass_ratio
+             from content.items i
+             left join content.exam_templates t on t.template_id = i.id and t.version = $2
+            where i.id = $1 and i.item_type = 'examTemplate' and $2 in (i.published_version_en, i.published_version_sv)
+              and i.unpublished_at is null`,
+          [templateId, version],
+        );
+        return rows[0];
+      });
+      if (row === undefined) return undefined;
+      if (row.title === null || row.course_id === null) {
+        log({ level: 'warn', msg: 'published exam template has no template version or course', itemId: templateId, version });
+        return undefined;
+      }
+      return {
+        templateId,
+        version,
+        courseId: row.course_id,
+        title: row.title,
+        durationSec: row.duration_sec,
+        questionCount: row.question_count,
+        selection: row.selection,
+        passRatio: Number(row.pass_ratio),
+        premium: row.premium,
+      };
     },
   };
 }

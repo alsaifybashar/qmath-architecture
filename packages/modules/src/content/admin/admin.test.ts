@@ -539,6 +539,135 @@ describe('content admin port', () => {
     });
   });
 
+  describe('exam templates (ADR-0045)', () => {
+    const REVIEWER: AdminIdentity = { adminId: '01JTESTREV1EWER00000000000', groups: ['cms-reviewer'] };
+    const ctx = { correlationId: '01JTESTC0RRE1AT10N00000000' };
+    const exam = { en: 'Final exam', sv: 'Sluttenta' };
+    const write = { title: exam, durationSec: 3600, questionCount: 10, passRatio: 0.6 };
+    const tRow = (over: Record<string, unknown> = {}) => ({
+      template_id: ITEM, version: 1, course_id: COURSE, title: exam, duration_sec: 3600, question_count: 10, selection: {}, pass_ratio: '0.6',
+      premium: false, created_at: T, ...over,
+    });
+    const templates = (item: Record<string, unknown> | undefined, template: Record<string, unknown>[] = [tRow()]) =>
+      setup((text) =>
+        text.includes('from content.courses c')
+          ? [courseRow()]
+          : text.includes('from content.items i') ? (item ? [itemRow({ item_type: 'examTemplate', ...item })] : [])
+          : text.includes('from content.exam_templates t') ? template : [],
+      );
+
+    it('keeps students and reviewers out of authoring, touching nothing', async () => {
+      const student = { adminId: '01JTESTSTVDENTA00000000000', groups: [] } as AdminIdentity;
+      const { port, calls } = setup();
+      for (const who of [student, REVIEWER]) {
+        expect(await code(port.listExamTemplates(who, COURSE, page))).toBe('FORBIDDEN');
+        expect(await code(port.createExamTemplate(who, COURSE, write))).toBe('FORBIDDEN');
+        expect(await code(port.updateExamTemplate(who, ITEM, write))).toBe('FORBIDDEN');
+      }
+      expect(calls).toHaveLength(0);
+    });
+
+    it('creates the examTemplate item, its draft versions 1 in both locales and template version 1 in one transaction', async () => {
+      const { port, calls } = templates(undefined, [tRow({ premium: true, selection: { types: ['tf'] } })]);
+      const created = await port.createExamTemplate(EDITOR, COURSE, { ...write, premium: true, selection: { types: ['tf'] } });
+      expect(created).toEqual({
+        templateId: ITEM, version: 1, courseId: COURSE, title: exam, durationSec: 3600, questionCount: 10, selection: { types: ['tf'] }, passRatio: 0.6,
+        premium: true, updatedAt: '2026-12-12T10:00:00Z',
+      });
+      const item = calls.find((c) => c.text.includes('insert into content.items'));
+      const id = item?.values[0];
+      expect(item?.values).toEqual([id, COURSE, true, exam, EDITOR.adminId]);
+      expect(item?.text).toContain("'examTemplate'");
+      expect(calls.find((c) => c.text.includes('insert into content.item_versions'))?.values).toEqual([id, 1, JSON.stringify(exam), EDITOR.adminId, null]);
+      expect(calls.find((c) => c.text.includes('insert into content.exam_templates'))?.values).toEqual([
+        id, 1, COURSE, exam, 3600, 10, '{"types":["tf"]}', 0.6, EDITOR.adminId,
+      ]);
+      expect(new Set(calls.map((c) => c.actor.kind))).toEqual(new Set(['system']));
+    });
+
+    it('stores an absent selection as all questions and premium as false', async () => {
+      const { port, calls } = templates(undefined);
+      await port.createExamTemplate(EDITOR, COURSE, write);
+      expect(calls.find((c) => c.text.includes('insert into content.items'))?.values[2]).toBe(false);
+      expect(calls.find((c) => c.text.includes('insert into content.exam_templates'))?.values[6]).toBe('{}');
+    });
+
+    it('refuses an unknown course, a malformed one and an unsafe title, writing nothing', async () => {
+      const none = setup();
+      expect(await code(none.port.createExamTemplate(EDITOR, COURSE, write))).toBe('NOT_FOUND');
+      expect(await code(none.port.createExamTemplate(EDITOR, 'nope', write))).toBe('NOT_FOUND');
+      expect(await code(none.port.createExamTemplate(EDITOR, COURSE, { ...write, title: { en: 'ok', sv: '<img src=x onerror=y>' } }))).toBe('VALIDATION_FAILED');
+      expect(none.calls.some((c) => c.text.includes('insert into'))).toBe(false);
+    });
+
+    it('saves version N of the template and both item locales under the item lock, with premium only when sent', async () => {
+      const { port, calls } = templates({ latest_version: 4, latest_status: 'published', published_version: 4 }, [tRow({ version: 5 })]);
+      expect((await port.updateExamTemplate(EDITOR, ITEM, write)).version).toBe(5);
+      expect(calls.find((c) => c.text.includes('from content.items i'))?.text).toContain('for update');
+      expect(calls.find((c) => c.text.includes('update content.items set title'))?.values).toEqual([ITEM, exam, null]);
+      expect(calls.find((c) => c.text.includes('insert into content.item_versions'))?.values.slice(0, 2)).toEqual([ITEM, 5]);
+      expect(calls.find((c) => c.text.includes('insert into content.exam_templates'))?.values.slice(0, 3)).toEqual([ITEM, 5, COURSE]);
+    });
+
+    it('404s an update of an unknown item or one that is not an exam template', async () => {
+      expect(await code(templates(undefined).port.updateExamTemplate(EDITOR, ITEM, write))).toBe('NOT_FOUND');
+      const lesson = setup((text) => (text.includes('from content.items i') ? [itemRow()] : []));
+      expect(await code(lesson.port.updateExamTemplate(EDITOR, ITEM, write))).toBe('NOT_FOUND');
+      expect(lesson.calls.some((c) => c.text.includes('insert into') || c.text.startsWith('update'))).toBe(false);
+    });
+
+    it('lists the latest version of each template, filtered by course and paged by ID', async () => {
+      const rows = [tRow({ template_id: '01JTEST1TEM00000000000000C' }), tRow({ template_id: '01JTEST1TEM00000000000000B' }), tRow()];
+      const { port, calls } = setup(() => rows);
+      const result = await port.listExamTemplates(EDITOR, COURSE, { cursor: { id: '01JTEST1TEM00000000000000D' }, limit: 2 });
+      expect(result.items.map((t) => t.templateId)).toEqual(['01JTEST1TEM00000000000000C', '01JTEST1TEM00000000000000B']);
+      expect(result.nextCursor).not.toBeNull();
+      expect(calls[0]?.text).toContain('distinct on (t.template_id)');
+      expect(calls[0]?.values).toEqual([COURSE, '01JTEST1TEM00000000000000D', 3]);
+      expect((await setup(() => []).port.listExamTemplates(EDITOR, undefined, page)).items).toEqual([]);
+    });
+
+    it('refuses a free-text draft: template versions come only from the template routes', async () => {
+      const { port, calls } = templates({});
+      expect(await code(port.createVersion(EDITOR, ITEM, { locale: 'sv', body: 'x', changeNote: 'n' }))).toBe('CONFLICT');
+      expect(calls.some((c) => c.text.includes('insert into content.item_versions'))).toBe(false);
+    });
+
+    describe('publish', () => {
+      const approved = (title: unknown[]) =>
+        setup((text) =>
+          text.includes('from content.publish_jobs')
+            ? []
+            : text.includes('from content.exam_templates')
+              ? title
+              : text.includes('from content.items i') ? [itemRow({ item_type: 'examTemplate' })] : text.includes('content.item_versions') ? [versionRow({ status: 'approved' })] : [],
+        );
+
+      it('queues a template version with a title in both locales; too few published questions do not block it', async () => {
+        const { port, calls } = approved([{ title: exam }]);
+        await port.publishVersion(REVIEWER, ITEM, 1, ctx);
+        expect(calls.find((c) => c.text.includes('from content.exam_templates'))?.values).toEqual([ITEM, 1]);
+        expect(calls.some((c) => c.text.includes('pgmq.send'))).toBe(true);
+        expect(calls.some((c) => c.text.includes('from content.questions'))).toBe(false);
+      });
+
+      it('refuses a blank title locale or a missing template version with 409 extra.missing, queueing nothing', async () => {
+        const cases: [unknown[], string[]][] = [
+          [[{ title: { en: exam.en, sv: ' ' } }], ['title.sv']],
+          [[{ title: { en: '', sv: '' } }], ['title.en', 'title.sv']],
+          [[], ['title.en', 'title.sv', 'durationSec', 'questionCount', 'passRatio']],
+        ];
+        for (const [rows, missing] of cases) {
+          const { port, calls } = approved(rows);
+          const error = await port.publishVersion(REVIEWER, ITEM, 1, ctx).catch((e: unknown) => e);
+          expect(error).toBeInstanceOf(ProblemError);
+          expect(error).toMatchObject({ code: 'CONFLICT', extra: { missing } });
+          expect(calls.some((c) => c.text.includes('insert into content.publish_jobs') || c.text.includes('pgmq.send'))).toBe(false);
+        }
+      });
+    });
+  });
+
   describe('preview', () => {
     it('renders the version body sanitised, with its widgets', async () => {
       const widgets = [{ type: 'steps', steps: [] }];

@@ -6,6 +6,7 @@ import { renderMarkdown } from '@qmath/render';
 import { buildPage, problems, ulid } from '@qmath/server';
 import type { Page } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
+import { missingTemplateForPublish } from '../domain/exam-template.js';
 import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
 import { s3AssetUploadSigner, type SignAssetUpload } from './assets.js';
 import { assertSafeContent } from './sanitize.js';
@@ -25,6 +26,8 @@ export type ExerciseAttachInput = S['ExerciseAttach'];
 export type CmsPreview = S['CmsPreview'];
 export type AssetUploadInput = S['AssetUploadRequest'];
 export type AssetUploadUrl = S['AssetUploadUrl'];
+export type CmsExamTemplate = S['CmsExamTemplate'];
+export type CmsExamTemplateInput = S['CmsExamTemplateWrite'];
 type CmsState = S['CmsState'];
 type Bilingual = S['CmsCourse']['title'];
 
@@ -59,6 +62,12 @@ export interface ContentAdminPort {
    * size. Types and sizes the bucket refuses are 400 here.
    */
   createAssetUploadUrl(admin: AdminIdentity, input: AssetUploadInput): Promise<AssetUploadUrl>;
+  /** The latest version of each exam template, of one course or all, in every state (ADR-0045). */
+  listExamTemplates(admin: AdminIdentity, courseId: string | undefined, page: PageRequest): Promise<Page<CmsExamTemplate>>;
+  /** The template at version 1 and its `examTemplate` item (`itemId = templateId`) with draft versions 1 in both locales. */
+  createExamTemplate(admin: AdminIdentity, courseId: string, input: CmsExamTemplateInput): Promise<CmsExamTemplate>;
+  /** Saves version N of the template and of both locales' item versions; `premium` applies to the item at once. */
+  updateExamTemplate(admin: AdminIdentity, templateId: string, input: CmsExamTemplateInput): Promise<CmsExamTemplate>;
   /** draft → review. */
   submitVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
   /** review → approved; the reviewer must not be the author (403). */
@@ -69,7 +78,7 @@ export interface ContentAdminPort {
    * Queues an approved version for the publisher: a `content.publish_jobs` row and a `{jobId}` message on the
    * `content_publish` queue, in one transaction. The publisher marks the version published and emits content.published.
    * An exercise or exam question whose question lacks its answer key or a solution in either locale is 409 with
-   * `extra.missing[]` (ADR-0047).
+   * `extra.missing[]` (ADR-0047); so is an exam template version without a title in either locale.
    */
   publishVersion(admin: AdminIdentity, itemId: string, version: number, ctx: CallContext): Promise<{ publishJobId: string }>;
   /** Takes a published item offline now, emits content.unpublished and queues an `unpublish` job for the catalogue. */
@@ -463,6 +472,57 @@ async function assertQuestionComplete(tx: Sql, questionId: string, version: numb
   if (missing.length > 0) throw problems.conflict({ detail: `The question lacks: ${missing.join(', ')}.`, extra: { missing } });
 }
 
+interface TemplateRow {
+  template_id: string;
+  version: number;
+  course_id: string;
+  title: Bilingual;
+  duration_sec: number;
+  question_count: number;
+  selection: NonNullable<CmsExamTemplate['selection']>;
+  pass_ratio: string;
+  premium: boolean;
+  created_at: Date;
+}
+
+const TEMPLATE_COLUMNS = `t.template_id, t.version, t.course_id, t.title, t.duration_sec, t.question_count, t.selection, t.pass_ratio,
+  i.premium, t.created_at`;
+const TEMPLATES = 'content.exam_templates t join content.items i on i.id = t.template_id';
+
+const toTemplate = (r: TemplateRow): CmsExamTemplate => ({
+  templateId: r.template_id,
+  version: r.version,
+  courseId: r.course_id,
+  title: r.title,
+  durationSec: r.duration_sec,
+  questionCount: r.question_count,
+  selection: r.selection,
+  passRatio: Number(r.pass_ratio),
+  premium: r.premium,
+  updatedAt: iso(r.created_at),
+});
+
+/**
+ * Version N of the template and draft item versions N in both locales, whose body is the title so the item preview
+ * shows it (ADR-0045). The item keeps the latest title for the CMS item view.
+ */
+async function insertTemplate(tx: Sql, templateId: string, version: number, courseId: string, input: CmsExamTemplateInput, authorId: string) {
+  await insertItemVersions(tx, templateId, version, input.title, authorId);
+  await tx.query(
+    `insert into content.exam_templates (template_id, version, course_id, title, duration_sec, question_count, selection, pass_ratio, author_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [templateId, version, courseId, input.title, input.durationSec, input.questionCount, JSON.stringify(input.selection ?? {}), input.passRatio, authorId],
+  );
+  const { rows } = await tx.query<TemplateRow>(`select ${TEMPLATE_COLUMNS} from ${TEMPLATES} where t.template_id = $1 and t.version = $2`, [templateId, version]);
+  return toTemplate(rows[0] as TemplateRow);
+}
+
+async function assertTemplateComplete(tx: Sql, templateId: string, version: number): Promise<void> {
+  const { rows } = await tx.query<{ title: Bilingual }>('select title from content.exam_templates where template_id = $1 and version = $2', [templateId, version]);
+  const missing = missingTemplateForPublish(rows[0]);
+  if (missing.length > 0) throw problems.conflict({ detail: `The exam template lacks: ${missing.join(', ')}.`, extra: { missing } });
+}
+
 export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s3AssetUploadSigner(), now = () => new Date()): ContentAdminPort {
   const system = <T>(fn: (tx: Sql) => Promise<T>) => db.run({ kind: 'system' }, fn);
 
@@ -584,8 +644,10 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
       assertSafeContent({ body: input.body, changeNote: input.changeNote, widgets: input.widgets });
       return system(async (tx) => {
         const item = await findItem(tx, itemId, true);
-        // Its versions are written with the question's, so question and item never drift (ADR-0045, ADR-0049).
-        if (GRADED_ITEM_TYPES.includes(item.item_type)) throw problems.conflict({ detail: 'Edit an exercise or exam question through the question bank.' });
+        // Its versions are written with the question's or template's, so the two never drift (ADR-0045, ADR-0049).
+        if (GRADED_ITEM_TYPES.includes(item.item_type) || item.item_type === 'examTemplate') {
+          throw problems.conflict({ detail: 'Edit an exercise or exam question through the question bank, an exam template through its own route.' });
+        }
         const version = (item.latest_version ?? 0) + 1;
         // The published catalogue reads the lesson title from the version body (content/domain/catalog.ts).
         const body = {
@@ -670,6 +732,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
         const item = await findItem(tx, itemId, true);
         await lockVersion(tx, itemId, version, 'approved');
         if (GRADED_ITEM_TYPES.includes(item.item_type)) await assertQuestionComplete(tx, item.question_id ?? itemId, version);
+        if (item.item_type === 'examTemplate') await assertTemplateComplete(tx, itemId, version);
         return { publishJobId: await queueJob(tx, itemId, version, 'publish', admin.adminId, ctx.correlationId) };
       });
     },
@@ -689,6 +752,50 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
           buildEnvelope('content', 'content.unpublished', { itemType: item.item_type, itemId, version }, { correlationId: ctx.correlationId }),
         );
         return toItem(await findItem(tx, itemId));
+      });
+    },
+
+    async listExamTemplates(admin, courseId, page) {
+      assertEditor(admin);
+      const { rows } = await system((tx) =>
+        tx.query<TemplateRow>(
+          `select distinct on (t.template_id) ${TEMPLATE_COLUMNS} from ${TEMPLATES}
+           where ($1::text is null or t.course_id = $1) and ($2::text is null or t.template_id < $2)
+           order by t.template_id desc, t.version desc limit $3`,
+          [courseId ?? null, typeof page.cursor?.['id'] === 'string' ? page.cursor['id'] : null, page.limit + 1],
+        ),
+      );
+      return buildPage(rows.map(toTemplate), page.limit, (t) => ({ id: t.templateId }));
+    },
+
+    async createExamTemplate(admin, courseId, input) {
+      assertEditor(admin);
+      assertId(courseId);
+      assertSafeContent({ title: input.title });
+      return system(async (tx) => {
+        await findCourse(tx, courseId);
+        const id = ulid();
+        await tx.query(
+          `insert into content.items (id, course_id, item_type, premium, title, created_by) values ($1, $2, 'examTemplate', $3, $4, $5)`,
+          [id, courseId, input.premium ?? false, input.title, admin.adminId],
+        );
+        return insertTemplate(tx, id, 1, courseId, input, admin.adminId);
+      });
+    },
+
+    async updateExamTemplate(admin, templateId, input) {
+      assertEditor(admin);
+      assertId(templateId);
+      assertSafeContent({ title: input.title });
+      return system(async (tx) => {
+        const item = await findItem(tx, templateId, true);
+        if (item.item_type !== 'examTemplate' || item.course_id === null) throw problems.notFound();
+        await tx.query('update content.items set title = $2, premium = coalesce($3, premium), updated_at = now() where id = $1', [
+          templateId,
+          input.title,
+          input.premium ?? null,
+        ]);
+        return insertTemplate(tx, templateId, (item.latest_version ?? 0) + 1, item.course_id, input, admin.adminId);
       });
     },
 

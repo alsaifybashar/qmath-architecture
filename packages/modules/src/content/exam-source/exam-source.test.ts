@@ -45,10 +45,36 @@ describe('createExamContentSource', () => {
     await expect(createExamContentSource(db).question(Q, 1)).rejects.toThrow('db down');
   });
 
-  it('reads no template until a contract lets editors author one', async () => {
-    const { db, calls } = fakeDb(() => [row]);
-    expect(await createExamContentSource(db).template(Q, 1)).toBeUndefined();
-    expect(calls).toEqual([]);
+  describe('template (ADR-0045)', () => {
+    const tRow = {
+      course_id: COURSE, premium: true, title: { en: 'Exam', sv: 'Tenta' }, duration_sec: 3600, question_count: 10, selection: { types: ['tf'] }, pass_ratio: '0.6',
+    };
+
+    it('returns the template at the published version, read as content (system), with the item premium flag', async () => {
+      const { db, calls } = fakeDb(() => [tRow]);
+      expect(await createExamContentSource(db).template(Q, 2)).toEqual({
+        templateId: Q, version: 2, courseId: COURSE, title: tRow.title, durationSec: 3600, questionCount: 10, selection: { types: ['tf'] }, passRatio: 0.6, premium: true,
+      });
+      expect(calls[0]?.actor).toEqual({ kind: 'system' });
+      expect(calls[0]?.values).toEqual([Q, 2]);
+      expect(calls[0]?.text).toContain('t.version = $2');
+      expect(calls[0]?.text).toMatch(/item_type = 'examTemplate' and \$2 in \(i.published_version_en, i.published_version_sv\)\s+and i.unpublished_at is null/);
+    });
+
+    it('returns undefined for a version that is not published now', async () => {
+      expect(await createExamContentSource(fakeDb(() => []).db).template(Q, 1)).toBeUndefined();
+    });
+
+    it('returns undefined and logs only the item ID when the published item has no template version', async () => {
+      const logs: Record<string, string | number>[] = [];
+      const { db } = fakeDb(() => [{ ...tRow, title: null }]);
+      expect(await createExamContentSource(db, (e) => logs.push(e)).template(Q, 2)).toBeUndefined();
+      expect(logs).toEqual([{ level: 'warn', msg: 'published exam template has no template version or course', itemId: Q, version: 2 }]);
+    });
+
+    it('throws on a database failure, so the exams consumer retries', async () => {
+      await expect(createExamContentSource(fakeDb(() => new Error('db down')).db).template(Q, 1)).rejects.toThrow('db down');
+    });
   });
 
   it('reads an attached exercise by its item ID with its own question and lesson, and keys the grading pack by question (ADR-0049)', async () => {

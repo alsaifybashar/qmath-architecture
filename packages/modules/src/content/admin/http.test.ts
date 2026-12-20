@@ -220,4 +220,42 @@ describe('CMS routes', () => {
     expect(portCalls.pop()).toEqual(['updateQuestion', QID, moved]);
     expect(portCalls).toEqual([]);
   });
+
+  it('lists, creates and updates exam templates against CmsExamTemplateWrite, editors only (ADR-0045)', async () => {
+    const { api, portCalls, audits } = build(['cms-editor']);
+    const TID = ITEM;
+    const body = { title: { en: 'Exam', sv: 'Tenta' }, durationSec: 3600, questionCount: 10, passRatio: 0.6 };
+    expect((await invoke(api.listCmsExamTemplates, req(`/exam-templates?courseId=${COURSE}&limit=5`))).status).toBe(200);
+    expect((await invoke(api.listCmsExamTemplates, req('/exam-templates'))).status).toBe(200);
+    for (const bad of ['?courseId=', `?courseId=${'x'.repeat(65)}`, '?course=1', `?courseId=${COURSE}&courseId=${COURSE}`, '?limit=51']) {
+      expect((await invoke(api.listCmsExamTemplates, req(`/exam-templates${bad}`))).status).toBe(400);
+    }
+    const at = `/courses/${COURSE}/exam-templates`;
+    const full = { ...body, premium: true, selection: { topicIds: ['top_limits'], types: ['tf', 'numeric'] } };
+    expect((await invoke(api.createCmsExamTemplate, req(at, 'POST', full), args({ courseId: COURSE }))).status).toBe(201);
+    expect((await invoke(api.updateCmsExamTemplate, req(`/exam-templates/${TID}`, 'PUT', body), args({ templateId: TID }))).status).toBe(200);
+    expect(portCalls).toEqual([
+      ['listExamTemplates', COURSE, { cursor: undefined, limit: 5 }],
+      ['listExamTemplates', undefined, { cursor: undefined, limit: 20 }],
+      ['createExamTemplate', COURSE, full],
+      ['updateExamTemplate', TID, body],
+    ]);
+    expect(audits.some((a) => a.action === 'cms.template.create' && a.targetType === 'course' && a.targetId === COURSE)).toBe(true);
+    expect(audits.some((a) => a.action === 'cms.template.update' && a.targetType === 'template' && a.targetId === TID)).toBe(true);
+    for (const bad of [
+      { ...body, passRatio: undefined }, { ...body, passRatio: 0 }, { ...body, passRatio: 1.01 }, { ...body, durationSec: 59 }, { ...body, durationSec: 28_801 },
+      { ...body, durationSec: 60.5 }, { ...body, questionCount: 0 }, { ...body, questionCount: 101 }, { ...body, title: { en: 'Exam' } }, { ...body, extra: 1 },
+      { ...body, selection: { types: ['essay'] } }, { ...body, selection: { lessons: [] } }, { ...body, selection: { topicIds: Array(51).fill('t') } },
+    ]) {
+      expect((await invoke(api.createCmsExamTemplate, req(at, 'POST', bad), args({ courseId: COURSE }))).status).toBe(400);
+      expect((await invoke(api.updateCmsExamTemplate, req(`/exam-templates/${TID}`, 'PUT', bad), args({ templateId: TID }))).status).toBe(400);
+    }
+    expect((await invoke(api.createCmsExamTemplate, req('/courses/x/exam-templates', 'POST', body), args({ courseId: 'x' }))).status).toBe(404);
+    expect((await invoke(api.updateCmsExamTemplate, req('/exam-templates/x', 'PUT', body), args({ templateId: 'x' }))).status).toBe(404);
+    expect(portCalls).toHaveLength(4);
+    const reviewer = build(['cms-reviewer']);
+    expect((await invoke(reviewer.api.createCmsExamTemplate, req(at, 'POST', body), args({ courseId: COURSE }))).status).toBe(403);
+    expect((await invoke(reviewer.api.listCmsExamTemplates, req('/exam-templates'))).status).toBe(403);
+    expect(reviewer.portCalls).toEqual([]);
+  });
 });
