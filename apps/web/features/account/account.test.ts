@@ -31,6 +31,8 @@ vi.mock('next/navigation', () => ({
   },
 }));
 vi.mock('../../app/api/profile/v1/me/route', () => route);
+const exportsRoute = { POST: vi.fn(), GET: vi.fn() };
+vi.mock('../../app/api/profile/v1/me/exports/route', () => exportsRoute);
 
 const actions = await import('./actions');
 const { accountMessages } = await import('./messages');
@@ -227,6 +229,37 @@ describe('profile settings and account deletion', () => {
     route.DELETE.mockResolvedValue(json(500, { code: 'INTERNAL' }));
     expect(await actions.deleteAccount({}, form({ confirm: 'DELETE' }))).toEqual({ result: 'failed' });
     expect(auth.signOut).not.toHaveBeenCalled();
+  });
+});
+
+describe('data export request', () => {
+  it('queues an export and returns its ID', async () => {
+    exportsRoute.POST.mockResolvedValue(json(202, { exportRequestId: '01J7TV0J000000000000000000' }));
+    expect(await actions.requestDataExport({}, form({ locale: 'en' }))).toEqual({ result: 'exportRequested', exportRequestId: '01J7TV0J000000000000000000' });
+    const request = exportsRoute.POST.mock.calls[0]?.[0] as Request;
+    expect(request.method).toBe('POST');
+    expect(new URL(request.url).pathname).toBe('/api/profile/v1/me/exports');
+    expect(request.headers.get('authorization')).toBe('Bearer access-token');
+  });
+
+  it('sends the student to sign in again when the API asks for recent authentication', async () => {
+    exportsRoute.POST.mockResolvedValue(json(401, { code: 'REAUTH_REQUIRED' }));
+    await expect(actions.requestDataExport({}, form({ locale: 'sv' }))).rejects.toThrow('REDIRECT /sv/sign-in?next=%2Fsv%2Faccount&reauth=1');
+  });
+
+  it('says an export is already in progress on 429, and reports maintenance and other failures', async () => {
+    exportsRoute.POST.mockResolvedValue(json(429, { code: 'RATE_LIMITED' }));
+    expect(await actions.requestDataExport({}, form({}))).toEqual({ result: 'exportInProgress' });
+    exportsRoute.POST.mockResolvedValue(json(503, { code: 'MAINTENANCE' }));
+    expect(await actions.requestDataExport({}, form({}))).toEqual({ result: 'unavailable' });
+    exportsRoute.POST.mockResolvedValue(json(202, {}));
+    expect(await actions.requestDataExport({}, form({}))).toEqual({ result: 'failed' });
+  });
+
+  it('needs a full sign-in first', async () => {
+    signedIn('aal1', [{ status: 'verified' }]);
+    await expect(actions.requestDataExport({}, form({ locale: 'en' }))).rejects.toThrow('REDIRECT /en/sign-in/mfa');
+    expect(exportsRoute.POST).not.toHaveBeenCalled();
   });
 });
 
