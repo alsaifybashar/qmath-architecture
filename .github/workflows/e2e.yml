@@ -1,0 +1,66 @@
+name: e2e
+
+# QA-01 student journey (tests/e2e/journeys) on a fresh local stack: pnpm dev:setup, then pnpm dev, as in
+# docs/operations/local-dev.md. Synthetic data only; no hosted service is configured, and localStack() refuses one.
+# Its own workflow so ci.yml's required ci-gate stays unchanged; add `student journey` to branch protection to require it.
+
+on:
+  pull_request:
+    paths:
+      - apps/web/**
+      - packages/**
+      - services/grader/**
+      - supabase/**
+      - scripts/dev/**
+      - tests/e2e/**
+      - pnpm-lock.yaml
+      - .github/workflows/e2e.yml
+
+concurrency:
+  group: e2e-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+  TURBO_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  journey:
+    name: student journey
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # The SymPy grader's toolchain; dev:setup builds its virtualenv with uv.
+      - uses: astral-sh/setup-uv@v6
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @qmath/e2e exec playwright install --with-deps chromium
+      - run: pnpm dev:setup
+      - name: Start web, admin and grader
+        run: nohup pnpm dev > dev.log 2>&1 &
+      - name: Wait for the student app
+        run: |
+          for _ in $(seq 1 90); do
+            curl -fsS -o /dev/null http://127.0.0.1:3000/api/profile/v1/health && exit 0
+            sleep 5
+          done
+          echo "web did not answer within 7.5 min"; tail -50 dev.log; exit 1
+      - run: pnpm --filter @qmath/e2e run test -- journeys
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-journey
+          path: |
+            dev.log
+            tests/e2e/node_modules/.playwright
+          retention-days: 7
