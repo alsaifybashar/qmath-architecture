@@ -97,7 +97,7 @@ export async function assembleExports(deps: ExportDeps, deadline = Date.now() + 
       await deps.exports.put(archiveKey(t.request_id), archive);
       const marked = await markReady(deps.db, t, at);
       if (marked === 'ready') assembled += 1;
-      else if (marked === 'erasing') await deps.exports.delete([archiveKey(t.request_id)]);
+      else if (marked === 'discard') await deps.exports.delete([archiveKey(t.request_id)]);
     } catch (error) {
       deps.onError?.(t.request_id, error);
       failed += 1;
@@ -111,10 +111,11 @@ export async function assembleExports(deps: ExportDeps, deadline = Date.now() + 
 }
 
 /**
- * 'ready' when this run set READY; 'erasing' when the tracker is gone or the user's erasure has started, so the archive
- * must go; 'done' when another (overlapping) run already set it READY, so the archive stays.
+ * 'ready' when this run set READY; 'done' when another (overlapping) run already set it READY, so the archive stays;
+ * 'discard' for anything else (tracker gone, FAILED by an overlapping expiry, or the user's erasure started), so the
+ * archive must go or nothing would ever delete it.
  */
-async function markReady(db: ModuleDb, t: Tracker, at: Date): Promise<'ready' | 'erasing' | 'done'> {
+async function markReady(db: ModuleDb, t: Tracker, at: Date): Promise<'ready' | 'done' | 'discard'> {
   return db.run(SYSTEM, async (tx) => {
     const { rows } = await tx.query<{ expires_at: Date }>(
       `update profile.dsr d set status = 'READY', expires_at = date_trunc('second', $2::timestamptz) + make_interval(days => $3), updated_at = now()
@@ -124,8 +125,11 @@ async function markReady(db: ModuleDb, t: Tracker, at: Date): Promise<'ready' | 
     );
     const row = rows[0];
     if (!row) {
-      const live = await tx.query(`select 1 from profile.dsr d where request_id = $1 and kind = 'export' and ${NOT_ERASING}`, [t.request_id]);
-      return live.rows.length > 0 ? 'done' : 'erasing';
+      const live = await tx.query(
+        `select 1 from profile.dsr d where request_id = $1 and kind = 'export' and status = 'READY' and ${NOT_ERASING}`,
+        [t.request_id],
+      );
+      return live.rows.length > 0 ? 'done' : 'discard';
     }
     const expiresAt = row.expires_at.toISOString().replace(/\.\d{3}Z$/, 'Z');
     await emitProfileEvent(tx, 'user.export.ready', { exportRequestId: t.request_id, userId: t.user_id, expiresAt }, { correlationId: t.request_id, occurredAt: at });

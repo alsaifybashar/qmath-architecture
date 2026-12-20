@@ -40,6 +40,27 @@ export async function pollExport(
   return undefined;
 }
 
+export type PollOutcome =
+  | { kind: 'item'; item: ExportItem }
+  | { kind: 'stuck' }
+  | { kind: 'signIn'; reauth: boolean }
+  | { kind: 'unavailable' };
+
+/**
+ * What the page does with a poll's end: show the new state; 'stuck' (still working after 5 minutes) offers a manual
+ * check; a 401 sends the student to sign in again, as the request flow does; any other 4xx says the list is unavailable.
+ */
+export function pollOutcome(polled: ApiResult<ExportItem> | undefined): PollOutcome {
+  if (polled === undefined) return { kind: 'stuck' };
+  if (polled.ok) return { kind: 'item', item: polled.body };
+  if (polled.problem.status === 401) return { kind: 'signIn', reauth: polled.problem.code === 'REAUTH_REQUIRED' };
+  return { kind: 'unavailable' };
+}
+
+/** The sign-in page, coming back to the account page, as `requestDataExport` redirects. */
+export const signInAgainPath = (locale: string, reauth: boolean) =>
+  `/${locale}/sign-in?next=${encodeURIComponent(`/${locale}/account`)}${reauth ? '&reauth=1' : ''}`;
+
 /** A fresh download URL for a READY export, or the export's new state (an export can expire while the page is open). */
 export async function downloadLink(
   exportRequestId: string,

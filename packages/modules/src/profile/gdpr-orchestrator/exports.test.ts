@@ -39,13 +39,14 @@ function memoryStore(objects: Record<string, string> = {}, failOn?: 'get' | 'put
 
 const parts = { [`staging/${REQ}/billing.json`]: '{"module":"billing"}', [`staging/${REQ}/content.json`]: '{"module":"content"}' };
 
-/** `marked`: what the READY update finds. 'ready' it sets; 'done' another run had set it; 'erasing' erasure started. */
-function setup(options: { marked?: 'ready' | 'done' | 'erasing'; due?: unknown[] } = {}) {
+/** `marked`: what the READY update finds. 'ready' it sets; 'done' another run set READY; 'failed' an overlapping expiry set FAILED; 'erasing' erasure started. */
+function setup(options: { marked?: 'ready' | 'done' | 'erasing' | 'failed'; due?: unknown[] } = {}) {
   const marked = options.marked ?? 'ready';
   return fakeDb((text) => {
     if (text.includes("status = 'PROCESSING' and participants <@")) return [tracker];
     if (text.includes("set status = 'READY'")) return marked === 'ready' ? [{ expires_at: EXPIRES }] : [];
-    if (text.includes('select 1 from profile.dsr d where request_id')) return marked === 'done' ? [{ '?column?': 1 }] : [];
+    // The live check: only a tracker another run set READY (and no erasure) keeps the archive.
+    if (text.includes('select 1 from profile.dsr d where request_id')) return marked === 'done' && text.includes("status = 'READY'") ? [{ '?column?': 1 }] : [];
     if (text.includes('order by created_at limit 100')) return options.due ?? [];
     if (text.includes('from profile.users')) return [{ user_id: USER, display_name: 'Synthetic' }];
     return [];
@@ -103,6 +104,15 @@ describe('assembleExports', () => {
     const { store, files } = memoryStore(parts);
     expect(await assembleExports({ db, exports: store, now: () => NOW })).toEqual({ assembled: 0, assembleFailed: 0 });
     expect(files.has(archiveKey(REQ))).toBe(true);
+    expect(calls.some((c) => c.text.includes('.outbox'))).toBe(false);
+  });
+
+  it('deletes the archive when an overlapping expiry marked the export FAILED meanwhile, so no zip is left behind', async () => {
+    const { db, calls } = setup({ marked: 'failed' });
+    const { store, files } = memoryStore(parts);
+    expect(await assembleExports({ db, exports: store, now: () => NOW })).toEqual({ assembled: 0, assembleFailed: 0 });
+    expect(files.has(archiveKey(REQ))).toBe(false);
+    expect(calls.find((c) => c.text.includes('select 1 from profile.dsr d where request_id'))?.text).toContain("status = 'READY'");
     expect(calls.some((c) => c.text.includes('.outbox'))).toBe(false);
   });
 

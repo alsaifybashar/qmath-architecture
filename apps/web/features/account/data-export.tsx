@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from 'react';
 import type { Locale } from '../../i18n/config';
 import { requestDataExport, type ExportRequestState } from './actions';
-import { downloadLink, isWorking, pollExport, type ExportItem } from './exports';
+import { downloadLink, isWorking, pollExport, pollOutcome, signInAgainPath, type ExportItem } from './exports';
 import type { AccountMessages } from './messages';
 
 type Messages = Pick<
@@ -45,6 +45,8 @@ export function DataExport({
 }) {
   const [items, setItems] = useState(initial);
   const [stuck, setStuck] = useState<ReadonlySet<string>>(new Set());
+  // Exports whose poll got a definite refusal (4xx): not polled again on this page.
+  const [refused, setRefused] = useState<ReadonlySet<string>>(new Set());
   const [downloadFailed, setDownloadFailed] = useState<string>();
   const [state, formAction, pending] = useActionState<ExportRequestState, FormData>(requestDataExport, {});
   const date = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value));
@@ -61,7 +63,7 @@ export function DataExport({
   }, [requested]);
 
   const working = items
-    .filter((i) => isWorking(i.status) && !stuck.has(i.exportRequestId))
+    .filter((i) => isWorking(i.status) && !stuck.has(i.exportRequestId) && !refused.has(i.exportRequestId))
     .map((i) => i.exportRequestId)
     .join(',');
   useEffect(() => {
@@ -70,12 +72,15 @@ export function DataExport({
     for (const id of working.split(',')) {
       void pollExport(id, controller.signal).then((polled) => {
         if (controller.signal.aborted) return;
-        if (polled?.ok) replace(polled.body);
-        else setStuck((s) => new Set(s).add(id));
+        const outcome = pollOutcome(polled);
+        if (outcome.kind === 'item') replace(outcome.item);
+        else if (outcome.kind === 'stuck') setStuck((s) => new Set(s).add(id));
+        else if (outcome.kind === 'signIn') window.location.assign(signInAgainPath(locale, outcome.reauth));
+        else setRefused((s) => new Set(s).add(id));
       });
     }
     return () => controller.abort();
-  }, [working]);
+  }, [working, locale]);
 
   async function download(id: string) {
     setDownloadFailed(undefined);
@@ -97,7 +102,7 @@ export function DataExport({
       </form>
 
       <h3 id="exports-list-heading">{m.exportListHeading}</h3>
-      {listFailed ? <p role="status">{m.exportListUnavailable}</p> : null}
+      {listFailed || refused.size > 0 ? <p role="status">{m.exportListUnavailable}</p> : null}
       {items.length === 0 && !listFailed ? <p>{m.exportNone}</p> : null}
       <ul aria-labelledby="exports-list-heading" aria-live="polite">
         {items.map((item) => {
