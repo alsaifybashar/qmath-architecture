@@ -119,9 +119,9 @@ const en = {
   premium: 'Premium',
   yes: 'Yes',
   no: 'No',
-  jobRunning: 'Publishing is running. This page checks again every 3 seconds for up to 2 minutes; reload it after that.',
+  jobRunning: 'If it is not live after 2 minutes, publishing failed: check the publish job or the audit log.',
   jobDone: 'Publishing finished: the version is live.',
-  jobFailed: 'Publishing failed. Students still see what they saw before. Try again, or search the audit log.',
+  templateNotOnPage: 'This template is not on this page; open it from the list.',
   done: {
     course: 'Course created.',
     lesson: 'Lesson created.',
@@ -267,9 +267,9 @@ const sv: CmsMessages = {
   premium: 'Premium',
   yes: 'Ja',
   no: 'Nej',
-  jobRunning: 'Publiceringen pågår. Sidan kontrollerar igen var tredje sekund i upp till 2 minuter; ladda om den efter det.',
+  jobRunning: 'Om den inte är synlig efter 2 minuter misslyckades publiceringen: kontrollera publiceringsjobbet eller granskningsloggen.',
   jobDone: 'Publiceringen är klar: versionen är synlig.',
-  jobFailed: 'Publiceringen misslyckades. Eleverna ser samma som förut. Försök igen, eller sök i granskningsloggen.',
+  templateNotOnPage: 'Mallen finns inte på den här sidan; öppna den från listan.',
   done: {
     course: 'Kursen är skapad.',
     lesson: 'Lektionen är skapad.',

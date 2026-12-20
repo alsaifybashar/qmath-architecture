@@ -55,14 +55,11 @@ describe('TemplateEditor', () => {
 });
 
 describe('PublishJob', () => {
-  const render = (status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | undefined, publishedVersion: number | undefined) =>
-    renderToStaticMarkup(createElement(PublishJob, { status, publishedVersion, version: 3, m }));
+  const render = (publishedVersion: number | undefined) => renderToStaticMarkup(createElement(PublishJob, { publishedVersion, version: 3, m }));
 
-  it('is running until the version is published or the job ends, and announces each state', () => {
-    expect(render('QUEUED', 2)).toBe(`<p role="status">${m.jobRunning}</p>`);
-    expect(render(undefined, undefined)).toContain(m.jobRunning);
-    expect(render('QUEUED', 3)).toContain(m.jobDone);
-    expect(render('SUCCEEDED', 2)).toContain(m.jobDone);
-    expect(render('FAILED', 2)).toBe(`<p role="alert" class="qo-error">${m.jobFailed}</p>`);
+  it('is running until the item publishes this version, and announces each state', () => {
+    expect(render(2)).toBe(`<p role="status">${m.jobRunning}</p>`);
+    expect(render(undefined)).toContain(m.jobRunning);
+    expect(render(3)).toBe(`<p role="status" class="qo-ok">${m.jobDone}</p>`);
   });
 });

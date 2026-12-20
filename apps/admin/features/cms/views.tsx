@@ -144,22 +144,12 @@ export function SavedPreview({ preview, locale, m }: { preview: S['CmsPreview'];
   );
 }
 
-/**
- * A queued publish of `version`. It is finished once the item's published version is that version, or the job says so:
- * nothing completes the admin job of a publish yet, so the item state is the signal that always arrives.
- */
-export function PublishJob({ status, publishedVersion, version, m }: { status: S['Job']['status'] | undefined; publishedVersion: number | undefined; version: number; m: CmsMessages }) {
-  if (status === 'SUCCEEDED' || publishedVersion === version) {
+/** A queued publish of `version`, finished once the item's published version is that version. */
+export function PublishJob({ publishedVersion, version, m }: { publishedVersion: number | undefined; version: number; m: CmsMessages }) {
+  if (publishedVersion === version) {
     return (
       <p role="status" className="qo-ok">
         {m.jobDone}
-      </p>
-    );
-  }
-  if (status === 'FAILED') {
-    return (
-      <p role="alert" className="qo-error">
-        {m.jobFailed}
       </p>
     );
   }

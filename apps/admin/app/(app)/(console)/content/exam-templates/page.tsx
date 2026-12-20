@@ -66,7 +66,11 @@ export default async function ExamTemplatesPage({
         </p>
       )}
       <p>{m.templateNote}</p>
-      {editing === undefined ? (
+      {q.edit !== undefined && editing === undefined ? (
+        <p role="status">
+          {m.templateNotOnPage} <Link href={page}>{m.examTemplates}</Link>
+        </p>
+      ) : editing === undefined ? (
         <section aria-labelledby="qc-template">
           <h2 id="qc-template">{m.newTemplate}</h2>
           <TemplateEditor courseId={course} initial={BLANK_TEMPLATE} m={m} />
@@ -125,8 +129,18 @@ export default async function ExamTemplatesPage({
                   <td className="qo-num">{it?.latestVersion ?? t.version}</td>
                   <td className="qo-num">{it?.publishedVersion ?? '–'}</td>
                   <td>
-                    <Link href={`${page}&edit=${t.templateId}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`}>{m.editTemplate}</Link>{' '}
-                    <Link href={`/content/items/${t.templateId}`}>{m.reviewItem}</Link>
+                    <Link href={`${page}&edit=${t.templateId}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`}>
+                      {m.editTemplate}
+                      <span className="qo-sr">
+                        : {t.title.en} / {t.title.sv}
+                      </span>
+                    </Link>{' '}
+                    <Link href={`/content/items/${t.templateId}`}>
+                      {m.reviewItem}
+                      <span className="qo-sr">
+                        : {t.title.en} / {t.title.sv}
+                      </span>
+                    </Link>
                   </td>
                 </tr>
               );

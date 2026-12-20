@@ -6,7 +6,6 @@ import { GET as getItem } from '../../../../../api/admin/v1/cms/items/[itemId]/r
 import { GET as listVersions } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/route';
 import { GET as getVersion } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/route';
 import { GET as getPreview } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/preview/route';
-import { GET as getJob } from '../../../../../api/admin/v1/jobs/[jobId]/route';
 import { AssetUpload, Editor, type Draft } from '../../../../../../features/cms/editor';
 import { cmsMessages, missingText, outcome } from '../../../../../../features/cms/messages';
 import { PublishJob, SavedPreview, VersionHistory, WorkflowForm } from '../../../../../../features/cms/views';
@@ -40,12 +39,11 @@ export default async function ItemPage({
   const jobId = typeof q.job === 'string' && ULID.test(q.job) && typeof q.v === 'string' && VERSION.test(q.v) ? q.job : undefined;
   const call = <T,>(handler: unknown, path: string, version?: string) =>
     callAdmin<T, Args>(handler as Get, `/cms/items/${itemId}${path}`, {}, { params: Promise.resolve(version === undefined ? { itemId } : { itemId, version }) });
-  const [item, versions, source, saved, job] = await Promise.all([
+  const [item, versions, source, saved] = await Promise.all([
     call<S['CmsItem']>(getItem, ''),
     call<S['CmsVersionPage']>(listVersions, `/versions${cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`}`),
     from === undefined ? undefined : call<S['CmsVersion']>(getVersion, `/versions/${from}`, from),
     preview === undefined ? undefined : call<S['CmsPreview']>(getPreview, `/versions/${preview}/preview`, preview),
-    jobId === undefined ? undefined : callAdmin<S['Job'], Args>(getJob as Get, `/jobs/${jobId}`, {}, { params: Promise.resolve({ jobId }) }),
   ]);
   if (!item.ok) {
     if (item.code === 'NOT_FOUND') notFound();
@@ -99,7 +97,7 @@ export default async function ItemPage({
           )}
         </div>
       ) : jobId !== undefined ? (
-        <PublishJob status={job?.ok === true ? job.body.status : undefined} publishedVersion={publishedVersion} version={Number(q.v)} m={m} />
+        <PublishJob publishedVersion={publishedVersion} version={Number(q.v)} m={m} />
       ) : (
         <Notice notice={outcome(m, q)} />
       )}
