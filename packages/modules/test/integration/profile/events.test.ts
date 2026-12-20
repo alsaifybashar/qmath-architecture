@@ -19,7 +19,7 @@ import {
 import { createProfileApi } from '../../../src/profile/index.js';
 import { profilePrivacy } from '../../../src/profile/privacy/index.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
-import { signIn, verify } from './support.js';
+import { contractErrors, signIn, verify } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -288,6 +288,11 @@ describe.skipIf(url === undefined)('profile GDPR export and erasure against Post
         downloadUrl: `https://storage.test/gdpr-exports/exports/qmath-export-${id}.zip?ttl=900`,
       });
       await expect(api.getExport(as(b, 'GET'), id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      const list = (user: typeof a, query = '') =>
+        api.listExports(new Request(`https://qmath.test/api/profile/v1/me/exports${query}`, { headers: { authorization: `Bearer ${user.token()}` } }));
+      expect((await list(a)).body).toEqual({ items: [{ exportRequestId: id, status: 'READY', requestedAt: expect.any(String), expiresAt }], nextCursor: null });
+      expect(contractErrors('ExportPage', (await list(a)).body)).toEqual([]);
+      expect((await list(b)).body).toEqual({ items: [], nextCursor: null });
       // A second run neither rebuilds nor announces it again.
       expect(await assembleExports(deps)).toEqual({ assembled: 0, assembleFailed: 0 });
       expect(await outbox(owner, 'user.export.ready', a.uid)).toHaveLength(1);
@@ -296,8 +301,18 @@ describe.skipIf(url === undefined)('profile GDPR export and erasure against Post
       expect(await expireExports(deps)).toEqual({ expired: 0, expireFailed: 0 });
       await owner.query(`update profile.dsr set expires_at = now() - interval '1 day' where request_id = $1`, [id]);
       expect((await api.getExport(as(a, 'GET'), id)).body).toMatchObject({ status: 'EXPIRED' });
-      expect(await expireExports(deps)).toEqual({ expired: 1, expireFailed: 0 });
+      // b's export never got all its parts: after 7 days its parts go and it is FAILED.
+      const stuck = '01JTESTD05STVCK00000000001';
+      await owner.query(
+        `insert into profile.dsr (request_id, user_id, kind, status, requested_by, participants, created_at)
+         values ($1, $2, 'export', 'PROCESSING', 'student', '{billing,content}', now() - interval '8 days')`,
+        [stuck, b.uid],
+      );
+      storage.files.set(`staging/${stuck}/billing.json`, new Uint8Array([1]));
+      expect(await expireExports(deps)).toEqual({ expired: 2, expireFailed: 0 });
       expect([...storage.files.keys()]).toEqual([]);
+      expect((await owner.query('select status from profile.dsr where request_id = $1', [stuck])).rows).toEqual([{ status: 'FAILED' }]);
+      expect((await list(b)).body).toMatchObject({ items: [{ exportRequestId: stuck, status: 'FAILED' }], nextCursor: null });
       const after = (await api.getExport(as(a, 'GET'), id)).body;
       expect(after).toMatchObject({ status: 'EXPIRED' });
       expect(after).not.toHaveProperty('downloadUrl');

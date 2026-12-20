@@ -30,6 +30,8 @@ const TIMEOUT_MS = 5_000;
 // Participants are erased (and tombstoned) once an erasure is IN_PROGRESS; profile then deletes every export object.
 const NOT_ERASING = `not exists (select 1 from profile.dsr e where e.user_id = d.user_id and e.kind = 'erasure' and e.status in ('IN_PROGRESS', 'COMPLETED'))`;
 
+const STUCK = `status in ('PENDING', 'PROCESSING') and created_at < now() - make_interval(days => ${EXPORT_RETENTION_DAYS})`;
+
 export const archiveKey = (exportRequestId: string) => `exports/qmath-export-${exportRequestId}.zip`;
 const partKey = (exportRequestId: string, module: string) => `staging/${exportRequestId}/${module}.json`;
 /** Every object an export can have: one part per participant, and the archive. */
@@ -61,6 +63,7 @@ interface Tracker {
   request_id: string;
   user_id: string;
   participants: string[];
+  status?: string;
 }
 
 /**
@@ -92,17 +95,26 @@ export async function assembleExports(deps: ExportDeps, deadline = Date.now() + 
         at,
       );
       await deps.exports.put(archiveKey(t.request_id), archive);
-      if (await markReady(deps.db, t, at)) assembled += 1;
-      else await deps.exports.delete([archiveKey(t.request_id)]);
+      const marked = await markReady(deps.db, t, at);
+      if (marked === 'ready') assembled += 1;
+      else if (marked === 'erasing') await deps.exports.delete([archiveKey(t.request_id)]);
     } catch (error) {
       deps.onError?.(t.request_id, error);
       failed += 1;
+      // To the back of the queue, so a broken export cannot hold up the others.
+      await deps.db
+        .run(SYSTEM, (tx) => tx.query(`update profile.dsr set updated_at = now() where request_id = $1 and status = 'PROCESSING'`, [t.request_id]))
+        .catch(() => undefined);
     }
   }
   return { assembled, assembleFailed: failed };
 }
 
-async function markReady(db: ModuleDb, t: Tracker, at: Date): Promise<boolean> {
+/**
+ * 'ready' when this run set READY; 'erasing' when the tracker is gone or the user's erasure has started, so the archive
+ * must go; 'done' when another (overlapping) run already set it READY, so the archive stays.
+ */
+async function markReady(db: ModuleDb, t: Tracker, at: Date): Promise<'ready' | 'erasing' | 'done'> {
   return db.run(SYSTEM, async (tx) => {
     const { rows } = await tx.query<{ expires_at: Date }>(
       `update profile.dsr d set status = 'READY', expires_at = date_trunc('second', $2::timestamptz) + make_interval(days => $3), updated_at = now()
@@ -111,22 +123,28 @@ async function markReady(db: ModuleDb, t: Tracker, at: Date): Promise<boolean> {
       [t.request_id, at, EXPORT_RETENTION_DAYS],
     );
     const row = rows[0];
-    if (!row) return false;
+    if (!row) {
+      const live = await tx.query(`select 1 from profile.dsr d where request_id = $1 and kind = 'export' and ${NOT_ERASING}`, [t.request_id]);
+      return live.rows.length > 0 ? 'done' : 'erasing';
+    }
     const expiresAt = row.expires_at.toISOString().replace(/\.\d{3}Z$/, 'Z');
     await emitProfileEvent(tx, 'user.export.ready', { exportRequestId: t.request_id, userId: t.user_id, expiresAt }, { correlationId: t.request_id, occurredAt: at });
-    return true;
+    return 'ready';
   });
 }
 
 /**
  * Ends the 7-day download window: deletes the objects of READY exports past `expires_at`, then marks them EXPIRED.
- * A Storage failure leaves the tracker READY (the download route already refuses it), so the next run retries.
+ * An export still unfinished 7 days after the request gets the same: its parts are deleted and it is FAILED. Timed from
+ * `created_at`, as a failing assembly bumps `updated_at` every run. A Storage failure leaves the tracker as it was
+ * (the download route already refuses an expired one), so the next run retries.
  */
 export async function expireExports(deps: ExportDeps, deadline = Date.now() + RUN_BUDGET_MS): Promise<{ expired: number; expireFailed: number }> {
   const due = await deps.db.run(SYSTEM, async (tx) => {
     const { rows } = await tx.query<Tracker>(
-      `select request_id, user_id, participants from profile.dsr
-        where kind = 'export' and status = 'READY' and expires_at <= now() order by expires_at limit 100`,
+      `select request_id, user_id, participants, status from profile.dsr
+        where kind = 'export' and ((status = 'READY' and expires_at <= now()) or (${STUCK}))
+        order by created_at limit 100`,
     );
     return rows;
   });
@@ -137,7 +155,11 @@ export async function expireExports(deps: ExportDeps, deadline = Date.now() + RU
     try {
       await deps.exports.delete(exportKeys(t.request_id, t.participants));
       await deps.db.run(SYSTEM, (tx) =>
-        tx.query(`update profile.dsr set status = 'EXPIRED', updated_at = now() where request_id = $1 and status = 'READY'`, [t.request_id]),
+        tx.query(
+          `update profile.dsr set status = case when status = 'READY' then 'EXPIRED' else 'FAILED' end, updated_at = now()
+            where request_id = $1 and status = $2`,
+          [t.request_id, t.status],
+        ),
       );
       expired += 1;
     } catch (error) {
@@ -171,10 +193,18 @@ type Env = Record<string, string | undefined>;
 /**
  * `ExportStore` on Supabase Storage through its S3 protocol, with the Storage S3 key (never `service_role`).
  * Unconfigured, every call answers 503 DEPENDENCY_UNAVAILABLE, so nothing is reported as delivered or deleted.
- * shortcut: no circuit breaker (the repo has no shared one); each call has a 5 s timeout and the job is its own retry.
+ * A breaker (README §12.4), as exam-artifacts has, opens after 5 failures in a row for 30 s. Signing is local and
+ * bypasses it.
+ * shortcut: breaker state is per function instance, like exam-artifacts'; share it in Postgres if instances multiply.
  */
-export function s3ExportStore(env: Env = process.env, send?: (command: Command) => Promise<unknown>): ExportStore {
+export function s3ExportStore(
+  env: Env = process.env,
+  send?: (command: Command) => Promise<unknown>,
+  now: () => number = Date.now,
+): ExportStore {
   let client: S3Client | undefined;
+  let failures = 0;
+  let openUntil = 0;
   const s3 = () => {
     const endpoint = env['SUPABASE_S3_ENDPOINT'];
     const accessKeyId = env['SUPABASE_S3_ACCESS_KEY_ID'];
@@ -182,8 +212,20 @@ export function s3ExportStore(env: Env = process.env, send?: (command: Command) 
     if (!endpoint || !accessKeyId || !secretAccessKey) throw problems.dependencyUnavailable();
     return (client ??= new S3Client({ endpoint, region: env['SUPABASE_S3_REGION'] ?? 'eu-central-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } }));
   };
-  const call = async <T>(command: Command): Promise<T> =>
-    (send ? send(command) : s3().send(command as never, { abortSignal: AbortSignal.timeout(TIMEOUT_MS) })) as Promise<T>;
+  const call = async <T>(command: Command): Promise<T> => {
+    if (now() < openUntil) throw new Error('gdpr-exports storage breaker open');
+    try {
+      const out = (await (send ? send(command) : s3().send(command as never, { abortSignal: AbortSignal.timeout(TIMEOUT_MS) }))) as T;
+      failures = 0;
+      return out;
+    } catch (error) {
+      if (++failures >= 5) {
+        failures = 0;
+        openUntil = now() + 30_000;
+      }
+      throw error;
+    }
+  };
   return {
     async get(key) {
       const out = await call<GetObjectCommandOutput>(new GetObjectCommand({ Bucket: BUCKET, Key: key }));

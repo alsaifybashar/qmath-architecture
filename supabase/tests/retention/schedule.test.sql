@@ -2,7 +2,7 @@
 -- Each check runs the job's own cron command, so an unscheduled, renamed or inactive job fails here. Stores outside
 -- Postgres (logs, backups, the erasure ledger and audit copy in S3) are covered in docs/operations/retention.md.
 begin;
-select plan(21);
+select plan(23);
 
 create function pg_temp.run_job(p_job text) returns void language plpgsql as $$
 declare
@@ -161,6 +161,19 @@ update profile.dsr set expires_at = now() - interval '1 second' where request_id
 select pg_temp.run_job('gdpr-exports');
 select is((select count(*)::int from net.http_request_queue where url = 'https://app.test/api/internal/jobs/gdpr-exports'), 1,
   'profile: gdpr-exports is called once an export is past its 7 days');
+update profile.dsr set expires_at = now() + interval '1 minute' where request_id = '01JXCT020000000000000000K1';
+insert into profile.dsr (request_id, user_id, kind, status, requested_by, participants, completed_participants, created_at) values
+  ('01JXCT020000000000000000K2', '01JXCT0200000000000000VSR2', 'export', 'PROCESSING', 'student', '{content}', '{content}', now()),
+  ('01JXCT020000000000000000K3', '01JXCT0200000000000000VSR3', 'export', 'PROCESSING', 'student', '{content,billing}', '{}', now() - interval '6 days');
+insert into profile.dsr (request_id, user_id, kind, status, requested_by, participants, execute_at) values
+  ('01JXCT020000000000000000K4', '01JXCT0200000000000000VSR2', 'erasure', 'IN_PROGRESS', 'student', '{content}', now());
+select pg_temp.run_job('gdpr-exports');
+select is((select count(*)::int from net.http_request_queue where url = 'https://app.test/api/internal/jobs/gdpr-exports'), 1,
+  'profile: gdpr-exports is not called for an export whose user is being erased, nor for one under 7 days old');
+update profile.dsr set created_at = now() - interval '8 days' where request_id = '01JXCT020000000000000000K3';
+select pg_temp.run_job('gdpr-exports');
+select is((select count(*)::int from net.http_request_queue where url = 'https://app.test/api/internal/jobs/gdpr-exports'), 2,
+  'profile: gdpr-exports is called for an export still unfinished after 7 days');
 
 select * from finish();
 rollback;

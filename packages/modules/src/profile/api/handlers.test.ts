@@ -121,17 +121,54 @@ describe('profile routes', () => {
   });
 
   const exportRow = (expires_at: Date) => (text: string) =>
-    text.includes('from profile.dsr') ? [{ request_id: 'r', kind: 'export', status: 'READY', execute_at: null, expires_at, created_at: NOW }] : [];
+    text.includes('from profile.dsr') ? [{ request_id: EXP, kind: 'export', status: 'READY', execute_at: null, expires_at, created_at: NOW }] : [];
   const EXP = '01JTESTEXP0RT0000000000000';
 
   it('GET /me/exports/{id} answers 404 for unknown ids and signs the URL when READY', async () => {
-    const { api } = setup({ rows: exportRow(new Date(NOW.getTime() + 1000)) });
+    const { api } = setup({ rows: exportRow(new Date(NOW.getTime() + 86_400_000)) });
     expect(await problem(api.getExport(req('GET', '/me/exports/x'), 'not-a-ulid'))).toBe('NOT_FOUND');
     const res = await api.getExport(req('GET', `/me/exports/${EXP}`), EXP);
     expect(res.body).toEqual({
-      exportRequestId: EXP, status: 'READY', requestedAt: '2026-12-11T12:00:00Z', expiresAt: '2026-12-11T12:00:01Z',
+      exportRequestId: EXP, status: 'READY', requestedAt: '2026-12-11T12:00:00Z', expiresAt: '2026-12-12T12:00:00Z',
       downloadUrl: `https://storage.example/${UID}/${EXP}?ttl=900`,
     });
+  });
+
+  it('GET /me/exports lists only the caller\'s exports, newest first, without URLs, with a cursor for the next page', async () => {
+    const ids = ['01JTESTEXP0RT0000000000003', '01JTESTEXP0RT0000000000002', '01JTESTEXP0RT0000000000001'];
+    const { api, calls } = setup({
+      rows: (text) =>
+        text.includes("kind = 'export' and ($2::text is null")
+          ? ids.map((request_id, i) => ({ request_id, kind: 'export', status: i === 0 ? 'READY' : 'EXPIRED', execute_at: null, expires_at: new Date(NOW.getTime() + 1000), created_at: NOW }))
+          : [],
+    });
+    const page = await api.listExports(req('GET', '/me/exports?limit=2'));
+    expect(page.body).toEqual({
+      items: [
+        { exportRequestId: ids[0], status: 'READY', requestedAt: '2026-12-11T12:00:00Z', expiresAt: '2026-12-11T12:00:01Z' },
+        { exportRequestId: ids[1], status: 'EXPIRED', requestedAt: '2026-12-11T12:00:00Z', expiresAt: '2026-12-11T12:00:01Z' },
+      ],
+      nextCursor: expect.any(String),
+    });
+    const list = calls.find((c) => c.text.includes('order by request_id desc'));
+    expect(list?.values).toEqual([UID, null, 3]);
+    expect(list?.actor.kind).toBe('student');
+
+    const cursor = String((page.body as { nextCursor: string }).nextCursor);
+    await api.listExports(req('GET', `/me/exports?cursor=${cursor}`));
+    expect(calls.filter((c) => c.text.includes('order by request_id desc')).at(-1)?.values).toEqual([UID, ids[1], 21]);
+  });
+
+  it('GET /me/exports rejects a bad limit or a forged cursor', async () => {
+    const { api } = setup();
+    expect(await problem(api.listExports(req('GET', '/me/exports?limit=51')))).toBe('VALIDATION_FAILED');
+    expect(await problem(api.listExports(req('GET', '/me/exports?cursor=eyJpZCI6IngifQ')))).toBe('VALIDATION_FAILED');
+    expect(await problem(api.listExports(new Request('https://qmath.test/api/profile/v1/me/exports')))).toBe('UNAUTHENTICATED');
+  });
+
+  it('GET /me/exports/{id} signs no link that outlives the archive', async () => {
+    const { api } = setup({ rows: exportRow(new Date(NOW.getTime() + 60_000)) });
+    expect((await api.getExport(req('GET', `/me/exports/${EXP}`), EXP)).body).toMatchObject({ downloadUrl: `https://storage.example/${UID}/${EXP}?ttl=60` });
   });
 
   it('GET /me/exports/{id} answers EXPIRED without a URL once expires_at has passed, before the job has run', async () => {

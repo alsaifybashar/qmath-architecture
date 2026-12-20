@@ -10,7 +10,7 @@ const REQ = '01JTESTEXP0RT0000000000000A';
 const USER = '01JTESTVSER00000000000000A';
 const NOW = new Date('2026-12-20T10:00:00.456Z');
 const EXPIRES = new Date('2026-12-27T10:00:00Z');
-const tracker = { request_id: REQ, user_id: USER, participants: ['billing', 'content'] };
+const tracker = { request_id: REQ, user_id: USER, participants: ['billing', 'content'], status: 'READY' };
 
 function memoryStore(objects: Record<string, string> = {}, failOn?: 'get' | 'put' | 'delete') {
   const files = new Map(Object.entries(objects).map(([k, v]) => [k, Buffer.from(v)]));
@@ -39,11 +39,14 @@ function memoryStore(objects: Record<string, string> = {}, failOn?: 'get' | 'put
 
 const parts = { [`staging/${REQ}/billing.json`]: '{"module":"billing"}', [`staging/${REQ}/content.json`]: '{"module":"content"}' };
 
-function setup(options: { marked?: boolean; due?: unknown[] } = {}) {
+/** `marked`: what the READY update finds. 'ready' it sets; 'done' another run had set it; 'erasing' erasure started. */
+function setup(options: { marked?: 'ready' | 'done' | 'erasing'; due?: unknown[] } = {}) {
+  const marked = options.marked ?? 'ready';
   return fakeDb((text) => {
     if (text.includes("status = 'PROCESSING' and participants <@")) return [tracker];
-    if (text.includes("set status = 'READY'")) return options.marked === false ? [] : [{ expires_at: EXPIRES }];
-    if (text.includes("status = 'READY' and expires_at <= now()")) return options.due ?? [];
+    if (text.includes("set status = 'READY'")) return marked === 'ready' ? [{ expires_at: EXPIRES }] : [];
+    if (text.includes('select 1 from profile.dsr d where request_id')) return marked === 'done' ? [{ '?column?': 1 }] : [];
+    if (text.includes('order by created_at limit 100')) return options.due ?? [];
     if (text.includes('from profile.users')) return [{ user_id: USER, display_name: 'Synthetic' }];
     return [];
   });
@@ -82,6 +85,10 @@ describe('assembleExports', () => {
     expect(errors).toEqual([REQ]);
     expect(files.has(archiveKey(REQ))).toBe(false);
     expect(calls.some((c) => c.text.includes("set status = 'READY'") || c.text.includes('.outbox'))).toBe(false);
+    // Moved to the back of the queue, so it cannot hold up the others.
+    const bump = calls.find((c) => c.text.includes('set updated_at = now()'));
+    expect(bump?.values).toEqual([REQ]);
+    expect(bump?.text).toContain("status = 'PROCESSING'");
   });
 
   it('leaves the tracker PROCESSING when the archive cannot be written', async () => {
@@ -91,8 +98,16 @@ describe('assembleExports', () => {
     expect(calls.some((c) => c.text.includes("set status = 'READY'"))).toBe(false);
   });
 
-  it('deletes the archive again when the tracker changed meanwhile (an erasure started), and emits nothing', async () => {
-    const { db, calls } = setup({ marked: false });
+  it('keeps the archive when an overlapping run already set the tracker READY, and emits nothing more', async () => {
+    const { db, calls } = setup({ marked: 'done' });
+    const { store, files } = memoryStore(parts);
+    expect(await assembleExports({ db, exports: store, now: () => NOW })).toEqual({ assembled: 0, assembleFailed: 0 });
+    expect(files.has(archiveKey(REQ))).toBe(true);
+    expect(calls.some((c) => c.text.includes('.outbox'))).toBe(false);
+  });
+
+  it('deletes the archive again when the user\'s erasure started meanwhile, and emits nothing', async () => {
+    const { db, calls } = setup({ marked: 'erasing' });
     const { store, files } = memoryStore(parts);
     expect(await assembleExports({ db, exports: store, now: () => NOW })).toEqual({ assembled: 0, assembleFailed: 0 });
     expect(files.has(archiveKey(REQ))).toBe(false);
@@ -113,9 +128,19 @@ describe('expireExports', () => {
     const { store, files } = memoryStore({ ...parts, [archiveKey(REQ)]: 'zip', 'staging/OTHER/billing.json': '{}' });
     expect(await expireExports({ db, exports: store })).toEqual({ expired: 1, expireFailed: 0 });
     expect([...files.keys()]).toEqual(['staging/OTHER/billing.json']);
-    const mark = calls.find((c) => c.text.includes("set status = 'EXPIRED'"));
-    expect(mark?.values).toEqual([REQ]);
-    expect(mark?.text).toContain("status = 'READY'");
+    const mark = calls.find((c) => c.text.includes("then 'EXPIRED' else 'FAILED'"));
+    expect(mark?.values).toEqual([REQ, 'READY']);
+  });
+
+  it('deletes the parts of an export unfinished after 7 days and marks it FAILED', async () => {
+    const stuck = { ...tracker, status: 'PROCESSING' };
+    const { db, calls } = setup({ due: [stuck] });
+    const { store, files } = memoryStore({ [`staging/${REQ}/billing.json`]: '{}' });
+    expect(await expireExports({ db, exports: store })).toEqual({ expired: 1, expireFailed: 0 });
+    expect(files.size).toBe(0);
+    const select = calls.find((c) => c.text.includes('order by created_at limit 100'));
+    expect(select?.text).toContain("status in ('PENDING', 'PROCESSING') and created_at < now() - make_interval(days => 7)");
+    expect(calls.find((c) => c.text.includes("then 'EXPIRED' else 'FAILED'"))?.values).toEqual([REQ, 'PROCESSING']);
   });
 
   it('keeps the tracker READY when Storage fails, so the next run retries', async () => {
@@ -124,7 +149,7 @@ describe('expireExports', () => {
     const errors: unknown[] = [];
     expect(await expireExports({ db, exports: store, onError: (id, e) => errors.push([id, (e as Error).message]) })).toEqual({ expired: 0, expireFailed: 1 });
     expect(errors).toEqual([[REQ, 'storage delete failed']]);
-    expect(calls.some((c) => c.text.includes("set status = 'EXPIRED'"))).toBe(false);
+    expect(calls.some((c) => c.text.includes("'EXPIRED'"))).toBe(false);
   });
 
   it('runs after assembly in the gdpr-exports job', async () => {
@@ -160,6 +185,21 @@ describe('s3ExportStore', () => {
     const url = new URL(await s3ExportStore(env).sign(archiveKey(REQ), 900));
     expect(url.pathname).toBe(`/storage/v1/s3/gdpr-exports/exports/qmath-export-${REQ}.zip`);
     expect(url.searchParams.get('X-Amz-Expires')).toBe('900');
+  });
+
+  it('opens its breaker after 5 failures in a row for 30 s, then tries Storage again', async () => {
+    let t = 0;
+    let calls = 0;
+    const store = s3ExportStore(env, async () => {
+      calls += 1;
+      throw new Error('storage down');
+    }, () => t);
+    for (let i = 0; i < 5; i += 1) await expect(store.get('k')).rejects.toThrow('storage down');
+    await expect(store.delete(['k'])).rejects.toThrow('breaker open');
+    expect(calls).toBe(5);
+    t = 30_000;
+    await expect(store.get('k')).rejects.toThrow('storage down');
+    expect(calls).toBe(6);
   });
 
   it('answers 503 DEPENDENCY_UNAVAILABLE when unconfigured', async () => {
