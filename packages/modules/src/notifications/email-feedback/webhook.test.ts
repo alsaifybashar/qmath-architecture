@@ -12,7 +12,7 @@ const TS = String(NOW / 1000);
 const URL_ = 'https://app.qmath.invalid/api/notifications/v1/webhooks/resend';
 const sign = (id: string, ts: string, body: string, key = KEY) =>
   `v1,${createHmac('sha256', key).update(`${id}.${ts}.${body}`).digest('base64')}`;
-const bounced = JSON.stringify({ type: 'email.bounced', created_at: '2026-12-20T10:00:00Z', data: { email_id: 'e1', to: [' Student@Example.test '] } });
+const bounced = JSON.stringify({ type: 'email.bounced', created_at: '2026-12-20T10:00:00Z', data: { email_id: 'e1', to: [' Student@Example.test '], bounce: { type: 'Permanent', subType: 'Suppressed' } } });
 const HASH = createHash('sha256').update('student@example.test').digest('hex');
 
 function post(body: string, headers: Record<string, string> = {}, id = 'msg_2abcDEF') {
@@ -24,6 +24,7 @@ function post(body: string, headers: Record<string, string> = {}, id = 'msg_2abc
 }
 
 function setup(opts: { seen?: boolean; secret?: string } = {}) {
+  let misconfigured = 0;
   const { db, calls } = fakeDb((text) => (text.includes('insert into notifications.resend_events') ? (opts.seen ? [] : [{}]) : []));
   const logs: unknown[] = [];
   const handle = createResendWebhook({
@@ -32,9 +33,10 @@ function setup(opts: { seen?: boolean; secret?: string } = {}) {
     secret: () => opts.secret ?? SECRET,
     now: () => NOW,
     log: (entry) => void logs.push(entry),
+    misconfigured: () => void misconfigured++,
   });
   const sent = () => calls.filter((c) => c.text.includes('pgmq.send')).map((c) => [c.values[0], JSON.parse(String(c.values[1]))]);
-  return { handle, calls, sent, logs };
+  return { handle, calls, sent, logs, misconfigured: () => misconfigured };
 }
 
 describe('POST /api/notifications/v1/webhooks/resend', () => {
@@ -93,17 +95,39 @@ describe('POST /api/notifications/v1/webhooks/resend', () => {
     expect(calls).toEqual([]);
   });
 
-  it('acknowledges and drops other event types', async () => {
-    const { handle, calls, logs } = setup();
-    const body = JSON.stringify({ type: 'email.delivered', data: { to: ['student@example.test'] } });
-    expect((await handle(post(body))).status).toBe(200);
-    expect(calls).toEqual([]);
-    expect(logs).toEqual([{ resendEventId: 'msg_2abcDEF', outcome: 'ignored' }]);
+  it('acknowledges and drops other event types, whatever their data', async () => {
+    for (const event of [
+      { type: 'email.delivered', data: { to: ['student@example.test'] } },
+      { type: 'contact.created', data: { id: 'c1' } },
+      { type: 'domain.updated' },
+    ]) {
+      const { handle, calls, logs } = setup();
+      expect((await handle(post(JSON.stringify(event)))).status).toBe(200);
+      expect(calls).toEqual([]);
+      expect(logs).toEqual([{ resendEventId: 'msg_2abcDEF', outcome: 'ignored' }]);
+    }
   });
 
-  it('answers 503 when the signing secret is not configured, so the provider retries', async () => {
-    const { handle } = setup({ secret: '' });
+  it('suppresses only a Permanent bounce; other bounce types are acknowledged and dropped', async () => {
+    for (const bounce of [{ type: 'Temporary' }, { type: 'Transient' }, { type: 'Undetermined' }, undefined]) {
+      const { handle, calls, logs } = setup();
+      const body = JSON.stringify({ type: 'email.bounced', data: { to: ['student@example.test'], ...(bounce ? { bounce } : {}) } });
+      expect((await handle(post(body))).status).toBe(200);
+      expect(calls).toEqual([]);
+      expect(logs).toEqual([{ resendEventId: 'msg_2abcDEF', outcome: 'ignored' }]);
+    }
+  });
+
+  it('refuses a bounce or complaint without recipients', async () => {
+    const { handle, calls } = setup();
+    await expect(handle(post(JSON.stringify({ type: 'email.complained', data: {} })))).rejects.toMatchObject({ status: 400 });
+    expect(calls).toEqual([]);
+  });
+
+  it('answers 503 and reports it when the signing secret is not configured, so the provider retries', async () => {
+    const { handle, misconfigured } = setup({ secret: '' });
     await expect(handle(post(bounced))).rejects.toMatchObject({ status: 503 });
+    expect(misconfigured()).toBe(1);
   });
 });
 
@@ -112,5 +136,12 @@ describe('verifySvixSignature', () => {
     const headers = { id: 'msg_1', timestamp: TS, signature: `v1,b2xk ${sign('msg_1', TS, '{}')}` };
     expect(verifySvixSignature(SECRET, headers, '{}', NOW / 1000)).toBe(true);
     expect(verifySvixSignature('not-whsec', headers, '{}', NOW / 1000)).toBe(false);
+  });
+
+  it('refuses everything when the secret decodes to an empty key', () => {
+    for (const secret of ['whsec_', 'whsec_!!!!']) {
+      const forged = { id: 'msg_1', timestamp: TS, signature: sign('msg_1', TS, '{}', Buffer.alloc(0)) };
+      expect(verifySvixSignature(secret, forged, '{}', NOW / 1000)).toBe(false);
+    }
   });
 });

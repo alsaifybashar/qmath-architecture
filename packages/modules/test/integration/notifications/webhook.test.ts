@@ -23,7 +23,7 @@ describe.skipIf(url === undefined)('Resend webhook against Postgres', () => {
         secret: () => `whsec_${KEY.toString('base64')}`,
       });
       const address = `bounce-${Date.now()}@example.test`;
-      const body = JSON.stringify({ type: 'email.bounced', data: { to: [address] } });
+      const body = JSON.stringify({ type: 'email.bounced', data: { to: [address], bounce: { type: 'Permanent' } } });
       const post = (svixId: string) => {
         const ts = String(Math.floor(Date.now() / 1000));
         const sig = createHmac('sha256', KEY).update(`${svixId}.${ts}.${body}`).digest('base64');

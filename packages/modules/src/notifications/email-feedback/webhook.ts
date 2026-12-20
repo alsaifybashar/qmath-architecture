@@ -11,9 +11,9 @@ const TOLERANCE_SEC = 5 * 60;
 const REASON: Record<string, Feedback['reason']> = { 'email.bounced': 'bounce', 'email.complained': 'complaint' };
 const EVENT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
-const eventSchema = z.object({
-  type: z.string().max(100),
-  data: z.object({ to: z.array(z.string().min(3).max(320)).min(1).max(50) }).optional(),
+const typeSchema = z.object({ type: z.string().max(100) });
+const recipientsSchema = z.object({
+  data: z.object({ to: z.array(z.string().min(3).max(320)).min(1).max(50), bounce: z.object({ type: z.string() }).optional() }),
 });
 
 const badSignature = () => problems.validationFailed([{ path: 'svix-signature', message: 'The webhook signature does not verify' }]);
@@ -29,9 +29,11 @@ export function verifySvixSignature(
   nowSec: number,
 ): boolean {
   const { id, timestamp, signature } = headers;
-  if (!secret.startsWith('whsec_') || !id || !timestamp || !signature || !/^\d{1,12}$/.test(timestamp)) return false;
+  const key = Buffer.from(secret.slice('whsec_'.length), 'base64');
+  // An empty key (a bare or non-base64 secret) would let anyone sign.
+  if (!secret.startsWith('whsec_') || key.length === 0 || !id || !timestamp || !signature || !/^\d{1,12}$/.test(timestamp)) return false;
   if (Math.abs(nowSec - Number(timestamp)) > TOLERANCE_SEC) return false;
-  const expected = createHmac('sha256', Buffer.from(secret.slice('whsec_'.length), 'base64'))
+  const expected = createHmac('sha256', key)
     .update(`${id}.${timestamp}.${rawBody}`, 'utf8')
     .digest();
   return signature.split(' ').some((entry) => {
@@ -50,6 +52,8 @@ export interface ResendWebhookDeps {
   now?: () => number;
   /** Provider event IDs and outcomes only, never addresses. */
   log?: (entry: { resendEventId: string; outcome: 'enqueued' | 'duplicate' | 'ignored' }) => void;
+  /** Called when the signing secret is missing, before the 503 (which `route()` does not report). */
+  misconfigured?: () => void;
 }
 
 /**
@@ -64,24 +68,28 @@ export function createResendWebhook(deps: ResendWebhookDeps) {
     const problem = await checkMaintenance(deps.maintenance, 'notifications', request.method, new URL(request.url).pathname, now());
     if (problem) throw problem;
     const secret = deps.secret();
-    if (secret === '') throw problems.dependencyUnavailable();
+    if (secret === '') {
+      deps.misconfigured?.();
+      throw problems.dependencyUnavailable();
+    }
     const raw = await readBody(request);
     const id = request.headers.get('svix-id');
     const headers = { id, timestamp: request.headers.get('svix-timestamp'), signature: request.headers.get('svix-signature') };
     if (!verifySvixSignature(secret, headers, raw, Math.floor(now() / 1000)) || !id || !EVENT_ID.test(id)) throw badSignature();
 
-    let parsed: z.infer<typeof eventSchema>;
-    try {
-      parsed = eventSchema.parse(JSON.parse(raw));
-    } catch {
-      throw problems.validationFailed([{ path: '', message: 'Unexpected webhook event shape' }]);
-    }
-    const reason = REASON[parsed.type];
-    const to = parsed.data?.to;
-    if (reason === undefined || to === undefined) {
+    const ignored = (): HttpResult => {
       deps.log?.({ resendEventId: id, outcome: 'ignored' });
       return { status: 200, headers: { 'cache-control': 'no-store' } };
-    }
+    };
+    const body = parseJson(raw);
+    // Any other type (contact.*, domain.*, other email.* events) is acknowledged: a non-2xx would be retried forever.
+    const reason = REASON[typeSchema.safeParse(body).data?.type ?? ''];
+    if (reason === undefined) return ignored();
+    const event = recipientsSchema.safeParse(body);
+    if (!event.success) throw problems.validationFailed([{ path: 'data.to', message: 'Unexpected webhook event shape' }]);
+    // User decision: only a Permanent bounce suppresses; Temporary and other bounce types may deliver later.
+    if (reason === 'bounce' && event.data.data.bounce?.type !== 'Permanent') return ignored();
+    const to = event.data.data.to;
     const fresh = await deps.db.run({ kind: 'system' }, async (tx) => {
       const { rows } = await tx.query('insert into notifications.resend_events (resend_event_id) values ($1) on conflict do nothing returning 1', [id]);
       if (rows.length === 0) return false;
@@ -94,4 +102,12 @@ export function createResendWebhook(deps: ResendWebhookDeps) {
     deps.log?.({ resendEventId: id, outcome: fresh ? 'enqueued' : 'duplicate' });
     return { status: 200, headers: { 'cache-control': 'no-store' } };
   };
+}
+
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw problems.validationFailed([{ path: '', message: 'body must be JSON' }]);
+  }
 }

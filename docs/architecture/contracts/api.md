@@ -32,7 +32,7 @@
 | `admin:<group>+stepup` | As above, plus a TOTP verification in the last 10 min (`amr` method `totp`). Otherwise `401 STEP_UP_REQUIRED`. |
 | `stripe-sig` | `Stripe-Signature` HMAC over the raw body (300 s tolerance). Firewall rate limit as for `public`. |
 | `ical-token` | Opaque 256-bit token in the path, stored as SHA-256. The token is a bearer secret: the path is redacted from application logs (see §4.7). |
-| `resend-sig` | Email-provider (Resend) webhook signature: Svix headers `svix-id`, `svix-timestamp`, `svix-signature` over the raw body, verified with the provider's library and its timestamp tolerance. Firewall rate limit as for `public`. |
+| `resend-sig` | Email-provider (Resend) webhook signature: Svix headers `svix-id`, `svix-timestamp`, `svix-signature` over the raw body, verified with the Svix scheme: HMAC-SHA256 over `<svix-id>.<svix-timestamp>.<raw body>`, keyed with the base64 part of the `whsec_` secret; any `v1` signature in the header may match; `svix-timestamp` within ±300 s. Firewall rate limit as for `public`. |
 | `signed-token` | HMAC-signed token in the `?token=` query or in the body (unsubscribe). The token is a bearer secret: the query string is redacted from application logs and Sentry. |
 
 `userId` always comes from the JWT `qm:uid` claim (internal `qmathUserId`, ADR-0026), never the Supabase auth user ID (`sub`). It is never read from the path or body on student routes. The claim is set only by the Supabase custom access-token hook from `profile.identity_map`, which fails token issuance rather than issue a token without it; `@qmath/authz` rejects any token that lacks `qm:uid` with `401 UNAUTHENTICATED` and never derives a user ID from `sub` (ADR-0028).

@@ -112,6 +112,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | web, admin | `SENTRY_DSN` | step 4 | Sentry |
    | web, admin | `AWS_ROLE_ARN`, `AWS_REGION=eu-north-1`, `AUDIT_BUCKET` (web's erasure ledger job writes to it) | step 5 | AWS |
    | web | `RESEND_API_KEY`, `NOTIFICATIONS_EMAIL_FROM`, `NOTIFICATIONS_UNSUBSCRIBE_SECRET`, `OPS_ALERT_EMAIL` | Resend | later |
+   | web | `RESEND_WEBHOOK_SECRET` | the `whsec_...` signing secret of the Resend webhook to `/api/notifications/v1/webhooks/resend`, subscribed to `email.bounced` and `email.complained` only | Resend |
 
    Secrets that rotate (`CONSUMER_SECRET`, `NOTIFICATIONS_UNSUBSCRIBE_SECRET`) also accept a `*_PREVIOUS` value during rotation. A task that adds a variable adds it to this table in its PR.
 7. **Deployment Protection:** leave Vercel Authentication on for previews. Create a **Protection Bypass for Automation** secret; it becomes the GitHub secret `VERCEL_AUTOMATION_BYPASS_SECRET`, which the `deploy.yml` smoke checks use.
