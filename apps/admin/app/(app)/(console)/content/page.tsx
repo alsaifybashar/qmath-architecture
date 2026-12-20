@@ -80,6 +80,8 @@ export default async function ContentPage({
             ))}
             <p>
               <Link href={`/content/questions?course=${c.courseId}`}>{m.newExamQuestion}</Link>
+              {' '}
+              <Link href={`/content/exam-templates?course=${c.courseId}`}>{m.examTemplates}</Link>
             </p>
             <details>
               <summary>{m.newLesson}</summary>

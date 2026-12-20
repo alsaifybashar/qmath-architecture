@@ -25,6 +25,7 @@ describe('missingText', () => {
     expect(missingText(m, 'solution.en,solution.sv')).toEqual(['en lösning på engelska', 'en lösning på svenska']);
     expect(missingText(m, 'answerKey,toString,<b>')).toEqual(['ett facit']);
     expect(missingText(m, undefined)).toEqual([]);
+    expect(missingText(m, 'title.sv')).toEqual(['en titel på svenska']);
   });
 });
 

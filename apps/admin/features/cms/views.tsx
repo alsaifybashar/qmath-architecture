@@ -3,6 +3,7 @@ import { LessonBody, splitBody } from '@qmath/render';
 import Link from 'next/link';
 import { cmsAction } from './actions';
 import type { CmsMessages } from './messages';
+import { Refresh } from './refresh';
 
 type S = AdminComponents['schemas'];
 
@@ -140,5 +141,32 @@ export function SavedPreview({ preview, locale, m }: { preview: S['CmsPreview'];
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * A queued publish of `version`. It is finished once the item's published version is that version, or the job says so:
+ * nothing completes the admin job of a publish yet, so the item state is the signal that always arrives.
+ */
+export function PublishJob({ status, publishedVersion, version, m }: { status: S['Job']['status'] | undefined; publishedVersion: number | undefined; version: number; m: CmsMessages }) {
+  if (status === 'SUCCEEDED' || publishedVersion === version) {
+    return (
+      <p role="status" className="qo-ok">
+        {m.jobDone}
+      </p>
+    );
+  }
+  if (status === 'FAILED') {
+    return (
+      <p role="alert" className="qo-error">
+        {m.jobFailed}
+      </p>
+    );
+  }
+  return (
+    <p role="status">
+      {m.jobRunning}
+      <Refresh seconds={3} times={40} />
+    </p>
   );
 }

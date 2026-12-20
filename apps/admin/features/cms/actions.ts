@@ -10,6 +10,8 @@ import { POST as createExerciseRoute } from '../../app/api/admin/v1/cms/courses/
 import { POST as attachExamQuestionRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/exam-question/route';
 import { POST as attachExerciseRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/exercise/route';
 import { POST as createLessonRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/lessons/route';
+import { POST as createTemplateRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route';
+import { PUT as updateTemplateRoute } from '../../app/api/admin/v1/cms/exam-templates/[templateId]/route';
 import { PUT as updateQuestionRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/route';
 import { POST as unpublishRoute } from '../../app/api/admin/v1/cms/items/[itemId]/unpublish/route';
 import { POST as createVersionRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/route';
@@ -18,6 +20,7 @@ import { POST as publishRoute } from '../../app/api/admin/v1/cms/items/[itemId]/
 import { POST as rejectRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/[version]/reject/route';
 import { POST as submitRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/[version]/submit/route';
 import { callAdmin, requireSection } from '../ops/admin-call';
+import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
 import { ASSET_MAX_BYTES, ASSET_TYPES, parseWidgets } from './widgets';
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -26,7 +29,9 @@ const POSITION = /^\d{1,9}$/;
 const TOTP_CODE = /^\d{6}$/;
 const TUTOR_MODES = ['hint', 'socratic', 'full', 'off'];
 /** api.md's publish `extra.missing[]` entries (ADR-0047). */
-const MISSING = ['answerKey', 'solution.en', 'solution.sv'];
+const MISSING = ['answerKey', 'solution.en', 'solution.sv', 'title.en', 'title.sv'];
+const MINUTES = /^[1-9]\d{0,3}$/;
+const COUNT = /^[1-9]\d{0,2}$/;
 
 type Handler = (request: Request, args: { params: Promise<Record<string, string>> }) => Promise<Response>;
 
@@ -98,7 +103,9 @@ export async function cmsAction(formData: FormData): Promise<void> {
   );
   const missing = r.ok || !Array.isArray(r.extra?.['missing']) ? [] : MISSING.filter((k) => (r.extra?.['missing'] as unknown[]).includes(k));
   const gaps = missing.length > 0 ? `&missing=${missing.join(',')}` : '';
-  redirect(`${back}?${r.ok ? `done=${name}` : `error=${encodeURIComponent(r.code)}${gaps}`}${refOf(r.correlationId)}`);
+  const jobId = r.ok && name === 'publish' ? (r.body as { jobId?: unknown }).jobId : undefined;
+  const job = typeof jobId === 'string' && ULID.test(jobId) ? `&job=${jobId}&v=${version}` : '';
+  redirect(`${back}?${r.ok ? `done=${name}${job}` : `error=${encodeURIComponent(r.code)}${gaps}`}${refOf(r.correlationId)}`);
 }
 
 export interface SaveState {
@@ -232,4 +239,46 @@ export async function attachItem(formData: FormData): Promise<void> {
   const itemId = r.ok ? (r.body as { itemId?: unknown }).itemId : undefined;
   if (typeof itemId === 'string' && ULID.test(itemId)) redirect(`/content/items/${itemId}?done=attached${refOf(r.correlationId)}`);
   redirect(`/content/questions?error=${encodeURIComponent(r.ok ? 'INTERNAL' : r.code)}${refOf(r.correlationId)}`);
+}
+
+/**
+ * Creates an exam template under `courseId`, or saves the next version of `templateId` (a PUT of the whole template,
+ * ADR-0045). Minutes become `durationSec` and a percentage `passRatio`; empty topics and types leave the selection open.
+ */
+export async function saveTemplate(_previous: SaveState, formData: FormData): Promise<SaveState> {
+  await requireSection('content');
+  const courseId = field(formData, 'courseId');
+  const templateId = field(formData, 'templateId');
+  const minutes = field(formData, 'minutes').trim();
+  const count = field(formData, 'questionCount').trim();
+  const percent = Number(field(formData, 'passPercent').trim());
+  const topicIds = field(formData, 'topicIds').split(/[\s,]+/).filter(Boolean);
+  const types = formData.getAll('types').map(String);
+  if (
+    !ULID.test(courseId) ||
+    (templateId !== '' && !ULID.test(templateId)) ||
+    !MINUTES.test(minutes) ||
+    Number(minutes) > TEMPLATE_MAX_MINUTES ||
+    !COUNT.test(count) ||
+    Number(count) > 100 ||
+    !(percent > 0 && percent <= 100) ||
+    types.some((t) => !(QUESTION_TYPES as readonly string[]).includes(t))
+  ) {
+    return { error: 'VALIDATION_FAILED' };
+  }
+  const selection = { ...(topicIds.length > 0 ? { topicIds } : {}), ...(types.length > 0 ? { types } : {}) };
+  const body = {
+    title: { en: field(formData, 'titleEn').trim(), sv: field(formData, 'titleSv').trim() },
+    durationSec: Number(minutes) * 60,
+    questionCount: Number(count),
+    passRatio: percent / 100,
+    ...(Object.keys(selection).length > 0 ? { selection } : {}),
+    premium: formData.get('premium') === 'true',
+  };
+  const r =
+    templateId === ''
+      ? await callAdmin(createTemplateRoute as Handler, `/cms/courses/${courseId}/exam-templates`, { method: 'POST', body }, { params: Promise.resolve({ courseId }) })
+      : await callAdmin(updateTemplateRoute as Handler, `/cms/exam-templates/${templateId}`, { method: 'PUT', body }, { params: Promise.resolve({ templateId }) });
+  if (!r.ok) return { error: r.code, ...(r.correlationId === undefined ? {} : { ref: r.correlationId }) };
+  redirect(`/content/exam-templates?course=${courseId}&done=${templateId === '' ? 'template' : 'templateVersion'}${refOf(r.correlationId)}`);
 }
