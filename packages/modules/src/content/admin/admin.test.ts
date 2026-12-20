@@ -601,9 +601,16 @@ describe('content admin port', () => {
     });
 
     it('saves version N of the template and both item locales under the item lock, with premium only when sent', async () => {
-      const { port, calls } = templates({ latest_version: 4, latest_status: 'published', published_version: 4 }, [tRow({ version: 5 })]);
+      // The lateral in the locked read is stale after a concurrent save (3 here); the next version comes from a fresh read.
+      const { port, calls } = setup((text) =>
+        text.includes('from content.items i') ? [itemRow({ item_type: 'examTemplate', latest_version: 3, published_version: 3 })]
+          : text.includes('max(version)') ? [{ next: 5 }]
+          : text.includes('from content.exam_templates t') ? [tRow({ version: 5 })] : [],
+      );
       expect((await port.updateExamTemplate(EDITOR, ITEM, write)).version).toBe(5);
-      expect(calls.find((c) => c.text.includes('from content.items i'))?.text).toContain('for update');
+      const lock = calls.findIndex((c) => c.text.includes('from content.items i'));
+      expect(calls[lock]?.text).toContain('for update');
+      expect(calls.findIndex((c) => c.text.includes('max(version)'))).toBeGreaterThan(lock);
       expect(calls.find((c) => c.text.includes('update content.items set title'))?.values).toEqual([ITEM, exam, null]);
       expect(calls.find((c) => c.text.includes('insert into content.item_versions'))?.values.slice(0, 2)).toEqual([ITEM, 5]);
       expect(calls.find((c) => c.text.includes('insert into content.exam_templates'))?.values.slice(0, 3)).toEqual([ITEM, 5, COURSE]);

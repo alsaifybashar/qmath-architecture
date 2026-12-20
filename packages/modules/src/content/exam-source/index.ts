@@ -1,5 +1,5 @@
 import type { ModuleDb } from '../../db.js';
-import type { ExamContentSource, PublishedQuestion, PublishedTemplate } from '../../exams/templates/index.js';
+import type { ExamContentSource, PublishedQuestion, PublishedTemplate } from '../../exams/index.js';
 
 interface QuestionRow {
   item_type: PublishedQuestion['itemType'];

@@ -795,7 +795,9 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
           input.title,
           input.premium ?? null,
         ]);
-        return insertTemplate(tx, templateId, (item.latest_version ?? 0) + 1, item.course_id, input, admin.adminId);
+        // Read after the lock in its own statement: the lateral in findItem saw the snapshot from before a concurrent save.
+        const { rows } = await tx.query<{ next: number }>('select coalesce(max(version), 0) + 1 as next from content.item_versions where item_id = $1', [templateId]);
+        return insertTemplate(tx, templateId, rows[0]?.next ?? 1, item.course_id, input, admin.adminId);
       });
     },
 

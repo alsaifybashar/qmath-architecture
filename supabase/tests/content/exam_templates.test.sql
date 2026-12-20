@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(11);
 
 grant usage on schema extensions to qm_content, qm_exams, authenticated;
 
@@ -27,6 +27,9 @@ select throws_ok($$insert into content.exam_templates (template_id, version, cou
 select throws_ok($$insert into content.exam_templates (template_id, version, course_id, title, duration_sec, question_count, pass_ratio, author_id)
   values ('01JTESTEXTMP000000000000ZZ', 1, '01JTESTEXTMPC0VRSE00000000', '{"en": "Exam", "sv": "Tenta"}', 3600, 10, 0.5, '01JTESTADM1N0000000000000A')$$,
   '23503', null, 'a template belongs to an item');
+select throws_ok($$insert into content.exam_templates (template_id, version, course_id, title, duration_sec, question_count, pass_ratio, author_id)
+  values ('01JTESTEXTMP0000000000000A', 2, '01JTESTEXTMPC0VRSE00000000', '{"en": "Exam", "sv": "Tenta"}', 14401, 10, 0.5, '01JTESTADM1N0000000000000A')$$,
+  '23514', null, 'a template lasts at most 4 h, the exams.templates limit');
 reset role;
 
 set local role qm_exams;

@@ -8,7 +8,7 @@ create table content.exam_templates (
   tenant_id text not null default 'b2c',
   course_id text not null references content.courses (id),
   title jsonb not null check (content.is_bilingual(title) and title - 'en' - 'sv' = '{}'::jsonb),
-  duration_sec integer not null check (duration_sec between 60 and 28800),
+  duration_sec integer not null check (duration_sec between 60 and 14400),
   question_count integer not null check (question_count between 1 and 100),
   selection jsonb not null default '{}'::jsonb check (jsonb_typeof(selection) = 'object'),
   pass_ratio numeric not null check (pass_ratio > 0 and pass_ratio <= 1),
