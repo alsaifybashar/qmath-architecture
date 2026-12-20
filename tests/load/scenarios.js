@@ -51,6 +51,8 @@ export const options = {
   // README §13.1. Tagged per module, so the summary lists each module's p95 even when a threshold is not its SLO.
   thresholds: {
     http_req_failed: ['rate<0.01'],
+    // A run that sends less load than planned (VUs exhausted) fails.
+    dropped_iterations: ['count==0'],
     throttled: ['count==0'],
     'http_req_duration{kind:api}': ['p(95)<800'],
     'http_req_duration{name:exercise-attempt}': ['p(95)<1500'],

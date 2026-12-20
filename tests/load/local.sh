@@ -3,7 +3,7 @@
 # 127.0.0.1:$PORT. Seeds the synthetic course of scripts/dev/seed.sql plus a one-question exam, publishes them through
 # the real publisher, creates $USERS synthetic students and runs scenarios.js in k6 (Docker, pinned by digest).
 # Results go to tests/load/out/. Never reaches a hosted service: every URL is checked to be loopback.
-#   pnpm --filter @qmath/web build && bash tests/load/local.sh
+#   pnpm --filter @qmath/web build && bash tests/load/local.sh   (hold the shared-stack lock while it runs)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 PORT=${PORT:-3100} USERS=${USERS:-120} PROFILE=${PROFILE:-local}
@@ -80,6 +80,6 @@ for _ in $(seq 20); do
 done
 
 node tests/load/users.mjs "$USERS" "$OUT/users.json"
-docker run --rm --network host -u "$(id -u)" -v "$PWD/tests/load:/load:ro" -v "$PWD/$OUT:/out" "$K6_IMAGE" run \
+docker run --rm --network host -u "$(id -u)" -v "$PWD/tests/load:/load:ro" -v "$PWD/$OUT:/out" "$K6_IMAGE" run --no-usage-report \
   -e BASE_URL="$BASE_URL" -e PROFILE="$PROFILE" -e USERS_FILE=/out/users.json \
   --summary-export /out/summary.json /load/scenarios.js | tee "$OUT/k6.txt"

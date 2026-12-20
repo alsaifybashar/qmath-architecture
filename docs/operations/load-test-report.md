@@ -40,6 +40,7 @@ Thresholds come from README §13.1:
 - Exam submit p95 ≤ 2 s.
 - Failed requests < 1 %.
 - **Zero** 429 or 503 responses. No quota is reached in this mix, so any 429 or 503 is throttling below quota.
+- **Zero** dropped iterations, so a run that sends less load than planned fails. The local run in §3 had none: k6 reported no `dropped_iterations` metric.
 
 ### 1.2 Profiles
 
@@ -61,10 +62,10 @@ The run used:
 
 ```bash
 pnpm --filter @qmath/web build
-flock /tmp/claude-1000/qmath-db.lock bash tests/load/local.sh   # PROFILE=local USERS=120 PORT=3100 are the defaults
+bash tests/load/local.sh   # PROFILE=local USERS=120 PORT=3100 are the defaults; hold the shared-stack lock while it runs
 ```
 
-The flock is this machine's lock for the shared stack. Without it, a database reset by another session could interrupt the run. `local.sh` refuses any Supabase URL that is not `127.0.0.1`. `scenarios.js` and `users.mjs` refuse any target that is not loopback unless `QMATH_LOAD_REMOTE_OK=yes` is set. Output goes to `tests/load/out/`, which git ignores.
+Run it while holding the lock that sessions sharing the local `qmath` stack use. Without it, a database reset by another session could interrupt the run. `local.sh` refuses any Supabase URL that is not `127.0.0.1`. `scenarios.js` and `users.mjs` refuse any target that is not loopback unless `QMATH_LOAD_REMOTE_OK=yes` is set. Output goes to `tests/load/out/`, which git ignores.
 
 ## 3. Local results (2026-12-20)
 
@@ -75,7 +76,7 @@ The run made 3,661 requests in 241 s:
 - 169 steady sessions.
 - 613 exam journeys in the spike, about 10.2 a second.
 
-Every threshold passed. 0 % of requests failed, all 3,681 checks passed, and **0 responses were 429 or 503**.
+Every threshold passed. The run predates the `--no-usage-report` flag now in `local.sh`, so k6 sent its anonymous usage report (k6 version and run shape, no target URLs or results) to Grafana once. 0 % of requests failed, all 3,681 checks passed, and **0 responses were 429 or 503**.
 
 | Module | Requests | Median | **p95** | p99 | Max |
 |---|---|---|---|---|---|
@@ -117,24 +118,35 @@ Do not start it before the maintainer approves it. It writes synthetic users and
 2. **Firewall:** README §8 sets per-IP firewall rate limits, such as `/api/exams/*/submit*` at 100 per 5 min. One load generator exceeds them on purpose. For the run, add the generator's IP as a Vercel Firewall bypass, then remove it afterwards. Otherwise the firewall's 429s hide the app's own behaviour. If no rules exist on dev yet, record that in the results.
 3. **Auth sign-in limit:** hosted Auth limits sign-ins per IP. Raise the limit for the run in the Supabase dashboard (Auth → Rate Limits) and restore it afterwards. Otherwise `users.mjs` stops at the first 429.
 4. **Keys:** `SERVICE_ROLE_KEY` and `ANON_KEY` for qmath-dev come from the dashboard into the shell only. Never commit them or write them to a file in the repo. The service role key is used only to create the test users, never in a request path.
-5. **Preview protection:** if the dev deployment is protected, pass its automation bypass secret as `VERCEL_BYPASS`.
+5. **Preview protection:** if the dev deployment is protected, enter its automation bypass secret as `VERCEL_BYPASS`. Leave it empty otherwise.
 
 **Commands:**
 
 ```bash
-export API_URL=https://<dev-ref>.supabase.co ANON_KEY=<dev anon key> SERVICE_ROLE_KEY=<dev service role key> QMATH_LOAD_REMOTE_OK=yes
+export API_URL=https://<dev-ref>.supabase.co QMATH_LOAD_REMOTE_OK=yes
+# Secrets are typed on one hidden line, separated by spaces, so they stay out of shell history and the process list.
+read -rs SERVICE_ROLE_KEY ANON_KEY VERCEL_BYPASS; export SERVICE_ROLE_KEY ANON_KEY VERCEL_BYPASS
 mkdir -p tests/load/out && node tests/load/users.mjs 150 tests/load/out/users.json
 docker run --rm --network host -u "$(id -u)" -v "$PWD/tests/load:/load:ro" -v "$PWD/tests/load/out:/out" \
-  grafana/k6@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7 run \
+  grafana/k6@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7 run --no-usage-report \
   -e BASE_URL=https://<dev web host> -e PROFILE=dev -e USERS_FILE=/out/users.json -e QMATH_LOAD_REMOTE_OK=yes \
-  -e VERCEL_BYPASS=<optional> -e COURSE_ID=<id> -e LESSON_ID=<id> -e NUMERIC_EXERCISE_ID=<id> -e MC_EXERCISE_ID=<id> -e TEMPLATE_ID=<id> \
+  -e VERCEL_BYPASS -e COURSE_ID=<id> -e LESSON_ID=<id> -e NUMERIC_EXERCISE_ID=<id> -e MC_EXERCISE_ID=<id> -e TEMPLATE_ID=<id> \
   --summary-export /out/summary-dev.json /load/scenarios.js
 ```
 
 **Afterwards:**
 
 - Record in a new §3-style table: the p95 for each module, the throttled count, and the Vercel and Supabase usage for the run window (§5).
-- Erase the `load-*@qmath.test` users, or note that they remain on dev.
+- Delete the synthetic Auth users, with the same shell (`API_URL` and `SERVICE_ROLE_KEY` still set). Each token's `sub` is the Auth user ID:
+  ```bash
+  node -e 'const users = require("./tests/load/out/users.json"); (async () => { for (const { token } of users) {
+    const id = JSON.parse(Buffer.from(token.split(".")[1], "base64url")).sub;
+    const res = await fetch(`${process.env.API_URL}/auth/v1/admin/users/${id}`, { method: "DELETE",
+      headers: { apikey: process.env.SERVICE_ROLE_KEY, authorization: `Bearer ${process.env.SERVICE_ROLE_KEY}` } });
+    console.log(id, res.status); } })()'
+  ```
+  Good: every line ends in `200`. The module rows of these users, keyed by their synthetic `qm:uid`, stay on dev. That is synthetic data only.
+- Delete the tokens, then close the shell so the keys go with it: `rm -f tests/load/out/users.json`.
 
 ## 5. Cost projection method
 
@@ -149,24 +161,21 @@ Only these lines move with load:
 - Row 3, the Supabase compute size.
 - Row 5, disk and egress.
 
-So the projection stays within 10 % (± USD 19.8) exactly when the three conditions below hold.
+So the projection stays within 10 % (± USD 19.8) exactly when the three conditions below hold. Rows 8–11 (AWS account, email, Sentry, PostHog) are kept at their §7.1 values: request load does not move them at 1k.
 
 **1. Vercel usage at 1k fits the USD 20 credit**, with at most USD 19.8 over it. From the dev run's Vercel usage for the run window, take:
 
-- `inv_per_session`: function invocations ÷ k6 sessions.
 - `cpu_per_inv`: Active CPU seconds ÷ invocations.
 - `mem_per_inv`: provisioned memory GB-hours ÷ invocations.
 
-Then project a month:
+Then project a month at §7.1's own volume, 2.5M invocations (the same figure §1.1 derives the load from):
 
-- `sessions_month` = 1k students × 22 active days × 3 sessions a day = 66k. This is an assumption to confirm with product analytics.
-- `invocations_month` = `sessions_month` × `inv_per_session` × 1.3 (page renders, which k6 does not drive) + `scheduled_month`.
-- `scheduled_month` comes from `cron.job`: each 30-second job that calls the app adds 86.4k a month, and each 1-minute job adds 43.2k. Count only the jobs that reach the app through `platform.call_job` or `platform.trigger_consumers`. `trigger_consumers` calls a consumer only while its queue has messages.
+- Active CPU hours = 2.5M × `cpu_per_inv` ÷ 3,600; memory GB-hours = 2.5M × `mem_per_inv`.
 - Price it with the unit prices behind §7.1 row 1: invocations at USD 0.60 per 1M, Active CPU at about USD 0.16 an hour, and memory at the dashboard's rate. Compare the result with the USD 20 credit.
 
 **2. Supabase Small holds.** During the dev spike, Supabase's CPU stays under 70 % and connections stay under the Supavisor pool size. If not, row 3 moves to Medium (+ USD 50), which puts the projection outside 10 %. The 10k column already budgets for that move.
 
-**3. Disk and egress stay in the plan.** Database growth per session (Supabase `pg_database_size` before and after the run) × `sessions_month` stays under 8 GB. Egress (k6's `data_received` per session × `sessions_month`) stays under 250 GB.
+**3. Disk and egress stay in the plan.** Take both from the dev run: database growth (Supabase `pg_database_size` before and after the run) and egress (the Supabase usage page for the run window). Divide each by the run's invocations and multiply by 2.5M. Disk must stay under 8 GB and egress under 250 GB.
 
 **Local sanity check only**, not a projection:
 
