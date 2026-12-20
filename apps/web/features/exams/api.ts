@@ -19,7 +19,7 @@ export type ApiResult<T> = { ok: true; status: number; body: T } | { ok: false; 
 
 const BASE = '/api/exams/v1';
 
-/** One same-origin call. Never throws: network failures come back as status 0. */
+/** One same-origin call. Never throws: network failures and an unreadable 2xx body other than a 204 come back as status 0. */
 export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: typeof fetch = fetch): Promise<ApiResult<T>> {
   try {
     const response = await fetchImpl(`${BASE}${path}`, {
@@ -34,7 +34,7 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
     } catch {
       body = undefined;
     }
-    if (response.ok) return { ok: true, status: response.status, body: body as T };
+    if (response.ok) return body === undefined && response.status !== 204 ? { ok: false, problem: { status: 0 } } : { ok: true, status: response.status, body: body as T };
     const p = (typeof body === 'object' && body !== null ? body : {}) as Partial<Problem>;
     return { ok: false, problem: { status: response.status, ...(typeof p.code === 'string' ? { code: p.code } : {}), ...(p.message ? { message: p.message } : {}) } };
   } catch {

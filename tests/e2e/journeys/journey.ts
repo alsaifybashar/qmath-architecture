@@ -1,0 +1,164 @@
+import { execFileSync } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
+import { expect, type Page } from '@playwright/test';
+import { buildClientConfig, s3ClientConfigPublisher } from '@qmath/modules/admin';
+import { postInternal, pump, SETTLE, WEB_URL, type Stack } from '../support/stack.js';
+
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+
+/** Seeded by scripts/dev/seed.sql: the free course, its lesson "Limits" and that lesson's numeric exercise (answer 7). */
+export const COURSE = '01JDEVSEEDC0VRSE0000000000';
+export const LESSON = '01JDEVSEED1ESS0N1000000000';
+const NUMERIC_QUESTION = '01JDEVSEEDEXERC1SE10000000';
+export const LIMITS_TOPIC = '01JDEVSEEDT0P1C10000000000';
+const REVIEWER = '01JDEVSEEDREV1EWER00000000';
+const EXAM_QUESTION = '01JE2EEXAMQ000000000000000';
+const TEMPLATE = '01JE2EEXAMT000000000000000';
+export const EXAM_TITLE = 'Limits check (e2e)';
+
+/** For UI assertions: `pnpm dev` compiles each page and route on its first request, which can take several seconds. */
+export const see = expect.configure({ timeout: 60_000 });
+
+/**
+ * A free exam of one question: an examQuestion item on the seeded numeric question, published through the content
+ * publisher like a CMS publish, and a template for it. The exam "Limits check (e2e)" and its examQuestion item stay in
+ * the local database on purpose: fixed IDs make a re-run reuse them.
+ * shortcut: the template is written into exams directly, because content cannot publish templates yet (exam-source
+ * `template()` returns nothing); publish it through content once a contract lets editors author templates.
+ */
+export async function publishExam(stack: Stack): Promise<void> {
+  await stack.sql(`
+    insert into content.items (id, course_id, item_type, question_id, topic_ids, created_by)
+    select '${EXAM_QUESTION}', id, 'examQuestion', '${NUMERIC_QUESTION}', array['${LIMITS_TOPIC}'], created_by
+      from content.courses where id = '${COURSE}'
+    on conflict do nothing;
+    insert into content.item_versions (item_id, version, locale, status, body, author_id, reviewer_id, reviewed_at)
+    select i.id, 1, l.locale, 'approved', jsonb_build_object('markdown', q.stem ->> l.locale), i.created_by, '${REVIEWER}', now()
+      from content.items i join content.questions q on q.question_id = i.question_id and q.version = 1,
+           unnest(array['en', 'sv']) as l(locale)
+     where i.id = '${EXAM_QUESTION}'
+    on conflict do nothing;
+    with jobs as (
+      insert into content.publish_jobs (id, item_id, version, requested_by)
+      select admin.new_ulid(), id, 1, created_by from content.items i
+       where id = '${EXAM_QUESTION}' and not exists (select 1 from content.publish_jobs j where j.item_id = i.id and j.version = 1)
+      returning id
+    )
+    select pgmq.send('content_publish', jsonb_build_object('jobId', id)) from jobs;
+    insert into exams.templates (template_id, course_id, version, title, duration_sec, question_count, pass_ratio)
+    values ('${TEMPLATE}', '${COURSE}', 1, '{"en": "${EXAM_TITLE}", "sv": "Gränsvärden (e2e)"}', 600, 1, 0.5)
+    on conflict do nothing;
+  `);
+  await expect
+    .poll(async () => {
+      await postInternal(stack, 'jobs', 'content-publish');
+      await pump(stack, ['exams']);
+      return stack.sql('select 1 from exams.question_bank where item_id = $1 and unpublished_at is null', [EXAM_QUESTION]);
+    }, SETTLE)
+    .toHaveLength(1);
+}
+
+/** The local mail catcher, where Auth sends the sign-up confirmation. Loopback only, like the rest of the stack. */
+function mailpitUrl(): string {
+  const status = parseEnv(
+    execFileSync('pnpm', ['exec', 'supabase', '--workdir', '.local-dev', 'status', '-o', 'env'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
+  );
+  const url = status['MAILPIT_URL'];
+  if (url === undefined || new URL(url).hostname !== '127.0.0.1') throw new Error('supabase status has no local MAILPIT_URL');
+  return url;
+}
+
+async function confirmLink(mailpit: string, email: string): Promise<string | undefined> {
+  const found = (await (await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`)).json()) as { messages: { ID: string }[] };
+  const id = found.messages[0]?.ID;
+  if (id === undefined) return undefined;
+  const message = (await (await fetch(`${mailpit}/api/v1/message/${id}`)).json()) as { Text: string };
+  return /http:\/\/127\.0\.0\.1:\d+\/auth\/v1\/verify\?\S+/.exec(message.Text)?.[0];
+}
+
+/**
+ * Signs a new synthetic student up through the sign-up page and the confirmation link, then leaves `page` signed in on
+ * the dashboard with only essential data consented. Returns the URL the confirmation link landed on. The address is on
+ * the notifications suppression list first, so no email for it reaches the provider. The students stay on purpose (two
+ * per run, each with a random address), so a re-run never collides with them.
+ */
+export async function signUp(page: Page, stack: Stack): Promise<string> {
+  const email = `e2e-${randomUUID()}@qmath.test`;
+  await stack.sql(
+    `insert into notifications.suppressions (suppression_id, address_sha256, reason)
+     values (profile.new_ulid(), sha256(convert_to(lower(trim($1)), 'UTF8')), 'complaint')`,
+    [email],
+  );
+  await page.goto('/en/sign-up');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(randomBytes(24).toString('base64url'));
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await see(page.getByRole('status')).toContainText('Check your inbox');
+
+  const mailpit = mailpitUrl();
+  let link: string | undefined;
+  await expect.poll(async () => (link = await confirmLink(mailpit, email)), SETTLE).toBeDefined();
+  await page.goto(link ?? '');
+  await see(page).toHaveURL(/\/en\/dashboard$/);
+  const landed = page.url();
+
+  // The consent banner covers the page bottom until the profile module has recorded a choice.
+  await page.goto('/en/dashboard');
+  const saved = page.waitForResponse((res) => res.url().endsWith('/api/profile/v1/me/consent') && res.request().method() === 'PUT');
+  await page.getByRole('button', { name: 'Essential only' }).click();
+  expect((await saved).status()).toBe(200);
+  return landed;
+}
+
+type Flags = Parameters<typeof buildClientConfig>[0];
+type Maintenance = Parameters<typeof buildClientConfig>[1];
+
+/** Publishes client.json as the admin plane does. */
+async function publishClientConfig(stack: Stack, maintenance: Maintenance): Promise<void> {
+  const flags = await stack.sql<Flags[number]>('select * from admin.flags');
+  await s3ClientConfigPublisher(stack.web, undefined, (entry) => {
+    throw new Error(`client.json not published: ${String(entry['msg'])}`);
+  })(buildClientConfig(flags, maintenance), randomUUID());
+}
+
+/** The maintenance check runs before authentication: 503 while on, 401 without a session while off. Routes cache it 30 s. */
+const tutorAnswers = (status: number) => expect.poll(async () => (await fetch(`${WEB_URL}/api/tutor/v1/quota`)).status, SETTLE).toBe(status);
+
+/**
+ * Puts the tutor in maintenance in the two places the admin plane's change reaches (README §4.5): the tutor's own copy,
+ * which `config.deployed` writes and the tutor routes read, and client.json, which the student shell reads. The admin
+ * rows are not changed. Returns a function that puts both back exactly as they were found.
+ */
+export async function disableTutor(stack: Stack): Promise<() => Promise<void>> {
+  if (new URL(stack.web['SUPABASE_S3_ENDPOINT'] ?? 'x:').hostname !== '127.0.0.1') throw new Error('SUPABASE_S3_ENDPOINT is not the local stack');
+  const [before] = await stack.sql<{ row: { enabled: boolean } }>("select to_jsonb(s) as row from tutor.maintenance_state s where module = 'tutor'");
+  const admin = await stack.sql<Maintenance[number]>('select * from admin.maintenance');
+  const restore = async () => {
+    await (before === undefined
+      ? stack.sql("delete from tutor.maintenance_state where module = 'tutor'")
+      : stack.sql(
+          `insert into tutor.maintenance_state select * from jsonb_populate_record(null::tutor.maintenance_state, $1)
+           on conflict (module) do update set enabled = excluded.enabled, version = excluded.version,
+             event_time = excluded.event_time, updated_at = excluded.updated_at`,
+          [before.row],
+        ));
+    await publishClientConfig(stack, admin);
+    await tutorAnswers(before?.row.enabled ? 503 : 401);
+  };
+
+  try {
+    await stack.sql(
+      `insert into tutor.maintenance_state (module, enabled, version, event_time) values ('tutor', true, 'e2e', now())
+       on conflict (module) do update set enabled = true, version = excluded.version, event_time = excluded.event_time, updated_at = now()`,
+    );
+    await publishClientConfig(stack, [...admin.filter((m) => m.module !== 'tutor'), { module: 'tutor', enabled: true } as Maintenance[number]]);
+    await tutorAnswers(503);
+  } catch (error) {
+    // A half-made change would otherwise stay, and the next run would save it as the state to restore.
+    await restore().catch(() => undefined);
+    throw error;
+  }
+  return restore;
+}

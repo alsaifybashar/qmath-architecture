@@ -1,0 +1,20 @@
+{
+  "ci": {
+    "collect": {
+      "startServerCommand": "pnpm start -p 3311",
+      "startServerReadyPattern": "Ready",
+      "url": [
+        "http://127.0.0.1:3311/en",
+        "http://127.0.0.1:3311/sv",
+        "http://127.0.0.1:3311/en/pricing",
+        "http://127.0.0.1:3311/en/sign-in",
+        "http://127.0.0.1:3311/en/sign-up",
+        "http://127.0.0.1:3311/en/dashboard"
+      ],
+      "numberOfRuns": 1,
+      "settings": { "onlyCategories": ["accessibility"], "chromeFlags": "--no-sandbox --headless=new" }
+    },
+    "assert": { "assertions": { "categories:accessibility": ["error", { "minScore": 0.9 }] } },
+    "upload": { "target": "filesystem", "outputDir": ".lighthouseci" }
+  }
+}
