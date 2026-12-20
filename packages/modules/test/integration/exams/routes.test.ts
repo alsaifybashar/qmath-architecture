@@ -346,7 +346,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
     }
   });
 
-  it("serves a premium exam's review only while the entitlement copy is premium; the result stays the student's", async () => {
+  it("serves a premium exam's state and review only while the entitlement copy is premium; the result stays the student's", async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       await seedExam(owner);
@@ -360,13 +360,16 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       const { attemptId } = (await call(api.startExam, '/exams', { token: t, key: id(170), body: START })).body as Started;
       await call(api.submitExam, '', { token: t, key: id(171), params: { attemptId } });
       const review = (token: string) => call(api.getExamReview, '', { token, params: { attemptId } });
+      const state = (token: string) => call(api.getExam, '', { token, params: { attemptId } });
 
       const entitled = await review(t);
       expect(contractErrors('ExamReview', entitled.body)).toEqual([]);
       expect((entitled.body as { items: object[] }).items).toContainEqual(expect.objectContaining({ questionId: Q.symbolic, solution: 'x^2' }));
+      expect(contractErrors('ExamState', (await state(t)).body)).toEqual([]);
 
       await owner.query(`update exams.entitlements set tier = 'free' where user_id = $1`, [a.uid]);
       await expect(review(t)).rejects.toMatchObject({ status: 403, code: 'TIER_REQUIRED' });
+      await expect(state(t)).rejects.toMatchObject({ status: 403, code: 'TIER_REQUIRED' });
       const result = await call(api.getExamResult, '', { token: t, params: { attemptId } });
       expect(contractErrors('ExamResult', result.body)).toEqual([]);
       expect(result.body).toMatchObject({ attemptId, maxScore: 3 });

@@ -11,5 +11,7 @@ export default defineConfig({
     dir: 'test/integration',
     include: module === undefined ? ['**/*.test.ts'] : [`${module}/**/*.test.ts`],
     passWithNoTests: false,
+    // Files share one database and the content publisher's global advisory lock, so they run one at a time.
+    fileParallelism: false,
   },
 });

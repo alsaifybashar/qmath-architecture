@@ -27,7 +27,7 @@ describe('correlation id', () => {
     expect(resolveCorrelationId({ 'x-correlation-id': 'web-1234_abc.def' })).toBe('web-1234_abc.def');
   });
 
-  it.each(['short', 'has spaces in it', 'x'.repeat(65), 'line\nbreak-injection', '<script>alert(1)</script>'])(
+  it.each(['short', '_leading-underscore', '.leading-dot', '-leading-dash', 'has spaces in it', 'x'.repeat(65), 'line\nbreak-injection', '<script>alert(1)</script>'])(
     'generates a ULID instead of %j',
     (value) => {
       expect(resolveCorrelationId({ 'x-correlation-id': value })).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
