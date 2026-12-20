@@ -79,6 +79,11 @@ describe('call', () => {
     expect(await call('/x', {}, vi.fn<typeof fetch>(async () => new Response(null, { status: 204 })))).toEqual({ ok: true, status: 204, body: undefined });
   });
 
+  it('treats an unreadable 2xx other than 204 as a failure with status 0', async () => {
+    expect(await call('/x', {}, respond('<html>', 200))).toEqual({ ok: false, problem: { status: 0 } });
+    expect(await call('/x', {}, respond('', 200))).toEqual({ ok: false, problem: { status: 0 } });
+  });
+
   it('reads code and bilingual message from problem+json', async () => {
     const problem = '{"status":503,"code":"MAINTENANCE","message":{"en":"Back soon","sv":"Snart tillbaka"}}';
     expect(await call('/x', {}, respond(problem, 503))).toEqual({ ok: false, problem: { status: 503, code: 'MAINTENANCE', message: { en: 'Back soon', sv: 'Snart tillbaka' } } });
