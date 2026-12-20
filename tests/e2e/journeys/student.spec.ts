@@ -60,8 +60,6 @@ test.describe('student journey: sign-up → lesson → tutor → exam → dashbo
   });
 
   test('sign-up: the confirmation link keeps the student on the app origin', () => {
-    test.fail(true, 'Bug (local dev): /auth/callback redirects to request.nextUrl.origin, which `next dev` reports as '
-      + 'localhost:3000, so the session cookies set on 127.0.0.1 are not sent and the dashboard shows signed out');
     expect(landed).toBe(`${WEB_URL}/en/dashboard`);
   });
 
