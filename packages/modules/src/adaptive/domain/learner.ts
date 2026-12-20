@@ -29,12 +29,12 @@ export function strengthsAndWeaknesses(topics: readonly TopicMastery[]): { stren
   };
 }
 
-/** Days with activity in the last 30 days and the mean session length in minutes. */
+/** Days with activity in the last 30 days (a habits row is activity, timed or not) and the mean session length in minutes. */
 export function studyHabits(days: readonly { sessions: number; active_seconds: number }[]) {
   const sessions = days.reduce((n, d) => n + d.sessions, 0);
   const seconds = days.reduce((n, d) => n + d.active_seconds, 0);
   return {
-    activeDaysLast30: Math.min(30, days.filter((d) => d.sessions > 0 || d.active_seconds > 0).length),
+    activeDaysLast30: Math.min(30, days.length),
     avgSessionMin: sessions === 0 ? 0 : Math.round((seconds / sessions / 60) * 10) / 10,
   };
 }

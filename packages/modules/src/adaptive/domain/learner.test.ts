@@ -13,9 +13,9 @@ describe('strengthsAndWeaknesses', () => {
 });
 
 describe('studyHabits', () => {
-  it('counts active days and the mean session in minutes, zero without sessions', () => {
+  it('counts every day as active, untimed exercise-only days too, and the mean of timed sessions in minutes', () => {
     expect(studyHabits([{ sessions: 2, active_seconds: 1800 }, { sessions: 1, active_seconds: 900 }, { sessions: 0, active_seconds: 0 }])).toEqual({
-      activeDaysLast30: 2,
+      activeDaysLast30: 3,
       avgSessionMin: 15,
     });
     expect(studyHabits([])).toEqual({ activeDaysLast30: 0, avgSessionMin: 0 });

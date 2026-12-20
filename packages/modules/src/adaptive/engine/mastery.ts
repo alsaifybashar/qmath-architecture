@@ -9,12 +9,15 @@ export type MasteryChange = EventData<'profile.mastery.updated'>;
 /** One event's activity counts at most 4 h, so a stuck timer cannot flood the habit totals. */
 const MAX_ACTIVITY_SEC = 4 * 3600;
 
-/** Adds one session of `seconds` to the student's day in Europe/Stockholm, the day the dashboard counts. */
+/**
+ * Adds `seconds` to the student's day in Europe/Stockholm, the day the dashboard counts. Only timed activity is a session,
+ * so untimed exercise attempts mark the day active without dragging the mean session length down.
+ */
 export async function recordActivity(tx: Sql, userId: string, at: string, seconds: number): Promise<void> {
   await tx.query(
     `insert into adaptive.habits as h (user_id, day, sessions, active_seconds)
-     values ($1, ($2::timestamptz at time zone 'Europe/Stockholm')::date, 1, $3)
-     on conflict (user_id, day) do update set sessions = h.sessions + 1, active_seconds = h.active_seconds + excluded.active_seconds`,
+     values ($1, ($2::timestamptz at time zone 'Europe/Stockholm')::date, ($3 > 0)::int, $3)
+     on conflict (user_id, day) do update set sessions = h.sessions + excluded.sessions, active_seconds = h.active_seconds + excluded.active_seconds`,
     [userId, at, Math.min(MAX_ACTIVITY_SEC, Math.max(0, Math.round(seconds)))],
   );
 }
@@ -59,13 +62,17 @@ async function observe(
   return { userId, courseId, topics: topics.map(({ topicId, mastery, delta }) => ({ topicId, mastery, delta })) };
 }
 
-/** `exercise.attempted`: one observation per topic of the exercise, scored by its share of the points. */
+/**
+ * `exercise.attempted`: one observation per topic of the exercise, scored by its share of the points. Only the first attempt
+ * is evidence: every answer returns the solution, so a later attempt can copy it (first-attempt BKT).
+ */
 export async function applyExerciseAttempt(
   tx: Sql,
   data: EventData<'exercise.attempted'>,
   occurredAt: string,
 ): Promise<MasteryChange | undefined> {
   await recordActivity(tx, data.userId, occurredAt, data.durationSec);
+  if (data.attemptNo > 1) return undefined;
   // The event has no courseId; the topic graph from content.published has it.
   const { rows } = await tx.query<{ course_id: string }>(
     `select course_id from adaptive.topic_items where item_id = any($1::text[])

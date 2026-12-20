@@ -121,6 +121,16 @@ describe('drainSymbolic', () => {
     expect(update?.text).toContain("status = 'GRADING_DEFERRED'");
     expect(update?.values).toEqual([ATTEMPT, USER, QUESTION, 'GRADED', 0, JSON.stringify({ en: 'Not correct.', sv: 'Inte rätt.' }), false]);
     expect(find(calls, 'set grading_status')).toHaveLength(0);
+    expect(find(calls, 'as attempt_no').map((c) => c.values)).toEqual([[ATTEMPT]]);
+  });
+
+  it('emits for an exercise only when this run settled it, and not when it goes on to AI', async () => {
+    const stale = setup({ messages: [{ ...exam, kind: 'exercise' }], updated: false });
+    await drainSymbolic({ db: stale.db, grader: fakeGrader({ verdict: 'INCORRECT', reason: null }).grader });
+    const toAi = setup({ messages: [{ ...exam, kind: 'exercise' }], item: steps });
+    await drainSymbolic({ db: toAi.db, grader: fakeGrader({ verdict: 'INCORRECT', reason: null }).grader });
+    expect(find(stale.calls, 'as attempt_no')).toHaveLength(0);
+    expect(find(toAi.calls, 'as attempt_no')).toHaveLength(0);
   });
 
   it('is idempotent: an item no longer pending, or a user erased, is archived without calling the grader', async () => {

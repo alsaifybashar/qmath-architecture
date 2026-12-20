@@ -187,6 +187,15 @@ describe('resendSender', () => {
     for (let i = 0; i < 6; i++) await expect(bad(email)).rejects.toThrow('status 422');
   });
 
+  it('sends nothing without an API key or a sender address', async () => {
+    let calls = 0;
+    const fetch = async () => (calls++, new Response('{}'));
+    for (const config of [{ apiKey: '', from: 'f' }, { apiKey: 'k', from: ' ' }]) {
+      await expect(resendSender({ ...config, fetch })(email)).rejects.toBeInstanceOf(EmailUnavailableError);
+    }
+    expect(calls).toBe(0);
+  });
+
   it('maps a timeout to unavailable', async () => {
     const send = resendSender({ apiKey: 'k', from: 'f', fetch: async () => Promise.reject(Object.assign(new Error('t'), { name: 'TimeoutError' })) });
     await expect(send(email)).rejects.toBeInstanceOf(EmailUnavailableError);
