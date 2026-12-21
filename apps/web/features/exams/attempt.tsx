@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSaleMessages } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { clearLocal, drainSaves, loadLocal, saveLocal, toAnswer, toDraft, type Draft } from './answers';
 import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamQuestion, type ExamState } from './api';
@@ -69,7 +70,7 @@ export function AnswerInput({ q, draft, onChange, rejected, m }: { q: ExamQuesti
  * backstop). No tutor is offered here: the tutor is closed during an exam (`423 IN_EXAM`).
  */
 export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: string }) {
-  const m = examMessages(locale);
+  const m = useSaleMessages(examMessages(locale));
   const resultHref = `/${locale}/exams/${encodeURIComponent(attemptId)}/result`;
   const [state, setState] = useState<ApiResult<ExamState>>();
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});

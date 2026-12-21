@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useSaleMessages } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { examsApi, type ApiResult, type ExamResult } from './api';
 import { POLL_LIMIT_MS, pollDelay } from './clock';
@@ -9,7 +10,7 @@ import { Markdown } from './stem';
 
 /** Results with per-step feedback; polls while any item is still being graded (api.md §2.8). */
 export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptId: string }) {
-  const m = examMessages(locale);
+  const m = useSaleMessages(examMessages(locale));
   const [result, setResult] = useState<ApiResult<ExamResult>>();
   const [gaveUp, setGaveUp] = useState(false);
   const [run, setRun] = useState(0);

@@ -166,7 +166,7 @@ jobs:
           smoke() { # base_url paths...
             local base="$1" p code m off; shift
             # A module flagged off in client.json (free launch: billing, tutor) has no working health route; skip it.
-            off="$(curl -fsS --max-time 20 ${BYPASS:+-H "x-vercel-protection-bypass: ${BYPASS}"} "${base}/api/config/client.json" \
+            off="$(curl -fsS --max-time 20 --retry 3 --retry-delay 5 --retry-all-errors ${BYPASS:+-H "x-vercel-protection-bypass: ${BYPASS}"} "${base}/api/config/client.json" \
               | jq -r '.modules // {} | to_entries[] | select(.value.enabled == false) | .key')" || off=""
             for p in "$@"; do
               m="$(sed -nE 's#^/api/([a-z]+)/v1/health$#\1#p' <<<"$p")"
@@ -323,7 +323,7 @@ jobs:
           smoke() { # base_url paths...
             local base="$1" p code m off; shift
             # A module flagged off in client.json (free launch: billing, tutor) has no working health route; skip it.
-            off="$(curl -fsS --max-time 20 ${BYPASS:+-H "x-vercel-protection-bypass: ${BYPASS}"} "${base}/api/config/client.json" \
+            off="$(curl -fsS --max-time 20 --retry 3 --retry-delay 5 --retry-all-errors ${BYPASS:+-H "x-vercel-protection-bypass: ${BYPASS}"} "${base}/api/config/client.json" \
               | jq -r '.modules // {} | to_entries[] | select(.value.enabled == false) | .key')" || off=""
             for p in "$@"; do
               m="$(sed -nE 's#^/api/([a-z]+)/v1/health$#\1#p' <<<"$p")"

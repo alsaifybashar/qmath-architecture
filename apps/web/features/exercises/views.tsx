@@ -1,6 +1,7 @@
 'use client';
 
 import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useSaleMessages } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { clearLocal, loadLocal, saveLocal, toAnswer, type Draft } from '../exams/answers';
 import type { ApiResult, Problem } from '../exams/api';
@@ -164,7 +165,7 @@ export function LessonExercises({ locale, lessonId }: { locale: Locale; lessonId
 }
 
 function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }) {
-  const m = exerciseMessages(locale);
+  const m = useSaleMessages(exerciseMessages(locale));
   const [list, setList] = useState<ApiResult<{ items: Exercise[] }>>();
   const [latest, setLatest] = useState<Map<string, Attempt>>();
   useEffect(() => {

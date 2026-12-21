@@ -13,6 +13,8 @@ export interface ExamMessages {
   loading: string;
   loadFailed: string;
   premiumRequired: string;
+  /** premiumRequired while billing is off: nothing to upgrade to yet. */
+  unavailable: string;
   maintenance: string;
   retry: string;
   timeLeft: string;
@@ -60,6 +62,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     loading: 'Loading…',
     loadFailed: 'This could not be loaded. Check your connection and try again.',
     premiumRequired: 'This exam is part of Premium.',
+    unavailable: 'This exam is not available yet.',
     maintenance: 'Exams are under maintenance. Your answers are kept; try again shortly.',
     retry: 'Try again',
     timeLeft: 'Time left',
@@ -112,6 +115,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     loading: 'Laddar…',
     loadFailed: 'Det gick inte att ladda. Kontrollera anslutningen och försök igen.',
     premiumRequired: 'Det här provet ingår i Premium.',
+    unavailable: 'Det här provet är inte tillgängligt än.',
     maintenance: 'Proven har underhåll. Dina svar sparas; försök igen om en stund.',
     retry: 'Försök igen',
     timeLeft: 'Tid kvar',

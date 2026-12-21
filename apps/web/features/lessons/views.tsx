@@ -1,8 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { isAvailable } from '../../components/shell/client-config';
-import { useModuleStatuses } from '../../components/shell/module-status';
+import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { catalogPath, findLesson, isCatalog, isLesson, isOutline, outlinePath, tutorHref, type Loaded } from './bundles';
 import { lessonMessages, type LessonMessages } from './messages';
@@ -17,14 +16,14 @@ const coursesHref = (locale: Locale) => `/${locale}/courses`;
 const courseHref = (locale: Locale, courseId: string) => `${coursesHref(locale)}/${encodeURIComponent(courseId)}`;
 
 /** With billing off (free launch) nothing is for sale: no Premium badge and no upgrade prompt. */
-const useBilling = () => isAvailable(useModuleStatuses(), 'billing');
+const useBilling = () => useShown('billing');
 
 function Pending({ loaded, m }: { loaded: Exclude<Loaded<unknown>, { state: 'ok' }>; m: LessonMessages }) {
-  const billing = useBilling();
+  const { premiumRequired } = useSaleMessages(m);
   if (loaded.state === 'loading') return <p role="status">{m.loading}</p>;
   return (
     <div role="alert" className="qm-notice">
-      <p>{loaded.state !== 'premium' ? m.loadFailed : billing ? m.premiumRequired : m.unavailable}</p>
+      <p>{loaded.state === 'premium' ? premiumRequired : m.loadFailed}</p>
     </div>
   );
 }
@@ -95,7 +94,7 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const entry = outline.state === 'ok' ? findLesson(outline.data, lessonId) : undefined;
   const lesson = useBundle(entry?.bundlePath, isLesson);
-  const tutor = isAvailable(useModuleStatuses(), 'tutor');
+  const tutor = useShown('tutor');
   const back = (
     <p>
       <a href={courseHref(locale, courseId)}>{m.backToCourse}</a>

@@ -1,19 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { isAvailable } from '../../components/shell/client-config';
-import { useModuleStatuses } from '../../components/shell/module-status';
+import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamTemplate } from './api';
 import { examMessages, problemText } from './messages';
 
 export function ExamTemplates({ locale }: { locale: Locale }) {
-  const m = examMessages(locale);
+  const m = useSaleMessages(examMessages(locale));
   const [templates, setTemplates] = useState<ApiResult<{ items: ExamTemplate[] }>>();
   const [starting, setStarting] = useState<string>();
   const [error, setError] = useState<string>();
   // With billing off (free launch) nothing is for sale, so no Premium badge.
-  const billing = isAvailable(useModuleStatuses(), 'billing');
+  const billing = useShown('billing');
   const load = () => void examsApi.templates().then(setTemplates);
   useEffect(load, []);
 
