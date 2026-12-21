@@ -33,15 +33,15 @@ insert into content.items (id, course_id, item_type, question_id, position, titl
 on conflict (id) do nothing;
 
 -- mc options are the same in both locales: the answer key is one list of option IDs for every locale.
-insert into content.questions (question_id, version, type, stem, answer_key, solution, author_id) values
+insert into content.questions (question_id, version, type, stem, answer_key, solution, options, author_id) values
   ('01JDEVSEEDEXERC1SE10000000', 1, 'numeric',
    '{"en": "Compute $\\lim_{x \\to 2} (3x + 1)$.", "sv": "Beräkna $\\lim_{x \\to 2} (3x + 1)$."}', '7',
    '{"en": "$3x + 1$ is continuous, so substitute $x = 2$: $3 \\cdot 2 + 1 = 7$.", "sv": "$3x + 1$ är kontinuerlig, så sätt in $x = 2$: $3 \\cdot 2 + 1 = 7$."}',
-   :'admin_uid'),
+   null, :'admin_uid'),
   ('01JDEVSEEDEXERC1SE20000000', 1, 'mc',
    '{"en": "What is $\\lim_{x \\to 0} x$?", "sv": "Vad är $\\lim_{x \\to 0} x$?"}', '["0"]',
    '{"en": "$x$ is continuous, so the limit is its value at $0$, which is $0$.", "sv": "$x$ är kontinuerlig, så gränsvärdet är värdet i $0$, alltså $0$."}',
-   :'admin_uid')
+   '["0", "1", "2"]', :'admin_uid')
 on conflict do nothing;
 
 insert into content.item_versions (item_id, version, locale, status, body, author_id, reviewer_id, reviewed_at)
@@ -51,9 +51,7 @@ from (values
   ('01JDEVSEED1ESS0N1000000000', 2, 'sv', '{"title": "Gränsvärden", "chapter": {"id": "ch1", "title": "Grunder"}, "markdown": "Ett gränsvärde beskriver vad $f(x)$ närmar sig när $x$ går mot $a$.\n\n$$\\lim_{x \\to 2} (3x + 1) = 7$$"}'),
   ('01JDEVSEED1ESS0N2000000000', 1, 'en', '{"title": "Derivatives", "chapter": {"id": "ch1", "title": "Basics"}, "markdown": "The derivative of $x^2$ is $2x$."}'),
   ('01JDEVSEED1ESS0N2000000000', 2, 'sv', '{"title": "Derivator", "chapter": {"id": "ch1", "title": "Grunder"}, "markdown": "Derivatan av $x^2$ är $2x$."}'),
-  -- An exercise version holds both locales at its question's version, shaped like the CMS writes it (content/admin), except
-  -- `options`. shortcut: the CMS cannot write mc options yet (QuestionWrite has none); a CMS-made mc exercise shows
-  -- noOptions. Drop once it can.
+  -- An exercise version holds both locales at its question's version, shaped like the CMS writes it (content/admin).
   ('01JDEVSEEDEXERC1SE10000000', 1, 'en', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "numeric", "markdown": "Compute $\\lim_{x \\to 2} (3x + 1)$.", "stem": "Compute $\\lim_{x \\to 2} (3x + 1)$."}'),
   ('01JDEVSEEDEXERC1SE10000000', 1, 'sv', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "numeric", "markdown": "Beräkna $\\lim_{x \\to 2} (3x + 1)$.", "stem": "Beräkna $\\lim_{x \\to 2} (3x + 1)$."}'),
   ('01JDEVSEEDEXERC1SE20000000', 1, 'en', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "mc", "markdown": "What is $\\lim_{x \\to 0} x$?", "stem": "What is $\\lim_{x \\to 0} x$?", "options": ["0", "1", "2"]}'),

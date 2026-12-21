@@ -168,7 +168,8 @@ describe('CMS routes', () => {
     ]);
     expect(audits.some((a) => a.action === 'cms.question.update' && a.targetType === 'question' && a.targetId === QID)).toBe(true);
     for (const bad of [{ ...question, answerKey: undefined }, { ...question, type: 'essay' }, { ...question, units: 'x'.repeat(33) }, { ...question, rubric: [{ step: 's' }] }, { ...question, extra: 1 },
-      { ...question, solution: { en: 'x'.repeat(20_001), sv: 'ok' } }, { ...question, solution: { en: 'ok' } }, { ...question, solution: { en: 'a', sv: 'b', de: 'c' } }]) {
+      { ...question, solution: { en: 'x'.repeat(20_001), sv: 'ok' } }, { ...question, solution: { en: 'ok' } }, { ...question, solution: { en: 'a', sv: 'b', de: 'c' } },
+      { ...question, options: ['only'] }, { ...question, options: ['a', ''] }, { ...question, options: ['a', 'x'.repeat(65)] }, { ...question, options: Array.from({ length: 11 }, (_, i) => `${i}`) }]) {
       expect((await invoke(api.createQuestion, req('/question-bank', 'POST', bad), args({}))).status).toBe(400);
     }
     expect((await invoke(api.updateQuestion, req('/question-bank/nope', 'PUT', question), args({ questionId: 'nope' }))).status).toBe(404);

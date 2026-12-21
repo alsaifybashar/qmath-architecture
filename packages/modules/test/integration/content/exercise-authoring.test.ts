@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createContentAdmin } from '../../../src/content/admin/index.js';
 import { createExamContentSource } from '../../../src/content/exam-source/index.js';
 import { createContentPublisher } from '../../../src/content/publisher/index.js';
+import { toExercise } from '../../../src/content/domain/catalog.js';
 import { publishedExercises } from '../../../src/content/repo/content-repo.js';
 import { rolledBackContentDb } from './rolled-back-db.js';
 
@@ -74,6 +75,45 @@ describe.skipIf(url === undefined)('exercise authoring (ADR-0049) against Postgr
         { itemId: exam.itemId, itemType: 'examQuestion' },
         { itemId: id, itemType: 'exercise' },
       ]);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('round-trips mc options from the CMS to the grading pack and the student exercise list (F-08)', async () => {
+    const { db, rollback } = await rolledBackContentDb(url as string);
+    try {
+      const author: AdminIdentity = { adminId: ulid(), groups: ['cms-editor'] };
+      const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
+      const cms = createContentAdmin(db);
+      const { courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } });
+      const lesson = await cms.createLesson(author, courseId, { title: { en: 'Lesson', sv: 'Lektion' } });
+      const options = ['$6$', '$7$', '$8$'];
+      const mc = { type: 'mc' as const, stem, answerKey: ['$7$'], options, solution, lessonId: lesson.itemId, topicIds: [TOPIC] };
+      const { options: _none, ...noOptions } = mc;
+      await expect(cms.createExercise(author, courseId, noOptions)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+
+      const { questionId: id } = await cms.createExercise(author, courseId, mc);
+      const { items } = await cms.listQuestions(author, { cursor: { id: ulid() }, limit: 50 });
+      expect(items.find((q) => q.questionId === id)).toMatchObject({ options, answerKey: ['$7$'] });
+
+      const packs = new Map<string, string>();
+      const publish = createContentPublisher({
+        db,
+        store: { putPublic: async () => undefined, putPremium: async () => undefined, putPrivate: async (key, json) => void packs.set(key, json) },
+        purge: async () => undefined,
+      });
+      await cms.submitVersion(author, id, 1);
+      await cms.approveVersion(approver, id, 1);
+      await cms.publishVersion(approver, id, 1, { correlationId: CORR });
+      expect((await publish()).succeeded).toBe(1);
+
+      const pack = JSON.parse(packs.get(`grading-packs/${id}/1.json`) ?? '{}');
+      expect(pack.bodies.en.options).toEqual(options);
+      expect(pack.bodies.sv.options).toEqual(options);
+      expect(pack.question.answerKey).toEqual(['$7$']);
+      const [listed] = await db.run({ kind: 'system' }, (tx) => publishedExercises(tx, courseId, lesson.itemId, 'sv', false));
+      expect(listed && toExercise(listed)).toEqual({ exerciseId: id, type: 'mc', stem: stem.sv, options });
     } finally {
       await rollback();
     }

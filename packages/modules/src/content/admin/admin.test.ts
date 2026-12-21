@@ -314,7 +314,7 @@ describe('content admin port', () => {
     const QID = '01JTESTQVEST10N00000000000';
     const stem = { en: 'What is 2+2?', sv: 'Vad är 2+2?' };
     const qRow = (over: Record<string, unknown> = {}) => ({
-      question_id: QID, version: 1, type: 'numeric', stem, answer_key: 4, tolerance: '0.01', units: null, symbolic_form: null, rubric: null, solution: null, created_at: T, ...over,
+      question_id: QID, version: 1, type: 'numeric', stem, answer_key: 4, tolerance: '0.01', units: null, symbolic_form: null, rubric: null, solution: null, options: null, created_at: T, ...over,
     });
 
     it('keeps a student identity out', async () => {
@@ -354,7 +354,12 @@ describe('content admin port', () => {
     it('checks the answer key against the type, and needs a rubric for AI grading', async () => {
       const { port, calls } = setup();
       for (const input of [
-        { type: 'mc' as const, stem, answerKey: [] },
+        { type: 'mc' as const, stem, answerKey: [], options: ['a', 'b'] },
+        { type: 'mc' as const, stem, answerKey: ['a'] },
+        { type: 'mc' as const, stem, answerKey: ['c'], options: ['a', 'b'] },
+        { type: 'mc' as const, stem, answerKey: ['a'], options: ['a', 'a'] },
+        { type: 'mc' as const, stem, answerKey: ['a'], options: ['a', '<img src=x>'] },
+        { type: 'numeric' as const, stem, answerKey: 4, options: ['4', '5'] },
         { type: 'tf' as const, stem, answerKey: 'yes' },
         { type: 'numeric' as const, stem, answerKey: '4' },
         { type: 'symbolic' as const, stem, answerKey: '' },
@@ -453,6 +458,23 @@ describe('content admin port', () => {
         expect(item?.values).toEqual([id, COURSE, 'exercise', id, false, ['t1'], EDITOR.adminId, null, LESSON]);
         expect(versions(calls)).toEqual([[id, 1, JSON.stringify({ type: 'numeric', lessonId: LESSON })]]);
         expect(calls.find((c) => c.text.includes('insert into content.questions'))?.values.slice(0, 2)).toEqual([id, 1]);
+      });
+
+      it('stores mc options on the question and copies them into every exercise version, created, saved or attached', async () => {
+        const options = ['$0$', '$1$'];
+        const mc = { type: 'mc' as const, stem, answerKey: ['$0$'], options };
+        const created = setup((text) =>
+          text.includes('from content.courses c') ? [courseRow()] : text.includes("item_type = 'lesson'") ? [{ topic_ids: ['t1'] }] : text.includes('insert into content.questions') ? [qRow({ type: 'mc', answer_key: ['$0$'], options })] : [],
+        );
+        expect((await created.port.createExercise(EDITOR, COURSE, { ...mc, lessonId: LESSON })).options).toEqual(options);
+        expect(created.calls.find((c) => c.text.includes('insert into content.questions'))?.values[11]).toBe(JSON.stringify(options));
+        expect(versions(created.calls)[0]?.[2]).toBe(JSON.stringify({ type: 'mc', lessonId: LESSON, options }));
+        const saved = bank({ version: 2, type: 'mc' }, [examItem, exerciseItem]);
+        await saved.port.updateQuestion(EDITOR, QID, mc);
+        expect(versions(saved.calls).map((v) => v[2])).toEqual([null, JSON.stringify({ type: 'mc', lessonId: LESSON, options })]);
+        const attached = bank({ version: 4, type: 'mc', options }, [examItem], [{ topic_ids: [] }]);
+        await attached.port.attachItem(EDITOR, QID, { itemType: 'exercise', lessonId: LESSON });
+        expect(versions(attached.calls)[0]?.[2]).toBe(JSON.stringify({ type: 'mc', lessonId: LESSON, options }));
       });
 
       it('refuses a lesson of another course, and no topics anywhere, writing nothing', async () => {
