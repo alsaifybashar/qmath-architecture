@@ -74,10 +74,10 @@ From README §11.5, enforced as described in [`retention.md`](../../operations/r
 | Recipient | Role | Data | Location | Status at launch |
 |---|---|---|---|---|
 | Vercel | Processor | Requests, logs; static non-personal assets on the global CDN | Functions `fra1` (ADR-0050); CDN global for non-personal files only | In use |
-| Supabase | Processor | Database, Auth, Storage, platform logs | `eu-central-1` | In use; `qmath-prod` on Pro |
-| AWS | Processor | Off-site backup dumps, admin audit copy, erasure ledger | `eu-north-1` (a second EU region, README §16 Q12) | In use for backups and audit. Bedrock not used |
-| Resend | Processor | Email address, message content (service messages) | EU region of the sending domain | In use for Auth and notification email (D-10) |
-| Sentry | Processor | Error reports without PII by design | EU (`*.ingest.de.sentry.io` only) | In use |
+| Supabase | Processor | Database, Auth, Storage, platform logs | `eu-central-1` | In use for `qmath-dev`. Required at launch: `qmath-prod` on the Pro plan |
+| AWS | Processor | Off-site backup dumps, admin audit copy, erasure ledger | `eu-north-1` (a second EU region, README §16 Q12) | Required at launch for the off-site backups, the audit copy and the erasure ledger; not set up yet. Bedrock not used |
+| Resend | Processor | Email address, message content (service messages) | EU region of the sending domain | Required at launch for Auth and notification email (D-10); not set up yet |
+| Sentry | Processor | Error reports without PII by design | EU (`*.ingest.de.sentry.io` only) | Required at launch; not set up yet |
 | GitHub | Processor | Code and CI; no student data (CI uses synthetic data) | — | In use |
 | Google, Microsoft, Apple | Independent controllers | Social sign-in | — | Only if configured at launch (PLT-05) |
 | Anthropic (via Bedrock), Stripe, PostHog | — | — | — | Not used at launch |
@@ -105,7 +105,7 @@ Likelihood and severity are after the listed measures. STRIDE IDs refer to [`str
 
 ## 7. Accepted decisions and their conditions
 
-The PO decided these on 2026-12-21 or earlier. Each condition must hold at launch (see [`launch-checklist.md`](../../operations/launch-checklist.md)).
+The user (as PO) decided the launch scope, D-03, D-04 and D-18 (accept, with the conditions below) and D-13 (no external penetration test) on 2026-12-21; the other rows were decided earlier. Each condition must hold at launch (see [`launch-checklist.md`](../../operations/launch-checklist.md)).
 
 | Decision | What is accepted | Condition | Revisit |
 |---|---|---|---|
@@ -115,7 +115,7 @@ The PO decided these on 2026-12-21 or earlier. Each condition must hold at launc
 | D-13 | No external penetration test before launch (ADR-0051) | Compensating controls: the STRIDE pass, the security review, the Firewall rules | Before billing or the tutor launches, or at 1,000 registered students, whichever is first |
 | D-18 | Each module database URL is full-power for its module: whoever holds it can act as any student of that module (prelaunch C-05) | The URLs are secrets in Vercel only, scoped to Production for prod, and rotated through RB-04 | If an assessment finds a server-side injection path: fund narrower login roles |
 | D-07 | Inactivity erasure not built at launch | A dated task to build it within 6 months; the first inactivity erasure would fall 24 months after sign-up | 6 months after launch |
-| D-09 | Sentry and PostHog retention | 30 days each | — |
+| D-09 | Sentry and PostHog retention | 30 days each. Accepted by the user on 2026-12-20; **the DPO still has to confirm it** (§8) | — |
 | D-12 | CSP is report-only at first | Enforced in prod after one week of clean reports on dev | Launch + 1 week |
 | D-14 | The tutor is untested against Bedrock | The tutor stays off | Before the tutor launches |
 | D-15 | No vendor SLA below Supabase Team and Vercel Enterprise | Availability 99.5 % is best effort | — |
@@ -129,8 +129,9 @@ The PO decided these on 2026-12-21 or earlier. Each condition must hold at launc
 5. README §16 Q11–Q12: the global CDN for static, non-personal files; the off-site backup copy in a second EU region.
 6. README §16 Q14: lawful basis for the learner profile (P3) and for analytics (P7).
 7. Minors: Sweden sets the age of consent for information society services at 13. Confirm the minimum age, the consent wording for 13–17, and whether sign-up needs an age statement.
-8. Supabase platform log retention (API, Postgres, Auth, Storage): accept the plan default or require at most 30 days (retention.md).
-9. Confirm the breach roles in README §11.7 and RB-09 while there is one maintainer (ADR-0048).
+8. D-09: confirm 30 days of retention for Sentry and PostHog, as the user accepted on 2026-12-20.
+9. Supabase platform log retention (API, Postgres, Auth, Storage): accept the plan default or require at most 30 days (retention.md).
+10. Confirm the breach roles in README §11.7 and RB-09 while there is one maintainer (ADR-0048).
 
 ## 9. Residual risk and review
 
