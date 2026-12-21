@@ -92,7 +92,15 @@ The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step
     3. SQL editor: `alter role qm_<module>_login password '<new>';`. Do not save the SQL.
     4. Check from an operator machine: `psql "<new URL>?sslmode=require" -c 'select current_user'`. Good: the role name.
     5. Redeploy the projects from step 2.
-    6. Check: `GET /api/<module>/v1/health` on `qmath-web` returns 200 (it checks the database login). For `qm_admin_login`: `GET /api/admin/v1/health` on `qmath-admin` from an allowlisted IP. For `qm_admin_consumer_login`: the Vercel logs show 200 from `POST /api/internal/consumers/admin` and `admin_events` drains.
+    6. Check each project that holds the URL:
+       - `qmath-web`: `GET /api/<module>/v1/health` returns 200 (it checks the database login).
+       - `qm_admin_login` (`qmath-admin`): signed in to the console as an `admin-support` admin at `aal2`, from an allowlisted IP, open the health view. Good: it loads and writes a `health.view` row to `admin.audit_log`.
+       - The module URLs that `qmath-admin` also holds, one read each in the console (an `admin-super` admin passes every role):
+         - `PROFILE_DATABASE_URL`: Users → search for a known user (`account.search`). Good: the user is found.
+         - `CONTENT_DATABASE_URL`: Content → the course list loads (`cms.course.list`).
+         - `BILLING_DATABASE_URL`: Users → a user → Billing (`user.billing.view`, `admin-finance`). Good: the subscription shows. A user with a Stripe customer answers 503 while `STRIPE_SECRET_KEY` is unset, so pick one without.
+         - `TUTOR_DATABASE_URL`: no console page reads it yet; in the signed-in console tab, open `/api/admin/v1/ai/spend-cap` (`admin-super`, `ai.spend-cap.view`). Good: 200 with the current cap.
+       - `qm_admin_consumer_login` (`qmath-web`): the Vercel logs show 200 from `POST /api/internal/consumers/admin` and `admin_events` drains.
     7. After a suspected leak of `qm_admin_login` or a module URL that can set `qm.actor` (prelaunch A-05, C-05): check `admin.admins` and `admin.audit_log` for rows nobody expects.
 - **Rollback:** restore the previous value while it is still valid. For a database login: `alter role ... password '<old>'` and redeploy, but never after a suspected leak; fix forward instead.
 - **Escalation:** owner → backup. Record every rotation in the admin audit log.
