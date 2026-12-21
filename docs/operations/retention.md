@@ -20,6 +20,7 @@ This page shows how each period in the README retention schedule ([README §11.5
 | In-app notifications | 90 days | `notifications.inbox.expires_at` (capped at +90 d); `notifications-retention` (04:45) | schedule.test.sql |
 | Billing invoice references | 7 years | `billing.invoices.expires_at` (default +7 y); `billing-retention` (04:30) | schedule.test.sql |
 | Outbox / processed events / tombstones | 30 / 7 / 35 days | `event-tables-purge` (03:15), which refuses shorter windows | `events/retention.test.sql`; schedule.test.sql |
+| Event and config queue dead letters / archives | 14 / 7 days | `event-queues-purge` (03:20) on every `<module>_events_dlq`, `<module>_config_dlq` and the `<module>_events`, `<module>_config` archives. Internal queues (`exams_symbolic`, `content_publish`, …) are not covered: only notifications purges its own | `events/queue_purge.test.sql`; schedule.test.sql |
 | Application logs | Plan default, at most 30 days | Platform settings, below | Dashboard |
 | Admin audit | 2 years | `admin.audit_log.retain_until` (+2 y); `admin-retention` (03:45) deletes rows only once they are copied off-site. S3 `audit/`: 731 days | schedule.test.sql; `admin/schema.test.sql` (unexported rows stay); policies.test.mjs |
 | Erasure ledger | ≈ 100 days | S3 `erasure-ledger/`: Object Lock 100 days, expiry 101 days. The database copy `profile.erased` is deleted after 100 days by `profile-retention` (03:30) | policies.test.mjs; schedule.test.sql |

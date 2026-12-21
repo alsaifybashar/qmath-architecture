@@ -2,7 +2,7 @@
 -- Each check runs the job's own cron command, so an unscheduled, renamed or inactive job fails here. Stores outside
 -- Postgres (logs, backups, the erasure ledger and audit copy in S3) are covered in docs/operations/retention.md.
 begin;
-select plan(23);
+select plan(24);
 
 create function pg_temp.run_job(p_job text) returns void language plpgsql as $$
 declare
@@ -16,7 +16,7 @@ $$;
 
 select set_has(
   $$select jobname from cron.job where active and schedule ~ '^[0-9]+ [0-9]+ \* \* \*$'$$,
-  $$values ('event-tables-purge'), ('profile-retention'), ('admin-retention'), ('exams-retention'), ('tutor-retention'),
+  $$values ('event-tables-purge'), ('event-queues-purge'), ('profile-retention'), ('admin-retention'), ('exams-retention'), ('tutor-retention'),
            ('analytics-retention'), ('billing-retention'), ('adaptive-retention'), ('planner-retention'),
            ('notifications-retention'), ('gamification-retention')$$,
   'every module retention job is active and runs daily'
@@ -123,6 +123,10 @@ select results_eq($$select invoice_id, expires_at from billing.invoices where in
 -- Outbox rows / processed-event keys / tombstones: 30 / 7 / 35 days. The windows are tested in events/retention.test.sql.
 select is((select command from cron.job where jobname = 'event-tables-purge'), 'select platform.purge_event_tables()',
           'events: the nightly purge uses the 7/30/35-day default windows');
+
+-- Event dead letters / event archives: 14 / 7 days. The windows are tested in events/queue_purge.test.sql.
+select is((select command from cron.job where jobname = 'event-queues-purge'), 'select platform.purge_event_queues()',
+          'events: the nightly queue purge removes old dead letters and archives');
 
 -- Admin audit: 2 years, purged only once copied to the Object Lock bucket.
 select set_config('qm.actor', 'system', true);
