@@ -118,17 +118,21 @@ describe('sendEmailBatch', () => {
     expect(calls[0]?.values).toEqual([10, 60, 5, 'notifications_email']);
   });
 
-  it('stops the batch while the provider is unavailable', async () => {
-    const { deps, sent } = setup(
-      { messages: [job(), job({ key: 'evt-2' })] },
+  it('calls the provider once while it is unavailable, and still drops a job that needs no send', async () => {
+    let sends = 0;
+    const { deps, deleted } = setup(
+      // No preference row: product email needs marketing consent, so the third job is skipped without a send.
+      { messages: [job(), job({ key: 'evt-2' }), job({ key: 'evt-3', kind: 'product' })] },
       {
         send: async () => {
+          sends += 1;
           throw new EmailUnavailableError('status 503');
         },
       },
     );
-    expect(await sendEmailBatch(deps)).toMatchObject({ read: 2, failed: 1 });
-    expect(sent).toHaveLength(0);
+    expect(await sendEmailBatch(deps)).toMatchObject({ read: 3, failed: 2, skipped: 1 });
+    expect(sends).toBe(1);
+    expect(deleted()).toEqual(['3']);
   });
 
   it('starts no send after the deadline', async () => {
