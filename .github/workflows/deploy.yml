@@ -81,6 +81,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      statuses: read
     env:
       GH_TOKEN: ${{ github.token }}
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -137,6 +138,18 @@ jobs:
         env:
           TARGET: ${{ vars.VERCEL_DEV_TARGET || 'production' }}
         run: |
+          # Vercel's monorepo skip ("Skipped - Not affected") leaves a project's deployment of this commit CANCELED. Only
+          # its GitHub commit status "Vercel – qmath-<name>" tells that apart from a real cancel; the status can lag the
+          # API, so it is read a few times.
+          skipped() { # name
+            local i desc
+            for i in 1 2 3 4; do
+              desc="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/statuses?per_page=100" \
+                | jq -rs --arg c "Vercel – qmath-$1" 'add | map(select(.context == $c))[0].description // ""')"
+              case "$desc" in Skipped*) return 0 ;; "") [ "$i" -lt 4 ] && sleep 15 ;; *) return 1 ;; esac
+            done
+            return 1
+          }
           wait_ready() { # name project_id
             local deadline=$((SECONDS + 1500)) json state
             while [ "$SECONDS" -lt "$deadline" ]; do
@@ -146,7 +159,18 @@ jobs:
               echo "$1: $state" >&2
               case "$state" in
                 READY) echo "${1}_url=https://$(jq -r '.deployments[0].url' <<<"$json")" >> "$GITHUB_OUTPUT"; return 0 ;;
-                ERROR|CANCELED) echo "::error::Vercel $1 deployment is $state"; return 1 ;;
+                CANCELED)
+                  if skipped "$1"; then
+                    # Not affected by this commit: smoke what the project serves now, its latest READY deployment.
+                    url="$(curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" \
+                      "https://api.vercel.com/v6/deployments?teamId=${VERCEL_ORG_ID}&projectId=$2&target=${TARGET}&state=READY&limit=1" \
+                      | jq -r '.deployments[0].url // empty')"
+                    if [ -z "$url" ]; then echo "::error::Vercel skipped $1 and it has no READY deployment to smoke"; return 1; fi
+                    echo "::notice::Vercel skipped $1 as not affected by this commit; smoking its latest READY deployment"
+                    echo "${1}_url=https://${url}" >> "$GITHUB_OUTPUT"; return 0
+                  fi
+                  echo "::error::Vercel $1 deployment is $state"; return 1 ;;
+                ERROR) echo "::error::Vercel $1 deployment is $state"; return 1 ;;
               esac
               sleep 15
             done
@@ -201,6 +225,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      statuses: read
     env:
       GH_TOKEN: ${{ github.token }}
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -274,6 +299,18 @@ jobs:
             curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" \
               "https://api.vercel.com/v6/deployments?teamId=${VERCEL_ORG_ID}&projectId=$1&target=production&limit=$2$3"
           }
+          # Vercel's monorepo skip ("Skipped - Not affected") leaves a project's deployment of this commit CANCELED. Only
+          # its GitHub commit status "Vercel – qmath-<name>" tells that apart from a real cancel; the status can lag the
+          # API, so it is read a few times.
+          skipped() { # name
+            local i desc
+            for i in 1 2 3 4; do
+              desc="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/statuses?per_page=100" \
+                | jq -rs --arg c "Vercel – qmath-$1" 'add | map(select(.context == $c))[0].description // ""')"
+              case "$desc" in Skipped*) return 0 ;; "") [ "$i" -lt 4 ] && sleep 15 ;; *) return 1 ;; esac
+            done
+            return 1
+          }
           wait_ready() { # name project_id
             local deadline=$((SECONDS + 1500)) json state
             while [ "$SECONDS" -lt "$deadline" ]; do
@@ -282,7 +319,14 @@ jobs:
               echo "$1: $state" >&2
               case "$state" in
                 READY) echo "${1}_id=$(jq -r '.deployments[0].uid' <<<"$json")" >> "$GITHUB_OUTPUT"; return 0 ;;
-                ERROR|CANCELED) echo "::error::Vercel $1 production deployment is $state"; return 1 ;;
+                CANCELED)
+                  if skipped "$1"; then
+                    # Not affected by this commit: an empty <name>_id keeps what serves now, unpromoted and not rolled back.
+                    echo "::notice::Vercel skipped $1 as not affected by this commit; production keeps its current deployment"
+                    echo "${1}_id=" >> "$GITHUB_OUTPUT"; return 0
+                  fi
+                  echo "::error::Vercel $1 production deployment is $state"; return 1 ;;
+                ERROR) echo "::error::Vercel $1 production deployment is $state"; return 1 ;;
               esac
               sleep 15
             done
@@ -308,8 +352,12 @@ jobs:
         run: |
           # Marked before the first call, so a half-finished promotion is also rolled back.
           echo "started=true" >> "$GITHUB_OUTPUT"
-          VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_WEB" npx --yes "$VERCEL_CLI" promote "$WEB_ID" --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
-          VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_ADMIN" npx --yes "$VERCEL_CLI" promote "$ADMIN_ID" --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+          if [ -n "$WEB_ID" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_WEB" npx --yes "$VERCEL_CLI" promote "$WEB_ID" --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+          fi
+          if [ -n "$ADMIN_ID" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_ADMIN" npx --yes "$VERCEL_CLI" promote "$ADMIN_ID" --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+          fi
 
       # Web only: the admin app is behind the Vercel Firewall IP allowlist, which refuses GitHub's runners (STRIDE N-03,
       # decided 2026-12-21). Check the admin console by hand after each release (launch checklist row 1.8).
@@ -354,15 +402,18 @@ jobs:
       - name: Instant rollback to the previous production deployment
         if: failure() && steps.promote.outputs.started == 'true'
         env:
+          WEB_ID: ${{ steps.vercel.outputs.web_id }}
+          ADMIN_ID: ${{ steps.vercel.outputs.admin_id }}
           WEB_PREVIOUS: ${{ steps.vercel.outputs.web_previous_id }}
           ADMIN_PREVIOUS: ${{ steps.vercel.outputs.admin_previous_id }}
         run: |
           echo "::error::Production failed after promotion. Rolling back. Follow ${RUNBOOK} for the follow-up."
           status=0
-          if [ -n "$WEB_PREVIOUS" ]; then
+          # A project Vercel skipped (empty <name>_id) was not promoted, so it has nothing to roll back.
+          if [ -n "$WEB_ID" ] && [ -n "$WEB_PREVIOUS" ]; then
             VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_WEB" npx --yes "$VERCEL_CLI" rollback "$WEB_PREVIOUS" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" || status=1
           fi
-          if [ -n "$ADMIN_PREVIOUS" ]; then
+          if [ -n "$ADMIN_ID" ] && [ -n "$ADMIN_PREVIOUS" ]; then
             VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_ADMIN" npx --yes "$VERCEL_CLI" rollback "$ADMIN_PREVIOUS" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" || status=1
           fi
           if [ "$status" -ne 0 ]; then echo "::error::Automatic rollback failed: run RB-03 by hand (${RUNBOOK})."; fi
