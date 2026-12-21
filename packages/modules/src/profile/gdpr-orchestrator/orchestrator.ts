@@ -43,8 +43,8 @@ export interface FinalizeDeps {
 /**
  * Finalises an erasure every participant has acknowledged, in the order events.md §6.1 fixes:
  * 1. delete the profile module's rows and outbox rows; 2. write the ledger (fail closed: no ledger, no finalisation);
- * 3. in one transaction (profile.complete_erasure): profile.erased, the tombstone, the Supabase Auth user (last) and
- * COMPLETED, with user.erasure.finalized. Every step is idempotent, so the hourly check retries a failed run.
+ * 3. in one transaction: the user's Supabase Auth audit-log rows (profile.purge_auth_audit_log), then
+ * (profile.complete_erasure) profile.erased, the tombstone, the Supabase Auth user (last) and COMPLETED, with user.erasure.finalized. Every step is idempotent, so the hourly check retries a failed run.
  */
 export async function finalizeErasure(deps: FinalizeDeps, erasureRequestId: string): Promise<'finalized' | 'not-ready'> {
   const now = deps.now ?? (() => new Date());
@@ -71,6 +71,7 @@ export async function finalizeErasure(deps: FinalizeDeps, erasureRequestId: stri
   });
 
   await deps.db.run(SYSTEM, async (tx) => {
+    await tx.query('select profile.purge_auth_audit_log($1)', [erasureRequestId]);
     const { rows } = await tx.query<{ user_id: string | null }>('select profile.complete_erasure($1) as user_id', [erasureRequestId]);
     const userId = rows[0]?.user_id;
     if (userId) {
