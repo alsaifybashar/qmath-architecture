@@ -21,7 +21,8 @@ export interface TrackerDeps {
   consent: () => Consent | undefined;
   /** Resolves true when the batch was taken (or refused for good), false to retry once. */
   send: (body: string, idempotencyKey: string) => Promise<boolean>;
-  sessionId: string;
+  /** Called only for an event that is allowed, so no session ID is stored before consent. */
+  sessionId: () => string;
   now?: () => Date;
 }
 
@@ -44,7 +45,7 @@ export function createTracker(deps: TrackerDeps) {
       if (!allows(deps.consent(), category)) return;
       // shortcut: past 500 queued events the oldest are dropped; raise if one page ever produces more between flushes.
       if (queue.length >= MAX_QUEUE) queue.shift();
-      queue.push({ name, ts: now().toISOString(), category, sessionId: deps.sessionId, props, ...extra });
+      queue.push({ name, ts: now().toISOString(), category, sessionId: deps.sessionId(), props, ...extra });
     } catch {
       // Never into the UI.
     }

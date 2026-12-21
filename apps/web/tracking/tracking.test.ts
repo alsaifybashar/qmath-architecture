@@ -15,7 +15,7 @@ function setup(initial: Consent | undefined) {
   let current = initial;
   const sent: unknown[] = [];
   const send = vi.fn(async (body: string, _key: string) => (sent.push(...(JSON.parse(body) as { events: unknown[] }).events), true));
-  const tracker = createTracker({ consent: () => current, send, sessionId: 'S', now: () => new Date('2026-12-13T10:00:00Z') });
+  const tracker = createTracker({ consent: () => current, send, sessionId: () => 'S', now: () => new Date('2026-12-13T10:00:00Z') });
   return { tracker, send, sent, set: (c: Consent | undefined) => (current = c) };
 }
 
@@ -27,6 +27,18 @@ describe('tracker', () => {
     tracker.track('app.error', 'essential', { code: 'X' });
     await tracker.flush();
     expect(sent).toEqual([{ name: 'app.error', ts: '2026-12-13T10:00:00.000Z', category: 'essential', sessionId: 'S', props: { code: 'X' } }]);
+  });
+
+  it('asks for the session ID only when an allowed event is queued, so none is stored before consent', () => {
+    const sessionId = vi.fn(() => 'S');
+    const state: { consent?: Consent } = {};
+    const tracker = createTracker({ consent: () => state.consent, send: async () => true, sessionId });
+    tracker.track('page.view', 'analytics', { path: '/en' });
+    tracker.track('device.signals', 'deviceSignals');
+    expect(sessionId).not.toHaveBeenCalled();
+    state.consent = consent(true, false);
+    tracker.track('page.view', 'analytics', { path: '/en' });
+    expect(sessionId).toHaveBeenCalledTimes(1);
   });
 
   it('drops queued events of a withdrawn category before the next send', async () => {
@@ -61,10 +73,10 @@ describe('tracker', () => {
   });
 
   it('never throws into the UI, even when sending throws', async () => {
-    const tracker = createTracker({ consent: () => consent(true, true), send: () => Promise.reject(new Error('boom')), sessionId: 'S' });
+    const tracker = createTracker({ consent: () => consent(true, true), send: () => Promise.reject(new Error('boom')), sessionId: () => 'S' });
     tracker.track('page.view', 'analytics');
     await expect(tracker.flush()).resolves.toBeUndefined();
-    const broken = createTracker({ consent: () => { throw new Error('storage'); }, send: async () => true, sessionId: 'S' });
+    const broken = createTracker({ consent: () => { throw new Error('storage'); }, send: async () => true, sessionId: () => 'S' });
     expect(() => broken.track('page.view', 'analytics')).not.toThrow();
     await expect(broken.flush()).resolves.toBeUndefined();
   });

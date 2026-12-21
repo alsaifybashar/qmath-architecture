@@ -5,9 +5,6 @@ import { legalDocument, type LegalKind } from './documents';
 
 type Params = { params: Promise<{ locale: string }> };
 
-// Draft for the controller's approval; the marker stays out of the visible text.
-const DRAFT = { __html: '<!-- Draft — to be approved -->' };
-
 /** A static legal page: no API call, so it renders with every backend down (CLAUDE.md §2.10). */
 export function legalPage(kind: LegalKind) {
   async function generateMetadata({ params }: Params): Promise<Metadata> {
@@ -20,7 +17,6 @@ export function legalPage(kind: LegalKind) {
     const doc = legalDocument(locale, kind);
     return (
       <article className="qm-legal">
-        <div hidden dangerouslySetInnerHTML={DRAFT} />
         <h1>{doc.title}</h1>
         {doc.sections.map((section) => (
           <section key={section.heading}>

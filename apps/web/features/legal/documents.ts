@@ -1,4 +1,5 @@
 import type { Locale } from '../../i18n/config';
+import { consentMessages } from '../consent/messages';
 
 export const LEGAL_KINDS = ['privacy', 'terms', 'cookies'] as const;
 export type LegalKind = (typeof LEGAL_KINDS)[number];
@@ -10,12 +11,14 @@ export interface LegalDocument {
   sections: readonly { heading: string; blocks: readonly Block[] }[];
 }
 
-// Draft (README §11.3–§11.6, docs/operations/retention.md). The bracketed facts are for the controller to fill in.
+// Draft — to be approved (README §11.3–§11.6, docs/operations/retention.md). The bracketed facts are for the controller to fill in.
 const CONTROLLER = '[Controller: legal name and organisation number]';
 const ADDRESS = '[Postal address]';
 const CONTACT = '[Privacy contact email]';
 const DPO = '[Data protection officer: name and email]';
 export const EFFECTIVE = '[Effective date]';
+// docs/operations/retention.md: plan defaults, not yet confirmed in the dashboards.
+const LOG_RETENTION = '[Log retention: to be confirmed by the DPO]';
 
 const en: Record<LegalKind, LegalDocument> = {
   privacy: {
@@ -37,7 +40,7 @@ const en: Record<LegalKind, LegalDocument> = {
             'Payments, when subscriptions are offered: Stripe handles your card details; we keep a minimised reference to each invoice (contract and bookkeeping law).',
             'Your consent choices: what you allowed and when (legal obligation to prove consent).',
             'With your consent only: usage analytics and device information under a pseudonym, and news by email. You can withdraw consent at any time under Privacy settings.',
-            'Security and operations: technical logs without personal data, and an audit log of what our administrators do (legitimate interest in keeping the service secure).',
+            'Security and operations: technical logs, from which email addresses, names, tutor questions, answers and access tokens are removed, and an audit log of what our administrators do (legitimate interest in keeping the service secure).',
           ],
           'We do not sell personal data and do not use it for advertising.',
         ],
@@ -60,7 +63,7 @@ const en: Record<LegalKind, LegalDocument> = {
           [
             'Vercel (hosting) and Supabase (database, sign-in and file storage), in Frankfurt.',
             'Amazon Web Services (AI tutor in the EU, backups and audit copy in Stockholm).',
-            'Resend (email), Sentry (error reports without personal data, EU region) and PostHog (usage analytics with your consent, EU).',
+            'Resend (email) and Sentry (error reports, scrubbed of personal data, EU region).',
             'Stripe Payments Europe (payments), which is also an independent controller for fraud prevention.',
             'Google, Microsoft and Apple, independent controllers when you sign in with them.',
           ],
@@ -71,13 +74,13 @@ const en: Record<LegalKind, LegalDocument> = {
         heading: 'How long we keep data',
         blocks: [
           [
-            'Account, profile and learning data: as long as you have an account. After 24 months without activity we warn you, then delete the account.',
+            'Account, profile and learning data: as long as you have an account. We may delete accounts after a long period of inactivity; we will tell you first.',
             'Completed study plan items: 12 months.',
             'AI tutor questions and answers: 180 days.',
             'Raw analytics events and device information: 30 days. Pseudonymous analytics: 24 months. Anonymous statistics about at least ten people may be kept.',
             'In-app notifications: 90 days.',
             'Invoice references: 7 years, as bookkeeping law requires.',
-            'Technical logs: at most 30 days. Backups: up to 35 days.',
+            `Technical logs: ${LOG_RETENTION}. Backups: up to 35 days.`,
             'Data exports you request: 7 days.',
           ],
         ],
@@ -87,7 +90,7 @@ const en: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Access and portability: request an export of your data in the app. You get a ZIP file with JSON and an explanation in English and Swedish, available to download for 7 days.',
-            'Erasure: delete your account in the app. You can change your mind for 7 days; then every part of Qmath deletes your data, within 30 days of your request. Data that has to be kept by law, such as invoice references, is kept minimised.',
+            'Erasure: delete your account in the app. To cancel, contact us within 7 days; after that every part of Qmath deletes your data, within 30 days of your request. Data that has to be kept by law, such as invoice references, is kept minimised.',
             'Rectification, restriction and objection: contact us.',
             'Withdraw consent at any time under Privacy settings. It takes effect at once on your device.',
           ],
@@ -183,7 +186,7 @@ const en: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Usage analytics: which pages and features are used, linked to a random ID for the browser tab (qm:sid in session storage, removed when the tab closes) and a pseudonym.',
-            'Device information: screen, orientation, theme, time zone, network type and, where the browser offers it, battery level.',
+            `Device information: ${consentMessages('en').deviceSignalsHint}`,
           ],
         ],
       },
@@ -218,7 +221,7 @@ const sv: Record<LegalKind, LegalDocument> = {
             'Betalningar, när abonnemang erbjuds: Stripe hanterar dina kortuppgifter; vi sparar en minimerad referens till varje faktura (avtal och bokföringslagen).',
             'Dina samtyckesval: vad du tillät och när (rättslig förpliktelse att kunna visa samtycke).',
             'Endast med ditt samtycke: användningsstatistik och enhetsinformation under pseudonym, samt nyheter via e-post. Du kan när som helst återkalla samtycket under Integritetsinställningar.',
-            'Säkerhet och drift: tekniska loggar utan personuppgifter och en granskningslogg över vad våra administratörer gör (berättigat intresse av att hålla tjänsten säker).',
+            'Säkerhet och drift: tekniska loggar, där e-postadresser, namn, frågor till handledaren, svar och åtkomsttoken tas bort, och en granskningslogg över vad våra administratörer gör (berättigat intresse av att hålla tjänsten säker).',
           ],
           'Vi säljer inte personuppgifter och använder dem inte för reklam.',
         ],
@@ -241,7 +244,7 @@ const sv: Record<LegalKind, LegalDocument> = {
           [
             'Vercel (drift) och Supabase (databas, inloggning och fillagring), i Frankfurt.',
             'Amazon Web Services (AI-handledaren i EU, säkerhetskopior och granskningskopia i Stockholm).',
-            'Resend (e-post), Sentry (felrapporter utan personuppgifter, EU-region) och PostHog (användningsstatistik med ditt samtycke, EU).',
+            'Resend (e-post) och Sentry (felrapporter rensade från personuppgifter, EU-region).',
             'Stripe Payments Europe (betalningar), som också är självständigt personuppgiftsansvarig för bedrägeriförebyggande.',
             'Google, Microsoft och Apple, självständigt personuppgiftsansvariga när du loggar in med dem.',
           ],
@@ -252,13 +255,13 @@ const sv: Record<LegalKind, LegalDocument> = {
         heading: 'Hur länge vi sparar uppgifter',
         blocks: [
           [
-            'Konto, profil och lärandedata: så länge du har ett konto. Efter 24 månader utan aktivitet varnar vi dig och raderar sedan kontot.',
+            'Konto, profil och lärandedata: så länge du har ett konto. Vi kan radera konton efter en lång tid utan aktivitet; vi meddelar dig först.',
             'Avklarade punkter i studieplanen: 12 månader.',
             'Frågor och svar hos AI-handledaren: 180 dagar.',
             'Råa statistikhändelser och enhetsinformation: 30 dagar. Pseudonym statistik: 24 månader. Anonym statistik om minst tio personer kan sparas.',
             'Aviseringar i appen: 90 dagar.',
             'Fakturareferenser: 7 år, enligt bokföringslagen.',
-            'Tekniska loggar: högst 30 dagar. Säkerhetskopior: upp till 35 dagar.',
+            `Tekniska loggar: ${LOG_RETENTION}. Säkerhetskopior: upp till 35 dagar.`,
             'Dataexporter som du begär: 7 dagar.',
           ],
         ],
@@ -268,7 +271,7 @@ const sv: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Tillgång och dataportabilitet: begär en export av dina uppgifter i appen. Du får en ZIP-fil med JSON och en förklaring på svenska och engelska, som går att ladda ner i 7 dagar.',
-            'Radering: radera ditt konto i appen. Du kan ångra dig i 7 dagar; sedan raderar varje del av Qmath dina uppgifter, inom 30 dagar från din begäran. Uppgifter som måste sparas enligt lag, som fakturareferenser, sparas minimerade.',
+            'Radering: radera ditt konto i appen. Kontakta oss inom 7 dagar om du vill avbryta; därefter raderar varje del av Qmath dina uppgifter, inom 30 dagar från din begäran. Uppgifter som måste sparas enligt lag, som fakturareferenser, sparas minimerade.',
             'Rättelse, begränsning och invändning: kontakta oss.',
             'Återkalla samtycke när som helst under Integritetsinställningar. Det gäller direkt på din enhet.',
           ],
@@ -364,7 +367,7 @@ const sv: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Användningsstatistik: vilka sidor och funktioner som används, kopplat till ett slumpmässigt ID för webbläsarfliken (qm:sid i sessionslagring, tas bort när fliken stängs) och en pseudonym.',
-            'Enhetsinformation: skärm, orientering, tema, tidszon, nätverkstyp och, där webbläsaren erbjuder det, batterinivå.',
+            `Enhetsinformation: ${consentMessages('sv').deviceSignalsHint}`,
           ],
         ],
       },

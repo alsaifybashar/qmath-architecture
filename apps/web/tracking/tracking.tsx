@@ -37,7 +37,7 @@ export function Tracking() {
   const tracker = useRef<ReturnType<typeof createTracker>>(undefined);
 
   useEffect(() => {
-    const t = createTracker({ consent: () => getConsent(), send: (body, key) => sendBatch(body, key), sessionId: sessionId() });
+    const t = createTracker({ consent: () => getConsent(), send: (body, key) => sendBatch(body, key), sessionId });
     tracker.current = t;
     const sendDevice = () => {
       if (getConsent()?.deviceSignals !== true || !firstInSession('qm:dev')) return;
