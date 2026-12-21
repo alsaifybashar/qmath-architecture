@@ -1,8 +1,9 @@
--- Retention of the event queues' dead letters and archives (events.md §2: dead-letter queues are kept 14 days). Their
--- messages carry a qmathUserId (CLAUDE.md §2.7). Every existing `<module>_events_dlq` / `<module>_config_dlq` loses
--- messages older than 14 days, and every `<module>_events` / `<module>_config` archive loses rows archived over 7 days
--- ago, like the notifications archives (README §11.5 names no archive period). Matched by name from pgmq's own list, so
--- a new consumer or config queue is covered; internal queues keep their module's own purge.
+-- Retention of the queues' dead letters and archives (events.md §2: dead-letter queues are kept 14 days). Their
+-- messages carry a qmathUserId (CLAUDE.md §2.7). Each covered queue's DLQ loses messages older than 14 days and its
+-- archive loses rows archived over 7 days ago, like the notifications archives (README §11.5 names no archive period).
+-- Covered: every `<module>_events` / `<module>_config` queue pgmq lists, so a new one is covered, and the internal
+-- queues named below. Notifications purges its own internal queues (email DLQ 30 days, D-08); a new internal queue must
+-- be added here or get its own purge.
 create or replace function platform.purge_event_queues()
 returns table (queue text, dead_letters integer, archived integer)
 language plpgsql
@@ -12,7 +13,9 @@ as $$
 declare
   q text;
 begin
-  for q in select l.queue_name from pgmq.list_queues() l where l.queue_name ~ '^[a-z]+_(events|config)$' order by 1 loop
+  for q in select l.queue_name from pgmq.list_queues() l where l.queue_name ~ '^[a-z]+_(events|config)$'
+                 or l.queue_name in ('exams_symbolic', 'exams_ai_requests', 'content_publish', 'billing_stripe')
+               order by 1 loop
     queue := q;
     dead_letters := 0;
     if exists (select 1 from pgmq.list_queues() d where d.queue_name = q || '_dlq') then
