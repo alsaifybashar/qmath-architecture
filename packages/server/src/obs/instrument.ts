@@ -9,6 +9,7 @@ export interface SentryLike {
   init: (options: SentryOptionsLike) => unknown;
   withScope: (callback: (scope: { setTags: (tags: Record<string, string>) => unknown }) => void) => unknown;
   captureException: (error: unknown) => unknown;
+  captureMessage: (message: string, level: 'error') => unknown;
   captureRequestError: (error: unknown, request: RequestInfoLike, context: { routerKind: string; routePath: string; routeType: string }) => unknown;
 }
 
@@ -49,8 +50,10 @@ export function createInstrumentation(options: InstrumentationOptions): Instrume
           const tags: Record<string, string> = {};
           if (context.module) tags['module'] = context.module;
           if (context.correlationId) tags['correlationId'] = context.correlationId;
+          if (context.alert) tags['alert'] = context.alert;
           scope.setTags(tags);
-          sentry.captureException(error);
+          if (context.alert) sentry.captureMessage(String(error), 'error');
+          else sentry.captureException(error);
         });
       });
     },

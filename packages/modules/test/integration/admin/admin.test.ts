@@ -5,7 +5,9 @@ import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createModuleDb, type ModuleDb } from '../../../src/db.js';
 import { pgIdempotencyStore } from '../../../src/idempotency.js';
-import { createAdminApi, unavailableHealthPorts } from '../../../src/admin/index.js';
+import { createAdminApi, createWithAdmin, unavailableHealthPorts } from '../../../src/admin/index.js';
+import { createContentAdmin } from '../../../src/content/admin/index.js';
+import { createCmsHandlers } from '../../../src/content/admin/http.js';
 import { createAdminConsumer } from '../../../src/admin/events/index.js';
 import { adminMaintenance, reportAdminQueueMetrics } from '../../../src/admin/ops/index.js';
 import type { Metrics } from '@qmath/server/obs';
@@ -24,6 +26,7 @@ interface Ctx {
   db: ModuleDb;
   /** qm_admin_consumer, the role web runs the consumer and queue metrics as (D-01). */
   consumerDb: ModuleDb;
+  contentDb: ModuleDb;
   owner: pg.Client;
   rollback: () => Promise<void>;
   users: { super: string; auditor: string; support: string; none: string };
@@ -104,7 +107,7 @@ describe.skipIf(url === undefined)('admin routes and events against Postgres', (
          values ($1, '2026-12-05', 'other', 'total', 1.5) on conflict do nothing`,
         [ulid()],
       );
-      ctx = { db, consumerDb: dbFor('admin', 'qm_admin_consumer'), owner, rollback, users, flagKey, jobId, published: [] };
+      ctx = { db, consumerDb: dbFor('admin', 'qm_admin_consumer'), contentDb: dbFor('content'), owner, rollback, users, flagKey, jobId, published: [] };
     } catch (error) {
       await rollback();
       throw error;
@@ -269,6 +272,43 @@ describe.skipIf(url === undefined)('admin routes and events against Postgres', (
       const again: { signal: AdminSignal; eventId: string }[] = [];
       await consumer(again)(post());
       expect(again.filter((s) => s.eventId === ids['ai.circuit.changed'])).toEqual([]);
+    });
+
+    it('completes a CMS publish job on content.published with audit outcome SUCCESS, once (ADR-0045)', { timeout: 60_000 }, async () => {
+      const reviewer = ulid();
+      await ctx.owner.query(`insert into admin.admins (admin_id, user_id, roles) values ($1, $2, '{cms-reviewer}')`, [ulid(), reviewer]);
+      const cms = createContentAdmin(ctx.contentDb);
+      const author = { adminId: ulid(), groups: ['cms-editor' as const] };
+      const { courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } });
+      const { templateId } = await cms.createExamTemplate(author, courseId, {
+        title: { en: 'Final exam', sv: 'Sluttenta' }, durationSec: 1800, questionCount: 5, passRatio: 0.6, selection: { types: ['tf'] },
+      });
+      await cms.submitVersion(author, templateId, 1);
+      await cms.approveVersion({ adminId: reviewer, groups: ['cms-reviewer'] }, templateId, 1);
+
+      const withAdmin = createWithAdmin({ db: ctx.db, verifyToken: async () => adminClaims({ 'qm:uid': reviewer }), now: () => NOW, log: () => undefined });
+      const publish = new Request(`${ORIGIN}/api/admin/v1/cms/items/${templateId}/versions/1/publish`, { method: 'POST', headers: { authorization: 'Bearer r' } });
+      const res = await invoke(createCmsHandlers(withAdmin, cms).publishCmsItemVersion, publish, { params: Promise.resolve({ itemId: templateId, version: '1' }) });
+      expect(res.status).toBe(202);
+      const { jobId } = res.body as { jobId: string };
+      const { rows: [content] } = await ctx.owner.query<{ id: string }>('select id from content.publish_jobs where item_id = $1', [templateId]);
+      const { rows: [job] } = await ctx.owner.query<{ request_id: string }>('select request_id from admin.jobs where job_id = $1', [jobId]);
+
+      const message = (eventId: string) => ({
+        source: 'qmath.content',
+        'detail-type': 'content.published',
+        meta: { ...eventFixtures['content.published'].meta, eventId },
+        data: { ...eventFixtures['content.published'].data, publishJobId: content?.id },
+      });
+      await ctx.owner.query("select pgmq.send('admin_events', $1::jsonb)", [JSON.stringify(message(ulid()))]);
+      await ctx.owner.query("select pgmq.send('admin_events', $1::jsonb)", [JSON.stringify(message(ulid()))]);
+      expect((await consumer([])(post())).status).toBe(200);
+
+      expect((await ctx.owner.query('select status from admin.jobs where job_id = $1', [jobId])).rows).toEqual([{ status: 'SUCCEEDED' }]);
+      const outcomes = () => ctx.owner.query("select action, result from admin.audit_log where request_id = $1 and phase = 'outcome'", [job?.request_id]);
+      expect((await outcomes()).rows).toEqual([{ action: 'cms.version.publish', result: 'SUCCESS' }]);
+      await ctx.owner.query('select admin.sweep_audit_outcomes()');
+      expect((await outcomes()).rows).toHaveLength(1);
     });
 
     it('runs the maintenance gate and queue metrics as qm_admin_consumer, which cannot read admin.admins', async () => {

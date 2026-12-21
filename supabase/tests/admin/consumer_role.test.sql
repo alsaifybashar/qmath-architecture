@@ -107,8 +107,8 @@ select set_eq(
   'qm_admin_consumer holds exactly these column privileges');
 select set_eq(
   $$select p.oid::regprocedure::text from pg_proc p, aclexplode(p.proacl) a where a.grantee = 'qm_admin_consumer'::regrole$$,
-  array['admin.read_events(integer,integer,integer,text)'],
-  'qm_admin_consumer can execute only admin.read_events by grant');
+  array['admin.read_events(integer,integer,integer,text)', 'admin.complete_publish_job(text)'],
+  'qm_admin_consumer can execute only admin.read_events and admin.complete_publish_job by grant');
 
 select * from finish();
 rollback;

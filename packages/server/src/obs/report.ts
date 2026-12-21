@@ -1,6 +1,8 @@
 export interface ErrorContext {
   correlationId?: string | undefined;
   module?: string | undefined;
+  /** An alert ID from docs/operations/alerts.md §2: the event is a message with tag `alert=<id>` (one Sentry rule). */
+  alert?: string | undefined;
 }
 
 export type ErrorReporter = (error: unknown, context: ErrorContext) => void;
@@ -21,4 +23,9 @@ export function reportError(error: unknown, context: ErrorContext = {}): void {
   } catch {
     // reporting must never fail a request
   }
+}
+
+/** Sends an alert of the `metric` or `job` source (alerts.md §1) as a Sentry message. A no-op without Sentry. */
+export function reportAlert(alert: string, message: string, context: Omit<ErrorContext, 'alert'> = {}): void {
+  reportError(message, { ...context, alert });
 }

@@ -1,7 +1,7 @@
 import { verifyConsumerToken } from '@qmath/events';
 import { ProblemError, checkMaintenance, problems } from '@qmath/server';
 import type { HttpResult, MaintenanceChecker, SharedSecrets } from '@qmath/server';
-import { createLogger, type Logger } from '@qmath/server/obs';
+import { createLogger, reportAlert, type Logger } from '@qmath/server/obs';
 
 export const consumerSecrets = (): SharedSecrets => ({
   current: process.env['CONSUMER_SECRET'] ?? '',
@@ -67,4 +67,19 @@ export function createJobRunner(
     }
     return reported(job.report, async () => ({ status: 200, body: await job.run(), headers: { 'cache-control': 'no-store' } }));
   };
+}
+
+type DeadLetterDepth = { deadLetterDepth: number };
+
+/**
+ * The `dead-letter-depth` alert (docs/operations/alerts.md §2): a Sentry message per module with any dead-lettered
+ * message, the module in its text so Sentry keeps one issue per module, from the queue-metrics results. A failed reader already reported itself. Returns the alerted modules.
+ */
+export function alertDeadLetters(modules: readonly string[], settled: readonly PromiseSettledResult<DeadLetterDepth | DeadLetterDepth[]>[]): string[] {
+  const alerted = modules.filter((_, i) => {
+    const r = settled[i];
+    return r?.status === 'fulfilled' && [r.value].flat().some((q) => q.deadLetterDepth > 0);
+  });
+  for (const module of alerted) reportAlert('dead-letter-depth', `RB-07: dead-letter queue not empty (dead-letter-depth, ${module})`, { module });
+  return alerted;
 }
