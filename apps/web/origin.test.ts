@@ -39,10 +39,25 @@ describe('originProblem', () => {
     expect(code(req('/api/internal/consumers/admin'))).toBeUndefined();
     expect(code(req('/api/billing/v1/webhooks/stripe'))).toBeUndefined();
     expect(code(req('/api/notifications/v1/webhooks/resend'))).toBeUndefined();
+    expect(code(req('/api/notifications/v1/unsubscribe?token=abc'))).toBeUndefined();
+  });
+
+  it('checks sign-out, and paths that only look exempt', () => {
+    const evil = 'https://evil.qmath.invalid';
+    expect(code(req('/auth/signout', { origin: evil }))).toBe('FORBIDDEN');
+    expect(code(req('/auth/signout', { origin: APP }))).toBeUndefined();
+    expect(code(req('/api//internal/x'))).toBe('FORBIDDEN');
+    expect(code(req('/api/internal/%2e%2e/profile/v1/me'))).toBe('FORBIDDEN');
+    expect(code(req('/api/notifications/v1/unsubscribe/x'))).toBe('FORBIDDEN');
   });
 
   it('accepts the analytics batch sent with fetch(keepalive) from the app, which carries its Origin', () => {
     expect(code(req('/api/analytics/v1/events', { origin: APP }))).toBeUndefined();
+  });
+
+  it('allows localhost only in development', () => {
+    expect(allowedOrigins({ NODE_ENV: 'development' }).has('http://localhost:3000')).toBe(true);
+    expect(allowedOrigins({ NODE_ENV: 'production' }).has('http://localhost:3000')).toBe(false);
   });
 
   it('allows nothing when no origin is configured', () => {
