@@ -1,7 +1,8 @@
 import { signConsumerToken } from '@qmath/events';
 import { MaintenanceChecker, ProblemError } from '@qmath/server';
 import { describe, expect, it, vi } from 'vitest';
-import { createJobRunner, guardConsumer } from './internal';
+import { setErrorReporter } from '@qmath/server/obs';
+import { alertDeadLetters, createJobRunner, guardConsumer } from './internal';
 
 const NOW = 1_800_000_000_000;
 const secrets = () => ({ current: 'test-secret' });
@@ -93,5 +94,37 @@ describe('guardConsumer', () => {
     const failing = guardConsumer('exams', report, () => Promise.reject(new Error('boom')), checker(false));
     expect(await code(failing(request))).toBe('INTERNAL_ERROR');
     expect(report).toHaveBeenCalledOnce();
+  });
+});
+
+describe('alertDeadLetters', () => {
+  it('sends one dead-letter-depth alert per module with a dead-lettered message, and none for failed readers', () => {
+    const sent: { message: unknown; context: unknown }[] = [];
+    setErrorReporter((message, context) => void sent.push({ message, context }));
+    try {
+      const alerted = alertDeadLetters(
+        ['admin', 'profile', 'exams', 'tutor', 'billing'],
+        [
+          { status: 'fulfilled', value: { deadLetterDepth: 0 } },
+          { status: 'fulfilled', value: { deadLetterDepth: 2 } },
+          { status: 'fulfilled', value: [{ deadLetterDepth: 0 }, { deadLetterDepth: 1 }] },
+          { status: 'fulfilled', value: [{ deadLetterDepth: 0 }] },
+          { status: 'rejected', reason: new Error('down') },
+        ],
+      );
+      expect(alerted).toEqual(['profile', 'exams']);
+      expect(sent).toEqual(
+        ['profile', 'exams'].map((module) => ({
+          message: `RB-07: dead-letter queue not empty (dead-letter-depth, ${module})`,
+          context: { module, alert: 'dead-letter-depth' },
+        })),
+      );
+    } finally {
+      setErrorReporter(undefined);
+    }
+  });
+
+  it('is a no-op without a Sentry reporter (no SENTRY_DSN)', () => {
+    expect(alertDeadLetters(['profile'], [{ status: 'fulfilled', value: { deadLetterDepth: 1 } }])).toEqual(['profile']);
   });
 });

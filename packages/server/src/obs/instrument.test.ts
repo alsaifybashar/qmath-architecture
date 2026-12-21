@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createInstrumentation } from './instrument.js';
 import type { SentryLike } from './instrument.js';
 import { createLogger } from './logger.js';
-import { reportError, setErrorReporter } from './report.js';
+import { reportAlert, reportError, setErrorReporter } from './report.js';
 
 const EU_DSN = 'https://abc123@o4500.ingest.de.sentry.io/4511';
 
@@ -16,6 +16,7 @@ function fakeSentry() {
       cb({ setTags: (t) => (tags = { ...tags, ...t }) });
     },
     captureException: (error) => calls.push({ fn: 'captureException', tags, error }),
+    captureMessage: (message) => calls.push({ fn: 'captureMessage', tags, error: message }),
     captureRequestError: (error) => calls.push({ fn: 'captureRequestError', tags, error }),
   };
   return { sentry, calls };
@@ -48,6 +49,17 @@ describe('createInstrumentation', () => {
     expect(calls.at(-1)).toEqual({ fn: 'captureException', tags: { module: 'admin', correlationId: 'corr-12345678' }, error: boom });
   });
 
+  it('sends an alert as a Sentry message tagged with the alert ID and module', () => {
+    const { sentry, calls } = fakeSentry();
+    createInstrumentation({ app: 'web', sentry, env: { SENTRY_DSN: EU_DSN }, logger: quiet() }).register();
+    reportAlert('dead-letter-depth', 'RB-07: dead-letter queue not empty (dead-letter-depth)', { module: 'exams' });
+    expect(calls.at(-1)).toEqual({
+      fn: 'captureMessage',
+      tags: { module: 'exams', alert: 'dead-letter-depth' },
+      error: 'RB-07: dead-letter queue not empty (dead-letter-depth)',
+    });
+  });
+
   it('stays off without a DSN and logs why, and never starts with a non-EU DSN', () => {
     for (const [env, level] of [
       [{}, 'info'],
@@ -59,6 +71,7 @@ describe('createInstrumentation', () => {
       instrumentation.register();
       instrumentation.onRequestError(new Error('x'), request, context);
       reportError(new Error('x'), { correlationId: 'c' });
+      reportAlert('dead-letter-depth', 'x', { module: 'exams' });
       expect(calls).toEqual([]);
       expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({ msg: 'sentry disabled', level });
     }
