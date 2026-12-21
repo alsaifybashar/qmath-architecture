@@ -3,6 +3,8 @@
 import { renderMarkdown } from '@qmath/render';
 import { QUESTION_MAX_CHARS } from '@qmath/contracts/tutor-stream';
 import { memo, useDeferredValue, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { isAvailable } from '../../components/shell/client-config';
+import { useModuleStatuses } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { ask, exhausted, tutorApi, type MessageContext, type Problem } from './api';
 import { problemText, tutorMessages } from './messages';
@@ -39,6 +41,7 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
   const conversationId = useRef<string>(undefined);
   const controller = useRef<AbortController>(undefined);
   const deferredTurns = useDeferredValue(turns);
+  const billing = isAvailable(useModuleStatuses(), 'billing');
 
   useEffect(() => {
     const abort = new AbortController();
@@ -147,7 +150,7 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
       {notice ? (
         <p role="status" className="qm-notice">
           {notice.text}
-          {notice.problem?.code === 'TIER_REQUIRED' ? (
+          {notice.problem?.code === 'TIER_REQUIRED' && billing ? (
             <>
               {' '}
               <a href={`/${locale}/pricing`}>{m.seePlans}</a>
