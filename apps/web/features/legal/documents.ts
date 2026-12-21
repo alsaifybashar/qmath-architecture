@@ -1,0 +1,386 @@
+import type { Locale } from '../../i18n/config';
+
+export const LEGAL_KINDS = ['privacy', 'terms', 'cookies'] as const;
+export type LegalKind = (typeof LEGAL_KINDS)[number];
+
+/** A paragraph, or a list when it is an array. */
+export type Block = string | readonly string[];
+export interface LegalDocument {
+  title: string;
+  sections: readonly { heading: string; blocks: readonly Block[] }[];
+}
+
+// Draft (README §11.3–§11.6, docs/operations/retention.md). The bracketed facts are for the controller to fill in.
+const CONTROLLER = '[Controller: legal name and organisation number]';
+const ADDRESS = '[Postal address]';
+const CONTACT = '[Privacy contact email]';
+const DPO = '[Data protection officer: name and email]';
+export const EFFECTIVE = '[Effective date]';
+
+const en: Record<LegalKind, LegalDocument> = {
+  privacy: {
+    title: 'Privacy policy',
+    sections: [
+      {
+        heading: 'Who is responsible',
+        blocks: [
+          `${CONTROLLER}, ${ADDRESS}, is the controller for the personal data processed in Qmath. Contact us at ${CONTACT}. Our data protection officer is ${DPO}.`,
+        ],
+      },
+      {
+        heading: 'What we process and why',
+        blocks: [
+          [
+            'Your account: email address, sign-in details (a password, or sign-in with Google, Microsoft or Apple), language, time zone and theme. We need them to give you an account (contract).',
+            'Your learning: lesson progress, exercise answers, exam attempts and their feedback, study plans and the game city. We need them to teach you and show your progress (contract).',
+            'Questions to the AI tutor, when the tutor is offered: the text, with email addresses, phone numbers, bank account numbers and personal identity numbers removed before it is stored (contract).',
+            'Payments, when subscriptions are offered: Stripe handles your card details; we keep a minimised reference to each invoice (contract and bookkeeping law).',
+            'Your consent choices: what you allowed and when (legal obligation to prove consent).',
+            'With your consent only: usage analytics and device information under a pseudonym, and news by email. You can withdraw consent at any time under Privacy settings.',
+            'Security and operations: technical logs without personal data, and an audit log of what our administrators do (legitimate interest in keeping the service secure).',
+          ],
+          'We do not sell personal data and do not use it for advertising.',
+        ],
+      },
+      {
+        heading: 'Pseudonymous analytics',
+        blocks: [
+          'Analytics events carry a random ID that cannot be derived from your account. Only the analytics part of Qmath can link it to you, and deleting that link makes the analytics data anonymous.',
+        ],
+      },
+      {
+        heading: 'Where your data is processed',
+        blocks: [
+          'Qmath runs in the EU: the application and database in Frankfurt (Germany), backups and the audit copy in Stockholm (Sweden), and the AI tutor through Amazon Bedrock in the EU.',
+        ],
+      },
+      {
+        heading: 'Who processes data for us',
+        blocks: [
+          [
+            'Vercel (hosting) and Supabase (database, sign-in and file storage), in Frankfurt.',
+            'Amazon Web Services (AI tutor in the EU, backups and audit copy in Stockholm).',
+            'Resend (email), Sentry (error reports without personal data, EU region) and PostHog (usage analytics with your consent, EU).',
+            'Stripe Payments Europe (payments), which is also an independent controller for fraud prevention.',
+            'Google, Microsoft and Apple, independent controllers when you sign in with them.',
+          ],
+          'Our processors are bound by data processing agreements. Where a provider may reach data from outside the EU for support, the EU standard contractual clauses apply.',
+        ],
+      },
+      {
+        heading: 'How long we keep data',
+        blocks: [
+          [
+            'Account, profile and learning data: as long as you have an account. After 24 months without activity we warn you, then delete the account.',
+            'Completed study plan items: 12 months.',
+            'AI tutor questions and answers: 180 days.',
+            'Raw analytics events and device information: 30 days. Pseudonymous analytics: 24 months. Anonymous statistics about at least ten people may be kept.',
+            'In-app notifications: 90 days.',
+            'Invoice references: 7 years, as bookkeeping law requires.',
+            'Technical logs: at most 30 days. Backups: up to 35 days.',
+            'Data exports you request: 7 days.',
+          ],
+        ],
+      },
+      {
+        heading: 'Your rights',
+        blocks: [
+          [
+            'Access and portability: request an export of your data in the app. You get a ZIP file with JSON and an explanation in English and Swedish, available to download for 7 days.',
+            'Erasure: delete your account in the app. You can change your mind for 7 days; then every part of Qmath deletes your data, within 30 days of your request. Data that has to be kept by law, such as invoice references, is kept minimised.',
+            'Rectification, restriction and objection: contact us.',
+            'Withdraw consent at any time under Privacy settings. It takes effect at once on your device.',
+          ],
+          `You can complain to the Swedish Authority for Privacy Protection (IMY), imy.se. We would be glad if you contacted us first at ${CONTACT}.`,
+        ],
+      },
+      {
+        heading: 'Changes',
+        blocks: [`This policy applies from ${EFFECTIVE}. If we change it, we tell you in the app before the change applies.`],
+      },
+    ],
+  },
+  terms: {
+    title: 'Terms of use',
+    sections: [
+      {
+        heading: 'The service',
+        blocks: [
+          `Qmath is a maths-learning service with lessons, exercises and exams in English and Swedish, provided by ${CONTROLLER}, ${ADDRESS}. These terms apply when you create an account or use the service.`,
+        ],
+      },
+      {
+        heading: 'Your account',
+        blocks: [
+          [
+            'Give a working email address and keep your sign-in details to yourself. You are responsible for what is done with your account.',
+            'Tell us at once if you think someone else has used your account.',
+            'You can delete your account at any time in the app.',
+          ],
+        ],
+      },
+      {
+        heading: 'Fair use',
+        blocks: [
+          [
+            'Use Qmath for your own learning. Do not try to get around access limits, read other people’s data or disturb the service.',
+            'Do not use Qmath to cheat in exams or assessments outside Qmath.',
+            'Do not copy or republish lessons, exercises or exams without our permission.',
+          ],
+          'We may suspend an account that breaks these rules. We tell you why unless the law or security prevents it.',
+        ],
+      },
+      {
+        heading: 'Content and AI',
+        blocks: [
+          'We work to keep lessons, solutions and grading correct, but mistakes can happen. Results in Qmath are for practice and are not official grades. When the AI tutor is offered, its answers are generated by AI and may be wrong: check them against the lesson.',
+        ],
+      },
+      {
+        heading: 'Price',
+        blocks: ['Qmath is free to use. If we introduce paid plans, we tell you in advance; paid features will need your explicit purchase.'],
+      },
+      {
+        heading: 'Availability and liability',
+        blocks: [
+          'We aim to keep Qmath available, but parts of it may be under maintenance or unavailable. To the extent the law allows, we are not liable for indirect loss. Nothing in these terms limits your rights as a consumer.',
+        ],
+      },
+      {
+        heading: 'Personal data',
+        blocks: ['How we handle personal data is described in the privacy policy.'],
+      },
+      {
+        heading: 'Changes and law',
+        blocks: [
+          `These terms apply from ${EFFECTIVE}. We tell you in the app before a change applies. Swedish law applies. Questions: ${CONTACT}.`,
+        ],
+      },
+    ],
+  },
+  cookies: {
+    title: 'Cookies and local storage',
+    sections: [
+      {
+        heading: 'What we store on your device',
+        blocks: [
+          'Qmath uses a few cookies and browser storage entries. Those needed to run the service are always set; nothing else is stored or sent before you choose in the consent banner. We use no third-party advertising or tracking cookies.',
+        ],
+      },
+      {
+        heading: 'Always needed',
+        blocks: [
+          [
+            'Sign-in cookies (sb-…-auth-token): keep you signed in. Set by our sign-in provider Supabase, removed when you sign out.',
+            'Access cookie (__Host-qm_ent): records for up to 24 hours which content your account may open.',
+            'Your consent choice (qm:consent in local storage): remembers your choice, so the banner does not ask again.',
+            'Answer drafts (local storage): keep exercise and exam answers you have typed, so nothing is lost if the connection drops.',
+          ],
+        ],
+      },
+      {
+        heading: 'Only with your consent',
+        blocks: [
+          [
+            'Usage analytics: which pages and features are used, linked to a random ID for the browser tab (qm:sid in session storage, removed when the tab closes) and a pseudonym.',
+            'Device information: screen, orientation, theme, time zone, network type and, where the browser offers it, battery level.',
+          ],
+        ],
+      },
+      {
+        heading: 'Your choice',
+        blocks: [
+          'Change or withdraw your consent at any time under Privacy settings at the bottom of every page. You can also delete cookies and site data in your browser; you will then be signed out.',
+          `This page applies from ${EFFECTIVE}.`,
+        ],
+      },
+    ],
+  },
+};
+
+const sv: Record<LegalKind, LegalDocument> = {
+  privacy: {
+    title: 'Integritetspolicy',
+    sections: [
+      {
+        heading: 'Vem som ansvarar',
+        blocks: [
+          `${CONTROLLER}, ${ADDRESS}, är personuppgiftsansvarig för personuppgifterna som behandlas i Qmath. Kontakta oss på ${CONTACT}. Vårt dataskyddsombud är ${DPO}.`,
+        ],
+      },
+      {
+        heading: 'Vad vi behandlar och varför',
+        blocks: [
+          [
+            'Ditt konto: e-postadress, inloggningsuppgifter (ett lösenord, eller inloggning med Google, Microsoft eller Apple), språk, tidszon och tema. Vi behöver dem för att ge dig ett konto (avtal).',
+            'Ditt lärande: framsteg i lektioner, svar på övningar, provförsök och deras återkoppling, studieplaner och spelstaden. Vi behöver dem för att undervisa dig och visa dina framsteg (avtal).',
+            'Frågor till AI-handledaren, när handledaren erbjuds: texten, där e-postadresser, telefonnummer, kontonummer och personnummer tas bort innan den sparas (avtal).',
+            'Betalningar, när abonnemang erbjuds: Stripe hanterar dina kortuppgifter; vi sparar en minimerad referens till varje faktura (avtal och bokföringslagen).',
+            'Dina samtyckesval: vad du tillät och när (rättslig förpliktelse att kunna visa samtycke).',
+            'Endast med ditt samtycke: användningsstatistik och enhetsinformation under pseudonym, samt nyheter via e-post. Du kan när som helst återkalla samtycket under Integritetsinställningar.',
+            'Säkerhet och drift: tekniska loggar utan personuppgifter och en granskningslogg över vad våra administratörer gör (berättigat intresse av att hålla tjänsten säker).',
+          ],
+          'Vi säljer inte personuppgifter och använder dem inte för reklam.',
+        ],
+      },
+      {
+        heading: 'Pseudonym statistik',
+        blocks: [
+          'Statistikhändelser bär ett slumpmässigt ID som inte kan härledas från ditt konto. Bara statistikdelen av Qmath kan koppla det till dig, och när kopplingen raderas blir statistiken anonym.',
+        ],
+      },
+      {
+        heading: 'Var dina uppgifter behandlas',
+        blocks: [
+          'Qmath körs i EU: applikationen och databasen i Frankfurt (Tyskland), säkerhetskopior och granskningskopian i Stockholm, och AI-handledaren via Amazon Bedrock i EU.',
+        ],
+      },
+      {
+        heading: 'Vilka som behandlar uppgifter åt oss',
+        blocks: [
+          [
+            'Vercel (drift) och Supabase (databas, inloggning och fillagring), i Frankfurt.',
+            'Amazon Web Services (AI-handledaren i EU, säkerhetskopior och granskningskopia i Stockholm).',
+            'Resend (e-post), Sentry (felrapporter utan personuppgifter, EU-region) och PostHog (användningsstatistik med ditt samtycke, EU).',
+            'Stripe Payments Europe (betalningar), som också är självständigt personuppgiftsansvarig för bedrägeriförebyggande.',
+            'Google, Microsoft och Apple, självständigt personuppgiftsansvariga när du loggar in med dem.',
+          ],
+          'Våra personuppgiftsbiträden är bundna av biträdesavtal. Där en leverantör kan nå uppgifter utanför EU för support gäller EU:s standardavtalsklausuler.',
+        ],
+      },
+      {
+        heading: 'Hur länge vi sparar uppgifter',
+        blocks: [
+          [
+            'Konto, profil och lärandedata: så länge du har ett konto. Efter 24 månader utan aktivitet varnar vi dig och raderar sedan kontot.',
+            'Avklarade punkter i studieplanen: 12 månader.',
+            'Frågor och svar hos AI-handledaren: 180 dagar.',
+            'Råa statistikhändelser och enhetsinformation: 30 dagar. Pseudonym statistik: 24 månader. Anonym statistik om minst tio personer kan sparas.',
+            'Aviseringar i appen: 90 dagar.',
+            'Fakturareferenser: 7 år, enligt bokföringslagen.',
+            'Tekniska loggar: högst 30 dagar. Säkerhetskopior: upp till 35 dagar.',
+            'Dataexporter som du begär: 7 dagar.',
+          ],
+        ],
+      },
+      {
+        heading: 'Dina rättigheter',
+        blocks: [
+          [
+            'Tillgång och dataportabilitet: begär en export av dina uppgifter i appen. Du får en ZIP-fil med JSON och en förklaring på svenska och engelska, som går att ladda ner i 7 dagar.',
+            'Radering: radera ditt konto i appen. Du kan ångra dig i 7 dagar; sedan raderar varje del av Qmath dina uppgifter, inom 30 dagar från din begäran. Uppgifter som måste sparas enligt lag, som fakturareferenser, sparas minimerade.',
+            'Rättelse, begränsning och invändning: kontakta oss.',
+            'Återkalla samtycke när som helst under Integritetsinställningar. Det gäller direkt på din enhet.',
+          ],
+          `Du kan klaga hos Integritetsskyddsmyndigheten (IMY), imy.se. Vi uppskattar om du kontaktar oss först på ${CONTACT}.`,
+        ],
+      },
+      {
+        heading: 'Ändringar',
+        blocks: [`Policyn gäller från ${EFFECTIVE}. Om vi ändrar den meddelar vi dig i appen innan ändringen börjar gälla.`],
+      },
+    ],
+  },
+  terms: {
+    title: 'Användarvillkor',
+    sections: [
+      {
+        heading: 'Tjänsten',
+        blocks: [
+          `Qmath är en tjänst för att lära sig matematik med lektioner, övningar och prov på svenska och engelska, som tillhandahålls av ${CONTROLLER}, ${ADDRESS}. Villkoren gäller när du skapar ett konto eller använder tjänsten.`,
+        ],
+      },
+      {
+        heading: 'Ditt konto',
+        blocks: [
+          [
+            'Ange en fungerande e-postadress och håll dina inloggningsuppgifter för dig själv. Du ansvarar för det som görs med ditt konto.',
+            'Meddela oss direkt om du tror att någon annan har använt ditt konto.',
+            'Du kan när som helst radera ditt konto i appen.',
+          ],
+        ],
+      },
+      {
+        heading: 'Schysst användning',
+        blocks: [
+          [
+            'Använd Qmath för ditt eget lärande. Försök inte kringgå åtkomstgränser, läsa andras uppgifter eller störa tjänsten.',
+            'Använd inte Qmath för att fuska på prov eller examinationer utanför Qmath.',
+            'Kopiera eller publicera inte lektioner, övningar eller prov utan vårt tillstånd.',
+          ],
+          'Vi kan stänga av ett konto som bryter mot reglerna. Vi berättar varför om inte lag eller säkerhet hindrar det.',
+        ],
+      },
+      {
+        heading: 'Innehåll och AI',
+        blocks: [
+          'Vi arbetar för att lektioner, lösningar och rättning ska vara korrekta, men fel kan förekomma. Resultat i Qmath är för övning och är inte officiella betyg. När AI-handledaren erbjuds skapas dess svar av AI och kan vara fel: kontrollera dem mot lektionen.',
+        ],
+      },
+      {
+        heading: 'Pris',
+        blocks: ['Qmath är gratis att använda. Om vi inför betalda planer meddelar vi det i förväg; betalda funktioner kräver att du uttryckligen köper dem.'],
+      },
+      {
+        heading: 'Tillgänglighet och ansvar',
+        blocks: [
+          'Vi strävar efter att hålla Qmath tillgängligt, men delar kan ha underhåll eller vara otillgängliga. I den utsträckning lagen tillåter ansvarar vi inte för indirekt skada. Inget i villkoren begränsar dina rättigheter som konsument.',
+        ],
+      },
+      {
+        heading: 'Personuppgifter',
+        blocks: ['Hur vi hanterar personuppgifter beskrivs i integritetspolicyn.'],
+      },
+      {
+        heading: 'Ändringar och lag',
+        blocks: [
+          `Villkoren gäller från ${EFFECTIVE}. Vi meddelar dig i appen innan en ändring börjar gälla. Svensk lag gäller. Frågor: ${CONTACT}.`,
+        ],
+      },
+    ],
+  },
+  cookies: {
+    title: 'Kakor och lokal lagring',
+    sections: [
+      {
+        heading: 'Vad vi sparar på din enhet',
+        blocks: [
+          'Qmath använder några kakor och poster i webbläsarens lagring. De som behövs för att tjänsten ska fungera sätts alltid; inget annat sparas eller skickas innan du har valt i samtyckesrutan. Vi använder inga reklam- eller spårningskakor från tredje part.',
+        ],
+      },
+      {
+        heading: 'Behövs alltid',
+        blocks: [
+          [
+            'Inloggningskakor (sb-…-auth-token): håller dig inloggad. Sätts av vår inloggningsleverantör Supabase och tas bort när du loggar ut.',
+            'Åtkomstkaka (__Host-qm_ent): anger i upp till 24 timmar vilket innehåll ditt konto får öppna.',
+            'Ditt samtyckesval (qm:consent i lokal lagring): kommer ihåg ditt val så att rutan inte frågar igen.',
+            'Svarsutkast (lokal lagring): sparar svar du har skrivit på övningar och prov, så att inget går förlorat om anslutningen bryts.',
+          ],
+        ],
+      },
+      {
+        heading: 'Endast med ditt samtycke',
+        blocks: [
+          [
+            'Användningsstatistik: vilka sidor och funktioner som används, kopplat till ett slumpmässigt ID för webbläsarfliken (qm:sid i sessionslagring, tas bort när fliken stängs) och en pseudonym.',
+            'Enhetsinformation: skärm, orientering, tema, tidszon, nätverkstyp och, där webbläsaren erbjuder det, batterinivå.',
+          ],
+        ],
+      },
+      {
+        heading: 'Ditt val',
+        blocks: [
+          'Ändra eller återkalla ditt samtycke när som helst under Integritetsinställningar längst ned på varje sida. Du kan också radera kakor och webbplatsdata i webbläsaren; då loggas du ut.',
+          `Sidan gäller från ${EFFECTIVE}.`,
+        ],
+      },
+    ],
+  },
+};
+
+const DOCUMENTS: Record<Locale, Record<LegalKind, LegalDocument>> = { en, sv };
+
+export function legalDocument(locale: Locale, kind: LegalKind): LegalDocument {
+  return DOCUMENTS[locale][kind];
+}

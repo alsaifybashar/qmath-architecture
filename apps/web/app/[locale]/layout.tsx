@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: LocaleParams): Promise<Metada
 export default async function LocaleLayout({ children, params }: LocaleParams & { children: ReactNode }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  const { nav } = getMessages(locale);
+  const { nav, legal } = getMessages(locale);
   return (
     <>
       <header style={{ display: 'flex', gap: '1rem', padding: '1rem', borderBottom: '1px solid #ddd' }}>
@@ -35,8 +35,15 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
         </nav>
       </header>
       <main style={{ padding: '2rem' }}>{children}</main>
-      {/* No non-essential event leaves the browser before the student has chosen here (PRV-01). */}
-      <ConsentBanner locale={locale} />
+      <footer className="qm-site-footer">
+        <nav aria-label={legal.nav}>
+          <a href={`/${locale}/privacy`}>{legal.privacy}</a>
+          <a href={`/${locale}/terms`}>{legal.terms}</a>
+          <a href={`/${locale}/cookies`}>{legal.cookies}</a>
+        </nav>
+        {/* No non-essential event leaves the browser before the student has chosen here (PRV-01). */}
+        <ConsentBanner locale={locale} />
+      </footer>
       <Tracking />
     </>
   );

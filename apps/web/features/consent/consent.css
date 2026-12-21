@@ -38,3 +38,11 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+.qm-site-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-4);
+  padding: var(--qm-space-4) var(--qm-space-6) 0;
+  font-size: var(--qm-text-sm);
+}

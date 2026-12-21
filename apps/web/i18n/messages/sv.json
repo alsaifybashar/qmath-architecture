@@ -11,5 +11,13 @@
   "home": {
     "heading": "Välkommen till Qmath",
     "lead": "Matematiklektioner, övningar och prov, på svenska och engelska."
+  },
+  "legal": {
+    "nav": "Juridik",
+    "privacy": "Integritetspolicy",
+    "terms": "Användarvillkor",
+    "cookies": "Kakor",
+    "signUpConsent": "När du skapar ett konto godkänner du användarvillkoren och bekräftar att du har läst integritetspolicyn:",
+    "bannerLinks": "Mer i integritetspolicyn och på sidan om kakor:"
   }
 }

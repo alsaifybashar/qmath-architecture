@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Locale } from '../../i18n/config';
+import { getMessages } from '../../i18n/messages';
 import { getConsent, hashText, loadServerConsent, POLICY_VERSION, setConsent, syncConsent, unsyncedHash, type Consent } from './consent';
 import { consentMessages } from './messages';
 
@@ -15,6 +16,7 @@ type Choice = Pick<Consent, 'analytics' | 'deviceSignals' | 'marketingEmail'>;
  */
 export function ConsentBanner({ locale }: { locale: Locale }) {
   const m = consentMessages(locale);
+  const { legal } = getMessages(locale);
   const id = useId();
   const [open, setOpen] = useState(false);
   const [customising, setCustomising] = useState(false);
@@ -70,11 +72,11 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
 
   if (!open) {
     return (
-      <footer className="qm-consent-footer">
+      <p className="qm-consent-footer">
         <button type="button" className="qm-link-button" onClick={reopen}>
           {m.settings}
         </button>
-      </footer>
+      </p>
     );
   }
   const toggles = [
@@ -89,6 +91,9 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
       </h2>
       <p>{m.body}</p>
       <p>{m.essentialNote}</p>
+      <p>
+        {legal.bannerLinks} <a href={`/${locale}/privacy`}>{legal.privacy}</a> · <a href={`/${locale}/cookies`}>{legal.cookies}</a>
+      </p>
       {customising ? (
         <form
           onSubmit={(e) => {
