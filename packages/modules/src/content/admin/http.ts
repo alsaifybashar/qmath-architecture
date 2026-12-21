@@ -191,8 +191,7 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
     /**
      * `POST .../publish`: 202 {jobId}. The admin job is written in a transaction that stays open while content queues
      * the publish, so a refused publish leaves no job; only a failed admin commit could leave a publish without one.
-     * shortcut: nothing completes the admin job yet, so it stays PENDING and the sweeper writes audit outcome UNKNOWN for
-     * every publish; add a completion handler for publish jobs (see the ADM-02d PR).
+     * The admin consumer completes the job and writes the audit outcome on content.published (ADR-0045).
      */
     publishCmsItemVersion: write(REVIEWER, 'cms.version.publish', item, async (ctx, _raw, args) => {
       const itemId = await idOf(args, 'itemId');

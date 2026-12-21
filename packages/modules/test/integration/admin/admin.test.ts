@@ -271,6 +271,37 @@ describe.skipIf(url === undefined)('admin routes and events against Postgres', (
       expect(again.filter((s) => s.eventId === ids['ai.circuit.changed'])).toEqual([]);
     });
 
+    it('completes a CMS publish job on content.published with audit outcome SUCCESS, once (ADR-0045)', async () => {
+      const { itemId, version } = eventFixtures['content.published'].data;
+      const jobId = ulid();
+      const requestId = ulid();
+      await ctx.owner.query(
+        `insert into admin.jobs (job_id, kind, requested_by, request_id, params) values ($1, 'publish', $2, $3, $4)`,
+        [jobId, ctx.users.super, requestId, JSON.stringify({ itemId, version })],
+      );
+      await ctx.owner.query(
+        `insert into admin.audit_log (audit_id, phase, request_id, actor_user_id, actor_roles, aal, action, target_type, target_id)
+         values ($1, 'intent', $2, $3, '{admin-super}', 'aal2', 'cms.version.publish', 'item', $4)`,
+        [ulid(), requestId, ctx.users.super, itemId],
+      );
+      const message = (eventId: string) => ({
+        source: 'qmath.content',
+        'detail-type': 'content.published',
+        meta: { ...eventFixtures['content.published'].meta, eventId },
+        data: eventFixtures['content.published'].data,
+      });
+      await ctx.owner.query("select pgmq.send('admin_events', $1::jsonb)", [JSON.stringify(message(ulid()))]);
+      await ctx.owner.query("select pgmq.send('admin_events', $1::jsonb)", [JSON.stringify(message(ulid()))]);
+      expect((await consumer([])(post())).status).toBe(200);
+
+      const job = await ctx.owner.query('select status from admin.jobs where job_id = $1', [jobId]);
+      expect(job.rows[0]).toEqual({ status: 'SUCCEEDED' });
+      const outcomes = await ctx.owner.query("select action, result from admin.audit_log where request_id = $1 and phase = 'outcome'", [requestId]);
+      expect(outcomes.rows).toEqual([{ action: 'cms.version.publish', result: 'SUCCESS' }]);
+      expect((await ctx.owner.query('select admin.sweep_audit_outcomes()')).rows).toHaveLength(1);
+      expect((await ctx.owner.query("select 1 from admin.audit_log where request_id = $1 and phase = 'outcome'", [requestId])).rows).toHaveLength(1);
+    });
+
     it('runs the maintenance gate and queue metrics as qm_admin_consumer, which cannot read admin.admins', async () => {
       await ctx.owner.query(
         "insert into admin.maintenance (maintenance_id, module, enabled) values ($1, 'admin', true) on conflict (module) do update set enabled = true",
