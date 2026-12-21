@@ -6,6 +6,9 @@ import { premiumDecision } from './app/content/v1/premium';
 import { createPlaneMiddleware } from '../../packages/server/dist/next/index.js';
 import { LOCALE_HEADER } from './i18n/config';
 import { localeRedirectPath, requestLocale } from './i18n/routing';
+import { allowedOrigins, originProblem } from './origin';
+
+const ORIGINS = allowedOrigins(process.env);
 
 // Relative path until @qmath/server exports `./next` (see .factory/notes.md).
 export const middleware = createPlaneMiddleware({
@@ -14,6 +17,8 @@ export const middleware = createPlaneMiddleware({
   // No maintenanceSource here: each module's route handlers check its own maintenance_state copy, kept from
   // config.deployed events (README §4.5, api.md §2.6).
   intercept: (request, correlationId) => {
+    const forbidden = originProblem(request, ORIGINS);
+    if (forbidden) return problemResponse(forbidden, correlationId);
     const url = new URL(request.url);
     // Premium bundles: the entitlement cookie decides, with no session refresh or database call (README §5.2).
     if (url.pathname.startsWith(PREMIUM_PREFIX)) {
