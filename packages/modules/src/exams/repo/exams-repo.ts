@@ -182,8 +182,8 @@ export async function template(tx: Sql, templateId: string) {
 
 /** The drawn questions' stems and rubrics, in the order of `questionIds`. */
 export async function questionsByIds(tx: Sql, questionIds: readonly string[]) {
-  const { rows } = await tx.query<Pick<ExamItemRow, 'question_id' | 'type' | 'stem'> & Pick<Question, 'rubric'> & { version: number }>(
-    `select q.question_id, q.version, q.type, q.stem, q.rubric
+  const { rows } = await tx.query<Pick<ExamItemRow, 'question_id' | 'type' | 'stem' | 'options'> & Pick<Question, 'rubric'> & { version: number }>(
+    `select q.question_id, q.version, q.type, q.stem, q.options, q.rubric
        from unnest($1::text[]) with ordinality d(id, ord)
        join exams.question_bank q on q.question_id = d.id and q.item_type = 'examQuestion' order by d.ord`,
     [questionIds],
@@ -232,7 +232,7 @@ export async function exam(tx: Sql, userId: string, attemptId: string): Promise<
 
 export async function examItems(tx: Sql, userId: string, attemptId: string): Promise<(ExamItemRow & { premium: boolean })[]> {
   const { rows } = await tx.query<ExamItemRow & { premium: boolean }>(
-    `select i.question_id, q.type, q.stem, i.max_score, i.answer, i.status, i.score, i.feedback, i.ai_feedback, q.premium
+    `select i.question_id, q.type, q.stem, q.options, i.max_score, i.answer, i.status, i.score, i.feedback, i.ai_feedback, q.premium
        from exams.attempt_items i ${EXAM_ROW}
       where i.user_id = $1 and i.attempt_id = $2 order by i.position`,
     [userId, attemptId],

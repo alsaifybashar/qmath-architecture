@@ -271,6 +271,7 @@ describe('content admin port', () => {
           [{ solution: { en: solution.en, sv: '  ' } }, ['solution.sv']],
           [{ solution: { en: '', sv: solution.sv } }, ['solution.en']],
           [{ answer_key: null }, ['answerKey']],
+          [{ type: 'mc', answer_key: ['a'], options: null }, ['options']],
           [undefined, ['answerKey', 'solution.en', 'solution.sv']],
         ];
         for (const [question, expected] of cases) {

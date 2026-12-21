@@ -92,6 +92,7 @@ export function buildArtifacts(item: PublishItem): Artifacts {
     ...(q.units === null ? {} : { units: q.units }),
     ...(q.symbolic_form === null ? {} : { symbolicForm: q.symbolic_form }),
     ...(q.rubric === null ? {} : { rubric: q.rubric }),
+    ...(q.options === null ? {} : { options: q.options }),
   };
   const json = JSON.stringify({
     itemId: item.itemId,

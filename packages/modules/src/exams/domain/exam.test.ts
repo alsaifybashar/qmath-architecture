@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gradeItem, gradingStatusOf, isPassed, summarizeAttempt } from './exam.js';
+import { gradeItem, gradingStatusOf, isPassed, summarizeAttempt, toExamQuestion } from './exam.js';
 import type { SummaryItem } from './exam.js';
 
 const tf = { type: 'tf' as const, answerKey: true, tolerance: null, units: null, symbolicForm: null, rubric: null };
@@ -62,5 +62,13 @@ describe('summarizeAttempt', () => {
     expect(summarizeAttempt([item({ score: 1 })], 0.5).passed).toBe(true);
     expect(summarizeAttempt([item({ score: 1 })], 0.75).passed).toBe(false);
     expect(summarizeAttempt([], 0.5)).toMatchObject({ final: true, passed: false, perTopic: [] });
+  });
+});
+
+describe('toExamQuestion', () => {
+  const row = { question_id: 'q1', type: 'mc' as const, stem: { en: 'Pick', sv: 'Välj' }, max_score: '1' };
+  it('carries an mc question\'s options in every locale, and none when the bank row has none', () => {
+    expect(toExamQuestion({ ...row, options: ['$1$', '$2$'] }, 'sv')).toEqual({ questionId: 'q1', type: 'mc', stem: 'Välj', maxScore: 1, options: ['$1$', '$2$'] });
+    expect(toExamQuestion({ ...row, options: null }, 'en')).not.toHaveProperty('options');
   });
 });

@@ -1091,7 +1091,7 @@ export interface components {
         ExamQuestionCreate: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
-            /** @description Multiple-choice options, the same in both locales and shown as plain text; each is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type. */
+            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type. */
             options?: string[];
             premium?: boolean;
             /** @description AI rubric with a point cap per step. */
@@ -1125,7 +1125,7 @@ export interface components {
             answerKey: unknown;
             /** @description A lesson item of the same course, else 400 VALIDATION_FAILED; kept in every item version. */
             lessonId: components["schemas"]["Id"];
-            /** @description Multiple-choice options, the same in both locales and shown as plain text; each is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type. */
+            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type. */
             options?: string[];
             /** @description Order among the lesson's exercises. Default: after the last one. */
             position?: number;
@@ -1291,7 +1291,7 @@ export interface components {
             answerKey: unknown;
             /** @description Moves the exercise item to another lesson of the same course with this version; 400 without an exercise item (ADR-0049). */
             lessonId?: components["schemas"]["Id"];
-            /** @description Multiple-choice options, the same in both locales and shown as plain text; each is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type. */
+            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type. */
             options?: string[];
             /** @description Reorders the exercise item among its lesson's exercises: at once when sent alone, with lessonId when both are sent; 400 without an exercise item (ADR-0049). */
             position?: number;
