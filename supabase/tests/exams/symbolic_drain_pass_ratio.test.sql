@@ -5,7 +5,7 @@ select has_column('exams', 'templates', 'pass_ratio', 'exams.templates carries t
 select ok((select relrowsecurity from pg_class where oid = 'exams.templates'::regclass), 'exams.templates keeps RLS');
 select is((select schedule from cron.job where jobname = 'exams-symbolic'), '30 seconds', 'the symbolic drainer runs every 30 s');
 select ok((select command from cron.job where jobname = 'exams-symbolic') like '%platform.call_job(''exams-symbolic'')%where exists%',
-  'the symbolic drainer is called only while the queue holds messages');
+  'the symbolic drainer is called while the queue holds messages (or a deferred check expired, deferred_expiry.test.sql)');
 
 select set_config('qm.actor', 'system', true);
 select throws_ok(

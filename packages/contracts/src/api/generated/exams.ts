@@ -246,7 +246,7 @@ export interface components {
             status: "GRADING_AI" | "GRADING_DEFERRED";
         };
         /**
-         * @description NOT_GRADED means the AI could not grade the answer (ADR-0047).
+         * @description NOT_GRADED means the AI could not grade the answer (ADR-0047), or the symbolic check did not finish within its expiry window (7 days).
          * @enum {string}
          */
         AttemptStatus: "GRADED" | "GRADING_AI" | "GRADING_DEFERRED" | "NOT_GRADED" | "UNDETERMINED";
