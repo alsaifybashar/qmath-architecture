@@ -26,7 +26,8 @@ Every alert goes to **email and the on-call phone**: owner first, then backup af
 
 ### 1.1 Not wired yet
 
-- The scheduled check behind the `metric` and `job` rows does not exist yet, and `platform.job_runs` has no migration yet. Until they do, `dead-letter-depth`, `outbox-lag`, `stale-job` and `bedrock-breaker-open` show only as `ALARM` in the admin health view, and `no-exam-submissions` is not evaluated. The check needs `ALERTS` exported from `@qmath/server/obs` and a job route; both are outside this page's task.
+- `dead-letter-depth` is wired: the `queue-metrics` job (pg_cron every 5 min, `apps/web/app/api/internal/jobs`) reads every module's dead-letter queues and, for each module with depth > 0, sends the Sentry message `RB-07: dead-letter queue not empty (dead-letter-depth)` with the tags `alert=dead-letter-depth` and `module`. Without `SENTRY_DSN` it sends nothing; the depth still shows in the admin health view.
+- The rest of the scheduled check behind the `metric` and `job` rows does not exist yet, and `platform.job_runs` has no migration yet. Until they do, `outbox-lag`, `stale-job` and `bedrock-breaker-open` show only as `ALARM` in the admin health view, and `no-exam-submissions` is not evaluated.
 - The ops email subject (`AI spend 85% of the paid cap for 2026-12`) does not name RB-06; the runbook is linked here and in the Sentry and mail rule names.
 
 ## 2. Alert set

@@ -428,6 +428,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 | In-app notifications | 90 days |
 | Billing invoice references | 7 years (minimised) |
 | Outbox rows / processed-event keys / tombstones | 30 / 7 / 35 days |
+| Dead-lettered notification emails (`notifications_email_dlq`) | 30 days, like the outbox (D-08) |
 | Application logs (Vercel, Sentry) | Plan default, at most 30 days; no PII by design |
 | Admin audit | 2 years (Object Lock copy) |
 | Erasure ledger (opaque ID only) | ≈ 100 days after erasure, longer than any backup |

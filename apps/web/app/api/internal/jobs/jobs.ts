@@ -28,7 +28,7 @@ import { revalidatePath } from 'next/cache';
 // Relative paths: these folders have no index for the `@qmath/modules/<module>/<folder>` export.
 import { dailyAggregate } from '../../../../../../packages/modules/dist/analytics/daily-aggregate/aggregate.js';
 import { reconcileDashboards } from '../../../../../../packages/modules/dist/adaptive/engine/reconcile.js';
-import type { Job } from './internal';
+import { alertDeadLetters, type Job } from './internal';
 
 function required(name: string): string {
   const value = process.env[name];
@@ -144,6 +144,7 @@ export const jobs: Record<string, Job> = {
     // Each reporter sends its own failure to Sentry with its module tag.
     run: async () => {
       const settled = await Promise.allSettled(QUEUE_METRICS.map(([module, report]) => report({ db: db(module), metrics, logger })));
+      alertDeadLetters(QUEUE_METRICS.map(([module]) => module), settled);
       return Object.fromEntries(QUEUE_METRICS.map(([module], i) => [module, settled[i]?.status === 'fulfilled' ? 'ok' : 'failed']));
     },
     report: (e) => reportError(e, { module: 'admin' }),
