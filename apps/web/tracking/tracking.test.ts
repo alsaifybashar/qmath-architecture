@@ -26,18 +26,21 @@ describe('tracker', () => {
     tracker.track('device.signals', 'deviceSignals', {}, { device: { theme: 'dark' } });
     tracker.track('app.error', 'essential', { code: 'X' });
     await tracker.flush();
-    expect(sent).toEqual([{ name: 'app.error', ts: '2026-12-13T10:00:00.000Z', category: 'essential', sessionId: 'S', props: { code: 'X' } }]);
+    expect(sent).toEqual([{ name: 'app.error', ts: '2026-12-13T10:00:00.000Z', category: 'essential', sessionId: expect.not.stringMatching(/^S$/), props: { code: 'X' } }]);
   });
 
-  it('asks for the session ID only when an allowed event is queued, so none is stored before consent', () => {
+  it('asks for the session ID once, at the first consented event: an essential event before consent stores none', () => {
     const sessionId = vi.fn(() => 'S');
     const state: { consent?: Consent } = {};
     const tracker = createTracker({ consent: () => state.consent, send: async () => true, sessionId });
     tracker.track('page.view', 'analytics', { path: '/en' });
     tracker.track('device.signals', 'deviceSignals');
     expect(sessionId).not.toHaveBeenCalled();
+    tracker.track('app.error', 'essential', { code: 'X' });
+    expect(sessionId).not.toHaveBeenCalled();
     state.consent = consent(true, false);
     tracker.track('page.view', 'analytics', { path: '/en' });
+    tracker.track('page.view', 'analytics', { path: '/sv' });
     expect(sessionId).toHaveBeenCalledTimes(1);
   });
 
