@@ -148,8 +148,8 @@ async function writeGrade(tx: Sql, m: SymbolicMessage, c: Checked): Promise<bool
 }
 
 /**
- * The AI grading window of ADR-0047: far above the drain's retry window (5 reads x 30 s visibility), so a weekend grader
- * outage plus an RB-07 re-drive loses no grade. The pg_cron condition of `exams-symbolic` repeats it.
+ * Same length as ADR-0047's AI grading window (7 days): far above the drain's retry window (5 reads x 30 s visibility),
+ * so a weekend grader outage plus an RB-07 re-drive loses no grade. The pg_cron condition of `exams-symbolic` repeats it.
  */
 export const DEFERRED_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 
