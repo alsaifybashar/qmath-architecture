@@ -12,11 +12,12 @@ name: deploy
 # Settings (docs/operations/runbooks/rb-03-deploy-rollback.md, "Configuration"):
 #   repository variables   DEPLOY_FREEZE ('true' blocks prod), PROD_DEPLOY_ENABLED ('true' once qmath-prod exists),
 #                          VERCEL_DEV_TARGET (Vercel environment of the dev deployment, default 'production'),
-#                          SMOKE_WEB_PATHS, SMOKE_ADMIN_PATHS (space separated, optional)
+#                          SMOKE_WEB_PATHS, SMOKE_ADMIN_PATHS (space separated, optional; the admin paths are dev only)
 #   `dev` and `prod` env   variables SUPABASE_PROJECT_REF, VERCEL_ORG_ID, VERCEL_PROJECT_ID_WEB, VERCEL_PROJECT_ID_ADMIN;
 #                          secrets SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, VERCEL_TOKEN,
 #                          VERCEL_AUTOMATION_BYPASS_SECRET (optional)
-#   `prod` env only        variables PROD_WEB_URL, PROD_ADMIN_URL (https origin, no trailing slash)
+#   `prod` env only        variables PROD_WEB_URL (https origin, no trailing slash),
+#                          SMOKE_LESSON_PATH (a published free lesson, /en/courses/<courseId>/lessons/<lessonId>)
 
 on:
   push:
@@ -229,6 +230,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Before anything changes, so a failed browser download cannot trigger the rollback below.
+      - run: pnpm --filter @qmath/e2e exec playwright install --with-deps chromium
 
       - name: Link qmath-prod
         env:
@@ -303,15 +306,15 @@ jobs:
           VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_WEB" npx --yes "$VERCEL_CLI" promote "$WEB_ID" --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
           VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_ADMIN" npx --yes "$VERCEL_CLI" promote "$ADMIN_ID" --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
 
+      # Web only: the admin app is behind the Vercel Firewall IP allowlist, which refuses GitHub's runners (STRIDE N-03,
+      # decided 2026-12-21). Check the admin console by hand after each release (launch checklist row 1.8).
       - name: Smoke checks on production (read-only)
         env:
           WEB_URL: ${{ vars.PROD_WEB_URL }}
-          ADMIN_URL: ${{ vars.PROD_ADMIN_URL }}
           WEB_PATHS: ${{ vars.SMOKE_WEB_PATHS || '/en' }}
-          ADMIN_PATHS: ${{ vars.SMOKE_ADMIN_PATHS || '/' }}
         run: |
-          if [ -z "$WEB_URL" ] || [ -z "$ADMIN_URL" ]; then
-            echo "::error::PROD_WEB_URL and PROD_ADMIN_URL must be set in the prod environment"
+          if [ -z "$WEB_URL" ]; then
+            echo "::error::PROD_WEB_URL must be set in the prod environment"
             exit 1
           fi
           fail=0
@@ -325,9 +328,17 @@ jobs:
           }
           # shellcheck disable=SC2086
           smoke "$WEB_URL" $WEB_PATHS
-          # shellcheck disable=SC2086
-          smoke "$ADMIN_URL" $ADMIN_PATHS
           exit "$fail"
+
+      # Read-only Playwright suite (tests/e2e/smoke): health of every module client.json does not flag off, a free
+      # lesson, the sign-up page.
+      # No sign-up, sign-in or write. A failure rolls back like the step above.
+      - name: Smoke suite on production (Playwright, read-only)
+        env:
+          SMOKE_WEB_URL: ${{ vars.PROD_WEB_URL }}
+          SMOKE_LESSON_PATH: ${{ vars.SMOKE_LESSON_PATH }}
+          SMOKE_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: pnpm --filter @qmath/e2e run test -- smoke
 
       # RB-03 step 1, automated. The migration stays: it is backward compatible by rule (expand -> backfill -> contract).
       - name: Instant rollback to the previous production deployment

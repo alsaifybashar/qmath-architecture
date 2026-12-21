@@ -1,14 +1,16 @@
 import { defineConfig } from '@playwright/test';
-import { hasLocalStack, webIsUp } from './support/stack.js';
 
 // `pnpm --filter @qmath/e2e run test -- gdpr` reaches Playwright as `playwright test -- gdpr`, and Playwright leaves the
 // words after `--` to the config: each one names a suite folder to run. Workers see no `--`, so they skip the check.
 const dash = process.argv.indexOf('--');
 const suites = dash === -1 ? [] : process.argv.slice(dash + 1);
 // A named run is a gate and must not pass on skipped tests; a bare run (turbo `test`, CI) skips without a stack.
-if (suites.length > 0 && !(hasLocalStack && (await webIsUp()))) {
-  throw new Error('e2e needs pnpm dev:setup and pnpm dev (docs/operations/local-dev.md)');
+// `smoke` runs against a deployed app (SMOKE_WEB_URL), never the local stack, and is loaded without its workspace deps.
+if (suites.some((suite) => suite !== 'smoke')) {
+  const { hasLocalStack, webIsUp } = await import('./support/stack.js');
+  if (!(hasLocalStack && (await webIsUp()))) throw new Error('e2e needs pnpm dev:setup and pnpm dev (docs/operations/local-dev.md)');
 }
+if (suites.includes('smoke') && !process.env['SMOKE_WEB_URL']) throw new Error('the smoke suite needs SMOKE_WEB_URL');
 
 export default defineConfig({
   testDir: '.',
