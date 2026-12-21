@@ -70,12 +70,11 @@ Each nightly run uploads two encrypted files under the same timestamp to `pg_dum
    ```
    - Good: the loop ends with no error message. Then run the check in step 3d; it must print `12`.
    - This does not record the migrations in `supabase_migrations`. That is fine for a scratch project.
-   - Check the triggers before the load. The load fires them, and a trigger that writes rows would add rows to the restored data:
+   - Check that the `postgres` role may set `session_replication_role`, which step 3c needs:
    ```
-   psql "$SCRATCH_DATABASE_URL" -tA -c "select tgrelid::regclass, tgname from pg_trigger where not tgisinternal and tgrelid::regclass::text ~ '^(platform|auth|profile|content|exams|tutor|analytics|adaptive|planner|notifications|gamification|billing|admin)\.'"
+   psql "$SCRATCH_DATABASE_URL" -tA -c "set session_replication_role = replica; show session_replication_role"
    ```
-   - Good: only `outbox_producer` rows, on `<module>.outbox` tables. It checks that the producer is registered and writes nothing. Any other row: stop and escalate before step 3c.
-   - **Known gap (drill of 2026-12-20, [drills/rb-01-offsite-dump.md](../drills/rb-01-offsite-dump.md#13-defects-found-opsdbrestoresh-fails-as-written)):** today's schema also has `updated_at`, row-guard and audit-chain triggers, so this check stops the restore. `restore.sh` as written also fails at step 3c on foreign-key order and the exams row guards. Until it is fixed, escalate to the owner at this point; the drill record lists the workaround (local only, not approved for prod) it used.
+   - Good: `replica`. If it fails with `permission denied`, stop and escalate to Supabase support before step 3c.
    c. Run the restore. Replace the placeholders and use the newest dump before the bad time. Use `set -o pipefail` so the exit code comes from the script and not from `tee`:
    ```
    set -o pipefail
@@ -87,8 +86,9 @@ Each nightly run uploads two encrypted files under the same timestamp to `pg_dum
    - The script refuses a target URL that contains `PROD_PROJECT_REF` or `DEV_PROJECT_REF`: it empties the target's tables first.
    - The script stops before it changes anything if the scratch project does not have the 12 platform and module schemas (step 3b not done) or if the passphrase is wrong.
    - The script then empties the tables of the 12 schemas and the three Auth tables in the scratch project. The migrations insert seed rows, and the dump replaces them with the prod copies. Only run it against the scratch project.
-   - The script loads in two steps, each in one transaction. First the Auth users, then the module data, with the `platform` schema loaded first, because the outbox trigger checks `platform.event_producers` for every outbox row it copies. If a step fails, that step is rolled back. Read the log, fix the cause and run the whole script again: it empties the tables again first, so a rerun is safe. Do not accept partial results.
-   - Good: exit 0 and the last line reads `data loaded. Run RB-05 before any cut-over.`
+   - The script loads in two steps, each in one transaction. First the Auth users, then the module data with `session_replication_role = replica`, so no trigger fires during the load. Before the data, it creates any monthly `analytics.events_raw` partition the dump holds and the scratch project lacks. Table order does not matter, the row guards do not reject the copied rows, and `admin.audit_log` keeps its original times, export marks and hash chain. The script then checks every foreign key of the module schemas and rolls back on any orphan row. If a step fails, that step is rolled back. Read the log, fix the cause and run the whole script again: it empties the tables again first, so a rerun is safe. Do not accept partial results.
+   - Good: exit 0, a line `restore: checked <n> foreign keys, no orphan rows` where `<n>` is 16 at the time of writing (this query on the scratch project prints the current number: `select count(*) from pg_constraint where contype = 'f' and conparentid = 0 and connamespace::regnamespace::text in ('platform','profile','content','exams','tutor','analytics','adaptive','planner','notifications','gamification','billing','admin')`), and the last line reads `data loaded. Run RB-05 before any cut-over.`
+   - Bad: any other exit code. The scratch data is then unusable: the module tables are empty or partly replaced. Fix the cause and run the script again before any check or cut-over.
    d. Check the schemas by hand:
    ```
    psql "$SCRATCH_DATABASE_URL" -tA -c "select count(*) from pg_namespace where nspname in ('platform','profile','content','exams','tutor','analytics','adaptive','planner','notifications','gamification','billing','admin')"

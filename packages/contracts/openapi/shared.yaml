@@ -25,7 +25,7 @@ components:
       type: apiKey
       in: header
       name: svix-signature
-      description: Email provider webhook signature (Svix headers svix-id, svix-timestamp, svix-signature) over the raw body, verified with the provider's library and its timestamp tolerance.
+      description: Email provider webhook signature (Svix headers svix-id, svix-timestamp, svix-signature) over the raw body, an HMAC-SHA256 over `<svix-id>.<svix-timestamp>.<raw body>` keyed with the base64 part of the `whsec_` secret; any `v1` signature may match; timestamp within ±300 s.
 
   headers:
     CorrelationId:

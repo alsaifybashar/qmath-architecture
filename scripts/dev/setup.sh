@@ -21,7 +21,8 @@ export DB_PORT=55322
 
 secret() { openssl rand -hex 32; }
 role_sql=""
-for m in "${MODULES[@]}"; do
+# admin_consumer: the narrow role web uses for the admin consumer and its queue metrics (D-01).
+for m in "${MODULES[@]}" admin_consumer; do
   pw=$(secret)
   export "PW_${m^^}=$pw"
   role_sql+="do \$\$ begin

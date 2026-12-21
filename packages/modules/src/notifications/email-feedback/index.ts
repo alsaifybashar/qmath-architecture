@@ -87,3 +87,5 @@ async function deadLetter(tx: Sql, msgId: string, message: unknown): Promise<Fee
   await tx.query('select pgmq.delete($1, $2::bigint)', [FEEDBACK_QUEUE, msgId]);
   return 'dead-lettered';
 }
+
+export { createResendWebhook, verifySvixSignature, type ResendWebhookDeps } from './webhook.js';

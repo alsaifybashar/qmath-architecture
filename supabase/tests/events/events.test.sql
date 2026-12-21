@@ -49,6 +49,7 @@ select is(
    where r.rolname like 'qm\_%' and c.relnamespace = 'pgmq'::regnamespace and c.relkind = 'r'
      and c.relname ~ '^[qa]_'
      and split_part(substr(c.relname, 3), '_', 1) <> substr(r.rolname, 4)
+     and not (r.rolname = 'qm_admin_consumer' and split_part(substr(c.relname, 3), '_', 1) = 'admin')
      and (has_table_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
           or has_any_column_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE'))),
   0,

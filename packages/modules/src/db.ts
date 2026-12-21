@@ -7,13 +7,15 @@ import { SUPABASE_ROOT_CA } from './supabase-root-ca.js';
 export type Actor = { kind: 'student'; claims: Readonly<Record<string, unknown>> } | { kind: 'system' };
 
 export interface ModuleDb {
-  /** Runs `fn` in one transaction as `qm_<module>` for `actor`: commit when it resolves, roll back when it throws. */
+  /** Runs `fn` in one transaction as the role (`qm_<module>`) for `actor`: commit when it resolves, roll back when it throws. */
   run<T>(actor: Actor, fn: (tx: Sql) => Promise<T>): Promise<T>;
   end(): Promise<void>;
 }
 
 export interface ModuleDbOptions {
-  /** Defaults to `<MODULE>_DATABASE_URL`: the module's login role through Supavisor transaction pooling. */
+  /** The group role each transaction switches to. Defaults to `qm_<module>`; `qm_admin_consumer` is admin's narrow consumer role. */
+  role?: `qm_${string}`;
+  /** Defaults to `<ROLE without qm_>_DATABASE_URL`: the role's login through Supavisor transaction pooling. */
   connectionString?: string;
   pool?: Pick<pg.Pool, 'connect' | 'end'>;
 }
@@ -29,10 +31,12 @@ export function poolSsl(connectionString: string): { ca: string } | undefined {
  */
 export function createModuleDb(module: ModuleKey, options: ModuleDbOptions = {}): ModuleDb {
   let pool = options.pool;
+  const role = options.role ?? `qm_${module}`;
+  const envName = `${role.slice(3).toUpperCase()}_DATABASE_URL`;
   const getPool = () => {
     if (pool) return pool;
-    const connectionString = options.connectionString ?? process.env[`${module.toUpperCase()}_DATABASE_URL`];
-    if (!connectionString) throw new Error(`${module.toUpperCase()}_DATABASE_URL is not set`);
+    const connectionString = options.connectionString ?? process.env[envName];
+    if (!connectionString) throw new Error(`${envName} is not set`);
     // Fail fast so callers fall back (MaintenanceChecker serves its last good value) inside the 10 s route budget.
     pool = new pg.Pool({ connectionString, ssl: poolSsl(connectionString), max: 3, connectionTimeoutMillis: 2000, statement_timeout: 4000, query_timeout: 5000 });
     return pool;
@@ -48,7 +52,7 @@ export function createModuleDb(module: ModuleKey, options: ModuleDbOptions = {})
       const client = await getPool().connect();
       try {
         await client.query('begin');
-        await client.query(`set local role qm_${module}`);
+        await client.query(`set local role ${role}`);
         await client.query('select set_config($1, $2, true)', [...setting]);
         const tx: Sql = {
           query: async <R extends object>(text: string, values?: readonly unknown[]) =>

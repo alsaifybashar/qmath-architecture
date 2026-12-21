@@ -3,6 +3,7 @@
 # Writes two encrypted dumps per run under the same timestamp: the data of the platform and module schemas, and the
 # Supabase Auth tables that profile.identity_map depends on (`-auth.dump.gpg`). restore.sh needs both.
 # Env: SOURCE_DATABASE_URL, BACKUP_PASSPHRASE, OFFSITE_BUCKET. Needs pg_dump 17, gpg and the AWS CLI.
+# BACKUP_LOCAL_DIR (tests only, ops/db/restore-test.sh): write the two files there instead of uploading them.
 set -euo pipefail
 
 # Must match supabase/config.toml (major_version). pg_dump refuses to dump a newer server.
@@ -26,7 +27,8 @@ case "$label" in
 esac
 : "${SOURCE_DATABASE_URL:?set SOURCE_DATABASE_URL}"
 : "${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE}"
-: "${OFFSITE_BUCKET:?set OFFSITE_BUCKET}"
+: "${BACKUP_LOCAL_DIR:=}"
+[[ -n "$BACKUP_LOCAL_DIR" ]] || : "${OFFSITE_BUCKET:?set OFFSITE_BUCKET}"
 
 major="$(pg_dump --version | awk '{split($3, v, "."); print v[1]}')"
 if [[ "$major" != "$PG_MAJOR" ]]; then
@@ -61,6 +63,10 @@ dump_encrypted() {
 
 upload() {
   local file="$1" name="$2"
+  if [[ -n "$BACKUP_LOCAL_DIR" ]]; then
+    cp "$file" "${BACKUP_LOCAL_DIR}/${name}"
+    return
+  fi
   aws s3 cp "$file" "s3://${OFFSITE_BUCKET}/pg_dump/${label}/${name}" --sse AES256 --checksum-algorithm SHA256 --only-show-errors
   echo "uploaded s3://${OFFSITE_BUCKET}/pg_dump/${label}/${name} ($(stat -c %s "$file") bytes, sha256 $(sha256sum "$file" | cut -d' ' -f1))"
 }
