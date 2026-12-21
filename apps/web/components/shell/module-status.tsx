@@ -1,13 +1,42 @@
 'use client';
 
 import type { ModuleKey } from '@qmath/modules';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CLIENT_CONFIG_URL, isAvailable, isOff, parseClientConfig, type ModuleStatuses } from './client-config';
 
 /** `settled`: the config answered, failed or timed out. Outside a provider nothing is gated. */
 export const ModuleStatusContext = createContext<{ statuses: ModuleStatuses; settled: boolean }>({ statuses: {}, settled: true });
 
-const CONFIG_TIMEOUT_MS = 5_000;
+export const CONFIG_TIMEOUT_MS = 5_000;
+
+/** Flagged off for the free launch: only these wait for the config, everything else renders at once. */
+export const LAUNCH_SWITCHED = new Set<ModuleKey>(['tutor', 'billing']);
+
+/**
+ * Fetches client.json and calls `settle` once: with the parsed statuses, or undefined when it failed or took longer
+ * than CONFIG_TIMEOUT_MS (fail-open). Returns the cleanup; after it (an unmount, StrictMode's double effect) nothing
+ * settles.
+ */
+export function watchClientConfig(fetchImpl: typeof fetch, settle: (statuses: ModuleStatuses | undefined) => void): () => void {
+  let live = true;
+  const controller = new AbortController();
+  const finish = (statuses: ModuleStatuses | undefined) => {
+    if (live) settle(statuses);
+    live = false;
+  };
+  const timer = setTimeout(() => (finish(undefined), controller.abort()), CONFIG_TIMEOUT_MS);
+  fetchImpl(CLIENT_CONFIG_URL, { signal: controller.signal })
+    .then((response) => (response.ok ? response.json() : undefined))
+    .then((body: unknown) => (body === undefined ? undefined : parseClientConfig(body)))
+    .catch(() => undefined)
+    .then(finish)
+    .finally(() => clearTimeout(timer));
+  return () => {
+    live = false;
+    clearTimeout(timer);
+    controller.abort();
+  };
+}
 
 /**
  * Fetches the client config once per page load, after hydration, so nothing in the shell waits on it: pages render
@@ -17,16 +46,7 @@ const CONFIG_TIMEOUT_MS = 5_000;
  */
 export function ModuleStatusProvider({ children, initial = {} }: { children: ReactNode; initial?: ModuleStatuses }) {
   const [state, setState] = useState({ statuses: initial, settled: false });
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), CONFIG_TIMEOUT_MS);
-    fetch(CLIENT_CONFIG_URL, { signal: controller.signal })
-      .then((response) => (response.ok ? response.json() : undefined))
-      .then((body: unknown) => setState((s) => ({ statuses: body === undefined ? s.statuses : parseClientConfig(body), settled: true })))
-      .catch(() => setState((s) => ({ ...s, settled: true })))
-      .finally(() => clearTimeout(timer));
-    return () => controller.abort();
-  }, []);
+  useEffect(() => watchClientConfig(fetch, (statuses) => setState((s) => ({ statuses: statuses ?? s.statuses, settled: true }))), []);
   return <ModuleStatusContext value={state}>{children}</ModuleStatusContext>;
 }
 
@@ -44,13 +64,14 @@ export function useShown(module: ModuleKey): boolean {
   return settled && isAvailable(statuses, module);
 }
 
-/** Whether the nav lists `module`: hidden until the config settles, then unless it is flagged off. */
+/** Whether the nav lists `module`: not when flagged off, and a launch-switched module only once the config settles. */
 export function useListed(): (module: ModuleKey) => boolean {
   const { statuses, settled } = useContext(ModuleStatusContext);
-  return (module) => settled && !isOff(statuses, module);
+  return (module) => !isOff(statuses, module) && (settled || !LAUNCH_SWITCHED.has(module));
 }
 
 /** With billing off (free launch) nothing is for sale: "part of Premium" becomes "not available yet". */
 export function useSaleMessages<T extends { premiumRequired: string; unavailable: string }>(m: T): T {
-  return useShown('billing') ? m : { ...m, premiumRequired: m.unavailable };
+  const billing = useShown('billing');
+  return useMemo(() => (billing ? m : { ...m, premiumRequired: m.unavailable }), [billing, m]);
 }

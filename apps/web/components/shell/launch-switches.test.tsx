@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppNav } from './app-nav';
 import { parseClientConfig } from './client-config';
 import { shellMessages } from './messages';
-import { ModuleStatusContext } from './module-status';
+import { ModuleGate } from './module-gate';
+import { CONFIG_TIMEOUT_MS, ModuleStatusContext, watchClientConfig } from './module-status';
 
 // The bundles a student would load, with premium items; dynamic islands (lesson body, exercises) render nothing here.
 const catalog = { courses: [{ courseId: 'c1', title: 'Calculus', premium: true }] };
@@ -37,8 +38,47 @@ describe('free launch: tutor and billing flagged off', () => {
     expect(render(pages[0], { statuses: OFF, settled: true })).toContain('href="/en/courses"');
   });
 
-  it('renders none of them before client.json settles either, so nothing flashes', () => {
+  it('holds back only the launch-switched modules before client.json settles, so nothing flashes', () => {
     for (const page of pages) expect(render(page, { statuses: {}, settled: false })).not.toMatch(upsell);
+    const nav = render(pages[0], { statuses: {}, settled: false });
+    expect(nav).toContain('href="/en/courses"');
+    expect(nav).not.toContain('href="/en/tutor"');
+  });
+
+  it('mounts a gated module before settling unless it is launch-switched', () => {
+    const gate = (module: 'tutor' | 'exams') => render(<ModuleGate module={module} locale="en" messages={shellMessages('en')}>child</ModuleGate>, { statuses: {}, settled: false });
+    expect([gate('tutor'), gate('exams')]).toEqual(['', 'child']);
+  });
+});
+
+describe('watchClientConfig', () => {
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+  it('settles fail-open after 5 s when the fetch never answers', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const settle = vi.fn();
+      watchClientConfig(() => new Promise<Response>(() => undefined), settle);
+      vi.advanceTimersByTime(CONFIG_TIMEOUT_MS - 1);
+      expect(settle).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(settle).toHaveBeenCalledExactlyOnceWith(undefined);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('settles with everything available when the fetch fails, with the statuses when it answers, and not after cleanup', async () => {
+    const failed = vi.fn();
+    watchClientConfig(() => Promise.reject(new Error('offline')), failed);
+    const answered = vi.fn();
+    watchClientConfig(async () => Response.json({ modules: { tutor: { enabled: false } } }), answered);
+    const unmounted = vi.fn();
+    watchClientConfig(async () => Response.json({}), unmounted)();
+    await tick();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(answered).toHaveBeenCalledExactlyOnceWith({ tutor: { available: false, off: true } });
+    expect(unmounted).not.toHaveBeenCalled();
   });
 
   it('fails open: a config that could not be read shows the tutor and the Premium badges', () => {
