@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { catalogPath, findLesson, isCatalog, isLesson, isOutline, outlinePath, tutorHref, type Loaded } from './bundles';
 import { lessonMessages, type LessonMessages } from './messages';
@@ -14,11 +15,15 @@ const LessonExercises = dynamic(() => import('../exercises/views').then((m) => m
 const coursesHref = (locale: Locale) => `/${locale}/courses`;
 const courseHref = (locale: Locale, courseId: string) => `${coursesHref(locale)}/${encodeURIComponent(courseId)}`;
 
+/** With billing off (free launch) nothing is for sale: no Premium badge and no upgrade prompt. */
+const useBilling = () => useShown('billing');
+
 function Pending({ loaded, m }: { loaded: Exclude<Loaded<unknown>, { state: 'ok' }>; m: LessonMessages }) {
+  const { premiumRequired } = useSaleMessages(m);
   if (loaded.state === 'loading') return <p role="status">{m.loading}</p>;
   return (
     <div role="alert" className="qm-notice">
-      <p>{loaded.state === 'premium' ? m.premiumRequired : m.loadFailed}</p>
+      <p>{loaded.state === 'premium' ? premiumRequired : m.loadFailed}</p>
     </div>
   );
 }
@@ -26,6 +31,7 @@ function Pending({ loaded, m }: { loaded: Exclude<Loaded<unknown>, { state: 'ok'
 export function CourseCatalog({ locale }: { locale: Locale }) {
   const m = lessonMessages(locale);
   const catalog = useBundle(catalogPath(locale), isCatalog);
+  const billing = useBilling();
   return (
     <>
       <h1>{m.coursesHeading}</h1>
@@ -38,7 +44,7 @@ export function CourseCatalog({ locale }: { locale: Locale }) {
           {catalog.data.courses.map((c) => (
             <li key={c.courseId}>
               <a href={courseHref(locale, c.courseId)}>{c.title}</a>
-              {c.premium ? <span className="qm-badge"> {m.premiumBadge}</span> : null}
+              {c.premium && billing ? <span className="qm-badge"> {m.premiumBadge}</span> : null}
               {c.summary ? <p>{c.summary}</p> : null}
             </li>
           ))}
@@ -51,6 +57,7 @@ export function CourseCatalog({ locale }: { locale: Locale }) {
 export function CourseOutlineView({ locale, courseId }: { locale: Locale; courseId: string }) {
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
+  const billing = useBilling();
   return (
     <>
       <p>
@@ -69,7 +76,7 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
                   {chapter.lessons.map((l) => (
                     <li key={l.lessonId}>
                       <a href={`${courseHref(locale, courseId)}/lessons/${encodeURIComponent(l.lessonId)}`}>{l.title}</a>
-                      {l.premium ? <span className="qm-badge"> {m.premiumBadge}</span> : null}
+                      {l.premium && billing ? <span className="qm-badge"> {m.premiumBadge}</span> : null}
                     </li>
                   ))}
                 </ol>
@@ -87,6 +94,7 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const entry = outline.state === 'ok' ? findLesson(outline.data, lessonId) : undefined;
   const lesson = useBundle(entry?.bundlePath, isLesson);
+  const tutor = useShown('tutor');
   const back = (
     <p>
       <a href={courseHref(locale, courseId)}>{m.backToCourse}</a>
@@ -123,9 +131,11 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
           <h1>{lesson.data.title}</h1>
           <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} />
           <LessonExercises locale={locale} lessonId={lesson.data.lessonId} />
-          <p>
-            <a href={tutorHref(locale, lesson.data.lessonId, lesson.data.version)}>{m.askTutor}</a>
-          </p>
+          {tutor ? (
+            <p>
+              <a href={tutorHref(locale, lesson.data.lessonId, lesson.data.version)}>{m.askTutor}</a>
+            </p>
+          ) : null}
         </>
       )}
     </article>

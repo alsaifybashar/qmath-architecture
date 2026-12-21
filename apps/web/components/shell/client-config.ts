@@ -4,6 +4,8 @@ import { SECTIONS } from './sections';
 
 export interface ModuleStatus {
   available: boolean;
+  /** Flagged off, not just in maintenance: the shell shows no entry point to it at all. */
+  off?: true;
   /** The admin's bilingual maintenance message, when one was set. */
   message?: Record<Locale, string>;
 }
@@ -26,21 +28,27 @@ function bilingual(v: unknown): Record<Locale, string> | undefined {
 export function parseClientConfig(body: unknown): ModuleStatuses {
   const statuses: ModuleStatuses = {};
   const modules = isRecord(body) && isRecord(body['modules']) ? body['modules'] : {};
-  // Only the modules the shell gates; a type-only import keeps @qmath/modules (and pg) out of the client bundle.
-  for (const { module } of SECTIONS) {
+  // Only the modules the shell gates (sections, and billing for the pricing and upgrade links); a type-only import keeps
+  // @qmath/modules (and pg) out of the client bundle.
+  for (const module of [...SECTIONS.map((s) => s.module), 'billing'] as const) {
     const entry = modules[module];
     if (!isRecord(entry)) continue;
-    const available = entry['enabled'] !== false && entry['maintenance'] !== true;
+    const off = entry['enabled'] === false;
+    const available = !off && entry['maintenance'] !== true;
     const message = bilingual(entry['message']);
-    statuses[module] = message === undefined ? { available } : { available, message };
+    statuses[module] = { available, ...(off ? { off: true as const } : {}), ...(message === undefined ? {} : { message }) };
   }
   const tutor = isRecord(body) && isRecord(body['tutor']) ? body['tutor'] : undefined;
-  if (tutor?.['available'] === false) statuses.tutor = { ...statuses.tutor, available: false };
+  if (tutor?.['available'] === false) statuses.tutor = { ...statuses.tutor, available: false, off: true };
   return statuses;
 }
 
 export function isAvailable(statuses: ModuleStatuses, module: ModuleKey): boolean {
   return statuses[module]?.available !== false;
+}
+
+export function isOff(statuses: ModuleStatuses, module: ModuleKey): boolean {
+  return statuses[module]?.off === true;
 }
 
 /** The text a module's maintenance state shows: the admin's message in the page locale, else the shell default. */

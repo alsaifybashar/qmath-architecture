@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { isAvailable, maintenanceMessage, parseClientConfig } from './client-config';
+import { isAvailable, isOff, maintenanceMessage, parseClientConfig } from './client-config';
 import { shellMessages } from './messages';
 import { SECTIONS, isCurrentSection, sectionByKey, sectionHref } from './sections';
 
@@ -15,25 +15,27 @@ describe('parseClientConfig', () => {
     });
     expect(statuses.exams).toEqual({ available: false, message: { en: 'Back at 10:00', sv: 'Tillbaka 10:00' } });
     expect(isAvailable(statuses, 'planner')).toBe(false);
+    expect([isOff(statuses, 'planner'), isOff(statuses, 'exams'), isOff(statuses, 'content')]).toEqual([true, false, false]);
     expect(isAvailable(statuses, 'content')).toBe(true);
     expect(isAvailable(statuses, 'gamification')).toBe(true);
   });
 
   it('hides the tutor when client.json says tutor.available=false (README §5.4)', () => {
-    expect(isAvailable(parseClientConfig({ tutor: { available: false } }), 'tutor')).toBe(false);
+    const statuses = parseClientConfig({ tutor: { available: false } });
+    expect([isAvailable(statuses, 'tutor'), isOff(statuses, 'tutor')]).toEqual([false, true]);
   });
 
   it.each([null, 'x', [], { modules: 'x' }, { modules: { exams: 'down' } }, { modules: { exams: { message: { en: 'only en' } } } }])(
     'treats a malformed config (%o) as all available',
     (body) => {
       const statuses = parseClientConfig(body);
-      expect(SECTIONS.every(({ module }) => isAvailable(statuses, module))).toBe(true);
+      expect([...SECTIONS.map((s) => s.module), 'billing' as const].every((module) => isAvailable(statuses, module) && !isOff(statuses, module))).toBe(true);
       expect(statuses.exams?.message).toBeUndefined();
     },
   );
 
-  it('ignores modules the shell does not gate', () => {
-    expect(parseClientConfig({ modules: { billing: { maintenance: true } } })).toEqual({});
+  it('reads billing, which gates the pricing page and upgrade links, and ignores modules the shell does not gate', () => {
+    expect(parseClientConfig({ modules: { billing: { enabled: false }, profile: { maintenance: true } } })).toEqual({ billing: { available: false, off: true } });
   });
 });
 

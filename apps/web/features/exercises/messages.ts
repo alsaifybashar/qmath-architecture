@@ -18,6 +18,8 @@ export interface ExerciseMessages {
   solution: string;
   signedOut: string;
   premiumRequired: string;
+  /** premiumRequired while billing is off: nothing to upgrade to yet. */
+  unavailable: string;
   maintenance: string;
   tooMany: string;
 }
@@ -38,6 +40,7 @@ const MESSAGES: Record<Locale, ExerciseMessages> = {
     solution: 'Solution',
     signedOut: 'Sign in to check your answers.',
     premiumRequired: 'These exercises are part of Premium.',
+    unavailable: 'These exercises are not available yet.',
     maintenance: 'Exercises are under maintenance. Try again shortly.',
     tooMany: 'Too many answers right now. Wait a moment and try again.',
   },
@@ -56,6 +59,7 @@ const MESSAGES: Record<Locale, ExerciseMessages> = {
     solution: 'Lösning',
     signedOut: 'Logga in för att kontrollera dina svar.',
     premiumRequired: 'Övningarna ingår i Premium.',
+    unavailable: 'Övningarna är inte tillgängliga än.',
     maintenance: 'Övningarna har underhåll. Försök igen om en stund.',
     tooMany: 'För många svar just nu. Vänta en stund och försök igen.',
   },

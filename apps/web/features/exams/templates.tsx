@@ -1,15 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamTemplate } from './api';
 import { examMessages, problemText } from './messages';
 
 export function ExamTemplates({ locale }: { locale: Locale }) {
-  const m = examMessages(locale);
+  const m = useSaleMessages(examMessages(locale));
   const [templates, setTemplates] = useState<ApiResult<{ items: ExamTemplate[] }>>();
   const [starting, setStarting] = useState<string>();
   const [error, setError] = useState<string>();
+  // With billing off (free launch) nothing is for sale, so no Premium badge.
+  const billing = useShown('billing');
   const load = () => void examsApi.templates().then(setTemplates);
   useEffect(load, []);
 
@@ -52,7 +55,7 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
             <h2>{t.title}</h2>
             <p>
               {[m.minutes(Math.round(t.durationSec / 60)), m.questions(t.questionCount), ...(t.passRatio === undefined ? [] : [m.passMark(Math.round(t.passRatio * 100))])].join(' · ')}
-              {t.premium ? <span className="qm-badge"> {m.premium}</span> : null}
+              {t.premium && billing ? <span className="qm-badge"> {m.premium}</span> : null}
             </p>
             <button type="button" onClick={() => void start(t.templateId)} disabled={starting !== undefined}>
               {starting === t.templateId ? m.starting : m.start}
