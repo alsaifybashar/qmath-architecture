@@ -189,18 +189,17 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
       return ok(await port.rejectVersion(ctx.admin, await idOf(args, 'itemId'), await versionOf(args)));
     }),
     /**
-     * `POST .../publish`: 202 {jobId}. The admin job is written in a transaction that stays open while content queues
-     * the publish, so a refused publish leaves no job; only a failed admin commit could leave a publish without one.
-     * The admin consumer completes the job and writes the audit outcome on content.published (ADR-0045).
+     * `POST .../publish`: 202 {jobId}. Content queues the publish first, so a refused publish leaves no admin job; only a
+     * failed admin commit could leave a publish without one. The job's params name content's `publishJobId`, which the
+     * admin consumer matches on content.published to complete the job and write the audit outcome (ADR-0045).
      */
     publishCmsItemVersion: write(REVIEWER, 'cms.version.publish', item, async (ctx, _raw, args) => {
       const itemId = await idOf(args, 'itemId');
       const version = await versionOf(args);
       const jobId = newId();
-      // `{itemId, version}` names content's publish job; only admin-super may update admin.jobs, so its ID is not added after.
       await ctx.run(async (tx) => {
-        await createJob(tx, { jobId, kind: 'publish', requestedBy: ctx.admin.adminId, requestId: ctx.requestId, params: { itemId, version } });
-        await port.publishVersion(ctx.admin, itemId, version, { correlationId: ctx.correlationId });
+        const { publishJobId } = await port.publishVersion(ctx.admin, itemId, version, { correlationId: ctx.correlationId });
+        await createJob(tx, { jobId, kind: 'publish', requestedBy: ctx.admin.adminId, requestId: ctx.requestId, params: { itemId, version, publishJobId } });
       });
       return ok({ jobId }, 202);
     }),

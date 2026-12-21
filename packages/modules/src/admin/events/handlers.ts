@@ -40,7 +40,7 @@ export function adminEventHandlers(emit: (level: SignalLevel, signal: AdminSigna
     },
     // ADR-0045: completes the CMS publish job and writes its audit outcome. State, not a side effect, so replays apply it.
     'content.published': async ({ data }, { tx }) => {
-      await tx.query('select admin.complete_publish_job($1, $2)', [data.itemId, data.version]);
+      await tx.query('select admin.complete_publish_job($1)', [data.publishJobId]);
     },
   };
 }

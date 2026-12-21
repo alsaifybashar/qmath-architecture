@@ -3,11 +3,11 @@
 insert into platform.subscriptions (detail_type, queue) values ('content.published', 'admin_events')
 on conflict do nothing;
 
--- The publish route stores {itemId, version} as the job's params (content's job ID is not known to admin). Every still
--- open publish job for that version succeeds, and each gets a SUCCESS outcome copied from its intent row unless one
--- exists already (a late event after the sweeper's UNKNOWN adds nothing). Conditional updates, so a redelivery
--- changes nothing. Security definer so qm_admin_consumer needs no grant on admin.jobs or admin.audit_log.
-create or replace function admin.complete_publish_job(p_item_id text, p_version integer)
+-- The publish route stores content's publishJobId in the job's params. The open publish job naming it succeeds and gets
+-- a SUCCESS outcome copied from its intent row unless one exists already (a late event after the sweeper's UNKNOWN adds
+-- nothing). A conditional update, so a redelivery changes nothing. Security definer so qm_admin_consumer needs no grant
+-- on admin.jobs or admin.audit_log.
+create or replace function admin.complete_publish_job(p_publish_job_id text)
 returns integer
 language plpgsql
 security definer
@@ -24,7 +24,7 @@ begin
     update admin.jobs set status = 'SUCCEEDED', result = '{}', started_at = coalesce(started_at, now()), finished_at = now(),
                           updated_at = now()
      where kind = 'publish' and status in ('PENDING', 'RUNNING')
-       and params ->> 'itemId' = p_item_id and params ->> 'version' = p_version::text
+       and params ->> 'publishJobId' = p_publish_job_id
     returning request_id
   loop
     insert into admin.audit_log (audit_id, tenant_id, phase, request_id, actor_user_id, actor_roles, ip_truncated, aal,
@@ -39,5 +39,5 @@ begin
   return n;
 end
 $$;
-revoke all on function admin.complete_publish_job(text, integer) from public, anon, authenticated, service_role, qm_admin;
-grant execute on function admin.complete_publish_job(text, integer) to qm_admin_consumer;
+revoke all on function admin.complete_publish_job(text) from public, anon, authenticated, service_role, qm_admin;
+grant execute on function admin.complete_publish_job(text) to qm_admin_consumer;

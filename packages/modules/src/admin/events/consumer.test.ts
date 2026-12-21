@@ -151,7 +151,7 @@ describe('createAdminConsumer: draining', () => {
   it.each([false, true])('completes the CMS publish job on content.published, also on a replay (%s), without a signal', async (replay) => {
     const { consumer, request, calls, signals } = setup([[message('content.published', 1, { replay })]]);
     expect((await consumer(request(bearer()))).body).toMatchObject({ handled: 1, failed: 0 });
-    expect(calls.find((c) => c.text.includes('complete_publish_job'))?.values).toEqual(['les_01JF9A0003', 12]);
+    expect(calls.find((c) => c.text.includes('complete_publish_job'))?.values).toEqual(['job_01JF9A0004']);
     expect(signals).toEqual([]);
   });
 
