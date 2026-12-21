@@ -63,7 +63,7 @@ The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step
 
 ## RB-04 Secret rotation
 
-- **Trigger:** the 90-day schedule (Stripe restricted key 180 days); a person leaves; RB-10.
+- **Trigger:** the 90-day schedule (Stripe restricted key 180 days); a person leaves; RB-10. The database login passwords and the Storage S3 key also rotate after any suspected exposure of a Vercel project's environment variables: each database URL is full-power for its module (D-18, prelaunch C-05).
 - **Diagnosis:** list the secret, where it is used (Vercel project and environment, Supabase, GitHub secret) and whether a second value can be active at the same time.
 - **Actions** (per secret):
   - **Stripe restricted key / webhook secret:** create the new key in Stripe, add it to Vercel (`STRIPE_*`), redeploy, verify a webhook, then revoke the old key.
@@ -71,7 +71,38 @@ The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step
   - **Entitlement cookie key, unsubscribe HMAC key:** same current/previous pattern.
   - **Resend API key, Sentry DSN, IdP client secrets (Google, Microsoft, Apple):** create new, update Vercel or Supabase Auth settings, verify sign-in or send, revoke old.
   - **Supabase `service_role` key / JWT secret:** rotate in Supabase (this signs out every user if the JWT secret changes); plan a maintenance window.
-- **Rollback:** restore the previous value while it is still valid.
+  - **Storage S3 key** (`SUPABASE_S3_ACCESS_KEY_ID`, `SUPABASE_S3_SECRET_ACCESS_KEY`). It bypasses Storage RLS and reaches every bucket, `gdpr-exports` and `exam-artifacts` included (prelaunch SE-08). `qmath-web` holds it (jobs, exports, exam artifacts) and `qmath-admin` holds it (CMS assets, `client.json`). Supabase allows several keys at once, so there is no downtime:
+    1. Supabase dashboard → Storage → S3 Configuration → **New access key**. Copy the key ID and secret into the password manager.
+    2. From an operator machine, check the new key with a read only: `AWS_ACCESS_KEY_ID=<new id> AWS_SECRET_ACCESS_KEY=<new secret> AWS_DEFAULT_REGION=eu-central-1 aws s3 ls s3://client-config/ --endpoint-url https://<project-ref>.storage.supabase.co/storage/v1/s3`. Good: `client.json` is listed.
+    3. Set both variables to the new values in `qmath-web` and `qmath-admin` (Production; Preview only for `qmath-dev`), then redeploy both projects.
+    4. Watch the Vercel logs and Sentry for 15 minutes, or until the next `gdpr-exports` or `content-publish` job run. Good: no `InvalidAccessKeyId` or `SignatureDoesNotMatch`.
+    5. Delete the old key under S3 Configuration. Run step 2 with the old key. Good: access denied.
+  - **Database login passwords** (`qm_<module>_login` for the 11 modules, and `qm_admin_consumer_login`; platform-setup §1 step 7). Each password sits in one or two Vercel variables:
+
+    | Login role | Variable | Project |
+    |---|---|---|
+    | `qm_profile_login`, `qm_content_login`, `qm_billing_login`, `qm_tutor_login` | `<MODULE>_DATABASE_URL` | `qmath-web` and `qmath-admin` |
+    | `qm_exams_login`, `qm_analytics_login`, `qm_adaptive_login`, `qm_planner_login`, `qm_notifications_login`, `qm_gamification_login` | `<MODULE>_DATABASE_URL` | `qmath-web` |
+    | `qm_admin_consumer_login` | `ADMIN_CONSUMER_DATABASE_URL` | `qmath-web` |
+    | `qm_admin_login` | `ADMIN_DATABASE_URL` | `qmath-admin` only. If `qmath-web` still has it, delete it there first (D-01) |
+
+    A role has one password, so new connections fail between the password change and the redeploy (about 1–2 minutes). Rotate one role at a time, in a quiet hour. Supabase Auth sign-in is not affected: the access-token hook runs as `supabase_auth_admin`. For each role:
+    1. Generate a password (32 random bytes, hex). Build the new URL as in platform-setup §1 step 7 (`postgresql://<role>.<project-ref>:<password>@<pooler-host>:6543/postgres`, no `sslmode`).
+    2. Set the variable to the new URL in every project in the table (Production), without redeploying yet.
+    3. SQL editor: `alter role qm_<module>_login password '<new>';`. Do not save the SQL.
+    4. Check from an operator machine: `psql "<new URL>?sslmode=require" -c 'select current_user'`. Good: the role name.
+    5. Redeploy the projects from step 2.
+    6. Check each project that holds the URL:
+       - `qmath-web`: `GET /api/<module>/v1/health` returns 200 (it checks the database login).
+       - `qm_admin_login` (`qmath-admin`): signed in to the console as an `admin-support` admin at `aal2`, from an allowlisted IP, open the health view. Good: it loads and writes a `health.view` row to `admin.audit_log`.
+       - The module URLs that `qmath-admin` also holds, one read each in the console (an `admin-super` admin passes every role):
+         - `PROFILE_DATABASE_URL`: Users → search for a known user (`account.search`). Good: the user is found.
+         - `CONTENT_DATABASE_URL`: Content → the course list loads (`cms.course.list`).
+         - `BILLING_DATABASE_URL`: Users → a user → Billing (`user.billing.view`, `admin-finance`). Good: the subscription shows. A user with a Stripe customer answers 503 while `STRIPE_SECRET_KEY` is unset, so pick one without.
+         - `TUTOR_DATABASE_URL`: no console page reads it yet; in the signed-in console tab, open `/api/admin/v1/ai/spend-cap` (`admin-super`, `ai.spend-cap.view`). Good: 200 with the current cap.
+       - `qm_admin_consumer_login` (`qmath-web`): the Vercel logs show 200 from `POST /api/internal/consumers/admin` and `admin_events` drains.
+    7. After a suspected leak of `qm_admin_login` or a module URL that can set `qm.actor` (prelaunch A-05, C-05): check `admin.admins` and `admin.audit_log` for rows nobody expects.
+- **Rollback:** restore the previous value while it is still valid. For a database login: `alter role ... password '<old>'` and redeploy, but never after a suspected leak; fix forward instead.
 - **Escalation:** owner → backup. Record every rotation in the admin audit log.
 
 ## RB-05 GDPR erasure ledger replay
