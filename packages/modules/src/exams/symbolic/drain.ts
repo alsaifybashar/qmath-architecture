@@ -147,6 +147,28 @@ async function writeGrade(tx: Sql, m: SymbolicMessage, c: Checked): Promise<bool
   return rows.length > 0;
 }
 
+/**
+ * Far above the drain's retry window (5 reads x 30 s visibility), and above a grader outage, while the breaker stops
+ * reads, or an RB-07 re-drive of the dead-lettered message.
+ */
+export const DEFERRED_EXPIRY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * F-10: a deferred exercise check whose message dead-lettered would stay GRADING_DEFERRED forever. Rows older than
+ * DEFERRED_EXPIRY_MS become NOT_GRADED, only while still deferred, so a late grade wins or a late message finds the row
+ * settled and archives as stale. NOT_GRADED emits no exercise.attempted. Returns the number of rows changed.
+ */
+export async function expireDeferredExercises(db: ModuleDb, now: number = Date.now()): Promise<number> {
+  const { rows } = await db.run(system, (tx) =>
+    tx.query(
+      `update exams.exercise_attempts set status = 'NOT_GRADED', updated_at = now()
+        where status = 'GRADING_DEFERRED' and created_at < $1 returning 1`,
+      [new Date(now - DEFERRED_EXPIRY_MS).toISOString()],
+    ),
+  );
+  return rows.length;
+}
+
 const archive = (tx: Sql, msgId: string) => tx.query('select pgmq.archive($1, $2::bigint)', [SYMBOLIC_QUEUE, msgId]);
 
 async function deadLetter(tx: Sql, msgId: string, message: unknown): Promise<SymbolicOutcome> {

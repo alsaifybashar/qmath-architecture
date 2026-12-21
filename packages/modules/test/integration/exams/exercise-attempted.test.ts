@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drainSymbolic } from '../../../src/exams/symbolic/index.js';
+import { drainSymbolic, expireDeferredExercises } from '../../../src/exams/symbolic/index.js';
 import type { GradeVerdict, SymbolicGrader } from '../../../src/exams/symbolic/index.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { signIn } from '../profile/support.js';
@@ -64,6 +64,39 @@ describe.skipIf(url === undefined)('exercise.attempted against Postgres', () => 
       const settled = (await outbox(owner, 'exercise.attempted', a.uid)).filter((e) => (e.data as { exerciseId: string }).exerciseId === X.symbolic);
       expect(settled.map((e) => e.data)).toMatchObject([{ answerType: 'symbolic', gradingMode: 'symbolic', correct: false, score: 0, attemptNo: 1 }]);
       expect(settled[0]?.meta.occurredAt).toBe('2026-12-14T09:30:00Z');
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('expires a deferred check stuck past a day to NOT_GRADED without an event; a late message finds it settled (F-10)', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await seedExam(owner);
+      await owner.query('delete from pgmq.q_exams_symbolic');
+      const db = dbFor('exams');
+      const a = await signIn(owner, NOW_MS, 'exm-deferred-expiry');
+      const slow = examsApi(db, NOW_MS, true, grader(Object.assign(new Error('timeout'), { name: 'TimeoutError' })));
+      const submit = async () =>
+        ((await call(slow.submitExerciseAttempt, '', { token: a.token(), body: { answer: 'x+x' }, params: { exerciseId: X.symbolic } })).body as { attemptId: string }).attemptId;
+      const stuck = await submit();
+      const recent = await submit();
+      await owner.query('set local session_replication_role = replica');
+      await owner.query(`update exams.exercise_attempts set created_at = now() - interval '25 hours' where attempt_id = $1`, [stuck]);
+      await owner.query('set local session_replication_role = origin');
+
+      expect(await expireDeferredExercises(db)).toBeGreaterThanOrEqual(1);
+      const status = async () =>
+        (await owner.query('select attempt_id, status from exams.exercise_attempts where attempt_id = any($1) order by attempt_id', [[stuck, recent]])).rows;
+      expect(await status()).toEqual(
+        [{ attempt_id: stuck, status: 'NOT_GRADED' }, { attempt_id: recent, status: 'GRADING_DEFERRED' }].sort((x, y) => x.attempt_id.localeCompare(y.attempt_id)),
+      );
+      expect(await outbox(owner, 'exercise.attempted', a.uid)).toEqual([]);
+
+      await owner.query(`delete from pgmq.q_exams_symbolic where message ->> 'attemptId' <> $1`, [stuck]);
+      expect(await drainSymbolic({ db, grader: grader({ verdict: 'CORRECT', reason: null }) })).toMatchObject({ read: 1, stale: 1 });
+      expect(await status()).toContainEqual({ attempt_id: stuck, status: 'NOT_GRADED' });
+      expect(await outbox(owner, 'exercise.attempted', a.uid)).toEqual([]);
     } finally {
       await rollback();
     }

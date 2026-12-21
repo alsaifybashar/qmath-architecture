@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '../../fake-db.test-helper.js';
-import { drainSymbolic } from './drain.js';
+import { DEFERRED_EXPIRY_MS, drainSymbolic, expireDeferredExercises } from './drain.js';
 import { GraderUnavailableError } from './grader.js';
 import type { GradeRequest, GradeVerdict, SymbolicGrader } from './grader.js';
 
@@ -179,5 +179,22 @@ describe('drainSymbolic', () => {
     const slow: SymbolicGrader = { available: grader.available, grade: async (r, c) => ((t += 1000), grader.grade(r, c)) };
     await drainSymbolic({ db, grader: slow, now: () => t });
     expect(find(calls, 'read_events')).toHaveLength(1);
+  });
+});
+
+describe('expireDeferredExercises', () => {
+  it('sets only still-deferred exercise checks older than a day to NOT_GRADED, as the system actor, and counts them', async () => {
+    const now = Date.UTC(2026, 11, 21, 12);
+    const { db, calls } = fakeDb(() => [{}, {}]);
+    expect(await expireDeferredExercises(db, now)).toBe(2);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.actor).toEqual({ kind: 'system' });
+    expect(calls[0]?.text).toMatch(/set status = 'NOT_GRADED'.*where status = 'GRADING_DEFERRED' and created_at < \$1/s);
+    expect(calls[0]?.text).not.toContain('outbox');
+    expect(calls[0]?.values).toEqual([new Date(now - DEFERRED_EXPIRY_MS).toISOString()]);
+  });
+
+  it('keeps the expiry far above the drain retry window of 5 reads x 30 s', () => {
+    expect(DEFERRED_EXPIRY_MS).toBeGreaterThanOrEqual(100 * 5 * 30_000);
   });
 });
