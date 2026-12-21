@@ -72,38 +72,20 @@ describe('CMS routes', () => {
     expect(audits[1]).toMatchObject({ action: 'cms.version.reject', targetType: 'item', targetId: ITEM, reason: 'Fix step 3' });
   });
 
-  it('publishes with 202 {jobId} and an admin job naming the item version', async () => {
+  it('publishes with 202 {jobId} and an admin job naming the item version and content\'s publish job', async () => {
     const { api, portCalls, calls } = build();
     const result = await invoke(api.publishCmsItemVersion, req(`/items/${ITEM}/versions/2/publish`, 'POST'), args());
     expect(result).toMatchObject({ status: 202, body: { jobId: '01JTESTJ0B0000000000000001' } });
     expect(portCalls).toEqual([['publishVersion', ITEM, 2, { correlationId: 'corr-12345678' }]]);
     const job = calls.find((c) => c.text.includes('insert into admin.jobs'));
     expect(job?.values.slice(0, 2)).toEqual(['01JTESTJ0B0000000000000001', 'publish']);
-    expect(JSON.parse(job?.values[4] as string)).toEqual({ itemId: ITEM, version: 2 });
+    expect(JSON.parse(job?.values[4] as string)).toEqual({ itemId: ITEM, version: 2, publishJobId: '01JTESTPVB000000000000000A' });
   });
 
-  it('calls publish inside the admin transaction that holds the job insert, so a refusal rolls the job back', async () => {
-    let open: string[] | undefined;
-    let seenInside: string[] | undefined;
-    const fake = build(['cms-reviewer'], {
-      publishVersion: async () => {
-        seenInside = open && [...open];
-        throw problems.conflict();
-      },
-    });
-    const run = fake.db.run.bind(fake.db);
-    fake.db.run = (actor, fn) =>
-      run(actor, async (tx) => {
-        open = [];
-        const query = tx.query.bind(tx);
-        try {
-          return await fn({ query: (text: string, values?: readonly unknown[]) => (open?.push(text), query(text, values)) } as typeof tx);
-        } finally {
-          open = undefined;
-        }
-      });
+  it('writes no admin job when content refuses the publish', async () => {
+    const fake = build(['cms-reviewer'], { publishVersion: async () => Promise.reject(problems.conflict()) });
     expect((await invoke(fake.api.publishCmsItemVersion, req(`/items/${ITEM}/versions/2/publish`, 'POST'), args())).status).toBe(409);
-    expect(seenInside?.some((t) => t.includes('insert into admin.jobs'))).toBe(true);
+    expect(fake.calls.some((c) => c.text.includes('insert into admin.jobs'))).toBe(false);
   });
 
   it('answers 404 for a bad item ID or version, and 400 for unknown query parameters', async () => {
