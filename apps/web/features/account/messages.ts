@@ -10,6 +10,8 @@ export type ResultKey =
   | 'saved'
   | 'deletionScheduled'
   | 'confirmMismatch'
+  | 'exportRequested'
+  | 'exportInProgress'
   | 'unavailable'
   | 'failed';
 
@@ -58,6 +60,19 @@ export interface AccountMessages {
   deleteLead: string;
   deleteConfirm: string;
   deleteButton: string;
+  exportHeading: string;
+  exportLead: string;
+  exportRequest: string;
+  exportListHeading: string;
+  exportNone: string;
+  exportRequestedAt: string;
+  exportStatus: Record<'PENDING' | 'PROCESSING' | 'READY' | 'EXPIRED' | 'FAILED', string>;
+  exportStillWorking: string;
+  exportRefresh: string;
+  exportDownload: string;
+  exportAvailableUntil: string;
+  exportDownloadFailed: string;
+  exportListUnavailable: string;
   results: Record<ResultKey, string>;
 }
 
@@ -105,6 +120,25 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     deleteLead: 'Your account is deleted after 7 days. You are signed out now, and you can contact support to cancel within those 7 days.',
     deleteConfirm: 'Type DELETE to confirm',
     deleteButton: 'Delete my account',
+    exportHeading: 'Download my data',
+    exportLead: 'Get a copy of the personal data Qmath keeps about you, as a ZIP file of JSON files. Making it can take a few minutes. You can download it for 7 days.',
+    exportRequest: 'Request my data',
+    exportListHeading: 'Your requests',
+    exportNone: 'You have not requested your data yet.',
+    exportRequestedAt: 'Requested {date}',
+    exportStatus: {
+      PENDING: 'Waiting to start',
+      PROCESSING: 'Being prepared',
+      READY: 'Ready to download',
+      EXPIRED: 'Expired. Request your data again to get a new copy.',
+      FAILED: 'This copy could not be made. Request your data again.',
+    },
+    exportStillWorking: 'This is taking longer than usual. Check again later.',
+    exportRefresh: 'Check again',
+    exportDownload: 'Download',
+    exportAvailableUntil: 'Available until {date}',
+    exportDownloadFailed: 'The download could not start. Try again.',
+    exportListUnavailable: 'Your requests cannot be shown right now. Try again in a few minutes.',
     results: {
       signInFailed: 'Sign-in failed. Check your email and password, and that your email address is confirmed.',
       signUpSent: 'Check your inbox: we sent a link to confirm your email address.',
@@ -115,6 +149,8 @@ const MESSAGES: Record<Locale, AccountMessages> = {
       saved: 'Saved.',
       deletionScheduled: 'Your account will be deleted on {detail}. You have been signed out.',
       confirmMismatch: 'Type DELETE in capital letters.',
+      exportRequested: 'We are preparing your data. This page shows when it is ready.',
+      exportInProgress: 'An export is already in progress. Wait for it to finish.',
       unavailable: 'This is temporarily unavailable. Try again in a few minutes.',
       failed: 'Something went wrong. Try again.',
     },
@@ -162,6 +198,25 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     deleteLead: 'Ditt konto raderas efter 7 dagar. Du loggas ut direkt och kan kontakta supporten för att ångra dig inom de 7 dagarna.',
     deleteConfirm: 'Skriv DELETE för att bekräfta',
     deleteButton: 'Radera mitt konto',
+    exportHeading: 'Ladda ned mina uppgifter',
+    exportLead: 'Få en kopia av de personuppgifter Qmath har om dig, som en ZIP-fil med JSON-filer. Det kan ta några minuter att ta fram den. Du kan ladda ned den i 7 dagar.',
+    exportRequest: 'Begär mina uppgifter',
+    exportListHeading: 'Dina begäranden',
+    exportNone: 'Du har inte begärt dina uppgifter än.',
+    exportRequestedAt: 'Begärd {date}',
+    exportStatus: {
+      PENDING: 'Väntar på att starta',
+      PROCESSING: 'Tas fram',
+      READY: 'Klar att ladda ned',
+      EXPIRED: 'Har gått ut. Begär dina uppgifter igen för att få en ny kopia.',
+      FAILED: 'Kopian kunde inte tas fram. Begär dina uppgifter igen.',
+    },
+    exportStillWorking: 'Det här tar längre tid än vanligt. Titta igen senare.',
+    exportRefresh: 'Kontrollera igen',
+    exportDownload: 'Ladda ned',
+    exportAvailableUntil: 'Tillgänglig till {date}',
+    exportDownloadFailed: 'Nedladdningen kunde inte starta. Försök igen.',
+    exportListUnavailable: 'Dina begäranden kan inte visas just nu. Försök igen om några minuter.',
     results: {
       signInFailed: 'Inloggningen misslyckades. Kontrollera e-post och lösenord, och att din e-postadress är bekräftad.',
       signUpSent: 'Titta i inkorgen: vi har skickat en länk för att bekräfta din e-postadress.',
@@ -172,6 +227,8 @@ const MESSAGES: Record<Locale, AccountMessages> = {
       saved: 'Sparat.',
       deletionScheduled: 'Ditt konto raderas den {detail}. Du har loggats ut.',
       confirmMismatch: 'Skriv DELETE med versaler.',
+      exportRequested: 'Vi tar fram dina uppgifter. Den här sidan visar när de är klara.',
+      exportInProgress: 'En export pågår redan. Vänta tills den är klar.',
       unavailable: 'Det här är tillfälligt otillgängligt. Försök igen om några minuter.',
       failed: 'Något gick fel. Försök igen.',
     },

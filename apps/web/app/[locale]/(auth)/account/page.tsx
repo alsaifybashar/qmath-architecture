@@ -1,7 +1,10 @@
 import { notFound } from 'next/navigation';
 import { LOCALES, isLocale } from '../../../../i18n/config';
+import { GET as listExports } from '../../../api/profile/v1/me/exports/route';
 import { GET as getMe } from '../../../api/profile/v1/me/route';
 import { changePassword, deleteAccount, removeTotp, saveProfile } from '../../../../features/account/actions';
+import { DataExport } from '../../../../features/account/data-export';
+import type { ExportPage } from '../../../../features/account/exports';
 import { ActionForm, TotpSetup } from '../../../../features/account/forms';
 import { accountMessages } from '../../../../features/account/messages';
 import { accountPath, callRoute, requireSignedIn, sessionClient } from '../../../../features/account/session';
@@ -12,7 +15,11 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
   const [{ locale }, { auth }] = await Promise.all([params, sessionClient()]);
   if (!isLocale(locale)) notFound();
   await requireSignedIn(locale);
-  const [{ data: factors }, me] = await Promise.all([auth.mfa.listFactors(), callRoute(getMe, 'GET', '/api/profile/v1/me')]);
+  const [{ data: factors }, me, exports] = await Promise.all([
+    auth.mfa.listFactors(),
+    callRoute(getMe, 'GET', '/api/profile/v1/me'),
+    callRoute(listExports, 'GET', '/api/profile/v1/me/exports'),
+  ]);
   const m = accountMessages(locale);
   const profile = me.status === 200 ? me.body : undefined;
   const value = (key: string) => (typeof profile?.[key] === 'string' ? profile[key] : undefined);
@@ -89,6 +96,13 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
       <form method="post" action="/auth/signout" className="qm-form">
         <button type="submit">{m.signOut}</button>
       </form>
+
+      <section id="exports" aria-labelledby="exports-heading">
+        <h2 id="exports-heading">{m.exportHeading}</h2>
+        <p>{m.exportLead}</p>
+        {/* shortcut: shows the newest 20 requests (one page); follow nextCursor if students keep more. */}
+        <DataExport locale={locale} timeZone={timezone} initial={exports.status === 200 ? ((exports.body as unknown as ExportPage).items ?? []) : []} listFailed={exports.status !== 200} m={m} />
+      </section>
 
       <section aria-labelledby="delete-heading">
         <h2 id="delete-heading">{m.deleteHeading}</h2>

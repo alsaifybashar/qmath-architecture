@@ -73,6 +73,18 @@ paths:
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/me/exports:
+    get:
+      operationId: listExports
+      summary: The caller's GDPR exports, newest first. No download URL; the per-export GET signs one
+      x-qmath-auth: student
+      parameters:
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/ExportPage' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
     post:
       operationId: requestExport
       summary: Request a GDPR export
@@ -188,6 +200,15 @@ components:
         requestedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
         downloadUrl: { type: string, format: uri, description: 'Presigned URL, present only when READY. Valid 15 minutes.' }
         expiresAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    ExportPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          description: ExportStatus without downloadUrl.
+          items: { $ref: '#/components/schemas/ExportStatus' }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
     ErasureRequest:
       type: object
       required: [confirm]

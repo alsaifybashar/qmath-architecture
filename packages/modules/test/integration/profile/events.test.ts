@@ -8,11 +8,18 @@ import type { ModuleDb } from '../../../src/db.js';
 import { pgIdempotencyStore } from '../../../src/idempotency.js';
 import { maintenanceSource } from '../../../src/maintenance.js';
 import { createProfileConsumer } from '../../../src/profile/events/index.js';
-import { finalizeErasure, type LedgerEntry } from '../../../src/profile/gdpr-orchestrator/index.js';
+import {
+  archiveKey,
+  assembleExports,
+  expireExports,
+  finalizeErasure,
+  type ExportStore,
+  type LedgerEntry,
+} from '../../../src/profile/gdpr-orchestrator/index.js';
 import { createProfileApi } from '../../../src/profile/index.js';
 import { profilePrivacy } from '../../../src/profile/privacy/index.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
-import { signIn, verify } from './support.js';
+import { contractErrors, signIn, verify } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -37,6 +44,18 @@ async function emptyQueue(owner: pg.Client) {
   await owner.query('delete from pgmq.q_profile_events');
 }
 const send = (owner: pg.Client, envelope: EventEnvelope | object) => owner.query('select pgmq.send($1, $2::jsonb)', ['profile_events', JSON.stringify(envelope)]);
+
+/** The gdpr-exports bucket in memory, as Supabase Storage would hold it. */
+function memoryExports() {
+  const files = new Map<string, Uint8Array>();
+  const store: ExportStore = {
+    get: async (key) => files.get(key) ?? Promise.reject(new Error(`NoSuchKey ${key}`)),
+    put: async (key, body) => void files.set(key, body),
+    delete: async (keys) => keys.forEach((k) => files.delete(k)),
+    sign: async (key, ttl) => `https://storage.test/gdpr-exports/${key}?ttl=${ttl}`,
+  };
+  return { files, store };
+}
 
 async function outbox(owner: pg.Client, type: string, userId: string) {
   const { rows } = await owner.query<{ envelope: unknown }>(
@@ -172,7 +191,13 @@ describe.skipIf(url === undefined)('profile GDPR export and erasure against Post
       expect(await outbox(owner, 'user.deleted', a.uid)).toEqual([expect.objectContaining({ userId: a.uid, erasureRequestId, requestedBy: 'self' })]);
       await expect(db.run(SYSTEM, (tx) => profilePrivacy.erase(tx, a.uid))).rejects.toThrow(/not ready/);
       const ledger: LedgerEntry[] = [];
-      const deps = { db, ledger: { put: async (e: LedgerEntry) => void ledger.push(e) }, now: () => new Date(NOW_MS) };
+      const storage = memoryExports();
+      storage.files.set(`staging/${exportId}/billing.json`, new Uint8Array([1]));
+      const deps = { db, ledger: { put: async (e: LedgerEntry) => void ledger.push(e) }, exports: storage.store, now: () => new Date(NOW_MS) };
+
+      // Once erasure has started, an export whose parts are all in gets no archive.
+      await owner.query('update profile.dsr set completed_participants = participants where request_id = $1', [exportId]);
+      expect(await assembleExports(deps)).toEqual({ assembled: 0, assembleFailed: 0 });
       expect(await finalizeErasure(deps, erasureRequestId)).toBe('not-ready');
 
       // Participants acknowledge; a forged acknowledgement (content naming exams) changes nothing.
@@ -203,6 +228,7 @@ describe.skipIf(url === undefined)('profile GDPR export and erasure against Post
       expect(await outbox(owner, 'user.erasure.finalized', a.uid)).toEqual([]);
 
       expect(await finalizeErasure(deps, erasureRequestId)).toBe('finalized');
+      expect([...storage.files.keys()]).toEqual([]);
       expect(ledger).toEqual([{ erasureRequestId, qmathUserId: a.uid, erasedAt: expect.any(String), stores: ['profile', ...GDPR_PARTICIPANT_MODULES] }]);
       expect(await state()).toEqual({ users: 0, identity: 0, auth: 0, tombstone: 1, status: 'COMPLETED' });
       expect(await finalizeErasure(deps, erasureRequestId)).toBe('not-ready');
@@ -215,6 +241,81 @@ describe.skipIf(url === undefined)('profile GDPR export and erasure against Post
       expect((await owner.query('select 1 from profile.users where user_id = $1', [a.uid])).rows).toHaveLength(0);
       await send(owner, subscription(a.uid, 'premium', 1_800_000_200));
       expect((await consume()).body).toMatchObject({ read: 1, tombstoned: 1 });
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('assembles a finished export, serves a signed URL to its owner only, and expires it after 7 days', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('profile');
+      const consume = consumerFor(db);
+      const storage = memoryExports();
+      const deps = { db, exports: storage.store, now: () => new Date(NOW_MS) };
+      const api = createProfileApi({
+        db,
+        verify,
+        token: async (request) => bearerToken(request.headers.get('authorization')),
+        idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'profile') }),
+        maintenance: new MaintenanceChecker({ module: 'profile', load: async () => undefined }),
+        signExportUrl: (_userId, id, ttl) => storage.store.sign(archiveKey(id), ttl),
+        version: 'it',
+        now: () => new Date(NOW_MS),
+      });
+      await emptyQueue(owner);
+      const a = await signIn(owner, NOW_MS, 'd05-export-a');
+      const b = await signIn(owner, NOW_MS, 'd05-export-b');
+      const as = (user: typeof a, method: string) =>
+        new Request('https://qmath.test/api/profile/v1/me/exports', { method, headers: { authorization: `Bearer ${user.token()}` } });
+      await api.getMe(as(a, 'GET'));
+      const ctx = { correlationId: corr.correlationId, headers: {} };
+      const id = ((await api.requestExport(as(a, 'POST'), ctx)).body as { exportRequestId: string }).exportRequestId;
+
+      for (const m of GDPR_PARTICIPANT_MODULES) {
+        storage.files.set(`staging/${id}/${m}.json`, new TextEncoder().encode(JSON.stringify({ module: m })));
+        await send(owner, buildEnvelope(m, 'gdpr.export.part.ready', { exportRequestId: id, module: m, s3Key: `staging/${id}/${m}.json`, bytes: 1 }, corr));
+      }
+      expect((await consume()).body).toMatchObject({ handled: GDPR_PARTICIPANT_MODULES.length, failed: 0 });
+      expect((await api.getExport(as(a, 'GET'), id)).body).toMatchObject({ status: 'PROCESSING' });
+
+      expect(await assembleExports(deps)).toEqual({ assembled: 1, assembleFailed: 0 });
+      expect(storage.files.has(archiveKey(id))).toBe(true);
+      const expiresAt = new Date(Math.floor(NOW_MS / 1000) * 1000 + 7 * 86_400_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+      expect(await outbox(owner, 'user.export.ready', a.uid)).toEqual([{ exportRequestId: id, userId: a.uid, expiresAt }]);
+      expect((await api.getExport(as(a, 'GET'), id)).body).toEqual({
+        exportRequestId: id, status: 'READY', requestedAt: expect.any(String), expiresAt,
+        downloadUrl: `https://storage.test/gdpr-exports/exports/qmath-export-${id}.zip?ttl=900`,
+      });
+      await expect(api.getExport(as(b, 'GET'), id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      const list = (user: typeof a, query = '') =>
+        api.listExports(new Request(`https://qmath.test/api/profile/v1/me/exports${query}`, { headers: { authorization: `Bearer ${user.token()}` } }));
+      expect((await list(a)).body).toEqual({ items: [{ exportRequestId: id, status: 'READY', requestedAt: expect.any(String), expiresAt }], nextCursor: null });
+      expect(contractErrors('ExportPage', (await list(a)).body)).toEqual([]);
+      expect((await list(b)).body).toEqual({ items: [], nextCursor: null });
+      // A second run neither rebuilds nor announces it again.
+      expect(await assembleExports(deps)).toEqual({ assembled: 0, assembleFailed: 0 });
+      expect(await outbox(owner, 'user.export.ready', a.uid)).toHaveLength(1);
+
+      // Not yet due: nothing is deleted.
+      expect(await expireExports(deps)).toEqual({ expired: 0, expireFailed: 0 });
+      await owner.query(`update profile.dsr set expires_at = now() - interval '1 day' where request_id = $1`, [id]);
+      expect((await api.getExport(as(a, 'GET'), id)).body).toMatchObject({ status: 'EXPIRED' });
+      // b's export never got all its parts: after 7 days its parts go and it is FAILED.
+      const stuck = '01JTESTD05STVCK00000000001';
+      await owner.query(
+        `insert into profile.dsr (request_id, user_id, kind, status, requested_by, participants, created_at)
+         values ($1, $2, 'export', 'PROCESSING', 'student', '{billing,content}', now() - interval '8 days')`,
+        [stuck, b.uid],
+      );
+      storage.files.set(`staging/${stuck}/billing.json`, new Uint8Array([1]));
+      expect(await expireExports(deps)).toEqual({ expired: 2, expireFailed: 0 });
+      expect([...storage.files.keys()]).toEqual([]);
+      expect((await owner.query('select status from profile.dsr where request_id = $1', [stuck])).rows).toEqual([{ status: 'FAILED' }]);
+      expect((await list(b)).body).toMatchObject({ items: [{ exportRequestId: stuck, status: 'FAILED' }], nextCursor: null });
+      const after = (await api.getExport(as(a, 'GET'), id)).body;
+      expect(after).toMatchObject({ status: 'EXPIRED' });
+      expect(after).not.toHaveProperty('downloadUrl');
     } finally {
       await rollback();
     }

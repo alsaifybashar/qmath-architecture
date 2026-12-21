@@ -122,6 +122,7 @@ Vercel's CDN caches only responses whose `Cache-Control` allows it. API response
 | GET | `/v1/me/consent` | student | Current consent categories and policy version |
 | PUT | `/v1/me/consent` | student | `{analytics, deviceSignals, marketingEmail, policyVersion, bannerHash}`. Appends to the ledger. Emits `user.consent.changed` |
 | POST | `/v1/me/exports` | student (auth_time ≤ 5 min) | Request a GDPR export. Returns `202 {exportRequestId}` |
+| GET | `/v1/me/exports` | student | The caller's exports, newest first, paginated (§2.4): `{items, nextCursor}`. Items are export statuses without `downloadUrl` |
 | GET | `/v1/me/exports/{exportRequestId}` | student | Status. When ready, returns a 15-minute signed download URL (Supabase Storage) |
 | DELETE | `/v1/me` | student (auth_time ≤ 5 min) | Self-service erasure, with typed confirmation in the body `{confirm:"DELETE"}`. Returns `202 {erasureRequestId, executeAt}` (7-day grace). The auth user is banned and its sessions revoked immediately |
 | GET | `/v1/me/erasure/{erasureRequestId}` | student | Erasure status (works until finalisation) |

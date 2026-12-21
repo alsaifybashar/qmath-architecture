@@ -3,6 +3,7 @@
 import { safeNextPath } from '@qmath/authz';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { POST as postExport } from '../../app/api/profile/v1/me/exports/route';
 import { DELETE as deleteMe, PATCH as patchMe } from '../../app/api/profile/v1/me/route';
 import type { Locale } from '../../i18n/config';
 import type { Provider, ResultKey } from './messages';
@@ -143,4 +144,22 @@ export async function deleteAccount(_: ActionState, formData: FormData): Promise
   await (await sessionClient()).auth.signOut({ scope: 'local' });
   const detail = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(body['executeAt']));
   return { result: 'deletionScheduled', detail };
+}
+
+export interface ExportRequestState extends ActionState {
+  exportRequestId?: string;
+}
+
+/**
+ * `POST /api/profile/v1/me/exports` needs a sign-in in the last 5 minutes, like account deletion: on `REAUTH_REQUIRED`
+ * the student signs in again and comes back here. A 429 means an export is already pending or processing.
+ */
+export async function requestDataExport(_: ExportRequestState, formData: FormData): Promise<ExportRequestState> {
+  const locale = formLocale(formData);
+  await requireSignedIn(locale);
+  const { status, body } = await callRoute(postExport, 'POST', '/api/profile/v1/me/exports');
+  if (status === 401) redirect(`${signInPath(locale, accountPath(locale))}${body?.['code'] === 'REAUTH_REQUIRED' ? '&reauth=1' : ''}`);
+  if (status === 429) return { result: 'exportInProgress' };
+  if (status !== 202 || typeof body?.['exportRequestId'] !== 'string') return failure(status);
+  return { result: 'exportRequested', exportRequestId: body['exportRequestId'] };
 }

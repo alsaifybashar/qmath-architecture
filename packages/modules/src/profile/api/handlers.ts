@@ -1,7 +1,9 @@
 import { requireRecentAuth, studentFromClaims, type Claims, type StudentIdentity, type TokenVerifier } from '@qmath/authz';
 import {
+  buildPage,
   checkMaintenance,
   hashBody,
+  parsePageParams,
   problems,
   readBody,
   readIdempotencyKey,
@@ -70,6 +72,14 @@ export function createProfileApi(deps: ProfileApiDeps) {
   /** Creates the profile row on first use; a user whose erasure was finalised is no longer a user. */
   async function ensureUser(tx: Sql, c: Caller): Promise<void> {
     if (!(await repo.ensureUser(tx, c.student.qmathUserId, c.student.tenant))) throw problems.unauthenticated();
+  }
+
+  /** ExportStatus without downloadUrl. The gdpr-exports job marks an export EXPIRED within minutes; until then it is already. */
+  function exportStatus(row: repo.DsrRow): Record<string, unknown> {
+    const status = row.status === 'READY' && row.expires_at && row.expires_at <= now() ? 'EXPIRED' : row.status;
+    const body: Record<string, unknown> = { exportRequestId: row.request_id, status, requestedAt: repo.iso(row.created_at) };
+    if (row.expires_at) body['expiresAt'] = repo.iso(row.expires_at);
+    return body;
   }
 
   const asStudent = <T>(c: Caller, fn: (tx: Sql) => Promise<T>) => deps.db.run({ kind: 'student', claims: c.claims }, fn);
@@ -141,14 +151,28 @@ export function createProfileApi(deps: ProfileApiDeps) {
       });
     },
 
+    async listExports(request: Request): Promise<HttpResult> {
+      const c = await caller(request);
+      const { cursor, limit } = parsePageParams(new URL(request.url).searchParams);
+      const after = cursor?.['id'];
+      if (after !== undefined && (typeof after !== 'string' || !ULID.test(after))) {
+        throw problems.validationFailed([{ path: 'cursor', message: 'Invalid cursor' }]);
+      }
+      const rows = await asStudent(c, (tx) => repo.listExports(tx, c.student.qmathUserId, after, limit + 1));
+      return { status: 200, body: buildPage(rows.map(exportStatus), limit, (item) => ({ id: String(item['exportRequestId']) })) };
+    },
+
     async getExport(request: Request, exportRequestId: string): Promise<HttpResult> {
       const c = await caller(request);
       if (!ULID.test(exportRequestId)) throw problems.notFound();
       const row = await asStudent(c, (tx) => repo.findDsr(tx, 'export', exportRequestId));
       if (!row) throw problems.notFound();
-      const body: Record<string, unknown> = { exportRequestId, status: row.status, requestedAt: repo.iso(row.created_at) };
-      if (row.expires_at) body['expiresAt'] = repo.iso(row.expires_at);
-      if (row.status === 'READY') body['downloadUrl'] = await deps.signExportUrl(c.student.qmathUserId, exportRequestId, EXPORT_URL_TTL_SEC);
+      const body = exportStatus(row);
+      if (body['status'] === 'READY') {
+        // A link never outlives the archive's 7-day window.
+        const left = row.expires_at ? Math.ceil((row.expires_at.getTime() - now().getTime()) / 1000) : EXPORT_URL_TTL_SEC;
+        body['downloadUrl'] = await deps.signExportUrl(c.student.qmathUserId, exportRequestId, Math.min(EXPORT_URL_TTL_SEC, left));
+      }
       return { status: 200, body };
     },
 

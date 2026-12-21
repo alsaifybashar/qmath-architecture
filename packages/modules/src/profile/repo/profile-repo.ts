@@ -128,6 +128,17 @@ export async function findDsr(tx: Sql, kind: DsrRow['kind'], requestId: string):
   return rows[0];
 }
 
+/** One page of the user's exports, newest first (ULIDs sort by time), after the `after` request ID. */
+export async function listExports(tx: Sql, userId: string, after: string | undefined, take: number): Promise<DsrRow[]> {
+  const { rows } = await tx.query<DsrRow>(
+    `select request_id, kind, status, execute_at, expires_at, created_at from profile.dsr
+      where user_id = $1 and kind = 'export' and ($2::text is null or request_id < $2)
+      order by request_id desc limit $3`,
+    [userId, after ?? null, take],
+  );
+  return rows;
+}
+
 /** Serialises one user's export and erasure requests, so a double-click cannot create two trackers and two events. */
 async function activeDsr(tx: Sql, userId: string, kind: DsrRow['kind'], statuses: string[]): Promise<DsrRow | undefined> {
   await tx.query(`select pg_advisory_xact_lock(hashtextextended('profile-dsr:' || $1, 0))`, [userId]);

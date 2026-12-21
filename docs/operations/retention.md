@@ -24,7 +24,7 @@ This page shows how each period in the README retention schedule ([README §11.5
 | Admin audit | 2 years | `admin.audit_log.retain_until` (+2 y); `admin-retention` (03:45) deletes rows only once they are copied off-site. S3 `audit/`: 731 days | schedule.test.sql; `admin/schema.test.sql` (unexported rows stay); policies.test.mjs |
 | Erasure ledger | ≈ 100 days | S3 `erasure-ledger/`: Object Lock 100 days, expiry 101 days. The database copy `profile.erased` is deleted after 100 days by `profile-retention` (03:30) | policies.test.mjs; schedule.test.sql |
 | Supabase daily backups / off-site dumps / PITR | 7 / 35 / 7 days | Supabase plan (below). S3 `qmath-prod-offsite` lifecycle: 35 days | Dashboard; policies.test.mjs |
-| GDPR exports | 7 days | **Not enforced** (gap 2). `profile-retention` would mark a `READY` tracker `EXPIRED` once its `expires_at` passes, but no code sets either | `todo` in schedule.test.sql; `profile/schema.test.sql` (tracker expiry) |
+| GDPR exports | 7 days | `gdpr-exports` (every minute while there is work, `platform.call_job`): zips the parts, sets `READY` with `expires_at` = +7 d, then after 7 days deletes the parts and archive through the Storage API and marks the tracker `EXPIRED`. An export still unfinished 7 days after the request loses its parts and is marked `FAILED`. Erasure finalisation deletes all of a user's export objects first | `retention/schedule.test.sql`; unit tests in `profile/gdpr-orchestrator/exports.test.ts`; `tests/e2e/gdpr/choreography.spec.ts` |
 | Bedrock invocation logs | Disabled in prod | Bedrock account setting (ADR-0016) | Checklist in [bedrock-account-setup.md](bedrock-account-setup.md) |
 
 Times are UTC (the pg_cron default) and come from the migrations. The architecture docs name a single nightly `retention-sweep` job (README §7 line 327, README §4.3 line 140, `contracts/events.md` line 67, `traceability.md` line 80). The code runs one job per module instead, between 03:15 and 05:15 UTC.
@@ -53,7 +53,7 @@ If a plan's retention cannot be lowered to 30 days, record the actual value here
 These were found by XCT-02 and are not fixed in it.
 
 1. **Inactive accounts.** Nothing updates `profile.users.last_active_at` after sign-up, and no job reads it for inactivity. Build the activity update before any inactivity job, or every student is warned and erased 24 months after sign-up.
-2. **GDPR exports.** No code assembles the archive, marks the tracker `READY` or sets `expires_at` (+7 d). Staging parts and archives in the `gdpr-exports` bucket are never deleted. Storage objects must be removed through the Storage API, not by deleting `storage.objects` rows.
+2. **GDPR exports.** Closed by D-05: the `gdpr-exports` job assembles, expires and deletes exports, and erasure deletes a user's export objects (table above). A tracker whose parts never all arrive is alerted by `gdpr-tracker-check` after 72 h, and after 7 days its parts are deleted and it is `FAILED`. Finished trackers go after 100 days (`profile-retention`).
 3. **PostHog** stores consented UX analytics, but README §11.5 gives it no retention period.
 
 When a gap is closed, replace its `todo` and `fail` in `supabase/tests/retention/schedule.test.sql` with a real test, and update the row above.

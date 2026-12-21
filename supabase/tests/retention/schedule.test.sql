@@ -2,7 +2,7 @@
 -- Each check runs the job's own cron command, so an unscheduled, renamed or inactive job fails here. Stores outside
 -- Postgres (logs, backups, the erasure ledger and audit copy in S3) are covered in docs/operations/retention.md.
 begin;
-select plan(19);
+select plan(23);
 
 create function pg_temp.run_job(p_job text) returns void language plpgsql as $$
 declare
@@ -146,9 +146,34 @@ select pg_temp.run_job('profile-retention');
 select results_eq($$select user_id from profile.erased where user_id like '01JXCT02%'$$,
   $$values ('01JXCT020000000000000000J2')$$, 'profile: erasure records past 100 days are purged');
 
--- GDPR exports: 7 days.
-select todo('gap: no code assembles the archive, marks the tracker READY or sets expires_at (+7 d); staging parts and archives are never deleted', 1);
-select fail('GDPR exports expire and their files are deleted after 7 days');
+-- GDPR exports: 7 days. Objects go through the Storage API, so the gdpr-exports job in the app deletes them and marks
+-- the tracker EXPIRED (unit tests in profile/gdpr-orchestrator, e2e in tests/e2e/gdpr). Here: pg_cron calls it once due.
+delete from vault.secrets where name in ('qmath_app_base_url', 'qmath_consumer_secret');
+select vault.create_secret('https://app.test/', 'qmath_app_base_url');
+select vault.create_secret('test-secret', 'qmath_consumer_secret');
+select is((select schedule from cron.job where jobname = 'gdpr-exports' and active), '* * * * *', 'profile: gdpr-exports runs every minute');
+insert into profile.dsr (request_id, user_id, kind, status, requested_by, participants, expires_at) values
+  ('01JXCT020000000000000000K1', '01JXCT0200000000000000VSR1', 'export', 'READY', 'student', '{content}', now() + interval '1 minute');
+select pg_temp.run_job('gdpr-exports');
+select is((select count(*)::int from net.http_request_queue where url = 'https://app.test/api/internal/jobs/gdpr-exports'), 0,
+  'profile: gdpr-exports is not called while every export is inside its 7 days');
+update profile.dsr set expires_at = now() - interval '1 second' where request_id = '01JXCT020000000000000000K1';
+select pg_temp.run_job('gdpr-exports');
+select is((select count(*)::int from net.http_request_queue where url = 'https://app.test/api/internal/jobs/gdpr-exports'), 1,
+  'profile: gdpr-exports is called once an export is past its 7 days');
+update profile.dsr set expires_at = now() + interval '1 minute' where request_id = '01JXCT020000000000000000K1';
+insert into profile.dsr (request_id, user_id, kind, status, requested_by, participants, completed_participants, created_at) values
+  ('01JXCT020000000000000000K2', '01JXCT0200000000000000VSR2', 'export', 'PROCESSING', 'student', '{content}', '{content}', now()),
+  ('01JXCT020000000000000000K3', '01JXCT0200000000000000VSR3', 'export', 'PROCESSING', 'student', '{content,billing}', '{}', now() - interval '6 days');
+insert into profile.dsr (request_id, user_id, kind, status, requested_by, participants, execute_at) values
+  ('01JXCT020000000000000000K4', '01JXCT0200000000000000VSR2', 'erasure', 'IN_PROGRESS', 'student', '{content}', now());
+select pg_temp.run_job('gdpr-exports');
+select is((select count(*)::int from net.http_request_queue where url = 'https://app.test/api/internal/jobs/gdpr-exports'), 1,
+  'profile: gdpr-exports is not called for an export whose user is being erased, nor for one under 7 days old');
+update profile.dsr set created_at = now() - interval '8 days' where request_id = '01JXCT020000000000000000K3';
+select pg_temp.run_job('gdpr-exports');
+select is((select count(*)::int from net.http_request_queue where url = 'https://app.test/api/internal/jobs/gdpr-exports'), 2,
+  'profile: gdpr-exports is called for an export still unfinished after 7 days');
 
 select * from finish();
 rollback;

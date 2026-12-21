@@ -8,7 +8,7 @@ import { createContentPublisher, s3PublishStore } from '@qmath/modules/content/p
 import { drainAiRequests, s3ExamArtifacts } from '@qmath/modules/exams/ai';
 import { autosubmitSweep } from '@qmath/modules/exams/autosubmit';
 import { drainSymbolic, httpSymbolicGrader } from '@qmath/modules/exams/symbolic';
-import { checkTrackers, s3ErasureLedger } from '@qmath/modules/profile/gdpr-orchestrator';
+import { checkTrackers, runExportJob, s3ErasureLedger, s3ExportStore } from '@qmath/modules/profile/gdpr-orchestrator';
 import { adaptiveMaintenance, reportAdaptiveError, reportAdaptiveQueueMetrics } from '@qmath/modules/adaptive/ops';
 import { reportAdminQueueMetrics } from '@qmath/modules/admin/ops';
 import { billingMaintenance, reportBillingError, reportBillingQueueMetrics } from '@qmath/modules/billing/ops';
@@ -96,6 +96,7 @@ const publish = once(() =>
 // One instance per function instance, so the breaker remembers failures across runs.
 const grader = once(() => httpSymbolicGrader({ url: required('GRADER_URL'), secret: required('GRADER_SECRET') }));
 const ledger = once(() => s3ErasureLedger(aws(), required('AUDIT_BUCKET')));
+const exportStore = once(() => s3ExportStore());
 // One instance per function instance, so the Storage breaker remembers failures across runs.
 const examArtifacts = once(() => s3ExamArtifacts());
 const stripe = once(() => ({
@@ -129,7 +130,13 @@ export const jobs: Record<string, Job> = {
   // Also what finalises erasures once every participant has acknowledged them (events.md §6.1).
   'gdpr-tracker-check': {
     run: () =>
-      checkTrackers({ db: db('profile'), ledger: ledger(), alert: (alert) => logger.warn('gdpr tracker alert', { type: 'gdpr_tracker_alert', ...alert }) }),
+      checkTrackers({ db: db('profile'), ledger: ledger(), exports: exportStore(), alert: (alert) => logger.warn('gdpr tracker alert', { type: 'gdpr_tracker_alert', ...alert }) }),
+    report: (e) => reportProfileError(e),
+    maintenance: paused.profile,
+  },
+  // events.md §6.2: zips finished exports (READY, user.export.ready), then deletes those past their 7 days (EXPIRED).
+  'gdpr-exports': {
+    run: () => runExportJob({ db: db('profile'), exports: exportStore(), onError: (_id, e) => reportProfileError(e) }),
     report: (e) => reportProfileError(e),
     maintenance: paused.profile,
   },

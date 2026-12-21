@@ -79,7 +79,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The caller's GDPR exports, newest first. No download URL; the per-export GET signs one */
+        get: operations["listExports"];
         put?: never;
         /** Request a GDPR export */
         post: operations["requestExport"];
@@ -145,6 +146,11 @@ export interface components {
         ExportAccepted: {
             exportRequestId: components["schemas"]["Ulid"];
         };
+        ExportPage: {
+            /** @description ExportStatus without downloadUrl. */
+            items: components["schemas"]["ExportStatus"][];
+            nextCursor: components["schemas"]["NextCursor"];
+        };
         ExportStatus: {
             /**
              * Format: uri
@@ -166,6 +172,8 @@ export interface components {
         };
         /** @enum {string} */
         Locale: "en" | "sv";
+        /** @description Opaque cursor, or null on the last page. */
+        NextCursor: string | null;
         /** @description RFC 9457 problem details, served as application/problem+json. */
         Problem: {
             code: components["schemas"]["ProblemCode"];
@@ -285,9 +293,12 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Opaque cursor from a previous nextCursor. */
+        Cursor: string;
         ExportRequestId: components["schemas"]["Ulid"];
         /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
         IdempotencyKey: string;
+        Limit: number;
     };
     requestBodies: never;
     headers: {
@@ -468,6 +479,33 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    listExports: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous nextCursor. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
             default: components["responses"]["ProblemDefault"];
         };
     };
