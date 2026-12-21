@@ -38,6 +38,20 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
 
    `postgresql://qm_profile_login.<project-ref>:<password>@<pooler-host>:6543/postgres`
 
+   Also create `qm_admin_consumer_login` the same way, granted `qm_admin_consumer` and nothing else. Web runs the admin consumer and the admin queue metrics with it (D-01), as `ADMIN_CONSUMER_DATABASE_URL`. Web never gets `ADMIN_DATABASE_URL`, because `qm_admin` can write `admin.admins`:
+
+   ```sql
+   create role qm_admin_consumer_login login noinherit password '<generated>';
+   grant qm_admin_consumer to qm_admin_consumer_login;
+   ```
+
+   On a project where web still has `ADMIN_DATABASE_URL`, roll out D-01 in this order:
+   1. Create the role above and set `ADMIN_CONSUMER_DATABASE_URL` on `qmath-web` before deploying the change.
+   2. Deploy, then check that `POST /api/internal/consumers/admin` returns 200 and `admin_events` drains.
+   3. Delete `ADMIN_DATABASE_URL` from `qmath-web`.
+   4. Rotate the `qm_admin_login` password and update `ADMIN_DATABASE_URL` on `qmath-admin`.
+   5. Check `admin.admins` and `admin.audit_log` for rows nobody expects.
+
    Leave `sslmode` out: `createModuleDb` verifies the pooler's certificate and host name against Supabase's root CA, pinned in `packages/modules/src/supabase-root-ca.ts`. An `sslmode` in the URL replaces that check, and `pg` then rejects the certificate. Turn on **Enforce SSL on incoming connections** (Database → Settings → SSL configuration), so the database also refuses an unencrypted login.
 8. In **Vault**, create the secrets that let `pg_cron` wake the event consumers (`platform.trigger_consumers`). Until both exist, events wait in their queues:
    - `qmath_app_base_url`: the origin of the web deployment that runs the consumers (the dev production URL of `qmath-web`, with no trailing slash);
@@ -98,7 +112,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | Project | Variable | Value | When |
    |---|---|---|---|
    | web, admin | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_ANON_KEY` | from the Supabase API settings | now |
-   | web | `<MODULE>_DATABASE_URL` for the 10 student modules, plus `ADMIN_DATABASE_URL` (the admin consumer runs in web) | step 1.7 | now |
+   | web | `<MODULE>_DATABASE_URL` for the 10 student modules, plus `ADMIN_CONSUMER_DATABASE_URL` (the admin consumer runs in web). Delete `ADMIN_DATABASE_URL` from web | step 1.7 | now |
    | admin | `ADMIN_DATABASE_URL`, `PROFILE_DATABASE_URL`, `CONTENT_DATABASE_URL`, `BILLING_DATABASE_URL`, `TUTOR_DATABASE_URL` | step 1.7 | now |
    | web | `CONSUMER_SECRET` | the same value as Vault `qmath_consumer_secret` | now |
    | web | `APP_BASE_URL` | the public origin of `qmath-web` | now |
@@ -112,6 +126,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | web, admin | `SENTRY_DSN` | step 4 | Sentry |
    | web, admin | `AWS_ROLE_ARN`, `AWS_REGION=eu-north-1`, `AUDIT_BUCKET` (web's erasure ledger job writes to it) | step 5 | AWS |
    | web | `RESEND_API_KEY`, `NOTIFICATIONS_EMAIL_FROM`, `NOTIFICATIONS_UNSUBSCRIBE_SECRET`, `OPS_ALERT_EMAIL` | Resend | later |
+   | web | `RESEND_WEBHOOK_SECRET` | the `whsec_...` signing secret of the Resend webhook to `/api/notifications/v1/webhooks/resend`, subscribed to `email.bounced` and `email.complained` only | Resend |
 
    Secrets that rotate (`CONSUMER_SECRET`, `NOTIFICATIONS_UNSUBSCRIBE_SECRET`) also accept a `*_PREVIOUS` value during rotation. A task that adds a variable adds it to this table in its PR.
 7. **Deployment Protection:** leave Vercel Authentication on for previews. Create a **Protection Bypass for Automation** secret; it becomes the GitHub secret `VERCEL_AUTOMATION_BYPASS_SECRET`, which the `deploy.yml` smoke checks use.

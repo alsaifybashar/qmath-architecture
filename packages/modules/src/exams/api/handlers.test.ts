@@ -414,8 +414,8 @@ function examDb(over: Record<string, unknown> = {}) {
     if (text.includes('select a.status, a.deadline')) return exam ? [{ status: exam['status'], deadline: exam['deadline'], ...tf }] : [];
     if (text.includes('q.type, q.stem')) {
       return [
-        { question_id: Q1, type: 'tf', stem, max_score: '1', answer: true, status: 'GRADED', score: '1', feedback: { en: 'Correct.', sv: 'Rätt.' }, ai_feedback: null },
-        { question_id: Q2, type: 'symbolic', stem, max_score: '1', answer: null, status: 'PENDING_SYMBOLIC', score: null, feedback: null, ai_feedback: null },
+        { question_id: Q1, type: 'tf', stem, max_score: '1', answer: true, status: 'GRADED', score: '1', feedback: { en: 'Correct.', sv: 'Rätt.' }, ai_feedback: null, premium: false },
+        { question_id: Q2, type: 'symbolic', stem, max_score: '1', answer: null, status: 'PENDING_SYMBOLIC', score: null, feedback: null, ai_feedback: null, premium: false },
       ];
     }
     if (text.includes('from exams.attempts')) return exam ? [exam] : [];
@@ -504,6 +504,21 @@ describe('exam state and history', () => {
   it('404s on another student attempt and on a malformed ID', async () => {
     expect((await call(setup(examDb({ missing: true }).respond).api.getExam, { attemptId: EXAM })).error?.code).toBe('NOT_FOUND');
     expect((await call(setup().api.getExam, { attemptId: 'x' })).error?.code).toBe('NOT_FOUND');
+  });
+
+  it('403s on a finished attempt with a premium question once exams own entitlement copy is gone; a running one stays open', async () => {
+    // The token always says premium; only exams' own entitlement copy counts.
+    const premiumItems = (entitled: boolean, status = 'SUBMITTED'): Responder => {
+      const base = examDb({ status }).respond;
+      return (text, values) => {
+        if (text.includes('from exams.entitlements')) return entitled ? [{}] : [];
+        const rows = base(text, values);
+        return text.includes('q.type, q.stem') ? (rows as object[]).map((r, n) => ({ ...r, premium: n === 1 })) : rows;
+      };
+    };
+    expect((await call(setup(premiumItems(false)).api.getExam, { attemptId: EXAM })).error?.code).toBe('TIER_REQUIRED');
+    expect((await call(setup(premiumItems(true)).api.getExam, { attemptId: EXAM })).result?.status).toBe(200);
+    expect((await call(setup(premiumItems(false, 'ACTIVE')).api.getExam, { attemptId: EXAM })).result?.status).toBe(200);
   });
 });
 

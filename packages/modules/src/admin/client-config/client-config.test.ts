@@ -32,7 +32,7 @@ describe('s3ClientConfigPublisher', () => {
     const sent: PutObjectCommand[] = [];
     await s3ClientConfigPublisher(env, async (c) => void sent.push(c))({ modules: {} }, 'corr');
     expect(sent[0]?.input).toMatchObject({
-      Bucket: 'client-config', Key: 'client.json', Body: '{"modules":{}}', ContentType: 'application/json', CacheControl: 'public, s-maxage=60',
+      Bucket: 'client-config', Key: 'client.json', Body: '{"modules":{}}', ContentType: 'application/json', CacheControl: 'public, max-age=0, s-maxage=60',
     });
   });
 

@@ -24,6 +24,8 @@ export interface StripeCharge {
   currency: string;
   /** Unix seconds. */
   created: number;
+  /** Stripe status `succeeded`: only such a charge took money and can be refunded. */
+  succeeded: boolean;
 }
 
 /**
@@ -130,7 +132,7 @@ export function createBillingAdmin(deps: { db: ModuleDb; stripe: StripeBillingAd
           status: i.status,
           createdAt: isoDate(i.issued_at),
         })),
-        charges: charges.map((c) => ({
+        charges: charges.filter((c) => c.succeeded).map((c) => ({
           chargeId: c.id,
           amount: c.amount,
           amountRefunded: c.amountRefunded,
@@ -149,7 +151,7 @@ export function createBillingAdmin(deps: { db: ModuleDb; stripe: StripeBillingAd
       const charge = await stripeCall(() => stripe.retrieveCharge(body.chargeId));
       // A charge of another customer is answered like a missing one: the path's user owns what is refunded.
       if (charge === null || charge.customerId !== customer) throw problems.notFound();
-      if (charge.currency.toUpperCase() !== 'SEK') throw problems.conflict();
+      if (!charge.succeeded || charge.currency.toUpperCase() !== 'SEK') throw problems.conflict();
       // Stripe decides what is left to refund: a retry after a failure below gets the original refund back through the
       // idempotency key, where a local "nothing left" check would answer 409 and the event would never be written.
       const refund = await stripeCall(() =>

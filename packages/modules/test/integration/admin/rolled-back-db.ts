@@ -14,7 +14,12 @@ import type { ModuleKey } from '../../../src/index.js';
  */
 export async function rolledBackAdminDb(
   url: string,
-): Promise<{ db: ModuleDb; dbFor: (module: ModuleKey) => ModuleDb; owner: pg.Client; rollback: () => Promise<void> }> {
+): Promise<{
+  db: ModuleDb;
+  dbFor: (module: ModuleKey, role?: `qm_${string}`) => ModuleDb;
+  owner: pg.Client;
+  rollback: () => Promise<void>;
+}> {
   const owner = new pg.Client({ connectionString: url });
   await owner.connect();
   await owner.query('begin');
@@ -42,7 +47,8 @@ export async function rolledBackAdminDb(
     release() {},
   };
   // Another module's role on the same connection, for flows that cross a port (savepoints keep them in one rollback).
-  const dbFor = (module: ModuleKey) => createModuleDb(module, { pool: { connect: async () => client as never, end: async () => undefined } });
+  const dbFor = (module: ModuleKey, role?: `qm_${string}`) =>
+    createModuleDb(module, { ...(role === undefined ? {} : { role }), pool: { connect: async () => client as never, end: async () => undefined } });
   return {
     db: dbFor('admin'),
     dbFor,
