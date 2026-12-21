@@ -73,13 +73,13 @@ type DeadLetterDepth = { deadLetterDepth: number };
 
 /**
  * The `dead-letter-depth` alert (docs/operations/alerts.md §2): a Sentry message per module with any dead-lettered
- * message, from the queue-metrics results. A failed reader already reported itself. Returns the alerted modules.
+ * message, the module in its text so Sentry keeps one issue per module, from the queue-metrics results. A failed reader already reported itself. Returns the alerted modules.
  */
 export function alertDeadLetters(modules: readonly string[], settled: readonly PromiseSettledResult<DeadLetterDepth | DeadLetterDepth[]>[]): string[] {
   const alerted = modules.filter((_, i) => {
     const r = settled[i];
     return r?.status === 'fulfilled' && [r.value].flat().some((q) => q.deadLetterDepth > 0);
   });
-  for (const module of alerted) reportAlert('dead-letter-depth', 'RB-07: dead-letter queue not empty (dead-letter-depth)', { module });
+  for (const module of alerted) reportAlert('dead-letter-depth', `RB-07: dead-letter queue not empty (dead-letter-depth, ${module})`, { module });
   return alerted;
 }

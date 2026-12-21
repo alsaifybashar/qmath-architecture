@@ -115,7 +115,7 @@ describe('alertDeadLetters', () => {
       expect(alerted).toEqual(['profile', 'exams']);
       expect(sent).toEqual(
         ['profile', 'exams'].map((module) => ({
-          message: 'RB-07: dead-letter queue not empty (dead-letter-depth)',
+          message: `RB-07: dead-letter queue not empty (dead-letter-depth, ${module})`,
           context: { module, alert: 'dead-letter-depth' },
         })),
       );

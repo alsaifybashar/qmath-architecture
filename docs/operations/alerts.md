@@ -26,7 +26,7 @@ Every alert goes to **email and the on-call phone**: owner first, then backup af
 
 ### 1.1 Not wired yet
 
-- `dead-letter-depth` is wired: the `queue-metrics` job (pg_cron every 5 min, `apps/web/app/api/internal/jobs`) reads every module's dead-letter queues and, for each module with depth > 0, sends the Sentry message `RB-07: dead-letter queue not empty (dead-letter-depth)` with the tags `alert=dead-letter-depth` and `module`. Without `SENTRY_DSN` it sends nothing; the depth still shows in the admin health view.
+- `dead-letter-depth` is wired: the `queue-metrics` job (pg_cron every 5 min, `apps/web/app/api/internal/jobs`) reads every module's dead-letter queues and, for each module with depth > 0, sends the Sentry message `RB-07: dead-letter queue not empty (dead-letter-depth, <module>)` (one issue per module) with the tags `alert=dead-letter-depth` and `module`. Without `SENTRY_DSN` it sends nothing; the depth still shows in the admin health view.
 - The rest of the scheduled check behind the `metric` and `job` rows does not exist yet, and `platform.job_runs` has no migration yet. Until they do, `outbox-lag`, `stale-job` and `bedrock-breaker-open` show only as `ALARM` in the admin health view, and `no-exam-submissions` is not evaluated.
 - The ops email subject (`AI spend 85% of the paid cap for 2026-12`) does not name RB-06; the runbook is linked here and in the Sentry and mail rule names.
 
@@ -93,7 +93,7 @@ No dashboard holds a user ID, an e-mail or a release string as a dimension; a re
 
 Settings that can't be code (CLAUDE.md §2.11). Tick each in the PR that records it.
 
-- [ ] Sentry alert rules in both projects: `module-error-rate` (metric alert, error rate > 5 % for 5 min, split by `module`), `admin-new-issue` (issue alert, `qmath-admin`), `bedrock-throttles` (issue alert, exception type `ThrottlingException`, tag module=tutor), and the `alert` tag rule for every `metric` and `job` alert. Each rule's name starts with its runbook ID; actions: email and the on-call phone.
+- [ ] Sentry alert rules in both projects: `module-error-rate` (metric alert, error rate > 5 % for 5 min, split by `module`), `admin-new-issue` (issue alert, `qmath-admin`), `bedrock-throttles` (issue alert, exception type `ThrottlingException`, tag module=tutor), and the `alert` tag rule for every `metric` and `job` alert (issue alert; condition "an event is seen", not "a new issue is created", so a recurring alert fires again; filter "tag `alert` is set"; action interval 60 min). Each rule's name starts with its runbook ID; actions: email and the on-call phone.
 - [ ] Sentry dashboard `Qmath ops` with the two Sentry panels of §3.1.
 - [ ] Uptime monitor alerts for `availability-check` (monitoring.md §4), description `RB-03`.
 - [ ] `opsAddress` for the notifications ops email set to the on-call address, and a mail rule that forwards subjects starting with `RB-` or `PB-` to the phone.
