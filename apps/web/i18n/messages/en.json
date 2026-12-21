@@ -11,5 +11,13 @@
   "home": {
     "heading": "Welcome to Qmath",
     "lead": "Maths lessons, exercises and exams, in English and Swedish."
+  },
+  "legal": {
+    "nav": "Legal",
+    "privacy": "Privacy policy",
+    "terms": "Terms of use",
+    "cookies": "Cookies",
+    "signUpConsent": "Creating an account means you accept the terms of use and have read the privacy policy:",
+    "bannerLinks": "More in the privacy policy and the cookie page:"
   }
 }

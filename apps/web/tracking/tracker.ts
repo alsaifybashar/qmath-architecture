@@ -21,7 +21,8 @@ export interface TrackerDeps {
   consent: () => Consent | undefined;
   /** Resolves true when the batch was taken (or refused for good), false to retry once. */
   send: (body: string, idempotencyKey: string) => Promise<boolean>;
-  sessionId: string;
+  /** Called once, for the first allowed analytics or device event, so no session ID is stored before consent. */
+  sessionId: () => string;
   now?: () => Date;
 }
 
@@ -33,6 +34,10 @@ export interface TrackerDeps {
 export function createTracker(deps: TrackerDeps) {
   let queue: TrackedEvent[] = [];
   const now = deps.now ?? (() => new Date());
+  // Cached, so a tab with blocked storage keeps one ID. Essential events need no consent, so they carry a page-only ID
+  // that is never stored (the contract requires one).
+  let sid: string | undefined;
+  let pageId: string | undefined;
 
   function applyConsent(): void {
     const consent = deps.consent();
@@ -44,7 +49,7 @@ export function createTracker(deps: TrackerDeps) {
       if (!allows(deps.consent(), category)) return;
       // shortcut: past 500 queued events the oldest are dropped; raise if one page ever produces more between flushes.
       if (queue.length >= MAX_QUEUE) queue.shift();
-      queue.push({ name, ts: now().toISOString(), category, sessionId: deps.sessionId, props, ...extra });
+      queue.push({ name, ts: now().toISOString(), category, sessionId: category === 'essential' ? (pageId ??= crypto.randomUUID()) : (sid ??= deps.sessionId()), props, ...extra });
     } catch {
       // Never into the UI.
     }

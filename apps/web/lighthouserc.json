@@ -7,6 +7,7 @@
         "http://127.0.0.1:3311/en",
         "http://127.0.0.1:3311/sv",
         "http://127.0.0.1:3311/en/pricing",
+        "http://127.0.0.1:3311/en/privacy",
         "http://127.0.0.1:3311/en/sign-in",
         "http://127.0.0.1:3311/en/sign-up",
         "http://127.0.0.1:3311/en/dashboard"
