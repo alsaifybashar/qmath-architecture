@@ -169,12 +169,13 @@ describe.skipIf(url === undefined)('notifications consumer, dispatcher and email
       for (const uid of [A, B, C]) await send(owner, event('payment.failed', { userId: uid }));
 
       expect((await consume()).body).toMatchObject({ read: 3, handled: 3, failed: 0 });
-      // The first unavailable error stops the batch; the second call opens the breaker (threshold 2), so later calls never reach Resend.
-      expect(await sendEmail()).toMatchObject({ read: 3, failed: 1, sent: 0 });
+      // One Resend call per batch: after the first unavailable error the rest of the batch skips the provider. The second
+      // batch's call opens the breaker (threshold 2), so the third never reaches Resend.
+      expect(await sendEmail()).toMatchObject({ read: 3, failed: 3, sent: 0 });
       await expireVisibility(owner, 'notifications_email');
-      expect(await sendEmail()).toMatchObject({ failed: 1, sent: 0 });
+      expect(await sendEmail()).toMatchObject({ failed: 3, sent: 0 });
       await expireVisibility(owner, 'notifications_email');
-      expect(await sendEmail()).toMatchObject({ failed: 1, sent: 0 });
+      expect(await sendEmail()).toMatchObject({ failed: 3, sent: 0 });
       expect(calls).toHaveLength(2);
       for (const uid of [A, B, C]) expect(await inboxOf(owner, uid)).toHaveLength(1);
       expect(await emailJobs(owner)).toHaveLength(3);
