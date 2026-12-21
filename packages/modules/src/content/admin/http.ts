@@ -55,6 +55,7 @@ const questionSchema = z.strictObject({
   tolerance: z.number().min(0).optional(),
   units: z.string().max(32).optional(),
   symbolicForm: z.string().max(500).optional(),
+  options: z.array(z.string().min(1).max(64)).min(2).max(10).optional(),
   rubric: z.array(z.strictObject({ step: z.string().max(500), maxPoints: z.number().min(0) })).optional(),
   topicIds: z.array(opaqueId).min(1).max(20).optional(),
   premium: z.boolean().optional(),

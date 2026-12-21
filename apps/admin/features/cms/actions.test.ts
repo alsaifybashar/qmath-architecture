@@ -232,6 +232,14 @@ describe('saveQuestion', () => {
     });
   });
 
+  it('sends mc options one per line, trimmed and without blank lines, and no options for other types', async () => {
+    reply = { ok: true, body: { questionId: ID } };
+    await expect(saveQuestion({}, form({ ...fields, type: 'mc', answerKey: '["$0$"]', options: ' $0$ \n\n$1$\n', questionId: ID }))).rejects.toThrow('done=question');
+    expect(calls[0]?.init.body).toMatchObject({ type: 'mc', answerKey: ['$0$'], options: ['$0$', '$1$'] });
+    await expect(saveQuestion({}, form({ ...fields, options: 'a\nb', questionId: ID }))).rejects.toThrow('done=question');
+    expect(calls[1]?.init.body).not.toHaveProperty('options');
+  });
+
   it('keeps a symbolic key that looks like a number as text', async () => {
     reply = { ok: true, body: { questionId: ID } };
     await expect(saveQuestion({}, form({ ...fields, type: 'symbolic', answerKey: '42', questionId: ID }))).rejects.toThrow('done=question');

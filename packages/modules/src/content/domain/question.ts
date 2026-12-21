@@ -13,9 +13,10 @@ export interface QuestionPackRow {
   units: string | null;
   symbolic_form: string | null;
   rubric: unknown;
+  options: unknown;
 }
 
-export const QUESTION_PACK_COLUMNS = 'type, stem, answer_key, solution, tolerance::text as tolerance, units, symbolic_form, rubric';
+export const QUESTION_PACK_COLUMNS = 'type, stem, answer_key, solution, tolerance::text as tolerance, units, symbolic_form, rubric, options';
 
 /**
  * What a question still needs before its item may be published (ADR-0047): an answer key and a non-blank solution in
@@ -24,6 +25,8 @@ export const QUESTION_PACK_COLUMNS = 'type, stem, answer_key, solution, toleranc
 export function missingForPublish(q: QuestionPackRow | undefined): string[] {
   return [
     ...(q === undefined || q.answer_key === null ? ['answerKey'] : []),
+    // An mc question saved before F-08 has no options, and students would see none.
+    ...(q?.type === 'mc' && !q.options ? ['options'] : []),
     ...(['en', 'sv'] as const).filter((l) => !q?.solution?.[l]?.trim()).map((l) => `solution.${l}`),
   ];
 }

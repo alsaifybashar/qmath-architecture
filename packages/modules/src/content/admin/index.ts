@@ -309,11 +309,12 @@ interface QuestionRow {
   symbolic_form: string | null;
   rubric: NonNullable<Question['rubric']> | null;
   solution: NonNullable<Question['solution']> | null;
+  options: string[] | null;
   created_at: Date;
   items?: Question['items'];
 }
 
-const QUESTION_COLUMNS = 'question_id, version, type, stem, answer_key, solution, tolerance, units, symbolic_form, rubric, created_at';
+const QUESTION_COLUMNS = 'question_id, version, type, stem, answer_key, solution, tolerance, units, symbolic_form, rubric, options, created_at';
 
 const toQuestion = (r: QuestionRow): Question => ({
   questionId: r.question_id,
@@ -326,22 +327,31 @@ const toQuestion = (r: QuestionRow): Question => ({
   ...(r.units !== null ? { units: r.units } : {}),
   ...(r.symbolic_form !== null ? { symbolicForm: r.symbolic_form } : {}),
   ...(r.rubric !== null ? { rubric: r.rubric } : {}),
+  ...(r.options !== null ? { options: r.options } : {}),
   updatedAt: iso(r.created_at),
   ...(r.items !== undefined ? { items: r.items } : {}),
 });
 
-/** The answer key must fit the question type (QuestionWrite.answerKey); an AI-graded question needs its rubric. */
+/**
+ * The answer key must fit the question type (QuestionWrite.answerKey); an AI-graded question needs its rubric. An mc
+ * question needs distinct options, and each key entry must be one of them: an option is also its option ID.
+ */
 function assertQuestion(input: QuestionInput): void {
   const key = input.answerKey;
+  const options = input.options;
+  if (input.type !== 'mc' && options !== undefined) throw problems.validationFailed([{ path: 'options', message: 'Only for an mc question' }]);
+  if (input.type === 'mc' && (options === undefined || new Set(options).size !== options.length)) {
+    throw problems.validationFailed([{ path: 'options', message: 'An mc question needs distinct options' }]);
+  }
   const fits: Record<Question['type'], boolean> = {
-    mc: Array.isArray(key) && key.length > 0 && key.every((k) => typeof k === 'string' && k.length > 0 && k.length <= 64),
+    mc: Array.isArray(key) && key.length > 0 && key.every((k) => typeof k === 'string' && options?.includes(k) === true),
     tf: typeof key === 'boolean',
     numeric: typeof key === 'number' && Number.isFinite(key),
     symbolic: typeof key === 'string' && key.length > 0 && key.length <= 500,
     aiGraded: (input.rubric?.length ?? 0) > 0,
   };
   if (!fits[input.type]) throw problems.validationFailed([{ path: 'answerKey', message: `Does not fit a ${input.type} question` }]);
-  assertSafeContent({ stem: input.stem, solution: input.solution, rubric: input.rubric });
+  assertSafeContent({ stem: input.stem, solution: input.solution, rubric: input.rubric, options: input.options });
 }
 
 /** An exam question saved by the release before ADR-0049 has no question_id; its ID is the question's. */
@@ -365,7 +375,7 @@ async function insertItemVersions(
   version: number,
   stem: QuestionInput['stem'],
   authorId: string,
-  exercise?: { type: Question['type']; lessonId: string; position?: number },
+  exercise?: { type: Question['type']; lessonId: string; position?: number; options?: string[] },
 ): Promise<void> {
   await tx.query(
     `insert into content.item_versions (item_id, version, locale, status, body, author_id)
@@ -386,6 +396,9 @@ interface NewItem {
   lessonId?: string;
   position?: number;
 }
+
+/** The student exercise list reads an mc exercise's options from its item version (content-repo.ts). */
+const mcOptions = (options: string[] | undefined) => (options ? { options } : {});
 
 /** An exercise without a position goes after the last exercise of its lesson (ADR-0049). */
 async function insertItem(tx: Sql, i: NewItem, createdBy: string): Promise<void> {
@@ -411,8 +424,8 @@ async function lessonTopics(tx: Sql, courseId: string, lessonId: string): Promis
 /** The latest version, under a per-question lock so two saves cannot both write the same next version. */
 async function lockQuestion(tx: Sql, questionId: string) {
   await tx.query(`select pg_advisory_xact_lock(hashtextextended('content-question:' || $1, 0))`, [questionId]);
-  const { rows } = await tx.query<{ version: number; type: Question['type']; stem: Question['stem'] }>(
-    'select version, type, stem from content.questions where question_id = $1 order by version desc limit 1',
+  const { rows } = await tx.query<{ version: number; type: Question['type']; stem: Question['stem']; options: string[] | null }>(
+    'select version, type, stem, options from content.questions where question_id = $1 order by version desc limit 1',
     [questionId],
   );
   if (!rows[0]) throw problems.notFound();
@@ -443,8 +456,8 @@ async function questionItems(tx: Sql, questionId: string): Promise<QuestionItemR
 
 async function insertQuestion(tx: Sql, questionId: string, version: number, input: QuestionInput, authorId: string): Promise<Question> {
   const { rows } = await tx.query<QuestionRow>(
-    `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, author_id, solution)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning ${QUESTION_COLUMNS}`,
+    `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, author_id, solution, options)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning ${QUESTION_COLUMNS}`,
     [
       questionId,
       version,
@@ -457,6 +470,7 @@ async function insertQuestion(tx: Sql, questionId: string, version: number, inpu
       input.rubric ? JSON.stringify(input.rubric) : null,
       authorId,
       input.solution ?? null,
+      input.options ? JSON.stringify(input.options) : null,
     ],
   );
   return toQuestion(rows[0] as QuestionRow);
@@ -850,7 +864,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
         for (const item of items) {
           const lessonId = input.lessonId ?? item.lesson_id;
           const body = item.item_type === 'exercise' && lessonId !== null
-            ? { type: input.type, lessonId, ...(moving && input.position !== undefined ? { position: input.position } : {}) }
+            ? { type: input.type, lessonId, ...mcOptions(input.options), ...(moving && input.position !== undefined ? { position: input.position } : {}) }
             : undefined;
           await insertItemVersions(tx, item.id, version, input.stem, admin.adminId, body);
         }
@@ -888,7 +902,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
           { id: questionId, courseId, itemType: 'exercise', questionId, premium: input.premium ?? false, topicIds, lessonId, ...(position === undefined ? {} : { position }) },
           admin.adminId,
         );
-        await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId, { type: input.type, lessonId });
+        await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId, { type: input.type, lessonId, ...mcOptions(input.options) });
         return insertQuestion(tx, questionId, 1, input, admin.adminId);
       });
     },
@@ -905,7 +919,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
         if (target.itemType === 'exercise') await lessonTopics(tx, source.course_id, target.lessonId);
         const id = ulid();
         await insertItem(tx, { ...target, id, courseId: source.course_id, questionId, premium: source.premium, topicIds: source.topic_ids }, admin.adminId);
-        const exercise = target.itemType === 'exercise' ? { type: latest.type, lessonId: target.lessonId } : undefined;
+        const exercise = target.itemType === 'exercise' ? { type: latest.type, lessonId: target.lessonId, ...mcOptions(latest.options ?? undefined) } : undefined;
         await insertItemVersions(tx, id, latest.version, latest.stem, admin.adminId, exercise);
         return toItem(await findItem(tx, id));
       });

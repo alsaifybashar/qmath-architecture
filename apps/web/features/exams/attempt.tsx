@@ -24,7 +24,8 @@ export function AnswerInput({ q, draft, onChange, rejected, m }: { q: ExamQuesti
         <legend>{m.answerLabel}</legend>
         {options.map(([value = '', label = '']) => (
           <label key={value} className="qm-exam-option">
-            <input type="radio" name={id} value={value} checked={draft.text === value} onChange={() => onChange({ text: value })} /> {label}
+            <input type="radio" name={id} value={value} checked={draft.text === value} onChange={() => onChange({ text: value })} />{' '}
+            {q.type === 'mc' ? <Markdown text={label} inline /> : label}
           </label>
         ))}
       </fieldset>

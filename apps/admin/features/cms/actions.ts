@@ -29,7 +29,7 @@ const POSITION = /^\d{1,9}$/;
 const TOTP_CODE = /^\d{6}$/;
 const TUTOR_MODES = ['hint', 'socratic', 'full', 'off'];
 /** api.md's publish `extra.missing[]` entries (ADR-0047). */
-const MISSING = ['answerKey', 'solution.en', 'solution.sv', 'title.en', 'title.sv'];
+const MISSING = ['answerKey', 'options', 'solution.en', 'solution.sv', 'title.en', 'title.sv'];
 const MINUTES = /^[1-9]\d{0,3}$/;
 const COUNT = /^[1-9]\d{0,2}$/;
 
@@ -187,6 +187,7 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
   const lessonId = field(formData, 'lessonId').trim();
   const position = field(formData, 'position').trim();
   const topicIds = field(formData, 'topicIds').split(/[\s,]+/).filter(Boolean);
+  const options = field(formData, 'options').split('\n').map((o) => o.trim()).filter(Boolean);
   if (
     (creating ? !ULID.test(courseId) || questionId !== '' : !ULID.test(questionId)) ||
     keyText === '' ||
@@ -205,6 +206,7 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
     ...(tolerance === '' ? {} : { tolerance: Number(tolerance) }),
     ...optional('units'),
     ...optional('symbolicForm'),
+    ...(field(formData, 'type') === 'mc' ? { options } : {}),
     ...(rubric.value === undefined ? {} : { rubric: rubric.value }),
     ...(creating && (topicIds.length > 0 || lessonId === '') ? { topicIds } : {}),
     ...(creating && formData.get('premium') === 'true' ? { premium: true } : {}),

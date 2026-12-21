@@ -101,6 +101,8 @@ export interface QuestionDraft {
   stemEn: string;
   stemSv: string;
   answerKey: string;
+  /** One mc option per line. */
+  options: string;
   tolerance: string;
   units: string;
   symbolicForm: string;
@@ -169,6 +171,12 @@ export function QuestionEditor({
         {m.answerKey}
         <input name="answerKey" value={draft.answerKey} onChange={set('answerKey')} required spellCheck={false} />
       </label>
+      {draft.type !== 'mc' ? null : (
+        <label>
+          {m.options}
+          <textarea name="options" value={draft.options} onChange={set('options')} rows={4} required spellCheck={false} />
+        </label>
+      )}
       {text('tolerance', m.tolerance, 32)}
       {text('units', m.units, 32)}
       {text('symbolicForm', m.symbolicForm, 500)}

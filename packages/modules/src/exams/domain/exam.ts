@@ -113,6 +113,8 @@ export interface ExamItemRow {
   question_id: string;
   type: QuestionType;
   stem: Bilingual;
+  /** mc only; the same in every locale. */
+  options?: string[] | null;
   max_score: string | number;
   answer: unknown;
   status: ItemStatus | null;
@@ -121,11 +123,12 @@ export interface ExamItemRow {
   ai_feedback: AiFeedback | null;
 }
 
-export const toExamQuestion = (row: Pick<ExamItemRow, 'question_id' | 'type' | 'stem' | 'max_score'>, locale: Locale): Schemas['ExamQuestion'] => ({
+export const toExamQuestion = (row: Pick<ExamItemRow, 'question_id' | 'type' | 'stem' | 'options' | 'max_score'>, locale: Locale): Schemas['ExamQuestion'] => ({
   questionId: row.question_id,
   type: row.type,
   stem: row.stem[locale],
   maxScore: Number(row.max_score),
+  ...(row.options ? { options: row.options } : {}),
 });
 
 export const toResultItem = (row: ExamItemRow, locale: Locale): Schemas['ExamResultItem'] => ({

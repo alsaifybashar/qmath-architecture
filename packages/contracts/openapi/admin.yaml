@@ -1251,6 +1251,7 @@ components:
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         symbolicForm: { type: string, maxLength: 500 }
+        options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 }, description: 'Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type.' }
         rubric:
           type: array
           description: AI rubric with a point cap per step.
@@ -1278,6 +1279,7 @@ components:
         tolerance: { type: number }
         units: { type: string }
         symbolicForm: { type: string }
+        options: { type: array, items: { type: string } }
         rubric: { type: array, items: { type: object, additionalProperties: true } }
         updatedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
         items:
@@ -1308,6 +1310,7 @@ components:
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         symbolicForm: { type: string, maxLength: 500 }
+        options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 }, description: 'Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type.' }
         rubric:
           type: array
           description: AI rubric with a point cap per step.
@@ -1333,6 +1336,7 @@ components:
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         symbolicForm: { type: string, maxLength: 500 }
+        options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 }, description: 'Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type.' }
         rubric:
           type: array
           description: AI rubric with a point cap per step.

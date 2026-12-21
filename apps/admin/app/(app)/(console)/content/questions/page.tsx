@@ -14,7 +14,7 @@ type Question = AdminComponents['schemas']['Question'];
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const BLANK: QuestionDraft = {
-  type: 'numeric', stemEn: '', stemSv: '', answerKey: '', tolerance: '', units: '', symbolicForm: '', rubric: '', solutionEn: '', solutionSv: '',
+  type: 'numeric', stemEn: '', stemSv: '', answerKey: '', options: '', tolerance: '', units: '', symbolicForm: '', rubric: '', solutionEn: '', solutionSv: '',
 };
 
 const draftOf = (x: Question): QuestionDraft => ({
@@ -22,6 +22,7 @@ const draftOf = (x: Question): QuestionDraft => ({
   stemEn: x.stem.en,
   stemSv: x.stem.sv,
   answerKey: typeof x.answerKey === 'string' ? x.answerKey : JSON.stringify(x.answerKey),
+  options: (x.options ?? []).join('\n'),
   tolerance: x.tolerance === undefined ? '' : String(x.tolerance),
   units: x.units ?? '',
   symbolicForm: x.symbolicForm ?? '',
