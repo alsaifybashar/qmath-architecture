@@ -225,8 +225,6 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
   });
 
   test('erasure: Supabase Auth keeps no trace of the user', async () => {
-    test.fail(true, 'Auth audit log keeps the email after erasure (product gap): auth.audit_log_entries has no foreign key to '
-      + 'auth.users, so its sign-in rows (actor_id, actor_username) survive the deletion');
     const rows = await stack.sql(
       'select 1 from auth.audit_log_entries where strpos(payload::text, $1) > 0 or strpos(payload::text, $2) > 0',
       [student.authUserId, student.email],

@@ -81,7 +81,8 @@ describe('finalizeErasure', () => {
     expect(at('erase_user_rows')).toBeGreaterThan(-1);
     expect(calls.find((c) => c.text.includes('erase_user_rows'))?.values).toEqual([REQ]);
     expect(at('erase_user_rows')).toBeLessThan(at('erase_outbox'));
-    expect(at('erase_outbox')).toBeLessThan(at('complete_erasure'));
+    expect(at('erase_outbox')).toBeLessThan(at('purge_auth_audit_log'));
+    expect(at('purge_auth_audit_log')).toBeLessThan(at('complete_erasure'));
     expect(at('complete_erasure')).toBeLessThan(at('.outbox'));
     expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
     const outbox = calls.find((c) => c.text.includes('.outbox'));
@@ -114,7 +115,7 @@ describe('finalizeErasure', () => {
   it('fails closed when the ledger write fails: the auth user stays and nothing is finalised', async () => {
     const { deps, calls } = setup({ failLedger: true });
     await expect(finalizeErasure(deps, REQ)).rejects.toThrow('s3 down');
-    expect(calls.some((c) => c.text.includes('complete_erasure'))).toBe(false);
+    expect(calls.some((c) => c.text.includes('complete_erasure') || c.text.includes('purge_auth_audit_log'))).toBe(false);
   });
 
   it('emits no second event when a retry finds the tracker already completed', async () => {

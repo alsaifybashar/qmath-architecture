@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { ModuleDb } from '../../db.js';
 import type { NotificationKind } from '../events/handlers.js';
 import { EMAIL_QUEUE } from './dispatcher.js';
+import { EmailUnavailableError } from './resend.js';
 import type { SendEmail } from './resend.js';
 import { isNotifiedType, render } from './templates.js';
 import type { Locale, NotifiedType } from './templates.js';
@@ -61,7 +62,8 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
  * Sends one batch from `notifications_email`. Each job is checked at send time against tombstones, the student's
  * preference for its kind and the suppression list, then sent with the job key as idempotency key and deleted. A failed
  * send leaves the job for a retry after the visibility timeout; after 5 reads `read_events` moves it to
- * `notifications_email_dlq` for re-drive. While the provider is down the batch stops at the first unavailable error.
+ * `notifications_email_dlq` for re-drive. After the first unavailable error no job in the batch reaches the provider,
+ * but jobs that need no send (tombstoned, opted out, suppressed) are still dropped instead of waiting behind it.
  */
 export async function sendEmailBatch(
   deps: EmailSenderDeps,
@@ -79,6 +81,7 @@ export async function sendEmailBatch(
     ]),
   );
   result.read = rows.length;
+  let down = false;
   for (const msg of rows) {
     // Unstarted jobs become visible again after the visibility timeout.
     if (now() >= stopAt) break;
@@ -88,7 +91,7 @@ export async function sendEmailBatch(
     let errorName: string | undefined;
     try {
       outcome = parsed.success
-        ? await deps.db.run({ kind: 'system' }, (tx) => deliver(tx, deps, msgId, parsed.data))
+        ? await deps.db.run({ kind: 'system' }, (tx) => deliver(tx, down ? { ...deps, send: unavailable } : deps, msgId, parsed.data))
         : await deps.db.run({ kind: 'system' }, (tx) => deadLetter(tx, msgId, msg.message));
     } catch (error) {
       outcome = 'failed';
@@ -96,10 +99,12 @@ export async function sendEmailBatch(
     }
     result[outcome] += 1;
     deps.log?.({ queue: EMAIL_QUEUE, msgId, outcome, ...(parsed.success ? { detailType: parsed.data.detailType } : {}), ...(errorName ? { errorName } : {}) });
-    if (errorName === 'EmailUnavailableError') break;
+    if (errorName === 'EmailUnavailableError') down = true;
   }
   return result;
 }
+
+const unavailable: SendEmail = () => Promise.reject(new EmailUnavailableError('provider down earlier in this batch'));
 
 async function deliver(tx: Sql, deps: EmailSenderDeps, msgId: string, job: z.infer<typeof jobSchema>): Promise<EmailOutcome> {
   const done = async (outcome: EmailOutcome) => {
