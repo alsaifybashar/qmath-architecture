@@ -11,7 +11,7 @@ Every push to `main` runs `deploy.yml`:
 3. **prod:** waits for approval in the GitHub environment `prod` (the maintainer as reviewer, prevent self-review off, `main` only; ADR-0048). After approval it re-checks the freeze flag and that the commit is still the head of `main`, then in this order:
    1. `supabase db push` to `qmath-prod`;
    2. `vercel promote` of the production deployment of the commit, for `qmath-web` and `qmath-admin`;
-   3. read-only smoke checks on `PROD_WEB_URL` and `PROD_ADMIN_URL`.
+   3. read-only smoke checks on `PROD_WEB_URL` (the admin app is checked by hand: launch checklist row 1.8).
 4. If a step fails after the promotion started, the workflow runs `vercel rollback` to the production deployment that was live before (step 1 of the actions below). The migration stays.
 
 Migrations run before the app that needs them and follow expand → backfill → contract, so the previous app version works on the new schema. That is why a rollback never touches the database.
@@ -55,7 +55,7 @@ A human sets these once (CLAUDE.md §2.11; see also [platform-setup.md](../platf
 | `dev` and `prod` environments | Variables | `SUPABASE_PROJECT_REF`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_WEB`, `VERCEL_PROJECT_ID_ADMIN` | Project refs and IDs (`prod` uses the `qmath-prod` ref) |
 | `dev` and `prod` environments | Secrets | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN` | `SUPABASE_DB_PASSWORD` is per project |
 | `dev` and `prod` environments | Secret | `VERCEL_AUTOMATION_BYPASS_SECRET` | Optional. Sent as `x-vercel-protection-bypass` when Deployment Protection is on |
-| `prod` environment | Variables | `PROD_WEB_URL`, `PROD_ADMIN_URL` | Production origins for the smoke checks |
+| `prod` environment | Variables | `PROD_WEB_URL` | Production origin of `qmath-web` for the smoke checks |
 | GitHub environment `prod` | Protection | | Required reviewer the maintainer, prevent self-review off (ADR-0048), deployment branches `main` only |
 | Vercel projects | Setting | Production environment → **Auto-assign Custom Production Domains** off | A push to `main` builds a production deployment that stays staged until the workflow promotes it |
 
