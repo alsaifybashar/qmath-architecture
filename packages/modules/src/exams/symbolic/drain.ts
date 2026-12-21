@@ -148,10 +148,10 @@ async function writeGrade(tx: Sql, m: SymbolicMessage, c: Checked): Promise<bool
 }
 
 /**
- * Far above the drain's retry window (5 reads x 30 s visibility), and above a grader outage, while the breaker stops
- * reads, or an RB-07 re-drive of the dead-lettered message.
+ * The AI grading window of ADR-0047: far above the drain's retry window (5 reads x 30 s visibility), so a weekend grader
+ * outage plus an RB-07 re-drive loses no grade. The pg_cron condition of `exams-symbolic` repeats it.
  */
-export const DEFERRED_EXPIRY_MS = 24 * 60 * 60 * 1000;
+export const DEFERRED_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * F-10: a deferred exercise check whose message dead-lettered would stay GRADING_DEFERRED forever. Rows older than

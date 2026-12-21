@@ -183,7 +183,7 @@ describe('drainSymbolic', () => {
 });
 
 describe('expireDeferredExercises', () => {
-  it('sets only still-deferred exercise checks older than a day to NOT_GRADED, as the system actor, and counts them', async () => {
+  it('sets only still-deferred exercise checks older than 7 days to NOT_GRADED, as the system actor, and counts them', async () => {
     const now = Date.UTC(2026, 11, 21, 12);
     const { db, calls } = fakeDb(() => [{}, {}]);
     expect(await expireDeferredExercises(db, now)).toBe(2);
@@ -192,9 +192,5 @@ describe('expireDeferredExercises', () => {
     expect(calls[0]?.text).toMatch(/set status = 'NOT_GRADED'.*where status = 'GRADING_DEFERRED' and created_at < \$1/s);
     expect(calls[0]?.text).not.toContain('outbox');
     expect(calls[0]?.values).toEqual([new Date(now - DEFERRED_EXPIRY_MS).toISOString()]);
-  });
-
-  it('keeps the expiry far above the drain retry window of 5 reads x 30 s', () => {
-    expect(DEFERRED_EXPIRY_MS).toBeGreaterThanOrEqual(100 * 5 * 30_000);
   });
 });

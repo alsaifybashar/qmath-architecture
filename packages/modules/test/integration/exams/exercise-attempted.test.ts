@@ -69,7 +69,7 @@ describe.skipIf(url === undefined)('exercise.attempted against Postgres', () => 
     }
   });
 
-  it('expires a deferred check stuck past a day to NOT_GRADED without an event; a late message finds it settled (F-10)', async () => {
+  it('expires a deferred check stuck past 7 days to NOT_GRADED without an event; a late message finds it settled (F-10)', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       await seedExam(owner);
@@ -82,7 +82,7 @@ describe.skipIf(url === undefined)('exercise.attempted against Postgres', () => 
       const stuck = await submit();
       const recent = await submit();
       await owner.query('set local session_replication_role = replica');
-      await owner.query(`update exams.exercise_attempts set created_at = now() - interval '25 hours' where attempt_id = $1`, [stuck]);
+      await owner.query(`update exams.exercise_attempts set created_at = now() - interval '7 days 1 hour' where attempt_id = $1`, [stuck]);
       await owner.query('set local session_replication_role = origin');
 
       expect(await expireDeferredExercises(db)).toBeGreaterThanOrEqual(1);
