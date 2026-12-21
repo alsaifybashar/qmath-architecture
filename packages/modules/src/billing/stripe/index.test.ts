@@ -149,14 +149,14 @@ describe('accounts (GDPR)', () => {
 
 describe('admin', () => {
   it('lists charges, refunds with the caller key, and returns null when the charge is already refunded or the amount is more than is left', async () => {
-    const charge = { id: 'ch_A', object: 'charge', customer: 'cus_A', amount: 9900, amount_refunded: 0, currency: 'sek', created: 1796000000 };
+    const charge = { id: 'ch_A', object: 'charge', customer: 'cus_A', amount: 9900, amount_refunded: 0, currency: 'sek', created: 1796000000, status: 'succeeded' };
     const { adapter, sent } = setup([
       ok({ object: 'list', data: [charge], has_more: false, url: '/v1/charges' }),
       ok({ id: 're_A', object: 'refund', amount: 9900, currency: 'sek' }),
       err(400, { code: 'charge_already_refunded' }),
       err(400, { param: 'amount', message: 'Refund amount (SEK 99.00) is greater than unrefunded amount on charge (SEK 9.00)' }),
     ]);
-    expect(await adapter.admin.listCharges('cus_A')).toEqual([{ id: 'ch_A', customerId: 'cus_A', amount: 9900, amountRefunded: 0, currency: 'sek', created: 1796000000 }]);
+    expect(await adapter.admin.listCharges('cus_A')).toEqual([{ id: 'ch_A', customerId: 'cus_A', amount: 9900, amountRefunded: 0, currency: 'sek', created: 1796000000, succeeded: true }]);
     expect(await adapter.admin.createRefund({ chargeId: 'ch_A', idempotencyKey: 'refund:k' })).toEqual({ id: 're_A', amount: 9900, currency: 'sek' });
     expect(sent[1]).toMatchObject({ path: '/v1/refunds', key: 'refund:k' });
     expect(await adapter.admin.createRefund({ chargeId: 'ch_A', amount: 100, idempotencyKey: 'refund:j' })).toBeNull();

@@ -50,6 +50,18 @@ describe('createModuleDb', () => {
     expect(queries.at(-1)).toEqual(['rollback', undefined]);
   });
 
+  it('uses another role and its own connection string when given one', async () => {
+    const { pool, queries } = fakePool();
+    await createModuleDb('admin', { role: 'qm_admin_consumer', pool }).run({ kind: 'system' }, async () => undefined);
+    expect(queries[1]).toEqual(['set local role qm_admin_consumer', undefined]);
+    process.env['ADMIN_DATABASE_URL'] = 'postgresql://qm_admin_login@127.0.0.1/postgres';
+    delete process.env['ADMIN_CONSUMER_DATABASE_URL'];
+    await expect(createModuleDb('admin', { role: 'qm_admin_consumer' }).run({ kind: 'system' }, async () => 1)).rejects.toThrow(
+      'ADMIN_CONSUMER_DATABASE_URL is not set',
+    );
+    delete process.env['ADMIN_DATABASE_URL'];
+  });
+
   it('needs the module connection string', async () => {
     delete process.env['PROFILE_DATABASE_URL'];
     await expect(createModuleDb('profile').run({ kind: 'system' }, async () => 1)).rejects.toThrow('PROFILE_DATABASE_URL is not set');

@@ -40,7 +40,8 @@ const dbs = new Map<ModuleKey, ReturnType<typeof createModuleDb>>();
 function db(module: ModuleKey): ReturnType<typeof createModuleDb> {
   const existing = dbs.get(module);
   if (existing) return existing;
-  const created = createModuleDb(module);
+  // Web uses admin's database only for its queue metrics, through the narrow consumer role (D-01).
+  const created = createModuleDb(module, module === 'admin' ? { role: 'qm_admin_consumer' } : {});
   dbs.set(module, created);
   return created;
 }

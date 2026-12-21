@@ -11,7 +11,8 @@ let consumer: ((request: Request) => Promise<HttpResult>) | undefined;
 /** Built on first use so `next build` needs no database settings. */
 export function consume(request: Request): Promise<HttpResult> {
   if (!consumer) {
-    const db = createModuleDb('admin');
+    // Never qm_admin in the student plane (D-01): this role can drain admin_events and nothing else.
+    const db = createModuleDb('admin', { role: 'qm_admin_consumer' });
     consumer = guardConsumer(
       'admin',
       (error) => reportAdminError(error),

@@ -1,6 +1,6 @@
 name: e2e
 
-# QA-01 student journey (tests/e2e/journeys) on a fresh local stack: pnpm dev:setup, then pnpm dev, as in
+# QA-01 student journey (tests/e2e/journeys) and the XCT-01 GDPR choreography (tests/e2e/gdpr) on a fresh local stack: pnpm dev:setup, then pnpm dev, as in
 # docs/operations/local-dev.md. Synthetic data only; no hosted service is configured, and localStack() refuses one.
 # Its own workflow so ci.yml's required ci-gate stays unchanged; add `student journey` to branch protection to require it.
 
@@ -57,7 +57,7 @@ jobs:
             sleep 5
           done
           echo "web did not answer within 7.5 min"; tail -50 dev.log; exit 1
-      - run: pnpm --filter @qmath/e2e run test -- journeys
+      - run: pnpm --filter @qmath/e2e run test -- journeys gdpr
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

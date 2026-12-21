@@ -81,6 +81,7 @@ const chargeOf = (c: Stripe.Charge): StripeCharge => ({
   amountRefunded: c.amount_refunded,
   currency: c.currency,
   created: c.created,
+  succeeded: c.status === 'succeeded',
 });
 
 const urlOf = (session: { url: string | null }) => {
