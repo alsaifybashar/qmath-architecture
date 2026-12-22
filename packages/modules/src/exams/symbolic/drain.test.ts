@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '../../fake-db.test-helper.js';
-import { DEFERRED_EXPIRY_MS, drainSymbolic, expireDeferredExercises } from './drain.js';
+import { DEFERRED_EXPIRY_MS, drainSymbolic, expireDeferredExercises, expirePendingExamItems } from './drain.js';
 import { GraderUnavailableError } from './grader.js';
 import type { GradeRequest, GradeVerdict, SymbolicGrader } from './grader.js';
 
@@ -192,5 +192,21 @@ describe('expireDeferredExercises', () => {
     expect(calls[0]?.text).toMatch(/set status = 'NOT_GRADED'.*where status = 'GRADING_DEFERRED' and created_at < \$1/s);
     expect(calls[0]?.text).not.toContain('outbox');
     expect(calls[0]?.values).toEqual([new Date(now - DEFERRED_EXPIRY_MS).toISOString()]);
+  });
+});
+
+describe('expirePendingExamItems', () => {
+  it('goes on with the other attempts when one fails, then throws so the job reports it', async () => {
+    const now = Date.UTC(2026, 11, 21, 12);
+    const failure = new Error('db');
+    const { db, calls } = fakeDb((text, values) => {
+      if (text.startsWith('select a.attempt_id')) return [{ attempt_id: ATTEMPT, user_id: USER }, { attempt_id: QUESTION, user_id: USER }];
+      return text.startsWith('update exams.attempt_items') && values[0] === ATTEMPT ? failure : [];
+    });
+    await expect(expirePendingExamItems(db, now)).rejects.toBe(failure);
+    expect(calls[0]?.values).toEqual([new Date(now - DEFERRED_EXPIRY_MS).toISOString(), 50]);
+    expect(calls.filter((c) => c.text.startsWith('update exams.attempt_items')).map((c) => c.values[0])).toEqual([ATTEMPT, QUESTION]);
+    // Nothing was still pending in the second attempt, so it is not finalised.
+    expect(calls).toHaveLength(3);
   });
 });
