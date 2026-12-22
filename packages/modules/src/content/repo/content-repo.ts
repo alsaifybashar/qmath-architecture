@@ -116,11 +116,11 @@ export async function courseProgress(
 ): Promise<{ course_id: string; lessons_completed: number; lessons_total: number; last_activity_at: Date | string }[]> {
   const { rows } = await tx.query<{ course_id: string; lessons_completed: number; lessons_total: number; last_activity_at: Date | string }>(
     `select p.course_id,
-            (count(*) filter (where p.status = 'completed'))::int as lessons_completed,
+            (count(*) filter (where p.status = 'completed' and ${LIVE_IN_ANY_LOCALE}))::int as lessons_completed,
             (select count(*) from content.items i
                where i.course_id = p.course_id and i.item_type = 'lesson' and ${LIVE_IN_ANY_LOCALE})::int as lessons_total,
             max(p.updated_at) as last_activity_at
-       from content.progress p where p.user_id = $1
+       from content.progress p join content.items i on i.id = p.lesson_id where p.user_id = $1
       group by p.course_id order by max(p.updated_at) desc limit 200`,
     [userId],
   );
