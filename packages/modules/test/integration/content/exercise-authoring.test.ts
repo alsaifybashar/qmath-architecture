@@ -71,6 +71,9 @@ describe.skipIf(url === undefined)('exercise authoring (ADR-0049) against Postgr
       expect(await source.question(exam.itemId, 2)).toMatchObject({ itemId: exam.itemId, itemType: 'examQuestion', questionId: id, stem });
 
       const { items } = await cms.listQuestions(author, { cursor: { id: ulid() }, limit: 50 });
+      const one = await cms.getQuestion(author, id);
+      expect(one).toEqual(items.find((q) => q.questionId === id));
+      expect(one.version).toBe(2);
       expect(items.find((q) => q.questionId === id)?.items).toEqual([
         { itemId: exam.itemId, itemType: 'examQuestion' },
         { itemId: id, itemType: 'exercise' },

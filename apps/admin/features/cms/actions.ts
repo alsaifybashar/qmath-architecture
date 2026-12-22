@@ -171,6 +171,23 @@ export async function cmsAction(formData: FormData): Promise<void> {
 export interface SaveState {
   error?: string;
   ref?: string;
+  /** The refused fields, by contract path; the route's own refusals say why. */
+  errors?: { path: string; message?: string }[];
+  /** Characters a lesson is over the publishable length. */
+  tooLongBy?: number;
+}
+
+/** Refused here, before the route: each `[refused, path]` whose check failed. */
+const refusedFields = (checks: [boolean, string][]): { path: string }[] => checks.flatMap(([refused, path]) => (refused ? [{ path }] : []));
+
+function routeError(r: { code: string; extra?: Record<string, unknown>; correlationId: string | undefined }): SaveState {
+  const { errors, tooLongBy } = r.extra ?? {};
+  return {
+    error: r.code,
+    ...(r.correlationId === undefined ? {} : { ref: r.correlationId }),
+    ...(Array.isArray(errors) ? { errors: errors as { path: string; message: string }[] } : {}),
+    ...(typeof tooLongBy === 'number' ? { tooLongBy } : {}),
+  };
 }
 
 /**
@@ -183,9 +200,13 @@ export async function saveDraft(_previous: SaveState, formData: FormData): Promi
   const locale = field(formData, 'locale');
   const tutorMode = field(formData, 'tutorMode');
   const widgets = parseWidgets(field(formData, 'widgets'));
-  if (!ULID.test(itemId) || (locale !== 'en' && locale !== 'sv') || (tutorMode !== '' && !TUTOR_MODES.includes(tutorMode)) || widgets === undefined) {
-    return { error: 'VALIDATION_FAILED' };
-  }
+  const errors = refusedFields([
+    [!ULID.test(itemId), 'itemId'],
+    [locale !== 'en' && locale !== 'sv', 'locale'],
+    [tutorMode !== '' && !TUTOR_MODES.includes(tutorMode), 'tutorMode'],
+    [widgets === undefined, 'widgets'],
+  ]);
+  if (errors.length > 0 || widgets === undefined) return { error: 'VALIDATION_FAILED', errors };
   const body = {
     locale,
     body: field(formData, 'body'),
@@ -194,7 +215,7 @@ export async function saveDraft(_previous: SaveState, formData: FormData): Promi
     changeNote: field(formData, 'changeNote').trim(),
   };
   const r = await callAdmin(createVersionRoute as Handler, `/cms/items/${itemId}/versions`, { method: 'POST', body }, { params: Promise.resolve({ itemId }) });
-  if (!r.ok) return { error: r.code, ...(r.correlationId === undefined ? {} : { ref: r.correlationId }) };
+  if (!r.ok) return routeError(r);
   const version = (r.body as { version?: unknown }).version;
   redirect(`/content/items/${itemId}?${typeof version === 'number' ? `from=${version}&` : ''}done=saved${refOf(r.correlationId)}`);
 }
@@ -248,16 +269,15 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
   const position = field(formData, 'position').trim();
   const topicIds = field(formData, 'topicIds').split(/[\s,]+/).filter(Boolean);
   const options = field(formData, 'options').split('\n').map((o) => o.trim()).filter(Boolean);
-  if (
-    (creating ? !ULID.test(courseId) || questionId !== '' : !ULID.test(questionId)) ||
-    keyText === '' ||
-    !rubric.ok ||
-    (tolerance !== '' && !Number.isFinite(Number(tolerance))) ||
-    (lessonId !== '' && !ULID.test(lessonId)) ||
-    (position !== '' && !POSITION.test(position))
-  ) {
-    return { error: 'VALIDATION_FAILED' };
-  }
+  const errors = refusedFields([
+    [creating ? !ULID.test(courseId) || questionId !== '' : !ULID.test(questionId), 'questionId'],
+    [keyText === '', 'answerKey'],
+    [!rubric.ok, 'rubric'],
+    [tolerance !== '' && !Number.isFinite(Number(tolerance)), 'tolerance'],
+    [lessonId !== '' && !ULID.test(lessonId), 'lessonId'],
+    [position !== '' && !POSITION.test(position), 'position'],
+  ]);
+  if (errors.length > 0 || !rubric.ok) return { error: 'VALIDATION_FAILED', errors };
   const body = {
     type: field(formData, 'type'),
     stem: { en: field(formData, 'stemEn').trim(), sv: field(formData, 'stemSv').trim() },
@@ -279,7 +299,7 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
     : lessonId === ''
       ? await callAdmin(createExamQuestionRoute as Handler, `/cms/courses/${courseId}/exam-questions`, { method: 'POST', body }, params)
       : await callAdmin(createExerciseRoute as Handler, `/cms/courses/${courseId}/exercises`, { method: 'POST', body }, params);
-  if (!r.ok) return { error: r.code, ...(r.correlationId === undefined ? {} : { ref: r.correlationId }) };
+  if (!r.ok) return routeError(r);
   const id = (r.body as { questionId?: unknown }).questionId;
   redirect(`/content/questions?${typeof id === 'string' && ULID.test(id) ? `edit=${id}&` : ''}done=question${refOf(r.correlationId)}`);
 }
@@ -316,18 +336,15 @@ export async function saveTemplate(_previous: SaveState, formData: FormData): Pr
   const percent = Number(field(formData, 'passPercent').trim());
   const topicIds = field(formData, 'topicIds').split(/[\s,]+/).filter(Boolean);
   const types = formData.getAll('types').map(String);
-  if (
-    !ULID.test(courseId) ||
-    (templateId !== '' && !ULID.test(templateId)) ||
-    !MINUTES.test(minutes) ||
-    Number(minutes) > TEMPLATE_MAX_MINUTES ||
-    !COUNT.test(count) ||
-    Number(count) > 100 ||
-    !(percent > 0 && percent <= 100) ||
-    types.some((t) => !(QUESTION_TYPES as readonly string[]).includes(t))
-  ) {
-    return { error: 'VALIDATION_FAILED' };
-  }
+  const errors = refusedFields([
+    [!ULID.test(courseId), 'courseId'],
+    [templateId !== '' && !ULID.test(templateId), 'templateId'],
+    [!MINUTES.test(minutes) || Number(minutes) > TEMPLATE_MAX_MINUTES, 'durationSec'],
+    [!COUNT.test(count) || Number(count) > 100, 'questionCount'],
+    [!(percent > 0 && percent <= 100), 'passRatio'],
+    [types.some((t) => !(QUESTION_TYPES as readonly string[]).includes(t)), 'selection.types'],
+  ]);
+  if (errors.length > 0) return { error: 'VALIDATION_FAILED', errors };
   const selection = { ...(topicIds.length > 0 ? { topicIds } : {}), ...(types.length > 0 ? { types } : {}) };
   const body = {
     title: { en: field(formData, 'titleEn').trim(), sv: field(formData, 'titleSv').trim() },
@@ -341,6 +358,6 @@ export async function saveTemplate(_previous: SaveState, formData: FormData): Pr
     templateId === ''
       ? await callAdmin(createTemplateRoute as Handler, `/cms/courses/${courseId}/exam-templates`, { method: 'POST', body }, { params: Promise.resolve({ courseId }) })
       : await callAdmin(updateTemplateRoute as Handler, `/cms/exam-templates/${templateId}`, { method: 'PUT', body }, { params: Promise.resolve({ templateId }) });
-  if (!r.ok) return { error: r.code, ...(r.correlationId === undefined ? {} : { ref: r.correlationId }) };
+  if (!r.ok) return routeError(r);
   redirect(`/content/exam-templates?course=${courseId}&done=${templateId === '' ? 'template' : 'templateVersion'}${refOf(r.correlationId)}`);
 }

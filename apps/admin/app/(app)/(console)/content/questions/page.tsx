@@ -1,9 +1,10 @@
 import type { AdminComponents } from '@qmath/contracts/api';
 import Link from 'next/link';
 import { GET as listQuestions } from '../../../../api/admin/v1/cms/question-bank/route';
+import { GET as getQuestion } from '../../../../api/admin/v1/cms/question-bank/[questionId]/route';
 import { attachItem } from '../../../../../features/cms/actions';
 import { QuestionEditor, type QuestionDraft } from '../../../../../features/cms/editor';
-import { cmsMessages, outcome, type CmsMessages } from '../../../../../features/cms/messages';
+import { cmsMessages, errorText, outcome, type CmsMessages } from '../../../../../features/cms/messages';
 import { callAdmin, requireSection } from '../../../../../features/ops/admin-call';
 import { Notice } from '../../../../../features/ops/views';
 import '../../../../../features/ops/ops.css';
@@ -11,6 +12,8 @@ import '../../../../../features/cms/cms.css';
 import 'katex/dist/katex.min.css';
 
 type Question = AdminComponents['schemas']['Question'];
+type Args = [{ params: Promise<Record<string, string>> }];
+type Get = (request: Request, ...args: Args) => Promise<Response>;
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const BLANK: QuestionDraft = {
@@ -66,7 +69,7 @@ function QuestionItems({ question, m }: { question: Question; m: CmsMessages }) 
 
 /**
  * The question bank, newest first. `?course=` opens a new exam question for that course, with `&lesson=` an exercise of
- * that lesson; `?edit=` opens a question of this page in the editor (answer key and step-by-step solution, ADR-0045,
+ * that lesson; `?edit=` opens a question in the editor (answer key and step-by-step solution, ADR-0045,
  * ADR-0047, ADR-0049).
  */
 export default async function QuestionsPage({
@@ -80,11 +83,13 @@ export default async function QuestionsPage({
   const course = typeof q.course === 'string' && ULID.test(q.course) ? q.course : undefined;
   const lesson = typeof q.lesson === 'string' && ULID.test(q.lesson) ? q.lesson : undefined;
   const query = cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`;
-  const [m, list] = await Promise.all([
+  const edit = typeof q.edit === 'string' && ULID.test(q.edit) ? q.edit : undefined;
+  const [m, list, found] = await Promise.all([
     cmsMessages(),
     callAdmin<AdminComponents['schemas']['QuestionPage'], []>(listQuestions, `/cms/question-bank${query}`),
+    edit === undefined ? undefined : callAdmin<Question, Args>(getQuestion as Get, `/cms/question-bank/${edit}`, {}, { params: Promise.resolve({ questionId: edit }) }),
   ]);
-  const editing = list.ok ? list.body.items.find((x) => x.questionId === q.edit) : undefined;
+  const editing = found?.ok === true ? found.body : undefined;
   const editLink = (id: string) => `/content/questions?${cursor === undefined ? '' : `cursor=${encodeURIComponent(cursor)}&`}edit=${id}`;
   const lacks = (x: Question) => (['en', 'sv'] as const).filter((l) => !x.solution?.[l]?.trim()).map((l) => m.locales[l]);
 
@@ -105,6 +110,11 @@ export default async function QuestionsPage({
           <h2 id="qc-question">{lesson === undefined ? m.newExamQuestion : m.newExercise}</h2>
           <QuestionEditor courseId={course} {...(lesson === undefined ? {} : { lessonId: lesson })} initial={BLANK} m={m} />
         </section>
+      )}
+      {found === undefined || found.ok ? null : (
+        <p role="alert" className="qo-error">
+          {errorText(m, found.code)}
+        </p>
       )}
       {editing === undefined ? null : (
         <section aria-labelledby="qc-question">
