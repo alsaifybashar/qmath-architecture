@@ -355,7 +355,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 - `apps/web` and `apps/admin` are Next.js apps with en/sv message bundles, KaTeX and three.js/D3 widgets. Visualisation compute stays in the browser.
 - **Degradation contract:** each module UI sits behind an error boundary. Optional modules (tutor, city, recommendations, notification badge) collapse to a placeholder. Core modules (lesson renderer, exercise checker, exam runner) retry with backoff and persist locally. `503 MAINTENANCE` shows the bilingual module message.
 - **Rendering** of CMS and tutor Markdown goes through `@qmath/render` (HTML disabled, KaTeX `trust:false`, rehype-sanitize, DOMPurify through Trusted Types).
-- **CSP:** `script-src 'self'` with nonces, no `unsafe-eval`, `frame-ancestors 'none'`, `connect-src 'self'` plus the Supabase project URL, and on admin the origin of Storage's S3 endpoint (asset uploads). Report-Only for the first 14 days.
+- **CSP:** `script-src 'self'` with nonces, no `unsafe-eval`, `frame-ancestors 'none'`, `connect-src 'self'` plus the Supabase project URL, and on admin the origin of Storage's S3 endpoint (asset uploads). Enforced everywhere: the e2e suites run on production builds and fail on any violation. `QMATH_CSP_REPORT_ONLY=true` turns a dev deployment to Report-Only; production never sets it.
 - **Sessions:** Supabase SSR helpers keep the session in `HttpOnly`, `Secure`, `SameSite=Lax` cookies; tokens are not stored in `localStorage`.
 - **Client telemetry:** Sentry browser SDK for errors and Web Vitals, no PII; `release` is a Sentry tag, not a metric dimension.
 
