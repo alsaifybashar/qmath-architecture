@@ -210,8 +210,8 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     }
 
     const purge = job.item_type === 'lesson' ? await writeOutlines(tx, deps.store, job.course_id) : [];
-    // A published exercise or exam question can bring a topic the catalogue does not name yet.
-    if (job.item_type === 'lesson' || (GRADED_ITEM_TYPES.includes(job.item_type) && job.action === 'publish')) purge.push(...(await writeCatalogs(tx, deps.store)));
+    // An exercise or exam question can bring the first live use of a topic, or take away the last one.
+    if (job.item_type === 'lesson' || GRADED_ITEM_TYPES.includes(job.item_type)) purge.push(...(await writeCatalogs(tx, deps.store)));
     await tx.query(`update content.publish_jobs set status = 'succeeded', error_code = null, finished_at = now() where id = $1`, [jobId]);
     if (locales.length > 0) {
       await emitContentPublished(

@@ -146,7 +146,7 @@ components:
         premium: { type: boolean }
         topics:
           type: array
-          description: The topics of the course in this locale, to show a topicId from adaptive by name. Absent in a file written before topics had names.
+          description: The topics of the course that a published item uses (in either language), named in this locale, to show a topicId from adaptive by name. Absent in a file written before topics had names.
           items:
             type: object
             required: [topicId, title]

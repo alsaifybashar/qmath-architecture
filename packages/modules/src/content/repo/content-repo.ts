@@ -14,11 +14,16 @@ const PUBLISHED_LESSON = `${LIVE} and i.item_type = 'lesson'`;
 
 const LIVE_IN_ANY_LOCALE = 'i.unpublished_at is null and (i.published_version_en is not null or i.published_version_sv is not null)';
 
+/**
+ * Topic names are not reviewed, so a course lists only topics of its live items. An item live in either language counts:
+ * a student's results keep their topic when the student switches language.
+ */
 export async function catalogRows(tx: Sql, locale: Locale): Promise<CatalogRow[]> {
   const { rows } = await tx.query<CatalogRow>(
     `select c.id as course_id, c.slug, c.title ->> $1::text as title, bool_or(i.premium) as premium,
        (select coalesce(jsonb_agg(jsonb_build_object('topicId', t.id, 'title', t.title ->> $1::text) order by t.id), '[]')
-          from content.topics t where t.course_id = c.id) as topics
+          from content.topics t where t.course_id = c.id and exists (
+            select 1 from content.items i where i.course_id = t.course_id and t.id = any(i.topic_ids) and ${LIVE_IN_ANY_LOCALE})) as topics
      ${PUBLISHED_LESSON} group by c.id, c.slug order by c.slug`,
     [locale],
   );

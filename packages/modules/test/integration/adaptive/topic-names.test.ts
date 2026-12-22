@@ -55,6 +55,10 @@ describe.skipIf(url === undefined)('a CMS topic from the console to the dashboar
       const { topicId } = await cms.createTopic(author, courseId, { title: { en: 'Limits', sv: 'Gränsvärden' } });
       const write = { type: 'tf' as const, stem: { en: 'Is 1 < 2?', sv: 'Är 1 < 2?' }, answerKey: true, solution: { en: 'Yes.', sv: 'Ja.' }, lessonId };
       await expect(cms.createExercise(author, courseId, { ...write, topicIds: ['limits'] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+      // Nobody has reviewed these names yet: one topic has no item, the other only a draft.
+      await cms.createTopic(author, courseId, { title: { en: 'Unused', sv: 'Oanvänt' } });
+      const { topicId: draftOnly } = await cms.createTopic(author, courseId, { title: { en: 'Draft', sv: 'Utkast' } });
+      await cms.createExercise(author, courseId, { ...write, topicIds: [draftOnly] });
       const { questionId: exerciseId } = await cms.createExercise(author, courseId, { ...write, topicIds: [topicId] });
       await release(exerciseId, 1);
 
@@ -76,8 +80,12 @@ describe.skipIf(url === undefined)('a CMS topic from the console to the dashboar
       };
       expect(dashboard.weaknesses.map((t) => t.topicId)).toEqual([topicId]);
       expect(dashboard.topRecommendation).toMatchObject({ id: exerciseId, courseId });
-      const catalog = JSON.parse(files.get('sv/catalog.json') ?? '{}') as Catalog;
-      expect(catalog.courses.find((c) => c.courseId === courseId)?.topics).toEqual([{ topicId, title: 'Gränsvärden' }]);
+      const topics = () => (JSON.parse(files.get('sv/catalog.json') ?? '{}') as Catalog).courses.find((c) => c.courseId === courseId)?.topics;
+      expect(topics()).toEqual([{ topicId, title: 'Gränsvärden' }]);
+
+      await cms.unpublishItem(approver, exerciseId, { correlationId: 'corr-topic-names' });
+      expect((await publish()).succeeded).toBe(1);
+      expect(topics()).toEqual([]);
     } finally {
       await rollback();
     }
