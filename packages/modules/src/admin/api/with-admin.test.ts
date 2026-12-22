@@ -73,6 +73,21 @@ describe('withAdmin authorization matrix', () => {
     await expect(invoke(handler, req('/v1/x', { token: 'good' }))).resolves.toMatchObject({ status: 503, code: 'DEPENDENCY_UNAVAILABLE' });
     expect(ran()).toBe(0);
   });
+
+  const secret = 'password authentication failed for user "qm_admin_login"';
+  const failures: [string, Error, string][] = [
+    ['a SQLSTATE', Object.assign(new Error(secret), { code: '28P01' }), '28P01'],
+    ['a code on the cause', new Error(secret, { cause: Object.assign(new Error(secret), { code: 'ECONNREFUSED' }) }), 'ECONNREFUSED'],
+    ['the class name without a code', new TypeError(secret), 'TypeError'],
+    ['the class name when the code is not a plain token', Object.assign(new Error(secret), { code: secret }), 'Error'],
+  ];
+  for (const [name, lookupFails, errorCode] of failures) {
+    it(`logs ${name} for a failing admin lookup, never the message`, async () => {
+      const { handler, logs } = guarded({ lookupFails });
+      await expect(invoke(handler, req('/v1/x', { token: 'good' }))).resolves.toMatchObject({ status: 503 });
+      expect(logs).toEqual([{ msg: 'admin lookup failed', errorCode, correlationId: 'corr-12345678' }]);
+    });
+  }
 });
 
 describe('withAdmin audit', () => {
@@ -104,7 +119,7 @@ describe('withAdmin audit', () => {
     await expect(invoke(handler, req('/v1/x', { token: 'good' }))).resolves.toMatchObject({ status: 503, code: 'AUDIT_UNAVAILABLE' });
     expect(ran()).toBe(0);
     expect(audits).toEqual([]);
-    expect(logs).toHaveLength(1);
+    expect(logs).toEqual([expect.objectContaining({ msg: 'audit intent failed', errorCode: '42501' })]);
   });
 
   it('writes a FAILURE outcome and rethrows when the action throws', async () => {
@@ -143,7 +158,7 @@ describe('withAdmin audit', () => {
   it('still returns the result when only the outcome insert fails (the sweeper writes UNKNOWN)', async () => {
     const { handler, logs } = guarded({ roles: ['admin-support'], failAudit: (phase) => phase === 'outcome' });
     await expect(invoke(handler, req('/v1/x', { token: 'good' }))).resolves.toMatchObject({ status: 200 });
-    expect(logs).toHaveLength(1);
+    expect(logs).toEqual([expect.objectContaining({ msg: 'audit outcome failed', errorCode: '42501' })]);
   });
 
   it('keeps every audit write under the admin token, never as system work', async () => {
