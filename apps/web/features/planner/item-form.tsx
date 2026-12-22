@@ -86,7 +86,7 @@ export function ItemForm({ m, item, onSubmit, onCancel }: { m: PlannerMessages; 
           /> {m.byEmail}
         </label>
       )}
-      <p className="qm-planner-actions">
+      <p className="qm-actions">
         <button type="submit" disabled={busy}>
           {item ? m.save : m.add}
         </button>
@@ -97,7 +97,7 @@ export function ItemForm({ m, item, onSubmit, onCancel }: { m: PlannerMessages; 
         ) : null}
       </p>
       {error ? (
-        <p id={`${id}-error`} role="alert">
+        <p id={`${id}-error`} role="alert" className="qm-planner-error">
           {error}
         </p>
       ) : null}
