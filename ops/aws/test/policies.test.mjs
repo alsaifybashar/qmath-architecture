@@ -169,8 +169,8 @@ test("every trust policy is web-identity federation from one named OIDC provider
 
 test("Vercel roles are pinned per project and environment", () => {
   const subs = (f) => arr(Object.entries(load(f).Statement[0].Condition.StringEquals).find(([k]) => k.endsWith(":sub"))[1]);
-  assert.deepEqual(subs("vercel-oidc-trust-prod-web.json"), ["owner:<VERCEL_TEAM_SLUG>:project:qmath-web:environment:production"]);
-  assert.deepEqual(subs("vercel-oidc-trust-prod-admin.json"), ["owner:<VERCEL_TEAM_SLUG>:project:qmath-admin:environment:production"]);
+  assert.deepEqual(subs("vercel-oidc-trust-prod-web.json"), ["owner:<VERCEL_TEAM_SLUG>:project:qmath-web-prod:environment:production"]);
+  assert.deepEqual(subs("vercel-oidc-trust-prod-admin.json"), ["owner:<VERCEL_TEAM_SLUG>:project:qmath-admin-prod:environment:production"]);
   assert.deepEqual(subs("vercel-oidc-trust-dev-web.json"), ["owner:<VERCEL_TEAM_SLUG>:project:qmath-web:environment:preview"], "no Vercel development tokens: they can be pulled to laptops");
   for (const f of trustFiles.filter((x) => x.startsWith("vercel-"))) {
     const aud = Object.entries(load(f).Statement[0].Condition.StringEquals).find(([k]) => k.endsWith(":aud"))[1];

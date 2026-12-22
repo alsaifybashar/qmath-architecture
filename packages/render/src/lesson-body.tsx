@@ -3,6 +3,7 @@
 import { lazy, Suspense, useMemo, type ComponentType } from 'react';
 import { renderMarkdown } from './markdown.js';
 import { renderMessages, type RenderLocale } from './messages.js';
+import { splitBody } from './split-body.js';
 import { parseWidget, type Widget } from './widgets/registry.js';
 
 // Each widget type is its own chunk, fetched only when a lesson uses it.
@@ -11,32 +12,6 @@ const COMPONENTS: { [T in Widget['type']]: ComponentType<{ widget: Extract<Widge
   surface: lazy(() => import('./widgets/surface.js')),
   steps: lazy(() => import('./widgets/steps.js')),
 };
-
-const PLACEHOLDER = /<p>\{\{widget:(\d+)\}\}<\/p>\n?/;
-
-export type BodyPart = { html: string } | { widget: number };
-
-/**
- * Splits rendered lesson HTML at widget placeholders: a paragraph that is only `{{widget:N}}` shows `widgets[N]`
- * there. Widgets no placeholder names follow the text, in order; a placeholder for a missing widget is dropped.
- */
-export function splitBody(html: string, widgetCount: number): BodyPart[] {
-  const parts: BodyPart[] = [];
-  const placed = new Set<number>();
-  const pieces = html.split(PLACEHOLDER);
-  pieces.forEach((piece, i) => {
-    if (i % 2 === 0) {
-      if (piece !== '') parts.push({ html: piece });
-      return;
-    }
-    const index = Number(piece);
-    if (index >= widgetCount || placed.has(index)) return;
-    placed.add(index);
-    parts.push({ widget: index });
-  });
-  for (let index = 0; index < widgetCount; index++) if (!placed.has(index)) parts.push({ widget: index });
-  return parts;
-}
 
 function WidgetSlot({ raw, locale, preview }: { raw: unknown; locale: RenderLocale; preview: boolean }) {
   const m = renderMessages(locale);
