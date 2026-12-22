@@ -46,6 +46,14 @@ export interface ExamMessages {
   backToExams: string;
   points: (score: number, max: number) => string;
   steps: string;
+  showSolutions: string;
+  hideSolutions: string;
+  solutionsShown: string;
+  solution: string;
+  noAnswer: string;
+  solutionsPremium: string;
+  /** solutionsPremium while billing is off. */
+  solutionsUnavailable: string;
   status: Record<ItemStatus, string>;
 }
 
@@ -94,6 +102,13 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     backToExams: 'All exams',
     points: (s, m) => `${s} / ${m} points`,
     steps: 'Steps',
+    showSolutions: 'Show solutions',
+    hideSolutions: 'Hide solutions',
+    solutionsShown: 'Each question now shows your answer and the solution.',
+    solution: 'Solution',
+    noAnswer: 'You did not answer this question.',
+    solutionsPremium: 'The solutions to this exam are part of Premium.',
+    solutionsUnavailable: 'The solutions to this exam are not available yet.',
     status: {
       GRADED: 'Graded',
       PENDING_SYMBOLIC: 'Being checked',
@@ -147,6 +162,13 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     backToExams: 'Alla prov',
     points: (s, m) => `${s} / ${m} poäng`,
     steps: 'Steg',
+    showSolutions: 'Visa lösningar',
+    hideSolutions: 'Dölj lösningar',
+    solutionsShown: 'Varje fråga visar nu ditt svar och lösningen.',
+    solution: 'Lösning',
+    noAnswer: 'Du svarade inte på frågan.',
+    solutionsPremium: 'Lösningarna till provet ingår i Premium.',
+    solutionsUnavailable: 'Lösningarna till provet är inte tillgängliga än.',
     status: {
       GRADED: 'Rättad',
       PENDING_SYMBOLIC: 'Kontrolleras',

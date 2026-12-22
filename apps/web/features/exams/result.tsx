@@ -4,10 +4,81 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { examsApi, type ApiResult, type ExamResult } from './api';
+import { examsApi, type ApiResult, type ExamResult, type ExamResultItem } from './api';
 import { POLL_LIMIT_MS, pollDelay } from './clock';
-import { examMessages, problemText } from './messages';
+import { examMessages, problemText, type ExamMessages } from './messages';
+import { ReviewProblem, StudentAnswer, loadReview, toggleSolutions, type Review, type SolutionsState } from './review';
 import { Markdown } from './stem';
+
+/** Every question with its grading, plus the question, the student's answer and the solution once `review` is loaded. */
+export function ResultItems({ items, review, m }: { items: ExamResultItem[]; review?: Review | undefined; m: ExamMessages }) {
+  return (
+    <ol className="qm-exam-questions">
+      {items.map((item, i) => {
+        const reviewed = review?.get(item.questionId);
+        return (
+          <li key={item.questionId}>
+            <h2>{m.question(i + 1, items.length)}</h2>
+            {reviewed?.question ? <Markdown text={reviewed.question.stem} /> : null}
+            <p>
+              <strong>{m.status[item.status]}</strong>
+              {item.score !== undefined && item.maxScore !== undefined ? ` · ${m.points(item.score, item.maxScore)}` : null}
+            </p>
+            {reviewed ? <StudentAnswer reviewed={reviewed} m={m} /> : null}
+            {item.feedback ? <Markdown text={item.feedback} /> : null}
+            {item.steps && item.steps.length > 0 ? (
+              <table>
+                <caption>{m.steps}</caption>
+                <tbody>
+                  {item.steps.map((s, j) => (
+                    <tr key={j}>
+                      <th scope="row">
+                        <Markdown text={s.step} />
+                      </th>
+                      <td>{m.points(s.awarded, s.maxScore)}</td>
+                      <td>{s.comment ? <Markdown text={s.comment} /> : null}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            {reviewed ? (
+              <>
+                <h3>{m.solution}</h3>
+                <Markdown text={reviewed.solution} />
+              </>
+            ) : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The graded questions. Solutions load on request, so the result itself stays one light call. */
+function Solutions({ locale, attemptId, items, m }: { locale: Locale; attemptId: string; items: ExamResultItem[]; m: ExamMessages }) {
+  const [state, setState] = useState<SolutionsState>({ open: false, busy: false });
+  return <SolutionsView {...{ locale, attemptId, items, m, state }} onToggle={() => void toggleSolutions(state, setState, () => loadReview(attemptId))} />;
+}
+
+export function SolutionsView({ locale, attemptId, items, m, state, onToggle }: { locale: Locale; attemptId: string; items: ExamResultItem[]; m: ExamMessages; state: SolutionsState; onToggle: () => void }) {
+  const problems = useSaleMessages({ ...m, premiumRequired: m.solutionsPremium, unavailable: m.solutionsUnavailable });
+  const { open, busy, review } = state;
+  const shown = open && review?.ok ? review.body : undefined;
+  return (
+    <>
+      <p>
+        {/* aria-disabled, not disabled: the button keeps the keyboard focus while the solutions load. */}
+        <button type="button" aria-expanded={open} aria-disabled={busy} onClick={onToggle}>
+          {open ? m.hideSolutions : m.showSolutions}
+        </button>
+      </p>
+      <p role="status">{busy ? m.loading : shown ? m.solutionsShown : null}</p>
+      {review && !review.ok ? <ReviewProblem problem={review.problem} locale={locale} attemptId={attemptId} m={problems} /> : null}
+      <ResultItems items={items} review={shown} m={m} />
+    </>
+  );
+}
 
 /** Results with per-step feedback; polls while any item is still being graded (api.md §2.8). */
 export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptId: string }) {
@@ -77,34 +148,7 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
           ) : null}
         </div>
       )}
-      <ol className="qm-exam-questions">
-        {r.items.map((item, i) => (
-          <li key={item.questionId}>
-            <h2>{m.question(i + 1, r.items.length)}</h2>
-            <p>
-              <strong>{m.status[item.status]}</strong>
-              {item.score !== undefined && item.maxScore !== undefined ? ` · ${m.points(item.score, item.maxScore)}` : null}
-            </p>
-            {item.feedback ? <Markdown text={item.feedback} /> : null}
-            {item.steps && item.steps.length > 0 ? (
-              <table>
-                <caption>{m.steps}</caption>
-                <tbody>
-                  {item.steps.map((s, j) => (
-                    <tr key={j}>
-                      <th scope="row">
-                        <Markdown text={s.step} />
-                      </th>
-                      <td>{m.points(s.awarded, s.maxScore)}</td>
-                      <td>{s.comment ? <Markdown text={s.comment} /> : null}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : null}
-          </li>
-        ))}
-      </ol>
+      <Solutions locale={locale} attemptId={attemptId} items={r.items} m={m} />
     </>
   );
 }
