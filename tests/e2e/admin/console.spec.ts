@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { COURSE, LESSON, WIDGETS, emailedLink, see, seeQrCode, useWidgets } from '../journeys/journey.js';
 import { ADMIN_URL, adminIsUp, hasLocalStack, localStack, type Stack } from '../support/stack.js';
 import { createStudent, type Student } from '../support/student.js';
@@ -34,6 +34,8 @@ test.describe('admin console: sign-in and the CMS', () => {
     page = await browser.newPage({ baseURL: ADMIN_URL });
   });
   test.afterAll(async () => {
+    // The course the CMS test made is hidden, so runs do not fill the list; its author is this run's admin.
+    if (admin) await stack.sql('update content.courses set archived_at = now() where created_by = (select admin_id from admin.admins where user_id = $1)', [admin.userId]);
     // The account stays like every e2e student, without its admin rights.
     if (admin) await stack.sql('update admin.admins set disabled_at = now() where user_id = $1', [admin.userId]);
     await page?.close();
@@ -60,6 +62,76 @@ test.describe('admin console: sign-in and the CMS', () => {
     await see(page.getByRole('region', { name: /Saved preview of version/ }).locator('.katex').first()).toBeVisible();
     await page.getByLabel(/^Widgets/).fill(JSON.stringify(WIDGETS));
     await useWidgets(page);
+  });
+
+  test('CMS: an author builds a course by clicking, and a refused save names the field and keeps the form', async () => {
+    const name = `E2E course ${Date.now()}`;
+    const course = page.getByRole('region', { name });
+    const open = (text: string) => course.locator('summary', { hasText: text }).click();
+    /** Fills a form's titles or names in both languages and submits it. */
+    const save = async (form: Locator, en: string, sv: string, button: string) => {
+      await form.getByLabel(/\(English\)/).first().fill(en);
+      await form.getByLabel(/\(Swedish\)/).first().fill(sv);
+      await form.getByRole('button', { name: button }).click();
+    };
+    const lesson = async (en: string, sv: string) => {
+      await page.getByRole('link', { name: 'Courses' }).click();
+      await open('New lesson');
+      await save(course.getByRole('form', { name: 'New lesson' }), en, sv, 'New lesson');
+      await see(page.getByRole('heading', { level: 1, name: `${en} / ${sv}` })).toBeVisible();
+    };
+
+    await page.getByRole('link', { name: 'Content' }).first().click();
+    await save(page.getByRole('form', { name: 'New course' }), name, 'E2E-kurs', 'New course');
+    await open('New chapter');
+    await save(course.getByRole('form', { name: 'New chapter' }), 'Basics', 'Grunder', 'Save chapter');
+    await see(course.getByRole('heading', { name: 'Chapter 1: Basics / Grunder' })).toBeVisible();
+    for (const [en, sv] of [['Limits', 'Gränsvärden'], ['Series', 'Serier']] as const) {
+      await open('Topics');
+      await save(course.getByRole('form', { name: 'New topic' }), en, sv, 'New topic');
+      await see(page.getByRole('status')).toHaveText('Topic saved.');
+    }
+
+    await see(course.locator('summary', { hasText: 'Topics (2)' })).toBeVisible();
+    await open('New lesson');
+    await save(course.getByRole('form', { name: 'New lesson' }), 'First', 'Första', 'New lesson');
+    await see(page.getByRole('heading', { level: 1, name: 'First / Första' })).toBeVisible();
+    await lesson('Second', 'Andra');
+    const edit = page.getByRole('form', { name: 'Edit title and place' });
+    if (!(await edit.isVisible())) await page.locator('summary', { hasText: 'Edit title and place' }).click();
+    await edit.getByLabel('Place among the lessons of the course').fill('1');
+    await save(edit, 'Opening', 'Inledning', 'Save title and place');
+    await see(page.getByRole('heading', { level: 1, name: 'Opening / Inledning' })).toBeVisible();
+    await page.getByRole('link', { name: 'Courses' }).click();
+    // Both lessons sit in the chapter, in the new order.
+    await see(course.getByRole('listitem').filter({ has: page.getByRole('link', { name: /^New exercise/ }) })).toHaveText([/^Opening \/ Inledning/, /^First \/ Första/]);
+
+    await course.getByRole('link', { name: 'New exercise: Opening / Inledning' }).click();
+    const question = page.getByRole('region', { name: 'New exercise' });
+    const type = question.getByLabel('Question type');
+    const key = question.getByLabel(/^Answer key/);
+    const topic = question.getByRole('checkbox', { name: 'Limits / Gränsvärden' });
+    await type.selectOption('tf');
+    await question.getByLabel('Question (English)').fill('Is $1 < 2$?');
+    await question.getByLabel('Question (Swedish)').fill('Är $1 < 2$?');
+    await key.fill('"yes"');
+    await question.getByLabel(/^Position/).fill('3');
+    await question.getByLabel('Premium').check();
+    await topic.check();
+    await question.getByRole('button', { name: 'Save question' }).click();
+    await see(question.getByRole('alert').getByRole('listitem')).toHaveText(['Answer key: Does not fit a tf question']);
+    await expect(type).toHaveValue('tf');
+    await expect(question.getByLabel('Question (Swedish)')).toHaveValue('Är $1 < 2$?');
+    await expect(question.getByLabel(/^Position/)).toHaveValue('3');
+    await expect(question.getByLabel('Premium')).toBeChecked();
+    await expect(topic).toBeChecked();
+
+    await key.fill('true');
+    await question.getByRole('button', { name: 'Save question' }).click();
+    await see(page.getByRole('status').filter({ hasText: 'Question saved.' })).toBeVisible();
+    // The saved question opens in the editor with its topic, and only its topic, ticked.
+    await see(page.getByRole('checkbox', { name: 'Limits / Gränsvärden' })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Series / Serier' })).not.toBeChecked();
   });
 
   test('every console page opens in both languages', async ({ browser }) => {
