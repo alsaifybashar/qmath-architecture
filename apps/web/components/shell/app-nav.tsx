@@ -11,6 +11,14 @@ import { watchUnread } from './unread';
 
 type NavMessages = Pick<ShellMessages, 'mainNav' | 'sections' | 'account' | 'unavailableBadge' | 'unread'>;
 
+export function UnreadBadge({ count, label }: { count: number; label: string }) {
+  return (
+    <span className="qm-count" role="img" aria-label={`${label}: ${count}`}>
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+}
+
 /** Links stay usable for a module in maintenance: its page explains it. A module flagged off has no entry, even briefly. */
 export function AppNav({ locale, messages }: { locale: Locale; messages: NavMessages }) {
   const pathname = usePathname();
@@ -40,9 +48,7 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
               {key === 'inbox' && inbox && unread > 0 ? (
                 <>
                   {' '}
-                  <span className="qm-count" role="img" aria-label={`${unread} ${messages.unread}`}>
-                    {unread > 99 ? '99+' : unread}
-                  </span>
+                  <UnreadBadge count={unread} label={messages.unread} />
                 </>
               ) : null}
             </a>

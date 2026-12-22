@@ -12,10 +12,12 @@ export const UNREAD_REFRESH_MS = 5 * 60_000;
  */
 export function watchUnread(report: (unread: number) => void, fetchImpl: typeof fetch = fetch): () => void {
   let live = true;
+  let latest = 0;
   const load = async () => {
     if (document.visibilityState !== 'visible') return;
+    const request = ++latest;
     const r = await call<UnreadCount | undefined>('/inbox/unread-count', {}, fetchImpl);
-    if (!live) return;
+    if (!live || request !== latest) return;
     if (r.ok) report(r.body?.unread ?? 0);
     else if (r.status === 401) {
       report(0);

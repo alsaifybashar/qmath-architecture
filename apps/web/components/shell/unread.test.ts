@@ -1,6 +1,12 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inboxApi } from '../../features/inbox/api';
+import { shellMessages } from './messages';
 import { UNREAD_REFRESH_MS, watchUnread } from './unread';
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/sv/dashboard' }));
+const { UnreadBadge } = await import('./app-nav');
 
 const page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
 const answer = (status: number, body?: unknown) => async () => new Response(body === undefined ? null : JSON.stringify(body), { status });
@@ -51,6 +57,28 @@ describe('watchUnread', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  it('counts again when the marked notification is already gone', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(answer(200, { unread: 1 }));
+    stop = watchUnread(vi.fn(), fetchImpl);
+    await settle();
+    vi.stubGlobal('fetch', vi.fn(answer(404)));
+    await inboxApi.read('N');
+    await settle();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores an older count that arrives after a newer one', async () => {
+    const waiting: ((r: Response) => void)[] = [];
+    const report = vi.fn();
+    stop = watchUnread(report, vi.fn<typeof fetch>(() => new Promise((resolve) => waiting.push(resolve))));
+    page.dispatchEvent(new Event('visibilitychange'));
+    waiting[1]?.(await answer(200, { unread: 1 })());
+    await settle();
+    waiting[0]?.(await answer(200, { unread: 2 })());
+    await settle();
+    expect(report.mock.calls).toEqual([[1]]);
+  });
+
   it('keeps the last count when a call fails', async () => {
     const report = vi.fn();
     stop = watchUnread(report, vi.fn<typeof fetch>(answer(503)));
@@ -69,5 +97,13 @@ describe('watchUnread', () => {
     watchUnread(late, vi.fn<typeof fetch>(answer(200, { unread: 5 })))();
     await settle();
     expect(late).not.toHaveBeenCalled();
+  });
+});
+
+describe('UnreadBadge', () => {
+  it('names the full number for any count, and shortens only what is shown', () => {
+    const badge = (count: number) => renderToStaticMarkup(createElement(UnreadBadge, { count, label: shellMessages('sv').unread }));
+    expect(badge(1)).toContain('aria-label="olästa: 1">1<');
+    expect(badge(120)).toContain('aria-label="olästa: 120">99+<');
   });
 });

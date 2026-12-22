@@ -10,7 +10,7 @@ export interface ShellMessages {
   signIn: string;
   createAccount: string;
   unavailableBadge: string;
-  /** After the number, as in "3 unread". */
+  /** Before the number, as in "unread: 1": one wording for every count. */
   unread: string;
   maintenanceHeading: string;
   maintenanceBody: string;

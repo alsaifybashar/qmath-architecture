@@ -22,6 +22,15 @@ describe('Progress', () => {
     expect(html).toContain('aria-label="Behärskning från 1 dec. 2026 till 22 dec. 2026: 41 % till 73 %"');
   });
 
+  it('gives each of many days its own pointer band', () => {
+    const html = chart(Array.from({ length: 90 }, (_, i) => ({ date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), mastery: 0.5 })));
+    const bands = [...html.matchAll(/<rect x="([-\d.]+)" width="([\d.]+)"/g)].map((b) => [Number(b[1]), Number(b[2])] as const);
+    expect(bands).toHaveLength(90);
+    expect(bands[0]?.[0]).toBe(0);
+    expect((bands[89]?.[0] ?? 0) + (bands[89]?.[1] ?? 0)).toBeCloseTo(600, 6);
+    bands.slice(1).forEach(([x], i) => expect(x).toBeCloseTo((bands[i]?.[0] ?? 0) + (bands[i]?.[1] ?? 0), 6));
+  });
+
   it('shows one day as a point without an area, and no days as a hint', () => {
     const one = chart([{ date: '2026-12-22', mastery: 1 }]);
     expect(one).toContain('100<small>,0</small>');

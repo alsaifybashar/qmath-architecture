@@ -37,8 +37,9 @@ export function Progress({ points, locale, m }: { points: Dashboard['progress'];
   const date = (d: string) => day.format(new Date(`${d}T00:00:00Z`));
   const [whole, decimal] = (last.mastery * 100).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).split(/(?=[.,])/);
   const line = progressLine(points, CHART.width, CHART.height);
-  const dots = line.split(' ').map((p) => p.split(','));
-  const [endX, endY] = dots[dots.length - 1] ?? [];
+  const [endX, endY] = line.slice(line.lastIndexOf(' ') + 1).split(',');
+  // Each day answers to the pointer in its own full-height band, so 90 days never overlap.
+  const edge = (i: number) => Math.min(CHART.width, Math.max(0, ((i - 0.5) * CHART.width) / Math.max(1, points.length - 1)));
   return (
     <>
       <p>
@@ -55,9 +56,9 @@ export function Progress({ points, locale, m }: { points: Dashboard['progress'];
           <polyline points={line} className="qm-dash-line" />
           <circle cx={endX} cy={endY} r="7" className="qm-dash-end" />
           {points.map((p, i) => (
-            <circle key={p.date} cx={dots[i]?.[0]} cy={dots[i]?.[1]} r="18" fill="transparent">
+            <rect key={p.date} x={edge(i)} width={edge(i + 1) - edge(i)} height={CHART.height} fill="transparent">
               <title>{`${date(p.date)}: ${percent(p.mastery)} %`}</title>
-            </circle>
+            </rect>
           ))}
         </svg>
         <div aria-hidden="true" className="qm-dash-scale">

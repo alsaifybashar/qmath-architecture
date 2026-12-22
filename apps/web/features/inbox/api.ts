@@ -28,7 +28,8 @@ export const INBOX_READ = 'qm:inbox-read';
 
 async function marked(result: Promise<ApiResult<undefined>>): Promise<ApiResult<undefined>> {
   const r = await result;
-  if (r.ok) document.dispatchEvent(new Event(INBOX_READ));
+  // 404: retention already removed it, so it no longer counts either.
+  if (r.ok || r.status === 404) document.dispatchEvent(new Event(INBOX_READ));
   return r;
 }
 
