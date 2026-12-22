@@ -65,6 +65,11 @@ describe('Topics', () => {
     expect(html).toContain('aria-label="Ämne 2"');
   });
 
+  it('skips malformed topics', () => {
+    const topics = [null, { topicId: 'T1', title: { en: 'x' } }, { topicId: 'T2', title: 'Derivator' }];
+    expect(topicNames({ courses: [{ topics }, { topics: 'x' }] } as never)).toEqual(new Map([['T2', 'Derivator']]));
+  });
+
   it('numbers every topic while there is no catalogue', () => {
     expect(render()).toContain('aria-label="Ämne 1"');
   });

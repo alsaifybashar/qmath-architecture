@@ -125,7 +125,7 @@ describe('loading progress', () => {
     expect(await loadCourseCounts('en', async () => result)).toBeUndefined();
   });
 
-  it('reads the counts per course and never passes the total', async () => {
+  it('reads the counts per course', async () => {
     const items = [
       { courseId: 'A', lessonsCompleted: 1, lessonsTotal: 6 },
       { courseId: 'B', lessonsCompleted: 2, lessonsTotal: 2 },

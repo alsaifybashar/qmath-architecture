@@ -55,8 +55,15 @@ body:has(.qm-consent) {
   body:has(.qm-consent) {
     padding-bottom: min(29rem, 60vh);
   }
+}
 
-  .qm-consent-actions {
+/* Only where the text still has room above the pinned choices. */
+@media (max-width: 23.99rem) and (min-height: 30rem) {
+  .qm-consent {
+    scroll-padding-bottom: 12rem;
+  }
+
+  .qm-consent .qm-consent-actions {
     position: sticky;
     bottom: calc(-1 * var(--qm-space-4));
     margin-bottom: calc(-1 * var(--qm-space-4));

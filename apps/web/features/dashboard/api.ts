@@ -38,9 +38,13 @@ export function studyHref(locale: string, { type, id, courseId }: Pick<Recommend
   return type === 'lesson' ? `${course}/lessons/${encodeURIComponent(id)}` : course;
 }
 
-/** Topic names by ID, over all courses. A topic can be missing: only those of a published item are listed. */
+/**
+ * Topic names by ID, over all courses. A topic can be missing: only those of a published item are listed. A malformed
+ * one is skipped, so a bad catalogue never takes the dashboard down.
+ */
 export function topicNames(catalog: Catalog): ReadonlyMap<string, string> {
-  return new Map(catalog.courses.flatMap((c) => c.topics ?? []).map((t) => [t.topicId, t.title]));
+  const topics = catalog.courses.flatMap((c) => (Array.isArray(c.topics) ? c.topics : []));
+  return new Map(topics.filter((t) => typeof t?.title === 'string').map((t) => [t.topicId, t.title]));
 }
 
 /** Points for an SVG polyline of mastery over time in a `width` x `height` box (mastery is 0–1). */
