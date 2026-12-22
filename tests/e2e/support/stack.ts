@@ -26,7 +26,7 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 /** Whether the student app answers. `pnpm affected` runs the suites too, usually without `pnpm dev`. */
 export const webIsUp = () => fetch(`${WEB_URL}/api/profile/v1/health`).then((res) => res.ok, () => false);
 
-/** For `expect.poll`: events move through the outbox and the queues within seconds once something drains them. */
+/** For `toPass` and `expect.poll`: events move through the outbox and the queues within seconds once something drains them. */
 export const SETTLE = { timeout: 120_000, intervals: [500, 1_000, 2_000] };
 
 export interface Stack {
@@ -80,14 +80,20 @@ export function postInternal(stack: Stack, kind: 'consumers' | 'jobs', name: str
 
 /**
  * One turn of the event pipeline, instead of waiting for pg_cron: dispatches every outbox to its queues
- * (`outbox-dispatch`, 10 s) and drains the consumers (`consumer-drain`, 30 s). Throws when a consumer fails.
+ * (`outbox-dispatch`, 10 s) and drains the consumers (`consumer-drain`, 30 s). Throws when a consumer fails. Call it inside
+ * `expect(...).toPass(SETTLE)`, which turns again like pg_cron does and reports the last error if none succeeds;
+ * `expect.poll` gives up on the first throw.
  */
 export async function pump(stack: Stack, modules: readonly string[] = MODULES): Promise<void> {
   await stack.sql('select platform.dispatch_outbox()');
   await Promise.all(
     modules.map(async (module) => {
       const res = await postInternal(stack, 'consumers', module);
-      if (!res.ok) throw new Error(`consumer ${module} answered ${res.status}: ${await res.text()}`);
+      if (res.ok) return;
+      const message = `consumer ${module} answered ${res.status}: ${await res.text()}`;
+      // A retry may still pass: keep the failure visible in the run's output.
+      process.stderr.write(`${message}\n`);
+      throw new Error(message);
     }),
   );
 }

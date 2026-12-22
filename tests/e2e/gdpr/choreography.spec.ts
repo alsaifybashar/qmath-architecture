@@ -64,16 +64,16 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
     expect(conversation.status).toBe(201);
 
     // Exams answers once its copy of the published exercise exists; analytics accepts once the consent event arrived.
-    await expect.poll(async () => {
+    await expect(async () => {
       await pump(stack);
-      return (await api('POST', `/api/exams/v1/exercises/${EXERCISE}/attempts`, { answer: 7 })).status;
-    }, SETTLE).toBe(200);
-    await expect.poll(async () => {
+      expect((await api('POST', `/api/exams/v1/exercises/${EXERCISE}/attempts`, { answer: 7 })).status).toBe(200);
+    }).toPass(SETTLE);
+    await expect(async () => {
       await pump(stack);
       const ts = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
       const events = [{ name: 'lesson_viewed', ts, category: 'analytics', sessionId: 'e2e', lessonId: LESSON, props: {} }];
-      return (await api('POST', '/api/analytics/v1/events', { events })).body['accepted'];
-    }, SETTLE).toBe(1);
+      expect((await api('POST', '/api/analytics/v1/events', { events })).body['accepted']).toBe(1);
+    }).toPass(SETTLE);
 
     // Seeded directly: a tutor answer needs Bedrock, and billing rows come from Stripe. No billing.customers row, because
     // erasing one deletes the Stripe customer through the Stripe API.
@@ -92,12 +92,12 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
       [student.userId],
     );
 
-    await expect.poll(async () => {
+    await expect(async () => {
       await pump(stack);
       pseudoIds = (await stack.sql<{ pseudo_id: string }>('select pseudo_id from analytics.pseudonyms where user_id = $1', [student.userId]))
         .map((r) => r.pseudo_id);
-      return Object.keys(await userRows(stack, student.userId, pseudoIds)).sort();
-    }, SETTLE).toEqual(ERASED);
+      expect(Object.keys(await userRows(stack, student.userId, pseudoIds)).sort()).toEqual(ERASED);
+    }).toPass(SETTLE);
   });
 
   test('export: every participant writes its part to gdpr-exports', async () => {
@@ -106,10 +106,10 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
     expect(requested.status).toBe(202);
     exportRequestId = String(requested.body['exportRequestId']);
 
-    await expect.poll(async () => {
+    await expect(async () => {
       await pump(stack);
-      return (await dsr(exportRequestId))?.completed;
-    }, SETTLE).toEqual(PARTICIPANTS);
+      expect((await dsr(exportRequestId))?.completed).toEqual(PARTICIPANTS);
+    }).toPass(SETTLE);
     const parts = await stack.sql<{ name: string }>(
       "select name from storage.objects where bucket_id = 'gdpr-exports' and name like $1 order by name",
       [`staging/${exportRequestId}/%`],
@@ -120,11 +120,11 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
 
   test('export: the parts are zipped into a download', async () => {
     // Instead of waiting for pg_cron: the gdpr-exports job (every minute while an export is ready to zip).
-    await expect.poll(async () => {
+    await expect(async () => {
       await pump(stack);
       expect((await postInternal(stack, 'jobs', 'gdpr-exports')).status).toBe(200);
-      return (await student.api('GET', `/api/profile/v1/me/exports/${exportRequestId}`)).body['status'];
-    }, { timeout: 10_000 }).toBe('READY');
+      expect((await student.api('GET', `/api/profile/v1/me/exports/${exportRequestId}`)).body['status']).toBe('READY');
+    }).toPass({ timeout: 10_000 });
     const ready = (await student.api('GET', `/api/profile/v1/me/exports/${exportRequestId}`)).body;
     expect(Date.parse(String(ready['expiresAt'])) - Date.now()).toBeGreaterThan(6.99 * 86_400_000);
     const download = await fetch(String(ready['downloadUrl']));
@@ -153,31 +153,31 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
     // The access token issued before the ban stays valid until it expires (≤ 1 h).
     expect((await student.api('GET', `/api/profile/v1/me/erasure/${erasureRequestId}`)).body['status']).toBe('GRACE');
     // user.deletion.requested: planner pauses reminders for the grace period.
-    await expect.poll(async () => {
+    await expect(async () => {
       await pump(stack);
-      return (await stack.sql('select 1 from planner.reminder_pauses where user_id = $1', [student.userId])).length;
-    }, SETTLE).toBe(1);
+      expect((await stack.sql('select 1 from planner.reminder_pauses where user_id = $1', [student.userId])).length).toBe(1);
+    }).toPass(SETTLE);
     // notifications queued the confirmation email, and the sender dropped it at the suppression check (createStudent):
     // a job that reached the provider would wait for a retry or be dead-lettered.
     expect(await emailJobs()).toBeGreaterThan(emailJobsBefore);
-    await expect.poll(async () => {
+    await expect(async () => {
       await pump(stack);
-      return (await stack.sql(
+      expect((await stack.sql(
         `select 1 from pgmq.q_notifications_email where message ->> 'userId' = $1
          union all select 1 from pgmq.q_notifications_email_dlq where message ->> 'userId' = $1`,
         [student.userId],
-      )).length;
-    }, SETTLE).toBe(0);
+      )).length).toBe(0);
+    }).toPass(SETTLE);
   });
 
   test('erasure: after the grace every participant erases the user and acknowledges it', async () => {
     // Instead of waiting 7 days: the grace ends now, and erasure-execute (hourly pg_cron, :05) runs at once.
     await stack.sql("update profile.dsr set execute_at = now() where request_id = $1 and status = 'GRACE'", [erasureRequestId]);
     await stack.sql('select profile.erasure_execute()');
-    await expect.poll(async () => {
+    await expect(async () => {
       await pump(stack);
-      return (await dsr(erasureRequestId))?.completed;
-    }, SETTLE).toEqual(PARTICIPANTS);
+      expect((await dsr(erasureRequestId))?.completed).toEqual(PARTICIPANTS);
+    }).toPass(SETTLE);
 
     expect(Object.keys(await userRows(stack, student.userId, pseudoIds))).toEqual(['profile']);
     for (const module of PARTICIPANTS) {
@@ -238,10 +238,10 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
       [student.userId],
     );
     // A consumer answers 200 even when a handler failed, so check the event was processed.
-    await expect.poll(async () => {
+    await expect(async () => {
       await pump(stack, ['admin']);
-      return (await stack.sql('select 1 from admin.processed_events where event_id = $1', [finalized?.event_id])).length;
-    }, SETTLE).toBe(1);
+      expect((await stack.sql('select 1 from admin.processed_events where event_id = $1', [finalized?.event_id])).length).toBe(1);
+    }).toPass(SETTLE);
   });
 
   test('erasure: no export copy outlives the user', async () => {

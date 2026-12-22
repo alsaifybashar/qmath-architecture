@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 
 /** Seeded by scripts/dev/seed.sql: the free course, its lesson "Limits" and that lesson's numeric exercise (answer 7). */
 export const COURSE = '01JDEVSEEDC0VRSE0000000000';
+export const COURSE_TITLE = 'Demo calculus (local)';
 export const LESSON = '01JDEVSEED1ESS0N1000000000';
 const NUMERIC_QUESTION = '01JDEVSEEDEXERC1SE10000000';
 export const LIMITS_TOPIC = '01JDEVSEEDT0P1C10000000000';
@@ -51,13 +52,11 @@ export async function publishExam(stack: Stack): Promise<void> {
     values ('${TEMPLATE}', '${COURSE}', 1, '{"en": "${EXAM_TITLE}", "sv": "Gränsvärden (e2e)"}', 600, 1, 0.5)
     on conflict do nothing;
   `);
-  await expect
-    .poll(async () => {
-      await postInternal(stack, 'jobs', 'content-publish');
-      await pump(stack, ['exams']);
-      return stack.sql('select 1 from exams.question_bank where item_id = $1 and unpublished_at is null', [EXAM_QUESTION]);
-    }, SETTLE)
-    .toHaveLength(1);
+  await expect(async () => {
+    await postInternal(stack, 'jobs', 'content-publish');
+    await pump(stack, ['exams']);
+    expect(await stack.sql('select 1 from exams.question_bank where item_id = $1 and unpublished_at is null', [EXAM_QUESTION])).toHaveLength(1);
+  }).toPass(SETTLE);
 }
 
 /** The local mail catcher, where Auth sends the sign-up confirmation. Loopback only, like the rest of the stack. */
@@ -79,19 +78,18 @@ async function confirmLink(mailpit: string, email: string): Promise<string | und
 }
 
 /**
- * Signs a new synthetic student up through the sign-up page and the confirmation link, then leaves `page` signed in on
- * the dashboard with only essential data consented. Returns the URL the confirmation link landed on. The address is on
- * the notifications suppression list first, so no email for it reaches the provider. The students stay on purpose (two
- * per run, each with a random address), so a re-run never collides with them.
+ * From the open sign-up page: signs a new synthetic student up and opens the confirmation link, which leaves `page`
+ * signed in on the dashboard. Returns the URL the link landed on. The address is on the notifications suppression list
+ * first, so no email for it reaches the provider. The students stay on purpose (three per run, each with a random
+ * address), so a re-run never collides with them.
  */
-export async function signUp(page: Page, stack: Stack): Promise<string> {
+export async function register(page: Page, stack: Stack): Promise<string> {
   const email = `e2e-${randomUUID()}@qmath.test`;
   await stack.sql(
     `insert into notifications.suppressions (suppression_id, address_sha256, reason)
      values (profile.new_ulid(), sha256(convert_to(lower(trim($1)), 'UTF8')), 'complaint')`,
     [email],
   );
-  await page.goto('/en/sign-up');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(randomBytes(24).toString('base64url'));
   await page.getByRole('button', { name: 'Create account' }).click();
@@ -102,14 +100,47 @@ export async function signUp(page: Page, stack: Stack): Promise<string> {
   await expect.poll(async () => (link = await confirmLink(mailpit, email)), SETTLE).toBeDefined();
   await page.goto(link ?? '');
   await see(page).toHaveURL(/\/en\/dashboard$/);
-  const landed = page.url();
+  return page.url();
+}
 
-  // The consent banner covers the page bottom until the profile module has recorded a choice.
-  await page.goto('/en/dashboard');
+/** Closes the consent banner, which covers the page bottom, and waits until the profile module has recorded the choice. */
+export async function consentEssentialOnly(page: Page): Promise<void> {
   const saved = page.waitForResponse((res) => res.url().endsWith('/api/profile/v1/me/consent') && res.request().method() === 'PUT');
   await page.getByRole('button', { name: 'Essential only' }).click();
   expect((await saved).status()).toBe(200);
+}
+
+/** Signs a new student up from the sign-up page (`register`), with only essential data consented. Returns where the link landed. */
+export async function signUp(page: Page, stack: Stack): Promise<string> {
+  await page.goto('/en/sign-up');
+  const landed = await register(page, stack);
+  await page.goto('/en/dashboard');
+  await consentEssentialOnly(page);
   return landed;
+}
+
+/** From the course list → the seeded course → "Limits", answering its numeric exercise: the lesson is static, the exercise is graded by exams. */
+export async function lessonWithExercise(page: Page): Promise<void> {
+  await page.locator(`a[href="/en/courses/${COURSE}"]`).click();
+  await page.locator(`a[href="/en/courses/${COURSE}/lessons/${LESSON}"]`).click();
+  await see(page.getByRole('heading', { level: 1, name: 'Limits' })).toBeVisible();
+  const exercise = page.getByRole('region', { name: 'Exercise 1' });
+  await exercise.getByLabel('Your answer').fill('7');
+  await exercise.getByRole('button', { name: 'Check answer' }).click();
+  await see(exercise.getByText('Correct · 1 / 1 points')).toBeVisible();
+}
+
+/** From the exam list → the e2e exam → one numeric answer → submit → a graded result. */
+export async function examToResult(page: Page): Promise<void> {
+  await page.getByRole('listitem').filter({ hasText: EXAM_TITLE }).getByRole('button', { name: 'Start exam' }).click();
+  await see(page).toHaveURL(/\/en\/exams\/[0-9A-Z]{26}$/);
+  await page.getByLabel('Your answer').fill('7');
+  await see(page.getByText('All answers saved')).toBeVisible();
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'Submit exam' }).click();
+  await see(page).toHaveURL(/\/en\/exams\/[0-9A-Z]{26}\/result$/);
+  await see(page.getByText('Score: 1 of 1')).toBeVisible();
+  await see(page.getByText('Passed', { exact: true })).toBeVisible();
 }
 
 type Flags = Parameters<typeof buildClientConfig>[0];
