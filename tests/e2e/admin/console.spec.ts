@@ -106,6 +106,24 @@ test.describe('admin console: sign-in and the CMS', () => {
     // Both lessons sit in the chapter, in the new order.
     await see(course.getByRole('listitem').filter({ has: page.getByRole('link', { name: /^New exercise/ }) })).toHaveText([/^Opening \/ Inledning/, /^First \/ Första/]);
 
+    // Moves a lesson into chapter 1, then renames the chapter it left: the lesson stays where it was moved.
+    await open('New chapter');
+    const added = course.getByRole('form', { name: 'New chapter' });
+    await added.getByRole('checkbox', { name: /^Opening/ }).check();
+    await save(added, 'Advanced', 'Fördjupning', 'Save chapter');
+    await see(course.getByRole('heading', { name: 'Chapter 2: Advanced / Fördjupning' })).toBeVisible();
+    const chapter = (title: string) => course.getByRole('form', { name: `Edit chapter: ${title}` });
+    await open('Edit chapter: Advanced');
+    await expect(chapter('Advanced / Fördjupning').getByRole('checkbox', { name: /^Opening/ })).toBeChecked();
+    await open('Edit chapter: Basics');
+    await chapter('Basics / Grunder').getByRole('checkbox', { name: /^Opening/ }).check();
+    await chapter('Basics / Grunder').getByRole('button', { name: 'Save chapter' }).click();
+    const advanced = chapter('Advanced / Fördjupning').getByRole('checkbox', { name: /^Opening/ });
+    await see(advanced).not.toBeChecked();
+    await save(chapter('Advanced / Fördjupning'), 'Extra', 'Extra', 'Save chapter');
+    await see(course.getByRole('heading', { name: 'Chapter 2: Extra / Extra' })).toBeVisible();
+    await expect(chapter('Basics / Grunder').getByRole('checkbox', { name: /^Opening/ })).toBeChecked();
+
     await course.getByRole('link', { name: 'New exercise: Opening / Inledning' }).click();
     const question = page.getByRole('region', { name: 'New exercise' });
     const type = question.getByLabel('Question type');
