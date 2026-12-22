@@ -1,7 +1,5 @@
-import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { readBody,
-  COMPRESSION_THRESHOLD_BYTES,
   lowerCaseHeaders,
   parseJsonBody,
   problemResponse,
@@ -67,7 +65,7 @@ describe('toResponse', () => {
   const big = { items: Array.from({ length: 200 }, (_, i) => ({ id: i, title: 'exercise title' })) };
 
   it('serialises JSON and always sets x-correlation-id', async () => {
-    const res = toResponse({ status: 200, body: { ok: true } }, 'cid-12345678', {});
+    const res = toResponse({ status: 200, body: { ok: true } }, 'cid-12345678');
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
     expect(res.headers.get('x-correlation-id')).toBe('cid-12345678');
@@ -75,34 +73,19 @@ describe('toResponse', () => {
   });
 
   it('has no body or content-type for 204', async () => {
-    const res = toResponse({ status: 204 }, 'cid-12345678', {});
+    const res = toResponse({ status: 204 }, 'cid-12345678');
     expect(res.headers.get('content-type')).toBeNull();
     expect(await res.text()).toBe('');
   });
 
-  it('gzips bodies over 1 KB when Accept-Encoding allows', async () => {
-    const res = toResponse({ status: 200, body: big }, 'c', { 'accept-encoding': 'br, gzip' });
-    expect(res.headers.get('content-encoding')).toBe('gzip');
-    expect(res.headers.get('vary')).toBe('Accept-Encoding');
-    const raw = Buffer.from(await res.arrayBuffer());
-    expect(JSON.parse(gunzipSync(raw).toString())).toEqual(big);
-  });
-
-  it('does not gzip small bodies, refused encodings or SSE', () => {
-    expect(Buffer.byteLength(JSON.stringify(big)) > COMPRESSION_THRESHOLD_BYTES).toBe(true);
-    expect(toResponse({ status: 200, body: { a: 1 } }, 'c', { 'accept-encoding': 'gzip' }).headers.get('content-encoding')).toBeNull();
-    expect(toResponse({ status: 200, body: big }, 'c', {}).headers.get('content-encoding')).toBeNull();
-    expect(toResponse({ status: 200, body: big }, 'c', { 'accept-encoding': 'gzip;q=0' }).headers.get('content-encoding')).toBeNull();
-    const sse = toResponse(
-      { status: 200, body: 'data: x\n\n'.repeat(500), headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } },
-      'c',
-      { 'accept-encoding': 'gzip' },
-    );
-    expect(sse.headers.get('content-encoding')).toBeNull();
+  it('leaves a large body uncompressed: Next would drop the content-encoding header', async () => {
+    const res = toResponse({ status: 200, body: big }, 'c');
+    expect(res.headers.get('content-encoding')).toBeNull();
+    expect(await res.json()).toEqual(big);
   });
 
   it('sets cookies', () => {
-    const res = toResponse({ status: 204, cookies: ['a=b', 'c=d'] }, 'c', {});
+    const res = toResponse({ status: 204, cookies: ['a=b', 'c=d'] }, 'c');
     expect(res.headers.getSetCookie()).toEqual(['a=b', 'c=d']);
   });
 });

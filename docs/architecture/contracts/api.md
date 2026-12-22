@@ -88,7 +88,7 @@ Every module exposes `GET /v1/health` (`public`, firewall rate limit). It return
 - **Asynchronous results** (exercise attempts, exam results, exports, erasure status, admin jobs): poll with backoff 2 → 4 → 8 s, then capped at 30 s; stop after 5 min and show a "still grading / still processing" state with a manual refresh (ADR-0040).
 - **Unread count:** fetched on navigation and on `visibilitychange` to visible, plus every 5 min while visible (not every 60 s) (ADR-0040).
 - **Timeout budgets** (ADR-0032 intent): Vercel function timeout > route budget ≥ Σ(downstream timeout × attempts) + 1 s. Student routes: budget 10 s, function `maxDuration` 15 s. Admin routes: budget 25 s, `maxDuration` 30 s, calls into module admin interfaces ≤ 18 s; any admin operation that cannot finish inside that budget returns `202 {jobId}` (§4.11). The tutor stream has `maxDuration` 120 s (§5).
-- **Compression:** API JSON responses larger than 1 KB are gzipped by `@qmath/server` when `Accept-Encoding` allows it (never on SSE).
+- **Compression:** Vercel compresses API JSON responses when `Accept-Encoding` allows it (never SSE). `@qmath/server` does not compress.
 
 ---
 
@@ -101,7 +101,7 @@ Vercel's CDN caches only responses whose `Cache-Control` allows it. API response
 | `/api/tutor/*` | `no-store`, no compression (SSE) |
 | `/api/planner/v1/ical/*` | `public, s-maxage=900` (15 min), key = URI. Path redacted from logs (§4.7) |
 | `/api/content/v1/courses*`, `/api/billing/v1/plans` | `no-store`. API fallbacks only; clients read the static bundles below |
-| All other `/api/*` | `private, no-store`. JSON > 1 KB gzipped (§2.8) |
+| All other `/api/*` | `private, no-store`. Compressed by Vercel (§2.8) |
 | `/content/v1/{locale}/catalog.json`, `/content/v1/{locale}/courses/{courseId}/outline.json` | Static bundles written by the content publisher, served by the `/content/v1/[...path]` route from Supabase Storage. `public, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400`, purged on publish |
 | `/config/plans.{locale}.json` | Written by billing whenever a price changes. Same headers, purged on change |
 | `/content/v1/premium/*` | Immutable; the edge middleware checks the HMAC entitlement cookie from `GET /content/v1/access` before serving. `private, max-age=31536000, immutable` |
