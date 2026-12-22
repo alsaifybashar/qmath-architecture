@@ -2,8 +2,9 @@ name: deploy
 
 # Main pipeline (README §14.1, ADR-0043, CLAUDE.md §3).
 #   dev:  apply migrations to qmath-dev, wait for the Vercel deployment of this commit, run the smoke checks.
-#   prod: needs the GitHub environment `prod` (maintainer approves, self-review allowed, main only; ADR-0048). Applies migrations to qmath-prod
-#         FIRST, then promotes the Vercel production deployment of this commit, then smoke-tests production.
+#   prod: only from a manual run on main with `confirm_prod` typed out (ADR-0052); a push never reaches it. Needs the
+#         dev job of the same run to pass. Applies migrations to qmath-prod FIRST, then builds and promotes this commit
+#         in the production Vercel projects (qmath-*-prod, not connected to Git), then smoke-tests production.
 #
 # Rollback: Vercel instant rollback, schema changes roll forward only. See
 # docs/operations/runbooks/rb-03-deploy-rollback.md (RB-03). A failed post-promotion smoke test rolls back
@@ -13,16 +14,22 @@ name: deploy
 #   repository variables   DEPLOY_FREEZE ('true' blocks prod), PROD_DEPLOY_ENABLED ('true' once qmath-prod exists),
 #                          VERCEL_DEV_TARGET (Vercel environment of the dev deployment, default 'production'),
 #                          SMOKE_WEB_PATHS, SMOKE_ADMIN_PATHS (space separated, optional; the admin paths are dev only)
-#   `dev` and `prod` env   variables SUPABASE_PROJECT_REF, VERCEL_ORG_ID, VERCEL_PROJECT_ID_WEB, VERCEL_PROJECT_ID_ADMIN;
+#   `dev` and `prod` env   variables SUPABASE_PROJECT_REF, VERCEL_ORG_ID, VERCEL_PROJECT_ID_WEB, VERCEL_PROJECT_ID_ADMIN
+#                          (each environment names its own projects);
 #                          secrets SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, VERCEL_TOKEN,
 #                          VERCEL_AUTOMATION_BYPASS_SECRET (optional)
-#   `prod` env only        variables PROD_WEB_URL (https origin, no trailing slash),
+#   `prod` env only        variables VERCEL_PROJECT_ID_GRADER, PROD_WEB_URL (https origin, no trailing slash),
 #                          SMOKE_LESSON_PATH (a published free lesson, /en/courses/<courseId>/lessons/<lessonId>)
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      confirm_prod:
+        description: 'To release to production, type: release to prod. Leave empty to run dev only.'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -41,7 +48,7 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # Decide whether prod is in play. A freeze or a missing prod project skips the prod job without an approval request.
+  # Decide whether prod is in play. A push or an empty `confirm_prod` is dev only; a confirmed release that cannot run fails.
   # ---------------------------------------------------------------------------
   gate:
     name: prod gate
@@ -53,15 +60,21 @@ jobs:
     steps:
       - id: g
         env:
+          CONFIRM: ${{ inputs.confirm_prod }}
           FROZEN: ${{ vars.DEPLOY_FREEZE }}
           PROD_ENABLED: ${{ vars.PROD_DEPLOY_ENABLED }}
         run: |
-          if [ "$FROZEN" = "true" ]; then
-            echo "::notice::Deploy freeze is on (DEPLOY_FREEZE=true): prod is skipped. See ${RUNBOOK}."
+          if [ -z "$CONFIRM" ]; then
             echo "deploy_prod=false" >> "$GITHUB_OUTPUT"
+          elif [ "$CONFIRM" != "release to prod" ]; then
+            echo "::error::confirm_prod must be exactly 'release to prod'. Prod was not touched."
+            exit 1
+          elif [ "$FROZEN" = "true" ]; then
+            echo "::error::Deploy freeze is on (DEPLOY_FREEZE=true). Prod was not touched. See ${RUNBOOK}."
+            exit 1
           elif [ "$PROD_ENABLED" != "true" ]; then
-            echo "::notice::PROD_DEPLOY_ENABLED is not 'true': qmath-prod is not set up yet, prod is skipped."
-            echo "deploy_prod=false" >> "$GITHUB_OUTPUT"
+            echo "::error::PROD_DEPLOY_ENABLED is not 'true': production is not set up yet. Prod was not touched."
+            exit 1
           else
             echo "deploy_prod=true" >> "$GITHUB_OUTPUT"
           fi
@@ -208,14 +221,17 @@ jobs:
           exit "$fail"
 
   # ---------------------------------------------------------------------------
-  # Prod: the GitHub environment `prod` holds the approval (maintainer approves, self-review allowed, main only; ADR-0048).
+  # Prod: a manual, confirmed run is the release gate (ADR-0052); GitHub has no required reviewers on this private repository.
+  # Not on a re-run: a release that failed is started again as a new run, with a new confirmation.
   # Order is fixed: migrations, then promotion, then smoke. Migrations are expand/contract, so the previous app
   # version keeps working until the promotion, and after a rollback.
   # ---------------------------------------------------------------------------
   prod:
-    name: prod (approval, migrate, promote, smoke)
+    name: prod (migrate, build, promote, smoke)
     needs: [gate, dev]
-    if: github.ref == 'refs/heads/main' && needs.gate.outputs.deploy_prod == 'true'
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1
+      && needs.gate.outputs.deploy_prod == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: prod
@@ -225,7 +241,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      statuses: read
     env:
       GH_TOKEN: ${{ github.token }}
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -234,20 +249,21 @@ jobs:
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID_WEB: ${{ vars.VERCEL_PROJECT_ID_WEB }}
       VERCEL_PROJECT_ID_ADMIN: ${{ vars.VERCEL_PROJECT_ID_ADMIN }}
+      VERCEL_PROJECT_ID_GRADER: ${{ vars.VERCEL_PROJECT_ID_GRADER }}
       BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
     steps:
-      # The approval can take hours: re-check the freeze flag and that this is still the newest commit.
+      # The dev job can take most of an hour: re-check the freeze flag and that this is still the newest commit.
       - name: Re-check freeze and head of main
         env:
           FROZEN: ${{ vars.DEPLOY_FREEZE }}
         run: |
           if [ "$FROZEN" = "true" ]; then
-            echo "::error::Deploy freeze was switched on while waiting for approval. Nothing was changed. See ${RUNBOOK}."
+            echo "::error::Deploy freeze was switched on during this run. Nothing was changed. See ${RUNBOOK}."
             exit 1
           fi
           head="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
           if [ "$head" != "$GITHUB_SHA" ]; then
-            echo "::error::main moved to ${head}; this run is superseded. Approve the newer run instead. Nothing was changed."
+            echo "::error::main moved to ${head}; this run is superseded. Start a new release. Nothing was changed."
             exit 1
           fi
 
@@ -292,72 +308,38 @@ jobs:
       - name: Apply migrations to qmath-prod
         run: pnpm exec supabase db push --remote --yes
 
-      - name: Wait for the Vercel production deployments of this commit
+      # The production projects have no Git connection, so nothing builds there on a push. --skip-domain keeps the custom
+      # domains on the current deployment until the next step.
+      - name: Build the Vercel production deployments of this commit
         id: vercel
         run: |
-          prod_json() { # project_id limit extra-query
-            curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" \
-              "https://api.vercel.com/v6/deployments?teamId=${VERCEL_ORG_ID}&projectId=$1&target=production&limit=$2$3"
-          }
-          # Vercel's monorepo skip ("Skipped - Not affected") leaves a project's deployment of this commit CANCELED. Only
-          # its GitHub commit status "Vercel – qmath-<name>" tells that apart from a real cancel; the status can lag the
-          # API, so it is read a few times.
-          skipped() { # name
-            local i desc
-            for i in 1 2 3 4; do
-              desc="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/statuses?per_page=100" \
-                | jq -rs --arg c "Vercel – qmath-$1" 'add | map(select(.context == $c))[0].description // ""')"
-              case "$desc" in Skipped*) return 0 ;; "") [ "$i" -lt 4 ] && sleep 15 ;; *) return 1 ;; esac
-            done
-            return 1
-          }
-          wait_ready() { # name project_id
-            local deadline=$((SECONDS + 1500)) json state
-            while [ "$SECONDS" -lt "$deadline" ]; do
-              json="$(prod_json "$2" 1 "&meta-githubCommitSha=${GITHUB_SHA}")"
-              state="$(jq -r '.deployments[0].state // "MISSING"' <<<"$json")"
-              echo "$1: $state" >&2
-              case "$state" in
-                READY) echo "${1}_id=$(jq -r '.deployments[0].uid' <<<"$json")" >> "$GITHUB_OUTPUT"; return 0 ;;
-                CANCELED)
-                  if skipped "$1"; then
-                    # Not affected by this commit: an empty <name>_id keeps what serves now, unpromoted and not rolled back.
-                    echo "::notice::Vercel skipped $1 as not affected by this commit; production keeps its current deployment"
-                    echo "${1}_id=" >> "$GITHUB_OUTPUT"; return 0
-                  fi
-                  echo "::error::Vercel $1 production deployment is $state"; return 1 ;;
-                ERROR) echo "::error::Vercel $1 production deployment is $state"; return 1 ;;
-              esac
-              sleep 15
-            done
-            echo "::error::Vercel $1 production deployment of ${GITHUB_SHA} was not ready in 25 min"
-            return 1
-          }
-          # The deployment serving production now, for the automatic rollback. Read before anything is promoted.
-          for pair in "web:$VERCEL_PROJECT_ID_WEB" "admin:$VERCEL_PROJECT_ID_ADMIN"; do
-            name="${pair%%:*}"; id="${pair#*:}"
+          for name in grader web admin; do
+            var="VERCEL_PROJECT_ID_${name^^}"; project="${!var}"
+            if [ -z "$project" ]; then echo "::error::$var must be set in the prod environment"; exit 1; fi
+            # The deployment serving production now, for the automatic rollback. Read before anything is promoted.
             current="$(curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" \
-              "https://api.vercel.com/v9/projects/${id}?teamId=${VERCEL_ORG_ID}" | jq -r '.targets.production.id // empty')"
-            echo "${name}_previous_id=${current}" >> "$GITHUB_OUTPUT"
+              "https://api.vercel.com/v9/projects/${project}?teamId=${VERCEL_ORG_ID}" | jq -r '.targets.production.id // empty')"
+            echo "${name}_previous=${current}" >> "$GITHUB_OUTPUT"
             echo "$name currently serves ${current:-nothing}"
+            url="$(VERCEL_PROJECT_ID="$project" npx --yes "$VERCEL_CLI" deploy --prod --skip-domain --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" \
+              | grep -Eo 'https://[^ "]+\.vercel\.app' | tail -1)" || { echo "::error::The production build of $name failed"; exit 1; }
+            echo "${name}_url=${url}" >> "$GITHUB_OUTPUT"
+            echo "$name built: $url"
           done
-          wait_ready web "$VERCEL_PROJECT_ID_WEB"
-          wait_ready admin "$VERCEL_PROJECT_ID_ADMIN"
 
       - name: Promote to production
         id: promote
         env:
-          WEB_ID: ${{ steps.vercel.outputs.web_id }}
-          ADMIN_ID: ${{ steps.vercel.outputs.admin_id }}
+          GRADER_URL: ${{ steps.vercel.outputs.grader_url }}
+          WEB_URL: ${{ steps.vercel.outputs.web_url }}
+          ADMIN_URL: ${{ steps.vercel.outputs.admin_url }}
         run: |
           # Marked before the first call, so a half-finished promotion is also rolled back.
           echo "started=true" >> "$GITHUB_OUTPUT"
-          if [ -n "$WEB_ID" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_WEB" npx --yes "$VERCEL_CLI" promote "$WEB_ID" --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
-          fi
-          if [ -n "$ADMIN_ID" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_ADMIN" npx --yes "$VERCEL_CLI" promote "$ADMIN_ID" --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
-          fi
+          for name in GRADER WEB ADMIN; do
+            url="${name}_URL"; project="VERCEL_PROJECT_ID_${name}"
+            VERCEL_PROJECT_ID="${!project}" npx --yes "$VERCEL_CLI" promote "${!url}" --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+          done
 
       # Web only: the admin app is behind the Vercel Firewall IP allowlist, which refuses GitHub's runners (STRIDE N-03,
       # decided 2026-12-21). Check the admin console by hand after each release (launch checklist row 1.8).
@@ -402,18 +384,15 @@ jobs:
       - name: Instant rollback to the previous production deployment
         if: failure() && steps.promote.outputs.started == 'true'
         env:
-          WEB_ID: ${{ steps.vercel.outputs.web_id }}
-          ADMIN_ID: ${{ steps.vercel.outputs.admin_id }}
-          WEB_PREVIOUS: ${{ steps.vercel.outputs.web_previous_id }}
-          ADMIN_PREVIOUS: ${{ steps.vercel.outputs.admin_previous_id }}
+          GRADER_PREVIOUS: ${{ steps.vercel.outputs.grader_previous }}
+          WEB_PREVIOUS: ${{ steps.vercel.outputs.web_previous }}
+          ADMIN_PREVIOUS: ${{ steps.vercel.outputs.admin_previous }}
         run: |
           echo "::error::Production failed after promotion. Rolling back. Follow ${RUNBOOK} for the follow-up."
           status=0
-          # A project Vercel skipped (empty <name>_id) was not promoted, so it has nothing to roll back.
-          if [ -n "$WEB_ID" ] && [ -n "$WEB_PREVIOUS" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_WEB" npx --yes "$VERCEL_CLI" rollback "$WEB_PREVIOUS" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" || status=1
-          fi
-          if [ -n "$ADMIN_ID" ] && [ -n "$ADMIN_PREVIOUS" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_PROJECT_ID_ADMIN" npx --yes "$VERCEL_CLI" rollback "$ADMIN_PREVIOUS" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" || status=1
-          fi
+          for name in WEB ADMIN GRADER; do
+            previous="${name}_PREVIOUS"; project="VERCEL_PROJECT_ID_${name}"
+            if [ -z "${!previous}" ]; then echo "::error::$name has no earlier production deployment to roll back to"; status=1; continue; fi
+            VERCEL_PROJECT_ID="${!project}" npx --yes "$VERCEL_CLI" rollback "${!previous}" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" || status=1
+          done
           if [ "$status" -ne 0 ]; then echo "::error::Automatic rollback failed: run RB-03 by hand (${RUNBOOK})."; fi
