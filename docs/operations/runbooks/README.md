@@ -134,7 +134,7 @@ The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step
 - **Trigger:** any `{module}_events_dlq` or internal dead-letter queue is non-empty; a consumer bug was fixed and missed events must be re-applied.
 - **Diagnosis:** `GET /admin/v1/ops/dlqs`; read sample messages and the consumer's Sentry errors. Fix the cause first.
 - **Actions:**
-  1. Re-drive: `POST /admin/v1/ops/dlqs/{queue}/redrive` (step-up) moves messages back to the source queue. Deferred exercise checks (`exams_symbolic`) older than 7 d are already `NOT_GRADED` and do not regrade on re-drive.
+  1. Re-drive: `POST /admin/v1/ops/dlqs/{queue}/redrive` (step-up) moves messages back to the source queue. Deferred exercise checks and exam answers (`exams_symbolic`) older than 7 d are already `NOT_GRADED` and do not regrade on re-drive.
   2. Replay from the outbox: `POST /admin/v1/ops/event-replays {from, to, sources[], consumers[]}` (step-up). Replayed messages carry `replay-name`, so consumers skip external side effects.
   3. Watch the queue drain and the dead-letter queue stay empty.
 - **Rollback:** none; consumers are idempotent. Stop a replay by deleting its remaining messages from the target queue.
