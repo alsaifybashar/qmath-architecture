@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { drainAiRequests } from '../../../src/exams/ai/index.js';
-import { drainSymbolic } from '../../../src/exams/symbolic/index.js';
+import { drainSymbolic, expirePendingExamItems } from '../../../src/exams/symbolic/index.js';
 import type { GradeRequest, GradeVerdict, SymbolicGrader } from '../../../src/exams/symbolic/index.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { signIn } from '../profile/support.js';
@@ -82,6 +82,84 @@ describe.skipIf(url === undefined)('exams grading pipeline against Postgres', ()
       await owner.query(`select pgmq.send('exams_symbolic', '{"attemptId": "nope"}'::jsonb)`);
       expect(await drainSymbolic({ db, grader: stubGrader().g })).toMatchObject({ 'dead-lettered': 1 });
       expect((await owner.query('select message from pgmq.q_exams_symbolic_dlq')).rows).toEqual([{ message: { attemptId: 'nope' } }]);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('expires symbolic exam items 7 days after submit: one final exam.graded, a late grade wins, a second run changes nothing', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await seedExam(owner);
+      await owner.query('delete from pgmq.q_exams_symbolic');
+      const db = dbFor('exams');
+      const api = examsApi(db, NOW_MS);
+      /** Past the guard_student_writes trigger, as the module itself writes. */
+      const fixture = async (sql: string, values: unknown[]) => {
+        await owner.query("select set_config('qm.actor', 'system', true)");
+        await owner.query(sql, values);
+        await owner.query("select set_config('qm.actor', '', true)");
+      };
+      /** A submitted exam (1 of 2 checked points right, the symbolic item pending), submitted `days` ago. */
+      const submitted = async (name: string, n: number, days: number) => {
+        const s = await signIn(owner, NOW_MS, name);
+        const t = s.token();
+        const { attemptId } = (await call(api.startExam, '/exams', { token: t, key: id(n), body: START })).body as Started;
+        for (const [questionId, answer] of [[Q.tfTrue, true], [Q.tfFalse, true], [Q.symbolic, 'x*x']] as const) {
+          await call(api.saveExamAnswer, '', { method: 'PUT', token: t, body: { answer }, params: { attemptId, questionId } });
+        }
+        await call(api.submitExam, '', { token: t, key: id(n + 1), params: { attemptId } });
+        await fixture(`update exams.attempts set created_at = now() - interval '9 days', submitted_at = now() - $2 * interval '1 day' where attempt_id = $1`, [attemptId, days]);
+        return {
+          attemptId,
+          uid: s.uid,
+          result: async () => (await call(api.getExamResult, '', { token: t, params: { attemptId } })).body,
+          events: async () => (await outbox(owner, 'exam.graded', s.uid)).map((e) => e.data as { final: boolean; score: number; maxScore: number }),
+        };
+      };
+      const stuck = await submitted('exm-expire-stuck', 350, 8);
+      const recent = await submitted('exm-expire-recent', 352, 6);
+      const waiting = await submitted('exm-expire-waiting', 354, 8);
+      const graded = await submitted('exm-expire-graded', 356, 8);
+      const erased = await submitted('exm-expire-erased', 358, 8);
+      await fixture(`update exams.attempt_items set status = 'GRADING_AI', score = null where attempt_id = $1 and question_id = $2`, [waiting.attemptId, Q.tfFalse]);
+      await owner.query('insert into exams.tombstones (user_id) values ($1)', [erased.uid]);
+      // The late grade arrives before the sweep; the other messages dead-lettered.
+      await owner.query(`delete from pgmq.q_exams_symbolic where message ->> 'attemptId' <> $1`, [graded.attemptId]);
+      expect(await drainSymbolic({ db, grader: stubGrader({ verdict: 'CORRECT', reason: null }).g })).toMatchObject({ graded: 1 });
+
+      const ours = [stuck, recent, waiting, graded, erased].map((e) => e.attemptId);
+      const symbolic = async () => {
+        const { rows } = await owner.query<{ attempt_id: string; status: string }>(
+          'select attempt_id, status from exams.attempt_items where attempt_id = any($1) and question_id = $2', [ours, Q.symbolic],
+        );
+        return ours.map((a) => rows.find((r) => r.attempt_id === a)?.status);
+      };
+      expect(await expirePendingExamItems(db)).toBeGreaterThanOrEqual(2);
+      const settled = ['NOT_GRADED', 'PENDING_SYMBOLIC', 'NOT_GRADED', 'GRADED', 'PENDING_SYMBOLIC'];
+      expect(await symbolic()).toEqual(settled);
+
+      // Left out of score and maxScore: 1 of 2 passes at 0.5.
+      expect(contractErrors('ExamResult', await stuck.result())).toEqual([]);
+      expect(await stuck.result()).toMatchObject({ gradingStatus: 'COMPLETE', score: 1, maxScore: 2, passed: true });
+      expect((await stuck.events()).filter((e) => e.final)).toMatchObject([{ score: 1, maxScore: 2 }]);
+      // Another item still waits for AI, so there is no final result yet.
+      expect(await waiting.result()).toMatchObject({ gradingStatus: 'GRADING_AI' });
+      expect((await waiting.events()).filter((e) => e.final)).toEqual([]);
+      expect((await graded.events()).filter((e) => e.final)).toMatchObject([{ score: 2, maxScore: 3 }]);
+
+      const counts = async () => {
+        const n: number[] = [];
+        for (const e of [stuck, recent, waiting, graded, erased]) n.push((await e.events()).length);
+        return n;
+      };
+      const before = await counts();
+      expect(await expirePendingExamItems(db)).toBe(0);
+      // A re-driven message finds the item settled.
+      await owner.query(`select pgmq.send('exams_symbolic', $1::jsonb)`, [JSON.stringify({ attemptId: stuck.attemptId, userId: stuck.uid, questionId: Q.symbolic, kind: 'exam' })]);
+      expect(await drainSymbolic({ db, grader: stubGrader().g })).toMatchObject({ stale: 1 });
+      expect(await symbolic()).toEqual(settled);
+      expect(await counts()).toEqual(before);
     } finally {
       await rollback();
     }
