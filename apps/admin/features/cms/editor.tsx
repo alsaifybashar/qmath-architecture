@@ -1,11 +1,14 @@
 'use client';
 
+import type { AdminComponents } from '@qmath/contracts/api';
 import { LessonBody } from '@qmath/render';
-import { useActionState, useDeferredValue, useMemo, useState, useTransition } from 'react';
-import { requestUpload, saveDraft, saveQuestion, saveTemplate, type SaveState } from './actions';
+import Link from 'next/link';
+import { startTransition, useActionState, useDeferredValue, useMemo, useState, type FormEvent } from 'react';
+import { saveDraft, saveQuestion, saveTemplate, type SaveState } from './actions';
+import { errorText, fieldName } from './error-text';
 import type { CmsMessages } from './messages';
 import { QUESTION_TYPES as TEMPLATE_TYPES, TEMPLATE_MAX_MINUTES, type TemplateDraft } from './template';
-import { ASSET_MAX_BYTES, ASSET_TYPES, parseWidgets } from './widgets';
+import { parseWidgets } from './widgets';
 
 export interface Draft {
   locale: 'en' | 'sv';
@@ -13,6 +16,44 @@ export interface Draft {
   widgets: string;
   tutorMode: string;
   changeNote: string;
+}
+
+/**
+ * React resets a form after its `action`, so a refused save would empty the uncontrolled fields and put a select back to
+ * its first option. Submitting the data ourselves keeps every field; `action` still serves a page without JavaScript.
+ */
+const keepFields = (save: (data: FormData) => void) => (e: FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  const data = new FormData(e.currentTarget);
+  startTransition(() => save(data));
+};
+
+/** Why the save was refused: each refused field, with the route's reason (in English) when it gave one. */
+export function SaveError({ state, m }: { state: SaveState; m: CmsMessages }) {
+  if (state.error === undefined) return null;
+  return (
+    <div role="alert" className="qo-error">
+      <p>
+        {state.tooLongBy === undefined ? errorText(m, state.error) : `${m.lessonTooLong} ${state.tooLongBy}`}
+        {state.ref === undefined ? null : (
+          <>
+            {' '}
+            {m.auditRef} <code>{state.ref}</code>
+          </>
+        )}
+      </p>
+      {state.tooLongBy !== undefined || state.errors === undefined ? null : (
+        <ul>
+          {state.errors.map((e, i) => (
+            <li key={i}>
+              {fieldName(m, e.path)}
+              {e.message === undefined ? null : <span lang="en">: {e.message}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -26,11 +67,10 @@ export function Editor({ itemId, initial, m }: { itemId: string; initial: Draft;
   const widgetsText = useDeferredValue(draft.widgets);
   const widgets = useMemo(() => parseWidgets(widgetsText), [widgetsText]);
   const set = (key: keyof Draft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }));
-  const error = state.error === undefined ? undefined : Object.hasOwn(m.errors, state.error) ? m.errors[state.error] : m.failed;
 
   return (
     <div className="qc-editor">
-      <form action={save} className="qo-form qc-fields">
+      <form action={save} onSubmit={keepFields(save)} className="qo-form qc-fields">
         <input type="hidden" name="itemId" value={itemId} />
         <label>
           {m.locale}
@@ -72,17 +112,7 @@ export function Editor({ itemId, initial, m }: { itemId: string; initial: Draft;
           {m.changeNote}
           <input name="changeNote" value={draft.changeNote} onChange={set('changeNote')} required maxLength={500} />
         </label>
-        {error === undefined ? null : (
-          <p role="alert" className="qo-error">
-            {error}
-            {state.ref === undefined ? null : (
-              <>
-                {' '}
-                {m.auditRef} <code>{state.ref}</code>
-              </>
-            )}
-          </p>
-        )}
+        <SaveError state={state} m={m} />
         <button type="submit" disabled={saving}>
           {saving ? m.saving : m.save}
         </button>
@@ -92,6 +122,39 @@ export function Editor({ itemId, initial, m }: { itemId: string; initial: Draft;
         <LessonBody markdown={body} widgets={widgets ?? []} locale={draft.locale} preview />
       </section>
     </div>
+  );
+}
+
+type Topic = AdminComponents['schemas']['CmsTopic'];
+
+/** The topics of the course by name. A selected ID the course does not have stays visible, so the editor can untick it. */
+function TopicPicker({ topics, selected, legend, m }: { topics: Topic[]; selected: readonly string[]; legend: string; m: CmsMessages }) {
+  const unknown = selected.filter((id) => !topics.some((t) => t.topicId === id));
+  return (
+    <fieldset>
+      <legend>{legend}</legend>
+      <input type="hidden" name="topicPicker" value="1" />
+      {topics.map((t) => (
+        <label key={t.topicId}>
+          <span>
+            <input type="checkbox" name="topicIds" value={t.topicId} defaultChecked={selected.includes(t.topicId)} /> <span lang="en">{t.title.en}</span> /{' '}
+            <span lang="sv">{t.title.sv}</span>
+          </span>
+        </label>
+      ))}
+      {unknown.map((id) => (
+        <label key={id}>
+          <span>
+            <input type="checkbox" name="topicIds" value={id} defaultChecked /> <code>{id}</code> ({m.unknownTopic})
+          </span>
+        </label>
+      ))}
+      {topics.length > 0 ? null : (
+        <p>
+          {m.noTopics} <Link href="/content">{m.courses}</Link>
+        </p>
+      )}
+    </fieldset>
   );
 }
 
@@ -116,14 +179,16 @@ const QUESTION_TYPES = ['mc', 'tf', 'numeric', 'symbolic', 'aiGraded'];
 /**
  * A question with its answer key and step-by-step solution (ADR-0045, ADR-0047). Created under `courseId` as an exam
  * question, or as an exercise of `lessonId` (ADR-0049), or saved as the next version of `questionId`, which writes the
- * versions of every item it backs in both languages at the same number; `exercise` offers moving its exercise. The
- * solutions are rendered live as students will see them on the review.
+ * versions of every item it backs in both languages at the same number; `exercise` offers moving its exercise. `topics`
+ * are the course's, `topicIds` the question's; without `topics` a save leaves them as they are. The solutions are rendered live as students will see them on the review.
  */
 export function QuestionEditor({
   courseId,
   questionId,
   lessonId,
   exercise = false,
+  topics,
+  topicIds = [],
   initial,
   m,
 }: {
@@ -131,6 +196,8 @@ export function QuestionEditor({
   questionId?: string;
   lessonId?: string;
   exercise?: boolean;
+  topics?: Topic[] | undefined;
+  topicIds?: string[] | undefined;
   initial: QuestionDraft;
   m: CmsMessages;
 }) {
@@ -138,7 +205,6 @@ export function QuestionEditor({
   const [state, save, saving] = useActionState<SaveState, FormData>(saveQuestion, {});
   const shown = useDeferredValue(draft);
   const set = (key: keyof QuestionDraft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }));
-  const error = state.error === undefined ? undefined : Object.hasOwn(m.errors, state.error) ? m.errors[state.error] : m.failed;
   const text = (key: keyof QuestionDraft, label: string, maxLength: number) => (
     <label>
       {label}
@@ -147,7 +213,7 @@ export function QuestionEditor({
   );
 
   return (
-    <form action={save} className="qo-form">
+    <form action={save} onSubmit={keepFields(save)} className="qo-form">
       {courseId === undefined ? null : <input type="hidden" name="courseId" value={courseId} />}
       {questionId === undefined ? null : <input type="hidden" name="questionId" value={questionId} />}
       <label>
@@ -196,16 +262,11 @@ export function QuestionEditor({
           </label>
         </>
       )}
+      {topics === undefined ? null : <TopicPicker topics={topics} selected={topicIds} legend={m.topicIds} m={m} />}
       {courseId === undefined ? null : (
-        <>
-          <label>
-            {lessonId === undefined ? m.topicIds : m.topicIdsExercise}
-            <input name="topicIds" required={lessonId === undefined} spellCheck={false} />
-          </label>
-          <label>
-            <input type="checkbox" name="premium" value="true" /> {m.premiumQuestion}
-          </label>
-        </>
+        <label>
+          <input type="checkbox" name="premium" value="true" /> {m.premiumQuestion}
+        </label>
       )}
       <p className="qa-muted">{m.solutionHint}</p>
       {(['en', 'sv'] as const).map((l) => {
@@ -222,17 +283,7 @@ export function QuestionEditor({
           </div>
         );
       })}
-      {error === undefined ? null : (
-        <p role="alert" className="qo-error">
-          {error}
-          {state.ref === undefined ? null : (
-            <>
-              {' '}
-              {m.auditRef} <code>{state.ref}</code>
-            </>
-          )}
-        </p>
-      )}
+      <SaveError state={state} m={m} />
       <button type="submit" disabled={saving}>
         {saving ? m.saving : m.saveQuestion}
       </button>
@@ -241,74 +292,16 @@ export function QuestionEditor({
 }
 
 /**
- * Upload: the route signs a PUT bound to the type and exact size, then the browser sends the file straight to Storage.
- * The file is never shown here, so an uploaded SVG is never rendered inline.
+ * An exam template of `courseId`: created, or with `templateId` saved as its next version (ADR-0045).
  */
-export function AssetUpload({ m }: { m: CmsMessages }) {
-  const [file, setFile] = useState<File | undefined>();
-  const [result, setResult] = useState<{ key?: string; error?: string }>({});
-  const [busy, start] = useTransition();
-
-  const upload = () =>
-    start(async () => {
-      if (file === undefined || !(ASSET_TYPES as readonly string[]).includes(file.type) || file.size < 1 || file.size > ASSET_MAX_BYTES) {
-        setResult({ error: m.uploadType });
-        return;
-      }
-      const signed = await requestUpload(file.type, file.size);
-      if (!signed.ok) {
-        setResult({ error: (Object.hasOwn(m.errors, signed.code) ? m.errors[signed.code] : undefined) ?? m.uploadFailed });
-        return;
-      }
-      if (new URL(signed.uploadUrl).protocol !== 'https:') {
-        setResult({ error: m.uploadFailed });
-        return;
-      }
-      const put = await fetch(signed.uploadUrl, { method: 'PUT', headers: { 'content-type': file.type }, body: file }).catch(() => undefined);
-      setResult(put?.ok === true ? { key: signed.assetKey } : { error: m.uploadFailed });
-    });
-
-  return (
-    <section aria-labelledby="qc-upload">
-      <h3 id="qc-upload">{m.upload}</h3>
-      <div className="qo-form">
-        <label>
-          {m.uploadFile}
-          <input type="file" accept={ASSET_TYPES.join(',')} onChange={(e) => setFile(e.target.files?.[0])} />
-        </label>
-        <button type="button" onClick={upload} disabled={busy || file === undefined}>
-          {busy ? m.uploading : m.uploadButton}
-        </button>
-      </div>
-      <p role="status">
-        {result.key === undefined ? null : (
-          <>
-            {m.uploaded} <code>{result.key}</code>
-          </>
-        )}
-      </p>
-      {result.error === undefined ? null : (
-        <p role="alert" className="qo-error">
-          {result.error}
-        </p>
-      )}
-    </section>
-  );
-}
-
-/**
- * An exam template of `courseId`: created, or with `templateId` saved as its next version (ADR-0045). Every field is
- * controlled, so a refused save keeps what was typed.
- */
-export function TemplateEditor({ courseId, templateId, initial, m }: { courseId: string; templateId?: string; initial: TemplateDraft; m: CmsMessages }) {
+export function TemplateEditor({ courseId, templateId, topics, initial, m }: { courseId: string; templateId?: string; topics: Topic[]; initial: TemplateDraft; m: CmsMessages }) {
   const [draft, setDraft] = useState(initial);
   const [state, save, saving] = useActionState<SaveState, FormData>(saveTemplate, {});
   const set = (key: keyof TemplateDraft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }));
   const toggle = (t: string) => setDraft((d) => ({ ...d, types: d.types.includes(t) ? d.types.filter((x) => x !== t) : [...d.types, t] }));
-  const error = state.error === undefined ? undefined : Object.hasOwn(m.errors, state.error) ? m.errors[state.error] : m.failed;
 
   return (
-    <form action={save} className="qo-form">
+    <form action={save} onSubmit={keepFields(save)} className="qo-form">
       <input type="hidden" name="courseId" value={courseId} />
       {templateId === undefined ? null : <input type="hidden" name="templateId" value={templateId} />}
       {templateId === undefined ? null : <p className="qa-muted">{m.editTemplateHint}</p>}
@@ -338,10 +331,7 @@ export function TemplateEditor({ courseId, templateId, initial, m }: { courseId:
         {m.passPercent}
         <input name="passPercent" type="number" min={0.01} max={100} step={0.01} value={draft.passPercent} onChange={set('passPercent')} required />
       </label>
-      <label>
-        {m.topicIdsTemplate}
-        <input name="topicIds" value={draft.topicIds} onChange={set('topicIds')} spellCheck={false} />
-      </label>
+      <TopicPicker topics={topics} selected={draft.topicIds} legend={m.topicIdsTemplate} m={m} />
       <fieldset>
         <legend>{m.questionTypes}</legend>
         {TEMPLATE_TYPES.map((t) => (
@@ -353,17 +343,7 @@ export function TemplateEditor({ courseId, templateId, initial, m }: { courseId:
       <label>
         <input type="checkbox" name="premium" value="true" checked={draft.premium} onChange={(e) => setDraft((d) => ({ ...d, premium: e.target.checked }))} /> {m.premium}
       </label>
-      {error === undefined ? null : (
-        <p role="alert" className="qo-error">
-          {error}
-          {state.ref === undefined ? null : (
-            <>
-              {' '}
-              {m.auditRef} <code>{state.ref}</code>
-            </>
-          )}
-        </p>
-      )}
+      <SaveError state={state} m={m} />
       <button type="submit" disabled={saving}>
         {saving ? m.saving : templateId === undefined ? m.saveTemplate : m.saveTemplateVersion}
       </button>

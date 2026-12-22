@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AdminIdentity } from '@qmath/authz';
 import { ProblemError } from '@qmath/server';
 import { fakeDb } from '../../fake-db.test-helper.js';
+import { buildArtifacts } from '../publisher/bundle.js';
 import { createContentAdmin } from './index.js';
 
 const EDITOR: AdminIdentity = { adminId: '01JTESTADM1N0000000000000A', groups: ['cms-editor'] };
@@ -10,19 +11,24 @@ const ITEM = '01JTEST1TEM00000000000000A';
 const T = new Date('2026-12-12T10:00:00Z');
 const title = { en: 'Limits', sv: 'Gränsvärden' };
 const courseRow = (over: Record<string, unknown> = {}) => ({
-  id: COURSE, title, description: null, premium: false, chapters: [], updated_at: T, published: false, ...over,
+  id: COURSE, title, description: null, premium: false, chapters: [], lessons: [], topics: [], updated_at: T, published: false, ...over,
 });
 const itemRow = (over: Record<string, unknown> = {}) => ({
-  id: ITEM, item_type: 'lesson', course_id: COURSE, title, published_version: null, unpublished_at: null,
-  latest_version: null, latest_status: null, ...over,
+  id: ITEM, item_type: 'lesson', course_id: COURSE, title, position: 0, published_version: null, unpublished_at: null,
+  latest_version: null, latest_status: null, topic_ids: [], ...over,
 });
 const versionRow = (over: Record<string, unknown> = {}) => ({
   item_id: ITEM, version: 1, locale: 'sv', status: 'draft', body: { markdown: '# Hej', changeNote: 'first' },
   author_id: EDITOR.adminId, created_at: T, ...over,
 });
 
+const FOREIGN_TOPIC = '01JTESTT0P1C0000000000000Z';
+
+/** Every topic but `FOREIGN_TOPIC` belongs to the course at hand. */
 function setup(respond: (text: string, values: readonly unknown[]) => unknown[] = () => []) {
-  const { db, calls } = fakeDb(respond);
+  const { db, calls } = fakeDb((text, values) =>
+    text.startsWith('select id from content.topics') ? (values[1] as string[]).filter((id) => id !== FOREIGN_TOPIC).map((id) => ({ id })) : respond(text, values),
+  );
   return { port: createContentAdmin(db), calls };
 }
 
@@ -50,6 +56,9 @@ describe('content admin port', () => {
       expect(await code(port.getCourse(who, COURSE))).toBe('FORBIDDEN');
       expect(await code(port.updateCourse(who, COURSE, { title }))).toBe('FORBIDDEN');
       expect(await code(port.createLesson(who, COURSE, { title }))).toBe('FORBIDDEN');
+      expect(await code(port.updateLesson(who, COURSE, ITEM, { title }))).toBe('FORBIDDEN');
+      expect(await code(port.createTopic(who, COURSE, { title }))).toBe('FORBIDDEN');
+      expect(await code(port.renameTopic(who, COURSE, ITEM, { title }))).toBe('FORBIDDEN');
       expect(await code(port.getItem(who, ITEM))).toBe('FORBIDDEN');
       expect(await code(port.listVersions(who, ITEM, page))).toBe('FORBIDDEN');
       expect(await code(port.createVersion(who, ITEM, { locale: 'sv', body: 'x', changeNote: 'n' }))).toBe('FORBIDDEN');
@@ -61,7 +70,7 @@ describe('content admin port', () => {
   it('creates a course as the system actor with a slug and the editor as creator', async () => {
     const { port, calls } = setup((text) => (text.includes('from content.courses c') ? [courseRow()] : []));
     const course = await port.createCourse({ adminId: EDITOR.adminId, groups: ['admin-super'] }, { title, premium: true });
-    expect(course).toMatchObject({ courseId: COURSE, title, state: 'draft', chapters: [], updatedAt: '2026-12-12T10:00:00Z' });
+    expect(course).toMatchObject({ courseId: COURSE, title, state: 'draft', chapters: [], updatedAt: '2026-12-12T10:00:00.000Z' });
     const insert = calls.find((c) => c.text.includes('insert into content.courses'));
     expect(insert?.values[1]).toBe(String(insert?.values[0]).toLowerCase());
     expect(insert?.values[4]).toBe(true);
@@ -70,10 +79,19 @@ describe('content admin port', () => {
   });
 
   it('rejects chapters that list lessons from elsewhere', async () => {
-    const { port, calls } = setup((text) => (text.includes('from content.courses c') ? [courseRow()] : []));
+    const { port, calls } = setup((text) => (text.includes('from content.courses') ? [courseRow()] : []));
     const chapters = [{ title, lessonIds: [ITEM] }];
     expect(await code(port.updateCourse(EDITOR, COURSE, { title, chapters }))).toBe('VALIDATION_FAILED');
     expect(calls.some((c) => c.text.startsWith('update content.courses'))).toBe(false);
+  });
+
+  it('refuses a course or lesson save made from an older course, under the course lock', async () => {
+    const { port, calls } = setup((text) => (text.includes('from content.courses') ? [courseRow()] : []));
+    const expectedUpdatedAt = '2026-12-12T09:59:59.999Z';
+    expect(await code(port.updateCourse(EDITOR, COURSE, { title, expectedUpdatedAt }))).toBe('CONFLICT');
+    expect(await code(port.createLesson(EDITOR, COURSE, { title, chapterIndex: 0, expectedUpdatedAt }))).toBe('CONFLICT');
+    expect(calls.map((c) => c.text.includes('for update'))).toEqual([true, true]);
+    expect(await port.updateCourse(EDITOR, COURSE, { title, expectedUpdatedAt: '2026-12-12T11:00:00+01:00' })).toMatchObject({ courseId: COURSE });
   });
 
   it('pages courses by id', async () => {
@@ -107,6 +125,38 @@ describe('content admin port', () => {
     expect(calls.some((c) => c.text.includes('insert into content.items'))).toBe(false);
   });
 
+  describe('updateLesson', () => {
+    const OTHER = '01JTEST1TEM00000000000000B';
+    const LAST = '01JTEST1TEM00000000000000C';
+    const course = (exists = true) =>
+      setup((text) =>
+        text.startsWith('select chapters') ? (exists ? [{ chapters: [] }] : []) : text.startsWith('select id from content.items') ? [{ id: ITEM }, { id: OTHER }, { id: LAST }] : text.includes('from content.items i') ? [itemRow()] : [],
+      );
+    const newTitle = { en: 'Limits I', sv: 'Gränsvärden I' };
+
+    it('renames under the course lock and leaves the order alone without a position', async () => {
+      const { port, calls } = course();
+      expect(await port.updateLesson(EDITOR, COURSE, ITEM, { title: newTitle })).toMatchObject({ itemId: ITEM });
+      expect(calls[0]?.text).toContain('for update');
+      expect(calls.find((c) => c.text.startsWith('update content.items set title'))?.values).toEqual([ITEM, newTitle]);
+      expect(calls.some((c) => c.text.includes('set position'))).toBe(false);
+    });
+
+    it.each([[0, [ITEM, OTHER, LAST]], [1, [OTHER, ITEM, LAST]], [99, [OTHER, LAST, ITEM]]])('moves it to place %i and renumbers the rest', async (position, order) => {
+      const { port, calls } = course();
+      await port.updateLesson(EDITOR, COURSE, ITEM, { title: newTitle, position });
+      expect(calls.find((c) => c.text.includes('set position'))?.values).toEqual([order]);
+    });
+
+    it('is 404 for an unknown course and for an item that is not a lesson of it, and writes nothing', async () => {
+      const gone = course(false);
+      expect(await code(gone.port.updateLesson(EDITOR, COURSE, ITEM, { title: newTitle }))).toBe('NOT_FOUND');
+      const { port, calls } = course();
+      expect(await code(port.updateLesson(EDITOR, COURSE, '01JTEST1TEM00000000000000D', { title: newTitle, position: 0 }))).toBe('NOT_FOUND');
+      expect([...gone.calls, ...calls].some((c) => c.text.startsWith('update'))).toBe(false);
+    });
+  });
+
   it('reports item state from the publish columns, then the latest version', async () => {
     const state = async (over: Record<string, unknown>) => (await setup(() => [itemRow(over)]).port.getItem(EDITOR, ITEM)).state;
     expect(await state({ latest_version: 3, latest_status: 'review' })).toBe('review');
@@ -124,6 +174,25 @@ describe('content admin port', () => {
     const insert = calls.find((c) => c.text.includes('insert into content.item_versions'));
     expect(insert?.values[1]).toBe(5);
     expect(JSON.parse(String(insert?.values[3]))).toEqual({ markdown: '# Hej', tutorMode: 'hint', changeNote: 'first', title: 'Gränsvärden' });
+  });
+
+  it('refuses a lesson exactly when the publisher would reject it as too long, naming what to cut', async () => {
+    const save = async (markdown: string) => {
+      const { port, calls } = setup((text) => (text.includes('from content.items i') ? [itemRow()] : text.includes('insert into content.item_versions') ? [versionRow()] : []));
+      const tooLongBy = await port.createVersion(EDITOR, ITEM, { locale: 'sv', body: markdown, changeNote: 'n' }).then(() => 0, (e: ProblemError) => e.extra?.['tooLongBy']);
+      const saved = calls.some((c) => c.text.includes('insert into content.item_versions'));
+      const publish = () =>
+        buildArtifacts({ itemId: ITEM, itemType: 'lesson', courseId: COURSE, premium: false, topicIds: [], version: 1, bodies: { sv: { markdown, title: title.sv, changeNote: 'n' } } });
+      return { tooLongBy, saved, publish };
+    };
+    const over = Number((await save('x'.repeat(9_000))).tooLongBy);
+    const longest = 9_000 - over;
+    const fits = await save('x'.repeat(longest));
+    expect(fits).toMatchObject({ tooLongBy: 0, saved: true });
+    expect(fits.publish).not.toThrow();
+    const refused = await save('x'.repeat(longest + 1));
+    expect(refused).toMatchObject({ tooLongBy: 1, saved: false });
+    expect(refused.publish).toThrow('CONTEXT_PACK_TOO_LARGE');
   });
 
   it('reads one version, maps superseded to unpublished, and 404s bad versions', async () => {
@@ -322,9 +391,14 @@ describe('content admin port', () => {
       const student = { adminId: '01JTESTSTVDENTA00000000000', groups: [] } as AdminIdentity;
       const { port, calls } = setup();
       expect(await code(port.listQuestions(student, page))).toBe('FORBIDDEN');
+      expect(await code(port.getQuestion(student, ITEM))).toBe('FORBIDDEN');
       expect(await code(port.createQuestion(student, { type: 'tf', stem, answerKey: true }))).toBe('FORBIDDEN');
       expect(await code(port.updateQuestion(student, QID, { type: 'tf', stem, answerKey: true }))).toBe('FORBIDDEN');
       expect(calls).toHaveLength(0);
+    });
+
+    it('is 404 for a question that does not exist', async () => {
+      expect(await code(setup().port.getQuestion(EDITOR, QID))).toBe('NOT_FOUND');
     });
 
     it('creates version 1 and returns the contract shape', async () => {
@@ -358,6 +432,8 @@ describe('content admin port', () => {
         { type: 'mc' as const, stem, answerKey: [], options: ['a', 'b'] },
         { type: 'mc' as const, stem, answerKey: ['a'] },
         { type: 'mc' as const, stem, answerKey: ['c'], options: ['a', 'b'] },
+        { type: 'mc' as const, stem, answerKey: ['a', 'b'], options: ['a', 'b'] },
+        { type: 'mc' as const, stem, answerKey: [], options: ['a', 'b'] },
         { type: 'mc' as const, stem, answerKey: ['a'], options: ['a', 'a'] },
         { type: 'mc' as const, stem, answerKey: ['a'], options: ['a', '<img src=x>'] },
         { type: 'numeric' as const, stem, answerKey: 4, options: ['4', '5'] },
@@ -559,6 +635,43 @@ describe('content admin port', () => {
       expect(result.items).toHaveLength(1);
       expect(result.nextCursor).not.toBeNull();
       expect(calls[0]?.text).toContain('distinct on (question_id)');
+    });
+  });
+
+  describe('topics', () => {
+    it('creates a topic of the course under a new ID and renames it', async () => {
+      const { port, calls } = setup((text) => (text.includes('from content.courses c') ? [courseRow()] : text.startsWith('update content.topics') ? [{ id: ITEM }] : []));
+      const { topicId } = await port.createTopic(EDITOR, COURSE, { title });
+      expect(calls.find((c) => c.text.startsWith('insert into content.topics'))?.values).toEqual([topicId, COURSE, title, EDITOR.adminId]);
+      expect(await port.renameTopic(EDITOR, COURSE, ITEM, { title })).toEqual({ topicId: ITEM, title });
+      expect(calls.at(-1)?.values).toEqual([COURSE, ITEM, title]);
+    });
+
+    it('404s an unknown course and a topic of another course, and refuses markup in a name', async () => {
+      const { port, calls } = setup();
+      expect(await code(port.createTopic(EDITOR, COURSE, { title }))).toBe('NOT_FOUND');
+      expect(await code(port.renameTopic(EDITOR, COURSE, ITEM, { title }))).toBe('NOT_FOUND');
+      expect(await code(port.createTopic(EDITOR, COURSE, { title: { en: '<b>x</b>', sv: 'x' } }))).toBe('VALIDATION_FAILED');
+      expect(calls.some((c) => c.text.includes('insert into'))).toBe(false);
+    });
+
+    it('refuses a topic the course does not have, on every write that takes topics, writing nothing', async () => {
+      const { port, calls } = setup((text) =>
+        text.includes('from content.courses c') ? [courseRow()]
+          : text.includes("item_type = 'lesson'") ? [{ topic_ids: [] }]
+          : text.startsWith('select version, type, stem') ? [{ version: 1, type: 'numeric', stem: title }]
+          : text.includes('where coalesce(i.question_id, i.id) = $1') ? [{ id: ITEM, item_type: 'examQuestion', course_id: COURSE, premium: false, topic_ids: [], latest: 1, lesson_id: null }]
+          : text.includes('from content.items i') ? [itemRow({ item_type: 'examTemplate' })] : [],
+      );
+      const question = { type: 'numeric' as const, stem: title, answerKey: 1, topicIds: ['t1', FOREIGN_TOPIC] };
+      const template = { title, durationSec: 3600, questionCount: 1, passRatio: 0.5, selection: { topicIds: [FOREIGN_TOPIC] } };
+      const refused = (path: string) => ({ code: 'VALIDATION_FAILED', extra: { errors: [{ path, message: `${FOREIGN_TOPIC} is not a topic of this course` }] } });
+      await expect(port.createExamQuestion(EDITOR, COURSE, question)).rejects.toMatchObject(refused('topicIds'));
+      await expect(port.createExercise(EDITOR, COURSE, { ...question, lessonId: ITEM })).rejects.toMatchObject(refused('topicIds'));
+      await expect(port.updateQuestion(EDITOR, ITEM, question)).rejects.toMatchObject(refused('topicIds'));
+      await expect(port.createExamTemplate(EDITOR, COURSE, template)).rejects.toMatchObject(refused('selection.topicIds'));
+      await expect(port.updateExamTemplate(EDITOR, ITEM, template)).rejects.toMatchObject(refused('selection.topicIds'));
+      expect(calls.some((c) => /insert into|update content/.test(c.text))).toBe(false);
     });
   });
 

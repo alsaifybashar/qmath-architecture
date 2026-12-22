@@ -171,6 +171,31 @@ describe.skipIf(url === undefined)('content routes and events against Postgres',
     expect(titles('en')).toEqual({ catalog: 'Calculus I', outline: 'Calculus I' });
   });
 
+  it('groups lessons in the course chapters and follows a moved lesson, live at once and in the static outline at the next publish', async () => {
+    const cms = createContentAdmin(ctx.db);
+    const files = new Map<string, string>();
+    const title = { en: 'Course', sv: 'Kurs' };
+    const { courseId } = await cms.createCourse(editor(), { title });
+    const first = await publishLesson(ctx, courseId, false, '# One', files);
+    const second = await publishLesson(ctx, courseId, false, '# Two', files);
+    const chapters = [{ title: { en: 'Limits', sv: 'Gränsvärden' }, lessonIds: [first, second] }];
+    await cms.updateCourse(editor(), courseId, { title, chapters });
+    const renamed = { en: 'Renamed', sv: 'Ny titel' };
+    expect(await cms.updateLesson(editor(), courseId, second, { title: renamed, position: 0 })).toMatchObject({ itemId: second, title: renamed });
+    expect((await cms.getCourse(editor(), courseId)).lessons.map((l) => [l.lessonId, l.title.en])).toEqual([[second, 'Renamed'], [first, 'Synthetic lesson']]);
+
+    type Outline = { chapters: { title: string; lessons: { lessonId: string }[] }[] };
+    const shape = (o: Outline) => o.chapters.map((c) => [c.title, c.lessons.map((l) => l.lessonId)]);
+    const live = await invoke(api(ctx).getCourseOutline, request(`/v1/courses/${courseId}`), { courseId });
+    expect(contractErrors('CourseOutline', live.body)).toEqual([]);
+    expect(shape(live.body as Outline)).toEqual([['Limits', [second, first]]]);
+    const stored = () => shape(JSON.parse(files.get(`en/courses/${courseId}/outline.json`) ?? '') as Outline);
+    expect(stored()).toEqual([['Course', [first, second]]]);
+    const third = await publishLesson(ctx, courseId, false, '# Three', files);
+    expect(stored()).toEqual([['Limits', [second, first]], ['Course', [third]]]);
+    await expect(cms.updateLesson(editor(), ctx.courseId, second, { title: renamed })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   it('serves the catalogue and the course outline to anyone, in the contract shape', async () => {
     const a = api(ctx);
     const catalog = await invoke(a.listCourses, request('/v1/courses'), undefined);
