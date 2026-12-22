@@ -7,7 +7,7 @@ import { processStripeBatch } from '@qmath/modules/billing/stripe-processor';
 import { createContentPublisher, s3PublishStore } from '@qmath/modules/content/publisher';
 import { drainAiRequests, s3ExamArtifacts } from '@qmath/modules/exams/ai';
 import { autosubmitSweep } from '@qmath/modules/exams/autosubmit';
-import { drainSymbolic, expireDeferredExercises, httpSymbolicGrader } from '@qmath/modules/exams/symbolic';
+import { drainSymbolic, expireDeferredExercises, expirePendingExamItems, httpSymbolicGrader } from '@qmath/modules/exams/symbolic';
 import { checkTrackers, runExportJob, s3ErasureLedger, s3ExportStore } from '@qmath/modules/profile/gdpr-orchestrator';
 import { adaptiveMaintenance, reportAdaptiveError, reportAdaptiveQueueMetrics } from '@qmath/modules/adaptive/ops';
 import { reportAdminQueueMetrics } from '@qmath/modules/admin/ops';
@@ -116,11 +116,12 @@ export const jobs: Record<string, Job> = {
     maintenance: paused.exams,
   },
   // ADR-0032: batches of 20 grader calls (5 s each) until the queue is empty or 20 s have passed; then deferred
-  // exercise checks older than 7 days become NOT_GRADED (F-10).
+  // exercise checks and symbolic exam items older than 7 days become NOT_GRADED (F-10).
   'exams-symbolic': {
     run: async () => ({
       ...(await drainSymbolic({ db: db('exams'), grader: grader(), log: (entry) => logger.info('symbolic grade', { ...entry }) })),
       expired: await expireDeferredExercises(db('exams')),
+      expiredExams: await expirePendingExamItems(db('exams')),
     }),
     report: (e) => reportExamsError(e),
     maintenance: paused.exams,

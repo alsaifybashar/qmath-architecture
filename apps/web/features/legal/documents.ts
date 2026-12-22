@@ -34,7 +34,7 @@ const en: Record<LegalKind, LegalDocument> = {
         heading: 'What we process and why',
         blocks: [
           [
-            'Your account: email address, sign-in details (a password, or sign-in with Google, Microsoft or Apple), language, time zone and theme. We need them to give you an account (contract).',
+            'Your account: email address, sign-in details (a password or, when it is offered, sign-in with Google, Microsoft or Apple), language, time zone and theme. We need them to give you an account (contract).',
             'Your learning: lesson progress, exercise answers, exam attempts and their feedback, study plans and the game city. We need them to teach you and show your progress (contract).',
             'Questions to the AI tutor, when the tutor is offered: the text, with email addresses, phone numbers, bank account numbers and personal identity numbers removed before it is stored (contract).',
             'Payments, when subscriptions are offered: Stripe handles your card details; we keep a minimised reference to each invoice (contract and bookkeeping law).',
@@ -65,7 +65,7 @@ const en: Record<LegalKind, LegalDocument> = {
             'Amazon Web Services (AI tutor in the EU, backups and audit copy in Stockholm).',
             'Resend (email) and Sentry (error reports, scrubbed of personal data, EU region).',
             'Stripe Payments Europe (payments), which is also an independent controller for fraud prevention.',
-            'Google, Microsoft and Apple, independent controllers when you sign in with them.',
+            'Google, Microsoft and Apple, when sign-in with them is offered: independent controllers if you use it.',
           ],
           'Our processors are bound by data processing agreements. Where a provider may reach data from outside the EU for support, the EU standard contractual clauses apply.',
         ],
@@ -215,7 +215,7 @@ const sv: Record<LegalKind, LegalDocument> = {
         heading: 'Vad vi behandlar och varför',
         blocks: [
           [
-            'Ditt konto: e-postadress, inloggningsuppgifter (ett lösenord, eller inloggning med Google, Microsoft eller Apple), språk, tidszon och tema. Vi behöver dem för att ge dig ett konto (avtal).',
+            'Ditt konto: e-postadress, inloggningsuppgifter (ett lösenord eller, när det erbjuds, inloggning med Google, Microsoft eller Apple), språk, tidszon och tema. Vi behöver dem för att ge dig ett konto (avtal).',
             'Ditt lärande: framsteg i lektioner, svar på övningar, provförsök och deras återkoppling, studieplaner och spelstaden. Vi behöver dem för att undervisa dig och visa dina framsteg (avtal).',
             'Frågor till AI-handledaren, när handledaren erbjuds: texten, där e-postadresser, telefonnummer, kontonummer och personnummer tas bort innan den sparas (avtal).',
             'Betalningar, när abonnemang erbjuds: Stripe hanterar dina kortuppgifter; vi sparar en minimerad referens till varje faktura (avtal och bokföringslagen).',
@@ -246,7 +246,7 @@ const sv: Record<LegalKind, LegalDocument> = {
             'Amazon Web Services (AI-handledaren i EU, säkerhetskopior och granskningskopia i Stockholm).',
             'Resend (e-post) och Sentry (felrapporter rensade från personuppgifter, EU-region).',
             'Stripe Payments Europe (betalningar), som också är självständigt personuppgiftsansvarig för bedrägeriförebyggande.',
-            'Google, Microsoft och Apple, självständigt personuppgiftsansvariga när du loggar in med dem.',
+            'Google, Microsoft och Apple, när inloggning med dem erbjuds: självständigt personuppgiftsansvariga om du använder den.',
           ],
           'Våra personuppgiftsbiträden är bundna av biträdesavtal. Där en leverantör kan nå uppgifter utanför EU för support gäller EU:s standardavtalsklausuler.',
         ],

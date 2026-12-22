@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
+import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { examsApi, type ApiResult, type ExamResult } from './api';
 import { POLL_LIMIT_MS, pollDelay } from './clock';
@@ -42,6 +43,7 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
     </p>
   );
   if (result === undefined) return <p role="status">{m.loading}</p>;
+  if (!result.ok && result.problem.status === 401) return <SignInPrompt locale={locale} />;
   if (!result.ok) {
     const notSubmitted = result.problem.status === 409;
     return (

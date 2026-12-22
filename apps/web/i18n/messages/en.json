@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Qmath",
-    "description": "Learn maths with lessons, exercises, exams and an AI tutor."
+    "description": "Learn maths with lessons, exercises and exams, in English and Swedish."
   },
   "nav": {
     "language": "Language",
@@ -9,8 +9,26 @@
     "swedish": "Svenska"
   },
   "home": {
-    "heading": "Welcome to Qmath",
-    "lead": "Maths lessons, exercises and exams, in English and Swedish."
+    "heading": "Learn maths at your own pace",
+    "lead": "Lessons, exercises and exams in English and Swedish. An account is free.",
+    "createAccount": "Create account",
+    "signIn": "Sign in",
+    "dashboard": "Go to your dashboard",
+    "browseCourses": "Browse courses without an account",
+    "points": [
+      {
+        "title": "Lessons",
+        "text": "Clear explanations, one step at a time. You can read them without an account."
+      },
+      {
+        "title": "Exercises",
+        "text": "Check your answers as you go and see the solution step by step."
+      },
+      {
+        "title": "Exams",
+        "text": "Practise against the clock and get feedback on your answers."
+      }
+    ]
   },
   "legal": {
     "nav": "Legal",

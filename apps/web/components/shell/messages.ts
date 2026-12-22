@@ -5,6 +5,10 @@ export interface ShellMessages {
   skipToContent: string;
   mainNav: string;
   sections: Record<SectionKey, string>;
+  account: string;
+  signedOut: string;
+  signIn: string;
+  createAccount: string;
   unavailableBadge: string;
   maintenanceHeading: string;
   maintenanceBody: string;
@@ -26,7 +30,12 @@ const MESSAGES: Record<Locale, ShellMessages> = {
       planner: 'Planner',
       tutor: 'Tutor',
       city: 'City',
+      inbox: 'Notifications',
     },
+    account: 'Account',
+    signedOut: 'Sign in to see this page. Courses and lessons are open to everyone.',
+    signIn: 'Sign in',
+    createAccount: 'Create an account',
     unavailableBadge: '(unavailable)',
     maintenanceHeading: 'Temporarily unavailable',
     maintenanceBody: 'This part of Qmath is under maintenance. Lessons and the rest of the app still work.',
@@ -45,7 +54,12 @@ const MESSAGES: Record<Locale, ShellMessages> = {
       planner: 'Planering',
       tutor: 'Handledare',
       city: 'Staden',
+      inbox: 'Notiser',
     },
+    account: 'Konto',
+    signedOut: 'Logga in för att se den här sidan. Kurser och lektioner är öppna för alla.',
+    signIn: 'Logga in',
+    createAccount: 'Skapa konto',
     unavailableBadge: '(ej tillgänglig)',
     maintenanceHeading: 'Tillfälligt otillgänglig',
     maintenanceBody: 'Den här delen av Qmath har underhåll. Lektionerna och resten av appen fungerar som vanligt.',

@@ -4,6 +4,8 @@
 - **Scope:** the system as built: code, migrations, RLS policies, `ops/aws/`, `docs/operations/`, plus the hosted settings the maintainer read from the Vercel and Supabase dashboards on 2026-12-20 (names only, no values). Sources: SRS NFR-06, NFR-07, NFR-08, C-09, PRV-07; ADR-0043, ADR-0048, ADR-0050; README §11; `contracts/api.md` and `contracts/events.md`. The risk list comes from hosting-alternatives §6 and §8 (background only).
 - **Method:** read-only. grep, reading migrations and policies, `pnpm run db:test` on a local stack at main, read-only `psql` queries inside a rolled-back transaction, and `gitleaks detect`. No hosted service was called. No code was changed.
 
+> **Closed out on 2026-12-22.** Sections 1 to 12 show the state on 2026-12-20 and are not updated. The current status of every open row is in [§13](#13-close-out-2026-12-22).
+
 ## 1. Result
 
 The task's `done_when` is **not met**. 13 rows rated **H** are open or partial. They come from 8 distinct issues (§10). The platform must not launch until each is closed or the PO accepts it in writing (§12).
@@ -195,3 +197,73 @@ The other §6 rows (C-01, C-02, C-03, C-04, C-05, C-06, NFR-04, NFR-05, FR-AUTH-
 
 - **T-01:** the maintainer deletes the stale branch `origin/docs/org-bootstrap-runbook` (SE-01).
 - **T-02:** fix the medium bugs before launch: CMS publish audit (F-05) and failed charges shown as refundable (F-09).
+
+## 13. Close-out (2026-12-22)
+
+Checked against `main` at `35df879`, in the code and not only in PR titles. "Row n.n" is a row of the [launch checklist](../operations/launch-checklist.md), which tracks the work from here on.
+
+- **Fixed:** the change is on `main`.
+- **Accepted:** the PO accepted the risk. The decisions are in [`security/dpia.md`](security/dpia.md) §7.
+- **Tracked:** still open. The named checklist row must be done before launch.
+- **Not fixed:** still open and with no launch row. None of these is rated H.
+
+### 13.1 High rows
+
+| ID | Status | Evidence or checklist row |
+|---|---|---|
+| G3, S6-7 | Accepted (D-04) on a condition; **tracked** | The Firewall rate limits do not exist yet: row 1.6. S6-7 also needs SE-07 (row 1.11), A-04 (row 1.7), C-05 and A-05 |
+| R2 (and S6-8) | **Tracked** | No off-site dump exists: rows 2.1, 2.2, 2.4 and 2.5 |
+| S6-1, EU-03 | **Tracked** | AWS is not set up, so no SCP is applied: row 2.1. The subprocessor items are in §13.2 |
+| S6-2 | Code fixed; **tracked** | F-01 and F-03 are fixed. Export and erasure still have to run on dev: rows 1.9 and 1.10 |
+| S6-3, A-07 | **Tracked** | No audit copy runs: rows 2.1 and 2.3. `ops/aws/` still has no trust policy for the dev admin app, only for prod admin |
+| C-05 | Accepted (D-18); **tracked** | The DPO still has to sign: row 1.2 |
+| C-12 | Pen test accepted (D-13, ADR-0051, #278); STRIDE pass done (#280); **tracked** | The DPIA is a draft: row 3.4. The STRIDE findings: row 1.4 |
+| A-05 | Code fixed (#266); **tracked** | Web connects as `qm_admin_consumer`, which has no rights on `admin.admins` (`20261225100000_admin_consumer_role.sql`). Until the hosted steps are done, `qmath-web` may still hold the old URL: row 1.1 |
+| F-01 | Fixed (#268); **tracked** | `profile/gdpr-orchestrator/exports.ts` zips the parts, sets `READY` and `expires_at`, emits `user.export.ready` and deletes after 7 days. Erasure deletes the user's exports. `choreography.spec.ts` has no `test.fail` left. Run on dev: row 1.9 |
+| F-03 | Fixed (#267); **tracked** | `profile.purge_auth_audit_log` runs in the finalisation transaction (`20261225120000_profile_auth_audit_purge.sql`). Run on dev: row 1.10 |
+
+### 13.2 Other open rows of §2 to §8
+
+| ID | Status | Evidence or checklist row |
+|---|---|---|
+| G1 | **Not fixed** (gap accepted in ADR-0043) | A premium lesson still calls `GET /api/content/v1/access` when the entitlement cookie is missing (`apps/web/features/lessons/bundles.ts`). Free lessons are not affected. Decide before billing launches |
+| G2, A-04 | Accepted (D-03) on a condition; **tracked** | Row 1.7 |
+| R4 | **Tracked** | Row 2.12 |
+| R7 | Accepted (D-15) | The uptime monitor: row 2.10 |
+| S6-5, EU-08 | **Tracked** | No PostHog code exists, so no data flows. Retention: F-16 |
+| S6-6 | **Not fixed** | The one-active-stream check is still check-then-reserve (`tutor/stream/handler.ts`, marked `shortcut:`). The tutor is off at launch. Fix before the tutor launches |
+| A-08 | Code changed (#266); **tracked** | The consumer has its own login role. Not confirmed on dev: row 1.1 |
+| SE-01 | **Tracked** | The branch still exists: row 3.9 |
+| SE-05 | **Not fixed** | `packages/server/src/obs/redact.ts` is still a deny-list. L; the PO has not accepted it |
+| SE-06 | **Tracked** | Row 2.11 |
+| SE-07 | **Tracked** (D-12) | Row 1.11 |
+| SE-08 | Fixed (#279) | RB-04 has the steps for the Storage S3 key and the login passwords |
+| SE-09 | **Tracked** | Checked with `gh`: no `prod` environment, no branch protection on `main`, and the `dev` environment accepts any branch: row 2.14. The deploy secrets are scoped to `dev`; none is set for the whole repository |
+| EU-01 | **Tracked** | Vercel log retention is still "to confirm" in `retention.md`, and the privacy page needs the value: row 3.5 |
+| EU-02, EU-06 | **Tracked** (D-10) | Row 2.8. Supabase log retention is a DPO question: row 3.4 |
+| EU-04 | **Tracked** (D-11) | DPO question 1 in the DPIA. It may stay open while the tutor is off: row 3.4 |
+| EU-05 | Not needed at launch | Billing is off. Create the account before billing launches |
+| EU-07 | **Tracked** | Row 2.9 |
+
+### 13.3 Findings F-02 and F-04 to F-16
+
+F-01 and F-03 are in §13.1.
+
+| ID | Status | Evidence or checklist row |
+|---|---|---|
+| F-02 | **Not fixed**; accepted for launch (D-07) | Still no write to `last_active_at` and no job. Tasks PRF-03a and PRF-03b, due within 6 months of launch: row 3.8 |
+| F-04 | Fixed (#277); **tracked** | The `queue-metrics` job sends `dead-letter-depth` to Sentry (`apps/web/app/api/internal/jobs/internal.ts`). The notification dead letters are kept 30 days (`20261226101000_notifications_dlq_retention.sql`). It sends nothing until Sentry exists: row 2.9 |
+| F-05 | Fixed (#276) | `admin_events` subscribes to `content.published`, and `admin.complete_publish_job` writes the outcome (`20261226100000_admin_publish_completion.sql`) |
+| F-06 | Fixed (#265) | `CORRELATION_PATTERN` in `packages/server/src/http.ts` needs a letter or digit first |
+| F-07 | Fixed (#265) | `getExam` answers `TIER_REQUIRED` for a finished attempt with premium questions. A running attempt keeps its questions, by user decision |
+| F-08 | Fixed (#284) | `options` is in `admin.yaml`, the CMS schema and form, and the exams question bank |
+| F-09 | Charges fixed (#265); refund event **not fixed** (L) | Failed charges are not listed and cannot be refunded. `refund.issued` is still written without a check on `refundId` (`billing/admin/index.ts`), so the rare retry in §9 can still emit it twice. Billing is off at launch. Fix before billing launches |
+| F-10 | Stuck exercises fixed (#283); duration **not fixed** (L) | Deferred exercise checks become `NOT_GRADED` after 7 days. `exercise.attempted` still sends `durationSec: 0` (`exams/repo/exams-repo.ts`), which needs a contract change. **Related gap:** an exam item in `PENDING_SYMBOLIC` whose message dead-letters has no such expiry, so that exam stays partly graded unless someone re-drives the queue (RB-07) before the dead letter is purged after 14 days |
+| F-11 | Fixed (#265) | `fileParallelism: false` in `vitest.integration.config.ts` |
+| F-12 | Fixed (#258) | `/auth/callback` redirects with a relative `Location`. The `test.fail` in `student.spec.ts` is gone |
+| F-13 | Fixed (#265) | `client.json` is published with `public, max-age=0, s-maxage=60` |
+| F-14 | Fixed (#262) | The CMS creates exam templates and refuses more than 14400 s, like the table. The contract keeps 28800 as its maximum and documents the lower server limit, by maintainer decision |
+| F-15 | **Tracked** (D-14) | Never run against Bedrock. The tutor stays off at launch: row 2.15. Run it before the tutor launches |
+| F-16 | **Tracked** (D-09) | The PO accepted 30 days. The DPO still has to confirm: row 3.4 |
+
+Tasks: **T-01** is open (row 3.9). **T-02** is done for F-05 and for the charges in F-09.
