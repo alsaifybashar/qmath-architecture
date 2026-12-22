@@ -26,6 +26,8 @@ export interface PlaneMiddlewareOptions {
   /** Refreshes the Supabase session before the app renders: `refreshSession` from `@qmath/authz`. */
   session?: ((request: Request) => Promise<{ cookie: string; setCookie: string[] } | undefined>) | undefined;
   supabaseUrl?: string | undefined;
+  /** Set only on a plane whose pages upload to Storage. */
+  storageUrl?: string | undefined;
   reportOnly?: boolean | undefined;
   development?: boolean | undefined;
 }
@@ -59,6 +61,7 @@ export function createPlaneMiddleware(options: PlaneMiddlewareOptions): (request
       plane: options.plane,
       nonce,
       supabaseUrl: options.supabaseUrl,
+      storageUrl: options.storageUrl,
       reportOnly: options.reportOnly,
       development: options.development,
     });

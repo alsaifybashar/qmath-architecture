@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from '../src/expr.js';
-import { splitBody } from '../src/lesson-body.js';
+import { splitBody } from '../src/split-body.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { axisAt, plotPath, surfaceLines } from '../src/widgets/compute.js';
 import { parseWidget } from '../src/widgets/registry.js';

@@ -1,14 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
+import { test } from '../support/test.js';
 import { LESSON, LIMITS_TOPIC, disableTutor, examToResult, lessonWithExercise, publishExam, see, signUp } from './journey.js';
 
-test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev (docs/operations/local-dev.md)');
+test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
 let stack: Stack;
 let page: Page;
 
 test.beforeAll(async () => {
-  test.skip(!(await webIsUp()), 'needs pnpm dev: the student app does not answer on 127.0.0.1:3000');
+  test.skip(!(await webIsUp()), 'needs pnpm dev start: the student app does not answer on 127.0.0.1:3000');
   stack = localStack();
   await publishExam(stack);
 });
