@@ -4,7 +4,7 @@ One row per go-live gate for the free launch (tutor and billing off). Launch nee
 
 **Owners:** **user** = the maintainer and PO (dashboards, approvals, legal); **driver** = the session that coordinates the lanes and updates `prelaunch-review.md` at close-out; **L1/L2/L3** = the lanes of round 6; **lane A/B/C** = the lanes of round 7 (A frontend, B backend and CMS, C QA and docs). A human does every dashboard step: agents have no access to the consoles. Record each setting in the doc the row names, in the PR that ticks the row.
 
-**Status as of 2026-12-22 (`35df879`), 45 rows: 6 met, 2 built and waiting for the first prod release, 37 open.** Statuses come from `main`, GitHub and the public dev site. A hosted setting that nobody has recorded counts as open, even if it may be done.
+**Status as of 2026-12-22 (`35df879`), 46 rows: 6 met, 2 built and waiting for the first prod release, 38 open.** Statuses come from `main`, GitHub and the public dev site. A hosted setting that nobody has recorded counts as open, even if it may be done.
 
 ## 1. Pre-launch review: High rows and their conditions
 
@@ -72,3 +72,4 @@ Found in the review of 2026-12-22. A row is met when its PR is merged and the ch
 | 4.4 | A course's title and description can be edited in the admin console. Today a course can only be created; the route `putCmsCourse` exists | Review 2026-12-22 | lane B | Test that the form sends `chapters` and `premium` back unchanged. On dev, an edited title is still there after a reload | **Open** |
 | 4.5 | `/health.json` answers 200 | Review 2026-12-22; monitoring.md §4 | lane C | `curl -i <web origin>/health.json` answers 200 on dev | **Open.** Fixed on branch `fix/web-health-json`, not merged. Dev answered 404 on 2026-12-22 |
 | 4.6 | The "admin lookup failed" log line carries the database error code, never the message or personal data | Review 2026-12-22 | lane B | Unit test on `with-admin.ts`. On dev, the log line of a failed lookup shows the code | **Open** |
+| 4.7 | An exam answer whose symbolic grading dead-letters expires like a deferred exercise (F-10), so the exam still gets a final result. Today `expireDeferredExercises` covers exercises only | Review 2026-12-22 | lane B | Integration test: a `PENDING_SYMBOLIC` exam item past the expiry window becomes `NOT_GRADED` and the attempt is finalised once | **Open** |
