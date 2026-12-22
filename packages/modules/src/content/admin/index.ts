@@ -164,7 +164,8 @@ const toCourse = (r: CourseRow): CmsCourse => ({
   premium: r.premium,
   chapters: r.chapters,
   lessons: r.lessons,
-  updatedAt: iso(r.updated_at),
+  // To the millisecond: it is compared with expectedUpdatedAt, and two saves can share a second.
+  updatedAt: r.updated_at.toISOString(),
 });
 
 async function findCourse(tx: Sql, courseId: string): Promise<CourseRow> {
@@ -174,6 +175,19 @@ async function findCourse(tx: Sql, courseId: string): Promise<CourseRow> {
 }
 
 /** Every lesson a chapter lists must be a lesson of this course. */
+/** Locks the course, so saves of it, its chapters and its lesson order run one at a time, and refuses one made from an older course. */
+async function lockCourse(tx: Sql, courseId: string, expectedUpdatedAt?: string): Promise<CmsCourse['chapters']> {
+  const { rows } = await tx.query<Pick<CourseRow, 'chapters' | 'updated_at'>>(
+    'select chapters, updated_at from content.courses where id = $1 and archived_at is null for update',
+    [courseId],
+  );
+  if (!rows[0]) throw problems.notFound();
+  if (expectedUpdatedAt !== undefined && Date.parse(expectedUpdatedAt) !== rows[0].updated_at.getTime()) {
+    throw problems.conflict({ detail: 'The course has changed since it was read.' });
+  }
+  return rows[0].chapters;
+}
+
 async function assertChapterLessons(tx: Sql, courseId: string, chapters: CmsCourseInput['chapters']): Promise<void> {
   const ids = [...new Set((chapters ?? []).flatMap((c) => c.lessonIds))];
   if (ids.length === 0) return;
@@ -221,7 +235,6 @@ const toItem = (r: ItemRow): CmsItem => ({
   ...(r.latest_version !== null ? { latestVersion: r.latest_version } : {}),
   ...(r.published_version !== null ? { publishedVersion: r.published_version } : {}),
   ...(r.question_id !== null ? { questionId: r.question_id } : {}),
-  ...(r.item_type === 'lesson' ? { position: r.position } : {}),
   ...(r.item_type === 'exercise' ? { position: r.position, ...(r.lesson_id !== null ? { lessonId: r.lesson_id } : {}) } : {}),
 });
 
@@ -600,7 +613,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
       assertEditor(admin);
       assertId(courseId);
       return system(async (tx) => {
-        await findCourse(tx, courseId);
+        await lockCourse(tx, courseId, input.expectedUpdatedAt);
         await assertChapterLessons(tx, courseId, input.chapters);
         await tx.query(
           'update content.courses set title = $2, description = $3, premium = $4, chapters = $5 where id = $1',
@@ -614,12 +627,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
       assertEditor(admin);
       assertId(courseId);
       return system(async (tx) => {
-        const { rows } = await tx.query<{ chapters: CmsCourse['chapters'] }>(
-          'select chapters from content.courses where id = $1 and archived_at is null for update',
-          [courseId],
-        );
-        const chapters = rows[0]?.chapters;
-        if (chapters === undefined) throw problems.notFound();
+        const chapters = await lockCourse(tx, courseId, input.expectedUpdatedAt);
         const chapter = input.chapterIndex === undefined ? undefined : chapters[input.chapterIndex];
         if (input.chapterIndex !== undefined && chapter === undefined) {
           throw problems.validationFailed([{ path: 'chapterIndex', message: 'No chapter at this index' }]);
@@ -644,9 +652,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
       assertId(courseId);
       assertId(lessonId);
       return system(async (tx) => {
-        // createLesson takes the same lock, so two saves never number the lessons at once.
-        const course = await tx.query('select 1 from content.courses where id = $1 and archived_at is null for update', [courseId]);
-        if (course.rows.length === 0) throw problems.notFound();
+        await lockCourse(tx, courseId);
         const { rows } = await tx.query<{ id: string }>(
           `select id from content.items where course_id = $1 and item_type = 'lesson' order by position, id`,
           [courseId],

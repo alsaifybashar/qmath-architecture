@@ -35,12 +35,18 @@ export function WorkflowForm({ action, itemId, version, label, m }: { action: st
   );
 }
 
-/** Bilingual title fields for a new course, or a new lesson in `courseId`. */
-export function CreateForm({ kind, courseId, chapters = [], label, m }: { kind: 'course' | 'lesson'; courseId?: string; chapters?: S['CmsCourse']['chapters']; label: string; m: CmsMessages }) {
+/** Bilingual title fields for a new course, or a new lesson in `course`. */
+export function CreateForm({ kind, course, label, m }: { kind: 'course' | 'lesson'; course?: S['CmsCourse']; label: string; m: CmsMessages }) {
+  const chapters = course?.chapters ?? [];
   return (
     <form action={cmsAction} className="qo-form" aria-label={label}>
       <input type="hidden" name="action" value={kind} />
-      {courseId === undefined ? null : <input type="hidden" name="courseId" value={courseId} />}
+      {course === undefined ? null : (
+        <>
+          <input type="hidden" name="courseId" value={course.courseId} />
+          <input type="hidden" name="updatedAt" value={course.updatedAt} />
+        </>
+      )}
       <label>
         {m.titleEn}
         <input name="titleEn" required maxLength={200} lang="en" />
@@ -139,12 +145,14 @@ export function ChapterForm({ course, index, m }: { course: S['CmsCourse']; inde
 }
 
 /** A lesson's titles and its place among the course's lessons. */
-export function EditLessonForm({ item, courseId, m }: { item: S['CmsItem']; courseId: string; m: CmsMessages }) {
+export function EditLessonForm({ item, course, m }: { item: S['CmsItem']; course: S['CmsCourse']; m: CmsMessages }) {
+  const place = course.lessons.findIndex((l) => l.lessonId === item.itemId) + 1;
   return (
     <form action={cmsAction} className="qo-form" aria-label={m.editLesson} aria-describedby="edit-lesson-hint">
       <input type="hidden" name="action" value="editLesson" />
-      <input type="hidden" name="courseId" value={courseId} />
+      <input type="hidden" name="courseId" value={course.courseId} />
       <input type="hidden" name="lessonId" value={item.itemId} />
+      <input type="hidden" name="shownPlace" value={place} />
       <label>
         {m.titleEn}
         <input name="titleEn" required maxLength={200} lang="en" defaultValue={item.title?.en} />
@@ -155,7 +163,7 @@ export function EditLessonForm({ item, courseId, m }: { item: S['CmsItem']; cour
       </label>
       <label>
         {m.lessonPlace}
-        <input name="place" type="number" required min={1} max={9999} defaultValue={(item.position ?? 0) + 1} />
+        <input name="place" type="number" required min={1} max={course.lessons.length} defaultValue={place} />
       </label>
       <p id="edit-lesson-hint">{m.editLessonHint}</p>
       <button type="submit">{m.saveLesson}</button>
@@ -170,6 +178,7 @@ export function EditCourseForm({ course, m }: { course: S['CmsCourse']; m: CmsMe
     <form action={cmsAction} className="qo-form" aria-label={m.editCourse} aria-describedby={hint}>
       <input type="hidden" name="action" value="editCourse" />
       <input type="hidden" name="courseId" value={course.courseId} />
+      <input type="hidden" name="updatedAt" value={course.updatedAt} />
       <label>
         {m.titleEn}
         <input name="titleEn" required maxLength={200} lang="en" defaultValue={course.title.en} />

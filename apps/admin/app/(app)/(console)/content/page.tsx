@@ -13,7 +13,10 @@ type CmsCoursePage = AdminComponents['schemas']['CmsCoursePage'];
 const inChapter = (course: CmsCoursePage['items'][number], lessonId: string) => course.chapters.some((ch) => ch.lessonIds.includes(lessonId));
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
-/** Courses with their chapters and every lesson; exercises and exam items open by ID. Each route checks the role again. */
+/**
+ * Courses with their chapters and every lesson; exercises and exam items open by ID. Each route checks the role again.
+ * A save only changes the query string, which keeps form state, so each course form is keyed by the course it shows.
+ */
 export default async function ContentPage({
   searchParams,
 }: {
@@ -75,7 +78,7 @@ export default async function ContentPage({
                       : {ch.title.en} / {ch.title.sv}
                     </span>
                   </summary>
-                  <ChapterForm course={c} index={i} m={m} />
+                  <ChapterForm key={c.updatedAt} course={c} index={i} m={m} />
                 </details>
               </div>
             ))}
@@ -92,15 +95,15 @@ export default async function ContentPage({
             </p>
             <details>
               <summary>{m.editCourse}</summary>
-              <EditCourseForm course={c} m={m} />
+              <EditCourseForm key={c.updatedAt} course={c} m={m} />
             </details>
             <details>
               <summary>{m.newChapter}</summary>
-              <ChapterForm course={c} m={m} />
+              <ChapterForm key={c.updatedAt} course={c} m={m} />
             </details>
             <details>
               <summary>{m.newLesson}</summary>
-              <CreateForm kind="lesson" courseId={c.courseId} chapters={c.chapters} label={m.newLesson} m={m} />
+              <CreateForm key={c.updatedAt} kind="lesson" course={c} label={m.newLesson} m={m} />
             </details>
           </section>
         ))

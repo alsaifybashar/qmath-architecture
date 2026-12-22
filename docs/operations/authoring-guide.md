@@ -212,7 +212,7 @@ Solution (en): Factorise: $\frac{(x-1)(x+1)}{x-1} = x+1$. When $x \to 1$, the li
 
 You need **two people**. Nobody can approve a version that they saved themselves. Both accounts need the roles `cms-editor` and `cms-reviewer`, because a reviewer without `cms-editor` cannot open the content. The maintainer adds the accounts.
 
-1. **Course.** Content → **New course**. Then open **New chapter** under the course, once per chapter.
+1. **Course.** Content → **New course**. Then open **New chapter** under the course, once per chapter. Chapter titles have no review step, so check them before you publish.
 2. **Lessons, in teaching order.** Open **New lesson** under the course, enter both titles and choose the chapter. The lesson page opens. The Content page lists every lesson of the course in order.
 3. **Lesson text.** On the lesson page, choose the language, paste the body and the widgets, check the live preview, write a change note and press **Save draft**. Do English first, then Swedish. Each save is a new version in one language. To reopen a lesson, press its title on the Content page.
 4. **Exercises, in order.** On the Content page, press **New exercise** next to the lesson and fill in the form.

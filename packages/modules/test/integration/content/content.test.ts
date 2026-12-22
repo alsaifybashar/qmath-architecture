@@ -181,7 +181,7 @@ describe.skipIf(url === undefined)('content routes and events against Postgres',
     const chapters = [{ title: { en: 'Limits', sv: 'Gränsvärden' }, lessonIds: [first, second] }];
     await cms.updateCourse(editor(), courseId, { title, chapters });
     const renamed = { en: 'Renamed', sv: 'Ny titel' };
-    expect(await cms.updateLesson(editor(), courseId, second, { title: renamed, position: 0 })).toMatchObject({ itemId: second, title: renamed, position: 0 });
+    expect(await cms.updateLesson(editor(), courseId, second, { title: renamed, position: 0 })).toMatchObject({ itemId: second, title: renamed });
     expect((await cms.getCourse(editor(), courseId)).lessons.map((l) => [l.lessonId, l.title.en])).toEqual([[second, 'Renamed'], [first, 'Synthetic lesson']]);
 
     type Outline = { chapters: { title: string; lessons: { lessonId: string }[] }[] };

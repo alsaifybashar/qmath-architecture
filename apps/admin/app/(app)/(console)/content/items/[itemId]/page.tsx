@@ -2,6 +2,7 @@ import type { AdminComponents } from '@qmath/contracts/api';
 import { hasAdminGroup } from '@qmath/authz';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
+import { GET as getCourse } from '../../../../../api/admin/v1/cms/courses/[courseId]/route';
 import { GET as getItem } from '../../../../../api/admin/v1/cms/items/[itemId]/route';
 import { GET as listVersions } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/route';
 import { GET as getVersion } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/route';
@@ -57,6 +58,10 @@ export default async function ItemPage({
   const roles = { adminId: admin.adminId, groups: [...admin.groups] };
   const editor = hasAdminGroup(roles, ['cms-editor']);
   const reviewer = hasAdminGroup(roles, ['cms-reviewer']);
+  const course =
+    editor && item.body.itemType === 'lesson' && item.body.courseId !== undefined
+      ? await callAdmin<S['CmsCourse'], Args>(getCourse as Get, `/cms/courses/${item.body.courseId}`, {}, { params: Promise.resolve({ courseId: item.body.courseId }) })
+      : undefined;
   const v = source?.ok === true ? source.body : undefined;
   const initial: Draft = {
     locale: v?.locale ?? 'en',
@@ -143,12 +148,16 @@ export default async function ItemPage({
         </p>
       ) : editor ? (
         <section aria-labelledby="qc-editor">
-          {itemType === 'lesson' && courseId !== undefined ? (
+          {course === undefined ? null : course.ok ? (
             <details>
               <summary>{m.editLesson}</summary>
-              <EditLessonForm item={item.body} courseId={courseId} m={m} />
+              <EditLessonForm item={item.body} course={course.body} m={m} />
             </details>
-          ) : null}
+          ) : (
+            <p role="alert" className="qo-error">
+              {m.loadFailed}
+            </p>
+          )}
           <h2 id="qc-editor">{from === undefined ? m.newDraft : `${m.editFrom} ${from}`}</h2>
           {source !== undefined && !source.ok ? (
             <p role="alert" className="qo-error">

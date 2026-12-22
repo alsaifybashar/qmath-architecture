@@ -48,7 +48,7 @@ describe('CMS routes', () => {
     const title = { en: 'Algebra', sv: 'Algebra' };
     expect(await invoke(api.createCmsCourse, req('/courses', 'POST', { title }), args({}))).toMatchObject({ status: 201 });
     expect(portCalls).toEqual([['createCourse', { title }]]);
-    for (const body of [{}, { title: { en: 'x' } }, { title, extra: 1 }, { title, chapters: [{ title, lessonIds: ['nope'] }] }, 'not json']) {
+    for (const body of [{}, { title: { en: 'x' } }, { title, extra: 1 }, { title, expectedUpdatedAt: 'yesterday' }, { title, chapters: [{ title, lessonIds: ['nope'] }] }, 'not json']) {
       expect((await invoke(api.createCmsCourse, req('/courses', 'POST', body), args({}))).status).toBe(400);
     }
     expect(portCalls).toHaveLength(1);

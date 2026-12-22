@@ -69,20 +69,23 @@ async function stepUp(code: string): Promise<boolean> {
 
 type CmsCourse = AdminComponents['schemas']['CmsCourse'];
 
+/** A course save made from an older course: the content module refuses it, and the page shows the course as it is now. */
+const courseError = (code: string) => `error=${encodeURIComponent(code === 'CONFLICT' ? 'COURSE_CHANGED' : code)}`;
+
 /**
- * The course PUT replaces the whole course, so everything `change` leaves out goes back as it is saved now.
- * shortcut: a lesson created between this read and the PUT drops off its chapter (students still see the lesson); let the PUT keep omitted fields if editors hit it.
+ * The course PUT replaces the whole course, so everything `change` leaves out goes back as it is saved now. The PUT is
+ * refused unless the course is still the one the form showed.
  */
-async function updateCourse(courseId: string, done: string, change: (course: CmsCourse) => Record<string, unknown> | undefined): Promise<never> {
+async function updateCourse(formData: FormData, done: string, change: (course: CmsCourse) => Record<string, unknown>): Promise<never> {
+  const courseId = field(formData, 'courseId');
   const path = `/cms/courses/${courseId}`;
   const params = { params: Promise.resolve({ courseId }) };
   const current = await callAdmin<CmsCourse, [typeof params]>(getCourseRoute as Handler, path, {}, params);
   if (!current.ok) redirect(`/content?error=${encodeURIComponent(current.code)}${refOf(current.correlationId)}`);
   const { title, description, chapters, premium } = current.body;
-  const changed = change(current.body);
-  if (changed === undefined) redirect('/content?error=COURSE_CHANGED');
-  const r = await callAdmin(updateCourseRoute as Handler, path, { method: 'PUT', body: { title, description, chapters, premium, ...changed } }, params);
-  redirect(`/content?${r.ok ? `done=${done}` : `error=${encodeURIComponent(r.code)}`}${refOf(r.correlationId)}`);
+  const body = { title, description, chapters, premium, ...change(current.body), expectedUpdatedAt: field(formData, 'updatedAt') };
+  const r = await callAdmin(updateCourseRoute as Handler, path, { method: 'PUT', body }, params);
+  redirect(`/content?${r.ok ? `done=${done}` : courseError(r.code)}${refOf(r.correlationId)}`);
 }
 
 /**
@@ -102,7 +105,7 @@ export async function cmsAction(formData: FormData): Promise<void> {
     const courseId = field(formData, 'courseId');
     if (!ULID.test(courseId) || title.en === '' || title.sv === '') redirect('/content?error=VALIDATION_FAILED');
     const description = { en: field(formData, 'descriptionEn').trim(), sv: field(formData, 'descriptionSv').trim() };
-    await updateCourse(courseId, 'courseSaved', () => ({ title, description: description.en === '' && description.sv === '' ? undefined : description }));
+    await updateCourse(formData, 'courseSaved', () => ({ title, description: description.en === '' && description.sv === '' ? undefined : description }));
   }
   if (name === 'chapter') {
     const courseId = field(formData, 'courseId');
@@ -112,9 +115,7 @@ export async function cmsAction(formData: FormData): Promise<void> {
     if (!ULID.test(courseId) || !/^(\d{1,4})?$/.test(index) || !PLACE.test(place) || title.en === '' || title.sv === '' || !lessonIds.every((id) => ULID.test(id))) {
       redirect('/content?error=VALIDATION_FAILED');
     }
-    await updateCourse(courseId, 'chapterSaved', (course) => {
-      // The form names the chapter by its index, which another save may have moved.
-      if (course.updatedAt !== field(formData, 'updatedAt')) return undefined;
+    await updateCourse(formData, 'chapterSaved', (course) => {
       // A lesson sits in one chapter, so ticking it here takes it out of the others.
       const chapters = course.chapters
         .filter((_, i) => index === '' || i !== Number(index))
@@ -129,7 +130,9 @@ export async function cmsAction(formData: FormData): Promise<void> {
     const place = field(formData, 'place');
     if (!ULID.test(courseId) || !ULID.test(lessonId)) redirect('/content?error=VALIDATION_FAILED');
     if (!PLACE.test(place) || title.en === '' || title.sv === '') redirect(`/content/items/${lessonId}?error=VALIDATION_FAILED`);
-    const r = await callAdmin(updateLessonRoute as Handler, `/cms/courses/${courseId}/lessons/${lessonId}`, { method: 'PUT', body: { title, position: Number(place) - 1 } }, {
+    // Only a changed place is sent, so a new title never undoes a move saved meanwhile.
+    const body = { title, ...(place === field(formData, 'shownPlace') ? {} : { position: Number(place) - 1 }) };
+    const r = await callAdmin(updateLessonRoute as Handler, `/cms/courses/${courseId}/lessons/${lessonId}`, { method: 'PUT', body }, {
       params: Promise.resolve({ courseId, lessonId }),
     });
     redirect(`/content/items/${lessonId}?${r.ok ? 'done=lessonSaved' : `error=${encodeURIComponent(r.code)}`}${refOf(r.correlationId)}`);
@@ -138,13 +141,13 @@ export async function cmsAction(formData: FormData): Promise<void> {
     const courseId = field(formData, 'courseId');
     const chapter = field(formData, 'chapterIndex');
     if (!ULID.test(courseId) || !/^(\d{1,4})?$/.test(chapter)) redirect('/content?error=VALIDATION_FAILED');
-    const body = { title, ...(chapter === '' ? {} : { chapterIndex: Number(chapter) }) };
+    const body = { title, ...(chapter === '' ? {} : { chapterIndex: Number(chapter), expectedUpdatedAt: field(formData, 'updatedAt') }) };
     const r = await callAdmin(createLessonRoute as Handler, `/cms/courses/${courseId}/lessons`, { method: 'POST', body }, {
       params: Promise.resolve({ courseId }),
     });
     const itemId = r.ok ? (r.body as { itemId?: unknown }).itemId : undefined;
     if (typeof itemId === 'string' && ULID.test(itemId)) redirect(`/content/items/${itemId}?done=lesson${refOf(r.correlationId)}`);
-    redirect(`/content?error=${encodeURIComponent(r.ok ? 'INTERNAL' : r.code)}${refOf(r.correlationId)}`);
+    redirect(`/content?${courseError(r.ok ? 'INTERNAL' : r.code)}${refOf(r.correlationId)}`);
   }
 
   const t = Object.hasOwn(TRANSITIONS, name) ? TRANSITIONS[name] : undefined;

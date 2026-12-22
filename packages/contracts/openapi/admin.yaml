@@ -1142,6 +1142,11 @@ components:
             properties:
               title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
               lessonIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        expectedUpdatedAt: { $ref: '#/components/schemas/CmsExpectedUpdatedAt' }
+    CmsExpectedUpdatedAt:
+      type: string
+      format: date-time
+      description: The `CmsCourse.updatedAt` the change was made from. When the course has changed since, nothing is saved and the answer is `409 CONFLICT`. Absent, there is no check. Ignored when a course is created.
     CmsCourse:
       type: object
       required: [courseId, title, state, premium, chapters, lessons]
@@ -1183,6 +1188,7 @@ components:
         title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
         chapterIndex: { type: integer, minimum: 0 }
         premium: { type: boolean }
+        expectedUpdatedAt: { $ref: '#/components/schemas/CmsExpectedUpdatedAt' }
     CmsLessonUpdate:
       type: object
       required: [title]
@@ -1206,7 +1212,7 @@ components:
         publishedVersion: { type: integer, minimum: 1 }
         questionId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'examQuestion and exercise items: the question that backs the item (ADR-0049).' }
         lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'exercise items: the lesson of the latest version (ADR-0049).' }
-        position: { type: integer, minimum: 0, description: "exercise items: order among the lesson's exercises (ADR-0049); lesson items: order among the course's lessons." }
+        position: { type: integer, minimum: 0, description: "exercise items: order among the lesson's exercises (ADR-0049)." }
     CmsVersionCreate:
       type: object
       required: [locale, body, changeNote]

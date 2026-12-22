@@ -27,13 +27,15 @@ const bilingual = z.strictObject({ en: z.string(), sv: z.string() });
 const ulidSchema = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 /** shared.yaml `Id`: an opaque ID, a ULID with an optional type prefix such as `top_`. */
 const opaqueId = z.string().min(1).max(64);
+const expectedUpdatedAt = z.iso.datetime({ offset: true }).optional();
 const courseSchema = z.strictObject({
   title: bilingual,
   description: bilingual.optional(),
   premium: z.boolean().optional(),
   chapters: z.array(z.strictObject({ title: bilingual, lessonIds: z.array(ulidSchema) })).optional(),
+  expectedUpdatedAt,
 });
-const lessonSchema = z.strictObject({ title: bilingual, chapterIndex: z.number().int().min(0).optional(), premium: z.boolean().optional() });
+const lessonSchema = z.strictObject({ title: bilingual, chapterIndex: z.number().int().min(0).optional(), premium: z.boolean().optional(), expectedUpdatedAt });
 /** content.items.position is a Postgres integer. */
 const position = z.number().int().min(0).max(2_147_483_647).optional();
 const lessonUpdateSchema = z.strictObject({ title: bilingual, position });

@@ -970,6 +970,7 @@ export interface components {
                 title: components["schemas"]["BilingualText"];
             }[];
             description?: components["schemas"]["BilingualText"];
+            expectedUpdatedAt?: components["schemas"]["CmsExpectedUpdatedAt"];
             premium?: boolean;
             title: components["schemas"]["BilingualText"];
         };
@@ -1003,6 +1004,11 @@ export interface components {
             selection?: components["schemas"]["ExamSelection"];
             title: components["schemas"]["BilingualText"];
         };
+        /**
+         * Format: date-time
+         * @description The `CmsCourse.updatedAt` the change was made from. When the course has changed since, nothing is saved and the answer is `409 CONFLICT`. Absent, there is no check. Ignored when a course is created.
+         */
+        CmsExpectedUpdatedAt: string;
         CmsItem: {
             courseId?: components["schemas"]["Id"];
             itemId: components["schemas"]["Id"];
@@ -1010,7 +1016,7 @@ export interface components {
             latestVersion?: number;
             /** @description exercise items: the lesson of the latest version (ADR-0049). */
             lessonId?: components["schemas"]["Id"];
-            /** @description exercise items: order among the lesson's exercises (ADR-0049); lesson items: order among the course's lessons. */
+            /** @description exercise items: order among the lesson's exercises (ADR-0049). */
             position?: number;
             publishedVersion?: number;
             /** @description examQuestion and exercise items: the question that backs the item (ADR-0049). */
@@ -1022,6 +1028,7 @@ export interface components {
         CmsItemType: "lesson" | "exercise" | "visualization" | "examQuestion" | "examTemplate";
         CmsLessonCreate: {
             chapterIndex?: number;
+            expectedUpdatedAt?: components["schemas"]["CmsExpectedUpdatedAt"];
             premium?: boolean;
             title: components["schemas"]["BilingualText"];
         };
