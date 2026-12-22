@@ -58,4 +58,4 @@ Exam questions are not seeded. Content has no way yet to make an exam template r
 1. **Build and test locally:** `pnpm dev:setup`, `pnpm dev`, and `pnpm affected` before you push.
 2. **Pull request:** CI (`ci.yml`) runs lint, typecheck, unit tests, the database job and the security scans, and Vercel builds web and admin previews on `qmath-dev` ([CONTRIBUTING.md](../../CONTRIBUTING.md)).
 3. **Merge to `main`:** `deploy.yml` applies the migrations to `qmath-dev`, deploys, and runs the smoke checks.
-4. **Prod:** a reviewer other than the author approves the `prod` GitHub environment; the workflow migrates prod, promotes the tested deployment and runs the read-only smoke suite (CLAUDE.md §3). Rollback is RB-03.
+4. **Prod:** the maintainer runs the `deploy` workflow with a typed confirmation (ADR-0052); it migrates prod, builds and promotes the commit, and runs the read-only smoke suite (CLAUDE.md §3). Rollback is RB-03.
