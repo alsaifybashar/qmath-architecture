@@ -39,6 +39,12 @@ describe('exam solutions', () => {
     expect(html).not.toContain(m.solution + '</h3>');
   });
 
+  it('marks full, partial and no points, and nothing without a score', () => {
+    const graded = [1, 0.5, 0, undefined].map((score, i): ExamResultItem => ({ questionId: String(i), status: score === undefined ? 'PENDING_AI' : 'GRADED', maxScore: 1, ...(score === undefined ? {} : { score }) }));
+    const html = renderToStaticMarkup(<ResultItems items={graded} m={m} />);
+    expect([...html.matchAll(/data-mark="(\w+)"/g)].map((x) => x[1])).toEqual(['full', 'part', 'none']);
+  });
+
   it('shows question, answer, status and solution for graded, unanswered and NOT_GRADED items', async () => {
     const loaded = await load(review, state);
     if (!loaded.ok) throw new Error('expected the review');
