@@ -83,6 +83,7 @@ export async function cmsAction(formData: FormData): Promise<void> {
     const path = `/cms/courses/${courseId}`;
     const params = { params: Promise.resolve({ courseId }) };
     // The PUT replaces the whole course, so the chapters and premium saved now go back with it.
+    // shortcut: a lesson created between this read and the PUT drops off the course's list (the lesson survives); let the PUT keep omitted fields if editors hit it.
     const current = await callAdmin<AdminComponents['schemas']['CmsCourse'], [typeof params]>(getCourseRoute as Handler, path, {}, params);
     if (!current.ok) redirect(`/content?error=${encodeURIComponent(current.code)}${refOf(current.correlationId)}`);
     const { chapters, premium } = current.body;
