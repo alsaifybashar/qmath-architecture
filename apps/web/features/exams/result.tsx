@@ -7,7 +7,7 @@ import type { Locale } from '../../i18n/config';
 import { examsApi, type ApiResult, type ExamResult, type ExamResultItem } from './api';
 import { POLL_LIMIT_MS, pollDelay } from './clock';
 import { examMessages, problemText, type ExamMessages } from './messages';
-import { ReviewProblem, StudentAnswer, loadReview, type Review } from './review';
+import { ReviewProblem, StudentAnswer, loadReview, toggleSolutions, type Review, type SolutionsState } from './review';
 import { Markdown } from './stem';
 
 /** Every question with its grading, plus the question, the student's answer and the solution once `review` is loaded. */
@@ -57,32 +57,24 @@ export function ResultItems({ items, review, m }: { items: ExamResultItem[]; rev
 
 /** The graded questions. Solutions load on request, so the result itself stays one light call. */
 function Solutions({ locale, attemptId, items, m }: { locale: Locale; attemptId: string; items: ExamResultItem[]; m: ExamMessages }) {
+  const [state, setState] = useState<SolutionsState>({ open: false, busy: false });
+  return <SolutionsView {...{ locale, attemptId, items, m, state }} onToggle={() => void toggleSolutions(state, setState, () => loadReview(attemptId))} />;
+}
+
+export function SolutionsView({ locale, attemptId, items, m, state, onToggle }: { locale: Locale; attemptId: string; items: ExamResultItem[]; m: ExamMessages; state: SolutionsState; onToggle: () => void }) {
   const problems = useSaleMessages({ ...m, premiumRequired: m.solutionsPremium, unavailable: m.solutionsUnavailable });
-  const [review, setReview] = useState<ApiResult<Review>>();
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { open, busy, review } = state;
   const shown = open && review?.ok ? review.body : undefined;
-
-  async function toggle() {
-    if (busy) return;
-    if (open || review?.ok) return setOpen(!open);
-    setBusy(true);
-    const loaded = await loadReview(attemptId);
-    setBusy(false);
-    setReview(loaded);
-    setOpen(loaded.ok);
-  }
-
   return (
     <>
       <p>
         {/* aria-disabled, not disabled: the button keeps the keyboard focus while the solutions load. */}
-        <button type="button" aria-expanded={open} aria-disabled={busy} onClick={() => void toggle()}>
+        <button type="button" aria-expanded={open} aria-disabled={busy} onClick={onToggle}>
           {open ? m.hideSolutions : m.showSolutions}
         </button>
       </p>
       <p role="status">{busy ? m.loading : shown ? m.solutionsShown : null}</p>
-      {!busy && review && !review.ok ? <ReviewProblem problem={review.problem} locale={locale} attemptId={attemptId} m={problems} /> : null}
+      {review && !review.ok ? <ReviewProblem problem={review.problem} locale={locale} attemptId={attemptId} m={problems} /> : null}
       <ResultItems items={items} review={shown} m={m} />
     </>
   );

@@ -9,28 +9,47 @@ import { Markdown } from './stem';
 export type ReviewedQuestion = ExamReviewItem & { question?: ExamQuestion | undefined };
 export type Review = ReadonlyMap<string, ReviewedQuestion>;
 
-/** The review has no question texts, so those come from the attempt; without them the solutions still show. */
+/** The review has no question texts, so those come from the attempt. Either call failing fails the whole load, to retry. */
 export async function loadReview(attemptId: string, api: Pick<typeof examsApi, 'review' | 'state'> = examsApi): Promise<ApiResult<Review>> {
   const [review, state] = await Promise.all([api.review(attemptId), api.state(attemptId)]);
   if (!review.ok) return review;
-  const questions = new Map(state.ok ? state.body.questions.map((q) => [q.questionId, q]) : []);
+  if (!state.ok) return state;
+  const questions = new Map(state.body.questions.map((q) => [q.questionId, q]));
   return { ...review, body: new Map(review.body.items.map((i) => [i.questionId, { ...i, question: questions.get(i.questionId) }])) };
+}
+
+export interface SolutionsState {
+  open: boolean;
+  busy: boolean;
+  review?: ApiResult<Review>;
+}
+
+/** One press of the solutions button: loads on the first press and after a failure, else only opens or closes. */
+export async function toggleSolutions(state: SolutionsState, set: (next: SolutionsState) => void, load: () => Promise<ApiResult<Review>>): Promise<void> {
+  if (state.busy) return;
+  if (state.review?.ok) return set({ ...state, open: !state.open });
+  set({ open: false, busy: true });
+  const review = await load();
+  set({ open: review.ok, busy: false, review });
 }
 
 export function StudentAnswer({ reviewed, m }: { reviewed: ReviewedQuestion; m: ExamMessages }) {
   const { answer, question } = reviewed;
   const { text, unit } = toDraft(answer);
+  const options = Array.isArray(answer) ? answer.map(String) : question?.type === 'mc' && text !== '' ? [text] : [];
   return (
     <>
       <h3>{m.answerLabel}</h3>
       {typeof answer === 'boolean' ? (
         <p>{answer ? m.trueLabel : m.falseLabel}</p>
+      ) : options.length > 0 ? (
+        options.map((option) => (
+          <p key={option}>
+            <Markdown text={option} inline />
+          </p>
+        ))
       ) : text.trim() === '' ? (
         <p>{m.noAnswer}</p>
-      ) : question?.type === 'mc' ? (
-        <p>
-          <Markdown text={text} inline />
-        </p>
       ) : (
         <p className="qm-exam-written">{unit === undefined ? text : `${text} ${unit}`}</p>
       )}

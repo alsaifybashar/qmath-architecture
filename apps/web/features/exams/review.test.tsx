@@ -1,11 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { parseClientConfig } from '../../components/shell/client-config';
+import { ModuleStatusContext } from '../../components/shell/module-status';
 import type { ApiResult, ExamResultItem, ExamReview, ExamState, Problem } from './api';
 import { examMessages } from './messages';
+import type { SolutionsState } from './review';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/exams/A/result' }));
-const { ResultItems } = await import('./result');
-const { ReviewProblem, loadReview } = await import('./review');
+const { ResultItems, SolutionsView } = await import('./result');
+const { ReviewProblem, StudentAnswer, loadReview, toggleSolutions } = await import('./review');
 
 const m = examMessages('en');
 const items: ExamResultItem[] = [
@@ -50,10 +53,53 @@ describe('exam solutions', () => {
     expect(ai).toContain('Differentiate twice.');
   });
 
-  it('still shows solutions when the question texts fail, and reports the refusal when the review fails', async () => {
-    const loaded = await load(review, down);
-    expect(loaded.ok && loaded.body.get('mc')?.solution).toBe('Because $x^2$ grows.');
+  it('fails the load when either the review or the question texts fail', async () => {
+    expect(await load(review, down)).toEqual(down);
     expect(await load(down, state)).toEqual(down);
+  });
+
+  it('shows every option of an answer that lists several, and says so when the list is empty', () => {
+    const html = (answer: string[]) => renderToStaticMarkup(<StudentAnswer reviewed={{ questionId: 'mc', solution: 's', answer }} m={m} />);
+    expect(html(['$1$', 'none of *these*']).match(/class="katex"|<em>these<\/em>/g)).toHaveLength(2);
+    expect(html([])).toContain(m.noAnswer);
+  });
+
+  it('retries on the next press after a failed load, then opens and closes without loading again', async () => {
+    let now: SolutionsState = { open: false, busy: false };
+    const seen: SolutionsState[] = [];
+    const set = (next: SolutionsState) => void seen.push((now = next));
+    const loads = vi.fn(() => load(review, state)).mockImplementationOnce(() => load(review, down));
+    const view = () => renderToStaticMarkup(<SolutionsView locale="en" attemptId="A" items={items} m={m} state={now} onToggle={() => undefined} />);
+
+    await toggleSolutions(now, set, loads);
+    expect(seen[0]).toEqual({ open: false, busy: true });
+    expect(view()).toContain(m.loadFailed);
+    expect(view()).toContain(m.showSolutions);
+
+    await toggleSolutions(now, set, loads);
+    expect(view()).not.toContain(m.loadFailed);
+    expect(view()).toContain(m.hideSolutions);
+    expect(view()).toContain('Differentiate twice.');
+
+    await toggleSolutions(now, set, loads);
+    expect(view()).not.toContain('Differentiate twice.');
+    await toggleSolutions(now, set, loads);
+    expect(view()).toContain('Differentiate twice.');
+    await toggleSolutions({ open: false, busy: true }, set, loads);
+    expect(loads).toHaveBeenCalledTimes(2);
+  });
+
+  it('words a premium refusal for the solutions, and sells nothing while billing is off', () => {
+    const refused: SolutionsState = { open: false, busy: false, review: { ok: false, problem: { status: 403, code: 'TIER_REQUIRED' } } };
+    const html = (enabled: boolean) =>
+      renderToStaticMarkup(
+        <ModuleStatusContext value={{ statuses: parseClientConfig({ modules: { billing: { enabled } } }), settled: true }}>
+          <SolutionsView locale="en" attemptId="A" items={items} m={m} state={refused} onToggle={() => undefined} />
+        </ModuleStatusContext>,
+      );
+    expect(html(true)).toContain(m.solutionsPremium);
+    expect(html(false)).toContain(m.solutionsUnavailable);
+    expect(html(false)).not.toContain('Premium');
   });
 
   it.each<[string, Problem, string]>([
