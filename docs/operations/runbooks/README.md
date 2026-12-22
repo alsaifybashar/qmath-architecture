@@ -50,7 +50,7 @@ The procedure is [rb-01-database-restore.md](rb-01-database-restore.md): trigger
 
 ## RB-03 Vercel instant rollback
 
-The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step 1 is automated by ops-run `rollback`.
+The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step 1 is automated by ops-run `rollback` for web and admin; roll the grader back by hand.
 
 - **Trigger:** error-rate spike in Sentry after a deploy; failed post-deploy smoke test; a broken user journey reported.
 - **Diagnosis:** compare the current deployment with the previous one (Vercel deployments list, Sentry release tag). Check whether the deploy shipped a migration.

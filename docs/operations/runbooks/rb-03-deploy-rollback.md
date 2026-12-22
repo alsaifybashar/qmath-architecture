@@ -43,8 +43,8 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
   2. **Freeze prod** (`DEPLOY_FREEZE=true`) so nothing promotes over the rollback. Vercel itself stops auto-assigning production domains while a rollback is active.
   3. **Migrations are left in place.** They are backward compatible by rule (expand → backfill → contract), so the old deployment runs on the new schema. If one is not, ship a forward fix migration through the normal pipeline. Never restore the database to undo a schema change (README §14.2). Only data damage goes to RB-01.
   4. Open the incident (PB-02) for SEV1 or SEV2. Record the break-glass reason (ADR-0048).
-  5. Fix on `main`, then release the freeze and promote the fixed deployment: start a release, or **Promote** in the Vercel dashboard (also clears the rollback state).
-- **Rollback of the rollback:** promote the newer deployment again (step 5).
+  5. Fix on `main`, then release the freeze and promote the fixed deployment: start a release (its promotion also clears the rollback state).
+- **Rollback of the rollback:** **Promote** the newer deployment again in the Vercel dashboard.
 - **Escalation:** owner → backup. Vercel support only if rollback itself fails.
 - **Rehearsal:** quarterly (README §14.4). Roll back the dev project `qmath-web` first, check the smoke paths, promote forward again, and write down the minutes it took.
 

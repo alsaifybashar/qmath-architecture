@@ -96,7 +96,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 | | local | dev | prod |
 |---|---|---|---|
 | Database and auth | `supabase start` (Docker) | Supabase project `qmath-dev` (Micro), synthetic data only | Supabase project `qmath-prod` (Small at launch), `eu-central-1` |
-| Apps | `pnpm dev` | Vercel preview deployments, one per PR, against `qmath-dev` | Vercel production deployments of `main` |
+| Apps | `pnpm dev` | Vercel projects `qmath-*`: a preview per PR and a deployment of `main`, all against `qmath-dev` | Vercel projects `qmath-*-prod`, built only by a release (§14.1) |
 | Domains | localhost | `*.vercel.app` previews, `app.dev.qmath.<tld>` | `app.qmath.<tld>`, `admin.qmath.<tld>` |
 | Bedrock | mocked; optional dev role | dev role, Budgets cap USD 15/month | prod role, dynamic AI cap (§5.4) |
 | Stripe | test mode | test mode | live, restricted key |

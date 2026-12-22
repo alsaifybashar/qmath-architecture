@@ -25,7 +25,7 @@
    - trust policy: [`vercel-oidc-trust-prod-web.json`](../../ops/aws/vercel-oidc-trust-prod-web.json) and [`vercel-oidc-trust-prod-admin.json`](../../ops/aws/vercel-oidc-trust-prod-admin.json) (the `qmath-web-prod` and `qmath-admin-prod` projects, `production` environment only; ADR-0052);
    - permissions: [`bedrock-invoke-eu.json`](../../ops/aws/bedrock-invoke-eu.json) plus the S3 statement in §4;
    - maximum session duration 1 h.
-4. Create `qmath-dev-vercel-runtime` with the same files, but in the trust policy replace `environment:production` with `environment:preview` and `environment:development`, and attach a dev Budgets cap of USD 15/month.
+4. Create `qmath-dev-vercel-runtime` with the same permissions and the trust policy [`vercel-oidc-trust-dev-web.json`](../../ops/aws/vercel-oidc-trust-dev-web.json) (previews of `qmath-web` only), and attach a dev Budgets cap of USD 15/month.
 5. Set the Vercel environment variables `AWS_ROLE_ARN` (per environment) and `AWS_REGION=eu-north-1`. In code, use `awsCredentialsProvider({ roleArn })` from `@vercel/functions/oidc` with the AWS SDK `BedrockRuntimeClient`. Only the tutor module creates that client (ADR-0015).
 6. Test: from a preview deployment, call `ConverseStream` on the Haiku `eu.` profile; then confirm that a `us.` or `global.` profile ID is denied.
 

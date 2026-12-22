@@ -1,6 +1,6 @@
 # ADR-0052: Separate production Vercel projects and a manual release
 
-- **Status:** Accepted (2026-12-22). Decided by the maintainer. Partly supersedes [ADR-0048](ADR-0048-single-maintainer-approvals.md): the bullet "Prod releases", and in "Operating model" and "Break-glass" the `prod` reviewer and the separate `prod-breakglass` environment. The rest of ADR-0048 is unchanged.
+- **Status:** Accepted (2026-12-22). Decided by the maintainer. Partly supersedes [ADR-0048](ADR-0048-single-maintainer-approvals.md): the bullet "Prod releases", and in "Operating model" and "Break-glass" the `prod` reviewer and the separate `prod-breakglass` environment. Also supersedes the two delivery bullets of [ADR-0043](ADR-0043-managed-platform-vercel-supabase.md) that let the Git integration deploy prod from `main` and put an approval on promotion. The rest of both ADRs is unchanged.
 - **Sources:** ADR-0043, ADR-0048; README §2, §14.1; CLAUDE.md §3; [RB-03](../../operations/runbooks/rb-03-deploy-rollback.md); [GitHub deployment protection rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments); [Vercel staged production deployments](https://vercel.com/docs/deployments/promoting-a-deployment).
 
 ## Context

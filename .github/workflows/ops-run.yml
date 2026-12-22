@@ -27,7 +27,7 @@ on:
         type: string
         required: false
       admin_deployment:
-        description: "rollback: qmath-admin deployment URL or id to restore"
+        description: "rollback: qmath-admin-prod deployment URL or id to restore"
         type: string
         required: false
       breakglass:
