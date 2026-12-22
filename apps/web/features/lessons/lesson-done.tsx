@@ -9,9 +9,9 @@ import { markDone, type Counts, type SaveState } from './progress';
 
 function saveMessage(state: SaveState, counts: Counts, locale: Locale, m: LessonMessages): string | null {
   if (state === 'saved') return m.saved(counts.done, counts.total);
-  if (state === 'queued') return m.saveQueued;
   if (typeof state === 'string' || state.status === 401) return null;
-  return state.code === 'MAINTENANCE' ? (state.message?.[locale] ?? m.saveMaintenance) : m.saveFailed;
+  const why = state.code === 'MAINTENANCE' ? (state.message?.[locale] ?? m.saveMaintenance) : state.queued ? m.saveLater : m.saveFailed;
+  return state.queued ? `${why} ${m.saveKept}` : why;
 }
 
 export function LessonDoneView({ done, state, counts, locale, onMark }: { done: boolean; state: SaveState; counts: Counts; locale: Locale; onMark: () => void }) {

@@ -1,9 +1,8 @@
 'use client';
 
-import { useActionState, useEffect, type ReactNode } from 'react';
+import { useActionState, type ReactNode } from 'react';
 import { enrolTotp, verifyTotp, type ActionState, type TotpEnrolment } from './actions';
 import type { Locale } from '../../i18n/config';
-import { clearQueue } from '../lessons/save-queue';
 import type { AccountMessages } from './messages';
 
 const OK: ReadonlySet<string> = new Set(['signUpSent', 'resetSent', 'passwordChanged', 'saved', 'deletionScheduled']);
@@ -22,9 +21,6 @@ export function ActionForm({
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const { result } = state;
-  useEffect(() => {
-    if (result === 'deletionScheduled') clearQueue();
-  }, [result]);
   return (
     <form action={formAction} className="qm-form">
       {children}

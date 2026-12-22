@@ -45,18 +45,26 @@ const me = () => call<ProfileComponents['schemas']['Profile']>('/profile/v1/me',
 export const canWait = ({ status }: Problem) => status === 0 || status === 429 || status >= 500;
 
 /** On sign-out and account deletion. */
-export const clearQueue = () => void write([]);
+export const clearQueue = () => {
+  write([]);
+};
 
 export const dequeue = (lessonId: string) => {
   const entries = read();
   if (entries.some((e) => e.lessonId === lessonId)) write(entries.filter((e) => e.lessonId !== lessonId));
 };
 
-/** False when it could not be kept: fully offline, nobody can say whose it is. */
+/**
+ * False when it could not be kept: fully offline, nobody can say whose it is.
+ * shortcut: `me` is asked after the retries, so switching accounts in another tab meanwhile names the wrong student; ask at the press if that ever matters.
+ */
 export async function enqueue(lessonId: string, timeSpentSec: number, now = Date.now()): Promise<boolean> {
   const who = await me();
   if (!who.ok || typeof who.body.userId !== 'string') return false;
-  return write([...read().filter((e) => e.lessonId !== lessonId), { lessonId, timeSpentSec, userId: who.body.userId, at: now }]);
+  const { userId } = who.body;
+  const entries = read();
+  const before = entries.find((e) => e.lessonId === lessonId && e.userId === userId);
+  return write([...entries.filter((e) => e.lessonId !== lessonId), { lessonId, timeSpentSec: Math.max(timeSpentSec, before?.timeSpentSec ?? 0), userId, at: now }]);
 }
 
 /** Sends what waits, once each, and drops what is sent, refused, older than 7 days or another student's. */

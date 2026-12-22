@@ -47,7 +47,7 @@ export function countDone(outline: Outline, done: DoneLessons): Counts {
   return { done: lessons.filter((l) => done.has(l.lessonId)).length, total: lessons.length };
 }
 
-export type SaveState = 'idle' | 'saving' | 'saved' | 'queued' | Problem;
+export type SaveState = 'idle' | 'saving' | 'saved' | (Problem & { queued?: boolean });
 
 /**
  * Saves the lesson as completed, with the retries of the exercise checker; after that it waits on
@@ -60,5 +60,5 @@ export async function markDone(lessonId: string, timeSpentSec: number, set: (sta
     dequeue(lessonId);
     onDone();
     set('saved');
-  } else set(canWait(saved.problem) && (await enqueue(lessonId, timeSpentSec)) ? 'queued' : saved.problem);
+  } else set(canWait(saved.problem) && (await enqueue(lessonId, timeSpentSec)) ? { ...saved.problem, queued: true } : saved.problem);
 }

@@ -19,9 +19,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the queue of unsaved lessons', () => {
-  it('keeps only the lesson, its seconds, the student and the time, once per lesson', async () => {
+  it('keeps only the lesson, its seconds, the student and the time, once per lesson with its longest time', async () => {
     await enqueue('L1', 10, NOW);
     expect(await enqueue('L1', 95, NOW)).toBe(true);
+    await enqueue('L1', 5, NOW);
     expect(stored()).toEqual([{ lessonId: 'L1', timeSpentSec: 95, userId: 'ME', at: NOW }]);
   });
 
@@ -73,6 +74,15 @@ describe('the queue of unsaved lessons', () => {
     await flushQueue(send, NOW + 7 * DAY);
     expect(store.size).toBe(0);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('keeps a lesson that another tab adds while it sends', async () => {
+    await enqueue('L1', 95, NOW);
+    await flushQueue(async () => {
+      await enqueue('L2', 30, NOW);
+      return saved;
+    }, NOW);
+    expect(stored().map((e) => e.lessonId)).toEqual(['L2']);
   });
 
   it('survives a damaged entry, and is empty after sign-out', async () => {
