@@ -102,6 +102,10 @@ button:disabled {
   cursor: not-allowed;
 }
 
+button[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
 .qm-actions {
   display: flex;
   flex-wrap: wrap;

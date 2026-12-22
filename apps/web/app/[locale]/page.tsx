@@ -1,6 +1,17 @@
+import { sessionAccessToken } from '@qmath/authz';
 import { notFound } from 'next/navigation';
+import { homePath, sessionClient } from '../../features/account/session';
 import { isLocale } from '../../i18n/config';
 import { getMessages } from '../../i18n/messages';
+
+/** Only picks which links to show; a session that cannot be read counts as signed out. */
+async function isSignedIn(): Promise<boolean> {
+  try {
+    return (await sessionAccessToken(await sessionClient())) !== undefined;
+  } catch {
+    return false;
+  }
+}
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -10,17 +21,27 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     <>
       <h1>{home.heading}</h1>
       <p>{home.lead}</p>
-      <p className="qm-actions">
-        <a className="qm-button" href={`/${locale}/sign-up`}>
-          {home.createAccount}
-        </a>
-        <a className="qm-button qm-button-secondary" href={`/${locale}/sign-in`}>
-          {home.signIn}
-        </a>
-      </p>
-      <p>
-        <a href={`/${locale}/courses`}>{home.browseCourses}</a>
-      </p>
+      {(await isSignedIn()) ? (
+        <p>
+          <a className="qm-button" href={homePath(locale)}>
+            {home.dashboard}
+          </a>
+        </p>
+      ) : (
+        <>
+          <p className="qm-actions">
+            <a className="qm-button" href={`/${locale}/sign-up`}>
+              {home.createAccount}
+            </a>
+            <a className="qm-button qm-button-secondary" href={`/${locale}/sign-in`}>
+              {home.signIn}
+            </a>
+          </p>
+          <p>
+            <a href={`/${locale}/courses`}>{home.browseCourses}</a>
+          </p>
+        </>
+      )}
       <div className="qm-card-grid">
         {home.points.map(({ title, text }) => (
           <section key={title} className="qm-card">
