@@ -40,9 +40,18 @@ export function InboxView({ locale }: { locale: Locale }) {
   if (items === 'signedOut') return <SignInPrompt locale={locale} />;
   if (items === 'failed') {
     return (
-      <p role="status" className="qm-notice">
-        {m.unavailable}
-      </p>
+      <div className="qm-notice">
+        <p role="status">{m.unavailable}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setItems(undefined);
+            void load();
+          }}
+        >
+          {m.retry}
+        </button>
+      </div>
     );
   }
   const when = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
@@ -54,14 +63,14 @@ export function InboxView({ locale }: { locale: Locale }) {
         </button>
       ) : null}
       <p role="status">{notice}</p>
-      {items.length === 0 ? <p>{m.empty}</p> : null}
+      {items.length === 0 ? <p className="qm-panel qm-inbox-empty">{m.empty}</p> : null}
       <ul className="qm-inbox-list">
         {items.map((n) => {
           const href = inboxHref(n.link, locale);
           return (
             <li key={n.notificationId} data-read={n.read}>
               <h2>
-                {n.read ? null : <span className="qm-inbox-unread">{m.unread}: </span>}
+                {n.read ? null : <span className="qm-inbox-unread">{m.unread}</span>}{' '}
                 {n.title[locale]}
               </h2>
               <p>{n.body[locale]}</p>

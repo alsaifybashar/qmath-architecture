@@ -10,6 +10,18 @@ import { examMessages, problemText, type ExamMessages } from './messages';
 import { ReviewProblem, StudentAnswer, loadReview, toggleSolutions, type Review, type SolutionsState } from './review';
 import { Markdown } from './stem';
 
+/** The outcome at a glance, beside the words: full marks, some, or none. Nothing while there is no score. */
+function Mark({ score, maxScore }: { score: number | undefined; maxScore: number | undefined }) {
+  if (score === undefined || !maxScore) return null;
+  const mark = score >= maxScore ? 'full' : score > 0 ? 'part' : 'none';
+  return (
+    <svg aria-hidden="true" className="qm-exam-mark" data-mark={mark} width="22" height="22" viewBox="0 0 22 22">
+      <circle cx="11" cy="11" r="11" />
+      <path d={{ full: 'M6.5 11.3l3 3 6-6.5', part: 'M6.5 11h9', none: 'M7.5 7.5l7 7m0-7l-7 7' }[mark]} />
+    </svg>
+  );
+}
+
 /** Every question with its grading, plus the question, the student's answer and the solution once `review` is loaded. */
 export function ResultItems({ items, review, m }: { items: ExamResultItem[]; review?: Review | undefined; m: ExamMessages }) {
   return (
@@ -17,17 +29,21 @@ export function ResultItems({ items, review, m }: { items: ExamResultItem[]; rev
       {items.map((item, i) => {
         const reviewed = review?.get(item.questionId);
         return (
-          <li key={item.questionId}>
+          <li key={item.questionId} className="qm-panel">
             <h2>{m.question(i + 1, items.length)}</h2>
             {reviewed?.question ? <Markdown text={reviewed.question.stem} /> : null}
-            <p>
-              <strong>{m.status[item.status]}</strong>
-              {item.score !== undefined && item.maxScore !== undefined ? ` · ${m.points(item.score, item.maxScore)}` : null}
+            <p className="qm-exam-grade">
+              <Mark score={item.score} maxScore={item.maxScore} />
+              <span>
+                <strong>{m.status[item.status]}</strong>
+                {item.score !== undefined && item.maxScore !== undefined ? ` · ${m.points(item.score, item.maxScore)}` : null}
+              </span>
             </p>
             {reviewed ? <StudentAnswer reviewed={reviewed} m={m} /> : null}
             {item.feedback ? <Markdown text={item.feedback} /> : null}
             {item.steps && item.steps.length > 0 ? (
-              <table>
+              <div className="qm-exam-steps" role="group" aria-label={m.steps} tabIndex={0}>
+                <table>
                 <caption>{m.steps}</caption>
                 <tbody>
                   {item.steps.map((s, j) => (
@@ -40,7 +56,8 @@ export function ResultItems({ items, review, m }: { items: ExamResultItem[]; rev
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                </table>
+              </div>
             ) : null}
             {reviewed ? (
               <>
@@ -136,8 +153,14 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
   return (
     <>
       {back}
-      {r.score !== undefined && r.maxScore !== undefined ? <p className="qm-exam-total">{m.total(r.score, r.maxScore)}</p> : null}
-      {r.passed === undefined ? null : <p>{r.passed ? m.passed : m.failed}</p>}
+      {/* A maximum of 0 means that nothing could be graded: no total, and not a fail either. */}
+      {r.score !== undefined && r.maxScore ? (
+        <div className="qm-card qm-exam-summary" data-passed={r.passed}>
+          <p className="qm-exam-total">{m.total(r.score, r.maxScore)}</p>
+          <progress value={r.score} max={r.maxScore} aria-label={m.total(r.score, r.maxScore)} />
+          {r.passed === undefined ? null : <p>{r.passed ? m.passed : m.failed}</p>}
+        </div>
+      ) : null}
       {r.gradingStatus === 'COMPLETE' ? null : (
         <div role="status" className="qm-notice">
           <p>{gaveUp ? m.gradingGaveUp : m.stillGrading}</p>

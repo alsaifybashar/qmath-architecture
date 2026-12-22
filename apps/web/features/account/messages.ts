@@ -1,4 +1,5 @@
 import type { Locale } from '../../i18n/config';
+import type { ShownKind } from './notification-preferences';
 
 export type ResultKey =
   | 'signInFailed'
@@ -42,8 +43,6 @@ export interface AccountMessages {
   displayName: string;
   language: string;
   timezone: string;
-  theme: string;
-  themes: Record<'system' | 'light' | 'dark', string>;
   save: string;
   passwordHeading: string;
   newPassword: string;
@@ -73,6 +72,12 @@ export interface AccountMessages {
   exportAvailableUntil: string;
   exportDownloadFailed: string;
   exportListUnavailable: string;
+  notificationsHeading: string;
+  notificationsLead: string;
+  notificationsLoading: string;
+  notificationsUnavailable: string;
+  notificationKinds: Record<ShownKind, string>;
+  notificationsSave: string;
   results: Record<ResultKey, string>;
 }
 
@@ -102,8 +107,6 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     displayName: 'Display name',
     language: 'Language',
     timezone: 'Time zone',
-    theme: 'Theme',
-    themes: { system: 'Follow the device', light: 'Light', dark: 'Dark' },
     save: 'Save',
     passwordHeading: 'Password',
     newPassword: 'New password',
@@ -139,6 +142,16 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     exportAvailableUntil: 'Available until {date}',
     exportDownloadFailed: 'The download could not start. Try again.',
     exportListUnavailable: 'Your requests cannot be shown right now. Try again in a few minutes.',
+    notificationsHeading: 'Email notifications',
+    notificationsLead: 'Choose what we send you by email. Your inbox in Qmath does not change. We always email you about your account itself, for example when your data is ready.',
+    notificationsLoading: 'Loading your choices…',
+    notificationsUnavailable: 'Your email choices cannot be shown right now. Try again in a few minutes.',
+    notificationKinds: {
+      reminders: 'Reminders from your planner and about your streak',
+      digest: 'Your plan for the day, on days when something is due',
+      examResults: 'Exam results',
+    },
+    notificationsSave: 'Save email choices',
     results: {
       signInFailed: 'Sign-in failed. Check your email and password, and that your email address is confirmed.',
       signUpSent: 'Check your inbox: we sent a link to confirm your email address.',
@@ -180,8 +193,6 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     displayName: 'Visningsnamn',
     language: 'Språk',
     timezone: 'Tidszon',
-    theme: 'Tema',
-    themes: { system: 'Följ enheten', light: 'Ljust', dark: 'Mörkt' },
     save: 'Spara',
     passwordHeading: 'Lösenord',
     newPassword: 'Nytt lösenord',
@@ -217,6 +228,16 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     exportAvailableUntil: 'Tillgänglig till {date}',
     exportDownloadFailed: 'Nedladdningen kunde inte starta. Försök igen.',
     exportListUnavailable: 'Dina begäranden kan inte visas just nu. Försök igen om några minuter.',
+    notificationsHeading: 'Mejlaviseringar',
+    notificationsLead: 'Välj vad vi skickar till dig via mejl. Din inkorg i Qmath påverkas inte. Vi mejlar alltid om själva kontot, till exempel när dina uppgifter är klara att ladda ned.',
+    notificationsLoading: 'Laddar dina val…',
+    notificationsUnavailable: 'Dina mejlval kan inte visas just nu. Försök igen om några minuter.',
+    notificationKinds: {
+      reminders: 'Påminnelser från din planering och om din svit',
+      digest: 'Dagens plan, de dagar då något ska vara klart',
+      examResults: 'Provresultat',
+    },
+    notificationsSave: 'Spara mejlval',
     results: {
       signInFailed: 'Inloggningen misslyckades. Kontrollera e-post och lösenord, och att din e-postadress är bekräftad.',
       signUpSent: 'Titta i inkorgen: vi har skickat en länk för att bekräfta din e-postadress.',

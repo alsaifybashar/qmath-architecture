@@ -9,6 +9,7 @@ import type { ApiResult, Problem } from '../exams/api';
 import { AnswerInput } from '../exams/attempt';
 import { examMessages } from '../exams/messages';
 import { Markdown } from '../exams/stem';
+import { CrossIcon, TickIcon } from '../lessons/icons';
 import { exercisesApi, isGrading, latestAttempts, pollAttempt, resume, shownOf, withRetry, type Attempt, type Exercise, type Shown } from './api';
 import { exerciseMessages, problemText, resultLine, type ExerciseMessages } from './messages';
 
@@ -74,7 +75,7 @@ function ExerciseItem({ exercise, n, locale, m, latest }: { exercise: Exercise; 
   const id = `exercise-${exercise.exerciseId}`;
   return (
     <li>
-      <section aria-labelledby={id}>
+      <section aria-labelledby={id} className="qm-exercise">
         <h3 id={id}>{m.exercise(n)}</h3>
         <Markdown text={exercise.stem} />
         <form onSubmit={(event) => void submit(event)}>
@@ -93,7 +94,8 @@ function ExerciseItem({ exercise, n, locale, m, latest }: { exercise: Exercise; 
           {check.busy ? <p>{m.checking}</p> : null}
           {problem && !fieldRejected ? <p className="qm-notice">{rejected ? m.rejected : problemText(m, locale, problem, m.checkFailed)}</p> : null}
           {shown ? (
-            <p>
+            <p className="qm-exercise-result">
+              {shown.status === 'GRADED' ? shown.correct ? <TickIcon /> : <CrossIcon /> : null}
               <strong>{resultLine(m, e, shown)}</strong>
             </p>
           ) : null}
@@ -199,7 +201,7 @@ function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }
           <p>{problemText(m, locale, list.problem, m.loadFailed)}</p>
         </div>
       ) : (
-        <ol className="qm-exam-questions">
+        <ol className="qm-exercises">
           {list.body.items.map((exercise, i) => (
             <ExerciseItem key={exercise.exerciseId} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest?.get(exercise.exerciseId)} />
           ))}

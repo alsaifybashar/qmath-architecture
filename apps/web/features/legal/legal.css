@@ -1,0 +1,27 @@
+.qm-legal {
+  max-width: 40rem;
+  margin-inline: auto;
+}
+
+/* Outfit's "0" is wide: 52ch is about 70 characters a line. */
+.qm-legal :is(p, ul) {
+  max-width: 52ch;
+}
+
+.qm-legal h1 {
+  font-size: clamp(2.25rem, 4vw, 3rem);
+}
+
+.qm-legal h2 {
+  margin-top: 2.25rem;
+}
+
+.qm-legal ul {
+  box-sizing: border-box;
+  padding-left: 1.25rem;
+}
+
+.qm-legal li {
+  margin-block: var(--qm-space-2);
+  overflow-wrap: break-word;
+}

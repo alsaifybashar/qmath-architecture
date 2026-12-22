@@ -15,6 +15,13 @@
     "signIn": "Sign in",
     "dashboard": "Go to your dashboard",
     "browseCourses": "Browse courses without an account",
+    "sample": {
+      "label": "Example of an exercise: a limit with its graph, the answer marked correct, and the solution.",
+      "heading": "Exercise 1",
+      "task": "Compute",
+      "correct": "Correct · 1 / 1 points",
+      "solution": "Solution"
+    },
     "points": [
       {
         "title": "Lessons",

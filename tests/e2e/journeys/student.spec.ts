@@ -71,7 +71,7 @@ test.describe('student journey: sign-up → lesson → tutor → exam → dashbo
     }).toPass(SETTLE);
     await page.goto('/en/dashboard');
     const strengths = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Strengths' }) });
-    await see(strengths.getByRole('progressbar', { name: 'Topic 1' })).toBeVisible();
+    await see(strengths.getByRole('progressbar', { name: 'Limits' })).toBeVisible();
   });
 });
 

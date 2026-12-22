@@ -1,34 +1,67 @@
-.qm-planner {
+.qm-planner,
+.qm-planner-side {
   display: grid;
-  gap: var(--qm-space-6);
-  max-width: 48rem;
+  gap: 1.25rem;
+  align-content: start;
+}
+
+.qm-planner > *,
+.qm-planner-side > * {
+  min-width: 0;
+}
+
+.qm-planner-panel {
+  padding: clamp(1.25rem, 2vw, 1.75rem);
+}
+
+.qm-planner-panel h2 {
+  font-size: 1.125rem;
+}
+
+.qm-planner p[role='status']:empty {
+  margin: 0;
+}
+
+.qm-planner-habits p {
+  margin: 0;
+}
+
+.qm-planner-habits .qm-number {
+  margin-right: var(--qm-space-1);
+}
+
+.qm-planner-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-4);
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
 }
 
 .qm-habit-chain {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
   gap: 4px;
+  margin: var(--qm-space-4) 0 0;
   padding-left: 0;
   list-style: none;
 }
 
 .qm-habit-chain li span {
   display: block;
-  width: 1.25rem;
-  height: 1.25rem;
+  box-sizing: border-box;
+  height: 1.375rem;
   border: 1px solid var(--qm-border);
   border-radius: 3px;
-  background: var(--qm-bg);
 }
 
 .qm-habit-chain li[data-active='true'] span {
-  border-color: var(--qm-accent);
-  background: var(--qm-accent);
+  border-color: var(--qm-good);
+  background: var(--qm-good);
 }
 
 .qm-planner-items {
-  display: grid;
-  gap: var(--qm-space-2);
+  margin: 0;
   padding-left: 0;
   list-style: none;
 }
@@ -36,48 +69,129 @@
 .qm-planner-items > li {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--qm-space-2) var(--qm-space-4);
+  gap: var(--qm-space-3) var(--qm-space-4);
   align-items: center;
-  padding: var(--qm-space-2) var(--qm-space-4);
-  border: 1px solid var(--qm-border);
-  border-radius: var(--qm-radius);
+  justify-content: space-between;
+  padding-block: var(--qm-space-4);
+}
+
+.qm-planner-items > li + li {
+  border-top: 1px solid var(--qm-hairline);
+}
+
+.qm-planner-items > li:first-child {
+  padding-top: 0;
+}
+
+.qm-planner-items > li:last-child {
+  padding-bottom: 0;
+}
+
+.qm-planner-what {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.qm-planner-what strong {
+  font-weight: 400;
+  font-size: 1.125rem;
 }
 
 .qm-planner-items > li[data-completed='true'] strong {
+  color: var(--qm-muted);
   text-decoration: line-through;
 }
 
-.qm-planner-type {
-  font-size: var(--qm-text-sm);
-  color: var(--qm-muted);
+.qm-planner-done {
+  color: var(--qm-good);
+}
+
+.qm-planner-overdue,
+.qm-planner-error {
+  color: var(--qm-bad);
 }
 
 .qm-planner-overdue {
-  font-weight: 600;
-  color: var(--qm-warning-text);
+  font-weight: 500;
 }
 
 .qm-planner-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--qm-space-2);
-  margin-left: auto;
+}
+
+.qm-planner-actions button {
+  padding-inline: var(--qm-space-4);
+  font-size: var(--qm-text-sm);
 }
 
 .qm-planner-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--qm-space-2) var(--qm-space-4);
-  align-items: end;
+  display: grid;
+  gap: var(--qm-space-4);
+  width: 100%;
 }
 
-.qm-planner-form label {
+.qm-planner-form p {
+  margin: 0;
+}
+
+.qm-planner-form label,
+.qm-planner-feed-url {
   display: grid;
   gap: var(--qm-space-1);
+}
+
+.qm-planner-form :is(input:not([type='checkbox']), select),
+.qm-planner-feed-url input {
+  width: 100%;
 }
 
 .qm-planner-form label:has(> input[type='checkbox']) {
   display: flex;
   gap: var(--qm-space-2);
   align-items: center;
+  min-height: 2.75rem;
+}
+
+.qm-planner-form input[type='checkbox'] {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.qm-planner-feed-url {
+  margin-bottom: var(--qm-space-4);
+}
+
+@media (min-width: 48rem) {
+  .qm-planner-habits {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 3rem;
+    align-items: end;
+  }
+
+  .qm-planner-habits h2 {
+    grid-column: 1 / -1;
+  }
+
+  .qm-habit-chain {
+    grid-template-columns: repeat(28, 1fr);
+    margin-top: 0;
+  }
+}
+
+@media (min-width: 64rem) {
+  .qm-planner {
+    grid-template-columns: minmax(0, 1fr) 26rem;
+  }
+
+  .qm-planner-habits {
+    grid-column: 1 / -1;
+  }
+
+  .qm-planner > .qm-planner-panel {
+    align-self: start;
+  }
 }

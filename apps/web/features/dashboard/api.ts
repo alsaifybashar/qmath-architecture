@@ -1,4 +1,5 @@
 import type { AdaptiveComponents } from '@qmath/contracts/api';
+import type { Catalog } from '../lessons/bundles';
 
 type Schemas = AdaptiveComponents['schemas'];
 export type Dashboard = Schemas['Dashboard'];
@@ -29,12 +30,21 @@ export const dashboardApi = {
     call<undefined>(`/recommendations/${encodeURIComponent(recommendationId)}/dismiss`, { method: 'POST', body: JSON.stringify(snoozeDays === undefined ? {} : { snoozeDays }) }),
 };
 
+/** Where a "study next" item leads. An exercise has no page of its own, so it opens its course; without a course, the course list. */
+export function studyHref(locale: string, { type, id, courseId }: Pick<Recommendation, 'type' | 'id' | 'courseId'>): string {
+  if (type === 'exam') return `/${locale}/exams`;
+  if (!courseId) return `/${locale}/courses`;
+  const course = `/${locale}/courses/${encodeURIComponent(courseId)}`;
+  return type === 'lesson' ? `${course}/lessons/${encodeURIComponent(id)}` : course;
+}
+
 /**
- * Where a "study next" item leads. The recommendation names only its type and ID (no course), so a lesson opens the
- * course list and an exam the exam list.
+ * Topic names by ID, over all courses. A topic can be missing: only those of a published item are listed. A malformed
+ * one is skipped, so a bad catalogue never takes the dashboard down.
  */
-export function studyHref(locale: string, rec: Pick<Recommendation, 'type'>): string {
-  return `/${locale}/${rec.type === 'exam' || rec.type === 'exercise' ? 'exams' : 'courses'}`;
+export function topicNames(catalog: Catalog): ReadonlyMap<string, string> {
+  const topics = catalog.courses.flatMap((c) => (Array.isArray(c.topics) ? c.topics : []));
+  return new Map(topics.filter((t) => typeof t?.title === 'string').map((t) => [t.topicId, t.title]));
 }
 
 /** Points for an SVG polyline of mastery over time in a `width` x `height` box (mastery is 0–1). */
