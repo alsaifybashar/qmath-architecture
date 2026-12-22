@@ -10,6 +10,8 @@ export interface ShellMessages {
   signIn: string;
   createAccount: string;
   unavailableBadge: string;
+  /** After the number, as in "3 unread". */
+  unread: string;
   maintenanceHeading: string;
   maintenanceBody: string;
   comingSoon: string;
@@ -37,6 +39,7 @@ const MESSAGES: Record<Locale, ShellMessages> = {
     signIn: 'Sign in',
     createAccount: 'Create an account',
     unavailableBadge: '(unavailable)',
+    unread: 'unread',
     maintenanceHeading: 'Temporarily unavailable',
     maintenanceBody: 'This part of Qmath is under maintenance. Lessons and the rest of the app still work.',
     comingSoon: 'This section is on its way.',
@@ -61,6 +64,7 @@ const MESSAGES: Record<Locale, ShellMessages> = {
     signIn: 'Logga in',
     createAccount: 'Skapa konto',
     unavailableBadge: '(ej tillgänglig)',
+    unread: 'olästa',
     maintenanceHeading: 'Tillfälligt otillgänglig',
     maintenanceBody: 'Den här delen av Qmath har underhåll. Lektionerna och resten av appen fungerar som vanligt.',
     comingSoon: 'Den här delen kommer snart.',

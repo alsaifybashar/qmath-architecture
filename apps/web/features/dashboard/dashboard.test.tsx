@@ -1,6 +1,8 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import { call, progressLine, studyHref } from './api';
+import { Progress } from './dashboard-view';
 import { dashboardMessages } from './messages';
 
 describe('progressLine', () => {
@@ -8,6 +10,23 @@ describe('progressLine', () => {
     expect(progressLine([{ mastery: 0 }, { mastery: 0.5 }, { mastery: 1.2 }], 100, 50)).toBe('0.0,50.0 50.0,25.0 100.0,0.0');
     expect(progressLine([{ mastery: 0.25 }], 100, 40)).toBe('0.0,30.0');
     expect(progressLine([], 100, 40)).toBe('');
+  });
+});
+
+describe('Progress', () => {
+  const chart = (points: { date: string; mastery: number }[]) => renderToStaticMarkup(<Progress points={points} locale="sv" m={dashboardMessages('sv')} />);
+
+  it('shows the latest mastery with a local decimal, and describes the line in words', () => {
+    const html = chart([{ date: '2026-12-01', mastery: 0.41 }, { date: '2026-12-22', mastery: 0.733 }]);
+    expect(html).toContain('73<small>,3</small>');
+    expect(html).toContain('aria-label="Behärskning från 1 dec. 2026 till 22 dec. 2026: 41 % till 73 %"');
+  });
+
+  it('shows one day as a point without an area, and no days as a hint', () => {
+    const one = chart([{ date: '2026-12-22', mastery: 1 }]);
+    expect(one).toContain('100<small>,0</small>');
+    expect(one).not.toContain('<polygon');
+    expect(chart([])).toBe(`<p>${dashboardMessages('sv').noProgress}</p>`);
   });
 });
 

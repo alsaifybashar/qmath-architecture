@@ -23,11 +23,20 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
   }
 }
 
+/** Fired on `document` when notifications were marked as read, so the menu's unread count follows. */
+export const INBOX_READ = 'qm:inbox-read';
+
+async function marked(result: Promise<ApiResult<undefined>>): Promise<ApiResult<undefined>> {
+  const r = await result;
+  if (r.ok) document.dispatchEvent(new Event(INBOX_READ));
+  return r;
+}
+
 export const inboxApi = {
   page: (cursor?: string) => call<InboxPage>(`/inbox?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`),
   // keepalive: the mark still lands when "Open" navigates away at once.
-  read: (id: string) => call<undefined>(`/inbox/${encodeURIComponent(id)}/read`, { method: 'POST', keepalive: true }),
-  readAll: () => call<undefined>('/inbox/read-all', { method: 'POST' }),
+  read: (id: string) => marked(call(`/inbox/${encodeURIComponent(id)}/read`, { method: 'POST', keepalive: true })),
+  readAll: () => marked(call('/inbox/read-all', { method: 'POST' })),
 };
 
 /**

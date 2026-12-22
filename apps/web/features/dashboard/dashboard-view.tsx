@@ -6,13 +6,13 @@ import type { Locale } from '../../i18n/config';
 import { dashboardApi, progressLine, studyHref, type Dashboard, type Recommendation } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
 
-const CHART = { width: 600, height: 160 } as const;
+const CHART = { width: 600, height: 220 } as const;
 const percent = (x: number) => Math.round(x * 100);
 
-function Topics({ heading, items, m }: { heading: string; items: Dashboard['strengths']; m: DashboardMessages }) {
+function Topics({ heading, items, m, strong = false }: { heading: string; items: Dashboard['strengths']; m: DashboardMessages; strong?: boolean }) {
   if (items.length === 0) return null;
   return (
-    <section className="qm-card">
+    <section className="qm-card qm-dash-half" data-strong={strong}>
       <h2>{heading}</h2>
       <ul className="qm-dash-topics">
         {items.map((t, i) => (
@@ -25,6 +25,52 @@ function Topics({ heading, items, m }: { heading: string; items: Dashboard['stre
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Mastery over time: the latest value, and a line on a fixed 0–100 % scale, so a small change never looks big. */
+export function Progress({ points, locale, m }: { points: Dashboard['progress']; locale: Locale; m: DashboardMessages }) {
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (!first || !last) return <p>{m.noProgress}</p>;
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
+  const date = (d: string) => day.format(new Date(`${d}T00:00:00Z`));
+  const [whole, decimal] = (last.mastery * 100).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).split(/(?=[.,])/);
+  const line = progressLine(points, CHART.width, CHART.height);
+  const dots = line.split(' ').map((p) => p.split(','));
+  const [endX, endY] = dots[dots.length - 1] ?? [];
+  return (
+    <>
+      <p>
+        <span className="qm-number">
+          {whole}
+          <small>{decimal}</small>
+        </span>{' '}
+        <span className="qm-dash-unit">{m.masteryUnit}</span>
+      </p>
+      <div className="qm-dash-chart">
+        <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img" aria-label={m.progressLabel(date(first.date), date(last.date), percent(first.mastery), percent(last.mastery))}>
+          <path d={[0, 0.5, 1].map((y) => `M0 ${y * CHART.height}H${CHART.width}`).join('')} className="qm-dash-grid" />
+          {points.length > 1 ? <polygon points={`0,${CHART.height} ${line} ${CHART.width},${CHART.height}`} className="qm-dash-area" /> : null}
+          <polyline points={line} className="qm-dash-line" />
+          <circle cx={endX} cy={endY} r="7" className="qm-dash-end" />
+          {points.map((p, i) => (
+            <circle key={p.date} cx={dots[i]?.[0]} cy={dots[i]?.[1]} r="18" fill="transparent">
+              <title>{`${date(p.date)}: ${percent(p.mastery)} %`}</title>
+            </circle>
+          ))}
+        </svg>
+        <div aria-hidden="true" className="qm-dash-scale">
+          <span>100 %</span>
+          <span>50 %</span>
+          <span>0 %</span>
+        </div>
+        <div aria-hidden="true" className="qm-dash-dates">
+          <span>{date(first.date)}</span>
+          {points.length > 1 ? <span>{date(last.date)}</span> : null}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -66,13 +112,10 @@ export function DashboardView({ locale }: { locale: Locale }) {
     );
   }
   const { progress, strengths, weaknesses, studyHabits, streak } = dashboard;
-  const first = progress[0];
-  const last = progress[progress.length - 1];
-  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
-  const date = (d: string) => day.format(new Date(`${d}T00:00:00Z`));
   return (
-    <div className="qm-dash qm-card-grid">
+    <div className="qm-dash">
       <section className="qm-card qm-dash-next" aria-labelledby="qm-next">
+        <div>
         <h2 id="qm-next" ref={nextHeading} tabIndex={-1}>
           {m.studyNext}
         </h2>
@@ -91,27 +134,47 @@ export function DashboardView({ locale }: { locale: Locale }) {
         ) : (
           <p>{m.noRecommendation}</p>
         )}
+        </div>
+        <svg aria-hidden="true" viewBox="0 0 300 220" fill="none">
+          <path d="M10 190H290M40 10V210" stroke="var(--qm-hairline)" />
+          <path d="M52 24C80 210 150 210 180 150S240 40 282 14" stroke="var(--qm-text)" strokeWidth="2" />
+          <path d="M150 210L250 10" stroke="var(--qm-accent)" strokeWidth="2" strokeDasharray="6 5" />
+          <circle cx="180" cy="150" r="6" fill="var(--qm-accent)" />
+        </svg>
       </section>
-      <section className="qm-card" aria-labelledby="qm-progress">
+      <section className="qm-card qm-dash-progress" aria-labelledby="qm-progress">
         <h2 id="qm-progress">{m.progressHeading}</h2>
-        {first && last ? (
-          <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img" aria-label={m.progressLabel(date(first.date), date(last.date), percent(first.mastery), percent(last.mastery))}>
-            <polyline points={progressLine(progress, CHART.width, CHART.height)} className="qm-dash-line" />
-          </svg>
-        ) : (
-          <p>{m.noProgress}</p>
-        )}
+        <Progress points={progress} locale={locale} m={m} />
       </section>
-      <Topics heading={m.strengths} items={strengths} m={m} />
-      <Topics heading={m.weaknesses} items={weaknesses} m={m} />
-      <section className="qm-card" aria-labelledby="qm-habits">
+      <section className="qm-card qm-dash-wide" aria-labelledby="qm-habits">
         <h2 id="qm-habits">{m.habitsHeading}</h2>
-        <ul>
-          <li>{m.streak(streak.current, streak.longest)}</li>
-          <li>{m.activeDays(studyHabits.activeDaysLast30)}</li>
-          <li>{m.avgSession(Math.round(studyHabits.avgSessionMin))}</li>
-        </ul>
+        <dl className="qm-dash-habits">
+          <div>
+            <dt>{m.streak(streak.longest)}</dt>
+            <dd>
+              <span className="qm-number">{streak.current}</span> {m.days(streak.current)}
+            </dd>
+          </div>
+          <div>
+            <dt>{m.avgSession}</dt>
+            <dd>
+              <span className="qm-number">{Math.round(studyHabits.avgSessionMin)}</span> min
+            </dd>
+          </div>
+          <div>
+            <dt>{m.activeDays}</dt>
+            <dd>
+              <span className="qm-number">
+                {studyHabits.activeDaysLast30}
+                <small>/30</small>
+              </span>
+              <progress value={studyHabits.activeDaysLast30} max={30} aria-label={m.activeDays} />
+            </dd>
+          </div>
+        </dl>
       </section>
+      <Topics heading={m.strengths} items={strengths} m={m} strong />
+      <Topics heading={m.weaknesses} items={weaknesses} m={m} />
     </div>
   );
 }

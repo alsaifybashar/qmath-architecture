@@ -1,14 +1,15 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Locale } from '../../i18n/config';
 import { isAvailable } from './client-config';
 import type { ShellMessages } from './messages';
-import { useListed, useModuleStatuses } from './module-status';
+import { useListed, useModuleStatuses, useShown } from './module-status';
 import { SECTIONS, isCurrentSection, sectionHref } from './sections';
+import { watchUnread } from './unread';
 
-type NavMessages = Pick<ShellMessages, 'mainNav' | 'sections' | 'account' | 'unavailableBadge'>;
+type NavMessages = Pick<ShellMessages, 'mainNav' | 'sections' | 'account' | 'unavailableBadge' | 'unread'>;
 
 /** Links stay usable for a module in maintenance: its page explains it. A module flagged off has no entry, even briefly. */
 export function AppNav({ locale, messages }: { locale: Locale; messages: NavMessages }) {
@@ -17,6 +18,10 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
   const listed = useListed();
   const account = `/${locale}/account`;
   const list = useRef<HTMLUListElement>(null);
+
+  const inbox = useShown('notifications');
+  const [unread, setUnread] = useState(0);
+  useEffect(() => (inbox ? watchUnread(setUnread) : undefined), [inbox, pathname]);
 
   // On a phone the row scrolls sideways: show the current page's pill. Not scrollIntoView, which can move the page too.
   useEffect(() => {
@@ -32,6 +37,14 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
             <a href={sectionHref(locale, key)} aria-current={isCurrentSection(pathname, locale, key) ? 'page' : undefined}>
               {messages.sections[key]}
               {isAvailable(statuses, module) ? null : <span className="qm-badge">{messages.unavailableBadge}</span>}
+              {key === 'inbox' && inbox && unread > 0 ? (
+                <>
+                  {' '}
+                  <span className="qm-count" role="img" aria-label={`${unread} ${messages.unread}`}>
+                    {unread > 99 ? '99+' : unread}
+                  </span>
+                </>
+              ) : null}
             </a>
           </li>
         ))}
