@@ -403,3 +403,56 @@ button[aria-disabled='true'] {
   background: var(--qm-warning-bg);
   color: var(--qm-warning-text);
 }
+
+/* Long text, maths and forms: nearly solid, no blur. */
+.qm-panel {
+  box-sizing: border-box;
+  padding: clamp(1.25rem, 3.4vw, 3rem);
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-calm);
+}
+
+.qm-panel > :first-child {
+  margin-top: 0;
+}
+
+.qm-panel > :last-child {
+  margin-bottom: 0;
+}
+
+/* A large thin figure; a <small> inside it is the unit or the dimmed digits. */
+.qm-number {
+  font-size: clamp(3rem, 5vw, 4rem);
+  font-weight: 200;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.qm-number small {
+  color: var(--qm-dim);
+  font-size: inherit;
+}
+
+/* Segmented meter. Set --qm-meter to --qm-good where the bar means done or strong. */
+progress {
+  display: inline-block;
+  height: 0.5rem;
+  border: 0;
+  background: var(--qm-track);
+  color: var(--qm-meter, var(--qm-accent));
+  appearance: none;
+  mask: repeating-linear-gradient(90deg, #000 0 calc(5% - 3px), transparent calc(5% - 3px) 5%);
+}
+
+progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress::-webkit-progress-value {
+  background: var(--qm-meter, var(--qm-accent));
+}
+
+progress::-moz-progress-bar {
+  background: var(--qm-meter, var(--qm-accent));
+}
