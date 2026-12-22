@@ -1,0 +1,126 @@
+.qm-exercises {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The glass look without its blur: the exercise already sits on a panel. */
+.qm-exercise {
+  padding: clamp(1.25rem, 2vw, 1.75rem);
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-glass);
+}
+
+.qm-exercise h3 {
+  margin: 0;
+  font-size: var(--qm-text-lg);
+}
+
+.qm-exercise > :last-child,
+.qm-exercise > div > :last-child {
+  margin-bottom: 0;
+}
+
+.qm-exercise .katex-display {
+  overflow: auto hidden;
+}
+
+.qm-exercise form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-3);
+  align-items: flex-end;
+  margin-top: var(--qm-space-4);
+}
+
+.qm-exercise form > button {
+  min-height: 3rem;
+}
+
+.qm-exercise fieldset,
+.qm-exercise .qm-exam-answer:has(textarea) {
+  flex: 1 1 100%;
+}
+
+.qm-exercise .qm-exam-answer {
+  gap: var(--qm-space-2) var(--qm-space-3);
+  max-width: none;
+  margin: 0;
+}
+
+.qm-exercise .qm-exam-answer label,
+.qm-exercise legend {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-exercise .qm-exam-answer [role='alert'] {
+  color: var(--qm-bad);
+}
+
+.qm-exercise .qm-exam-option {
+  display: flex;
+  gap: var(--qm-space-3);
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0;
+}
+
+.qm-exercise .qm-exam-option input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+}
+
+.qm-exercise-result {
+  display: flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+}
+
+.qm-exercise table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.qm-exercise caption {
+  text-align: left;
+}
+
+.qm-exercise :is(th, td) {
+  padding: var(--qm-space-2) var(--qm-space-4) var(--qm-space-2) 0;
+  border-top: 1px solid var(--qm-hairline);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+}
+
+.qm-exercise :is(th, td) p {
+  margin: 0;
+}
+
+/* Answer, then unit, each with its label above; the refusal goes under both. */
+@media (min-width: 40rem) {
+  .qm-exercise .qm-exam-answer:has(> input) {
+    grid-template-rows: auto auto;
+    grid-template-columns: 16rem;
+    grid-auto-columns: 8rem;
+    grid-auto-flow: column;
+  }
+
+  .qm-exercise .qm-exam-answer > [role='alert'] {
+    grid-area: 3 / 1 / auto / span 2;
+  }
+}
+
+@media (max-width: 39.99rem) {
+  .qm-exercise .qm-exam-answer {
+    flex: 1 1 100%;
+  }
+}

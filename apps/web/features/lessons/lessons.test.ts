@@ -98,6 +98,6 @@ describe('lesson messages', () => {
   it('has every string in both locales', () => {
     const [en, sv] = LOCALES.map((l) => lessonMessages(l));
     expect(Object.keys(sv ?? {})).toEqual(Object.keys(en ?? {}));
-    for (const value of Object.values(sv ?? {})) expect(value).toMatch(/\S/);
+    for (const value of Object.values(sv ?? {})) expect(typeof value === 'function' ? value(1 as never, 2) : value).toMatch(/\S/);
   });
 });
