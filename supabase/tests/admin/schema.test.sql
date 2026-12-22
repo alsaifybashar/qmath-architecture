@@ -1,5 +1,5 @@
 begin;
-select plan(104);
+select plan(105);
 
 grant usage on schema extensions to qm_admin, qm_profile;
 
@@ -64,6 +64,8 @@ select set_config('request.jwt.claims', '{"qm:uid": "01JTEST0VSERADMSVPER000000"
 select is((select count(*)::int from admin.admins), 4, 'admin-super at aal2 sees every admin');
 select lives_ok($$update admin.flags set enabled = true where key = 'beta.city'$$, 'and can change a flag');
 select is((select enabled from admin.flags where key = 'beta.city'), true, 'the flag changed');
+with c as (update admin.flags set enabled = false where key in ('module.tutor', 'module.billing') returning 1)
+  select is((select count(*)::int from c), 2, 'the module switches of the free launch exist and can be turned off');
 select lives_ok($$insert into admin.maintenance (maintenance_id, module, enabled) values ('01JTEST0MA1NT000000000000C', 'exams', true)$$, 'and can set maintenance');
 select lives_ok($$insert into admin.jobs (job_id, kind, requested_by, request_id) values ('01JTEST0J0B00000000000000A', 'replay', '01JTEST0VSERADMSVPER000000', 'r2')$$, 'and can create a job');
 select lives_ok($$insert into admin.audit_log (audit_id, phase, request_id, actor_user_id, actor_roles, aal, action, target_type, target_id)
@@ -83,7 +85,7 @@ select is((select count(*)::int from admin.audit_log), 1, 'admin-super (implies 
 -- Auditor: reads the audit log, cannot read or write flags.
 select set_config('request.jwt.claims', '{"qm:uid": "01JTEST0VSERADMAVD1TVR0000", "aal": "aal2"}', true);
 select is((select count(*)::int from admin.audit_log), 1, 'an auditor reads the audit log');
-select is((select count(*)::int from admin.flags), 1, 'any active admin at aal2 reads flags');
+select is((select count(*)::int from admin.flags), 3, 'any active admin at aal2 reads flags');
 select throws_ok($$insert into admin.flags (flag_id, key) values ('01JTEST0F2AG0000000000000C', 'x.z')$$, '42501', null, 'but only admin-super writes them');
 with c as (update admin.flags set enabled = false returning 1) select is((select count(*)::int from c), 0, 'an auditor cannot change a flag');
 select is((select count(*)::int from admin.jobs), 0, 'an auditor does not see another admin''s jobs');

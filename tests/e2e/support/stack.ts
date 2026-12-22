@@ -16,15 +16,19 @@ export const MODULES = [
 /** False where `pnpm dev:setup` never ran, as in CI: there a bare `playwright test` skips the suites. */
 export const hasLocalStack = existsSync(webEnvFile);
 
-/** The student app `pnpm dev` serves. Fixed: the database, Auth and the consumer secret all come from the local stack. */
+/** The student app `pnpm dev start` serves. Fixed: the database, Auth and the consumer secret all come from the local stack. */
 export const WEB_URL = 'http://127.0.0.1:3000';
 
 /** Settings that make the local app call a hosted service (AWS, Resend, Stripe, Sentry). The suites refuse to run with them. */
 const HOSTED = ['AWS_ROLE_ARN', 'RESEND_API_KEY', 'STRIPE_SECRET_KEY', 'SENTRY_DSN'];
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
-/** Whether the student app answers. `pnpm affected` runs the suites too, usually without `pnpm dev`. */
+/** The admin console, started next to the student app. */
+export const ADMIN_URL = 'http://127.0.0.1:3001';
+
+/** Whether the student app answers. `pnpm affected` runs the suites too, usually without the apps. */
 export const webIsUp = () => fetch(`${WEB_URL}/api/profile/v1/health`).then((res) => res.ok, () => false);
+export const adminIsUp = () => fetch(`${ADMIN_URL}/sign-in`).then((res) => res.ok, () => false);
 
 /** For `toPass` and `expect.poll`: events move through the outbox and the queues within seconds once something drains them. */
 export const SETTLE = { timeout: 120_000, intervals: [500, 1_000, 2_000] };

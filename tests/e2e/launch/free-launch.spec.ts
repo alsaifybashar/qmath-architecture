@@ -1,8 +1,9 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { COURSE, COURSE_TITLE, LESSON, consentEssentialOnly, examToResult, lessonWithExercise, publishExam, register, see } from '../journeys/journey.js';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { COURSE, COURSE_TITLE, LESSON, WIDGETS, consentEssentialOnly, examToResult, lessonWithExercise, publishExam, register, see, seeQrCode, useWidgets } from '../journeys/journey.js';
 import { hasLocalStack, localStack, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
+import { test } from '../support/test.js';
 
-test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev (docs/operations/local-dev.md)');
+test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
 // The free launch: client.json flags the tutor and billing off. Served from the browser route, so nothing hosted changes.
 const CLIENT_JSON = JSON.stringify({ modules: { tutor: { enabled: false }, billing: { enabled: false } } });
@@ -26,7 +27,7 @@ const mainNav = (name: string) => visitor.getByRole('navigation', { name: 'Main'
 test.describe('free launch: tutor and billing flagged off', () => {
   test.describe.configure({ mode: 'serial' });
   test.beforeAll(async ({ browser }) => {
-    test.skip(!(await webIsUp()), 'needs pnpm dev: the student app does not answer on 127.0.0.1:3000');
+    test.skip(!(await webIsUp()), 'needs pnpm dev start: the student app does not answer on 127.0.0.1:3000');
     stack = localStack();
     await publishExam(stack);
     context = await browser.newContext({ baseURL: WEB_URL });
@@ -99,6 +100,40 @@ test.describe('free launch: tutor and billing flagged off', () => {
     await see(visitor.getByText('is continuous, so substitute')).toBeVisible();
   });
 
+  test('a lesson with every widget type works', async () => {
+    // The seeded lesson has no widgets: add them to its real bundle on the way to the page.
+    const bundle = new RegExp(`/content/v1/en/.*${LESSON}.*\\.json$`);
+    await page.route(bundle, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...((await response.json()) as object), widgets: WIDGETS } });
+    });
+    await open(`/en/courses/${COURSE}/lessons/${LESSON}`);
+    await useWidgets(page);
+    await page.unroute(bundle);
+  });
+
+  test('a planner item is added and two-step verification shows its QR code', async () => {
+    await open('/en/planner');
+    await page.getByLabel('Title').fill('E2E synthetic task');
+    await page.getByLabel('Date and time').fill('2099-01-01T10:00');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await see(page.getByText('E2E synthetic task')).toBeVisible();
+    await open('/en/account');
+    await page.getByRole('button', { name: 'Set up two-step verification' }).click();
+    await seeQrCode(page);
+  });
+
+  test('every student page opens in both languages', async () => {
+    const result = new URL(visitor.url()).pathname.replace('/en/', '');
+    const course = `courses/${COURSE}`;
+    for (const locale of ['en', 'sv']) {
+      for (const path of ['', 'dashboard', 'courses', course, `${course}/lessons/${LESSON}`, 'exams', result, 'planner', 'city', 'inbox', 'account', 'tutor', 'pricing', 'billing', 'privacy', 'terms', 'cookies', 'no-such-page']) {
+        await page.goto(`/${locale}/${path}`, { waitUntil: 'networkidle' });
+        await see(page.getByRole('heading', { level: 1 }).first(), path).toBeVisible();
+      }
+    }
+  });
+
   test('visitor: signing out from the account page leads back to the visitor home page', async () => {
     await mainNav('Account').click();
     await visitor.getByRole('button', { name: 'Sign out' }).click();
@@ -106,5 +141,9 @@ test.describe('free launch: tutor and billing flagged off', () => {
     const main = visitor.getByRole('main');
     await see(main.getByRole('link', { name: 'Create account' })).toBeVisible();
     await see(main.getByRole('link', { name: 'Sign in' })).toBeVisible();
+    for (const path of ['/en/sign-in', '/sv', '/sv/sign-in', '/sv/sign-up']) {
+      await visitor.goto(path, { waitUntil: 'networkidle' });
+      await see(visitor.getByRole('heading', { level: 1 })).toBeVisible();
+    }
   });
 });

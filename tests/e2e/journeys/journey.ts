@@ -19,7 +19,7 @@ const EXAM_QUESTION = '01JE2EEXAMQ000000000000000';
 const TEMPLATE = '01JE2EEXAMT000000000000000';
 export const EXAM_TITLE = 'Limits check (e2e)';
 
-/** For UI assertions: `pnpm dev` compiles each page and route on its first request, which can take several seconds. */
+/** For UI assertions: generous, because CI runners are slow. */
 export const see = expect.configure({ timeout: 60_000 });
 
 /**
@@ -77,6 +77,14 @@ async function confirmLink(mailpit: string, email: string): Promise<string | und
   return /http:\/\/127\.0\.0\.1:\d+\/auth\/v1\/verify\?\S+/.exec(message.Text)?.[0];
 }
 
+/** The link in the newest mail to `email`, once Auth has sent it. */
+export async function emailedLink(email: string): Promise<string> {
+  const mailpit = mailpitUrl();
+  let link: string | undefined;
+  await expect.poll(async () => (link = await confirmLink(mailpit, email)), SETTLE).toBeDefined();
+  return link ?? '';
+}
+
 /**
  * From the open sign-up page: signs a new synthetic student up and opens the confirmation link, which leaves `page`
  * signed in on the dashboard. Returns the URL the link landed on. The address is on the notifications suppression list
@@ -95,10 +103,7 @@ export async function register(page: Page, stack: Stack): Promise<string> {
   await page.getByRole('button', { name: 'Create account' }).click();
   await see(page.getByRole('status')).toContainText('Check your inbox');
 
-  const mailpit = mailpitUrl();
-  let link: string | undefined;
-  await expect.poll(async () => (link = await confirmLink(mailpit, email)), SETTLE).toBeDefined();
-  await page.goto(link ?? '');
+  await page.goto(await emailedLink(email));
   await see(page).toHaveURL(/\/en\/dashboard$/);
   return page.url();
 }
@@ -129,6 +134,28 @@ export async function lessonWithExercise(page: Page): Promise<void> {
   await exercise.getByRole('button', { name: 'Check answer' }).click();
   await see(exercise.getByText('Correct · 1 / 1 points')).toBeVisible();
 }
+
+/** One widget of each type, as an author writes them. */
+export const WIDGETS = [
+  { type: 'graph', fn: 'a*x^2', sliders: [{ name: 'a', min: 1, max: 3 }], caption: 'A parabola $ax^2$' },
+  { type: 'surface', fn: 'x*y' },
+  { type: 'steps', steps: ['First $x$', 'Then $x^2$'] },
+];
+
+/** Uses each of `WIDGETS` once, in the student app or in the CMS preview. */
+export async function useWidgets(page: Page): Promise<void> {
+  await see(page.getByRole('img', { name: 'Graph of y = a*x^2' })).toBeVisible();
+  await page.getByRole('slider').first().fill('2');
+  await see(page.getByRole('img', { name: 'Surface z = x*y' })).toBeVisible();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Next step' }).click();
+  await see(page.getByText('Step 2 of 2')).toBeVisible();
+}
+
+/** The QR code drew: an image the CSP blocks has no size. */
+export const seeQrCode = (page: Page) =>
+  see.poll(() => page.getByRole('img', { name: /^QR code/ }).evaluate((img) => (img as { naturalWidth?: number }).naturalWidth ?? 0)).toBeGreaterThan(0);
 
 /** From the exam list → the e2e exam → one numeric answer → submit → a graded result. */
 export async function examToResult(page: Page): Promise<void> {
