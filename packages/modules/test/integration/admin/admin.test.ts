@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createModuleDb, type ModuleDb } from '../../../src/db.js';
 import { pgIdempotencyStore } from '../../../src/idempotency.js';
 import { createAdminApi, createWithAdmin, unavailableHealthPorts } from '../../../src/admin/index.js';
+import { createTutorAdmin } from '../../../src/tutor/admin/index.js';
 import { createContentAdmin } from '../../../src/content/admin/index.js';
 import { createCmsHandlers } from '../../../src/content/admin/http.js';
 import { createAdminConsumer } from '../../../src/admin/events/index.js';
@@ -27,6 +28,7 @@ interface Ctx {
   /** qm_admin_consumer, the role web runs the consumer and queue metrics as (D-01). */
   consumerDb: ModuleDb;
   contentDb: ModuleDb;
+  tutorDb: ModuleDb;
   owner: pg.Client;
   rollback: () => Promise<void>;
   users: { super: string; auditor: string; support: string; none: string };
@@ -107,7 +109,7 @@ describe.skipIf(url === undefined)('admin routes and events against Postgres', (
          values ($1, '2026-12-05', 'other', 'total', 1.5) on conflict do nothing`,
         [ulid()],
       );
-      ctx = { db, consumerDb: dbFor('admin', 'qm_admin_consumer'), contentDb: dbFor('content'), owner, rollback, users, flagKey, jobId, published: [] };
+      ctx = { db, consumerDb: dbFor('admin', 'qm_admin_consumer'), contentDb: dbFor('content'), tutorDb: dbFor('tutor'), owner, rollback, users, flagKey, jobId, published: [] };
     } catch (error) {
       await rollback();
       throw error;
@@ -205,7 +207,27 @@ describe.skipIf(url === undefined)('admin routes and events against Postgres', (
   });
 
   it('GET /v1/costs sums the month-to-date snapshots with the AI spend from the tutor port', async () => {
-    const res = await invoke(api(ctx).costs, req('/v1/costs', { token: 'super' }));
+    const at = [new Date(NOW).toISOString()];
+    const month = `date_trunc('month', $1::timestamptz)::date`;
+    await ctx.owner.query(`delete from tutor.reservations where month = ${month}`, at);
+    await ctx.owner.query(`delete from tutor.spend_pools where month = ${month}`, at);
+    const costs = async () => {
+      // Read first: this harness has one connection, and the route reads both modules in parallel.
+      const spend = await createTutorAdmin({ db: ctx.tutorDb }).monthToDate(new Date(NOW));
+      return invoke(api(ctx, { aiSpend: { monthToDate: async () => spend } }).costs, req('/v1/costs', { token: 'super' }));
+    };
+    // The tutor has never run this month, as while it is off at launch.
+    expect(await costs()).toMatchObject({ status: 200, body: { aiSpend: { spent: 0, cap: 0 } } });
+
+    await ctx.owner.query(
+      `insert into tutor.ai_limits (version, global_cap_micros, free_pool_micros, paid_pool_micros, reason, created_by)
+       select coalesce(max(version), 0) + 1, 100000000, 50000000, 50000000, 'test', 'ai-cap-recompute' from tutor.ai_limits`,
+    );
+    await ctx.owner.query(
+      `insert into tutor.spend_pools (month, tier, cap_micros, spent_micros, limits_version) select ${month}, t.tier, 50000000, 6250000, (select max(version) from tutor.ai_limits) from unnest(array['free', 'paid']) as t(tier)`,
+      at,
+    );
+    const res = await costs();
     expect(res.status).toBe(200);
     expect(contractErrors('Costs', res.body)).toEqual([]);
     expect(res.body).toMatchObject({ aiSpend: { spent: 12.5, cap: 100 } });
@@ -213,7 +235,7 @@ describe.skipIf(url === undefined)('admin routes and events against Postgres', (
 
   describe('dependency outage', () => {
     it('GET /v1/costs answers 503 DEPENDENCY_UNAVAILABLE when the tutor spend port is down, and audits the failure', async () => {
-      const down: AiSpendPort = { monthToDate: async () => Promise.reject(problems.dependencyUnavailable()) };
+      const down = createTutorAdmin({ db: createModuleDb('tutor', { connectionString: 'postgresql://nobody:x@127.0.0.1:1/none' }) });
       const res = await invoke(api(ctx, { aiSpend: down }).costs, req('/v1/costs', { token: 'super' }));
       expect(res).toMatchObject({ status: 503, code: 'DEPENDENCY_UNAVAILABLE' });
       expect((await auditRows(ctx, ctx.users.super)).at(-1)).toEqual({ phase: 'outcome', action: 'costs.view', result: 'FAILURE' });

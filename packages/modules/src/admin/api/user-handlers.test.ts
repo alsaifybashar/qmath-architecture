@@ -33,6 +33,7 @@ function build(options: { roles?: string[] | undefined; claims?: Claims; port?: 
       throw problems.unauthenticated();
     },
     healthPorts: allUnknownPorts(),
+    aiSpend: { monthToDate: async () => ({ spent: 0, cap: 0 }) },
     userSupport: port,
     now: () => NOW,
     newId: () => `01JTESTID${String(++n).padStart(17, '0')}`,
@@ -76,7 +77,7 @@ describe('GET /v1/users', () => {
 
   it('answers 503 when profile is not wired', async () => {
     const fake = fakeAdminDb({ roles: ['admin-support'] });
-    const api = createAdminApi({ db: fake.db, verifyToken: async () => adminClaims(), healthPorts: allUnknownPorts(), now: () => NOW, log: () => undefined });
+    const api = createAdminApi({ db: fake.db, verifyToken: async () => adminClaims(), healthPorts: allUnknownPorts(), aiSpend: { monthToDate: async () => ({ spent: 0, cap: 0 }) }, now: () => NOW, log: () => undefined });
     await expect(invoke(api.searchUsers, get('/v1/users?q=a'))).resolves.toMatchObject({ status: 503, code: 'DEPENDENCY_UNAVAILABLE' });
   });
 });

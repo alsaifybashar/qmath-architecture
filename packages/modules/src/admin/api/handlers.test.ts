@@ -262,7 +262,7 @@ describe('GET /v1/health', () => {
     const ports = { ...allUnknownPorts(), dlqDepths: { depths: async () => ((reads += 1), {}) } };
     const { createAdminApi } = await import('./index.js');
     const built = buildApi({ roles: ['admin-support'] });
-    const api = createAdminApi({ db: built.db, verifyToken: async () => adminClaims(), healthPorts: ports, now: () => clock, log: () => undefined });
+    const api = createAdminApi({ db: built.db, verifyToken: async () => adminClaims(), healthPorts: ports, aiSpend: { monthToDate: async () => ({ spent: 0, cap: 0 }) }, now: () => clock, log: () => undefined });
     const get = () => call(api.health, req('/v1/health', { token: 'good' }));
     await get();
     clock += HEALTH_CACHE_TTL_MS - 1;
