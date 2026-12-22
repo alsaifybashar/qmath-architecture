@@ -23,9 +23,9 @@ const { CourseCatalog, CourseOutlineView, LessonView } = await import('../../fea
 const OFF = parseClientConfig({ modules: { tutor: { enabled: false }, billing: { enabled: false } } });
 const render = (node: ReactNode, value: { statuses: typeof OFF; settled: boolean }) =>
   renderToStaticMarkup(<ModuleStatusContext value={value}>{node}</ModuleStatusContext>);
-const { mainNav, sections, unavailableBadge } = shellMessages('en');
+const { mainNav, sections, account, unavailableBadge } = shellMessages('en');
 const pages = [
-  <AppNav key="nav" locale="en" messages={{ mainNav, sections, unavailableBadge }} />,
+  <AppNav key="nav" locale="en" messages={{ mainNav, sections, account, unavailableBadge }} />,
   <CourseCatalog key="catalog" locale="en" />,
   <CourseOutlineView key="outline" locale="en" courseId="c1" />,
   <LessonView key="lesson" locale="en" courseId="c1" lessonId="l1" />,
@@ -43,6 +43,14 @@ describe('free launch: tutor and billing flagged off', () => {
     const nav = render(pages[0], { statuses: {}, settled: false });
     expect(nav).toContain('href="/en/courses"');
     expect(nav).not.toContain('href="/en/tutor"');
+  });
+
+  it('drops the inbox when notifications are flagged off, but always keeps the account link', () => {
+    const off = parseClientConfig({ modules: { notifications: { enabled: false }, profile: { enabled: false } } });
+    const nav = render(pages[0], { statuses: off, settled: true });
+    expect(nav).not.toContain('href="/en/inbox"');
+    expect(nav).toContain('href="/en/account"');
+    expect(render(pages[0], { statuses: {}, settled: false })).toContain('href="/en/inbox"');
   });
 
   it('mounts a gated module before settling unless it is launch-switched', () => {

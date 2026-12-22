@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Qmath",
-    "description": "Lär dig matematik med lektioner, övningar, prov och en AI-handledare."
+    "description": "Lär dig matematik med lektioner, övningar och prov, på svenska och engelska."
   },
   "nav": {
     "language": "Språk",
@@ -9,8 +9,25 @@
     "swedish": "Svenska"
   },
   "home": {
-    "heading": "Välkommen till Qmath",
-    "lead": "Matematiklektioner, övningar och prov, på svenska och engelska."
+    "heading": "Lär dig matematik i din egen takt",
+    "lead": "Lektioner, övningar och prov på svenska och engelska. Ett konto är gratis.",
+    "createAccount": "Skapa konto",
+    "signIn": "Logga in",
+    "browseCourses": "Se kurserna utan konto",
+    "points": [
+      {
+        "title": "Lektioner",
+        "text": "Tydliga förklaringar, ett steg i taget. Du kan läsa dem utan konto."
+      },
+      {
+        "title": "Övningar",
+        "text": "Kontrollera dina svar direkt och se lösningen steg för steg."
+      },
+      {
+        "title": "Prov",
+        "text": "Öva på tid och få återkoppling på dina svar."
+      }
+    ]
   },
   "legal": {
     "nav": "Juridik",

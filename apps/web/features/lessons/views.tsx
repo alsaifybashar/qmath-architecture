@@ -42,7 +42,7 @@ export function CourseCatalog({ locale }: { locale: Locale }) {
       ) : (
         <ul className="qm-course-list">
           {catalog.data.courses.map((c) => (
-            <li key={c.courseId}>
+            <li key={c.courseId} className="qm-card">
               <a href={courseHref(locale, c.courseId)}>{c.title}</a>
               {c.premium && billing ? <span className="qm-badge"> {m.premiumBadge}</span> : null}
               {c.summary ? <p>{c.summary}</p> : null}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { appendPage, inboxApi, inboxHref, type Notification } from './api';
 import { inboxMessages } from './messages';
@@ -8,7 +9,7 @@ import { inboxMessages } from './messages';
 /** The in-app inbox (README §5.8): newest first, cursor-paged, read one or all. */
 export function InboxView({ locale }: { locale: Locale }) {
   const m = inboxMessages(locale);
-  const [items, setItems] = useState<Notification[] | 'failed'>();
+  const [items, setItems] = useState<Notification[] | 'signedOut' | 'failed'>();
   const [cursor, setCursor] = useState<string | null>(null);
   const [notice, setNotice] = useState<string>();
   const [loadingMore, setLoadingMore] = useState(false);
@@ -17,7 +18,7 @@ export function InboxView({ locale }: { locale: Locale }) {
     setLoadingMore(after !== undefined);
     const r = await inboxApi.page(after);
     setLoadingMore(false);
-    if (!r.ok || !Array.isArray(r.body?.items)) return after ? setNotice(m.failed) : setItems('failed');
+    if (!r.ok || !Array.isArray(r.body?.items)) return after ? setNotice(m.failed) : setItems(r.ok ? 'failed' : loadFailure(r.status));
     const page = r.body.items;
     setNotice(undefined);
     setItems((list) => (after && Array.isArray(list) ? appendPage(list, page) : page));
@@ -36,6 +37,7 @@ export function InboxView({ locale }: { locale: Locale }) {
   }
 
   if (items === undefined) return <p role="status">{m.loading}</p>;
+  if (items === 'signedOut') return <SignInPrompt locale={locale} />;
   if (items === 'failed') {
     return (
       <p role="status" className="qm-notice">
