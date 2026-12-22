@@ -5,6 +5,8 @@ export interface SecurityHeaderOptions {
   nonce: string;
   /** Supabase project URL; added to `connect-src` (README §9). */
   supabaseUrl?: string | undefined;
+  /** Storage's S3 endpoint, where the CMS uploads assets: a hosted project has it on another host than `supabaseUrl`. */
+  storageUrl?: string | undefined;
   /** Report-Only for the first 14 days after launch (README §9). */
   reportOnly?: boolean | undefined;
   /** `next dev` needs `unsafe-eval` and a websocket for hot reload. Never set in production. */
@@ -29,7 +31,7 @@ function supabaseSources(supabaseUrl: string | undefined): string[] {
 
 export function buildCsp(options: SecurityHeaderOptions): string {
   const script = ["'self'", `'nonce-${options.nonce}'`];
-  const connect = ["'self'", ...supabaseSources(options.supabaseUrl)];
+  const connect = ["'self'", ...supabaseSources(options.supabaseUrl), ...supabaseSources(options.storageUrl).slice(0, 1)];
   if (options.development) {
     script.push("'unsafe-eval'");
     connect.push('ws:');
