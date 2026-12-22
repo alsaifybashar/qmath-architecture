@@ -30,12 +30,12 @@ export function route<Args extends unknown[]>(
         out.headers.set(CORRELATION_HEADER, correlationId);
         return out;
       }
-      return toResponse(result, correlationId, headers);
+      return toResponse(result, correlationId);
     } catch (error) {
-      if (error instanceof ProblemError) return problemResponse(error, correlationId, headers);
+      if (error instanceof ProblemError) return problemResponse(error, correlationId);
       logJson({ level: 'error', msg: 'route handler failed', correlationId, method: request.method, ...errorFields(error) });
       reportError(error, { correlationId, module: moduleFromApiPath(new URL(request.url).pathname) });
-      return problemResponse(problems.internal(), correlationId, headers);
+      return problemResponse(problems.internal(), correlationId);
     }
   };
 }

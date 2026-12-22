@@ -126,7 +126,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 ### 4.2 API layer
 
 - Student routes are `/api/{module}/v1/...` route handlers in `apps/web`; admin routes are `/api/admin/v1/...` in `apps/admin` (ADR-0025). Breaking changes get `/v2`, served in parallel for at least one release.
-- Every handler is wrapped by `@qmath/server` middleware: correlation ID (`x-correlation-id`), problem+json errors, body-size limit, maintenance check (`503 MAINTENANCE`), `Idempotency-Key` handling and gzip for JSON responses over 1 KB.
+- Every handler is wrapped by `@qmath/server` middleware: correlation ID (`x-correlation-id`), problem+json errors, body-size limit, maintenance check (`503 MAINTENANCE`), `Idempotency-Key` handling. Handlers never compress a body: Next.js drops their `content-encoding` header, and Vercel compresses JSON itself.
 - Authentication is the Supabase JWT (`Authorization: Bearer` or the Supabase SSR session cookie). `@qmath/authz` reads `qm:uid`, roles and `aal`; `userId` never comes from the path or body.
 - Timeouts follow ADR-0032 in intent: route budget > Σ(downstream timeout × attempts) + 1 s. Student routes finish within 10 s, admin routes within 25 s; longer operations return `202 {jobId}`.
 

@@ -44,7 +44,7 @@ Qmath is a modular monolith: Next.js on Vercel, Postgres, Auth, Storage, `pg_cro
 
 ### 2.5 Code and runtime
 - Code is TypeScript in strict mode, using ESM. Python appears only in the SymPy grader (`services/grader`, a Vercel Python function) (README §2, §4.1).
-- Route handlers are thin and use `@qmath/server` for problem+json errors, correlation IDs, pagination, idempotency, body limits, maintenance mode and gzip of JSON responses over 1 KB (never on SSE) (README §4.2).
+- Route handlers are thin and use `@qmath/server` for problem+json errors, correlation IDs, pagination, idempotency, body limits and maintenance mode. Handlers never compress: Vercel does (README §4.2).
 - Timeouts follow ADR-0032 in intent: route budget > Σ(downstream timeout × attempts) + 1 s. Student routes finish within 10 s and admin routes within 25 s; longer work returns `202 {jobId}` (README §4.2).
 - Logs are JSON and never contain tokens or personal data. Errors go to Sentry (EU region) with the module tag (README §13).
 - Metric cardinality is fixed: never use user IDs or release strings as dimensions (ADR-0022 intent, README §13).
