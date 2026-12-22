@@ -100,6 +100,7 @@ describe.skipIf(url === undefined)('profile routes against Postgres', () => {
     try {
       const api = profileApi(dbFor('profile'));
       const a = await signIn(owner, NOW_MS, 'prf08-auth');
+      await owner.query('delete from profile.users where user_id = $1', [a.uid]);
       const forged = signToken(JSON.parse(Buffer.from(a.token().split('.')[1] as string, 'base64url').toString()), otherKey);
       for (const token of [undefined, forged, a.token({ drop: ['qm:uid'] }), a.token({ drop: ['qm:tenant'] }), a.token({ drop: ['role'] })]) {
         await expect(api.getMe(req('GET', '/me', token))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
@@ -205,7 +206,7 @@ describe.skipIf(url === undefined)('profile routes against Postgres', () => {
       const asB = { kind: 'student', claims: { 'qm:uid': b.uid } } as const;
       const seen = await db.run(asB, (tx) =>
         tx.query<{ n: number }>(
-          `select (select count(*) from profile.users) + (select count(*) from profile.consent_log) + (select count(*) from profile.dsr)
+          `select (select count(*) from profile.users where user_id <> '${b.uid}') + (select count(*) from profile.consent_log) + (select count(*) from profile.dsr)
                 + (select count(*) from profile.identity_map) + (select count(*) from profile.erased) as n`,
         ),
       );
@@ -229,6 +230,7 @@ describe.skipIf(url === undefined)('profile routes against Postgres', () => {
     try {
       const api = profileApi(dbFor('profile'));
       const a = await signIn(owner, NOW_MS, 'prf08-erased');
+      await owner.query('delete from profile.users where user_id = $1', [a.uid]);
       await owner.query(`insert into profile.erased (user_id, erasure_request_id) values ($1, '01JTESTPRF08ERASED00000001')`, [a.uid]);
       await expect(api.getMe(req('GET', '/me', a.token()))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
       expect((await owner.query('select 1 from profile.users where user_id = $1', [a.uid])).rows).toHaveLength(0);
@@ -238,6 +240,8 @@ describe.skipIf(url === undefined)('profile routes against Postgres', () => {
       await expect(api.getMe(req('GET', '/me', a.token()))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
 
       const b = await signIn(owner, NOW_MS, 'prf08-not-erased');
+      // An account from before the hook created the row gets it on first use.
+      await owner.query('delete from profile.users where user_id = $1', [b.uid]);
       expect((await api.getMe(req('GET', '/me', b.token()))).status).toBe(200);
     } finally {
       await rollback();
