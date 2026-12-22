@@ -80,7 +80,15 @@ function call(method, path, body, tags, extra = {}) {
 }
 const key = () => crypto.randomUUID();
 
+/** The app shell reads the unread count on every signed-in page view. */
+function pageViews(n) {
+  for (let i = 0; i < n; i++) {
+    call('GET', '/api/notifications/v1/inbox/unread-count', undefined, { module: 'notifications', name: 'unread-count' });
+  }
+}
+
 function lesson() {
+  pageViews(3); // courses, course, lesson
   call('GET', '/content/v1/en/catalog.json', undefined, { name: 'catalog' });
   const outline = call('GET', `/content/v1/en/courses/${COURSE}/outline.json`, undefined, { name: 'outline' });
   const bundle = outline.status === 200 ? outline.json('chapters.0.lessons.0.bundlePath') : undefined;
@@ -90,11 +98,13 @@ function lesson() {
 }
 
 function exercise() {
+  pageViews(1);
   call('POST', `/api/exams/v1/exercises/${NUMERIC}/attempts`, { answer: 7 }, { module: 'exams', name: 'exercise-attempt' });
   call('POST', `/api/exams/v1/exercises/${MC}/attempts`, { answer: ['0'] }, { module: 'exams', name: 'exercise-attempt' });
 }
 
 function exam() {
+  pageViews(3); // exams, attempt, result
   call('GET', `/api/exams/v1/exam-templates?courseId=${COURSE}`, undefined, { module: 'exams', name: 'exam-templates' });
   const started = call('POST', '/api/exams/v1/exams', { templateId: TEMPLATE, mode: 'timed' }, { module: 'exams', name: 'exam-start' },
     { 'idempotency-key': key() });
@@ -107,13 +117,14 @@ function exam() {
 }
 
 function dashboard() {
+  pageViews(1);
   call('GET', '/api/profile/v1/me', undefined, { module: 'profile', name: 'me' });
   call('GET', '/api/adaptive/v1/dashboard', undefined, { module: 'adaptive', name: 'dashboard' });
   call('GET', '/api/adaptive/v1/recommendations', undefined, { module: 'adaptive', name: 'recommendations' });
-  call('GET', '/api/notifications/v1/inbox/unread-count', undefined, { module: 'notifications', name: 'unread-count' });
 }
 
 function planner() {
+  pageViews(1);
   const day = 24 * 3600 * 1000;
   const from = new Date(Date.now() - day).toISOString();
   const to = new Date(Date.now() + 14 * day).toISOString();
@@ -124,6 +135,7 @@ function planner() {
 }
 
 function tutorQuota() {
+  pageViews(1);
   const res = call('GET', '/api/tutor/v1/quota', undefined, { module: 'tutor', name: 'quota' });
   if (res.status === 200) check(res, { 'quota not exhausted': (r) => r.json('daily.used') < r.json('daily.limit') });
 }
