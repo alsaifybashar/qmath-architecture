@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
+import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { BUILDING_COST, BUILDING_TYPES, cityApi, gridSize, occupancy, type Achievement, type City, type PointsSummary } from './api';
 import { cityMessages, type CityMessages } from './messages';
@@ -38,7 +39,7 @@ function Achievements({ items, locale, m }: { items: Achievement[]; locale: Loca
  */
 export function CityView({ locale }: { locale: Locale }) {
   const m = cityMessages(locale);
-  const [city, setCity] = useState<City | 'failed'>();
+  const [city, setCity] = useState<City | 'signedOut' | 'failed'>();
   const [achievements, setAchievements] = useState<Achievement[]>();
   const [points, setPoints] = useState<PointsSummary>();
   const [selected, setSelected] = useState<string>();
@@ -47,7 +48,7 @@ export function CityView({ locale }: { locale: Locale }) {
   const [cursor, setCursor] = useState({ x: 0, y: 0 });
 
   const load = useCallback(() => {
-    void cityApi.city().then((r) => setCity(r.ok ? r.body : 'failed'));
+    void cityApi.city().then((r) => setCity(r.ok ? r.body : loadFailure(r.status)));
     void cityApi.achievements().then((r) => r.ok && setAchievements(r.body.items));
     void cityApi.points().then((r) => r.ok && setPoints(r.body));
   }, []);
@@ -81,6 +82,7 @@ export function CityView({ locale }: { locale: Locale }) {
   }
 
   if (city === undefined) return <p role="status">{m.loading}</p>;
+  if (city === 'signedOut') return <SignInPrompt locale={locale} />;
   if (city === 'failed') {
     return (
       <div className="qm-notice">

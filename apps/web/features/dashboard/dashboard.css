@@ -1,42 +1,8 @@
-.qm-dash {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-  gap: var(--qm-space-4);
-}
-
-.qm-dash-card {
-  padding: var(--qm-space-4);
-  border: 1px solid var(--qm-border);
-  border-radius: var(--qm-radius);
-  background: var(--qm-surface);
-}
-
-.qm-dash-card h2 {
-  margin-top: 0;
-  font-size: var(--qm-text-lg);
-}
-
 .qm-dash-next {
   grid-column: 1 / -1;
 }
 
-.qm-dash-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--qm-space-2);
-  align-items: center;
-}
-
-.qm-button {
-  display: inline-block;
-  padding: var(--qm-space-2) var(--qm-space-4);
-  border-radius: var(--qm-radius);
-  background: var(--qm-accent);
-  color: var(--qm-accent-text);
-  text-decoration: none;
-}
-
-.qm-dash-card svg {
+.qm-dash svg {
   display: block;
   width: 100%;
   height: auto;

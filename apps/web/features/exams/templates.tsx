@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
+import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamTemplate } from './api';
 import { examMessages, problemText } from './messages';
@@ -31,6 +32,7 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
   }
 
   if (templates === undefined) return <p role="status">{m.loading}</p>;
+  if (!templates.ok && templates.problem.status === 401) return <SignInPrompt locale={locale} />;
   if (!templates.ok) {
     return (
       <div role="alert" className="qm-notice">
@@ -51,7 +53,7 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
       )}
       <ul className="qm-exam-list">
         {templates.body.items.map((t) => (
-          <li key={t.templateId}>
+          <li key={t.templateId} className="qm-card">
             <h2>{t.title}</h2>
             <p>
               {[m.minutes(Math.round(t.durationSec / 60)), m.questions(t.questionCount), ...(t.passRatio === undefined ? [] : [m.passMark(Math.round(t.passRatio * 100))])].join(' · ')}

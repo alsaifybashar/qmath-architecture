@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { dashboardApi, progressLine, studyHref, type Dashboard, type Recommendation } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
@@ -11,7 +12,7 @@ const percent = (x: number) => Math.round(x * 100);
 function Topics({ heading, items, m }: { heading: string; items: Dashboard['strengths']; m: DashboardMessages }) {
   if (items.length === 0) return null;
   return (
-    <section className="qm-dash-card">
+    <section className="qm-card">
       <h2>{heading}</h2>
       <ul className="qm-dash-topics">
         {items.map((t, i) => (
@@ -33,14 +34,14 @@ function Topics({ heading, items, m }: { heading: string; items: Dashboard['stre
  */
 export function DashboardView({ locale }: { locale: Locale }) {
   const m = dashboardMessages(locale);
-  const [dashboard, setDashboard] = useState<Dashboard | 'failed'>();
+  const [dashboard, setDashboard] = useState<Dashboard | 'signedOut' | 'failed'>();
   const [next, setNext] = useState<Recommendation | null>();
   const [busy, setBusy] = useState(false);
   const nextHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     void dashboardApi.dashboard().then((r) => {
-      setDashboard(r.ok ? r.body : 'failed');
+      setDashboard(r.ok ? r.body : loadFailure(r.status));
       if (r.ok) setNext(r.body.topRecommendation ?? null);
     });
   }, []);
@@ -56,6 +57,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
   }
 
   if (dashboard === undefined) return <p role="status">{m.loading}</p>;
+  if (dashboard === 'signedOut') return <SignInPrompt locale={locale} />;
   if (dashboard === 'failed') {
     return (
       <p role="status" className="qm-notice">
@@ -69,15 +71,15 @@ export function DashboardView({ locale }: { locale: Locale }) {
   const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
   const date = (d: string) => day.format(new Date(`${d}T00:00:00Z`));
   return (
-    <div className="qm-dash">
-      <section className="qm-dash-card qm-dash-next" aria-labelledby="qm-next">
+    <div className="qm-dash qm-card-grid">
+      <section className="qm-card qm-dash-next" aria-labelledby="qm-next">
         <h2 id="qm-next" ref={nextHeading} tabIndex={-1}>
           {m.studyNext}
         </h2>
         {next ? (
           <>
             <p>{next.reason[locale]}</p>
-            <p className="qm-dash-actions">
+            <p className="qm-actions">
               <a className="qm-button" href={studyHref(locale, next)}>
                 {m.start}
               </a>
@@ -90,7 +92,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
           <p>{m.noRecommendation}</p>
         )}
       </section>
-      <section className="qm-dash-card" aria-labelledby="qm-progress">
+      <section className="qm-card" aria-labelledby="qm-progress">
         <h2 id="qm-progress">{m.progressHeading}</h2>
         {first && last ? (
           <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img" aria-label={m.progressLabel(date(first.date), date(last.date), percent(first.mastery), percent(last.mastery))}>
@@ -102,7 +104,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
       </section>
       <Topics heading={m.strengths} items={strengths} m={m} />
       <Topics heading={m.weaknesses} items={weaknesses} m={m} />
-      <section className="qm-dash-card" aria-labelledby="qm-habits">
+      <section className="qm-card" aria-labelledby="qm-habits">
         <h2 id="qm-habits">{m.habitsHeading}</h2>
         <ul>
           <li>{m.streak(streak.current, streak.longest)}</li>

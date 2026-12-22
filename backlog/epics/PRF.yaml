@@ -1,0 +1,77 @@
+epic: PRF
+title: Profile follow-ups
+description: Tasks added after the PRF module epic in modules.yaml was expanded. They use the PRF-NNx suffix so the generated IDs stay stable.
+tasks:
+  - id: PRF-03a
+    title: "Profile: record each student's last activity (deadline: within 6 months of launch)"
+    wave: 2
+    role: ts-backend
+    depends_on: [PRF:api, PRF-03]
+    owns_paths:
+      - packages/modules/src/profile/activity/**
+      - packages/modules/src/profile/index.ts
+      - packages/modules/test/integration/profile/**
+      - supabase/migrations/*_profile_*activity*.sql
+      - supabase/tests/profile/**
+    inputs:
+      - docs/architecture/README.md#5.1
+      - docs/architecture/README.md#11.5
+      - docs/architecture/prelaunch-review.md#9
+      - docs/operations/retention.md
+      - docs/architecture/adr/ADR-0019-gdpr-rights-and-retention.md
+    srs: [PRV-04]
+    adrs: [ADR-0019]
+    description: >
+      Deadline: within 6 months of launch, together with PRF-03b (finding F-02, decision D-07, launch checklist row 3.8).
+      Nothing writes profile.users.last_active_at after sign-up; it only has its column default. Update it when a
+      signed-in student is active, at most once per student per day, inside the profile module only. A failed write must
+      not fail sign-in or the student's request. A student who stays signed in must count as active. Rows that exist
+      before this change get the date it ships as their last activity, so nobody is judged on their sign-up date.
+      Do this before PRF-03b: without it every student would be warned and erased 24 months after sign-up.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm run db:lint
+      - pnpm run db:test
+    done_when: "Tests prove that activity moves last_active_at forward, at most once a day, that a failed write does not fail the request, and that existing rows are backfilled."
+    deploys_dev: true
+  - id: PRF-03b
+    title: "Profile: warn, then erase, accounts inactive for 24 months (deadline: within 6 months of launch)"
+    wave: 2
+    role: ts-backend
+    depends_on: [PRF-03a, PRF-03, NTF:worker:dispatcher, TUT-06a, XCT-05]
+    owns_paths:
+      - packages/modules/src/profile/gdpr-orchestrator/**
+      - packages/modules/test/integration/gdpr-orchestrator.test.ts
+      - apps/web/app/api/internal/jobs/jobs.ts
+      - apps/web/app/api/internal/jobs/internal.test.ts
+      - supabase/migrations/*_profile_*inactivity*.sql
+      - supabase/tests/profile/**
+      - supabase/tests/retention/schedule.test.sql
+      - supabase/tests/platform/**
+      - docs/operations/retention.md
+    inputs:
+      - docs/architecture/README.md#11.4
+      - docs/architecture/README.md#11.5
+      - docs/architecture/contracts/events.md#6
+      - docs/architecture/prelaunch-review.md#9
+      - docs/operations/retention.md
+      - docs/architecture/adr/ADR-0019-gdpr-rights-and-retention.md
+    srs: [PRV-04, PRV-05]
+    adrs: [ADR-0019, ADR-0043]
+    description: >
+      Deadline: within 6 months of launch (finding F-02, decision D-07, launch checklist row 3.8). A daily job finds
+      accounts whose last_active_at is over 24 months old, warns the student, and starts the existing erasure flow
+      (README §11.4, with its 7-day grace) only if they stay inactive after the warning. Any activity after the warning
+      cancels it. Reuse the PRF-03 erasure tracker; do not write a second erasure path.
+      Settle two things with the PO before coding, and stop and report if they are open: the time between warning and
+      erasure (README §11.5 gives none; the DPO approves it), and the contract for the warning. events.md has no
+      inactivity event, and requestedBy on user.deletion.requested allows only self or admin.
+      Replace the todo and fail in supabase/tests/retention/schedule.test.sql with a real test, and close gap 1 in
+      retention.md.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/web
+      - pnpm run db:lint
+      - pnpm run db:test
+    done_when: "The retention test proves that an account inactive for 24 months is warned first and erased only after the agreed period, that activity after the warning stops the erasure, and that an active account is untouched."
+    deploys_dev: true

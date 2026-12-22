@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { plannerApi, sortItems, type ApiResult, type Habits, type PlannerItem } from './api';
 import { ItemForm } from './item-form';
@@ -31,14 +32,14 @@ function HabitChain({ habits, locale, m }: { habits: Habits; locale: Locale; m: 
 /** The study planner (FR-PLN-01..04): habit chain and streak, and planner items with create, edit, done and delete. */
 export function PlannerView({ locale }: { locale: Locale }) {
   const m = plannerMessages(locale);
-  const [items, setItems] = useState<PlannerItem[] | 'failed'>();
+  const [items, setItems] = useState<PlannerItem[] | 'signedOut' | 'failed'>();
   const [habits, setHabits] = useState<Habits>();
   const [editing, setEditing] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [pending, setPending] = useState<string>();
 
   const load = useCallback(() => {
-    void plannerApi.items().then((r) => setItems(r.ok && Array.isArray(r.body?.items) ? r.body.items : 'failed'));
+    void plannerApi.items().then((r) => setItems(!r.ok ? loadFailure(r.status) : Array.isArray(r.body?.items) ? r.body.items : 'failed'));
     void plannerApi.habits().then((r) => r.ok && setHabits(r.body));
   }, []);
   useEffect(load, [load]);
@@ -62,6 +63,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
   }
 
   if (items === undefined) return <p role="status">{m.loading}</p>;
+  if (items === 'signedOut') return <SignInPrompt locale={locale} />;
   if (items === 'failed') return <p className="qm-notice">{m.unavailable}</p>;
   const now = new Date().toISOString();
   const when = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });

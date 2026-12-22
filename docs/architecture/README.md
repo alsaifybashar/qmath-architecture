@@ -451,7 +451,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 
 - Roles: platform owner = incident manager; PO = communications lead; DPO decides on notification.
 - RB-09 personal-data breach (72 h IMY decision, Art. 33/34, breach register); RB-10 secret or credential exposure; RB-11 Supabase region outage.
-- Assurance: a STRIDE pass per module before build, one external penetration test before launch (identity flows and the admin app), a yearly tabletop exercise.
+- Assurance: a STRIDE pass per module and a yearly tabletop exercise. There is no external penetration test before the free launch ([ADR-0051](adr/ADR-0051-launch-without-external-pen-test.md)). The pass per trust boundary in [`security/stride.md`](security/stride.md), with its module map (§1a), counts as the per-module pass. The external test (identity flows and the admin app) is done, and its High findings fixed, before billing or the tutor launches or at 1,000 registered students, whichever comes first.
 
 ---
 
