@@ -42,7 +42,7 @@ export function ResultItems({ items, review, m }: { items: ExamResultItem[]; rev
             {reviewed ? <StudentAnswer reviewed={reviewed} m={m} /> : null}
             {item.feedback ? <Markdown text={item.feedback} /> : null}
             {item.steps && item.steps.length > 0 ? (
-              <div className="qm-exam-steps">
+              <div className="qm-exam-steps" role="group" aria-label={m.steps} tabIndex={0}>
                 <table>
                 <caption>{m.steps}</caption>
                 <tbody>
@@ -153,10 +153,11 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
   return (
     <>
       {back}
-      {r.score !== undefined && r.maxScore !== undefined ? (
+      {/* A maximum of 0 means that nothing could be graded: no total, and not a fail either. */}
+      {r.score !== undefined && r.maxScore ? (
         <div className="qm-card qm-exam-summary" data-passed={r.passed}>
           <p className="qm-exam-total">{m.total(r.score, r.maxScore)}</p>
-          {r.maxScore > 0 ? <progress value={r.score} max={r.maxScore} aria-label={m.total(r.score, r.maxScore)} /> : null}
+          <progress value={r.score} max={r.maxScore} aria-label={m.total(r.score, r.maxScore)} />
           {r.passed === undefined ? null : <p>{r.passed ? m.passed : m.failed}</p>}
         </div>
       ) : null}

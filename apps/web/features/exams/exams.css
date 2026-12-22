@@ -61,15 +61,9 @@
   padding: var(--qm-space-3) clamp(1.25rem, 3vw, 2rem);
   border: 1px solid var(--qm-hairline);
   border-radius: var(--qm-radius-lg);
-  background: rgb(26 30 28 / 86%);
+  background: var(--qm-calm);
   box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 40%);
   backdrop-filter: blur(24px);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .qm-exam-bar {
-    background: var(--qm-surface);
-  }
 }
 
 .qm-exam-bar p {
@@ -228,7 +222,7 @@
   font-weight: normal;
 }
 
-.qm-exam-questions td:nth-child(2) {
+.qm-exam-steps td:nth-child(2) {
   white-space: nowrap;
 }
 
