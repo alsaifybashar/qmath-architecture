@@ -257,6 +257,19 @@ describe.skipIf(url === undefined)('content routes and events against Postgres',
     expect(res.status).toBe(404);
   });
 
+  it('a completed lesson that is unpublished later leaves both the completed count and the total', async () => {
+    const a = api(ctx);
+    const complete = { method: 'PUT', token: 'student', body: { status: 'completed', timeSpentSec: 60 } };
+    for (const lessonId of [ctx.freeLesson, ctx.premiumLesson]) {
+      await ctx.owner.query('update content.items set premium = false where id = $1', [lessonId]);
+      expect((await invoke(a.putLessonProgress, request(`/v1/progress/lessons/${lessonId}`, complete), { lessonId })).status).toBe(200);
+    }
+    const counts = async () => ((await invoke(a.listProgress, request('/v1/progress', { token: 'student' }), undefined)).body as { items: unknown[] }).items;
+    expect(await counts()).toMatchObject([{ courseId: ctx.courseId, lessonsCompleted: 2, lessonsTotal: 2 }]);
+    await createContentAdmin(ctx.db).unpublishItem(reviewer(), ctx.freeLesson, { correlationId: CORR });
+    expect(await counts()).toMatchObject([{ courseId: ctx.courseId, lessonsCompleted: 1, lessonsTotal: 1 }]);
+  });
+
   it('config.deployed (once per eventId) puts content into maintenance: 503 MAINTENANCE on routes, health stays up', async () => {
     const eventId = ulid();
     const data = { ...eventFixtures['config.deployed'].data, modulesInMaintenance: ['content'] };
