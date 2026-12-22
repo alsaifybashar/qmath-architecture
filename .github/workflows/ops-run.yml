@@ -2,13 +2,12 @@ name: ops-run
 
 # Automatable runbook steps (README §14.3, ADR-0027, ADR-0040, CLAUDE.md §2.11). Manual only (Run workflow).
 # Only the actions in the `action` choice below can run; anything else fails the guard job.
-#   freeze-on          RB-03 step 2 / PB-02: set DEPLOY_FREEZE=true. Safe, no approval.
-#   freeze-off         set DEPLOY_FREEZE=false. Needs the `prod` environment approval.
+#   freeze-on          RB-03 step 2 / PB-02: set DEPLOY_FREEZE=true. Safe: it only blocks prod.
+#   freeze-off         set DEPLOY_FREEZE=false.
 #   maintenance-on/off RB-02 step 2: set or remove QMATH_MAINTENANCE on both Vercel projects, redeploy, promote.
 #   rollback           RB-03 step 1: Vercel instant rollback to a named deployment.
-# Every action except freeze-on runs in the GitHub environment `prod` (maintainer approves, self-review allowed, main only; ADR-0048).
-# breakglass=true (maintenance-*, rollback only) runs in `prod-breakglass` instead (same variables and secrets as
-# `prod`, no reviewer or wait timer, deployer limited to the maintainer, main only; ADR-0048), needs a written reason, and opens an audit issue for the review within
+# Every action except freeze-on runs in the GitHub environment `prod` (main only). Starting the run is the approval (ADR-0052).
+# breakglass=true (maintenance-*, rollback only) needs a written reason and opens an audit issue for the review within
 # 2 working days. Procedure and setup: docs/operations/runbooks/README.md ("Automation: ops-run").
 
 on:
@@ -24,11 +23,11 @@ on:
         type: string
         required: false
       web_deployment:
-        description: "rollback: qmath-web deployment URL or id to restore"
+        description: "rollback: qmath-web-prod deployment URL or id to restore"
         type: string
         required: false
       admin_deployment:
-        description: "rollback: qmath-admin deployment URL or id to restore"
+        description: "rollback: qmath-admin-prod deployment URL or id to restore"
         type: string
         required: false
       breakglass:
@@ -96,7 +95,7 @@ jobs:
     timeout-minutes: 5
     environment: ops-freeze
     steps:
-      # GITHUB_TOKEN cannot write repository variables: OPS_GITHUB_TOKEN is an environment secret (`ops-freeze` and `prod` only), so freeze-off stays behind the prod approval.
+      # GITHUB_TOKEN cannot write repository variables: OPS_GITHUB_TOKEN is an environment secret (`ops-freeze` and `prod` only).
       - env:
           GH_TOKEN: ${{ secrets.OPS_GITHUB_TOKEN }}
         run: gh variable set DEPLOY_FREEZE --body true --repo "$GITHUB_REPOSITORY"
@@ -107,7 +106,7 @@ jobs:
     if: inputs.action != 'freeze-on'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: ${{ inputs.breakglass && 'prod-breakglass' || 'prod' }}
+    environment: prod
     concurrency:
       group: ops-run
       cancel-in-progress: false

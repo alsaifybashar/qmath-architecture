@@ -2,7 +2,7 @@
 
 > Platform: Vercel + Supabase + one AWS account for Bedrock and off-site storage ([ADR-0043](../../architecture/adr/ADR-0043-managed-platform-vercel-supabase.md), [architecture README](../../architecture/README.md) §12–§14). This catalogue replaces the v1.1 catalogue (RB-01..RB-15, PB-01..PB-06 as SSM Automation documents), which is at tag [`aws-design-v1.1`](https://github.com/alsaifybashar/qmath-architecture/blob/aws-design-v1.1/docs/architecture/README.md). The numbers below are new; do not map them to the old ones.
 
-Each runbook states its trigger, diagnosis, actions, rollback and escalation, and every critical alert names its runbook ID in its description. Runbooks that change prod data are scripts in `ops/runbooks/` (TypeScript or SQL, run from GitHub Actions with the `prod` environment approval) once they are written; until then the steps below are the procedure. **Break-glass:** RB-01, RB-02, RB-03 and RB-06 are run by the maintainer directly: written reason, audit record, self-review within 2 working days (README §14.3, ADR-0048).
+Each runbook states its trigger, diagnosis, actions, rollback and escalation, and every critical alert names its runbook ID in its description. Runbooks that change prod data are scripts in `ops/runbooks/` (TypeScript or SQL, run from GitHub Actions in the `prod` environment) once they are written; until then the steps below are the procedure. **Break-glass:** RB-01, RB-02, RB-03 and RB-06 are run by the maintainer directly: written reason, audit record, self-review within 2 working days (README §14.3, ADR-0048).
 
 Roles: **owner** = platform owner (primary on-call); **backup** = backup operator (vacant while there is one maintainer, ADR-0048); **PO** = product owner; **DPO** = data protection officer.
 
@@ -50,7 +50,7 @@ The procedure is [rb-01-database-restore.md](rb-01-database-restore.md): trigger
 
 ## RB-03 Vercel instant rollback
 
-The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step 1 is automated by ops-run `rollback`.
+The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step 1 is automated by ops-run `rollback` for web and admin; roll the grader back by hand.
 
 - **Trigger:** error-rate spike in Sentry after a deploy; failed post-deploy smoke test; a broken user journey reported.
 - **Diagnosis:** compare the current deployment with the previous one (Vercel deployments list, Sentry release tag). Check whether the deploy shipped a migration.
@@ -65,7 +65,7 @@ The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step
 
 - **Trigger:** the 90-day schedule (Stripe restricted key 180 days); a person leaves; RB-10. The database login passwords and the Storage S3 key also rotate after any suspected exposure of a Vercel project's environment variables: each database URL is full-power for its module (D-18, prelaunch C-05).
 - **Diagnosis:** list the secret, where it is used (Vercel project and environment, Supabase, GitHub secret) and whether a second value can be active at the same time.
-- **Actions** (per secret):
+- **Actions** (per secret). For prod, `qmath-web`, `qmath-admin` and `qmath-grader` below mean the `-prod` projects (ADR-0052):
   - **Stripe restricted key / webhook secret:** create the new key in Stripe, add it to Vercel (`STRIPE_*`), redeploy, verify a webhook, then revoke the old key.
   - **Consumer secret** (`pg_net` → `/api/internal/*`): the route accepts `CONSUMER_SECRET` and `CONSUMER_SECRET_PREVIOUS`. Set the new value as current in Vercel, redeploy, update the secret in the Supabase Vault, then remove the previous value.
   - **Entitlement cookie key, unsubscribe HMAC key:** same current/previous pattern.
@@ -74,7 +74,7 @@ The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step
   - **Storage S3 key** (`SUPABASE_S3_ACCESS_KEY_ID`, `SUPABASE_S3_SECRET_ACCESS_KEY`). It bypasses Storage RLS and reaches every bucket, `gdpr-exports` and `exam-artifacts` included (prelaunch SE-08). `qmath-web` holds it (jobs, exports, exam artifacts) and `qmath-admin` holds it (CMS assets, `client.json`). Supabase allows several keys at once, so there is no downtime:
     1. Supabase dashboard → Storage → S3 Configuration → **New access key**. Copy the key ID and secret into the password manager.
     2. From an operator machine, check the new key with a read only: `AWS_ACCESS_KEY_ID=<new id> AWS_SECRET_ACCESS_KEY=<new secret> AWS_DEFAULT_REGION=eu-central-1 aws s3 ls s3://client-config/ --endpoint-url https://<project-ref>.storage.supabase.co/storage/v1/s3`. Good: `client.json` is listed.
-    3. Set both variables to the new values in `qmath-web` and `qmath-admin` (Production; Preview only for `qmath-dev`), then redeploy both projects.
+    3. Set both variables to the new values in `qmath-web` and `qmath-admin` (Production; for `qmath-dev` also Preview), then redeploy both projects.
     4. Watch the Vercel logs and Sentry for 15 minutes, or until the next `gdpr-exports` or `content-publish` job run. Good: no `InvalidAccessKeyId` or `SignatureDoesNotMatch`.
     5. Delete the old key under S3 Configuration. Run step 2 with the old key. Good: access denied.
   - **Database login passwords** (`qm_<module>_login` for the 11 modules, and `qm_admin_consumer_login`; platform-setup §1 step 7). Each password sits in one or two Vercel variables:
@@ -250,17 +250,18 @@ The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step
 
 [`.github/workflows/ops-run.yml`](../../../.github/workflows/ops-run.yml) (**Run workflow**, `main` only) runs the steps below. It runs only the allowlisted `action` choices; inputs are validated first and never interpolated into commands.
 
-| Action | Runbook step | Approval |
-|---|---|---|
-| `freeze-on` | RB-03 step 2, PB-01, PB-02 | none (it only blocks prod) |
-| `freeze-off` | RB-03 step 5, PB-01 | `prod` environment |
-| `maintenance-on` (`modules`), `maintenance-off` | RB-02 step 2 and rollback | `prod` environment |
-| `rollback` (`web_deployment`, `admin_deployment`) | RB-03 step 1 | `prod` environment |
+Starting the run is the approval (ADR-0052): there is no second click.
 
-Break-glass (`breakglass: true`, RB-02 and RB-03 actions only, written `reason` of 10+ characters): the job runs in `prod-breakglass`, which needs no reviewer and has no wait timer (ADR-0048), and opens an issue labelled `coe` for the review within 2 working days. RB-01 and RB-06 are not automated here: RB-01 is manual with `ops/db/restore.sh`, RB-06 uses the admin route.
+| Action | Runbook step | GitHub environment |
+|---|---|---|
+| `freeze-on` | RB-03 step 2, PB-01, PB-02 | `ops-freeze` (it only blocks prod) |
+| `freeze-off` | RB-03 step 5, PB-01 | `prod` |
+| `maintenance-on` (`modules`), `maintenance-off` | RB-02 step 2 and rollback | `prod` |
+| `rollback` (`web_deployment`, `admin_deployment`) | RB-03 step 1 | `prod` |
+
+Break-glass (`breakglass: true`, RB-02 and RB-03 actions only, written `reason` of 10+ characters): the job opens an issue labelled `coe` for the review within 2 working days. RB-01 and RB-06 are not automated here: RB-01 is manual with `ops/db/restore.sh`, RB-06 uses the admin route.
 
 One-time setup (a human, never commit values; see also [platform-setup.md](../platform-setup.md)):
-- Environment secret `OPS_GITHUB_TOKEN` (fine-grained token, Variables: write on this repository only), in `prod` and in `ops-freeze`. Not a repository secret, so `freeze-off` cannot run without the `prod` approval.
-- Environment `ops-freeze`: deployment branches `main` only, no reviewers (used by `freeze-on`).
-- Environment `prod-breakglass`: deployment branches `main` only, no wait timer, deployer limited to the maintainer (ADR-0048), and the same variables and secrets as `prod` (`VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_WEB`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_TOKEN`).
+- Environment secret `OPS_GITHUB_TOKEN` (fine-grained token, Variables: write on this repository only), in `prod` and in `ops-freeze`.
+- Environment `ops-freeze`: deployment branches `main` only (used by `freeze-on`).
 - Labels `coe` and `incident`.

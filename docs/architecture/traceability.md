@@ -95,7 +95,7 @@ Status: **✔** met, **◐** met with a documented compromise.
 | NFR-08 | Network segmentation where applicable, cost-aware | Separate student and admin apps and domains, admin IP allowlist, per-module database roles and RLS; no private networking by decision (managed platforms) | ✔ |
 | NFR-09 | Observability: errors, latency, uptime, AWS cost, AI tokens; dashboards and alarms | Sentry (EU), Vercel and Supabase metrics, uptime checks, fixed-cardinality counters in Postgres, AI token and cost counters, SLOs, alerts with runbook IDs, spend limits on every vendor (README §13) | ✔ |
 | NFR-10 | Maintainability; maintenance tooling only for authorized devs/admins with MFA | Maintenance plan (README §14.4), runbook catalogue RB-01..RB-11 and PB-01..PB-05 ([`../operations/runbooks/README.md`](../operations/runbooks/README.md)), MFA on Vercel, Supabase, AWS and GitHub, break-glass rules, docs and ADRs | ✔ |
-| NFR-11 | IaC (CDK), automated CI/CD, separate dev and prod | SQL migrations, `supabase/config.toml` and `vercel.json` in git (not CDK, by ADR-0043), GitHub Actions CI, migrations and promotion with prod approval, separate dev and prod projects (README §14) | ◐ |
+| NFR-11 | IaC (CDK), automated CI/CD, separate dev and prod | SQL migrations, `supabase/config.toml` and `vercel.json` in git (not CDK, by ADR-0043), GitHub Actions CI, migrations and promotion in a manual prod release (ADR-0052), separate dev and prod projects (README §14) | ◐ |
 | NFR-12 | Daily backups, recovery process within one working day | Supabase daily backups, nightly off-site dump, PITR from ≈ 10k, RB-01 with erasure-ledger replay, quarterly restore drill, RTO target 2–4 h (README §12) | ✔ |
 
 ## Decisions → requirements

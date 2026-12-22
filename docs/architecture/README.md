@@ -96,7 +96,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 | | local | dev | prod |
 |---|---|---|---|
 | Database and auth | `supabase start` (Docker) | Supabase project `qmath-dev` (Micro), synthetic data only | Supabase project `qmath-prod` (Small at launch), `eu-central-1` |
-| Apps | `pnpm dev` | Vercel preview deployments, one per PR, against `qmath-dev` | Vercel production deployments of `main` |
+| Apps | `pnpm dev` | Vercel projects `qmath-*`: a preview per PR and a deployment of `main`, all against `qmath-dev` | Vercel projects `qmath-*-prod`, built only by a release (§14.1) |
 | Domains | localhost | `*.vercel.app` previews, `app.dev.qmath.<tld>` | `app.qmath.<tld>`, `admin.qmath.<tld>` |
 | Bedrock | mocked; optional dev role | dev role, Budgets cap USD 15/month | prod role, dynamic AI cap (§5.4) |
 | Stripe | test mode | test mode | live, restricted key |
@@ -111,7 +111,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 
 | Concern | Choice |
 |---|---|
-| Web and API | Next.js (TypeScript strict, ESM) on Vercel Pro. Two projects: `qmath-web`, `qmath-admin`. Functions pinned to `fra1`. Default function timeout 30 s, tutor stream 120 s |
+| Web and API | Next.js (TypeScript strict, ESM) on Vercel Pro. Two projects: `qmath-web`, `qmath-admin` (dev); production has its own, `qmath-web-prod` and `qmath-admin-prod` (ADR-0052). Functions pinned to `fra1`. Default function timeout 30 s, tutor stream 120 s |
 | Database | Supabase Postgres, one schema per module (§4.3). Row-Level Security on every table that a user-scoped client can reach |
 | Auth | Supabase Auth: email with verification, Google, Microsoft (Azure provider), Apple, optional TOTP MFA (required for admins). Custom access-token hook adds `qm:uid` (§10) |
 | Files | Supabase Storage: `content-assets` (CMS uploads), `content-published` (lesson bundles), `content-premium` (premium lesson bundles, private), `exam-artifacts` (AI-graded answers), `gdpr-exports`. Private buckets use signed URLs, except `content-premium`, which the premium route reads with a token for a role scoped to that bucket |
@@ -355,7 +355,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 - `apps/web` and `apps/admin` are Next.js apps with en/sv message bundles, KaTeX and three.js/D3 widgets. Visualisation compute stays in the browser.
 - **Degradation contract:** each module UI sits behind an error boundary. Optional modules (tutor, city, recommendations, notification badge) collapse to a placeholder. Core modules (lesson renderer, exercise checker, exam runner) retry with backoff and persist locally. `503 MAINTENANCE` shows the bilingual module message.
 - **Rendering** of CMS and tutor Markdown goes through `@qmath/render` (HTML disabled, KaTeX `trust:false`, rehype-sanitize, DOMPurify through Trusted Types).
-- **CSP:** `script-src 'self'` with nonces, no `unsafe-eval`, `frame-ancestors 'none'`, `connect-src 'self'` plus the Supabase project URL. Report-Only for the first 14 days.
+- **CSP:** `script-src 'self'` with nonces, no `unsafe-eval`, `frame-ancestors 'none'`, `connect-src 'self'` plus the Supabase project URL, and on admin the origin of Storage's S3 endpoint (asset uploads). Report-Only for the first 14 days.
 - **Sessions:** Supabase SSR helpers keep the session in `HttpOnly`, `Secure`, `SameSite=Lax` cookies; tokens are not stored in `localStorage`.
 - **Client telemetry:** Sentry browser SDK for errors and Web Vitals, no PII; `release` is a Sentry tag, not a metric dimension.
 
@@ -539,7 +539,7 @@ A monthly availability figure (uptime checks × 2xx ratio) is shown in the admin
 ### 14.1 Pipeline
 
 1. **PR (`ci.yml`):** lint, typecheck and unit tests (affected packages); contract compatibility (OpenAPI and event schemas); database job (`supabase db lint`, migrations applied to a fresh local database, pgTAP tests) once `supabase/` exists; AI golden set on prompt or model changes; gitleaks, OSV-Scanner, Semgrep. Vercel builds a preview deployment per PR.
-2. **Main:** migrations are applied to `qmath-dev` by GitHub Actions, then integration tests run against the dev preview. Prod needs approval in the GitHub environment `prod` (the maintainer as reviewer, prevent self-review off, `main` only; ADR-0048): the workflow applies migrations to `qmath-prod`, then promotes the tested Vercel deployment to production and runs a read-only smoke suite.
+2. **Main:** migrations are applied to `qmath-dev` by GitHub Actions, then integration tests run against the dev preview. A push never touches prod. A prod release is a manual run of the same workflow on `main` with a typed confirmation (ADR-0052): after its dev job passes, it applies migrations to `qmath-prod`, builds the commit in the production Vercel projects, promotes the builds and runs a read-only smoke suite.
 3. **Migrations run before the app that needs them**, so every migration must be backward compatible with the running app (expand → backfill → contract).
 
 ### 14.2 Release safety

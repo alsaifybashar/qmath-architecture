@@ -8,6 +8,7 @@ export const middleware = createPlaneMiddleware({
   forward: (headers) => NextResponse.next({ request: { headers } }),
   session: refreshSession,
   supabaseUrl: process.env['NEXT_PUBLIC_SUPABASE_URL'],
+  storageUrl: process.env['SUPABASE_S3_ENDPOINT'],
   reportOnly: process.env['QMATH_CSP_REPORT_ONLY'] === 'true',
   development: process.env.NODE_ENV === 'development',
 });
