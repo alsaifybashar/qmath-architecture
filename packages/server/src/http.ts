@@ -1,4 +1,3 @@
-import { gzipSync } from 'node:zlib';
 import { ULID_PATTERN, ulid } from './ulid.js';
 import { problems } from './problem.js';
 import type { ProblemError } from './problem.js';
@@ -15,7 +14,6 @@ export interface HttpResult {
 import { CORRELATION_HEADER } from './correlation-header.js';
 
 export { CORRELATION_HEADER };
-export const COMPRESSION_THRESHOLD_BYTES = 1024;
 // The first character is alphanumeric: the event contract (meta.correlationId) rejects anything else.
 const CORRELATION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$/;
 const DEFAULT_PROBLEM_BASE_URL = 'https://qmath.invalid/problems';
@@ -91,20 +89,11 @@ export async function readJsonBody(request: Request): Promise<unknown> {
   return parseJsonBody(await request.text());
 }
 
-function acceptsGzip(acceptEncoding: string | undefined): boolean {
-  if (!acceptEncoding) return false;
-  return acceptEncoding.split(',').some((part) => {
-    const [coding, ...params] = part.trim().split(';');
-    if (coding?.trim().toLowerCase() !== 'gzip') return false;
-    return !params.some((p) => /^\s*q\s*=\s*0(\.0*)?\s*$/i.test(p));
-  });
-}
-
 /**
- * Builds a Web `Response`: JSON body, `x-correlation-id`, and gzip above 1 KB when the client allows it. Server-sent
- * events are never compressed (api.md §2.8).
+ * Builds a Web `Response`: JSON body and `x-correlation-id`. Never compress here: Next drops `content-encoding` from a
+ * route handler's response, so the browser would get gzip bytes it cannot read. Vercel compresses JSON (api.md §2.8).
  */
-export function toResponse(result: HttpResult, correlationId: string, requestHeaders: Record<string, string>): Response {
+export function toResponse(result: HttpResult, correlationId: string): Response {
   const headers = new Headers(lowerCaseHeaders(result.headers));
   headers.set(CORRELATION_HEADER, correlationId);
   for (const cookie of result.cookies ?? []) headers.append('set-cookie', cookie);
@@ -112,13 +101,6 @@ export function toResponse(result: HttpResult, correlationId: string, requestHea
 
   const text = typeof result.body === 'string' ? result.body : JSON.stringify(result.body);
   if (!headers.has('content-type')) headers.set('content-type', 'application/json; charset=utf-8');
-  const streaming = (headers.get('content-type') ?? '').toLowerCase().startsWith('text/event-stream');
-  const size = Buffer.byteLength(text, 'utf8');
-  if (!streaming && size > COMPRESSION_THRESHOLD_BYTES && acceptsGzip(requestHeaders['accept-encoding']) && !headers.has('content-encoding')) {
-    headers.set('content-encoding', 'gzip');
-    headers.set('vary', 'Accept-Encoding');
-    return new Response(new Uint8Array(gzipSync(text)), { status: result.status, headers });
-  }
   return new Response(text, { status: result.status, headers });
 }
 
@@ -129,6 +111,6 @@ export function problemResult(error: ProblemError, correlationId: string): HttpR
 }
 
 /** RFC 9457 `application/problem+json` response with the correlation id. */
-export function problemResponse(error: ProblemError, correlationId: string, requestHeaders: Record<string, string> = {}): Response {
-  return toResponse(problemResult(error, correlationId), correlationId, requestHeaders);
+export function problemResponse(error: ProblemError, correlationId: string): Response {
+  return toResponse(problemResult(error, correlationId), correlationId);
 }

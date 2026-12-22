@@ -1,7 +1,6 @@
 export { matchesSecret } from './compare.js';
 export type { SharedSecrets } from './compare.js';
 export {
-  COMPRESSION_THRESHOLD_BYTES,
   CORRELATION_HEADER,
   lowerCaseHeaders,
   parseJsonBody,
