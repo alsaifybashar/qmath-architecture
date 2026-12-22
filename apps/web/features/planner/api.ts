@@ -6,6 +6,7 @@ export type ItemCreate = Schemas['PlannerItemCreate'];
 export type ItemUpdate = Schemas['PlannerItemUpdate'];
 export type ItemType = Schemas['ItemType'];
 export type Habits = Schemas['Habits'];
+export type IcalFeedState = Schemas['IcalFeedState'];
 
 export const ITEM_TYPES: readonly ItemType[] = ['task', 'deadline', 'examDate', 'studySession'];
 
@@ -41,7 +42,21 @@ export const plannerApi = {
   },
   complete: (id: string) => call<PlannerItem>(`${item(id)}/complete`, { method: 'POST' }),
   habits: () => call<Habits>('/habits'),
+  feed: () => call<IcalFeedState>('/ical-feed'),
+  // Creates or rotates. No Idempotency-Key: the module ignores it here, so that the secret URL is never stored.
+  createFeed: () => call<Schemas['IcalFeedCreated']>('/ical-feed', { method: 'POST' }),
+  removeFeed: () => call<undefined>('/ical-feed', { method: 'DELETE' }),
 };
+
+/** False when the browser has no clipboard or refuses it; the student then copies by hand. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** `<input type="datetime-local">` value (the student's local time) for an RFC 3339 instant, and back. */
 export function toLocalInput(iso: string): string {
