@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
   },
   useRouter: () => ({ refresh: vi.fn() }),
 }));
-vi.mock('./actions', () => ({ saveTemplate: vi.fn(), saveDraft: vi.fn(), saveQuestion: vi.fn(), requestUpload: vi.fn() }));
+vi.mock('./actions', () => ({ saveTemplate: vi.fn(), saveDraft: vi.fn(), saveQuestion: vi.fn() }));
 vi.mock('../ops/admin-call', () => ({
   requireSection: async () => ({ admin: { adminId: 'A', groups: ['cms-editor'] }, title: 'Content' }),
   callAdmin: async (_h: unknown, path: string) => {

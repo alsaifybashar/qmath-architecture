@@ -4,7 +4,6 @@ import type { AdminComponents } from '@qmath/contracts/api';
 import { createSessionClient } from '@qmath/authz';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { POST as uploadUrlRoute } from '../../app/api/admin/v1/cms/assets/upload-url/route';
 import { POST as createCourseRoute } from '../../app/api/admin/v1/cms/courses/route';
 import { GET as getCourseRoute, PUT as updateCourseRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/route';
 import { POST as createExamQuestionRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route';
@@ -26,7 +25,7 @@ import { POST as rejectRoute } from '../../app/api/admin/v1/cms/items/[itemId]/v
 import { POST as submitRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/[version]/submit/route';
 import { callAdmin, requireSection } from '../ops/admin-call';
 import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
-import { ASSET_MAX_BYTES, ASSET_TYPES, parseWidgets } from './widgets';
+import { parseWidgets } from './widgets';
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const VERSION = /^[1-9]\d{0,8}$/;
@@ -234,27 +233,6 @@ export async function saveDraft(_previous: SaveState, formData: FormData): Promi
   if (!r.ok) return routeError(r);
   const version = (r.body as { version?: unknown }).version;
   redirect(`/content/items/${itemId}?${typeof version === 'number' ? `from=${version}&` : ''}done=saved${refOf(r.correlationId)}`);
-}
-
-export type UploadResult = { ok: true; uploadUrl: string; assetKey: string } | { ok: false; code: string };
-
-/**
- * A presigned PUT for one asset, valid 5 minutes and bound to this type and exact size. The key is chosen by the
- * server, never from the file name.
- */
-export async function requestUpload(contentType: string, sizeBytes: number): Promise<UploadResult> {
-  await requireSection('content');
-  if (!(ASSET_TYPES as readonly string[]).includes(contentType) || !Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > ASSET_MAX_BYTES) {
-    return { ok: false, code: 'VALIDATION_FAILED' };
-  }
-  const r = await callAdmin<{ uploadUrl: string; assetKey: string }, [typeof NO_PARAMS]>(
-    uploadUrlRoute as Handler,
-    '/cms/assets/upload-url',
-    { method: 'POST', body: { contentType, sizeBytes } },
-    NO_PARAMS,
-  );
-  if (!r.ok) return { ok: false, code: r.code };
-  return { ok: true, uploadUrl: r.body.uploadUrl, assetKey: r.body.assetKey };
 }
 
 const json = (text: string): { ok: true; value: unknown } | { ok: false } => {
