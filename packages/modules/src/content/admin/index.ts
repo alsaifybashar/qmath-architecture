@@ -8,6 +8,7 @@ import type { Page } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import { missingTemplateForPublish } from '../domain/exam-template.js';
 import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
+import { lessonOverflow } from '../publisher/bundle.js';
 import { s3AssetUploadSigner, type SignAssetUpload } from './assets.js';
 import { assertSafeContent } from './sanitize.js';
 
@@ -51,7 +52,8 @@ export interface ContentAdminPort {
   listVersions(admin: AdminIdentity, itemId: string, page: PageRequest): Promise<Page<CmsVersion>>;
   /**
    * Saves a new draft. Versions are numbered per item, across locales, so `/versions/{version}` names one row. The body,
-   * change note and widgets are sanitised on write: unsafe markup is refused with 400.
+   * change note and widgets are sanitised on write: unsafe markup is refused with 400. So is a lesson the publisher would
+   * reject as too long, with the characters to cut in `extra.tooLongBy`.
    */
   createVersion(admin: AdminIdentity, itemId: string, input: CmsVersionInput): Promise<CmsVersion>;
   getVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
@@ -83,6 +85,8 @@ export interface ContentAdminPort {
   publishVersion(admin: AdminIdentity, itemId: string, version: number, ctx: CallContext): Promise<{ publishJobId: string }>;
   /** Takes a published item offline now, emits content.unpublished and queues an `unpublish` job for the catalogue. */
   unpublishItem(admin: AdminIdentity, itemId: string, ctx: CallContext): Promise<CmsItem>;
+  /** The latest version of one question. */
+  getQuestion(admin: AdminIdentity, questionId: string): Promise<Question>;
   /** The latest version of each question. */
   listQuestions(admin: AdminIdentity, page: PageRequest): Promise<Page<Question>>;
   createQuestion(admin: AdminIdentity, input: QuestionInput): Promise<Question>;
@@ -185,6 +189,7 @@ interface ItemRow {
   question_id: string | null;
   lesson_id: string | null;
   position: number;
+  topic_ids: string[];
   title: Bilingual | null;
   /** The newest live version of either locale. */
   published_version: number | null;
@@ -216,7 +221,7 @@ const toItem = (r: ItemRow): CmsItem => ({
 
 async function findItem(tx: Sql, itemId: string, lock = false): Promise<ItemRow> {
   const { rows } = await tx.query<ItemRow>(
-    `select i.id, i.item_type, i.course_id, i.question_id, i.position, i.title,
+    `select i.id, i.item_type, i.course_id, i.question_id, i.position, i.topic_ids, i.title,
        greatest(i.published_version_en, i.published_version_sv) as published_version, i.unpublished_at, v.version as latest_version,
        v.status as latest_status, v.body ->> 'lessonId' as lesson_id
      from content.items i
@@ -334,7 +339,7 @@ const toQuestion = (r: QuestionRow): Question => ({
 
 /**
  * The answer key must fit the question type (QuestionWrite.answerKey); an AI-graded question needs its rubric. An mc
- * question needs distinct options, and each key entry must be one of them: an option is also its option ID.
+ * question needs distinct options, and its key is exactly one of them (a student picks one): an option is also its option ID.
  */
 function assertQuestion(input: QuestionInput): void {
   const key = input.answerKey;
@@ -344,7 +349,7 @@ function assertQuestion(input: QuestionInput): void {
     throw problems.validationFailed([{ path: 'options', message: 'An mc question needs distinct options' }]);
   }
   const fits: Record<Question['type'], boolean> = {
-    mc: Array.isArray(key) && key.length > 0 && key.every((k) => typeof k === 'string' && options?.includes(k) === true),
+    mc: Array.isArray(key) && key.length === 1 && options?.includes(key[0] as string) === true,
     tf: typeof key === 'boolean',
     numeric: typeof key === 'number' && Number.isFinite(key),
     symbolic: typeof key === 'string' && key.length > 0 && key.length <= 500,
@@ -356,6 +361,9 @@ function assertQuestion(input: QuestionInput): void {
 
 /** An exam question saved by the release before ADR-0049 has no question_id; its ID is the question's. */
 const ITEM_OF_QUESTION = 'coalesce(i.question_id, i.id)';
+/** `Question.items` of the question `q`. */
+const QUESTION_ITEMS = `(select coalesce(jsonb_agg(jsonb_build_object('itemId', i.id, 'itemType', i.item_type) order by i.item_type), '[]')
+             from content.items i where ${ITEM_OF_QUESTION} = q.question_id) as items`;
 const ITEM_FIELDS = ['topicIds', 'premium', 'lessonId', 'position'] as const;
 
 /** ADR-0045, ADR-0049: item fields belong to an item, so a question without that item refuses them. */
@@ -671,6 +679,14 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
           changeNote: input.changeNote,
           ...(item.title ? { title: item.title[input.locale] } : {}),
         };
+        if (item.item_type === 'lesson') {
+          const tooLongBy = lessonOverflow({
+            itemId, itemType: 'lesson', courseId: item.course_id ?? '', premium: false, topicIds: item.topic_ids, version, bodies: { [input.locale]: body },
+          });
+          if (tooLongBy > 0) {
+            throw problems.validationFailed([{ path: 'body', message: `The lesson is ${tooLongBy} characters too long to publish` }], { extra: { tooLongBy } });
+          }
+        }
         const { rows } = await tx.query<VersionRow>(
           `insert into content.item_versions (item_id, version, locale, status, body, author_id)
            values ($1, $2, $3, 'draft', $4, $5) returning ${VERSION_COLUMNS}`,
@@ -815,13 +831,21 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
       });
     },
 
+    async getQuestion(admin, questionId) {
+      assertEditor(admin);
+      assertId(questionId);
+      const { rows } = await system((tx) =>
+        tx.query<QuestionRow>(`select ${QUESTION_COLUMNS}, ${QUESTION_ITEMS} from content.questions q where question_id = $1 order by version desc limit 1`, [questionId]),
+      );
+      if (!rows[0]) throw problems.notFound();
+      return toQuestion(rows[0]);
+    },
+
     async listQuestions(admin, page) {
       assertEditor(admin);
       const { rows } = await system((tx) =>
         tx.query<QuestionRow>(
-          `select distinct on (question_id) ${QUESTION_COLUMNS},
-             (select coalesce(jsonb_agg(jsonb_build_object('itemId', i.id, 'itemType', i.item_type) order by i.item_type), '[]')
-                from content.items i where ${ITEM_OF_QUESTION} = q.question_id) as items
+          `select distinct on (question_id) ${QUESTION_COLUMNS}, ${QUESTION_ITEMS}
            from content.questions q
            where ($1::text is null or question_id < $1) order by question_id desc, version desc limit $2`,
           [typeof page.cursor?.['id'] === 'string' ? page.cursor['id'] : null, page.limit + 1],

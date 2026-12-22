@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AdminIdentity } from '@qmath/authz';
 import { ProblemError } from '@qmath/server';
 import { fakeDb } from '../../fake-db.test-helper.js';
+import { buildArtifacts } from '../publisher/bundle.js';
 import { createContentAdmin } from './index.js';
 
 const EDITOR: AdminIdentity = { adminId: '01JTESTADM1N0000000000000A', groups: ['cms-editor'] };
@@ -14,7 +15,7 @@ const courseRow = (over: Record<string, unknown> = {}) => ({
 });
 const itemRow = (over: Record<string, unknown> = {}) => ({
   id: ITEM, item_type: 'lesson', course_id: COURSE, title, published_version: null, unpublished_at: null,
-  latest_version: null, latest_status: null, ...over,
+  latest_version: null, latest_status: null, topic_ids: [], ...over,
 });
 const versionRow = (over: Record<string, unknown> = {}) => ({
   item_id: ITEM, version: 1, locale: 'sv', status: 'draft', body: { markdown: '# Hej', changeNote: 'first' },
@@ -124,6 +125,25 @@ describe('content admin port', () => {
     const insert = calls.find((c) => c.text.includes('insert into content.item_versions'));
     expect(insert?.values[1]).toBe(5);
     expect(JSON.parse(String(insert?.values[3]))).toEqual({ markdown: '# Hej', tutorMode: 'hint', changeNote: 'first', title: 'Gränsvärden' });
+  });
+
+  it('refuses a lesson exactly when the publisher would reject it as too long, naming what to cut', async () => {
+    const save = async (markdown: string) => {
+      const { port, calls } = setup((text) => (text.includes('from content.items i') ? [itemRow()] : text.includes('insert into content.item_versions') ? [versionRow()] : []));
+      const tooLongBy = await port.createVersion(EDITOR, ITEM, { locale: 'sv', body: markdown, changeNote: 'n' }).then(() => 0, (e: ProblemError) => e.extra?.['tooLongBy']);
+      const saved = calls.some((c) => c.text.includes('insert into content.item_versions'));
+      const publish = () =>
+        buildArtifacts({ itemId: ITEM, itemType: 'lesson', courseId: COURSE, premium: false, topicIds: [], version: 1, bodies: { sv: { markdown, title: title.sv, changeNote: 'n' } } });
+      return { tooLongBy, saved, publish };
+    };
+    const over = Number((await save('x'.repeat(9_000))).tooLongBy);
+    const longest = 9_000 - over;
+    const fits = await save('x'.repeat(longest));
+    expect(fits).toMatchObject({ tooLongBy: 0, saved: true });
+    expect(fits.publish).not.toThrow();
+    const refused = await save('x'.repeat(longest + 1));
+    expect(refused).toMatchObject({ tooLongBy: 1, saved: false });
+    expect(refused.publish).toThrow('CONTEXT_PACK_TOO_LARGE');
   });
 
   it('reads one version, maps superseded to unpublished, and 404s bad versions', async () => {
@@ -322,9 +342,14 @@ describe('content admin port', () => {
       const student = { adminId: '01JTESTSTVDENTA00000000000', groups: [] } as AdminIdentity;
       const { port, calls } = setup();
       expect(await code(port.listQuestions(student, page))).toBe('FORBIDDEN');
+      expect(await code(port.getQuestion(student, ITEM))).toBe('FORBIDDEN');
       expect(await code(port.createQuestion(student, { type: 'tf', stem, answerKey: true }))).toBe('FORBIDDEN');
       expect(await code(port.updateQuestion(student, QID, { type: 'tf', stem, answerKey: true }))).toBe('FORBIDDEN');
       expect(calls).toHaveLength(0);
+    });
+
+    it('is 404 for a question that does not exist', async () => {
+      expect(await code(setup().port.getQuestion(EDITOR, QID))).toBe('NOT_FOUND');
     });
 
     it('creates version 1 and returns the contract shape', async () => {
@@ -358,6 +383,8 @@ describe('content admin port', () => {
         { type: 'mc' as const, stem, answerKey: [], options: ['a', 'b'] },
         { type: 'mc' as const, stem, answerKey: ['a'] },
         { type: 'mc' as const, stem, answerKey: ['c'], options: ['a', 'b'] },
+        { type: 'mc' as const, stem, answerKey: ['a', 'b'], options: ['a', 'b'] },
+        { type: 'mc' as const, stem, answerKey: [], options: ['a', 'b'] },
         { type: 'mc' as const, stem, answerKey: ['a'], options: ['a', 'a'] },
         { type: 'mc' as const, stem, answerKey: ['a'], options: ['a', '<img src=x>'] },
         { type: 'numeric' as const, stem, answerKey: 4, options: ['4', '5'] },

@@ -373,7 +373,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The latest version of one question */
+        get: operations["getQuestion"];
         /** Versioned update of the question and of the versions of every item it backs (examQuestion, exercise) at the same number (ADR-0045, ADR-0049) */
         put: operations["updateQuestion"];
         post?: never;
@@ -1091,7 +1092,7 @@ export interface components {
         ExamQuestionCreate: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
-            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type. */
+            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type. */
             options?: string[];
             premium?: boolean;
             /** @description AI rubric with a point cap per step. */
@@ -1125,7 +1126,7 @@ export interface components {
             answerKey: unknown;
             /** @description A lesson item of the same course, else 400 VALIDATION_FAILED; kept in every item version. */
             lessonId: components["schemas"]["Id"];
-            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type. */
+            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type. */
             options?: string[];
             /** @description Order among the lesson's exercises. Default: after the last one. */
             position?: number;
@@ -1291,7 +1292,7 @@ export interface components {
             answerKey: unknown;
             /** @description Moves the exercise item to another lesson of the same course with this version; 400 without an exercise item (ADR-0049). */
             lessonId?: components["schemas"]["Id"];
-            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type. */
+            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type. */
             options?: string[];
             /** @description Reorders the exercise item among its lesson's exercises: at once when sent alone, with lessonId when both are sent; 400 without an exercise item (ADR-0049). */
             position?: number;
@@ -2321,6 +2322,33 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
             default: components["responses"]["ProblemDefault"];
         };

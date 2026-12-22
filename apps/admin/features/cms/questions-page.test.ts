@@ -1,0 +1,66 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const ID = '01JTESTCMS00000000000000A1';
+const paths: string[] = [];
+let locale = 'en';
+let found: unknown;
+
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'accept-language': locale }) }));
+vi.mock('next/navigation', () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock('./actions', () => ({ attachItem: vi.fn(), saveTemplate: vi.fn(), saveDraft: vi.fn(), saveQuestion: vi.fn(), requestUpload: vi.fn() }));
+vi.mock('../ops/admin-call', () => ({
+  requireSection: async () => ({ admin: { adminId: 'A', groups: ['cms-editor'] }, title: 'Content' }),
+  callAdmin: async (_h: unknown, path: string) => {
+    paths.push(path);
+    return path.startsWith('/cms/question-bank/') ? found : { ok: true, body: { items: [], nextCursor: null } };
+  },
+}));
+vi.mock('../../app/api/admin/v1/cms/question-bank/route', () => ({ GET: vi.fn() }));
+vi.mock('../../app/api/admin/v1/cms/question-bank/[questionId]/route', () => ({ GET: vi.fn() }));
+vi.mock('../ops/ops.css', () => ({}));
+vi.mock('./cms.css', () => ({}));
+vi.mock('katex/dist/katex.min.css', () => ({}));
+
+const { default: QuestionsPage } = await import('../../app/(app)/(console)/content/questions/page');
+const { SaveError } = await import('./editor');
+const { cmsMessages } = await import('./messages');
+const render = async (q: Record<string, string>) => renderToStaticMarkup(await QuestionsPage({ searchParams: Promise.resolve(q) }));
+
+beforeEach(() => {
+  paths.length = 0;
+  locale = 'en';
+});
+
+describe('questions page', () => {
+  it('opens a question by ID although it is not on the page of the list', async () => {
+    found = { ok: true, body: { questionId: ID, version: 3, type: 'numeric', stem: { en: 'Old one', sv: 'Gammal' }, answerKey: 4, items: [] } };
+    const html = await render({ edit: ID });
+    expect(paths).toEqual(['/cms/question-bank', `/cms/question-bank/${ID}`]);
+    expect(html).toContain(`name="questionId" value="${ID}"`);
+    expect(html).toContain('>Old one</textarea>');
+  });
+
+  it('says so when the question does not exist, and asks for nothing with a malformed ID', async () => {
+    found = { ok: false, status: 404, code: 'NOT_FOUND' };
+    expect(await render({ edit: ID })).toContain('<p role="alert" class="qo-error">This item or version does not exist.</p>');
+    paths.length = 0;
+    await render({ edit: '../x' });
+    expect(paths).toEqual(['/cms/question-bank']);
+  });
+});
+
+describe('SaveError', () => {
+  const show = async (state: Parameters<typeof SaveError>[0]['state']) => renderToStaticMarkup(SaveError({ state, m: await cmsMessages() }));
+
+  it('names each refused field in the console language with the reason', async () => {
+    locale = 'sv';
+    const html = await show({ error: 'VALIDATION_FAILED', errors: [{ path: 'solution.sv', message: 'No HTML' }, { path: 'options[3]' }, { path: 'rubric.0.step' }, { path: 'newField' }] });
+    expect(html).toContain('<li>Lösning (svenska)<span lang="en">: No HTML</span></li><li>Svarsalternativ</li><li>AI-bedömningsmall</li><li>newField</li>');
+  });
+
+  it('says how much to cut from a lesson that is too long, and nothing without an error', async () => {
+    expect(await show({ error: 'VALIDATION_FAILED', errors: [{ path: 'body', message: 'x' }], tooLongBy: 312 })).toContain('Characters to cut: 312');
+    expect(await show({})).toBe('');
+  });
+});

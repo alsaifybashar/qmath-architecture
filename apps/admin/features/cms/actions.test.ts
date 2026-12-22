@@ -48,7 +48,7 @@ for (const route of [
   vi.doMock(`../../app/api/admin/v1/cms/${route}/route`, () => ({ POST: vi.fn() }));
 }
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/route', () => ({ GET: vi.fn(), PUT: vi.fn() }));
-vi.doMock('../../app/api/admin/v1/cms/question-bank/[questionId]/route', () => ({ PUT: vi.fn() }));
+vi.doMock('../../app/api/admin/v1/cms/question-bank/[questionId]/route', () => ({ GET: vi.fn(), PUT: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route', () => ({ POST: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route', () => ({ POST: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/exam-templates/[templateId]/route', () => ({ PUT: vi.fn() }));
@@ -183,10 +183,16 @@ describe('saveDraft', () => {
     expect(calls[0]?.init.body).toEqual({ locale: 'sv', body: 'Låt $x^2$', changeNote: 'first' });
   });
 
+  it('passes on which fields the route refused and why, and how much a lesson is too long', async () => {
+    const errors = [{ path: 'body', message: 'Raw HTML is not allowed; use Markdown or a widget' }];
+    reply = { ok: false, status: 400, code: 'VALIDATION_FAILED', extra: { errors, tooLongBy: 12 } };
+    await expect(saveDraft({}, form(fields))).resolves.toEqual({ error: 'VALIDATION_FAILED', ref: 'corr-1', errors, tooLongBy: 12 });
+  });
+
   it.each([{ widgets: '{"type":"graph"}' }, { widgets: '[1]' }, { locale: 'de' }, { tutorMode: 'max' }, { itemId: 'nope' }])(
-    'refuses %o without calling the route',
+    'refuses %o by field name without calling the route',
     async (bad) => {
-      await expect(saveDraft({}, form({ ...fields, ...bad }))).resolves.toEqual({ error: 'VALIDATION_FAILED' });
+      await expect(saveDraft({}, form({ ...fields, ...bad }))).resolves.toEqual({ error: 'VALIDATION_FAILED', errors: [{ path: Object.keys(bad)[0] }] });
       expect(calls).toEqual([]);
     },
   );
@@ -274,13 +280,20 @@ describe('saveQuestion', () => {
     await expect(saveQuestion({}, form({ ...fields, questionId: ID }))).resolves.toEqual({ error: 'VALIDATION_FAILED', ref: 'corr-1' });
   });
 
-  it.each([{ questionId: '../x' }, { courseId: 'x' }, { questionId: ID, courseId: COURSE }, { questionId: ID, answerKey: ' ' }, { questionId: ID, rubric: '[' }, { questionId: ID, tolerance: 'abc' }, { questionId: ID, lessonId: 'x' }, { questionId: ID, position: '-1' }, {}])(
-    'refuses %o without calling the route',
-    async (bad) => {
-      await expect(saveQuestion({}, form({ ...fields, ...bad }))).resolves.toEqual({ error: 'VALIDATION_FAILED' });
-      expect(calls).toEqual([]);
-    },
-  );
+  it.each([
+    [{ questionId: '../x' }, 'questionId'],
+    [{ courseId: 'x' }, 'questionId'],
+    [{ questionId: ID, courseId: COURSE }, 'questionId'],
+    [{}, 'questionId'],
+    [{ questionId: ID, answerKey: ' ' }, 'answerKey'],
+    [{ questionId: ID, rubric: '[' }, 'rubric'],
+    [{ questionId: ID, tolerance: 'abc' }, 'tolerance'],
+    [{ questionId: ID, lessonId: 'x' }, 'lessonId'],
+    [{ questionId: ID, position: '-1' }, 'position'],
+  ])('refuses %o by field name without calling the route', async (bad, path) => {
+    await expect(saveQuestion({}, form({ ...fields, ...bad }))).resolves.toEqual({ error: 'VALIDATION_FAILED', errors: [{ path }] });
+    expect(calls).toEqual([]);
+  });
 });
 
 describe('attachItem', () => {
@@ -344,26 +357,26 @@ describe('saveTemplate', () => {
     await expect(saveTemplate({}, form(fields))).resolves.toEqual({ error: 'NOT_FOUND', ref: 'corr-1' });
   });
 
-  it.each([
-    { courseId: 'x' },
-    { templateId: '../x' },
-    { minutes: '0' },
-    { minutes: '241' },
-    { minutes: '1.5' },
-    { minutes: '' },
-    { questionCount: '0' },
-    { questionCount: '101' },
-    { passPercent: '0' },
-    { passPercent: '100.5' },
-    { passPercent: 'abc' },
-    { passPercent: '' },
-  ])('refuses %o without calling the route', async (bad) => {
-    await expect(saveTemplate({}, form({ ...fields, ...bad }))).resolves.toEqual({ error: 'VALIDATION_FAILED' });
+  it.each<[Record<string, string>, string]>([
+    [{ courseId: 'x' }, 'courseId'],
+    [{ templateId: '../x' }, 'templateId'],
+    [{ minutes: '0' }, 'durationSec'],
+    [{ minutes: '241' }, 'durationSec'],
+    [{ minutes: '1.5' }, 'durationSec'],
+    [{ minutes: '' }, 'durationSec'],
+    [{ questionCount: '0' }, 'questionCount'],
+    [{ questionCount: '101' }, 'questionCount'],
+    [{ passPercent: '0' }, 'passRatio'],
+    [{ passPercent: '100.5' }, 'passRatio'],
+    [{ passPercent: 'abc' }, 'passRatio'],
+    [{ passPercent: '' }, 'passRatio'],
+  ])('refuses %o by field name without calling the route', async (bad, path) => {
+    await expect(saveTemplate({}, form({ ...fields, ...bad }))).resolves.toEqual({ error: 'VALIDATION_FAILED', errors: [{ path }] });
     expect(calls).toEqual([]);
   });
 
   it('refuses an unknown question type without calling the route', async () => {
-    await expect(saveTemplate({}, withTypes(fields, ['mc', 'essay']))).resolves.toEqual({ error: 'VALIDATION_FAILED' });
+    await expect(saveTemplate({}, withTypes(fields, ['mc', 'essay']))).resolves.toEqual({ error: 'VALIDATION_FAILED', errors: [{ path: 'selection.types' }] });
     expect(calls).toEqual([]);
   });
 });

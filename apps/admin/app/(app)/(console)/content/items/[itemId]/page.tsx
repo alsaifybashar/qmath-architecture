@@ -6,7 +6,7 @@ import { GET as getItem } from '../../../../../api/admin/v1/cms/items/[itemId]/r
 import { GET as listVersions } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/route';
 import { GET as getVersion } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/route';
 import { GET as getPreview } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/preview/route';
-import { AssetUpload, Editor, type Draft } from '../../../../../../features/cms/editor';
+import { Editor, type Draft } from '../../../../../../features/cms/editor';
 import { cmsMessages, missingText, outcome } from '../../../../../../features/cms/messages';
 import { PublishJob, SavedPreview, VersionHistory, WorkflowForm } from '../../../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../../../features/ops/admin-call';
@@ -150,7 +150,6 @@ export default async function ItemPage({
             </p>
           ) : null}
           <Editor key={from ?? 'new'} itemId={itemId} initial={initial} m={m} />
-          <AssetUpload m={m} />
         </section>
       ) : null}
 

@@ -117,6 +117,7 @@ describe('CMS routes', () => {
     expect((await invoke(sa.previewCmsItemVersion, req(`/items/${ITEM}/versions/2/preview`), args())).status).toBe(403);
     expect((await invoke(sa.createAssetUploadUrl, req('/assets/upload-url', 'POST', { contentType: 'image/png', sizeBytes: 1 }), args({}))).status).toBe(403);
     expect((await invoke(sa.listQuestionBank, req('/question-bank'))).status).toBe(403);
+    expect((await invoke(sa.getQuestion, req(`/question-bank/${QID}`), args({ questionId: QID }))).status).toBe(403);
     expect((await invoke(sa.updateQuestion, req(`/question-bank/${QID}`, 'PUT', question), args({ questionId: QID }))).status).toBe(403);
     expect(student.portCalls).toEqual([]);
   });
@@ -159,6 +160,16 @@ describe('CMS routes', () => {
     const solved = { ...question, solution: { en: 'x'.repeat(20_000), sv: '$4$' } };
     expect((await invoke(api.updateQuestion, req(`/question-bank/${QID}`, 'PUT', solved), args({ questionId: QID }))).status).toBe(200);
     expect(portCalls[3]).toEqual(['updateQuestion', QID, solved]);
+  });
+
+  it('reads one bank question by ID', async () => {
+    const { api, portCalls, audits } = build(['cms-editor']);
+    expect((await invoke(api.getQuestion, req(`/question-bank/${QID}`), args({ questionId: QID }))).status).toBe(200);
+    expect(portCalls).toEqual([['getQuestion', QID]]);
+    expect(audits.some((a) => a.action === 'cms.question.view' && a.targetId === QID)).toBe(true);
+    expect((await invoke(api.getQuestion, req('/question-bank/x'), args({ questionId: 'x' }))).status).toBe(404);
+    expect((await invoke(api.getQuestion, req(`/question-bank/${QID}?v=1`), args({ questionId: QID }))).status).toBe(400);
+    expect(portCalls).toHaveLength(1);
   });
 
   it('creates an exam question under a course against ExamQuestionCreate (topicIds required), editors only', async () => {

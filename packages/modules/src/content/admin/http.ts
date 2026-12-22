@@ -216,6 +216,11 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
     listQuestionBank: withAdmin({ groups: EDITOR, action: 'cms.question.list' }, async (ctx) =>
       ok(await port.listQuestions(ctx.admin, parsePageParams(checkQuery(ctx.request, ['cursor', 'limit'])))),
     ),
+    /** `GET /v1/cms/question-bank/{questionId}`. */
+    getQuestion: withAdmin({ groups: EDITOR, action: 'cms.question.view', target: question }, async (ctx, args: CmsRouteArgs) => {
+      checkQuery(ctx.request, []);
+      return ok(await port.getQuestion(ctx.admin, await idOf(args, 'questionId')));
+    }),
     /** `POST /v1/cms/question-bank`: 201. Deprecated by ADR-0045 for `POST /v1/cms/courses/{courseId}/exam-questions`. */
     createQuestion: write(EDITOR, 'cms.question.create', undefined, async (ctx, raw) =>
       ok(await port.createQuestion(ctx.admin, parse<QuestionInput>(questionSchema, raw)), 201),

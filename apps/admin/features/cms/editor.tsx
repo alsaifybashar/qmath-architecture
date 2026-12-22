@@ -1,8 +1,9 @@
 'use client';
 
 import { LessonBody } from '@qmath/render';
-import { useActionState, useDeferredValue, useMemo, useState, useTransition } from 'react';
+import { startTransition, useActionState, useDeferredValue, useMemo, useState, useTransition, type FormEvent } from 'react';
 import { requestUpload, saveDraft, saveQuestion, saveTemplate, type SaveState } from './actions';
+import { errorText, fieldName } from './error-text';
 import type { CmsMessages } from './messages';
 import { QUESTION_TYPES as TEMPLATE_TYPES, TEMPLATE_MAX_MINUTES, type TemplateDraft } from './template';
 import { ASSET_MAX_BYTES, ASSET_TYPES, parseWidgets } from './widgets';
@@ -16,6 +17,44 @@ export interface Draft {
 }
 
 /**
+ * React resets a form after its `action`, so a refused save would empty the uncontrolled fields and put a select back to
+ * its first option. Submitting the data ourselves keeps every field; `action` still serves a page without JavaScript.
+ */
+const keepFields = (save: (data: FormData) => void) => (e: FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  const data = new FormData(e.currentTarget);
+  startTransition(() => save(data));
+};
+
+/** Why the save was refused: each refused field, with the route's reason (in English) when it gave one. */
+export function SaveError({ state, m }: { state: SaveState; m: CmsMessages }) {
+  if (state.error === undefined) return null;
+  return (
+    <div role="alert" className="qo-error">
+      <p>
+        {state.tooLongBy === undefined ? errorText(m, state.error) : `${m.lessonTooLong} ${state.tooLongBy}`}
+        {state.ref === undefined ? null : (
+          <>
+            {' '}
+            {m.auditRef} <code>{state.ref}</code>
+          </>
+        )}
+      </p>
+      {state.tooLongBy !== undefined || state.errors === undefined ? null : (
+        <ul>
+          {state.errors.map((e, i) => (
+            <li key={i}>
+              {fieldName(m, e.path)}
+              {e.message === undefined ? null : <span lang="en">: {e.message}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
  * The bilingual editor: one locale per version, Markdown with LaTeX and widgets, rendered live by `@qmath/render` exactly
  * as students see it. Every field is controlled, so a refused save keeps the text.
  */
@@ -26,11 +65,10 @@ export function Editor({ itemId, initial, m }: { itemId: string; initial: Draft;
   const widgetsText = useDeferredValue(draft.widgets);
   const widgets = useMemo(() => parseWidgets(widgetsText), [widgetsText]);
   const set = (key: keyof Draft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }));
-  const error = state.error === undefined ? undefined : Object.hasOwn(m.errors, state.error) ? m.errors[state.error] : m.failed;
 
   return (
     <div className="qc-editor">
-      <form action={save} className="qo-form qc-fields">
+      <form action={save} onSubmit={keepFields(save)} className="qo-form qc-fields">
         <input type="hidden" name="itemId" value={itemId} />
         <label>
           {m.locale}
@@ -72,17 +110,7 @@ export function Editor({ itemId, initial, m }: { itemId: string; initial: Draft;
           {m.changeNote}
           <input name="changeNote" value={draft.changeNote} onChange={set('changeNote')} required maxLength={500} />
         </label>
-        {error === undefined ? null : (
-          <p role="alert" className="qo-error">
-            {error}
-            {state.ref === undefined ? null : (
-              <>
-                {' '}
-                {m.auditRef} <code>{state.ref}</code>
-              </>
-            )}
-          </p>
-        )}
+        <SaveError state={state} m={m} />
         <button type="submit" disabled={saving}>
           {saving ? m.saving : m.save}
         </button>
@@ -138,7 +166,6 @@ export function QuestionEditor({
   const [state, save, saving] = useActionState<SaveState, FormData>(saveQuestion, {});
   const shown = useDeferredValue(draft);
   const set = (key: keyof QuestionDraft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }));
-  const error = state.error === undefined ? undefined : Object.hasOwn(m.errors, state.error) ? m.errors[state.error] : m.failed;
   const text = (key: keyof QuestionDraft, label: string, maxLength: number) => (
     <label>
       {label}
@@ -147,7 +174,7 @@ export function QuestionEditor({
   );
 
   return (
-    <form action={save} className="qo-form">
+    <form action={save} onSubmit={keepFields(save)} className="qo-form">
       {courseId === undefined ? null : <input type="hidden" name="courseId" value={courseId} />}
       {questionId === undefined ? null : <input type="hidden" name="questionId" value={questionId} />}
       <label>
@@ -222,17 +249,7 @@ export function QuestionEditor({
           </div>
         );
       })}
-      {error === undefined ? null : (
-        <p role="alert" className="qo-error">
-          {error}
-          {state.ref === undefined ? null : (
-            <>
-              {' '}
-              {m.auditRef} <code>{state.ref}</code>
-            </>
-          )}
-        </p>
-      )}
+      <SaveError state={state} m={m} />
       <button type="submit" disabled={saving}>
         {saving ? m.saving : m.saveQuestion}
       </button>
@@ -305,10 +322,9 @@ export function TemplateEditor({ courseId, templateId, initial, m }: { courseId:
   const [state, save, saving] = useActionState<SaveState, FormData>(saveTemplate, {});
   const set = (key: keyof TemplateDraft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }));
   const toggle = (t: string) => setDraft((d) => ({ ...d, types: d.types.includes(t) ? d.types.filter((x) => x !== t) : [...d.types, t] }));
-  const error = state.error === undefined ? undefined : Object.hasOwn(m.errors, state.error) ? m.errors[state.error] : m.failed;
 
   return (
-    <form action={save} className="qo-form">
+    <form action={save} onSubmit={keepFields(save)} className="qo-form">
       <input type="hidden" name="courseId" value={courseId} />
       {templateId === undefined ? null : <input type="hidden" name="templateId" value={templateId} />}
       {templateId === undefined ? null : <p className="qa-muted">{m.editTemplateHint}</p>}
@@ -353,17 +369,7 @@ export function TemplateEditor({ courseId, templateId, initial, m }: { courseId:
       <label>
         <input type="checkbox" name="premium" value="true" checked={draft.premium} onChange={(e) => setDraft((d) => ({ ...d, premium: e.target.checked }))} /> {m.premium}
       </label>
-      {error === undefined ? null : (
-        <p role="alert" className="qo-error">
-          {error}
-          {state.ref === undefined ? null : (
-            <>
-              {' '}
-              {m.auditRef} <code>{state.ref}</code>
-            </>
-          )}
-        </p>
-      )}
+      <SaveError state={state} m={m} />
       <button type="submit" disabled={saving}>
         {saving ? m.saving : templateId === undefined ? m.saveTemplate : m.saveTemplateVersion}
       </button>

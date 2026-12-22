@@ -8,10 +8,10 @@ The console follows your browser's language. This guide uses the English button 
 
 1. Write in a plain-text editor. Word processors change `"` and `-` into characters that the CMS and the grader do not accept.
 2. Write every text in Swedish **and** English.
-3. Keep each lesson under about 7,000 characters per language ([limits](#7-limits)). A longer lesson can be saved and approved, but it cannot be published.
+3. Keep each lesson under about 7,000 characters per language ([limits](#7-limits)). The console refuses to save a longer lesson and says how many characters to cut.
 4. Decide the lesson titles and their order before you create anything. The console cannot change either one afterwards.
 5. Make the [topic list](#1-what-the-course-consists-of), with a Swedish and an English name per topic, before you write questions. Do not make up topic IDs.
-6. Do not use images. The console accepts an upload, but students cannot see it. Use a [widget](#widgets) instead.
+6. Do not use images. Students would not see them. Use a [widget](#widgets) instead.
 7. Use only the question types multiple choice, true/false, numeric and symbolic.
 
 ## 1. What the course consists of
@@ -149,7 +149,7 @@ Every type below gives 1 point or 0 points. There are no part marks.
 
 - 2 to 10 different options, one per line, at most 64 characters each. LaTeX code counts.
 - The options are the same in both languages, so use numbers and formulas. If the options need words, write them as A, B, C in the question text in each language, and use `A`, `B`, `C` as options.
-- Exactly one correct option. With two in the key, no student can get it right.
+- Exactly one correct option. The console refuses a key with more.
 - The key must match the option exactly. Write every backslash twice in the key: the option `$\frac{1}{2}$` has the key `["$\\frac{1}{2}$"]`.
 - Options are shown in the order you write them.
 
@@ -222,7 +222,7 @@ Keep a list of IDs while you work: the console does not list your lessons. An ID
 6. **Exam template.** Press **Exam templates** under the course.
 7. **Review and publish** each item, as below. Publish the lessons first, then the exercises, the exam questions and last the exam template. Students cannot start the exam before enough exam questions are published.
 
-If a save is refused, the console says "Check the fields" but not which one. Check the topic IDs, the answer key and the "go wrong" lists above. After a refused question save, also check topic IDs, lesson ID and position before you save again.
+If a save is refused, the console names each field that is wrong, and what you typed stays in the form. The reason is in English. The "go wrong" lists above explain the most common ones.
 
 ### Publish one item
 
@@ -232,7 +232,7 @@ Draft → **Submit for review** → In review → **Approve** → Approved → *
 - Approve, reject, publish and unpublish each ask for a new code from the authenticator app.
 - A lesson is approved and published once per language. An exercise, exam question or exam template has one row per language, but one press handles both.
 - Publish one version of a lesson at a time, lowest version number first. Wait until the history shows it as *Published* before you publish the next.
-- Publishing takes up to a minute or so, and the student page can lag a few minutes more. If the version is not *Published* after a few minutes, publishing failed. The console does not say why. For a lesson, check the length first; for a question, check the topic IDs.
+- Publishing takes up to a minute or so, and the student page can lag a few minutes more. If the version is not *Published* after a few minutes, publishing failed. The console does not say why. Ask the maintainer to look at the publish job.
 - The comments on a rejected version are not shown in the console. Tell the author directly.
 
 ## 5. What the reviewer checks
@@ -240,7 +240,7 @@ Draft → **Submit for review** → In review → **Approve** → Approved → *
 **Lesson**, in each language:
 - [ ] The preview shows every formula, table and widget. No red text, no loose `$`.
 - [ ] Both languages say the same thing.
-- [ ] No images, and the length is within the limit.
+- [ ] No images.
 
 **Question:**
 - [ ] The type is not `aiGraded`, and **Premium** is empty.
@@ -262,7 +262,7 @@ The published version stays live until the new one is published.
 | To correct | Do this |
 |---|---|
 | Lesson text | On the lesson page, press **Edit from this version** at the newest version in that language. The empty editor you first see is a new draft, not your text. Save, review and publish. Do the other language too |
-| Exercise or exam question | Question bank → **Edit question**. It lists the newest 20; press **Older** for the rest. Save, then review and publish every item it is used as |
+| Exercise or exam question | Question bank → **Edit question**. The list shows the newest 20; press **Older** for the rest. Save, then review and publish every item it is used as |
 | Order of exercises | Edit the question and set **Position**. The first exercise in a lesson has position 0. It applies as soon as you save. Exercises with the same number are shown oldest first, so you may have to renumber the others too. Ignore the new draft that the save creates |
 | Exam template | **Exam templates** → **Edit exam template**. Save, review and publish |
 | Course title | **Edit course**. Students see it the next time a lesson in the course is published |

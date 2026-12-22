@@ -1,6 +1,9 @@
 import { resolveLocale } from '@qmath/server';
 import { headers } from 'next/headers';
+import { errorText } from './error-text';
 import { TEMPLATE_MAX_MINUTES } from './template';
+
+export { errorText };
 
 const HOURS = TEMPLATE_MAX_MINUTES / 60;
 
@@ -81,8 +84,8 @@ const en = {
   questionType: 'Question type',
   stemEn: 'Question (English)',
   stemSv: 'Question (Swedish)',
-  answerKey: 'Answer key (JSON: 4, true, ["a","c"]; text for a symbolic expression)',
-  options: 'Options, one per line (the same in both languages, may contain inline maths such as $x^2$; the answer key lists the correct ones)',
+  answerKey: 'Answer key (JSON: 4, true, ["a"]; text for a symbolic expression)',
+  options: 'Options, one per line (the same in both languages, may contain inline maths such as $x^2$; the answer key is the one correct option)',
   tolerance: 'Tolerance (numeric)',
   units: 'Units',
   symbolicForm: 'Symbolic form',
@@ -155,6 +158,13 @@ const en = {
     DEPENDENCY_UNAVAILABLE: 'Storage is not available right now. Try again later.',
   } as Record<string, string>,
   failed: 'The action failed.',
+  lessonTooLong: 'Not saved: the lesson is too long to publish. Shorten it or split it into two lessons. Characters to cut:',
+  fieldNames: {
+    body: 'Body', widgets: 'Widgets', locale: 'Language', tutorMode: 'Tutor mode', changeNote: 'Change note', type: 'Question type', 'stem.en': 'Question (English)', 'stem.sv': 'Question (Swedish)',
+    answerKey: 'Answer key', options: 'Options', tolerance: 'Tolerance', units: 'Units', symbolicForm: 'Symbolic form', rubric: 'AI rubric', 'solution.en': 'Solution (English)', 'solution.sv': 'Solution (Swedish)',
+    topicIds: 'Topics', lessonId: 'Lesson ID', position: 'Position', 'title.en': 'Title (English)', 'title.sv': 'Title (Swedish)', durationSec: 'Duration', questionCount: 'Number of questions', passRatio: 'Pass mark',
+    'selection.topicIds': 'Topics', 'selection.types': 'Question types',
+  } as Record<string, string>,
 };
 
 export type CmsMessages = typeof en;
@@ -236,8 +246,8 @@ const sv: CmsMessages = {
   questionType: 'Frågetyp',
   stemEn: 'Fråga (engelska)',
   stemSv: 'Fråga (svenska)',
-  answerKey: 'Facit (JSON: 4, true, ["a","c"]; text för ett symboliskt uttryck)',
-  options: 'Svarsalternativ, ett per rad (samma på båda språken, får innehålla matematik som $x^2$; facit listar de rätta)',
+  answerKey: 'Facit (JSON: 4, true, ["a"]; text för ett symboliskt uttryck)',
+  options: 'Svarsalternativ, ett per rad (samma på båda språken, får innehålla matematik som $x^2$; facit är det enda rätta alternativet)',
   tolerance: 'Tolerans (numerisk)',
   units: 'Enheter',
   symbolicForm: 'Symbolisk form',
@@ -310,6 +320,13 @@ const sv: CmsMessages = {
     DEPENDENCY_UNAVAILABLE: 'Lagringen är inte tillgänglig just nu. Försök igen senare.',
   },
   failed: 'Åtgärden misslyckades.',
+  lessonTooLong: 'Inte sparad: lektionen är för lång för att publiceras. Korta den eller dela upp den i två lektioner. Antal tecken att ta bort:',
+  fieldNames: {
+    body: 'Text', widgets: 'Widgetar', locale: 'Språk', tutorMode: 'Handledarläge', changeNote: 'Ändringsnotering', type: 'Frågetyp', 'stem.en': 'Fråga (engelska)', 'stem.sv': 'Fråga (svenska)',
+    answerKey: 'Facit', options: 'Svarsalternativ', tolerance: 'Tolerans', units: 'Enheter', symbolicForm: 'Symbolisk form', rubric: 'AI-bedömningsmall', 'solution.en': 'Lösning (engelska)', 'solution.sv': 'Lösning (svenska)',
+    topicIds: 'Ämnen', lessonId: 'Lektions-ID', position: 'Plats', 'title.en': 'Titel (engelska)', 'title.sv': 'Titel (svenska)', durationSec: 'Tid', questionCount: 'Antal frågor', passRatio: 'Godkäntgräns',
+    'selection.topicIds': 'Ämnen', 'selection.types': 'Frågetyper',
+  },
 };
 
 export async function cmsMessages(): Promise<CmsMessages> {
@@ -322,8 +339,6 @@ export function outcome(m: CmsMessages, q: { done?: string; error?: string }): {
   if (q.done !== undefined && Object.hasOwn(m.done, q.done)) return { text: m.done[q.done] as string, error: false };
   return undefined;
 }
-
-export const errorText = (m: CmsMessages, code: string): string => (Object.hasOwn(m.errors, code) ? (m.errors[code] as string) : m.failed);
 
 /** The `?missing=` a refused publish redirects back with, as the editor's words; unknown names are dropped. */
 export const missingText = (m: CmsMessages, missing: string | undefined): string[] =>
