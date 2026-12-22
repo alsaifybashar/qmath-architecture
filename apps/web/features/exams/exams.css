@@ -99,7 +99,7 @@
   margin-bottom: var(--qm-space-2);
 }
 
-.qm-exam-option {
+.qm-exam-questions .qm-exam-option {
   display: flex;
   gap: var(--qm-space-3);
   align-items: center;
@@ -111,16 +111,16 @@
   cursor: pointer;
 }
 
-.qm-exam-option:hover {
+.qm-exam-questions .qm-exam-option:hover {
   background: rgb(255 255 255 / 5%);
 }
 
-.qm-exam-option:has(:checked) {
+.qm-exam-questions .qm-exam-option:has(:checked) {
   border-color: var(--qm-accent);
   background: rgb(255 255 255 / 8%);
 }
 
-.qm-exam-option input {
+.qm-exam-questions .qm-exam-option input {
   flex: none;
   width: 1.25rem;
   height: 1.25rem;
