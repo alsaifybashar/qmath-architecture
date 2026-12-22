@@ -23,4 +23,6 @@ export default defineConfig({
   reporter: 'list',
   // Under node_modules so it stays git-ignored.
   outputDir: 'node_modules/.playwright',
+  // Never for smoke: a trace would hold its deployment-protection bypass header.
+  use: { trace: process.env['SMOKE_WEB_URL'] ? 'off' : 'retain-on-failure' },
 });

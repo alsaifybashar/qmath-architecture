@@ -67,4 +67,5 @@ jobs:
           path: |
             dev.log
             tests/e2e/node_modules/.playwright
+          include-hidden-files: true
           retention-days: 7

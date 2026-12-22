@@ -17,8 +17,7 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
   let userId = '';
   let timeSpentSec = 0;
 
-  // Uncompressed, so a fault in the gzip of large responses fails only the last test, which reads as the browser does.
-  const get = async <T>(path: string) => (await (await page.request.get(path, { headers: { 'accept-encoding': 'identity' } })).json()) as T;
+  const get = async <T>(path: string) => (await (await page.request.get(path)).json()) as T;
   /** What the student has after `points` points, the first-lesson achievement included; the study days stay at one. */
   const effects = async (points: number, lessons: string[]) =>
     expect(async () => {
