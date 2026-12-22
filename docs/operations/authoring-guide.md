@@ -10,7 +10,7 @@ The console follows your browser's language. This guide uses the English button 
 2. Write every text in Swedish **and** English.
 3. Keep each lesson under about 7,000 characters per language ([limits](#7-limits)). A longer lesson can be saved and approved, but it cannot be published.
 4. Decide the lesson titles and their order before you create anything. The console cannot change either one afterwards.
-5. Decide your topic IDs before you write questions. The console cannot change them afterwards.
+5. Make the [topic list](#1-what-the-course-consists-of), with a Swedish and an English name per topic, before you write questions. Do not make up topic IDs.
 6. Do not use images. The console accepts an upload, but students cannot see it. Use a [widget](#widgets) instead.
 7. Use only the question types multiple choice, true/false, numeric and symbolic.
 
@@ -27,11 +27,16 @@ The console follows your browser's language. This guide uses the English button 
 
 **Free lessons.** Every lesson you create in the console is free. At least one published lesson must be free, because the check after each release opens it (`SMOKE_LESSON_PATH`). Leave the **Premium** box empty on exercises, exam questions and exam templates: nothing is for sale at launch, so students could not open them.
 
-**Topic IDs.** Every exercise and exam question needs 1 to 20 topic IDs. They decide which questions an exam can draw, and they group a student's results. Make one list for the whole course before you start.
+**Topics.** Every exercise and exam question has 1 to 20 topics. They decide which questions an exam can draw, and they group a student's results and recommendations. Make one topic list for the whole course before you write questions. Give each topic a name in both languages, because students will see the names:
 
-- Use only `a`–`z`, `A`–`Z`, digits and `_ . : + -`. Start with a letter or a digit. At most 64 characters.
-- Do not use å, ä, ö or spaces. The console saves `gränsvärde`, but publishing then fails and you must create the question again.
-- Separate several IDs with commas: `limits, continuity`.
+| Swedish | English |
+|---|---|
+| Gränsvärden | Limits |
+| Kontinuitet | Continuity |
+
+- Refer to a topic by its name, spelled exactly as in the list.
+- Do not make up topic IDs. The console gives each topic its ID when the topic is entered.
+- The console cannot enter topics by name yet; that change is being built. Until it is there, write your questions outside the console, but do not enter exercises, exam questions or exam templates. An ID you make up yourself, such as `limits`, is accepted, but the student's dashboard then stays empty.
 
 ## 2. Lesson text
 
@@ -121,7 +126,7 @@ Both use the same form.
 | Question (Swedish, English) | Required. Markdown and maths. No widgets |
 | Answer key | Required. One key for both languages |
 | Solution (Swedish, English) | Required in both languages before publishing. Markdown and maths, no widgets, at most 20,000 characters per language |
-| Topic IDs | Required for exercises too, even though the form says you can leave them empty |
+| Topics | 1 to 20, by name from your topic list. Required for exercises too |
 | Lesson ID, position | Exercises only. An empty position puts the exercise last in its lesson |
 
 There is **no field for hints**. If you want hints, put a `steps` widget in the lesson.
@@ -181,7 +186,7 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 ````text
 Used as: exercise in lesson 1.2        (or: exam question)
 Type: numeric                          (mc, tf, numeric or symbolic)
-Topic IDs: limits
+Topics: Limits                         (names from the topic list)
 
 Question (sv): Beräkna $\lim_{x \to 1} \frac{x^2-1}{x-1}$.
 Question (en): Calculate $\lim_{x \to 1} \frac{x^2-1}{x-1}$.
@@ -201,7 +206,7 @@ Solution (en): Factorise: $\frac{(x-1)(x+1)}{x-1} = x+1$. When $x \to 1$, the li
 - An exam draws its questions at random from the course's published exam questions, in random order. No question may depend on another.
 - The template needs: a title in both languages (include the course name, because students see all exams in one list), 1 to 240 minutes, 1 to 100 questions, and a pass mark in percent.
 - Under **Question types**, tick Multiple choice, True or false, Numeric and Symbolic. With nothing ticked, AI-graded questions could be drawn too.
-- Leave **Topic IDs** empty to draw from the whole course. With topic IDs, a question qualifies if it has at least one of them.
+- Choose no topic to draw from the whole course. With topics, a question qualifies if it has at least one of them.
 
 ## 4. Put it into the CMS
 
@@ -277,7 +282,7 @@ A correction does not change results that students already have. Nothing can be 
 | Solution | 20,000 characters per language |
 | Multiple-choice options | 2 to 10, at most 64 characters each |
 | Symbolic answer key | 500 characters |
-| Topic IDs | 1 to 20 per question, at most 64 characters each |
+| Topics | 1 to 20 per question |
 | Change note | 1 to 500 characters |
 | Exam | 1 to 240 minutes, 1 to 100 questions |
 
