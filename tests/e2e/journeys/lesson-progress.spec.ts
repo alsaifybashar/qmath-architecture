@@ -116,6 +116,5 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
     await see(page.getByText('40 points in total')).toBeVisible();
     await page.goto('/en/planner');
     await see(page.getByText('1 days in a row (longest 1)')).toBeVisible();
-    expect('artifact probe').toBe('reverted next');
   });
 });
