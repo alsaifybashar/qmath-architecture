@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(18);
 
 create function pg_temp.hook(p_auth text, p_provider text) returns text language sql as $$
   select profile.access_token_hook(jsonb_build_object('user_id', p_auth,
@@ -34,6 +34,24 @@ select is((select count(*)::int from pg_temp.created((select v from uid))), 1, '
 select is(
   (select e -> 'data' ->> 'signUpMethod' from pg_temp.created(pg_temp.hook('44444444-4444-4444-8444-444444444444', 'email')) e),
   'email', 'email sign-up is email');
+
+-- The sign-up language: exactly "en" or "sv", in the profile and the event. The user can edit user_metadata, so nothing in it
+-- may stop the sign-in.
+create function pg_temp.locales(p_metadata jsonb) returns text[] language plpgsql as $$
+declare
+  v_auth uuid := gen_random_uuid();
+  v_uid text;
+begin
+  v_uid := profile.access_token_hook(jsonb_build_object('user_id', v_auth,
+    'claims', jsonb_build_object('sub', v_auth, 'user_metadata', p_metadata))) -> 'claims' ->> 'qm:uid';
+  return array[(select locale from profile.users where user_id = v_uid),
+               (select e -> 'data' ->> 'locale' from pg_temp.created(v_uid) e)];
+end
+$$;
+select is(pg_temp.locales('{"locale": "en"}'), array['en', 'en'], 'an English sign-up gets an English profile and event');
+select is(pg_temp.locales(m::jsonb), array['sv', 'sv'], format('user_metadata %s means sv', coalesce(m, 'missing')))
+from unnest(array['{"locale": "sv"}', '{}', null, 'null', '"en"', '["en"]', '{"locale": "EN"}', '{"locale": "en-GB"}',
+                  '{"locale": {"en": 1}}', '{"locale": null}']) as m;
 
 select is(
   (select array_agg(queue order by queue) from platform.subscriptions where detail_type = 'user.created'),

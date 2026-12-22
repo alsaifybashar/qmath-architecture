@@ -87,8 +87,10 @@ describe('email sign-in, sign-up and password reset', () => {
     expect(auth.signUp).toHaveBeenCalledWith({
       email: 'a@example.test',
       password: 'long-enough-pass',
-      options: { emailRedirectTo: 'https://app.example/auth/callback?next=%2Fsv%2Fdashboard' },
+      options: { emailRedirectTo: 'https://app.example/auth/callback?next=%2Fsv%2Fdashboard', data: { locale: 'sv' } },
     });
+    await actions.signUp({}, form({ locale: 'en', email: 'a@example.test', password: 'long-enough-pass' }));
+    expect(auth.signUp).toHaveBeenLastCalledWith(expect.objectContaining({ options: expect.objectContaining({ data: { locale: 'en' } }) }));
     auth.signUp.mockResolvedValue({ data: {}, error: { code: 'over_email_send_rate_limit' } });
     expect(await actions.signUp({}, form({ password: 'long-enough-pass' }))).toEqual({ result: 'failed' });
   });

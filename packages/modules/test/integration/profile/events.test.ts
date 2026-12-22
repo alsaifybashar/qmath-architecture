@@ -79,7 +79,6 @@ describe.skipIf(url === undefined)('profile consumer against Postgres', () => {
       await emptyQueue(owner);
       const a = await signIn(owner, NOW_MS, 'prf08-sub-a');
       const b = await signIn(owner, NOW_MS, 'prf08-sub-b');
-      await owner.query('insert into profile.users (user_id) values ($1), ($2)', [a.uid, b.uid]);
       await owner.query('insert into profile.tombstones (user_id) values ($1)', [b.uid]);
       const newer = subscription(a.uid, 'premium', 1_800_000_200, '01JTESTPRF08SVBEVENT000001');
       const poison = { ...subscription(a.uid, 'premium', 1_800_000_300), data: { ...newer.data, tier: 'platinum' } };
@@ -113,7 +112,6 @@ describe.skipIf(url === undefined)('profile consumer against Postgres', () => {
       const consume = consumerFor(dbFor('profile'));
       await emptyQueue(owner);
       const a = await signIn(owner, NOW_MS, 'prf08-dlq');
-      await owner.query('insert into profile.users (user_id) values ($1)', [a.uid]);
       const e = subscription(a.uid, 'premium', 1_800_000_200);
       await send(owner, e);
       await owner.query('update pgmq.q_profile_events set read_ct = 5');
