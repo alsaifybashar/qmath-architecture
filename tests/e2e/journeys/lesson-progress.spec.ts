@@ -17,7 +17,8 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
   let userId = '';
   let timeSpentSec = 0;
 
-  const get = async <T>(path: string) => (await (await page.request.get(path)).json()) as T;
+  // Uncompressed, so a fault in the gzip of large responses fails only the last test, which reads as the browser does.
+  const get = async <T>(path: string) => (await (await page.request.get(path, { headers: { 'accept-encoding': 'identity' } })).json()) as T;
   /** What the student has after `points` points, the first-lesson achievement included; the study days stay at one. */
   const effects = async (points: number, lessons: string[]) =>
     expect(async () => {
@@ -109,5 +110,12 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
     await see(page.getByText('Sparat. 2 av 2 lektioner klara.')).toBeVisible();
     await see(page.getByRole('button', { name: 'Lektionen är klar' })).toBeVisible();
     await effects(40, []);
+  });
+
+  test('the city and planner pages show the points and the streak', async () => {
+    await page.goto('/en/city');
+    await see(page.getByText('40 points in total')).toBeVisible();
+    await page.goto('/en/planner');
+    await see(page.getByText('1 days in a row (longest 1)')).toBeVisible();
   });
 });
