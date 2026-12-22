@@ -24,6 +24,7 @@ export interface LessonMessages {
   lessonDone: string;
   saved: (done: number, total: number) => string;
   saveFailed: string;
+  saveQueued: string;
   saveMaintenance: string;
   saveSignedOut: string;
 }
@@ -51,6 +52,7 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     lessonDone: 'Lesson done',
     saved: (done, total) => `Saved. ${done} of ${total} ${total === 1 ? 'lesson' : 'lessons'} done.`,
     saveFailed: 'This could not be saved. Check your connection and try again.',
+    saveQueued: 'This could not be saved yet. It is kept on this device, and we try again when you next open a course or lesson.',
     saveMaintenance: 'Progress cannot be saved during maintenance. Try again shortly.',
     saveSignedOut: 'You are signed out. Sign in again to save your progress.',
   },
@@ -76,6 +78,7 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     lessonDone: 'Lektionen är klar',
     saved: (done, total) => `Sparat. ${done} av ${total} ${total === 1 ? 'lektion klar' : 'lektioner klara'}.`,
     saveFailed: 'Det gick inte att spara. Kontrollera anslutningen och försök igen.',
+    saveQueued: 'Det gick inte att spara än. Det finns kvar på den här enheten, och vi försöker igen nästa gång du öppnar en kurs eller lektion.',
     saveMaintenance: 'Framsteg kan inte sparas under underhållet. Försök igen om en stund.',
     saveSignedOut: 'Du är utloggad. Logga in igen för att spara dina framsteg.',
   },

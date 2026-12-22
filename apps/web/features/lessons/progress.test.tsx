@@ -74,13 +74,27 @@ describe('markDone', () => {
   it.each([
     ['maintenance', [Response.json({ code: 'MAINTENANCE' }, { status: 503 })], { status: 503, code: 'MAINTENANCE' }],
     ['a lasting network failure', [new TypeError('offline'), new TypeError('offline'), new TypeError('offline')], { status: 0 }],
-  ])('can be pressed again after %s', async (_name, failures, problem) => {
-    const { states, onDone, press } = await run([...failures, Response.json(row('L1', 'completed'))]);
+  ])('can be pressed again after %s, with nothing queued while the student is unknown', async (_name, failures, problem) => {
+    const { states, onDone, press } = await run([...failures, new TypeError('offline'), Response.json(row('L1', 'completed'))]);
     expect(states).toEqual(['saving', problem]);
     expect(onDone).not.toHaveBeenCalled();
     await press();
     expect(states.slice(2)).toEqual(['saving', 'saved']);
     expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a lesson on this device while saving fails, and sends it before progress is read', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    const down = () => Response.json({}, { status: 503 });
+    const { states, onDone, fetchImpl } = await run([down(), down(), down(), Response.json({ userId: 'ME' }), Response.json({ userId: 'ME' }), Response.json(row('L1', 'completed'))]);
+    expect(states).toEqual(['saving', 'queued']);
+    expect(onDone).not.toHaveBeenCalled();
+    await loadDoneLessons('C', async () => {
+      expect(store.size).toBe(0);
+      return ok({ courseId: 'C', lessons: [] });
+    });
+    expect(fetchImpl.mock.calls.at(-1)?.[1]?.body).toBe('{"status":"completed","timeSpentSec":95}');
   });
 
   it('says so when the session has ended', async () => {
@@ -102,6 +116,12 @@ describe('LessonDoneView', () => {
     const html = view(false, { status: 0 });
     expect(html).toContain('aria-disabled="false">Mark as done');
     expect(html).toContain(m.saveFailed);
+  });
+
+  it('says that a queued lesson waits on this device, and can still be pressed', () => {
+    const html = view(false, 'queued');
+    expect(html).toContain('aria-disabled="false">Mark as done');
+    expect(html).toContain(m.saveQueued);
   });
 
   it('shows the maintenance message, the admin one first, and a way back after the session ended', () => {

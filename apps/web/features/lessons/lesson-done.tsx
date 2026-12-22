@@ -9,6 +9,7 @@ import { markDone, type Counts, type SaveState } from './progress';
 
 function saveMessage(state: SaveState, counts: Counts, locale: Locale, m: LessonMessages): string | null {
   if (state === 'saved') return m.saved(counts.done, counts.total);
+  if (state === 'queued') return m.saveQueued;
   if (typeof state === 'string' || state.status === 401) return null;
   return state.code === 'MAINTENANCE' ? (state.message?.[locale] ?? m.saveMaintenance) : m.saveFailed;
 }

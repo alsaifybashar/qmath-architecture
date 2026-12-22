@@ -9,6 +9,7 @@ import type { ExportPage } from '../../../../features/account/exports';
 import { ActionForm, TotpSetup } from '../../../../features/account/forms';
 import { accountMessages } from '../../../../features/account/messages';
 import { NotificationSettings } from '../../../../features/account/notifications';
+import { SignOut } from '../../../../features/account/sign-out';
 import { accountPath, callRoute, requireSignedIn, sessionClient } from '../../../../features/account/session';
 
 export default async function AccountPage({ params }: { params: Promise<{ locale: string }> }) {
@@ -94,9 +95,7 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
         <DataExport locale={locale} timeZone={timezone} initial={exports.status === 200 ? ((exports.body as unknown as ExportPage).items ?? []) : []} listFailed={exports.status !== 200} m={m} />
       </section>
 
-      <form method="post" action="/auth/signout" className="qm-quiet qm-account-signout">
-        <button type="submit">{m.signOut}</button>
-      </form>
+      <SignOut label={m.signOut} />
 
       <section className="qm-panel qm-account-delete" aria-labelledby="delete-heading">
         <h2 id="delete-heading">{m.deleteHeading}</h2>

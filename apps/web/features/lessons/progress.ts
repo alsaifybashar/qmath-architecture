@@ -2,6 +2,7 @@ import type { ContentComponents } from '@qmath/contracts/api';
 import type { ApiResult, Problem } from '../exams/api';
 import { call, withRetry } from '../exercises/api';
 import type { Outline, OutlineLesson } from './bundles';
+import { canWait, dequeue, enqueue, flushQueue } from './save-queue';
 
 type Schemas = ContentComponents['schemas'];
 export interface Counts {
@@ -24,6 +25,7 @@ export const progressApi = {
 };
 
 export async function loadDoneLessons(courseId: string, get = progressApi.lessons): Promise<DoneLessons | undefined> {
+  await flushQueue(progressApi.complete);
   const got = await withRetry(() => get(courseId));
   if (!got.ok || !Array.isArray(got.body.lessons)) return undefined;
   return new Set(got.body.lessons.filter((l) => l.status === 'completed').map((l) => l.lessonId));
@@ -31,6 +33,7 @@ export async function loadDoneLessons(courseId: string, get = progressApi.lesson
 
 /** Counts by course ID. A course the student has not started is not in the map. */
 export async function loadCourseCounts(_locale: string, get = progressApi.courses): Promise<ReadonlyMap<string, Counts> | undefined> {
+  await flushQueue(progressApi.complete);
   const got = await withRetry(get);
   if (!got.ok || !Array.isArray(got.body.items)) return undefined;
   return new Map(got.body.items.map((c) => [c.courseId, { done: c.lessonsCompleted, total: c.lessonsTotal }]));
@@ -44,17 +47,18 @@ export function countDone(outline: Outline, done: DoneLessons): Counts {
   return { done: lessons.filter((l) => done.has(l.lessonId)).length, total: lessons.length };
 }
 
-export type SaveState = 'idle' | 'saving' | 'saved' | Problem;
+export type SaveState = 'idle' | 'saving' | 'saved' | 'queued' | Problem;
 
 /**
- * Saves the lesson as completed, with the retries of the exercise checker; after that the same button tries again.
- * shortcut: a save that keeps failing is lost when the student leaves; README §5.2 wants it queued in localStorage.
+ * Saves the lesson as completed, with the retries of the exercise checker; after that it waits on
+ * this device for the next course or lesson page (README §5.2), and the same button tries again.
  */
 export async function markDone(lessonId: string, timeSpentSec: number, set: (state: SaveState) => void, onDone: () => void): Promise<void> {
   set('saving');
   const saved: ApiResult<unknown> = await withRetry(() => progressApi.complete(lessonId, timeSpentSec));
   if (saved.ok) {
+    dequeue(lessonId);
     onDone();
     set('saved');
-  } else set(saved.problem);
+  } else set(canWait(saved.problem) && (await enqueue(lessonId, timeSpentSec)) ? 'queued' : saved.problem);
 }
