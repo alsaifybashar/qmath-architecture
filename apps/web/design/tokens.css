@@ -1,9 +1,9 @@
-/* Design tokens for the student app. Colour pairs meet WCAG 2.2 AA contrast (4.5:1 text, 3:1 UI) in both schemes. */
+/* Design tokens and shared classes for the student app: dark only. The why is in README.md; contrast.test.ts checks the colours. */
 :root {
-  color-scheme: light dark;
-  --qm-font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: dark;
+  --qm-font: var(--qm-font-outfit), system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --qm-font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
-  --qm-text-sm: 0.875rem;
+  --qm-text-sm: 0.9375rem;
   --qm-text-md: 1rem;
   --qm-text-lg: 1.25rem;
   --qm-space-1: 0.25rem;
@@ -11,48 +11,108 @@
   --qm-space-3: 0.75rem;
   --qm-space-4: 1rem;
   --qm-space-6: 1.5rem;
-  --qm-radius: 0.5rem;
-  --qm-bg: #ffffff;
-  --qm-surface: #f3f4f6;
-  --qm-text: #111827;
-  --qm-muted: #4b5563;
-  --qm-border: #6b7280;
-  --qm-accent: #1d4ed8;
-  --qm-accent-text: #ffffff;
-  --qm-warning-bg: #fef3c7;
-  --qm-warning-text: #78350f;
-  --qm-focus: #1d4ed8;
+  --qm-gutter: clamp(1rem, 3.4vw, 3rem);
+  --qm-radius: 0.875rem;
+  --qm-radius-lg: 1.5rem;
+  --qm-bg: #0c0d0e;
+  --qm-surface: #1a1e1c;
+  --qm-text: #f4f6f4;
+  --qm-muted: #bcc3bf;
+  /* Large digits only (24px and up): 3:1. */
+  --qm-dim: #9aa29e;
+  --qm-border: #959d99;
+  --qm-hairline: rgb(255 255 255 / 12%);
+  --qm-track: rgb(255 255 255 / 14%);
+  --qm-primary: #f4f6f4;
+  --qm-primary-text: #101312;
+  --qm-accent: #f2a65a;
+  --qm-accent-text: #101312;
+  --qm-good: #7fd6a0;
+  --qm-bad: #ffaaa2;
+  --qm-warning-bg: #35281a;
+  --qm-warning-text: #ffdcb0;
+  --qm-focus: #f2a65a;
+  --qm-glow-green: rgb(74 132 96 / 34%);
+  --qm-glow-teal: rgb(38 84 72 / 50%);
+  --qm-glow-amber: rgb(190 116 48 / 26%);
+  /* The lightest corner of the glass, then its body. */
+  --qm-glass-edge: rgb(255 255 255 / 11%);
+  --qm-glass-body: rgb(255 255 255 / 5%);
+  --qm-glass: linear-gradient(160deg, var(--qm-glass-edge), var(--qm-glass-body) 45%, rgb(255 255 255 / 7%));
+  /* Nearly solid: long text and maths sit on this, not on glass. */
+  --qm-calm: rgb(17 20 19 / 93%);
 }
 
-@media (prefers-color-scheme: dark) {
+@media (prefers-reduced-transparency: reduce) {
   :root {
-    --qm-bg: #111827;
-    --qm-surface: #1f2937;
-    --qm-text: #f3f4f6;
-    --qm-muted: #d1d5db;
-    --qm-border: #9ca3af;
-    --qm-accent: #93c5fd;
-    --qm-accent-text: #111827;
-    --qm-warning-bg: #451a03;
-    --qm-warning-text: #fde68a;
-    --qm-focus: #93c5fd;
+    --qm-glass: var(--qm-surface);
+    --qm-calm: #111413;
   }
 }
 
-body {
+@supports not (backdrop-filter: blur(1px)) {
+  :root {
+    --qm-glass: var(--qm-surface);
+  }
+}
+
+html {
   background: var(--qm-bg);
+}
+
+body {
+  margin: 0;
   color: var(--qm-text);
+  accent-color: var(--qm-accent);
   font-family: var(--qm-font);
-  line-height: 1.5;
+  line-height: 1.55;
+}
+
+/* Fixed, so the glass has something behind it at every scroll position. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    url('./contours.svg') center / cover no-repeat,
+    radial-gradient(45rem 33rem at 78% 20%, var(--qm-glow-green), transparent 70%),
+    radial-gradient(36rem 27rem at 30% 65%, var(--qm-glow-teal), transparent 70%),
+    radial-gradient(27rem 20rem at 94% 78%, var(--qm-glow-amber), transparent 70%);
 }
 
 a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
   color: var(--qm-accent);
 }
 
 h1 {
   margin-top: 0;
-  line-height: 1.2;
+  font-size: clamp(2.5rem, 5vw, 3.75rem);
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  overflow-wrap: break-word;
+}
+
+h2 {
+  font-size: 1.375rem;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+h3 {
+  font-size: 1.125rem;
+  font-weight: 400;
+}
+
+strong,
+th {
+  font-weight: 500;
 }
 
 button,
@@ -64,37 +124,70 @@ textarea {
   font: inherit;
 }
 
-button,
-.qm-button,
 input:where(:not([type='checkbox'], [type='radio'], [type='range'])),
 select,
 textarea {
-  padding: var(--qm-space-2) var(--qm-space-3);
+  min-height: 3rem;
+  padding: var(--qm-space-2) var(--qm-space-4);
   border: 1px solid var(--qm-border);
   border-radius: var(--qm-radius);
-  background: var(--qm-bg);
+  background: rgb(0 0 0 / 35%);
   color: var(--qm-text);
 }
 
-button {
+fieldset {
+  min-width: 0;
+  margin-inline: 0;
+  padding: var(--qm-space-3) var(--qm-space-4);
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius);
+}
+
+button,
+.qm-button {
+  min-height: 2.875rem;
+  padding: var(--qm-space-2) var(--qm-space-6);
+  border: 1px solid var(--qm-border);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 6%);
+  color: var(--qm-text);
+  font-weight: 500;
   cursor: pointer;
+}
+
+button:hover:where(:not(:disabled, [aria-disabled='true'])) {
+  background: rgb(255 255 255 / 12%);
 }
 
 button[type='submit'],
 .qm-button {
-  border-color: var(--qm-accent);
-  background: var(--qm-accent);
-  color: var(--qm-accent-text);
+  border-color: var(--qm-primary);
+  background: var(--qm-primary);
+  color: var(--qm-primary-text);
+}
+
+button[type='submit']:hover:where(:not(:disabled)),
+.qm-button:hover {
+  background: #d9dedb;
+  color: var(--qm-primary-text);
 }
 
 .qm-button {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
   text-decoration: none;
 }
 
 .qm-button-secondary {
-  background: var(--qm-bg);
-  color: var(--qm-accent);
+  border-color: var(--qm-border);
+  background: rgb(255 255 255 / 6%);
+  color: var(--qm-text);
+}
+
+.qm-button-secondary:hover {
+  background: rgb(255 255 255 / 12%);
+  color: var(--qm-text);
 }
 
 button:disabled {
@@ -113,61 +206,94 @@ button[aria-disabled='true'] {
   align-items: center;
 }
 
+.qm-card,
+.qm-app-nav ul {
+  border: 1px solid var(--qm-hairline);
+  background: var(--qm-glass);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 14%),
+    0 1.5rem 3.75rem rgb(0 0 0 / 30%);
+  backdrop-filter: blur(24px);
+}
+
 .qm-card {
-  padding: var(--qm-space-4);
-  border: 1px solid var(--qm-border);
-  border-radius: var(--qm-radius);
-  background: var(--qm-surface);
+  padding: clamp(1.25rem, 2vw, 1.75rem);
+  border-radius: var(--qm-radius-lg);
 }
 
 .qm-card h2 {
   margin-top: 0;
-  font-size: var(--qm-text-lg);
+  font-size: 1.125rem;
 }
 
-.qm-card > :first-child {
+.qm-card > :first-child,
+.qm-notice > :first-child {
   margin-top: 0;
 }
 
-.qm-card > :last-child {
+.qm-card > :last-child,
+.qm-notice > :last-child {
   margin-bottom: 0;
 }
 
 .qm-card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
-  gap: var(--qm-space-4);
+  gap: 1.25rem;
 }
 
 .qm-site-header {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: var(--qm-space-2) var(--qm-space-4);
-  padding: var(--qm-space-3) var(--qm-space-6);
-  border-bottom: 1px solid var(--qm-border);
+  box-sizing: border-box;
+  max-width: 90rem;
+  min-height: 4.5rem;
+  margin: 0 auto;
+  padding: var(--qm-space-4) var(--qm-gutter);
 }
 
 .qm-site-header nav {
   display: flex;
   gap: var(--qm-space-4);
+  font-size: var(--qm-text-sm);
 }
 
-.qm-site-header a[aria-current] {
-  color: inherit;
-  font-weight: 600;
+.qm-site-header nav a {
+  padding-block: var(--qm-space-2);
+  color: var(--qm-muted);
   text-decoration: none;
 }
 
-.qm-brand {
+.qm-site-header nav a[aria-current] {
   color: inherit;
-  font-weight: 700;
+}
+
+.qm-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qm-space-2);
+  font-size: 1.25rem;
+  font-weight: 500;
   text-decoration: none;
 }
 
 .qm-main {
-  max-width: 64rem;
-  padding: var(--qm-space-6);
+  box-sizing: border-box;
+  max-width: 90rem;
+  margin: 0 auto;
+  padding: var(--qm-space-4) var(--qm-gutter) 3.5rem;
+}
+
+.qm-main p {
+  max-width: 70ch;
+}
+
+.qm-site-footer {
+  max-width: 90rem;
+  margin: 0 auto;
 }
 
 :focus-visible {
@@ -187,41 +313,66 @@ button[aria-disabled='true'] {
 .qm-skip-link {
   position: absolute;
   left: var(--qm-space-2);
-  top: -3rem;
-  padding: var(--qm-space-2) var(--qm-space-3);
-  background: var(--qm-accent);
-  color: var(--qm-accent-text);
-  border-radius: var(--qm-radius);
+  top: -4rem;
+  z-index: 3;
+  padding: var(--qm-space-2) var(--qm-space-4);
+  border-radius: 999px;
+  background: var(--qm-primary);
+  color: var(--qm-primary-text);
 }
 
 .qm-skip-link:focus {
   top: var(--qm-space-2);
 }
 
+.qm-app-nav {
+  margin-bottom: var(--qm-space-6);
+}
+
+/* One row that scrolls sideways when the pills do not fit. */
 .qm-app-nav ul {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--qm-space-2);
-  margin: 0 0 var(--qm-space-6);
-  padding: 0;
+  gap: 2px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--qm-space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 999px;
   list-style: none;
 }
 
 .qm-app-nav a {
-  display: inline-block;
-  padding: var(--qm-space-2) var(--qm-space-3);
-  border-radius: var(--qm-radius);
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+  border-radius: 999px;
+  font-size: var(--qm-text-sm);
+  white-space: nowrap;
   text-decoration: none;
 }
 
+.qm-app-nav a:hover {
+  background: rgb(255 255 255 / 10%);
+  color: inherit;
+}
+
+.qm-app-nav a:focus-visible {
+  outline-offset: -3px;
+}
+
 .qm-app-nav a[aria-current='page'] {
-  background: var(--qm-accent);
-  color: var(--qm-accent-text);
+  background: var(--qm-primary);
+  color: var(--qm-primary-text);
+  font-weight: 500;
 }
 
 .qm-app-nav .qm-badge {
   margin-left: var(--qm-space-1);
-  font-size: var(--qm-text-sm);
   color: var(--qm-muted);
 }
 
@@ -229,9 +380,25 @@ button[aria-disabled='true'] {
   color: inherit;
 }
 
+/* Wide screens: the nav sits in the header row, between the brand and the language links. */
+@media (min-width: 72rem) {
+  .qm-site-header {
+    min-height: 6rem;
+  }
+
+  .qm-app-nav {
+    position: absolute;
+    top: 1.375rem;
+    left: 50%;
+    max-width: calc(100% - 28rem);
+    margin: 0;
+    transform: translateX(-50%);
+  }
+}
+
 .qm-notice {
-  padding: var(--qm-space-4);
-  border: 1px solid var(--qm-border);
+  padding: var(--qm-space-4) 1.25rem;
+  border: 1px solid rgb(242 166 90 / 45%);
   border-radius: var(--qm-radius);
   background: var(--qm-warning-bg);
   color: var(--qm-warning-text);

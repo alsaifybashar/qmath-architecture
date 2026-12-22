@@ -10,8 +10,6 @@ import { ActionForm, TotpSetup } from '../../../../features/account/forms';
 import { accountMessages } from '../../../../features/account/messages';
 import { accountPath, callRoute, requireSignedIn, sessionClient } from '../../../../features/account/session';
 
-const THEMES = ['system', 'light', 'dark'] as const;
-
 export default async function AccountPage({ params }: { params: Promise<{ locale: string }> }) {
   const [{ locale }, { auth }] = await Promise.all([params, sessionClient()]);
   if (!isLocale(locale)) notFound();
@@ -53,14 +51,6 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
             <select id="timezone" name="timezone" defaultValue={timezone}>
               {(zones.includes(timezone) ? zones : [timezone, ...zones]).map((z) => (
                 <option key={z}>{z}</option>
-              ))}
-            </select>
-            <label htmlFor="theme">{m.theme}</label>
-            <select id="theme" name="theme" defaultValue={value('theme') ?? 'system'}>
-              {THEMES.map((t) => (
-                <option key={t} value={t}>
-                  {m.themes[t]}
-                </option>
               ))}
             </select>
           </ActionForm>

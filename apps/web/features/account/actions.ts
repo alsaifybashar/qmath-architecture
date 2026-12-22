@@ -124,7 +124,6 @@ export async function saveProfile(_: ActionState, formData: FormData): Promise<A
     ...(displayName === '' ? {} : { displayName }),
     locale: text(formData, 'language'),
     timezone: text(formData, 'timezone'),
-    theme: text(formData, 'theme'),
   };
   const { status } = await callRoute(patchMe, 'PATCH', '/api/profile/v1/me', update);
   return status === 200 ? { result: 'saved' } : failure(status);

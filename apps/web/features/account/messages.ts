@@ -42,8 +42,6 @@ export interface AccountMessages {
   displayName: string;
   language: string;
   timezone: string;
-  theme: string;
-  themes: Record<'system' | 'light' | 'dark', string>;
   save: string;
   passwordHeading: string;
   newPassword: string;
@@ -102,8 +100,6 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     displayName: 'Display name',
     language: 'Language',
     timezone: 'Time zone',
-    theme: 'Theme',
-    themes: { system: 'Follow the device', light: 'Light', dark: 'Dark' },
     save: 'Save',
     passwordHeading: 'Password',
     newPassword: 'New password',
@@ -180,8 +176,6 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     displayName: 'Visningsnamn',
     language: 'Språk',
     timezone: 'Tidszon',
-    theme: 'Tema',
-    themes: { system: 'Följ enheten', light: 'Ljust', dark: 'Mörkt' },
     save: 'Spara',
     passwordHeading: 'Lösenord',
     newPassword: 'Nytt lösenord',

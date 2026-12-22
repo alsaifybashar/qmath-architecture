@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import '../../../design/tokens.css';
 import { AppNav } from '../../../components/shell/app-nav';
 import { shellMessages } from '../../../components/shell/messages';
 import { ModuleStatusProvider } from '../../../components/shell/module-status';
