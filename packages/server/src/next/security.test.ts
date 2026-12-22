@@ -16,6 +16,11 @@ describe('security headers', () => {
     expect(csp).toContain("frame-ancestors 'none'");
   });
 
+  it('adds only the origin of the Storage endpoint', () => {
+    const csp = buildCsp({ plane: 'admin', nonce: 'n', supabaseUrl: 'https://proj.supabase.co', storageUrl: 'https://proj.storage.supabase.co/storage/v1/s3' });
+    expect(csp).toContain("connect-src 'self' https://proj.supabase.co wss://proj.supabase.co https://proj.storage.supabase.co;");
+  });
+
   it('ignores a malformed Supabase URL', () => {
     expect(buildCsp({ plane: 'web', nonce: 'n', supabaseUrl: 'not a url' })).toContain("connect-src 'self';");
   });

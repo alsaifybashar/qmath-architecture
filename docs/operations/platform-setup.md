@@ -1,6 +1,6 @@
 # Platform setup (accounts and dashboard settings)
 
-This page records the platform settings that can't be code (CLAUDE.md §2.11, README §14). A human does every step: agents have no access to these consoles. Tick each step off in the PR that records it. Never commit keys, tokens or project passwords; they go into GitHub secrets or Vercel environment variables.
+This page records the platform settings that can't be code (CLAUDE.md §2.11, README §14). Agents may change Vercel, Supabase and GitHub settings with the maintainer's OK before each change to a live system. The maintainer does payments, account creation, secret values and prod releases (decided 2026-12-22). Agents never read or print a secret value. Tick each step off in the PR that records it. Never commit keys, tokens or project passwords; they go into GitHub secrets or Vercel environment variables.
 
 Prices are list prices as of 2026-12. Check them at sign-up.
 
@@ -92,7 +92,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
        ```
 
        Until the copy runs, already published premium lessons answer 404, and new publishes go straight to `content-premium`.
-11. Wait to create `qmath-prod` until launch preparation. It uses the same steps, a separate GitHub environment, and the Pro plan.
+11. Create `qmath-prod` at launch preparation, following [section 6](#6-create-production).
 
 **Cost:** Free plan while there is only dev. Free projects pause after a week without activity, and there are no daily backups. Pro costs USD 25/month per organization, which includes USD 10 of compute credit (one small instance), plus about USD 10/month for each additional project. Set the spend cap on.
 
@@ -107,7 +107,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
 3. In each project, check that **Settings → Functions → Region** is `fra1` (Frankfurt). `vercel.json` (PLT-04) also pins it.
 4. Turn on **Spend Management** with a hard limit (PLT-07 documents the amount).
 5. Create a team access token. It becomes the GitHub secret `VERCEL_TOKEN`. Note the team ID and both project IDs for step 3.
-6. Set the environment variables for **Production** and **Preview**. Both point at `qmath-dev` until `qmath-prod` exists. A module whose variables are missing answers its health route with `503 DEPENDENCY_UNAVAILABLE` ("Configuration is incomplete") but does not fail the build, so the later rows can wait.
+6. Set the environment variables for **Production** and **Preview**. Both point at `qmath-dev`: these three projects are dev. Production has its own projects ([section 6](#6-create-production)). A module whose variables are missing answers its health route with `503 DEPENDENCY_UNAVAILABLE` ("Configuration is incomplete") but does not fail the build, so the later rows can wait.
 
    | Project | Variable | Value | When |
    |---|---|---|---|
@@ -120,6 +120,8 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | web | `AUTH_PROVIDERS` | the social sign-in providers to offer: a comma-separated list of `google`, `azure` and `apple`. List only providers enabled in Supabase Auth; unset means email and password only | with social sign-in |
    | web | `CONTENT_ENTITLEMENT_KEYS`, `BILLING_PLANS` | the content and billing modules define the formats | now |
    | web | `CONTENT_PREMIUM_READ_TOKEN` | the premium reader token, step 1.10 (rotate yearly) | now |
+   | web, admin | `SUPABASE_S3_ENDPOINT`, `SUPABASE_S3_ACCESS_KEY_ID`, `SUPABASE_S3_SECRET_ACCESS_KEY` | Storage → S3 Configuration → **New access key**; the endpoint is `https://<project-ref>.storage.supabase.co/storage/v1/s3`. Web needs them for publish jobs, GDPR exports and exam artifacts; admin for CMS assets and `client.json`. The key reaches every bucket | now |
+   | web, admin | `SUPABASE_S3_REGION` | defaults to `eu-central-1` | optional |
    | admin | `ADMIN_APP_ORIGINS` | the admin origins, comma-separated | now |
    | admin | `CRON_SECRET` | random; Vercel Cron sends it to `/api/internal/jobs/audit-export` | now |
    | web, admin | `QMATH_CSP_REPORT_ONLY` | `true` for the first previews, then remove | now |
@@ -137,7 +139,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
 ## 3. GitHub
 
 1. Create the environment `dev`, deployable from `main` only.
-2. Create the environment `prod`: required reviewer = the maintainer (you), **prevent self-review** off (ADR-0048), deployment branches = `main` only. It stays unused until launch.
+2. The environment `prod` comes with production (step 6.4). It has no required reviewer: GitHub offers none for this private repository, so a release is a manual, confirmed run (ADR-0052).
 3. In the `dev` environment, add these. PLT-09 reads exactly these names:
 
    | Kind | Name | Value |
@@ -152,7 +154,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | Secret | `VERCEL_AUTOMATION_BYPASS_SECRET` | step 2.7 (optional, for smoke checks on protected deployments) |
 
 4. Branch protection on `main`: require the `ci-gate` check. No required approving review while there is one maintainer, because GitHub blocks approving your own PR (ADR-0048).
-5. Leave the repository variable `PROD_DEPLOY_ENABLED` unset until `qmath-prod` exists; `deploy.yml` then skips prod.
+5. Leave the repository variable `PROD_DEPLOY_ENABLED` unset until step 6.6; a release fails at the gate without it.
 
 **Cost:** USD 0 at current usage.
 
@@ -168,6 +170,182 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
 Follow [bedrock-account-setup.md](bedrock-account-setup.md). Milestone 1 doesn't need it; PLT-06, the tutor and backups do.
 
 **Cost:** pay per token and per GB stored. About USD 0 until the tutor runs. Set an AWS Budget alarm when you create the account.
+
+## 6. Create production
+
+Production has its own Supabase project and its own three Vercel projects. The projects from section 2 stay dev and don't change. A push to `main` never touches production: a release is a manual run of `deploy.yml` (ADR-0052, [RB-03](runbooks/rb-03-deploy-rollback.md)). Facts were checked on 2026-12-22; **unverified** marks what the documentation does not settle.
+
+**Who:** *agent* = the driver session, after the maintainer's OK for that step. *You* = the maintainer. Only you type secret values, in a dashboard or your own terminal.
+
+**Before you start:** merge the branch `ci/manual-prod-release`. Use **bash** (the commands fail in zsh) and Vercel CLI 69 or later, logged in to the team. Do the steps in order; until 6.6, students can't reach anything.
+
+### 6.1 Supabase `qmath-prod`
+
+| # | Who | Do | Good | Undo |
+|---|---|---|---|---|
+| 1 | You (payment) | Organization → Billing → **Pro**. Leave the **Spend Cap** on (Billing → Cost Control) | Plan is Pro, spend cap on. The plan covers the organization, so dev stops pausing too | Downgrade on the same page |
+| 2 | You (database password) | Dashboard → New project: `qmath-prod`, region **Central EU (Frankfurt), `eu-central-1`**. Generate the password into the password manager | Project is healthy and its region is `eu-central-1`. The region can't be changed later | Delete the project while it is empty |
+| 3 | You (uses the password) | In a clean, up-to-date checkout of `main`: `pnpm exec supabase login`, then `pnpm exec supabase db push --remote=<prod-ref> --dry-run`, then the same without `--dry-run`. The ref in the command avoids changing the checkout's linked project | The dry run lists every file in `supabase/migrations/`; a second dry run lists none | Delete the project and repeat step 2. Never edit a migration |
+| 4 | Agent | Database → Settings → SSL configuration → **Enforce SSL on incoming connections**, or `pnpm exec supabase ssl-enforcement update --remote=<prod-ref> --enable-db-ssl-enforcement` | The setting shows on | The same command with `--disable-db-ssl-enforcement` |
+| 5 | You (token) | Auth settings: the command below | The printed values match the command | Send the old values the same way |
+| 6 | Agent | Database → Backups | A daily backup is listed within 24 h; Pro keeps 7 days. Backups don't store the passwords of custom roles: after a restore, set the `qm_*_login` passwords again | — |
+| 7 | Agent | `curl -s https://<prod-ref>.supabase.co/auth/v1/.well-known/jwks.json` | `keys` has at least one `ES256` or `RS256` key. If it is empty, move the project to asymmetric signing keys (Project settings → JWT Keys) before anyone signs up | — |
+
+Step 5 matches `supabase/config.toml` and adds leaked-password protection (Pro only). Don't use `supabase config push`: the file's site URL is `127.0.0.1`. Until the domains exist (6.7), use the `vercel.app` origins shown (check them in 6.2).
+
+```sh
+read -rs SUPABASE_ACCESS_TOKEN; PROD_REF=<prod-ref>
+curl -fsS -X PATCH "https://api.supabase.com/v1/projects/$PROD_REF/config/auth" \
+  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{
+  "site_url": "https://qmath-web-prod.vercel.app",
+  "uri_allow_list": "https://qmath-web-prod.vercel.app/**,https://qmath-admin-prod.vercel.app/**",
+  "jwt_exp": 3600, "disable_signup": false, "external_anonymous_users_enabled": false,
+  "external_email_enabled": true, "mailer_autoconfirm": false,
+  "password_min_length": 12, "password_hibp_enabled": true,
+  "mfa_totp_enroll_enabled": true, "mfa_totp_verify_enabled": true,
+  "hook_custom_access_token_enabled": true,
+  "hook_custom_access_token_uri": "pg-functions://postgres/profile/access_token_hook"
+}' | jq '{site_url, uri_allow_list, jwt_exp, disable_signup, external_anonymous_users_enabled, external_email_enabled, mailer_autoconfirm, password_min_length, password_hibp_enabled, mfa_totp_enroll_enabled, mfa_totp_verify_enabled, hook_custom_access_token_enabled, hook_custom_access_token_uri}'
+```
+
+No preview wildcard goes on `qmath-prod`: previews use `qmath-dev`. Supabase's built-in mail reaches only members of the Supabase organization, at 2 messages an hour. That is enough for your own admin account in 6.6. Other people need Resend as custom SMTP first (launch checklist 2.8).
+
+### 6.2 Vercel projects
+
+**Agent.** The projects get no Git connection, so nothing builds in them until a release does.
+
+```sh
+S=qmath                                  # team slug
+make() { # name root-directory framework
+  jq -n --arg n "$1" --arg r "$2" --argjson f "$3" '{name: $n, rootDirectory: $r, framework: $f, serverlessFunctionRegion: "fra1", ssoProtection: {deploymentType: "preview"}}' |
+    vercel api "/v11/projects?slug=$S" -X POST --input - | jq '{id, name}'
+  echo '{"autoAssignCustomDomains": false, "sourceFilesOutsideRootDirectory": true}' |
+    vercel api "/v9/projects/$1?slug=$S" -X PATCH --input - | jq '{name, rootDirectory, framework, serverlessFunctionRegion, autoAssignCustomDomains, sourceFilesOutsideRootDirectory, ssoProtection, link}'
+}
+make qmath-web-prod apps/web '"nextjs"'; make qmath-admin-prod apps/admin '"nextjs"'; make qmath-grader-prod services/grader null
+```
+
+- Good: the printed values match, and `link` is `null`. The settings copy the dev projects; the Node version comes from the project default, so compare it with the dev projects and set it with `vercel project update <name> --node-version <major>.x`.
+- After the first release (6.6), check under Settings → Domains that each project has `<name>.vercel.app`. Vercel adds a suffix if the name is taken; then use the real address everywhere below.
+- Undo: delete the project while it is empty.
+
+### 6.3 Production values
+
+**You**, in bash. This block makes the 12 login roles and their Vercel variables, so no URL is typed by hand and none is shown. It needs `psql` and the **session pooler** host and the **transaction pooler** host from Supabase → Connect.
+
+```sh
+set -u; REF=<prod-ref>; SESSION_HOST=<session-pooler-host>; POOLER=<transaction-pooler-host>
+read -rsp 'qmath-prod database password: ' PGPASSWORD; export PGPASSWORD
+put() { vercel env add "$2" --environment production --type secret --project "$1" --scope qmath --yes; }  # value on stdin
+for r in profile content exams tutor analytics adaptive planner notifications gamification billing admin admin_consumer; do
+  pw=$(openssl rand -hex 32)
+  psql "host=$SESSION_HOST port=5432 user=postgres.$REF dbname=postgres sslmode=require" -v ON_ERROR_STOP=1 -q <<<"create role qm_${r}_login login noinherit password '$pw'; grant qm_$r to qm_${r}_login;" || break
+  case $r in admin) projects=qmath-admin-prod ;; profile|content|tutor|billing) projects='qmath-web-prod qmath-admin-prod' ;; *) projects=qmath-web-prod ;; esac
+  for p in $projects; do printf %s "postgresql://qm_${r}_login.$REF:$pw@$POOLER:6543/postgres" | put $p "${r^^}_DATABASE_URL"; done
+done
+openssl rand -hex 32 | tr -d '\n' > ~/.qm-grader; for p in qmath-web-prod qmath-grader-prod; do put $p GRADER_SECRET < ~/.qm-grader; done; rm ~/.qm-grader
+openssl rand -hex 32 | tr -d '\n' | put qmath-admin-prod CRON_SECRET
+unset PGPASSWORD pw
+```
+
+If it stops halfway, drop the roles it made (`drop role qm_<module>_login;`), remove their variables and run it again.
+
+Then set the rest of the step 2.6 table by hand, on Production of the `-prod` projects:
+
+| Project | Variable | Value |
+|---|---|---|
+| web, admin | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_ANON_KEY` | `qmath-prod` |
+| web, admin | `SUPABASE_S3_*` | a new S3 key of `qmath-prod` |
+| web | `APP_BASE_URL` | `https://qmath-web-prod.vercel.app` until 6.7 |
+| web | `GRADER_URL` | `https://qmath-grader-prod.vercel.app` |
+| admin | `ADMIN_APP_ORIGINS` | `https://qmath-admin-prod.vercel.app` until 6.7 |
+| web | `CONSUMER_SECRET` | 32 random bytes in hex; keep it for Vault in 6.6 |
+| web | `CONTENT_ENTITLEMENT_KEYS`, `NOTIFICATIONS_UNSUBSCRIBE_SECRET` | new random values |
+| web | `CONTENT_PREMIUM_READ_TOKEN` | step 1.10, done on `qmath-prod`. Content health answers 503 without it, and the smoke suite checks content health |
+
+Leave `QMATH_CSP_REPORT_ONLY` unset. Leave `AUTH_PROVIDERS`, `BILLING_PLANS` and `STRIPE_*` unset: billing is off at launch. Sentry, Resend and AWS values follow when those accounts exist.
+
+- Good (**agent**; prints names, never values): `vercel api "/v9/projects/<name>/env?slug=qmath" | jq -c '.envs[] | {key, type, target}'` misses no key of step 2.6.
+- Undo: `vercel env rm <NAME> production --project <name> --scope qmath`.
+
+### 6.4 GitHub environment `prod`
+
+Environment secrets and branch rules on a private repository need GitHub **Pro** or higher (Team for an organization). What a read-only check showed: `dev` already serves its secrets to `deploy.yml`, so the plan is evidently Pro or higher; its name was not readable. `dev`, `dev-backup` and `prod-backup` have **no** branch rule today, so any branch can use them.
+
+1. **Agent:** create `prod` and limit it to `main`. Do the same for `dev`, `dev-backup` and `prod-backup`: the `dev` tokens reach the production projects too (ADR-0052).
+
+   ```sh
+   for e in prod dev dev-backup prod-backup; do
+     echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' | gh api -X PUT "repos/{owner}/{repo}/environments/$e" --input - --jq '{name, deployment_branch_policy}'
+     gh api -X POST "repos/{owner}/{repo}/environments/$e/deployment-branch-policies" -f name=main --jq .name
+   done
+   ```
+
+   Good: each prints `main`, and the next push still deploys dev. If GitHub refuses the rule, the plan is too low: stop and upgrade. Undo: `PUT` with `{"deployment_branch_policy":null}`; delete `prod`.
+2. **Agent:** variables of `prod`: `SUPABASE_PROJECT_REF`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_WEB`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_PROJECT_ID_GRADER` (the `-prod` projects) and `PROD_WEB_URL` (`https://qmath-web-prod.vercel.app` until 6.7).
+3. **You:** secrets of `prod`: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` (of `qmath-prod`), `VERCEL_TOKEN` (new tokens, not the dev ones). For `ops-run`, also the setup in the [runbook catalogue](runbooks/README.md#automation-ops-run).
+
+### 6.5 Firewall
+
+**Agent; you give the admin IP addresses.** Do this before the first release. Rules are staged until `publish`. Don't write the addresses into this file. The limits are proposals: a school class shares one address, so watch the firewall traffic page after launch.
+
+```sh
+limit() { # name path-regex requests-per-minute
+  vercel firewall rules add "$1" --project qmath-web-prod --scope qmath --yes --action rate_limit --rate-limit-window 60 --rate-limit-requests "$3" --rate-limit-keys ip \
+    --condition '{"type":"method","op":"eq","value":"POST"}' --condition "$(jq -nc --arg v "$2" '{type: "path", op: "re", value: $v}')"
+}
+limit 'auth forms' '^/(en|sv)/sign-(in(/mfa)?|up)$' 30       # sign-in, TOTP, sign-up; password reset posts to /sign-in
+limit 'analytics'  '^/api/analytics/v1/' 300
+limit 'exports'    '^/api/profile/v1/me/exports$' 5
+limit 'webhooks'   '^/api/[a-z]+/v1/webhooks/' 120
+
+vercel firewall rules add 'admin allowlist' --project qmath-admin-prod --scope qmath --yes --action deny \
+  --condition '{"type":"ip_address","op":"ninc","value":"<ip-1>,<ip-2>"}' \
+  --condition '{"type":"path","op":"pre","value":"/api/internal/jobs/","neg":true}'
+
+for p in qmath-web-prod qmath-admin-prod; do vercel firewall diff --project $p --scope qmath; done   # review, then:
+for p in qmath-web-prod qmath-admin-prod; do vercel firewall publish --project $p --scope qmath; done
+```
+
+- The allowlist exempts the two cron paths, because a deny rule also blocks Vercel Cron. Those routes check `CRON_SECRET`.
+- Good, after the first release: 31 quick `POST`s to `/en/sign-in` end in 429 (row 1.6). The admin address answers 403 from a phone network and loads from a listed address (row 1.7).
+- Undo: `vercel firewall rules remove '<name>'`, then `publish`. If you lock yourself out of the console, the Vercel dashboard still works.
+
+### 6.6 First release and bootstrap
+
+1. **You: first release.** `gh variable set PROD_DEPLOY_ENABLED --body true`, then `gh workflow run deploy.yml --ref main -f confirm_prod='release to prod'`.
+   - **The prod job ends red this once.** Its smoke suite needs a published lesson, which does not exist yet. There is no earlier deployment to roll back to, so the release stays up.
+   - Good: migrations, build and promote are green. `https://qmath-web-prod.vercel.app/api/profile/v1/health` answers 200 and its `version` is the commit; if it says `dev`, Vercel does not pass the commit to CLI builds (**unverified**) and Sentry releases lack it too. Signing in with a dev account fails.
+   - Undo: `gh variable delete PROD_DEPLOY_ENABLED`, then pause the projects (`vercel project pause <name>`).
+2. **You: Vault**, in the SQL editor of `qmath-prod`. From now on `pg_cron` calls the web app.
+
+   ```sql
+   select vault.create_secret('https://qmath-web-prod.vercel.app', 'qmath_app_base_url');
+   select vault.create_secret('<CONSUMER_SECRET of qmath-web-prod>', 'qmath_consumer_secret');
+   ```
+
+   Good: the logs of `qmath-web-prod` show 2xx, not 401, from `/api/internal/*`. Undo: `delete from vault.secrets where name in ('qmath_app_base_url', 'qmath_consumer_secret');`
+3. **You: first admin.** Sign up at `https://qmath-web-prod.vercel.app/en/sign-up` with an address that is a member of the Supabase organization, and confirm the mail. Then add yourself as admin in the `qmath-prod` SQL editor:
+
+   ```sql
+   -- must return exactly one row: you
+   select m.user_id from profile.identity_map m join auth.users u on u.id = m.auth_user_id where u.email = '<your address>';
+   insert into admin.admins (admin_id, user_id, roles) values (admin.new_ulid(), '<user_id>', array['admin-super']);
+   ```
+
+   Good: from a listed IP, sign in at the admin address with the mail link, enrol TOTP, and open the health view. Undo: `update admin.admins set disabled_at = now() where user_id = '<user_id>';`
+4. **You: launch switches.** Within 10 minutes of a TOTP check, open Feature flags and turn off `module.tutor` and `module.billing`. Then open Maintenance, set `billing` to on and save. Good: `/api/config/client.json` answers 200 with `enabled: false` for both. If the flags are off but the file is missing, `SUPABASE_S3_*` is wrong on `qmath-admin-prod`; the admin log says "client config publish failed" or "client config not published". Undo: turn them on again.
+5. **You: authors.** Each author signs up (needs custom SMTP unless they are in the Supabase organization), then gets a row as in step 3 with `array['cms-editor']` or `array['cms-reviewer']`, and their IP address goes on the allowlist. Undo: `disabled_at`.
+6. **Authors:** write and publish the course. One lesson must be free. **Agent:** set `SMOKE_LESSON_PATH` in the GitHub environment `prod` to `/en/courses/<courseId>/lessons/<lessonId>`. Good, from a checkout: `SMOKE_WEB_URL=https://qmath-web-prod.vercel.app SMOKE_LESSON_PATH=<path> pnpm --filter @qmath/e2e run test -- smoke` passes. It only reads.
+7. **You: second release**, with the same command as in step 1. Good: the prod job is green, and you have checked the admin console by hand (row 1.8). From here a failed release rolls back by itself. Undo: RB-03.
+
+### 6.7 Domains
+
+1. **You:** buy the domain (payment).
+2. **Agent:** add `app.qmath.<tld>` to `qmath-web-prod` and `admin.qmath.<tld>` to `qmath-admin-prod` (Settings → Domains), and the DNS records Vercel shows. Good: both load over HTTPS. Undo: remove the domain from the project.
+3. Change these together, then release: `APP_BASE_URL`, `ADMIN_APP_ORIGINS` (Vercel); site URL and redirect URLs (Supabase Auth, `qmath-prod`); Vault `qmath_app_base_url`; `PROD_WEB_URL` (GitHub `prod`). Student writes answer 403 while `APP_BASE_URL` differs from the address in the browser.
+
+If the domain exists before 6.1, use it from the start and skip step 3.
 
 ## Monthly cost for Milestone 1
 
