@@ -3,26 +3,39 @@
 import { useEffect, useRef, useState } from 'react';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { dashboardApi, progressLine, studyHref, type Dashboard, type Recommendation } from './api';
+import { catalogPath, isCatalog } from '../lessons/bundles';
+import { useBundle } from '../lessons/use-bundle';
+import { dashboardApi, progressLine, studyHref, topicNames, type Dashboard, type Recommendation } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
 
 const CHART = { width: 600, height: 220 } as const;
 const percent = (x: number) => Math.round(x * 100);
 
-function Topics({ heading, items, m, strong = false }: { heading: string; items: Dashboard['strengths']; m: DashboardMessages; strong?: boolean }) {
+interface TopicsProps {
+  heading: string;
+  items: Dashboard['strengths'];
+  names: ReadonlyMap<string, string> | undefined;
+  m: DashboardMessages;
+  strong?: boolean;
+}
+
+/** A topic without a name (the catalogue failed, or its items were unpublished) is numbered instead. */
+export function Topics({ heading, items, names, m, strong = false }: TopicsProps) {
   if (items.length === 0) return null;
   return (
     <section className="qm-card qm-dash-half" data-strong={strong}>
       <h2>{heading}</h2>
       <ul className="qm-dash-topics">
-        {items.map((t, i) => (
-          <li key={t.topicId}>
-            {/* shortcut: the dashboard carries topic IDs only; show names when the contract adds them. */}
-            <span>{m.topic(i + 1)}</span>
-            <progress value={percent(t.mastery)} max={100} aria-label={m.topic(i + 1)} />
-            <span>{m.mastery(percent(t.mastery))}</span>
-          </li>
-        ))}
+        {items.map((t, i) => {
+          const name = names?.get(t.topicId) ?? m.topic(i + 1);
+          return (
+            <li key={t.topicId}>
+              <span>{name}</span>
+              <progress value={percent(t.mastery)} max={100} aria-label={name} />
+              <span>{m.mastery(percent(t.mastery))}</span>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -85,6 +98,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
   const [next, setNext] = useState<Recommendation | null>();
   const [busy, setBusy] = useState(false);
   const nextHeading = useRef<HTMLHeadingElement>(null);
+  const catalog = useBundle(catalogPath(locale), isCatalog);
 
   useEffect(() => {
     void dashboardApi.dashboard().then((r) => {
@@ -112,6 +126,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
       </p>
     );
   }
+  const names = catalog.state === 'ok' ? topicNames(catalog.data) : undefined;
   const { progress, strengths, weaknesses, studyHabits, streak } = dashboard;
   return (
     <div className="qm-dash">
@@ -174,8 +189,8 @@ export function DashboardView({ locale }: { locale: Locale }) {
           </div>
         </dl>
       </section>
-      <Topics heading={m.strengths} items={strengths} m={m} strong />
-      <Topics heading={m.weaknesses} items={weaknesses} m={m} />
+      <Topics heading={m.strengths} items={strengths} names={names} m={m} strong />
+      <Topics heading={m.weaknesses} items={weaknesses} names={names} m={m} />
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { call, progressLine, studyHref } from './api';
-import { Progress } from './dashboard-view';
+import { call, progressLine, studyHref, topicNames } from './api';
+import { Progress, Topics } from './dashboard-view';
 import { dashboardMessages } from './messages';
 
 describe('progressLine', () => {
@@ -40,10 +40,33 @@ describe('Progress', () => {
 });
 
 describe('studyHref', () => {
-  it('sends lessons to the courses and exams or exercises to the exams', () => {
-    expect(studyHref('sv', { type: 'lesson' })).toBe('/sv/courses');
-    expect(studyHref('en', { type: 'exam' })).toBe('/en/exams');
-    expect(studyHref('en', { type: 'exercise' })).toBe('/en/exams');
+  it('opens the lesson itself, the course of an exercise, and the exam list', () => {
+    expect(studyHref('sv', { type: 'lesson', id: 'L', courseId: 'C' })).toBe('/sv/courses/C/lessons/L');
+    expect(studyHref('en', { type: 'exercise', id: 'E', courseId: 'C' })).toBe('/en/courses/C');
+    expect(studyHref('en', { type: 'exam', id: 'X', courseId: 'C' })).toBe('/en/exams');
+  });
+
+  it('falls back to the course list without a course', () => {
+    expect(studyHref('sv', { type: 'lesson', id: 'L' })).toBe('/sv/courses');
+    expect(studyHref('en', { type: 'exercise', id: 'E' })).toBe('/en/courses');
+  });
+});
+
+describe('Topics', () => {
+  const m = dashboardMessages('sv');
+  const render = (names?: ReadonlyMap<string, string>) =>
+    renderToStaticMarkup(<Topics heading={m.strengths} items={[{ topicId: 'T1', mastery: 0.9 }, { topicId: 'T2', mastery: 0.8 }]} names={names} m={m} />);
+
+  it('names topics from any course, and numbers one the catalogue leaves out', () => {
+    const course = { courseId: 'A', title: 'A', summary: '', premium: false, chapters: 1, lessons: 1 };
+    const names = topicNames({ courses: [course, { ...course, courseId: 'B', topics: [{ topicId: 'T1', title: 'Gränsvärden' }] }] } as never);
+    const html = render(names);
+    expect(html).toContain('aria-label="Gränsvärden"');
+    expect(html).toContain('aria-label="Ämne 2"');
+  });
+
+  it('numbers every topic while there is no catalogue', () => {
+    expect(render()).toContain('aria-label="Ämne 1"');
   });
 });
 
