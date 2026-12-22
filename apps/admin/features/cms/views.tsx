@@ -66,6 +66,35 @@ export function CreateForm({ kind, courseId, chapters = [], label, m }: { kind: 
   );
 }
 
+/** The title and description of an existing course; the action sends its chapters and premium back unchanged. */
+export function EditCourseForm({ course, m }: { course: S['CmsCourse']; m: CmsMessages }) {
+  const hint = `edit-hint-${course.courseId}`;
+  return (
+    <form action={cmsAction} className="qo-form" aria-label={m.editCourse} aria-describedby={hint}>
+      <input type="hidden" name="action" value="editCourse" />
+      <input type="hidden" name="courseId" value={course.courseId} />
+      <label>
+        {m.titleEn}
+        <input name="titleEn" required maxLength={200} lang="en" defaultValue={course.title.en} />
+      </label>
+      <label>
+        {m.titleSv}
+        <input name="titleSv" required maxLength={200} lang="sv" defaultValue={course.title.sv} />
+      </label>
+      <label>
+        {m.descriptionEn}
+        <textarea name="descriptionEn" maxLength={2000} rows={3} lang="en" defaultValue={course.description?.en} />
+      </label>
+      <label>
+        {m.descriptionSv}
+        <textarea name="descriptionSv" maxLength={2000} rows={3} lang="sv" defaultValue={course.description?.sv} />
+      </label>
+      <p id={hint}>{m.editCourseHint}</p>
+      <button type="submit">{m.saveCourse}</button>
+    </form>
+  );
+}
+
 /**
  * The history, newest first, with the step each role may take next. The routes enforce the states, the roles and
  * reviewer ≠ author; the buttons only follow them.

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { toLesson, toOutline, type Locale } from '../domain/catalog.js';
+import { toLesson, toOutline, type Locale, type OutlineCourse } from '../domain/catalog.js';
 import type { QuestionPackRow } from '../domain/question.js';
 
 /** ADR-0016: one tutor context pack per lesson version and locale. */
@@ -114,7 +114,7 @@ export interface OutlineLesson {
 }
 
 /** The static outline also tells the client where each lesson bundle is, as `bundlePath` under `/content/v1/`. */
-export function buildOutline(locale: Locale, course: { id: string; slug: string }, rows: readonly OutlineLesson[]) {
+export function buildOutline(locale: Locale, course: OutlineCourse, rows: readonly OutlineLesson[]) {
   const outline = toOutline(course, rows);
   const paths = new Map(rows.map((r) => [r.lesson_id, bundleUrlPath(r.premium, lessonBundlePath(locale, course.id, r.content_hash, r.lesson_id))]));
   return {

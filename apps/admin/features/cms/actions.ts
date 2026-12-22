@@ -1,10 +1,12 @@
 'use server';
 
+import type { AdminComponents } from '@qmath/contracts/api';
 import { createSessionClient } from '@qmath/authz';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { POST as uploadUrlRoute } from '../../app/api/admin/v1/cms/assets/upload-url/route';
 import { POST as createCourseRoute } from '../../app/api/admin/v1/cms/courses/route';
+import { GET as getCourseRoute, PUT as updateCourseRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/route';
 import { POST as createExamQuestionRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route';
 import { POST as createExerciseRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/exercises/route';
 import { POST as attachExamQuestionRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/exam-question/route';
@@ -63,8 +65,9 @@ async function stepUp(code: string): Promise<boolean> {
 }
 
 /**
- * The review workflow and creating courses and lessons. Server Actions can be called directly, so each checks the
- * section first; the route checks the role (editor or reviewer), the state, reviewer ≠ author, and writes the audit rows.
+ * The review workflow, creating courses and lessons, and editing a course's title and description. Server Actions can be
+ * called directly, so each checks the section first; the route checks the role (editor or reviewer), the state,
+ * reviewer ≠ author, and writes the audit rows.
  */
 export async function cmsAction(formData: FormData): Promise<void> {
   await requireSection('content');
@@ -73,6 +76,20 @@ export async function cmsAction(formData: FormData): Promise<void> {
   if (name === 'course') {
     const r = await callAdmin(createCourseRoute as Handler, '/cms/courses', { method: 'POST', body: { title } }, NO_PARAMS);
     redirect(`/content?${r.ok ? 'done=course' : `error=${encodeURIComponent(r.code)}`}${refOf(r.correlationId)}`);
+  }
+  if (name === 'editCourse') {
+    const courseId = field(formData, 'courseId');
+    if (!ULID.test(courseId) || title.en === '' || title.sv === '') redirect('/content?error=VALIDATION_FAILED');
+    const path = `/cms/courses/${courseId}`;
+    const params = { params: Promise.resolve({ courseId }) };
+    // The PUT replaces the whole course, so the chapters and premium saved now go back with it.
+    const current = await callAdmin<AdminComponents['schemas']['CmsCourse'], [typeof params]>(getCourseRoute as Handler, path, {}, params);
+    if (!current.ok) redirect(`/content?error=${encodeURIComponent(current.code)}${refOf(current.correlationId)}`);
+    const { chapters, premium } = current.body;
+    const description = { en: field(formData, 'descriptionEn').trim(), sv: field(formData, 'descriptionSv').trim() };
+    const body = { title, ...(description.en === '' && description.sv === '' ? {} : { description }), chapters, premium };
+    const r = await callAdmin(updateCourseRoute as Handler, path, { method: 'PUT', body }, params);
+    redirect(`/content?${r.ok ? 'done=courseSaved' : `error=${encodeURIComponent(r.code)}`}${refOf(r.correlationId)}`);
   }
   if (name === 'lesson') {
     const courseId = field(formData, 'courseId');

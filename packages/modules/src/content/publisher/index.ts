@@ -78,10 +78,10 @@ async function deadLetter(tx: Sql, msg: QueueMessage): Promise<void> {
 }
 
 async function writeOutlinesAndCatalogs(tx: Sql, store: PublishStore, courseId: string): Promise<string[]> {
-  const { rows: courses } = await tx.query<{ slug: string }>('select slug from content.courses where id = $1', [courseId]);
-  const course = { id: courseId, slug: courses[0]?.slug ?? courseId.toLowerCase() };
+  const { rows: courses } = await tx.query<{ slug: string; title: Record<Locale, string> | null }>('select slug, title from content.courses where id = $1', [courseId]);
   const paths: string[] = [];
   for (const locale of LOCALES) {
+    const course = { id: courseId, slug: courses[0]?.slug ?? courseId.toLowerCase(), title: courses[0]?.title?.[locale] ?? null };
     const { rows } = await tx.query<OutlineLesson>(
       `select i.id as lesson_id, i.premium, v.body, v.content_hash
          from content.items i

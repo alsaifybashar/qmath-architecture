@@ -37,7 +37,7 @@ const editor = (): AdminIdentity => ({ adminId: ulid(), groups: ['cms-editor'] }
 const reviewer = (): AdminIdentity => ({ adminId: ulid(), groups: ['cms-reviewer'] });
 
 /** Author, review and publish one locale of a lesson through the CMS port and the publisher, as production does. */
-async function publishLesson(ctx: Ctx, courseId: string, premium: boolean, markdown: string): Promise<string> {
+async function publishLesson(ctx: Ctx, courseId: string, premium: boolean, markdown: string, files = new Map<string, string>()): Promise<string> {
   const cms = createContentAdmin(ctx.db);
   const author = editor();
   const item = await cms.createLesson(author, courseId, { title: { en: 'Synthetic lesson', sv: 'Syntetisk lektion' }, premium });
@@ -49,7 +49,10 @@ async function publishLesson(ctx: Ctx, courseId: string, premium: boolean, markd
   const publisher = createContentPublisher({
     db: ctx.db,
     store: {
-      putPublic: async (key) => void ctx.stored.push(key),
+      putPublic: async (key, json) => {
+        ctx.stored.push(key);
+        files.set(key, json);
+      },
       putPremium: async (key) => void ctx.stored.push(key),
       putPrivate: async (key) => void ctx.stored.push(key),
     },
@@ -144,6 +147,28 @@ describe.skipIf(url === undefined)('content routes and events against Postgres',
     expect(published.map((e) => (e.data as { itemId: string }).itemId).sort()).toEqual([ctx.freeLesson, ctx.premiumLesson].sort());
     expect(ctx.stored).toContain('en/catalog.json');
     expect(ctx.stored).toContain(`en/courses/${ctx.courseId}/outline.json`);
+  });
+
+  it('publishes the course title of each locale, and an edited title at the next publish', async () => {
+    const cms = createContentAdmin(ctx.db);
+    const files = new Map<string, string>();
+    const titles = (locale: string) => ({
+      catalog: (JSON.parse(files.get(`${locale}/catalog.json`) ?? '') as { courses: { courseId: string; title: string }[] }).courses.find((c) => c.courseId === courseId)?.title,
+      outline: (JSON.parse(files.get(`${locale}/courses/${courseId}/outline.json`) ?? '') as { title: string }).title,
+    });
+    const { courseId } = await cms.createCourse(editor(), { title: { en: 'Calculus', sv: 'Envariabelanalys' } });
+    await publishLesson(ctx, courseId, false, '# Limits', files);
+    expect(titles('en')).toEqual({ catalog: 'Calculus', outline: 'Calculus' });
+    // Only the English version is live, so the course is not in the Swedish catalogue yet.
+    expect(titles('sv')).toEqual({ catalog: undefined, outline: 'Envariabelanalys' });
+
+    const { chapters, premium } = await cms.getCourse(editor(), courseId);
+    await cms.updateCourse(editor(), courseId, { title: { en: 'Calculus I', sv: 'Envariabelanalys I' }, chapters, premium });
+    const outline = await invoke(api(ctx).getCourseOutline, request(`/v1/courses/${courseId}`), { courseId });
+    expect((outline.body as { title: string }).title).toBe('Calculus I');
+    expect(titles('en').catalog).toBe('Calculus');
+    await publishLesson(ctx, courseId, false, '# Derivatives', files);
+    expect(titles('en')).toEqual({ catalog: 'Calculus I', outline: 'Calculus I' });
   });
 
   it('serves the catalogue and the course outline to anyone, in the contract shape', async () => {

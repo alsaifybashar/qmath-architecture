@@ -11,7 +11,14 @@ export type ExerciseList = Schemas['ExerciseList'];
 export interface CatalogRow {
   course_id: string;
   slug: string;
+  /** In the requested locale; null for a course saved without a title. */
+  title: string | null;
   premium: boolean;
+}
+export interface OutlineCourse {
+  id: string;
+  slug: string;
+  title: string | null;
 }
 export interface OutlineLessonRow {
   lesson_id: string;
@@ -39,19 +46,19 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
-// shortcut: content.courses has no title column yet, so the title is the slug in words (see .factory/notes.md).
-export function courseTitle(slug: string): string {
+function courseTitle({ title, slug }: { title: string | null; slug: string }): string {
+  if (title !== null) return title;
   const words = slug.replace(/-/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export function toCatalog(locale: Locale, rows: readonly CatalogRow[]): Catalog {
-  return { locale, courses: rows.map((r) => ({ courseId: r.course_id, title: courseTitle(r.slug), premium: r.premium })) };
+  return { locale, courses: rows.map((r) => ({ courseId: r.course_id, title: courseTitle(r), premium: r.premium })) };
 }
 
 /** Chapters come from `chapter: {id, title}` on each published lesson body, in lesson order; without one, a single chapter. */
-export function toOutline(course: { id: string; slug: string }, rows: readonly OutlineLessonRow[]): CourseOutline {
-  const title = courseTitle(course.slug);
+export function toOutline(course: OutlineCourse, rows: readonly OutlineLessonRow[]): CourseOutline {
+  const title = courseTitle(course);
   const chapters = new Map<string, CourseOutline['chapters'][number]>();
   for (const row of rows) {
     const chapter = record(record(row.body)['chapter']);
