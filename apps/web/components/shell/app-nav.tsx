@@ -7,13 +7,14 @@ import type { ShellMessages } from './messages';
 import { useListed, useModuleStatuses } from './module-status';
 import { SECTIONS, isCurrentSection, sectionHref } from './sections';
 
-type NavMessages = Pick<ShellMessages, 'mainNav' | 'sections' | 'unavailableBadge'>;
+type NavMessages = Pick<ShellMessages, 'mainNav' | 'sections' | 'account' | 'unavailableBadge'>;
 
 /** Links stay usable for a module in maintenance: its page explains it. A module flagged off has no entry, even briefly. */
 export function AppNav({ locale, messages }: { locale: Locale; messages: NavMessages }) {
   const pathname = usePathname();
   const statuses = useModuleStatuses();
   const listed = useListed();
+  const account = `/${locale}/account`;
   return (
     <nav aria-label={messages.mainNav} className="qm-app-nav">
       <ul>
@@ -25,6 +26,12 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
             </a>
           </li>
         ))}
+        {/* Not gated by the profile module: signing out and the privacy rights must stay reachable. */}
+        <li>
+          <a href={account} aria-current={pathname === account ? 'page' : undefined}>
+            {messages.account}
+          </a>
+        </li>
       </ul>
     </nav>
   );

@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = {
   signInWithPassword: vi.fn(),
@@ -109,6 +109,17 @@ describe('email sign-in, sign-up and password reset', () => {
 });
 
 describe('social sign-in', () => {
+  beforeEach(() => vi.stubEnv('AUTH_PROVIDERS', 'google,azure,apple'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('refuses a provider that is not listed in AUTH_PROVIDERS, without calling Auth', async () => {
+    vi.stubEnv('AUTH_PROVIDERS', 'google');
+    expect(await actions.signInWithProvider({}, form({ provider: 'apple' }))).toEqual({ result: 'signInFailed' });
+    vi.stubEnv('AUTH_PROVIDERS', undefined);
+    expect(await actions.signInWithProvider({}, form({ provider: 'google' }))).toEqual({ result: 'signInFailed' });
+    expect(auth.signInWithOAuth).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['google', undefined],
     ['azure', 'email'],

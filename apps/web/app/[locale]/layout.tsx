@@ -23,9 +23,11 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
   const { nav, legal } = getMessages(locale);
   return (
     <>
-      <header style={{ display: 'flex', gap: '1rem', padding: '1rem', borderBottom: '1px solid #ddd' }}>
-        <strong>Qmath</strong>
-        <nav aria-label={nav.language} style={{ marginLeft: 'auto', display: 'flex', gap: '0.75rem' }}>
+      <header className="qm-site-header">
+        <a href={`/${locale}`} className="qm-brand">
+          Qmath
+        </a>
+        <nav aria-label={nav.language}>
           <a href="/en" lang="en" hrefLang="en" aria-current={locale === 'en' ? 'true' : undefined}>
             {nav.english}
           </a>
@@ -34,7 +36,7 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
           </a>
         </nav>
       </header>
-      <main style={{ padding: '2rem' }}>{children}</main>
+      <main className="qm-main">{children}</main>
       <footer className="qm-site-footer">
         <nav aria-label={legal.nav}>
           <a href={`/${locale}/privacy`}>{legal.privacy}</a>

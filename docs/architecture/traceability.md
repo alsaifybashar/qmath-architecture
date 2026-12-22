@@ -119,7 +119,7 @@ Launch is blocked until each gate is closed and recorded in the readiness review
 | # | Gate | Owner | Source | Traces to |
 |---|---|---|---|---|
 | G-1 | **DPIA completed and DPO sign-off** on README §16 Q8–Q15, including DPAs with Vercel, Supabase, Resend, Sentry and PostHog | PO + DPO | ADR-0037 | PRV-01..07 |
-| G-2 | **External penetration test** (identity flows, access-token hook, admin app) passed; STRIDE pass per module | Platform owner | ADR-0037 | NFR-06, NFR-07 |
+| G-2 | **Assurance without a pre-launch penetration test**: the STRIDE pass ([`security/stride.md`](security/stride.md), per trust boundary with a module map) with every new M or H finding fixed or accepted, and the other compensating controls of ADR-0051. The external test (identity flows, access-token hook, admin app) comes before billing or the tutor launches, or at 1,000 registered students | Platform owner | ADR-0051 (supersedes the pre-launch test in ADR-0037) | NFR-06, NFR-07 |
 | G-3 | **Readiness review** signed: roster named, alerts fired end to end, RB-01/02/03/06 and break-glass rehearsed, Bedrock quotas granted, exam-deadline load test (10× peak) passed | Platform owner, PO sponsor | ADR-0040 | NFR-09, NFR-10, NFR-05, C-07 |
 | G-4 | Removed: AI grades are final, no calibration gate | — | ADR-0047 | — |
 | G-5 | Removed: no human review, no grader role | — | ADR-0047 | — |

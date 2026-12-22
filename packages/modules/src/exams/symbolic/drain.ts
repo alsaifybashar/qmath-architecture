@@ -169,6 +169,47 @@ export async function expireDeferredExercises(db: ModuleDb, now: number = Date.n
   return rows.length;
 }
 
+/** Attempts per run, one short transaction each; the job runs again every 30 s while more wait. */
+const EXPIRE_ATTEMPTS = 50;
+
+/**
+ * The same rule for exams: symbolic items still PENDING_SYMBOLIC DEFERRED_EXPIRY_MS after the attempt was submitted
+ * (when their message was queued) become NOT_GRADED, and finalizeAttempt settles the attempt in the same transaction.
+ * Only still-pending items are written, so a late grade wins and a second run changes nothing. An attempt that fails
+ * does not hold up the others; the error is thrown at the end so the job reports it. Returns the attempts changed.
+ */
+export async function expirePendingExamItems(db: ModuleDb, now: number = Date.now()): Promise<number> {
+  const { rows: attempts } = await db.run(system, (tx) =>
+    tx.query<{ attempt_id: string; user_id: string }>(
+      `select a.attempt_id, a.user_id from exams.attempts a
+        where a.status = 'SUBMITTED' and a.submitted_at < $1
+          and exists (select 1 from exams.attempt_items i where i.attempt_id = a.attempt_id and i.status = 'PENDING_SYMBOLIC')
+          and not exists (select 1 from exams.tombstones t where t.user_id = a.user_id)
+        order by a.submitted_at limit $2`,
+      [new Date(now - DEFERRED_EXPIRY_MS).toISOString(), EXPIRE_ATTEMPTS],
+    ),
+  );
+  let expired = 0;
+  const errors: unknown[] = [];
+  for (const { attempt_id: attemptId, user_id: userId } of attempts) {
+    try {
+      const changed = await db.run(system, async (tx) => {
+        const { rows } = await tx.query(
+          `update exams.attempt_items set status = 'NOT_GRADED' where attempt_id = $1 and user_id = $2 and status = 'PENDING_SYMBOLIC' returning 1`,
+          [attemptId, userId],
+        );
+        if (rows.length > 0) await finalizeAttempt(tx, userId, attemptId, { correlationId: ulid() });
+        return rows.length > 0;
+      });
+      if (changed) expired += 1;
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length > 0) throw errors[0];
+  return expired;
+}
+
 const archive = (tx: Sql, msgId: string) => tx.query('select pgmq.archive($1, $2::bigint)', [SYMBOLIC_QUEUE, msgId]);
 
 async function deadLetter(tx: Sql, msgId: string, message: unknown): Promise<SymbolicOutcome> {

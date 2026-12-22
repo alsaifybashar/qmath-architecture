@@ -37,7 +37,6 @@
 
 .qm-exam-answer input,
 .qm-exam-answer textarea {
-  font: inherit;
   max-width: 40rem;
 }
 

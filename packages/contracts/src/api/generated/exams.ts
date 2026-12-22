@@ -368,7 +368,7 @@ export interface components {
         /** @description Opaque entity ID (a ULID, optionally with a type prefix such as les_). */
         Id: string;
         /**
-         * @description UNDETERMINED is returned only when the answer cannot be parsed (0 points). NOT_GRADED means the AI could not grade the answer after its retry window; the item is left out of score and maxScore (ADR-0047).
+         * @description UNDETERMINED is returned only when the answer cannot be parsed (0 points). NOT_GRADED means the AI could not grade the answer after its retry window, or the symbolic check did not finish within its expiry window (7 days after submission); the item is left out of score and maxScore (ADR-0047).
          * @enum {string}
          */
         ItemStatus: "GRADED" | "PENDING_SYMBOLIC" | "GRADING_AI" | "PENDING_AI" | "NOT_GRADED" | "UNDETERMINED";

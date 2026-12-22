@@ -2,6 +2,7 @@
 
 import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
+import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { clearLocal, loadLocal, saveLocal, toAnswer, type Draft } from '../exams/answers';
 import type { ApiResult, Problem } from '../exams/api';
@@ -190,6 +191,8 @@ function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }
       <h2 id="qm-exercises">{m.heading}</h2>
       {list === undefined ? (
         <p role="status">{m.loading}</p>
+      ) : !list.ok && list.problem.status === 401 ? (
+        <SignInPrompt locale={locale} message={m.signedOut} />
       ) : !list.ok ? (
         // A status, not an alert: free lessons are open to visitors who are not signed in, and the lesson itself is fine.
         <div role="status" className="qm-notice">
