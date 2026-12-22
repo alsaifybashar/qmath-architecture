@@ -10,9 +10,10 @@
   },
   "home": {
     "heading": "Lär dig matematik i din egen takt",
-    "lead": "Lektioner, övningar och prov på svenska och engelska. Ett konto är gratis.",
+    "lead": "Lektioner, övningar och prov på svenska och engelska. Det är gratis att skaffa ett konto.",
     "createAccount": "Skapa konto",
     "signIn": "Logga in",
+    "dashboard": "Till din översikt",
     "browseCourses": "Se kurserna utan konto",
     "points": [
       {

@@ -3,7 +3,9 @@
   inset: auto var(--qm-space-2) var(--qm-space-2);
   z-index: 10;
   max-width: 40rem;
-  max-height: 80vh;
+  box-sizing: border-box;
+  /* With its bottom offset, no taller than the space reserved below. */
+  max-height: calc(80vh - var(--qm-space-2));
   overflow-y: auto;
   padding: var(--qm-space-3) var(--qm-space-4);
   border: 1px solid var(--qm-border);
@@ -15,11 +17,11 @@
 
 /* Room to scroll the page, and a focused control, clear of the fixed banner. */
 :root:has(.qm-consent) {
-  scroll-padding-bottom: 26rem;
+  scroll-padding-bottom: min(26rem, 80vh);
 }
 
 body:has(.qm-consent) {
-  padding-bottom: 26rem;
+  padding-bottom: min(26rem, 80vh);
 }
 
 .qm-consent h2 {

@@ -37,10 +37,6 @@
   line-height: 1;
 }
 
-.qm-city-cell[aria-disabled='false'] {
-  cursor: pointer;
-}
-
 .qm-city-cell:focus-visible {
   outline: 3px solid var(--qm-accent);
   outline-offset: 1px;

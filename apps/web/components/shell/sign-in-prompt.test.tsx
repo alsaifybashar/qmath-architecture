@@ -14,4 +14,8 @@ describe('signed-out sections', () => {
     expect(html).toContain('href="/sv/sign-in?next=%2Fsv%2Fexams%2F01J%2Fresult"');
     expect(html).toContain('href="/sv/sign-up"');
   });
+
+  it('shows the section\'s own message when it has one', () => {
+    expect(renderToStaticMarkup(<SignInPrompt locale="sv" message="Logga in för att öva." />)).toContain('<p>Logga in för att öva.</p>');
+  });
 });
