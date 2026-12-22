@@ -126,7 +126,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 ### 4.2 API layer
 
 - Student routes are `/api/{module}/v1/...` route handlers in `apps/web`; admin routes are `/api/admin/v1/...` in `apps/admin` (ADR-0025). Breaking changes get `/v2`, served in parallel for at least one release.
-- Every handler is wrapped by `@qmath/server` middleware: correlation ID (`x-correlation-id`), problem+json errors, body-size limit, maintenance check (`503 MAINTENANCE`), `Idempotency-Key` handling and gzip for JSON responses over 1 KB.
+- Every handler is wrapped by `@qmath/server` middleware: correlation ID (`x-correlation-id`), problem+json errors, body-size limit, maintenance check (`503 MAINTENANCE`), `Idempotency-Key` handling. Handlers never compress a body: Next.js drops their `content-encoding` header, and Vercel compresses JSON itself.
 - Authentication is the Supabase JWT (`Authorization: Bearer` or the Supabase SSR session cookie). `@qmath/authz` reads `qm:uid`, roles and `aal`; `userId` never comes from the path or body.
 - Timeouts follow ADR-0032 in intent: route budget > Σ(downstream timeout × attempts) + 1 s. Student routes finish within 10 s, admin routes within 25 s; longer operations return `202 {jobId}`.
 
@@ -186,7 +186,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 - **Premium:** `GET /api/content/v1/access` checks the content module's entitlement copy and sets an HMAC-signed cookie (tier, expiry 24 h). Edge middleware verifies the signature without a database call, so premium lessons keep working while backends are down.
 - **Rendering:** Markdown and LaTeX are pre-rendered (KaTeX) at publish time. Widgets come from a registry with JSON-Schema-validated parameters; authors cannot supply script. `@qmath/render` rejects raw HTML, `javascript:` URLs and KaTeX `\href`. Visualisation compute runs in the browser (FR-LRN-02).
 - **Publishing:** the admin publish route enqueues `{jobId}` on `pgmq` queue `content_publish` and returns `202`. The publisher builds the bundle, the catalogue and the outlines, writes `catalog.json` last, purges the changed paths from the Vercel cache, validates that each tutor pack is ≤ 3,000 tokens, and emits `content.published` (outbox).
-- **Tables:** `courses`, `items`, `item_versions`, `questions`, `exam_templates` (ADR-0045), `publish_jobs`, `progress`, `entitlements`, `outbox`, `processed_events`, `tombstones`.
+- **Tables:** `courses`, `topics`, `items`, `item_versions`, `questions`, `exam_templates` (ADR-0045), `publish_jobs`, `progress`, `entitlements`, `outbox`, `processed_events`, `tombstones`.
 - **Events.** Out: `content.published` (outbox), `content.unpublished`, `lesson.completed`. In: `subscription.changed`, `user.deleted`, `user.export.requested`.
 - **Failure behaviour:** lessons render from the CDN with every backend down. Progress writes queue in `localStorage` and retry. A failed publish leaves the old catalogue valid; the job shows as failed; the `content_publish` dead-letter queue alarms.
 - **SRS:** FR-ADM-07, FR-LRN-01, FR-LRN-02, C-02, C-04, NFR-02.

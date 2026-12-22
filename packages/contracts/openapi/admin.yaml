@@ -371,6 +371,68 @@ paths:
         '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
         '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}/lessons/{lessonId}:
+    put:
+      operationId: updateCmsLesson
+      summary: Rename or move a lesson
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: '#/components/parameters/LessonId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsLessonUpdate' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsItem' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}/topics:
+    post:
+      operationId: createCmsTopic
+      summary: Create a topic of the course
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsTopicWrite' } } }
+      responses:
+        '201': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsTopic' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}/topics/{topicId}:
+    put:
+      operationId: updateCmsTopic
+      summary: Rename a topic
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: '#/components/parameters/TopicId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsTopicWrite' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsTopic' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/cms/items/{itemId}:
     get:
       operationId: getCmsItem
@@ -587,6 +649,19 @@ paths:
         '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/cms/question-bank/{questionId}:
+    get:
+      operationId: getQuestion
+      summary: The latest version of one question
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/QuestionId' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/Question' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
     put:
       operationId: updateQuestion
       summary: Versioned update of the question and of the versions of every item it backs (examQuestion, exercise) at the same number (ADR-0045, ADR-0049)
@@ -935,6 +1010,8 @@ components:
     UserId: { name: userId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     RequestId: { name: requestId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     CourseId: { name: courseId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    TopicId: { name: topicId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    LessonId: { name: lessonId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     ItemId: { name: itemId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     Version: { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
     QuestionId: { name: questionId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
@@ -1112,7 +1189,7 @@ components:
         premium: { type: boolean }
         chapters:
           type: array
-          description: Ordered structure of chapters and lesson IDs.
+          description: Ordered chapters and the lessons in each. Within a chapter, students see the lessons in the order of `CmsCourse.lessons`.
           items:
             type: object
             required: [title, lessonIds]
@@ -1120,9 +1197,14 @@ components:
             properties:
               title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
               lessonIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        expectedUpdatedAt: { $ref: '#/components/schemas/CmsExpectedUpdatedAt' }
+    CmsExpectedUpdatedAt:
+      type: string
+      format: date-time
+      description: The `CmsCourse.updatedAt` the change was made from. When the course has changed since, nothing is saved and the answer is `409 CONFLICT`. Absent, there is no check. Ignored when a course is created.
     CmsCourse:
       type: object
-      required: [courseId, title, state, premium, chapters]
+      required: [courseId, title, state, premium, chapters, lessons, topics]
       properties:
         courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
         title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
@@ -1137,7 +1219,32 @@ components:
             properties:
               title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
               lessonIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        lessons:
+          type: array
+          description: Every lesson of the course in order, in a chapter or not.
+          items:
+            type: object
+            required: [lessonId, title]
+            properties:
+              lessonId: { $ref: 'shared.yaml#/components/schemas/Id' }
+              title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        topics:
+          type: array
+          description: The topics of the course, oldest first. topicIds of its exercises, exam questions and exam templates are taken from here.
+          items: { $ref: '#/components/schemas/CmsTopic' }
         updatedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    CmsTopic:
+      type: object
+      required: [topicId, title]
+      properties:
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+    CmsTopicWrite:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText', description: '1 to 200 characters in each language.' }
     CmsCoursePage:
       type: object
       required: [items, nextCursor]
@@ -1152,6 +1259,14 @@ components:
         title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
         chapterIndex: { type: integer, minimum: 0 }
         premium: { type: boolean }
+        expectedUpdatedAt: { $ref: '#/components/schemas/CmsExpectedUpdatedAt' }
+    CmsLessonUpdate:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        position: { type: integer, minimum: 0, description: "The lesson's new place among the course's lessons, from 0; the others are renumbered. A place past the end is the last. Unchanged when absent." }
     CmsItemType:
       type: string
       enum: [lesson, exercise, visualization, examQuestion, examTemplate]
@@ -1251,7 +1366,7 @@ components:
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         symbolicForm: { type: string, maxLength: 500 }
-        options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 }, description: 'Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type.' }
+        options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 }, description: 'Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type.' }
         rubric:
           type: array
           description: AI rubric with a point cap per step.
@@ -1262,7 +1377,7 @@ components:
             properties:
               step: { type: string, maxLength: 500 }
               maxPoints: { type: number, minimum: 0 }
-        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item.' }
+        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'Topics of the course; 400 for any other ID. Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item.' }
         premium: { type: boolean, description: 'Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item.' }
         lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'Moves the exercise item to another lesson of the same course with this version; 400 without an exercise item (ADR-0049).' }
         position: { type: integer, minimum: 0, description: "Reorders the exercise item among its lesson's exercises: at once when sent alone, with lessonId when both are sent; 400 without an exercise item (ADR-0049)." }
@@ -1291,6 +1406,8 @@ components:
             properties:
               itemId: { $ref: 'shared.yaml#/components/schemas/Id' }
               itemType: { type: string, enum: [exercise, examQuestion] }
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'The course of its items; absent for a question without an item.' }
+        topicIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'The topics of its items; absent for a question without an item.' }
     QuestionPage:
       type: object
       required: [items, nextCursor]
@@ -1310,7 +1427,7 @@ components:
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         symbolicForm: { type: string, maxLength: 500 }
-        options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 }, description: 'Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type.' }
+        options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 }, description: 'Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type.' }
         rubric:
           type: array
           description: AI rubric with a point cap per step.
@@ -1321,7 +1438,7 @@ components:
             properties:
               step: { type: string, maxLength: 500 }
               maxPoints: { type: number, minimum: 0 }
-        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'Topics of the course; 400 for any other ID.' }
         premium: { type: boolean }
     ExerciseCreate:
       type: object
@@ -1336,7 +1453,7 @@ components:
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         symbolicForm: { type: string, maxLength: 500 }
-        options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 }, description: 'Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type.' }
+        options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 }, description: 'Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type.' }
         rubric:
           type: array
           description: AI rubric with a point cap per step.
@@ -1347,7 +1464,7 @@ components:
             properties:
               step: { type: string, maxLength: 500 }
               maxPoints: { type: number, minimum: 0 }
-        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: "Default: the lesson's topics; 400 when both are empty." }
+        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: "Topics of the course; 400 for any other ID. Default: the lesson's topics; 400 when both are empty." }
         premium: { type: boolean }
         lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'A lesson item of the same course, else 400 VALIDATION_FAILED; kept in every item version.' }
         position: { type: integer, minimum: 0, description: "Order among the lesson's exercises. Default: after the last one." }
@@ -1364,7 +1481,7 @@ components:
       additionalProperties: false
       description: Which published questions of the course may be drawn. Empty means all of them.
       properties:
-        topicIds: { type: array, maxItems: 50, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        topicIds: { type: array, maxItems: 50, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'Topics of the course; 400 for any other ID. The whole course when absent or empty.' }
         types: { type: array, items: { $ref: '#/components/schemas/QuestionType' } }
     CmsExamTemplateWrite:
       type: object

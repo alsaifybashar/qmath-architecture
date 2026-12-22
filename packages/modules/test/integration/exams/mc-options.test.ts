@@ -22,10 +22,11 @@ describe.skipIf(url === undefined)('mc options from the CMS to an exam attempt (
       const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
       const cms = createContentAdmin(dbFor('content'));
       const { courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } });
+      const { topicId } = await cms.createTopic(author, courseId, { title: { en: 'Sums', sv: 'Summor' } });
       const options = ['$6$', '$7$', '$8$'];
       const solution = { en: '$3 + 4 = 7$.', sv: '$3 + 4 = 7$.' };
       const question = await cms.createExamQuestion(author, courseId, {
-        type: 'mc', stem: { en: 'What is 3 + 4?', sv: 'Vad är 3 + 4?' }, answerKey: ['$7$'], options, solution, topicIds: [id(3)],
+        type: 'mc', stem: { en: 'What is 3 + 4?', sv: 'Vad är 3 + 4?' }, answerKey: ['$7$'], options, solution, topicIds: [topicId],
       });
       const itemId = question.questionId;
       await cms.submitVersion(author, itemId, 1);
@@ -39,7 +40,7 @@ describe.skipIf(url === undefined)('mc options from the CMS to an exam attempt (
       expect((await publish()).succeeded).toBe(1);
 
       const source = createExamContentSource(dbFor('content'));
-      const published = { itemType: 'examQuestion', itemId, version: 1, courseId, topicIds: [id(3)], locales: ['en', 'sv'] } as EventData<'content.published'>;
+      const published = { itemType: 'examQuestion', itemId, version: 1, courseId, topicIds: [topicId], locales: ['en', 'sv'] } as EventData<'content.published'>;
       await dbFor('exams').run(SYSTEM, (tx) => projectPublished(tx, published, source));
       const template = id(40);
       await owner.query(

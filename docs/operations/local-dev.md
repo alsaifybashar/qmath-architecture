@@ -15,7 +15,7 @@ Run the whole product on your machine against a local Supabase stack, with synth
 |---|---|
 | `pnpm dev:setup` | Starts a separate local stack (project `qmath_localdev`), applies every migration, creates the module login roles, writes the Vault secrets and `apps/web/.env.local` and `apps/admin/.env.local`, and seeds the synthetic users and content. Prints the logins. Safe to run again: it rotates the local passwords and secrets. After `scripts/dev/seed.sql` changes, run `pnpm dev:reset`: the seed keeps rows that already exist. |
 | `pnpm dev` | Builds the packages, then runs web on <http://127.0.0.1:3000>, admin on <http://127.0.0.1:3001> and the grader on `127.0.0.1:8000`. Ctrl-C stops all three. Ports 3000, 3001 and 8000 must be free. Use `127.0.0.1` rather than `localhost`, to match the Auth site URL and the admin origin check. |
-| `pnpm dev start` | The same on production builds, with the Content-Security-Policy that production enforces. The browser suites need it: `pnpm --filter @qmath/e2e run test -- journeys gdpr launch admin` fails when a page breaks the policy. Admin asset uploads are signed for a host that does not exist (`storage.qmath.test`), so use `pnpm dev` for other work. |
+| `pnpm dev start` | The same on production builds, with the Content-Security-Policy that production enforces. The browser suites need it: `pnpm --filter @qmath/e2e run test -- journeys gdpr launch admin` fails when a page breaks the policy. |
 | `pnpm dev:reset` | Resets the local database to the migrations, then runs `dev:setup` again. |
 | `pnpm dev:stop` | Stops the local stack and keeps its data. To delete the data too: `pnpm exec supabase --workdir .local-dev stop --no-backup`. |
 

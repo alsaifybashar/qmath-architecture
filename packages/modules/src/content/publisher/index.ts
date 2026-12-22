@@ -2,7 +2,7 @@ import { PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import { MAX_READS, type Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
-import { toCatalog, type Locale } from '../domain/catalog.js';
+import { toCatalog, type Locale, type OutlineCourse } from '../domain/catalog.js';
 import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
 import { emitContentPublished } from '../events/producers.js';
 import { catalogRows } from '../repo/content-repo.js';
@@ -77,11 +77,14 @@ async function deadLetter(tx: Sql, msg: QueueMessage): Promise<void> {
   await archive(tx, String(msg.msg_id));
 }
 
-async function writeOutlinesAndCatalogs(tx: Sql, store: PublishStore, courseId: string): Promise<string[]> {
-  const { rows: courses } = await tx.query<{ slug: string; title: Record<Locale, string> | null }>('select slug, title from content.courses where id = $1', [courseId]);
+async function writeOutlines(tx: Sql, store: PublishStore, courseId: string): Promise<string[]> {
+  const { rows: courses } = await tx.query<{ slug: string; title: Record<Locale, string> | null; chapters: OutlineCourse['chapters'] }>(
+    'select slug, title, chapters from content.courses where id = $1',
+    [courseId],
+  );
   const paths: string[] = [];
   for (const locale of LOCALES) {
-    const course = { id: courseId, slug: courses[0]?.slug ?? courseId.toLowerCase(), title: courses[0]?.title?.[locale] ?? null };
+    const course = { id: courseId, slug: courses[0]?.slug ?? courseId.toLowerCase(), title: courses[0]?.title?.[locale] ?? null, chapters: courses[0]?.chapters ?? [] };
     const { rows } = await tx.query<OutlineLesson>(
       `select i.id as lesson_id, i.premium, v.body, v.content_hash
          from content.items i
@@ -97,6 +100,11 @@ async function writeOutlinesAndCatalogs(tx: Sql, store: PublishStore, courseId: 
     await store.putPublic(outline, JSON.stringify(buildOutline(locale, course, rows)));
     paths.push(`/content/v1/${outline}`);
   }
+  return paths;
+}
+
+async function writeCatalogs(tx: Sql, store: PublishStore): Promise<string[]> {
+  const paths: string[] = [];
   // Catalogues last (README §5.2): until they change, readers keep the previous, still valid, set.
   for (const locale of LOCALES) {
     const catalog = `${locale}/catalog.json`;
@@ -201,7 +209,9 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       ]);
     }
 
-    const purge = job.item_type === 'lesson' ? await writeOutlinesAndCatalogs(tx, deps.store, job.course_id) : [];
+    const purge = job.item_type === 'lesson' ? await writeOutlines(tx, deps.store, job.course_id) : [];
+    // An exercise or exam question can bring the first live use of a topic, or take away the last one.
+    if (job.item_type === 'lesson' || GRADED_ITEM_TYPES.includes(job.item_type)) purge.push(...(await writeCatalogs(tx, deps.store)));
     await tx.query(`update content.publish_jobs set status = 'succeeded', error_code = null, finished_at = now() where id = $1`, [jobId]);
     if (locales.length > 0) {
       await emitContentPublished(

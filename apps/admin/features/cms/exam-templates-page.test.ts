@@ -8,6 +8,9 @@ const TEMPLATE = {
   templateId: ID, version: 2, courseId: COURSE, title: { en: 'Final', sv: 'Slutprov' }, durationSec: 5400, questionCount: 12, passRatio: 0.7, premium: false,
 };
 
+const COURSE_BODY = { ok: true, body: { courseId: COURSE, title: { en: 'Calculus', sv: 'Analys' }, topics: [{ topicId: OTHER, title: { en: 'Limits', sv: 'Gränsvärden' } }] } };
+let course: unknown = COURSE_BODY;
+
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'accept-language': 'en' }) }));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
@@ -15,13 +18,13 @@ vi.mock('next/navigation', () => ({
   },
   useRouter: () => ({ refresh: vi.fn() }),
 }));
-vi.mock('./actions', () => ({ saveTemplate: vi.fn(), saveDraft: vi.fn(), saveQuestion: vi.fn(), requestUpload: vi.fn() }));
+vi.mock('./actions', () => ({ saveTemplate: vi.fn(), saveDraft: vi.fn(), saveQuestion: vi.fn() }));
 vi.mock('../ops/admin-call', () => ({
   requireSection: async () => ({ admin: { adminId: 'A', groups: ['cms-editor'] }, title: 'Content' }),
   callAdmin: async (_h: unknown, path: string) => {
     if (path.startsWith('/cms/exam-templates')) return { ok: true, body: { items: [TEMPLATE], nextCursor: null } };
     if (path.startsWith('/cms/items/')) return { ok: true, body: { itemId: ID, itemType: 'examTemplate', state: 'published', latestVersion: 2, publishedVersion: 1 } };
-    return { ok: false, status: 404, code: 'NOT_FOUND' };
+    return course;
   },
 }));
 vi.mock('../../app/api/admin/v1/cms/courses/[courseId]/route', () => ({ GET: vi.fn() }));
@@ -46,6 +49,15 @@ describe('exam templates page', () => {
     const html = await render({ edit: ID });
     expect(html).toContain(`name="templateId" value="${ID}"`);
     expect(html).toContain('Save as new version');
+    expect(html).toContain(`name="topicIds" value="${OTHER}"/> <span lang="en">Limits</span>`);
+  });
+
+  it('shows no form when the course does not load, so a save cannot drop the topics of a template', async () => {
+    course = { ok: false, status: 503, code: 'DEPENDENCY_UNAVAILABLE' };
+    const html = await render({ edit: ID });
+    course = COURSE_BODY;
+    expect(html).toContain('The topics could not be loaded.');
+    expect(html).not.toContain('name="titleEn"');
   });
 
   it('shows a notice instead of the create form for a template not on this page, so no duplicate is created', async () => {

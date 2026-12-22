@@ -157,6 +157,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cms/courses/{courseId}/lessons/{lessonId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename or move a lesson */
+        put: operations["updateCmsLesson"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cms/courses/{courseId}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a topic of the course */
+        post: operations["createCmsTopic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cms/courses/{courseId}/topics/{topicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename a topic */
+        put: operations["updateCmsTopic"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cms/exam-templates": {
         parameters: {
             query?: never;
@@ -373,7 +424,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The latest version of one question */
+        get: operations["getQuestion"];
         /** Versioned update of the question and of the versions of every item it backs (examQuestion, exercise) at the same number (ADR-0045, ADR-0049) */
         put: operations["updateQuestion"];
         post?: never;
@@ -936,18 +988,26 @@ export interface components {
             }[];
             courseId: components["schemas"]["Id"];
             description?: components["schemas"]["BilingualText"];
+            /** @description Every lesson of the course in order, in a chapter or not. */
+            lessons: {
+                lessonId: components["schemas"]["Id"];
+                title: components["schemas"]["BilingualText"];
+            }[];
             premium: boolean;
             state: components["schemas"]["CmsState"];
             title: components["schemas"]["BilingualText"];
+            /** @description The topics of the course, oldest first. topicIds of its exercises, exam questions and exam templates are taken from here. */
+            topics: components["schemas"]["CmsTopic"][];
             updatedAt?: components["schemas"]["Timestamp"];
         };
         CmsCourseCreate: {
-            /** @description Ordered structure of chapters and lesson IDs. */
+            /** @description Ordered chapters and the lessons in each. Within a chapter, students see the lessons in the order of `CmsCourse.lessons`. */
             chapters?: {
                 lessonIds: components["schemas"]["Id"][];
                 title: components["schemas"]["BilingualText"];
             }[];
             description?: components["schemas"]["BilingualText"];
+            expectedUpdatedAt?: components["schemas"]["CmsExpectedUpdatedAt"];
             premium?: boolean;
             title: components["schemas"]["BilingualText"];
         };
@@ -981,6 +1041,11 @@ export interface components {
             selection?: components["schemas"]["ExamSelection"];
             title: components["schemas"]["BilingualText"];
         };
+        /**
+         * Format: date-time
+         * @description The `CmsCourse.updatedAt` the change was made from. When the course has changed since, nothing is saved and the answer is `409 CONFLICT`. Absent, there is no check. Ignored when a course is created.
+         */
+        CmsExpectedUpdatedAt: string;
         CmsItem: {
             courseId?: components["schemas"]["Id"];
             itemId: components["schemas"]["Id"];
@@ -1000,7 +1065,13 @@ export interface components {
         CmsItemType: "lesson" | "exercise" | "visualization" | "examQuestion" | "examTemplate";
         CmsLessonCreate: {
             chapterIndex?: number;
+            expectedUpdatedAt?: components["schemas"]["CmsExpectedUpdatedAt"];
             premium?: boolean;
+            title: components["schemas"]["BilingualText"];
+        };
+        CmsLessonUpdate: {
+            /** @description The lesson's new place among the course's lessons, from 0; the others are renumbered. A place past the end is the last. Unchanged when absent. */
+            position?: number;
             title: components["schemas"]["BilingualText"];
         };
         CmsPreview: {
@@ -1017,6 +1088,14 @@ export interface components {
         };
         /** @enum {string} */
         CmsState: "draft" | "review" | "approved" | "published" | "unpublished";
+        CmsTopic: {
+            title: components["schemas"]["BilingualText"];
+            topicId: components["schemas"]["Id"];
+        };
+        CmsTopicWrite: {
+            /** @description 1 to 200 characters in each language. */
+            title: components["schemas"]["BilingualText"];
+        };
         CmsVersion: {
             authorId?: components["schemas"]["Id"];
             body: string;
@@ -1091,7 +1170,7 @@ export interface components {
         ExamQuestionCreate: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
-            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type. */
+            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type. */
             options?: string[];
             premium?: boolean;
             /** @description AI rubric with a point cap per step. */
@@ -1103,12 +1182,14 @@ export interface components {
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
+            /** @description Topics of the course; 400 for any other ID. */
             topicIds: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
         };
         /** @description Which published questions of the course may be drawn. Empty means all of them. */
         ExamSelection: {
+            /** @description Topics of the course; 400 for any other ID. The whole course when absent or empty. */
             topicIds?: components["schemas"]["Id"][];
             types?: components["schemas"]["QuestionType"][];
         };
@@ -1125,7 +1206,7 @@ export interface components {
             answerKey: unknown;
             /** @description A lesson item of the same course, else 400 VALIDATION_FAILED; kept in every item version. */
             lessonId: components["schemas"]["Id"];
-            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type. */
+            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type. */
             options?: string[];
             /** @description Order among the lesson's exercises. Default: after the last one. */
             position?: number;
@@ -1139,7 +1220,7 @@ export interface components {
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
-            /** @description Default: the lesson's topics; 400 when both are empty. */
+            /** @description Topics of the course; 400 for any other ID. Default: the lesson's topics; 400 when both are empty. */
             topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
@@ -1255,6 +1336,8 @@ export interface components {
         Question: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            /** @description The course of its items; absent for a question without an item. */
+            courseId?: components["schemas"]["Id"];
             /** @description The items this question backs, at most one per type (ADR-0049). */
             items?: {
                 itemId: components["schemas"]["Id"];
@@ -1270,6 +1353,8 @@ export interface components {
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
+            /** @description The topics of its items; absent for a question without an item. */
+            topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
             updatedAt?: components["schemas"]["Timestamp"];
@@ -1291,7 +1376,7 @@ export interface components {
             answerKey: unknown;
             /** @description Moves the exercise item to another lesson of the same course with this version; 400 without an exercise item (ADR-0049). */
             lessonId?: components["schemas"]["Id"];
-            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists some of them. Required for mc, 400 for any other type. */
+            /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type. */
             options?: string[];
             /** @description Reorders the exercise item among its lesson's exercises: at once when sent alone, with lessonId when both are sent; 400 without an exercise item (ADR-0049). */
             position?: number;
@@ -1306,7 +1391,7 @@ export interface components {
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
-            /** @description Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item. */
+            /** @description Topics of the course; 400 for any other ID. Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item. */
             topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
@@ -1482,12 +1567,14 @@ export interface components {
         IdempotencyKeyRequired: string;
         ItemId: components["schemas"]["Id"];
         JobId: components["schemas"]["Id"];
+        LessonId: components["schemas"]["Id"];
         Limit: number;
         ModuleName: components["schemas"]["ModuleName"];
         QuestionId: components["schemas"]["Id"];
         QueueName: string;
         RequestId: components["schemas"]["Id"];
         TemplateId: components["schemas"]["Id"];
+        TopicId: components["schemas"]["Id"];
         UserId: components["schemas"]["Id"];
         Version: number;
     };
@@ -1882,6 +1969,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CmsItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    updateCmsLesson: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                courseId: components["parameters"]["CourseId"];
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsLessonUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    createCmsTopic: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsTopicWrite"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsTopic"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    updateCmsTopic: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                courseId: components["parameters"]["CourseId"];
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsTopicWrite"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsTopic"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -2321,6 +2518,33 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
             default: components["responses"]["ProblemDefault"];
         };
