@@ -73,7 +73,8 @@ export default async function ExamTemplatesPage({
       ) : editing === undefined ? (
         <section aria-labelledby="qc-template">
           <h2 id="qc-template">{m.newTemplate}</h2>
-          <TemplateEditor courseId={course} initial={BLANK_TEMPLATE} m={m} />
+          {/* A save changes q.ref, so the next template starts from an empty form. */}
+          <TemplateEditor key={q.ref} courseId={course} initial={BLANK_TEMPLATE} m={m} />
         </section>
       ) : (
         <section aria-labelledby="qc-template">

@@ -8,7 +8,7 @@ let found: unknown;
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'accept-language': locale }) }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock('./actions', () => ({ attachItem: vi.fn(), saveTemplate: vi.fn(), saveDraft: vi.fn(), saveQuestion: vi.fn(), requestUpload: vi.fn() }));
+vi.mock('./actions', () => ({ attachItem: vi.fn(), saveTemplate: vi.fn(), saveDraft: vi.fn(), saveQuestion: vi.fn() }));
 vi.mock('../ops/admin-call', () => ({
   requireSection: async () => ({ admin: { adminId: 'A', groups: ['cms-editor'] }, title: 'Content' }),
   callAdmin: async (_h: unknown, path: string) => {

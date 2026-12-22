@@ -32,7 +32,6 @@ vi.mock('next/navigation', () => ({
   },
 }));
 for (const route of [
-  'assets/upload-url',
   'courses',
   'courses/[courseId]/lessons',
   'courses/[courseId]/exercises',
@@ -53,7 +52,7 @@ vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route', 
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route', () => ({ POST: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/exam-templates/[templateId]/route', () => ({ PUT: vi.fn() }));
 
-const { attachItem, cmsAction, requestUpload, saveDraft, saveQuestion, saveTemplate } = await import('./actions');
+const { attachItem, cmsAction, saveDraft, saveQuestion, saveTemplate } = await import('./actions');
 const ID = '01JTESTCMS00000000000000A1';
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -196,30 +195,6 @@ describe('saveDraft', () => {
       expect(calls).toEqual([]);
     },
   );
-});
-
-describe('requestUpload', () => {
-  it('asks the route for a signed URL bound to type and size', async () => {
-    reply = { ok: true, body: { uploadUrl: 'https://s.example/u', assetKey: 'cms/K.png', expiresAt: 'x' } };
-    await expect(requestUpload('image/png', 1024)).resolves.toEqual({ ok: true, uploadUrl: 'https://s.example/u', assetKey: 'cms/K.png' });
-    expect(calls[0]).toMatchObject({ path: '/cms/assets/upload-url', init: { method: 'POST', body: { contentType: 'image/png', sizeBytes: 1024 } }, params: {} });
-  });
-
-  it.each([
-    ['text/html', 10],
-    ['application/pdf', 10],
-    ['image/png', 0],
-    ['image/png', 10 * 1024 * 1024 + 1],
-    ['image/png', 1.5],
-  ])('refuses %s of %d bytes before calling the route', async (type, size) => {
-    await expect(requestUpload(type, size)).resolves.toEqual({ ok: false, code: 'VALIDATION_FAILED' });
-    expect(calls).toEqual([]);
-  });
-
-  it('passes the route error through', async () => {
-    reply = { ok: false, status: 503, code: 'DEPENDENCY_UNAVAILABLE' };
-    await expect(requestUpload('image/webp', 10)).resolves.toEqual({ ok: false, code: 'DEPENDENCY_UNAVAILABLE' });
-  });
 });
 
 describe('saveQuestion', () => {
