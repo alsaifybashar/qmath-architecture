@@ -3,12 +3,12 @@
 import type { AdminComponents } from '@qmath/contracts/api';
 import { LessonBody } from '@qmath/render';
 import Link from 'next/link';
-import { startTransition, useActionState, useDeferredValue, useMemo, useState, useTransition, type FormEvent } from 'react';
-import { requestUpload, saveDraft, saveQuestion, saveTemplate, type SaveState } from './actions';
+import { startTransition, useActionState, useDeferredValue, useMemo, useState, type FormEvent } from 'react';
+import { saveDraft, saveQuestion, saveTemplate, type SaveState } from './actions';
 import { errorText, fieldName } from './error-text';
 import type { CmsMessages } from './messages';
 import { QUESTION_TYPES as TEMPLATE_TYPES, TEMPLATE_MAX_MINUTES, type TemplateDraft } from './template';
-import { ASSET_MAX_BYTES, ASSET_TYPES, parseWidgets } from './widgets';
+import { parseWidgets } from './widgets';
 
 export interface Draft {
   locale: 'en' | 'sv';
@@ -288,62 +288,6 @@ export function QuestionEditor({
         {saving ? m.saving : m.saveQuestion}
       </button>
     </form>
-  );
-}
-
-/**
- * Upload: the route signs a PUT bound to the type and exact size, then the browser sends the file straight to Storage.
- * The file is never shown here, so an uploaded SVG is never rendered inline.
- */
-export function AssetUpload({ m }: { m: CmsMessages }) {
-  const [file, setFile] = useState<File | undefined>();
-  const [result, setResult] = useState<{ key?: string; error?: string }>({});
-  const [busy, start] = useTransition();
-
-  const upload = () =>
-    start(async () => {
-      if (file === undefined || !(ASSET_TYPES as readonly string[]).includes(file.type) || file.size < 1 || file.size > ASSET_MAX_BYTES) {
-        setResult({ error: m.uploadType });
-        return;
-      }
-      const signed = await requestUpload(file.type, file.size);
-      if (!signed.ok) {
-        setResult({ error: (Object.hasOwn(m.errors, signed.code) ? m.errors[signed.code] : undefined) ?? m.uploadFailed });
-        return;
-      }
-      if (new URL(signed.uploadUrl).protocol !== 'https:') {
-        setResult({ error: m.uploadFailed });
-        return;
-      }
-      const put = await fetch(signed.uploadUrl, { method: 'PUT', headers: { 'content-type': file.type }, body: file }).catch(() => undefined);
-      setResult(put?.ok === true ? { key: signed.assetKey } : { error: m.uploadFailed });
-    });
-
-  return (
-    <section aria-labelledby="qc-upload">
-      <h3 id="qc-upload">{m.upload}</h3>
-      <div className="qo-form">
-        <label>
-          {m.uploadFile}
-          <input type="file" accept={ASSET_TYPES.join(',')} onChange={(e) => setFile(e.target.files?.[0])} />
-        </label>
-        <button type="button" onClick={upload} disabled={busy || file === undefined}>
-          {busy ? m.uploading : m.uploadButton}
-        </button>
-      </div>
-      <p role="status">
-        {result.key === undefined ? null : (
-          <>
-            {m.uploaded} <code>{result.key}</code>
-          </>
-        )}
-      </p>
-      {result.error === undefined ? null : (
-        <p role="alert" className="qo-error">
-          {result.error}
-        </p>
-      )}
-    </section>
   );
 }
 

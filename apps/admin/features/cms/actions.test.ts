@@ -4,12 +4,14 @@ const calls: { path: string; init: { method?: string; body?: unknown }; params: 
 const verified: string[] = [];
 let codeAccepted = true;
 let reply: { ok: boolean; body?: unknown; code?: string; status?: number; extra?: Record<string, unknown> } = { ok: true, body: {} };
+/** Answers for the next calls, in order, before `reply`. */
+let replies: (typeof reply)[] = [];
 
 vi.mock('../ops/admin-call', () => ({
   requireSection: async () => ({ admin: { adminId: 'A', groups: ['cms-reviewer'] }, title: 'Content' }),
   callAdmin: async (_h: unknown, path: string, init: { method?: string; body?: unknown }, args?: { params: Promise<unknown> }) => {
     calls.push({ path, init, params: await args?.params });
-    return { ...reply, correlationId: 'corr-1' };
+    return { ...(replies.shift() ?? reply), correlationId: 'corr-1' };
   },
 }));
 vi.mock('@qmath/authz', () => ({
@@ -32,7 +34,6 @@ vi.mock('next/navigation', () => ({
   },
 }));
 for (const route of [
-  'assets/upload-url',
   'courses',
   'courses/[courseId]/lessons',
   'courses/[courseId]/topics',
@@ -56,7 +57,7 @@ vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route', 
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route', () => ({ POST: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/exam-templates/[templateId]/route', () => ({ PUT: vi.fn() }));
 
-const { attachItem, cmsAction, requestUpload, saveDraft, saveQuestion, saveTemplate } = await import('./actions');
+const { attachItem, cmsAction, saveDraft, saveQuestion, saveTemplate } = await import('./actions');
 const ID = '01JTESTCMS00000000000000A1';
 const OTHER = '01JTESTCMS00000000000000A2';
 const form = (fields: Record<string, string | string[]>) => {
@@ -70,6 +71,7 @@ beforeEach(() => {
   verified.length = 0;
   codeAccepted = true;
   reply = { ok: true, body: {} };
+  replies = [];
 });
 
 describe('cmsAction', () => {
@@ -144,15 +146,15 @@ describe('cmsAction', () => {
   it("edits a course's title and description and sends its chapters and premium back unchanged", async () => {
     const chapters = [{ title: { en: 'One', sv: 'Ett' }, lessonIds: [ID] }];
     reply = { ok: true, body: { courseId: ID, title: { en: 'Old', sv: 'Gammal' }, state: 'published', premium: true, chapters, updatedAt: 'x' } };
-    const fields = { action: 'editCourse', courseId: ID, titleEn: ' Calculus ', titleSv: 'Analys', descriptionEn: 'Limits', descriptionSv: '' };
+    const fields = { action: 'editCourse', courseId: ID, updatedAt: 'T1', titleEn: ' Calculus ', titleSv: 'Analys', descriptionEn: 'Limits', descriptionSv: '' };
     await expect(cmsAction(form(fields))).rejects.toThrow('redirect:/content?done=courseSaved&ref=corr-1');
     const title = { en: 'Calculus', sv: 'Analys' };
     expect(calls).toEqual([
       { path: `/cms/courses/${ID}`, init: {}, params: { courseId: ID } },
-      { path: `/cms/courses/${ID}`, init: { method: 'PUT', body: { title, description: { en: 'Limits', sv: '' }, chapters, premium: true } }, params: { courseId: ID } },
+      { path: `/cms/courses/${ID}`, init: { method: 'PUT', body: { title, description: { en: 'Limits', sv: '' }, chapters, premium: true, expectedUpdatedAt: 'T1' } }, params: { courseId: ID } },
     ]);
     await expect(cmsAction(form({ ...fields, descriptionEn: ' ' }))).rejects.toThrow('done=courseSaved');
-    expect(calls[3]?.init.body).toEqual({ title, chapters, premium: true });
+    expect(calls[3]?.init.body).toEqual({ title, chapters, premium: true, expectedUpdatedAt: 'T1' });
   });
 
   it('writes nothing when the course cannot be read or a title is blank', async () => {
@@ -184,7 +186,7 @@ describe('cmsAction', () => {
       await expect(cmsAction(withLessons(fields, [L2]))).rejects.toThrow('redirect:/content?done=chapterSaved&ref=corr-1');
       expect(calls[1]).toEqual({
         path: `/cms/courses/${ID}`,
-        init: { method: 'PUT', body: { title, description, premium: true, chapters: [saved([L2]), { ...one, lessonIds: [L1] }, two] } },
+        init: { method: 'PUT', body: { title, description, premium: true, chapters: [saved([L2]), { ...one, lessonIds: [L1] }, two], expectedUpdatedAt: 'T1' } },
         params: { courseId: ID },
       });
     });
@@ -194,22 +196,34 @@ describe('cmsAction', () => {
       expect((calls[1]?.init.body as { chapters: unknown }).chapters).toEqual([two, saved([L1])]);
     });
 
-    it('writes nothing when the course changed under the form, or a field is invalid', async () => {
-      await expect(cmsAction(form({ ...fields, updatedAt: 'T0' }))).rejects.toThrow('error=COURSE_CHANGED');
-      expect(calls.map((c) => c.init.method)).toEqual([undefined]);
+    it('writes nothing when a field is invalid', async () => {
       for (const bad of [{ titleSv: ' ' }, { place: '0' }, { chapterIndex: '-1' }, { lessonIds: 'x' }]) {
         await expect(cmsAction(form({ ...fields, ...bad }))).rejects.toThrow('error=VALIDATION_FAILED');
       }
-      expect(calls).toHaveLength(1);
+      expect(calls).toEqual([]);
     });
   });
 
+  it('says the course changed when content refuses a course, chapter or lesson made from an older one', async () => {
+    const course = { courseId: ID, title: { en: 'a', sv: 'b' }, state: 'draft', premium: false, chapters: [], lessons: [], updatedAt: 'T2' };
+    const fields = { courseId: ID, updatedAt: 'T1', titleEn: 'a', titleSv: 'b' };
+    for (const own of [{ action: 'editCourse' }, { action: 'chapter', place: '1' }]) {
+      replies = [{ ok: true, body: course }, { ok: false, status: 409, code: 'CONFLICT' }];
+      await expect(cmsAction(form({ ...fields, ...own }))).rejects.toThrow('redirect:/content?error=COURSE_CHANGED&ref=corr-1');
+      expect(calls.at(-1)?.init.body).toMatchObject({ expectedUpdatedAt: 'T1' });
+    }
+    replies = [{ ok: false, status: 409, code: 'CONFLICT' }];
+    await expect(cmsAction(form({ ...fields, action: 'lesson', chapterIndex: '0' }))).rejects.toThrow('redirect:/content?error=COURSE_CHANGED&ref=corr-1');
+  });
+
   it('renames and moves a lesson, sending its place from 0, and returns to it with a refusal', async () => {
-    const fields = { action: 'editLesson', courseId: ID, lessonId: ID, titleEn: ' Limits ', titleSv: 'Gränsvärden', place: '3' };
+    const fields = { action: 'editLesson', courseId: ID, lessonId: ID, titleEn: ' Limits ', titleSv: 'Gränsvärden', shownPlace: '2', place: '3' };
     await expect(cmsAction(form(fields))).rejects.toThrow(`redirect:/content/items/${ID}?done=lessonSaved&ref=corr-1`);
     expect(calls).toEqual([
       { path: `/cms/courses/${ID}/lessons/${ID}`, init: { method: 'PUT', body: { title: { en: 'Limits', sv: 'Gränsvärden' }, position: 2 } }, params: { courseId: ID, lessonId: ID } },
     ]);
+    await expect(cmsAction(form({ ...fields, place: '2' }))).rejects.toThrow('done=lessonSaved');
+    expect(calls.pop()?.init.body).toEqual({ title: { en: 'Limits', sv: 'Gränsvärden' } });
     reply = { ok: false, status: 404, code: 'NOT_FOUND' };
     await expect(cmsAction(form(fields))).rejects.toThrow(`redirect:/content/items/${ID}?error=NOT_FOUND&ref=corr-1`);
     for (const bad of [{ place: '0' }, { place: '' }, { titleEn: '' }]) await expect(cmsAction(form({ ...fields, ...bad }))).rejects.toThrow('error=VALIDATION_FAILED');
@@ -218,10 +232,10 @@ describe('cmsAction', () => {
 
   it('creates a lesson in a chapter and opens it in the editor', async () => {
     reply = { ok: true, body: { itemId: ID } };
-    await expect(cmsAction(form({ action: 'lesson', courseId: ID, chapterIndex: '1', titleEn: ' Limits ', titleSv: 'Gränsvärden' }))).rejects.toThrow(
+    await expect(cmsAction(form({ action: 'lesson', courseId: ID, chapterIndex: '1', updatedAt: 'T1', titleEn: ' Limits ', titleSv: 'Gränsvärden' }))).rejects.toThrow(
       `redirect:/content/items/${ID}?done=lesson&ref=corr-1`,
     );
-    expect(calls[0]).toEqual({ path: `/cms/courses/${ID}/lessons`, init: { method: 'POST', body: { title: { en: 'Limits', sv: 'Gränsvärden' }, chapterIndex: 1 } }, params: { courseId: ID } });
+    expect(calls[0]).toEqual({ path: `/cms/courses/${ID}/lessons`, init: { method: 'POST', body: { title: { en: 'Limits', sv: 'Gränsvärden' }, chapterIndex: 1, expectedUpdatedAt: 'T1' } }, params: { courseId: ID } });
   });
 });
 
@@ -253,30 +267,6 @@ describe('saveDraft', () => {
       expect(calls).toEqual([]);
     },
   );
-});
-
-describe('requestUpload', () => {
-  it('asks the route for a signed URL bound to type and size', async () => {
-    reply = { ok: true, body: { uploadUrl: 'https://s.example/u', assetKey: 'cms/K.png', expiresAt: 'x' } };
-    await expect(requestUpload('image/png', 1024)).resolves.toEqual({ ok: true, uploadUrl: 'https://s.example/u', assetKey: 'cms/K.png' });
-    expect(calls[0]).toMatchObject({ path: '/cms/assets/upload-url', init: { method: 'POST', body: { contentType: 'image/png', sizeBytes: 1024 } }, params: {} });
-  });
-
-  it.each([
-    ['text/html', 10],
-    ['application/pdf', 10],
-    ['image/png', 0],
-    ['image/png', 10 * 1024 * 1024 + 1],
-    ['image/png', 1.5],
-  ])('refuses %s of %d bytes before calling the route', async (type, size) => {
-    await expect(requestUpload(type, size)).resolves.toEqual({ ok: false, code: 'VALIDATION_FAILED' });
-    expect(calls).toEqual([]);
-  });
-
-  it('passes the route error through', async () => {
-    reply = { ok: false, status: 503, code: 'DEPENDENCY_UNAVAILABLE' };
-    await expect(requestUpload('image/webp', 10)).resolves.toEqual({ ok: false, code: 'DEPENDENCY_UNAVAILABLE' });
-  });
 });
 
 describe('topics', () => {

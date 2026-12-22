@@ -5,7 +5,7 @@ import { draftOfTemplate, percentOf, TEMPLATE_MAX_MINUTES } from './template';
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'accept-language': 'en' }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock('./actions', () => ({ saveTemplate: vi.fn(), saveDraft: vi.fn(), saveQuestion: vi.fn(), requestUpload: vi.fn(), cmsAction: vi.fn() }));
+vi.mock('./actions', () => ({ saveTemplate: vi.fn(), saveDraft: vi.fn(), saveQuestion: vi.fn(), cmsAction: vi.fn() }));
 
 const { cmsMessages } = await import('./messages');
 const { TemplateEditor } = await import('./editor');

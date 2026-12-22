@@ -70,7 +70,7 @@ describe('content admin port', () => {
   it('creates a course as the system actor with a slug and the editor as creator', async () => {
     const { port, calls } = setup((text) => (text.includes('from content.courses c') ? [courseRow()] : []));
     const course = await port.createCourse({ adminId: EDITOR.adminId, groups: ['admin-super'] }, { title, premium: true });
-    expect(course).toMatchObject({ courseId: COURSE, title, state: 'draft', chapters: [], updatedAt: '2026-12-12T10:00:00Z' });
+    expect(course).toMatchObject({ courseId: COURSE, title, state: 'draft', chapters: [], updatedAt: '2026-12-12T10:00:00.000Z' });
     const insert = calls.find((c) => c.text.includes('insert into content.courses'));
     expect(insert?.values[1]).toBe(String(insert?.values[0]).toLowerCase());
     expect(insert?.values[4]).toBe(true);
@@ -79,10 +79,19 @@ describe('content admin port', () => {
   });
 
   it('rejects chapters that list lessons from elsewhere', async () => {
-    const { port, calls } = setup((text) => (text.includes('from content.courses c') ? [courseRow()] : []));
+    const { port, calls } = setup((text) => (text.includes('from content.courses') ? [courseRow()] : []));
     const chapters = [{ title, lessonIds: [ITEM] }];
     expect(await code(port.updateCourse(EDITOR, COURSE, { title, chapters }))).toBe('VALIDATION_FAILED');
     expect(calls.some((c) => c.text.startsWith('update content.courses'))).toBe(false);
+  });
+
+  it('refuses a course or lesson save made from an older course, under the course lock', async () => {
+    const { port, calls } = setup((text) => (text.includes('from content.courses') ? [courseRow()] : []));
+    const expectedUpdatedAt = '2026-12-12T09:59:59.999Z';
+    expect(await code(port.updateCourse(EDITOR, COURSE, { title, expectedUpdatedAt }))).toBe('CONFLICT');
+    expect(await code(port.createLesson(EDITOR, COURSE, { title, chapterIndex: 0, expectedUpdatedAt }))).toBe('CONFLICT');
+    expect(calls.map((c) => c.text.includes('for update'))).toEqual([true, true]);
+    expect(await port.updateCourse(EDITOR, COURSE, { title, expectedUpdatedAt: '2026-12-12T11:00:00+01:00' })).toMatchObject({ courseId: COURSE });
   });
 
   it('pages courses by id', async () => {
@@ -105,7 +114,7 @@ describe('content admin port', () => {
       text.includes('select chapters') ? [{ chapters }] : text.includes('from content.items i') ? [itemRow()] : [],
     );
     const item = await port.createLesson(EDITOR, COURSE, { title, chapterIndex: 0 });
-    expect(item).toEqual({ itemId: ITEM, itemType: 'lesson', courseId: COURSE, title, state: 'draft', position: 0 });
+    expect(item).toEqual({ itemId: ITEM, itemType: 'lesson', courseId: COURSE, title, state: 'draft' });
     const update = calls.find((c) => c.text.startsWith('update content.courses set chapters'));
     expect(JSON.parse(String(update?.values[1]))[0].lessonIds).toHaveLength(1);
   });
@@ -121,13 +130,13 @@ describe('content admin port', () => {
     const LAST = '01JTEST1TEM00000000000000C';
     const course = (exists = true) =>
       setup((text) =>
-        text.startsWith('select 1 from content.courses') ? (exists ? [{}] : []) : text.startsWith('select id from content.items') ? [{ id: ITEM }, { id: OTHER }, { id: LAST }] : text.includes('from content.items i') ? [itemRow()] : [],
+        text.startsWith('select chapters') ? (exists ? [{ chapters: [] }] : []) : text.startsWith('select id from content.items') ? [{ id: ITEM }, { id: OTHER }, { id: LAST }] : text.includes('from content.items i') ? [itemRow()] : [],
       );
     const newTitle = { en: 'Limits I', sv: 'Gränsvärden I' };
 
     it('renames under the course lock and leaves the order alone without a position', async () => {
       const { port, calls } = course();
-      expect(await port.updateLesson(EDITOR, COURSE, ITEM, { title: newTitle })).toMatchObject({ itemId: ITEM, position: 0 });
+      expect(await port.updateLesson(EDITOR, COURSE, ITEM, { title: newTitle })).toMatchObject({ itemId: ITEM });
       expect(calls[0]?.text).toContain('for update');
       expect(calls.find((c) => c.text.startsWith('update content.items set title'))?.values).toEqual([ITEM, newTitle]);
       expect(calls.some((c) => c.text.includes('set position'))).toBe(false);
