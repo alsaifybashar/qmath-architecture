@@ -14,7 +14,7 @@ const EXERCISE = '01JDEVSEEDEXERC1SE10000000';
 
 test.describe('GDPR export and erasure choreography (events.md §6)', () => {
   test.describe.configure({ mode: 'serial' });
-  test.skip(!hasLocalStack, 'Needs the local stack: pnpm dev:setup, then pnpm dev (docs/operations/local-dev.md)');
+  test.skip(!hasLocalStack, 'Needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
   let stack: Stack;
   let student: Student;
@@ -33,7 +33,7 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
     (await stack.sql<{ n: number }>('select count(*)::int as n from auth.users where id = $1', [student.authUserId]))[0]?.n === 1;
 
   test.beforeAll(async () => {
-    test.skip(!(await webIsUp()), `Needs the web app at ${WEB_URL}: pnpm dev`);
+    test.skip(!(await webIsUp()), `Needs the web app at ${WEB_URL}: pnpm dev start`);
     stack = localStack();
     profileDb = createModuleDb('profile', { connectionString: stack.web['PROFILE_DATABASE_URL'] ?? '' });
     exports = s3ExportStore(stack.web);
