@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
+import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { clearLocal, drainSaves, loadLocal, saveLocal, toAnswer, toDraft, type Draft } from './answers';
 import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamQuestion, type ExamState } from './api';
@@ -190,6 +191,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   }
 
   if (state === undefined) return <p role="status">{m.loading}</p>;
+  if (!state.ok && state.problem.status === 401) return <SignInPrompt locale={locale} />;
   if (!state.ok) {
     return (
       <div role="alert" className="qm-notice">

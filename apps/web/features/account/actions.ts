@@ -6,7 +6,8 @@ import { redirect } from 'next/navigation';
 import { POST as postExport } from '../../app/api/profile/v1/me/exports/route';
 import { DELETE as deleteMe, PATCH as patchMe } from '../../app/api/profile/v1/me/route';
 import type { Locale } from '../../i18n/config';
-import type { Provider, ResultKey } from './messages';
+import type { ResultKey } from './messages';
+import { enabledProviders } from './providers';
 import { accountPath, callRoute, formLocale, homePath, mfaPath, requireSignedIn, sessionClient, signInPath } from './session';
 
 export interface ActionState {
@@ -24,7 +25,6 @@ export interface TotpEnrolment {
 
 const MIN_PASSWORD = 12;
 const TOTP_CODE = /^\d{6}$/;
-const PROVIDERS: readonly Provider[] = ['google', 'azure', 'apple'];
 
 const text = (formData: FormData, name: string) => String(formData.get(name) ?? '').trim();
 const failure = (status: number): ActionState => ({ result: status === 503 ? 'unavailable' : 'failed' });
@@ -45,7 +45,7 @@ export async function signInWithPassword(_: ActionState, formData: FormData): Pr
 /** Microsoft personal accounts use Supabase's `azure` provider, which needs the `email` scope. */
 export async function signInWithProvider(_: ActionState, formData: FormData): Promise<ActionState> {
   const locale = formLocale(formData);
-  const provider = PROVIDERS.find((p) => p === formData.get('provider'));
+  const provider = enabledProviders().find((p) => p === formData.get('provider'));
   const redirectTo = await callbackUrl(mfaPath(locale, text(formData, 'next')));
   if (provider === undefined || redirectTo === undefined) return { result: 'signInFailed' };
   const { data, error } = await (await sessionClient()).auth.signInWithOAuth({

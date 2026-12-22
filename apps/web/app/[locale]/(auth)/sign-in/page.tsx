@@ -2,9 +2,8 @@ import { notFound } from 'next/navigation';
 import { isLocale } from '../../../../i18n/config';
 import { requestPasswordReset, signInWithPassword, signInWithProvider } from '../../../../features/account/actions';
 import { ActionForm } from '../../../../features/account/forms';
-import { accountMessages, type Provider } from '../../../../features/account/messages';
-
-const PROVIDERS: readonly Provider[] = ['google', 'azure', 'apple'];
+import { accountMessages } from '../../../../features/account/messages';
+import { enabledProviders } from '../../../../features/account/providers';
 
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ next?: string; reauth?: string }> };
 
@@ -12,6 +11,7 @@ export default async function SignInPage({ params, searchParams }: Props) {
   const [{ locale }, { next = '', reauth }] = await Promise.all([params, searchParams]);
   if (!isLocale(locale)) notFound();
   const m = accountMessages(locale);
+  const providers = enabledProviders();
   const hidden = (
     <>
       <input type="hidden" name="locale" value={locale} />
@@ -29,8 +29,8 @@ export default async function SignInPage({ params, searchParams }: Props) {
         <label htmlFor="password">{m.password}</label>
         <input id="password" name="password" type="password" autoComplete="current-password" required />
       </ActionForm>
-      <h2>{m.orContinueWith}</h2>
-      {PROVIDERS.map((provider) => (
+      {providers.length === 0 ? null : <h2>{m.orContinueWith}</h2>}
+      {providers.map((provider) => (
         <ActionForm key={provider} action={signInWithProvider} submit={m.providers[provider]} results={m.results}>
           {hidden}
           <input type="hidden" name="provider" value={provider} />

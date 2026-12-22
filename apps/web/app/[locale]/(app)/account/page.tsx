@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import '../../../../features/account/account.css';
 import { LOCALES, isLocale } from '../../../../i18n/config';
 import { GET as listExports } from '../../../api/profile/v1/me/exports/route';
 import { GET as getMe } from '../../../api/profile/v1/me/route';

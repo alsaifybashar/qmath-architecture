@@ -10,13 +10,13 @@ import { isLocale } from '../../../i18n/config';
 export default async function AppLayout({ children, params }: { children: ReactNode; params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  const { skipToContent, mainNav, sections, unavailableBadge } = shellMessages(locale);
+  const { skipToContent, mainNav, sections, account, unavailableBadge } = shellMessages(locale);
   return (
     <ModuleStatusProvider>
       <a href="#qm-content" className="qm-skip-link">
         {skipToContent}
       </a>
-      <AppNav locale={locale} messages={{ mainNav, sections, unavailableBadge }} />
+      <AppNav locale={locale} messages={{ mainNav, sections, account, unavailableBadge }} />
       <div id="qm-content" tabIndex={-1}>
         {children}
       </div>
