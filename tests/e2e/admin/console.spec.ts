@@ -124,7 +124,7 @@ test.describe('admin console: sign-in and the CMS', () => {
     await see(course.getByRole('heading', { name: 'Chapter 2: Extra / Extra' })).toBeVisible();
     await expect(chapter('Basics / Grunder').getByRole('checkbox', { name: /^Opening/ })).toBeChecked();
 
-    await course.getByRole('link', { name: 'New exercise: Opening / Inledning' }).click();
+    await course.getByRole('link', { name: /^New exercise ?: Opening \/ Inledning$/ }).click();
     const question = page.getByRole('region', { name: 'New exercise' });
     const type = question.getByLabel('Question type');
     const key = question.getByLabel(/^Answer key/);
