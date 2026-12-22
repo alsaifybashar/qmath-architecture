@@ -7,6 +7,8 @@ export type ExamQuestion = Schemas['ExamQuestion'];
 export type ExamState = Schemas['ExamState'];
 export type ExamResult = Schemas['ExamResult'];
 export type ExamResultItem = Schemas['ExamResultItem'];
+export type ExamReview = Schemas['ExamReview'];
+export type ExamReviewItem = Schemas['ExamReviewItem'];
 export type ItemStatus = Schemas['ItemStatus'];
 
 export interface Problem {
@@ -70,4 +72,5 @@ export const examsApi = {
   submit: (attemptId: string, key: string) =>
     call<Schemas['ExamSubmitted']>(`/exams/${encodeURIComponent(attemptId)}/submit`, { method: 'POST', headers: { 'idempotency-key': key } }),
   result: (attemptId: string) => call<ExamResult>(`/exams/${encodeURIComponent(attemptId)}/result`),
+  review: (attemptId: string) => call<ExamReview>(`/exams/${encodeURIComponent(attemptId)}/review`),
 };

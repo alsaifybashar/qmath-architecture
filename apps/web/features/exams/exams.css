@@ -1,6 +1,7 @@
 .qm-exam-list,
 .qm-exam-questions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qm-space-6);
   padding-left: 0;
   list-style: none;
@@ -38,6 +39,16 @@
 .qm-exam-answer input,
 .qm-exam-answer textarea {
   max-width: 40rem;
+}
+
+.qm-exam-written {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.qm-exam-questions .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .qm-exam-total {
