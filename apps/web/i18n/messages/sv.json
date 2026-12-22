@@ -15,6 +15,13 @@
     "signIn": "Logga in",
     "dashboard": "Till din översikt",
     "browseCourses": "Se kurserna utan konto",
+    "sample": {
+      "label": "Exempel på en övning: ett gränsvärde med graf, svaret markerat som rätt, och lösningen.",
+      "heading": "Övning 1",
+      "task": "Beräkna",
+      "correct": "Rätt · 1 / 1 poäng",
+      "solution": "Lösning"
+    },
     "points": [
       {
         "title": "Lektioner",

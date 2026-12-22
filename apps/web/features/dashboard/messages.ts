@@ -12,10 +12,12 @@ export interface DashboardMessages {
   weaknesses: string;
   topic: (n: number) => string;
   mastery: (percent: number) => string;
+  masteryUnit: string;
   habitsHeading: string;
-  activeDays: (n: number) => string;
-  avgSession: (min: number) => string;
-  streak: (current: number, longest: number) => string;
+  activeDays: string;
+  avgSession: string;
+  streak: (longest: number) => string;
+  days: (n: number) => string;
   loading: string;
   hidden: string;
 }
@@ -34,9 +36,11 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     topic: (n) => `Topic ${n}`,
     mastery: (p) => `${p} % mastered`,
     habitsHeading: 'Study habits',
-    activeDays: (n) => `${n} active days in the last 30`,
-    avgSession: (m) => `${m} min per session on average`,
-    streak: (c, l) => `Streak: ${c} days (longest ${l})`,
+    masteryUnit: '% mastery',
+    activeDays: 'Active days in the last 30',
+    avgSession: 'Average session',
+    streak: (l) => `Streak, longest ${l}`,
+    days: (n) => (n === 1 ? 'day' : 'days'),
     loading: 'Loading your dashboard…',
     hidden: 'Your dashboard is not available right now. Lessons and exams work as usual.',
   },
@@ -53,9 +57,11 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     topic: (n) => `Ämne ${n}`,
     mastery: (p) => `${p} % behärskat`,
     habitsHeading: 'Studievanor',
-    activeDays: (n) => `${n} aktiva dagar av de senaste 30`,
-    avgSession: (m) => `${m} min per pass i snitt`,
-    streak: (c, l) => `Svit: ${c} dagar (längsta ${l})`,
+    masteryUnit: '% behärskat',
+    activeDays: 'Aktiva dagar av de senaste 30',
+    avgSession: 'Snitt per pass',
+    streak: (l) => `Svit, längsta ${l}`,
+    days: (n) => (n === 1 ? 'dag' : 'dagar'),
     loading: 'Laddar din översikt…',
     hidden: 'Översikten är inte tillgänglig just nu. Lektioner och prov fungerar som vanligt.',
   },

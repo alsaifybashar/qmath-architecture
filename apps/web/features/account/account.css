@@ -1,10 +1,158 @@
 .qm-form {
   display: grid;
   gap: var(--qm-space-2);
-  max-width: 24rem;
+  max-width: 26rem;
   margin-block: var(--qm-space-4);
+}
+
+.qm-form label:not(:first-of-type) {
+  margin-top: var(--qm-space-2);
 }
 
 .qm-form small {
   color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-form button {
+  justify-self: start;
+  margin-top: var(--qm-space-3);
+}
+
+.qm-form > p {
+  margin-block: var(--qm-space-2) 0;
+}
+
+/* Submit buttons that are not the main action of the page. */
+.qm-quiet button[type='submit'] {
+  border-color: var(--qm-border);
+  background: rgb(255 255 255 / 6%);
+  color: var(--qm-text);
+}
+
+.qm-quiet button[type='submit']:hover:where(:not(:disabled)) {
+  background: rgb(255 255 255 / 12%);
+}
+
+.qm-auth {
+  max-width: 29rem;
+  margin: clamp(0rem, 4vw, 3rem) auto 0;
+}
+
+.qm-auth h1 {
+  font-size: clamp(2.25rem, 4vw, 2.75rem);
+}
+
+.qm-auth .qm-form {
+  max-width: none;
+}
+
+.qm-auth .qm-form button {
+  justify-self: stretch;
+}
+
+.qm-auth > p > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.qm-auth .qm-quiet h2 {
+  margin-bottom: 0;
+  color: var(--qm-muted);
+  font-size: 1.125rem;
+}
+
+.qm-auth .qm-quiet .qm-form {
+  margin-block: var(--qm-space-2);
+}
+
+.qm-auth .qm-quiet .qm-form button {
+  margin-top: var(--qm-space-2);
+}
+
+.qm-auth-reset {
+  margin-top: var(--qm-space-6);
+  border-top: 1px solid var(--qm-hairline);
+}
+
+.qm-account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.qm-account h1 {
+  flex-basis: 100%;
+  margin-bottom: var(--qm-space-2);
+}
+
+.qm-account > .qm-panel {
+  flex: 1 1 min(26rem, 100%);
+  padding: clamp(1.25rem, 2.4vw, 2rem);
+}
+
+.qm-account h3 {
+  margin-top: var(--qm-space-6);
+}
+
+.qm-account-signout {
+  flex-basis: 100%;
+}
+
+.qm-account > .qm-account-delete {
+  flex-basis: 100%;
+  margin-top: var(--qm-space-6);
+  border-color: var(--qm-bad);
+}
+
+.qm-account-delete h2 {
+  color: var(--qm-bad);
+}
+
+.qm-account-delete button[type='submit'] {
+  border-color: var(--qm-bad);
+  background: transparent;
+  color: var(--qm-bad);
+}
+
+.qm-account-delete button[type='submit']:hover:where(:not(:disabled)) {
+  background: rgb(255 255 255 / 12%);
+}
+
+.qm-form .qm-check {
+  display: flex;
+  gap: var(--qm-space-3);
+  align-items: center;
+  min-height: 2.75rem;
+  margin: 0;
+}
+
+.qm-check input {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+}
+
+/* Scanners need dark on white with a quiet zone. */
+.qm-qr {
+  padding: var(--qm-space-4);
+  border-radius: var(--qm-radius);
+  background: #fff;
+}
+
+.qm-totp-secret {
+  overflow-wrap: anywhere;
+}
+
+.qm-export-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-export-list li {
+  padding-block: var(--qm-space-3);
+  border-top: 1px solid var(--qm-hairline);
 }

@@ -1,43 +1,99 @@
 .qm-inbox {
   display: grid;
   gap: var(--qm-space-4);
-  max-width: 48rem;
+  max-width: 56rem;
   justify-items: start;
 }
 
-.qm-inbox-list {
-  display: grid;
-  gap: var(--qm-space-2);
+.qm-inbox > p[role='status'] {
+  margin: 0;
+}
+
+/* Not display: none, which would stop screen readers announcing the first message. */
+.qm-inbox > p[role='status']:empty {
+  margin-top: calc(-1 * var(--qm-space-4));
+}
+
+.qm-inbox-list:empty {
+  display: none;
+}
+
+.qm-inbox-empty {
   width: 100%;
-  padding-left: 0;
+  margin: 0;
+  color: var(--qm-muted);
+}
+
+/* One nearly solid sheet for all rows: a blur layer per row would cost frames. */
+.qm-inbox-list {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-calm);
   list-style: none;
 }
 
 .qm-inbox-list > li {
-  padding: var(--qm-space-2) var(--qm-space-4);
-  border: 1px solid var(--qm-border);
-  border-radius: var(--qm-radius);
+  padding: 1.25rem clamp(1.25rem, 2vw, 1.75rem);
+  overflow-wrap: anywhere;
+}
+
+.qm-inbox-list > li + li {
+  border-top: 1px solid var(--qm-hairline);
 }
 
 .qm-inbox-list > li[data-read='false'] {
-  border-left: 4px solid var(--qm-accent);
-  background: var(--qm-surface);
+  background: rgb(255 255 255 / 7%);
 }
 
 .qm-inbox-list h2 {
   margin: 0;
-  font-size: var(--qm-text-md);
+  font-size: 1.125rem;
+}
+
+.qm-inbox-list > li[data-read='false'] h2 {
+  font-weight: 500;
+}
+
+.qm-inbox-list > li[data-read='true'] :is(h2, p) {
+  color: var(--qm-muted);
+}
+
+.qm-inbox-list p {
+  margin: var(--qm-space-1) 0 0;
 }
 
 .qm-inbox-unread {
-  color: var(--qm-accent);
+  display: inline-block;
+  margin-right: var(--qm-space-1);
+  padding: 0 var(--qm-space-3);
+  border-radius: 999px;
+  background: var(--qm-accent);
+  color: var(--qm-accent-text);
+  font-size: var(--qm-text-sm);
 }
 
 .qm-inbox-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--qm-space-4);
+  gap: 0 var(--qm-space-4);
   align-items: center;
   color: var(--qm-muted);
   font-size: var(--qm-text-sm);
+}
+
+.qm-inbox-meta a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  color: var(--qm-text);
+}
+
+.qm-inbox-meta button {
+  padding-inline: var(--qm-space-4);
 }

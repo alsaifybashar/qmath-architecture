@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { plannerApi, sortItems, type ApiResult, type Habits, type PlannerItem } from './api';
+import { CalendarFeed } from './calendar-feed';
 import { ItemForm } from './item-form';
 import { plannerMessages, type PlannerMessages } from './messages';
 
@@ -12,9 +13,18 @@ const CHAIN_DAYS = 28;
 function HabitChain({ habits, locale, m }: { habits: Habits; locale: Locale; m: PlannerMessages }) {
   const format = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
   return (
-    <section aria-labelledby="qm-habits">
+    <section aria-labelledby="qm-habits" className="qm-card qm-planner-habits">
       <h2 id="qm-habits">{m.habitsHeading}</h2>
-      <p>{habits.currentStreak > 0 ? m.streak(habits.currentStreak, habits.longestStreak) : m.noHabits}</p>
+      <div>
+        {habits.currentStreak > 0 ? (
+          <p>
+            <span className="qm-number">{habits.currentStreak}</span> {m.streak(habits.currentStreak)}
+          </p>
+        ) : (
+          <p>{m.noHabits}</p>
+        )}
+        {habits.longestStreak > 0 ? <p className="qm-planner-meta">{m.longest(habits.longestStreak)}</p> : null}
+      </div>
       <ol className="qm-habit-chain">
         {habits.days.slice(-CHAIN_DAYS).map((d) => {
           const label = format.format(new Date(`${d.date}T00:00:00Z`));
@@ -70,7 +80,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
   return (
     <div className="qm-planner">
       {habits ? <HabitChain habits={habits} locale={locale} m={m} /> : null}
-      <section aria-labelledby="qm-items">
+      <section aria-labelledby="qm-items" className="qm-panel qm-planner-panel">
         <h2 id="qm-items">{m.itemsHeading}</h2>
         <p role="status">{notice}</p>
         {items.length === 0 ? <p>{m.noItems}</p> : null}
@@ -91,10 +101,14 @@ export function PlannerView({ locale }: { locale: Locale }) {
                 />
               ) : (
                 <>
-                  <span className="qm-planner-type">{m.types[item.type]}</span>
-                  <strong>{item.title}</strong>
-                  <time dateTime={item.dueAt}>{when.format(new Date(item.dueAt))}</time>
-                  {item.completed ? <span>{m.completed}</span> : item.dueAt < now ? <span className="qm-planner-overdue">{m.overdue}</span> : null}
+                  <div className="qm-planner-what">
+                    <strong>{item.title}</strong>
+                    <div className="qm-planner-meta">
+                      <span>{m.types[item.type]}</span>
+                      <time dateTime={item.dueAt}>{when.format(new Date(item.dueAt))}</time>
+                      {item.completed ? <span className="qm-planner-done">{m.completed}</span> : item.dueAt < now ? <span className="qm-planner-overdue">{m.overdue}</span> : null}
+                    </div>
+                  </div>
                   <span className="qm-planner-actions">
                     {item.completed ? null : (
                       <>
@@ -126,10 +140,13 @@ export function PlannerView({ locale }: { locale: Locale }) {
           ))}
         </ul>
       </section>
-      <section aria-labelledby="qm-new-item">
-        <h2 id="qm-new-item">{m.newItem}</h2>
-        <ItemForm m={m} onSubmit={(body) => act(plannerApi.create(body), (created) => setItems((list) => (Array.isArray(list) ? [...list, created] : list)))} />
-      </section>
+      <div className="qm-planner-side">
+        <section aria-labelledby="qm-new-item" className="qm-panel qm-planner-panel">
+          <h2 id="qm-new-item">{m.newItem}</h2>
+          <ItemForm m={m} onSubmit={(body) => act(plannerApi.create(body), (created) => setItems((list) => (Array.isArray(list) ? [...list, created] : list)))} />
+        </section>
+        <CalendarFeed m={m} locale={locale} />
+      </div>
     </div>
   );
 }

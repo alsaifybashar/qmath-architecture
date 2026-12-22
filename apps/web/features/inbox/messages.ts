@@ -11,6 +11,7 @@ export interface InboxMessages {
   loading: string;
   unavailable: string;
   failed: string;
+  retry: string;
 }
 
 const MESSAGES: Record<Locale, InboxMessages> = {
@@ -25,6 +26,7 @@ const MESSAGES: Record<Locale, InboxMessages> = {
     loading: 'Loading notifications…',
     unavailable: 'Notifications are not available right now. Everything else works as usual.',
     failed: 'That did not work. Try again.',
+    retry: 'Try again',
   },
   sv: {
     heading: 'Notiser',
@@ -37,6 +39,7 @@ const MESSAGES: Record<Locale, InboxMessages> = {
     loading: 'Laddar notiser…',
     unavailable: 'Notiserna är inte tillgängliga just nu. Allt annat fungerar som vanligt.',
     failed: 'Det gick inte. Försök igen.',
+    retry: 'Försök igen',
   },
 };
 

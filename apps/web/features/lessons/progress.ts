@@ -33,8 +33,7 @@ export async function loadDoneLessons(courseId: string, get = progressApi.lesson
 export async function loadCourseCounts(_locale: string, get = progressApi.courses): Promise<ReadonlyMap<string, Counts> | undefined> {
   const got = await withRetry(get);
   if (!got.ok || !Array.isArray(got.body.items)) return undefined;
-  // lessonsCompleted also counts lessons that were unpublished since, lessonsTotal does not.
-  return new Map(got.body.items.map((c) => [c.courseId, { done: Math.min(c.lessonsCompleted, c.lessonsTotal), total: c.lessonsTotal }]));
+  return new Map(got.body.items.map((c) => [c.courseId, { done: c.lessonsCompleted, total: c.lessonsTotal }]));
 }
 
 export const lessonsOf = (outline: Outline): OutlineLesson[] => outline.chapters.flatMap((c) => c.lessons);

@@ -119,6 +119,11 @@ span.qm-mark-open::before {
   margin: auto 0 0;
 }
 
+/* A course without a summary. */
+.qm-course-list h2 + .qm-course-meter {
+  padding-top: var(--qm-space-4);
+}
+
 .qm-course > .qm-course-meter {
   max-width: 24rem;
 }

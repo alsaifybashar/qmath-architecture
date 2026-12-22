@@ -51,9 +51,9 @@ export function TotpSetup({ locale, next, m }: { locale: Locale; next: string; m
   }
   return (
     <>
-      <img src={enrolment.qrCode} alt={m.totpQrAlt} width={180} height={180} />
+      <img className="qm-qr" src={enrolment.qrCode} alt={m.totpQrAlt} width={180} height={180} />
       <p>
-        {m.totpSecret}: <code>{enrolment.secret}</code>
+        {m.totpSecret}: <code className="qm-totp-secret">{enrolment.secret}</code>
       </p>
       <ActionForm action={verifyTotp} submit={m.verify} results={m.results}>
         <CodeFields locale={locale} next={next} factorId={enrolment.factorId} label={m.code} />

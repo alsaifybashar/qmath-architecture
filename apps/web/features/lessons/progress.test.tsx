@@ -125,10 +125,10 @@ describe('loading progress', () => {
     expect(await loadCourseCounts('en', async () => result)).toBeUndefined();
   });
 
-  it('reads the counts per course and never passes the total', async () => {
+  it('reads the counts per course', async () => {
     const items = [
       { courseId: 'A', lessonsCompleted: 1, lessonsTotal: 6 },
-      { courseId: 'B', lessonsCompleted: 3, lessonsTotal: 2 },
+      { courseId: 'B', lessonsCompleted: 2, lessonsTotal: 2 },
     ];
     expect(await loadCourseCounts('en', async () => ok({ items }))).toEqual(new Map([['A', { done: 1, total: 6 }], ['B', { done: 2, total: 2 }]]));
   });

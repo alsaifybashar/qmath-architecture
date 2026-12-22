@@ -1,0 +1,133 @@
+.qm-home {
+  display: grid;
+  gap: clamp(2.5rem, 5vw, 4.5rem);
+  padding-top: clamp(1rem, 3vw, 2.5rem);
+}
+
+.qm-home-hero {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(2.5rem, 4.5vw, 4rem);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.qm-home-intro {
+  flex: 1 1 min(32rem, 100%);
+}
+
+.qm-home-intro h1 {
+  max-width: 9.5ch;
+  margin-bottom: 1.375rem;
+  font-size: clamp(3.25rem, 6.4vw, 5.75rem);
+  line-height: 0.98;
+}
+
+.qm-home-intro p {
+  max-width: 38ch;
+  margin-block: 1.375rem 0;
+  font-size: clamp(1.125rem, 1.4vw, var(--qm-text-lg));
+}
+
+.qm-home-intro .qm-button {
+  min-height: 3.25rem;
+  font-size: var(--qm-text-md);
+}
+
+.qm-home-browse {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: var(--qm-text-md);
+}
+
+.qm-home .qm-card-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+}
+
+.qm-home .qm-card-grid h2 {
+  font-size: 1.75rem;
+  font-weight: 300;
+}
+
+.qm-home .qm-card-grid p {
+  color: var(--qm-muted);
+  font-size: 1.0625rem;
+}
+
+.qm-sample {
+  display: grid;
+  flex: 1 1 min(23.75rem, 100%);
+  gap: var(--qm-space-4);
+  box-sizing: border-box;
+  max-width: 30rem;
+  padding: clamp(1.375rem, 2.3vw, 2rem);
+  font-size: 1.1875rem;
+}
+
+.qm-sample p {
+  margin: 0;
+}
+
+.qm-sample-heading {
+  font-size: var(--qm-text-lg);
+}
+
+.qm-sample > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.qm-sample text {
+  fill: var(--qm-text);
+  font-size: 13px;
+}
+
+.qm-sample-grid {
+  stroke: rgb(255 255 255 / 8%);
+}
+
+.qm-sample-axes {
+  stroke: rgb(255 255 255 / 40%);
+}
+
+.qm-sample-line {
+  stroke: var(--qm-text);
+  stroke-width: 1.25;
+}
+
+.qm-sample-guides {
+  stroke: var(--qm-accent);
+  stroke-dasharray: 4 3;
+}
+
+.qm-sample > svg circle {
+  fill: var(--qm-accent);
+}
+
+.qm-sample-verdict {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  font-size: var(--qm-text-md);
+}
+
+.qm-sample-verdict circle {
+  fill: var(--qm-good);
+}
+
+.qm-sample-verdict path {
+  stroke: var(--qm-primary-text);
+  stroke-width: 1.8;
+}
+
+.qm-sample-solution {
+  padding-top: var(--qm-space-4);
+  border-top: 1px solid var(--qm-hairline);
+}
+
+.qm-sample-solution p {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}

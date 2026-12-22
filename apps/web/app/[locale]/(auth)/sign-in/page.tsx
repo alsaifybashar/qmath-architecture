@@ -29,22 +29,28 @@ export default async function SignInPage({ params, searchParams }: Props) {
         <label htmlFor="password">{m.password}</label>
         <input id="password" name="password" type="password" autoComplete="current-password" required />
       </ActionForm>
-      {providers.length === 0 ? null : <h2>{m.orContinueWith}</h2>}
-      {providers.map((provider) => (
-        <ActionForm key={provider} action={signInWithProvider} submit={m.providers[provider]} results={m.results}>
-          {hidden}
-          <input type="hidden" name="provider" value={provider} />
-        </ActionForm>
-      ))}
+      {providers.length === 0 ? null : (
+        <div className="qm-quiet">
+          <h2>{m.orContinueWith}</h2>
+          {providers.map((provider) => (
+            <ActionForm key={provider} action={signInWithProvider} submit={m.providers[provider]} results={m.results}>
+              {hidden}
+              <input type="hidden" name="provider" value={provider} />
+            </ActionForm>
+          ))}
+        </div>
+      )}
       <p>
         <a href={`/${locale}/sign-up`}>{m.noAccount}</a>
       </p>
-      <h2>{m.forgotHeading}</h2>
-      <ActionForm action={requestPasswordReset} submit={m.sendReset} results={m.results}>
-        <input type="hidden" name="locale" value={locale} />
-        <label htmlFor="reset-email">{m.email}</label>
-        <input id="reset-email" name="email" type="email" autoComplete="email" required />
-      </ActionForm>
+      <div className="qm-quiet qm-auth-reset">
+        <h2>{m.forgotHeading}</h2>
+        <ActionForm action={requestPasswordReset} submit={m.sendReset} results={m.results}>
+          <input type="hidden" name="locale" value={locale} />
+          <label htmlFor="reset-email">{m.email}</label>
+          <input id="reset-email" name="email" type="email" autoComplete="email" required />
+        </ActionForm>
+      </div>
     </>
   );
 }

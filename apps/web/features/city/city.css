@@ -1,60 +1,192 @@
+.qm-city {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.qm-city > *,
+.qm-city-side > * {
+  min-width: 0;
+}
+
+.qm-city-side {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+}
+
 .qm-city-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--qm-space-4);
-  font-size: var(--qm-text-lg);
+  gap: var(--qm-space-4) var(--qm-space-6);
+  margin: 0;
+}
+
+.qm-city-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--qm-space-2);
+}
+
+.qm-city-stats dt,
+.qm-city-hint {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-city-stats dd {
+  margin: 0;
+}
+
+.qm-city-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.qm-city-build {
+  padding: clamp(1.25rem, 2vw, 1.75rem);
 }
 
 .qm-city-palette {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--qm-space-4);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--qm-space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.qm-city-palette legend {
+  padding: 0;
+  margin-bottom: var(--qm-space-4);
+}
+
+.qm-city-tile {
+  position: relative;
+  display: grid;
+  align-content: start;
+  padding: var(--qm-space-4);
   border: 1px solid var(--qm-border);
   border-radius: var(--qm-radius);
+  background: rgb(255 255 255 / 5%);
+  cursor: pointer;
+}
+
+.qm-city-tile:hover {
+  background: rgb(255 255 255 / 10%);
+}
+
+/* The radio stays visible: it shows the choice without relying on colour. */
+.qm-city-tile input {
+  position: absolute;
+  top: var(--qm-space-4);
+  right: var(--qm-space-4);
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+}
+
+.qm-city-tile .qm-city-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-bottom: var(--qm-space-2);
+}
+
+.qm-city-tile small {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-city-tile:has(input:checked) {
+  border-color: var(--qm-accent);
+  box-shadow: inset 0 0 0 1px var(--qm-accent);
+}
+
+.qm-city-tile:has(input:focus-visible) {
+  outline: 3px solid var(--qm-focus);
+  outline-offset: 2px;
+}
+
+.qm-city-tile:has(input:disabled) {
+  border: 1px dashed var(--qm-hairline);
+  background: none;
+  box-shadow: none;
+  color: var(--qm-muted);
+  cursor: not-allowed;
 }
 
 .qm-city-notice {
   min-height: 1.5em;
+  margin-top: var(--qm-space-4);
+}
+
+/* A large city scrolls sideways, so every plot stays big enough to tap. */
+.qm-city-map {
+  align-self: start;
+  overflow-x: auto;
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  background:
+    url('../../design/contours.svg') center / cover,
+    radial-gradient(circle at 70% 25%, var(--qm-glow-teal), transparent 60%),
+    var(--qm-calm);
 }
 
 .qm-city-grid {
   display: grid;
-  gap: 2px;
-  max-width: min(100%, 40rem);
-  padding: var(--qm-space-2);
-  border-radius: var(--qm-radius);
-  background: var(--qm-surface);
 }
 
 .qm-city-cell {
   aspect-ratio: 1;
-  min-width: 1.5rem;
+  display: grid;
+  place-items: center;
+  min-width: 0;
   min-height: 0;
   padding: 0;
-  border: 1px solid var(--qm-border);
-  border-radius: 2px;
-  background: var(--qm-bg);
-  font-size: clamp(0.75rem, 2.5vw, 1.5rem);
-  line-height: 1;
+  border: 0;
+  border-radius: 22%;
+  background: radial-gradient(circle, rgb(255 255 255 / 30%) 1.5px, transparent 2px);
 }
 
 .qm-city-cell:focus-visible {
-  outline: 3px solid var(--qm-accent);
-  outline-offset: 1px;
+  outline-offset: -3px;
+}
+
+.qm-city-cell[aria-disabled='true']:hover {
+  background: radial-gradient(circle, rgb(255 255 255 / 30%) 1.5px, transparent 2px);
+}
+
+.qm-city-cell[aria-disabled='false'] {
+  background: radial-gradient(circle, var(--qm-accent) 2.5px, transparent 3px);
 }
 
 .qm-city-cell[aria-disabled='false']:hover {
-  background: var(--qm-surface);
-  outline: 2px solid var(--qm-accent);
+  background: rgb(242 166 90 / 18%);
+  box-shadow: inset 0 0 0 1px var(--qm-accent);
 }
 
 .qm-city-building {
-  display: inline-block;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 88%;
+  height: 88%;
+  border: 1px solid var(--qm-hairline);
+  border-radius: 22%;
+  background: #262c29;
   animation: qm-grow 400ms ease-out both;
 }
 
+.qm-city-building .qm-city-icon {
+  width: 72%;
+  height: 72%;
+}
+
 .qm-city-pop {
-  display: inline-block;
   animation: qm-pop 500ms ease-out;
 }
 
@@ -75,21 +207,71 @@
   }
 }
 
-.qm-achievements {
+.qm-city-rewards .qm-number {
+  margin-right: var(--qm-space-1);
+}
+
+.qm-city-list {
   display: grid;
-  gap: var(--qm-space-2);
+  gap: var(--qm-space-4);
   padding-left: 0;
   list-style: none;
 }
 
-.qm-achievements progress {
-  margin-left: var(--qm-space-2);
-  vertical-align: middle;
+.qm-city-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-1) var(--qm-space-4);
+  align-items: center;
+  justify-content: space-between;
 }
 
-.qm-achievements [data-unlocked='true'] strong::before {
-  content: '★ ';
-  color: var(--qm-accent);
+.qm-city-list strong {
+  font-weight: 400;
+}
+
+.qm-city-list span {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-city-list progress {
+  width: 100%;
+}
+
+.qm-city-list .qm-city-unlocked {
+  display: inline-flex;
+  gap: var(--qm-space-1);
+  align-items: center;
+  color: var(--qm-good);
+}
+
+.qm-city-unlocked .qm-city-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke-width: 2;
+}
+
+@media (min-width: 64rem) {
+  .qm-city {
+    grid-template-columns: 23rem minmax(0, 1fr);
+  }
+
+  /* The map can be taller than the screen; the picker stays in reach. */
+  .qm-city-side {
+    position: sticky;
+    top: 1.25rem;
+    align-self: start;
+  }
+
+  .qm-city-notice:empty {
+    min-height: 0;
+    margin: 0;
+  }
+
+  .qm-city-rewards {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

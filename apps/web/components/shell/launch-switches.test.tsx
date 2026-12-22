@@ -23,9 +23,9 @@ const { CourseCatalog, CourseOutlineView, LessonView } = await import('../../fea
 const OFF = parseClientConfig({ modules: { tutor: { enabled: false }, billing: { enabled: false } } });
 const render = (node: ReactNode, value: { statuses: typeof OFF; settled: boolean }) =>
   renderToStaticMarkup(<ModuleStatusContext value={value}>{node}</ModuleStatusContext>);
-const { mainNav, sections, account, unavailableBadge } = shellMessages('en');
+const { mainNav, sections, account, unavailableBadge, unread } = shellMessages('en');
 const pages = [
-  <AppNav key="nav" locale="en" messages={{ mainNav, sections, account, unavailableBadge }} />,
+  <AppNav key="nav" locale="en" messages={{ mainNav, sections, account, unavailableBadge, unread }} />,
   <CourseCatalog key="catalog" locale="en" />,
   <CourseOutlineView key="outline" locale="en" courseId="c1" />,
   <LessonView key="lesson" locale="en" courseId="c1" lessonId="l1" />,
