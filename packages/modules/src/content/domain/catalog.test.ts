@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toExercise, toLesson, toOutline } from './catalog.js';
+import { toCatalog, toExercise, toLesson, toOutline } from './catalog.js';
 import { parseProgressUpdate } from './progress.js';
 
 describe('toExercise', () => {
@@ -16,11 +16,23 @@ describe('toLesson', () => {
   });
 });
 
+describe('course title', () => {
+  it('is the stored title, and the slug in words only when there is none', () => {
+    const rows = [
+      { course_id: 'c1', slug: '01jtestc0vrse', title: 'Envariabelanalys', premium: false },
+      { course_id: 'c2', slug: 'linear-algebra', title: null, premium: true },
+    ];
+    expect(toCatalog('sv', rows).courses.map((c) => c.title)).toEqual(['Envariabelanalys', 'Linear algebra']);
+    expect(toOutline({ id: 'c1', slug: '01jtestc0vrse', title: 'Envariabelanalys' }, []).title).toBe('Envariabelanalys');
+    expect(toOutline({ id: 'c2', slug: 'linear-algebra', title: null }, []).title).toBe('Linear algebra');
+  });
+});
+
 describe('toLesson / toOutline on malformed bodies', () => {
   it('falls back to empty text rather than throwing', () => {
     const lesson = toLesson({ lesson_id: 'l', course_id: 'c', premium: false, topic_ids: [], version: 1, body: null });
     expect(lesson).toEqual({ lessonId: 'l', courseId: 'c', version: 1, title: '', body: '' });
-    const outline = toOutline({ id: 'c', slug: 'a-b' }, [{ lesson_id: 'l', premium: false, body: 'x' }]);
+    const outline = toOutline({ id: 'c', slug: 'a-b', title: null }, [{ lesson_id: 'l', premium: false, body: 'x' }]);
     expect(outline.chapters[0]).toEqual({ chapterId: 'c', title: 'A b', lessons: [{ lessonId: 'l', title: '', premium: false }] });
   });
 });

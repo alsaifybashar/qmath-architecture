@@ -91,10 +91,10 @@ const lessonResponder =
 
 describe('public catalogue routes', () => {
   it('lists courses in the Accept-Language locale as the system actor', async () => {
-    const { api, calls } = setup(() => [{ course_id: COURSE, slug: 'linear-algebra', premium: true }]);
+    const { api, calls } = setup(() => [{ course_id: COURSE, slug: 'linear-algebra', title: 'Linjär algebra', premium: true }]);
     const { result } = await call(api.listCourses, undefined, { headers: { 'Accept-Language': 'sv-SE,sv;q=0.9' } });
     expect(result?.status).toBe(200);
-    expect(result?.body).toEqual({ locale: 'sv', courses: [{ courseId: COURSE, title: 'Linear algebra', premium: true }] });
+    expect(result?.body).toEqual({ locale: 'sv', courses: [{ courseId: COURSE, title: 'Linjär algebra', premium: true }] });
     expect(contractErrors('Catalog', result?.body)).toEqual([]);
     expect(calls[0]?.actor).toEqual({ kind: 'system' });
     expect(calls[0]?.values).toEqual(['sv']);
@@ -103,9 +103,9 @@ describe('public catalogue routes', () => {
 
   it('builds an outline grouped by chapter', async () => {
     const { api } = setup(() => [
-      { lesson_id: 'l1', premium: false, body: { title: 'A', chapter: { id: 'ch1', title: 'One' } }, slug: 'calculus' },
-      { lesson_id: 'l2', premium: true, body: { title: 'B', chapter: { id: 'ch1', title: 'One' } }, slug: 'calculus' },
-      { lesson_id: 'l3', premium: true, body: { title: 'C' }, slug: 'calculus' },
+      { lesson_id: 'l1', premium: false, body: { title: 'A', chapter: { id: 'ch1', title: 'One' } }, slug: 'calculus', title: null },
+      { lesson_id: 'l2', premium: true, body: { title: 'B', chapter: { id: 'ch1', title: 'One' } }, slug: 'calculus', title: null },
+      { lesson_id: 'l3', premium: true, body: { title: 'C' }, slug: 'calculus', title: null },
     ]);
     const { result } = await call(api.getCourseOutline, { courseId: COURSE });
     expect(contractErrors('CourseOutline', result?.body)).toEqual([]);

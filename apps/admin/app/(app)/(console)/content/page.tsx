@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { GET as listCourses } from '../../../api/admin/v1/cms/courses/route';
 import { cmsMessages, outcome } from '../../../../features/cms/messages';
-import { CreateForm } from '../../../../features/cms/views';
+import { CreateForm, EditCourseForm } from '../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../features/ops/admin-call';
 import { Notice } from '../../../../features/ops/views';
 import '../../../../features/ops/ops.css';
@@ -83,6 +83,10 @@ export default async function ContentPage({
               {' '}
               <Link href={`/content/exam-templates?course=${c.courseId}`}>{m.examTemplates}</Link>
             </p>
+            <details>
+              <summary>{m.editCourse}</summary>
+              <EditCourseForm course={c} m={m} />
+            </details>
             <details>
               <summary>{m.newLesson}</summary>
               <CreateForm kind="lesson" courseId={c.courseId} chapters={c.chapters} label={m.newLesson} m={m} />

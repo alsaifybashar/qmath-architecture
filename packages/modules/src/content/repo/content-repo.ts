@@ -1,5 +1,5 @@
 import type { Sql } from '@qmath/events';
-import type { CatalogRow, ExerciseRow, LessonRow, Locale, OutlineLessonRow } from '../domain/catalog.js';
+import type { CatalogRow, ExerciseRow, LessonRow, Locale, OutlineCourse, OutlineLessonRow } from '../domain/catalog.js';
 
 /** The live version of each item in locale `$1`: each locale has its own published version, and unpublished items are gone. */
 const LIVE = `
@@ -16,19 +16,19 @@ const LIVE_IN_ANY_LOCALE = 'i.unpublished_at is null and (i.published_version_en
 
 export async function catalogRows(tx: Sql, locale: Locale): Promise<CatalogRow[]> {
   const { rows } = await tx.query<CatalogRow>(
-    `select c.id as course_id, c.slug, bool_or(i.premium) as premium ${PUBLISHED_LESSON} group by c.id, c.slug order by c.slug`,
+    `select c.id as course_id, c.slug, c.title ->> $1::text as title, bool_or(i.premium) as premium ${PUBLISHED_LESSON} group by c.id, c.slug order by c.slug`,
     [locale],
   );
   return rows;
 }
 
-export async function outlineLessons(tx: Sql, courseId: string, locale: Locale): Promise<{ course: { id: string; slug: string } | undefined; lessons: OutlineLessonRow[] }> {
-  const { rows } = await tx.query<OutlineLessonRow & { slug: string }>(
-    `select i.id as lesson_id, i.premium, v.body, c.slug ${PUBLISHED_LESSON} and c.id = $2 order by i.position, i.id`,
+export async function outlineLessons(tx: Sql, courseId: string, locale: Locale): Promise<{ course: OutlineCourse | undefined; lessons: OutlineLessonRow[] }> {
+  const { rows } = await tx.query<OutlineLessonRow & Omit<OutlineCourse, 'id'>>(
+    `select i.id as lesson_id, i.premium, v.body, c.slug, c.title ->> $1::text as title ${PUBLISHED_LESSON} and c.id = $2 order by i.position, i.id`,
     [locale, courseId],
   );
   const first = rows[0];
-  return { course: first ? { id: courseId, slug: first.slug } : undefined, lessons: rows };
+  return { course: first ? { id: courseId, slug: first.slug, title: first.title } : undefined, lessons: rows };
 }
 
 export async function publishedLesson(tx: Sql, courseId: string | undefined, lessonId: string, locale: Locale): Promise<LessonRow | undefined> {

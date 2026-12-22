@@ -47,6 +47,7 @@ for (const route of [
 ]) {
   vi.doMock(`../../app/api/admin/v1/cms/${route}/route`, () => ({ POST: vi.fn() }));
 }
+vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/route', () => ({ GET: vi.fn(), PUT: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/question-bank/[questionId]/route', () => ({ PUT: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route', () => ({ POST: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route', () => ({ POST: vi.fn() }));
@@ -134,6 +135,28 @@ describe('cmsAction', () => {
     await expect(cmsAction(form(fields))).rejects.toThrow(to);
     expect(verified).toEqual([]);
     expect(calls).toEqual([]);
+  });
+
+  it("edits a course's title and description and sends its chapters and premium back unchanged", async () => {
+    const chapters = [{ title: { en: 'One', sv: 'Ett' }, lessonIds: [ID] }];
+    reply = { ok: true, body: { courseId: ID, title: { en: 'Old', sv: 'Gammal' }, state: 'published', premium: true, chapters, updatedAt: 'x' } };
+    const fields = { action: 'editCourse', courseId: ID, titleEn: ' Calculus ', titleSv: 'Analys', descriptionEn: 'Limits', descriptionSv: '' };
+    await expect(cmsAction(form(fields))).rejects.toThrow('redirect:/content?done=courseSaved&ref=corr-1');
+    const title = { en: 'Calculus', sv: 'Analys' };
+    expect(calls).toEqual([
+      { path: `/cms/courses/${ID}`, init: {}, params: { courseId: ID } },
+      { path: `/cms/courses/${ID}`, init: { method: 'PUT', body: { title, description: { en: 'Limits', sv: '' }, chapters, premium: true } }, params: { courseId: ID } },
+    ]);
+    await expect(cmsAction(form({ ...fields, descriptionEn: ' ' }))).rejects.toThrow('done=courseSaved');
+    expect(calls[3]?.init.body).toEqual({ title, chapters, premium: true });
+  });
+
+  it('writes nothing when the course cannot be read or a title is blank', async () => {
+    reply = { ok: false, status: 404, code: 'NOT_FOUND' };
+    await expect(cmsAction(form({ action: 'editCourse', courseId: ID, titleEn: 'a', titleSv: 'b' }))).rejects.toThrow('error=NOT_FOUND');
+    expect(calls.map((c) => c.init.method)).toEqual([undefined]);
+    await expect(cmsAction(form({ action: 'editCourse', courseId: ID, titleEn: 'a', titleSv: ' ' }))).rejects.toThrow('error=VALIDATION_FAILED');
+    expect(calls).toHaveLength(1);
   });
 
   it('creates a lesson in a chapter and opens it in the editor', async () => {
