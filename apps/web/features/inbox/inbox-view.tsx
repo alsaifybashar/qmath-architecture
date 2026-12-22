@@ -42,7 +42,13 @@ export function InboxView({ locale }: { locale: Locale }) {
     return (
       <div className="qm-notice">
         <p role="status">{m.unavailable}</p>
-        <button type="button" onClick={() => void load()}>
+        <button
+          type="button"
+          onClick={() => {
+            setItems(undefined);
+            void load();
+          }}
+        >
           {m.retry}
         </button>
       </div>

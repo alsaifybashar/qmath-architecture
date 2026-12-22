@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { copyText, plannerApi } from './api';
-import { CalendarFeedBody, type FeedView } from './calendar-feed';
+import { copyText, plannerApi, type IcalFeedState } from './api';
+import { CalendarFeedBody } from './calendar-feed';
+import { NO_FEED, createLink, loadFeed, removeLink, type FeedPanel } from './feed-actions';
 import { plannerMessages } from './messages';
 
 const URL_ONCE = 'https://app.example/api/planner/v1/ical/secret-token.ics';
@@ -48,8 +49,8 @@ describe('copyText', () => {
 describe('CalendarFeedBody', () => {
   const m = plannerMessages('en');
   const noop = () => {};
-  const render = (feed: FeedView, url?: string) =>
-    renderToStaticMarkup(<CalendarFeedBody m={m} locale="en" feed={feed} url={url} busy={false} onLoad={noop} onCreate={noop} onCopy={noop} onRemove={noop} />);
+  const render = (feed: FeedPanel['feed'], url?: string) =>
+    renderToStaticMarkup(<CalendarFeedBody m={m} locale="en" panel={{ ...NO_FEED, feed, url }} onLoad={noop} onCreate={noop} onCopy={noop} onHide={noop} onRemove={noop} />);
 
   it('offers a first link and says it is secret', () => {
     const html = render({ exists: false });
@@ -74,10 +75,54 @@ describe('CalendarFeedBody', () => {
     expect(html).toContain(m.feedCopy);
   });
 
-  it('shows only a short note and a retry when the feed cannot be read', () => {
+  it('offers only a retry when the feed cannot be read', () => {
     const html = render('failed');
-    expect(html).toContain(m.feedUnavailable);
     expect(html).toContain(m.retry);
     expect(html).not.toContain(m.feedCreate);
+  });
+});
+
+describe('the calendar panel', () => {
+  const down = { ok: false, status: 503 } as const;
+  const apiWith = (over: Partial<Record<'feed' | 'createFeed' | 'removeFeed', unknown>>) => {
+    const api = { feed: vi.fn(async () => over.feed ?? down), createFeed: vi.fn(async () => over.createFeed ?? down), removeFeed: vi.fn(async () => over.removeFeed ?? down) };
+    return api as unknown as typeof plannerApi & typeof api;
+  };
+  const state = (exists: boolean) => ({ ok: true, body: { exists } satisfies IcalFeedState });
+  const after = async (action: typeof createLink, panel: FeedPanel, api: typeof plannerApi) => {
+    const seen: FeedPanel[] = [];
+    await action(panel, (p) => void seen.push(p), api);
+    return seen;
+  };
+  const shown: FeedPanel = { ...NO_FEED, feed: { exists: true }, url: URL_ONCE };
+
+  it('shows a created link, and ignores a second press while busy', async () => {
+    const api = apiWith({ createFeed: { ok: true, body: { url: URL_ONCE } } });
+    expect((await after(createLink, { ...NO_FEED, feed: { exists: false } }, api)).at(-1)).toEqual(shown);
+    expect(await after(createLink, { ...shown, busy: true }, api)).toEqual([]);
+    expect(await after(removeLink, { ...shown, busy: true }, api)).toEqual([]);
+    expect(api.createFeed).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the state again after a failed create, and stays busy until then', async () => {
+    const seen = await after(createLink, { ...NO_FEED, feed: { exists: false } }, apiWith({ feed: state(true) }));
+    expect(seen.map((p) => p.busy)).toEqual([true, false]);
+    expect(seen.at(-1)).toEqual({ feed: { exists: true }, url: undefined, notice: 'feedCreateFailed', busy: false });
+  });
+
+  it('drops the link once removed, also when only the answer was lost', async () => {
+    const removed = { feed: { exists: false }, url: undefined, notice: 'feedRemoved', busy: false };
+    expect((await after(removeLink, shown, apiWith({ removeFeed: { ok: true } }))).at(-1)).toEqual(removed);
+    expect((await after(removeLink, shown, apiWith({ feed: state(false) }))).at(-1)).toEqual(removed);
+  });
+
+  it('keeps a link that was not removed', async () => {
+    expect((await after(removeLink, shown, apiWith({ feed: state(true) }))).at(-1)).toEqual({ ...shown, notice: 'failed' });
+    expect((await after(removeLink, shown, apiWith({}))).at(-1)).toMatchObject({ url: URL_ONCE, notice: 'failed' });
+  });
+
+  it('says again that the feed is unavailable after a failed retry', async () => {
+    const seen = await after(loadFeed, { ...NO_FEED, feed: 'failed', notice: 'feedUnavailable' }, apiWith({}));
+    expect(seen.map((p) => p.notice)).toEqual([undefined, 'feedUnavailable']);
   });
 });

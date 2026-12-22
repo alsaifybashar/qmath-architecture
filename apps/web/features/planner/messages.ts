@@ -43,6 +43,7 @@ export interface PlannerMessages {
   feedCopy: string;
   feedCopied: string;
   feedCopyByHand: string;
+  feedHide: string;
   feedRemove: string;
   feedRemoved: string;
   feedCreateFailed: string;
@@ -83,7 +84,7 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     unavailable: 'Your planner is not available right now. Lessons and exams work as usual.',
     feedHeading: 'Calendar link',
     feedIntro: 'See your planner in Google Calendar, Apple Calendar or Outlook. Create a link and add it there as a calendar subscription.',
-    feedPrivate: 'The link is secret. Anyone who has it can read the titles and times in your planner, so do not share it.',
+    feedPrivate: 'The link is secret. Anyone who has it can read the titles, types and times in your planner, so do not share it.',
     feedExists: 'You have a calendar link. We cannot show it again. If you create a new link, the old one stops working within 15 minutes.',
     feedCreated: (d) => `Created ${d}.`,
     feedOnce: 'Copy the link now. It is shown only this once.',
@@ -93,9 +94,10 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     feedCopy: 'Copy link',
     feedCopied: 'Link copied.',
     feedCopyByHand: 'The browser could not copy the link. Select it and copy it yourself.',
+    feedHide: 'Hide link',
     feedRemove: 'Remove link',
     feedRemoved: 'Link removed. It stops working within 15 minutes.',
-    feedCreateFailed: 'The link could not be created. Try again. If you had a link that has stopped working, a new one replaces it.',
+    feedCreateFailed: 'We could not show you a new link. Create a new one. It replaces any link you already have.',
     feedUnavailable: 'The calendar link is not available right now. The rest of your planner works as usual.',
     retry: 'Try again',
   },
@@ -131,7 +133,7 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     unavailable: 'Planeringen är inte tillgänglig just nu. Lektioner och prov fungerar som vanligt.',
     feedHeading: 'Kalenderlänk',
     feedIntro: 'Se din planering i Google Kalender, Apple Kalender eller Outlook. Skapa en länk och lägg till den där som en kalenderprenumeration.',
-    feedPrivate: 'Länken är hemlig. Alla som har den kan läsa titlar och tider i din planering, så dela den inte.',
+    feedPrivate: 'Länken är hemlig. Alla som har den kan läsa titlar, typer och tider i din planering, så dela den inte.',
     feedExists: 'Du har en kalenderlänk. Vi kan inte visa den igen. Om du skapar en ny länk slutar den gamla att fungera inom 15 minuter.',
     feedCreated: (d) => `Skapad ${d}.`,
     feedOnce: 'Kopiera länken nu. Den visas bara den här gången.',
@@ -141,9 +143,10 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     feedCopy: 'Kopiera länk',
     feedCopied: 'Länken är kopierad.',
     feedCopyByHand: 'Webbläsaren kunde inte kopiera länken. Markera den och kopiera själv.',
+    feedHide: 'Dölj länk',
     feedRemove: 'Ta bort länk',
     feedRemoved: 'Länken är borttagen. Den slutar fungera inom 15 minuter.',
-    feedCreateFailed: 'Länken kunde inte skapas. Försök igen. Om du hade en länk som har slutat fungera ersätts den av en ny.',
+    feedCreateFailed: 'Vi kunde inte visa en ny länk. Skapa en ny. Den ersätter en länk du redan har.',
     feedUnavailable: 'Kalenderlänken är inte tillgänglig just nu. Resten av planeringen fungerar som vanligt.',
     retry: 'Försök igen',
   },

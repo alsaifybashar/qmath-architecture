@@ -1,37 +1,24 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Locale } from '../../i18n/config';
-import { copyText, plannerApi, type IcalFeedState } from './api';
+import { copyText, plannerApi } from './api';
+import { NO_FEED, createLink, loadFeed, removeLink, type FeedPanel } from './feed-actions';
 import type { PlannerMessages } from './messages';
-
-export type FeedView = IcalFeedState | 'failed' | undefined;
 
 interface BodyProps {
   m: PlannerMessages;
   locale: Locale;
-  feed: FeedView;
-  /** The secret URL, only in memory and only right after it was created. */
-  url: string | undefined;
-  busy: boolean;
+  panel: FeedPanel;
   onLoad: () => void;
   onCreate: () => void;
   onCopy: () => void;
+  onHide: () => void;
   onRemove: () => void;
 }
 
-export function CalendarFeedBody({ m, locale, feed, url, busy, onLoad, onCreate, onCopy, onRemove }: BodyProps) {
+export function CalendarFeedBody({ m, locale, panel: { feed, url, busy }, onLoad, onCreate, onCopy, onHide, onRemove }: BodyProps) {
   if (feed === undefined) return null;
-  if (feed === 'failed') {
-    return (
-      <>
-        <p>{m.feedUnavailable}</p>
-        <button type="button" onClick={onLoad}>
-          {m.retry}
-        </button>
-      </>
-    );
-  }
   const remove = (
     <button type="button" aria-disabled={busy} onClick={onRemove}>
       {m.feedRemove}
@@ -40,20 +27,30 @@ export function CalendarFeedBody({ m, locale, feed, url, busy, onLoad, onCreate,
   if (url !== undefined) {
     return (
       <>
-        <p>
+        <p id="qm-feed-warning">
           <strong>{m.feedOnce}</strong> {m.feedPrivate}
         </p>
         <label className="qm-planner-feed-url">
           {m.feedLabel}
-          <input readOnly autoFocus autoComplete="off" spellCheck={false} value={url} onFocus={(e) => e.target.select()} />
+          <input readOnly autoFocus autoComplete="off" spellCheck={false} aria-describedby="qm-feed-warning" value={url} onFocus={(e) => e.target.select()} />
         </label>
         <div className="qm-actions">
           <button type="button" className="qm-button" onClick={onCopy}>
             {m.feedCopy}
           </button>
+          <button type="button" onClick={onHide}>
+            {m.feedHide}
+          </button>
           {remove}
         </div>
       </>
+    );
+  }
+  if (feed === 'failed') {
+    return (
+      <button type="button" aria-disabled={busy} onClick={onLoad}>
+        {m.retry}
+      </button>
     );
   }
   return (
@@ -80,45 +77,12 @@ export function CalendarFeedBody({ m, locale, feed, url, busy, onLoad, onCreate,
 
 /** The private calendar feed (README §5.7). It loads on its own, so its failure never touches the planner items. */
 export function CalendarFeed({ m, locale }: { m: PlannerMessages; locale: Locale }) {
-  const [feed, setFeed] = useState<FeedView>();
-  const [url, setUrl] = useState<string>();
-  const [notice, setNotice] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [panel, setPanel] = useState(NO_FEED);
   const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => void loadFeed(NO_FEED, setPanel, plannerApi), []);
 
-  const load = useCallback(async () => {
-    const r = await plannerApi.feed();
-    setFeed(r.ok && typeof r.body?.exists === 'boolean' ? r.body : 'failed');
-  }, []);
-  useEffect(() => void load(), [load]);
-
-  async function create() {
-    if (busy) return;
-    setBusy(true);
-    const r = await plannerApi.createFeed();
-    setBusy(false);
-    if (r.ok && r.body?.url) {
-      setUrl(r.body.url);
-      setFeed({ exists: true });
-      setNotice(undefined);
-      return;
-    }
-    setNotice(m.feedCreateFailed);
-    // A lost response may still have replaced the link.
-    void load();
-  }
-
-  async function remove() {
-    if (busy) return;
-    setBusy(true);
-    const r = await plannerApi.removeFeed();
-    setBusy(false);
-    setNotice(r.ok ? m.feedRemoved : m.failed);
-    if (!r.ok) return;
-    setUrl(undefined);
-    setFeed({ exists: false });
-    heading.current?.focus();
-  }
+  // The pressed button may be gone afterwards, so the keyboard focus moves to the heading.
+  const focusAfter = (action: Promise<void>) => void action.then(() => heading.current?.focus());
 
   return (
     <section aria-labelledby="qm-calendar-feed" className="qm-panel qm-planner-panel">
@@ -128,15 +92,17 @@ export function CalendarFeed({ m, locale }: { m: PlannerMessages; locale: Locale
       <CalendarFeedBody
         m={m}
         locale={locale}
-        feed={feed}
-        url={url}
-        busy={busy}
-        onLoad={() => void load()}
-        onCreate={() => void create()}
-        onCopy={() => url && void copyText(url).then((ok) => setNotice(ok ? m.feedCopied : m.feedCopyByHand))}
-        onRemove={() => void remove()}
+        panel={panel}
+        onLoad={() => focusAfter(loadFeed(panel, setPanel, plannerApi))}
+        onCreate={() => void createLink(panel, setPanel, plannerApi)}
+        onCopy={() => panel.url && void copyText(panel.url).then((ok) => setPanel((p) => ({ ...p, notice: ok ? 'feedCopied' : 'feedCopyByHand' })))}
+        onHide={() => {
+          setPanel({ ...panel, url: undefined, notice: undefined });
+          heading.current?.focus();
+        }}
+        onRemove={() => focusAfter(removeLink(panel, setPanel, plannerApi))}
       />
-      <p role="status">{notice}</p>
+      <p role="status">{panel.notice ? m[panel.notice] : null}</p>
     </section>
   );
 }
