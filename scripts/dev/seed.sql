@@ -21,10 +21,14 @@ values (:'course', 'local-demo-calculus',
         :'admin_uid')
 on conflict (id) do nothing;
 
--- Topics are opaque IDs (no table): limits for the first lesson and its exercises, derivatives for the second. The CMS
--- requires a topic on an exercise (ADR-0049); adaptive records mastery per topic.
+-- Topics: limits for the first lesson and its exercises, derivatives for the second. The CMS requires a topic on an
+-- exercise (ADR-0049); adaptive records mastery per topic.
 \set limits '01JDEVSEEDT0P1C10000000000'
 \set derivatives '01JDEVSEEDT0P1C20000000000'
+insert into content.topics (id, course_id, title, created_by) values
+  (:'limits', :'course', '{"en": "Limits", "sv": "Gränsvärden"}', :'admin_uid'),
+  (:'derivatives', :'course', '{"en": "Derivatives", "sv": "Derivator"}', :'admin_uid')
+on conflict (id) do nothing;
 insert into content.items (id, course_id, item_type, question_id, position, title, topic_ids, created_by) values
   ('01JDEVSEED1ESS0N1000000000', :'course', 'lesson', null, 1, '{"en": "Limits", "sv": "Gränsvärden"}', array[:'limits'], :'admin_uid'),
   ('01JDEVSEED1ESS0N2000000000', :'course', 'lesson', null, 2, '{"en": "Derivatives", "sv": "Derivator"}', array[:'derivatives'], :'admin_uid'),

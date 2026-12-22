@@ -14,9 +14,17 @@ const PUBLISHED_LESSON = `${LIVE} and i.item_type = 'lesson'`;
 
 const LIVE_IN_ANY_LOCALE = 'i.unpublished_at is null and (i.published_version_en is not null or i.published_version_sv is not null)';
 
+/**
+ * Topic names are not reviewed, so a course lists only topics of its live items. An item live in either language counts:
+ * a student's results keep their topic when the student switches language.
+ */
 export async function catalogRows(tx: Sql, locale: Locale): Promise<CatalogRow[]> {
   const { rows } = await tx.query<CatalogRow>(
-    `select c.id as course_id, c.slug, c.title ->> $1::text as title, bool_or(i.premium) as premium ${PUBLISHED_LESSON} group by c.id, c.slug order by c.slug`,
+    `select c.id as course_id, c.slug, c.title ->> $1::text as title, bool_or(i.premium) as premium,
+       (select coalesce(jsonb_agg(jsonb_build_object('topicId', t.id, 'title', t.title ->> $1::text) order by t.id), '[]')
+          from content.topics t where t.course_id = c.id and exists (
+            select 1 from content.items i where i.course_id = t.course_id and t.id = any(i.topic_ids) and ${LIVE_IN_ANY_LOCALE})) as topics
+     ${PUBLISHED_LESSON} group by c.id, c.slug order by c.slug`,
     [locale],
   );
   return rows;
@@ -24,11 +32,11 @@ export async function catalogRows(tx: Sql, locale: Locale): Promise<CatalogRow[]
 
 export async function outlineLessons(tx: Sql, courseId: string, locale: Locale): Promise<{ course: OutlineCourse | undefined; lessons: OutlineLessonRow[] }> {
   const { rows } = await tx.query<OutlineLessonRow & Omit<OutlineCourse, 'id'>>(
-    `select i.id as lesson_id, i.premium, v.body, c.slug, c.title ->> $1::text as title ${PUBLISHED_LESSON} and c.id = $2 order by i.position, i.id`,
+    `select i.id as lesson_id, i.premium, v.body, c.slug, c.title ->> $1::text as title, c.chapters ${PUBLISHED_LESSON} and c.id = $2 order by i.position, i.id`,
     [locale, courseId],
   );
   const first = rows[0];
-  return { course: first ? { id: courseId, slug: first.slug, title: first.title } : undefined, lessons: rows };
+  return { course: first ? { id: courseId, slug: first.slug, title: first.title, chapters: first.chapters } : undefined, lessons: rows };
 }
 
 export async function publishedLesson(tx: Sql, courseId: string | undefined, lessonId: string, locale: Locale): Promise<LessonRow | undefined> {
@@ -116,11 +124,11 @@ export async function courseProgress(
 ): Promise<{ course_id: string; lessons_completed: number; lessons_total: number; last_activity_at: Date | string }[]> {
   const { rows } = await tx.query<{ course_id: string; lessons_completed: number; lessons_total: number; last_activity_at: Date | string }>(
     `select p.course_id,
-            (count(*) filter (where p.status = 'completed'))::int as lessons_completed,
+            (count(*) filter (where p.status = 'completed' and ${LIVE_IN_ANY_LOCALE}))::int as lessons_completed,
             (select count(*) from content.items i
                where i.course_id = p.course_id and i.item_type = 'lesson' and ${LIVE_IN_ANY_LOCALE})::int as lessons_total,
             max(p.updated_at) as last_activity_at
-       from content.progress p where p.user_id = $1
+       from content.progress p join content.items i on i.id = p.lesson_id where p.user_id = $1
       group by p.course_id order by max(p.updated_at) desc limit 200`,
     [userId],
   );

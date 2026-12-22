@@ -13,7 +13,6 @@ const url = process.env['QMATH_TEST_DATABASE_URL'];
 const CORR = 'corr-content-exercise-0001';
 const stem = { en: 'What is 3 + 4?', sv: 'Vad är 3 + 4?' };
 const solution = { en: '$3 + 4 = 7$.', sv: '$3 + 4 = 7$.' };
-const TOPIC = '01JTESTT0P1C00000000000002';
 
 describe.skipIf(url === undefined)('exercise authoring (ADR-0049) against Postgres as qm_content', () => {
   it('creates an exercise in a lesson, attaches an exam question to it, versions both together and publishes each on its own', async () => {
@@ -27,6 +26,7 @@ describe.skipIf(url === undefined)('exercise authoring (ADR-0049) against Postgr
       const [lesson, other] = [await cms.createLesson(author, courseId, { title }), await cms.createLesson(author, courseId, { title })];
       const write = { type: 'numeric' as const, stem, answerKey: 7 };
 
+      const { topicId: TOPIC } = await cms.createTopic(author, courseId, { title });
       const first = await cms.createExercise(author, courseId, { ...write, lessonId: lesson.itemId, topicIds: [TOPIC] });
       const second = await cms.createExercise(author, courseId, { ...write, lessonId: lesson.itemId, topicIds: [TOPIC] });
       const id = first.questionId;
@@ -71,6 +71,9 @@ describe.skipIf(url === undefined)('exercise authoring (ADR-0049) against Postgr
       expect(await source.question(exam.itemId, 2)).toMatchObject({ itemId: exam.itemId, itemType: 'examQuestion', questionId: id, stem });
 
       const { items } = await cms.listQuestions(author, { cursor: { id: ulid() }, limit: 50 });
+      const one = await cms.getQuestion(author, id);
+      expect(one).toEqual(items.find((q) => q.questionId === id));
+      expect(one).toMatchObject({ version: 2, courseId, topicIds: [TOPIC] });
       expect(items.find((q) => q.questionId === id)?.items).toEqual([
         { itemId: exam.itemId, itemType: 'examQuestion' },
         { itemId: id, itemType: 'exercise' },
@@ -88,6 +91,7 @@ describe.skipIf(url === undefined)('exercise authoring (ADR-0049) against Postgr
       const cms = createContentAdmin(db);
       const { courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } });
       const lesson = await cms.createLesson(author, courseId, { title: { en: 'Lesson', sv: 'Lektion' } });
+      const { topicId: TOPIC } = await cms.createTopic(author, courseId, { title: { en: 'Sums', sv: 'Summor' } });
       const options = ['$6$', '$7$', '$8$'];
       const mc = { type: 'mc' as const, stem, answerKey: ['$7$'], options, solution, lessonId: lesson.itemId, topicIds: [TOPIC] };
       const { options: _none, ...noOptions } = mc;

@@ -16,6 +16,8 @@ printf '\n[studio]\nport = 55323\n\n[local_smtp]\nport = 55324\n' >> "$STACK/sup
 ln -sfn "$PWD/supabase/migrations" "$STACK/supabase/migrations"
 
 sb start
+# A stack that already ran keeps its database, so `start` alone would leave out newer migrations.
+sb migration up --local
 eval "$(sb status -o env | sed -n 's/^\([A-Z0-9_]*\)=/export \1=/p')"
 export DB_PORT=55322
 

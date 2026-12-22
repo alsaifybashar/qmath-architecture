@@ -14,11 +14,14 @@ export interface CatalogRow {
   /** In the requested locale; null for a course saved without a title. */
   title: string | null;
   premium: boolean;
+  topics: { topicId: string; title: string }[];
 }
 export interface OutlineCourse {
   id: string;
   slug: string;
   title: string | null;
+  /** `content.courses.chapters`, in order. */
+  chapters: readonly { title: Record<Locale, string>; lessonIds: readonly string[] }[];
 }
 export interface OutlineLessonRow {
   lesson_id: string;
@@ -53,21 +56,28 @@ function courseTitle({ title, slug }: { title: string | null; slug: string }): s
 }
 
 export function toCatalog(locale: Locale, rows: readonly CatalogRow[]): Catalog {
-  return { locale, courses: rows.map((r) => ({ courseId: r.course_id, title: courseTitle(r), premium: r.premium })) };
+  return { locale, courses: rows.map((r) => ({ courseId: r.course_id, title: courseTitle(r), premium: r.premium, topics: r.topics })) };
 }
 
-/** Chapters come from `chapter: {id, title}` on each published lesson body, in lesson order; without one, a single chapter. */
-export function toOutline(course: OutlineCourse, rows: readonly OutlineLessonRow[]): CourseOutline {
+/**
+ * The course's chapters that hold a published lesson, each with its lessons in lesson order. A lesson outside them goes
+ * after them, in the `chapter: {id, title}` of its body (the dev seed), else in one chapter named after the course.
+ */
+export function toOutline(locale: Locale, course: OutlineCourse, rows: readonly OutlineLessonRow[]): CourseOutline {
   const title = courseTitle(course);
-  const chapters = new Map<string, CourseOutline['chapters'][number]>();
+  const chapterId = (index: number) => `${course.id}-${index + 1}`;
+  const chapters = new Map<string, CourseOutline['chapters'][number]>(
+    course.chapters.map((c, i) => [chapterId(i), { chapterId: chapterId(i), title: c.title[locale], lessons: [] }]),
+  );
+  const placed = new Map(course.chapters.flatMap((c, i) => c.lessonIds.map((id) => [id, chapterId(i)] as const)));
   for (const row of rows) {
     const chapter = record(record(row.body)['chapter']);
-    const id = text(chapter['id']) || course.id;
+    const id = placed.get(row.lesson_id) ?? (text(chapter['id']) || course.id);
     const entry = chapters.get(id) ?? { chapterId: id, title: text(chapter['title']) || title, lessons: [] };
     entry.lessons.push({ lessonId: row.lesson_id, title: text(record(row.body)['title']), premium: row.premium });
     chapters.set(id, entry);
   }
-  return { courseId: course.id, title, chapters: [...chapters.values()] };
+  return { courseId: course.id, title, chapters: [...chapters.values()].filter((c) => c.lessons.length > 0) };
 }
 
 export function toLesson(row: LessonRow): Lesson {

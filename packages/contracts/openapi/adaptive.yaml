@@ -96,6 +96,7 @@ components:
         recommendationId: { $ref: 'shared.yaml#/components/schemas/Id' }
         type: { type: string, description: 'Kind of item to study, for example lesson, exercise or exam.' }
         id: { $ref: 'shared.yaml#/components/schemas/Id' }
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'The course of the item; absent when adaptive has no published copy of it.' }
         reasonCode: { type: string }
         reason: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
     RecommendationList:

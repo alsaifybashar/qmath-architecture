@@ -54,10 +54,11 @@ function parse<S extends z.ZodType>(schema: S, raw: string): z.infer<S> {
   return result.data;
 }
 
-const toRecommendation = (r: RecommendationRow) => ({
+const toRecommendation = (r: RecommendationRow, courses: Map<string, string>) => ({
   recommendationId: r.recommendation_id,
   type: r.item_type,
   id: r.item_id,
+  ...(courses.has(r.item_id) ? { courseId: courses.get(r.item_id) } : {}),
   reasonCode: r.reason_code,
   reason: reasonText(r.reason_code),
 });
@@ -85,9 +86,16 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
 
   const ok = (body: unknown): HttpResult => ({ status: 200, body, headers: HEADERS });
 
+  /** The topic graph is module data, not student-readable, so the courses are read as the system actor. */
+  async function withCourses(rows: RecommendationRow[]) {
+    if (rows.length === 0) return [];
+    const courses = await deps.db.run(system, (tx) => repo.itemCourses(tx, rows.map((r) => r.item_id)));
+    return rows.map((r) => toRecommendation(r, courses));
+  }
+
   const getDashboard: AdaptiveHandler = async (request) => {
     const c = await caller(request);
-    const body = await deps.db.run(c.student, async (tx) => {
+    const { top, body } = await deps.db.run(c.student, async (tx) => {
       const [summary, topics, habits, top] = [
         await repo.dashboardSummary(tx, c.uid),
         await repo.mastery(tx, c.uid, undefined),
@@ -95,20 +103,23 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
         await repo.recommendations(tx, c.uid, 1),
       ];
       return {
-        progress: progressOf(summary?.summary),
-        ...strengthsAndWeaknesses(topics.map(toMastery)),
-        studyHabits: studyHabits(habits),
-        streak: { current: summary?.current_streak ?? 0, longest: summary?.longest_streak ?? 0 },
-        ...(top[0] ? { topRecommendation: toRecommendation(top[0]) } : {}),
+        top,
+        body: {
+          progress: progressOf(summary?.summary),
+          ...strengthsAndWeaknesses(topics.map(toMastery)),
+          studyHabits: studyHabits(habits),
+          streak: { current: summary?.current_streak ?? 0, longest: summary?.longest_streak ?? 0 },
+        },
       };
     });
-    return ok(body);
+    const [topRecommendation] = await withCourses(top);
+    return ok({ ...body, ...(topRecommendation ? { topRecommendation } : {}) });
   };
 
   const listRecommendations: AdaptiveHandler = async (request) => {
     const c = await caller(request);
     const rows = await deps.db.run(c.student, (tx) => repo.recommendations(tx, c.uid, RECOMMENDATIONS));
-    return ok({ items: rows.map(toRecommendation) });
+    return ok({ items: await withCourses(rows) });
   };
 
   const dismissRecommendation: AdaptiveHandler<{ recommendationId: string }> = async (request, ctx, { recommendationId }) => {
