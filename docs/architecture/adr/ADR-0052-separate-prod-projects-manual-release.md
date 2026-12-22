@@ -22,6 +22,7 @@
 
 ## Consequences
 - **Accepted risk:** anyone, or any agent, with write access to the repository or with the maintainer's token can start a release or an `ops-run` action. No second click stops them. Mitigations: `main` only, the typed confirmation, the dev job of the same run, the destructive-migration label, the freeze flag and RB-03. Agents start a release only when the maintainer asks for that release.
+- **Accepted risk:** the Vercel and Supabase tokens in the GitHub environment `dev` belong to the same team and account as production, so they can reach the production projects. `dev` must therefore be limited to the branch `main` as well.
 - Production has its own firewall rules, domains, cron jobs and variables, and each setting is made twice.
 - The AWS trust of the prod roles names the new projects (`ops/aws/vercel-oidc-trust-prod-*.json`), so the dev projects cannot assume them.
 - **Revert trigger:** when required reviewers become available, or a second maintainer joins, a new ADR brings the approval back (ADR-0048, "Revert trigger").
