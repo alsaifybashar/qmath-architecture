@@ -103,7 +103,7 @@ describe('public catalogue routes', () => {
 
   it('builds an outline grouped by chapter', async () => {
     const { api } = setup(() => [
-      { lesson_id: 'l1', premium: false, body: { title: 'A', chapter: { id: 'ch1', title: 'One' } }, slug: 'calculus', title: null },
+      { lesson_id: 'l1', premium: false, body: { title: 'A', chapter: { id: 'ch1', title: 'One' } }, slug: 'calculus', title: null, chapters: [] },
       { lesson_id: 'l2', premium: true, body: { title: 'B', chapter: { id: 'ch1', title: 'One' } }, slug: 'calculus', title: null },
       { lesson_id: 'l3', premium: true, body: { title: 'C' }, slug: 'calculus', title: null },
     ]);

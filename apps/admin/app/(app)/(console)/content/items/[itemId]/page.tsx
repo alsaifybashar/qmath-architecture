@@ -8,7 +8,7 @@ import { GET as getVersion } from '../../../../../api/admin/v1/cms/items/[itemId
 import { GET as getPreview } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/preview/route';
 import { AssetUpload, Editor, type Draft } from '../../../../../../features/cms/editor';
 import { cmsMessages, missingText, outcome } from '../../../../../../features/cms/messages';
-import { PublishJob, SavedPreview, VersionHistory, WorkflowForm } from '../../../../../../features/cms/views';
+import { EditLessonForm, PublishJob, SavedPreview, VersionHistory, WorkflowForm } from '../../../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../../../features/ops/admin-call';
 import { Notice } from '../../../../../../features/ops/views';
 import '../../../../../../features/ops/ops.css';
@@ -143,6 +143,12 @@ export default async function ItemPage({
         </p>
       ) : editor ? (
         <section aria-labelledby="qc-editor">
+          {itemType === 'lesson' && courseId !== undefined ? (
+            <details>
+              <summary>{m.editLesson}</summary>
+              <EditLessonForm item={item.body} courseId={courseId} m={m} />
+            </details>
+          ) : null}
           <h2 id="qc-editor">{from === undefined ? m.newDraft : `${m.editFrom} ${from}`}</h2>
           {source !== undefined && !source.ok ? (
             <p role="alert" className="qo-error">

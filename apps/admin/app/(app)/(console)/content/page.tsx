@@ -3,16 +3,17 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { GET as listCourses } from '../../../api/admin/v1/cms/courses/route';
 import { cmsMessages, outcome } from '../../../../features/cms/messages';
-import { CreateForm, EditCourseForm } from '../../../../features/cms/views';
+import { ChapterForm, CreateForm, EditCourseForm, LessonList } from '../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../features/ops/admin-call';
 import { Notice } from '../../../../features/ops/views';
 import '../../../../features/ops/ops.css';
 
 type CmsCoursePage = AdminComponents['schemas']['CmsCoursePage'];
 
+const inChapter = (course: CmsCoursePage['items'][number], lessonId: string) => course.chapters.some((ch) => ch.lessonIds.includes(lessonId));
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
-/** Courses with their chapters and lessons; exercises and exam items open by ID. Each route checks the role again. */
+/** Courses with their chapters and every lesson; exercises and exam items open by ID. Each route checks the role again. */
 export default async function ContentPage({
   searchParams,
 }: {
@@ -66,18 +67,24 @@ export default async function ContentPage({
                 <h4>
                   {m.chapter} {i + 1}: {ch.title.en} / {ch.title.sv}
                 </h4>
-                <ul>
-                  {ch.lessonIds.map((id) => (
-                    <li key={id}>
-                      <Link href={`/content/items/${id}`}>
-                        <code>{id}</code>
-                      </Link>{' '}
-                      <Link href={`/content/questions?course=${c.courseId}&lesson=${id}`}>{m.newExercise}</Link>
-                    </li>
-                  ))}
-                </ul>
+                <LessonList course={c} show={(id) => ch.lessonIds.includes(id)} m={m} />
+                <details>
+                  <summary>
+                    {m.editChapter}
+                    <span className="qo-sr">
+                      : {ch.title.en} / {ch.title.sv}
+                    </span>
+                  </summary>
+                  <ChapterForm course={c} index={i} m={m} />
+                </details>
               </div>
             ))}
+            {c.lessons.every((l) => inChapter(c, l.lessonId)) ? null : (
+              <>
+                <h4>{c.chapters.length === 0 ? m.lessons : m.outsideChapters}</h4>
+                <LessonList course={c} show={(id) => !inChapter(c, id)} m={m} />
+              </>
+            )}
             <p>
               <Link href={`/content/questions?course=${c.courseId}`}>{m.newExamQuestion}</Link>
               {' '}
@@ -86,6 +93,10 @@ export default async function ContentPage({
             <details>
               <summary>{m.editCourse}</summary>
               <EditCourseForm course={c} m={m} />
+            </details>
+            <details>
+              <summary>{m.newChapter}</summary>
+              <ChapterForm course={c} m={m} />
             </details>
             <details>
               <summary>{m.newLesson}</summary>

@@ -58,7 +58,7 @@ describe('buildArtifacts', () => {
 
   it('links each outline lesson to its bundle', () => {
     const hash = 'a'.repeat(64);
-    const outline = buildOutline('en', { id: COURSE, slug: 'calculus-one', title: null }, [{ lesson_id: ITEM, premium: true, body: { title: 'Limits' }, content_hash: hash }]);
+    const outline = buildOutline('en', { id: COURSE, slug: 'calculus-one', title: null, chapters: [] }, [{ lesson_id: ITEM, premium: true, body: { title: 'Limits' }, content_hash: hash }]);
     expect(outline.chapters[0]?.lessons[0]).toEqual({
       lessonId: ITEM, title: 'Limits', premium: true, bundlePath: `/content/v1/premium/en/courses/${COURSE}/${hash}/${ITEM}.json`,
     });
@@ -90,7 +90,7 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
     if (text.includes('from content.publish_jobs j')) return job ? [job] : [];
     if (text.startsWith('select locale, status, body')) return Array.isArray(version) ? version : version ? [version] : [];
     if (text.includes('from content.questions')) return s.question === null ? [] : [s.question ?? bankQuestion];
-    if (text.startsWith('select slug')) return [{ slug: 'calculus-one', title: { en: 'Calculus', sv: 'Analys' } }];
+    if (text.startsWith('select slug')) return [{ slug: 'calculus-one', title: { en: 'Calculus', sv: 'Analys' }, chapters: [{ title: { en: 'Limits', sv: 'Gränser' }, lessonIds: [ITEM] }] }];
     if (text.includes('v.content_hash')) return [{ lesson_id: ITEM, premium: false, body: lessonBody, content_hash: 'b'.repeat(64) }];
     if (text.includes('bool_or(i.premium)')) return [{ course_id: COURSE, slug: 'calculus-one', title: 'Analys', premium: false }];
     return [];

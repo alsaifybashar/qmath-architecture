@@ -15,6 +15,7 @@ type S = AdminComponents['schemas'];
 export type CmsCourse = S['CmsCourse'];
 export type CmsCourseInput = S['CmsCourseCreate'];
 export type CmsLessonInput = S['CmsLessonCreate'];
+export type CmsLessonUpdateInput = S['CmsLessonUpdate'];
 export type CmsItem = S['CmsItem'];
 export type CmsVersion = S['CmsVersion'];
 export type CmsVersionInput = S['CmsVersionCreate'];
@@ -47,6 +48,11 @@ export interface ContentAdminPort {
   getCourse(admin: AdminIdentity, courseId: string): Promise<CmsCourse>;
   updateCourse(admin: AdminIdentity, courseId: string, input: CmsCourseInput): Promise<CmsCourse>;
   createLesson(admin: AdminIdentity, courseId: string, input: CmsLessonInput): Promise<CmsItem>;
+  /**
+   * Renames a lesson and, with `position`, moves it to that place among the course's lessons, renumbering the rest. The
+   * catalogue reads the title from the version body, so students see a new title with the next version of each language.
+   */
+  updateLesson(admin: AdminIdentity, courseId: string, lessonId: string, input: CmsLessonUpdateInput): Promise<CmsItem>;
   getItem(admin: AdminIdentity, itemId: string): Promise<CmsItem>;
   listVersions(admin: AdminIdentity, itemId: string, page: PageRequest): Promise<Page<CmsVersion>>;
   /**
@@ -139,11 +145,14 @@ interface CourseRow {
   description: Bilingual | null;
   premium: boolean;
   chapters: CmsCourse['chapters'];
+  lessons: CmsCourse['lessons'];
   updated_at: Date;
   published: boolean;
 }
 
 const COURSE_COLUMNS = `c.id, c.title, c.description, c.premium, c.chapters, c.updated_at,
+  (select coalesce(jsonb_agg(jsonb_build_object('lessonId', l.id, 'title', coalesce(l.title, '{"en": "", "sv": ""}')) order by l.position, l.id), '[]')
+     from content.items l where l.course_id = c.id and l.item_type = 'lesson') as lessons,
   exists (select 1 from content.items i where i.course_id = c.id and i.unpublished_at is null
           and (i.published_version_en is not null or i.published_version_sv is not null)) as published`;
 
@@ -154,6 +163,7 @@ const toCourse = (r: CourseRow): CmsCourse => ({
   state: r.published ? 'published' : 'draft',
   premium: r.premium,
   chapters: r.chapters,
+  lessons: r.lessons,
   updatedAt: iso(r.updated_at),
 });
 
@@ -211,6 +221,7 @@ const toItem = (r: ItemRow): CmsItem => ({
   ...(r.latest_version !== null ? { latestVersion: r.latest_version } : {}),
   ...(r.published_version !== null ? { publishedVersion: r.published_version } : {}),
   ...(r.question_id !== null ? { questionId: r.question_id } : {}),
+  ...(r.item_type === 'lesson' ? { position: r.position } : {}),
   ...(r.item_type === 'exercise' ? { position: r.position, ...(r.lesson_id !== null ? { lessonId: r.lesson_id } : {}) } : {}),
 });
 
@@ -625,6 +636,34 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
           await tx.query('update content.courses set chapters = $2 where id = $1', [courseId, JSON.stringify(chapters)]);
         }
         return toItem(await findItem(tx, id));
+      });
+    },
+
+    async updateLesson(admin, courseId, lessonId, input) {
+      assertEditor(admin);
+      assertId(courseId);
+      assertId(lessonId);
+      return system(async (tx) => {
+        // createLesson takes the same lock, so two saves never number the lessons at once.
+        const course = await tx.query('select 1 from content.courses where id = $1 and archived_at is null for update', [courseId]);
+        if (course.rows.length === 0) throw problems.notFound();
+        const { rows } = await tx.query<{ id: string }>(
+          `select id from content.items where course_id = $1 and item_type = 'lesson' order by position, id`,
+          [courseId],
+        );
+        const order = rows.map((r) => r.id);
+        if (!order.includes(lessonId)) throw problems.notFound();
+        await tx.query('update content.items set title = $2 where id = $1', [lessonId, input.title]);
+        if (input.position !== undefined) {
+          order.splice(order.indexOf(lessonId), 1);
+          order.splice(input.position, 0, lessonId);
+          await tx.query(
+            `update content.items i set position = o.place - 1 from unnest($1::text[]) with ordinality as o(id, place)
+              where i.id = o.id and i.position <> o.place - 1`,
+            [order],
+          );
+        }
+        return toItem(await findItem(tx, lessonId));
       });
     },
 

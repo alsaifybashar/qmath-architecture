@@ -23,8 +23,30 @@ describe('course title', () => {
       { course_id: 'c2', slug: 'linear-algebra', title: null, premium: true },
     ];
     expect(toCatalog('sv', rows).courses.map((c) => c.title)).toEqual(['Envariabelanalys', 'Linear algebra']);
-    expect(toOutline({ id: 'c1', slug: '01jtestc0vrse', title: 'Envariabelanalys' }, []).title).toBe('Envariabelanalys');
-    expect(toOutline({ id: 'c2', slug: 'linear-algebra', title: null }, []).title).toBe('Linear algebra');
+    expect(toOutline('sv', { id: 'c1', slug: '01jtestc0vrse', title: 'Envariabelanalys', chapters: [] }, []).title).toBe('Envariabelanalys');
+    expect(toOutline('sv', { id: 'c2', slug: 'linear-algebra', title: null, chapters: [] }, []).title).toBe('Linear algebra');
+  });
+});
+
+describe('course chapters', () => {
+  const chapters = [
+    { title: { en: 'Limits', sv: 'Gränsvärden' }, lessonIds: ['l3', 'l1'] },
+    { title: { en: 'Empty', sv: 'Tomt' }, lessonIds: ['draft'] },
+    { title: { en: 'Series', sv: 'Serier' }, lessonIds: ['l2'] },
+  ];
+  const rows = ['l1', 'l2', 'l3', 'l4'].map((id) => ({ lesson_id: id, premium: false, body: { title: id } }));
+  const shape = (locale: 'en' | 'sv') =>
+    toOutline(locale, { id: 'c', slug: 'c', title: 'Course', chapters }, rows).chapters.map((c) => [c.chapterId, c.title, c.lessons.map((l) => l.lessonId)]);
+
+  it('come in course order and in the locale, with lessons in lesson order and the lessons outside them last', () => {
+    expect(shape('sv')).toEqual([['c-1', 'Gränsvärden', ['l1', 'l3']], ['c-3', 'Serier', ['l2']], ['c', 'Course', ['l4']]]);
+    expect(shape('en').map((c) => c[1])).toEqual(['Limits', 'Series', 'Course']);
+  });
+
+  it('win over a chapter in the lesson body, which still groups lessons outside them', () => {
+    const inBody = rows.map((r) => ({ ...r, body: { title: r.lesson_id, chapter: { id: 'ch1', title: 'Basics' } } }));
+    const outline = toOutline('en', { id: 'c', slug: 'c', title: 'Course', chapters }, inBody);
+    expect(outline.chapters.map((c) => [c.title, c.lessons.length])).toEqual([['Limits', 2], ['Series', 1], ['Basics', 1]]);
   });
 });
 
@@ -32,7 +54,7 @@ describe('toLesson / toOutline on malformed bodies', () => {
   it('falls back to empty text rather than throwing', () => {
     const lesson = toLesson({ lesson_id: 'l', course_id: 'c', premium: false, topic_ids: [], version: 1, body: null });
     expect(lesson).toEqual({ lessonId: 'l', courseId: 'c', version: 1, title: '', body: '' });
-    const outline = toOutline({ id: 'c', slug: 'a-b', title: null }, [{ lesson_id: 'l', premium: false, body: 'x' }]);
+    const outline = toOutline('sv', { id: 'c', slug: 'a-b', title: null, chapters: [] }, [{ lesson_id: 'l', premium: false, body: 'x' }]);
     expect(outline.chapters[0]).toEqual({ chapterId: 'c', title: 'A b', lessons: [{ lessonId: 'l', title: '', premium: false }] });
   });
 });

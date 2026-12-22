@@ -54,6 +54,23 @@ describe('CMS routes', () => {
     expect(portCalls).toHaveLength(1);
   });
 
+  it('renames and moves a lesson against CmsLessonUpdate, editors only', async () => {
+    const { api, portCalls, audits } = build(['cms-editor']);
+    const at = `/courses/${COURSE}/lessons/${ITEM}`;
+    const ids = args({ courseId: COURSE, lessonId: ITEM });
+    const body = { title: { en: 'Limits', sv: 'Gränsvärden' }, position: 2 };
+    expect((await invoke(api.updateCmsLesson, req(at, 'PUT', body), ids)).status).toBe(200);
+    expect(portCalls).toEqual([['updateLesson', COURSE, ITEM, body]]);
+    expect(audits[1]).toMatchObject({ action: 'cms.lesson.update', targetType: 'item', targetId: ITEM });
+    for (const bad of [{ position: 1 }, { ...body, position: -1 }, { ...body, position: 1.5 }, { ...body, premium: true }]) {
+      expect((await invoke(api.updateCmsLesson, req(at, 'PUT', bad), ids)).status).toBe(400);
+    }
+    expect((await invoke(api.updateCmsLesson, req(at, 'PUT', body), args({ courseId: COURSE, lessonId: 'x' }))).status).toBe(404);
+    const reviewer = build(['cms-reviewer']);
+    expect((await invoke(reviewer.api.updateCmsLesson, req(at, 'PUT', body), ids)).status).toBe(403);
+    expect([...portCalls.slice(1), ...reviewer.portCalls]).toEqual([]);
+  });
+
   it('saves a draft version up to the contract limits', async () => {
     const { api, portCalls } = build();
     const draft = { locale: 'sv', body: '# Hej', changeNote: 'First' };

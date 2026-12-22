@@ -371,6 +371,27 @@ paths:
         '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
         '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}/lessons/{lessonId}:
+    put:
+      operationId: updateCmsLesson
+      summary: Rename or move a lesson
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: '#/components/parameters/LessonId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsLessonUpdate' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsItem' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/cms/items/{itemId}:
     get:
       operationId: getCmsItem
@@ -935,6 +956,7 @@ components:
     UserId: { name: userId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     RequestId: { name: requestId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     CourseId: { name: courseId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    LessonId: { name: lessonId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     ItemId: { name: itemId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     Version: { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
     QuestionId: { name: questionId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
@@ -1112,7 +1134,7 @@ components:
         premium: { type: boolean }
         chapters:
           type: array
-          description: Ordered structure of chapters and lesson IDs.
+          description: Ordered chapters and the lessons in each. Within a chapter, students see the lessons in the order of `CmsCourse.lessons`.
           items:
             type: object
             required: [title, lessonIds]
@@ -1122,7 +1144,7 @@ components:
               lessonIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
     CmsCourse:
       type: object
-      required: [courseId, title, state, premium, chapters]
+      required: [courseId, title, state, premium, chapters, lessons]
       properties:
         courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
         title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
@@ -1137,6 +1159,15 @@ components:
             properties:
               title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
               lessonIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        lessons:
+          type: array
+          description: Every lesson of the course in order, in a chapter or not.
+          items:
+            type: object
+            required: [lessonId, title]
+            properties:
+              lessonId: { $ref: 'shared.yaml#/components/schemas/Id' }
+              title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
         updatedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
     CmsCoursePage:
       type: object
@@ -1152,6 +1183,13 @@ components:
         title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
         chapterIndex: { type: integer, minimum: 0 }
         premium: { type: boolean }
+    CmsLessonUpdate:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        position: { type: integer, minimum: 0, description: "The lesson's new place among the course's lessons, from 0; the others are renumbered. A place past the end is the last. Unchanged when absent." }
     CmsItemType:
       type: string
       enum: [lesson, exercise, visualization, examQuestion, examTemplate]
@@ -1168,7 +1206,7 @@ components:
         publishedVersion: { type: integer, minimum: 1 }
         questionId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'examQuestion and exercise items: the question that backs the item (ADR-0049).' }
         lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'exercise items: the lesson of the latest version (ADR-0049).' }
-        position: { type: integer, minimum: 0, description: "exercise items: order among the lesson's exercises (ADR-0049)." }
+        position: { type: integer, minimum: 0, description: "exercise items: order among the lesson's exercises (ADR-0049); lesson items: order among the course's lessons." }
     CmsVersionCreate:
       type: object
       required: [locale, body, changeNote]

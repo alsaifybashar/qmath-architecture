@@ -9,6 +9,7 @@ import type {
   CmsCourseInput,
   CmsExamTemplateInput,
   CmsLessonInput,
+  CmsLessonUpdateInput,
   CmsVersionInput,
   ContentAdminPort,
   ExamQuestionInput,
@@ -19,7 +20,7 @@ import type {
 
 /** Next.js 15 passes dynamic segments as a promise. */
 export interface CmsRouteArgs {
-  params: Promise<{ courseId?: string; itemId?: string; version?: string; questionId?: string; templateId?: string }>;
+  params: Promise<{ courseId?: string; lessonId?: string; itemId?: string; version?: string; questionId?: string; templateId?: string }>;
 }
 
 const bilingual = z.strictObject({ en: z.string(), sv: z.string() });
@@ -33,6 +34,9 @@ const courseSchema = z.strictObject({
   chapters: z.array(z.strictObject({ title: bilingual, lessonIds: z.array(ulidSchema) })).optional(),
 });
 const lessonSchema = z.strictObject({ title: bilingual, chapterIndex: z.number().int().min(0).optional(), premium: z.boolean().optional() });
+/** content.items.position is a Postgres integer. */
+const position = z.number().int().min(0).max(2_147_483_647).optional();
+const lessonUpdateSchema = z.strictObject({ title: bilingual, position });
 const versionSchema = z.strictObject({
   locale: z.enum(['en', 'sv']),
   body: z.string().max(200_000),
@@ -61,8 +65,6 @@ const questionSchema = z.strictObject({
   premium: z.boolean().optional(),
 });
 const examQuestionSchema = questionSchema.extend({ topicIds: z.array(opaqueId).min(1).max(20) });
-/** content.items.position is a Postgres integer. */
-const position = z.number().int().min(0).max(2_147_483_647).optional();
 const exerciseAttachSchema = z.strictObject({ lessonId: opaqueId, position });
 const exerciseSchema = questionSchema.extend(exerciseAttachSchema.shape);
 const questionUpdateSchema = questionSchema.extend({ lessonId: opaqueId.optional(), position });
@@ -97,7 +99,7 @@ function checkQuery(request: Request, allowed: readonly string[]): URLSearchPara
   return params;
 }
 
-async function idOf(args: CmsRouteArgs, name: 'courseId' | 'itemId' | 'questionId' | 'templateId'): Promise<string> {
+async function idOf(args: CmsRouteArgs, name: 'courseId' | 'lessonId' | 'itemId' | 'questionId' | 'templateId'): Promise<string> {
   const id = (await args.params)[name];
   if (id === undefined || !ulidSchema.safeParse(id).success) throw problems.notFound();
   return id;
@@ -112,6 +114,7 @@ async function versionOf(args: CmsRouteArgs): Promise<number> {
 const ok = (body: unknown, status = 200): HttpResult => ({ status, body });
 const course = async (_r: Request, args: CmsRouteArgs) => ({ type: 'course', id: await idOf(args, 'courseId') });
 const item = async (_r: Request, args: CmsRouteArgs) => ({ type: 'item', id: await idOf(args, 'itemId') });
+const lesson = async (_r: Request, args: CmsRouteArgs) => ({ type: 'item', id: await idOf(args, 'lessonId') });
 const question = async (_r: Request, args: CmsRouteArgs) => ({ type: 'question', id: await idOf(args, 'questionId') });
 const template = async (_r: Request, args: CmsRouteArgs) => ({ type: 'template', id: await idOf(args, 'templateId') });
 
@@ -156,6 +159,10 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
     /** `POST /v1/cms/courses/{courseId}/lessons`: 201. */
     createCmsLesson: write(EDITOR, 'cms.lesson.create', course, async (ctx, raw, args) =>
       ok(await port.createLesson(ctx.admin, await idOf(args, 'courseId'), parse<CmsLessonInput>(lessonSchema, raw)), 201),
+    ),
+    /** `PUT /v1/cms/courses/{courseId}/lessons/{lessonId}`: title and place, at once. */
+    updateCmsLesson: write(EDITOR, 'cms.lesson.update', lesson, async (ctx, raw, args) =>
+      ok(await port.updateLesson(ctx.admin, await idOf(args, 'courseId'), await idOf(args, 'lessonId'), parse<CmsLessonUpdateInput>(lessonUpdateSchema, raw))),
     ),
     /** `GET /v1/cms/items/{itemId}`. */
     getCmsItem: withAdmin({ groups: EDITOR, action: 'cms.item.view', target: item }, async (ctx, args: CmsRouteArgs) => {

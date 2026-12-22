@@ -48,6 +48,7 @@ for (const route of [
   vi.doMock(`../../app/api/admin/v1/cms/${route}/route`, () => ({ POST: vi.fn() }));
 }
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/route', () => ({ GET: vi.fn(), PUT: vi.fn() }));
+vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/lessons/[lessonId]/route', () => ({ PUT: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/question-bank/[questionId]/route', () => ({ PUT: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route', () => ({ POST: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route', () => ({ POST: vi.fn() }));
@@ -157,6 +158,59 @@ describe('cmsAction', () => {
     expect(calls.map((c) => c.init.method)).toEqual([undefined]);
     await expect(cmsAction(form({ action: 'editCourse', courseId: ID, titleEn: 'a', titleSv: ' ' }))).rejects.toThrow('error=VALIDATION_FAILED');
     expect(calls).toHaveLength(1);
+  });
+
+  describe('chapter', () => {
+    const [L1, L2, L3] = ['01JTESTCMS1ESS0N0000000001', '01JTESTCMS1ESS0N0000000002', '01JTESTCMS1ESS0N0000000003'];
+    const title = { en: 'Calculus', sv: 'Analys' };
+    const description = { en: 'About', sv: 'Om' };
+    const one = { title: { en: 'One', sv: 'Ett' }, lessonIds: [L1, L2] };
+    const two = { title: { en: 'Two', sv: 'Två' }, lessonIds: [L3] };
+    const fields = { action: 'chapter', courseId: ID, updatedAt: 'T1', titleEn: ' New ', titleSv: 'Nytt', place: '1' };
+    const saved = (lessonIds: string[]) => ({ title: { en: 'New', sv: 'Nytt' }, lessonIds });
+    const withLessons = (f: Record<string, string>, ids: string[]) => {
+      const d = form(f);
+      for (const id of ids) d.append('lessonIds', id);
+      return d;
+    };
+    beforeEach(() => {
+      reply = { ok: true, body: { courseId: ID, title, description, state: 'draft', premium: true, chapters: [one, two], lessons: [], updatedAt: 'T1' } };
+    });
+
+    it('adds one at its place, moves the ticked lessons there and sends every other field back unchanged', async () => {
+      await expect(cmsAction(withLessons(fields, [L2]))).rejects.toThrow('redirect:/content?done=chapterSaved&ref=corr-1');
+      expect(calls[1]).toEqual({
+        path: `/cms/courses/${ID}`,
+        init: { method: 'PUT', body: { title, description, premium: true, chapters: [saved([L2]), { ...one, lessonIds: [L1] }, two] } },
+        params: { courseId: ID },
+      });
+    });
+
+    it('replaces the edited one and moves it', async () => {
+      await expect(cmsAction(withLessons({ ...fields, chapterIndex: '0', place: '2' }, [L1]))).rejects.toThrow('done=chapterSaved');
+      expect((calls[1]?.init.body as { chapters: unknown }).chapters).toEqual([two, saved([L1])]);
+    });
+
+    it('writes nothing when the course changed under the form, or a field is invalid', async () => {
+      await expect(cmsAction(form({ ...fields, updatedAt: 'T0' }))).rejects.toThrow('error=COURSE_CHANGED');
+      expect(calls.map((c) => c.init.method)).toEqual([undefined]);
+      for (const bad of [{ titleSv: ' ' }, { place: '0' }, { chapterIndex: '-1' }, { lessonIds: 'x' }]) {
+        await expect(cmsAction(form({ ...fields, ...bad }))).rejects.toThrow('error=VALIDATION_FAILED');
+      }
+      expect(calls).toHaveLength(1);
+    });
+  });
+
+  it('renames and moves a lesson, sending its place from 0, and returns to it with a refusal', async () => {
+    const fields = { action: 'editLesson', courseId: ID, lessonId: ID, titleEn: ' Limits ', titleSv: 'Gränsvärden', place: '3' };
+    await expect(cmsAction(form(fields))).rejects.toThrow(`redirect:/content/items/${ID}?done=lessonSaved&ref=corr-1`);
+    expect(calls).toEqual([
+      { path: `/cms/courses/${ID}/lessons/${ID}`, init: { method: 'PUT', body: { title: { en: 'Limits', sv: 'Gränsvärden' }, position: 2 } }, params: { courseId: ID, lessonId: ID } },
+    ]);
+    reply = { ok: false, status: 404, code: 'NOT_FOUND' };
+    await expect(cmsAction(form(fields))).rejects.toThrow(`redirect:/content/items/${ID}?error=NOT_FOUND&ref=corr-1`);
+    for (const bad of [{ place: '0' }, { place: '' }, { titleEn: '' }]) await expect(cmsAction(form({ ...fields, ...bad }))).rejects.toThrow('error=VALIDATION_FAILED');
+    expect(calls).toHaveLength(2);
   });
 
   it('creates a lesson in a chapter and opens it in the editor', async () => {

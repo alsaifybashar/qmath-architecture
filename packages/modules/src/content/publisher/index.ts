@@ -2,7 +2,7 @@ import { PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import { MAX_READS, type Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
-import { toCatalog, type Locale } from '../domain/catalog.js';
+import { toCatalog, type Locale, type OutlineCourse } from '../domain/catalog.js';
 import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
 import { emitContentPublished } from '../events/producers.js';
 import { catalogRows } from '../repo/content-repo.js';
@@ -78,10 +78,13 @@ async function deadLetter(tx: Sql, msg: QueueMessage): Promise<void> {
 }
 
 async function writeOutlinesAndCatalogs(tx: Sql, store: PublishStore, courseId: string): Promise<string[]> {
-  const { rows: courses } = await tx.query<{ slug: string; title: Record<Locale, string> | null }>('select slug, title from content.courses where id = $1', [courseId]);
+  const { rows: courses } = await tx.query<{ slug: string; title: Record<Locale, string> | null; chapters: OutlineCourse['chapters'] }>(
+    'select slug, title, chapters from content.courses where id = $1',
+    [courseId],
+  );
   const paths: string[] = [];
   for (const locale of LOCALES) {
-    const course = { id: courseId, slug: courses[0]?.slug ?? courseId.toLowerCase(), title: courses[0]?.title?.[locale] ?? null };
+    const course = { id: courseId, slug: courses[0]?.slug ?? courseId.toLowerCase(), title: courses[0]?.title?.[locale] ?? null, chapters: courses[0]?.chapters ?? [] };
     const { rows } = await tx.query<OutlineLesson>(
       `select i.id as lesson_id, i.premium, v.body, v.content_hash
          from content.items i

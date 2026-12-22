@@ -12,6 +12,7 @@ import { POST as createExerciseRoute } from '../../app/api/admin/v1/cms/courses/
 import { POST as attachExamQuestionRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/exam-question/route';
 import { POST as attachExerciseRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/exercise/route';
 import { POST as createLessonRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/lessons/route';
+import { PUT as updateLessonRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/lessons/[lessonId]/route';
 import { POST as createTemplateRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route';
 import { PUT as updateTemplateRoute } from '../../app/api/admin/v1/cms/exam-templates/[templateId]/route';
 import { PUT as updateQuestionRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/route';
@@ -28,6 +29,8 @@ import { ASSET_MAX_BYTES, ASSET_TYPES, parseWidgets } from './widgets';
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const VERSION = /^[1-9]\d{0,8}$/;
 const POSITION = /^\d{1,9}$/;
+/** A place in a list as people count it, from 1. */
+const PLACE = /^[1-9]\d{0,3}$/;
 const TOTP_CODE = /^\d{6}$/;
 const TUTOR_MODES = ['hint', 'socratic', 'full', 'off'];
 /** api.md's publish `extra.missing[]` entries (ADR-0047). */
@@ -64,8 +67,26 @@ async function stepUp(code: string): Promise<boolean> {
   return (await auth.mfa.challengeAndVerify({ factorId, code })).error === null;
 }
 
+type CmsCourse = AdminComponents['schemas']['CmsCourse'];
+
 /**
- * The review workflow, creating courses and lessons, and editing a course's title and description. Server Actions can be
+ * The course PUT replaces the whole course, so everything `change` leaves out goes back as it is saved now.
+ * shortcut: a lesson created between this read and the PUT drops off its chapter (students still see the lesson); let the PUT keep omitted fields if editors hit it.
+ */
+async function updateCourse(courseId: string, done: string, change: (course: CmsCourse) => Record<string, unknown> | undefined): Promise<never> {
+  const path = `/cms/courses/${courseId}`;
+  const params = { params: Promise.resolve({ courseId }) };
+  const current = await callAdmin<CmsCourse, [typeof params]>(getCourseRoute as Handler, path, {}, params);
+  if (!current.ok) redirect(`/content?error=${encodeURIComponent(current.code)}${refOf(current.correlationId)}`);
+  const { title, description, chapters, premium } = current.body;
+  const changed = change(current.body);
+  if (changed === undefined) redirect('/content?error=COURSE_CHANGED');
+  const r = await callAdmin(updateCourseRoute as Handler, path, { method: 'PUT', body: { title, description, chapters, premium, ...changed } }, params);
+  redirect(`/content?${r.ok ? `done=${done}` : `error=${encodeURIComponent(r.code)}`}${refOf(r.correlationId)}`);
+}
+
+/**
+ * The review workflow, creating courses and lessons, and editing a course, its chapters and a lesson's title and place. Server Actions can be
  * called directly, so each checks the section first; the route checks the role (editor or reviewer), the state,
  * reviewer ≠ author, and writes the audit rows.
  */
@@ -80,17 +101,38 @@ export async function cmsAction(formData: FormData): Promise<void> {
   if (name === 'editCourse') {
     const courseId = field(formData, 'courseId');
     if (!ULID.test(courseId) || title.en === '' || title.sv === '') redirect('/content?error=VALIDATION_FAILED');
-    const path = `/cms/courses/${courseId}`;
-    const params = { params: Promise.resolve({ courseId }) };
-    // The PUT replaces the whole course, so the chapters and premium saved now go back with it.
-    // shortcut: a lesson created between this read and the PUT drops off the course's list (the lesson survives); let the PUT keep omitted fields if editors hit it.
-    const current = await callAdmin<AdminComponents['schemas']['CmsCourse'], [typeof params]>(getCourseRoute as Handler, path, {}, params);
-    if (!current.ok) redirect(`/content?error=${encodeURIComponent(current.code)}${refOf(current.correlationId)}`);
-    const { chapters, premium } = current.body;
     const description = { en: field(formData, 'descriptionEn').trim(), sv: field(formData, 'descriptionSv').trim() };
-    const body = { title, ...(description.en === '' && description.sv === '' ? {} : { description }), chapters, premium };
-    const r = await callAdmin(updateCourseRoute as Handler, path, { method: 'PUT', body }, params);
-    redirect(`/content?${r.ok ? 'done=courseSaved' : `error=${encodeURIComponent(r.code)}`}${refOf(r.correlationId)}`);
+    await updateCourse(courseId, 'courseSaved', () => ({ title, description: description.en === '' && description.sv === '' ? undefined : description }));
+  }
+  if (name === 'chapter') {
+    const courseId = field(formData, 'courseId');
+    const index = field(formData, 'chapterIndex');
+    const place = field(formData, 'place');
+    const lessonIds = formData.getAll('lessonIds').map(String);
+    if (!ULID.test(courseId) || !/^(\d{1,4})?$/.test(index) || !PLACE.test(place) || title.en === '' || title.sv === '' || !lessonIds.every((id) => ULID.test(id))) {
+      redirect('/content?error=VALIDATION_FAILED');
+    }
+    await updateCourse(courseId, 'chapterSaved', (course) => {
+      // The form names the chapter by its index, which another save may have moved.
+      if (course.updatedAt !== field(formData, 'updatedAt')) return undefined;
+      // A lesson sits in one chapter, so ticking it here takes it out of the others.
+      const chapters = course.chapters
+        .filter((_, i) => index === '' || i !== Number(index))
+        .map((c) => ({ title: c.title, lessonIds: c.lessonIds.filter((id) => !lessonIds.includes(id)) }));
+      chapters.splice(Number(place) - 1, 0, { title, lessonIds });
+      return { chapters };
+    });
+  }
+  if (name === 'editLesson') {
+    const courseId = field(formData, 'courseId');
+    const lessonId = field(formData, 'lessonId');
+    const place = field(formData, 'place');
+    if (!ULID.test(courseId) || !ULID.test(lessonId)) redirect('/content?error=VALIDATION_FAILED');
+    if (!PLACE.test(place) || title.en === '' || title.sv === '') redirect(`/content/items/${lessonId}?error=VALIDATION_FAILED`);
+    const r = await callAdmin(updateLessonRoute as Handler, `/cms/courses/${courseId}/lessons/${lessonId}`, { method: 'PUT', body: { title, position: Number(place) - 1 } }, {
+      params: Promise.resolve({ courseId, lessonId }),
+    });
+    redirect(`/content/items/${lessonId}?${r.ok ? 'done=lessonSaved' : `error=${encodeURIComponent(r.code)}`}${refOf(r.correlationId)}`);
   }
   if (name === 'lesson') {
     const courseId = field(formData, 'courseId');

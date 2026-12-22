@@ -24,11 +24,11 @@ export async function catalogRows(tx: Sql, locale: Locale): Promise<CatalogRow[]
 
 export async function outlineLessons(tx: Sql, courseId: string, locale: Locale): Promise<{ course: OutlineCourse | undefined; lessons: OutlineLessonRow[] }> {
   const { rows } = await tx.query<OutlineLessonRow & Omit<OutlineCourse, 'id'>>(
-    `select i.id as lesson_id, i.premium, v.body, c.slug, c.title ->> $1::text as title ${PUBLISHED_LESSON} and c.id = $2 order by i.position, i.id`,
+    `select i.id as lesson_id, i.premium, v.body, c.slug, c.title ->> $1::text as title, c.chapters ${PUBLISHED_LESSON} and c.id = $2 order by i.position, i.id`,
     [locale, courseId],
   );
   const first = rows[0];
-  return { course: first ? { id: courseId, slug: first.slug, title: first.title } : undefined, lessons: rows };
+  return { course: first ? { id: courseId, slug: first.slug, title: first.title, chapters: first.chapters } : undefined, lessons: rows };
 }
 
 export async function publishedLesson(tx: Sql, courseId: string | undefined, lessonId: string, locale: Locale): Promise<LessonRow | undefined> {

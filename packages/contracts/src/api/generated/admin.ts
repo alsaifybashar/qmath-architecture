@@ -157,6 +157,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cms/courses/{courseId}/lessons/{lessonId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename or move a lesson */
+        put: operations["updateCmsLesson"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cms/exam-templates": {
         parameters: {
             query?: never;
@@ -936,13 +953,18 @@ export interface components {
             }[];
             courseId: components["schemas"]["Id"];
             description?: components["schemas"]["BilingualText"];
+            /** @description Every lesson of the course in order, in a chapter or not. */
+            lessons: {
+                lessonId: components["schemas"]["Id"];
+                title: components["schemas"]["BilingualText"];
+            }[];
             premium: boolean;
             state: components["schemas"]["CmsState"];
             title: components["schemas"]["BilingualText"];
             updatedAt?: components["schemas"]["Timestamp"];
         };
         CmsCourseCreate: {
-            /** @description Ordered structure of chapters and lesson IDs. */
+            /** @description Ordered chapters and the lessons in each. Within a chapter, students see the lessons in the order of `CmsCourse.lessons`. */
             chapters?: {
                 lessonIds: components["schemas"]["Id"][];
                 title: components["schemas"]["BilingualText"];
@@ -988,7 +1010,7 @@ export interface components {
             latestVersion?: number;
             /** @description exercise items: the lesson of the latest version (ADR-0049). */
             lessonId?: components["schemas"]["Id"];
-            /** @description exercise items: order among the lesson's exercises (ADR-0049). */
+            /** @description exercise items: order among the lesson's exercises (ADR-0049); lesson items: order among the course's lessons. */
             position?: number;
             publishedVersion?: number;
             /** @description examQuestion and exercise items: the question that backs the item (ADR-0049). */
@@ -1001,6 +1023,11 @@ export interface components {
         CmsLessonCreate: {
             chapterIndex?: number;
             premium?: boolean;
+            title: components["schemas"]["BilingualText"];
+        };
+        CmsLessonUpdate: {
+            /** @description The lesson's new place among the course's lessons, from 0; the others are renumbered. A place past the end is the last. Unchanged when absent. */
+            position?: number;
             title: components["schemas"]["BilingualText"];
         };
         CmsPreview: {
@@ -1482,6 +1509,7 @@ export interface components {
         IdempotencyKeyRequired: string;
         ItemId: components["schemas"]["Id"];
         JobId: components["schemas"]["Id"];
+        LessonId: components["schemas"]["Id"];
         Limit: number;
         ModuleName: components["schemas"]["ModuleName"];
         QuestionId: components["schemas"]["Id"];
@@ -1877,6 +1905,43 @@ export interface operations {
         responses: {
             /** @description Lesson created */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    updateCmsLesson: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                courseId: components["parameters"]["CourseId"];
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsLessonUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

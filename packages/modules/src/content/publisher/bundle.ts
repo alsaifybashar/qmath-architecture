@@ -115,7 +115,7 @@ export interface OutlineLesson {
 
 /** The static outline also tells the client where each lesson bundle is, as `bundlePath` under `/content/v1/`. */
 export function buildOutline(locale: Locale, course: OutlineCourse, rows: readonly OutlineLesson[]) {
-  const outline = toOutline(course, rows);
+  const outline = toOutline(locale, course, rows);
   const paths = new Map(rows.map((r) => [r.lesson_id, bundleUrlPath(r.premium, lessonBundlePath(locale, course.id, r.content_hash, r.lesson_id))]));
   return {
     ...outline,

@@ -10,10 +10,10 @@ const ITEM = '01JTEST1TEM00000000000000A';
 const T = new Date('2026-12-12T10:00:00Z');
 const title = { en: 'Limits', sv: 'Gränsvärden' };
 const courseRow = (over: Record<string, unknown> = {}) => ({
-  id: COURSE, title, description: null, premium: false, chapters: [], updated_at: T, published: false, ...over,
+  id: COURSE, title, description: null, premium: false, chapters: [], lessons: [], updated_at: T, published: false, ...over,
 });
 const itemRow = (over: Record<string, unknown> = {}) => ({
-  id: ITEM, item_type: 'lesson', course_id: COURSE, title, published_version: null, unpublished_at: null,
+  id: ITEM, item_type: 'lesson', course_id: COURSE, title, position: 0, published_version: null, unpublished_at: null,
   latest_version: null, latest_status: null, ...over,
 });
 const versionRow = (over: Record<string, unknown> = {}) => ({
@@ -50,6 +50,7 @@ describe('content admin port', () => {
       expect(await code(port.getCourse(who, COURSE))).toBe('FORBIDDEN');
       expect(await code(port.updateCourse(who, COURSE, { title }))).toBe('FORBIDDEN');
       expect(await code(port.createLesson(who, COURSE, { title }))).toBe('FORBIDDEN');
+      expect(await code(port.updateLesson(who, COURSE, ITEM, { title }))).toBe('FORBIDDEN');
       expect(await code(port.getItem(who, ITEM))).toBe('FORBIDDEN');
       expect(await code(port.listVersions(who, ITEM, page))).toBe('FORBIDDEN');
       expect(await code(port.createVersion(who, ITEM, { locale: 'sv', body: 'x', changeNote: 'n' }))).toBe('FORBIDDEN');
@@ -96,7 +97,7 @@ describe('content admin port', () => {
       text.includes('select chapters') ? [{ chapters }] : text.includes('from content.items i') ? [itemRow()] : [],
     );
     const item = await port.createLesson(EDITOR, COURSE, { title, chapterIndex: 0 });
-    expect(item).toEqual({ itemId: ITEM, itemType: 'lesson', courseId: COURSE, title, state: 'draft' });
+    expect(item).toEqual({ itemId: ITEM, itemType: 'lesson', courseId: COURSE, title, state: 'draft', position: 0 });
     const update = calls.find((c) => c.text.startsWith('update content.courses set chapters'));
     expect(JSON.parse(String(update?.values[1]))[0].lessonIds).toHaveLength(1);
   });
@@ -105,6 +106,38 @@ describe('content admin port', () => {
     const { port, calls } = setup((text) => (text.includes('select chapters') ? [{ chapters: [] }] : []));
     expect(await code(port.createLesson(EDITOR, COURSE, { title, chapterIndex: 2 }))).toBe('VALIDATION_FAILED');
     expect(calls.some((c) => c.text.includes('insert into content.items'))).toBe(false);
+  });
+
+  describe('updateLesson', () => {
+    const OTHER = '01JTEST1TEM00000000000000B';
+    const LAST = '01JTEST1TEM00000000000000C';
+    const course = (exists = true) =>
+      setup((text) =>
+        text.startsWith('select 1 from content.courses') ? (exists ? [{}] : []) : text.startsWith('select id from content.items') ? [{ id: ITEM }, { id: OTHER }, { id: LAST }] : text.includes('from content.items i') ? [itemRow()] : [],
+      );
+    const newTitle = { en: 'Limits I', sv: 'Gränsvärden I' };
+
+    it('renames under the course lock and leaves the order alone without a position', async () => {
+      const { port, calls } = course();
+      expect(await port.updateLesson(EDITOR, COURSE, ITEM, { title: newTitle })).toMatchObject({ itemId: ITEM, position: 0 });
+      expect(calls[0]?.text).toContain('for update');
+      expect(calls.find((c) => c.text.startsWith('update content.items set title'))?.values).toEqual([ITEM, newTitle]);
+      expect(calls.some((c) => c.text.includes('set position'))).toBe(false);
+    });
+
+    it.each([[0, [ITEM, OTHER, LAST]], [1, [OTHER, ITEM, LAST]], [99, [OTHER, LAST, ITEM]]])('moves it to place %i and renumbers the rest', async (position, order) => {
+      const { port, calls } = course();
+      await port.updateLesson(EDITOR, COURSE, ITEM, { title: newTitle, position });
+      expect(calls.find((c) => c.text.includes('set position'))?.values).toEqual([order]);
+    });
+
+    it('is 404 for an unknown course and for an item that is not a lesson of it, and writes nothing', async () => {
+      const gone = course(false);
+      expect(await code(gone.port.updateLesson(EDITOR, COURSE, ITEM, { title: newTitle }))).toBe('NOT_FOUND');
+      const { port, calls } = course();
+      expect(await code(port.updateLesson(EDITOR, COURSE, '01JTEST1TEM00000000000000D', { title: newTitle, position: 0 }))).toBe('NOT_FOUND');
+      expect([...gone.calls, ...calls].some((c) => c.text.startsWith('update'))).toBe(false);
+    });
   });
 
   it('reports item state from the publish columns, then the latest version', async () => {
