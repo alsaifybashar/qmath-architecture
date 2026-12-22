@@ -1,0 +1,162 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ApiResult } from '../exams/api';
+import type { Outline } from './bundles';
+import { LessonDoneView } from './lesson-done';
+import { lessonMessages } from './messages';
+import { countDone, loadCourseCounts, loadDoneLessons, markDone, type DoneLessons, type SaveState } from './progress';
+
+const bundles = vi.hoisted(() => ({ done: undefined as ReadonlySet<string> | undefined }));
+const lessonIn = (lessonId: string, title: string) => ({ lessonId, title, premium: false, bundlePath: `/content/v1/en/${lessonId}.json` });
+const outline: Outline = {
+  courseId: 'C',
+  title: 'Calculus',
+  chapters: [
+    { chapterId: 'K1', title: 'Basics', lessons: [lessonIn('L1', 'Limits'), lessonIn('L2', 'Continuity')] },
+    { chapterId: 'K2', title: 'Derivatives', lessons: [lessonIn('L3', 'Chain rule')] },
+  ],
+};
+vi.mock('./use-bundle', () => ({
+  useBundle: (path: string | undefined) => (path === undefined ? { state: 'loading' } : { state: 'ok', data: path.endsWith('outline.json') ? outline : { lessonId: 'L1', version: 1, title: 'Limits', body: '' } }),
+}));
+vi.mock('./use-progress', () => ({ useProgress: () => [bundles.done, () => undefined] }));
+// Every island renders as a marker, so a test sees whether the "Mark as done" button is mounted.
+vi.mock('next/dynamic', () => ({ default: () => (props: { onDone?: unknown }) => (props.onDone ? <i>done-island</i> : null) }));
+const { Chapters, CourseOutlineView, LessonView } = await import('./views');
+
+const m = lessonMessages('en');
+const row = (lessonId: string, status: 'started' | 'completed') => ({ lessonId, status, timeSpentSec: 0, updatedAt: '2026-12-22T10:00:00Z' });
+const ok = <T,>(body: T): ApiResult<T> => ({ ok: true, status: 200, body });
+const refused = (status: number, code = 'X'): ApiResult<never> => ({ ok: false, problem: { status, code } });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  bundles.done = undefined;
+});
+
+describe('markDone', () => {
+  const run = async (responses: (Response | Error)[]) => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => {
+      const next = responses.shift();
+      if (next === undefined || next instanceof Error) throw next ?? new Error('unexpected fetch');
+      return next;
+    });
+    vi.stubGlobal('fetch', fetchImpl);
+    const states: SaveState[] = [];
+    const onDone = vi.fn();
+    const press = () => markDone('L1', (s) => void states.push(s), onDone);
+    await press();
+    return { fetchImpl, states, onDone, press };
+  };
+
+  it('puts status completed to the lesson route', async () => {
+    const { fetchImpl, states, onDone } = await run([Response.json(row('L1', 'completed'))]);
+    const [path, init] = fetchImpl.mock.calls[0] ?? [];
+    expect([path, init?.method, init?.body]).toEqual(['/api/content/v1/progress/lessons/L1', 'PUT', '{"status":"completed"}']);
+    expect(init?.headers).toMatchObject({ 'content-type': 'application/json' });
+    expect(states).toEqual(['saving', 'saved']);
+    expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['a 503', Response.json({ code: 'MAINTENANCE' }, { status: 503 })],
+    ['a network failure', new TypeError('offline')],
+  ])('can be retried after %s', async (_name, failure) => {
+    const { states, onDone, press } = await run([failure, Response.json(row('L1', 'completed'))]);
+    expect(states).toEqual(['saving', 'failed']);
+    expect(onDone).not.toHaveBeenCalled();
+    await press();
+    expect(states.slice(2)).toEqual(['saving', 'saved']);
+    expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it('says so when the session has ended', async () => {
+    const { states, onDone } = await run([Response.json({}, { status: 401 })]);
+    expect(states).toEqual(['saving', 'signedOut']);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
+describe('LessonDoneView', () => {
+  const view = (done: boolean, state: SaveState) => renderToStaticMarkup(<LessonDoneView done={done} state={state} counts={{ done: 1, total: 3 }} m={m} onMark={() => undefined} />);
+
+  it('turns into a done state and announces it', () => {
+    expect(view(false, 'idle')).toContain('aria-disabled="false">Mark as done</button><p role="status"></p>');
+    expect(view(true, 'saved')).toMatch(/aria-disabled="true">.*Lesson done<\/button><p role="status">Saved\. 1 of 3 lessons done\.<\/p>/);
+  });
+
+  it('keeps the button after a failed save, with a message', () => {
+    const html = view(false, 'failed');
+    expect(html).toContain('aria-disabled="false">Mark as done');
+    expect(html).toContain(m.saveFailed);
+  });
+});
+
+describe('loading progress', () => {
+  it('keeps only completed lessons', async () => {
+    expect(await loadDoneLessons('C', async () => ok({ courseId: 'C', lessons: [row('L1', 'completed'), row('L2', 'started')] }))).toEqual(new Set(['L1']));
+  });
+
+  it.each([
+    ['signed out', refused(401)],
+    ['content in maintenance', refused(503, 'MAINTENANCE')],
+    ['an unexpected body', ok({}) as unknown as ApiResult<never>],
+  ])('is undefined when %s', async (_name, result) => {
+    expect(await loadDoneLessons('C', async () => result)).toBeUndefined();
+    expect(await loadCourseCounts('en', async () => result)).toBeUndefined();
+  });
+
+  it('reads the counts per course and never passes the total', async () => {
+    const items = [
+      { courseId: 'A', lessonsCompleted: 1, lessonsTotal: 6 },
+      { courseId: 'B', lessonsCompleted: 3, lessonsTotal: 2 },
+    ];
+    expect(await loadCourseCounts('en', async () => ok({ items }))).toEqual(new Map([['A', { done: 1, total: 6 }], ['B', { done: 2, total: 2 }]]));
+  });
+});
+
+describe('countDone', () => {
+  it.each<[string, Outline, DoneLessons, { done: number; total: number }]>([
+    ['nothing done', outline, new Set(), { done: 0, total: 3 }],
+    ['lessons across chapters', outline, new Set(['L1', 'L3']), { done: 2, total: 3 }],
+    ['a lesson no longer in the outline', outline, new Set(['L1', 'GONE']), { done: 1, total: 3 }],
+    ['a course without lessons', { ...outline, chapters: [] }, new Set(['L1']), { done: 0, total: 0 }],
+  ])('counts %s', (_name, o, done, expected) => {
+    expect(countDone(o, done)).toEqual(expected);
+  });
+});
+
+describe('progress in the pages', () => {
+  const lesson = () => renderToStaticMarkup(<LessonView locale="en" courseId="C" lessonId="L1" />);
+  const course = () => renderToStaticMarkup(<CourseOutlineView locale="en" courseId="C" />);
+
+  it('shows the lesson and the outline but no progress while it is unknown (signed out, loading or down)', () => {
+    for (const html of [lesson(), course()]) {
+      expect(html).toContain('href="/en/courses/C/lessons/L3"');
+      expect(html).toContain('3 lessons');
+      expect(html).not.toMatch(/done-island|<progress|lessons done|qm-mark-open/);
+    }
+    expect(lesson()).toContain('<h1>Limits</h1>');
+  });
+
+  it('shows the button, the ticks and the count once progress is known', () => {
+    bundles.done = new Set(['L2']);
+    expect(lesson()).toContain('done-island');
+    for (const html of [lesson(), course()]) {
+      expect(html).toContain('1 of 3 lessons done');
+      expect(html.match(/qm-lesson-state/g)).toHaveLength(1);
+    }
+  });
+
+  it('links to the next lesson across chapters, and to none after the last', () => {
+    const at = (lessonId: string) => renderToStaticMarkup(<LessonView locale="en" courseId="C" lessonId={lessonId} />);
+    expect(at('L2')).toContain('href="/en/courses/C/lessons/L3">Next: Chain rule</a>');
+    expect(at('L3')).not.toContain('Next:');
+  });
+
+  it('marks the current lesson and survives an empty course', () => {
+    const chapters = (o: Outline) => renderToStaticMarkup(<Chapters outline={o} locale="en" courseId="C" done={undefined} current="L2" />);
+    expect(chapters(outline).match(/aria-current="page"/g)).toHaveLength(1);
+    expect(chapters({ ...outline, chapters: [] })).not.toContain('<li');
+  });
+});
