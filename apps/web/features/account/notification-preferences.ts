@@ -5,8 +5,8 @@ import { call } from '../exercises/api';
 export type Preferences = NotificationsComponents['schemas']['Preferences'];
 
 /**
- * A preference only decides about email. Achievements and product have no email, and billing has none while everything
- * is free, so a control for them would do nothing.
+ * A preference only decides about email. Achievements and product have no email, so a control would do nothing. Billing
+ * is hidden for the free launch, where only an admin's complimentary grant sends one: show it when billing opens.
  */
 export const SHOWN_KINDS = ['reminders', 'digest', 'examResults'] as const satisfies readonly (keyof Preferences)[];
 export type ShownKind = (typeof SHOWN_KINDS)[number];
