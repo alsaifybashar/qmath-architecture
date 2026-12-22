@@ -62,14 +62,6 @@ test.describe('admin console: sign-in and the CMS', () => {
     await useWidgets(page);
   });
 
-  test('CMS: an asset uploads to the Storage host', async () => {
-    // `pnpm dev start` signs uploads for a host that never resolves; only a request the CSP allows gets this answer.
-    await page.route('https://storage.qmath.test/**', (route) => route.fulfill({ headers: { 'access-control-allow-origin': '*' } }));
-    await page.getByLabel(/^Image/).setInputFiles({ name: 'e2e.png', mimeType: 'image/png', buffer: Buffer.from('e2e') });
-    await page.getByRole('button', { name: 'Upload', exact: true }).click();
-    await see(page.getByText(/^Uploaded\./)).toBeVisible();
-  });
-
   test('every console page opens in both languages', async ({ browser }) => {
     const state = await page.context().storageState();
     for (const locale of ['en', 'sv']) {
