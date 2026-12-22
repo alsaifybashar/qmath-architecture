@@ -35,6 +35,7 @@ for (const route of [
   'assets/upload-url',
   'courses',
   'courses/[courseId]/lessons',
+  'courses/[courseId]/topics',
   'courses/[courseId]/exercises',
   'question-bank/[questionId]/exercise',
   'question-bank/[questionId]/exam-question',
@@ -48,6 +49,7 @@ for (const route of [
   vi.doMock(`../../app/api/admin/v1/cms/${route}/route`, () => ({ POST: vi.fn() }));
 }
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/route', () => ({ GET: vi.fn(), PUT: vi.fn() }));
+vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/topics/[topicId]/route', () => ({ PUT: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/lessons/[lessonId]/route', () => ({ PUT: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/question-bank/[questionId]/route', () => ({ GET: vi.fn(), PUT: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route', () => ({ POST: vi.fn() }));
@@ -56,9 +58,10 @@ vi.doMock('../../app/api/admin/v1/cms/exam-templates/[templateId]/route', () => 
 
 const { attachItem, cmsAction, requestUpload, saveDraft, saveQuestion, saveTemplate } = await import('./actions');
 const ID = '01JTESTCMS00000000000000A1';
-const form = (fields: Record<string, string>) => {
+const OTHER = '01JTESTCMS00000000000000A2';
+const form = (fields: Record<string, string | string[]>) => {
   const f = new FormData();
-  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  for (const [k, v] of Object.entries(fields)) for (const one of [v].flat()) f.append(k, one);
   return f;
 };
 
@@ -276,6 +279,29 @@ describe('requestUpload', () => {
   });
 });
 
+describe('topics', () => {
+  const COURSE = '01JTESTCMSC0VRSE0000000001';
+  const fields = { action: 'topic', courseId: COURSE, titleEn: ' Limits ', titleSv: 'Gränsvärden' };
+  const body = { title: { en: 'Limits', sv: 'Gränsvärden' } };
+
+  it('creates a topic, and renames the one it names', async () => {
+    await expect(cmsAction(form(fields))).rejects.toThrow('redirect:/content?done=topicSaved&ref=corr-1');
+    await expect(cmsAction(form({ ...fields, topicId: ID }))).rejects.toThrow('done=topicSaved');
+    expect(calls).toEqual([
+      { path: `/cms/courses/${COURSE}/topics`, init: { method: 'POST', body }, params: { courseId: COURSE } },
+      { path: `/cms/courses/${COURSE}/topics/${ID}`, init: { method: 'PUT', body }, params: { courseId: COURSE, topicId: ID } },
+    ]);
+  });
+
+  it('refuses a malformed ID before the route, and passes the route error on', async () => {
+    await expect(cmsAction(form({ ...fields, courseId: 'x' }))).rejects.toThrow('error=VALIDATION_FAILED');
+    await expect(cmsAction(form({ ...fields, topicId: '../x' }))).rejects.toThrow('error=VALIDATION_FAILED');
+    expect(calls).toEqual([]);
+    reply = { ok: false, status: 404, code: 'NOT_FOUND' };
+    await expect(cmsAction(form(fields))).rejects.toThrow('error=NOT_FOUND');
+  });
+});
+
 describe('saveQuestion', () => {
   const COURSE = '01JTESTCMSC0VRSE0000000001';
   const fields = {
@@ -286,12 +312,12 @@ describe('saveQuestion', () => {
 
   it('creates an exam question under a course with its topics, then opens it in the editor', async () => {
     reply = { ok: true, body: { questionId: ID, version: 1 } };
-    await expect(saveQuestion({}, form({ ...fields, courseId: COURSE, topicIds: `${ID}, ${ID}`, premium: 'true' }))).rejects.toThrow(
+    await expect(saveQuestion({}, form({ ...fields, courseId: COURSE, topicIds: [ID, OTHER], premium: 'true' }))).rejects.toThrow(
       `redirect:/content/questions?edit=${ID}&done=question&ref=corr-1`,
     );
     expect(calls[0]).toEqual({
       path: `/cms/courses/${COURSE}/exam-questions`,
-      init: { method: 'POST', body: { ...written, topicIds: [ID, ID], premium: true } },
+      init: { method: 'POST', body: { ...written, topicIds: [ID, OTHER], premium: true } },
       params: { courseId: COURSE },
     });
   });
@@ -299,10 +325,25 @@ describe('saveQuestion', () => {
   it('creates an exercise of a lesson, leaving empty topics to the lesson, and moves one with a position', async () => {
     reply = { ok: true, body: { questionId: ID, version: 1 } };
     const LESSON = '01JTESTCMS1ESS0N000000000A';
-    await expect(saveQuestion({}, form({ ...fields, courseId: COURSE, lessonId: LESSON, topicIds: '', position: '2' }))).rejects.toThrow('done=question');
+    await expect(saveQuestion({}, form({ ...fields, courseId: COURSE, lessonId: LESSON, position: '2' }))).rejects.toThrow('done=question');
     expect(calls[0]).toEqual({ path: `/cms/courses/${COURSE}/exercises`, init: { method: 'POST', body: { ...written, lessonId: LESSON, position: 2 } }, params: { courseId: COURSE } });
     await expect(saveQuestion({}, form({ ...fields, questionId: ID, lessonId: LESSON, position: '0' }))).rejects.toThrow('done=question');
     expect(calls[1]?.init.body).toEqual({ ...written, lessonId: LESSON, position: 0 });
+  });
+
+  it('sends the ticked topics when editing, an empty list when all are unticked, and none when they were not shown', async () => {
+    reply = { ok: true, body: { questionId: ID } };
+    const topicsOf = async (extra: Record<string, string>) => {
+      calls.length = 0;
+      await expect(saveQuestion({}, form({ ...fields, questionId: ID, ...extra }))).rejects.toThrow('done=question');
+      return (calls[0]?.init.body as { topicIds?: unknown }).topicIds;
+    };
+    expect(await topicsOf({ topicPicker: '1', topicIds: OTHER })).toEqual([OTHER]);
+    expect(await topicsOf({ topicPicker: '1' })).toEqual([]);
+    expect(await topicsOf({})).toBeUndefined();
+    calls.length = 0;
+    await expect(saveQuestion({}, form({ ...fields, questionId: ID, topicPicker: '1', topicIds: 'limits' }))).resolves.toEqual({ error: 'VALIDATION_FAILED', errors: [{ path: 'topicIds' }] });
+    expect(calls).toEqual([]);
   });
 
   it('saves the next version of a question, sending a non-JSON key as text and the rubric as JSON', async () => {
@@ -374,9 +415,9 @@ describe('attachItem', () => {
 
 describe('saveTemplate', () => {
   const COURSE = '01JTESTCMSC0VRSE0000000001';
-  const fields = { courseId: COURSE, titleEn: ' Final ', titleSv: 'Slutprov', minutes: '90', questionCount: '12', passPercent: '70', topicIds: '', premium: 'true' };
+  const fields = { courseId: COURSE, titleEn: ' Final ', titleSv: 'Slutprov', minutes: '90', questionCount: '12', passPercent: '70', premium: 'true' };
   const written = { title: { en: 'Final', sv: 'Slutprov' }, durationSec: 5400, questionCount: 12, passRatio: 0.7, premium: true };
-  const withTypes = (f: Record<string, string>, types: string[]) => {
+  const withTypes = (f: Record<string, string | string[]>, types: string[]) => {
     const d = form(f);
     for (const t of types) d.append('types', t);
     return d;
@@ -384,12 +425,12 @@ describe('saveTemplate', () => {
 
   it('creates a template in minutes and percent, sending seconds and a ratio, then lists the course', async () => {
     reply = { ok: true, body: { templateId: ID, version: 1 } };
-    await expect(saveTemplate({}, withTypes({ ...fields, topicIds: `${ID}, ${ID}` }, ['mc', 'numeric']))).rejects.toThrow(
+    await expect(saveTemplate({}, withTypes({ ...fields, topicIds: [ID, OTHER] }, ['mc', 'numeric']))).rejects.toThrow(
       `redirect:/content/exam-templates?course=${COURSE}&done=template&ref=corr-1`,
     );
     expect(calls[0]).toEqual({
       path: `/cms/courses/${COURSE}/exam-templates`,
-      init: { method: 'POST', body: { ...written, selection: { topicIds: [ID, ID], types: ['mc', 'numeric'] } } },
+      init: { method: 'POST', body: { ...written, selection: { topicIds: [ID, OTHER], types: ['mc', 'numeric'] } } },
       params: { courseId: COURSE },
     });
   });

@@ -70,17 +70,21 @@ export default async function ExamTemplatesPage({
         <p role="status">
           {m.templateNotOnPage} <Link href={page}>{m.examTemplates}</Link>
         </p>
+      ) : !info.ok ? (
+        <p role="alert" className="qo-error">
+          {m.topicsNotLoaded}
+        </p>
       ) : editing === undefined ? (
         <section aria-labelledby="qc-template">
           <h2 id="qc-template">{m.newTemplate}</h2>
-          <TemplateEditor courseId={course} initial={BLANK_TEMPLATE} m={m} />
+          <TemplateEditor courseId={course} topics={info.body.topics} initial={BLANK_TEMPLATE} m={m} />
         </section>
       ) : (
         <section aria-labelledby="qc-template">
           <h2 id="qc-template">
             {m.editTemplate}: <code>{editing.templateId}</code>
           </h2>
-          <TemplateEditor key={`${editing.templateId}-${editing.version}`} courseId={course} templateId={editing.templateId} initial={draftOfTemplate(editing)} m={m} />
+          <TemplateEditor key={`${editing.templateId}-${editing.version}`} courseId={course} templateId={editing.templateId} topics={info.body.topics} initial={draftOfTemplate(editing)} m={m} />
           <p>
             <Link href={page}>{m.newTemplate}</Link>
           </p>

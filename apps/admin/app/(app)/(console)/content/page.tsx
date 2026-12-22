@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { GET as listCourses } from '../../../api/admin/v1/cms/courses/route';
 import { cmsMessages, outcome } from '../../../../features/cms/messages';
-import { ChapterForm, CreateForm, EditCourseForm, LessonList } from '../../../../features/cms/views';
+import { ChapterForm, CreateForm, EditCourseForm, LessonList, TopicForm } from '../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../features/ops/admin-call';
 import { Notice } from '../../../../features/ops/views';
 import '../../../../features/ops/ops.css';
@@ -97,6 +97,25 @@ export default async function ContentPage({
             <details>
               <summary>{m.newChapter}</summary>
               <ChapterForm course={c} m={m} />
+            </details>
+            <details>
+              <summary>
+                {m.topics} ({c.topics.length})
+              </summary>
+              <p>{m.topicsHint}</p>
+              <ul>
+                {c.topics.map((t) => (
+                  <li key={t.topicId}>
+                    <details>
+                      <summary>
+                        <span lang="en">{t.title.en}</span> / <span lang="sv">{t.title.sv}</span>
+                      </summary>
+                      <TopicForm courseId={c.courseId} topic={t} m={m} />
+                    </details>
+                  </li>
+                ))}
+              </ul>
+              <TopicForm courseId={c.courseId} m={m} />
             </details>
             <details>
               <summary>{m.newLesson}</summary>

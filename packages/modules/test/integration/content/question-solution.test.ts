@@ -11,7 +11,6 @@ const url = process.env['QMATH_TEST_DATABASE_URL'];
 const CORR = 'corr-content-solution-0001';
 const stem = { en: 'What is 2 + 2?', sv: 'Vad är 2 + 2?' };
 const solution = { en: 'Add the terms: $2 + 2 = 4$.', sv: 'Addera termerna: $2 + 2 = 4$.' };
-const TOPIC = '01JTESTT0P1C00000000000001';
 
 describe.skipIf(url === undefined)('exam question authoring and ADR-0047 solutions against Postgres as qm_content', () => {
   it('authors, reviews and publishes an exam question through the CMS port: blocked until both solutions, then one pack and the projection', async () => {
@@ -21,6 +20,7 @@ describe.skipIf(url === undefined)('exam question authoring and ADR-0047 solutio
       const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
       const cms = createContentAdmin(db);
       const { courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } });
+      const { topicId: TOPIC } = await cms.createTopic(author, courseId, { title: { en: 'Sums', sv: 'Summor' } });
       const created = await cms.createExamQuestion(author, courseId, {
         type: 'numeric', stem, answerKey: 4, tolerance: 0.01, topicIds: [TOPIC], solution: { en: solution.en, sv: '' },
       });

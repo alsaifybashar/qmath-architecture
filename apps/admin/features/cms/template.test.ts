@@ -23,18 +23,19 @@ describe('template draft', () => {
     expect(TEMPLATE_MAX_MINUTES).toBe(240);
     expect(percentOf(0.7)).toBe(70);
     expect(percentOf(2 / 3)).toBe(66.67);
-    expect(draftOfTemplate(TEMPLATE)).toEqual({ titleEn: 'Final', titleSv: 'Slutprov', minutes: '90', questionCount: '12', passPercent: '70', topicIds: ID, types: ['mc'], premium: true });
+    expect(draftOfTemplate(TEMPLATE)).toEqual({ titleEn: 'Final', titleSv: 'Slutprov', minutes: '90', questionCount: '12', passPercent: '70', topicIds: [ID], types: ['mc'], premium: true });
     expect(draftOfTemplate({ ...TEMPLATE, selection: {} }).types).toEqual([]);
   });
 });
 
 describe('TemplateEditor', () => {
+  const topics = [{ topicId: '01JTESTT0P1C0000000000000A', title: { en: 'Limits', sv: 'Gränsvärden' } }];
   const render = (templateId?: string) =>
-    renderToStaticMarkup(createElement(TemplateEditor, { courseId: COURSE, ...(templateId === undefined ? {} : { templateId }), initial: draftOfTemplate(TEMPLATE), m }));
+    renderToStaticMarkup(createElement(TemplateEditor, { courseId: COURSE, topics, ...(templateId === undefined ? {} : { templateId }), initial: draftOfTemplate(TEMPLATE), m }));
 
   it('labels every field, limits the duration to 4 hours and groups the question types', () => {
     const html = render();
-    for (const label of [m.titleEn, m.titleSv, m.minutes, m.questionCount, m.passPercent, m.topicIdsTemplate]) expect(html).toContain(`<label>${label}<input`);
+    for (const label of [m.titleEn, m.titleSv, m.minutes, m.questionCount, m.passPercent]) expect(html).toContain(`<label>${label}<input`);
     expect(html).toMatch(/<label><input type="checkbox" name="premium" checked="" value="true"\/> Premium<\/label>/);
     expect(html).toContain(`max="240"`);
     expect(html).toContain('At most 4 hours (240 minutes).');
@@ -44,6 +45,13 @@ describe('TemplateEditor', () => {
     expect(html).toContain(m.templateNote.replace("'", '&#x27;'));
     expect(html).toContain(m.saveTemplate);
     expect(html).not.toContain('name="templateId"');
+  });
+
+  it('offers the topics of the course by name, and shows a saved topic the course does not have so it can be unticked', () => {
+    const html = render();
+    expect(html).toContain(`<legend>${m.topicIdsTemplate}</legend>`);
+    expect(html).toContain('<input type="checkbox" name="topicIds" value="01JTESTT0P1C0000000000000A"/> <span lang="en">Limits</span> / <span lang="sv">Gränsvärden</span>');
+    expect(html).toContain(`<input type="checkbox" name="topicIds" checked="" value="${ID}"/> <code>${ID}</code> (${m.unknownTopic})`);
   });
 
   it('says an edit saves a new version', () => {

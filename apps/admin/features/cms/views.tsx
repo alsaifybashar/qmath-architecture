@@ -163,6 +163,26 @@ export function EditLessonForm({ item, courseId, m }: { item: S['CmsItem']; cour
   );
 }
 
+/** A new topic of `courseId`, or a new name for `topic`. */
+export function TopicForm({ courseId, topic, m }: { courseId: string; topic?: S['CmsTopic']; m: CmsMessages }) {
+  return (
+    <form action={cmsAction} className="qo-form" aria-label={topic === undefined ? m.newTopic : `${m.renameTopic}: ${topic.title.en} / ${topic.title.sv}`}>
+      <input type="hidden" name="action" value="topic" />
+      <input type="hidden" name="courseId" value={courseId} />
+      {topic === undefined ? null : <input type="hidden" name="topicId" value={topic.topicId} />}
+      <label>
+        {m.topicEn}
+        <input name="titleEn" required maxLength={200} lang="en" defaultValue={topic?.title.en} />
+      </label>
+      <label>
+        {m.topicSv}
+        <input name="titleSv" required maxLength={200} lang="sv" defaultValue={topic?.title.sv} />
+      </label>
+      <button type="submit">{topic === undefined ? m.newTopic : m.renameTopic}</button>
+    </form>
+  );
+}
+
 /** The title and description of an existing course; the action sends its chapters and premium back unchanged. */
 export function EditCourseForm({ course, m }: { course: S['CmsCourse']; m: CmsMessages }) {
   const hint = `edit-hint-${course.courseId}`;

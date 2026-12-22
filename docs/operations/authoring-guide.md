@@ -10,7 +10,7 @@ The console follows your browser's language. This guide uses the English button 
 2. Write every text in Swedish **and** English.
 3. Keep each lesson under about 7,000 characters per language ([limits](#7-limits)). The console refuses to save a longer lesson and says how many characters to cut.
 4. Decide the chapters, the lesson titles and their order before you create anything. You can change them later, but a new lesson title needs a new version in each language.
-5. Make the [topic list](#1-what-the-course-consists-of), with a Swedish and an English name per topic, before you write questions. Do not make up topic IDs.
+5. Make the [topic list](#1-what-the-course-consists-of), with a Swedish and an English name per topic, before you write questions.
 6. Do not use images. Students would not see them. Use a [widget](#widgets) instead.
 7. Use only the question types multiple choice, true/false, numeric and symbolic.
 
@@ -27,7 +27,7 @@ The console follows your browser's language. This guide uses the English button 
 
 **Free lessons.** Every lesson you create in the console is free. At least one published lesson must be free, because the check after each release opens it (`SMOKE_LESSON_PATH`). Leave the **Premium** box empty on exercises, exam questions and exam templates: nothing is for sale at launch, so students could not open them.
 
-**Topics.** Every exercise and exam question has 1 to 20 topics. They decide which questions an exam can draw, and they group a student's results and recommendations. Make one topic list for the whole course before you write questions. Give each topic a name in both languages, because students will see the names:
+**Topics.** Every exercise and exam question has 1 to 20 topics. They decide which questions an exam can draw, and they group a student's results and recommendations. Make one topic list for the whole course before you write questions. Give each topic a name in both languages, because the names are written for students:
 
 | Swedish | English |
 |---|---|
@@ -35,8 +35,8 @@ The console follows your browser's language. This guide uses the English button 
 | Kontinuitet | Continuity |
 
 - Refer to a topic by its name, spelled exactly as in the list.
-- Do not make up topic IDs. The console gives each topic its ID when the topic is entered.
-- The console cannot enter topics by name yet; that change is being built. Until it is there, write your questions outside the console, but do not enter exercises, exam questions or exam templates. An ID you make up yourself, such as `limits`, is accepted, but the student's dashboard then stays empty.
+- Enter the whole list in the console before the first question ([step 2](#4-put-it-into-the-cms)). Every question form then shows the topics as boxes to tick.
+- A topic belongs to one course. It can be renamed, but not deleted.
 
 ## 2. Lesson text
 
@@ -126,7 +126,7 @@ Both use the same form.
 | Question (Swedish, English) | Required. Markdown and maths. No widgets |
 | Answer key | Required. One key for both languages |
 | Solution (Swedish, English) | Required in both languages before publishing. Markdown and maths, no widgets, at most 20,000 characters per language |
-| Topics | 1 to 20, by name from your topic list. Required for exercises too |
+| Topics | Tick 1 to 20. Required for exercises too |
 | Lesson ID, position | Exercises only. An empty position puts the exercise last in its lesson |
 
 There is **no field for hints**. If you want hints, put a `steps` widget in the lesson.
@@ -206,19 +206,20 @@ Solution (en): Factorise: $\frac{(x-1)(x+1)}{x-1} = x+1$. When $x \to 1$, the li
 - An exam draws its questions at random from the course's published exam questions, in random order. No question may depend on another.
 - The template needs: a title in both languages (include the course name, because students see all exams in one list), 1 to 240 minutes, 1 to 100 questions, and a pass mark in percent.
 - Under **Question types**, tick Multiple choice, True or false, Numeric and Symbolic. With nothing ticked, AI-graded questions could be drawn too.
-- Choose no topic to draw from the whole course. With topics, a question qualifies if it has at least one of them.
+- Tick no topic to draw from the whole course. With topics, a question qualifies if it has at least one of them.
 
 ## 4. Put it into the CMS
 
 You need **two people**. Nobody can approve a version that they saved themselves. Both accounts need the roles `cms-editor` and `cms-reviewer`, because a reviewer without `cms-editor` cannot open the content. The maintainer adds the accounts.
 
 1. **Course.** Content → **New course**. Then open **New chapter** under the course, once per chapter.
-2. **Lessons, in teaching order.** Open **New lesson** under the course, enter both titles and choose the chapter. The lesson page opens. The Content page lists every lesson of the course in order.
-3. **Lesson text.** On the lesson page, choose the language, paste the body and the widgets, check the live preview, write a change note and press **Save draft**. Do English first, then Swedish. Each save is a new version in one language. To reopen a lesson, press its title on the Content page.
-4. **Exercises, in order.** On the Content page, press **New exercise** next to the lesson and fill in the form.
-5. **Exam questions.** Press **New exam question** under the course.
-6. **Exam template.** Press **Exam templates** under the course.
-7. **Review and publish** each item, as below. Publish the lessons first, then the exercises, the exam questions and last the exam template. Students cannot start the exam before enough exam questions are published.
+2. **Topics.** Open **Topics** under the course and press **New topic** once per name in your topic list.
+3. **Lessons, in teaching order.** Open **New lesson** under the course, enter both titles and choose the chapter. The lesson page opens. The Content page lists every lesson of the course in order.
+4. **Lesson text.** On the lesson page, choose the language, paste the body and the widgets, check the live preview, write a change note and press **Save draft**. Do English first, then Swedish. Each save is a new version in one language. To reopen a lesson, press its title on the Content page.
+5. **Exercises, in order.** On the Content page, press **New exercise** next to the lesson and fill in the form.
+6. **Exam questions.** Press **New exam question** under the course.
+7. **Exam template.** Press **Exam templates** under the course.
+8. **Review and publish** each item, as below. Publish the lessons first, then the exercises, the exam questions and last the exam template. Students cannot start the exam before enough exam questions are published.
 
 If a save is refused, the console names each field that is wrong, and what you typed stays in the form. The reason is in English. The "go wrong" lists above explain the most common ones.
 
@@ -268,7 +269,9 @@ The published version stays live until the new one is published.
 | Order of lessons | Open the lesson, then **Edit title and place**. The first lesson has place 1, and the others are renumbered. Students see it the next time a lesson in the course is published |
 | Lesson title | Open the lesson, then **Edit title and place**. Then save, review and publish a new version in each language: students see the old title until then |
 | Something that must disappear now | **Unpublish** on its page. This takes down both languages. To bring it back, save a new version and publish it |
-| Topic IDs, question type | Not possible in the console. Create a new item and unpublish the old one, or ask the maintainer |
+| Topics of a question | **Edit question**, tick the right topics and save. Then review and publish every item it is used as. Results that students already have stay on the old topic |
+| Topic name | Content page → **Topics** under the course → the topic → **Rename topic**. The new name is published with the next lesson, exercise or exam question |
+| Question type | Not possible in the console. Create a new item and unpublish the old one, or ask the maintainer |
 
 A correction does not change results that students already have. Nothing can be deleted, only unpublished.
 
@@ -278,7 +281,7 @@ A correction does not change results that students already have. Nothing can be 
 |---|---|
 | Lesson, per language | About 7,000 characters, widgets included. To count exactly: title + text + widgets, plus one extra for each backslash, `"` and line break, must stay under 8,500 |
 | Widgets | 50 per lesson |
-| Lesson, chapter and exam titles | 200 characters |
+| Lesson, chapter, topic and exam titles | 200 characters |
 | Course title, description | 200 and 2,000 characters |
 | Solution | 20,000 characters per language |
 | Multiple-choice options | 2 to 10, at most 64 characters each |
@@ -291,4 +294,4 @@ If a lesson is too long, split it into two lessons.
 
 ---
 
-*For maintainers: checked against `main` `1cee537`, and chapters and lesson order against the change that added them. Update this guide when these change: `apps/admin/features/cms/`, `packages/modules/src/content/` (`admin/`, `publisher/bundle.ts`), `packages/modules/src/exams/domain/grading.ts`, `packages/render/src/`, `services/grader/api/grade.py`.*
+*For maintainers: checked against `main` `1cee537`, and chapters, lesson order and topics against the changes that added them. Update this guide when these change: `apps/admin/features/cms/`, `packages/modules/src/content/` (`admin/`, `publisher/bundle.ts`), `packages/modules/src/exams/domain/grading.ts`, `packages/render/src/`, `services/grader/api/grade.py`.*

@@ -16,6 +16,7 @@ vi.mock('../ops/admin-call', () => ({
     body: {
       items: [{
         courseId: COURSE, title: { en: 'Calculus', sv: 'Analys' }, state: 'draft', premium: false, chapters, updatedAt: 'T1',
+        topics: [{ topicId: L1, title: { en: 'Limits', sv: 'Gränsvärden' } }],
         lessons: [lesson(L1, 'Limits', 'Gränsvärden'), lesson(L2, 'Series', 'Serier'), lesson(L3, '', '')],
       }],
       nextCursor: null,
@@ -34,6 +35,16 @@ describe('content page', () => {
   it('lists every lesson by title, in order, with a new-exercise link, when the course has no chapters', async () => {
     chapters = [];
     expect(await render()).toContain(`<h4>Lessons</h4><ol>${item(1, L1, 'Limits / Gränsvärden')}${item(2, L2, 'Series / Serier')}${item(3, L3, L3)}</ol>`);
+  });
+
+  it('lists the topics by name, each with a rename form, and a form for a new one', async () => {
+    chapters = [];
+    const html = await render();
+    expect(html).toContain('<summary>Topics (1)</summary>');
+    const rename = html.slice(html.indexOf('aria-label="Rename topic: Limits / Gränsvärden"'), html.indexOf('aria-label="New topic"'));
+    expect(rename).toContain(`name="topicId" value="${L1}"`);
+    expect(rename).toContain('value="Gränsvärden"');
+    expect(html.slice(html.indexOf('aria-label="New topic"'), html.indexOf('aria-label="New lesson"'))).not.toContain('name="topicId"');
   });
 
   it('groups lessons by chapter, then the rest, and ticks the chapter form with its own lessons', async () => {

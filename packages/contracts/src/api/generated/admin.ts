@@ -174,6 +174,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cms/courses/{courseId}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a topic of the course */
+        post: operations["createCmsTopic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cms/courses/{courseId}/topics/{topicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename a topic */
+        put: operations["updateCmsTopic"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cms/exam-templates": {
         parameters: {
             query?: never;
@@ -962,6 +996,8 @@ export interface components {
             premium: boolean;
             state: components["schemas"]["CmsState"];
             title: components["schemas"]["BilingualText"];
+            /** @description The topics of the course, oldest first. topicIds of its exercises, exam questions and exam templates are taken from here. */
+            topics: components["schemas"]["CmsTopic"][];
             updatedAt?: components["schemas"]["Timestamp"];
         };
         CmsCourseCreate: {
@@ -1045,6 +1081,14 @@ export interface components {
         };
         /** @enum {string} */
         CmsState: "draft" | "review" | "approved" | "published" | "unpublished";
+        CmsTopic: {
+            title: components["schemas"]["BilingualText"];
+            topicId: components["schemas"]["Id"];
+        };
+        CmsTopicWrite: {
+            /** @description 1 to 200 characters in each language. */
+            title: components["schemas"]["BilingualText"];
+        };
         CmsVersion: {
             authorId?: components["schemas"]["Id"];
             body: string;
@@ -1131,12 +1175,14 @@ export interface components {
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
+            /** @description Topics of the course; 400 for any other ID. */
             topicIds: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
         };
         /** @description Which published questions of the course may be drawn. Empty means all of them. */
         ExamSelection: {
+            /** @description Topics of the course; 400 for any other ID. The whole course when absent or empty. */
             topicIds?: components["schemas"]["Id"][];
             types?: components["schemas"]["QuestionType"][];
         };
@@ -1167,7 +1213,7 @@ export interface components {
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
-            /** @description Default: the lesson's topics; 400 when both are empty. */
+            /** @description Topics of the course; 400 for any other ID. Default: the lesson's topics; 400 when both are empty. */
             topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
@@ -1283,6 +1329,8 @@ export interface components {
         Question: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            /** @description The course of its items; absent for a question without an item. */
+            courseId?: components["schemas"]["Id"];
             /** @description The items this question backs, at most one per type (ADR-0049). */
             items?: {
                 itemId: components["schemas"]["Id"];
@@ -1298,6 +1346,8 @@ export interface components {
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
+            /** @description The topics of its items; absent for a question without an item. */
+            topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
             updatedAt?: components["schemas"]["Timestamp"];
@@ -1334,7 +1384,7 @@ export interface components {
             stem: components["schemas"]["BilingualText"];
             symbolicForm?: string;
             tolerance?: number;
-            /** @description Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item. */
+            /** @description Topics of the course; 400 for any other ID. Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item. */
             topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
@@ -1517,6 +1567,7 @@ export interface components {
         QueueName: string;
         RequestId: components["schemas"]["Id"];
         TemplateId: components["schemas"]["Id"];
+        TopicId: components["schemas"]["Id"];
         UserId: components["schemas"]["Id"];
         Version: number;
     };
@@ -1948,6 +1999,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CmsItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    createCmsTopic: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsTopicWrite"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsTopic"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    updateCmsTopic: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                courseId: components["parameters"]["CourseId"];
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsTopicWrite"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsTopic"];
                 };
             };
             400: components["responses"]["BadRequest"];

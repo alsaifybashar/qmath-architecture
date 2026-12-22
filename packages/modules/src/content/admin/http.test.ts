@@ -71,6 +71,25 @@ describe('CMS routes', () => {
     expect([...portCalls.slice(1), ...reviewer.portCalls]).toEqual([]);
   });
 
+  it('creates and renames a topic with a name in both languages, editors only', async () => {
+    const { api, portCalls, audits } = build();
+    const at = `/courses/${COURSE}/topics`;
+    const ids = args({ courseId: COURSE, topicId: ITEM });
+    const body = { title: { en: 'Limits', sv: 'Gränsvärden' } };
+    expect((await invoke(api.createCmsTopic, req(at, 'POST', body), ids)).status).toBe(201);
+    expect((await invoke(api.updateCmsTopic, req(`${at}/${ITEM}`, 'PUT', { title: { ...body.title, en: ' Limit ' } }), ids)).status).toBe(200);
+    expect(portCalls).toEqual([['createTopic', COURSE, body], ['renameTopic', COURSE, ITEM, { title: { ...body.title, en: 'Limit' } }]]);
+    expect(audits.map((a) => a['action'])).toEqual(expect.arrayContaining(['cms.topic.create', 'cms.topic.update']));
+    for (const bad of [{ title: { en: 'Limits' } }, { title: { en: ' ', sv: 'x' } }, { title: { en: 'x'.repeat(201), sv: 'x' } }, { ...body, topicId: ITEM }]) {
+      expect((await invoke(api.createCmsTopic, req(at, 'POST', bad), ids)).status).toBe(400);
+      expect((await invoke(api.updateCmsTopic, req(`${at}/${ITEM}`, 'PUT', bad), ids)).status).toBe(400);
+    }
+    expect((await invoke(api.updateCmsTopic, req(`${at}/x`, 'PUT', body), args({ courseId: COURSE, topicId: 'x' }))).status).toBe(404);
+    const reviewer = build(['cms-reviewer']);
+    expect((await invoke(reviewer.api.createCmsTopic, req(at, 'POST', body), ids)).status).toBe(403);
+    expect([...portCalls.slice(2), ...reviewer.portCalls]).toEqual([]);
+  });
+
   it('saves a draft version up to the contract limits', async () => {
     const { api, portCalls } = build();
     const draft = { locale: 'sv', body: '# Hej', changeNote: 'First' };

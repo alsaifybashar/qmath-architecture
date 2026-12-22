@@ -11,7 +11,7 @@ const ITEM = '01JTEST1TEM00000000000000A';
 const T = new Date('2026-12-12T10:00:00Z');
 const title = { en: 'Limits', sv: 'Gränsvärden' };
 const courseRow = (over: Record<string, unknown> = {}) => ({
-  id: COURSE, title, description: null, premium: false, chapters: [], lessons: [], updated_at: T, published: false, ...over,
+  id: COURSE, title, description: null, premium: false, chapters: [], lessons: [], topics: [], updated_at: T, published: false, ...over,
 });
 const itemRow = (over: Record<string, unknown> = {}) => ({
   id: ITEM, item_type: 'lesson', course_id: COURSE, title, position: 0, published_version: null, unpublished_at: null,
@@ -22,8 +22,13 @@ const versionRow = (over: Record<string, unknown> = {}) => ({
   author_id: EDITOR.adminId, created_at: T, ...over,
 });
 
+const FOREIGN_TOPIC = '01JTESTT0P1C0000000000000Z';
+
+/** Every topic but `FOREIGN_TOPIC` belongs to the course at hand. */
 function setup(respond: (text: string, values: readonly unknown[]) => unknown[] = () => []) {
-  const { db, calls } = fakeDb(respond);
+  const { db, calls } = fakeDb((text, values) =>
+    text.startsWith('select id from content.topics') ? (values[1] as string[]).filter((id) => id !== FOREIGN_TOPIC).map((id) => ({ id })) : respond(text, values),
+  );
   return { port: createContentAdmin(db), calls };
 }
 
@@ -52,6 +57,8 @@ describe('content admin port', () => {
       expect(await code(port.updateCourse(who, COURSE, { title }))).toBe('FORBIDDEN');
       expect(await code(port.createLesson(who, COURSE, { title }))).toBe('FORBIDDEN');
       expect(await code(port.updateLesson(who, COURSE, ITEM, { title }))).toBe('FORBIDDEN');
+      expect(await code(port.createTopic(who, COURSE, { title }))).toBe('FORBIDDEN');
+      expect(await code(port.renameTopic(who, COURSE, ITEM, { title }))).toBe('FORBIDDEN');
       expect(await code(port.getItem(who, ITEM))).toBe('FORBIDDEN');
       expect(await code(port.listVersions(who, ITEM, page))).toBe('FORBIDDEN');
       expect(await code(port.createVersion(who, ITEM, { locale: 'sv', body: 'x', changeNote: 'n' }))).toBe('FORBIDDEN');
@@ -619,6 +626,43 @@ describe('content admin port', () => {
       expect(result.items).toHaveLength(1);
       expect(result.nextCursor).not.toBeNull();
       expect(calls[0]?.text).toContain('distinct on (question_id)');
+    });
+  });
+
+  describe('topics', () => {
+    it('creates a topic of the course under a new ID and renames it', async () => {
+      const { port, calls } = setup((text) => (text.includes('from content.courses c') ? [courseRow()] : text.startsWith('update content.topics') ? [{ id: ITEM }] : []));
+      const { topicId } = await port.createTopic(EDITOR, COURSE, { title });
+      expect(calls.find((c) => c.text.startsWith('insert into content.topics'))?.values).toEqual([topicId, COURSE, title, EDITOR.adminId]);
+      expect(await port.renameTopic(EDITOR, COURSE, ITEM, { title })).toEqual({ topicId: ITEM, title });
+      expect(calls.at(-1)?.values).toEqual([COURSE, ITEM, title]);
+    });
+
+    it('404s an unknown course and a topic of another course, and refuses markup in a name', async () => {
+      const { port, calls } = setup();
+      expect(await code(port.createTopic(EDITOR, COURSE, { title }))).toBe('NOT_FOUND');
+      expect(await code(port.renameTopic(EDITOR, COURSE, ITEM, { title }))).toBe('NOT_FOUND');
+      expect(await code(port.createTopic(EDITOR, COURSE, { title: { en: '<b>x</b>', sv: 'x' } }))).toBe('VALIDATION_FAILED');
+      expect(calls.some((c) => c.text.includes('insert into'))).toBe(false);
+    });
+
+    it('refuses a topic the course does not have, on every write that takes topics, writing nothing', async () => {
+      const { port, calls } = setup((text) =>
+        text.includes('from content.courses c') ? [courseRow()]
+          : text.includes("item_type = 'lesson'") ? [{ topic_ids: [] }]
+          : text.startsWith('select version, type, stem') ? [{ version: 1, type: 'numeric', stem: title }]
+          : text.includes('where coalesce(i.question_id, i.id) = $1') ? [{ id: ITEM, item_type: 'examQuestion', course_id: COURSE, premium: false, topic_ids: [], latest: 1, lesson_id: null }]
+          : text.includes('from content.items i') ? [itemRow({ item_type: 'examTemplate' })] : [],
+      );
+      const question = { type: 'numeric' as const, stem: title, answerKey: 1, topicIds: ['t1', FOREIGN_TOPIC] };
+      const template = { title, durationSec: 3600, questionCount: 1, passRatio: 0.5, selection: { topicIds: [FOREIGN_TOPIC] } };
+      const refused = (path: string) => ({ code: 'VALIDATION_FAILED', extra: { errors: [{ path, message: `${FOREIGN_TOPIC} is not a topic of this course` }] } });
+      await expect(port.createExamQuestion(EDITOR, COURSE, question)).rejects.toMatchObject(refused('topicIds'));
+      await expect(port.createExercise(EDITOR, COURSE, { ...question, lessonId: ITEM })).rejects.toMatchObject(refused('topicIds'));
+      await expect(port.updateQuestion(EDITOR, ITEM, question)).rejects.toMatchObject(refused('topicIds'));
+      await expect(port.createExamTemplate(EDITOR, COURSE, template)).rejects.toMatchObject(refused('selection.topicIds'));
+      await expect(port.updateExamTemplate(EDITOR, ITEM, template)).rejects.toMatchObject(refused('selection.topicIds'));
+      expect(calls.some((c) => /insert into|update content/.test(c.text))).toBe(false);
     });
   });
 

@@ -1,5 +1,6 @@
 import type { AdminComponents } from '@qmath/contracts/api';
 import Link from 'next/link';
+import { GET as getCourse } from '../../../../api/admin/v1/cms/courses/[courseId]/route';
 import { GET as listQuestions } from '../../../../api/admin/v1/cms/question-bank/route';
 import { GET as getQuestion } from '../../../../api/admin/v1/cms/question-bank/[questionId]/route';
 import { attachItem } from '../../../../../features/cms/actions';
@@ -90,6 +91,12 @@ export default async function QuestionsPage({
     edit === undefined ? undefined : callAdmin<Question, Args>(getQuestion as Get, `/cms/question-bank/${edit}`, {}, { params: Promise.resolve({ questionId: edit }) }),
   ]);
   const editing = found?.ok === true ? found.body : undefined;
+  const topicCourse = course ?? editing?.courseId;
+  const info =
+    topicCourse === undefined
+      ? undefined
+      : await callAdmin<AdminComponents['schemas']['CmsCourse'], Args>(getCourse as Get, `/cms/courses/${topicCourse}`, {}, { params: Promise.resolve({ courseId: topicCourse }) });
+  const topicsOf = (courseId: string | undefined) => (info?.ok === true && info.body.courseId === courseId ? info.body.topics : undefined);
   const editLink = (id: string) => `/content/questions?${cursor === undefined ? '' : `cursor=${encodeURIComponent(cursor)}&`}edit=${id}`;
   const lacks = (x: Question) => (['en', 'sv'] as const).filter((l) => !x.solution?.[l]?.trim()).map((l) => m.locales[l]);
 
@@ -105,10 +112,15 @@ export default async function QuestionsPage({
           {m.auditRef} <code>{q.ref}</code>
         </p>
       )}
+      {info === undefined || info.ok ? null : (
+        <p role="alert" className="qo-error">
+          {m.topicsNotLoaded}
+        </p>
+      )}
       {course === undefined ? null : (
         <section aria-labelledby="qc-question">
           <h2 id="qc-question">{lesson === undefined ? m.newExamQuestion : m.newExercise}</h2>
-          <QuestionEditor courseId={course} {...(lesson === undefined ? {} : { lessonId: lesson })} initial={BLANK} m={m} />
+          <QuestionEditor courseId={course} {...(lesson === undefined ? {} : { lessonId: lesson })} topics={topicsOf(course)} initial={BLANK} m={m} />
         </section>
       )}
       {found === undefined || found.ok ? null : (
@@ -130,6 +142,8 @@ export default async function QuestionsPage({
             key={`${editing.questionId}-${editing.version}`}
             questionId={editing.questionId}
             exercise={(editing.items ?? []).some((i) => i.itemType === 'exercise')}
+            topics={topicsOf(editing.courseId)}
+            topicIds={editing.topicIds}
             initial={draftOf(editing)}
             m={m}
           />

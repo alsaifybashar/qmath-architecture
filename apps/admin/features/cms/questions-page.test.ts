@@ -5,6 +5,7 @@ const ID = '01JTESTCMS00000000000000A1';
 const paths: string[] = [];
 let locale = 'en';
 let found: unknown;
+let course: unknown;
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'accept-language': locale }) }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn() }) }));
@@ -13,9 +14,11 @@ vi.mock('../ops/admin-call', () => ({
   requireSection: async () => ({ admin: { adminId: 'A', groups: ['cms-editor'] }, title: 'Content' }),
   callAdmin: async (_h: unknown, path: string) => {
     paths.push(path);
+    if (path.startsWith('/cms/courses/')) return course;
     return path.startsWith('/cms/question-bank/') ? found : { ok: true, body: { items: [], nextCursor: null } };
   },
 }));
+vi.mock('../../app/api/admin/v1/cms/courses/[courseId]/route', () => ({ GET: vi.fn() }));
 vi.mock('../../app/api/admin/v1/cms/question-bank/route', () => ({ GET: vi.fn() }));
 vi.mock('../../app/api/admin/v1/cms/question-bank/[questionId]/route', () => ({ GET: vi.fn() }));
 vi.mock('../ops/ops.css', () => ({}));
@@ -39,6 +42,21 @@ describe('questions page', () => {
     expect(paths).toEqual(['/cms/question-bank', `/cms/question-bank/${ID}`]);
     expect(html).toContain(`name="questionId" value="${ID}"`);
     expect(html).toContain('>Old one</textarea>');
+  });
+
+  it('offers the course topics by name, ticking those the question has; without them it says so and offers none', async () => {
+    const [COURSE, T1, T2] = ['01JTESTCMSC0VRSE0000000001', '01JTESTT0P1C0000000000000A', '01JTESTT0P1C0000000000000B'];
+    const topic = (topicId: string, name: string) => ({ topicId, title: { en: name, sv: name } });
+    found = { ok: true, body: { questionId: ID, version: 3, type: 'numeric', stem: { en: 'a', sv: 'a' }, answerKey: 4, items: [], courseId: COURSE, topicIds: [T2] } };
+    course = { ok: true, body: { courseId: COURSE, topics: [topic(T1, 'Limits'), topic(T2, 'Series')] } };
+    const html = await render({ edit: ID });
+    expect(html).toContain(`name="topicIds" value="${T1}"/> <span lang="en">Limits</span>`);
+    expect(html).toContain(`name="topicIds" checked="" value="${T2}"/> <span lang="en">Series</span>`);
+    expect((await render({ course: COURSE })).match(/name="topicIds"/g)).toHaveLength(2);
+    course = { ok: false, status: 503, code: 'DEPENDENCY_UNAVAILABLE' };
+    const failed = await render({ edit: ID });
+    expect(failed).toContain('The topics could not be loaded.');
+    expect(failed).not.toContain('name="topicPicker"');
   });
 
   it('says so when the question does not exist, and asks for nothing with a malformed ID', async () => {

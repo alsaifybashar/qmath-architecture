@@ -13,6 +13,8 @@ import { POST as attachExamQuestionRoute } from '../../app/api/admin/v1/cms/ques
 import { POST as attachExerciseRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/exercise/route';
 import { POST as createLessonRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/lessons/route';
 import { PUT as updateLessonRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/lessons/[lessonId]/route';
+import { POST as createTopicRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/topics/route';
+import { PUT as updateTopicRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/topics/[topicId]/route';
 import { POST as createTemplateRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route';
 import { PUT as updateTemplateRoute } from '../../app/api/admin/v1/cms/exam-templates/[templateId]/route';
 import { PUT as updateQuestionRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/route';
@@ -86,7 +88,7 @@ async function updateCourse(courseId: string, done: string, change: (course: Cms
 }
 
 /**
- * The review workflow, creating courses and lessons, and editing a course, its chapters and a lesson's title and place. Server Actions can be
+ * The review workflow, creating courses and lessons, and editing a course, its chapters and topics and a lesson's title and place. Server Actions can be
  * called directly, so each checks the section first; the route checks the role (editor or reviewer), the state,
  * reviewer ≠ author, and writes the audit rows.
  */
@@ -133,6 +135,17 @@ export async function cmsAction(formData: FormData): Promise<void> {
       params: Promise.resolve({ courseId, lessonId }),
     });
     redirect(`/content/items/${lessonId}?${r.ok ? 'done=lessonSaved' : `error=${encodeURIComponent(r.code)}`}${refOf(r.correlationId)}`);
+  }
+  if (name === 'topic') {
+    const courseId = field(formData, 'courseId');
+    const topicId = field(formData, 'topicId');
+    if (!ULID.test(courseId) || (topicId !== '' && !ULID.test(topicId))) redirect('/content?error=VALIDATION_FAILED');
+    const path = `/cms/courses/${courseId}/topics`;
+    const r =
+      topicId === ''
+        ? await callAdmin(createTopicRoute as Handler, path, { method: 'POST', body: { title } }, { params: Promise.resolve({ courseId }) })
+        : await callAdmin(updateTopicRoute as Handler, `${path}/${topicId}`, { method: 'PUT', body: { title } }, { params: Promise.resolve({ courseId, topicId }) });
+    redirect(`/content?${r.ok ? 'done=topicSaved' : `error=${encodeURIComponent(r.code)}`}${refOf(r.correlationId)}`);
   }
   if (name === 'lesson') {
     const courseId = field(formData, 'courseId');
@@ -267,7 +280,7 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
   const creating = courseId !== '';
   const lessonId = field(formData, 'lessonId').trim();
   const position = field(formData, 'position').trim();
-  const topicIds = field(formData, 'topicIds').split(/[\s,]+/).filter(Boolean);
+  const topicIds = formData.getAll('topicIds').map(String);
   const options = field(formData, 'options').split('\n').map((o) => o.trim()).filter(Boolean);
   const errors = refusedFields([
     [creating ? !ULID.test(courseId) || questionId !== '' : !ULID.test(questionId), 'questionId'],
@@ -276,6 +289,7 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
     [tolerance !== '' && !Number.isFinite(Number(tolerance)), 'tolerance'],
     [lessonId !== '' && !ULID.test(lessonId), 'lessonId'],
     [position !== '' && !POSITION.test(position), 'position'],
+    [!topicIds.every((id) => ULID.test(id)), 'topicIds'],
   ]);
   if (errors.length > 0 || !rubric.ok) return { error: 'VALIDATION_FAILED', errors };
   const body = {
@@ -288,7 +302,8 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
     ...optional('symbolicForm'),
     ...(field(formData, 'type') === 'mc' ? { options } : {}),
     ...(rubric.value === undefined ? {} : { rubric: rubric.value }),
-    ...(creating && (topicIds.length > 0 || lessonId === '') ? { topicIds } : {}),
+    // Unticking every topic is refused by the route; only a new exercise may leave them to its lesson.
+    ...(topicIds.length > 0 || (creating ? lessonId === '' : formData.has('topicPicker')) ? { topicIds } : {}),
     ...(creating && formData.get('premium') === 'true' ? { premium: true } : {}),
     ...(lessonId === '' ? {} : { lessonId }),
     ...(position === '' ? {} : { position: Number(position) }),
@@ -334,7 +349,7 @@ export async function saveTemplate(_previous: SaveState, formData: FormData): Pr
   const minutes = field(formData, 'minutes').trim();
   const count = field(formData, 'questionCount').trim();
   const percent = Number(field(formData, 'passPercent').trim());
-  const topicIds = field(formData, 'topicIds').split(/[\s,]+/).filter(Boolean);
+  const topicIds = formData.getAll('topicIds').map(String);
   const types = formData.getAll('types').map(String);
   const errors = refusedFields([
     [!ULID.test(courseId), 'courseId'],
@@ -343,6 +358,7 @@ export async function saveTemplate(_previous: SaveState, formData: FormData): Pr
     [!COUNT.test(count) || Number(count) > 100, 'questionCount'],
     [!(percent > 0 && percent <= 100), 'passRatio'],
     [types.some((t) => !(QUESTION_TYPES as readonly string[]).includes(t)), 'selection.types'],
+    [!topicIds.every((id) => ULID.test(id)), 'selection.topicIds'],
   ]);
   if (errors.length > 0) return { error: 'VALIDATION_FAILED', errors };
   const selection = { ...(topicIds.length > 0 ? { topicIds } : {}), ...(types.length > 0 ? { types } : {}) };

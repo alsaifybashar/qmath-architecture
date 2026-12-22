@@ -18,6 +18,8 @@ export type CmsCourseInput = S['CmsCourseCreate'];
 export type CmsLessonInput = S['CmsLessonCreate'];
 export type CmsLessonUpdateInput = S['CmsLessonUpdate'];
 export type CmsItem = S['CmsItem'];
+export type CmsTopic = S['CmsTopic'];
+export type CmsTopicInput = S['CmsTopicWrite'];
 export type CmsVersion = S['CmsVersion'];
 export type CmsVersionInput = S['CmsVersionCreate'];
 export type Question = S['Question'];
@@ -54,6 +56,9 @@ export interface ContentAdminPort {
    * catalogue reads the title from the version body, so students see a new title with the next version of each language.
    */
   updateLesson(admin: AdminIdentity, courseId: string, lessonId: string, input: CmsLessonUpdateInput): Promise<CmsItem>;
+  createTopic(admin: AdminIdentity, courseId: string, input: CmsTopicInput): Promise<CmsTopic>;
+  /** Students see a new name when the publisher next writes the catalogue (any publish except an exam template's). */
+  renameTopic(admin: AdminIdentity, courseId: string, topicId: string, input: CmsTopicInput): Promise<CmsTopic>;
   getItem(admin: AdminIdentity, itemId: string): Promise<CmsItem>;
   listVersions(admin: AdminIdentity, itemId: string, page: PageRequest): Promise<Page<CmsVersion>>;
   /**
@@ -150,6 +155,7 @@ interface CourseRow {
   premium: boolean;
   chapters: CmsCourse['chapters'];
   lessons: CmsCourse['lessons'];
+  topics: CmsCourse['topics'];
   updated_at: Date;
   published: boolean;
 }
@@ -157,6 +163,7 @@ interface CourseRow {
 const COURSE_COLUMNS = `c.id, c.title, c.description, c.premium, c.chapters, c.updated_at,
   (select coalesce(jsonb_agg(jsonb_build_object('lessonId', l.id, 'title', coalesce(l.title, '{"en": "", "sv": ""}')) order by l.position, l.id), '[]')
      from content.items l where l.course_id = c.id and l.item_type = 'lesson') as lessons,
+  (select coalesce(jsonb_agg(jsonb_build_object('topicId', t.id, 'title', t.title) order by t.id), '[]') from content.topics t where t.course_id = c.id) as topics,
   exists (select 1 from content.items i where i.course_id = c.id and i.unpublished_at is null
           and (i.published_version_en is not null or i.published_version_sv is not null)) as published`;
 
@@ -168,6 +175,7 @@ const toCourse = (r: CourseRow): CmsCourse => ({
   premium: r.premium,
   chapters: r.chapters,
   lessons: r.lessons,
+  topics: r.topics,
   updatedAt: iso(r.updated_at),
 });
 
@@ -190,6 +198,16 @@ async function assertChapterLessons(tx: Sql, courseId: string, chapters: CmsCour
   if (missing.length > 0) {
     throw problems.validationFailed(missing.map((id) => ({ path: 'chapters', message: `${id} is not a lesson of this course` })));
   }
+}
+
+/** Adaptive and analytics key a student's results by topic ID, so an ID nobody named would leave the dashboard empty. */
+async function assertCourseTopics(tx: Sql, courseId: string, topicIds: readonly string[] | undefined, path = 'topicIds'): Promise<void> {
+  const ids = [...new Set(topicIds ?? [])];
+  if (ids.length === 0) return;
+  const { rows } = await tx.query<{ id: string }>('select id from content.topics where course_id = $1 and id = any($2)', [courseId, ids]);
+  const known = new Set(rows.map((r) => r.id));
+  const unknown = ids.filter((id) => !known.has(id));
+  if (unknown.length > 0) throw problems.validationFailed(unknown.map((id) => ({ path, message: `${id} is not a topic of this course` })));
 }
 
 interface ItemRow {
@@ -328,6 +346,8 @@ interface QuestionRow {
   options: string[] | null;
   created_at: Date;
   items?: Question['items'];
+  course_id?: string | null;
+  topic_ids?: string[] | null;
 }
 
 const QUESTION_COLUMNS = 'question_id, version, type, stem, answer_key, solution, tolerance, units, symbolic_form, rubric, options, created_at';
@@ -346,6 +366,8 @@ const toQuestion = (r: QuestionRow): Question => ({
   ...(r.options !== null ? { options: r.options } : {}),
   updatedAt: iso(r.created_at),
   ...(r.items !== undefined ? { items: r.items } : {}),
+  ...(r.course_id ? { courseId: r.course_id } : {}),
+  ...(r.topic_ids ? { topicIds: r.topic_ids } : {}),
 });
 
 /**
@@ -372,9 +394,11 @@ function assertQuestion(input: QuestionInput): void {
 
 /** An exam question saved by the release before ADR-0049 has no question_id; its ID is the question's. */
 const ITEM_OF_QUESTION = 'coalesce(i.question_id, i.id)';
-/** `Question.items` of the question `q`. */
+/** `Question.items`, `courseId` and `topicIds` of the question `q`; its items share a course and their topics. */
 const QUESTION_ITEMS = `(select coalesce(jsonb_agg(jsonb_build_object('itemId', i.id, 'itemType', i.item_type) order by i.item_type), '[]')
-             from content.items i where ${ITEM_OF_QUESTION} = q.question_id) as items`;
+             from content.items i where ${ITEM_OF_QUESTION} = q.question_id) as items,
+  (select i.course_id from content.items i where ${ITEM_OF_QUESTION} = q.question_id order by i.item_type limit 1) as course_id,
+  (select i.topic_ids from content.items i where ${ITEM_OF_QUESTION} = q.question_id order by i.item_type limit 1) as topic_ids`;
 const ITEM_FIELDS = ['topicIds', 'premium', 'lessonId', 'position'] as const;
 
 /** ADR-0045, ADR-0049: item fields belong to an item, so a question without that item refuses them. */
@@ -675,6 +699,30 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
       });
     },
 
+    async createTopic(admin, courseId, input) {
+      assertEditor(admin);
+      assertId(courseId);
+      assertSafeContent({ title: input.title });
+      return system(async (tx) => {
+        await findCourse(tx, courseId);
+        const topicId = ulid();
+        await tx.query('insert into content.topics (id, course_id, title, created_by) values ($1, $2, $3, $4)', [topicId, courseId, input.title, admin.adminId]);
+        return { topicId, title: input.title };
+      });
+    },
+
+    async renameTopic(admin, courseId, topicId, input) {
+      assertEditor(admin);
+      assertId(courseId);
+      assertId(topicId);
+      assertSafeContent({ title: input.title });
+      const { rows } = await system((tx) =>
+        tx.query('update content.topics set title = $3 where id = $2 and course_id = $1 returning id', [courseId, topicId, input.title]),
+      );
+      if (rows.length === 0) throw problems.notFound();
+      return { topicId, title: input.title };
+    },
+
     async getItem(admin, itemId) {
       assertEditor(admin);
       assertId(itemId);
@@ -843,6 +891,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
       assertSafeContent({ title: input.title });
       return system(async (tx) => {
         await findCourse(tx, courseId);
+        await assertCourseTopics(tx, courseId, input.selection?.topicIds, 'selection.topicIds');
         const id = ulid();
         await tx.query(
           `insert into content.items (id, course_id, item_type, premium, title, created_by) values ($1, $2, 'examTemplate', $3, $4, $5)`,
@@ -859,6 +908,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
       return system(async (tx) => {
         const item = await findItem(tx, templateId, true);
         if (item.item_type !== 'examTemplate' || item.course_id === null) throw problems.notFound();
+        await assertCourseTopics(tx, item.course_id, input.selection?.topicIds, 'selection.topicIds');
         await tx.query('update content.items set title = $2, premium = coalesce($3, premium), updated_at = now() where id = $1', [
           templateId,
           input.title,
@@ -911,6 +961,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
         const exercise = items.find((i) => i.item_type === 'exercise');
         if (!exercise) assertNoItemFields(input, items.length === 0 ? ITEM_FIELDS : ['lessonId', 'position']);
         else if (input.lessonId !== undefined) await lessonTopics(tx, exercise.course_id, input.lessonId);
+        if (items[0]) await assertCourseTopics(tx, items[0].course_id, input.topicIds);
         const version = Math.max(latest.version, ...items.map((i) => i.latest ?? 0)) + 1;
         if (items.length > 0) {
           await tx.query(
@@ -941,6 +992,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
       assertQuestion(input);
       return system(async (tx) => {
         await findCourse(tx, courseId);
+        await assertCourseTopics(tx, courseId, input.topicIds);
         const questionId = ulid();
         const item = { id: questionId, courseId, itemType: 'examQuestion', questionId, premium: input.premium ?? false, topicIds: input.topicIds } as const;
         await insertItem(tx, item, admin.adminId);
@@ -958,6 +1010,7 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
         const fromLesson = await lessonTopics(tx, courseId, input.lessonId);
         const topicIds = input.topicIds ?? fromLesson;
         if (topicIds.length === 0) throw problems.validationFailed([{ path: 'topicIds', message: 'Required: the lesson has no topics' }]);
+        await assertCourseTopics(tx, courseId, topicIds);
         const questionId = ulid();
         const { lessonId, position } = input;
         await insertItem(

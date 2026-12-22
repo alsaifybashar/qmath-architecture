@@ -1,6 +1,8 @@
 'use client';
 
+import type { AdminComponents } from '@qmath/contracts/api';
 import { LessonBody } from '@qmath/render';
+import Link from 'next/link';
 import { startTransition, useActionState, useDeferredValue, useMemo, useState, useTransition, type FormEvent } from 'react';
 import { requestUpload, saveDraft, saveQuestion, saveTemplate, type SaveState } from './actions';
 import { errorText, fieldName } from './error-text';
@@ -123,6 +125,39 @@ export function Editor({ itemId, initial, m }: { itemId: string; initial: Draft;
   );
 }
 
+type Topic = AdminComponents['schemas']['CmsTopic'];
+
+/** The topics of the course by name. A selected ID the course does not have stays visible, so the editor can untick it. */
+function TopicPicker({ topics, selected, legend, m }: { topics: Topic[]; selected: readonly string[]; legend: string; m: CmsMessages }) {
+  const unknown = selected.filter((id) => !topics.some((t) => t.topicId === id));
+  return (
+    <fieldset>
+      <legend>{legend}</legend>
+      <input type="hidden" name="topicPicker" value="1" />
+      {topics.map((t) => (
+        <label key={t.topicId}>
+          <span>
+            <input type="checkbox" name="topicIds" value={t.topicId} defaultChecked={selected.includes(t.topicId)} /> <span lang="en">{t.title.en}</span> /{' '}
+            <span lang="sv">{t.title.sv}</span>
+          </span>
+        </label>
+      ))}
+      {unknown.map((id) => (
+        <label key={id}>
+          <span>
+            <input type="checkbox" name="topicIds" value={id} defaultChecked /> <code>{id}</code> ({m.unknownTopic})
+          </span>
+        </label>
+      ))}
+      {topics.length > 0 ? null : (
+        <p>
+          {m.noTopics} <Link href="/content">{m.courses}</Link>
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
 /** What the question editor starts from: a saved question, or a blank one to create under a course. */
 export interface QuestionDraft {
   type: string;
@@ -144,14 +179,16 @@ const QUESTION_TYPES = ['mc', 'tf', 'numeric', 'symbolic', 'aiGraded'];
 /**
  * A question with its answer key and step-by-step solution (ADR-0045, ADR-0047). Created under `courseId` as an exam
  * question, or as an exercise of `lessonId` (ADR-0049), or saved as the next version of `questionId`, which writes the
- * versions of every item it backs in both languages at the same number; `exercise` offers moving its exercise. The
- * solutions are rendered live as students will see them on the review.
+ * versions of every item it backs in both languages at the same number; `exercise` offers moving its exercise. `topics`
+ * are the course's, `topicIds` the question's; without `topics` a save leaves them as they are. The solutions are rendered live as students will see them on the review.
  */
 export function QuestionEditor({
   courseId,
   questionId,
   lessonId,
   exercise = false,
+  topics,
+  topicIds = [],
   initial,
   m,
 }: {
@@ -159,6 +196,8 @@ export function QuestionEditor({
   questionId?: string;
   lessonId?: string;
   exercise?: boolean;
+  topics?: Topic[] | undefined;
+  topicIds?: string[] | undefined;
   initial: QuestionDraft;
   m: CmsMessages;
 }) {
@@ -223,16 +262,11 @@ export function QuestionEditor({
           </label>
         </>
       )}
+      {topics === undefined ? null : <TopicPicker topics={topics} selected={topicIds} legend={m.topicIds} m={m} />}
       {courseId === undefined ? null : (
-        <>
-          <label>
-            {lessonId === undefined ? m.topicIds : m.topicIdsExercise}
-            <input name="topicIds" required={lessonId === undefined} spellCheck={false} />
-          </label>
-          <label>
-            <input type="checkbox" name="premium" value="true" /> {m.premiumQuestion}
-          </label>
-        </>
+        <label>
+          <input type="checkbox" name="premium" value="true" /> {m.premiumQuestion}
+        </label>
       )}
       <p className="qa-muted">{m.solutionHint}</p>
       {(['en', 'sv'] as const).map((l) => {
@@ -314,10 +348,9 @@ export function AssetUpload({ m }: { m: CmsMessages }) {
 }
 
 /**
- * An exam template of `courseId`: created, or with `templateId` saved as its next version (ADR-0045). Every field is
- * controlled, so a refused save keeps what was typed.
+ * An exam template of `courseId`: created, or with `templateId` saved as its next version (ADR-0045).
  */
-export function TemplateEditor({ courseId, templateId, initial, m }: { courseId: string; templateId?: string; initial: TemplateDraft; m: CmsMessages }) {
+export function TemplateEditor({ courseId, templateId, topics, initial, m }: { courseId: string; templateId?: string; topics: Topic[]; initial: TemplateDraft; m: CmsMessages }) {
   const [draft, setDraft] = useState(initial);
   const [state, save, saving] = useActionState<SaveState, FormData>(saveTemplate, {});
   const set = (key: keyof TemplateDraft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }));
@@ -354,10 +387,7 @@ export function TemplateEditor({ courseId, templateId, initial, m }: { courseId:
         {m.passPercent}
         <input name="passPercent" type="number" min={0.01} max={100} step={0.01} value={draft.passPercent} onChange={set('passPercent')} required />
       </label>
-      <label>
-        {m.topicIdsTemplate}
-        <input name="topicIds" value={draft.topicIds} onChange={set('topicIds')} spellCheck={false} />
-      </label>
+      <TopicPicker topics={topics} selected={draft.topicIds} legend={m.topicIdsTemplate} m={m} />
       <fieldset>
         <legend>{m.questionTypes}</legend>
         {TEMPLATE_TYPES.map((t) => (

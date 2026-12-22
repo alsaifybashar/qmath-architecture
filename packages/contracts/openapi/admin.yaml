@@ -392,6 +392,47 @@ paths:
         '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
         '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}/topics:
+    post:
+      operationId: createCmsTopic
+      summary: Create a topic of the course
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsTopicWrite' } } }
+      responses:
+        '201': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsTopic' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}/topics/{topicId}:
+    put:
+      operationId: updateCmsTopic
+      summary: Rename a topic
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: '#/components/parameters/TopicId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsTopicWrite' } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsTopic' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/cms/items/{itemId}:
     get:
       operationId: getCmsItem
@@ -969,6 +1010,7 @@ components:
     UserId: { name: userId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     RequestId: { name: requestId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     CourseId: { name: courseId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    TopicId: { name: topicId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     LessonId: { name: lessonId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     ItemId: { name: itemId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     Version: { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
@@ -1157,7 +1199,7 @@ components:
               lessonIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
     CmsCourse:
       type: object
-      required: [courseId, title, state, premium, chapters, lessons]
+      required: [courseId, title, state, premium, chapters, lessons, topics]
       properties:
         courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
         title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
@@ -1181,7 +1223,23 @@ components:
             properties:
               lessonId: { $ref: 'shared.yaml#/components/schemas/Id' }
               title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        topics:
+          type: array
+          description: The topics of the course, oldest first. topicIds of its exercises, exam questions and exam templates are taken from here.
+          items: { $ref: '#/components/schemas/CmsTopic' }
         updatedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+    CmsTopic:
+      type: object
+      required: [topicId, title]
+      properties:
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+    CmsTopicWrite:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText', description: '1 to 200 characters in each language.' }
     CmsCoursePage:
       type: object
       required: [items, nextCursor]
@@ -1313,7 +1371,7 @@ components:
             properties:
               step: { type: string, maxLength: 500 }
               maxPoints: { type: number, minimum: 0 }
-        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item.' }
+        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'Topics of the course; 400 for any other ID. Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item.' }
         premium: { type: boolean, description: 'Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item.' }
         lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'Moves the exercise item to another lesson of the same course with this version; 400 without an exercise item (ADR-0049).' }
         position: { type: integer, minimum: 0, description: "Reorders the exercise item among its lesson's exercises: at once when sent alone, with lessonId when both are sent; 400 without an exercise item (ADR-0049)." }
@@ -1342,6 +1400,8 @@ components:
             properties:
               itemId: { $ref: 'shared.yaml#/components/schemas/Id' }
               itemType: { type: string, enum: [exercise, examQuestion] }
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'The course of its items; absent for a question without an item.' }
+        topicIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'The topics of its items; absent for a question without an item.' }
     QuestionPage:
       type: object
       required: [items, nextCursor]
@@ -1372,7 +1432,7 @@ components:
             properties:
               step: { type: string, maxLength: 500 }
               maxPoints: { type: number, minimum: 0 }
-        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'Topics of the course; 400 for any other ID.' }
         premium: { type: boolean }
     ExerciseCreate:
       type: object
@@ -1398,7 +1458,7 @@ components:
             properties:
               step: { type: string, maxLength: 500 }
               maxPoints: { type: number, minimum: 0 }
-        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: "Default: the lesson's topics; 400 when both are empty." }
+        topicIds: { type: array, minItems: 1, maxItems: 20, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: "Topics of the course; 400 for any other ID. Default: the lesson's topics; 400 when both are empty." }
         premium: { type: boolean }
         lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'A lesson item of the same course, else 400 VALIDATION_FAILED; kept in every item version.' }
         position: { type: integer, minimum: 0, description: "Order among the lesson's exercises. Default: after the last one." }
@@ -1415,7 +1475,7 @@ components:
       additionalProperties: false
       description: Which published questions of the course may be drawn. Empty means all of them.
       properties:
-        topicIds: { type: array, maxItems: 50, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        topicIds: { type: array, maxItems: 50, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'Topics of the course; 400 for any other ID. The whole course when absent or empty.' }
         types: { type: array, items: { $ref: '#/components/schemas/QuestionType' } }
     CmsExamTemplateWrite:
       type: object
