@@ -43,7 +43,7 @@ export interface FakeAdminDbOptions {
   /** `undefined`: no `admin.admins` row (or a disabled one, which the query filters out). */
   roles?: string[] | undefined;
   failAudit?: (phase: string) => boolean;
-  lookupFails?: boolean;
+  lookupFails?: boolean | Error;
   rows?: (text: string, values: readonly unknown[]) => unknown[] | undefined;
 }
 
@@ -51,14 +51,14 @@ export function fakeAdminDb(options: FakeAdminDbOptions = {}) {
   const audits: AuditInsert[] = [];
   const { db, calls } = fakeDb((text, values) => {
     if (text.includes('from admin.admins')) {
-      if (options.lookupFails) return new Error('db down');
+      if (options.lookupFails) return options.lookupFails === true ? new Error('db down') : options.lookupFails;
       return options.roles === undefined ? [] : [{ roles: options.roles }];
     }
     if (text.includes('insert into admin.audit_log')) {
       const v = values as (string | string[] | null)[];
       const text1 = (i: number) => v[i] as string;
       const opt = (i: number) => (v[i] ?? null) as string | null;
-      if (options.failAudit?.(text1(1))) return new Error('audit insert failed');
+      if (options.failAudit?.(text1(1))) return Object.assign(new Error('audit insert failed'), { code: '42501' });
       audits.push({
         auditId: text1(0), phase: text1(1), requestId: text1(2), actorUserId: text1(3), actorRoles: v[4] as string[], ip: opt(5),
         aal: text1(6), action: text1(7), targetType: opt(8), targetId: opt(9), reason: opt(10), result: opt(11),

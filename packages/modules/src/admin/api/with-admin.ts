@@ -85,6 +85,14 @@ function defaultLog(entry: Record<string, unknown>): void {
   process.stderr.write(`${JSON.stringify({ level: 'error', ...entry })}\n`);
 }
 
+/** A SQLSTATE or Node error code, else the error class name. Never the message: it can hold the user or host. */
+function errorCode(error: unknown): string {
+  const outer = error as { code?: unknown; cause?: { code?: unknown } | null } | null | undefined;
+  const code = outer?.code ?? outer?.cause?.code;
+  if (typeof code === 'string' && /^\w{1,64}$/.test(code)) return code;
+  return error instanceof Error ? error.name : typeof error;
+}
+
 /**
  * Builds `withAdmin`, the wrapper every admin route uses (README §5.11): verify the token, load the caller's
  * `admin.admins` row, check `aal2`, role and step-up, write the intent audit row (fail closed with
@@ -122,7 +130,7 @@ export function createWithAdmin(deps: WithAdminDeps) {
       try {
         roles = await run((tx) => findActiveAdminRoles(tx, qmathUserId));
       } catch (cause) {
-        log({ msg: 'admin lookup failed', correlationId });
+        log({ msg: 'admin lookup failed', errorCode: errorCode(cause), correlationId });
         throw problems.dependencyUnavailable({ cause });
       }
       const admin = authorizeAdmin(claims, roles, { groups: spec.groups, stepUp: spec.stepUp === true, nowMs: now() });
@@ -144,8 +152,8 @@ export function createWithAdmin(deps: WithAdminDeps) {
 
       try {
         await write({ phase: 'intent', result: undefined, reason: undefined, diff: undefined });
-      } catch {
-        log({ msg: 'audit intent failed', requestId, correlationId });
+      } catch (error) {
+        log({ msg: 'audit intent failed', errorCode: errorCode(error), requestId, correlationId });
         throw problems.auditUnavailable();
       }
 
@@ -153,9 +161,9 @@ export function createWithAdmin(deps: WithAdminDeps) {
       const outcome = async (result: AuditResult): Promise<void> => {
         try {
           await write({ phase: 'outcome', result, reason: audit.reason, diff: audit.diff });
-        } catch {
+        } catch (error) {
           // The action has run: report its result and leave the missing outcome to the sweeper, which writes UNKNOWN.
-          log({ msg: 'audit outcome failed', requestId, correlationId });
+          log({ msg: 'audit outcome failed', errorCode: errorCode(error), requestId, correlationId });
         }
       };
 
