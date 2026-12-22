@@ -102,7 +102,7 @@ Vercel's CDN caches only responses whose `Cache-Control` allows it. API response
 | `/api/planner/v1/ical/*` | `public, s-maxage=900` (15 min), key = URI. Path redacted from logs (§4.7) |
 | `/api/content/v1/courses*`, `/api/billing/v1/plans` | `no-store`. API fallbacks only; clients read the static bundles below |
 | All other `/api/*` | `private, no-store`. JSON > 1 KB gzipped (§2.8) |
-| `/content/v1/{locale}/catalog.json`, `/content/v1/{locale}/courses/{courseId}/outline.json` | Static bundles written by the content publisher, served by the `/content/v1/[...path]` route from Supabase Storage. `public, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400`, purged on publish |
+| `/content/v1/{locale}/catalog.json`, `/content/v1/{locale}/courses/{courseId}/outline.json` | Static bundles written by the content publisher, served by the `/content/v1/[...path]` route from Supabase Storage. `public, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400`, purged on publish. Each course in `catalog.json` lists its `topics[]` `{topicId, title}`, which names the `topicId`s of adaptive |
 | `/config/plans.{locale}.json` | Written by billing whenever a price changes. Same headers, purged on change |
 | `/content/v1/premium/*` | Immutable; the edge middleware checks the HMAC entitlement cookie from `GET /content/v1/access` before serving. `private, max-age=31536000, immutable` |
 | `/content/v1/*`, `/media/*` | `public, max-age=31536000, immutable` (content-hashed paths) |
@@ -188,7 +188,7 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/v1/dashboard` | student | Progress over time, strengths and weaknesses per topic, study habits, streak summary, top recommendation |
-| GET | `/v1/recommendations` | student | Ranked "study next" items `{type, id, reasonCode, reason{en,sv}}` |
+| GET | `/v1/recommendations` | student | Ranked "study next" items `{type, id, courseId?, reasonCode, reason{en,sv}}` |
 | POST | `/v1/recommendations/{recommendationId}/dismiss` | student | `{snoozeDays?}` |
 | GET | `/v1/mastery` | student | `?courseId=`. Mastery 0–1 per topic |
 | POST | `/v1/practice-sets` | student+tier | `{courseId, size, focus: weak\|mixed}` → `{itemIds[]}` for `POST /exams/v1/exams` |

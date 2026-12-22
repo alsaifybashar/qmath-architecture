@@ -144,6 +144,15 @@ components:
         title: { type: string }
         summary: { type: string }
         premium: { type: boolean }
+        topics:
+          type: array
+          description: The topics of the course in this locale, to show a topicId from adaptive by name. Absent in a file written before topics had names.
+          items:
+            type: object
+            required: [topicId, title]
+            properties:
+              topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
+              title: { type: string }
     Catalog:
       type: object
       required: [locale, courses]

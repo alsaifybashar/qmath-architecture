@@ -194,6 +194,11 @@ export interface components {
             premium: boolean;
             summary?: string;
             title: string;
+            /** @description The topics of the course in this locale, to show a topicId from adaptive by name. Absent in a file written before topics had names. */
+            topics?: {
+                title: string;
+                topicId: components["schemas"]["Id"];
+            }[];
         };
         Exercise: {
             exerciseId: components["schemas"]["Id"];

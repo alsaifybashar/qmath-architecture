@@ -23,6 +23,12 @@ export async function recommendations(tx: Sql, userId: string, limit: number): P
   return rows;
 }
 
+/** The course of each published item; `topic_items` is readable to the system actor only. */
+export async function itemCourses(tx: Sql, itemIds: string[]): Promise<Map<string, string>> {
+  const { rows } = await tx.query<{ item_id: string; course_id: string }>('select item_id, course_id from adaptive.topic_items where item_id = any($1)', [itemIds]);
+  return new Map(rows.map((r) => [r.item_id, r.course_id]));
+}
+
 /** Snoozes for `snoozeDays`, or dismisses for good without one. False when the caller has no such recommendation. */
 export async function dismiss(tx: Sql, userId: string, recommendationId: string, snoozeDays: number | undefined): Promise<boolean> {
   const { rows } = await tx.query(

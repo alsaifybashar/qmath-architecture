@@ -91,10 +91,10 @@ const lessonResponder =
 
 describe('public catalogue routes', () => {
   it('lists courses in the Accept-Language locale as the system actor', async () => {
-    const { api, calls } = setup(() => [{ course_id: COURSE, slug: 'linear-algebra', title: 'Linjär algebra', premium: true }]);
+    const { api, calls } = setup(() => [{ course_id: COURSE, slug: 'linear-algebra', title: 'Linjär algebra', premium: true, topics: [{ topicId: '01JTESTT0P1C00000000000000', title: 'Baser' }] }]);
     const { result } = await call(api.listCourses, undefined, { headers: { 'Accept-Language': 'sv-SE,sv;q=0.9' } });
     expect(result?.status).toBe(200);
-    expect(result?.body).toEqual({ locale: 'sv', courses: [{ courseId: COURSE, title: 'Linjär algebra', premium: true }] });
+    expect(result?.body).toEqual({ locale: 'sv', courses: [{ courseId: COURSE, title: 'Linjär algebra', premium: true, topics: [{ topicId: '01JTESTT0P1C00000000000000', title: 'Baser' }] }] });
     expect(contractErrors('Catalog', result?.body)).toEqual([]);
     expect(calls[0]?.actor).toEqual({ kind: 'system' });
     expect(calls[0]?.values).toEqual(['sv']);

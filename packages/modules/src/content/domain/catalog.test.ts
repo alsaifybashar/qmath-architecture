@@ -19,8 +19,8 @@ describe('toLesson', () => {
 describe('course title', () => {
   it('is the stored title, and the slug in words only when there is none', () => {
     const rows = [
-      { course_id: 'c1', slug: '01jtestc0vrse', title: 'Envariabelanalys', premium: false },
-      { course_id: 'c2', slug: 'linear-algebra', title: null, premium: true },
+      { course_id: 'c1', slug: '01jtestc0vrse', title: 'Envariabelanalys', premium: false, topics: [] },
+      { course_id: 'c2', slug: 'linear-algebra', title: null, premium: true, topics: [] },
     ];
     expect(toCatalog('sv', rows).courses.map((c) => c.title)).toEqual(['Envariabelanalys', 'Linear algebra']);
     expect(toOutline('sv', { id: 'c1', slug: '01jtestc0vrse', title: 'Envariabelanalys', chapters: [] }, []).title).toBe('Envariabelanalys');

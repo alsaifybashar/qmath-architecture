@@ -16,7 +16,10 @@ const LIVE_IN_ANY_LOCALE = 'i.unpublished_at is null and (i.published_version_en
 
 export async function catalogRows(tx: Sql, locale: Locale): Promise<CatalogRow[]> {
   const { rows } = await tx.query<CatalogRow>(
-    `select c.id as course_id, c.slug, c.title ->> $1::text as title, bool_or(i.premium) as premium ${PUBLISHED_LESSON} group by c.id, c.slug order by c.slug`,
+    `select c.id as course_id, c.slug, c.title ->> $1::text as title, bool_or(i.premium) as premium,
+       (select coalesce(jsonb_agg(jsonb_build_object('topicId', t.id, 'title', t.title ->> $1::text) order by t.id), '[]')
+          from content.topics t where t.course_id = c.id) as topics
+     ${PUBLISHED_LESSON} group by c.id, c.slug order by c.slug`,
     [locale],
   );
   return rows;

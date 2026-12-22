@@ -77,7 +77,7 @@ async function deadLetter(tx: Sql, msg: QueueMessage): Promise<void> {
   await archive(tx, String(msg.msg_id));
 }
 
-async function writeOutlinesAndCatalogs(tx: Sql, store: PublishStore, courseId: string): Promise<string[]> {
+async function writeOutlines(tx: Sql, store: PublishStore, courseId: string): Promise<string[]> {
   const { rows: courses } = await tx.query<{ slug: string; title: Record<Locale, string> | null; chapters: OutlineCourse['chapters'] }>(
     'select slug, title, chapters from content.courses where id = $1',
     [courseId],
@@ -100,6 +100,11 @@ async function writeOutlinesAndCatalogs(tx: Sql, store: PublishStore, courseId: 
     await store.putPublic(outline, JSON.stringify(buildOutline(locale, course, rows)));
     paths.push(`/content/v1/${outline}`);
   }
+  return paths;
+}
+
+async function writeCatalogs(tx: Sql, store: PublishStore): Promise<string[]> {
+  const paths: string[] = [];
   // Catalogues last (README §5.2): until they change, readers keep the previous, still valid, set.
   for (const locale of LOCALES) {
     const catalog = `${locale}/catalog.json`;
@@ -204,7 +209,9 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       ]);
     }
 
-    const purge = job.item_type === 'lesson' ? await writeOutlinesAndCatalogs(tx, deps.store, job.course_id) : [];
+    const purge = job.item_type === 'lesson' ? await writeOutlines(tx, deps.store, job.course_id) : [];
+    // A published exercise or exam question can bring a topic the catalogue does not name yet.
+    if (job.item_type === 'lesson' || (GRADED_ITEM_TYPES.includes(job.item_type) && job.action === 'publish')) purge.push(...(await writeCatalogs(tx, deps.store)));
     await tx.query(`update content.publish_jobs set status = 'succeeded', error_code = null, finished_at = now() where id = $1`, [jobId]);
     if (locales.length > 0) {
       await emitContentPublished(

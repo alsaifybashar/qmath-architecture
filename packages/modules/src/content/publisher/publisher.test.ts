@@ -92,7 +92,7 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
     if (text.includes('from content.questions')) return s.question === null ? [] : [s.question ?? bankQuestion];
     if (text.startsWith('select slug')) return [{ slug: 'calculus-one', title: { en: 'Calculus', sv: 'Analys' }, chapters: [{ title: { en: 'Limits', sv: 'Gränser' }, lessonIds: [ITEM] }] }];
     if (text.includes('v.content_hash')) return [{ lesson_id: ITEM, premium: false, body: lessonBody, content_hash: 'b'.repeat(64) }];
-    if (text.includes('bool_or(i.premium)')) return [{ course_id: COURSE, slug: 'calculus-one', title: 'Analys', premium: false }];
+    if (text.includes('bool_or(i.premium)')) return [{ course_id: COURSE, slug: 'calculus-one', title: 'Analys', premium: false, topics: [{ topicId: TOPIC, title: 'Gränsvärden' }] }];
     return [];
   });
   const writes: { bucket: 'public' | 'premium' | 'private'; key: string; json: string }[] = [];
@@ -134,7 +134,7 @@ describe('content publisher', () => {
       'public:sv/catalog.json',
     ]);
     expect([2, 3].map((i) => (JSON.parse(writes[i]?.json ?? '') as { title: string }).title)).toEqual(['Calculus', 'Analys']);
-    expect(JSON.parse(writes[5]?.json ?? '')).toEqual({ locale: 'sv', courses: [{ courseId: COURSE, title: 'Analys', premium: false }] });
+    expect(JSON.parse(writes[5]?.json ?? '')).toEqual({ locale: 'sv', courses: [{ courseId: COURSE, title: 'Analys', premium: false, topics: [{ topicId: TOPIC, title: 'Gränsvärden' }] }] });
     const published = sql("set status = 'published'")[0];
     expect(published?.values).toEqual([ITEM, 3, expect.stringMatching(/^[0-9a-f]{64}$/), `context-packs/${ITEM}/3.json`]);
     const outbox = sql('.outbox (')[0];
@@ -234,7 +234,8 @@ describe('content publisher', () => {
   it('publishes both locales of an exam question version as one private grading pack with the answer key and solutions', async () => {
     const { publish, writes, sql } = setup({ job: examJob, version: both });
     expect((await publish()).succeeded).toBe(1);
-    expect(writes.map((w) => `${w.bucket}:${w.key}`)).toEqual([`private:grading-packs/${ITEM}/2.json`]);
+    // The catalogues follow, as the question can bring a topic they do not name yet; the outlines hold lessons only.
+    expect(writes.map((w) => `${w.bucket}:${w.key}`)).toEqual([`private:grading-packs/${ITEM}/2.json`, 'public:en/catalog.json', 'public:sv/catalog.json']);
     expect(sql('from content.questions')[0]?.values).toEqual([ITEM, 2]);
     const pack = JSON.parse(writes[0]?.json ?? '');
     expect(pack.bodies).toEqual({ en: { markdown: 'What is 2+2?' }, sv: { markdown: 'Vad är 2+2?' } });

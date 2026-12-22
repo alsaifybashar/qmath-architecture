@@ -14,6 +14,7 @@ export interface CatalogRow {
   /** In the requested locale; null for a course saved without a title. */
   title: string | null;
   premium: boolean;
+  topics: { topicId: string; title: string }[];
 }
 export interface OutlineCourse {
   id: string;
@@ -55,7 +56,7 @@ function courseTitle({ title, slug }: { title: string | null; slug: string }): s
 }
 
 export function toCatalog(locale: Locale, rows: readonly CatalogRow[]): Catalog {
-  return { locale, courses: rows.map((r) => ({ courseId: r.course_id, title: courseTitle(r), premium: r.premium })) };
+  return { locale, courses: rows.map((r) => ({ courseId: r.course_id, title: courseTitle(r), premium: r.premium, topics: r.topics })) };
 }
 
 /**

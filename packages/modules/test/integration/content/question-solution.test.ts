@@ -61,7 +61,7 @@ describe.skipIf(url === undefined)('exam question authoring and ADR-0047 solutio
       });
       expect((await publish()).succeeded).toBe(1);
 
-      expect(stored.map((s) => `${s.bucket}:${s.key}`)).toEqual([`private:grading-packs/${id}/2.json`]);
+      expect(stored.map((s) => `${s.bucket}:${s.key}`)).toEqual([`private:grading-packs/${id}/2.json`, 'public:en/catalog.json', 'public:sv/catalog.json']);
       expect(JSON.parse(stored[0]?.json ?? '').question).toMatchObject({ answerKey: 4, solution, stem });
       const item = (await owner.query('select published_version_en, published_version_sv, premium, topic_ids from content.items where id = $1', [id])).rows[0];
       expect(item).toEqual({ published_version_en: 2, published_version_sv: 2, premium: true, topic_ids: [TOPIC] });
