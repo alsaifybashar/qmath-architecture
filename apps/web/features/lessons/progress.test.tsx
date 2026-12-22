@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../exams/api';
 import type { Outline } from './bundles';
 import { LessonDoneView } from './lesson-done';
@@ -16,6 +16,7 @@ const outline: Outline = {
     { chapterId: 'K2', title: 'Derivatives', lessons: [lessonIn('L3', 'Chain rule')] },
   ],
 };
+vi.mock('next/navigation', () => ({ usePathname: () => '/en/courses/C/lessons/L1' }));
 vi.mock('./use-bundle', () => ({
   useBundle: (path: string | undefined) => (path === undefined ? { state: 'loading' } : { state: 'ok', data: path.endsWith('outline.json') ? outline : { lessonId: 'L1', version: 1, title: 'Limits', body: '' } }),
 }));
@@ -35,6 +36,8 @@ afterEach(() => {
 });
 
 describe('markDone', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
   const run = async (responses: (Response | Error)[]) => {
     const fetchImpl = vi.fn<typeof fetch>(async () => {
       const next = responses.shift();
@@ -44,26 +47,36 @@ describe('markDone', () => {
     vi.stubGlobal('fetch', fetchImpl);
     const states: SaveState[] = [];
     const onDone = vi.fn();
-    const press = () => markDone('L1', (s) => void states.push(s), onDone);
+    const press = async () => {
+      const pressed = markDone('L1', 95, (s) => void states.push(s), onDone);
+      await vi.runAllTimersAsync();
+      await pressed;
+    };
     await press();
     return { fetchImpl, states, onDone, press };
   };
 
-  it('puts status completed to the lesson route', async () => {
+  it('puts status completed and the study time to the lesson route', async () => {
     const { fetchImpl, states, onDone } = await run([Response.json(row('L1', 'completed'))]);
     const [path, init] = fetchImpl.mock.calls[0] ?? [];
-    expect([path, init?.method, init?.body]).toEqual(['/api/content/v1/progress/lessons/L1', 'PUT', '{"status":"completed"}']);
+    expect([path, init?.method, init?.body]).toEqual(['/api/content/v1/progress/lessons/L1', 'PUT', '{"status":"completed","timeSpentSec":95}']);
     expect(init?.headers).toMatchObject({ 'content-type': 'application/json' });
     expect(states).toEqual(['saving', 'saved']);
     expect(onDone).toHaveBeenCalledOnce();
   });
 
+  it('gets over a short failure by itself', async () => {
+    const { states, fetchImpl } = await run([new TypeError('offline'), Response.json({}, { status: 502 }), Response.json(row('L1', 'completed'))]);
+    expect(states).toEqual(['saving', 'saved']);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
   it.each([
-    ['a 503', Response.json({ code: 'MAINTENANCE' }, { status: 503 })],
-    ['a network failure', new TypeError('offline')],
-  ])('can be retried after %s', async (_name, failure) => {
-    const { states, onDone, press } = await run([failure, Response.json(row('L1', 'completed'))]);
-    expect(states).toEqual(['saving', 'failed']);
+    ['maintenance', [Response.json({ code: 'MAINTENANCE' }, { status: 503 })], { status: 503, code: 'MAINTENANCE' }],
+    ['a lasting network failure', [new TypeError('offline'), new TypeError('offline'), new TypeError('offline')], { status: 0 }],
+  ])('can be pressed again after %s', async (_name, failures, problem) => {
+    const { states, onDone, press } = await run([...failures, Response.json(row('L1', 'completed'))]);
+    expect(states).toEqual(['saving', problem]);
     expect(onDone).not.toHaveBeenCalled();
     await press();
     expect(states.slice(2)).toEqual(['saving', 'saved']);
@@ -72,13 +85,13 @@ describe('markDone', () => {
 
   it('says so when the session has ended', async () => {
     const { states, onDone } = await run([Response.json({}, { status: 401 })]);
-    expect(states).toEqual(['saving', 'signedOut']);
+    expect(states).toEqual(['saving', { status: 401 }]);
     expect(onDone).not.toHaveBeenCalled();
   });
 });
 
 describe('LessonDoneView', () => {
-  const view = (done: boolean, state: SaveState) => renderToStaticMarkup(<LessonDoneView done={done} state={state} counts={{ done: 1, total: 3 }} m={m} onMark={() => undefined} />);
+  const view = (done: boolean, state: SaveState) => renderToStaticMarkup(<LessonDoneView done={done} state={state} counts={{ done: 1, total: 3 }} locale="en" onMark={() => undefined} />);
 
   it('turns into a done state and announces it', () => {
     expect(view(false, 'idle')).toContain('aria-disabled="false">Mark as done</button><p role="status"></p>');
@@ -86,9 +99,15 @@ describe('LessonDoneView', () => {
   });
 
   it('keeps the button after a failed save, with a message', () => {
-    const html = view(false, 'failed');
+    const html = view(false, { status: 0 });
     expect(html).toContain('aria-disabled="false">Mark as done');
     expect(html).toContain(m.saveFailed);
+  });
+
+  it('shows the maintenance message, the admin one first, and a way back after the session ended', () => {
+    expect(view(false, { status: 503, code: 'MAINTENANCE' })).toContain(m.saveMaintenance);
+    expect(view(false, { status: 503, code: 'MAINTENANCE', message: { en: 'Back at noon.', sv: 'Åter kl. 12.' } })).toContain('Back at noon.');
+    expect(view(false, { status: 401 })).toContain('href="/en/sign-in?next=%2Fen%2Fcourses%2FC%2Flessons%2FL1"');
   });
 });
 

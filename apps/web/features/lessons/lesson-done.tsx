@@ -1,12 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { TickIcon } from './icons';
 import { lessonMessages, type LessonMessages } from './messages';
 import { markDone, type Counts, type SaveState } from './progress';
 
-export function LessonDoneView({ done, state, counts, m, onMark }: { done: boolean; state: SaveState; counts: Counts; m: LessonMessages; onMark: () => void }) {
+function saveMessage(state: SaveState, counts: Counts, locale: Locale, m: LessonMessages): string | null {
+  if (state === 'saved') return m.saved(counts.done, counts.total);
+  if (typeof state === 'string' || state.status === 401) return null;
+  return state.code === 'MAINTENANCE' ? (state.message?.[locale] ?? m.saveMaintenance) : m.saveFailed;
+}
+
+export function LessonDoneView({ done, state, counts, locale, onMark }: { done: boolean; state: SaveState; counts: Counts; locale: Locale; onMark: () => void }) {
+  const m = lessonMessages(locale);
   // aria-disabled, not disabled: the button keeps the keyboard focus while it saves and once it is done.
   const inert = done || state === 'saving';
   return (
@@ -15,14 +23,26 @@ export function LessonDoneView({ done, state, counts, m, onMark }: { done: boole
         {done ? <TickIcon /> : null}
         {done ? m.lessonDone : state === 'saving' ? m.saving : m.markDone}
       </button>
-      <p role="status">
-        {state === 'saved' ? m.saved(counts.done, counts.total) : state === 'failed' ? m.saveFailed : state === 'signedOut' ? m.saveSignedOut : null}
-      </p>
+      <p role="status">{saveMessage(state, counts, locale, m)}</p>
+      {typeof state === 'object' && state.status === 401 ? <SignInPrompt locale={locale} message={m.saveSignedOut} /> : null}
     </div>
   );
 }
 
+/** Seconds this page has been visible: `lesson.completed` carries them once, and study habits count them. */
+function useVisibleSeconds() {
+  const seconds = useRef(0);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') seconds.current += 1;
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return seconds;
+}
+
 export function LessonDone({ locale, lessonId, done, counts, onDone }: { locale: Locale; lessonId: string; done: boolean; counts: Counts; onDone: () => void }) {
   const [state, setState] = useState<SaveState>('idle');
-  return <LessonDoneView done={done} state={state} counts={counts} m={lessonMessages(locale)} onMark={() => void markDone(lessonId, setState, onDone)} />;
+  const seconds = useVisibleSeconds();
+  return <LessonDoneView done={done} state={state} counts={counts} locale={locale} onMark={() => void markDone(lessonId, seconds.current, setState, onDone)} />;
 }

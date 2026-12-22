@@ -1,5 +1,5 @@
 import type { ContentComponents } from '@qmath/contracts/api';
-import type { ApiResult } from '../exams/api';
+import type { ApiResult, Problem } from '../exams/api';
 import { call, withRetry } from '../exercises/api';
 import type { Outline, OutlineLesson } from './bundles';
 
@@ -15,10 +15,10 @@ export const progressApi = {
   courses: () => call<Schemas['CourseProgressList']>('/content/v1/progress'),
   lessons: (courseId: string) => call<Schemas['CourseLessonProgress']>(`/content/v1/progress/courses/${encodeURIComponent(courseId)}`),
   // No Idempotency-Key: it is optional here, and `completed` is sticky, so a repeat changes nothing.
-  complete: (lessonId: string) =>
+  complete: (lessonId: string, timeSpentSec: number) =>
     call<Schemas['LessonProgress']>(`/content/v1/progress/lessons/${encodeURIComponent(lessonId)}`, {
       method: 'PUT',
-      body: JSON.stringify({ status: 'completed' }),
+      body: JSON.stringify({ status: 'completed', timeSpentSec }),
       signal: AbortSignal.timeout(15_000),
     }),
 };
@@ -45,14 +45,17 @@ export function countDone(outline: Outline, done: DoneLessons): Counts {
   return { done: lessons.filter((l) => done.has(l.lessonId)).length, total: lessons.length };
 }
 
-export type SaveState = 'idle' | 'saving' | 'saved' | 'failed' | 'signedOut';
+export type SaveState = 'idle' | 'saving' | 'saved' | Problem;
 
-/** Saves the lesson as completed; after a failure the same button tries again. */
-export async function markDone(lessonId: string, set: (state: SaveState) => void, onDone: () => void, save: (lessonId: string) => Promise<ApiResult<unknown>> = progressApi.complete): Promise<void> {
+/**
+ * Saves the lesson as completed, with the retries of the exercise checker; after that the same button tries again.
+ * shortcut: a save that keeps failing is lost when the student leaves; README §5.2 wants it queued in localStorage.
+ */
+export async function markDone(lessonId: string, timeSpentSec: number, set: (state: SaveState) => void, onDone: () => void): Promise<void> {
   set('saving');
-  const saved = await save(lessonId);
+  const saved: ApiResult<unknown> = await withRetry(() => progressApi.complete(lessonId, timeSpentSec));
   if (saved.ok) {
     onDone();
     set('saved');
-  } else set(saved.problem.status === 401 ? 'signedOut' : 'failed');
+  } else set(saved.problem);
 }
