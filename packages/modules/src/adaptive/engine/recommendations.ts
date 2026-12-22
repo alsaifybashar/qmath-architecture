@@ -21,7 +21,8 @@ export async function refreshRecommendations(tx: Sql, userId: string, now: numbe
   );
   const courses = [...new Set(mastery.map((m) => m.course_id))];
   const { rows: items } = await tx.query<{ item_id: string; item_type: string; topic_ids: string[] }>(
-    `select item_id, item_type, topic_ids from adaptive.topic_items where course_id = any($1::text[]) and item_type in ('exercise', 'lesson')`,
+    `select item_id, item_type, topic_ids from adaptive.topic_items
+      where course_id = any($1::text[]) and item_type in ('exercise', 'lesson') and unpublished_at is null`,
     [courses],
   );
   const { rows: existing } = await tx.query<{ recommendation_id: string; item_id: string; reason_code: string; hidden: boolean }>(

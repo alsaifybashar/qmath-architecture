@@ -108,11 +108,11 @@ describe('GET /v1/dashboard', () => {
 });
 
 describe('GET /v1/recommendations', () => {
-  it('lists active recommendations with bilingual reasons', async () => {
-    const { api, calls } = setup((text) => (text.includes('topic_items') ? [] : [recRow]));
+  it('lists active recommendations with bilingual reasons, without items that are no longer published', async () => {
+    const { api, calls } = setup((text) => (text.includes('topic_items') ? [{ item_id: ITEM, course_id: COURSE }] : [recRow, { ...recRow, recommendation_id: TOPIC, item_id: REC }]));
     const { result } = await call(api.listRecommendations, undefined);
     expect(contractErrors('RecommendationList', result?.body)).toEqual([]);
-    expect((result?.body as { items: unknown[] }).items[0]).not.toHaveProperty('courseId');
+    expect(result?.body).toMatchObject({ items: [{ id: ITEM, courseId: COURSE }] });
     expect(calls[0]?.values).toEqual([USER, 20]);
   });
 });

@@ -23,9 +23,12 @@ export async function recommendations(tx: Sql, userId: string, limit: number): P
   return rows;
 }
 
-/** The course of each published item; `topic_items` is readable to the system actor only. */
+/** The course of each item that is still published; `topic_items` is readable to the system actor only. */
 export async function itemCourses(tx: Sql, itemIds: string[]): Promise<Map<string, string>> {
-  const { rows } = await tx.query<{ item_id: string; course_id: string }>('select item_id, course_id from adaptive.topic_items where item_id = any($1)', [itemIds]);
+  const { rows } = await tx.query<{ item_id: string; course_id: string }>(
+    'select item_id, course_id from adaptive.topic_items where item_id = any($1) and unpublished_at is null',
+    [itemIds],
+  );
   return new Map(rows.map((r) => [r.item_id, r.course_id]));
 }
 
@@ -78,10 +81,10 @@ export async function tierProjection(tx: Sql, userId: string): Promise<{ tier: s
   return rows[0];
 }
 
-/** Every exercise of the course with its topics: the candidate pool for a practice set. */
+/** Every published exercise of the course with its topics: the candidate pool for a practice set. */
 export async function courseExercises(tx: Sql, courseId: string): Promise<{ item_id: string; topic_ids: string[] }[]> {
   const { rows } = await tx.query<{ item_id: string; topic_ids: string[] }>(
-    `select item_id, topic_ids from adaptive.topic_items where course_id = $1 and item_type = 'exercise'`,
+    `select item_id, topic_ids from adaptive.topic_items where course_id = $1 and item_type = 'exercise' and unpublished_at is null`,
     [courseId],
   );
   return rows;
