@@ -71,17 +71,33 @@ export function adaptiveEventHandlers(deps: AdaptiveHandlerDeps): EventHandlers 
     'tutor.question.answered': async () => undefined,
     'achievement.unlocked': async () => undefined,
 
-    // Topic graph for practice sets and recommendations. A newer version wins; IDs that are not ULIDs cannot be stored.
+    // Topic graph for practice sets and recommendations. The later event wins, and the higher version within one second;
+    // IDs that are not ULIDs cannot be stored.
     'content.published': async (event, { tx }) => {
       const d = event.data;
       if (!ULID.test(d.itemId) || !ULID.test(d.courseId)) return;
       await tx.query(
-        `insert into adaptive.topic_items as t (item_id, item_type, course_id, topic_ids, version) values ($1, $2, $3, $4, $5)
+        `insert into adaptive.topic_items as t (item_id, item_type, course_id, topic_ids, version, source_event_at) values ($1, $2, $3, $4, $5, $6)
          on conflict (item_id) do update set item_type = excluded.item_type, course_id = excluded.course_id,
-           topic_ids = excluded.topic_ids, version = excluded.version
-         where t.version < excluded.version`,
-        [d.itemId, d.itemType, d.courseId, d.topicIds.filter((t) => ULID.test(t)), d.version],
+           topic_ids = excluded.topic_ids, version = excluded.version, source_event_at = excluded.source_event_at, unpublished_at = null
+         where t.source_event_at < excluded.source_event_at
+            or (t.source_event_at = excluded.source_event_at and t.unpublished_at is null and t.version < excluded.version)`,
+        [d.itemId, d.itemType, d.courseId, d.topicIds.filter((t) => ULID.test(t)), d.version, event.meta.occurredAt],
       );
+    },
+
+    // Marks the item and keeps its row: a late attempt still needs its course (engine/mastery.ts).
+    'content.unpublished': async (event, { tx }) => {
+      const { itemId } = event.data;
+      if (!ULID.test(itemId)) return;
+      const { rows } = await tx.query<{ known: boolean }>(
+        `with marked as (
+           update adaptive.topic_items set unpublished_at = $2, source_event_at = $2 where item_id = $1 and source_event_at <= $2)
+         select exists (select 1 from adaptive.topic_items where item_id = $1) as known`,
+        [itemId, event.meta.occurredAt],
+      );
+      // Thrown so the message retries: its content.published, still to come, would otherwise bring the item back.
+      if (!rows[0]?.known) throw new Error('adaptive: unpublished item is not in the topic graph yet');
     },
 
     // The module's own tier copy (api.md §2.1), guarded by Stripe's event time: an older event changes nothing.

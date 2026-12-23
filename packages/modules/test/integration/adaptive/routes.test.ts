@@ -150,6 +150,29 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
     }
   });
 
+  it('hides an unpublished item from the dashboard, the recommendations and practice sets before the student’s next activity', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('adaptive');
+      const api = adaptiveApi(db, NOW_MS);
+      const a = await signIn(owner, NOW_MS, 'adp-unpublished');
+      await seed(owner, db, a);
+      const token = a.token();
+      const { consume } = consumerFor(db, NOW_MS);
+      await send(owner, event('subscription.changed', { userId: a.uid, tier: 'premium', status: 'active' }));
+      await send(owner, event('content.unpublished', { itemId: E1, itemType: 'exercise', version: 1 }, { occurredAt: new Date(NOW_MS + 1000) }));
+      expect((await consume()).body).toMatchObject({ handled: 2, failed: 0 });
+
+      expect((await owner.query('select 1 from adaptive.recommendations where user_id = $1 and item_id = $2', [a.uid, E1])).rows).toHaveLength(1);
+      expect((await call(api.getDashboard, '/dashboard', { token })).body).toMatchObject({ topRecommendation: { id: L1, courseId: COURSE } });
+      expect((await call(api.listRecommendations, '/recommendations', { token })).body).toMatchObject({ items: [{ id: L1 }] });
+      const set = await call(api.createPracticeSet, '/practice-sets', { token, body: { courseId: COURSE, size: 2, focus: 'weak' } });
+      expect(set.body).toEqual({ itemIds: [E2] });
+    } finally {
+      await rollback();
+    }
+  });
+
   it('takes the student from qm:uid only and isolates students by RLS', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {

@@ -14,8 +14,10 @@ const [T1, T2] = [id(111), id(112)];
 const [E1, L1] = [id(121), id(123)];
 const [A, B] = [id(131), id(132)];
 
-const published = (itemId: string, itemType: 'exercise' | 'lesson', topicIds: string[], version = 1) =>
-  event('content.published', { itemId, itemType, courseId: COURSE, topicIds, version });
+const published = (itemId: string, itemType: 'exercise' | 'lesson', topicIds: string[], version = 1, sec = 0) =>
+  event('content.published', { itemId, itemType, courseId: COURSE, topicIds, version }, { occurredAt: new Date(NOW_MS + sec * 1000) });
+const unpublished = (itemId: string, version: number, sec: number) =>
+  event('content.unpublished', { itemId, itemType: 'exercise', version }, { occurredAt: new Date(NOW_MS + sec * 1000) });
 const attempt = (userId: string, score: number, eventId?: string) =>
   event(
     'exercise.attempted',
@@ -91,8 +93,8 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
           perTopic: [{ topicId: T2, score, max: 10 }],
         });
       for (const e of [
-        published(E1, 'exercise', [T1], 2),
-        published(E1, 'exercise', [T2], 1),
+        published(E1, 'exercise', [T1], 2, 1),
+        published(E1, 'exercise', [T2], 1, 0),
         sub('premium', 1_800_000_200),
         sub('free', 1_800_000_100),
         streak(5, 9, '2026-12-10'),
@@ -114,6 +116,37 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
       expect(await rows(owner, 'select score::float8 as s, final from adaptive.exam_summaries where attempt_id = $1', [id(161)])).toEqual([{ s: 8, final: true }]);
       expect(await rows(owner, 'select topic_id, attempts from adaptive.mastery where user_id = $1', [A])).toEqual([{ topic_id: T2, attempts: 1 }]);
       expect(await outbox(owner, 'profile.mastery.updated', A)).toHaveLength(1);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('takes an unpublished item offline in any delivery order, and keeps its row for a late attempt', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const { consume } = consumerFor(dbFor('adaptive'), NOW_MS);
+      await emptyQueue(owner);
+      const live = async (...events: object[]) => {
+        for (const e of events) await send(owner, e);
+        expect((await consume()).body).toMatchObject({ handled: events.length, failed: 0 });
+        return (await rows(owner, 'select unpublished_at is null as live, version from adaptive.topic_items where item_id = $1', [E1]))[0];
+      };
+      const first = unpublished(E1, 2, 10);
+      await send(owner, first);
+      expect((await consume()).body).toMatchObject({ read: 1, handled: 0, failed: 1 });
+      await emptyQueue(owner);
+
+      expect(await live(published(E1, 'exercise', [T1], 2, 0), first)).toEqual({ live: false, version: 2 });
+      // A late older publish.
+      expect(await live(published(E1, 'exercise', [T1], 1, -5))).toEqual({ live: false, version: 2 });
+      await live(attempt(A, 0));
+      expect(await rows(owner, 'select course_id from adaptive.mastery where user_id = $1', [A])).toEqual([{ course_id: COURSE }]);
+      expect(await rows(owner, 'select 1 from adaptive.recommendations where user_id = $1', [A])).toEqual([]);
+      // Published again at a lower version: the other language, approved before the unpublish.
+      expect(await live(published(E1, 'exercise', [T1], 1, 20))).toEqual({ live: true, version: 1 });
+      // A late unpublish does not hide the newer publish; a later one does, whatever its version.
+      expect(await live(published(E1, 'exercise', [T1], 3, 30), unpublished(E1, 1, 25))).toEqual({ live: true, version: 3 });
+      expect(await live(unpublished(E1, 1, 40))).toEqual({ live: false, version: 3 });
     } finally {
       await rollback();
     }

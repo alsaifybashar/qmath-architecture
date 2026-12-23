@@ -113,6 +113,7 @@ export const MODULE_EVENT_MATRIX = {
       'achievement.unlocked',
       'study.streak.updated',
       'content.published',
+      'content.unpublished',
       'subscription.changed',
       'user.deleted',
       'user.export.requested',

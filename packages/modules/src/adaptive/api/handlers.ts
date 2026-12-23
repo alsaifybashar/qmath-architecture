@@ -54,11 +54,11 @@ function parse<S extends z.ZodType>(schema: S, raw: string): z.infer<S> {
   return result.data;
 }
 
-const toRecommendation = (r: RecommendationRow, courses: Map<string, string>) => ({
+const toRecommendation = (r: RecommendationRow, courseId: string) => ({
   recommendationId: r.recommendation_id,
   type: r.item_type,
   id: r.item_id,
-  ...(courses.has(r.item_id) ? { courseId: courses.get(r.item_id) } : {}),
+  courseId,
   reasonCode: r.reason_code,
   reason: reasonText(r.reason_code),
 });
@@ -86,24 +86,30 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
 
   const ok = (body: unknown): HttpResult => ({ status: 200, body, headers: HEADERS });
 
-  /** The topic graph is module data, not student-readable, so the courses are read as the system actor. */
-  async function withCourses(rows: RecommendationRow[]) {
+  /**
+   * The recommendations whose item is still published, with its course: a stored one stays until the student's next
+   * activity. The topic graph is module data, not student-readable, so it is read as the system actor.
+   */
+  async function published(rows: RecommendationRow[]) {
     if (rows.length === 0) return [];
     const courses = await deps.db.run(system, (tx) => repo.itemCourses(tx, rows.map((r) => r.item_id)));
-    return rows.map((r) => toRecommendation(r, courses));
+    return rows.flatMap((r) => {
+      const courseId = courses.get(r.item_id);
+      return courseId === undefined ? [] : [toRecommendation(r, courseId)];
+    });
   }
 
   const getDashboard: AdaptiveHandler = async (request) => {
     const c = await caller(request);
-    const { top, body } = await deps.db.run(c.student, async (tx) => {
-      const [summary, topics, habits, top] = [
+    const { recommendations, body } = await deps.db.run(c.student, async (tx) => {
+      const [summary, topics, habits, recommendations] = [
         await repo.dashboardSummary(tx, c.uid),
         await repo.mastery(tx, c.uid, undefined),
         await repo.habitsLast30(tx, c.uid),
-        await repo.recommendations(tx, c.uid, 1),
+        await repo.recommendations(tx, c.uid, RECOMMENDATIONS),
       ];
       return {
-        top,
+        recommendations,
         body: {
           progress: progressOf(summary?.summary),
           ...strengthsAndWeaknesses(topics.map(toMastery)),
@@ -112,14 +118,14 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
         },
       };
     });
-    const [topRecommendation] = await withCourses(top);
+    const [topRecommendation] = await published(recommendations);
     return ok({ ...body, ...(topRecommendation ? { topRecommendation } : {}) });
   };
 
   const listRecommendations: AdaptiveHandler = async (request) => {
     const c = await caller(request);
     const rows = await deps.db.run(c.student, (tx) => repo.recommendations(tx, c.uid, RECOMMENDATIONS));
-    return ok({ items: await withCourses(rows) });
+    return ok({ items: await published(rows) });
   };
 
   const dismissRecommendation: AdaptiveHandler<{ recommendationId: string }> = async (request, ctx, { recommendationId }) => {

@@ -84,6 +84,7 @@ const SOURCES: Partial<Record<DetailType, Parameters<typeof buildEnvelope>[0]>> 
   'user.deleted': 'profile',
   'user.export.requested': 'profile',
   'content.published': 'content',
+  'content.unpublished': 'content',
   'lesson.completed': 'content',
   'exercise.attempted': 'exams',
   'exam.graded': 'exams',
