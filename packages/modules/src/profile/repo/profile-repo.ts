@@ -36,7 +36,7 @@ export const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
 const NO_CONSENT: ConsentState = { analytics: false, deviceSignals: false, marketingEmail: false, policyVersion: '' };
 
 /**
- * The access-token hook writes only identity_map, so the profile row is created on first use. Returns false for a user
+ * The access-token hook creates the profile row at first sign-in; accounts from before it did get theirs here. Returns false for a user
  * whose erasure was finalised: a still-valid access token must not bring the profile back. profile.erased is system-only
  * under RLS, so the check goes through profile.caller_erased(), which answers for the token's own qm:uid.
  */
