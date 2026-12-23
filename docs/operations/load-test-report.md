@@ -16,10 +16,12 @@ The scenarios are in `tests/load/scenarios.js` (k6). Every request is tagged wit
 |---|---|---|
 | Lesson read | 35 % | Static `catalog.json`, `outline.json` and the lesson bundle (`/content/v1/...`); `GET /api/exams/v1/lessons/{id}/exercise-attempts/latest`; `PUT /api/content/v1/progress/lessons/{id}` |
 | Exercise submit | 25 % | `POST /api/exams/v1/exercises/{id}/attempts`, once with a numeric answer and once with an mc answer (graded in process) |
-| Dashboard | 15 % | `GET /api/profile/v1/me`, `/api/adaptive/v1/dashboard`, `/api/adaptive/v1/recommendations`, `/api/notifications/v1/inbox/unread-count` |
+| Dashboard | 15 % | `GET /api/profile/v1/me`, `/api/adaptive/v1/dashboard`, `/api/adaptive/v1/recommendations` |
 | Planner | 10 % | `GET /api/planner/v1/items`, `POST /api/planner/v1/items`, `GET /api/planner/v1/habits` |
 | Tutor quota | 10 % | `GET /api/tutor/v1/quota`. No tutor message is sent, so nothing reaches Bedrock |
 | Exam | 5 % | `GET exam-templates`, `POST /api/exams/v1/exams` (Idempotency-Key), `PUT .../answers/{questionId}`, `POST .../submit` (Idempotency-Key), `GET .../result` |
+
+Every signed-in page view also reads `GET /api/notifications/v1/inbox/unread-count`: 3 per lesson read and per exam, 1 per other journey. The run in §3 predates this and read it only on the dashboard.
 
 Every user is synthetic: a random `load-<uuid>@qmath.test` address made through the Auth admin API, then signed in once so the access-token hook assigns a `qm:uid` (`tests/load/users.mjs`). Each k6 VU keeps one student, and there are never more VUs than students, so no student runs two exams at once.
 
