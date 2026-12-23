@@ -9,6 +9,7 @@ import type { ExportPage } from '../../../../features/account/exports';
 import { ActionForm, TotpSetup } from '../../../../features/account/forms';
 import { accountMessages } from '../../../../features/account/messages';
 import { NotificationSettings } from '../../../../features/account/notifications';
+import { ForgetOnSubmit, SignOut } from '../../../../features/account/sign-out';
 import { accountPath, callRoute, requireSignedIn, sessionClient } from '../../../../features/account/session';
 
 export default async function AccountPage({ params }: { params: Promise<{ locale: string }> }) {
@@ -94,18 +95,18 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
         <DataExport locale={locale} timeZone={timezone} initial={exports.status === 200 ? ((exports.body as unknown as ExportPage).items ?? []) : []} listFailed={exports.status !== 200} m={m} />
       </section>
 
-      <form method="post" action="/auth/signout" className="qm-quiet qm-account-signout">
-        <button type="submit">{m.signOut}</button>
-      </form>
+      <SignOut label={m.signOut} />
 
       <section className="qm-panel qm-account-delete" aria-labelledby="delete-heading">
         <h2 id="delete-heading">{m.deleteHeading}</h2>
         <p>{m.deleteLead}</p>
-        <ActionForm action={deleteAccount} submit={m.deleteButton} results={m.results}>
-          {localeField}
-          <label htmlFor="confirm">{m.deleteConfirm}</label>
-          <input id="confirm" name="confirm" autoComplete="off" pattern="DELETE" required />
-        </ActionForm>
+        <ForgetOnSubmit>
+          <ActionForm action={deleteAccount} submit={m.deleteButton} results={m.results}>
+            {localeField}
+            <label htmlFor="confirm">{m.deleteConfirm}</label>
+            <input id="confirm" name="confirm" autoComplete="off" pattern="DELETE" required />
+          </ActionForm>
+        </ForgetOnSubmit>
       </section>
     </div>
   );

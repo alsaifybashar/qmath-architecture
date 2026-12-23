@@ -74,13 +74,35 @@ describe('markDone', () => {
   it.each([
     ['maintenance', [Response.json({ code: 'MAINTENANCE' }, { status: 503 })], { status: 503, code: 'MAINTENANCE' }],
     ['a lasting network failure', [new TypeError('offline'), new TypeError('offline'), new TypeError('offline')], { status: 0 }],
-  ])('can be pressed again after %s', async (_name, failures, problem) => {
-    const { states, onDone, press } = await run([...failures, Response.json(row('L1', 'completed'))]);
+  ])('can be pressed again after %s, with nothing queued while the student is unknown', async (_name, failures, problem) => {
+    const { states, onDone, press } = await run([...failures, new TypeError('offline'), Response.json(row('L1', 'completed'))]);
     expect(states).toEqual(['saving', problem]);
     expect(onDone).not.toHaveBeenCalled();
     await press();
     expect(states.slice(2)).toEqual(['saving', 'saved']);
     expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it.each<[string, (seen: () => void) => Promise<unknown>]>([
+    ['a course', (seen) => loadDoneLessons('C', async () => (seen(), ok({ courseId: 'C', lessons: [] })))],
+    ['the course list', (seen) => loadCourseCounts('en', async () => (seen(), ok({ items: [] })))],
+  ])('keeps a lesson on this device during maintenance, and sends it before the progress of %s is read', async (_name, load) => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    const { states, onDone, fetchImpl } = await run([Response.json({ code: 'MAINTENANCE' }, { status: 503 }), Response.json({ userId: 'ME' }), Response.json({ userId: 'ME' }), Response.json(row('L1', 'completed'))]);
+    expect(states).toEqual(['saving', { status: 503, code: 'MAINTENANCE', queued: true }]);
+    expect(onDone).not.toHaveBeenCalled();
+    await load(() => expect(store.size).toBe(0));
+    expect(fetchImpl.mock.calls.at(-1)?.[1]?.body).toBe('{"status":"completed","timeSpentSec":95}');
+  });
+
+  it('forgets the kept lesson once a second press saves it', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    const { press } = await run([Response.json({ code: 'MAINTENANCE' }, { status: 503 }), Response.json({ userId: 'ME' }), Response.json(row('L1', 'completed'))]);
+    expect(store.size).toBe(1);
+    await press();
+    expect(store.size).toBe(0);
   });
 
   it('says so when the session has ended', async () => {
@@ -102,6 +124,13 @@ describe('LessonDoneView', () => {
     const html = view(false, { status: 0 });
     expect(html).toContain('aria-disabled="false">Mark as done');
     expect(html).toContain(m.saveFailed);
+  });
+
+  it('says that a queued lesson waits on this device, and can still be pressed', () => {
+    const html = view(false, { status: 502, queued: true });
+    expect(html).toContain('aria-disabled="false">Mark as done');
+    expect(html).toContain(`${m.saveLater} ${m.saveKept}`);
+    expect(view(false, { status: 503, code: 'MAINTENANCE', message: { en: 'Back at noon.', sv: 'Åter kl. 12.' }, queued: true })).toContain(`Back at noon. ${m.saveKept}`);
   });
 
   it('shows the maintenance message, the admin one first, and a way back after the session ended', () => {
