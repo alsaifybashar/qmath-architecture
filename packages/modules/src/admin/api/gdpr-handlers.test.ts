@@ -33,6 +33,7 @@ function build(roles: string[] = ['admin-super'], options: { rows?: (text: strin
     db: fake.db,
     verifyToken: async (t) => (t === 'good' ? adminClaims() : Promise.reject(problems.unauthenticated())),
     healthPorts: allUnknownPorts(),
+    aiSpend: { monthToDate: async () => ({ spent: 0, cap: 0 }) },
     userSupport: port,
     now: () => NOW,
     newId: () => `01JTESTID${String(++n).padStart(17, '0')}`,

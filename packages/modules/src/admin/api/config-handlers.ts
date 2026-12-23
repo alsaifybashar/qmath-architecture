@@ -130,7 +130,9 @@ export function createConfigHandlers(withAdmin: WithAdmin, deps: ConfigHandlerDe
       const at = new Date(now());
       const [rows, aiSpend] = await Promise.all([
         ctx.run((tx) => monthToDateCosts(tx, at)),
-        withTimeout(deps.aiSpend.monthToDate(at), PORT_TIMEOUT_MS),
+        withTimeout(deps.aiSpend.monthToDate(at), PORT_TIMEOUT_MS).catch((cause: unknown) => {
+          throw problems.dependencyUnavailable({ detail: 'The tutor module could not report the AI spend', cause });
+        }),
       ]);
       if (!nonNegative(aiSpend?.spent) || !nonNegative(aiSpend.cap)) throw problems.dependencyUnavailable({ detail: 'The tutor module returned an invalid AI spend' });
       return ok(buildCosts(rows, aiSpend));

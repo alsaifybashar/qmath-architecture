@@ -18,7 +18,7 @@ export { JOB_GROUP, toJob } from './domain/jobs.js';
 export type { Job, JobKind, JobRow } from './domain/jobs.js';
 export { clientIp, truncateIp } from './domain/audit.js';
 export type { AuditRowInput, AuditTarget } from './domain/audit.js';
-export { unavailableAiSpend, unavailableHealthPorts } from './domain/ports/index.js';
+export { unavailableHealthPorts } from './domain/ports/index.js';
 export type { AiSpendPort, AlarmState, BreakerState, HealthPorts, PerModule } from './domain/ports/index.js';
 export { configDeployedEnvelope } from './domain/config-deployed.js';
 export type { ConfigDeployedInput, ConfigProfile } from './domain/config-deployed.js';

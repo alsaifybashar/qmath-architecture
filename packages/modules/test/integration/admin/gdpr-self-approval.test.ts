@@ -25,6 +25,7 @@ describe.skipIf(url === undefined)('ADR-0048 GDPR erasure self-approval, against
         db,
         verifyToken: async (token) => tokens[token as string] as ReturnType<typeof adminClaims>,
         healthPorts: unavailableHealthPorts,
+        aiSpend: { monthToDate: async () => ({ spent: 0, cap: 0 }) },
         userSupport: createProfileAdmin(dbFor('profile')),
         now: () => NOW,
         log: () => undefined,
