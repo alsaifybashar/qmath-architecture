@@ -209,7 +209,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
       }}
     >
       <div className="qm-exam-bar">
-        <p role="timer" aria-live="off">
+        <p role="timer" aria-live="off" className="qm-exam-clock">
           {m.timeLeft}: <strong>{formatClock(left ?? 0)}</strong>
         </p>
         <p role="status">{left === 0 ? m.timeUp : sync === 'saving' ? m.saving : sync === 'unsaved' ? m.unsaved : sync === 'signedOut' ? m.signedOut : rejected.size > 0 ? m.notAllSaved : m.saved}</p>
@@ -221,7 +221,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
       )}
       <ol className="qm-exam-questions">
         {questions.map((q, i) => (
-          <li key={q.questionId}>
+          <li key={q.questionId} className="qm-panel">
             <section aria-labelledby={`q-${q.questionId}`}>
               <h2 id={`q-${q.questionId}`}>{m.question(i + 1, questions.length)}</h2>
               <Markdown text={q.stem} />

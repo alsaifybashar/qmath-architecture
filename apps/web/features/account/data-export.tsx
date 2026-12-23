@@ -104,7 +104,7 @@ export function DataExport({
       <h3 id="exports-list-heading">{m.exportListHeading}</h3>
       {listFailed || refused.size > 0 ? <p role="status">{m.exportListUnavailable}</p> : null}
       {items.length === 0 && !listFailed ? <p>{m.exportNone}</p> : null}
-      <ul aria-labelledby="exports-list-heading" aria-live="polite">
+      <ul className="qm-export-list" aria-labelledby="exports-list-heading" aria-live="polite">
         {items.map((item) => {
           const id = item.exportRequestId;
           return (

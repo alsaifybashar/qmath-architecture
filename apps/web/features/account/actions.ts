@@ -60,9 +60,10 @@ export async function signInWithProvider(_: ActionState, formData: FormData): Pr
 export async function signUp(_: ActionState, formData: FormData): Promise<ActionState> {
   const password = String(formData.get('password') ?? '');
   if (password.length < MIN_PASSWORD) return { result: 'passwordTooShort' };
-  const emailRedirectTo = await callbackUrl(homePath(formLocale(formData)));
+  const locale = formLocale(formData);
+  const emailRedirectTo = await callbackUrl(homePath(locale));
   if (emailRedirectTo === undefined) return { result: 'failed' };
-  const { error } = await (await sessionClient()).auth.signUp({ email: text(formData, 'email'), password, options: { emailRedirectTo } });
+  const { error } = await (await sessionClient()).auth.signUp({ email: text(formData, 'email'), password, options: { emailRedirectTo, data: { locale } } });
   if (error === null) return { result: 'signUpSent' };
   return { result: error.code === 'weak_password' ? 'passwordTooShort' : 'failed' };
 }
@@ -124,7 +125,6 @@ export async function saveProfile(_: ActionState, formData: FormData): Promise<A
     ...(displayName === '' ? {} : { displayName }),
     locale: text(formData, 'language'),
     timezone: text(formData, 'timezone'),
-    theme: text(formData, 'theme'),
   };
   const { status } = await callRoute(patchMe, 'PATCH', '/api/profile/v1/me', update);
   return status === 200 ? { result: 'saved' } : failure(status);

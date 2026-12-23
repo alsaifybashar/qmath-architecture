@@ -8,9 +8,9 @@ import { DataExport } from '../../../../features/account/data-export';
 import type { ExportPage } from '../../../../features/account/exports';
 import { ActionForm, TotpSetup } from '../../../../features/account/forms';
 import { accountMessages } from '../../../../features/account/messages';
+import { NotificationSettings } from '../../../../features/account/notifications';
+import { ForgetOnSubmit, SignOut } from '../../../../features/account/sign-out';
 import { accountPath, callRoute, requireSignedIn, sessionClient } from '../../../../features/account/session';
-
-const THEMES = ['system', 'light', 'dark'] as const;
 
 export default async function AccountPage({ params }: { params: Promise<{ locale: string }> }) {
   const [{ locale }, { auth }] = await Promise.all([params, sessionClient()]);
@@ -30,10 +30,10 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
   const localeField = <input type="hidden" name="locale" value={locale} />;
 
   return (
-    <>
+    <div className="qm-account">
       <h1>{m.accountHeading}</h1>
 
-      <section aria-labelledby="profile-heading">
+      <section className="qm-panel" aria-labelledby="profile-heading">
         <h2 id="profile-heading">{m.profileHeading}</h2>
         {profile === undefined ? (
           <p role="status">{m.results[me.status === 503 ? 'unavailable' : 'failed']}</p>
@@ -55,19 +55,11 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
                 <option key={z}>{z}</option>
               ))}
             </select>
-            <label htmlFor="theme">{m.theme}</label>
-            <select id="theme" name="theme" defaultValue={value('theme') ?? 'system'}>
-              {THEMES.map((t) => (
-                <option key={t} value={t}>
-                  {m.themes[t]}
-                </option>
-              ))}
-            </select>
           </ActionForm>
         )}
       </section>
 
-      <section id="password" aria-labelledby="password-heading">
+      <section id="password" className="qm-panel" aria-labelledby="password-heading">
         <h2 id="password-heading">{m.passwordHeading}</h2>
         <ActionForm action={changePassword} submit={m.changePassword} results={m.results}>
           <label htmlFor="new-password">{m.newPassword}</label>
@@ -76,7 +68,7 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
         </ActionForm>
       </section>
 
-      <section aria-labelledby="totp-heading">
+      <section className="qm-panel qm-quiet" aria-labelledby="totp-heading">
         <h2 id="totp-heading">{m.totpHeading}</h2>
         {totp === undefined ? (
           <>
@@ -94,26 +86,28 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
         )}
       </section>
 
-      <form method="post" action="/auth/signout" className="qm-form">
-        <button type="submit">{m.signOut}</button>
-      </form>
+      <NotificationSettings m={m} />
 
-      <section id="exports" aria-labelledby="exports-heading">
+      <section id="exports" className="qm-panel qm-quiet" aria-labelledby="exports-heading">
         <h2 id="exports-heading">{m.exportHeading}</h2>
         <p>{m.exportLead}</p>
         {/* shortcut: shows the newest 20 requests (one page); follow nextCursor if students keep more. */}
         <DataExport locale={locale} timeZone={timezone} initial={exports.status === 200 ? ((exports.body as unknown as ExportPage).items ?? []) : []} listFailed={exports.status !== 200} m={m} />
       </section>
 
-      <section aria-labelledby="delete-heading">
+      <SignOut label={m.signOut} />
+
+      <section className="qm-panel qm-account-delete" aria-labelledby="delete-heading">
         <h2 id="delete-heading">{m.deleteHeading}</h2>
         <p>{m.deleteLead}</p>
-        <ActionForm action={deleteAccount} submit={m.deleteButton} results={m.results}>
-          {localeField}
-          <label htmlFor="confirm">{m.deleteConfirm}</label>
-          <input id="confirm" name="confirm" autoComplete="off" pattern="DELETE" required />
-        </ActionForm>
+        <ForgetOnSubmit>
+          <ActionForm action={deleteAccount} submit={m.deleteButton} results={m.results}>
+            {localeField}
+            <label htmlFor="confirm">{m.deleteConfirm}</label>
+            <input id="confirm" name="confirm" autoComplete="off" pattern="DELETE" required />
+          </ActionForm>
+        </ForgetOnSubmit>
       </section>
-    </>
+    </div>
   );
 }

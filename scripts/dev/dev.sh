@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # `pnpm dev`: web on :3000, admin on :3001 and the SymPy grader on :8000, against the stack from `pnpm dev:setup`.
+# `pnpm dev start` serves production builds instead, with the CSP that production enforces: the e2e suites need it.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source scripts/dev/stack.sh
@@ -7,9 +8,14 @@ source scripts/dev/stack.sh
 
 # The apps import the packages' dist output.
 pnpm turbo run build --filter='./packages/*' --output-logs=errors-only
+mode=${1:-dev}
 trap 'kill 0' EXIT
-pnpm --filter @qmath/web exec next dev -p 3000 &
-pnpm --filter @qmath/admin exec next dev -p 3001 &
+if [ "$mode" = start ]; then
+  # Not through turbo: its cache does not see .env.local, which the build reads.
+  pnpm --filter @qmath/web --filter @qmath/admin exec next build
+fi
+pnpm --filter @qmath/web exec next "$mode" -p 3000 &
+pnpm --filter @qmath/admin exec next "$mode" -p 3001 &
 if [ -x "$STACK/grader-venv/bin/python" ]; then
   GRADER_SECRET=$(sed -n 's/^GRADER_SECRET=//p' apps/web/.env.local) "$STACK/grader-venv/bin/python" scripts/dev/grader.py &
 fi

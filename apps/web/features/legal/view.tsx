@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import './legal.css';
 import { isLocale } from '../../i18n/config';
 import { legalDocument, type LegalKind } from './documents';
 
@@ -16,7 +17,7 @@ export function legalPage(kind: LegalKind) {
     if (!isLocale(locale)) notFound();
     const doc = legalDocument(locale, kind);
     return (
-      <article className="qm-legal">
+      <article className="qm-panel qm-legal">
         <h1>{doc.title}</h1>
         {doc.sections.map((section) => (
           <section key={section.heading}>

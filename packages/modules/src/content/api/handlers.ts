@@ -93,7 +93,7 @@ export function createContentApi(deps: ContentApiDeps) {
     const locale = localeOf(ctx);
     const { course, lessons } = await deps.db.run({ kind: 'system' }, (tx) => repo.outlineLessons(tx, courseId, locale));
     if (!course) throw problems.notFound();
-    return ok(toOutline(course, lessons), { ...PUBLIC_HEADERS, 'content-language': locale });
+    return ok(toOutline(locale, course, lessons), { ...PUBLIC_HEADERS, 'content-language': locale });
   };
 
   const getLesson: ContentHandler<{ courseId: string; lessonId: string }> = async (request, ctx, { courseId, lessonId }) => {

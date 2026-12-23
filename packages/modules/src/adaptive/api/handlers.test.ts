@@ -75,6 +75,7 @@ describe('GET /v1/dashboard', () => {
       if (text.includes('adaptive.mastery')) return [{ topic_id: TOPIC, mastery: '0.8500' }, { topic_id: ITEM, mastery: '0.2000' }];
       if (text.includes('adaptive.habits')) return [{ sessions: 2, active_seconds: 1200 }];
       if (text.includes('adaptive.recommendations')) return [recRow];
+      if (text.includes('adaptive.topic_items')) return [{ item_id: ITEM, course_id: COURSE }];
       return undefined;
     });
     const { result } = await call(api.getDashboard, undefined);
@@ -84,9 +85,12 @@ describe('GET /v1/dashboard', () => {
       weaknesses: [{ topicId: ITEM, mastery: 0.2 }],
       studyHabits: { activeDaysLast30: 1, avgSessionMin: 10 },
       streak: { current: 3, longest: 9 },
-      topRecommendation: { recommendationId: REC, type: 'lesson', id: ITEM, reasonCode: 'WEAK_TOPIC' },
+      topRecommendation: { recommendationId: REC, type: 'lesson', id: ITEM, courseId: COURSE, reasonCode: 'WEAK_TOPIC' },
     });
-    expect(calls.every((q) => q.actor.kind === 'student' && q.values[0] === USER)).toBe(true);
+    // Only the course of an item, which names no user, is read as the system actor.
+    const items = calls.filter((q) => q.text.includes('topic_items'));
+    expect(items).toMatchObject([{ actor: { kind: 'system' }, values: [[ITEM]] }]);
+    expect(calls.filter((q) => !items.includes(q)).every((q) => q.actor.kind === 'student' && q.values[0] === USER)).toBe(true);
   });
 
   it('serves an empty dashboard to a new student', async () => {
@@ -104,10 +108,11 @@ describe('GET /v1/dashboard', () => {
 });
 
 describe('GET /v1/recommendations', () => {
-  it('lists active recommendations with bilingual reasons', async () => {
-    const { api, calls } = setup(() => [recRow]);
+  it('lists active recommendations with bilingual reasons, without items that are no longer published', async () => {
+    const { api, calls } = setup((text) => (text.includes('topic_items') ? [{ item_id: ITEM, course_id: COURSE }] : [recRow, { ...recRow, recommendation_id: TOPIC, item_id: REC }]));
     const { result } = await call(api.listRecommendations, undefined);
     expect(contractErrors('RecommendationList', result?.body)).toEqual([]);
+    expect(result?.body).toMatchObject({ items: [{ id: ITEM, courseId: COURSE }] });
     expect(calls[0]?.values).toEqual([USER, 20]);
   });
 });

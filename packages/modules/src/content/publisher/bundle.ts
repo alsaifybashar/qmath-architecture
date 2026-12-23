@@ -43,7 +43,8 @@ export class PublishRejected extends Error {
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 // shortcut: about 3 characters per token is conservative for Markdown with LaTeX; use the Bedrock token count if packs come near the cap.
-export const estimateTokens = (text: string) => Math.ceil(text.length / 3);
+const CHARS_PER_TOKEN = 3;
+export const estimateTokens = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN);
 
 export function lessonBundlePath(locale: Locale, courseId: string, hash: string, lessonId: string): string {
   return `${locale}/courses/${courseId}/${hash}/${lessonId}.json`;
@@ -52,26 +53,25 @@ export function lessonBundlePath(locale: Locale, courseId: string, hash: string,
 /** The URL path a bundle is served at. Premium bundles are never reachable by a Storage URL. */
 export const bundleUrlPath = (premium: boolean, key: string) => `/content/v1/${premium ? 'premium/' : ''}${key}`;
 
+function buildLesson(item: PublishItem) {
+  const [entry, ...more] = Object.entries(item.bodies) as [Locale, Record<string, unknown>][];
+  if (!entry || more.length > 0) throw new PublishRejected('ONE_LOCALE_PER_LESSON_VERSION');
+  const [locale, body] = entry;
+  const lesson = toLesson({ lesson_id: item.itemId, course_id: item.courseId, premium: item.premium, topic_ids: item.topicIds, version: item.version, body });
+  return { locale, json: JSON.stringify(lesson), pack: JSON.stringify({ ...lesson, locale, topicIds: item.topicIds }) };
+}
+
+/** How many characters a lesson version is over the context pack cap; 0 when it can be published. The CMS refuses such a save. */
+export const lessonOverflow = (item: PublishItem) => Math.max(0, buildLesson(item).pack.length - MAX_PACK_TOKENS * CHARS_PER_TOKEN);
+
 /**
  * Builds what one published version puts in Storage. Lessons get a bundle (premium ones in the private bucket) and a
  * tutor context pack; exercises and exam questions get a grading pack, which may hold answers and so is never public.
  */
 export function buildArtifacts(item: PublishItem): Artifacts {
-  const [entry, ...more] = Object.entries(item.bodies) as [Locale, Record<string, unknown>][];
   if (item.itemType === 'lesson') {
-    if (!entry || more.length > 0) throw new PublishRejected('ONE_LOCALE_PER_LESSON_VERSION');
-    const [locale, lessonBody] = entry;
-    const lesson = toLesson({
-      lesson_id: item.itemId,
-      course_id: item.courseId,
-      premium: item.premium,
-      topic_ids: item.topicIds,
-      version: item.version,
-      body: lessonBody,
-    });
-    const json = JSON.stringify(lesson);
+    const { locale, json, pack } = buildLesson(item);
     const contentHash = sha256(json);
-    const pack = JSON.stringify({ ...lesson, locale, topicIds: item.topicIds });
     if (estimateTokens(pack) > MAX_PACK_TOKENS) throw new PublishRejected('CONTEXT_PACK_TOO_LARGE');
     return {
       contentHash,
@@ -115,7 +115,7 @@ export interface OutlineLesson {
 
 /** The static outline also tells the client where each lesson bundle is, as `bundlePath` under `/content/v1/`. */
 export function buildOutline(locale: Locale, course: OutlineCourse, rows: readonly OutlineLesson[]) {
-  const outline = toOutline(course, rows);
+  const outline = toOutline(locale, course, rows);
   const paths = new Map(rows.map((r) => [r.lesson_id, bundleUrlPath(r.premium, lessonBundlePath(locale, course.id, r.content_hash, r.lesson_id))]));
   return {
     ...outline,

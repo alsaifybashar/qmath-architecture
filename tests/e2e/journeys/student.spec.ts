@@ -1,14 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
+import { test } from '../support/test.js';
 import { LESSON, LIMITS_TOPIC, disableTutor, examToResult, lessonWithExercise, publishExam, see, signUp } from './journey.js';
 
-test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev (docs/operations/local-dev.md)');
+test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
 let stack: Stack;
 let page: Page;
 
 test.beforeAll(async () => {
-  test.skip(!(await webIsUp()), 'needs pnpm dev: the student app does not answer on 127.0.0.1:3000');
+  test.skip(!(await webIsUp()), 'needs pnpm dev start: the student app does not answer on 127.0.0.1:3000');
   stack = localStack();
   await publishExam(stack);
 });
@@ -70,7 +71,7 @@ test.describe('student journey: sign-up → lesson → tutor → exam → dashbo
     }).toPass(SETTLE);
     await page.goto('/en/dashboard');
     const strengths = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Strengths' }) });
-    await see(strengths.getByRole('progressbar', { name: 'Topic 1' })).toBeVisible();
+    await see(strengths.getByRole('progressbar', { name: 'Limits' })).toBeVisible();
   });
 });
 

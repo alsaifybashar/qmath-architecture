@@ -96,7 +96,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 | | local | dev | prod |
 |---|---|---|---|
 | Database and auth | `supabase start` (Docker) | Supabase project `qmath-dev` (Micro), synthetic data only | Supabase project `qmath-prod` (Small at launch), `eu-central-1` |
-| Apps | `pnpm dev` | Vercel preview deployments, one per PR, against `qmath-dev` | Vercel production deployments of `main` |
+| Apps | `pnpm dev` | Vercel projects `qmath-*`: a preview per PR and a deployment of `main`, all against `qmath-dev` | Vercel projects `qmath-*-prod`, built only by a release (§14.1) |
 | Domains | localhost | `*.vercel.app` previews, `app.dev.qmath.<tld>` | `app.qmath.<tld>`, `admin.qmath.<tld>` |
 | Bedrock | mocked; optional dev role | dev role, Budgets cap USD 15/month | prod role, dynamic AI cap (§5.4) |
 | Stripe | test mode | test mode | live, restricted key |
@@ -111,7 +111,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 
 | Concern | Choice |
 |---|---|
-| Web and API | Next.js (TypeScript strict, ESM) on Vercel Pro. Two projects: `qmath-web`, `qmath-admin`. Functions pinned to `fra1`. Default function timeout 30 s, tutor stream 120 s |
+| Web and API | Next.js (TypeScript strict, ESM) on Vercel Pro. Two projects: `qmath-web`, `qmath-admin` (dev); production has its own, `qmath-web-prod` and `qmath-admin-prod` (ADR-0052). Functions pinned to `fra1`. Default function timeout 30 s, tutor stream 120 s |
 | Database | Supabase Postgres, one schema per module (§4.3). Row-Level Security on every table that a user-scoped client can reach |
 | Auth | Supabase Auth: email with verification, Google, Microsoft (Azure provider), Apple, optional TOTP MFA (required for admins). Custom access-token hook adds `qm:uid` (§10) |
 | Files | Supabase Storage: `content-assets` (CMS uploads), `content-published` (lesson bundles), `content-premium` (premium lesson bundles, private), `exam-artifacts` (AI-graded answers), `gdpr-exports`. Private buckets use signed URLs, except `content-premium`, which the premium route reads with a token for a role scoped to that bucket |
@@ -126,7 +126,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 ### 4.2 API layer
 
 - Student routes are `/api/{module}/v1/...` route handlers in `apps/web`; admin routes are `/api/admin/v1/...` in `apps/admin` (ADR-0025). Breaking changes get `/v2`, served in parallel for at least one release.
-- Every handler is wrapped by `@qmath/server` middleware: correlation ID (`x-correlation-id`), problem+json errors, body-size limit, maintenance check (`503 MAINTENANCE`), `Idempotency-Key` handling and gzip for JSON responses over 1 KB.
+- Every handler is wrapped by `@qmath/server` middleware: correlation ID (`x-correlation-id`), problem+json errors, body-size limit, maintenance check (`503 MAINTENANCE`), `Idempotency-Key` handling. Handlers never compress a body: Next.js drops their `content-encoding` header, and Vercel compresses JSON itself.
 - Authentication is the Supabase JWT (`Authorization: Bearer` or the Supabase SSR session cookie). `@qmath/authz` reads `qm:uid`, roles and `aal`; `userId` never comes from the path or body.
 - Timeouts follow ADR-0032 in intent: route budget > Σ(downstream timeout × attempts) + 1 s. Student routes finish within 10 s, admin routes within 25 s; longer operations return `202 {jobId}`.
 
@@ -163,7 +163,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 ### 5.1 Profile / auth
 
 - **Responsibilities:** student identity on Supabase Auth (email with verified address and minimum length 12, Google, Apple, Microsoft personal accounts; optional TOTP MFA; password reset); the internal user ID; profile, locale, timezone, theme; the consent ledger; GDPR export and erasure orchestration with the erasure ledger (ADR-0019, ADR-0026, ADR-0028, ADR-0029).
-- **Identity:** `profile.identity_map(auth_user_id → user_id)` is the only place that handles the Supabase auth user ID. The custom access-token hook `profile.access_token_hook` reads it and adds `qm:uid`, `qm:tenant`, `qm:roles` and `qm:tier` (UI hint only). If no mapping exists, the hook creates it (ULID) idempotently. **On any error the hook fails and no token is issued** (ADR-0028 intent).
+- **Identity:** `profile.identity_map(auth_user_id → user_id)` is the only place that handles the Supabase auth user ID. The custom access-token hook `profile.access_token_hook` reads it and adds `qm:uid`, `qm:tenant`, `qm:roles` and `qm:tier` (UI hint only). If no mapping exists, the hook creates it (ULID) idempotently, with the `users` row; its locale is the sign-up page's when the user metadata says exactly `en`, else `sv`. **On any error the hook fails and no token is issued** (ADR-0028 intent).
 - **Tables:** `identity_map`, `users`, `consent_log` (append-only), `dsr` (export and erasure trackers), `outbox`, `processed_events`, `tombstones`.
 - **Routes:** `/api/profile/v1/me`, `/me/consent`, `/me/exports`, `/me/erasure/{id}`, `/health` (api.md §4.1). Sign-up, sign-in, MFA and password reset use Supabase Auth directly.
 - **Events.** Out: `user.created`, `user.updated`, `user.consent.changed`, `user.suspended`/`user.reinstated`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.erasure.finalized`, `user.export.requested`, `user.export.ready`. In: `subscription.changed`, `gdpr.erasure.completed`, `gdpr.export.part.ready`.
@@ -186,9 +186,9 @@ Every module follows one pattern: a schema with its tables, route handlers under
 - **Premium:** `GET /api/content/v1/access` checks the content module's entitlement copy and sets an HMAC-signed cookie (tier, expiry 24 h). Edge middleware verifies the signature without a database call, so premium lessons keep working while backends are down.
 - **Rendering:** Markdown and LaTeX are pre-rendered (KaTeX) at publish time. Widgets come from a registry with JSON-Schema-validated parameters; authors cannot supply script. `@qmath/render` rejects raw HTML, `javascript:` URLs and KaTeX `\href`. Visualisation compute runs in the browser (FR-LRN-02).
 - **Publishing:** the admin publish route enqueues `{jobId}` on `pgmq` queue `content_publish` and returns `202`. The publisher builds the bundle, the catalogue and the outlines, writes `catalog.json` last, purges the changed paths from the Vercel cache, validates that each tutor pack is ≤ 3,000 tokens, and emits `content.published` (outbox).
-- **Tables:** `courses`, `items`, `item_versions`, `questions`, `exam_templates` (ADR-0045), `publish_jobs`, `progress`, `entitlements`, `outbox`, `processed_events`, `tombstones`.
+- **Tables:** `courses`, `topics`, `items`, `item_versions`, `questions`, `exam_templates` (ADR-0045), `publish_jobs`, `progress`, `entitlements`, `outbox`, `processed_events`, `tombstones`.
 - **Events.** Out: `content.published` (outbox), `content.unpublished`, `lesson.completed`. In: `subscription.changed`, `user.deleted`, `user.export.requested`.
-- **Failure behaviour:** lessons render from the CDN with every backend down. Progress writes queue in `localStorage` and retry. A failed publish leaves the old catalogue valid; the job shows as failed; the `content_publish` dead-letter queue alarms.
+- **Failure behaviour:** lessons render from the CDN with every backend down. A finished lesson that cannot be saved is retried, then queued in `localStorage` and sent when the student next opens a course or lesson. The entry holds only the lesson ID, seconds, `qmathUserId` and time; it is deleted once sent or refused, on sign-out and account deletion, and at the next course or lesson page when it is another student's or older than 7 days. Fully offline, nothing is queued and the page asks the student to try again. A failed publish leaves the old catalogue valid; the job shows as failed; the `content_publish` dead-letter queue alarms.
 - **SRS:** FR-ADM-07, FR-LRN-01, FR-LRN-02, C-02, C-04, NFR-02.
 
 ### 5.3 Exams
@@ -245,7 +245,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 - **Responsibilities:** learner model (per-skill mastery with Bayesian knowledge tracing, exam summaries, study habits, tutor difficulty signals), recommendations, adaptive practice sets, the dashboard read model.
 - **Routes:** `/api/adaptive/v1/dashboard`, `/recommendations`, `/recommendations/{id}/dismiss`, `/mastery`, `/practice-sets`.
 - **Tables:** `mastery`, `exam_summaries`, `habits`, `recommendations`, `dashboard_summary`, plus a nullable `class_id` reserved for future teacher views (C-01).
-- **Events.** In: `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `tutor.question.answered`, `achievement.unlocked`, `study.streak.updated`, `content.published`, `subscription.changed`, `user.deleted`, `user.export.requested`. Out: `profile.mastery.updated`, `recommendation.updated`.
+- **Events.** In: `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `tutor.question.answered`, `achievement.unlocked`, `study.streak.updated`, `content.published`, `content.unpublished`, `subscription.changed`, `user.deleted`, `user.export.requested`. Out: `profile.mastery.updated`, `recommendation.updated`.
 - **Failure behaviour:** the dashboard widget hides itself; recommendations are eventually consistent; a nightly reconciliation rebuilds the summary.
 - **SRS:** FR-ADP-01..03, FR-EXM-05, FR-AI-05, NFR-03.
 
@@ -355,7 +355,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 - `apps/web` and `apps/admin` are Next.js apps with en/sv message bundles, KaTeX and three.js/D3 widgets. Visualisation compute stays in the browser.
 - **Degradation contract:** each module UI sits behind an error boundary. Optional modules (tutor, city, recommendations, notification badge) collapse to a placeholder. Core modules (lesson renderer, exercise checker, exam runner) retry with backoff and persist locally. `503 MAINTENANCE` shows the bilingual module message.
 - **Rendering** of CMS and tutor Markdown goes through `@qmath/render` (HTML disabled, KaTeX `trust:false`, rehype-sanitize, DOMPurify through Trusted Types).
-- **CSP:** `script-src 'self'` with nonces, no `unsafe-eval`, `frame-ancestors 'none'`, `connect-src 'self'` plus the Supabase project URL. Report-Only for the first 14 days.
+- **CSP:** `script-src 'self'` with nonces, no `unsafe-eval`, `frame-ancestors 'none'`, `connect-src 'self'` plus the Supabase project URL, and on admin the origin of Storage's S3 endpoint (asset uploads). Enforced everywhere: the e2e suites run on production builds and fail on any violation. `QMATH_CSP_REPORT_ONLY=true` turns a dev deployment to Report-Only; production never sets it.
 - **Sessions:** Supabase SSR helpers keep the session in `HttpOnly`, `Secure`, `SameSite=Lax` cookies; tokens are not stored in `localStorage`.
 - **Client telemetry:** Sentry browser SDK for errors and Web Vitals, no PII; `release` is a Sentry tag, not a metric dimension.
 
@@ -539,7 +539,7 @@ A monthly availability figure (uptime checks × 2xx ratio) is shown in the admin
 ### 14.1 Pipeline
 
 1. **PR (`ci.yml`):** lint, typecheck and unit tests (affected packages); contract compatibility (OpenAPI and event schemas); database job (`supabase db lint`, migrations applied to a fresh local database, pgTAP tests) once `supabase/` exists; AI golden set on prompt or model changes; gitleaks, OSV-Scanner, Semgrep. Vercel builds a preview deployment per PR.
-2. **Main:** migrations are applied to `qmath-dev` by GitHub Actions, then integration tests run against the dev preview. Prod needs approval in the GitHub environment `prod` (the maintainer as reviewer, prevent self-review off, `main` only; ADR-0048): the workflow applies migrations to `qmath-prod`, then promotes the tested Vercel deployment to production and runs a read-only smoke suite.
+2. **Main:** migrations are applied to `qmath-dev` by GitHub Actions, then integration tests run against the dev preview. A push never touches prod. A prod release is a manual run of the same workflow on `main` with a typed confirmation (ADR-0052): after its dev job passes, it applies migrations to `qmath-prod`, builds the commit in the production Vercel projects, promotes the builds and runs a read-only smoke suite.
 3. **Migrations run before the app that needs them**, so every migration must be backward compatible with the running app (expand → backfill → contract).
 
 ### 14.2 Release safety

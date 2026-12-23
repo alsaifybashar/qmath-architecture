@@ -2,12 +2,13 @@ import type { Locale } from '../../i18n/config';
 
 export interface CityMessages {
   heading: string;
-  level: (n: number) => string;
-  population: (n: number) => string;
-  buildPoints: (n: number) => string;
+  level: string;
+  population: string;
+  buildPoints: string;
   howToEarn: string;
   chooseBuilding: string;
   cost: (n: number) => string;
+  short: (n: number) => string;
   grid: string;
   cell: (x: number, y: number, what: string | undefined) => string;
   placed: (what: string) => string;
@@ -20,7 +21,7 @@ export interface CityMessages {
   unlocked: (date: string) => string;
   progress: (current: number, target: number) => string;
   pointsHeading: string;
-  pointsTotal: (n: number) => string;
+  pointsTotal: string;
   buildings: Record<string, string>;
   sources: Record<string, string>;
 }
@@ -28,12 +29,13 @@ export interface CityMessages {
 const MESSAGES: Record<Locale, CityMessages> = {
   en: {
     heading: 'Your city',
-    level: (n) => `Level ${n}`,
-    population: (n) => `Population ${n}`,
-    buildPoints: (n) => `${n} build points`,
+    level: 'Level',
+    population: 'Population',
+    buildPoints: 'Build points',
     howToEarn: 'You earn build points by completing lessons, practising exercises, passing exams and keeping your study streak.',
     chooseBuilding: 'Choose a building, then an empty plot',
     cost: (n) => `${n} points`,
+    short: (n) => `${n} more needed`,
     grid: 'City map',
     cell: (x, y, what) => `Plot ${x + 1}, ${y + 1}: ${what ?? 'empty'}`,
     placed: (what) => `${what} built.`,
@@ -46,18 +48,19 @@ const MESSAGES: Record<Locale, CityMessages> = {
     unlocked: (date) => `Unlocked ${date}`,
     progress: (c, t) => `${c} of ${t}`,
     pointsHeading: 'Points earned',
-    pointsTotal: (n) => `${n} points in total`,
+    pointsTotal: 'points in total',
     buildings: { house: 'House', park: 'Park', school: 'School', library: 'Library' },
     sources: { 'lesson.completed': 'Lessons', 'exercise.attempted': 'Exercises', 'exam.graded': 'Exams', 'planner.item.completed': 'Planner', 'study.streak.updated': 'Study streak' },
   },
   sv: {
     heading: 'Din stad',
-    level: (n) => `Nivå ${n}`,
-    population: (n) => `Invånare ${n}`,
-    buildPoints: (n) => `${n} byggpoäng`,
+    level: 'Nivå',
+    population: 'Invånare',
+    buildPoints: 'Byggpoäng',
     howToEarn: 'Du tjänar byggpoäng genom att slutföra lektioner, öva, klara prov och hålla din studiesvit.',
     chooseBuilding: 'Välj en byggnad och sedan en tom tomt',
     cost: (n) => `${n} poäng`,
+    short: (n) => `${n} till behövs`,
     grid: 'Stadskarta',
     cell: (x, y, what) => `Tomt ${x + 1}, ${y + 1}: ${what ?? 'tom'}`,
     placed: (what) => `${what} byggd.`,
@@ -70,7 +73,7 @@ const MESSAGES: Record<Locale, CityMessages> = {
     unlocked: (date) => `Upplåst ${date}`,
     progress: (c, t) => `${c} av ${t}`,
     pointsHeading: 'Intjänade poäng',
-    pointsTotal: (n) => `${n} poäng totalt`,
+    pointsTotal: 'poäng totalt',
     buildings: { house: 'Hus', park: 'Park', school: 'Skola', library: 'Bibliotek' },
     sources: { 'lesson.completed': 'Lektioner', 'exercise.attempted': 'Övningar', 'exam.graded': 'Prov', 'planner.item.completed': 'Planering', 'study.streak.updated': 'Studiesvit' },
   },

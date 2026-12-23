@@ -173,6 +173,8 @@ export interface components {
             mastery: number;
         };
         Recommendation: {
+            /** @description The course of the item. */
+            courseId?: components["schemas"]["Id"];
             id: components["schemas"]["Id"];
             reason: components["schemas"]["BilingualText"];
             reasonCode: string;

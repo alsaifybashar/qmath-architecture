@@ -1,7 +1,8 @@
 name: e2e
 
-# QA-01 student journey (tests/e2e/journeys), the XCT-01 GDPR choreography (tests/e2e/gdpr) and the free-launch visitor
-# journey (tests/e2e/launch) on a fresh local stack: pnpm dev:setup, then pnpm dev, as in docs/operations/local-dev.md. Synthetic data only; no hosted service is configured, and localStack() refuses one.
+# QA-01 student journey (tests/e2e/journeys), the XCT-01 GDPR choreography (tests/e2e/gdpr), the free-launch visitor
+# journey (tests/e2e/launch) and the admin console (tests/e2e/admin), on production builds with the CSP enforced: a page
+# that breaks it fails (tests/e2e/support/test.ts). On a fresh local stack: pnpm dev:setup, then pnpm dev start, as in docs/operations/local-dev.md. Synthetic data only; no hosted service is configured, and localStack() refuses one.
 # Its own workflow so ci.yml's required ci-gate stays unchanged; add `student journey` to branch protection to require it.
 
 on:
@@ -10,6 +11,7 @@ on:
   pull_request:
     paths:
       - apps/web/**
+      - apps/admin/**
       - packages/**
       - services/grader/**
       - supabase/**
@@ -48,16 +50,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @qmath/e2e exec playwright install --with-deps chromium
       - run: pnpm dev:setup
-      - name: Start web, admin and grader
-        run: nohup pnpm dev > dev.log 2>&1 &
-      - name: Wait for the student app
+      - name: Build and start web, admin and grader
+        run: nohup pnpm dev start > dev.log 2>&1 &
+      - name: Wait for the apps
         run: |
-          for _ in $(seq 1 90); do
-            curl -fsS -o /dev/null http://127.0.0.1:3000/api/profile/v1/health && exit 0
+          for _ in $(seq 1 180); do
+            curl -fsS -o /dev/null http://127.0.0.1:3000/api/profile/v1/health && curl -fsS -o /dev/null http://127.0.0.1:3001/sign-in && exit 0
             sleep 5
           done
-          echo "web did not answer within 7.5 min"; tail -50 dev.log; exit 1
-      - run: pnpm --filter @qmath/e2e run test -- journeys gdpr launch
+          echo "the apps did not answer within 15 min"; tail -50 dev.log; exit 1
+      - run: pnpm --filter @qmath/e2e run test -- journeys gdpr launch admin
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -65,4 +67,5 @@ jobs:
           path: |
             dev.log
             tests/e2e/node_modules/.playwright
+          include-hidden-files: true
           retention-days: 7

@@ -14,6 +14,20 @@ export interface LessonMessages {
   backToCourse: string;
   chapters: string;
   askTutor: string;
+  nextLesson: (title: string) => string;
+  lessonCount: (total: number) => string;
+  lessonsDone: (done: number, total: number) => string;
+  /** The tick in an outline, read after the lesson's title. */
+  done: string;
+  markDone: string;
+  saving: string;
+  lessonDone: string;
+  saved: (done: number, total: number) => string;
+  saveFailed: string;
+  saveLater: string;
+  saveKept: string;
+  saveMaintenance: string;
+  saveSignedOut: string;
 }
 
 const MESSAGES: Record<Locale, LessonMessages> = {
@@ -30,6 +44,19 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     backToCourse: 'Back to the course',
     chapters: 'Chapters',
     askTutor: 'Ask the tutor about this lesson',
+    nextLesson: (title) => `Next: ${title}`,
+    lessonCount: (total) => (total === 1 ? '1 lesson' : `${total} lessons`),
+    lessonsDone: (done, total) => `${done} of ${total} ${total === 1 ? 'lesson' : 'lessons'} done`,
+    done: 'Done',
+    markDone: 'Mark as done',
+    saving: 'Saving…',
+    lessonDone: 'Lesson done',
+    saved: (done, total) => `Saved. ${done} of ${total} ${total === 1 ? 'lesson' : 'lessons'} done.`,
+    saveFailed: 'This could not be saved. Check your connection and try again.',
+    saveLater: 'This could not be saved yet.',
+    saveKept: 'It is kept on this device, and we try again when you next open a course or lesson.',
+    saveMaintenance: 'Progress cannot be saved during maintenance. Try again shortly.',
+    saveSignedOut: 'You are signed out. Sign in again to save your progress.',
   },
   sv: {
     coursesHeading: 'Kurser',
@@ -44,6 +71,19 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     backToCourse: 'Tillbaka till kursen',
     chapters: 'Kapitel',
     askTutor: 'Fråga handledaren om den här lektionen',
+    nextLesson: (title) => `Nästa: ${title}`,
+    lessonCount: (total) => (total === 1 ? '1 lektion' : `${total} lektioner`),
+    lessonsDone: (done, total) => `${done} av ${total} ${total === 1 ? 'lektion klar' : 'lektioner klara'}`,
+    done: 'Klar',
+    markDone: 'Markera som klar',
+    saving: 'Sparar…',
+    lessonDone: 'Lektionen är klar',
+    saved: (done, total) => `Sparat. ${done} av ${total} ${total === 1 ? 'lektion klar' : 'lektioner klara'}.`,
+    saveFailed: 'Det gick inte att spara. Kontrollera anslutningen och försök igen.',
+    saveLater: 'Det gick inte att spara än.',
+    saveKept: 'Det finns kvar på den här enheten, och vi försöker igen nästa gång du öppnar en kurs eller lektion.',
+    saveMaintenance: 'Framsteg kan inte sparas under underhållet. Försök igen om en stund.',
+    saveSignedOut: 'Du är utloggad. Logga in igen för att spara dina framsteg.',
   },
 };
 

@@ -1,0 +1,297 @@
+# Authoring guide: writing the launch course
+
+For the maths teachers who write the course. Write everything outside the CMS first, in the formats below. Later you paste it into the admin console without changes.
+
+The console follows your browser's language. This guide uses the English button names.
+
+**Seven rules that save rework**
+
+1. Write in a plain-text editor. Word processors change `"` and `-` into characters that the CMS and the grader do not accept.
+2. Write every text in Swedish **and** English.
+3. Keep each lesson under about 7,000 characters per language ([limits](#7-limits)). The console refuses to save a longer lesson and says how many characters to cut.
+4. Decide the chapters, the lesson titles and their order before you create anything. You can change them later, but a new lesson title needs a new version in each language.
+5. Make the [topic list](#1-what-the-course-consists-of), with a Swedish and an English name per topic, before you write questions.
+6. Do not use images. Students would not see them. Use a [widget](#widgets) instead.
+7. Use only the question types multiple choice, true/false, numeric and symbolic.
+
+## 1. What the course consists of
+
+| Part | What it is | Needed for launch |
+|---|---|---|
+| Course | A title in both languages. The description is optional, and students do not see it today | One |
+| Chapter | A title in both languages and the lessons it holds. A lesson sits in one chapter. Students see lessons outside the chapters last, under the course title | Optional |
+| Lesson | A title and a text in each language. Students see only the languages that are published | Every lesson published in both languages |
+| Exercise | A practice question that belongs to one lesson. The solution is shown after every attempt, right or wrong | The CMS sets no minimum |
+| Exam question | A question that an exam can draw. Students see its solution after they submit the exam | At least as many as the exam's number of questions |
+| Exam template | The exam: title, time, number of questions, pass mark | One, if the course has an exam |
+
+**Free lessons.** Every lesson you create in the console is free. At least one published lesson must be free, because the check after each release opens it (`SMOKE_LESSON_PATH`). Leave the **Premium** box empty on exercises, exam questions and exam templates: nothing is for sale at launch, so students could not open them.
+
+**Topics.** Every exercise and exam question has 1 to 20 topics. They decide which questions an exam can draw, and they group a student's results and recommendations. Make one topic list for the whole course before you write questions. Give each topic a name in both languages, because the names are written for students:
+
+| Swedish | English |
+|---|---|
+| Gränsvärden | Limits |
+| Kontinuitet | Continuity |
+
+- Refer to a topic by its name, spelled exactly as in the list.
+- Enter the whole list in the console before the first question ([step 2](#4-put-it-into-the-cms)). Every question form then shows the topics as boxes to tick.
+- A topic belongs to one course. It can be renamed, but not deleted.
+
+## 2. Lesson text
+
+A lesson is Markdown with LaTeX maths. The lesson title is already the page heading, so start your own headings at `##`.
+
+| You want | Write |
+|---|---|
+| Heading | `## Definition` |
+| Bold, italic | `**bold**`, `*italic*` |
+| List | `- point` or `1. step`, with an empty line before the list |
+| Link | `[text](https://example.org)` |
+| Table | `\| a \| b \|`, then `\|---\|---\|`, then one line per row |
+| Maths in a sentence | `$x^2$` |
+| Maths on its own line | `$$\int_0^1 x\,dx$$` |
+| Several aligned lines | `$$\begin{aligned} a &= b \\ &= c \end{aligned}$$` |
+| Swedish decimal comma | `$2{,}5$` |
+| A dollar sign | `\$5` |
+
+The maths is LaTeX as [KaTeX](https://katex.org/docs/supported.html) supports it. TikZ does not work.
+
+**These go wrong most often**
+
+- `$ x $` stays plain text. Put no space just inside the dollar signs, and no digit right after the closing one.
+- Inside `$$ … $$`, never leave an empty line, and never start a line with `+`, `-` or `=`. Keep the formula on one line if you are unsure.
+- Outside maths, `a<b` is refused. Write `$a<b$`.
+- In a table, `|` inside maths splits the cell. Write `\lvert x \rvert`.
+- HTML tags, `<https://…>`, `\href`, `\url` and `\includegraphics` are refused.
+- Titles are plain text: no Markdown or maths.
+
+### Widgets
+
+Widgets are the only interactive or graphical content. In the lesson text, write `{{widget:0}}` as its own paragraph where widget 0 belongs. The widgets go in a separate field, as one JSON list. The first is number 0.
+
+| Type | What it shows | Fields |
+|---|---|---|
+| `graph` | The curve y = f(x) | `fn`; `xMin`, `xMax` (default -5 and 5); up to 4 `sliders`, each with `name`, `min`, `max` and optional `step`, `value`; `caption` |
+| `surface` | The surface z = f(x, y), which can be turned | `fn`; `range` (default 3, at most 100); `caption` |
+| `steps` | A worked example, shown one step at a time | `steps`: 1 to 30 texts of at most 2,000 characters; `caption` |
+
+- `fn` is a formula, not LaTeX, of at most 200 characters. Write every `*`: `2*x`, not `2x`.
+- `fn` accepts `+ - * / ^ ( )`, `pi`, `e`, `sin cos tan asin acos atan sinh cosh tanh sqrt abs exp ln log floor ceil`. Here `log` is base 10 and `ln` is the natural logarithm.
+- A slider name is one lowercase letter, not `e`, `x` or `y`.
+- A `caption` has at most 300 characters. Captions and steps may contain Markdown and maths.
+- In the JSON, write every backslash twice: `$\\frac{1}{2}$`.
+- Give each language its own widget list, with translated captions and steps.
+- The live preview says what is wrong with a widget. Saving and publishing do not check it, so always look at the preview.
+
+### Lesson template
+
+Make one copy per language.
+
+````text
+Title: 1.2 Limits
+Language: English
+
+--- Body ---
+A limit describes what $f(x)$ approaches when $x$ approaches $a$.
+
+## Definition
+
+$$\lim_{x \to a} f(x) = L$$
+
+{{widget:0}}
+
+## Worked example
+
+{{widget:1}}
+
+--- Widgets ---
+[
+  { "type": "graph", "fn": "a*sin(x)", "xMin": -6, "xMax": 6,
+    "sliders": [{ "name": "a", "min": 0, "max": 3, "value": 1 }],
+    "caption": "Change $a$ and watch the height." },
+  { "type": "steps",
+    "steps": ["Start with $\\frac{x^2-1}{x-1}$.", "Factorise: $x+1$.", "Let $x \\to 1$: the limit is $2$."] }
+]
+````
+
+Leave **Tutor mode** on *Default*. The tutor is off at launch.
+
+## 3. Exercises and exam questions
+
+Both use the same form.
+
+| Field | Rule |
+|---|---|
+| Question (Swedish, English) | Required. Markdown and maths. No widgets |
+| Answer key | Required. One key for both languages |
+| Solution (Swedish, English) | Required in both languages before publishing. Markdown and maths, no widgets, at most 20,000 characters per language |
+| Topics | Tick 1 to 20. Required for exercises too |
+| Lesson ID, position | Exercises only. An empty position puts the exercise last in its lesson |
+
+There is **no field for hints**. If you want hints, put a `steps` widget in the lesson.
+
+### Question types
+
+Every type below gives 1 point or 0 points. There are no part marks.
+
+| Type | At launch | The student | Answer key |
+|---|---|---|---|
+| `mc` multiple choice | Yes | Picks **one** option | A list with the one correct option: `["$2x$"]` |
+| `tf` true/false | Yes | Picks true or false | `true` or `false` |
+| `numeric` | Yes | Types a number | A number with a decimal point: `2.5` |
+| `symbolic` | Yes | Types an expression | An expression as plain text: `x^2/2 + C` |
+| `aiGraded` | **No** | Writes free text | – |
+
+`aiGraded` needs the AI tutor, which is off at launch, so do not use it for exercises or for exams ([launch checklist](launch-checklist.md) row 2.16). Rewrite "show that …" as a question with a final answer that the other types can check.
+
+**Multiple choice**
+
+- 2 to 10 different options, one per line, at most 64 characters each. LaTeX code counts.
+- The options are the same in both languages, so use numbers and formulas. If the options need words, write them as A, B, C in the question text in each language, and use `A`, `B`, `C` as options.
+- Exactly one correct option. The console refuses a key with more.
+- The key must match the option exactly. Write every backslash twice in the key: the option `$\frac{1}{2}$` has the key `["$\\frac{1}{2}$"]`.
+- Options are shown in the order you write them.
+
+**Numeric**
+
+- The student can type `2,5` or `2.5`, but not `1/3`. If the exact answer is a fraction or a root, use `symbolic`.
+- Always set a **tolerance**, unless the answer is a whole number. It is the largest allowed difference: key `3.14` with tolerance `0.01`. Make it slightly larger than the limit you want, because an answer exactly on the limit can be marked wrong.
+- **Units** is optional, at most 32 characters. If you set it, the student must type exactly that text, for example `m/s`. State the unit in the question.
+- Say in the question how many decimals you want.
+
+**Symbolic**
+
+The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^2+2x+1` are equal. It also means that it cannot require a simplified or factorised answer.
+
+| Works | Does not work |
+|---|---|
+| `2x`, `2*x`, `x(x+1)`, `x*y` | `xy` (write `x*y`), `2·x` |
+| `x^2`, `sin(x)^2` | `sin^2(x)`, `x²` |
+| `sqrt(2)`, `1/2`, `0.5` | `√2`, `\frac{1}{2}`, `0,5` |
+| `pi`, `e^x`, `exp(x)` | `π` |
+| `ln(x)`; `log(x)` is **also** the natural logarithm | `lg(x)`, `cot(x)`, `sinx` |
+| `abs(x)` | `\|x\|` |
+| `3` | `x = 3`, `x > 3`, two answers |
+
+- Functions: `sin cos tan asin acos atan sinh cosh tanh exp ln log sqrt abs`.
+- A variable is one letter. Capitals matter: `C` is not `c`. Tell the student which letters to use, for example "use $C$ for the constant".
+- An unreadable **key** makes every student's answer count as unreadable, and the console does not warn you. After publishing, type the key as a student and check that it is marked right.
+- Rounded decimals are wrong: `1.4142` is not `sqrt(2)`.
+- Leave **Tolerance**, **Units** and **Symbolic form** empty.
+- Students get no typing help on the page, so show the format in the question: "Write for example `3*x^2`".
+
+### Question template
+
+````text
+Used as: exercise in lesson 1.2        (or: exam question)
+Type: numeric                          (mc, tf, numeric or symbolic)
+Topics: Limits                         (names from the topic list)
+
+Question (sv): Beräkna $\lim_{x \to 1} \frac{x^2-1}{x-1}$.
+Question (en): Calculate $\lim_{x \to 1} \frac{x^2-1}{x-1}$.
+
+Options (mc only, one per line):
+Answer key: 2
+Tolerance (numeric only):
+Units (numeric only):
+
+Solution (sv): Faktorisera: $\frac{(x-1)(x+1)}{x-1} = x+1$. När $x \to 1$ blir gränsvärdet $2$.
+Solution (en): Factorise: $\frac{(x-1)(x+1)}{x-1} = x+1$. When $x \to 1$, the limit is $2$.
+````
+
+### Exam
+
+- Write separate questions for the exam. **Use as exam question** on an exercise lets students see the answer beforehand, because exercises show their solution.
+- An exam draws its questions at random from the course's published exam questions, in random order. No question may depend on another.
+- The template needs: a title in both languages (include the course name, because students see all exams in one list), 1 to 240 minutes, 1 to 100 questions, and a pass mark in percent.
+- Under **Question types**, tick Multiple choice, True or false, Numeric and Symbolic. With nothing ticked, AI-graded questions could be drawn too.
+- Tick no topic to draw from the whole course. With topics, a question qualifies if it has at least one of them.
+
+## 4. Put it into the CMS
+
+You need **two people**. Nobody can approve a version that they saved themselves. Both accounts need the roles `cms-editor` and `cms-reviewer`, because a reviewer without `cms-editor` cannot open the content. The maintainer adds the accounts.
+
+1. **Course.** Content → **New course**. Then open **New chapter** under the course, once per chapter. Chapter titles and topic names have no review step, so check them before you publish.
+2. **Topics.** Open **Topics** under the course and press **New topic** once per name in your topic list.
+3. **Lessons, in teaching order.** Open **New lesson** under the course, enter both titles and choose the chapter. The lesson page opens. The Content page lists every lesson of the course in order.
+4. **Lesson text.** On the lesson page, choose the language, paste the body and the widgets, check the live preview, write a change note and press **Save draft**. Do English first, then Swedish. Each save is a new version in one language. To reopen a lesson, press its title on the Content page.
+5. **Exercises, in order.** On the Content page, press **New exercise** next to the lesson and fill in the form.
+6. **Exam questions.** Press **New exam question** under the course.
+7. **Exam template.** Press **Exam templates** under the course.
+8. **Review and publish** each item, as below. Publish the lessons first, then the exercises, the exam questions and last the exam template. Students cannot start the exam before enough exam questions are published.
+
+If a save is refused, the console names each field that is wrong, and what you typed stays in the form. The reason is in English. The "go wrong" lists above explain the most common ones.
+
+### Publish one item
+
+Draft → **Submit for review** → In review → **Approve** → Approved → **Publish** → Published.
+
+- The author submits. The other person approves or rejects, and publishes.
+- Approve, reject, publish and unpublish each ask for a new code from the authenticator app.
+- A lesson is approved and published once per language. An exercise, exam question or exam template has one row per language, but one press handles both.
+- Publish one version of a lesson at a time, lowest version number first. Wait until the history shows it as *Published* before you publish the next.
+- Publishing takes up to a minute or so, and the student page can lag a few minutes more. If the version is not *Published* after a few minutes, publishing failed. The console does not say why. Ask the maintainer to look at the publish job.
+- The comments on a rejected version are not shown in the console. Tell the author directly.
+
+## 5. What the reviewer checks
+
+**Lesson**, in each language:
+- [ ] The preview shows every formula, table and widget. No red text, no loose `$`.
+- [ ] Both languages say the same thing.
+- [ ] No images.
+
+**Question:**
+- [ ] The type is not `aiGraded`, and **Premium** is empty.
+- [ ] The answer key is right, and the solution reaches the same answer in both languages.
+- [ ] Multiple choice: exactly one correct option, and the key matches it exactly.
+- [ ] Numeric: tolerance, decimals and unit are set and stated in the question.
+- [ ] Symbolic: the key uses only the "works" column, and the question shows how to type the answer.
+- [ ] The Swedish question text looks right. The saved preview shows only the English one. To check it, open an edit form, paste the Swedish text into a solution field, look at the live preview, and leave without saving.
+
+**After publishing,** as a student in both languages:
+- [ ] Open the lesson. Answer each exercise once right and once wrong.
+- [ ] Take the exam once, and open its solutions.
+- [ ] Give the maintainer the address of one lesson for `SMOKE_LESSON_PATH`: `/en/courses/<course ID>/lessons/<lesson ID>`.
+
+## 6. Correct something after publishing
+
+The published version stays live until the new one is published.
+
+| To correct | Do this |
+|---|---|
+| Lesson text | On the lesson page, press **Edit from this version** at the newest version in that language. The empty editor you first see is a new draft, not your text. Save, review and publish. Do the other language too |
+| Exercise or exam question | Question bank → **Edit question**. The list shows the newest 20; press **Older** for the rest. Save, then review and publish every item it is used as |
+| Order of exercises | Edit the question and set **Position**. The first exercise in a lesson has position 0. It applies as soon as you save. Exercises with the same number are shown oldest first, so you may have to renumber the others too. Ignore the new draft that the save creates |
+| Exam template | **Exam templates** → **Edit exam template**. Save, review and publish |
+| Course title | **Edit course**. Students see it the next time a lesson in the course is published |
+| Chapters | **Edit chapter** on the Content page: titles, place and lessons. Students see it the next time a lesson in the course is published |
+| Order of lessons | Open the lesson, then **Edit title and place**. The first lesson has place 1, and the others are renumbered. Students see it the next time a lesson in the course is published |
+| Lesson title | Open the lesson, then **Edit title and place**. Then save, review and publish a new version in each language: students see the old title until then |
+| Something that must disappear now | **Unpublish** on its page. This takes down both languages. To bring it back, save a new version and publish it |
+| Topics of a question | **Edit question**, tick the right topics and save. Then review and publish every item it is used as. Results that students already have stay on the old topic |
+| Topic name | Content page → **Topics** under the course → the topic → **Rename topic**. The new name is published with the next lesson, exercise or exam question |
+| Question type | Not possible in the console. Create a new item and unpublish the old one, or ask the maintainer |
+
+A correction does not change results that students already have. Nothing can be deleted, only unpublished.
+
+## 7. Limits
+
+| What | Limit |
+|---|---|
+| Lesson, per language | About 7,000 characters, widgets included. To count exactly: title + text + widgets, plus one extra for each backslash, `"` and line break, must stay under 8,500 |
+| Widgets | 50 per lesson |
+| Lesson, chapter, topic and exam titles | 200 characters |
+| Course title, description | 200 and 2,000 characters |
+| Solution | 20,000 characters per language |
+| Multiple-choice options | 2 to 10, at most 64 characters each |
+| Symbolic answer key | 500 characters |
+| Topics | 1 to 20 per question |
+| Change note | 1 to 500 characters |
+| Exam | 1 to 240 minutes, 1 to 100 questions |
+
+If a lesson is too long, split it into two lessons.
+
+---
+
+*For maintainers: checked against `main` `1cee537`, and chapters, lesson order and topics against the changes that added them. Update this guide when these change: `apps/admin/features/cms/`, `packages/modules/src/content/` (`admin/`, `publisher/bundle.ts`), `packages/modules/src/exams/domain/grading.ts`, `packages/render/src/`, `services/grader/api/grade.py`.*

@@ -1,19 +1,26 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import type { CSSProperties } from 'react';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
-import { catalogPath, findLesson, isCatalog, isLesson, isOutline, outlinePath, tutorHref, type Loaded } from './bundles';
+import { catalogPath, findLesson, isCatalog, isLesson, isOutline, outlinePath, tutorHref, type Loaded, type Outline } from './bundles';
+import { TickIcon } from './icons';
 import { lessonMessages, type LessonMessages } from './messages';
+import { countDone, lessonsOf, loadCourseCounts, loadDoneLessons, type Counts, type DoneLessons } from './progress';
 import { useBundle } from './use-bundle';
+import { useProgress } from './use-progress';
 
 // Markdown, KaTeX and the widget registry load only on lesson pages, after the shell has painted.
 const LessonBody = dynamic(() => import('@qmath/render').then((m) => m.LessonBody), { ssr: false });
 // Exercises call module APIs, so they load as their own island after the lesson has rendered (CLAUDE.md §2.10).
 const LessonExercises = dynamic(() => import('../exercises/views').then((m) => m.LessonExercises), { ssr: false });
+// The same for the "Mark as done" button.
+const LessonDone = dynamic(() => import('./lesson-done').then((m) => m.LessonDone), { ssr: false });
 
 const coursesHref = (locale: Locale) => `/${locale}/courses`;
 const courseHref = (locale: Locale, courseId: string) => `${coursesHref(locale)}/${encodeURIComponent(courseId)}`;
+const lessonHref = (locale: Locale, courseId: string, lessonId: string) => `${courseHref(locale, courseId)}/lessons/${encodeURIComponent(lessonId)}`;
 
 /** With billing off (free launch) nothing is for sale: no Premium badge and no upgrade prompt. */
 const useBilling = () => useShown('billing');
@@ -28,9 +35,53 @@ function Pending({ loaded, m }: { loaded: Exclude<Loaded<unknown>, { state: 'ok'
   );
 }
 
+/** One bar segment per lesson. The text says the same, so the bar is hidden from screen readers. */
+function Meter({ counts, m }: { counts: Counts; m: LessonMessages }) {
+  return (
+    <>
+      <progress aria-hidden="true" value={counts.done} max={counts.total} style={{ '--qm-segments': Math.min(counts.total, 30) } as CSSProperties} />
+      <span>{m.lessonsDone(counts.done, counts.total)}</span>
+    </>
+  );
+}
+
+/** The number of lessons, from the static outline; the meter joins it when progress arrives. */
+function CourseMeter({ outline, done, m }: { outline: Outline; done: DoneLessons | undefined; m: LessonMessages }) {
+  const total = lessonsOf(outline).length;
+  if (total === 0) return null;
+  return <p className="qm-course-meter">{done ? <Meter counts={countDone(outline, done)} m={m} /> : <span>{m.lessonCount(total)}</span>}</p>;
+}
+
+export function Chapters({ outline, locale, courseId, done, current }: { outline: Outline; locale: Locale; courseId: string; done: DoneLessons | undefined; current?: string }) {
+  const m = lessonMessages(locale);
+  const billing = useBilling();
+  return (
+    <nav className="qm-chapters" aria-label={m.chapters}>
+      {outline.chapters.map((chapter) => (
+        <section key={chapter.chapterId} aria-labelledby={`chapter-${chapter.chapterId}`}>
+          <h2 id={`chapter-${chapter.chapterId}`}>{chapter.title}</h2>
+          <ol>
+            {chapter.lessons.map((l) => (
+              <li key={l.lessonId}>
+                <a href={lessonHref(locale, courseId, l.lessonId)} aria-current={l.lessonId === current ? 'page' : undefined}>
+                  {done?.has(l.lessonId) ? <TickIcon /> : <span className={done ? 'qm-mark qm-mark-open' : 'qm-mark'} />}
+                  <span className="qm-lesson-title">{l.title}</span>
+                  {done?.has(l.lessonId) ? <span className="qm-lesson-state">{m.done}</span> : null}
+                </a>
+                {l.premium && billing ? <span className="qm-badge"> {m.premiumBadge}</span> : null}
+              </li>
+            ))}
+          </ol>
+        </section>
+      ))}
+    </nav>
+  );
+}
+
 export function CourseCatalog({ locale }: { locale: Locale }) {
   const m = lessonMessages(locale);
   const catalog = useBundle(catalogPath(locale), isCatalog);
+  const [counts] = useProgress(locale, loadCourseCounts);
   const billing = useBilling();
   return (
     <>
@@ -38,16 +89,26 @@ export function CourseCatalog({ locale }: { locale: Locale }) {
       {catalog.state !== 'ok' ? (
         <Pending loaded={catalog} m={m} />
       ) : catalog.data.courses.length === 0 ? (
-        <p>{m.noCourses}</p>
+        <p className="qm-card">{m.noCourses}</p>
       ) : (
         <ul className="qm-course-list">
-          {catalog.data.courses.map((c) => (
-            <li key={c.courseId} className="qm-card">
-              <a href={courseHref(locale, c.courseId)}>{c.title}</a>
-              {c.premium && billing ? <span className="qm-badge"> {m.premiumBadge}</span> : null}
-              {c.summary ? <p>{c.summary}</p> : null}
-            </li>
-          ))}
+          {catalog.data.courses.map((c) => {
+            const count = counts?.get(c.courseId);
+            return (
+              <li key={c.courseId} className="qm-card">
+                <h2>
+                  <a href={courseHref(locale, c.courseId)}>{c.title}</a>
+                </h2>
+                {c.premium && billing ? <span className="qm-badge"> {m.premiumBadge}</span> : null}
+                {c.summary ? <p>{c.summary}</p> : null}
+                {count && count.total > 0 ? (
+                  <p className="qm-course-meter">
+                    <Meter counts={count} m={m} />
+                  </p>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
     </>
@@ -57,33 +118,20 @@ export function CourseCatalog({ locale }: { locale: Locale }) {
 export function CourseOutlineView({ locale, courseId }: { locale: Locale; courseId: string }) {
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
-  const billing = useBilling();
+  const [done] = useProgress(courseId, loadDoneLessons);
   return (
     <>
-      <p>
+      <p className="qm-back">
         <a href={coursesHref(locale)}>{m.backToCourses}</a>
       </p>
       {outline.state !== 'ok' ? (
         <Pending loaded={outline} m={m} />
       ) : (
-        <>
+        <div className="qm-course">
           <h1>{outline.data.title}</h1>
-          <nav aria-label={m.chapters}>
-            {outline.data.chapters.map((chapter) => (
-              <section key={chapter.chapterId} aria-labelledby={`chapter-${chapter.chapterId}`}>
-                <h2 id={`chapter-${chapter.chapterId}`}>{chapter.title}</h2>
-                <ol>
-                  {chapter.lessons.map((l) => (
-                    <li key={l.lessonId}>
-                      <a href={`${courseHref(locale, courseId)}/lessons/${encodeURIComponent(l.lessonId)}`}>{l.title}</a>
-                      {l.premium && billing ? <span className="qm-badge"> {m.premiumBadge}</span> : null}
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            ))}
-          </nav>
-        </>
+          <CourseMeter outline={outline.data} done={done} m={m} />
+          <Chapters outline={outline.data} locale={locale} courseId={courseId} done={done} />
+        </div>
       )}
     </>
   );
@@ -94,9 +142,11 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const entry = outline.state === 'ok' ? findLesson(outline.data, lessonId) : undefined;
   const lesson = useBundle(entry?.bundlePath, isLesson);
+  // Progress is asked for only once the lesson itself has loaded or failed (CLAUDE.md §2.10).
+  const [done, setDone] = useProgress(lesson.state === 'loading' ? undefined : courseId, loadDoneLessons);
   const tutor = useShown('tutor');
   const back = (
-    <p>
+    <p className="qm-back">
       <a href={courseHref(locale, courseId)}>{m.backToCourse}</a>
     </p>
   );
@@ -118,26 +168,51 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
       </>
     );
   }
+  const lessons = lessonsOf(outline.data);
+  const next = lessons[lessons.indexOf(entry) + 1];
   return (
-    <article>
-      {back}
-      {lesson.state !== 'ok' ? (
-        <>
-          <h1>{entry.title}</h1>
-          <Pending loaded={lesson} m={m} />
-        </>
-      ) : (
-        <>
-          <h1>{lesson.data.title}</h1>
-          <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} />
-          <LessonExercises locale={locale} lessonId={lesson.data.lessonId} />
-          {tutor ? (
-            <p>
-              <a href={tutorHref(locale, lesson.data.lessonId, lesson.data.version)}>{m.askTutor}</a>
-            </p>
+    <div className="qm-lesson">
+      <article className="qm-panel">
+        {back}
+        {lesson.state !== 'ok' ? (
+          <>
+            <h1>{entry.title}</h1>
+            <Pending loaded={lesson} m={m} />
+          </>
+        ) : (
+          <>
+            <h1>{lesson.data.title}</h1>
+            <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} />
+            <LessonExercises locale={locale} lessonId={lesson.data.lessonId} />
+            {tutor ? (
+              <p>
+                <a href={tutorHref(locale, lesson.data.lessonId, lesson.data.version)}>{m.askTutor}</a>
+              </p>
+            ) : null}
+          </>
+        )}
+        <div className="qm-lesson-end">
+          {lesson.state === 'ok' && done ? (
+            <LessonDone
+              locale={locale}
+              lessonId={lessonId}
+              done={done.has(lessonId)}
+              counts={countDone(outline.data, done)}
+              onDone={() => setDone((d) => new Set(d).add(lessonId))}
+            />
           ) : null}
-        </>
-      )}
-    </article>
+          {next ? (
+            <a className="qm-button qm-button-secondary" href={lessonHref(locale, courseId, next.lessonId)}>
+              {m.nextLesson(next.title)}
+            </a>
+          ) : null}
+        </div>
+      </article>
+      <aside className="qm-card" aria-labelledby="qm-lesson-course">
+        <p id="qm-lesson-course">{outline.data.title}</p>
+        <CourseMeter outline={outline.data} done={done} m={m} />
+        <Chapters outline={outline.data} locale={locale} courseId={courseId} done={done} current={lessonId} />
+      </aside>
+    </div>
   );
 }

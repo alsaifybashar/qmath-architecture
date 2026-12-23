@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import '../../design/tokens.css';
 import '../../features/consent/consent.css';
 import { ConsentBanner } from '../../features/consent/banner';
 import { isLocale } from '../../i18n/config';
@@ -25,6 +24,10 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
     <>
       <header className="qm-site-header">
         <a href={`/${locale}`} className="qm-brand">
+          <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 6.5c4.5 0 5.5 3 5.5 5.5s-2 5.5-5.5 5.5-5.5-2.5-5.5-5.5M17 17l7 7" />
+          </svg>
           Qmath
         </a>
         <nav aria-label={nav.language}>

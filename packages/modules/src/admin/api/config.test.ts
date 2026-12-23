@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { problems } from '@qmath/server';
 import type { AdminComponents } from '@qmath/contracts/api';
 import { MODULES } from '../../index.js';
 import { ADMIN_ID, NOW, NOW_SEC, adminClaims, invoke, req } from './admin.test-helper.js';
@@ -421,10 +420,10 @@ describe('GET /v1/costs', () => {
     await expect(invoke(api.costs, req('/v1/costs', { token: 'good' }))).resolves.toMatchObject({ status: 403 });
   });
 
-  it('answers 503 DEPENDENCY_UNAVAILABLE while the tutor port is not implemented', async () => {
+  it('answers 503 DEPENDENCY_UNAVAILABLE when the tutor database fails', async () => {
     const aiSpend = {
       monthToDate: async () => {
-        throw problems.dependencyUnavailable();
+        throw new Error('connect ECONNREFUSED');
       },
     };
     const { api, audits } = buildConfigApi({ costs, aiSpend });

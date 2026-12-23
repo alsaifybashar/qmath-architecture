@@ -13,12 +13,12 @@ export interface TemplateDraft {
   minutes: string;
   questionCount: string;
   passPercent: string;
-  topicIds: string;
+  topicIds: string[];
   types: string[];
   premium: boolean;
 }
 
-export const BLANK_TEMPLATE: TemplateDraft = { titleEn: '', titleSv: '', minutes: '60', questionCount: '10', passPercent: '50', topicIds: '', types: [], premium: false };
+export const BLANK_TEMPLATE: TemplateDraft = { titleEn: '', titleSv: '', minutes: '60', questionCount: '10', passPercent: '50', topicIds: [], types: [], premium: false };
 
 /** A ratio as a percentage without float noise: 0.7 → 70, 2/3 → 66.67. */
 export const percentOf = (ratio: number): number => Number((ratio * 100).toFixed(2));
@@ -29,7 +29,7 @@ export const draftOfTemplate = (t: Template): TemplateDraft => ({
   minutes: String(Math.round(t.durationSec / 60)),
   questionCount: String(t.questionCount),
   passPercent: String(percentOf(t.passRatio)),
-  topicIds: (t.selection?.topicIds ?? []).join(', '),
+  topicIds: [...(t.selection?.topicIds ?? [])],
   types: [...(t.selection?.types ?? [])],
   premium: t.premium,
 });

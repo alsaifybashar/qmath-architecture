@@ -1,17 +1,265 @@
+.qm-back {
+  margin: 0 0 var(--qm-space-3);
+}
+
+.qm-back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-muted);
+}
+
+/* --- progress --- */
+
+.qm-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* A plain bullet until progress is known, then a tick or an open ring in the same space. */
+span.qm-mark::before {
+  content: '';
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--qm-border);
+}
+
+span.qm-mark-open {
+  border: 1.5px solid var(--qm-border);
+  border-radius: 50%;
+}
+
+span.qm-mark-open::before {
+  content: none;
+}
+
+/* As high with the bar as without, so nothing moves when progress arrives. */
+.qm-course-meter {
+  --qm-meter: var(--qm-good);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--qm-space-2);
+  justify-content: flex-end;
+  min-height: 2.375rem;
+  margin: var(--qm-space-3) 0 var(--qm-space-6);
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-course-meter progress {
+  --qm-segment: calc(100% / var(--qm-segments));
+
+  width: 100%;
+  height: 0.375rem;
+  mask: repeating-linear-gradient(90deg, #000 0 calc(var(--qm-segment) - 3px), transparent calc(var(--qm-segment) - 3px) var(--qm-segment));
+}
+
+/* --- course list and outline --- */
+
 .qm-course-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
+  gap: 1.25rem;
+  margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.qm-course-list > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.qm-course-list h2 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 300;
+}
+
+.qm-course-list a {
+  text-decoration: none;
+}
+
+/* The whole card is the link's target. */
+.qm-course-list a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--qm-radius-lg);
+}
+
+.qm-course-list a:focus-visible {
+  outline: none;
+}
+
+.qm-course-list a:focus-visible::after {
+  outline: 3px solid var(--qm-focus);
+  outline-offset: 2px;
+}
+
+.qm-course-list > li:hover {
+  border-color: var(--qm-border);
+}
+
+.qm-course-list > li > p {
+  color: var(--qm-muted);
+}
+
+.qm-course-list > li > .qm-course-meter {
+  align-self: stretch;
+  max-width: none;
+  margin: auto 0 0;
+}
+
+/* A course without a summary. */
+.qm-course-list h2 + .qm-course-meter {
+  padding-top: var(--qm-space-4);
+}
+
+.qm-course > .qm-course-meter {
+  max-width: 24rem;
+}
+
+.qm-course > .qm-chapters {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(24rem, 100%), 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.qm-course > .qm-chapters > section {
+  padding: 1.25rem;
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-glass);
+  backdrop-filter: blur(24px);
+}
+
+.qm-chapters h2 {
+  margin: 0 var(--qm-space-3) var(--qm-space-2);
+}
+
+.qm-chapters ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-chapters li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.qm-chapters li a {
+  display: flex;
+  flex: 1 1 auto;
   gap: var(--qm-space-3);
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: var(--qm-space-2) var(--qm-space-3);
+  border-radius: var(--qm-radius);
+  text-decoration: none;
+}
+
+.qm-lesson-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.qm-chapters li a:hover {
+  background: rgb(255 255 255 / 8%);
+  color: inherit;
+}
+
+.qm-chapters li a[aria-current] {
+  background: rgb(255 255 255 / 14%);
+}
+
+.qm-chapters .qm-badge {
+  padding-inline: var(--qm-space-3);
+}
+
+.qm-lesson-state {
+  margin-left: auto;
+  color: var(--qm-good);
+  font-size: var(--qm-text-sm);
+}
+
+/* --- lesson --- */
+
+.qm-lesson {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.qm-lesson > aside > p:first-child {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.qm-lesson > aside h2 {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-lesson > aside section + section {
+  margin-top: var(--qm-space-4);
+}
+
+.qm-lesson > aside .qm-chapters {
+  margin-inline: calc(-1 * var(--qm-space-3));
+}
+
+@media (min-width: 64rem) {
+  .qm-lesson {
+    grid-template-columns: 17.5rem minmax(0, 1fr);
+  }
+
+  .qm-lesson > article {
+    grid-column: 2;
+  }
+
+  .qm-lesson > aside {
+    position: sticky;
+    top: 1.25rem;
+    grid-row: 1;
+    grid-column: 1;
+    box-sizing: border-box;
+    max-height: calc(100vh - 2.5rem);
+    overflow-y: auto;
+  }
+}
+
+.qm-lesson h1 {
+  margin-bottom: var(--qm-space-6);
 }
 
 .qm-lesson-body {
-  max-width: 48rem;
+  font-size: 1.125rem;
+  line-height: 1.7;
+}
+
+.qm-lesson-body :is(ul, ol) {
+  max-width: 70ch;
 }
 
 .qm-lesson-body .katex-display {
-  overflow-x: auto;
-  overflow-y: hidden;
+  margin-block: var(--qm-space-6);
+  padding-block: var(--qm-space-1);
+  overflow: auto hidden;
 }
 
 .qm-math-error {
@@ -19,43 +267,126 @@
   background: var(--qm-warning-bg);
 }
 
+.qm-lesson-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-3) var(--qm-space-4);
+  align-items: flex-start;
+  margin-top: var(--qm-space-6);
+  padding-top: var(--qm-space-6);
+  border-top: 1px solid var(--qm-hairline);
+}
+
+.qm-lesson-end:empty {
+  display: none;
+}
+
+.qm-lesson-end > a {
+  margin-left: auto;
+}
+
+.qm-lesson-done {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2) var(--qm-space-4);
+  align-items: center;
+}
+
+.qm-lesson-done p {
+  margin: 0;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-lesson-done .qm-is-done {
+  display: inline-flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+  border-color: var(--qm-good);
+  cursor: default;
+}
+
+@media (max-width: 39.99rem) {
+  .qm-lesson-end > a {
+    margin-left: 0;
+  }
+
+  .qm-lesson-done {
+    flex-basis: 100%;
+  }
+}
+
+/* --- widgets, markup from packages/render --- */
+
 .qm-widget {
   margin: var(--qm-space-6) 0;
-  padding: var(--qm-space-4);
-  border: 1px solid var(--qm-border);
-  border-radius: var(--qm-radius);
-  background: var(--qm-surface);
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border: 1px solid var(--qm-hairline);
+  border-radius: 1.25rem;
+  background: rgb(255 255 255 / 4%);
+  font-size: var(--qm-text-md);
 }
 
 .qm-widget svg {
   display: block;
   width: 100%;
-  max-width: 600px;
+  max-width: 48rem;
   height: auto;
+  margin-inline: auto;
+}
+
+.qm-widget svg:has(.qm-widget-mesh) {
+  max-width: 30rem;
 }
 
 .qm-widget-curve {
   fill: none;
-  stroke: var(--qm-accent);
+  stroke: var(--qm-text);
   stroke-width: 2;
+  vector-effect: non-scaling-stroke;
 }
 
 .qm-widget-mesh {
+  stroke: var(--qm-accent);
   stroke-width: 1;
 }
 
 .qm-widget-axis {
   stroke: var(--qm-border);
+  vector-effect: non-scaling-stroke;
 }
 
-.qm-widget-range {
-  font-size: var(--qm-text-sm);
+.qm-widget-range,
+.qm-widget figcaption {
   color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
 }
 
 .qm-widget-control {
   display: flex;
   flex-wrap: wrap;
+  gap: var(--qm-space-2) var(--qm-space-4);
   align-items: center;
-  gap: var(--qm-space-2);
+  margin: var(--qm-space-2) 0 0;
+}
+
+.qm-main .qm-widget-control {
+  max-width: none;
+}
+
+.qm-widget-control label {
+  min-width: 5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-widget-control input[type='range'] {
+  flex: 1 1 12rem;
+  min-width: 0;
+  height: 2.75rem;
+  margin: 0;
+}
+
+.qm-widget-steps li + li {
+  margin-top: var(--qm-space-3);
 }

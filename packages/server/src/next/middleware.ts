@@ -26,6 +26,8 @@ export interface PlaneMiddlewareOptions {
   /** Refreshes the Supabase session before the app renders: `refreshSession` from `@qmath/authz`. */
   session?: ((request: Request) => Promise<{ cookie: string; setCookie: string[] } | undefined>) | undefined;
   supabaseUrl?: string | undefined;
+  /** Set only on a plane whose pages upload to Storage. */
+  storageUrl?: string | undefined;
   reportOnly?: boolean | undefined;
   development?: boolean | undefined;
 }
@@ -59,6 +61,7 @@ export function createPlaneMiddleware(options: PlaneMiddlewareOptions): (request
       plane: options.plane,
       nonce,
       supabaseUrl: options.supabaseUrl,
+      storageUrl: options.storageUrl,
       reportOnly: options.reportOnly,
       development: options.development,
     });
@@ -90,7 +93,7 @@ export function createPlaneMiddleware(options: PlaneMiddlewareOptions): (request
       const checker = module ? checkerFor(module) : undefined;
       if (module && checker) {
         const maintenance = await checkMaintenance(checker, module, request.method, pathname);
-        if (maintenance) return decorate(problemResponse(maintenance, correlationId, requestHeaders), correlationId, security);
+        if (maintenance) return decorate(problemResponse(maintenance, correlationId), correlationId, security);
       }
 
       // The iCal feed URL is a bearer secret on a shared-cacheable response (api.md §4.7): no referrer, no session cookie.
@@ -112,7 +115,7 @@ export function createPlaneMiddleware(options: PlaneMiddlewareOptions): (request
       return decorate(response, correlationId, security);
     } catch (error) {
       logJson({ level: 'error', msg: 'middleware failed', correlationId, plane: options.plane, ...errorFields(error) });
-      return decorate(problemResponse(problems.internal(), correlationId, requestHeaders), correlationId, security);
+      return decorate(problemResponse(problems.internal(), correlationId), correlationId, security);
     }
   };
 }

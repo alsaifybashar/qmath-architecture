@@ -44,7 +44,7 @@ Qmath is a modular monolith: Next.js on Vercel, Postgres, Auth, Storage, `pg_cro
 
 ### 2.5 Code and runtime
 - Code is TypeScript in strict mode, using ESM. Python appears only in the SymPy grader (`services/grader`, a Vercel Python function) (README §2, §4.1).
-- Route handlers are thin and use `@qmath/server` for problem+json errors, correlation IDs, pagination, idempotency, body limits, maintenance mode and gzip of JSON responses over 1 KB (never on SSE) (README §4.2).
+- Route handlers are thin and use `@qmath/server` for problem+json errors, correlation IDs, pagination, idempotency, body limits and maintenance mode. Handlers never compress: Vercel does (README §4.2).
 - Timeouts follow ADR-0032 in intent: route budget > Σ(downstream timeout × attempts) + 1 s. Student routes finish within 10 s and admin routes within 25 s; longer work returns `202 {jobId}` (README §4.2).
 - Logs are JSON and never contain tokens or personal data. Errors go to Sentry (EU region) with the module tag (README §13).
 - Metric cardinality is fixed: never use user IDs or release strings as dimensions (ADR-0022 intent, README §13).
@@ -96,7 +96,7 @@ Qmath is a modular monolith: Next.js on Vercel, Postgres, Auth, Storage, `pg_cro
 
 - PR CI (`ci.yml`) must pass before merge: lint, typecheck and unit tests (affected packages); contract compatibility; the database job (`supabase db lint`, migrations on a fresh database, pgTAP tests) once `supabase/` exists; the AI golden set on prompt or model changes; gitleaks, OSV-Scanner and Semgrep (README §14.1).
 - Vercel builds a preview deployment for every PR (README §14.1).
-- Main applies migrations to the dev project, then runs integration tests. Prod needs approval from the GitHub environment `prod`: the maintainer as reviewer, prevent self-review off, `main` only (ADR-0048). The prod workflow applies migrations first, then promotes the tested Vercel deployment and runs a read-only smoke suite (README §14.1).
+- Main applies migrations to the dev project, then runs integration tests. Prod is released only by a manual run of `deploy.yml` on `main` with a typed confirmation, started by the maintainer or at their request; a push never touches prod (ADR-0052). The release applies migrations first, then builds and promotes the commit in the production Vercel projects and runs a read-only smoke suite (README §14.1).
 - Rollback is RB-03, a Vercel instant rollback that takes about one minute. Schema changes roll forward, never back by restore (README §14.2).
 - Prod deploys are frozen during exam deadline clusters and declared incidents (README §14.2).
 

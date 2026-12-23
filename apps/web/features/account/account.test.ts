@@ -87,8 +87,10 @@ describe('email sign-in, sign-up and password reset', () => {
     expect(auth.signUp).toHaveBeenCalledWith({
       email: 'a@example.test',
       password: 'long-enough-pass',
-      options: { emailRedirectTo: 'https://app.example/auth/callback?next=%2Fsv%2Fdashboard' },
+      options: { emailRedirectTo: 'https://app.example/auth/callback?next=%2Fsv%2Fdashboard', data: { locale: 'sv' } },
     });
+    await actions.signUp({}, form({ locale: 'en', email: 'a@example.test', password: 'long-enough-pass' }));
+    expect(auth.signUp).toHaveBeenLastCalledWith(expect.objectContaining({ options: expect.objectContaining({ data: { locale: 'en' } }) }));
     auth.signUp.mockResolvedValue({ data: {}, error: { code: 'over_email_send_rate_limit' } });
     expect(await actions.signUp({}, form({ password: 'long-enough-pass' }))).toEqual({ result: 'failed' });
   });
@@ -186,15 +188,15 @@ describe('TOTP', () => {
 describe('profile settings and account deletion', () => {
   it('saves settings through PATCH /api/profile/v1/me with the session token, omitting an empty name', async () => {
     route.PATCH.mockResolvedValue(json(200, {}));
-    expect(await actions.saveProfile({}, form({ displayName: ' ', language: 'sv', timezone: 'Europe/Stockholm', theme: 'dark' }))).toEqual({ result: 'saved' });
+    expect(await actions.saveProfile({}, form({ displayName: ' ', language: 'sv', timezone: 'Europe/Stockholm' }))).toEqual({ result: 'saved' });
     const request = route.PATCH.mock.calls[0]?.[0] as Request;
     expect(request.method).toBe('PATCH');
     expect(new URL(request.url).pathname).toBe('/api/profile/v1/me');
     expect(request.headers.get('authorization')).toBe('Bearer access-token');
     expect(request.headers.get('x-correlation-id')).toBe('corr-1');
-    expect(await request.json()).toEqual({ locale: 'sv', timezone: 'Europe/Stockholm', theme: 'dark' });
+    expect(await request.json()).toEqual({ locale: 'sv', timezone: 'Europe/Stockholm' });
     route.PATCH.mockResolvedValue(json(503, { code: 'MAINTENANCE' }));
-    expect(await actions.saveProfile({}, form({ language: 'en', timezone: 'UTC', theme: 'light' }))).toEqual({ result: 'unavailable' });
+    expect(await actions.saveProfile({}, form({ language: 'en', timezone: 'UTC' }))).toEqual({ result: 'unavailable' });
   });
 
   it('sends a session without one to sign in, and a session that still owes its TOTP code to the TOTP step', async () => {

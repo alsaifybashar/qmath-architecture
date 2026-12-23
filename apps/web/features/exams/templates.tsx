@@ -59,7 +59,7 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
               {[m.minutes(Math.round(t.durationSec / 60)), m.questions(t.questionCount), ...(t.passRatio === undefined ? [] : [m.passMark(Math.round(t.passRatio * 100))])].join(' · ')}
               {t.premium && billing ? <span className="qm-badge"> {m.premium}</span> : null}
             </p>
-            <button type="button" onClick={() => void start(t.templateId)} disabled={starting !== undefined}>
+            <button type="button" className="qm-button" onClick={() => void start(t.templateId)} disabled={starting !== undefined}>
               {starting === t.templateId ? m.starting : m.start}
             </button>
           </li>

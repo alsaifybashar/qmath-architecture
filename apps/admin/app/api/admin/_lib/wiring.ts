@@ -3,11 +3,12 @@ import { createModuleDb, pgIdempotencyStore } from '@qmath/modules';
 import { createBillingAdmin } from '@qmath/modules/billing/admin';
 import { createStripeAdapter } from '@qmath/modules/billing/stripe';
 import { createProfileAdmin } from '@qmath/modules/profile/admin';
+import { createTutorAdmin } from '@qmath/modules/tutor/admin';
 import { STRIPE_IDEMPOTENCY_TTL_SEC, createIdempotencyRunner } from '@qmath/server';
 import { route } from '@qmath/server/next';
 import { cookies } from 'next/headers';
 // Relative path until `@qmath/modules` exports `./admin` (see .factory/notes.md).
-import { createAdminApi, unavailableAiSpend, unavailableHealthPorts } from '../../../../../../packages/modules/dist/admin/index.js';
+import { createAdminApi, unavailableHealthPorts } from '../../../../../../packages/modules/dist/admin/index.js';
 
 export { route };
 
@@ -35,7 +36,7 @@ export function adminApi() {
       idempotency: createIdempotencyRunner({ store }),
       stripeIdempotency: createIdempotencyRunner({ store, expiresAfterSeconds: STRIPE_IDEMPOTENCY_TTL_SEC }),
       healthPorts: unavailableHealthPorts,
-      aiSpend: unavailableAiSpend,
+      aiSpend: createTutorAdmin({ db: createModuleDb('tutor') }),
       userSupport: createProfileAdmin(createModuleDb('profile')),
       allowedOrigins: (process.env['ADMIN_APP_ORIGINS'] ?? '').split(',').map((o) => o.trim()).filter((o) => o !== ''),
     });

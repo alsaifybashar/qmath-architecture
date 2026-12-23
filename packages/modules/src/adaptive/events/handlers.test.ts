@@ -61,6 +61,7 @@ describe('handles exactly the detail-types on adaptive_events (events.md §3)', 
       'achievement.unlocked',
       'config.deployed',
       'content.published',
+      'content.unpublished',
       'exam.graded',
       'exercise.attempted',
       'lesson.completed',
@@ -131,11 +132,21 @@ describe('projections', () => {
     expect(calls[0]?.values).toEqual([USER]);
   });
 
-  it('content.published keeps the newest version of an item and only ULID topics', async () => {
+  it('content.published keeps the latest publish of an item and only ULID topics', async () => {
     const { tx, calls } = recorder();
     await run('content.published', tx, { data: { itemId: ITEM, courseId: COURSE, itemType: 'exercise', topicIds: [TOPIC, 'top_limits'] } });
-    expect(calls[0]?.text).toContain('where t.version < excluded.version');
-    expect(calls[0]?.values).toEqual([ITEM, 'exercise', COURSE, [TOPIC], eventFixtures['content.published'].data.version]);
+    expect(calls[0]?.text).toContain('where t.source_event_at < excluded.source_event_at');
+    expect(calls[0]?.values).toEqual([ITEM, 'exercise', COURSE, [TOPIC], eventFixtures['content.published'].data.version, eventFixtures['content.published'].meta.occurredAt]);
+  });
+
+  it('content.unpublished marks the item at the event time, and retries while its publish has not arrived', async () => {
+    const { tx, calls } = recorder(() => [{ known: true }]);
+    await run('content.unpublished', tx, { data: { itemId: ITEM } });
+    expect(calls[0]?.values).toEqual([ITEM, eventFixtures['content.unpublished'].meta.occurredAt]);
+    await expect(run('content.unpublished', recorder(() => [{ known: false }]).tx, { data: { itemId: ITEM } })).rejects.toThrow(/not in the topic graph yet/);
+    const skipped = recorder();
+    await run('content.unpublished', skipped.tx);
+    expect(skipped.calls).toHaveLength(0);
   });
 
   it('content.published skips an item whose IDs the topic graph cannot store', async () => {

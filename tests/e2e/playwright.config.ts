@@ -7,8 +7,8 @@ const suites = dash === -1 ? [] : process.argv.slice(dash + 1);
 // A named run is a gate and must not pass on skipped tests; a bare run (turbo `test`, CI) skips without a stack.
 // `smoke` runs against a deployed app (SMOKE_WEB_URL), never the local stack, and is loaded without its workspace deps.
 if (suites.some((suite) => suite !== 'smoke')) {
-  const { hasLocalStack, webIsUp } = await import('./support/stack.js');
-  if (!(hasLocalStack && (await webIsUp()))) throw new Error('e2e needs pnpm dev:setup and pnpm dev (docs/operations/local-dev.md)');
+  const { adminIsUp, hasLocalStack, webIsUp } = await import('./support/stack.js');
+  if (!(hasLocalStack && (await webIsUp()) && (await adminIsUp()))) throw new Error('e2e needs pnpm dev:setup and pnpm dev start (docs/operations/local-dev.md)');
 }
 if (suites.includes('smoke') && !process.env['SMOKE_WEB_URL']) throw new Error('the smoke suite needs SMOKE_WEB_URL');
 
@@ -23,4 +23,6 @@ export default defineConfig({
   reporter: 'list',
   // Under node_modules so it stays git-ignored.
   outputDir: 'node_modules/.playwright',
+  // Never for smoke: a trace would hold its deployment-protection bypass header.
+  use: { trace: process.env['SMOKE_WEB_URL'] ? 'off' : 'retain-on-failure' },
 });
