@@ -38,7 +38,8 @@ UNITS = {
     "W": u.watt, "kW": 1000 * u.watt, "Pa": u.pascal, "kPa": 1000 * u.pascal, "L": u.liter,
     "V": u.volt, "A": u.ampere, "K": u.kelvin, "Hz": u.hertz,
 }
-TOKEN = re.compile(r"\s*(?:(\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|([A-Za-z]+)|(\*\*|[-+*/^(),]))")
+# A digit right after a name is refused: "x2" can mean 2x, x^2 or x_2.
+TOKEN = re.compile(r"\s*(?:([0-9]+\.?[0-9]*(?:[eE][-+]?[0-9]+)?|\.[0-9]+)|([A-Za-z]+(?![0-9]))|(\*\*|[-+*/^(),]))")
 # The spaces keep a replacement from merging with its neighbours: "πr" is pi*r, and "x²3" is not x^23.
 TYPED = str.maketrans({"π": " pi ", "·": " * ", "×": " * ", "−": "-"})
 # "x²³" is x^23. The whitelist refuses "x²^3": ^ binds to the right, so it would silently become x^8.
@@ -63,6 +64,7 @@ def normalise(text):
 
 def parse(text, names, allow_symbols):
     local = {}
+    tokens = []
     pos = 0
     text = normalise(text)
     while pos < len(text):
@@ -77,11 +79,14 @@ def parse(text, names, allow_symbols):
                 local[name] = sp.Symbol(name)
             else:
                 raise Undetermined("PARSE_ERROR")
+        tokens.append(match.group().strip())
         pos = match.end()
     # The tokenizer above admits only numbers, whitelisted names and operators, so parse_expr never sees attribute access or builtins.
     try:
-        expr = parse_expr(text, local_dict=local, global_dict=SAFE_GLOBALS, transformations=TRANSFORMS)
-    except (SyntaxError, TypeError, ValueError, tokenize.TokenError, sp.SympifyError):
+        # Joined with spaces, so Python reads the same tokens: "5J" is 5 joule, not an imaginary number.
+        expr = parse_expr(" ".join(tokens), local_dict=local, global_dict=SAFE_GLOBALS, transformations=TRANSFORMS)
+    # SymPy raises IndexError for a stray ")", AttributeError for sin(()) and OverflowError for sin(e^1e400).
+    except (SyntaxError, TypeError, ValueError, IndexError, AttributeError, OverflowError, tokenize.TokenError, sp.SympifyError):
         raise Undetermined("PARSE_ERROR") from None
     if not isinstance(expr, sp.Expr):
         raise Undetermined("PARSE_ERROR")
@@ -103,7 +108,7 @@ def symbolic_verdict(answer, key):
         point = {s: sp.Float(rng.uniform(-3, 3)) for s in symbols}
         try:
             va, vk = as_complex(a.subs(point)), as_complex(k.subs(point))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
         if va is None or vk is None:
             continue
@@ -112,8 +117,11 @@ def symbolic_verdict(answer, key):
         compared += 1
     if compared:
         return "CORRECT", None
-    if sp.simplify(a - k) == 0:
-        return "CORRECT", None
+    try:
+        if sp.simplify(a - k) == 0:
+            return "CORRECT", None
+    except (TypeError, ValueError, OverflowError):
+        pass
     raise Undetermined("NOT_COMPARABLE")
 
 
@@ -121,14 +129,14 @@ def numeric_verdict(answer, key, tolerance, units):
     names = FUNCTIONS | UNITS if units else FUNCTIONS
     a = parse(answer, names, False)
     k = parse(key, FUNCTIONS, False)
-    if units:
-        expected = parse(units, UNITS, False)
-        a = convert_to(a, expected) / expected
-        if a.has(u.Quantity):
-            return "INCORRECT", "WRONG_UNIT"
     try:
+        if units:
+            expected = parse(units, UNITS, False)
+            a = convert_to(a, expected) / expected
+            if a.has(u.Quantity):
+                return "INCORRECT", "WRONG_UNIT"
         va, vk = float(a.evalf()), float(k.evalf())
-    except TypeError:
+    except (TypeError, OverflowError):
         raise Undetermined("PARSE_ERROR") from None
     if not (math.isfinite(va) and math.isfinite(vk)):
         raise Undetermined("PARSE_ERROR")

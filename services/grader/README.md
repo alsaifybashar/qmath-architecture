@@ -28,7 +28,7 @@ Errors are problem+json: `401 UNAUTHENTICATED` (wrong or unset secret), `400 VAL
 ## Limits
 
 - `π`, `·`, `×`, `−`, `²` and `³` are first rewritten to `pi`, `*`, `-` and `^2`, `^3`. The 2 KB limit counts the original input.
-- Input is then tokenized against a whitelist (numbers, single-letter symbols, `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs pi e`, the units in `UNITS`, and `+ - * / ^ ** ( ) ,`) before `parse_expr` sees it; nothing else is ever evaluated.
+- Input is then tokenized against a whitelist (numbers, single-letter symbols, `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs pi e`, the units in `UNITS`, and `+ - * / ^ ** ( ) ,`) before `parse_expr` sees it; nothing else is ever evaluated. A digit directly after a name (`x2`) is refused, because it can mean `2x` or `x^2`.
 - Each grading runs in a forked child with a 2 s limit and a 1 GB address-space limit, so a hostile input cannot hang the function. A hostile input that always times out ends in the `exams_symbolic` dead-letter queue, which alarms. The function's `maxDuration` is 4 s: grader 4 s < client 5 s < route 10 s (ADR-0032).
 
 ## Develop

@@ -167,7 +167,7 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 | Works | Does not work |
 |---|---|
 | `2x`, `2*x`, `2·x`, `2×x`, `x(x+1)`, `x*y` | `xy` (write `x*y`) |
-| `x^2`, `x²`, `x³`, `sin(x)^2` | `sin^2(x)`, `sin²(x)`, `x⁴` (write `x^4`) |
+| `x^2`, `x²`, `x³`, `sin(x)^2` | `x2`, `sin^2(x)`, `sin²(x)`, `x⁴` (write `x^4`) |
 | `sqrt(2)`, `1/2`, `0.5` | `√2`, `\frac{1}{2}`, `0,5` |
 | `pi`, `π`, `2πr`, `e^x`, `exp(x)` | `pir` (write `pi*r`) |
 | `x-1`, also with the long minus `−` | |
@@ -179,6 +179,7 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 - A variable is one letter. Capitals matter: `C` is not `c`. Tell the student which letters to use, for example "use $C$ for the constant".
 - An unreadable **key** makes every student's answer count as unreadable, and the console does not warn you. After publishing, type the key as a student and check that it is marked right.
 - Rounded decimals are wrong: `1.4142` is not `sqrt(2)`.
+- Avoid keys with `ln` of a square, another power or a product of variables: the grader also tests negative $x$, so `ln(x^2)` and `2*ln(x)` do not count as equal.
 - Leave **Tolerance**, **Units** and **Symbolic form** empty.
 - Students get no typing help on the page, so show the format in the question: "Write for example `3*x^2`".
 

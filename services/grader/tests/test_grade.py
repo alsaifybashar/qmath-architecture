@@ -103,6 +103,40 @@ def test_typed_symbols_in_numeric_answers(answer, expected):
     assert verdict(answer, "6.28", tolerance=0.01)["verdict"] == expected
 
 
+@pytest.mark.parametrize("answer", [
+    "x2", "2x2", "x2y", "pi2", "π2x3", "e5", "sin2", "log2(8)", "1e5e5",
+    "2x)", ")", "sin(())", "sin((1,2))", "sqrt((x,y))", "0x1", "٣", "x٣",
+])
+def test_unreadable_answer_is_never_an_error(answer):
+    unreadable = {"verdict": "UNDETERMINED", "reason": "PARSE_ERROR"}
+    assert verdict(answer, "x") == unreadable
+    assert verdict(answer, "2", tolerance=0.1) == unreadable
+
+
+@pytest.mark.parametrize("answer", ["1/0", "0/0", "log(0)", "1/(x-x)", "1e999", "exp(1000)", "sin(pi^1e400)", "9" * 2000])
+def test_value_that_cannot_be_compared_is_undetermined(answer):
+    assert verdict(answer, "x") == {"verdict": "UNDETERMINED", "reason": "NOT_COMPARABLE"}
+    assert verdict(answer, "2", tolerance=0.1) == {"verdict": "UNDETERMINED", "reason": "PARSE_ERROR"}
+
+
+def test_function_of_a_unit_is_undetermined():
+    assert verdict("log(m)", "2", tolerance=0.1, units="m")["reason"] == "PARSE_ERROR"
+
+
+@pytest.mark.parametrize("answer,key", [("x 2", "2x"), ("x²3", "3x^2"), ("sin(x)2", "2sin(x)"), ("(x)2", "2x"), ("2j", "2*j"), ("1e2x", "100x"), ("x^(2)y", "x^2*y")])
+def test_digits_after_a_name_do_not_break_valid_input(answer, key):
+    assert verdict(answer, key) == {"verdict": "CORRECT", "reason": None}
+
+
+def test_number_directly_before_a_unit():
+    assert verdict("5J", "5", tolerance=0, units="J")["verdict"] == "CORRECT"
+
+
+def test_http_grades_unreadable_answer(server):
+    status, _, _, body = post(server, {"answer": "x2", "answerKey": "2x"})
+    assert (status, body) == (200, {"verdict": "UNDETERMINED", "reason": "PARSE_ERROR"})
+
+
 def test_typed_symbols_in_units():
     assert verdict("9.81 m/s²", "9.81", tolerance=0.01, units="m/s^2")["verdict"] == "CORRECT"
     assert verdict("9.81 m·s^−2", "9.81", tolerance=0.01, units="m/s²")["verdict"] == "CORRECT"
