@@ -50,7 +50,8 @@ for schema in "${EXCLUDED_SCHEMAS[@]}"; do
   excludes+=("--exclude-schema=${schema}")
 done
 
-# Encrypts the pg_dump output to $1 and checks that the decrypted archive reads back.
+# Encrypts the pg_dump output to $1 and checks that the decrypted archive reads back. pg_restore --list stops after the
+# table of contents; cat reads the rest, so gpg checks the whole file and does not fail on a closed pipe.
 dump_encrypted() {
   local out="$1"
   shift
@@ -58,7 +59,7 @@ dump_encrypted() {
     | gpg --batch --yes --quiet --pinentry-mode loopback --symmetric --cipher-algo AES256 \
         --passphrase-fd 3 --output "$out" 3<<<"$BACKUP_PASSPHRASE"
   gpg --batch --quiet --pinentry-mode loopback --decrypt --passphrase-fd 3 "$out" 3<<<"$BACKUP_PASSPHRASE" \
-    | pg_restore --list >/dev/null
+    | { pg_restore --list >/dev/null && cat >/dev/null; }
 }
 
 upload() {
