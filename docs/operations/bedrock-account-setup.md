@@ -63,12 +63,20 @@ The runtime role gets only `s3:PutObject` on `qmath-prod-audit/audit/*` and `qma
 }
 ```
 
-The off-site backup (`.github/workflows/db-backup.yml`) runs under a separate role `qmath-gh-offsite-backup`: trust `ops/aws/github-db-backup-trust.json` (that workflow on `main`, GitHub environments `prod-backup` and `dev-backup` only), permission `ops/aws/offsite-backup-write.json` (`s3:PutObject` on `qmath-prod-offsite/pg_dump/*`). Create both environments in the repository settings with **no required reviewers** (the nightly run is unattended) and deployment branches limited to `main`. Store `PROD_DATABASE_URL` in `prod-backup` only, as the URL of a read-only dump role, not `postgres`.
+The off-site backup (`.github/workflows/db-backup.yml`) runs under a separate role `qmath-gh-offsite-backup`: trust `ops/aws/github-db-backup-trust.json` (that workflow on `main`, GitHub environments `prod-backup` and `dev-backup` only), permission `ops/aws/offsite-backup-write.json` (`s3:PutObject` on `qmath-prod-offsite/pg_dump/*`). Create both environments in the repository settings with **no required reviewers** (the nightly run is unattended) and deployment branches limited to `main`. Store `PROD_DATABASE_URL` in `prod-backup` only, as the URL of a read-only dump role, not `postgres`. Create the role in each project's SQL editor, with a SCRAM verifier so the plain password never appears in SQL:
+
+```sql
+create role qm_backup_login login bypassrls password 'SCRAM-SHA-256$4096:...';
+alter role qm_backup_login set default_transaction_read_only = on;
+grant pg_read_all_data to qm_backup_login;
+```
+
+The URL is `postgresql://qm_backup_login.<project ref>:<password>@aws-0-eu-central-1.pooler.supabase.com:5432/postgres` (session pooler). After a password change, the pooler can refuse the new one for about a minute. GitHub sends an OIDC subject with the owner and repository IDs, so a renamed or transferred repository needs new trust policies.
 
 ## 5. CI access for the AI golden set
 
 1. Add the GitHub OIDC provider `token.actions.githubusercontent.com` (audience `sts.amazonaws.com`).
-2. Create `qmath-gh-ai-eval` with trust [`github-ai-eval-trust.json`](../../ops/aws/github-ai-eval-trust.json) (pull requests and `main` of this repository) and permissions [`bedrock-invoke-eu.json`](../../ops/aws/bedrock-invoke-eu.json). Budgets: include it in the dev cap.
+2. Create `qmath-gh-ai-eval` with trust [`github-ai-eval-trust.json`](../../ops/aws/github-ai-eval-trust.json) (jobs in the `ai-eval` GitHub environment of this repository) and permissions [`bedrock-invoke-eu.json`](../../ops/aws/bedrock-invoke-eu.json). Budgets: include it in the dev cap.
 3. The `ai-golden-set` job uses `aws-actions/configure-aws-credentials` with `role-to-assume`; it runs only when prompts or model IDs change.
 
 ## 6. Checks before launch (PLT-06)

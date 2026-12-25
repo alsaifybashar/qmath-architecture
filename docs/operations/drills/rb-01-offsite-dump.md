@@ -4,9 +4,9 @@ Drill for [RB-01](../runbooks/rb-01-database-restore.md) step 3, which restores 
 
 | Item | State |
 |---|---|
-| Off-site dump drill on dev: dev dump from `qmath-prod-offsite` into a scratch project in `eu-central-1` | **Open, blocked.** It waits for D-02: the AWS off-site bucket and the `db-backup` workflow's OIDC role are not set up, so no dev dump exists to restore |
+| Off-site dump drill on dev: dev dump from `qmath-prod-offsite` into a scratch project in `eu-central-1` | **Step 3 done 2026-12-25** (§2). Steps 4 to 7 are open |
 | Local rehearsal of the same dump and restore path, with Auth users | **Done 2026-12-20** (below). It found two defects in `ops/db/restore.sh` |
-| Measured RTO under one working day, including Auth users | **Open** for the dev drill. Locally the machine steps took about 25 s. That is not a hosted RTO |
+| Measured RTO under one working day, including Auth users | **Open.** On hosted, migrations, load and checks took 56 s (§2). The RTO also needs the smoke test of step 7 |
 
 ## 1. Local rehearsal (2026-12-20)
 
@@ -102,7 +102,24 @@ Both belong in `ops/db/restore.sh`. That file is outside this drill's paths, so 
 
 **RB-01 change:** the trigger check at the end of step 3b expects only `outbox_producer` rows. Today the scratch schema has 69 user triggers, of which 11 are `outbox_producer`, so an operator following it would stop at 3b. RB-01 now says this and links here, so the operator knows the gap before an incident. The steps themselves are unchanged until `restore.sh` is fixed.
 
-## 2. Next drill (after D-02 and the restore.sh fix)
+## 2. Hosted drill (2026-12-25)
+
+RB-01 step 3 on hosted Supabase, run by the maintainer. All data is synthetic (dev).
+
+| | |
+|---|---|
+| Source | `qmath-dev-20261225T192244Z` and its `-auth` file, from `db-backup` run 51835813239, downloaded from `qmath-prod-offsite` before the start |
+| Target | New Free project `qmath-restore-20261225`, reached over the session pooler |
+| Migrations | All 74 of `b6aabf7`, with step 3b's `psql` loop |
+| Client | `psql` and `pg_restore` 18 with the unchanged `ops/db/restore.sh` |
+| Start to end | 19:37:49Z to 19:38:45Z, **56 s**, without project creation and download |
+
+- **Rows:** 524 rows in the two dumps. Every table's restored count matched its count in the dump.
+- **Auth:** `postgres` may truncate and load the `auth` tables on hosted Supabase. 1 user restored; `identity_map` rows without an Auth user: 0.
+- **Integrity:** 12 schemas; 17 foreign keys checked, no orphan rows.
+- **Not run:** steps 4 to 7: ledger replay, audit re-import, Vault secrets and Auth settings, and the app smoke test. So there is no full RTO yet.
+
+## 3. Next drill
 
 Run RB-01 "Drill" as written: the latest dev dump from `pg_dump/dev/` into a new `qmath-restore-<yyyymmdd>` scratch project in `eu-central-1`, steps 3 to 7 with no cut-over. Record:
 - the start time and the smoke-pass time, which together give the RTO;
