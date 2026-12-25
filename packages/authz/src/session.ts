@@ -85,13 +85,14 @@ export function safeNextPath(next: string | null | undefined, fallback = '/'): s
 
 export const SIGN_IN_FAILED_PATH = '/?auth=failed';
 
-/** `/auth/callback`: exchanges the PKCE `code` for session cookies and returns where to redirect. */
+/** `/auth/callback`: exchanges the PKCE `code` for session cookies and returns where to redirect, `failedPath` on failure. */
 export async function completeSignIn(
   client: Pick<SessionClient, 'auth'>,
   params: URLSearchParams,
+  failedPath = SIGN_IN_FAILED_PATH,
 ): Promise<string> {
   const code = params.get('code');
-  if (code === null || code === '') return SIGN_IN_FAILED_PATH;
+  if (code === null || code === '') return failedPath;
   const { error } = await client.auth.exchangeCodeForSession(code);
-  return error === null ? safeNextPath(params.get('next')) : SIGN_IN_FAILED_PATH;
+  return error === null ? safeNextPath(params.get('next')) : failedPath;
 }

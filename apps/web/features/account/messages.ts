@@ -4,6 +4,7 @@ import type { ShownKind } from './notification-preferences';
 export type ResultKey =
   | 'signInFailed'
   | 'signUpSent'
+  | 'confirmationSent'
   | 'resetSent'
   | 'passwordTooShort'
   | 'passwordChanged'
@@ -22,6 +23,9 @@ export interface AccountMessages {
   languageName: string;
   signInHeading: string;
   reauthLead: string;
+  linkFailed: string;
+  resendHeading: string;
+  resend: string;
   email: string;
   password: string;
   passwordHint: string;
@@ -86,6 +90,9 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     languageName: 'English',
     signInHeading: 'Sign in',
     reauthLead: 'For your safety, sign in again to continue.',
+    linkFailed: 'We could not sign you in. A link from an email works once, for a limited time, and only in the browser where you asked for it. Your email address may already be confirmed, so try to sign in first.',
+    resendHeading: 'Need a new confirmation link?',
+    resend: 'Send a new link',
     email: 'Email',
     password: 'Password',
     passwordHint: 'At least 12 characters.',
@@ -155,6 +162,7 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     results: {
       signInFailed: 'Sign-in failed. Check your email and password, and that your email address is confirmed.',
       signUpSent: 'Check your inbox: we sent a link to confirm your email address.',
+      confirmationSent: 'If an account with that address is waiting to be confirmed, we sent it a new link. Open it in this browser.',
       resetSent: 'If an account uses that address, we sent it a link to set a new password.',
       passwordTooShort: 'Use at least 12 characters.',
       passwordChanged: 'Your password was changed.',
@@ -172,6 +180,9 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     languageName: 'Svenska',
     signInHeading: 'Logga in',
     reauthLead: 'Logga in igen för att fortsätta. Det skyddar ditt konto.',
+    linkFailed: 'Vi kunde inte logga in dig. En länk från ett mejl fungerar en gång, under en begränsad tid och bara i den webbläsare där du bad om den. Din e-postadress kan redan vara bekräftad, så prova att logga in först.',
+    resendHeading: 'Behöver du en ny bekräftelselänk?',
+    resend: 'Skicka en ny länk',
     email: 'E-post',
     password: 'Lösenord',
     passwordHint: 'Minst 12 tecken.',
@@ -241,6 +252,7 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     results: {
       signInFailed: 'Inloggningen misslyckades. Kontrollera e-post och lösenord, och att din e-postadress är bekräftad.',
       signUpSent: 'Titta i inkorgen: vi har skickat en länk för att bekräfta din e-postadress.',
+      confirmationSent: 'Om ett konto med adressen väntar på bekräftelse har vi skickat en ny länk. Öppna den i den här webbläsaren.',
       resetSent: 'Om ett konto använder adressen har vi skickat en länk för att välja ett nytt lösenord.',
       passwordTooShort: 'Använd minst 12 tecken.',
       passwordChanged: 'Ditt lösenord är bytt.',

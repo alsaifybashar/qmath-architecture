@@ -6,6 +6,7 @@ const auth = {
   signInWithOAuth: vi.fn(),
   signUp: vi.fn(),
   resetPasswordForEmail: vi.fn(),
+  resend: vi.fn(),
   updateUser: vi.fn(),
   signOut: vi.fn(),
   getSession: vi.fn(),
@@ -101,6 +102,19 @@ describe('email sign-in, sign-up and password reset', () => {
     expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('nobody@example.test', {
       redirectTo: 'https://app.example/auth/callback?next=%2Fen%2Faccount%23password',
     });
+  });
+
+  it('answers a resend request the same way whatever happens, and links back through /auth/callback', async () => {
+    auth.resend.mockResolvedValueOnce(ok).mockResolvedValueOnce({ data: {}, error: { code: 'over_email_send_rate_limit' } });
+    for (let i = 0; i < 2; i++) expect(await actions.resendConfirmation({}, form({ locale: 'sv', email: ' a@example.test' }))).toEqual({ result: 'confirmationSent' });
+    expect(auth.resend).toHaveBeenLastCalledWith({
+      type: 'signup',
+      email: 'a@example.test',
+      options: { emailRedirectTo: 'https://app.example/auth/callback?next=%2Fsv%2Fdashboard' },
+    });
+    origin = null;
+    expect(await actions.resendConfirmation({}, form({ email: 'a@example.test' }))).toEqual({ result: 'confirmationSent' });
+    expect(auth.resend).toHaveBeenCalledTimes(2);
   });
 
   it('changes the password only when it is long enough', async () => {

@@ -7,6 +7,7 @@ import { catalogPath, isCatalog } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { dashboardApi, progressLine, studyHref, topicNames, type Dashboard, type Recommendation } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
+import { NextStep } from './next-step';
 
 const CHART = { width: 600, height: 220 } as const;
 const percent = (x: number) => Math.round(x * 100);
@@ -148,7 +149,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
             </p>
           </>
         ) : (
-          <p>{m.noRecommendation}</p>
+          <NextStep catalog={catalog} locale={locale} m={m} />
         )}
         </div>
         <svg aria-hidden="true" viewBox="0 0 300 220" fill="none">

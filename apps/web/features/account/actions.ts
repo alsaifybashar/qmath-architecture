@@ -68,6 +68,13 @@ export async function signUp(_: ActionState, formData: FormData): Promise<Action
   return { result: error.code === 'weak_password' ? 'passwordTooShort' : 'failed' };
 }
 
+/** The same answer whatever happens: an error can only mean that the address has an account waiting for confirmation. */
+export async function resendConfirmation(_: ActionState, formData: FormData): Promise<ActionState> {
+  const emailRedirectTo = await callbackUrl(homePath(formLocale(formData)));
+  if (emailRedirectTo !== undefined) await (await sessionClient()).auth.resend({ type: 'signup', email: text(formData, 'email'), options: { emailRedirectTo } });
+  return { result: 'confirmationSent' };
+}
+
 /** The same answer whether or not the address has an account. The link signs in and opens the password form. */
 export async function requestPasswordReset(_: ActionState, formData: FormData): Promise<ActionState> {
   const redirectTo = await callbackUrl(`${accountPath(formLocale(formData))}#password`);

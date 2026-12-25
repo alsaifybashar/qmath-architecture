@@ -42,6 +42,7 @@ describe('completeSignIn', () => {
     expect(await completeSignIn(ok, new URLSearchParams('next=/sv'))).toBe(SIGN_IN_FAILED_PATH);
     expect(ok.calls).toEqual([]);
     expect(await completeSignIn(client(new Error('bad code')), new URLSearchParams('code=c&next=/sv'))).toBe(SIGN_IN_FAILED_PATH);
+    expect(await completeSignIn(ok, new URLSearchParams(''), '/sv/sign-in?auth=failed')).toBe('/sv/sign-in?auth=failed');
   });
 });
 
