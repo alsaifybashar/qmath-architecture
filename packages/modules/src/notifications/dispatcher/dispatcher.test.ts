@@ -75,7 +75,7 @@ describe('createDispatcher', () => {
   it('notifies once per exam attempt: a regrade finds the inbox row and sends nothing', async () => {
     const first = recorder();
     await notify(first.tx, notification('exam.graded', { userId: USER, attemptId: 'att_1', final: true }, 'examResults'));
-    expect(inserts(first.calls)[0]?.values[7]).toBe('exam.graded:att_1');
+    expect(inserts(first.calls)[0]?.values.slice(6)).toEqual(['/exams/att_1/result', 'exam.graded:att_1']);
     expect(sends(first.calls)).toHaveLength(1);
 
     const regrade = recorder((text) => (text.includes('insert into notifications.inbox') ? [] : [{}]));

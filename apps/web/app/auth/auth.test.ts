@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GET as callback } from './callback/route';
 import { POST as signout } from './signout/route';
 
-const exchangeCodeForSession = vi.fn(async () => ({ error: null }));
+const exchangeCodeForSession = vi.fn(async (): Promise<{ error: unknown }> => ({ error: null }));
 
 vi.mock('@qmath/authz', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -21,6 +21,17 @@ describe('auth redirects', () => {
   it('never redirects the callback off-site', async () => {
     const response = await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?code=c&next=//evil.example'));
     expect(response.headers.get('location')).toBe('/');
+  });
+
+  it('sends an expired or failed link to the sign-in page in the language of the link', async () => {
+    const expired = await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?next=%2Fsv%2Fdashboard&error=access_denied&error_code=otp_expired'));
+    expect(expired.status).toBe(303);
+    expect(expired.headers.get('location')).toBe('/sv/sign-in?auth=failed');
+    exchangeCodeForSession.mockResolvedValueOnce({ error: { code: 'flow_state_not_found' } });
+    const otherBrowser = await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?code=c&next=%2Fen%2Faccount%23password'));
+    expect(otherBrowser.headers.get('location')).toBe('/en/sign-in?auth=failed');
+    const noLanguage = await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?next=//evil.example'));
+    expect(noLanguage.headers.get('location')).toBe('/sign-in?auth=failed');
   });
 
   it('sends sign-out home on the same host', async () => {

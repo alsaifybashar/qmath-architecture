@@ -1,12 +1,17 @@
-import { createSessionClient, safeNextPath, sessionAccessToken } from '@qmath/authz';
+import { createSessionClient, safeNextPath, sendAuthLink, sessionAccessToken, type CookieStore, type SessionClient } from '@qmath/authz';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '../../i18n/config';
 
 /** Usable while rendering (cookies are read-only there, so a refreshed token lives for this request only) and in Server Actions. */
-export async function sessionClient() {
+export const sessionClient = async () => createSessionClient(await cookieStore());
+
+/** For the Server Actions that mail a link: a refused one keeps the earlier link working. */
+export const mailLink = async <T extends { error: unknown }>(send: (auth: SessionClient['auth']) => Promise<T>) => sendAuthLink(await cookieStore(), send);
+
+async function cookieStore(): Promise<CookieStore> {
   const store = await cookies();
-  return createSessionClient({
+  return {
     getAll: () => store.getAll(),
     set: (name, value, options) => {
       try {
@@ -15,7 +20,7 @@ export async function sessionClient() {
         // Read-only during render; the middleware stores refreshed tokens.
       }
     },
-  });
+  };
 }
 
 export function formLocale(formData: FormData): Locale {

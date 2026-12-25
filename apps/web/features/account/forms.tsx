@@ -5,7 +5,7 @@ import { enrolTotp, verifyTotp, type ActionState, type TotpEnrolment } from './a
 import type { Locale } from '../../i18n/config';
 import type { AccountMessages } from './messages';
 
-const OK: ReadonlySet<string> = new Set(['signUpSent', 'resetSent', 'passwordChanged', 'saved', 'deletionScheduled']);
+const OK: ReadonlySet<string> = new Set(['signUpSent', 'confirmationSent', 'resetSent', 'passwordChanged', 'saved', 'deletionScheduled']);
 
 /** A form bound to a Server Action, with its outcome announced (`status` for success, `alert` for errors). */
 export function ActionForm({

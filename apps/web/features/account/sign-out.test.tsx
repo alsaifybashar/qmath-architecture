@@ -1,8 +1,29 @@
-import { expect, it } from 'vitest';
-import { clearQueue } from '../lessons/save-queue';
+import { afterEach, expect, it, vi } from 'vitest';
+import { saveLocal, unsentScope } from '../exams/answers';
 import { ForgetOnSubmit, SignOut } from './sign-out';
 
-it('signing out and deleting the account both clear the lessons waiting on this device', () => {
-  expect(SignOut({ label: 'Sign out' }).props.onSubmit).toBe(clearQueue);
-  expect(ForgetOnSubmit({ children: null }).props.onSubmit).toBe(clearQueue);
+afterEach(() => vi.unstubAllGlobals());
+
+/** Like a browser's Storage: the entries are its own enumerable keys. */
+function browserStorage(entries: Record<string, string>) {
+  const own = (name: string, value: unknown) => ({ [name]: { value, enumerable: false } });
+  return Object.create({}, {
+    ...Object.fromEntries(Object.entries(entries).map(([k, value]) => [k, { value, enumerable: true, configurable: true, writable: true }])),
+    ...own('getItem', function (this: Record<string, string>, k: string) { return this[k] ?? null; }),
+    ...own('setItem', function (this: Record<string, string>, k: string, v: string) { this[k] = v; }),
+    ...own('removeItem', function (this: object, k: string) { Reflect.deleteProperty(this, k); }),
+  }) as Storage;
+}
+
+it.each([
+  ['signing out', () => SignOut({ label: 'Sign out' }).props.onSubmit],
+  ['deleting the account', () => ForgetOnSubmit({ children: null }).props.onSubmit],
+])('%s clears the waiting lessons and every answer draft on this device', (_, handler) => {
+  const storage = browserStorage({ 'qm:progress': '[]', 'qm:exam:exercise:E': '{}', 'qm:consent': 'x' });
+  vi.stubGlobal('localStorage', storage);
+  saveLocal(unsentScope('A'), { Q: { text: '5' } });
+  saveLocal('A', { Q: { text: '5' } });
+  expect(Object.keys(storage)).toHaveLength(5);
+  handler()();
+  expect(Object.keys(storage)).toEqual(['qm:consent']);
 });
