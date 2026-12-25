@@ -205,14 +205,18 @@ describe('content publisher', () => {
     }
   });
 
-  it('stops when another publisher holds the lock', async () => {
-    const { publish, writes, sql } = setup({
-      lock: false,
-      messages: [{ msg_id: 7, read_ct: 1, message: { jobId: JOB } }, { msg_id: 8, read_ct: 1, message: { jobId: JOB } }],
-    });
-    expect(await publish()).toMatchObject({ read: 1, busy: 1 });
-    expect(writes).toEqual([]);
-    expect(sql('content.publish_jobs')).toHaveLength(0);
+  it('reads nothing while another publisher holds the lock', async () => {
+    const { publish, calls } = setup({ lock: false });
+    expect(await publish()).toEqual({ read: 0, succeeded: 0, skipped: 0, retried: 0, failed: 0, busy: 1 });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('fails the jobs of messages past their last read before a read can dead-letter them', async () => {
+    const { publish, calls, sql } = setup({ messages: [] });
+    expect((await publish()).read).toBe(0);
+    expect(sql('read_ct >= $1')[0]?.values).toEqual([5]);
+    const order = calls.map((c) => c.text);
+    expect(order.findIndex((t) => t.includes('read_ct >= $1'))).toBeLessThan(order.findIndex((t) => t.includes('read_events')));
   });
 
   it('dead-letters a message without a job ID', async () => {

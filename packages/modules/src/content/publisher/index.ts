@@ -16,7 +16,10 @@ const LOCALES: readonly Locale[] = ['en', 'sv'];
 const VISIBILITY_SEC = 60;
 /** Stop taking jobs after this long, inside a 30 s function budget. */
 const DRAIN_BUDGET_MS = 15_000;
-const PUBLISHER_LOCK = `select pg_try_advisory_xact_lock(hashtextextended('content-publisher', 0)) as ok`;
+/** Held for a whole drain, in its own transaction, so an extra publisher stops before it reads a message. */
+const DRAIN_LOCK = `select pg_try_advisory_xact_lock(hashtextextended('content-publisher', 1)) as ok`;
+/** Held by the job's own transaction, so two jobs never write the catalogue at once even if a drain loses its lock's connection. */
+const JOB_LOCK = `select pg_try_advisory_xact_lock(hashtextextended('content-publisher', 0)) as ok`;
 
 /** Supabase Storage. Keys never start with `/`. */
 export interface PublishStore {
@@ -116,18 +119,18 @@ async function writeCatalogs(tx: Sql, store: PublishStore): Promise<string[]> {
 
 /**
  * The content publisher (README §5.2, events.md §3): drains `content_publish`, one `{jobId}` at a time under an advisory
- * lock, so only one publisher runs. A job runs in one transaction: it marks the version published, writes the immutable
+ * lock taken before the first read, so only one publisher runs and the others use up no reads. A job runs in one transaction: it marks the version published, writes the immutable
  * bundle and packs, then the outlines and catalogues, then emits `content.published` and archives the message. Any error
  * rolls the database back, so the job and the old catalogue stay as they were; Storage keys are content-hashed or
  * per-version, so a retry rewrites the same objects. A transient error retries until the fifth read, then the job is
- * `failed` and the message dead-letters on its next read (alarm). A `PublishRejected` fails and dead-letters the job at once.
+ * `failed` and the message dead-letters on its next read (alarm), also when the fifth attempt died without a trace. A `PublishRejected` fails and dead-letters the job at once.
  */
 export function createContentPublisher(deps: ContentPublisherDeps) {
   const now = deps.now ?? Date.now;
   const system = <T>(fn: (tx: Sql) => Promise<T>) => deps.db.run({ kind: 'system' }, fn);
 
   async function runJob(tx: Sql, jobId: string, msgId: string): Promise<{ outcome: PublishOutcome; purge: string[] }> {
-    const lock = await tx.query<{ ok: boolean }>(PUBLISHER_LOCK);
+    const lock = await tx.query<{ ok: boolean }>(JOB_LOCK);
     if (!lock.rows[0]?.ok) return { outcome: 'busy', purge: [] };
     const { rows } = await tx.query<JobRow>(
       `select j.id, j.item_id, j.version, j.action, j.status, j.correlation_id, i.item_type, i.course_id, i.premium, i.topic_ids,
@@ -248,7 +251,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       const rejected = error instanceof PublishRejected;
       const errorCode = rejected ? error.code : 'PUBLISH_ERROR';
       const final = rejected || msg.read_ct >= MAX_READS;
-      // If this write fails too, the job stays queued and the message comes back after the visibility timeout.
+      // If this write fails too, the message comes back after the visibility timeout; nextMessage fails the job after the last read.
       await system(async (tx) => {
         await tx.query(
           `update content.publish_jobs set error_code = $2,
@@ -262,22 +265,43 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     }
   }
 
+  /** `content.read_events` dead-letters a message past its last read without telling us, so its job fails first, in the same transaction. */
+  const nextMessage = () =>
+    system(async (tx) => {
+      // No visibility check: under the drain lock, nobody is still working on a message that used its last read.
+      await tx.query(
+        `update content.publish_jobs set status = 'failed', error_code = 'PUBLISH_ERROR', finished_at = now()
+          where status in ('queued', 'running')
+            and id in (select message ->> 'jobId' from pgmq.q_${QUEUE} where read_ct >= $1)`,
+        [MAX_READS],
+      );
+      const { rows } = await tx.query<QueueMessage>(`select msg_id, read_ct, message from content.read_events(1, $1, $2, '${QUEUE}')`, [
+        VISIBILITY_SEC,
+        MAX_READS,
+      ]);
+      return rows[0];
+    });
+
   return async function drain(): Promise<PublishResult> {
     const result: PublishResult = { read: 0, succeeded: 0, skipped: 0, retried: 0, failed: 0, busy: 0 };
     const deadline = now() + DRAIN_BUDGET_MS;
-    while (now() < deadline) {
-      const { rows } = await system((tx) =>
-        tx.query<QueueMessage>(`select msg_id, read_ct, message from content.read_events(1, $1, $2, '${QUEUE}')`, [VISIBILITY_SEC, MAX_READS]),
-      );
-      const msg = rows[0];
-      if (!msg) break;
-      result.read += 1;
-      const { outcome, jobId, errorCode } = await handle(msg);
-      result[outcome] += 1;
-      deps.log?.({ msgId: String(msg.msg_id), outcome, ...(jobId ? { jobId } : {}), ...(errorCode ? { errorCode } : {}) });
-      // Another publisher holds the lock; it drains the rest.
-      if (outcome === 'busy') break;
-    }
+    await system(async (guard) => {
+      while (now() < deadline) {
+        // Asked again before every read: it stays ours, and throws if this connection, and so the lock, is gone.
+        const lock = await guard.query<{ ok: boolean }>(DRAIN_LOCK);
+        if (!lock.rows[0]?.ok) {
+          result.busy += 1;
+          break;
+        }
+        const msg = await nextMessage();
+        if (!msg) break;
+        result.read += 1;
+        const { outcome, jobId, errorCode } = await handle(msg);
+        result[outcome] += 1;
+        deps.log?.({ msgId: String(msg.msg_id), outcome, ...(jobId ? { jobId } : {}), ...(errorCode ? { errorCode } : {}) });
+        if (outcome === 'busy') break;
+      }
+    });
     return result;
   };
 }
