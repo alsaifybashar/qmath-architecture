@@ -39,6 +39,10 @@ UNITS = {
     "V": u.volt, "A": u.ampere, "K": u.kelvin, "Hz": u.hertz,
 }
 TOKEN = re.compile(r"\s*(?:(\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|([A-Za-z]+)|(\*\*|[-+*/^(),]))")
+# The spaces keep a replacement from merging with its neighbours: "πr" is pi*r, and "x²3" is not x^23.
+TYPED = str.maketrans({"π": " pi ", "·": " * ", "×": " * ", "−": "-"})
+# "x²³" is x^23. The whitelist refuses "x²^3": ^ binds to the right, so it would silently become x^8.
+SUPERSCRIPT = re.compile(r"[²³]+(?!\s*(?:\^|\*\*))")
 TRANSFORMS = standard_transformations + (implicit_multiplication_application, convert_xor)
 SAFE_GLOBALS = {"__builtins__": {}, "Integer": sp.Integer, "Float": sp.Float, "Rational": sp.Rational}
 FIELDS = {"answer", "answerKey", "tolerance", "units"}
@@ -49,10 +53,18 @@ class Undetermined(Exception):
     pass
 
 
+def normalise(text):
+    text = SUPERSCRIPT.sub(lambda m: f"^{m[0].replace('²', '2').replace('³', '3')} ", text).translate(TYPED).strip()
+    # SymPy drops the space, so "2··3" would silently become 2**3.
+    if re.search(r"\*\s+\*", text):
+        raise Undetermined("PARSE_ERROR")
+    return text
+
+
 def parse(text, names, allow_symbols):
     local = {}
     pos = 0
-    text = text.strip()
+    text = normalise(text)
     while pos < len(text):
         match = TOKEN.match(text, pos)
         if not match or match.end() == pos:

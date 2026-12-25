@@ -166,10 +166,11 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 
 | Works | Does not work |
 |---|---|
-| `2x`, `2*x`, `x(x+1)`, `x*y` | `xy` (write `x*y`), `2·x` |
-| `x^2`, `sin(x)^2` | `sin^2(x)`, `x²` |
+| `2x`, `2*x`, `2·x`, `2×x`, `x(x+1)`, `x*y` | `xy` (write `x*y`) |
+| `x^2`, `x²`, `x³`, `sin(x)^2` | `sin^2(x)`, `sin²(x)`, `x⁴` (write `x^4`) |
 | `sqrt(2)`, `1/2`, `0.5` | `√2`, `\frac{1}{2}`, `0,5` |
-| `pi`, `e^x`, `exp(x)` | `π` |
+| `pi`, `π`, `2πr`, `e^x`, `exp(x)` | `pir` (write `pi*r`) |
+| `x-1`, also with the long minus `−` | |
 | `ln(x)`; `log(x)` is **also** the natural logarithm | `lg(x)`, `cot(x)`, `sinx` |
 | `abs(x)` | `\|x\|` |
 | `3` | `x = 3`, `x > 3`, two answers |
