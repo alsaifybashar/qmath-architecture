@@ -58,12 +58,16 @@ export const sameAnswer = (a: unknown, b: unknown): boolean => a !== undefined &
 /** Drafts of an attempt that the server has not confirmed (attempt-session.ts). */
 export const unsentScope = (attemptId: string) => `unsent:${attemptId}`;
 
-const storageKey = (attemptId: string) => `qm:exam:${attemptId}`;
+const PREFIX = 'qm:exam:';
+const storageKey = (attemptId: string) => `${PREFIX}${attemptId}`;
 
-/** Drafts kept on this device, so a reload or a lost connection loses nothing (README §5.3). */
-export function loadLocal(attemptId: string, storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): Record<string, Draft> {
+/**
+ * Drafts kept on this device, so a reload or a lost connection loses nothing (README §5.3). Reading
+ * `globalThis.localStorage` itself throws when the browser blocks storage, so each helper does it inside its `try`.
+ */
+export function loadLocal(attemptId: string, storage?: Pick<Storage, 'getItem'>): Record<string, Draft> {
   try {
-    const parsed: unknown = JSON.parse(storage?.getItem(storageKey(attemptId)) ?? '{}');
+    const parsed: unknown = JSON.parse((storage ?? globalThis.localStorage)?.getItem(storageKey(attemptId)) ?? '{}');
     if (typeof parsed !== 'object' || parsed === null) return {};
     return Object.fromEntries(Object.entries(parsed).filter(([, d]) => typeof (d as Draft | null)?.text === 'string')) as Record<string, Draft>;
   } catch {
@@ -71,17 +75,26 @@ export function loadLocal(attemptId: string, storage: Pick<Storage, 'getItem'> |
   }
 }
 
-export function saveLocal(attemptId: string, drafts: Record<string, Draft>, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): void {
+export function saveLocal(attemptId: string, drafts: Record<string, Draft>, storage?: Pick<Storage, 'setItem'>): void {
   try {
-    storage?.setItem(storageKey(attemptId), JSON.stringify(drafts));
+    (storage ?? globalThis.localStorage)?.setItem(storageKey(attemptId), JSON.stringify(drafts));
   } catch {
     // Storage full or disabled: the server copy still autosaves.
   }
 }
 
-export function clearLocal(attemptId: string, storage: Pick<Storage, 'removeItem'> | undefined = globalThis.localStorage): void {
+export function clearLocal(attemptId: string, storage?: Pick<Storage, 'removeItem'>): void {
   try {
-    storage?.removeItem(storageKey(attemptId));
+    (storage ?? globalThis.localStorage)?.removeItem(storageKey(attemptId));
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+/** On sign-out and account deletion: every exam and exercise draft leaves the device with the student. */
+export function clearAllLocal(): void {
+  try {
+    for (const key of Object.keys(globalThis.localStorage)) if (key.startsWith(PREFIX)) globalThis.localStorage.removeItem(key);
   } catch {
     // Nothing to clear.
   }

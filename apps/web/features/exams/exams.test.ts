@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { clearLocal, drainSaves, loadLocal, notSavedReason, saveLocal, toAnswer, toDraft } from './answers';
+import { clearAllLocal, clearLocal, drainSaves, loadLocal, notSavedReason, saveLocal, toAnswer, toDraft } from './answers';
 import type { ApiResult } from './api';
 import { call, forgetKeyOn, idempotencyKey } from './api';
 import { endsAt, formatClock, POLL_LIMIT_MS, pollDelay, secondsLeft } from './clock';
@@ -80,6 +80,16 @@ describe('local drafts', () => {
     expect(loadLocal('A4', storage)).toEqual({});
     clearLocal('A1', storage);
     expect(loadLocal('A1', storage)).toEqual({});
+  });
+
+  it('never throws when the browser blocks storage', () => {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => { throw new Error('SecurityError'); } });
+    try {
+      expect(loadLocal('A1')).toEqual({});
+      expect(() => (saveLocal('A1', {}), clearLocal('A1'), clearAllLocal())).not.toThrow();
+    } finally {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
   });
 
   it('never throws when storage refuses a write', () => {

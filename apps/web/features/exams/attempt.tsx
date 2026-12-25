@@ -10,6 +10,7 @@ import { createAttemptSession } from './attempt-session';
 import { formatClock, secondsLeft } from './clock';
 import { examMessages, problemText, type ExamMessages } from './messages';
 import { Markdown } from './stem';
+import { useReloadOnRestore } from './use-reload-on-restore';
 
 // The exams module's limits (grading.ts): longer answers are refused with 400.
 const MAX_LENGTH: Record<string, number> = { symbolic: 2048, aiGraded: 8000 };
@@ -78,6 +79,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   const { loaded, end, drafts, onServer, sync, locked, submitProblem } = useSyncExternalStore(session.subscribe, session.view, session.view);
   const [left, setLeft] = useState<number>();
 
+  useReloadOnRestore();
   const loading = useRef(false);
   useEffect(() => {
     if (loading.current) return;

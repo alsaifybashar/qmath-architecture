@@ -192,6 +192,41 @@ describe('submit', () => {
     expect(unsent()).toEqual({ Q1: { text: '1/3' } });
   });
 
+  it.each([
+    ['stays in the exam', false],
+    ['submits without it', true],
+  ])('asks when the last save fails on the network, and %s on the answer', async (_, goOn) => {
+    save.mockResolvedValue(fail(0));
+    const { session, onClosed, type } = await open();
+    type(Q1, '5');
+    const ask = vi.fn((question: Question) => question === 'submit' || goOn);
+    await session.submit(ask);
+    expect(ask.mock.calls).toEqual([['submit'], ['saveFailed']]);
+    expect(submit).toHaveBeenCalledTimes(goOn ? 1 : 0);
+    expect(onClosed).toHaveBeenCalledTimes(goOn ? 1 : 0);
+    expect(session.view().locked).toBe(goOn);
+    expect(unsent()).toEqual({ Q1: { text: '5' } });
+  });
+
+  it('hands over to the time-up when the time runs out during a manual submit', async () => {
+    let answerFirst: (r: ApiResult<undefined>) => void = () => undefined;
+    save.mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)));
+    remainingSec = 1;
+    const { session, onClosed, type } = await open();
+    type(Q1, '5');
+    const ask = yes();
+    const manual = session.submit(ask);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const timed = session.timeUp();
+    answerFirst(fail(0));
+    await vi.advanceTimersByTimeAsync(2_000);
+    await Promise.all([manual, timed]);
+    expect(ask.mock.calls).toEqual([['submit']]);
+    expect(answers).toEqual({ Q1: 5 });
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(onClosed).toHaveBeenCalledTimes(1);
+  });
+
   it('locks the questions, so an edit during the submit cannot be typed and lost', async () => {
     let finish: (r: ApiResult<undefined>) => void = () => undefined;
     save.mockImplementationOnce((_, questionId, answer) => new Promise((resolve) => (finish = (r) => ((answers[questionId] = answer), resolve(r)))));

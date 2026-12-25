@@ -7,6 +7,7 @@ import type { Locale } from '../../i18n/config';
 import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamTemplate } from './api';
 import { ExamHistory } from './history';
 import { examMessages, problemText } from './messages';
+import { useReloadOnRestore } from './use-reload-on-restore';
 
 export function ExamTemplates({ locale }: { locale: Locale }) {
   const m = useSaleMessages(examMessages(locale));
@@ -17,14 +18,7 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
   const billing = useShown('billing');
   const load = () => void examsApi.templates().then(setTemplates);
   useEffect(load, []);
-  // Back from a started exam can restore this page as it was left: "Starting…", and without that exam in the list.
-  useEffect(() => {
-    const restored = (e: PageTransitionEvent) => {
-      if (e.persisted) window.location.reload();
-    };
-    window.addEventListener('pageshow', restored);
-    return () => window.removeEventListener('pageshow', restored);
-  }, []);
+  useReloadOnRestore();
 
   async function start({ templateId, title, durationSec }: ExamTemplate) {
     if (!window.confirm(m.confirmStart(title, Math.round(durationSec / 60)))) return;
