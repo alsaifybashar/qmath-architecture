@@ -6,6 +6,7 @@ import { examMessages } from './messages';
 vi.mock('next/navigation', () => ({ usePathname: () => '/sv/exams' }));
 const { Attempts } = await import('./history');
 const { AnswerInput } = await import('./attempt');
+const { UnsentView } = await import('./result');
 
 const m = examMessages('sv');
 
@@ -29,6 +30,23 @@ describe('Attempts', () => {
   });
 });
 
+describe('UnsentView', () => {
+  const items = [{ questionId: 'Q1', status: 'GRADED' as const }, { questionId: 'Q2', status: 'GRADED' as const }, { questionId: 'Q3', status: 'GRADED' as const }];
+  const render = (unsent: Record<string, { text: string; unit?: string }>) => renderToStaticMarkup(<UnsentView items={items} unsent={unsent} onClear={() => {}} m={m} />);
+
+  it('shows what never reached the server, by question number', () => {
+    const html = render({ Q2: { text: '1/3', unit: 'm' }, Q3: { text: '' } });
+    expect(html).toContain(m.unsentLead);
+    expect(html).not.toContain('Fråga 1');
+    expect(html).toContain('Fråga 2: <span class="qm-exam-written">1/3 m</span>');
+    expect(html).toContain('Fråga 3: <span class="qm-exam-written">tömt</span>');
+  });
+
+  it('shows nothing when everything was saved', () => {
+    expect(render({})).toBe('');
+  });
+});
+
 describe('AnswerInput', () => {
   const q: ExamQuestion = { questionId: 'Q', type: 'numeric', stem: '', maxScore: 1 };
   const render = (note?: string, rejected = false) => renderToStaticMarkup(<AnswerInput q={q} draft={{ text: '1/3' }} onChange={() => {}} rejected={rejected} note={note} m={m} />);
@@ -37,6 +55,7 @@ describe('AnswerInput', () => {
     expect(render(m.unreadable)).toMatch(/aria-invalid="true" aria-describedby="answer-Q-error"/);
     expect(render(m.unreadable)).toContain(`id="answer-Q-error" class="qm-exam-problem"> ${m.unreadable}`);
     expect(render(m.earlierCounts, true)).toContain(`role="alert" class="qm-exam-problem">${m.rejected} ${m.earlierCounts}`);
+    expect(render(m.unreadable)).toContain('id="answer-Q-unit" type="text" autoComplete="off" aria-describedby="answer-Q-error"');
     expect(render()).toContain('aria-invalid="false"');
     expect(render()).not.toContain('answer-Q-error');
   });

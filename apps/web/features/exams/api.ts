@@ -70,7 +70,7 @@ export const examsApi = {
   attempts: (cursor?: string) => call<ExamPage>(`/exams?limit=5${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`),
   state: (attemptId: string) => call<ExamState>(`/exams/${encodeURIComponent(attemptId)}`),
   save: (attemptId: string, questionId: string, answer: unknown) =>
-    call<undefined>(`/exams/${encodeURIComponent(attemptId)}/answers/${encodeURIComponent(questionId)}`, { method: 'PUT', body: JSON.stringify({ answer }) }),
+    call<undefined>(`/exams/${encodeURIComponent(attemptId)}/answers/${encodeURIComponent(questionId)}`, { method: 'PUT', body: JSON.stringify({ answer }), signal: AbortSignal.timeout(10_000) }),
   submit: (attemptId: string, key: string) =>
     call<Schemas['ExamSubmitted']>(`/exams/${encodeURIComponent(attemptId)}/submit`, { method: 'POST', headers: { 'idempotency-key': key } }),
   result: (attemptId: string) => call<ExamResult>(`/exams/${encodeURIComponent(attemptId)}/result`),

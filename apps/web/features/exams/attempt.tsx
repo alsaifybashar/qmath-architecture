@@ -1,17 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { clearLocal, drainSaves, loadLocal, notSavedReason, saveLocal, toAnswer, toDraft, type Draft } from './answers';
-import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamQuestion, type ExamState } from './api';
-import { endsAt, formatClock, secondsLeft } from './clock';
+import type { Draft } from './answers';
+import type { ExamQuestion } from './api';
+import { createAttemptSession } from './attempt-session';
+import { formatClock, secondsLeft } from './clock';
 import { examMessages, problemText, type ExamMessages } from './messages';
 import { Markdown } from './stem';
 
-const SAVE_DEBOUNCE_MS = 800;
-const RETRY_MS = 5_000;
 // The exams module's limits (grading.ts): longer answers are refused with 400.
 const MAX_LENGTH: Record<string, number> = { symbolic: 2048, aiGraded: 8000 };
 
@@ -61,7 +60,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, m }: { q: Exam
       {q.type === 'numeric' ? (
         <>
           <label htmlFor={`${id}-unit`}>{m.unitLabel}</label>
-          <input id={`${id}-unit`} type="text" autoComplete="off" value={draft.unit ?? ''} onChange={(e) => onChange({ ...draft, unit: e.target.value })} />
+          <input id={`${id}-unit`} type="text" autoComplete="off" aria-describedby={error} value={draft.unit ?? ''} onChange={(e) => onChange({ ...draft, unit: e.target.value })} />
         </>
       ) : null}
     </p>
@@ -75,192 +74,99 @@ export function AnswerInput({ q, draft, onChange, rejected, note, m }: { q: Exam
  */
 export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: string }) {
   const m = useSaleMessages(examMessages(locale));
-  const resultHref = `/${locale}/exams/${encodeURIComponent(attemptId)}/result`;
-  const [state, setState] = useState<ApiResult<ExamState>>();
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [session] = useState(() => createAttemptSession(attemptId, () => window.location.assign(`/${locale}/exams/${encodeURIComponent(attemptId)}/result`)));
+  const { loaded, end, drafts, onServer, sync, locked, submitProblem } = useSyncExternalStore(session.subscribe, session.view, session.view);
   const [left, setLeft] = useState<number>();
-  const [sync, setSync] = useState<'saved' | 'saving' | 'unsaved' | 'signedOut'>('saved');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string>();
-  const [rejected, setRejected] = useState<ReadonlySet<string>>(new Set());
-  const [onServer, setOnServer] = useState<ReadonlySet<string>>(new Set());
-  const pending = useRef(new Map<string, unknown>());
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const end = useRef(0);
 
-  const toResult = useCallback(() => {
-    clearLocal(attemptId);
-    window.location.assign(resultHref);
-  }, [attemptId, resultHref]);
-
-  const flushing = useRef<Promise<boolean>>(Promise.resolve(false));
-
-  // Saves run one after another, so an older answer can never land on the server after a newer one.
-  // Resolves to true when an answer it sent was not saved.
-  const saveAll = useCallback(async (): Promise<boolean> => {
-    clearTimeout(timer.current);
-    if (pending.current.size === 0) {
-      setSync('saved');
-      return false;
-    }
-    setSync('saving');
-    const outcomes = await drainSaves(pending.current, (questionId, answer) => examsApi.save(attemptId, questionId, answer));
-    const values = [...outcomes.values()];
-    if (values.includes('closed')) {
-      toResult();
-      return false;
-    }
-    const lost = values.some((v) => v !== 'saved');
-    setOnServer((s) => new Set([...s, ...[...outcomes].filter(([, o]) => o === 'saved').map(([q]) => q)]));
-    setRejected((r) => {
-      const next = new Set(r);
-      for (const [questionId, outcome] of outcomes) {
-        if (outcome === 'refused') next.add(questionId);
-        else if (outcome === 'saved') next.delete(questionId);
-      }
-      return next;
-    });
-    if (pending.current.size === 0) setSync('saved');
-    // Only edits made during this save are left: send them now, without a warning.
-    else if (!values.includes('failed') && !values.includes('signedOut')) void flush();
-    else {
-      setSync(values.includes('signedOut') ? 'signedOut' : 'unsaved');
-      timer.current = setTimeout(() => void flush(), RETRY_MS);
-    }
-    return lost;
-  }, [attemptId, toResult]);
-
-  const flush = useCallback(() => (flushing.current = flushing.current.then(saveAll)), [saveAll]);
-
-  const submit = useCallback(async (timeUp: boolean) => {
-    setSubmitting(true);
-    // Submitting deletes the drafts on this device, so a last save that failed needs the student's word first.
-    if ((await flush()) && !timeUp && !window.confirm(m.confirmNotSaved)) return setSubmitting(false);
-    const submitted = await examsApi.submit(attemptId, idempotencyKey(`submit:${attemptId}`));
-    // 409: already submitted, by the auto-submit job or a lazy read.
-    if (submitted.ok || submitted.problem.status === 409) return toResult();
-    forgetKeyOn(`submit:${attemptId}`, submitted.problem);
-    setSubmitting(false);
-    setError(problemText(m, locale, submitted.problem));
-  }, [attemptId, flush, locale, m, toResult]);
-
+  const loading = useRef(false);
   useEffect(() => {
-    void examsApi.state(attemptId).then((loaded) => {
-      if (loaded.ok && loaded.body.status === 'SUBMITTED') return toResult();
-      if (loaded.ok) {
-        const local = loadLocal(attemptId);
-        const server = Object.fromEntries(Object.entries(loaded.body.answers).map(([q, a]) => [q, toDraft(a)]));
-        setDrafts({ ...server, ...local });
-        // Answers kept on this device but never confirmed by the server sync now.
-        for (const q of loaded.body.questions) {
-          const answer = toAnswer(q.type, local[q.questionId]);
-          if (answer !== undefined && JSON.stringify(answer) !== JSON.stringify(loaded.body.answers[q.questionId])) pending.current.set(q.questionId, answer);
-        }
-        setOnServer(new Set(Object.keys(loaded.body.answers)));
-        end.current = endsAt(loaded.body.remainingSec);
-        setLeft(loaded.body.remainingSec);
-        if (pending.current.size > 0) void flush();
-      }
-      setState(loaded);
-    });
-  }, [attemptId, flush, toResult]);
+    if (loading.current) return;
+    loading.current = true;
+    void session.load();
+  }, [session]);
 
-  // The device clock can stop while a laptop sleeps: take the server's remaining time again when the page is shown.
   useEffect(() => {
     const resync = () => {
-      if (document.visibilityState !== 'visible') return;
-      void examsApi.state(attemptId).then((loaded) => {
-        if (!loaded.ok) return;
-        if (loaded.body.status === 'SUBMITTED') return toResult();
-        end.current = endsAt(loaded.body.remainingSec);
-        setLeft(loaded.body.remainingSec);
-      });
+      if (document.visibilityState === 'visible') void session.resync();
     };
     document.addEventListener('visibilitychange', resync);
     return () => document.removeEventListener('visibilitychange', resync);
-  }, [attemptId, toResult]);
+  }, [session]);
 
-  const running = left !== undefined;
   useEffect(() => {
-    if (!running) return;
-    const tick = setInterval(() => setLeft(secondsLeft(end.current)), 250);
-    return () => clearInterval(tick);
-  }, [running]);
+    if (end === undefined) return;
+    const tick = () => setLeft(secondsLeft(end));
+    tick();
+    const ticking = setInterval(tick, 250);
+    return () => clearInterval(ticking);
+  }, [end]);
 
   // Once only: if this submit fails, the server's exam-autosubmit job closes the attempt anyway.
   const autoSubmitted = useRef(false);
   useEffect(() => {
     if (left !== 0 || autoSubmitted.current) return;
     autoSubmitted.current = true;
-    void submit(true);
-  }, [left, submit]);
+    void session.timeUp();
+  }, [left, session]);
 
-  function change(q: ExamQuestion, draft: Draft) {
-    const next = { ...drafts, [q.questionId]: draft };
-    setDrafts(next);
-    saveLocal(attemptId, next);
-    const answer = toAnswer(q.type, draft);
-    if (answer === undefined) {
-      // Else the "1" of a "1/3" being typed would still be sent, and graded.
-      pending.current.delete(q.questionId);
-      return;
-    }
-    pending.current.set(q.questionId, answer);
-    setSync('saving');
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), SAVE_DEBOUNCE_MS);
-  }
-
-  if (state === undefined) return <p role="status">{m.loading}</p>;
-  if (!state.ok && state.problem.status === 401) return <SignInPrompt locale={locale} />;
-  if (!state.ok) {
+  if (loaded === undefined) return <p role="status">{m.loading}</p>;
+  if (!loaded.ok && loaded.problem.status === 401) return <SignInPrompt locale={locale} />;
+  if (!loaded.ok) {
     return (
       <div role="alert" className="qm-notice">
-        <p>{problemText(m, locale, state.problem)}</p>
+        <p>{problemText(m, locale, loaded.problem)}</p>
       </div>
     );
   }
-  const { questions } = state.body;
-  const notSaved = (q: ExamQuestion) => notSavedReason(q.type, drafts[q.questionId], onServer.has(q.questionId), rejected.has(q.questionId));
-  const noteOn = (q: ExamQuestion) => {
-    const reason = notSaved(q);
+  const { questions } = loaded.body;
+  const noteOn = ({ questionId }: ExamQuestion) => {
+    const reason = session.reasonFor(questionId);
     if (reason === undefined) return undefined;
     // The rejected text itself comes from AnswerInput.
-    return [reason === 'rejected' ? '' : m[reason], onServer.has(q.questionId) ? m.earlierCounts : ''].join(' ').trim() || undefined;
+    return [reason === 'rejected' ? '' : m[reason], onServer.has(questionId) ? m.earlierCounts : ''].join(' ').trim() || undefined;
   };
-  const anyNotSaved = questions.some((q) => notSaved(q) !== undefined);
+  const status = { saving: m.saving, unsaved: m.unsaved, signedOut: m.signedOut, saved: session.notSaved().length > 0 ? m.notAllSaved : m.saved }[sync];
   return (
     <form
       className="qm-exam-attempt"
       onSubmit={(e) => {
         e.preventDefault();
-        if (window.confirm(anyNotSaved ? m.confirmNotSaved : m.confirmSubmit)) void submit(false);
+        void session.submit((question) => window.confirm({ submit: m.confirmSubmit, notSaved: m.confirmNotSaved, saveFailed: m.confirmSaveFailed }[question]));
       }}
     >
       <div className="qm-exam-bar">
         <p role="timer" aria-live="off" className="qm-exam-clock">
           {m.timeLeft}: <strong>{formatClock(left ?? 0)}</strong>
         </p>
-        <p role="status">{left === 0 ? m.timeUp : sync === 'saving' ? m.saving : sync === 'signedOut' ? m.signedOut : anyNotSaved ? m.notAllSaved : sync === 'unsaved' ? m.unsaved : m.saved}</p>
+        <p role="status">{left === 0 ? m.timeUp : status}</p>
       </div>
-      {error === undefined ? null : (
+      {submitProblem === undefined ? null : (
         <div role="alert" className="qm-notice">
-          <p>{error}</p>
+          <p>{problemText(m, locale, submitProblem)}</p>
         </div>
       )}
-      <ol className="qm-exam-questions">
-        {questions.map((q, i) => (
-          <li key={q.questionId} className="qm-panel">
-            <section aria-labelledby={`q-${q.questionId}`}>
-              <h2 id={`q-${q.questionId}`}>{m.question(i + 1, questions.length)}</h2>
-              <Markdown text={q.stem} />
-              <AnswerInput q={q} draft={drafts[q.questionId] ?? { text: '' }} onChange={(d) => change(q, d)} rejected={notSaved(q) === 'rejected'} note={noteOn(q)} m={m} />
-            </section>
-          </li>
-        ))}
-      </ol>
-      <button type="submit" disabled={submitting}>
-        {submitting ? m.submitting : m.submit}
+      <fieldset role="presentation" className="qm-exam-lock" disabled={locked || left === 0}>
+        <ol className="qm-exam-questions">
+          {questions.map((q, i) => (
+            <li key={q.questionId} className="qm-panel">
+              <section aria-labelledby={`q-${q.questionId}`}>
+                <h2 id={`q-${q.questionId}`}>{m.question(i + 1, questions.length)}</h2>
+                <Markdown text={q.stem} />
+                <AnswerInput
+                  q={q}
+                  draft={drafts[q.questionId] ?? { text: '' }}
+                  onChange={(d) => session.change(q, d)}
+                  rejected={session.reasonFor(q.questionId) === 'rejected'}
+                  note={noteOn(q)}
+                  m={m}
+                />
+              </section>
+            </li>
+          ))}
+        </ol>
+      </fieldset>
+      <button type="submit" disabled={locked}>
+        {locked ? m.submitting : m.submit}
       </button>
     </form>
   );

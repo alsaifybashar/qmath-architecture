@@ -52,9 +52,15 @@ export function toDraft(answer: unknown): Draft {
   return { text: '' };
 }
 
+/** Whether two answers are the same, whatever the key order: Postgres reorders the keys of `{value, unit}`. */
+export const sameAnswer = (a: unknown, b: unknown): boolean => a !== undefined && b !== undefined && JSON.stringify(toDraft(a)) === JSON.stringify(toDraft(b));
+
+/** Drafts of an attempt that the server has not confirmed (attempt-session.ts). */
+export const unsentScope = (attemptId: string) => `unsent:${attemptId}`;
+
 const storageKey = (attemptId: string) => `qm:exam:${attemptId}`;
 
-/** Drafts kept on this device until submit, so a reload or a lost connection loses nothing (README §5.3). */
+/** Drafts kept on this device, so a reload or a lost connection loses nothing (README §5.3). */
 export function loadLocal(attemptId: string, storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): Record<string, Draft> {
   try {
     const parsed: unknown = JSON.parse(storage?.getItem(storageKey(attemptId)) ?? '{}');

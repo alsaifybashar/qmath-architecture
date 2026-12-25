@@ -18,6 +18,7 @@ export interface ExamMessages {
   continueExam: string;
   seeResult: string;
   more: string;
+  moreShown: (n: number) => string;
   historyFailed: string;
   loading: string;
   loadFailed: string;
@@ -47,6 +48,8 @@ export interface ExamMessages {
   submitting: string;
   confirmSubmit: string;
   confirmNotSaved: string;
+  /** Asked after confirmSubmit, when the save that a submit makes first did not work. */
+  confirmSaveFailed: string;
   timeUp: string;
   resultHeading: string;
   total: (score: number, max: number) => string;
@@ -56,6 +59,10 @@ export interface ExamMessages {
   gradingGaveUp: string;
   refresh: string;
   notSubmitted: string;
+  unsentLead: string;
+  unsentAnswer: (n: number) => string;
+  unsentEmpty: string;
+  unsentClear: string;
   backToExam: string;
   backToExams: string;
   points: (score: number, max: number) => string;
@@ -88,6 +95,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     continueExam: 'Continue',
     seeResult: 'See result',
     more: 'Show more',
+    moreShown: (n) => (n === 1 ? '1 more exam shown.' : `${n} more exams shown.`),
     historyFailed: 'Your exams could not be loaded.',
     loading: 'Loading…',
     loadFailed: 'This could not be loaded. Check your connection and try again.',
@@ -115,6 +123,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     submitting: 'Submitting…',
     confirmSubmit: 'Submit your answers? You cannot change them afterwards.',
     confirmNotSaved: 'Some answers are not saved and will not be graded as you see them. Submit anyway? You cannot change your answers afterwards.',
+    confirmSaveFailed: 'Your last changes could not be saved, so they will not be graded. Cancel to stay in the exam and try again, or submit without them?',
     timeUp: 'Time is up. Your answers are being submitted.',
     resultHeading: 'Exam result',
     total: (s, m) => `Score: ${s} of ${m}`,
@@ -124,6 +133,10 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     gradingGaveUp: 'Grading is taking longer than usual. Check again later.',
     refresh: 'Refresh',
     notSubmitted: 'This exam has not been submitted yet.',
+    unsentLead: 'We could not confirm that these answers were saved before the exam closed, so they were probably not graded:',
+    unsentAnswer: (n) => `Question ${n}`,
+    unsentEmpty: 'emptied',
+    unsentClear: 'I have read this',
     backToExam: 'Back to the exam',
     backToExams: 'All exams',
     points: (s, m) => `${s} / ${m} points`,
@@ -160,6 +173,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     continueExam: 'Fortsätt',
     seeResult: 'Se resultat',
     more: 'Visa fler',
+    moreShown: (n) => (n === 1 ? '1 prov till visas.' : `${n} prov till visas.`),
     historyFailed: 'Dina prov kunde inte laddas.',
     loading: 'Laddar…',
     loadFailed: 'Det gick inte att ladda. Kontrollera anslutningen och försök igen.',
@@ -187,6 +201,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     submitting: 'Lämnar in…',
     confirmSubmit: 'Lämna in dina svar? Du kan inte ändra dem efteråt.',
     confirmNotSaved: 'Vissa svar är inte sparade och rättas inte så som du ser dem. Lämna in ändå? Du kan inte ändra dina svar efteråt.',
+    confirmSaveFailed: 'Dina senaste ändringar kunde inte sparas och rättas därför inte. Avbryt för att stanna i provet och försöka igen, eller lämna in utan dem?',
     timeUp: 'Tiden är slut. Dina svar lämnas in.',
     resultHeading: 'Provresultat',
     total: (s, m) => `Poäng: ${s} av ${m}`,
@@ -196,6 +211,10 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     gradingGaveUp: 'Rättningen tar längre tid än vanligt. Titta igen senare.',
     refresh: 'Uppdatera',
     notSubmitted: 'Provet är inte inlämnat än.',
+    unsentLead: 'Vi kunde inte bekräfta att de här svaren sparades innan provet stängdes, så de har troligen inte rättats:',
+    unsentAnswer: (n) => `Fråga ${n}`,
+    unsentEmpty: 'tömt',
+    unsentClear: 'Jag har läst det här',
     backToExam: 'Tillbaka till provet',
     backToExams: 'Alla prov',
     points: (s, m) => `${s} / ${m} poäng`,

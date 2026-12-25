@@ -57,6 +57,13 @@
   margin-left: auto;
 }
 
+.qm-exam-lock {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .qm-exam-attempt,
 .qm-exam-questions {
   max-width: 56rem;
