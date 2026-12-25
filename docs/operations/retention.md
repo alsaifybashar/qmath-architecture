@@ -21,6 +21,7 @@ This page shows how each period in the README retention schedule ([README §11.5
 | Billing invoice references | 7 years | `billing.invoices.expires_at` (default +7 y); `billing-retention` (04:30) | schedule.test.sql |
 | Outbox / processed events / tombstones | 30 / 7 / 35 days | `event-tables-purge` (03:15), which refuses shorter windows | `events/retention.test.sql`; schedule.test.sql |
 | Queue dead letters / archives (all queues except notifications' own) | 14 / 7 days | `event-queues-purge` (03:20) on the DLQ and archive of every pgmq queue, new ones included, except `notifications_email` and `notifications_feedback`. Notifications purges those itself: archives 7 days, `notifications_email_dlq` and `notifications_feedback_dlq` 30 days (D-08) | `events/queue_purge.test.sql`; schedule.test.sql |
+| pg_cron run log (`cron.job_run_details`, no personal data) | 3 days | `cron-log-purge` (03:25). Keeps dev under the Free plan's 500 MB (ADR-0053) | schedule.test.sql |
 | Application logs | Plan default, at most 30 days | Platform settings, below | Dashboard |
 | Admin audit | 2 years | `admin.audit_log.retain_until` (+2 y); `admin-retention` (03:45) deletes rows only once they are copied off-site. S3 `audit/`: 731 days | schedule.test.sql; `admin/schema.test.sql` (unexported rows stay); policies.test.mjs |
 | Erasure ledger | ≈ 100 days | S3 `erasure-ledger/`: Object Lock 100 days, expiry 101 days. The database copy `profile.erased` is deleted after 100 days by `profile-retention` (03:30) | policies.test.mjs; schedule.test.sql |

@@ -95,13 +95,13 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 
 | | local | dev | prod |
 |---|---|---|---|
-| Database and auth | `supabase start` (Docker) | Supabase project `qmath-dev` (Micro), synthetic data only | Supabase project `qmath-prod` (Small at launch), `eu-central-1` |
+| Database and auth | `supabase start` (Docker) | Supabase project `qmath-dev` in its own Free organization (ADR-0053), synthetic data only | Supabase project `qmath-prod` (Small at launch), `eu-central-1` |
 | Apps | `pnpm dev` | Vercel projects `qmath-*`: a preview per PR and a deployment of `main`, all against `qmath-dev` | Vercel projects `qmath-*-prod`, built only by a release (§14.1) |
 | Domains | localhost | `*.vercel.app` previews, `app.dev.qmath.<tld>` | `app.qmath.<tld>`, `admin.qmath.<tld>` |
 | Bedrock | mocked; optional dev role | dev role, Budgets cap USD 15/month | prod role, dynamic AI cap (§5.4) |
 | Stripe | test mode | test mode | live, restricted key |
 | Email | captured locally (Inbucket) | Resend test domain | Resend, `mail.qmath.<tld>` |
-| Backups | none | daily (included) | daily (7 d) + nightly off-site dump; PITR from about 10k students |
+| Backups | none | none from Supabase (Free); nightly off-site dump | daily (7 d) + nightly off-site dump; PITR from about 10k students |
 
 ---
 
