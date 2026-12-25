@@ -1,6 +1,6 @@
-import { createHmac } from 'node:crypto';
 import { expect, type Locator, type Page } from '@playwright/test';
-import { COURSE, LESSON, WIDGETS, emailedLink, see, seeQrCode, useWidgets } from '../journeys/journey.js';
+import { COURSE, LESSON, WIDGETS, see, useWidgets } from '../journeys/journey.js';
+import { signInAdmin } from '../support/admin.js';
 import { ADMIN_URL, adminIsUp, hasLocalStack, localStack, type Stack } from '../support/stack.js';
 import { createStudent, type Student } from '../support/student.js';
 import { test } from '../support/test.js';
@@ -9,16 +9,6 @@ test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev 
 
 /** Seeded by scripts/dev/seed.sql. */
 const QUESTION = '01JDEVSEEDEXERC1SE10000000';
-
-/** RFC 6238 with the defaults every authenticator app uses: SHA-1, 30 s, 6 digits. */
-function totp(secret: string): string {
-  const bits = [...secret].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
-  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const hash = createHmac('sha1', key).update(counter).digest();
-  return String((hash.readUInt32BE((hash.at(-1) ?? 0) & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
-}
 
 test.describe('admin console: sign-in and the CMS', () => {
   test.describe.configure({ mode: 'serial' });
@@ -43,18 +33,7 @@ test.describe('admin console: sign-in and the CMS', () => {
   });
 
   test('sign-in: the emailed link and a new authenticator open the console', async () => {
-    await page.goto('/');
-    await page.getByRole('link', { name: 'Sign in' }).click();
-    await page.getByLabel('E-mail').fill(admin.email);
-    await page.getByRole('button', { name: 'Send sign-in link' }).click();
-    await see(page.getByRole('status')).toContainText('a sign-in link is on its way');
-    await page.goto(await emailedLink(admin.email));
-    await see(page).toHaveURL(`${ADMIN_URL}/mfa`);
-    await page.getByRole('button', { name: 'Set up authenticator' }).click();
-    await seeQrCode(page);
-    await page.getByLabel('Code').fill(totp(await page.locator('code').innerText()));
-    await page.getByRole('button', { name: 'Verify' }).click();
-    await see(page).toHaveURL(`${ADMIN_URL}/overview`);
+    await signInAdmin(page, admin.email);
   });
 
   test('CMS: the live preview renders maths and every widget', async () => {

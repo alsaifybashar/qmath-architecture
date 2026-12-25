@@ -1,6 +1,6 @@
 -- Synthetic local data for `pnpm dev:setup`. Never real names, emails or user content.
 -- psql variables: admin_uid (the local admin's qm:uid), admin_email.
--- One course with two approved lessons and two exercises, queued for the content publisher like a CMS publish, so the
+-- One course with two approved lessons and two exercises on each, queued for the content publisher like a CMS publish, so the
 -- running web app publishes them through the real path. Idempotent: fixed IDs, `on conflict do nothing`.
 -- Each exercise is its own question (ADR-0049) with an answer key and a solution in both locales (ADR-0047).
 \set ON_ERROR_STOP on
@@ -33,7 +33,9 @@ insert into content.items (id, course_id, item_type, question_id, position, titl
   ('01JDEVSEED1ESS0N1000000000', :'course', 'lesson', null, 1, '{"en": "Limits", "sv": "Gränsvärden"}', array[:'limits'], :'admin_uid'),
   ('01JDEVSEED1ESS0N2000000000', :'course', 'lesson', null, 2, '{"en": "Derivatives", "sv": "Derivator"}', array[:'derivatives'], :'admin_uid'),
   ('01JDEVSEEDEXERC1SE10000000', :'course', 'exercise', '01JDEVSEEDEXERC1SE10000000', 1, null, array[:'limits'], :'admin_uid'),
-  ('01JDEVSEEDEXERC1SE20000000', :'course', 'exercise', '01JDEVSEEDEXERC1SE20000000', 2, null, array[:'limits'], :'admin_uid')
+  ('01JDEVSEEDEXERC1SE20000000', :'course', 'exercise', '01JDEVSEEDEXERC1SE20000000', 2, null, array[:'limits'], :'admin_uid'),
+  ('01JDEVSEEDEXERC1SE30000000', :'course', 'exercise', '01JDEVSEEDEXERC1SE30000000', 1, null, array[:'derivatives'], :'admin_uid'),
+  ('01JDEVSEEDEXERC1SE40000000', :'course', 'exercise', '01JDEVSEEDEXERC1SE40000000', 2, null, array[:'derivatives'], :'admin_uid')
 on conflict (id) do nothing;
 
 -- mc options are the same in both locales: the answer key is one list of option IDs for every locale.
@@ -45,7 +47,15 @@ insert into content.questions (question_id, version, type, stem, answer_key, sol
   ('01JDEVSEEDEXERC1SE20000000', 1, 'mc',
    '{"en": "What is $\\lim_{x \\to 0} x$?", "sv": "Vad är $\\lim_{x \\to 0} x$?"}', '["0"]',
    '{"en": "$x$ is continuous, so the limit is its value at $0$, which is $0$.", "sv": "$x$ är kontinuerlig, så gränsvärdet är värdet i $0$, alltså $0$."}',
-   '["0", "1", "2"]', :'admin_uid')
+   '["0", "1", "2"]', :'admin_uid'),
+  ('01JDEVSEEDEXERC1SE30000000', 1, 'tf',
+   '{"en": "True or false: the derivative of $x^2$ is $x$.", "sv": "Sant eller falskt: derivatan av $x^2$ är $x$."}', 'false',
+   '{"en": "False. The power rule gives $2x$.", "sv": "Falskt. Potensregeln ger $2x$."}',
+   null, :'admin_uid'),
+  ('01JDEVSEEDEXERC1SE40000000', 1, 'symbolic',
+   '{"en": "Differentiate $x^2 + 1$. Write for example `3*x^2`.", "sv": "Derivera $x^2 + 1$. Skriv till exempel `3*x^2`."}', '"2*x"',
+   '{"en": "The constant disappears, so the derivative is $2x$.", "sv": "Konstanten försvinner, så derivatan är $2x$."}',
+   null, :'admin_uid')
 on conflict do nothing;
 
 insert into content.item_versions (item_id, version, locale, status, body, author_id, reviewer_id, reviewed_at)
@@ -59,7 +69,11 @@ from (values
   ('01JDEVSEEDEXERC1SE10000000', 1, 'en', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "numeric", "markdown": "Compute $\\lim_{x \\to 2} (3x + 1)$.", "stem": "Compute $\\lim_{x \\to 2} (3x + 1)$."}'),
   ('01JDEVSEEDEXERC1SE10000000', 1, 'sv', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "numeric", "markdown": "Beräkna $\\lim_{x \\to 2} (3x + 1)$.", "stem": "Beräkna $\\lim_{x \\to 2} (3x + 1)$."}'),
   ('01JDEVSEEDEXERC1SE20000000', 1, 'en', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "mc", "markdown": "What is $\\lim_{x \\to 0} x$?", "stem": "What is $\\lim_{x \\to 0} x$?", "options": ["0", "1", "2"]}'),
-  ('01JDEVSEEDEXERC1SE20000000', 1, 'sv', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "mc", "markdown": "Vad är $\\lim_{x \\to 0} x$?", "stem": "Vad är $\\lim_{x \\to 0} x$?", "options": ["0", "1", "2"]}')
+  ('01JDEVSEEDEXERC1SE20000000', 1, 'sv', '{"lessonId": "01JDEVSEED1ESS0N1000000000", "type": "mc", "markdown": "Vad är $\\lim_{x \\to 0} x$?", "stem": "Vad är $\\lim_{x \\to 0} x$?", "options": ["0", "1", "2"]}'),
+  ('01JDEVSEEDEXERC1SE30000000', 1, 'en', '{"lessonId": "01JDEVSEED1ESS0N2000000000", "type": "tf", "markdown": "True or false: the derivative of $x^2$ is $x$.", "stem": "True or false: the derivative of $x^2$ is $x$."}'),
+  ('01JDEVSEEDEXERC1SE30000000', 1, 'sv', '{"lessonId": "01JDEVSEED1ESS0N2000000000", "type": "tf", "markdown": "Sant eller falskt: derivatan av $x^2$ är $x$.", "stem": "Sant eller falskt: derivatan av $x^2$ är $x$."}'),
+  ('01JDEVSEEDEXERC1SE40000000', 1, 'en', '{"lessonId": "01JDEVSEED1ESS0N2000000000", "type": "symbolic", "markdown": "Differentiate $x^2 + 1$. Write for example `3*x^2`.", "stem": "Differentiate $x^2 + 1$. Write for example `3*x^2`."}'),
+  ('01JDEVSEEDEXERC1SE40000000', 1, 'sv', '{"lessonId": "01JDEVSEED1ESS0N2000000000", "type": "symbolic", "markdown": "Derivera $x^2 + 1$. Skriv till exempel `3*x^2`.", "stem": "Derivera $x^2 + 1$. Skriv till exempel `3*x^2`."}')
 ) as v(item_id, version, locale, body)
 on conflict do nothing;
 

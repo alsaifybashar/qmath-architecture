@@ -1,12 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, postInternal, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
-import { COURSE, LESSON, see, signUp } from './journey.js';
+import { COURSE, LESSON, NEXT_LESSON, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
-
-/** Seeded by scripts/dev/seed.sql: "Derivatives", the other lesson of the course, on a topic of its own. */
-const NEXT_LESSON = '01JDEVSEED1ESS0N2000000000';
 
 // The consumers of `lesson.completed` in events.md §3. Analytics is left out: it stores nothing without analytics
 // consent, which this student does not give.
