@@ -21,10 +21,12 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
 
 ## 1. Supabase
 
-1. Create an organization, for example `qmath`.
+**If dev is paused:** Supabase can pause a Free project after about a week of low activity, and emails first. The `deploy` dev job then fails, which also blocks a release. Open `qmath-dev` in the dashboard, click **Resume project**, wait until it is healthy, and run `deploy` again. The data and settings stay.
+
+1. Create an organization on the **Free** plan for dev, `qmath-free`. Prod gets its own Pro organization (6.1, ADR-0053).
 2. Create the project `qmath-dev` in region **eu-central-1 (Frankfurt)** (ADR-0050). Store the database password in a password manager, then as the GitHub secret `SUPABASE_DB_PASSWORD` (step 3).
 3. Note the project ref (it appears in the project URL). It becomes the GitHub variable `SUPABASE_PROJECT_REF`.
-4. Create a personal access token (Account → Access tokens). It becomes the GitHub secret `SUPABASE_ACCESS_TOKEN`.
+4. Create a personal access token (Account → Access tokens). It becomes the GitHub secret `SUPABASE_ACCESS_TOKEN`. A token limited to one organization works only for the projects in it.
 5. Leave extensions, schemas and RLS alone: migrations enable `pgmq`, `pg_cron`, `pg_net` and `pgtap` (PLT-01) and create the schemas (PLT-02).
 6. Apply the migrations once from a laptop to prove they run: `pnpm exec supabase link --project-ref <ref>`, then `pnpm exec supabase db push --remote`. From then on `deploy.yml` applies them on every push to `main`.
 7. Create one login role per module. The migrations create only the NOLOGIN roles `qm_<module>`, and `createModuleDb` (`packages/modules/src/db.ts`) runs `set local role qm_<module>` in every transaction. Run this in the SQL editor once per module, with a new generated password each time. Don't save the SQL anywhere:
@@ -94,7 +96,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
        Until the copy runs, already published premium lessons answer 404, and new publishes go straight to `content-premium`.
 11. Create `qmath-prod` at launch preparation, following [section 6](#6-create-production).
 
-**Cost:** Free plan while there is only dev. Free projects pause after a week without activity, and there are no daily backups. Pro costs USD 25/month per organization, which includes USD 10 of compute credit (one small instance), plus about USD 10/month for each additional project. Set the spend cap on.
+**Cost:** dev stays on the Free plan in its own organization (ADR-0053). Free projects can pause after about a week of low activity, and there are no daily backups. Prod is on Pro. It costs USD 25/month per organization, which includes USD 10 of compute credit (one small instance), plus about USD 10/month for each additional project. Set the spend cap on in the Pro organization.
 
 ## 2. Vercel
 
@@ -183,7 +185,7 @@ Production has its own Supabase project and its own three Vercel projects. The p
 
 | # | Who | Do | Good | Undo |
 |---|---|---|---|---|
-| 1 | You (payment) | Organization → Billing → **Pro**. Leave the **Spend Cap** on (Billing → Cost Control) | Plan is Pro, spend cap on. The plan covers the organization, so dev stops pausing too | Downgrade on the same page |
+| 1 | You (payment) | Use an organization of its own for prod, not `qmath-free`: Organization → Billing → **Pro**. Leave the **Spend Cap** on (Billing → Cost Control) | Plan is Pro, spend cap on. Dev is not in this organization (ADR-0053) | Downgrade on the same page |
 | 2 | You (database password) | Dashboard → New project: `qmath-prod`, region **Central EU (Frankfurt), `eu-central-1`**. Generate the password into the password manager | Project is healthy and its region is `eu-central-1`. The region can't be changed later | Delete the project while it is empty |
 | 3 | You (uses the password) | In a clean, up-to-date checkout of `main`: `pnpm exec supabase login`, then `pnpm exec supabase db push --remote=<prod-ref> --dry-run`, then the same without `--dry-run`. The ref in the command avoids changing the checkout's linked project | The dry run lists every file in `supabase/migrations/`; a second dry run lists none | Delete the project and repeat step 2. Never edit a migration |
 | 4 | Agent | Database → Settings → SSL configuration → **Enforce SSL on incoming connections**, or `pnpm exec supabase ssl-enforcement update --remote=<prod-ref> --enable-db-ssl-enforcement` | The setting shows on | The same command with `--disable-db-ssl-enforcement` |
@@ -357,4 +359,4 @@ If the domain exists before 6.1, use it from the start and skip step 3.
 | **Platform total** | **about 20** |
 | Factory (Claude API, ADR-0041 cap) | up to 100 |
 
-If dev needs daily backups or must not pause, moving Supabase to Pro adds USD 25.
+If dev needs daily backups or must not pause, transfer `qmath-dev` to the prod Pro organization (about USD 10 for its compute, ADR-0053).

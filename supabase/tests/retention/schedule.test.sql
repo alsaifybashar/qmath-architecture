@@ -2,7 +2,7 @@
 -- Each check runs the job's own cron command, so an unscheduled, renamed or inactive job fails here. Stores outside
 -- Postgres (logs, backups, the erasure ledger and audit copy in S3) are covered in docs/operations/retention.md.
 begin;
-select plan(24);
+select plan(25);
 
 create function pg_temp.run_job(p_job text) returns void language plpgsql as $$
 declare
@@ -16,7 +16,7 @@ $$;
 
 select set_has(
   $$select jobname from cron.job where active and schedule ~ '^[0-9]+ [0-9]+ \* \* \*$'$$,
-  $$values ('event-tables-purge'), ('event-queues-purge'), ('profile-retention'), ('admin-retention'), ('exams-retention'), ('tutor-retention'),
+  $$values ('event-tables-purge'), ('event-queues-purge'), ('cron-log-purge'), ('profile-retention'), ('admin-retention'), ('exams-retention'), ('tutor-retention'),
            ('analytics-retention'), ('billing-retention'), ('adaptive-retention'), ('planner-retention'),
            ('notifications-retention'), ('gamification-retention')$$,
   'every module retention job is active and runs daily'
@@ -127,6 +127,13 @@ select is((select command from cron.job where jobname = 'event-tables-purge'), '
 -- Event dead letters / event archives: 14 / 7 days. The windows are tested in events/queue_purge.test.sql.
 select is((select command from cron.job where jobname = 'event-queues-purge'), 'select platform.purge_event_queues()',
           'events: the nightly queue purge removes old dead letters and archives');
+
+-- pg_cron run log: 3 days.
+insert into cron.job_run_details (jobid, runid, username, start_time) values
+  (0, -1, current_user, now() - interval '3 days 1 hour'), (0, -2, current_user, now() - interval '2 days 23 hours');
+select pg_temp.run_job('cron-log-purge');
+select results_eq($$select runid from cron.job_run_details where runid < 0$$, $$values (-2::bigint)$$,
+  'platform: pg_cron run log rows over 3 days old are purged');
 
 -- Admin audit: 2 years, purged only once copied to the Object Lock bucket.
 select set_config('qm.actor', 'system', true);
