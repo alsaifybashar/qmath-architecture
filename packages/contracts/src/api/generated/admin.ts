@@ -320,7 +320,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** review to approved. The reviewer must differ from the author. examQuestion and exercise items move both locales of the version together (ADR-0049). */
+        /** review to approved. The reviewer must differ from the author, except while the author is the only active admin (ADR-0054). examQuestion and exercise items move both locales of the version together (ADR-0049). */
         post: operations["approveCmsItemVersion"];
         delete?: never;
         options?: never;

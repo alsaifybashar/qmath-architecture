@@ -83,7 +83,7 @@ export interface ContentAdminPort {
   updateExamTemplate(admin: AdminIdentity, templateId: string, input: CmsExamTemplateInput): Promise<CmsExamTemplate>;
   /** draft → review. */
   submitVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
-  /** review → approved; the reviewer must not be the author (403). */
+  /** review → approved; the reviewer must not be the author (403), except the only active admin (ADR-0054). */
   approveVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
   /** review → draft. The comments stay in the admin audit row. */
   rejectVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
@@ -316,11 +316,11 @@ async function lockVersion(tx: Sql, itemId: string, version: number, expected: s
   return rows;
 }
 
-async function setStatus(tx: Sql, itemId: string, version: number, status: string, reviewerId: string | null): Promise<CmsVersion> {
+async function setStatus(tx: Sql, itemId: string, version: number, status: string, reviewerId: string | null, selfApproved = false): Promise<CmsVersion> {
   const { rows } = await tx.query<VersionRow>(
-    `update content.item_versions set status = $3, reviewer_id = $4, reviewed_at = case when $4::text is null then null else now() end
+    `update content.item_versions set status = $3, reviewer_id = $4, reviewed_at = case when $4::text is null then null else now() end, self_approved = $5
      where item_id = $1 and version = $2 returning ${VERSION_COLUMNS}`,
-    [itemId, version, status, reviewerId],
+    [itemId, version, status, reviewerId, selfApproved],
   );
   return toVersion(rows[0] as VersionRow);
 }
@@ -593,7 +593,13 @@ async function assertTemplateComplete(tx: Sql, templateId: string, version: numb
   if (missing.length > 0) throw problems.conflict({ detail: `The exam template lacks: ${missing.join(', ')}.`, extra: { missing } });
 }
 
-export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s3AssetUploadSigner(), now = () => new Date()): ContentAdminPort {
+/** `isOnlyActiveAdmin` is the admin module's answer (ADR-0054); without it nobody approves their own version. */
+export function createContentAdmin(
+  db: ModuleDb,
+  isOnlyActiveAdmin: (adminId: string) => Promise<boolean> = async () => false,
+  signUpload: SignAssetUpload = s3AssetUploadSigner(),
+  now = () => new Date(),
+): ContentAdminPort {
   const system = <T>(fn: (tx: Sql) => Promise<T>) => db.run({ kind: 'system' }, fn);
 
   const readVersion = async (admin: AdminIdentity, itemId: string, version: number): Promise<VersionRow> => {
@@ -834,8 +840,14 @@ export function createContentAdmin(db: ModuleDb, signUpload: SignAssetUpload = s
       assertId(itemId);
       return system(async (tx) => {
         const rows = await lockVersion(tx, itemId, version, 'review');
-        if (rows.some((r) => r.author_id === admin.adminId)) throw problems.forbidden({ detail: 'A reviewer cannot approve their own version.' });
-        return setStatus(tx, itemId, version, 'approved', admin.adminId);
+        const own = rows.some((r) => r.author_id === admin.adminId);
+        if (own) {
+          const sole = await isOnlyActiveAdmin(admin.adminId).catch((cause: unknown) => {
+            throw problems.dependencyUnavailable({ cause });
+          });
+          if (!sole) throw problems.forbidden({ detail: 'A reviewer cannot approve their own version while another admin is active.' });
+        }
+        return setStatus(tx, itemId, version, 'approved', admin.adminId, own);
       });
     },
 

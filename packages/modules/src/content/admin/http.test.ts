@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { problems } from '@qmath/server';
-import { NOW, adminClaims, fakeAdminDb, invoke } from '../../admin/api/admin.test-helper.js';
+import { ADMIN_ID, NOW, adminClaims, fakeAdminDb, invoke } from '../../admin/api/admin.test-helper.js';
 import { createWithAdmin } from '../../admin/index.js';
 import { createCmsHandlers } from './http.js';
 import type { ContentAdminPort } from './index.js';
@@ -137,6 +137,16 @@ describe('CMS routes', () => {
     const { api, portCalls } = build();
     await invoke(api.listCmsItemVersions, req(`/items/${ITEM}/versions?limit=5`), args({ itemId: ITEM }));
     expect(portCalls).toEqual([['listVersions', ITEM, { cursor: undefined, limit: 5 }]]);
+  });
+
+  it('marks a self-approval on the audit outcome, and only that (ADR-0054)', async () => {
+    const approve = async (authorId: string) => {
+      const { api, audits } = build(['cms-reviewer'], { approveVersion: async () => ({ authorId }) as never });
+      expect((await invoke(api.approveCmsItemVersion, req(`/items/${ITEM}/versions/2/approve`, 'POST'), args())).status).toBe(200);
+      return audits[1];
+    };
+    expect(await approve(ADMIN_ID)).toMatchObject({ action: 'cms.version.approve', targetId: ITEM, result: 'SUCCESS', reason: expect.stringContaining('Self-approval') });
+    expect(await approve(COURSE)).toMatchObject({ result: 'SUCCESS', reason: null });
   });
 
   it('refuses a student identity and a wrong admin role before content is called', async () => {

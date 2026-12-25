@@ -210,7 +210,9 @@ Solution (en): Factorise: $\frac{(x-1)(x+1)}{x-1} = x+1$. When $x \to 1$, the li
 
 ## 4. Put it into the CMS
 
-You need **two people**. Nobody can approve a version that they saved themselves. Both accounts need the roles `cms-editor` and `cms-reviewer`, because a reviewer without `cms-editor` cannot open the content. The maintainer adds the accounts.
+With two or more active admin accounts, you need **two people**: nobody can approve a version that they saved themselves. Every active admin account counts, whatever its roles. Both people need the roles `cms-editor` and `cms-reviewer`, because a reviewer without `cms-editor` cannot open the content. The maintainer adds the accounts.
+
+While there is only **one active admin account**, that person can approve their own versions, with no waiting time (ADR-0054). Nobody else checks the maths then, so go through section 5 yourself before you press **Approve**. The two-person rule returns as soon as a second account is active.
 
 1. **Course.** Content → **New course**. Then open **New chapter** under the course, once per chapter. Chapter titles and topic names have no review step, so check them before you publish.
 2. **Topics.** Open **Topics** under the course and press **New topic** once per name in your topic list.
@@ -227,7 +229,7 @@ If a save is refused, the console names each field that is wrong, and what you t
 
 Draft → **Submit for review** → In review → **Approve** → Approved → **Publish** → Published.
 
-- The author submits. The other person approves or rejects, and publishes.
+- The author submits. The other person approves or rejects, and publishes. A sole admin does all the steps.
 - Approve, reject, publish and unpublish each ask for a new code from the authenticator app.
 - A lesson is approved and published once per language. An exercise, exam question or exam template has one row per language, but one press handles both.
 - Publish one version of a lesson at a time, lowest version number first. Wait until the history shows it as *Published* before you publish the next.

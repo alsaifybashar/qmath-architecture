@@ -143,9 +143,6 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
       return ctx.idempotent(`${path}\n${raw}`, () => run(ctx, raw, args), { required: false });
     });
 
-  const transition = (groups: readonly AdminGroup[], action: string, call: 'submitVersion' | 'approveVersion') =>
-    write(groups, action, item, async (ctx, _raw, args) => ok(await port[call](ctx.admin, await idOf(args, 'itemId'), await versionOf(args))));
-
   return {
     /** `GET /v1/cms/courses`. */
     listCmsCourses: withAdmin({ groups: EDITOR, action: 'cms.course.list' }, async (ctx) =>
@@ -202,9 +199,15 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
       return ok(await port.previewVersion(ctx.admin, await idOf(args, 'itemId'), await versionOf(args)));
     }),
     /** `POST .../submit`: draft → review. */
-    submitCmsItemVersion: transition(EDITOR, 'cms.version.submit', 'submitVersion'),
-    /** `POST .../approve`: review → approved; the reviewer is never the author. */
-    approveCmsItemVersion: transition(REVIEWER, 'cms.version.approve', 'approveVersion'),
+    submitCmsItemVersion: write(EDITOR, 'cms.version.submit', item, async (ctx, _raw, args) =>
+      ok(await port.submitVersion(ctx.admin, await idOf(args, 'itemId'), await versionOf(args))),
+    ),
+    /** `POST .../approve`: review → approved; the reviewer is the author only while they are the only active admin. */
+    approveCmsItemVersion: write(REVIEWER, 'cms.version.approve', item, async (ctx, _raw, args) => {
+      const approved = await port.approveVersion(ctx.admin, await idOf(args, 'itemId'), await versionOf(args));
+      if (approved.authorId === ctx.admin.adminId) ctx.audit.reason = 'Self-approval: the only active admin (ADR-0054)';
+      return ok(approved);
+    }),
     /** `POST .../reject`: review → draft. The comments go to the audit row only. */
     rejectCmsItemVersion: write(REVIEWER, 'cms.version.reject', item, async (ctx, raw, args) => {
       ctx.audit.reason = parse<{ comments: string }>(rejectSchema, raw).comments;
