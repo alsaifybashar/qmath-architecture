@@ -139,6 +139,21 @@ describe('CMS routes', () => {
     expect(portCalls).toEqual([['listVersions', ITEM, { cursor: undefined, limit: 5 }]]);
   });
 
+  it('lists what a course needs, editors only, and refuses an unknown step or item ID', async () => {
+    const { api, portCalls } = build(['cms-editor']);
+    const get = (query: string) => invoke(api.listCmsReview, req(`/courses/${COURSE}/review${query}`), args({ courseId: COURSE }));
+    expect((await get('?step=approve&limit=40')).status).toBe(200);
+    expect((await get(`?versions=${ITEM}.1,${QID}.12`)).status).toBe(200);
+    expect(portCalls).toEqual([
+      ['listReview', COURSE, { step: 'approve' }, { cursor: undefined, limit: 40 }],
+      ['listReview', COURSE, { versions: [`${ITEM}.1`, `${QID}.12`] }, { cursor: undefined, limit: 20 }],
+    ]);
+    for (const bad of ['?step=reject', '?step=toString', '?versions=', `?versions=${ITEM}`, `?versions=${ITEM}.0`, `?versions=${Array(51).fill(`${ITEM}.1`).join()}`, '?limit=51', '?other=1']) expect((await get(bad)).status).toBe(400);
+    const reviewer = build(['cms-reviewer']);
+    expect((await invoke(reviewer.api.listCmsReview, req(`/courses/${COURSE}/review`), args({ courseId: COURSE }))).status).toBe(403);
+    expect([...portCalls.slice(2), ...reviewer.portCalls]).toEqual([]);
+  });
+
   it('marks a self-approval on the audit outcome, and only that (ADR-0054)', async () => {
     const approve = async (authorId: string) => {
       const { api, audits } = build(['cms-reviewer'], { approveVersion: async () => ({ authorId }) as never });

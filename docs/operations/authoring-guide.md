@@ -235,8 +235,21 @@ Draft → **Submit for review** → In review → **Approve** → Approved → *
 - Approve, reject, publish and unpublish each ask for a new code from the authenticator app.
 - A lesson is approved and published once per language. An exercise, exam question or exam template has one row per language, but one press handles both.
 - Publish one version of a lesson at a time, lowest version number first. Wait until the history shows it as *Published* before you publish the next.
-- Publishing takes up to a minute or so, and the student page can lag a few minutes more. If the version is not *Published* after a few minutes, publishing failed. The console does not say why. Ask the maintainer to look at the publish job.
+- Publishing takes up to a minute or so, and the student page can lag a few minutes more. The item page says whether publishing is running, is done or failed, and why it failed. The version stays *Approved* after a failure: fix the cause and publish it again.
 - The comments on a rejected version are not shown in the console. Tell the author directly.
+
+### Publish a whole course
+
+On the Content page, press **Review and publish the course** under the course. The page lists the newest version of everything that still needs a step, in publish order: lessons, exercises, exam questions, exam templates.
+
+1. Choose the next step at the top: **Submit for review**, **Approve** or **Publish**.
+2. Tick the versions, or tick the box in the table head for the whole page (40 at a time). Before you approve, open the link under **Check** on each row: a lesson's preview, a question with its answer key and solutions in both languages, or an exam's settings. Approving means that you have checked the content (section 5).
+3. Enter one code and press the button. Submit needs no code. One code covers every ticked version.
+4. Read the result. One refused version does not stop the others, and each refusal says why. What was not reached stays ticked: press again with a new code.
+
+- A lesson publishes one language at a time. The second one waits, still ticked: press **Publish** again when the first is live.
+- After **Publish**, the page shows what is running, live or failed, and updates by itself for five minutes. A failed version stays in the list, so you can tick it again.
+- Wait until the exam questions are live before you publish the exam templates.
 
 ## 5. What the reviewer checks
 

@@ -25,6 +25,7 @@ import { POST as rejectRoute } from '../../app/api/admin/v1/cms/items/[itemId]/v
 import { POST as submitRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/[version]/submit/route';
 import { callAdmin, requireSection } from '../ops/admin-call';
 import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
+import { BATCH_BUDGET_MS, BATCH_MAX } from './batch-limits';
 import { parseWidgets } from './widgets';
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -88,6 +89,11 @@ async function updateCourse(formData: FormData, done: string, change: (course: C
   const r = await callAdmin(updateCourseRoute as Handler, path, { method: 'PUT', body }, params);
   redirect(`/content?${r.ok ? `done=${done}` : courseError(r.code)}${refOf(r.correlationId)}`);
 }
+
+const missingOf = (extra: Record<string, unknown> | undefined): string[] => {
+  const missing = extra?.['missing'];
+  return Array.isArray(missing) ? MISSING.filter((k) => missing.includes(k)) : [];
+};
 
 /**
  * The review workflow, creating courses and lessons, and editing a course, its chapters and topics and a lesson's title and place. Server Actions can be
@@ -176,11 +182,69 @@ export async function cmsAction(formData: FormData): Promise<void> {
     { method: 'POST', ...(name === 'reject' ? { body: { comments: field(formData, 'comments').trim() } } : {}) },
     { params: Promise.resolve(t.versioned ? { itemId, version } : { itemId }) },
   );
-  const missing = r.ok || !Array.isArray(r.extra?.['missing']) ? [] : MISSING.filter((k) => (r.extra?.['missing'] as unknown[]).includes(k));
+  const missing = r.ok ? [] : missingOf(r.extra);
   const gaps = missing.length > 0 ? `&missing=${missing.join(',')}` : '';
   const jobId = r.ok && name === 'publish' ? (r.body as { jobId?: unknown }).jobId : undefined;
   const job = typeof jobId === 'string' && ULID.test(jobId) ? `&job=${jobId}&v=${version}` : '';
   redirect(`${back}?${r.ok ? `done=${name}${job}` : `error=${encodeURIComponent(r.code)}${gaps}`}${refOf(r.correlationId)}`);
+}
+
+export interface BatchResult {
+  /** `itemId.version`, as ticked. */
+  entry: string;
+  ok: boolean;
+  /** Why it failed; `WAITING` for a publish that follows an earlier version of the same item. */
+  code?: string;
+  missing?: string[];
+  ref?: string;
+}
+
+export interface BatchState {
+  error?: string;
+  results?: BatchResult[];
+}
+
+/**
+ * One workflow step over many ticked versions, with one code. Each goes through its own route handler, so roles, states,
+ * reviewer ≠ author and the audit rows apply to each; a refusal does not stop the rest. Versions run in the order sent
+ * (the review list's order); those past the limits are not in `results` and stay ticked for the next press.
+ */
+export async function runBatch(_previous: BatchState, formData: FormData): Promise<BatchState> {
+  await requireSection('content');
+  const started = Date.now();
+  const step = field(formData, 'step');
+  const entries = [...new Set(formData.getAll('entry').map(String))];
+  const t = ['submit', 'approve', 'publish'].includes(step) ? TRANSITIONS[step] : undefined;
+  const parsed = entries.map((entry) => ({ entry, itemId: entry.slice(0, 26), version: entry.slice(27) }));
+  if (t === undefined || entries.length === 0 || parsed.some((e) => e.entry[26] !== '.' || !ULID.test(e.itemId) || !VERSION.test(e.version))) {
+    return { error: 'VALIDATION_FAILED' };
+  }
+  if (t.stepUp && !(await stepUp(field(formData, 'code').replace(/\s/g, '')))) return { error: 'CODE_REJECTED' };
+  const results: BatchResult[] = [];
+  const tried = new Set<string>();
+  let calls = 0;
+  for (const { entry, itemId, version } of parsed) {
+    // An item publishes one version at a time, so its next version waits for a later press.
+    if (step === 'publish' && tried.has(itemId)) {
+      results.push({ entry, ok: false, code: 'WAITING' });
+      continue;
+    }
+    if (calls === BATCH_MAX || Date.now() - started > BATCH_BUDGET_MS) break;
+    calls += 1;
+    tried.add(itemId);
+    const r = await callAdmin(t.handler, `/cms/items/${itemId}/versions/${version}/${t.path}`, { method: 'POST' }, { params: Promise.resolve({ itemId, version }) }).catch(
+      () => ({ ok: false as const, code: 'INTERNAL', extra: undefined, correlationId: undefined }),
+    );
+    const missing = r.ok ? [] : missingOf(r.extra);
+    results.push({
+      entry,
+      ok: r.ok,
+      ...(r.ok ? {} : { code: r.code }),
+      ...(missing.length > 0 ? { missing } : {}),
+      ...(r.correlationId === undefined ? {} : { ref: r.correlationId }),
+    });
+  }
+  return { results };
 }
 
 export interface SaveState {

@@ -71,7 +71,9 @@ export default async function ItemPage({
     changeNote: '',
   };
   const previewLocale = saved?.ok === true && versions.ok ? versions.body.items.find((x) => x.version === saved.body.version)?.locale : undefined;
-  const { title, itemType, state, latestVersion, publishedVersion, questionId, courseId } = item.body;
+  const { title, itemType, state, latestVersion, publishedVersion, questionId, courseId, publishJob } = item.body;
+  // A finished publish shows only right after it was queued here; a running or failed one always does.
+  const job = publishJob !== undefined && (publishJob.status !== 'succeeded' || jobId !== undefined) ? publishJob : undefined;
   const templatePage = `/content/exam-templates?course=${courseId ?? ''}&edit=${itemId}`;
   const missing = missingText(m, q.missing);
 
@@ -101,11 +103,10 @@ export default async function ItemPage({
             </p>
           )}
         </div>
-      ) : jobId !== undefined ? (
-        <PublishJob publishedVersion={publishedVersion} version={Number(q.v)} m={m} />
-      ) : (
+      ) : jobId !== undefined && job !== undefined ? null : (
         <Notice notice={outcome(m, q)} />
       )}
+      {job === undefined ? null : <PublishJob job={job} m={m} />}
       {q.ref === undefined ? null : (
         <p>
           {m.auditRef} <code>{q.ref}</code>

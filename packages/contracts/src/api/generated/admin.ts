@@ -174,6 +174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cms/courses/{courseId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest version of each item and locale of the course that still needs submit, approve or publish. Lessons first, then exercises, exam questions and exam templates; within an item, the lowest version first. */
+        get: operations["listCmsReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cms/courses/{courseId}/topics": {
         parameters: {
             query?: never;
@@ -1056,6 +1073,8 @@ export interface components {
             /** @description exercise items: order among the lesson's exercises (ADR-0049). */
             position?: number;
             publishedVersion?: number;
+            /** @description GET of one item only: its latest publish. */
+            publishJob?: components["schemas"]["CmsPublishJob"];
             /** @description examQuestion and exercise items: the question that backs the item (ADR-0049). */
             questionId?: components["schemas"]["Id"];
             state: components["schemas"]["CmsState"];
@@ -1083,8 +1102,34 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        CmsPublishJob: {
+            /** @description failed only: the publisher error code, such as PUBLISH_ERROR or CONTEXT_PACK_TOO_LARGE. */
+            error?: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "succeeded" | "failed";
+            version: number;
+        };
         CmsRejectRequest: {
             comments: string;
+        };
+        CmsReviewEntry: {
+            authorId?: components["schemas"]["Id"];
+            itemId: components["schemas"]["Id"];
+            itemType: components["schemas"]["CmsItemType"];
+            /** @description The locales this version holds; a workflow step moves them together. */
+            locales: components["schemas"]["Locale"][];
+            /** @description The latest publish of this version. */
+            publishJob?: components["schemas"]["CmsPublishJob"];
+            /** @description exercise and examQuestion only: the question to check before approving. */
+            questionId?: components["schemas"]["Id"];
+            state: components["schemas"]["CmsState"];
+            /** @description The item title, or the start of the question. */
+            title?: components["schemas"]["BilingualText"];
+            version: number;
+        };
+        CmsReviewPage: {
+            items: components["schemas"]["CmsReviewEntry"][];
+            nextCursor: components["schemas"]["NextCursor"];
         };
         /** @enum {string} */
         CmsState: "draft" | "review" | "approved" | "published" | "unpublished";
@@ -2013,6 +2058,42 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    listCmsReview: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous nextCursor. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Only versions whose next step is this one. */
+                step?: "submit" | "approve" | "publish";
+                /** @description Exactly these versions, each `itemId.version`, in any state, to follow a publish. */
+                versions?: string[];
+            };
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsReviewPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
             default: components["responses"]["ProblemDefault"];
         };

@@ -1,9 +1,9 @@
 import { resolveLocale } from '@qmath/server';
 import { headers } from 'next/headers';
-import { errorText } from './error-text';
+import { errorText, missingText } from './error-text';
 import { TEMPLATE_MAX_MINUTES } from './template';
 
-export { errorText };
+export { errorText, missingText };
 
 const HOURS = TEMPLATE_MAX_MINUTES / 60;
 
@@ -142,7 +142,51 @@ const en = {
   premium: 'Premium',
   yes: 'Yes',
   no: 'No',
-  jobRunning: 'Publishing is running. If it is not live after 2 minutes, publishing failed: check the publish job or the audit log.',
+  jobRunning: 'Publishing is running.',
+  jobWait: 'This page updates by itself for five minutes. Reload it after that.',
+  jobFailed: 'Publishing failed.',
+  publishErrors: {
+    PUBLISH_ERROR: 'The publisher could not finish it. Publish it again. If it fails again, tell the maintainer.',
+    CONTEXT_PACK_TOO_LARGE: 'The lesson is too long. Shorten it or split it into two lessons.',
+    QUESTION_INCOMPLETE: 'The question lacks its answer key, its options or a solution in both languages.',
+    VERSION_NOT_APPROVED: 'The version was no longer approved. Reload to see its state.',
+    COURSE_REQUIRED: 'The item belongs to no course.',
+    ONE_LOCALE_PER_LESSON_VERSION: 'The version holds more than one language. Save each language as its own version.',
+  } as Record<string, string>,
+  batch: {
+    link: 'Review and publish the course',
+    title: 'Review and publish',
+    steps: 'Next step',
+    all: 'All',
+    chooseStep: 'Choose a next step above to tick several versions and run it for all of them.',
+    order: 'Listed in publish order: lessons, exercises, exam questions, exam templates. A version of a lesson holds one language, and a lesson publishes one version at a time, lowest first.',
+    caption: 'Versions that need a next step',
+    empty: 'Nothing here needs this step.',
+    type: 'Type',
+    types: { lesson: 'Lesson', exercise: 'Exercise', visualization: 'Visualisation', examQuestion: 'Exam question', examTemplate: 'Exam template' } as Record<string, string>,
+    tickAll: 'Tick every version on this page',
+    check: 'Check',
+    question: 'Question, key and solutions',
+    template: 'Exam settings',
+    hints: {
+      submit: 'Submitting sends the ticked versions to review. No code is needed.',
+      approve: 'Approving means that you have opened the link under Check for every ticked version, and checked the text, the answer key, the solutions and the exam settings in both languages. One code covers all of them.',
+      publish: 'Publishing makes the ticked versions visible to students. One code covers all of them.',
+    },
+    running: 'Working through the ticked versions. This can take up to 25 seconds.',
+    done: 'Done',
+    failed: 'Failed',
+    left: 'Left, still ticked',
+    results: 'Results of the last press',
+    ok: 'done',
+    waiting: 'waits for an earlier version of the same item. Publish it once that one is live.',
+    publishConflict: 'Another publish of this item is still running, or the version is no longer approved. Try again when the list has updated.',
+    publishing: 'Publishing',
+    nowRunning: 'Running',
+    live: 'Live',
+    next: 'Next page',
+    first: 'First page',
+  },
   jobDone: 'Publishing finished: the version is live.',
   templateNotOnPage: 'This template is not on this page; open it from the list.',
   done: {
@@ -322,7 +366,51 @@ const sv: CmsMessages = {
   premium: 'Premium',
   yes: 'Ja',
   no: 'Nej',
-  jobRunning: 'Publiceringen pågår. Om den inte är synlig efter 2 minuter misslyckades publiceringen: kontrollera publiceringsjobbet eller granskningsloggen.',
+  jobRunning: 'Publiceringen pågår.',
+  jobWait: 'Sidan uppdateras av sig själv i fem minuter. Ladda om den efter det.',
+  jobFailed: 'Publiceringen misslyckades.',
+  publishErrors: {
+    PUBLISH_ERROR: 'Den kunde inte slutföras. Publicera igen. Om det misslyckas igen, säg till den som underhåller Qmath.',
+    CONTEXT_PACK_TOO_LARGE: 'Lektionen är för lång. Korta den eller dela upp den i två lektioner.',
+    QUESTION_INCOMPLETE: 'Frågan saknar facit, svarsalternativ eller en lösning på båda språken.',
+    VERSION_NOT_APPROVED: 'Versionen var inte längre godkänd. Ladda om för att se dess status.',
+    COURSE_REQUIRED: 'Objektet hör inte till någon kurs.',
+    ONE_LOCALE_PER_LESSON_VERSION: 'Versionen innehåller mer än ett språk. Spara varje språk som en egen version.',
+  },
+  batch: {
+    link: 'Granska och publicera kursen',
+    title: 'Granska och publicera',
+    steps: 'Nästa steg',
+    all: 'Alla',
+    chooseStep: 'Välj ett nästa steg ovan för att kryssa i flera versioner och köra steget för alla.',
+    order: 'Listan står i publiceringsordning: lektioner, övningar, tentafrågor, tentamallar. En lektionsversion har ett språk, och en lektion publicerar en version i taget, den lägsta först.',
+    caption: 'Versioner som behöver ett nästa steg',
+    empty: 'Inget här behöver det här steget.',
+    type: 'Typ',
+    types: { lesson: 'Lektion', exercise: 'Övning', visualization: 'Visualisering', examQuestion: 'Tentafråga', examTemplate: 'Tentamall' },
+    tickAll: 'Kryssa i alla versioner på sidan',
+    check: 'Kontrollera',
+    question: 'Fråga, facit och lösningar',
+    template: 'Tentamallens inställningar',
+    hints: {
+      submit: 'De ikryssade versionerna skickas till granskning. Ingen kod behövs.',
+      approve: 'Att godkänna betyder att du har öppnat länken under Kontrollera för varje ikryssad version och kontrollerat texten, facit, lösningarna och tentamallens inställningar på båda språken. En kod räcker för alla.',
+      publish: 'De ikryssade versionerna blir synliga för elever. En kod räcker för alla.',
+    },
+    running: 'Går igenom de ikryssade versionerna. Det kan ta upp till 25 sekunder.',
+    done: 'Klara',
+    failed: 'Misslyckade',
+    left: 'Kvar, fortfarande ikryssade',
+    results: 'Resultat av senaste körningen',
+    ok: 'klar',
+    waiting: 'väntar på en tidigare version av samma objekt. Publicera den när den tidigare är synlig.',
+    publishConflict: 'En annan publicering av objektet pågår, eller så är versionen inte längre godkänd. Försök igen när listan har uppdaterats.',
+    publishing: 'Publicering',
+    nowRunning: 'Pågår',
+    live: 'Synliga',
+    next: 'Nästa sida',
+    first: 'Första sidan',
+  },
   jobDone: 'Publiceringen är klar: versionen är synlig.',
   templateNotOnPage: 'Mallen finns inte på den här sidan; öppna den från listan.',
   done: {
@@ -375,7 +463,3 @@ export function outcome(m: CmsMessages, q: { done?: string; error?: string }): {
   if (q.done !== undefined && Object.hasOwn(m.done, q.done)) return { text: m.done[q.done] as string, error: false };
   return undefined;
 }
-
-/** The `?missing=` a refused publish redirects back with, as the editor's words; unknown names are dropped. */
-export const missingText = (m: CmsMessages, missing: string | undefined): string[] =>
-  (missing ?? '').split(',').flatMap((k) => (Object.hasOwn(m.missingNames, k) ? [m.missingNames[k] as string] : []));

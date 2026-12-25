@@ -8,6 +8,7 @@ import type { Page } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import { missingTemplateForPublish } from '../domain/exam-template.js';
 import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
+import { REVIEW_STEPS, type ReviewStep } from '../domain/review.js';
 import { lessonOverflow } from '../publisher/bundle.js';
 import { s3AssetUploadSigner, type SignAssetUpload } from './assets.js';
 import { assertSafeContent } from './sanitize.js';
@@ -21,6 +22,7 @@ export type CmsItem = S['CmsItem'];
 export type CmsTopic = S['CmsTopic'];
 export type CmsTopicInput = S['CmsTopicWrite'];
 export type CmsVersion = S['CmsVersion'];
+export type CmsReviewEntry = S['CmsReviewEntry'];
 export type CmsVersionInput = S['CmsVersionCreate'];
 export type Question = S['Question'];
 export type QuestionInput = S['QuestionWrite'];
@@ -81,6 +83,11 @@ export interface ContentAdminPort {
   createExamTemplate(admin: AdminIdentity, courseId: string, input: CmsExamTemplateInput): Promise<CmsExamTemplate>;
   /** Saves version N of the template and of both locales' item versions; `premium` applies to the item at once. */
   updateExamTemplate(admin: AdminIdentity, templateId: string, input: CmsExamTemplateInput): Promise<CmsExamTemplate>;
+  /**
+   * The newest version of each item and locale of the course that still needs a step, or with `versions`
+   * (`itemId.version`) exactly those, in any state. Lessons, exercises, exam questions, then exam templates; an item's lowest version first.
+   */
+  listReview(admin: AdminIdentity, courseId: string, filter: { step?: ReviewStep; versions?: string[] }, page: PageRequest): Promise<Page<CmsReviewEntry>>;
   /** draft → review. */
   submitVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
   /** review → approved; the reviewer must not be the author (403), except the only active admin (ADR-0054). */
@@ -323,6 +330,53 @@ async function setStatus(tx: Sql, itemId: string, version: number, status: strin
     [itemId, version, status, reviewerId, selfApproved],
   );
   return toVersion(rows[0] as VersionRow);
+}
+
+interface PublishJobRow {
+  version: number;
+  status: NonNullable<CmsItem['publishJob']>['status'];
+  error_code: string | null;
+}
+
+/** A retried job keeps its last error code while it is still queued, so the code counts only once the job has failed. */
+const toPublishJob = (r: PublishJobRow): NonNullable<CmsItem['publishJob']> => ({
+  version: r.version,
+  status: r.status,
+  ...(r.status === 'failed' && r.error_code !== null ? { error: r.error_code } : {}),
+});
+
+interface ReviewRow {
+  id: string;
+  item_type: CmsItem['itemType'];
+  question_id: string | null;
+  title: Bilingual | null;
+  /** The start of each locale's text: the question itself for an exercise or exam question. */
+  text: Partial<Bilingual>;
+  version: number;
+  status: string;
+  author_id: string;
+  locales: CmsVersion['locale'][];
+  type_rank: number;
+  lesson_position: number;
+  position: number;
+  job_status: PublishJobRow['status'] | null;
+  error_code: string | null;
+}
+
+function toReviewEntry(r: ReviewRow): CmsReviewEntry {
+  const { en, sv } = r.text;
+  const title = r.title ?? (GRADED_ITEM_TYPES.includes(r.item_type) && typeof en === 'string' && typeof sv === 'string' ? { en, sv } : undefined);
+  return {
+    itemId: r.id,
+    itemType: r.item_type,
+    version: r.version,
+    locales: r.locales,
+    state: versionState(r.status),
+    authorId: r.author_id,
+    ...(title === undefined ? {} : { title }),
+    ...(GRADED_ITEM_TYPES.includes(r.item_type) ? { questionId: r.question_id ?? r.id } : {}),
+    ...(r.job_status === null ? {} : { publishJob: toPublishJob({ version: r.version, status: r.job_status, error_code: r.error_code }) }),
+  };
 }
 
 /** One publish or unpublish at a time per item; the publisher owns the job's later states. */
@@ -738,7 +792,14 @@ export function createContentAdmin(
     async getItem(admin, itemId) {
       assertEditor(admin);
       assertId(itemId);
-      return toItem(await system((tx) => findItem(tx, itemId)));
+      return system(async (tx) => {
+        const found = toItem(await findItem(tx, itemId));
+        const { rows } = await tx.query<PublishJobRow>(
+          `select version, status, error_code from content.publish_jobs where item_id = $1 and action = 'publish' order by created_at desc, id desc limit 1`,
+          [itemId],
+        );
+        return { ...found, ...(rows[0] ? { publishJob: toPublishJob(rows[0]) } : {}) };
+      });
     },
 
     async listVersions(admin, itemId, page) {
@@ -824,6 +885,61 @@ export function createContentAdmin(
       const expiresAt = new Date(now().getTime() + UPLOAD_TTL_SEC * 1000);
       const uploadUrl = await signUpload(assetKey, input.contentType, input.sizeBytes, UPLOAD_TTL_SEC);
       return { uploadUrl, assetKey, expiresAt: iso(expiresAt) };
+    },
+
+    async listReview(admin, courseId, { step, versions }, page) {
+      assertEditor(admin);
+      assertId(courseId);
+      const c = page.cursor;
+      const after = c && [c['type'], c['lesson'], c['position'], c['id'], c['version']];
+      if (after && !after.every((v, i) => (i === 3 ? typeof v === 'string' : Number.isInteger(v)))) {
+        throw problems.validationFailed([{ path: 'cursor', message: 'Invalid cursor' }]);
+      }
+      const rows = await system(async (tx) => {
+        await findCourse(tx, courseId);
+        const result = await tx.query<ReviewRow>(
+          `with newest as (
+             select distinct on (v.item_id, v.locale, k.version) v.item_id, v.locale, v.version, v.status, v.author_id, v.body
+               from content.item_versions v join content.items i on i.id = v.item_id
+               -- The versions asked for are each their own; otherwise only the newest of a locale counts.
+               cross join lateral (select case when $2::text[] is not null then v.version end as version) k
+              where i.course_id = $1 and ($2::text[] is null or v.item_id || '.' || v.version = any($2))
+              order by v.item_id, v.locale, k.version, v.version desc
+           ), entries as (
+             select i.id, i.item_type, i.question_id, i.title, i.position, n.version, n.status, min(n.author_id) as author_id,
+                    array_agg(n.locale order by n.locale) as locales,
+                    jsonb_object_agg(n.locale, left(n.body ->> 'markdown', 200)) as text,
+                    case i.item_type when 'examTemplate' then 3 when 'examQuestion' then 2 when 'lesson' then 0 else 1 end as type_rank,
+                    coalesce(min(l.position), 0) as lesson_position
+               from newest n join content.items i on i.id = n.item_id left join content.items l on l.id = n.body ->> 'lessonId'
+              where n.status = any($3)
+              group by i.id, n.version, n.status
+           ), page as (
+             select * from entries
+              where $4::int is null or (type_rank, lesson_position, position, id, version) > ($4, $5::int, $6::int, $7::text, $8::int)
+              order by type_rank, lesson_position, position, id, version limit $9
+           )
+           select p.*, j.status as job_status, j.error_code
+             from page p
+             left join lateral (
+               select status, error_code from content.publish_jobs
+                where item_id = p.id and version = p.version and action = 'publish' order by created_at desc, id desc limit 1
+             ) j on true
+            order by p.type_rank, p.lesson_position, p.position, p.id, p.version`,
+          [
+            courseId,
+            versions ?? null,
+            step ? [REVIEW_STEPS[step]] : versions ? [...Object.values(REVIEW_STEPS), 'published', 'superseded'] : Object.values(REVIEW_STEPS),
+            ...(after ?? [null, null, null, null, null]),
+            page.limit + 1,
+          ],
+        );
+        return result.rows;
+      });
+      const { items, nextCursor } = buildPage(rows, page.limit, (r) => ({
+        type: r.type_rank, lesson: r.lesson_position, position: r.position, id: r.id, version: r.version,
+      }));
+      return { items: items.map(toReviewEntry), nextCursor };
     },
 
     async submitVersion(admin, itemId, version) {

@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { COURSE, LESSON, WIDGETS, see, useWidgets } from '../journeys/journey.js';
-import { signInAdmin } from '../support/admin.js';
-import { ADMIN_URL, adminIsUp, hasLocalStack, localStack, type Stack } from '../support/stack.js';
+import { signInAdmin, totp } from '../support/admin.js';
+import { ADMIN_URL, SETTLE, adminIsUp, hasLocalStack, localStack, postInternal, type Stack } from '../support/stack.js';
 import { createStudent, type Student } from '../support/student.js';
 import { test } from '../support/test.js';
 
@@ -15,6 +15,7 @@ test.describe('admin console: sign-in and the CMS', () => {
   let stack: Stack;
   let page: Page;
   let admin: Student;
+  let secret: string;
 
   test.beforeAll(async ({ browser }) => {
     test.skip(!(await adminIsUp()), `needs pnpm dev start: the admin app does not answer on ${ADMIN_URL}`);
@@ -33,7 +34,7 @@ test.describe('admin console: sign-in and the CMS', () => {
   });
 
   test('sign-in: the emailed link and a new authenticator open the console', async () => {
-    await signInAdmin(page, admin.email);
+    secret = await signInAdmin(page, admin.email);
   });
 
   test('CMS: the live preview renders maths and every widget', async () => {
@@ -131,13 +132,91 @@ test.describe('admin console: sign-in and the CMS', () => {
     await expect(page.getByRole('checkbox', { name: 'Series / Serier' })).not.toBeChecked();
   });
 
+  test('CMS: a course goes from draft to live on the review page, one code per step, by keyboard', async () => {
+    const [course] = await stack.sql<{ id: string }>('select id from content.courses where created_by = $1 and archived_at is null order by created_at desc limit 1', [admin.userId]);
+    const lessons = await stack.sql<{ id: string }>("select id from content.items where course_id = $1 and item_type = 'lesson' order by position", [course?.id]);
+    // Someone else wrote them: with a second active admin nobody approves their own version (ADR-0054).
+    for (const [i, locale] of [[0, 'en'], [0, 'sv'], [1, 'en']] as const) {
+      await stack.sql(
+        `insert into content.item_versions (item_id, version, locale, body, author_id)
+         select $1, coalesce(max(version), 0) + 1, $2, '{"markdown":"# Limits","changeNote":"e2e"}', $3 from content.item_versions where item_id = $1`,
+        [lessons[i]?.id, locale, course?.id],
+      );
+    }
+    await stack.sql('update content.item_versions v set author_id = $1 from content.items i where i.id = v.item_id and i.course_id = $1', [course?.id]);
+
+    await page.goto(`/content/review?course=${course?.id}`);
+    await see(page.getByRole('row')).toHaveCount(5);
+    const steps = page.getByRole('navigation', { name: 'Next step' });
+    const status = page.getByRole('status');
+    /** Ticks the whole page and runs the step, with the keyboard only. */
+    const press = async (step: string, count: number) => {
+      const all = page.getByRole('checkbox', { name: 'Tick every version on this page' });
+      if (!(await all.isChecked())) {
+        await all.focus();
+        await page.keyboard.press('Space');
+      }
+      const button = page.getByRole('button', { name: `${step} (${count})` });
+      await see(button).toBeVisible();
+      const code = page.getByLabel('Authenticator code');
+      if (await code.isVisible()) await code.fill(totp(secret));
+      await button.focus();
+      await page.keyboard.press('Enter');
+    };
+
+    await steps.getByRole('link', { name: 'Submit for review' }).click();
+    await press('Submit for review', 4);
+    await see(status.first()).toHaveText('Done: 4. Failed: 0. Left, still ticked: 0.');
+    await see(page.getByText('Nothing here needs this step.')).toBeVisible();
+
+    await steps.getByRole('link', { name: 'Approve' }).click();
+    await see(page.getByText(/^Approving means that you have opened the link under Check/)).toBeVisible();
+    await page.getByRole('checkbox', { name: 'Tick every version on this page' }).check();
+    await page.getByLabel('Authenticator code').fill('000000');
+    await page.getByRole('button', { name: 'Approve (4)' }).click();
+    await see(page.locator('p[role=alert]')).toContainText('That authenticator code did not work');
+    await press('Approve', 4);
+    await see(status.first()).toHaveText('Done: 4. Failed: 0. Left, still ticked: 0.');
+
+    // The first lesson's second language waits, and the exercise has no solution yet.
+    await steps.getByRole('link', { name: 'Publish' }).click();
+    await press('Publish', 4);
+    await see(page.getByText('Done: 2. Failed: 1. Left, still ticked: 1.')).toBeVisible();
+    await see(page.getByText(/This item first needs: a solution in English, a solution in Swedish/)).toBeVisible();
+    await see(page.getByRole('region', { name: 'Publishing' })).toBeVisible();
+    await expect(async () => {
+      await postInternal(stack, 'jobs', 'content-publish');
+      await expect(page.getByText('Running: 0. Live: 2. Failed: 0.')).toBeVisible();
+    }).toPass(SETTLE);
+    await press('Publish', 2);
+    await see(page.getByText('Done: 1. Failed: 1. Left, still ticked: 0.')).toBeVisible();
+
+    // A failed publish says why, here and on the item page, and the version can be ticked again.
+    await expect(async () => {
+      await postInternal(stack, 'jobs', 'content-publish');
+      await expect(page.getByText('Running: 0. Live: 1. Failed: 0.')).toBeVisible();
+    }).toPass(SETTLE);
+    const [second] = await stack.sql<{ id: string }>(
+      `with v as (insert into content.item_versions (item_id, version, locale, status, body, author_id, reviewer_id)
+         values ($1, 9, 'sv', 'approved', '{"markdown":"# Serier"}', $2, $3) returning item_id)
+       insert into content.publish_jobs (id, item_id, version, status, error_code, requested_by, finished_at)
+       select admin.new_ulid(), item_id, 9, 'failed', 'CONTEXT_PACK_TOO_LARGE', $3, now() from v returning item_id as id`,
+      [lessons[1]?.id, course?.id, admin.userId],
+    );
+    await page.goto(`/content/review?course=${course?.id}&step=publish`);
+    const row = page.getByRole('row').filter({ hasText: 'The lesson is too long.' });
+    await see(row.getByRole('checkbox')).toBeEnabled();
+    await page.goto(`/content/items/${second?.id}`);
+    await see(page.locator('p[role=alert]')).toHaveText(/^Version 9: Publishing failed. The lesson is too long./);
+  });
+
   test('every console page opens in both languages', async ({ browser }) => {
     const state = await page.context().storageState();
     for (const locale of ['en', 'sv']) {
       const tab = await browser.newPage({ baseURL: ADMIN_URL, locale, storageState: state });
       for (const path of [
         '/', '/sign-in', '/no-access', '/overview', '/users', `/users/${admin.userId}`, `/users/${admin.userId}/billing`, '/gdpr', '/billing', '/maintenance', '/health', '/flags', '/costs', '/audit',
-        '/content', `/content/items/${LESSON}`, '/content/questions', `/content/questions?edit=${QUESTION}`, `/content/questions?course=${COURSE}&lesson=${LESSON}`, `/content/exam-templates?course=${COURSE}`,
+        '/content', `/content/items/${LESSON}`, '/content/questions', `/content/questions?edit=${QUESTION}`, `/content/questions?course=${COURSE}&lesson=${LESSON}`, `/content/exam-templates?course=${COURSE}`, `/content/review?course=${COURSE}&step=approve`,
       ]) {
         await tab.goto(path, { waitUntil: 'networkidle' });
         expect(new URL(tab.url()).pathname, 'not sent elsewhere').toBe(path.split('?')[0]);

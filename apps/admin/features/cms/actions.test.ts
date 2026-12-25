@@ -5,13 +5,15 @@ const verified: string[] = [];
 let codeAccepted = true;
 let reply: { ok: boolean; body?: unknown; code?: string; status?: number; extra?: Record<string, unknown> } = { ok: true, body: {} };
 /** Answers for the next calls, in order, before `reply`. */
-let replies: (typeof reply)[] = [];
+let replies: (typeof reply | Error)[] = [];
 
 vi.mock('../ops/admin-call', () => ({
   requireSection: async () => ({ admin: { adminId: 'A', groups: ['cms-reviewer'] }, title: 'Content' }),
   callAdmin: async (_h: unknown, path: string, init: { method?: string; body?: unknown }, args?: { params: Promise<unknown> }) => {
     calls.push({ path, init, params: await args?.params });
-    return { ...(replies.shift() ?? reply), correlationId: 'corr-1' };
+    const next = replies.shift() ?? reply;
+    if (next instanceof Error) throw next;
+    return { ...next, correlationId: 'corr-1' };
   },
 }));
 vi.mock('@qmath/authz', () => ({
@@ -57,7 +59,8 @@ vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route', 
 vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route', () => ({ POST: vi.fn() }));
 vi.doMock('../../app/api/admin/v1/cms/exam-templates/[templateId]/route', () => ({ PUT: vi.fn() }));
 
-const { attachItem, cmsAction, saveDraft, saveQuestion, saveTemplate } = await import('./actions');
+const { BATCH_MAX } = await import('./batch-limits');
+const { attachItem, cmsAction, runBatch, saveDraft, saveQuestion, saveTemplate } = await import('./actions');
 const ID = '01JTESTCMS00000000000000A1';
 const OTHER = '01JTESTCMS00000000000000A2';
 const form = (fields: Record<string, string | string[]>) => {
@@ -72,6 +75,66 @@ beforeEach(() => {
   codeAccepted = true;
   reply = { ok: true, body: {} };
   replies = [];
+});
+
+describe('runBatch', () => {
+  const id = (n: number) => `01JTESTBATCH${String(n).padStart(14, '0')}`;
+  const press = (step: string, entry: string[], code = '123456') => runBatch({}, form({ step, entry, code }));
+
+  it('checks one code, then runs the step for each version in order through its own route', async () => {
+    expect(await press('approve', [`${id(1)}.1`, `${id(1)}.2`, `${id(2)}.1`])).toEqual({
+      results: [`${id(1)}.1`, `${id(1)}.2`, `${id(2)}.1`].map((entry) => ({ entry, ok: true, ref: 'corr-1' })),
+    });
+    expect(verified).toEqual(['123456']);
+    expect(calls.map((c) => c.path)).toEqual([`/cms/items/${id(1)}/versions/1/approve`, `/cms/items/${id(1)}/versions/2/approve`, `/cms/items/${id(2)}/versions/1/approve`]);
+    await press('submit', [`${id(1)}.1`], '');
+    expect(verified).toHaveLength(1);
+  });
+
+  it('goes on after a refusal and gives each one its reason', async () => {
+    replies = [
+      { ok: false, status: 409, code: 'CONFLICT', extra: { missing: ['solution.sv', '<b>'] } },
+      { ok: false, status: 403, code: 'FORBIDDEN' },
+    ];
+    expect((await press('publish', [`${id(1)}.1`, `${id(2)}.1`, `${id(3)}.1`])).results).toEqual([
+      { entry: `${id(1)}.1`, ok: false, code: 'CONFLICT', missing: ['solution.sv'], ref: 'corr-1' },
+      { entry: `${id(2)}.1`, ok: false, code: 'FORBIDDEN', ref: 'corr-1' },
+      { entry: `${id(3)}.1`, ok: true, ref: 'corr-1' },
+    ]);
+  });
+
+  it('goes on when a route throws, and names that version as failed', async () => {
+    replies = [new Error('database gone')];
+    expect((await press('approve', [`${id(1)}.1`, `${id(2)}.1`])).results).toEqual([
+      { entry: `${id(1)}.1`, ok: false, code: 'INTERNAL' },
+      { entry: `${id(2)}.1`, ok: true, ref: 'corr-1' },
+    ]);
+  });
+
+  it('publishes one version of an item per press', async () => {
+    expect((await press('publish', [`${id(1)}.1`, `${id(1)}.2`, `${id(2)}.1`])).results?.map((r) => r.code ?? r.ok)).toEqual([true, 'WAITING', true]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('stops at the cap and at the time budget, leaving the rest out of the results', async () => {
+    const many = Array.from({ length: BATCH_MAX + 5 }, (_, i) => `${id(i)}.1`);
+    expect((await press('submit', many)).results).toHaveLength(BATCH_MAX);
+    const clock = vi.spyOn(Date, 'now');
+    let t = 0;
+    clock.mockImplementation(() => (t += 6_000));
+    expect((await press('submit', many)).results).toHaveLength(2);
+    clock.mockRestore();
+  });
+
+  it('runs nothing for a refused code, another step or a malformed entry', async () => {
+    codeAccepted = false;
+    expect(await press('publish', [`${id(1)}.1`])).toEqual({ error: 'CODE_REJECTED' });
+    for (const [step, entry] of [['reject', `${id(1)}.1`], ['toString', `${id(1)}.1`], ['submit', `${id(1)}.0`], ['submit', '../courses'], ['submit', `${id(1)}/1`]] as const) {
+      expect(await press(step, [entry])).toEqual({ error: 'VALIDATION_FAILED' });
+    }
+    expect(await press('submit', [])).toEqual({ error: 'VALIDATION_FAILED' });
+    expect(calls).toEqual([]);
+  });
 });
 
 describe('cmsAction', () => {
