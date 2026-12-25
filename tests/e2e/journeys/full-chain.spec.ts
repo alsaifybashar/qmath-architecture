@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
-import { freshTotp, signInAdmin } from '../support/admin.js';
+import { freshTotp, signInAdmin, takeOffline } from '../support/admin.js';
 import { ADMIN_URL, SETTLE, WEB_URL, adminIsUp, hasLocalStack, localStack, postInternal, pump, webIsUp, type Stack } from '../support/stack.js';
 import { createStudent, type Student } from '../support/student.js';
 import { test } from '../support/test.js';
@@ -69,7 +69,7 @@ test.describe('full chain: import → review → publish → lesson → exam →
 
   test.afterAll(async () => {
     try {
-      if (courseId) await takeOffline();
+      if (courseId) await takeOffline(stack, author, courseId);
     } finally {
       if (admin) await stack.sql('update admin.admins set disabled_at = now() where user_id = $1', [admin.userId]);
       if (others.length > 0) await stack.sql('update admin.admins set disabled_at = null where admin_id = any ($1)', [others]);
@@ -78,22 +78,6 @@ test.describe('full chain: import → review → publish → lesson → exam →
       await stack?.end();
     }
   });
-
-  /** Unpublishes the course as an admin does, so the other suites find only the seeded lessons and a re-run starts clean. */
-  async function takeOffline(): Promise<void> {
-    const live = await stack.sql<{ id: string }>('select id from content.items where course_id = $1 and published_version is not null and unpublished_at is null', [courseId]);
-    for (const { id } of live) {
-      const res = await author.request.post(`/api/admin/v1/cms/items/${id}/unpublish`, { headers: { origin: ADMIN_URL } });
-      expect(res.status(), await res.text()).toBe(200);
-    }
-    await expect(async () => {
-      await postInternal(stack, 'jobs', 'content-publish');
-      await pump(stack, ['content', 'exams', 'adaptive']);
-      expect(await stack.sql("select 1 from content.publish_jobs j join content.items i on i.id = j.item_id where i.course_id = $1 and j.status in ('queued', 'running')", [courseId])).toHaveLength(0);
-      expect(await stack.sql('select 1 from adaptive.topic_items where course_id = $1 and unpublished_at is null', [courseId])).toHaveLength(0);
-    }).toPass(SETTLE);
-    await stack.sql('update content.courses set archived_at = now() where id = $1', [courseId]);
-  }
 
   /** Ticks every version on the review page and runs the step, with a new code where the step asks for one. */
   async function runStep(step: 'Submit for review' | 'Approve' | 'Publish', count: number): Promise<void> {

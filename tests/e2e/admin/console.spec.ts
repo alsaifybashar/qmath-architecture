@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { COURSE, LESSON, WIDGETS, see, useWidgets } from '../journeys/journey.js';
-import { signInAdmin, totp } from '../support/admin.js';
+import { signInAdmin, takeOffline, totp } from '../support/admin.js';
 import { ADMIN_URL, SETTLE, adminIsUp, hasLocalStack, localStack, postInternal, type Stack } from '../support/stack.js';
 import { createStudent, type Student } from '../support/student.js';
 import { test } from '../support/test.js';
@@ -26,12 +26,16 @@ test.describe('admin console: sign-in and the CMS', () => {
     page = await browser.newPage({ baseURL: ADMIN_URL });
   });
   test.afterAll(async () => {
-    // The course the CMS test made is hidden, so runs do not fill the list; its author is this run's admin.
-    if (admin) await stack.sql('update content.courses set archived_at = now() where created_by = (select admin_id from admin.admins where user_id = $1)', [admin.userId]);
-    // The account stays like every e2e student, without its admin rights.
-    if (admin) await stack.sql('update admin.admins set disabled_at = now() where user_id = $1', [admin.userId]);
-    await page?.close();
-    await stack?.end();
+    try {
+      // The courses these tests made; created_by is the admin's qm:uid.
+      const courses = admin ? await stack.sql<{ id: string }>('select id from content.courses where created_by = $1 and archived_at is null', [admin.userId]) : [];
+      for (const { id } of courses) await takeOffline(stack, page, id);
+    } finally {
+      // The account stays like every e2e student, without its admin rights.
+      if (admin) await stack.sql('update admin.admins set disabled_at = now() where user_id = $1', [admin.userId]);
+      await page?.close();
+      await stack?.end();
+    }
   });
 
   test('sign-in: the emailed link and a new authenticator open the console', async () => {
