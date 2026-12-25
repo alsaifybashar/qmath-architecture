@@ -23,3 +23,6 @@
 - **Accepted risk:** nobody else checks the maths. A wrong answer key or solution can reach students. The author works through the reviewer's checklist (authoring-guide §5) before approving.
 - `self_approved` shows which versions had no second reader, so they can be reviewed later.
 - A second active admin without `cms-reviewer` ends the exception, and then nobody can approve the maintainer's versions. Give the second admin that role together with `cms-editor`.
+- Two known limits, both accepted:
+  - The check runs just before the approval, without a lock on `admin.admins`. An admin added in the same moment does not stop an approval already under way. It is still marked.
+  - `self_approved` looks at who saved the item version. If one admin attaches a question that another wrote, the writer can approve that item and it is not marked. This needs two admins and existed before this ADR.
