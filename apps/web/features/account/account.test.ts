@@ -19,6 +19,7 @@ let origin: string | null = 'https://app.example';
 vi.mock('@qmath/authz', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createSessionClient: () => ({ auth }),
+  sendAuthLink: (_store: unknown, send: (a: typeof auth) => unknown) => send(auth),
   sessionAccessToken: async () => 'access-token',
   refreshSession: (request: Request) => refreshSession(request),
 }));

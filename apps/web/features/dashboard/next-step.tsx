@@ -10,9 +10,9 @@ import type { DashboardMessages } from './messages';
 /** What to do without a recommendation: `courses` is the safe answer whenever something is unknown. */
 export type Step = { kind: 'lesson'; courseId: string; lessonId: string; title: string } | { kind: 'courses' | 'allDone' | 'noCourses' };
 
-const COURSES: Step = { kind: 'courses' };
+export const COURSES: Step = { kind: 'courses' };
 
-/** The first unfinished lesson, in course order, of the only course or else of the first started one. */
+/** The first unfinished lesson, in course order, that this student can open: in the only course, or else in the started ones, last used first. */
 export async function findNextStep(
   locale: Locale,
   courses: readonly Pick<Catalog['courses'][number], 'courseId'>[],
@@ -21,10 +21,12 @@ export async function findNextStep(
   if (courses.length === 0) return { kind: 'noCourses' };
   const counts = await load.counts(locale);
   if (counts === undefined) return COURSES;
+  const listed = courses.map((c) => c.courseId);
   let finished = 0;
-  for (const { courseId } of courses) {
+  let premium: boolean | undefined;
+  // The API lists the last used course first.
+  for (const courseId of listed.length === 1 ? listed : [...counts.keys()].filter((id) => listed.includes(id))) {
     const count = counts.get(courseId);
-    if (count === undefined && courses.length > 1) continue;
     if (count && count.total > 0 && count.done >= count.total) {
       finished++;
       continue;
@@ -32,13 +34,20 @@ export async function findNextStep(
     const [outline, done] = await Promise.all([load.bundle(outlinePath(locale, courseId), isOutline), load.done(courseId)]);
     if (outline.state !== 'ok' || done === undefined) return COURSES;
     const lessons = lessonsOf(outline.data);
-    const next = lessons.find((l) => !done.has(l.lessonId));
-    if (next) {
-      // A premium lesson this student cannot open is no next step.
-      if (next.premium && (await load.bundle(next.bundlePath ?? '', isLesson)).state !== 'ok') return COURSES;
+    const open = lessons.filter((l) => !done.has(l.lessonId));
+    for (const next of open) {
+      if (next.premium) {
+        // Asked once: the entitlement is the same for every premium lesson.
+        if (premium === undefined) {
+          const { state } = await load.bundle(next.bundlePath ?? '', isLesson);
+          if (state === 'error') return COURSES;
+          premium = state === 'ok';
+        }
+        if (!premium) continue;
+      }
       return { kind: 'lesson', courseId, lessonId: next.lessonId, title: next.title };
     }
-    if (lessons.length > 0) finished++;
+    if (lessons.length > 0 && open.length === 0) finished++;
   }
   return finished === courses.length ? { kind: 'allDone' } : COURSES;
 }

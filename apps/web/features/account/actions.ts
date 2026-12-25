@@ -8,7 +8,7 @@ import { DELETE as deleteMe, PATCH as patchMe } from '../../app/api/profile/v1/m
 import type { Locale } from '../../i18n/config';
 import type { ResultKey } from './messages';
 import { enabledProviders } from './providers';
-import { accountPath, callRoute, formLocale, homePath, mfaPath, requireSignedIn, sessionClient, signInPath } from './session';
+import { accountPath, callRoute, formLocale, homePath, mailLink, mfaPath, requireSignedIn, sessionClient, signInPath } from './session';
 
 export interface ActionState {
   result?: ResultKey;
@@ -63,7 +63,7 @@ export async function signUp(_: ActionState, formData: FormData): Promise<Action
   const locale = formLocale(formData);
   const emailRedirectTo = await callbackUrl(homePath(locale));
   if (emailRedirectTo === undefined) return { result: 'failed' };
-  const { error } = await (await sessionClient()).auth.signUp({ email: text(formData, 'email'), password, options: { emailRedirectTo, data: { locale } } });
+  const { error } = await mailLink((auth) => auth.signUp({ email: text(formData, 'email'), password, options: { emailRedirectTo, data: { locale } } }));
   if (error === null) return { result: 'signUpSent' };
   return { result: error.code === 'weak_password' ? 'passwordTooShort' : 'failed' };
 }
@@ -71,14 +71,14 @@ export async function signUp(_: ActionState, formData: FormData): Promise<Action
 /** The same answer whatever happens: an error can only mean that the address has an account waiting for confirmation. */
 export async function resendConfirmation(_: ActionState, formData: FormData): Promise<ActionState> {
   const emailRedirectTo = await callbackUrl(homePath(formLocale(formData)));
-  if (emailRedirectTo !== undefined) await (await sessionClient()).auth.resend({ type: 'signup', email: text(formData, 'email'), options: { emailRedirectTo } });
+  if (emailRedirectTo !== undefined) await mailLink((auth) => auth.resend({ type: 'signup', email: text(formData, 'email'), options: { emailRedirectTo } }));
   return { result: 'confirmationSent' };
 }
 
 /** The same answer whether or not the address has an account. The link signs in and opens the password form. */
 export async function requestPasswordReset(_: ActionState, formData: FormData): Promise<ActionState> {
   const redirectTo = await callbackUrl(`${accountPath(formLocale(formData))}#password`);
-  if (redirectTo !== undefined) await (await sessionClient()).auth.resetPasswordForEmail(text(formData, 'email'), { redirectTo });
+  if (redirectTo !== undefined) await mailLink((auth) => auth.resetPasswordForEmail(text(formData, 'email'), { redirectTo }));
   return { result: 'resetSent' };
 }
 

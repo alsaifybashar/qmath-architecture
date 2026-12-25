@@ -40,6 +40,10 @@ describe('findNextStep', () => {
     expect(await find(['A', 'B'], { counts: { A: { done: 3, total: 3 }, B: { done: 0, total: 3 } } })).toEqual(lessonStep('B', '1'));
   });
 
+  it('prefers the last used course, which the API lists first, and ignores an unpublished one', async () => {
+    expect(await find(['A', 'B'], { counts: { gone: { done: 1, total: 3 }, B: { done: 1, total: 3 }, A: { done: 1, total: 3 } } })).toEqual(lessonStep('B', '1'));
+  });
+
   it('sends the student to the course list when none of several is started, or only finished ones are', async () => {
     expect(await find(['A', 'B'])).toEqual({ kind: 'courses' });
     expect(await find(['A', 'B'], { counts: { A: { done: 3, total: 3 } } })).toEqual({ kind: 'courses' });
@@ -63,6 +67,11 @@ describe('findNextStep', () => {
     const premium = outline([lesson('1', true)]);
     expect(await find(['A'], { outline: premium })).toEqual(lessonStep('A', '1'));
     expect(await find(['A'], { outline: premium, lesson: 'premium' })).toEqual({ kind: 'courses' });
+    expect(await find(['A'], { outline: premium, lesson: 'error' })).toEqual({ kind: 'courses' });
+  });
+
+  it('passes locked premium lessons to a later free one', async () => {
+    expect(await find(['A'], { outline: outline([lesson('1', true), lesson('2', true)], [lesson('3')]), lesson: 'premium' })).toEqual(lessonStep('A', '3'));
   });
 
   it('knows when no course is published', async () => {

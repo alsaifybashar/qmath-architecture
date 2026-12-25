@@ -14,7 +14,7 @@ async function signInPage(authProviders: string | undefined, query: { auth?: str
 describe('a failed email link', () => {
   it('is explained on the sign-in page, with a way to get a new one', async () => {
     const html = await signInPage(undefined, { auth: 'failed' });
-    expect(html).toContain('We could not sign you in.');
+    expect(html).toContain('The sign-in was not completed.');
     expect(html).toContain('id="resend-email"');
     expect(html).toContain('id="reset-email"');
     expect(await signInPage(undefined)).not.toContain('resend-email');
