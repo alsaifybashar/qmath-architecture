@@ -53,6 +53,7 @@
 }
 
 .qm-exercise .qm-exam-answer label,
+.qm-exercise .qm-exam-help,
 .qm-exercise legend {
   color: var(--qm-muted);
   font-size: var(--qm-text-sm);
@@ -105,17 +106,33 @@
   margin: 0;
 }
 
-/* Answer, then unit, each with its label above; the refusal goes under both. */
+/* Answer, then unit, each with its label above; the typing help goes between, and the refusal under both. */
 @media (min-width: 40rem) {
   .qm-exercise .qm-exam-answer:has(> input) {
-    grid-template-rows: auto auto;
+    grid-template-rows: auto auto auto;
     grid-template-columns: 16rem;
     grid-auto-columns: 8rem;
     grid-auto-flow: column;
   }
 
+  .qm-exercise .qm-exam-answer > label {
+    grid-row: 1;
+  }
+
+  .qm-exercise .qm-exam-answer > input {
+    grid-row: 3;
+  }
+
+  .qm-exercise .qm-exam-help {
+    grid-area: 2 / 1;
+  }
+
+  .qm-exercise .qm-exam-answer:has(> input ~ input) > .qm-exam-help {
+    grid-column-end: span 2;
+  }
+
   .qm-exercise .qm-exam-answer > [role='alert'] {
-    grid-area: 3 / 1 / auto / span 2;
+    grid-area: 4 / 1 / auto / span 2;
   }
 }
 

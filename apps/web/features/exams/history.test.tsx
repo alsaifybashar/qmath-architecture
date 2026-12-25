@@ -49,14 +49,21 @@ describe('UnsentView', () => {
 
 describe('AnswerInput', () => {
   const q: ExamQuestion = { questionId: 'Q', type: 'numeric', stem: '', maxScore: 1 };
-  const render = (note?: string, rejected = false) => renderToStaticMarkup(<AnswerInput q={q} draft={{ text: '1/3' }} onChange={() => {}} rejected={rejected} note={note} m={m} />);
+  const render = (note?: string, rejected = false, text = '1/3') => renderToStaticMarkup(<AnswerInput q={q} draft={{ text }} onChange={() => {}} rejected={rejected} note={note} m={m} />);
 
   it('ties the note to the field, and shows none otherwise', () => {
-    expect(render(m.unreadable)).toMatch(/aria-invalid="true" aria-describedby="answer-Q-error"/);
+    expect(render(m.unreadable)).toMatch(/aria-invalid="true" aria-describedby="answer-Q-help answer-Q-error"/);
     expect(render(m.unreadable)).toContain(`id="answer-Q-error" class="qm-exam-problem"> ${m.unreadable}`);
     expect(render(m.earlierCounts, true)).toContain(`role="alert" class="qm-exam-problem">${m.rejected} ${m.earlierCounts}`);
     expect(render(m.unreadable)).toContain('id="answer-Q-unit" type="text" autoComplete="off" aria-describedby="answer-Q-error"');
-    expect(render()).toContain('aria-invalid="false"');
+    expect(render()).toContain('aria-invalid="false" aria-describedby="answer-Q-help"');
+    expect(render()).toContain(`id="answer-Q-help" class="qm-exam-help">${m.typing.numeric}`);
     expect(render()).not.toContain('answer-Q-error');
+  });
+
+  it('shows how a comma was read, and only then', () => {
+    expect(render(undefined, false, '1,000')).toContain('Läses som 1<');
+    expect(render(undefined, false, '-2,50')).toContain('Läses som -2,5<');
+    for (const text of ['2.5', '1,000,000', '']) expect(render(undefined, false, text)).not.toContain('Läses som');
   });
 });

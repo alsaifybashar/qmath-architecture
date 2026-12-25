@@ -31,6 +31,9 @@ export interface ExamMessages {
   question: (n: number, total: number) => string;
   answerLabel: string;
   unitLabel: string;
+  /** How to type an answer, by question type. */
+  typing: Record<'numeric' | 'symbolic', string>;
+  readAs: (value: number) => string;
   trueLabel: string;
   falseLabel: string;
   noOptions: string;
@@ -107,6 +110,8 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     question: (n, total) => `Question ${n} of ${total}`,
     answerLabel: 'Your answer',
     unitLabel: 'Unit',
+    typing: { numeric: 'A decimal number, such as 2.5 or 2,5. No fractions.', symbolic: 'Type maths like this: x^2, sqrt(2), pi, 1/2, 2*x' },
+    readAs: (value) => `Read as ${value}`,
     trueLabel: 'True',
     falseLabel: 'False',
     noOptions: 'The options for this question could not be loaded.',
@@ -185,6 +190,8 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     question: (n, total) => `Fråga ${n} av ${total}`,
     answerLabel: 'Ditt svar',
     unitLabel: 'Enhet',
+    typing: { numeric: 'Ett decimaltal, till exempel 2,5 eller 2.5. Inga bråk.', symbolic: 'Skriv matematik så här: x^2, sqrt(2), pi, 1/2, 2*x' },
+    readAs: (value) => `Läses som ${String(value).replace('.', ',')}`,
     trueLabel: 'Sant',
     falseLabel: 'Falskt',
     noOptions: 'Svarsalternativen kunde inte laddas.',

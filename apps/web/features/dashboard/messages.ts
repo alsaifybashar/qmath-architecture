@@ -5,6 +5,11 @@ export interface DashboardMessages {
   start: string;
   later: string;
   noRecommendation: string;
+  toCourses: string;
+  nextLesson: (title: string) => string;
+  allDone: string;
+  toExams: string;
+  noCourses: string;
   progressHeading: string;
   progressLabel: (first: string, last: string, from: number, to: number) => string;
   noProgress: string;
@@ -27,7 +32,12 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     studyNext: 'Study next',
     start: 'Start',
     later: 'Remind me tomorrow',
-    noRecommendation: 'You are up to date. Pick any course to keep going.',
+    noRecommendation: 'Choose a course to study next.',
+    toCourses: 'See the courses',
+    nextLesson: (title) => `Next lesson: ${title}`,
+    allDone: 'You have done every lesson. Test yourself with an exam.',
+    toExams: 'Go to the exams',
+    noCourses: 'The first courses are on their way.',
     progressHeading: 'Progress over time',
     progressLabel: (a, b, from, to) => `Mastery from ${a} to ${b}: ${from} % to ${to} %`,
     noProgress: 'Your progress appears here after your first lessons and exercises.',
@@ -48,7 +58,12 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     studyNext: 'Plugga härnäst',
     start: 'Börja',
     later: 'Påminn mig i morgon',
-    noRecommendation: 'Du är i fas. Välj valfri kurs för att fortsätta.',
+    noRecommendation: 'Välj en kurs att plugga härnäst.',
+    toCourses: 'Se kurserna',
+    nextLesson: (title) => `Nästa lektion: ${title}`,
+    allDone: 'Du är klar med alla lektioner. Testa dig med ett prov.',
+    toExams: 'Gå till proven',
+    noCourses: 'De första kurserna är på väg.',
     progressHeading: 'Framsteg över tid',
     progressLabel: (a, b, from, to) => `Behärskning från ${a} till ${b}: ${from} % till ${to} %`,
     noProgress: 'Dina framsteg visas här efter dina första lektioner och övningar.',

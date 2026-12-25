@@ -1,6 +1,6 @@
 'use server';
 
-import { createSessionClient } from '@qmath/authz';
+import { createSessionClient, sendAuthLink } from '@qmath/authz';
 import { logJson } from '@qmath/server/next';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -19,10 +19,9 @@ export async function requestSignInLink(formData: FormData): Promise<void> {
   // Next accepts a Server Action only when Origin matches the host, so this is the admin app's own origin.
   const origin = (await headers()).get('origin');
   if (EMAIL.test(email) && origin !== null) {
-    const { error } = await createSessionClient(await cookies()).auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: false, emailRedirectTo: `${origin}/auth/callback?next=/mfa` },
-    });
+    const { error } = await sendAuthLink(await cookies(), (auth) =>
+      auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${origin}/auth/callback?next=/mfa` } }),
+    );
     if (error !== null) logJson({ level: 'warn', msg: 'admin sign-in link not sent', code: error.code ?? 'unknown' });
   }
   redirect('/sign-in?sent=1');

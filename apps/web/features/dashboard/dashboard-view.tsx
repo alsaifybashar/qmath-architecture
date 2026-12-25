@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { catalogPath, isCatalog } from '../lessons/bundles';
+import { catalogPath, isCatalog, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { dashboardApi, progressLine, studyHref, topicNames, type Dashboard, type Recommendation } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
+import { COURSES, NextStep, StepView } from './next-step';
 
 const CHART = { width: 600, height: 220 } as const;
 const percent = (x: number) => Math.round(x * 100);
@@ -88,67 +89,97 @@ export function Progress({ points, locale, m }: { points: Dashboard['progress'];
   );
 }
 
+/** `later`: the student put the recommendation off and there is no other, so no lesson is suggested in its place. */
+export type Next = Recommendation | 'later' | null;
+
+/** Puts `rec` off until tomorrow and gives what to show instead; undefined when that failed. */
+export async function putOff(rec: Recommendation, api: Pick<typeof dashboardApi, 'dismiss' | 'recommendations'> = dashboardApi): Promise<Next | undefined> {
+  const dismissed = await api.dismiss(rec.recommendationId, 1);
+  if (!dismissed.ok) return undefined;
+  const more = await api.recommendations();
+  return (more.ok ? more.body.items.find((r) => r.recommendationId !== rec.recommendationId) : undefined) ?? 'later';
+}
+
+// Long enough that a normal load goes straight to the recommendation.
+const SLOW_MS = 1_500;
+
 /**
  * The smart dashboard (FR-ADP-03): progress over time, strengths and weaknesses, study habits and streak, and the
- * "study next" action. If the adaptive module is down, it says so in one line and the rest of the app is untouched.
+ * "study next" action. If the adaptive module is down or slow, the next step comes from the static content instead.
  */
 export function DashboardView({ locale }: { locale: Locale }) {
-  const m = dashboardMessages(locale);
-  const [dashboard, setDashboard] = useState<Dashboard | 'signedOut' | 'failed'>();
-  const [next, setNext] = useState<Recommendation | null>();
+  const [dashboard, setDashboard] = useState<DashboardState>();
+  const [next, setNext] = useState<Next>(null);
+  const [slow, setSlow] = useState(false);
   const [busy, setBusy] = useState(false);
   const nextHeading = useRef<HTMLHeadingElement>(null);
   const catalog = useBundle(catalogPath(locale), isCatalog);
 
   useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
     void dashboardApi.dashboard().then((r) => {
       setDashboard(r.ok ? r.body : loadFailure(r.status));
       if (r.ok) setNext(r.body.topRecommendation ?? null);
     });
+    return () => clearTimeout(timer);
   }, []);
 
   async function later(rec: Recommendation) {
     setBusy(true);
-    const dismissed = await dashboardApi.dismiss(rec.recommendationId, 1);
-    const more = dismissed.ok ? await dashboardApi.recommendations() : undefined;
+    const instead = await putOff(rec);
     setBusy(false);
-    if (!dismissed.ok) return;
-    setNext(more?.ok ? (more.body.items.find((r) => r.recommendationId !== rec.recommendationId) ?? null) : null);
+    if (instead === undefined) return;
+    setNext(instead);
     nextHeading.current?.focus();
   }
 
-  if (dashboard === undefined) return <p role="status">{m.loading}</p>;
+  return <DashboardPage {...{ locale, dashboard, next, slow, busy, catalog, nextHeading }} onLater={(rec) => void later(rec)} />;
+}
+
+type DashboardState = Dashboard | 'signedOut' | 'failed' | undefined;
+interface PageProps {
+  locale: Locale;
+  dashboard: DashboardState;
+  next: Next;
+  slow: boolean;
+  busy: boolean;
+  catalog: Loaded<Catalog>;
+  nextHeading?: Ref<HTMLHeadingElement>;
+  onLater: (rec: Recommendation) => void;
+}
+
+export function DashboardPage({ locale, dashboard, next, slow, busy, catalog, nextHeading, onLater }: PageProps) {
+  const m = dashboardMessages(locale);
   if (dashboard === 'signedOut') return <SignInPrompt locale={locale} />;
-  if (dashboard === 'failed') {
-    return (
-      <p role="status" className="qm-notice">
-        {m.hidden}
-      </p>
-    );
-  }
-  const names = catalog.state === 'ok' ? topicNames(catalog.data) : undefined;
-  const { progress, strengths, weaknesses, studyHabits, streak } = dashboard;
   return (
     <div className="qm-dash">
+      {typeof dashboard === 'object' ? null : (
+        <p role="status" className={dashboard === 'failed' ? 'qm-notice' : undefined}>
+          {dashboard === 'failed' ? m.hidden : m.loading}
+        </p>
+      )}
+      {dashboard === undefined && !slow ? null : (
       <section className="qm-card qm-dash-next" aria-labelledby="qm-next">
         <div>
         <h2 id="qm-next" ref={nextHeading} tabIndex={-1}>
           {m.studyNext}
         </h2>
-        {next ? (
+        {typeof next === 'object' && next !== null ? (
           <>
             <p>{next.reason[locale]}</p>
             <p className="qm-actions">
               <a className="qm-button" href={studyHref(locale, next)}>
                 {m.start}
               </a>
-              <button type="button" disabled={busy} onClick={() => void later(next)}>
+              <button type="button" disabled={busy} onClick={() => onLater(next)}>
                 {m.later}
               </button>
             </p>
           </>
+        ) : next === 'later' ? (
+          <StepView step={COURSES} locale={locale} m={m} />
         ) : (
-          <p>{m.noRecommendation}</p>
+          <NextStep catalog={catalog} locale={locale} m={m} />
         )}
         </div>
         <svg aria-hidden="true" viewBox="0 0 300 220" fill="none">
@@ -158,6 +189,17 @@ export function DashboardView({ locale }: { locale: Locale }) {
           <circle cx="180" cy="150" r="6" fill="var(--qm-accent)" />
         </svg>
       </section>
+      )}
+      {typeof dashboard === 'object' ? <Insights dashboard={dashboard} catalog={catalog} locale={locale} m={m} /> : null}
+    </div>
+  );
+}
+
+function Insights({ dashboard, catalog, locale, m }: { dashboard: Dashboard; catalog: Loaded<Catalog>; locale: Locale; m: DashboardMessages }) {
+  const names = catalog.state === 'ok' ? topicNames(catalog.data) : undefined;
+  const { progress, strengths, weaknesses, studyHabits, streak } = dashboard;
+  return (
+    <>
       <section className="qm-card qm-dash-progress" aria-labelledby="qm-progress">
         <h2 id="qm-progress">{m.progressHeading}</h2>
         <Progress points={progress} locale={locale} m={m} />
@@ -191,6 +233,6 @@ export function DashboardView({ locale }: { locale: Locale }) {
       </section>
       <Topics heading={m.strengths} items={strengths} names={names} m={m} strong />
       <Topics heading={m.weaknesses} items={weaknesses} names={names} m={m} />
-    </div>
+    </>
   );
 }

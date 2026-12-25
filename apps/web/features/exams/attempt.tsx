@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import type { Draft } from './answers';
+import { toAnswer, type Draft } from './answers';
 import type { ExamQuestion } from './api';
 import { createAttemptSession } from './attempt-session';
 import { formatClock, secondsLeft } from './clock';
@@ -34,9 +34,19 @@ export function AnswerInput({ q, draft, onChange, rejected, note, m }: { q: Exam
       </fieldset>
     );
   }
+  const typing = q.type === 'numeric' || q.type === 'symbolic' ? m.typing[q.type] : undefined;
+  // "1,000" is 1 here, so a comma is never read in silence.
+  const read = q.type === 'numeric' && draft.text.includes(',') ? toAnswer('numeric', { text: draft.text }) : undefined;
+  const readAs = typeof read === 'number' ? m.readAs(read) : null;
+  const help = typing === undefined ? undefined : `${id}-help`;
   return (
     <p className="qm-exam-answer">
       <label htmlFor={id}>{m.answerLabel}</label>
+      {typing === undefined ? null : (
+        <span id={help} className="qm-exam-help">
+          {typing} <span aria-live="polite">{readAs}</span>
+        </span>
+      )}
       {q.type === 'symbolic' || q.type === 'numeric' ? (
         <input
           id={id}
@@ -45,7 +55,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, m }: { q: Exam
           autoComplete="off"
           maxLength={MAX_LENGTH[q.type]}
           aria-invalid={invalid}
-          aria-describedby={error}
+          aria-describedby={[help, error].filter(Boolean).join(' ') || undefined}
           value={draft.text}
           onChange={(e) => onChange({ ...draft, text: e.target.value })}
         />
