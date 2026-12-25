@@ -93,6 +93,8 @@ export default async function ContentPage({
               {' '}
               <Link href={`/content/exam-templates?course=${c.courseId}`}>{m.examTemplates}</Link>
               {' '}
+              <Link href={`/content/import?course=${c.courseId}`}>{m.imports.title}</Link>
+              {' '}
               <Link href={`/content/review?course=${c.courseId}`}>{m.batch.link}</Link>
             </p>
             <details>

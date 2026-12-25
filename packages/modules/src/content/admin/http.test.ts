@@ -276,6 +276,30 @@ describe('CMS routes', () => {
     expect(portCalls).toEqual([]);
   });
 
+  it('checks an import file against the contract, and refuses aiGraded, exercises without a lesson and an empty file', async () => {
+    const { api, portCalls, audits } = build(['cms-editor']);
+    const name = { en: 'Limits', sv: 'Gränsvärden' };
+    const imported = { type: 'tf', stem: name, answerKey: true, topics: [name] };
+    const lesson = { title: name, chapter: name, versions: { en: { body: 'x' }, sv: { body: 'x', widgets: [{ type: 'steps' }] } } };
+    const send = async (body: object) => (await invoke(api.importCmsFile, req(`/courses/${COURSE}/import`, 'POST', body), args({ courseId: COURSE }))).status;
+    const file = { lesson, exercises: [imported], examQuestions: [imported], examTemplate: { title: name, durationSec: 60, questionCount: 1, passRatio: 0.5 } };
+    expect(await send({ ...file, lesson: { ...lesson, title: { en: ' Limits ', sv: 'Gränsvärden' } } })).toBe(201);
+    expect(portCalls).toEqual([['importFile', COURSE, file]]);
+    expect(audits.some((a) => a.action === 'cms.course.import' && a.targetType === 'course' && a.targetId === COURSE)).toBe(true);
+    for (const bad of [
+      {},
+      { exercises: [imported] },
+      { examQuestions: [{ ...imported, type: 'aiGraded' }] },
+      { examQuestions: [{ ...imported, topics: [] }] },
+      { examQuestions: [{ ...imported, topicIds: [QID] }] },
+      { examQuestions: [{ ...imported, stem: { en: ' ', sv: 'x' } }] },
+      { lesson: { ...lesson, versions: { en: { body: 'x' } } } },
+    ]) expect(await send(bad)).toBe(400);
+    expect(portCalls).toHaveLength(1);
+    const reviewer = build(['cms-reviewer']);
+    expect((await invoke(reviewer.api.importCmsFile, req(`/courses/${COURSE}/import`, 'POST', file), args({ courseId: COURSE }))).status).toBe(403);
+  });
+
   it('lists, creates and updates exam templates against CmsExamTemplateWrite, editors only (ADR-0045)', async () => {
     const { api, portCalls, audits } = build(['cms-editor']);
     const TID = ITEM;
