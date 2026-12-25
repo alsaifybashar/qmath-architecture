@@ -25,11 +25,11 @@ const versionRow = (over: Record<string, unknown> = {}) => ({
 const FOREIGN_TOPIC = '01JTESTT0P1C0000000000000Z';
 
 /** Every topic but `FOREIGN_TOPIC` belongs to the course at hand. */
-function setup(respond: (text: string, values: readonly unknown[]) => unknown[] = () => []) {
+function setup(respond: (text: string, values: readonly unknown[]) => unknown[] = () => [], isOnlyActiveAdmin?: (adminId: string) => Promise<boolean>) {
   const { db, calls } = fakeDb((text, values) =>
     text.startsWith('select id from content.topics') ? (values[1] as string[]).filter((id) => id !== FOREIGN_TOPIC).map((id) => ({ id })) : respond(text, values),
   );
-  return { port: createContentAdmin(db), calls };
+  return { port: createContentAdmin(db, isOnlyActiveAdmin), calls };
 }
 
 async function code(promise: Promise<unknown>): Promise<string> {
@@ -235,7 +235,7 @@ describe('content admin port', () => {
       const { port, calls } = withVersion('draft');
       await port.submitVersion(EDITOR, ITEM, 1);
       expect(calls[0]?.text).toContain('for update');
-      expect(calls[1]?.values.slice(2)).toEqual(['review', null]);
+      expect(calls[1]?.values.slice(2)).toEqual(['review', null, false]);
       expect(await code(withVersion('approved').port.submitVersion(EDITOR, ITEM, 1))).toBe('CONFLICT');
       expect(await code(setup().port.submitVersion(EDITOR, ITEM, 1))).toBe('NOT_FOUND');
     });
@@ -243,15 +243,41 @@ describe('content admin port', () => {
     it('approves as a different reviewer, never the author', async () => {
       const { port, calls } = withVersion('review');
       await port.approveVersion(REVIEWER, ITEM, 1);
-      expect(calls[1]?.values.slice(2)).toEqual(['approved', REVIEWER.adminId]);
+      expect(calls[1]?.values.slice(2)).toEqual(['approved', REVIEWER.adminId, false]);
       const self: AdminIdentity = { adminId: EDITOR.adminId, groups: ['cms-editor', 'cms-reviewer'] };
       expect(await code(withVersion('review').port.approveVersion(self, ITEM, 1))).toBe('FORBIDDEN');
+    });
+
+    it('lets the author approve only when the admin module says they are the only active admin (ADR-0054)', async () => {
+      const self: AdminIdentity = { adminId: EDITOR.adminId, groups: ['cms-editor', 'cms-reviewer'] };
+      const asked: string[] = [];
+      const review = (answer: () => Promise<boolean>) =>
+        setup((text) => (text.includes('content.item_versions') ? [versionRow({ status: 'review' })] : []), (id) => (asked.push(id), answer()));
+      const sole = review(async () => true);
+      await sole.port.approveVersion(self, ITEM, 1);
+      expect(sole.calls[1]?.values.slice(2)).toEqual(['approved', self.adminId, true]);
+      expect(asked).toEqual([self.adminId]);
+
+      const refusals: [() => Promise<boolean>, string][] = [
+        [async () => false, 'FORBIDDEN'],
+        [() => Promise.reject(new Error('admin database down')), 'DEPENDENCY_UNAVAILABLE'],
+      ];
+      for (const [answer, expected] of refusals) {
+        const { port, calls } = review(answer);
+        expect(await code(port.approveVersion(self, ITEM, 1))).toBe(expected);
+        expect(calls.some((c) => c.text.startsWith('update'))).toBe(false);
+      }
+
+      const other = review(async () => true);
+      await other.port.approveVersion(REVIEWER, ITEM, 1);
+      expect(other.calls[1]?.values.slice(2)).toEqual(['approved', REVIEWER.adminId, false]);
+      expect(asked).toHaveLength(3);
     });
 
     it('rejects back to draft', async () => {
       const { port, calls } = withVersion('review');
       await port.rejectVersion(REVIEWER, ITEM, 1);
-      expect(calls[1]?.values.slice(2)).toEqual(['draft', null]);
+      expect(calls[1]?.values.slice(2)).toEqual(['draft', null, false]);
     });
 
     it('publishes an approved version: job row and queue message in one transaction', async () => {
@@ -832,7 +858,7 @@ describe('content admin port', () => {
 
   describe('asset upload URL', () => {
     const signed: unknown[][] = [];
-    const port = createContentAdmin(fakeDb(() => []).db, async (...a) => (signed.push(a), 'https://storage.example.test/signed'), () => T);
+    const port = createContentAdmin(fakeDb(() => []).db, undefined, async (...a) => (signed.push(a), 'https://storage.example.test/signed'), () => T);
 
     it('signs a server-chosen key for 5 minutes, bound to the type and size', async () => {
       signed.length = 0;

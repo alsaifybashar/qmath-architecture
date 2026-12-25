@@ -280,7 +280,7 @@ Timeouts (ADR-0032 intent): function `maxDuration` 30 s, route budget 25 s, modu
 | GET | `/v1/cms/items/{itemId}/versions/{version}` | admin:cms-editor | Read a version (diffable) |
 | GET | `/v1/cms/items/{itemId}/versions/{version}/preview` | admin:cms-editor | Rendered preview payload |
 | POST | `/v1/cms/items/{itemId}/versions/{version}/submit` | admin:cms-editor | draft → review |
-| POST | `/v1/cms/items/{itemId}/versions/{version}/approve` | admin:cms-reviewer | review → approved (reviewer ≠ author) |
+| POST | `/v1/cms/items/{itemId}/versions/{version}/approve` | admin:cms-reviewer | review → approved (reviewer ≠ author; while there is one active admin, the author may approve, ADR-0054) |
 | POST | `/v1/cms/items/{itemId}/versions/{version}/reject` | admin:cms-reviewer | review → draft `{comments}` |
 | POST | `/v1/cms/items/{itemId}/versions/{version}/publish` | admin:cms-reviewer | approved → published. **Asynchronous:** the content admin interface writes a `content.publish_jobs` row and sends it to `pgmq` queue `content_publish`, returning `202 {jobId}`. The publisher builds the bundle (lesson, `catalog.json`, `outline.json`) and packs, purges the changed paths from the Vercel cache, then emits `content.published` (ADR-0032). An item whose question lacks an `answerKey`, a `solution` in either locale, or (for `mc`) its `options` is refused with `409 CONFLICT`, `extra.missing[]` (ADR-0047) |
 | POST | `/v1/cms/items/{itemId}/unpublish` | admin:cms-reviewer | Emits `content.unpublished` |

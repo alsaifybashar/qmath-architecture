@@ -173,7 +173,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 
 ### 5.2 Content / CMS
 
-- **Responsibilities:** bilingual, versioned CMS (courses, lessons, visualisations, exercises, exam questions, exam templates; each locale moves draft → review → approved → published; reviewer ≠ author); publishing to static bundles; tutor context packs and grading packs (answer key and step-by-step solution; every question must have both in both locales before it can be published, ADR-0047); lesson progress; premium entitlement (ADR-0012).
+- **Responsibilities:** bilingual, versioned CMS (courses, lessons, visualisations, exercises, exam questions, exam templates; each locale moves draft → review → approved → published; reviewer ≠ author, except while there is one active admin, ADR-0054); publishing to static bundles; tutor context packs and grading packs (answer key and step-by-step solution; every question must have both in both locales before it can be published, ADR-0047); lesson progress; premium entitlement (ADR-0012).
 - **Delivery layout:**
   ```
   /content/v1/{locale}/catalog.json                                 (short TTL, stale-while-revalidate, stale-if-error)

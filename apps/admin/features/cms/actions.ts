@@ -92,7 +92,7 @@ async function updateCourse(formData: FormData, done: string, change: (course: C
 /**
  * The review workflow, creating courses and lessons, and editing a course, its chapters and topics and a lesson's title and place. Server Actions can be
  * called directly, so each checks the section first; the route checks the role (editor or reviewer), the state,
- * reviewer ≠ author, and writes the audit rows.
+ * reviewer ≠ author (except the only active admin, ADR-0054), and writes the audit rows.
  */
 export async function cmsAction(formData: FormData): Promise<void> {
   await requireSection('content');

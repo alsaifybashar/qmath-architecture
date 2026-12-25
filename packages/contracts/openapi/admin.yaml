@@ -532,7 +532,7 @@ paths:
   /v1/cms/items/{itemId}/versions/{version}/approve:
     post:
       operationId: approveCmsItemVersion
-      summary: review to approved. The reviewer must differ from the author. examQuestion and exercise items move both locales of the version together (ADR-0049).
+      summary: review to approved. The reviewer must differ from the author, except while the author is the only active admin (ADR-0054). examQuestion and exercise items move both locales of the version together (ADR-0049).
       x-qmath-auth: admin:cms-reviewer
       parameters:
         - { $ref: '#/components/parameters/ItemId' }

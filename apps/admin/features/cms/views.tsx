@@ -223,7 +223,7 @@ export function EditCourseForm({ course, m }: { course: S['CmsCourse']; m: CmsMe
 
 /**
  * The history, newest first, with the step each role may take next. The routes enforce the states, the roles and
- * reviewer ≠ author; the buttons only follow them.
+ * reviewer ≠ author (except the only active admin, ADR-0054); the buttons only follow them.
  */
 export function VersionHistory({ itemId, versions, editor, reviewer, m }: { itemId: string; versions: S['CmsVersion'][]; editor: boolean; reviewer: boolean; m: CmsMessages }) {
   return (
