@@ -105,8 +105,9 @@ describe.skipIf(url === undefined)('course file import against Postgres as qm_co
       await cms.importFile(author, courseId, { lesson: lesson({ chapter: { en: 'One', sv: 'Ett' } }), exercises: [question(1)] });
       const before = await counts();
       const other = { title: { en: 'Series', sv: 'Serier' } };
-      const half = (path: string) => ({ code: 'VALIDATION_FAILED', extra: { errors: [{ path, message: expect.stringMatching(/ matches ".+ \/ .+" in one language only/) }] } });
+      const half = (path: string) => ({ code: 'VALIDATION_FAILED', extra: { errors: [{ path, message: expect.stringMatching(/ shares a name with ".+ \/ .+", but not both/) }] } });
       await expect(cms.importFile(author, courseId, { examQuestions: [question(2, { en: 'Limit', sv: 'Gränsvärden' })] })).rejects.toMatchObject(half('examQuestions.0.topics.0'));
+      await expect(cms.importFile(author, courseId, { examQuestions: [question(2, { en: 'Gränsvärden', sv: 'Limits' })] })).rejects.toMatchObject(half('examQuestions.0.topics.0'));
       await expect(cms.importFile(author, courseId, { lesson: lesson({ ...other, chapter: { en: 'One', sv: 'Första' } }) })).rejects.toMatchObject(half('lesson.chapter'));
       const existing = (...entries: object[]) => ({ code: 'CONFLICT', extra: { existing: entries } });
       await expect(cms.importFile(author, courseId, { lesson: lesson({ title: { en: 'Limits', sv: 'Annat' } }), exercises: [question(1), question(3), question(3)] })).rejects.toMatchObject(

@@ -33,11 +33,14 @@ const en = {
   emptyFile: 'The file is empty. Copy a file from the sample course and fill it in.',
   textOutsideSection: 'This text is before the first section. Start the file with a line such as "=== Lesson ===".',
   unknownSection: 'There is no section "{name}". Use one of: {known}.',
+  headingForm: 'Write this section line exactly as "=== {name} ===", with nothing before or after it.',
   duplicateSection: 'The section "{name}" is already in this file. Remove one, or move it to a file of its own.',
   missingSection: 'The lesson has no "=== {name} ===" section with text. Add it.',
   needsLesson: '"{name}" belongs to a lesson. Add a "=== Lesson ===" section to the file.',
   unknownField: 'There is no field "{name}" here. Check the spelling, or reword the line if it is part of a text.',
   duplicateField: '"{name}:" is already in this section. Remove one, or reword the line if it is part of a text.',
+  misspeltField: 'Did you mean the field "{name}:"? Write it exactly so, with a colon. If the line is part of a text, reword it.',
+  afterSolution: '"{name}:" comes after a solution. Move it above the solutions, or reword the line if it is part of the text.',
   needsLanguage: 'Write "{name} (sv):" or "{name} (en):". If the line is part of a text, reword it.',
   missingField: 'Add "{name}:" with a value.',
   unexpectedText: 'This line does not belong to any field. "{name}" takes one line only.',
@@ -57,8 +60,10 @@ const en = {
   number: '"{name}" must be a number such as 2.5 or -3, not "{value}".',
   notNegative: '"{name}" cannot be negative.',
   range: '"{name}" must be a whole number from {min} to {max}, not "{value}".',
-  passMark: 'The pass mark must be a percentage above 0 and at most 100, without the % sign, not "{value}".',
+  passMark: 'The pass mark must be a percentage from 1 to 100, without the % sign, not "{value}".',
   symbolicKey: 'The grader cannot read "{part}" in this answer key. Use one-letter variables with * between them, ^ for powers, ( ) in pairs, a decimal point and these functions: {functions}.',
+  ambiguousKey: 'The grader can misread "{part}" in this answer key. Add brackets or * to show what belongs together, for example e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 or sin(x)^2.',
+  plainMaths: 'Students would see "{source}" as plain text. Write maths as $...$ or $$...$$, with no space just inside single dollar signs and no digit right after the closing one. Write a dollar sign as \\$.',
   maths: 'The formula "{source}" is not valid. Correct the LaTeX.',
   curlyQuotes: 'The widget list has curly quotes. Replace them with straight quotes ("), and write the file in a plain-text editor.',
   backslash: 'In a widget list, write every backslash twice: "\\\\frac", not "\\frac".',
@@ -73,11 +78,14 @@ const sv: Record<ImportErrorKey, string> = {
   emptyFile: 'Filen är tom. Kopiera en fil från exempelkursen och fyll i den.',
   textOutsideSection: 'Texten står före den första sektionen. Börja filen med en rad som "=== Lesson ===".',
   unknownSection: 'Det finns ingen sektion "{name}". Använd en av: {known}.',
+  headingForm: 'Skriv sektionsraden exakt som "=== {name} ===", utan något före eller efter.',
   duplicateSection: 'Sektionen "{name}" finns redan i filen. Ta bort den ena eller flytta den till en egen fil.',
   missingSection: 'Lektionen saknar sektionen "=== {name} ===" med text. Lägg till den.',
   needsLesson: '"{name}" hör till en lektion. Lägg till sektionen "=== Lesson ===" i filen.',
   unknownField: 'Det finns inget fält "{name}" här. Kontrollera stavningen, eller formulera om raden om den hör till en text.',
   duplicateField: '"{name}:" finns redan i sektionen. Ta bort det ena, eller formulera om raden om den hör till en text.',
+  misspeltField: 'Menade du fältet "{name}:"? Skriv det exakt så, med kolon. Formulera om raden om den hör till en text.',
+  afterSolution: '"{name}:" står efter en lösning. Flytta det till före lösningarna, eller formulera om raden om den hör till texten.',
   needsLanguage: 'Skriv "{name} (sv):" eller "{name} (en):". Formulera om raden om den hör till en text.',
   missingField: 'Lägg till "{name}:" med ett värde.',
   unexpectedText: 'Raden hör inte till något fält. "{name}" får bara vara en rad.',
@@ -97,8 +105,10 @@ const sv: Record<ImportErrorKey, string> = {
   number: '"{name}" måste vara ett tal som 2.5 eller -3, inte "{value}".',
   notNegative: '"{name}" får inte vara negativt.',
   range: '"{name}" måste vara ett heltal från {min} till {max}, inte "{value}".',
-  passMark: 'Godkäntgränsen måste vara en procentsats över 0 och högst 100, utan %-tecken, inte "{value}".',
+  passMark: 'Godkäntgränsen måste vara en procentsats från 1 till 100, utan %-tecken, inte "{value}".',
   symbolicKey: 'Rättaren kan inte läsa "{part}" i facit. Använd variabler med en bokstav och * mellan dem, ^ för potenser, ( ) i par, decimalpunkt och de här funktionerna: {functions}.',
+  ambiguousKey: 'Rättaren kan missförstå "{part}" i facit. Lägg till parenteser eller * som visar vad som hör ihop, till exempel e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 eller sin(x)^2.',
+  plainMaths: 'Elever skulle se "{source}" som vanlig text. Skriv matematik som $...$ eller $$...$$, utan mellanslag direkt innanför enkla dollartecken och utan siffra direkt efter det avslutande. Skriv ett dollartecken som \\$.',
   maths: 'Formeln "{source}" är inte giltig. Rätta LaTeX-koden.',
   curlyQuotes: 'Widgetlistan har typografiska citattecken. Byt dem mot raka citattecken ("), och skriv filen i en ren textredigerare.',
   backslash: 'Skriv varje omvänt snedstreck två gånger i en widgetlista: "\\\\frac", inte "\\frac".',
@@ -151,11 +161,39 @@ const isBlank = (line: string) => line.trim() === '';
 const plain = (text: string) => text.replace(/\s+/g, ' ').trim();
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** A line that looks like `Name:` or `Name (sv):`. */
-const LABEL = /^(\p{L}[\p{L}\s]{0,30}?(?:\s*\(\s*(?:sv|en)\s*\))?)\s*:/iu;
+const LABEL = /^\s*(\p{L}[\p{L}\s]{0,30}?(?:\s*\(\s*(?:sv|en)\s*\))?)\s*:/iu;
 const labelOf = (line: string) => {
   const label = LABEL.exec(line)?.[1];
   return label === undefined ? undefined : plain(label.replace('(', ' (').replace(/\(\s+/, '(').replace(/\s+\)/, ')'));
 };
+
+/** Zero-width spaces and other characters that no editor shows. */
+const visible = (text: string) => text.replace(/\p{Cf}/gu, '');
+
+/** Section names compare without `=`, spaces, and what follows the last letter or bracket. */
+const sectionKey = (text: string) => visible(text).replace(/[=\s]/g, '').replace(/[^\p{L})]+$/u, '').toLowerCase();
+
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min((row[j] ?? 0) + 1, (next[j - 1] ?? 0) + 1, (row[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length] ?? 0;
+}
+
+/** Optional, so a file without them is complete, and a line that is wrongly read as one or not read as one goes unseen. */
+const OPTIONAL = ['Options', 'Tolerance', 'Units'];
+
+/** The optional field that a line such as `Tolerence: 0.1`, `**Unit:** m` or `Tolerance = 0.1` probably means. */
+function almostField(line: string): string | undefined {
+  const [, word, sign] = /^[\s*_]*(\p{L}[\p{L}\s]*?)\s*(?:\([^)]*\))?[\s*_]*([:=：]|(?=\.?\d))/u.exec(line) ?? [];
+  if (word === undefined) return undefined;
+  const name = OPTIONAL.find((f) => distance(plain(word).toLowerCase(), f.toLowerCase()) <= (f === 'Tolerance' ? 2 : 1));
+  // Without a sign only `Tolerance 0.1` is clear: "Option 1 is wrong" is prose.
+  return sign === '' && name !== 'Tolerance' ? undefined : name;
+}
 
 /** The lines without the blank ones around them, as typed. */
 function trimmed({ line, lines }: Text): Text {
@@ -185,6 +223,9 @@ function split(text: string, report: Report): Section[] {
       // Reported inside a body too: a misspelt heading would otherwise turn the rest of the file into lesson text.
       return report(line, 'unknownSection', { name: plain(heading), known: Object.keys(SECTIONS).join(', ') });
     }
+    const near = raw.includes('=') ? Object.keys(SECTIONS).find((s) => sectionKey(s) === sectionKey(raw)) : undefined;
+    if (near !== undefined) return report(line, 'headingForm', { name: near });
+    if (/^\s*==.*\p{L}/u.test(visible(raw))) return report(line, 'unknownSection', { name: plain(raw.replaceAll('=', '')), known: Object.keys(SECTIONS).join(', ') });
     if (section === undefined) {
       if (!isBlank(raw) && !outside) report(line, 'textOutsideSection');
       outside ||= !isBlank(raw);
@@ -193,16 +234,22 @@ function split(text: string, report: Report): Section[] {
     if (section.kind === 'body' || section.kind === 'widgets') return void section.lines.push(raw);
 
     const known = FIELDS[section.kind];
-    const label = labelOf(raw);
+    const label = labelOf(visible(raw));
     const name = known.find((f) => same(f, label ?? ''));
+    const isQuestion = section.kind === 'exercise' || section.kind === 'examQuestion';
     const bilingual = known.find((f) => label !== undefined && same(f, `${label} (sv)`));
     if (name !== undefined || bilingual !== undefined) {
       field = { line, lines: [raw.slice(raw.indexOf(':') + 1)] };
       if (name === undefined) report(line, 'needsLanguage', { name: (bilingual ?? '').replace(' (sv)', '') });
       else if (section.fields.has(name)) report(line, 'duplicateField', { name });
+      // There the line is more likely a sentence of the solution, and it would change how answers are graded.
+      else if (OPTIONAL.includes(name) && (section.fields.has('Solution (sv)') || section.fields.has('Solution (en)'))) report(line, 'afterSolution', { name });
       else section.fields.set(name, field);
     } else if (label !== undefined && (field === undefined || label.endsWith(')'))) {
       report(line, 'unknownField', { name: label });
+      field = { line, lines: [] };
+    } else if (isQuestion && almostField(visible(raw)) !== undefined) {
+      report(line, 'misspeltField', { name: almostField(visible(raw)) ?? '' });
       field = { line, lines: [] };
     } else if (field !== undefined) field.lines.push(raw);
     else if (!isBlank(raw)) report(line, 'textOutsideField', { name: known[0] ?? '' });
@@ -235,7 +282,7 @@ function reader(section: Section, report: Report) {
     const value = text.lines.join('\n').trim();
     if (value === '') missing(name, true);
     if (value.length > max) report(text.line, 'tooLong', { name, max });
-    checkMaths(renderMarkdown(value), text, report);
+    checkMaths(renderMarkdown, value, text, report);
     return value;
   }
 
@@ -297,20 +344,83 @@ function unreadablePart(key: string): string | undefined {
   return depth > 0 ? '(' : undefined;
 }
 
+/**
+ * The first part of a readable symbolic key that people and the grader can read differently: `e^2x` is e²·x, `1/2x` is
+ * x/2 and `x^1/2` is x/2. A superscript or a bracket shows where the power ends. `x^2/2` stays, as no one means x¹ by it.
+ */
+function ambiguousPart(key: string): string | undefined {
+  const t = key.replace(/[π·×−]/g, (c) => TYPED[c] ?? c).match(/\d+\.?\d*(?:e[-+]?\d+)?|\.\d+|[a-z]+|\*\*|[²³]+|\S/gi) ?? [];
+  const isCall = (i: number) => (t[i]?.length ?? 0) > 1 && GRADER_FUNCTIONS.includes(t[i] ?? '') && t[i] !== 'pi';
+  const isNumber = (i: number) => /^[\d.]/.test(t[i] ?? '');
+  const isPower = (i: number) => t[i] === '^' || t[i] === '**';
+  const unsigned = (i: number) => (t[i] === '-' || t[i] === '+' ? i + 1 : i);
+  const afterAtom = (i: number): number => {
+    let at = isCall(i) ? i + 1 : i;
+    if (t[at] !== '(') return at + 1;
+    for (let depth = 1; depth > 0 && at < t.length; ) depth += t[++at] === '(' ? 1 : t[at] === ')' ? -1 : 0;
+    return at + 1;
+  };
+  for (let i = 0; i < t.length; i++) {
+    const part = (end: number) => t.slice(Math.max(i - 1, 0), end).join('');
+    if (isCall(i) && t[i + 1] !== '(') return t.slice(i, i + 2).join('');
+    if (t[i] === '/') {
+      let end = afterAtom(unsigned(i + 1));
+      while (isPower(end) || /^[²³]/.test(t[end] ?? '')) end = isPower(end) ? afterAtom(unsigned(end + 1)) : end + 1;
+      if (/^[a-z\d.(]/i.test(t[end] ?? '')) return part(end + 1);
+    }
+    const from = unsigned(i + 1);
+    if (isPower(i) && t[from] !== '(' && !isCall(from)) {
+      if (/^[a-z\d.]/i.test(t[from + 1] ?? '')) return part(from + 2);
+      const whole = from === i + 1 && Number(t[from]) % Number(t[from + 2]) === 0;
+      if (t[from + 1] === '/' && isNumber(from + 2) && !whole) return part(from + 3);
+    }
+  }
+  return undefined;
+}
+
 const ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'", '&#39;': "'", '&amp;': '&' };
 /** KaTeX marks a formula it cannot parse with a class, and an unknown command with its error colour. */
 const MATHS_ERROR = /class="(?:katex-error|qm-math-error)"[^>]*>([^<]*)<|mathcolor="#cc0000"><mtext>(\\[^<]+)</g;
 
 /** Reports each formula the renderer refused, at its line. `typed` turns a formula into the way the file spells it. */
-function checkMaths(html: string, text: Text, report: Report, typed = (source: string) => source): void {
+function checkMaths(render: (markdown: string) => string, markdown: string, text: Text, report: Report, typed = (source: string) => source): void {
   const all = text.lines.join('\n');
   let from = 0;
-  for (const [, formula, command] of html.matchAll(MATHS_ERROR)) {
-    const source = (formula ?? command ?? '').replace(/&(?:lt|gt|quot|#x27|#39|amp);/g, (e) => ENTITIES[e] ?? e);
-    const at = all.indexOf(typed(source), from);
+  const found = (key: 'maths' | 'plainMaths', source: string, at: number) => {
     if (at !== -1) from = at + 1;
-    report(text.line + all.slice(0, Math.max(at, 0)).split('\n').length - 1, 'maths', { source: plain(source) });
+    report(text.line + all.slice(0, Math.max(at, 0)).split('\n').length - 1, key, { source: plain(source) });
+  };
+  for (const [, formula, command] of render(markdown).matchAll(MATHS_ERROR)) {
+    const source = unescaped(formula ?? command ?? '');
+    found('maths', source, all.indexOf(typed(source), from));
   }
+
+  // Markdown turns `\$` into `$` and `\(` into `(`, so the escapes are marked before what students see is searched.
+  const marked = markdown.replace(/\\([^])/g, (pair, next: string) => ({ $: ESCAPED_DOLLAR, '(': '\\\\(', ')': '\\\\)', '[': '\\\\[', ']': '\\\\]' })[next] ?? pair);
+  from = 0;
+  for (const line of seenAsText(render(marked)).split('\n')) {
+    const left = /\$|\\(?:[a-z]+|[()[\]])/i.exec(line);
+    if (!left) continue;
+    const source = line.slice(left.index, left.index + 30).replaceAll(ESCAPED_DOLLAR, '\\$');
+    // Emphasis or a later formula can cut the text short, so then the sign alone is searched.
+    const whole = all.indexOf(typed(source.trim()), from);
+    found('plainMaths', source, whole === -1 ? all.indexOf(typed(left[0]), from) : whole);
+  }
+}
+
+const unescaped = (html: string) => html.replace(/&(?:lt|gt|quot|#x27|#39|amp);/g, (e) => ENTITIES[e] ?? e);
+const ESCAPED_DOLLAR = '\uE000';
+
+/** The text of rendered Markdown without its formulas and code. */
+function seenAsText(html: string): string {
+  let text = '';
+  let depth = 0;
+  for (const part of html.replace(/<code[^]*?<\/code>/g, '').split(/(<[^>]*>)/)) {
+    if (depth > 0 ? part.startsWith('<span') : part.startsWith('<span class="katex')) depth += 1;
+    else if (depth > 0 && part === '</span>') depth -= 1;
+    else if (depth === 0) text += part.startsWith('<') ? '' : part;
+  }
+  return unescaped(text);
 }
 
 const JSON_STRING = /"(?:[^"\\\n]|\\.)*"/g;
@@ -378,7 +488,7 @@ function widgetsOf(section: Section, report: Report): Record<string, unknown>[] 
     const from = lineAt(start);
     const source = { line: from, lines: lines.slice(from - line) };
     for (const markdown of [...(widget.type === 'steps' ? widget.steps : []), widget.caption ?? '']) {
-      checkMaths(renderMarkdown(markdown), source, report, (s) => JSON.stringify(s).slice(1, -1));
+      checkMaths(renderMarkdown, markdown, source, report, (s) => JSON.stringify(s).slice(1, -1));
     }
   });
   return widgets;
@@ -392,7 +502,7 @@ function lessonOf(section: Section, sections: readonly Section[], report: Report
   const version = (lang: Lang): ImportVersion => {
     const text = trimmed(sections.find((s) => s.name === `Body (${lang})`) ?? { line: lineOf(''), lines: [] });
     if (text.lines.length === 0) report(lineOf(''), 'missingSection', { name: `Body (${lang})` });
-    checkMaths(renderMarkdown(text.lines.join('\n')), text, report);
+    checkMaths(renderMarkdown, text.lines.join('\n'), text, report);
     const written = sections.find((s) => s.name === `Widgets (${lang})`);
     const errors = { count: 0 };
     const widgets = written && widgetsOf(written, (...args) => ((errors.count += 1), report(...args)));
@@ -450,6 +560,10 @@ function questionOf(section: Section, report: Report): ImportQuestion {
     if (value.length > 500) report(line, 'tooLong', { name: 'Answer key', max: 500 });
     const part = unreadablePart(value);
     if (part !== undefined) report(line, 'symbolicKey', { part, functions: GRADER_FUNCTIONS.join(', ') });
+    else {
+      const twoWays = ambiguousPart(value);
+      if (twoWays !== undefined) report(line, 'ambiguousKey', { part: twoWays });
+    }
   }
   return {
     type: type ?? 'mc',
@@ -470,7 +584,7 @@ function optionsOf(section: Section, required: boolean, report: Report): string[
     const line = field.line + i;
     if (options.includes(option)) report(line, 'optionTwice', { value: option });
     if (option.length > 64) report(line, 'optionTooLong');
-    checkMaths(renderInline(option), { line, lines: [option] }, report);
+    checkMaths(renderInline, option, { line, lines: [option] }, report);
     options.push(option);
   });
   if (required && (options.length < 2 || options.length > 10)) report(field?.line ?? section.line - 1, 'optionCount', { count: options.length });
@@ -488,7 +602,7 @@ function templateOf(section: Section, report: Report): ImportExamTemplate {
   const minutes = whole('Minutes', TEMPLATE_MAX_MINUTES);
   const questionCount = whole('Questions', 100);
   const pass = one('Pass mark');
-  if (pass !== undefined && !(/^\d+(\.\d+)?$/.test(pass) && Number(pass) > 0 && Number(pass) <= 100)) report(lineOf('Pass mark'), 'passMark', { value: pass });
+  if (pass !== undefined && !(/^\d+(\.\d+)?$/.test(pass) && Number(pass) >= 1 && Number(pass) <= 100)) report(lineOf('Pass mark'), 'passMark', { value: pass });
   const names = topics(false, 50);
   return { title, durationSec: minutes * 60, questionCount, passRatio: Number(pass) / 100, ...(names.length > 0 ? { topics: names } : {}) };
 }

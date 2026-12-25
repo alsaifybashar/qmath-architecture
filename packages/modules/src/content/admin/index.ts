@@ -757,14 +757,16 @@ async function addExercise(tx: Sql, admin: AdminIdentity, courseId: string, inpu
   return insertQuestion(tx, questionId, 1, input, admin.adminId);
 }
 
-const sameName = (a: Bilingual, b: Bilingual) => (['en', 'sv'] as const).map((l) => a[l].trim() === b[l].trim());
+const isSame = (a: Bilingual, b: Bilingual) => a.en.trim() === b.en.trim() && a.sv.trim() === b.sv.trim();
+/** Also when the languages are swapped. */
+const sharesName = (a: Bilingual, b: Bilingual) => [a.en, a.sv].some((x) => [b.en, b.sv].some((y) => x.trim() === y.trim()));
 
 /** The index of the chapter or topic with both names, or -1 when neither name is taken. */
 function findByNames(known: readonly Bilingual[], wanted: Bilingual, path: string): number {
-  const exact = known.findIndex((k) => sameName(k, wanted).every(Boolean));
+  const exact = known.findIndex((k) => isSame(k, wanted));
   if (exact !== -1) return exact;
-  const half = known.find((k) => sameName(k, wanted).some(Boolean));
-  if (half) throw problems.validationFailed([{ path, message: `"${wanted.sv} / ${wanted.en}" matches "${half.sv} / ${half.en}" in one language only` }]);
+  const half = known.find((k) => sharesName(k, wanted));
+  if (half) throw problems.validationFailed([{ path, message: `"${wanted.sv} / ${wanted.en}" shares a name with "${half.sv} / ${half.en}", but not both names in the same languages` }]);
   return -1;
 }
 
@@ -781,7 +783,7 @@ async function assertNotImported(tx: Sql, courseId: string, file: CmsImport): Pr
   );
   const existing: { path: string; name: string }[] = [];
   const check = (known: Bilingual[], wanted: Bilingual, path: string) => {
-    if (known.some((k) => sameName(k, wanted).some(Boolean))) existing.push({ path, name: `${wanted.sv} / ${wanted.en}` });
+    if (known.some((k) => sharesName(k, wanted))) existing.push({ path, name: `${wanted.sv} / ${wanted.en}` });
     known.push(wanted);
   };
   const titlesOf = (type: string) => titles.filter((t) => t.item_type === type).map((t) => t.title);

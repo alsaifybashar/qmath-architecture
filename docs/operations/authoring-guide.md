@@ -180,11 +180,14 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 | `x-1`, also with the long minus `−` | |
 | `ln(x)`; `log(x)` is **also** the natural logarithm | `lg(x)`, `cot(x)`, `sinx` |
 | `abs(x)` | `\|x\|` |
+| `e^(2x)`, `e^2*x` | `e^2x` |
+| `1/(2x)`, `1/2*x` | `1/2x` |
+| `x^(1/2)`, `(x^3)/2`, `x^2/2` | `x^1/2`, `x^3/2`, `e^x/2` (the grader divides the whole power) |
 | `3` | `x = 3`, `x > 3`, two answers |
 
 - Functions: `sin cos tan asin acos atan sinh cosh tanh exp ln log sqrt abs`.
 - A variable is one letter. Capitals matter: `C` is not `c`. Tell the student which letters to use, for example "use $C$ for the constant".
-- An unreadable **key** makes every student's answer count as unreadable. The import refuses most of them, but not all (`x+` passes), and the form in the console does not warn you. After publishing, type the key as a student and check that it is marked right.
+- An unreadable **key** makes every student's answer count as unreadable. The import refuses most of them, and keys that can be read in two ways, but not all (`x+` passes), and the form in the console does not warn you. After publishing, type the key as a student and check that it is marked right.
 - Rounded decimals are wrong: `1.4142` is not `sqrt(2)`.
 - Avoid keys with `ln` of a square, another power or a product of variables: the grader also tests negative $x$, so `ln(x^2)` and `2*ln(x)` do not count as equal.
 - Leave out **Tolerance** and **Units**, and leave **Symbolic form** empty in the form.
@@ -218,14 +221,14 @@ Solution (en): $\frac{2}{4} = \frac{1}{2}$.
 ````
 
 - `Options` is for mc only. `Tolerance` and `Units` are for numeric only, and optional.
-- Questions, options and solutions can continue on the next lines. A line of text that starts like a field name, such as `Type:`, is reported as an error: reword it.
+- Questions, options and solutions can continue on the next lines. A line that starts with a field name and a colon, such as `Units:`, is read as that field, also in the middle of a text: reword it. The import reports it when the field is already there, or when `Options`, `Tolerance` or `Units` comes after a solution. Otherwise only the list on the import page shows it.
 - The same question text cannot be used twice in a course, in either language.
 
 ### Exam
 
 - Write separate questions for the exam. **Use as exam question** on an exercise lets students see the answer beforehand, because exercises show their solution.
 - An exam draws its questions at random from the course's published exam questions, in random order. No question may depend on another.
-- The template needs: a title in both languages (include the course name, because students see all exams in one list), 1 to 240 minutes, 1 to 100 questions, and a pass mark in percent.
+- The template needs: a title in both languages (include the course name, because students see all exams in one list), 1 to 240 minutes, 1 to 100 questions, and a pass mark from 1 to 100 percent.
 - Imported exams draw multiple choice, true/false, numeric and symbolic questions. In the form, tick those four under **Question types**: with nothing ticked, AI-graded questions could be drawn too.
 - Give no topic to draw from the whole course. With topics, a question qualifies if it has at least one of them.
 
@@ -250,14 +253,14 @@ While there is only **one active admin account**, that person can approve their 
 
 1. **Course.** Content → **New course**, with both titles. The files do not hold the course title.
 2. Press **Import files** under the course and choose the `.txt` files, several at a time if you like.
-3. **Read the list.** For each file it shows the lesson, the number of questions, and every chapter and topic that is **new**. A new topic that you did not expect is a misspelt name: correct the file and choose it again. Topics cannot be deleted later.
-4. **Correct the errors.** Each one names its line. A file with errors is not imported; the others can be.
+3. **Read the list.** For each file it shows the lesson, every question with its type, options, answer key, tolerance and unit, the exam's settings, and every chapter and topic that is **new**. Compare the keys and tolerances with what you wrote. A new topic that you did not expect is a misspelt name: correct the file and choose it again. Topics cannot be deleted later.
+4. **Correct the errors.** Each one names its line. The import stops before the first file with errors, so that the lessons keep their order. Correct that file, or choose only the others.
 5. Press **Import files**. Each file is imported whole or not at all, in name order. The import stops at the first file that is refused and says which files remain. What is already imported stays.
-6. **Look at the lessons.** Open both previews of each lesson. `$ x $`, with spaces inside, stays plain text and is not reported as an error.
+6. **Look at the lessons.** Open both previews of each lesson. The import reports maths that students would see as plain text, such as `$ x $`, but it cannot see whether a formula is the right one.
 7. Follow the link to [review and publish the course](#publish-a-whole-course). Everything imported is a draft.
 
 - A file is refused if the course already has its lesson title, exam title or one of its questions, in either language. So a file cannot be imported twice, and an import cannot change what is there: edit that in the CMS.
-- A chapter or topic must match in both languages. If only one name matches, the console shows both, and you correct the file.
+- A chapter or topic must match in both languages. If only one name matches, or the languages are swapped, the console shows both, and you correct the file.
 - Lessons in the wrong order can be moved on their own pages.
 
 ### Write or change by hand
@@ -350,7 +353,7 @@ A correction does not change results that students already have. Nothing can be 
 | Topics | 1 to 20 per question |
 | Change note | 1 to 500 characters |
 | Exam | 1 to 240 minutes, 1 to 100 questions |
-| Import file | 500 kB, 100 exercises and 100 exam questions |
+| Import file | 500 kB, 100 exercises, 100 exam questions and 50 different topics |
 
 If a lesson is too long, split it into two lessons.
 

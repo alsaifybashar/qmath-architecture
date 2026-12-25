@@ -1,3 +1,5 @@
+/* Text as typed in a course file, line breaks included. */
+.qc-source { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* CMS editor: fields and live preview side by side on wide screens, stacked otherwise. */
 .qc-editor { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); align-items: start; }
 .qc-fields textarea { inline-size: 100%; font-family: ui-monospace, monospace; }
