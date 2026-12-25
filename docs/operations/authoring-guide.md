@@ -181,6 +181,8 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 | `ln(x)`; `log(x)` is **also** the natural logarithm | `lg(x)`, `cot(x)`, `sinx` |
 | `abs(x)` | `\|x\|` |
 | `e^(2x)`, `e^2*x` | `e^2x` |
+| `x^2*e^x` | `x^2 e^x` (write the `*`) |
+| `10000` | `10 000` (read as 10 times 0) |
 | `1/(2x)`, `1/2*x` | `1/2x` |
 | `x^(1/2)`, `(x^3)/2`, `x^2/2` | `x^1/2`, `x^3/2`, `e^x/2` (the grader divides the whole power) |
 | `3` | `x = 3`, `x > 3`, two answers |

@@ -149,6 +149,15 @@ describe('fields and sections', () => {
       expect(errors(`${question('tf', 'Answer key: true')}\n${heading}`)).toEqual(['9 headingForm']);
     },
   );
+  it.each(['## Exercise', '--- Exercise ---', 'Exercise', ''])('a question under %j is not taken for lesson text', (heading) => {
+    expect(errors(lesson(`Text\n${heading}\nType: tf\nAnswer key: true`))).toEqual(['8 answerKeyInBody']);
+  });
+  it.each(['  ANSWER KEY: 2', '**Answer key:** 2', 'Answer key : 2'])('%j is reported in a body', (line) => expect(errors(lesson(`Text\n${line}`))).toEqual(['6 answerKeyInBody']));
+  it('the words alone may stand in a body, and an unknown section says what to do with a line of text', () => {
+    expect(errors(lesson('The answer key: see below.\nAnswer keys are private.'))).toEqual([]);
+    expect(importErrorText('en', { key: 'unknownSection', values: { name: 'a', known: 'b' } })).toMatch(/part of a text, reword it\.$/);
+  });
+
   it('a misspelt heading with too few signs is reported, and equations are not', () => {
     expect(errors(lesson('Text\n== Exercsie 2 =='))).toEqual(['6 unknownSection']);
     expect(errors(lesson('$$\na\n= b\n$$\nThe lesson = a start\nText\n===='))).toEqual([]);
@@ -210,18 +219,23 @@ describe('questions', () => {
   });
 
   it.each([
-    ['e^2x', 'e^2x'], ['e^-2x', 'e^-2x'], ['e**2x', 'e**2x'], ['3+1/2x', '1/2x'], ['1/2(x+1)', '1/2('], ['1/(x+1)(x+2)', '1/(x+1)('], ['1/x²y', '1/x²y'], ['1/2π', '1/2pi'], ['1/sin(x)x', '1/sin(x)x'],
-    ['x^1/2', 'x^1/2'], ['x^-1/2', 'x^-1/2'], ['x^3/2', 'x^3/2'], ['e^x/2', 'e^x/2'], ['x^2y', 'x^2y'], ['e^x sin(x)', 'e^xsin'], ['sin^2(x)', 'sin^'], ['sin 2x', 'sin2'],
+    ['e^2x', 'e^2x'], ['e^-2x', 'e^-2x'], ['e**2x', 'e**2x'], ['3+1/2x', '1/2x'], ['1/2(x+1)', '1/2('], ['1/(x+1)(x+2)', '1/(x+1)('], ['1/x²y', '1/x²y'], ['1/2π', '1/2π'], ['1/2·x^1/2', 'x^1/2'], ['1/sin(x)x', '1/sin(x)x'],
+    ['x^1/2', 'x^1/2'], ['x^-1/2', 'x^-1/2'], ['x^3/2', 'x^3/2'], ['e^x/2', 'e^x/2'], ['x^2y', 'x^2y'], ['e^x sin(x)', 'e^x sin'], ['x^2 e^x', 'x^2 e'], ['sin^2(x)', 'sin^'], ['sin 2x', 'sin 2'],
   ])('symbolic key %s is refused as ambiguous at %s', (key, part) => {
     expect(errors(question('symbolic', `Answer key: ${key}`))).toEqual(['6 ambiguousKey']);
     expect(valuesOf(question('symbolic', `Answer key: ${key}`))[0]).toEqual({ part });
+  });
+
+  it.each([['10 000', '10 000'], ['1 500x', '1 500'], ['x+10\u00a0000', '10 000'], ['10\u2009000', '10 000'], ['10\u202f000', '10 000'], ['2 .5', '2 .5']])('a space inside the number of the key %j is refused', (key, part) => {
+    expect(errors(question('symbolic', `Answer key: ${key}`))).toEqual(['6 spacedNumber']);
+    expect(valuesOf(question('symbolic', `Answer key: ${key}`))).toEqual([{ part }]);
   });
 
   it('names the formula', () => {
     expect(valuesOf(question('tf', 'Answer key: true').replace('Fråga?', '$a<b$ $a<\\frac{$'))).toEqual([{ source: 'a<\\frac{' }]);
   });
 
-  it.each(['2*x+3', '2πr²', 'x·y×z−1', 'x²³', 'x²3', 'sin(x)^2', 'e^(-x)', '1.5e3x', 'log(x, 2)', 'x**2', 'C', 'x^2/2 + C', 'x²y', 'x³/2', 'x^2(x+1)', '1/2*x', 'x/2+1', '(1-x^2)/(x^2+1)^2', 'e^(2x)', '1/(2x)', 'x^(1/2)', '2x/sin(x)', 'e^sin(x)', 'e^x/x', 'x/2-pi'])('symbolic key %s is readable', (key) => {
+  it.each(['2*x+3', '2πr²', 'x·y×z−1', 'x²³', 'x²3', 'sin(x)^2', 'e^(-x)', '1.5e3x', 'log(x, 2)', 'x**2', 'C', 'x^2/2 + C', 'x²y', 'x³/2', 'x^2(x+1)', '1/2*x', 'x/2+1', '(1-x^2)/(x^2+1)^2', 'e^(2x)', '1/(2x)', 'x^(1/2)', '2x/sin(x)', 'e^sin(x)', 'e^x/x', 'x/2-pi', 'x^2*e^x', '10000', '1500*x', '2 * 3'])('symbolic key %s is readable', (key) => {
     expect(parsed(question('symbolic', `Answer key: ${key}`)).examQuestions?.[0]?.answerKey).toBe(key);
   });
 
@@ -258,6 +272,14 @@ describe('widgets', () => {
 
   it('a placeholder for a widget that is not there', () => {
     expect(errors(lesson('Text\n\n{{widget:0}}\n\n{{widget:1}}', `[${GRAPH}]`))).toEqual(['9 widgetMissing']);
+  });
+
+  it.each(['See {{widget:0}} here', '{{Widget:0}}', '{{widget 0}}', '{{ widget:0 }}', '{{widget:0}', '{{widget:0}}.', 'Text\n{{widget:0}}', '    {{widget:0}}'])('the placeholder %j, which would show as text, is reported', (line) => {
+    expect(errors(lesson(`Text\n\n${line}`, `[${GRAPH}]`))).toEqual([`${line.includes('\n') ? 8 : 7} widgetPlace`]);
+  });
+  it('a placeholder is accepted alone in its paragraph, also under a heading, and never in a question', () => {
+    expect(errors(lesson('## Graph\n{{widget:0}}  \n\nText', `[${GRAPH}]`))).toEqual([]);
+    expect(errors(question('tf', 'Answer key: true').replace('Fråga?', 'Se {{widget:0}}'))).toEqual(['4 widgetPlace']);
   });
 
   it('keeps curly quotes, brackets and line breaks in a caption', () => {
