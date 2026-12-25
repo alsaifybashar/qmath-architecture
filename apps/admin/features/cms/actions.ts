@@ -8,6 +8,7 @@ import { POST as createCourseRoute } from '../../app/api/admin/v1/cms/courses/ro
 import { GET as getCourseRoute, PUT as updateCourseRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/route';
 import { POST as createExamQuestionRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/exam-questions/route';
 import { POST as createExerciseRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/exercises/route';
+import { POST as importRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/import/route';
 import { POST as attachExamQuestionRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/exam-question/route';
 import { POST as attachExerciseRoute } from '../../app/api/admin/v1/cms/question-bank/[questionId]/exercise/route';
 import { POST as createLessonRoute } from '../../app/api/admin/v1/cms/courses/[courseId]/lessons/route';
@@ -26,6 +27,7 @@ import { POST as submitRoute } from '../../app/api/admin/v1/cms/items/[itemId]/v
 import { callAdmin, requireSection } from '../ops/admin-call';
 import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
 import { BATCH_BUDGET_MS, BATCH_MAX } from './batch-limits';
+import type { ImportFile } from './import-file';
 import { parseWidgets } from './widgets';
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -297,6 +299,24 @@ export async function saveDraft(_previous: SaveState, formData: FormData): Promi
   if (!r.ok) return routeError(r);
   const version = (r.body as { version?: unknown }).version;
   redirect(`/content/items/${itemId}?${typeof version === 'number' ? `from=${version}&` : ''}done=saved${refOf(r.correlationId)}`);
+}
+
+export interface ImportState extends SaveState {
+  created?: AdminComponents['schemas']['CmsImportResult'];
+  /** What the course already has, by path in the file. */
+  existing?: { path: string; name: string }[];
+}
+
+/** One parsed course file, as drafts: the route validates all of it and creates all of it or nothing. */
+export async function importFile(courseId: string, file: ImportFile): Promise<ImportState> {
+  await requireSection('content');
+  if (typeof courseId !== 'string' || !ULID.test(courseId)) return { error: 'VALIDATION_FAILED' };
+  const params = { params: Promise.resolve({ courseId }) };
+  const r = await callAdmin<AdminComponents['schemas']['CmsImportResult'], [typeof params]>(importRoute as Handler, `/cms/courses/${courseId}/import`, { method: 'POST', body: file }, params);
+  const ref = r.correlationId === undefined ? {} : { ref: r.correlationId };
+  if (r.ok) return { created: r.body, ...ref };
+  const existing = r.extra?.['existing'];
+  return { ...routeError(r), ...(Array.isArray(existing) ? { existing: existing as { path: string; name: string }[] } : {}) };
 }
 
 const json = (text: string): { ok: true; value: unknown } | { ok: false } => {

@@ -3,8 +3,8 @@ import type { AdminGroup, AdminIdentity } from '@qmath/authz';
 import type { AdminComponents } from '@qmath/contracts/api';
 import { buildEnvelope, writeOutbox, type Sql } from '@qmath/events';
 import { renderMarkdown } from '@qmath/render';
-import { buildPage, problems, ulid } from '@qmath/server';
-import type { Page } from '@qmath/server';
+import { buildPage, ProblemError, problems, ulid } from '@qmath/server';
+import type { Page, ValidationIssue } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import { missingTemplateForPublish } from '../domain/exam-template.js';
 import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
@@ -22,6 +22,8 @@ export type CmsItem = S['CmsItem'];
 export type CmsTopic = S['CmsTopic'];
 export type CmsTopicInput = S['CmsTopicWrite'];
 export type CmsVersion = S['CmsVersion'];
+export type CmsImport = S['CmsImport'];
+export type CmsImportResult = S['CmsImportResult'];
 export type CmsReviewEntry = S['CmsReviewEntry'];
 export type CmsVersionInput = S['CmsVersionCreate'];
 export type Question = S['Question'];
@@ -52,6 +54,11 @@ export interface ContentAdminPort {
   createCourse(admin: AdminIdentity, input: CmsCourseInput): Promise<CmsCourse>;
   getCourse(admin: AdminIdentity, courseId: string): Promise<CmsCourse>;
   updateCourse(admin: AdminIdentity, courseId: string, input: CmsCourseInput): Promise<CmsCourse>;
+  /**
+   * Creates everything one course file holds as drafts, in one transaction. Chapters and topics go by name: found by both
+   * names, else created. Refuses a lesson, template or question the course already has.
+   */
+  importFile(admin: AdminIdentity, courseId: string, file: CmsImport): Promise<CmsImportResult>;
   createLesson(admin: AdminIdentity, courseId: string, input: CmsLessonInput): Promise<CmsItem>;
   /**
    * Renames a lesson and, with `position`, moves it to that place among the course's lessons, renumbering the rest. The
@@ -647,6 +654,157 @@ async function assertTemplateComplete(tx: Sql, templateId: string, version: numb
   if (missing.length > 0) throw problems.conflict({ detail: `The exam template lacks: ${missing.join(', ')}.`, extra: { missing } });
 }
 
+// The create operations inside a caller's transaction: each route runs one, an import many. Roles are checked by the port.
+
+async function addLesson(tx: Sql, admin: AdminIdentity, courseId: string, input: CmsLessonInput): Promise<CmsItem> {
+  const chapters = await lockCourse(tx, courseId, input.expectedUpdatedAt);
+  const chapter = input.chapterIndex === undefined ? undefined : chapters[input.chapterIndex];
+  if (input.chapterIndex !== undefined && chapter === undefined) {
+    throw problems.validationFailed([{ path: 'chapterIndex', message: 'No chapter at this index' }]);
+  }
+  const id = ulid();
+  await tx.query(
+    `insert into content.items (id, course_id, item_type, position, premium, title, created_by)
+     select $1, $2, 'lesson', coalesce(max(position) + 1, 0), $3, $4, $5
+     from content.items where course_id = $2 and item_type = 'lesson'`,
+    [id, courseId, input.premium ?? false, input.title, admin.adminId],
+  );
+  if (chapter) {
+    chapter.lessonIds.push(id);
+    await tx.query('update content.courses set chapters = $2 where id = $1', [courseId, JSON.stringify(chapters)]);
+  }
+  return toItem(await findItem(tx, id));
+}
+
+async function addTopic(tx: Sql, admin: AdminIdentity, courseId: string, input: CmsTopicInput): Promise<CmsTopic> {
+  assertSafeContent({ title: input.title });
+  await findCourse(tx, courseId);
+  const topicId = ulid();
+  await tx.query('insert into content.topics (id, course_id, title, created_by) values ($1, $2, $3, $4)', [topicId, courseId, input.title, admin.adminId]);
+  return { topicId, title: input.title };
+}
+
+async function addVersion(tx: Sql, admin: AdminIdentity, itemId: string, input: CmsVersionInput): Promise<CmsVersion> {
+  assertSafeContent({ body: input.body, changeNote: input.changeNote, widgets: input.widgets });
+  const item = await findItem(tx, itemId, true);
+  // Its versions are written with the question's or template's, so the two never drift (ADR-0045, ADR-0049).
+  if (GRADED_ITEM_TYPES.includes(item.item_type) || item.item_type === 'examTemplate') {
+    throw problems.conflict({ detail: 'Edit an exercise or exam question through the question bank, an exam template through its own route.' });
+  }
+  const version = (item.latest_version ?? 0) + 1;
+  // The published catalogue reads the lesson title from the version body (content/domain/catalog.ts).
+  const body = {
+    markdown: input.body,
+    ...(input.widgets ? { widgets: input.widgets } : {}),
+    ...(input.tutorMode ? { tutorMode: input.tutorMode } : {}),
+    changeNote: input.changeNote,
+    ...(item.title ? { title: item.title[input.locale] } : {}),
+  };
+  if (item.item_type === 'lesson') {
+    const tooLongBy = lessonOverflow({
+      itemId, itemType: 'lesson', courseId: item.course_id ?? '', premium: false, topicIds: item.topic_ids, version, bodies: { [input.locale]: body },
+    });
+    if (tooLongBy > 0) {
+      throw problems.validationFailed([{ path: 'body', message: `The lesson is ${tooLongBy} characters too long to publish` }], { extra: { tooLongBy } });
+    }
+  }
+  const { rows } = await tx.query<VersionRow>(
+    `insert into content.item_versions (item_id, version, locale, status, body, author_id)
+     values ($1, $2, $3, 'draft', $4, $5) returning ${VERSION_COLUMNS}`,
+    [itemId, version, input.locale, JSON.stringify(body), admin.adminId],
+  );
+  return toVersion(rows[0] as VersionRow);
+}
+
+async function addExamTemplate(tx: Sql, admin: AdminIdentity, courseId: string, input: CmsExamTemplateInput): Promise<CmsExamTemplate> {
+  assertSafeContent({ title: input.title });
+  await findCourse(tx, courseId);
+  await assertCourseTopics(tx, courseId, input.selection?.topicIds, 'selection.topicIds');
+  const id = ulid();
+  await tx.query(
+    `insert into content.items (id, course_id, item_type, premium, title, created_by) values ($1, $2, 'examTemplate', $3, $4, $5)`,
+    [id, courseId, input.premium ?? false, input.title, admin.adminId],
+  );
+  return insertTemplate(tx, id, 1, courseId, input, admin.adminId);
+}
+
+async function addExamQuestion(tx: Sql, admin: AdminIdentity, courseId: string, input: ExamQuestionInput): Promise<Question> {
+  assertQuestion(input);
+  await findCourse(tx, courseId);
+  await assertCourseTopics(tx, courseId, input.topicIds);
+  const questionId = ulid();
+  const item = { id: questionId, courseId, itemType: 'examQuestion', questionId, premium: input.premium ?? false, topicIds: input.topicIds } as const;
+  await insertItem(tx, item, admin.adminId);
+  await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId);
+  return insertQuestion(tx, questionId, 1, input, admin.adminId);
+}
+
+async function addExercise(tx: Sql, admin: AdminIdentity, courseId: string, input: ExerciseInput): Promise<Question> {
+  assertQuestion(input);
+  await findCourse(tx, courseId);
+  const fromLesson = await lessonTopics(tx, courseId, input.lessonId);
+  const topicIds = input.topicIds ?? fromLesson;
+  if (topicIds.length === 0) throw problems.validationFailed([{ path: 'topicIds', message: 'Required: the lesson has no topics' }]);
+  await assertCourseTopics(tx, courseId, topicIds);
+  const questionId = ulid();
+  const { lessonId, position } = input;
+  await insertItem(
+    tx,
+    { id: questionId, courseId, itemType: 'exercise', questionId, premium: input.premium ?? false, topicIds, lessonId, ...(position === undefined ? {} : { position }) },
+    admin.adminId,
+  );
+  await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId, { type: input.type, lessonId, ...mcOptions(input.options) });
+  return insertQuestion(tx, questionId, 1, input, admin.adminId);
+}
+
+const isSame = (a: Bilingual, b: Bilingual) => a.en.trim() === b.en.trim() && a.sv.trim() === b.sv.trim();
+/** Also when the languages are swapped. */
+const sharesName = (a: Bilingual, b: Bilingual) => [a.en, a.sv].some((x) => [b.en, b.sv].some((y) => x.trim() === y.trim()));
+
+/** The index of the chapter or topic with both names, or -1 when neither name is taken. */
+function findByNames(known: readonly Bilingual[], wanted: Bilingual, path: string): number {
+  const exact = known.findIndex((k) => isSame(k, wanted));
+  if (exact !== -1) return exact;
+  const half = known.find((k) => sharesName(k, wanted));
+  if (half) throw problems.validationFailed([{ path, message: `"${wanted.sv} / ${wanted.en}" shares a name with "${half.sv} / ${half.en}", but not both names in the same languages` }]);
+  return -1;
+}
+
+/** Refuses a file whose lesson, exam template or questions the course, or the file itself, already has in either language. */
+async function assertNotImported(tx: Sql, courseId: string, file: CmsImport): Promise<void> {
+  const { rows: titles } = await tx.query<{ item_type: string; title: Bilingual }>(
+    `select item_type, title from content.items where course_id = $1 and item_type in ('lesson', 'examTemplate') and title is not null`,
+    [courseId],
+  );
+  const { rows: questions } = await tx.query<{ stem: Bilingual }>(
+    `select distinct on (q.question_id) q.stem from content.items i join content.questions q on q.question_id = ${ITEM_OF_QUESTION}
+      where i.course_id = $1 and i.item_type in ('exercise', 'examQuestion') order by q.question_id, q.version desc`,
+    [courseId],
+  );
+  const existing: { path: string; name: string }[] = [];
+  const check = (known: Bilingual[], wanted: Bilingual, path: string) => {
+    if (known.some((k) => sharesName(k, wanted))) existing.push({ path, name: `${wanted.sv} / ${wanted.en}` });
+    known.push(wanted);
+  };
+  const titlesOf = (type: string) => titles.filter((t) => t.item_type === type).map((t) => t.title);
+  if (file.lesson) check(titlesOf('lesson'), file.lesson.title, 'lesson.title');
+  if (file.examTemplate) check(titlesOf('examTemplate'), file.examTemplate.title, 'examTemplate.title');
+  const stems = questions.map((q) => q.stem);
+  for (const kind of ['exercises', 'examQuestions'] as const) file[kind]?.forEach((q, i) => check(stems, q.stem, `${kind}.${i}.stem`));
+  if (existing.length > 0) throw problems.conflict({ detail: `The course already has: ${existing.map((e) => e.name).join('; ')}`, extra: { existing } });
+}
+
+/** Names the part of the file in front of the paths a create operation refuses. */
+async function inPart<T>(part: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const errors = error instanceof ProblemError && error.code === 'VALIDATION_FAILED' ? (error.extra?.['errors'] as ValidationIssue[] | undefined) : undefined;
+    if (errors === undefined) throw error;
+    throw problems.validationFailed(errors.map((e) => ({ ...e, path: `${part}.${e.path}` })), { extra: (error as ProblemError).extra ?? {} });
+  }
+}
+
 /** `isOnlyActiveAdmin` is the admin module's answer (ADR-0054); without it nobody approves their own version. */
 export function createContentAdmin(
   db: ModuleDb,
@@ -715,28 +873,70 @@ export function createContentAdmin(
       });
     },
 
-    async createLesson(admin, courseId, input) {
+    async importFile(admin, courseId, file) {
       assertEditor(admin);
       assertId(courseId);
       return system(async (tx) => {
-        const chapters = await lockCourse(tx, courseId, input.expectedUpdatedAt);
-        const chapter = input.chapterIndex === undefined ? undefined : chapters[input.chapterIndex];
-        if (input.chapterIndex !== undefined && chapter === undefined) {
-          throw problems.validationFailed([{ path: 'chapterIndex', message: 'No chapter at this index' }]);
+        // Two imports into one course run one after the other, so the second sees the names and questions of the first.
+        const chapters = await lockCourse(tx, courseId);
+        await assertNotImported(tx, courseId, file);
+        const { topics } = await findCourse(tx, courseId);
+        const newTopics: CmsTopic[] = [];
+        const topicIds = async (wanted: readonly Bilingual[], path: string): Promise<string[]> => {
+          const ids = new Set<string>();
+          for (const [i, title] of wanted.entries()) {
+            const at = `${path}.topics.${i}`;
+            const found = topics[findByNames(topics.map((t) => t.title), title, at)];
+            const topic = found ?? (await inPart(at, () => addTopic(tx, admin, courseId, { title })));
+            if (!found) {
+              topics.push(topic);
+              newTopics.push(topic);
+            }
+            ids.add(topic.topicId);
+          }
+          return [...ids];
+        };
+        const result: CmsImportResult = { exercises: file.exercises?.length ?? 0, examQuestions: file.examQuestions?.length ?? 0, newTopics };
+
+        if (file.lesson) {
+          const { title, chapter, versions } = file.lesson;
+          let chapterIndex = chapter ? findByNames(chapters.map((c) => c.title), chapter, 'lesson.chapter') : undefined;
+          if (chapter && chapterIndex === -1) {
+            chapterIndex = chapters.push({ title: chapter, lessonIds: [] }) - 1;
+            await tx.query('update content.courses set chapters = $2 where id = $1', [courseId, JSON.stringify(chapters)]);
+            result.newChapter = chapter;
+          }
+          const { itemId: lessonId } = await addLesson(tx, admin, courseId, { title, ...(chapterIndex === undefined ? {} : { chapterIndex }) });
+          result.lessonId = lessonId;
+          for (const locale of ['sv', 'en'] as const) {
+            await inPart(`lesson.versions.${locale}`, () => addVersion(tx, admin, lessonId, { ...versions[locale], locale, changeNote: 'Import' }));
+          }
+          for (const [i, { topics: names, ...question }] of (file.exercises ?? []).entries()) {
+            const part = `exercises.${i}`;
+            const ids = await topicIds(names, part);
+            await inPart(part, () => addExercise(tx, admin, courseId, { ...question, lessonId, topicIds: ids }));
+          }
         }
-        const id = ulid();
-        await tx.query(
-          `insert into content.items (id, course_id, item_type, position, premium, title, created_by)
-           select $1, $2, 'lesson', coalesce(max(position) + 1, 0), $3, $4, $5
-           from content.items where course_id = $2 and item_type = 'lesson'`,
-          [id, courseId, input.premium ?? false, input.title, admin.adminId],
-        );
-        if (chapter) {
-          chapter.lessonIds.push(id);
-          await tx.query('update content.courses set chapters = $2 where id = $1', [courseId, JSON.stringify(chapters)]);
+        for (const [i, { topics: names, ...question }] of (file.examQuestions ?? []).entries()) {
+          const part = `examQuestions.${i}`;
+          const ids = await topicIds(names, part);
+          await inPart(part, () => addExamQuestion(tx, admin, courseId, { ...question, topicIds: ids }));
         }
-        return toItem(await findItem(tx, id));
+        if (file.examTemplate) {
+          const { topics: names, ...template } = file.examTemplate;
+          const ids = await topicIds(names ?? [], 'examTemplate');
+          // Named, because an empty list would also draw AI-graded questions, and the tutor that grades them is off.
+          const selection = { types: ['mc', 'tf', 'numeric', 'symbolic'] satisfies Question['type'][], ...(ids.length > 0 ? { topicIds: ids } : {}) };
+          result.examTemplateId = (await inPart('examTemplate', () => addExamTemplate(tx, admin, courseId, { ...template, selection }))).templateId;
+        }
+        return result;
       });
+    },
+
+    async createLesson(admin, courseId, input) {
+      assertEditor(admin);
+      assertId(courseId);
+      return system((tx) => addLesson(tx, admin, courseId, input));
     },
 
     async updateLesson(admin, courseId, lessonId, input) {
@@ -768,13 +968,7 @@ export function createContentAdmin(
     async createTopic(admin, courseId, input) {
       assertEditor(admin);
       assertId(courseId);
-      assertSafeContent({ title: input.title });
-      return system(async (tx) => {
-        await findCourse(tx, courseId);
-        const topicId = ulid();
-        await tx.query('insert into content.topics (id, course_id, title, created_by) values ($1, $2, $3, $4)', [topicId, courseId, input.title, admin.adminId]);
-        return { topicId, title: input.title };
-      });
+      return system((tx) => addTopic(tx, admin, courseId, input));
     },
 
     async renameTopic(admin, courseId, topicId, input) {
@@ -823,37 +1017,7 @@ export function createContentAdmin(
     async createVersion(admin, itemId, input) {
       assertEditor(admin);
       assertId(itemId);
-      assertSafeContent({ body: input.body, changeNote: input.changeNote, widgets: input.widgets });
-      return system(async (tx) => {
-        const item = await findItem(tx, itemId, true);
-        // Its versions are written with the question's or template's, so the two never drift (ADR-0045, ADR-0049).
-        if (GRADED_ITEM_TYPES.includes(item.item_type) || item.item_type === 'examTemplate') {
-          throw problems.conflict({ detail: 'Edit an exercise or exam question through the question bank, an exam template through its own route.' });
-        }
-        const version = (item.latest_version ?? 0) + 1;
-        // The published catalogue reads the lesson title from the version body (content/domain/catalog.ts).
-        const body = {
-          markdown: input.body,
-          ...(input.widgets ? { widgets: input.widgets } : {}),
-          ...(input.tutorMode ? { tutorMode: input.tutorMode } : {}),
-          changeNote: input.changeNote,
-          ...(item.title ? { title: item.title[input.locale] } : {}),
-        };
-        if (item.item_type === 'lesson') {
-          const tooLongBy = lessonOverflow({
-            itemId, itemType: 'lesson', courseId: item.course_id ?? '', premium: false, topicIds: item.topic_ids, version, bodies: { [input.locale]: body },
-          });
-          if (tooLongBy > 0) {
-            throw problems.validationFailed([{ path: 'body', message: `The lesson is ${tooLongBy} characters too long to publish` }], { extra: { tooLongBy } });
-          }
-        }
-        const { rows } = await tx.query<VersionRow>(
-          `insert into content.item_versions (item_id, version, locale, status, body, author_id)
-           values ($1, $2, $3, 'draft', $4, $5) returning ${VERSION_COLUMNS}`,
-          [itemId, version, input.locale, JSON.stringify(body), admin.adminId],
-        );
-        return toVersion(rows[0] as VersionRow);
-      });
+      return system((tx) => addVersion(tx, admin, itemId, input));
     },
 
     async getVersion(admin, itemId, version) {
@@ -1022,17 +1186,7 @@ export function createContentAdmin(
     async createExamTemplate(admin, courseId, input) {
       assertEditor(admin);
       assertId(courseId);
-      assertSafeContent({ title: input.title });
-      return system(async (tx) => {
-        await findCourse(tx, courseId);
-        await assertCourseTopics(tx, courseId, input.selection?.topicIds, 'selection.topicIds');
-        const id = ulid();
-        await tx.query(
-          `insert into content.items (id, course_id, item_type, premium, title, created_by) values ($1, $2, 'examTemplate', $3, $4, $5)`,
-          [id, courseId, input.premium ?? false, input.title, admin.adminId],
-        );
-        return insertTemplate(tx, id, 1, courseId, input, admin.adminId);
-      });
+      return system((tx) => addExamTemplate(tx, admin, courseId, input));
     },
 
     async updateExamTemplate(admin, templateId, input) {
@@ -1123,38 +1277,13 @@ export function createContentAdmin(
     async createExamQuestion(admin, courseId, input) {
       assertEditor(admin);
       assertId(courseId);
-      assertQuestion(input);
-      return system(async (tx) => {
-        await findCourse(tx, courseId);
-        await assertCourseTopics(tx, courseId, input.topicIds);
-        const questionId = ulid();
-        const item = { id: questionId, courseId, itemType: 'examQuestion', questionId, premium: input.premium ?? false, topicIds: input.topicIds } as const;
-        await insertItem(tx, item, admin.adminId);
-        await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId);
-        return insertQuestion(tx, questionId, 1, input, admin.adminId);
-      });
+      return system((tx) => addExamQuestion(tx, admin, courseId, input));
     },
 
     async createExercise(admin, courseId, input) {
       assertEditor(admin);
       assertId(courseId);
-      assertQuestion(input);
-      return system(async (tx) => {
-        await findCourse(tx, courseId);
-        const fromLesson = await lessonTopics(tx, courseId, input.lessonId);
-        const topicIds = input.topicIds ?? fromLesson;
-        if (topicIds.length === 0) throw problems.validationFailed([{ path: 'topicIds', message: 'Required: the lesson has no topics' }]);
-        await assertCourseTopics(tx, courseId, topicIds);
-        const questionId = ulid();
-        const { lessonId, position } = input;
-        await insertItem(
-          tx,
-          { id: questionId, courseId, itemType: 'exercise', questionId, premium: input.premium ?? false, topicIds, lessonId, ...(position === undefined ? {} : { position }) },
-          admin.adminId,
-        );
-        await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId, { type: input.type, lessonId, ...mcOptions(input.options) });
-        return insertQuestion(tx, questionId, 1, input, admin.adminId);
-      });
+      return system((tx) => addExercise(tx, admin, courseId, input));
     },
 
     async attachItem(admin, questionId, target) {

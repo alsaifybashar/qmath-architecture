@@ -777,6 +777,31 @@ paths:
         '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
         '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}/import:
+    post:
+      operationId: importCmsFile
+      summary: Create the drafts of one course file in one transaction, all or nothing
+      description: >-
+        Chapters and topics are matched by both names and created when neither name exists; any other shared name is a 400, also
+        with the languages swapped. A file names at most 50 different topics.
+        A lesson or exam template title, or a question text, that the course already has in either language, or that the file repeats, is a 409 whose
+        `extra.existing[]` lists `{path, name}`. Nothing is submitted for review.
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CmsImport' } } }
+      responses:
+        '201': { description: Drafts created, content: { application/json: { schema: { $ref: '#/components/schemas/CmsImportResult' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/cms/exam-templates:
     get:
       operationId: listCmsExamTemplates
@@ -1330,6 +1355,79 @@ components:
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/CmsReviewEntry' } }
         nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
+    CmsImportName:
+      type: object
+      description: A name in both languages. Surrounding spaces are removed.
+      required: [en, sv]
+      additionalProperties: false
+      properties:
+        en: { type: string, minLength: 1, maxLength: 200 }
+        sv: { type: string, minLength: 1, maxLength: 200 }
+    CmsImportVersion:
+      type: object
+      required: [body]
+      additionalProperties: false
+      properties:
+        body: { type: string, maxLength: 200000 }
+        widgets: { type: array, maxItems: 50, items: { type: object, additionalProperties: true } }
+    CmsImportQuestion:
+      type: object
+      description: As QuestionWrite, with topic names for `topicIds`. aiGraded is refused.
+      required: [type, stem, answerKey, topics]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [mc, tf, numeric, symbolic] }
+        stem: { $ref: 'shared.yaml#/components/schemas/BilingualText', description: Not blank. }
+        answerKey: { description: 'As QuestionWrite.answerKey.' }
+        solution: { $ref: '#/components/schemas/QuestionSolution' }
+        tolerance: { type: number, minimum: 0 }
+        units: { type: string, maxLength: 32 }
+        options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 } }
+        topics: { type: array, minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/CmsImportName' } }
+    CmsImport:
+      type: object
+      description: One course file by names instead of IDs. It holds a lesson, exam questions or an exam template, or several of these; exercises need the lesson.
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        lesson:
+          type: object
+          required: [title, versions]
+          additionalProperties: false
+          properties:
+            title: { $ref: '#/components/schemas/CmsImportName' }
+            chapter: { $ref: '#/components/schemas/CmsImportName' }
+            versions:
+              type: object
+              required: [en, sv]
+              additionalProperties: false
+              properties:
+                en: { $ref: '#/components/schemas/CmsImportVersion' }
+                sv: { $ref: '#/components/schemas/CmsImportVersion' }
+        exercises: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/CmsImportQuestion' }, description: "The lesson's exercises, in order." }
+        examQuestions: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/CmsImportQuestion' } }
+        examTemplate:
+          type: object
+          description: Draws every question type except aiGraded.
+          required: [title, durationSec, questionCount, passRatio]
+          additionalProperties: false
+          properties:
+            title: { $ref: '#/components/schemas/CmsImportName' }
+            durationSec: { type: integer, minimum: 60, maximum: 14400 }
+            questionCount: { type: integer, minimum: 1, maximum: 100 }
+            passRatio: { type: number, exclusiveMinimum: 0, maximum: 1 }
+            topics: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/CmsImportName' }, description: The whole course when absent or empty. }
+    CmsImportResult:
+      type: object
+      description: What one import created.
+      required: [exercises, examQuestions, newTopics]
+      properties:
+        lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'The new lesson: version 1 is Swedish, version 2 English.' }
+        exercises: { type: integer, minimum: 0 }
+        examQuestions: { type: integer, minimum: 0 }
+        examTemplateId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        newChapter: { $ref: '#/components/schemas/CmsImportName' }
+        newTopics: { type: array, items: { $ref: '#/components/schemas/CmsTopic' } }
     CmsVersionCreate:
       type: object
       required: [locale, body, changeNote]

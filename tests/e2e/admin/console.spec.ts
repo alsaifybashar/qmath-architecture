@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { COURSE, LESSON, WIDGETS, see, useWidgets } from '../journeys/journey.js';
-import { signInAdmin, totp } from '../support/admin.js';
+import { signInAdmin, takeOffline, totp } from '../support/admin.js';
 import { ADMIN_URL, SETTLE, adminIsUp, hasLocalStack, localStack, postInternal, type Stack } from '../support/stack.js';
 import { createStudent, type Student } from '../support/student.js';
 import { test } from '../support/test.js';
@@ -25,12 +26,16 @@ test.describe('admin console: sign-in and the CMS', () => {
     page = await browser.newPage({ baseURL: ADMIN_URL });
   });
   test.afterAll(async () => {
-    // The course the CMS test made is hidden, so runs do not fill the list; its author is this run's admin.
-    if (admin) await stack.sql('update content.courses set archived_at = now() where created_by = (select admin_id from admin.admins where user_id = $1)', [admin.userId]);
-    // The account stays like every e2e student, without its admin rights.
-    if (admin) await stack.sql('update admin.admins set disabled_at = now() where user_id = $1', [admin.userId]);
-    await page?.close();
-    await stack?.end();
+    try {
+      // The courses these tests made; created_by is the admin's qm:uid.
+      const courses = admin ? await stack.sql<{ id: string }>('select id from content.courses where created_by = $1 and archived_at is null', [admin.userId]) : [];
+      for (const { id } of courses) await takeOffline(stack, page, id);
+    } finally {
+      // The account stays like every e2e student, without its admin rights.
+      if (admin) await stack.sql('update admin.admins set disabled_at = now() where user_id = $1', [admin.userId]);
+      await page?.close();
+      await stack?.end();
+    }
   });
 
   test('sign-in: the emailed link and a new authenticator open the console', async () => {
@@ -210,13 +215,47 @@ test.describe('admin console: sign-in and the CMS', () => {
     await see(page.locator('p[role=alert]')).toHaveText(/^Version 9: Publishing failed. The lesson is too long./);
   });
 
+  test('CMS: course files are checked, imported whole and refused the second time', async () => {
+    const [course] = await stack.sql<{ id: string }>(
+      `with new as (select admin.new_ulid() as id)
+       insert into content.courses (id, slug, title, created_by) select id, lower(id), '{"en":"E2E import","sv":"E2E-import"}', $1 from new returning id`,
+      [admin.userId],
+    );
+    const sample = (name: string) => ({ name, mimeType: 'text/plain', buffer: readFileSync(new URL(`../../../docs/operations/sample-course/${name}`, import.meta.url)) });
+    const names = ['exam-questions.txt', 'exam.txt', 'lesson-1.txt', 'lesson-2.txt'];
+    await page.goto(`/content/import?course=${course?.id}`);
+    const files = page.getByLabel('Course files (.txt)');
+    // Chosen before hydration, the files would never reach the page's code.
+    await expect(async () => {
+      await files.setInputFiles([...names.map(sample), { name: 'x-broken.txt', mimeType: 'text/plain', buffer: Buffer.from('=== Exam ===\nTitle (sv): Prov\n') }]);
+      await expect(page.getByRole('button', { name: 'Import files (4)' })).toBeVisible({ timeout: 2_000 });
+    }).toPass(SETTLE);
+    await expect(page.getByRole('region', { name: 'x-broken.txt' })).toContainText('Line 1: Add "Title (en):" with a value.');
+    await expect(page.getByRole('region', { name: 'lesson-1.txt' })).toContainText('Chapter: Derivata / Derivatives (new, will be created)');
+    await expect(page.getByRole('table', { name: 'Exercises: 4' }).first().getByRole('row').nth(3)).toContainText('0.236');
+    await expect(page.getByText(/the import stops before the first file with errors.*x-broken\.txt/)).toBeVisible();
+    await page.getByRole('button', { name: 'Import files (4)' }).click();
+    await see(page.getByRole('status')).toHaveText('Imported: 4. Not imported: x-broken.txt.');
+
+    await files.setInputFiles(names.slice(0, 2).map(sample));
+    await page.getByRole('button', { name: 'Import files (2)' }).click();
+    await see(page.getByRole('status')).toHaveText('Imported: 4. Stopped at exam-questions.txt. Not imported: exam-questions.txt, exam.txt.');
+    await see(page.getByRole('region', { name: 'exam-questions.txt' })).toContainText('Line 4, Exam question 1, Question: Already in the course: Vilken linje');
+
+    await page.getByRole('link', { name: 'Preview in English' }).first().click();
+    await see(page.getByRole('region', { name: 'Saved preview of version 2' })).toContainText('The derivative describes how fast');
+    await page.goto(`/content/review?course=${course?.id}`);
+    // Two lessons with a version per language, eight exercises, five exam questions and the exam, under the heading row.
+    await see(page.getByRole('row')).toHaveCount(4 + 8 + 5 + 1 + 1);
+  });
+
   test('every console page opens in both languages', async ({ browser }) => {
     const state = await page.context().storageState();
     for (const locale of ['en', 'sv']) {
       const tab = await browser.newPage({ baseURL: ADMIN_URL, locale, storageState: state });
       for (const path of [
         '/', '/sign-in', '/no-access', '/overview', '/users', `/users/${admin.userId}`, `/users/${admin.userId}/billing`, '/gdpr', '/billing', '/maintenance', '/health', '/flags', '/costs', '/audit',
-        '/content', `/content/items/${LESSON}`, '/content/questions', `/content/questions?edit=${QUESTION}`, `/content/questions?course=${COURSE}&lesson=${LESSON}`, `/content/exam-templates?course=${COURSE}`, `/content/review?course=${COURSE}&step=approve`,
+        '/content', `/content/items/${LESSON}`, '/content/questions', `/content/questions?edit=${QUESTION}`, `/content/questions?course=${COURSE}&lesson=${LESSON}`, `/content/exam-templates?course=${COURSE}`, `/content/review?course=${COURSE}&step=approve`, `/content/import?course=${COURSE}`,
       ]) {
         await tab.goto(path, { waitUntil: 'networkidle' });
         expect(new URL(tab.url()).pathname, 'not sent elsewhere').toBe(path.split('?')[0]);

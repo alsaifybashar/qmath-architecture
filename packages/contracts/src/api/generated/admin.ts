@@ -140,6 +140,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cms/courses/{courseId}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create the drafts of one course file in one transaction, all or nothing
+         * @description Chapters and topics are matched by both names and created when neither name exists; any other shared name is a 400, also with the languages swapped. A file names at most 50 different topics. A lesson or exam template title, or a question text, that the course already has in either language, or that the file repeats, is a 409 whose `extra.existing[]` lists `{path, name}`. Nothing is submitted for review.
+         */
+        post: operations["importCmsFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cms/courses/{courseId}/lessons": {
         parameters: {
             query?: never;
@@ -1063,6 +1083,64 @@ export interface components {
          * @description The `CmsCourse.updatedAt` the change was made from. When the course has changed since, nothing is saved and the answer is `409 CONFLICT`. Absent, there is no check. Ignored when a course is created.
          */
         CmsExpectedUpdatedAt: string;
+        /** @description One course file by names instead of IDs. It holds a lesson, exam questions or an exam template, or several of these; exercises need the lesson. */
+        CmsImport: {
+            examQuestions?: components["schemas"]["CmsImportQuestion"][];
+            /** @description Draws every question type except aiGraded. */
+            examTemplate?: {
+                durationSec: number;
+                passRatio: number;
+                questionCount: number;
+                title: components["schemas"]["CmsImportName"];
+                /** @description The whole course when absent or empty. */
+                topics?: components["schemas"]["CmsImportName"][];
+            };
+            /** @description The lesson's exercises, in order. */
+            exercises?: components["schemas"]["CmsImportQuestion"][];
+            lesson?: {
+                chapter?: components["schemas"]["CmsImportName"];
+                title: components["schemas"]["CmsImportName"];
+                versions: {
+                    en: components["schemas"]["CmsImportVersion"];
+                    sv: components["schemas"]["CmsImportVersion"];
+                };
+            };
+        };
+        /** @description A name in both languages. Surrounding spaces are removed. */
+        CmsImportName: {
+            en: string;
+            sv: string;
+        };
+        /** @description As QuestionWrite, with topic names for `topicIds`. aiGraded is refused. */
+        CmsImportQuestion: {
+            /** @description As QuestionWrite.answerKey. */
+            answerKey: unknown;
+            options?: string[];
+            solution?: components["schemas"]["QuestionSolution"];
+            /** @description Not blank. */
+            stem: components["schemas"]["BilingualText"];
+            tolerance?: number;
+            topics: components["schemas"]["CmsImportName"][];
+            /** @enum {string} */
+            type: "mc" | "tf" | "numeric" | "symbolic";
+            units?: string;
+        };
+        /** @description What one import created. */
+        CmsImportResult: {
+            examQuestions: number;
+            examTemplateId?: components["schemas"]["Id"];
+            exercises: number;
+            /** @description The new lesson: version 1 is Swedish, version 2 English. */
+            lessonId?: components["schemas"]["Id"];
+            newChapter?: components["schemas"]["CmsImportName"];
+            newTopics: components["schemas"]["CmsTopic"][];
+        };
+        CmsImportVersion: {
+            body: string;
+            widgets?: {
+                [key: string]: unknown;
+            }[];
+        };
         CmsItem: {
             courseId?: components["schemas"]["Id"];
             itemId: components["schemas"]["Id"];
@@ -1978,6 +2056,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    importCmsFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsImport"];
+            };
+        };
+        responses: {
+            /** @description Drafts created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmsImportResult"];
                 };
             };
             400: components["responses"]["BadRequest"];

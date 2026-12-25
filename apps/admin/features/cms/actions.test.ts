@@ -40,6 +40,7 @@ for (const route of [
   'courses/[courseId]/lessons',
   'courses/[courseId]/topics',
   'courses/[courseId]/exercises',
+  'courses/[courseId]/import',
   'question-bank/[questionId]/exercise',
   'question-bank/[questionId]/exam-question',
   'items/[itemId]/unpublish',
@@ -60,7 +61,7 @@ vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route', 
 vi.doMock('../../app/api/admin/v1/cms/exam-templates/[templateId]/route', () => ({ PUT: vi.fn() }));
 
 const { BATCH_MAX } = await import('./batch-limits');
-const { attachItem, cmsAction, runBatch, saveDraft, saveQuestion, saveTemplate } = await import('./actions');
+const { attachItem, cmsAction, importFile, runBatch, saveDraft, saveQuestion, saveTemplate } = await import('./actions');
 const ID = '01JTESTCMS00000000000000A1';
 const OTHER = '01JTESTCMS00000000000000A2';
 const form = (fields: Record<string, string | string[]>) => {
@@ -134,6 +135,21 @@ describe('runBatch', () => {
     }
     expect(await press('submit', [])).toEqual({ error: 'VALIDATION_FAILED' });
     expect(calls).toEqual([]);
+  });
+});
+
+describe('importFile', () => {
+  const file = { examQuestions: [] };
+  it('sends one file to its course, and returns what was created or why it was refused', async () => {
+    const created = { exercises: 0, examQuestions: 1, newTopics: [] };
+    const existing = [{ path: 'lesson.title', name: 'A / B' }];
+    replies = [{ ok: true, body: created }, { ok: false, status: 409, code: 'CONFLICT', extra: { existing } }, { ok: false, status: 400, code: 'VALIDATION_FAILED', extra: { errors: [{ path: 'x', message: 'y' }] } }];
+    expect(await importFile(ID, file)).toEqual({ created, ref: 'corr-1' });
+    expect(calls).toEqual([{ path: `/cms/courses/${ID}/import`, init: { method: 'POST', body: file }, params: { courseId: ID } }]);
+    expect(await importFile(ID, file)).toEqual({ error: 'CONFLICT', existing, ref: 'corr-1' });
+    expect(await importFile(ID, file)).toEqual({ error: 'VALIDATION_FAILED', errors: [{ path: 'x', message: 'y' }], ref: 'corr-1' });
+    expect(await importFile('../x', file)).toEqual({ error: 'VALIDATION_FAILED' });
+    expect(calls).toHaveLength(3);
   });
 });
 

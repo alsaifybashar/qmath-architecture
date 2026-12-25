@@ -1,15 +1,15 @@
 # Authoring guide: writing the launch course
 
-For the maths teachers who write the course. Write everything outside the CMS first, in the formats below. Later you paste it into the admin console without changes.
+For the maths teachers who write the course. Write the course as text files in the formats below, then import them in the admin console. The [sample course](sample-course/README.md) is four finished files: copy one and replace its text. Typing by hand in the CMS still works, for small changes.
 
 The console follows your browser's language. This guide uses the English button names.
 
 **Seven rules that save rework**
 
-1. Write in a plain-text editor. Word processors change `"` and `-` into characters that the CMS and the grader do not accept.
+1. Write in a plain-text editor and save as `.txt` with the encoding UTF-8. Word processors change `"` and `-` into characters that the CMS and the grader do not accept.
 2. Write every text in Swedish **and** English.
 3. Keep each lesson under about 7,000 characters per language ([limits](#7-limits)). The console refuses to save a longer lesson and says how many characters to cut.
-4. Decide the chapters, the lesson titles and their order before you create anything. You can change them later, but a new lesson title needs a new version in each language.
+4. Decide the chapters, the lesson titles and their order before you import anything. You can change them later, but a new lesson title needs a new version in each language.
 5. Make the [topic list](#1-what-the-course-consists-of), with a Swedish and an English name per topic, before you write questions.
 6. Do not use images. Students would not see them. Use a [widget](#widgets) instead.
 7. Use only the question types multiple choice, true/false, numeric and symbolic.
@@ -34,8 +34,8 @@ The console follows your browser's language. This guide uses the English button 
 | Gränsvärden | Limits |
 | Kontinuitet | Continuity |
 
-- Refer to a topic by its name, spelled exactly as in the list.
-- Enter the whole list in the console before the first question ([step 2](#4-put-it-into-the-cms)). Every question form then shows the topics as boxes to tick.
+- Refer to a topic by both names, spelled exactly as in the list. The import creates a topic whose names are new, so a misspelt name becomes a topic of its own: the import page marks every new one before you import.
+- A topic name cannot contain ` / ` or `;`.
 - A topic belongs to one course. It can be renamed, but not deleted.
 
 ## 2. Lesson text
@@ -82,52 +82,59 @@ Widgets are the only interactive or graphical content. In the lesson text, write
 - A `caption` has at most 300 characters. Captions and steps may contain Markdown and maths.
 - In the JSON, write every backslash twice: `$\\frac{1}{2}$`.
 - Give each language its own widget list, with translated captions and steps.
-- The live preview says what is wrong with a widget. Saving and publishing do not check it, so always look at the preview.
+- The live preview says what is wrong with a widget. The import checks widgets too, but saving by hand and publishing do not, so always look at the preview.
 
-### Lesson template
+### Lesson file
 
-Make one copy per language.
+One file per lesson, with both languages and then the lesson's exercises in order ([question file](#question-file)). [lesson-1.txt](sample-course/lesson-1.txt) is a complete one.
 
 ````text
-Title: 1.2 Limits
-Language: English
+=== Lesson ===
+Title (sv): 1.2 Gränsvärden
+Title (en): 1.2 Limits
+Chapter (sv): Gränsvärden och kontinuitet
+Chapter (en): Limits and continuity
 
---- Body ---
-A limit describes what $f(x)$ approaches when $x$ approaches $a$.
-
-## Definition
-
-$$\lim_{x \to a} f(x) = L$$
+=== Body (sv) ===
+Ett gränsvärde beskriver vad $f(x)$ närmar sig när $x$ närmar sig $a$.
 
 {{widget:0}}
 
-## Worked example
-
-{{widget:1}}
-
---- Widgets ---
+=== Widgets (sv) ===
 [
   { "type": "graph", "fn": "a*sin(x)", "xMin": -6, "xMax": 6,
     "sliders": [{ "name": "a", "min": 0, "max": 3, "value": 1 }],
-    "caption": "Change $a$ and watch the height." },
-  { "type": "steps",
-    "steps": ["Start with $\\frac{x^2-1}{x-1}$.", "Factorise: $x+1$.", "Let $x \\to 1$: the limit is $2$."] }
+    "caption": "Ändra $a$ och se på höjden." }
+]
+
+=== Body (en) ===
+A limit describes what $f(x)$ approaches when $x$ approaches $a$.
+
+{{widget:0}}
+
+=== Widgets (en) ===
+[
+  { "type": "graph", "fn": "a*sin(x)", "xMin": -6, "xMax": 6,
+    "sliders": [{ "name": "a", "min": 0, "max": 3, "value": 1 }],
+    "caption": "Change $a$ and watch the height." }
 ]
 ````
 
-Leave **Tutor mode** on *Default*. The tutor is off at launch.
+- Section lines (`=== … ===`) and field names are always in English.
+- The chapter and the widget sections are optional. A chapter is found by both names, or created when both are new.
+- Start the file names with a number, such as `01-limits.txt`: files are imported in name order, and lessons keep that order.
 
 ## 3. Exercises and exam questions
 
-Both use the same form.
+Both have the same fields.
 
 | Field | Rule |
 |---|---|
 | Question (Swedish, English) | Required. Markdown and maths. No widgets |
 | Answer key | Required. One key for both languages |
 | Solution (Swedish, English) | Required in both languages before publishing. Markdown and maths, no widgets, at most 20,000 characters per language |
-| Topics | Tick 1 to 20. Required for exercises too |
-| Lesson ID, position | Exercises only. An empty position puts the exercise last in its lesson |
+| Topics | 1 to 20. Required for exercises too |
+| Lesson ID, position | Only in the form, for exercises. In a file, exercises belong to the file's lesson and keep the order of the file |
 
 There is **no field for hints**. If you want hints, put a `steps` widget in the lesson.
 
@@ -135,9 +142,9 @@ There is **no field for hints**. If you want hints, put a `steps` widget in the 
 
 Every type below gives 1 point or 0 points. There are no part marks.
 
-| Type | At launch | The student | Answer key |
+| Type | At launch | The student | Answer key in a file |
 |---|---|---|---|
-| `mc` multiple choice | Yes | Picks **one** option | A list with the one correct option: `["$2x$"]` |
+| `mc` multiple choice | Yes | Picks **one** option | The correct option, exactly as written: `$2x$` |
 | `tf` true/false | Yes | Picks true or false | `true` or `false` |
 | `numeric` | Yes | Types a number | A number with a decimal point: `2.5` |
 | `symbolic` | Yes | Types an expression | An expression as plain text: `x^2/2 + C` |
@@ -150,7 +157,7 @@ Every type below gives 1 point or 0 points. There are no part marks.
 - 2 to 10 different options, one per line, at most 64 characters each. LaTeX code counts.
 - The options are the same in both languages, so use numbers and formulas. If the options need words, write them as A, B, C in the question text in each language, and use `A`, `B`, `C` as options.
 - Exactly one correct option. The console refuses a key with more.
-- The key must match the option exactly. Write every backslash twice in the key: the option `$\frac{1}{2}$` has the key `["$\\frac{1}{2}$"]`.
+- The key must match the option exactly. In a file, copy the option. The form in the console wants a list with every backslash twice instead: the option `$\frac{1}{2}$` has the key `["$\\frac{1}{2}$"]`.
 - Options are shown in the order you write them.
 
 **Numeric**
@@ -173,42 +180,70 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 | `x-1`, also with the long minus `−` | |
 | `ln(x)`; `log(x)` is **also** the natural logarithm | `lg(x)`, `cot(x)`, `sinx` |
 | `abs(x)` | `\|x\|` |
+| `e^(2x)`, `e^2*x` | `e^2x` |
+| `x^2*e^x` | `x^2 e^x` (write the `*`) |
+| `10000` | `10 000` (read as 10 times 0) |
+| `1/(2x)`, `1/2*x` | `1/2x` |
+| `x^(1/2)`, `(x^3)/2`, `x^2/2` | `x^1/2`, `x^3/2`, `e^x/2` (the grader divides the whole power) |
 | `3` | `x = 3`, `x > 3`, two answers |
 
 - Functions: `sin cos tan asin acos atan sinh cosh tanh exp ln log sqrt abs`.
 - A variable is one letter. Capitals matter: `C` is not `c`. Tell the student which letters to use, for example "use $C$ for the constant".
-- An unreadable **key** makes every student's answer count as unreadable, and the console does not warn you. After publishing, type the key as a student and check that it is marked right.
+- An unreadable **key** makes every student's answer count as unreadable. The import refuses most of them, and keys that can be read in two ways, but not all (`x+` passes), and the form in the console does not warn you. After publishing, type the key as a student and check that it is marked right.
 - Rounded decimals are wrong: `1.4142` is not `sqrt(2)`.
 - Avoid keys with `ln` of a square, another power or a product of variables: the grader also tests negative $x$, so `ln(x^2)` and `2*ln(x)` do not count as equal.
-- Leave **Tolerance**, **Units** and **Symbolic form** empty.
+- Leave out **Tolerance** and **Units**, and leave **Symbolic form** empty in the form.
 - Students get no typing help on the page, so show the format in the question: "Write for example `3*x^2`".
 
-### Question template
+### Question file
+
+In a lesson file, each exercise is an `=== Exercise ===` section after the lesson text. Exam questions go in a file of their own, as `=== Exam question ===` sections with the same fields ([exam-questions.txt](sample-course/exam-questions.txt)).
 
 ````text
-Used as: exercise in lesson 1.2        (or: exam question)
-Type: numeric                          (mc, tf, numeric or symbolic)
-Topics: Limits                         (names from the topic list)
-
+=== Exercise ===
+Type: numeric
+Topics: Gränsvärden / Limits; Kontinuitet / Continuity
 Question (sv): Beräkna $\lim_{x \to 1} \frac{x^2-1}{x-1}$.
 Question (en): Calculate $\lim_{x \to 1} \frac{x^2-1}{x-1}$.
-
-Options (mc only, one per line):
 Answer key: 2
-Tolerance (numeric only):
-Units (numeric only):
-
 Solution (sv): Faktorisera: $\frac{(x-1)(x+1)}{x-1} = x+1$. När $x \to 1$ blir gränsvärdet $2$.
 Solution (en): Factorise: $\frac{(x-1)(x+1)}{x-1} = x+1$. When $x \to 1$, the limit is $2$.
+
+=== Exercise ===
+Type: mc
+Topics: Gränsvärden / Limits
+Question (sv): Vad är $\frac{1}{4}+\frac{1}{4}$?
+Question (en): What is $\frac{1}{4}+\frac{1}{4}$?
+Options:
+$\frac{1}{2}$
+$\frac{1}{8}$
+Answer key: $\frac{1}{2}$
+Solution (sv): $\frac{2}{4} = \frac{1}{2}$.
+Solution (en): $\frac{2}{4} = \frac{1}{2}$.
 ````
+
+- `Options` is for mc only. `Tolerance` and `Units` are for numeric only, and optional.
+- Questions, options and solutions can continue on the next lines. A line that starts with a field name and a colon, such as `Units:`, is read as that field, also in the middle of a text: reword it. The import reports it when the field is already there, or when `Options`, `Tolerance` or `Units` comes after a solution. Otherwise only the list on the import page shows it.
+- The same question text cannot be used twice in a course, in either language.
 
 ### Exam
 
 - Write separate questions for the exam. **Use as exam question** on an exercise lets students see the answer beforehand, because exercises show their solution.
 - An exam draws its questions at random from the course's published exam questions, in random order. No question may depend on another.
-- The template needs: a title in both languages (include the course name, because students see all exams in one list), 1 to 240 minutes, 1 to 100 questions, and a pass mark in percent.
-- Under **Question types**, tick Multiple choice, True or false, Numeric and Symbolic. With nothing ticked, AI-graded questions could be drawn too.
-- Tick no topic to draw from the whole course. With topics, a question qualifies if it has at least one of them.
+- The template needs: a title in both languages (include the course name, because students see all exams in one list), 1 to 240 minutes, 1 to 100 questions, and a pass mark from 1 to 100 percent.
+- Imported exams draw multiple choice, true/false, numeric and symbolic questions. In the form, tick those four under **Question types**: with nothing ticked, AI-graded questions could be drawn too.
+- Give no topic to draw from the whole course. With topics, a question qualifies if it has at least one of them.
+
+The exam is a file of its own ([exam.txt](sample-course/exam.txt)). The pass mark is a percentage without the % sign. `Topics` is optional.
+
+````text
+=== Exam ===
+Title (sv): Analys 1: prov
+Title (en): Calculus 1: exam
+Minutes: 30
+Questions: 5
+Pass mark: 50
+````
 
 ## 4. Put it into the CMS
 
@@ -216,14 +251,27 @@ With two or more active admin accounts, you need **two people**: nobody can appr
 
 While there is only **one active admin account**, that person can approve their own versions, with no waiting time (ADR-0054). Nobody else checks the maths then, so go through section 5 yourself before you press **Approve**. The two-person rule returns as soon as a second account is active.
 
-1. **Course.** Content → **New course**. Then open **New chapter** under the course, once per chapter. Chapter titles and topic names have no review step, so check them before you publish.
-2. **Topics.** Open **Topics** under the course and press **New topic** once per name in your topic list.
-3. **Lessons, in teaching order.** Open **New lesson** under the course, enter both titles and choose the chapter. The lesson page opens. The Content page lists every lesson of the course in order.
-4. **Lesson text.** On the lesson page, choose the language, paste the body and the widgets, check the live preview, write a change note and press **Save draft**. Do English first, then Swedish. Each save is a new version in one language. To reopen a lesson, press its title on the Content page.
-5. **Exercises, in order.** On the Content page, press **New exercise** next to the lesson and fill in the form.
-6. **Exam questions.** Press **New exam question** under the course.
-7. **Exam template.** Press **Exam templates** under the course.
-8. **Review and publish** each item, as below. Publish the lessons first, then the exercises, the exam questions and last the exam template. Students cannot start the exam before enough exam questions are published.
+### Import the files
+
+1. **Course.** Content → **New course**, with both titles. The files do not hold the course title.
+2. Press **Import files** under the course and choose the `.txt` files, several at a time if you like.
+3. **Read the list.** For each file it shows the lesson, every question with its type, options, answer key, tolerance and unit, the exam's settings, and every chapter and topic that is **new**. Compare the keys and tolerances with what you wrote. A new topic that you did not expect is a misspelt name: correct the file and choose it again. Topics cannot be deleted later.
+4. **Correct the errors.** Each one names its line. The import stops before the first file with errors, so that the lessons keep their order. Correct that file, or choose only the others.
+5. Press **Import files**. Each file is imported whole or not at all, in name order. The import stops at the first file that is refused and says which files remain. What is already imported stays.
+6. **Look at the lessons.** Open both previews of each lesson. The import reports maths that students would see as plain text, such as `$ x $`, but it cannot see whether a formula is the right one.
+7. Follow the link to [review and publish the course](#publish-a-whole-course). Everything imported is a draft.
+
+- A file is refused if the course already has its lesson title, exam title or one of its questions, in either language. So a file cannot be imported twice, and an import cannot change what is there: edit that in the CMS.
+- A chapter or topic must match in both languages. If only one name matches, or the languages are swapped, the console shows both, and you correct the file.
+- Lessons in the wrong order can be moved on their own pages.
+
+### Write or change by hand
+
+1. **Chapters and topics.** Open **New chapter** or **Topics** under the course. Chapter titles and topic names have no review step, so check them before you publish.
+2. **A lesson.** Open **New lesson** under the course, enter both titles and choose the chapter. The lesson page opens. The Content page lists every lesson of the course in order.
+3. **Lesson text.** On the lesson page, choose the language, change the body and the widgets, check the live preview, write a change note and press **Save draft**. Each save is a new version in one language.
+4. **An exercise.** On the Content page, press **New exercise** next to the lesson and fill in the form.
+5. **An exam question or exam template.** Press **New exam question** or **Exam templates** under the course.
 
 If a save is refused, the console names each field that is wrong, and what you typed stays in the form. The reason is in English. The "go wrong" lists above explain the most common ones.
 
@@ -235,6 +283,7 @@ Draft → **Submit for review** → In review → **Approve** → Approved → *
 - Approve, reject, publish and unpublish each ask for a new code from the authenticator app.
 - A lesson is approved and published once per language. An exercise, exam question or exam template has one row per language, but one press handles both.
 - Publish one version of a lesson at a time, lowest version number first. Wait until the history shows it as *Published* before you publish the next.
+- Publish the lessons first, then the exercises, the exam questions and last the exam template. Students cannot start the exam before enough exam questions are published.
 - Publishing takes up to a minute or so, and the student page can lag a few minutes more. The item page says whether publishing is running, is done or failed, and why it failed. The version stays *Approved* after a failure: fix the cause and publish it again.
 - The comments on a rejected version are not shown in the console. Tell the author directly.
 
@@ -306,6 +355,7 @@ A correction does not change results that students already have. Nothing can be 
 | Topics | 1 to 20 per question |
 | Change note | 1 to 500 characters |
 | Exam | 1 to 240 minutes, 1 to 100 questions |
+| Import file | 500 kB, 100 exercises, 100 exam questions and 50 different topics |
 
 If a lesson is too long, split it into two lessons.
 
