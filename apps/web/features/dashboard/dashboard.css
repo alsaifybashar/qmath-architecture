@@ -4,6 +4,10 @@
   gap: 1.25rem;
 }
 
+.qm-notice + .qm-dash {
+  margin-top: 1.25rem;
+}
+
 .qm-dash h2 {
   margin-top: 0;
   font-size: 1.125rem;
