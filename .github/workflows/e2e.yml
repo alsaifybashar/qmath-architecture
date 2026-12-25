@@ -9,6 +9,8 @@ on:
   # Manual runs check main itself, e.g. after a PR merged without a fresh e2e run.
   workflow_dispatch:
   pull_request:
+    # Not on drafts (cost); marking the PR ready runs it.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - apps/web/**
       - apps/admin/**
@@ -36,6 +38,7 @@ env:
 jobs:
   journey:
     name: student journey
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

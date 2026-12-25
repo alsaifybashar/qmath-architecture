@@ -1,8 +1,10 @@
 name: ci
 
 # PR pipeline (CLAUDE.md §3, ADR-0043). Deploys are Vercel previews from its Git integration, not this workflow.
-# Every check that depends on code that does not exist yet (contracts compat script, supabase/ migrations,
-# the AI eval role) is skipped cleanly; the `ci-gate` job is the single required status check for branch protection.
+# The `ci-gate` job is the single required status check for branch protection.
+#
+# Cost: GitHub bills every job as whole minutes, so the short checks share one job. A draft PR runs only that job; the
+# database job also needs a change it can test. Marking a PR ready runs everything, and a draft cannot be merged.
 #
 # qmath-gh-ai-eval role contract (the Bedrock-only AWS account, docs/operations/bedrock-account-setup.md; variable
 # AWS_AI_EVAL_ROLE_ARN): used by the AI golden set alone, with bedrock:InvokeModel scoped to the eu. inference
@@ -10,7 +12,7 @@ name: ci
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ci-${{ github.event.pull_request.number }}
@@ -27,103 +29,131 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # Decide which optional jobs apply.
+  # Every short check in one job. A failed check does not stop the others, so one run shows all problems.
   # ---------------------------------------------------------------------------
-  detect:
-    name: detect
+  checks:
+    name: checks (lint, types, unit, contracts, scans)
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 30
     outputs:
-      has_contracts_compat: ${{ steps.d.outputs.has_contracts_compat }}
-      has_supabase: ${{ steps.d.outputs.has_supabase }}
-      aws_ai_eval: ${{ steps.d.outputs.aws_ai_eval }}
-      ai_changed: ${{ steps.d.outputs.ai_changed }}
-      has_grader: ${{ steps.d.outputs.has_grader }}
+      db: ${{ steps.d.outputs.db }}
+      ai: ${{ steps.d.outputs.ai }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - id: d
+      - name: Decide which optional checks apply
+        id: d
         env:
           BASE_REF: ${{ github.base_ref }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
           AI_EVAL_ROLE: ${{ vars.AWS_AI_EVAL_ROLE_ARN }}
         run: |
+          changed="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
+          touches() { if grep -Eq "$1" <<<"$changed"; then echo true; else echo false; fi; }
           out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; echo "$1=$2"; }
-          flag() { if "$@"; then echo true; else echo false; fi; }
 
-          out has_contracts_compat "$(flag sh -c 'test -f packages/contracts/package.json && jq -e ".scripts.compat" packages/contracts/package.json >/dev/null')"
-          out has_supabase "$(flag test -f supabase/config.toml)"
-          out has_grader "$(flag test -f services/grader/requirements.txt)"
-
-          # A required gate must never be silently off once the code it guards exists.
-          if [ -f packages/contracts/package.json ] && ! jq -e '.scripts.compat' packages/contracts/package.json >/dev/null; then
-            echo "::warning::packages/contracts exists but defines no 'compat' script; contract compatibility is not being checked"
-          fi
+          # The module integration tests also import the CMS file parser and read the sample course.
+          out db "$(touches '^(supabase|packages|ops/db|apps/admin/features/cms|docs/operations/sample-course)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|\.github/workflows/ci\.yml)$')"
+          out grader "$(touches '^services/grader/|^\.github/workflows/ci\.yml$')"
 
           # The AI golden set needs the OIDC role variable and a same-repo PR: forks get no id-token.
-          aws_ai_eval=false
-          if [ "$SAME_REPO" = "true" ] && [ -n "$AI_EVAL_ROLE" ]; then aws_ai_eval=true; fi
-          out aws_ai_eval "$aws_ai_eval"
+          ai=false
+          if [ "$SAME_REPO" = "true" ] && [ -n "$AI_EVAL_ROLE" ]; then ai="$(touches '(^|/)(ai-core|prompts)/|model-(ids|config)|ai-limits')"; fi
+          out ai "$ai"
 
-          changed="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
-          if grep -Eq '(^|/)(ai-core|prompts)/|model-(ids|config)|ai-limits' <<<"$changed"; then
-            out ai_changed true
-          else
-            out ai_changed false
+      # Supply-chain and secret scans. Tools are downloaded at pinned versions and verified by SHA-256.
+      - name: Install gitleaks 8.30.1
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum --check --strict
+          tar -xzf gitleaks.tgz gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+      - name: Scan commits in this PR
+        if: ${{ !cancelled() }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: gitleaks git --config .gitleaks.toml --log-opts="origin/${BASE_REF}..HEAD" --redact --no-banner --verbose .
+      - name: Install osv-scanner 2.7.1
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  osv-scanner" | sha256sum --check --strict
+          sudo install -m 0755 osv-scanner /usr/local/bin/osv-scanner
+      - name: Scan lockfiles, fail on high or critical (CVSS >= 7.0)
+        if: ${{ !cancelled() }}
+        run: |
+          # osv-scanner exits 1 when it finds anything and 128 when there are no lockfiles.
+          status=0
+          osv-scanner scan source -r . --format json > "$RUNNER_TEMP/osv.json" 2> "$RUNNER_TEMP/osv.log" || status=$?
+          cat "$RUNNER_TEMP/osv.log"
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ] && [ "$status" -ne 128 ]; then
+            echo "::error::osv-scanner failed with exit code ${status}"
+            exit "$status"
           fi
-
-  # ---------------------------------------------------------------------------
-  # Lint, typecheck and unit tests, affected packages only.
-  # ---------------------------------------------------------------------------
-  quality:
-    name: lint / typecheck / test (affected)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
+          if [ ! -s "$RUNNER_TEMP/osv.json" ]; then
+            echo "no scan results (no lockfiles yet)"
+            exit 0
+          fi
+          jq -r '.results[]?.packages[]? | . as $p | .groups[]? | select((try (.max_severity | tonumber) catch 0) >= 7) | "\($p.package.name)@\($p.package.version): \(.ids | join(", ")) (CVSS \(.max_severity))"' "$RUNNER_TEMP/osv.json" | tee "$RUNNER_TEMP/blocking.txt"
+          if [ -s "$RUNNER_TEMP/blocking.txt" ]; then
+            echo "::error::high or critical vulnerabilities found"
+            exit 1
+          fi
+      - uses: actions/setup-python@v5
+        if: ${{ !cancelled() }}
         with:
-          fetch-depth: 0
+          python-version: "3.12"
+      - run: python -m pip install --disable-pip-version-check semgrep==1.187.0
+        if: ${{ !cancelled() }}
+      - name: Rule tests (fixtures under .semgrep/tests)
+        if: ${{ !cancelled() }}
+        run: semgrep --test --config .semgrep.yml .semgrep/tests/rules.ts --metrics=off --disable-version-check
+      - name: Semgrep OSS with Qmath rules
+        if: ${{ !cancelled() }}
+        run: semgrep scan --config .semgrep.yml --error --metrics=off --disable-version-check
+
       - run: corepack enable
+        if: ${{ !cancelled() }}
       - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - uses: actions/cache@v4
+        if: ${{ !cancelled() }}
         with:
           path: .turbo
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
+        if: ${{ !cancelled() }}
       - name: Lint, typecheck, test
+        if: ${{ !cancelled() }}
         env:
           BASE_REF: ${{ github.base_ref }}
         run: pnpm turbo run lint typecheck test --filter="...[origin/${BASE_REF}]"
-
-  # ---------------------------------------------------------------------------
-  # API OpenAPI and event schema compatibility against the base branch.
-  # ---------------------------------------------------------------------------
-  contracts:
-    name: contract compatibility
-    needs: detect
-    if: needs.detect.outputs.has_contracts_compat == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: corepack enable
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run build --filter=@qmath/contracts...
+        if: ${{ !cancelled() }}
       - name: Compare contracts with the base branch
+        if: ${{ !cancelled() }}
         env:
           BASE_REF: ${{ github.base_ref }}
         run: pnpm --filter @qmath/contracts run compat --base "origin/${BASE_REF}"
+
+      # SymPy grader unit tests (services/grader, a Vercel Python function).
+      - uses: actions/setup-python@v5
+        if: ${{ !cancelled() && steps.d.outputs.grader == 'true' }}
+        with:
+          python-version-file: services/grader/.python-version
+      - run: python -m pip install --disable-pip-version-check -r services/grader/requirements.txt -r services/grader/requirements-dev.txt
+        if: ${{ !cancelled() && steps.d.outputs.grader == 'true' }}
+      - run: python -m pytest -q
+        if: ${{ !cancelled() && steps.d.outputs.grader == 'true' }}
+        working-directory: services/grader
 
   # ---------------------------------------------------------------------------
   # Database migrations (Supabase CLI): lint the schema and apply every migration to a fresh local
@@ -132,8 +162,8 @@ jobs:
   # ---------------------------------------------------------------------------
   db:
     name: database migrations
-    needs: detect
-    if: needs.detect.outputs.has_supabase == 'true'
+    needs: checks
+    if: needs.checks.outputs.db == 'true' && !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -180,8 +210,8 @@ jobs:
   # ---------------------------------------------------------------------------
   ai-golden-set:
     name: AI golden set
-    needs: detect
-    if: needs.detect.outputs.ai_changed == 'true' && needs.detect.outputs.aws_ai_eval == 'true'
+    needs: checks
+    if: needs.checks.outputs.ai == 'true' && !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -206,107 +236,12 @@ jobs:
         run: pnpm -r --if-present run ci:ai-golden-set
 
   # ---------------------------------------------------------------------------
-  # Supply-chain and secret scans. Tools are downloaded at pinned versions and verified by SHA-256.
-  # ---------------------------------------------------------------------------
-  gitleaks:
-    name: gitleaks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Install gitleaks 8.30.1
-        run: |
-          curl -fsSL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum --check --strict
-          tar -xzf gitleaks.tgz gitleaks
-          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
-      - name: Scan commits in this PR
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: gitleaks git --config .gitleaks.toml --log-opts="origin/${BASE_REF}..HEAD" --redact --no-banner --verbose .
-
-  osv-scanner:
-    name: osv-scanner
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install osv-scanner 2.7.1
-        run: |
-          curl -fsSL -o osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
-          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  osv-scanner" | sha256sum --check --strict
-          sudo install -m 0755 osv-scanner /usr/local/bin/osv-scanner
-      - name: Scan lockfiles, fail on high or critical (CVSS >= 7.0)
-        run: |
-          # osv-scanner exits 1 when it finds anything and 128 when there are no lockfiles.
-          status=0
-          osv-scanner scan source -r . --format json > osv.json 2> osv.log || status=$?
-          cat osv.log
-          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ] && [ "$status" -ne 128 ]; then
-            echo "::error::osv-scanner failed with exit code ${status}"
-            exit "$status"
-          fi
-          if [ ! -s osv.json ]; then
-            echo "no scan results (no lockfiles yet)"
-            exit 0
-          fi
-          jq -r '.results[]?.packages[]? | . as $p | .groups[]? | select((try (.max_severity | tonumber) catch 0) >= 7) | "\($p.package.name)@\($p.package.version): \(.ids | join(", ")) (CVSS \(.max_severity))"' osv.json | tee blocking.txt
-          if [ -s blocking.txt ]; then
-            echo "::error::high or critical vulnerabilities found"
-            exit 1
-          fi
-
-  # ---------------------------------------------------------------------------
-  # SymPy grader unit tests (services/grader, a Vercel Python function).
-  # ---------------------------------------------------------------------------
-  grader:
-    name: grader tests
-    needs: detect
-    if: needs.detect.outputs.has_grader == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version-file: services/grader/.python-version
-      - run: python -m pip install --disable-pip-version-check -r services/grader/requirements.txt -r services/grader/requirements-dev.txt
-      - run: python -m pytest -q
-        working-directory: services/grader
-
-  semgrep:
-    name: semgrep
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --disable-pip-version-check semgrep==1.187.0
-      - name: Rule tests (fixtures under .semgrep/tests)
-        run: semgrep --test --config .semgrep.yml .semgrep/tests/rules.ts --metrics=off --disable-version-check
-      - name: Semgrep OSS with Qmath rules
-        run: semgrep scan --config .semgrep.yml --error --metrics=off --disable-version-check
-
-  # ---------------------------------------------------------------------------
   # Single required status check: green when every job succeeded or was skipped.
   # ---------------------------------------------------------------------------
   ci-gate:
     name: ci-gate
-    if: always()
-    needs:
-      - detect
-      - quality
-      - contracts
-      - db
-      - grader
-      - ai-golden-set
-      - gitleaks
-      - osv-scanner
-      - semgrep
+    if: always() && !github.event.pull_request.draft
+    needs: [checks, db, ai-golden-set]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
