@@ -31,9 +31,19 @@ describe('planImport', () => {
     const [one, two] = planImport([LESSON1, sample('lesson-2.txt')], course, m);
     expect(one?.problems).toEqual([
       { line: 2, text: 'Already in the course: 1.1 Derivatans definition / 1.1 Definition of the derivative' },
-      { line: 4, text: 'Derivata / Derivatives: one of the two names is already used by Derivata / Calculus.' },
+      { line: 4, text: `Derivata / Derivatives: ${m.imports.halfMatch} Derivata / Calculus.` },
     ]);
     expect(two?.problems).toHaveLength(1);
+  });
+
+  it('takes swapped languages for a mistake, not for a new name', () => {
+    const [one] = planImport([LESSON1], { ...empty, chapters: [{ sv: 'Derivatives', en: 'Derivata' }] }, m);
+    expect(one?.problems).toEqual([{ line: 4, text: `Derivata / Derivatives: ${m.imports.halfMatch} Derivatives / Derivata.` }]);
+    expect(one).not.toHaveProperty('newChapter');
+  });
+
+  it('keeps a file that was too big to read in its place, as an error', () => {
+    expect(planImport([{ name: 'a', text: '', tooBig: true }], empty, m)).toEqual([{ name: 'a', problems: [{ text: m.imports.tooBig }], newTopics: [] }]);
   });
 
   it('gives the parser errors in the reader’s language, and stops at text that is not UTF-8', () => {
@@ -47,11 +57,12 @@ describe('refusalProblems', () => {
   const nth = (start: string, n: number) => lines.flatMap((l, i) => (l.startsWith(start) ? [i + 1] : []))[n];
 
   it('finds the line of what the route refused', () => {
-    const errors = [{ path: 'exercises.1.solution.en', message: 'Raw HTML' }, { path: 'lesson.versions.sv.widgets[0].caption', message: 'No' }, { path: 'odd' }];
+    const errors = [{ path: 'exercises.1.solution.en', message: 'Raw HTML' }, { path: 'lesson.versions.sv.widgets[0].caption', message: 'No' }, { path: 'odd' }, { path: '', message: 'Whole file' }];
     expect(refusalProblems(LESSON1.text, { error: 'VALIDATION_FAILED', errors }, m)).toEqual([
       { line: nth('Solution (en):', 1), where: 'Exercise 2, Solution (en)', text: 'Refused.', reason: 'Raw HTML' },
       { line: nth('=== Widgets (sv)', 0), where: 'Widgets (sv)', text: 'Refused.', reason: 'No' },
       { where: 'odd', text: 'Refused.' },
+      { text: 'Refused.', reason: 'Whole file' },
     ]);
     expect(refusalProblems(LESSON1.text, { error: 'CONFLICT', existing: [{ path: 'exercises.2.stem', name: 'A / B' }] }, m)).toEqual([
       { line: nth('Question (sv):', 2), where: 'Exercise 3, Question', text: 'Already in the course: A / B' },

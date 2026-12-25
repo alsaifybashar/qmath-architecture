@@ -291,6 +291,7 @@ describe('CMS routes', () => {
       { exercises: [imported] },
       { examQuestions: [{ ...imported, type: 'aiGraded' }] },
       { examQuestions: [{ ...imported, topics: [] }] },
+      { examQuestions: [0, 1, 2].map((q) => ({ ...imported, topics: Array.from({ length: 17 }, (_, i) => ({ en: `T${q}-${i}`, sv: `Ä${q}-${i}` })) })) },
       { examQuestions: [{ ...imported, topicIds: [QID] }] },
       { examQuestions: [{ ...imported, stem: { en: ' ', sv: 'x' } }] },
       { lesson: { ...lesson, versions: { en: { body: 'x' } } } },

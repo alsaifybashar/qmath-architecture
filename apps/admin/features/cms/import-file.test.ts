@@ -132,7 +132,7 @@ describe('fields and sections', () => {
     ['a blank required field', question('tf', 'Answer key:'), ['6 missingField']],
     ['a chapter in one language', lesson().replace('=== Body (sv)', 'Chapter (sv): Ett\n=== Body (sv)'), ['1 missingField']],
     ['a field without its language', exam('Title: Prov', 'Minutes: 30', 'Questions: 5', 'Pass mark: 50'), ['4 needsLanguage']],
-    ['an unknown field', question('numeric', 'Answer key: 2', 'Tolerence: 0.1'), ['7 unknownField']],
+    ['an unknown field', question('numeric', 'Answer key: 2', 'Tolerence: 0.1'), ['7 misspeltField']],
     ['an unknown bilingual field', question('tf', 'Answer key: true', 'Hint (sv): Nej'), ['7 unknownField']],
     ['a misspelt field in a solution', `${question('tf', 'Answer key: true')}\nSolutoin (en): x`, ['9 unknownField']],
     ['an unknown first field', '=== Exam ===\nName: x', ['1 missingField', '1 missingField', '1 missingField', '1 missingField', '1 missingField', '2 unknownField']],
@@ -140,6 +140,34 @@ describe('fields and sections', () => {
     ['a second line in a one-line field', question('numeric', 'Answer key: 2', 'or 3'), ['7 unexpectedText']],
     ['a long title', lesson().replace('One', 'x'.repeat(201)), ['3 tooLong']],
   ])('%s', (_name, text, expected) => expect(errors(text)).toEqual(expected));
+
+  it.each(['=== Exercise', '== Exercise ==', ' === Exercise ===', '=== Exercise ===.', '=== Exercise ===\u200b', '\u200b=== Exercise ===', '=== Widgets (en) ==', 'Exam question ===', '= body(SV) =', '=== Exam ===:'])(
+    'the heading %j is reported in a body, in widgets and in a question, never kept as text',
+    (heading) => {
+      expect(errors(lesson(`Text\n${heading}`))).toEqual(['6 headingForm']);
+      expect(errors(lesson('Text', `[]\n${heading}`))[0]).toBe('8 headingForm');
+      expect(errors(`${question('tf', 'Answer key: true')}\n${heading}`)).toEqual(['9 headingForm']);
+    },
+  );
+  it('a misspelt heading with too few signs is reported, and equations are not', () => {
+    expect(errors(lesson('Text\n== Exercsie 2 =='))).toEqual(['6 unknownSection']);
+    expect(errors(lesson('$$\na\n= b\n$$\nThe lesson = a start\nText\n===='))).toEqual([]);
+  });
+
+  const solved = (...lines: string[]) => [question('numeric', 'Answer key: 2'), ...lines].join('\n');
+  it.each(['Units: metres are used here.', 'Tolerance: 0.1', ' Tolerance: 0.1', 'Options:'])('%j after a solution is reported, not used for grading', (line) => {
+    expect(errors(solved(line))).toEqual(['9 afterSolution']);
+  });
+  it.each(['Tolerence: 0.1', 'Tolerans: 0.1', 'Unit: m', 'unit = m', 'Tolerance = 0.01', 'Tolerance 0.01', '**Tolerance:** 0.1', 'Tolerance：0.1', 'Units (SI): m', 'Option:'])('%j is reported as a misspelt field', (line) => {
+    expect(errors(solved(line))).toEqual(['9 misspeltField']);
+    expect(errors(question('numeric', line, 'Answer key: 2'))).toEqual(['6 misspeltField']);
+  });
+  it.each(['Option A: wrong.', 'Option 1 is wrong.', 'Solution 2: another way.', 'Unity is 1.', 'Note: $x = 1$.', 'Tolerance. We allow it.', 'The unit = m'])('%j stays in the solution', (line) => {
+    expect(parsed(solved(line)).examQuestions?.[0]?.solution.en).toBe(`Like this.\n${line}`);
+  });
+  it('an indented field is a field', () => {
+    expect(parsed(question('numeric', '  Answer key: 2', '\tTolerance: 0.1')).examQuestions?.[0]).toMatchObject({ answerKey: 2, tolerance: 0.1 });
+  });
 
   it('reports every problem of a file, in file order', () => {
     const text = `${question('aiGraded', 'Answer key: x')}\n\n${question('numeric', 'Answer key: 2,5').replace(' / Derivatives', '')}`;
@@ -166,19 +194,39 @@ describe('questions', () => {
     ['no topic', question('tf', 'Answer key: true').replace('Derivata / Derivatives', ' ; '), ['3 missingField']],
     ['21 topics', question('tf', 'Answer key: true').replace('Derivata / Derivatives', Array.from({ length: 21 }, (_, i) => `${i} / ${i}`).join(';')), ['3 topicCount']],
     ['broken maths on the third line of a solution', question('tf', 'Answer key: true').replace('Så här.', 'Först $x$.\n\nSedan $\\frac{1$ och $\\foo$.'), ['9 maths', '9 maths']],
+    ['brackets that LaTeX reads and Markdown does not', question('tf', 'Answer key: true').replace('Så här.', 'Ok\n\\(x\\)\n\n\\[y\\]'), ['8 plainMaths', '10 plainMaths']],
+    ['maths with a space inside the dollar signs', question('tf', 'Answer key: true').replace('Fråga?', 'Är $x$ eller $ y $?'), ['4 plainMaths']],
+    ['a digit after the closing dollar sign', question('tf', 'Answer key: true').replace('Fråga?', '$x$2'), ['4 plainMaths']],
+    ['a command outside maths', question('tf', 'Answer key: true').replace('Så här.', '**Ok** $x$\n\\frac{1}{2}'), ['8 plainMaths']],
+    ['a loose dollar sign in an option', question('mc', 'Options:', '$1$', '$2', 'Answer key: $1$'), ['8 plainMaths']],
     ['a link command in maths', question('tf', 'Answer key: true').replace('Fråga?', '$\\href{a}{b}$'), ['4 maths']],
   ])('%s', (_name, text, expected) => expect(errors(text)).toEqual(expected));
+
+  it('an escaped dollar sign, code and display maths are not reported', () => {
+    const text = 'It costs \\$5 or \\$6. `$ x $` and `\\frac` $\\text{\\$}5$.\n\n    \\(code\\)\n\n$$\na \\\\[2pt]\nb\n$$\n\n| $a$ | b |\n|---|---|\n| $\\lvert x \\rvert$ | *c* |';
+    expect(parsed(lesson(text)).lesson?.versions.sv.body).toBe(text);
+    expect(errors(lesson('$x$\n\nCosts $5'))).toEqual(['7 plainMaths']);
+    expect(errors(lesson('Text', '[{ "type": "steps", "steps": ["ok",\n"\\\\(x\\\\)"] }]'))).toEqual(['8 plainMaths']);
+  });
+
+  it.each([
+    ['e^2x', 'e^2x'], ['e^-2x', 'e^-2x'], ['e**2x', 'e**2x'], ['3+1/2x', '1/2x'], ['1/2(x+1)', '1/2('], ['1/(x+1)(x+2)', '1/(x+1)('], ['1/x²y', '1/x²y'], ['1/2π', '1/2pi'], ['1/sin(x)x', '1/sin(x)x'],
+    ['x^1/2', 'x^1/2'], ['x^-1/2', 'x^-1/2'], ['x^3/2', 'x^3/2'], ['e^x/2', 'e^x/2'], ['x^2y', 'x^2y'], ['e^x sin(x)', 'e^xsin'], ['sin^2(x)', 'sin^'], ['sin 2x', 'sin2'],
+  ])('symbolic key %s is refused as ambiguous at %s', (key, part) => {
+    expect(errors(question('symbolic', `Answer key: ${key}`))).toEqual(['6 ambiguousKey']);
+    expect(valuesOf(question('symbolic', `Answer key: ${key}`))[0]).toEqual({ part });
+  });
 
   it('names the formula', () => {
     expect(valuesOf(question('tf', 'Answer key: true').replace('Fråga?', '$a<b$ $a<\\frac{$'))).toEqual([{ source: 'a<\\frac{' }]);
   });
 
-  it.each(['2*x+3', '2πr²', 'x·y×z−1', 'x²³', 'x²3', 'sin(x)^2', 'e^(-x)', '1.5e3x', 'log(x, 2)', 'x**2', 'C'])('symbolic key %s is readable', (key) => {
+  it.each(['2*x+3', '2πr²', 'x·y×z−1', 'x²³', 'x²3', 'sin(x)^2', 'e^(-x)', '1.5e3x', 'log(x, 2)', 'x**2', 'C', 'x^2/2 + C', 'x²y', 'x³/2', 'x^2(x+1)', '1/2*x', 'x/2+1', '(1-x^2)/(x^2+1)^2', 'e^(2x)', '1/(2x)', 'x^(1/2)', '2x/sin(x)', 'e^sin(x)', 'e^x/x', 'x/2-pi'])('symbolic key %s is readable', (key) => {
     expect(parsed(question('symbolic', `Answer key: ${key}`)).examQuestions?.[0]?.answerKey).toBe(key);
   });
 
   it.each([
-    ['xy', 'xy'], ['x2', 'x2'], ['sin2', 'sin2'], ['sin^2(x)+lg(x)', 'lg'], ['x = 3', '='], ['0,5', ','], ['√2', '√'], ['\\frac{1}{2}', '\\'], ['|x|', '|'],
+    ['xy', 'xy'], ['x2', 'x2'], ['sin2', 'sin2'], ['sin(x)^2+lg(x)', 'lg'], ['x = 3', '='], ['0,5', ','], ['√2', '√'], ['\\frac{1}{2}', '\\'], ['|x|', '|'],
     ['2x)', ')'], ['(x+1', '('], ['2··3', '*  *'], ['x²^3', '²'], ['x⁴', '⁴'],
   ])('symbolic key %s is refused at %s', (key, part) => {
     expect(errors(question('symbolic', `Answer key: ${key}`))).toEqual(['6 symbolicKey']);
@@ -227,6 +275,7 @@ describe('the exam', () => {
 
   it.each([
     [['Minutes: 241', 'Questions: 0', 'Pass mark: 50 %'], ['4 range', '5 range', '6 passMark']],
+    [['Minutes: 30', 'Questions: 5', 'Pass mark: 0.5'], ['6 passMark']],
     [['Minutes: 1.5', 'Questions: five', 'Pass mark: 0'], ['4 range', '5 range', '6 passMark']],
   ])('refuses %j', (fields, expected) => expect(errors(exam(...fields))).toEqual(expected));
 });

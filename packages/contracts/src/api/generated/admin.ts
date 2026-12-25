@@ -151,7 +151,7 @@ export interface paths {
         put?: never;
         /**
          * Create the drafts of one course file in one transaction, all or nothing
-         * @description Chapters and topics are matched by both names and created when neither name exists; a match in one language only is a 400. A lesson or exam template title, or a question text, that the course already has in either language is a 409 whose `extra.existing[]` lists `{path, name}`. Nothing is submitted for review.
+         * @description Chapters and topics are matched by both names and created when neither name exists; any other shared name is a 400, also with the languages swapped. A file names at most 50 different topics. A lesson or exam template title, or a question text, that the course already has in either language, or that the file repeats, is a 409 whose `extra.existing[]` lists `{path, name}`. Nothing is submitted for review.
          */
         post: operations["importCmsFile"];
         delete?: never;

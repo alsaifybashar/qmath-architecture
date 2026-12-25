@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { importFile, type ImportState } from './actions';
+import { fieldName } from './error-text';
+import type { ImportQuestion } from './import-file';
 import { bothNames, planImport, refusalProblems, type ChosenFile, type CourseNames, type Problem } from './import-plan';
 import type { CmsMessages } from './messages';
 
@@ -29,29 +31,64 @@ function Problems({ problems, m }: { problems: Problem[]; m: CmsMessages }) {
   );
 }
 
+/** What the author wrote, uninterpreted, so that a line that landed in the wrong field shows before anything is created. */
+function Questions({ title, questions, m }: { title: string; questions: ImportQuestion[] | undefined; m: CmsMessages }) {
+  if (questions === undefined) return null;
+  return (
+    <table className="qo-table">
+      <caption>
+        {title}: {questions.length}
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">{m.imports.number}</th>
+          {['stem.sv', 'stem.en', 'type', 'options', 'answerKey', 'tolerance', 'units'].map((f) => (
+            <th key={f} scope="col">
+              {fieldName(m, f)}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {questions.map((q, i) => (
+          <tr key={i}>
+            <th scope="row">{i + 1}</th>
+            <td lang="sv" className="qc-source">{q.stem.sv}</td>
+            <td lang="en" className="qc-source">{q.stem.en}</td>
+            <td>{m.typeNames[q.type] ?? q.type}</td>
+            <td className="qc-source">{q.options?.join('\n') ?? '–'}</td>
+            <td className="qc-source">{String(q.answerKey)}</td>
+            <td>{q.tolerance ?? '–'}</td>
+            <td>{q.units ?? '–'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /**
- * Chosen course files with what each would create, then their import one by one in name order. It stops at the first
- * refused file, so that lessons keep the order of their names; what is imported stays.
+ * Chosen course files with what each would create, then their import one by one in name order. It stops before the
+ * first file with errors and at the first refused one, so that lessons keep the order of their names.
  */
 export function ImportFiles({ courseId, course, m }: { courseId: string; course: CourseNames; m: CmsMessages }) {
   const router = useRouter();
   const [chosen, setChosen] = useState<ChosenFile[]>([]);
-  const [tooBig, setTooBig] = useState<string[]>([]);
   const [done, setDone] = useState<Outcome[]>([]);
   const [refused, setRefused] = useState<Outcome>();
   const [running, setRunning] = useState<string>();
   const [ran, setRan] = useState(false);
-  const plan = planImport(chosen, course, m);
-  const ready = plan.filter((p) => p.problems.length === 0);
+  // Parsing renders every formula, so it runs only when the files or the course change.
+  const plan = useMemo(() => planImport(chosen, course, m), [chosen, course, m]);
+  const blocked = plan.find((p) => p.problems.length > 0);
+  const ready = blocked === undefined ? plan : plan.slice(0, plan.indexOf(blocked));
 
   async function choose(input: HTMLInputElement) {
     const files = [...(input.files ?? [])].sort(byName);
-    const fits = files.filter((f) => f.size <= MAX_BYTES);
     // Some editors store å, ä and ö as two characters, which would not match the same name in the course.
-    const read = await Promise.all(fits.map(async (f) => ({ name: f.name, text: (await f.text()).normalize('NFC') })));
+    const read = await Promise.all(files.map(async (f) => (f.size > MAX_BYTES ? { name: f.name, text: '', tooBig: true } : { name: f.name, text: (await f.text()).normalize('NFC') })));
     // Emptied, so that a corrected file with the same name can be chosen again.
     input.value = '';
-    setTooBig(files.filter((f) => f.size > MAX_BYTES).map((f) => f.name));
     setChosen(read);
     setRefused(undefined);
     setRan(false);
@@ -84,11 +121,6 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
           {m.imports.choose} <input type="file" accept=".txt,text/plain" multiple disabled={running !== undefined} onChange={(e) => void choose(e.currentTarget)} />
         </label>
       </p>
-      {tooBig.length === 0 ? null : (
-        <p role="alert" className="qo-error">
-          {m.imports.tooBig} {tooBig.join(', ')}
-        </p>
-      )}
       <div role="status">
         {running === undefined ? null : (
           <p>
@@ -159,19 +191,10 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
                       {m.imports.chapter}: {bothNames(file.lesson.chapter)} {newChapter === undefined ? null : <strong>({m.imports.isNew})</strong>}
                     </li>
                   )}
-                  {file.exercises === undefined ? null : (
-                    <li>
-                      {m.imports.exercises}: {file.exercises.length}
-                    </li>
-                  )}
-                  {file.examQuestions === undefined ? null : (
-                    <li>
-                      {m.imports.examQuestions}: {file.examQuestions.length}
-                    </li>
-                  )}
                   {file.examTemplate === undefined ? null : (
                     <li>
-                      {m.imports.exam}: {bothNames(file.examTemplate.title)}
+                      {m.imports.exam}: {bothNames(file.examTemplate.title)}. {m.minutes}: {file.examTemplate.durationSec / 60}. {fieldName(m, 'questionCount')}: {file.examTemplate.questionCount}. {fieldName(m, 'passRatio')}:{' '}
+                      {Number((file.examTemplate.passRatio * 100).toFixed(2))} %.
                     </li>
                   )}
                   {newTopics.map((t) => (
@@ -181,9 +204,20 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
                   ))}
                 </ul>
               )}
+              {file === undefined || problems.length > 0 ? null : (
+                <>
+                  <Questions title={m.imports.exercises} questions={file.exercises} m={m} />
+                  <Questions title={m.imports.examQuestions} questions={file.examQuestions} m={m} />
+                </>
+              )}
             </section>
           ))}
           <p>{m.imports.hint}</p>
+          {blocked === undefined ? null : (
+            <p className="qo-error">
+              {m.imports.blocked} {blocked.name}.
+            </p>
+          )}
           <button type="button" aria-disabled={running !== undefined || ready.length === 0} onClick={() => void run()}>
             {m.imports.run} ({ready.length})
           </button>

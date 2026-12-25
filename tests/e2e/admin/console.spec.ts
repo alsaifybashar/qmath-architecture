@@ -227,13 +227,15 @@ test.describe('admin console: sign-in and the CMS', () => {
     const files = page.getByLabel('Course files (.txt)');
     // Chosen before hydration, the files would never reach the page's code.
     await expect(async () => {
-      await files.setInputFiles([...names.map(sample), { name: 'broken.txt', mimeType: 'text/plain', buffer: Buffer.from('=== Exam ===\nTitle (sv): Prov\n') }]);
+      await files.setInputFiles([...names.map(sample), { name: 'x-broken.txt', mimeType: 'text/plain', buffer: Buffer.from('=== Exam ===\nTitle (sv): Prov\n') }]);
       await expect(page.getByRole('button', { name: 'Import files (4)' })).toBeVisible({ timeout: 2_000 });
     }).toPass(SETTLE);
-    await expect(page.getByRole('region', { name: 'broken.txt' })).toContainText('Line 1: Add "Title (en):" with a value.');
+    await expect(page.getByRole('region', { name: 'x-broken.txt' })).toContainText('Line 1: Add "Title (en):" with a value.');
     await expect(page.getByRole('region', { name: 'lesson-1.txt' })).toContainText('Chapter: Derivata / Derivatives (new, will be created)');
+    await expect(page.getByRole('table', { name: 'Exercises: 4' }).first().getByRole('row').nth(3)).toContainText('0.236');
+    await expect(page.getByText(/the import stops before the first file with errors.*x-broken\.txt/)).toBeVisible();
     await page.getByRole('button', { name: 'Import files (4)' }).click();
-    await see(page.getByRole('status')).toHaveText('Imported: 4. Not imported: broken.txt.');
+    await see(page.getByRole('status')).toHaveText('Imported: 4. Not imported: x-broken.txt.');
 
     await files.setInputFiles(names.slice(0, 2).map(sample));
     await page.getByRole('button', { name: 'Import files (2)' }).click();

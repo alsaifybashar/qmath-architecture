@@ -99,6 +99,10 @@ const importSchema = z
     examTemplate: templateSchema.pick({ durationSec: true, questionCount: true, passRatio: true }).extend({ title: names, topics: z.array(names).max(50).optional() }).optional(),
   })
   .refine((f) => Object.keys(f).length > 0, 'The file holds nothing to import')
+  .refine(
+    (f) => new Set([...(f.exercises ?? []), ...(f.examQuestions ?? []), ...(f.examTemplate ? [f.examTemplate] : [])].flatMap((x) => (x.topics ?? []).map((t) => `${t.sv} / ${t.en}`))).size <= 50,
+    'The file names more than 50 different topics',
+  )
   .refine((f) => f.exercises === undefined || f.lesson !== undefined, { path: ['exercises'], message: 'Exercises need their lesson' });
 
 const EDITOR: readonly AdminGroup[] = ['cms-editor'];

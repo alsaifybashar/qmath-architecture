@@ -5,6 +5,8 @@ import type { CmsMessages } from './messages';
 export interface ChosenFile {
   name: string;
   text: string;
+  /** Not read, so `text` is empty. */
+  tooBig?: boolean;
 }
 export interface CourseNames {
   chapters: Names[];
@@ -30,7 +32,9 @@ export interface PlannedFile {
 export const bothNames = (n: Names) => `${n.sv} / ${n.en}`;
 const plain = (text: string) => text.replace(/\s+/g, ' ').trim();
 const linesOf = (text: string) => text.split(/\r\n|\r|\n/);
-const shared = (a: Names, b: Names) => (['sv', 'en'] as const).filter((l) => a[l].trim() === b[l].trim()).length;
+const isSame = (a: Names, b: Names) => a.sv.trim() === b.sv.trim() && a.en.trim() === b.en.trim();
+/** Also when the languages are swapped. */
+const sharesName = (a: Names, b: Names) => [a.sv, a.en].some((x) => [b.sv, b.en].some((y) => x.trim() === y.trim()));
 
 /** The line where a `Chapter`, `Topics` or `Title` field holds the name. */
 function nameLine(text: string, field: string, name: Names): { line?: number } {
@@ -44,27 +48,28 @@ function nameLine(text: string, field: string, name: Names): { line?: number } {
  */
 export function planImport(files: readonly ChosenFile[], course: CourseNames, m: CmsMessages): PlannedFile[] {
   const [chapters, topics, lessons] = [[...course.chapters], [...course.topics], [...course.lessons]];
-  return files.map(({ name, text }) => {
+  return files.map(({ name, text, tooBig }) => {
+    if (tooBig) return { name, problems: [{ text: m.imports.tooBig }], newTopics: [] };
     const garbled = linesOf(text).findIndex((l) => l.includes('\uFFFD'));
     if (garbled !== -1) return { name, problems: [{ line: garbled + 1, text: m.imports.encoding }], newTopics: [] };
     const parsed = parseImportFile(text);
     if (!parsed.ok) return { name, problems: parsed.errors.map((e) => ({ line: e.line, text: importErrorText(m.imports.lang, e) })), newTopics: [] };
     const { file } = parsed;
     const problems: Problem[] = [];
-    /** The names not in `known`; one that matches in one language only is a problem. */
+    /** The names not in `known`; one that is only partly the same is a problem. */
     const added = (known: readonly Names[], wanted: readonly Names[], field: string): Names[] => {
       const fresh: Names[] = [];
       for (const want of wanted) {
         const seen = [...known, ...fresh];
-        if (seen.some((k) => shared(k, want) === 2)) continue;
-        const half = seen.find((k) => shared(k, want) === 1);
+        if (seen.some((k) => isSame(k, want))) continue;
+        const half = seen.find((k) => sharesName(k, want));
         if (half) problems.push({ ...nameLine(text, field, want), text: `${bothNames(want)}: ${m.imports.halfMatch} ${bothNames(half)}.` });
         else fresh.push(want);
       }
       return fresh;
     };
     const title = file.lesson?.title;
-    if (title && lessons.some((l) => shared(l, title) > 0)) problems.push({ ...nameLine(text, 'title', title), text: `${m.imports.existing} ${bothNames(title)}` });
+    if (title && lessons.some((l) => sharesName(l, title))) problems.push({ ...nameLine(text, 'title', title), text: `${m.imports.existing} ${bothNames(title)}` });
     const [newChapter] = added(chapters, file.lesson?.chapter ? [file.lesson.chapter] : [], 'chapter');
     const newTopics = added(topics, [...(file.exercises ?? []), ...(file.examQuestions ?? []), ...(file.examTemplate ? [file.examTemplate] : [])].flatMap((x) => x.topics ?? []), 'topics');
     if (problems.length === 0) {
@@ -89,7 +94,7 @@ function placeOf(text: string, path: string): Pick<Problem, 'line' | 'where'> {
   const lang = parts.find((p) => p === 'sv' || p === 'en');
   const written = parts[1] === 'versions' ? `${parts[3] === 'widgets' ? 'Widgets' : 'Body'} (${lang ?? ''})` : undefined;
   const heading = numbered ?? written ?? { lesson: 'Lesson', examTemplate: 'Exam' }[parts[0] ?? ''];
-  if (heading === undefined) return { where: path };
+  if (heading === undefined) return path === '' ? {} : { where: path };
   const field = written === undefined ? FIELD[parts[numbered === undefined ? 1 : 2] ?? ''] : undefined;
   const lines = linesOf(text).map((l) => plain(l).toLowerCase());
   const start = lines.flatMap((l, i) => (l.replace(/[=\s]/g, '') === heading.toLowerCase().replace(/\s/g, '') && l.startsWith('===') ? [i] : []))[nth];
