@@ -1,0 +1,131 @@
+=== Lesson ===
+Title (sv): 1.1 Derivatans definition
+Title (en): 1.1 Definition of the derivative
+Chapter (sv): Derivata
+Chapter (en): Derivatives
+
+=== Body (sv) ===
+Derivatan beskriver hur snabbt en funktion ändras i en punkt. I grafen är den lutningen hos kurvans tangent i punkten.
+
+## Differenskvot
+
+Låt $f$ vara en funktion och $h \neq 0$. Den räta linjen genom punkterna $(a, f(a))$ och $(a+h, f(a+h))$ kallas en *sekant*. Dess lutning är *differenskvoten*
+
+$$\frac{f(a+h)-f(a)}{h}$$
+
+## Definition
+
+Funktionen $f$ är **deriverbar** i $a$ om differenskvoten har ett ändligt gränsvärde när $h \to 0$. Gränsvärdet är **derivatan** av $f$ i $a$:
+
+$$f'(a) = \lim_{h \to 0} \frac{f(a+h)-f(a)}{h}$$
+
+{{widget:0}}
+
+## Exempel
+
+Vi beräknar derivatan av $f(x) = x^2$ i punkten $x = 3$ med hjälp av definitionen.
+
+{{widget:1}}
+
+## Deriverbarhet och kontinuitet
+
+En funktion som är deriverbar i en punkt är också kontinuerlig där. Omvändningen gäller inte: $f(x) = \lvert x \rvert$ är kontinuerlig i $0$, men differenskvoten är $1$ för $h > 0$ och $-1$ för $h < 0$, så den saknar gränsvärde.
+
+=== Widgets (sv) ===
+[
+  { "type": "graph", "fn": "(sin(x+h)-sin(x))/h", "xMin": -6, "xMax": 6,
+    "sliders": [{ "name": "h", "min": 0.1, "max": 2, "step": 0.1, "value": 2 }],
+    "caption": "Differenskvoten för $\\sin x$. Dra $h$ mot $0$: kurvan närmar sig $\\cos x$, som är derivatan." },
+  { "type": "steps",
+    "steps": [
+      "Ställ upp differenskvoten: $\\frac{(3+h)^2-3^2}{h}$.",
+      "Utveckla kvadraten: $\\frac{9+6h+h^2-9}{h} = \\frac{6h+h^2}{h}$.",
+      "Förkorta med $h$, vilket går eftersom $h \\neq 0$: $6+h$.",
+      "Låt $h \\to 0$: $f'(3) = 6$."
+    ],
+    "caption": "Derivatan av $x^2$ i punkten $x = 3$, steg för steg." }
+]
+
+=== Body (en) ===
+The derivative describes how fast a function changes at a point. In the graph, it is the slope of the tangent to the curve at that point.
+
+## Difference quotient
+
+Let $f$ be a function and $h \neq 0$. The straight line through the points $(a, f(a))$ and $(a+h, f(a+h))$ is called a *secant*. Its slope is the *difference quotient*
+
+$$\frac{f(a+h)-f(a)}{h}$$
+
+## Definition
+
+The function $f$ is **differentiable** at $a$ if the difference quotient has a finite limit as $h \to 0$. The limit is the **derivative** of $f$ at $a$:
+
+$$f'(a) = \lim_{h \to 0} \frac{f(a+h)-f(a)}{h}$$
+
+{{widget:0}}
+
+## Example
+
+We calculate the derivative of $f(x) = x^2$ at $x = 3$ from the definition.
+
+{{widget:1}}
+
+## Differentiability and continuity
+
+A function that is differentiable at a point is also continuous there. The converse is false: $f(x) = \lvert x \rvert$ is continuous at $0$, but the difference quotient is $1$ for $h > 0$ and $-1$ for $h < 0$, so it has no limit.
+
+=== Widgets (en) ===
+[
+  { "type": "graph", "fn": "(sin(x+h)-sin(x))/h", "xMin": -6, "xMax": 6,
+    "sliders": [{ "name": "h", "min": 0.1, "max": 2, "step": 0.1, "value": 2 }],
+    "caption": "The difference quotient of $\\sin x$. Drag $h$ towards $0$: the curve approaches $\\cos x$, which is the derivative." },
+  { "type": "steps",
+    "steps": [
+      "Set up the difference quotient: $\\frac{(3+h)^2-3^2}{h}$.",
+      "Expand the square: $\\frac{9+6h+h^2-9}{h} = \\frac{6h+h^2}{h}$.",
+      "Cancel $h$, which is allowed because $h \\neq 0$: $6+h$.",
+      "Let $h \\to 0$: $f'(3) = 6$."
+    ],
+    "caption": "The derivative of $x^2$ at $x = 3$, step by step." }
+]
+
+=== Exercise ===
+Type: mc
+Topics: Derivatans definition / Definition of the derivative
+Question (sv): Låt $f(x) = x^3$. Vilket gränsvärde är lika med $f'(2)$?
+Question (en): Let $f(x) = x^3$. Which limit is equal to $f'(2)$?
+Options:
+$\lim_{h \to 0} \frac{(2+h)^3-2}{h}$
+$\lim_{h \to 0} \frac{(2+h)^3-8}{h}$
+$\lim_{h \to 2} \frac{(2+h)^3-8}{h}$
+$\lim_{h \to 0} \frac{2+h^3-8}{h}$
+Answer key: $\lim_{h \to 0} \frac{(2+h)^3-8}{h}$
+Solution (sv): Sätt in $a = 2$ i definitionen. Här är $f(2+h) = (2+h)^3$ och $f(2) = 2^3 = 8$, så $f'(2) = \lim_{h \to 0} \frac{(2+h)^3-8}{h}$. Täljaren är $12h+6h^2+h^3$, och gränsvärdet är $12$.
+Solution (en): Put $a = 2$ in the definition. Here $f(2+h) = (2+h)^3$ and $f(2) = 2^3 = 8$, so $f'(2) = \lim_{h \to 0} \frac{(2+h)^3-8}{h}$. The numerator is $12h+6h^2+h^3$, and the limit is $12$.
+
+=== Exercise ===
+Type: tf
+Topics: Derivatans definition / Definition of the derivative
+Question (sv): Sant eller falskt: en funktion som är kontinuerlig i en punkt är alltid deriverbar i den punkten.
+Question (en): True or false: a function that is continuous at a point is always differentiable at that point.
+Answer key: false
+Solution (sv): Falskt. Funktionen $f(x) = \lvert x \rvert$ är kontinuerlig i $0$, men dess differenskvot i $0$ är $1$ för $h > 0$ och $-1$ för $h < 0$. Gränsvärdet saknas, så $f$ är inte deriverbar i $0$.
+Solution (en): False. The function $f(x) = \lvert x \rvert$ is continuous at $0$, but its difference quotient at $0$ is $1$ for $h > 0$ and $-1$ for $h < 0$. The limit does not exist, so $f$ is not differentiable at $0$.
+
+=== Exercise ===
+Type: numeric
+Topics: Derivatans definition / Definition of the derivative
+Question (sv): Beräkna differenskvoten $\frac{f(a+h)-f(a)}{h}$ för $f(x) = \sqrt{x}$ när $a = 4$ och $h = 1$. Svara med två decimaler.
+Question (en): Calculate the difference quotient $\frac{f(a+h)-f(a)}{h}$ of $f(x) = \sqrt{x}$ for $a = 4$ and $h = 1$. Give your answer to two decimal places.
+Answer key: 0.236
+Tolerance: 0.01
+Solution (sv): Differenskvoten är $\frac{\sqrt{5}-\sqrt{4}}{1} = \sqrt{5}-2 \approx 0{,}236$, alltså $0{,}24$ med två decimaler. Det ligger nära derivatan $f'(4) = 0{,}25$.
+Solution (en): The difference quotient is $\frac{\sqrt{5}-\sqrt{4}}{1} = \sqrt{5}-2 \approx 0.236$, which is $0.24$ to two decimal places. This is close to the derivative $f'(4) = 0.25$.
+
+=== Exercise ===
+Type: symbolic
+Topics: Derivatans definition / Definition of the derivative
+Question (sv): Använd definitionen för att bestämma $f'(x)$ när $f(x) = x^2+3x$. Skriv svaret i variabeln $x$, till exempel `5*x^3-1`.
+Question (en): Use the definition to find $f'(x)$ when $f(x) = x^2+3x$. Write your answer in the variable $x$, for example `5*x^3-1`.
+Answer key: 2*x+3
+Solution (sv): Differenskvoten är $\frac{(x+h)^2+3(x+h)-x^2-3x}{h} = \frac{2xh+h^2+3h}{h} = 2x+h+3$. När $h \to 0$ får vi $f'(x) = 2x+3$.
+Solution (en): The difference quotient is $\frac{(x+h)^2+3(x+h)-x^2-3x}{h} = \frac{2xh+h^2+3h}{h} = 2x+h+3$. As $h \to 0$ we get $f'(x) = 2x+3$.

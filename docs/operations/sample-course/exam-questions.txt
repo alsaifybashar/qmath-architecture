@@ -1,0 +1,51 @@
+=== Exam question ===
+Type: mc
+Topics: Tillämpningar av derivata / Applications of derivatives
+Question (sv): Vilken linje är tangent till kurvan $y = x^3$ i punkten där $x = 1$?
+Question (en): Which line is the tangent to the curve $y = x^3$ at the point where $x = 1$?
+Options:
+$y = 3x$
+$y = 3x-2$
+$y = 3x+1$
+$y = x$
+Answer key: $y = 3x-2$
+Solution (sv): Derivatan är $y' = 3x^2$, så lutningen i $x = 1$ är $3$. Tangenten går genom punkten $(1, 1)$: $y-1 = 3(x-1)$, det vill säga $y = 3x-2$.
+Solution (en): The derivative is $y' = 3x^2$, so the slope at $x = 1$ is $3$. The tangent passes through the point $(1, 1)$: $y-1 = 3(x-1)$, that is, $y = 3x-2$.
+
+=== Exam question ===
+Type: tf
+Topics: Tillämpningar av derivata / Applications of derivatives
+Question (sv): Sant eller falskt: grafen till $f(x) = x^3-3x$ har en vågrät tangent i punkten där $x = 1$.
+Question (en): True or false: the graph of $f(x) = x^3-3x$ has a horizontal tangent at the point where $x = 1$.
+Answer key: true
+Solution (sv): Sant. Derivatan är $f'(x) = 3x^2-3$, och $f'(1) = 3-3 = 0$. Tangentens lutning är alltså $0$.
+Solution (en): True. The derivative is $f'(x) = 3x^2-3$, and $f'(1) = 3-3 = 0$. The slope of the tangent is therefore $0$.
+
+=== Exam question ===
+Type: numeric
+Topics: Deriveringsregler / Differentiation rules
+Question (sv): Låt $f(x) = e^{0{,}5x}$. Beräkna $f'(2)$. Svara med två decimaler.
+Question (en): Let $f(x) = e^{0.5x}$. Calculate $f'(2)$. Give your answer to two decimal places.
+Answer key: 1.359
+Tolerance: 0.01
+Solution (sv): Kedjeregeln ger $f'(x) = 0{,}5e^{0{,}5x}$. Alltså är $f'(2) = 0{,}5e \approx 1{,}359$, det vill säga $1{,}36$ med två decimaler.
+Solution (en): The chain rule gives $f'(x) = 0.5e^{0.5x}$. So $f'(2) = 0.5e \approx 1.359$, which is $1.36$ to two decimal places.
+
+=== Exam question ===
+Type: symbolic
+Topics: Deriveringsregler / Differentiation rules
+Question (sv): Derivera $f(x) = x\sin x$. Skriv svaret i variabeln $x$ och sätt parenteser runt argumentet till en funktion, till exempel `x^2*cos(x)`.
+Question (en): Differentiate $f(x) = x\sin x$. Write your answer in the variable $x$ and put brackets around the argument of a function, for example `x^2*cos(x)`.
+Answer key: sin(x)+x*cos(x)
+Solution (sv): Produktregeln ger $f'(x) = 1 \cdot \sin x+x \cdot \cos x = \sin x+x\cos x$.
+Solution (en): The product rule gives $f'(x) = 1 \cdot \sin x+x \cdot \cos x = \sin x+x\cos x$.
+
+=== Exam question ===
+Type: numeric
+Topics: Deriveringsregler / Differentiation rules; Tillämpningar av derivata / Applications of derivatives
+Question (sv): Ett föremål rör sig längs en rät linje och har läget $s(t) = t^3-6t^2+9t$ meter efter $t$ sekunder. Vilken hastighet har det efter $4$ sekunder? Svara med ett heltal och enheten m/s.
+Question (en): An object moves along a straight line and has the position $s(t) = t^3-6t^2+9t$ metres after $t$ seconds. What is its velocity after $4$ seconds? Answer with an integer and the unit m/s.
+Answer key: 9
+Units: m/s
+Solution (sv): Hastigheten är $s'(t) = 3t^2-12t+9$. Efter $4$ sekunder är den $3 \cdot 16-12 \cdot 4+9 = 48-48+9 = 9$ m/s.
+Solution (en): The velocity is $s'(t) = 3t^2-12t+9$. After $4$ seconds it is $3 \cdot 16-12 \cdot 4+9 = 48-48+9 = 9$ m/s.

@@ -38,6 +38,24 @@ export function createSessionClient(store: CookieStore, config: SessionConfig = 
 
 export type SessionClient = ReturnType<typeof createSessionClient>;
 
+const VERIFIER = /-code-verifier(\.\d+)?$/;
+
+/**
+ * Runs an Auth call that mails a link. Supabase replaces the PKCE verifier cookies before it knows whether the mail
+ * will be sent, so a refused second press (rate limit) would break the link already in the inbox: the new verifier
+ * cookies are written only when the call succeeds.
+ */
+export async function sendAuthLink<T extends { error: unknown }>(store: CookieStore, send: (auth: SessionClient['auth']) => Promise<T>, config?: SessionConfig): Promise<T> {
+  const verifiers = new Map<string, { value: string; options: CookieOptions }>();
+  const client = createSessionClient(
+    { getAll: () => store.getAll(), set: (name, value, options) => (VERIFIER.test(name) ? verifiers.set(name, { value, options }) : store.set(name, value, options)) },
+    config,
+  );
+  const result = await send(client.auth);
+  if (result.error === null) for (const [name, { value, options }] of verifiers) store.set(name, value, options);
+  return result;
+}
+
 /** The access token from the session cookies, still to be checked with `createTokenVerifier`. */
 export async function sessionAccessToken(client: SessionClient): Promise<string | undefined> {
   const { data } = await client.auth.getSession();
@@ -85,13 +103,14 @@ export function safeNextPath(next: string | null | undefined, fallback = '/'): s
 
 export const SIGN_IN_FAILED_PATH = '/?auth=failed';
 
-/** `/auth/callback`: exchanges the PKCE `code` for session cookies and returns where to redirect. */
+/** `/auth/callback`: exchanges the PKCE `code` for session cookies and returns where to redirect, `failedPath` on failure. */
 export async function completeSignIn(
   client: Pick<SessionClient, 'auth'>,
   params: URLSearchParams,
+  failedPath = SIGN_IN_FAILED_PATH,
 ): Promise<string> {
   const code = params.get('code');
-  if (code === null || code === '') return SIGN_IN_FAILED_PATH;
+  if (code === null || code === '') return failedPath;
   const { error } = await client.auth.exchangeCodeForSession(code);
-  return error === null ? safeNextPath(params.get('next')) : SIGN_IN_FAILED_PATH;
+  return error === null ? safeNextPath(params.get('next')) : failedPath;
 }

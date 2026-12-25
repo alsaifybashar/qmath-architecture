@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
+import { clearLocal, loadLocal, unsentScope, type Draft } from './answers';
 import { examsApi, type ApiResult, type ExamResult, type ExamResultItem } from './api';
 import { POLL_LIMIT_MS, pollDelay } from './clock';
 import { examMessages, problemText, type ExamMessages } from './messages';
@@ -70,6 +71,35 @@ export function ResultItems({ items, review, m }: { items: ExamResultItem[]; rev
       })}
     </ol>
   );
+}
+
+/** Answers still on this device after the exam closed: they never reached the server. Kept until the student has read this. */
+export function UnsentView({ items, unsent, onClear, m }: { items: ExamResultItem[]; unsent: Record<string, Draft>; onClear: () => void; m: ExamMessages }) {
+  if (Object.keys(unsent).length === 0) return null;
+  return (
+    <div role="alert" className="qm-notice">
+      <p>{m.unsentLead}</p>
+      <ul>
+        {items.map(({ questionId }, i) => {
+          const draft = unsent[questionId];
+          return draft ? (
+            <li key={questionId}>
+              {m.unsentAnswer(i + 1)}: <span className="qm-exam-written">{[draft.text, draft.unit].filter(Boolean).join(' ') || m.unsentEmpty}</span>
+            </li>
+          ) : null;
+        })}
+      </ul>
+      <button type="button" onClick={onClear}>
+        {m.unsentClear}
+      </button>
+    </div>
+  );
+}
+
+function UnsentAnswers({ attemptId, items, m }: { attemptId: string; items: ExamResultItem[]; m: ExamMessages }) {
+  const scope = unsentScope(attemptId);
+  const [unsent, setUnsent] = useState(() => loadLocal(scope));
+  return <UnsentView items={items} unsent={unsent} m={m} onClear={() => (clearLocal(scope), setUnsent({}))} />;
 }
 
 /** The graded questions. Solutions load on request, so the result itself stays one light call. */
@@ -153,6 +183,7 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
   return (
     <>
       {back}
+      <UnsentAnswers attemptId={attemptId} items={r.items} m={m} />
       {/* A maximum of 0 means that nothing could be graded: no total, and not a fail either. */}
       {r.score !== undefined && r.maxScore ? (
         <div className="qm-card qm-exam-summary" data-passed={r.passed}>

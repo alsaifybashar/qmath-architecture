@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SIGN_IN_FAILED_PATH, completeSignIn, createSessionClient, refreshSession, safeNextPath } from '../src/index.js';
+import { SIGN_IN_FAILED_PATH, completeSignIn, createSessionClient, refreshSession, safeNextPath, sendAuthLink } from '../src/index.js';
 
 describe('safeNextPath', () => {
   it('keeps same-site paths and replaces anything else', () => {
@@ -24,6 +24,39 @@ describe('createSessionClient', () => {
   });
 });
 
+describe('sendAuthLink', () => {
+  const config = { supabaseUrl: 'http://127.0.0.1:54321', anonKey: 'anon-key-for-tests' };
+  const emailRedirectTo = 'https://app.example/auth/callback';
+  type Auth = ReturnType<typeof createSessionClient>['auth'];
+  const calls: Record<string, (auth: Auth) => Promise<{ error: unknown }>> = {
+    signUp: (auth) => auth.signUp({ email: 'a@example.test', password: 'long-enough-pass', options: { emailRedirectTo } }),
+    resend: (auth) => auth.resend({ type: 'signup', email: 'a@example.test', options: { emailRedirectTo } }),
+    reset: (auth) => auth.resetPasswordForEmail('a@example.test', { redirectTo: emailRedirectTo }),
+  };
+  const browser = () => {
+    const jar = new Map<string, string>();
+    return { jar, getAll: () => [...jar].map(([name, value]) => ({ name, value })), set: (name: string, value: string) => void (value === '' ? jar.delete(name) : jar.set(name, value)) };
+  };
+  const challenge = async (verifier: string) => Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))).toString('base64url');
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(Object.entries(calls))('%s: a refused second press leaves the first link working', async (_, send) => {
+    const bodies: Record<string, string>[] = [];
+    const answers = [Response.json({ id: 'u', email: 'a@example.test' }), Response.json({ code: 429, error_code: 'over_email_send_rate_limit', msg: 'wait' }, { status: 429 }), Response.json({}, { status: 400 })];
+    vi.stubGlobal('fetch', async (_url: unknown, init: RequestInit) => (bodies.push(JSON.parse(String(init.body))), answers[bodies.length - 1]));
+    const store = browser();
+    expect((await sendAuthLink(store, send, config)).error).toBeNull();
+    const first = [...store.jar];
+    expect(first.length).toBeGreaterThan(0);
+    expect((await sendAuthLink(store, send, config)).error).toMatchObject({ code: 'over_email_send_rate_limit' });
+    expect([...store.jar]).toEqual(first);
+
+    await createSessionClient(store, config).auth.exchangeCodeForSession('code-1');
+    expect(await challenge(bodies[2]?.['code_verifier'] ?? '')).toBe(bodies[0]?.['code_challenge']);
+  });
+});
+
 describe('completeSignIn', () => {
   const client = (error: unknown) => {
     const calls: string[] = [];
@@ -42,6 +75,7 @@ describe('completeSignIn', () => {
     expect(await completeSignIn(ok, new URLSearchParams('next=/sv'))).toBe(SIGN_IN_FAILED_PATH);
     expect(ok.calls).toEqual([]);
     expect(await completeSignIn(client(new Error('bad code')), new URLSearchParams('code=c&next=/sv'))).toBe(SIGN_IN_FAILED_PATH);
+    expect(await completeSignIn(ok, new URLSearchParams(''), '/sv/sign-in?auth=failed')).toBe('/sv/sign-in?auth=failed');
   });
 });
 

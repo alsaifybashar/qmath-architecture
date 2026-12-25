@@ -10,6 +10,16 @@ export interface ExamMessages {
   premium: string;
   start: string;
   starting: string;
+  confirmStart: (title: string, minutes: number) => string;
+  yourExams: string;
+  /** Shown for an attempt whose exam is no longer listed. */
+  unlistedExam: string;
+  startedAt: (when: string) => string;
+  continueExam: string;
+  seeResult: string;
+  more: string;
+  moreShown: (n: number) => string;
+  historyFailed: string;
   loading: string;
   loadFailed: string;
   premiumRequired: string;
@@ -21,10 +31,17 @@ export interface ExamMessages {
   question: (n: number, total: number) => string;
   answerLabel: string;
   unitLabel: string;
+  /** How to type an answer, by question type. */
+  typing: Record<'numeric' | 'symbolic', string>;
+  readAs: (value: number) => string;
   trueLabel: string;
   falseLabel: string;
   noOptions: string;
   rejected: string;
+  unreadable: string;
+  empty: string;
+  /** Follows rejected, unreadable or empty when the server holds an earlier answer. */
+  earlierCounts: string;
   notAllSaved: string;
   signedOut: string;
   saved: string;
@@ -33,6 +50,9 @@ export interface ExamMessages {
   submit: string;
   submitting: string;
   confirmSubmit: string;
+  confirmNotSaved: string;
+  /** Asked after confirmSubmit, when the save that a submit makes first did not work. */
+  confirmSaveFailed: string;
   timeUp: string;
   resultHeading: string;
   total: (score: number, max: number) => string;
@@ -42,6 +62,10 @@ export interface ExamMessages {
   gradingGaveUp: string;
   refresh: string;
   notSubmitted: string;
+  unsentLead: string;
+  unsentAnswer: (n: number) => string;
+  unsentEmpty: string;
+  unsentClear: string;
   backToExam: string;
   backToExams: string;
   points: (score: number, max: number) => string;
@@ -67,6 +91,15 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     premium: 'Premium',
     start: 'Start exam',
     starting: 'Starting…',
+    confirmStart: (title, n) => `Start “${title}”? The clock starts at once and cannot be paused. You have ${n} min.`,
+    yourExams: 'Your exams',
+    unlistedExam: 'Exam',
+    startedAt: (when) => `Started ${when}`,
+    continueExam: 'Continue',
+    seeResult: 'See result',
+    more: 'Show more',
+    moreShown: (n) => (n === 1 ? '1 more exam shown.' : `${n} more exams shown.`),
+    historyFailed: 'Your exams could not be loaded.',
     loading: 'Loading…',
     loadFailed: 'This could not be loaded. Check your connection and try again.',
     premiumRequired: 'This exam is part of Premium.',
@@ -77,11 +110,16 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     question: (n, total) => `Question ${n} of ${total}`,
     answerLabel: 'Your answer',
     unitLabel: 'Unit',
+    typing: { numeric: 'A decimal number, such as 2.5 or 2,5. No fractions.', symbolic: 'Type maths like this: x^2, sqrt(2), pi, 1/2, 2*x' },
+    readAs: (value) => `Read as ${value}`,
     trueLabel: 'True',
     falseLabel: 'False',
     noOptions: 'The options for this question could not be loaded.',
     notAllSaved: 'Some answers could not be saved',
     rejected: 'This answer could not be saved: it is too long or not in a form this question accepts.',
+    unreadable: 'This answer is not saved: write a number such as 0.25, not a fraction or text.',
+    empty: 'The empty field is not saved.',
+    earlierCounts: 'Your earlier saved answer counts until a new one is saved.',
     signedOut: 'Your session has ended. Sign in again in another tab; your answers are kept on this device.',
     saved: 'All answers saved',
     saving: 'Saving…',
@@ -89,6 +127,8 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     submit: 'Submit exam',
     submitting: 'Submitting…',
     confirmSubmit: 'Submit your answers? You cannot change them afterwards.',
+    confirmNotSaved: 'Some answers are not saved and will not be graded as you see them. Submit anyway? You cannot change your answers afterwards.',
+    confirmSaveFailed: 'Your last changes could not be saved, so they will not be graded. Cancel to stay in the exam and try again, or submit without them?',
     timeUp: 'Time is up. Your answers are being submitted.',
     resultHeading: 'Exam result',
     total: (s, m) => `Score: ${s} of ${m}`,
@@ -98,6 +138,10 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     gradingGaveUp: 'Grading is taking longer than usual. Check again later.',
     refresh: 'Refresh',
     notSubmitted: 'This exam has not been submitted yet.',
+    unsentLead: 'We could not confirm that these answers were saved before the exam closed, so they were probably not graded:',
+    unsentAnswer: (n) => `Question ${n}`,
+    unsentEmpty: 'emptied',
+    unsentClear: 'I have read this',
     backToExam: 'Back to the exam',
     backToExams: 'All exams',
     points: (s, m) => `${s} / ${m} points`,
@@ -127,6 +171,15 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     premium: 'Premium',
     start: 'Starta provet',
     starting: 'Startar…',
+    confirmStart: (title, n) => `Starta ”${title}”? Tiden börjar genast och kan inte pausas. Du har ${n} min på dig.`,
+    yourExams: 'Dina prov',
+    unlistedExam: 'Prov',
+    startedAt: (when) => `Påbörjat ${when}`,
+    continueExam: 'Fortsätt',
+    seeResult: 'Se resultat',
+    more: 'Visa fler',
+    moreShown: (n) => (n === 1 ? '1 prov till visas.' : `${n} prov till visas.`),
+    historyFailed: 'Dina prov kunde inte laddas.',
     loading: 'Laddar…',
     loadFailed: 'Det gick inte att ladda. Kontrollera anslutningen och försök igen.',
     premiumRequired: 'Det här provet ingår i Premium.',
@@ -137,11 +190,16 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     question: (n, total) => `Fråga ${n} av ${total}`,
     answerLabel: 'Ditt svar',
     unitLabel: 'Enhet',
+    typing: { numeric: 'Ett decimaltal, till exempel 2,5 eller 2.5. Inga bråk.', symbolic: 'Skriv matematik så här: x^2, sqrt(2), pi, 1/2, 2*x' },
+    readAs: (value) => `Läses som ${String(value).replace('.', ',')}`,
     trueLabel: 'Sant',
     falseLabel: 'Falskt',
     noOptions: 'Svarsalternativen kunde inte laddas.',
     notAllSaved: 'Vissa svar kunde inte sparas',
     rejected: 'Svaret kunde inte sparas: det är för långt eller i en form som frågan inte tar emot.',
+    unreadable: 'Svaret är inte sparat: skriv ett tal, till exempel 0,25, inte ett bråk eller text.',
+    empty: 'Det tomma fältet är inte sparat.',
+    earlierCounts: 'Ditt tidigare sparade svar räknas tills ett nytt har sparats.',
     signedOut: 'Din session har gått ut. Logga in igen i en annan flik; dina svar finns kvar på enheten.',
     saved: 'Alla svar sparade',
     saving: 'Sparar…',
@@ -149,6 +207,8 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     submit: 'Lämna in provet',
     submitting: 'Lämnar in…',
     confirmSubmit: 'Lämna in dina svar? Du kan inte ändra dem efteråt.',
+    confirmNotSaved: 'Vissa svar är inte sparade och rättas inte så som du ser dem. Lämna in ändå? Du kan inte ändra dina svar efteråt.',
+    confirmSaveFailed: 'Dina senaste ändringar kunde inte sparas och rättas därför inte. Avbryt för att stanna i provet och försöka igen, eller lämna in utan dem?',
     timeUp: 'Tiden är slut. Dina svar lämnas in.',
     resultHeading: 'Provresultat',
     total: (s, m) => `Poäng: ${s} av ${m}`,
@@ -158,6 +218,10 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     gradingGaveUp: 'Rättningen tar längre tid än vanligt. Titta igen senare.',
     refresh: 'Uppdatera',
     notSubmitted: 'Provet är inte inlämnat än.',
+    unsentLead: 'Vi kunde inte bekräfta att de här svaren sparades innan provet stängdes, så de har troligen inte rättats:',
+    unsentAnswer: (n) => `Fråga ${n}`,
+    unsentEmpty: 'tömt',
+    unsentClear: 'Jag har läst det här',
     backToExam: 'Tillbaka till provet',
     backToExams: 'Alla prov',
     points: (s, m) => `${s} / ${m} poäng`,

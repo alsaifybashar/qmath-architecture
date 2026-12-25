@@ -1,0 +1,16 @@
+# Sample course
+
+Import files to copy when you write a real course, and the fixture of the full-chain browser test. The rules behind them are in the [authoring guide](../authoring-guide.md). **Never publish this course on prod.**
+
+| | Swedish | English |
+|---|---|---|
+| Course title | Exempelkurs i derivata | Sample course in derivatives |
+
+The files do not hold the course title: create the course in the console with the titles above, then import in this order.
+
+| File | Holds |
+|---|---|
+| `lesson-1.txt` | Lesson 1.1 with a graph, a worked example and four exercises |
+| `lesson-2.txt` | Lesson 1.2 with a worked example and four exercises |
+| `exam-questions.txt` | Five exam questions |
+| `exam.txt` | The exam, which draws all five questions in random order |
