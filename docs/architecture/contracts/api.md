@@ -187,7 +187,7 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/v1/dashboard` | student | Progress over time, strengths and weaknesses per topic, study habits, streak summary, top recommendation |
+| GET | `/v1/dashboard` | student | Progress over time, strengths and weaknesses per topic, study habits, streak summary, top recommendation. Without a `topRecommendation`, `recommendationSnoozed: true` says that a still published one is snoozed |
 | GET | `/v1/recommendations` | student | Ranked "study next" items `{type, id, courseId?, reasonCode, reason{en,sv}}` |
 | POST | `/v1/recommendations/{recommendationId}/dismiss` | student | `{snoozeDays?}` |
 | GET | `/v1/mastery` | student | `?courseId=`. Mastery 0–1 per topic |

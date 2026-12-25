@@ -147,6 +147,7 @@ components:
             current: { type: integer, minimum: 0 }
             longest: { type: integer, minimum: 0 }
         topRecommendation: { $ref: '#/components/schemas/Recommendation' }
+        recommendationSnoozed: { type: boolean, description: 'True when there is no topRecommendation because the student snoozed it: at least one recommendation is snoozed now and its item is still published. Absent otherwise.' }
     PracticeSetRequest:
       type: object
       required: [courseId, size, focus]
