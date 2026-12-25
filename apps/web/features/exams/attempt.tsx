@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { clearLocal, drainSaves, loadLocal, saveLocal, toAnswer, toDraft, type Draft } from './answers';
+import { clearLocal, drainSaves, loadLocal, notSavedReason, saveLocal, toAnswer, toDraft, type Draft } from './answers';
 import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamQuestion, type ExamState } from './api';
 import { endsAt, formatClock, secondsLeft } from './clock';
 import { examMessages, problemText, type ExamMessages } from './messages';
@@ -15,9 +15,10 @@ const RETRY_MS = 5_000;
 // The exams module's limits (grading.ts): longer answers are refused with 400.
 const MAX_LENGTH: Record<string, number> = { symbolic: 2048, aiGraded: 8000 };
 
-export function AnswerInput({ q, draft, onChange, rejected, m }: { q: ExamQuestion; draft: Draft; onChange: (d: Draft) => void; rejected: boolean; m: ExamMessages }) {
+export function AnswerInput({ q, draft, onChange, rejected, note, m }: { q: ExamQuestion; draft: Draft; onChange: (d: Draft) => void; rejected: boolean; note?: string | undefined; m: ExamMessages }) {
   const id = `answer-${q.questionId}`;
-  const error = rejected ? `${id}-error` : undefined;
+  const invalid = rejected || note !== undefined;
+  const error = invalid ? `${id}-error` : undefined;
   if (q.type === 'mc' || q.type === 'tf') {
     const options = q.type === 'tf' ? [['true', m.trueLabel], ['false', m.falseLabel]] : (q.options ?? []).map((o) => [o, o]);
     if (options.length === 0) return <p className="qm-notice">{m.noOptions}</p>;
@@ -43,17 +44,18 @@ export function AnswerInput({ q, draft, onChange, rejected, m }: { q: ExamQuesti
           inputMode={q.type === 'numeric' ? 'decimal' : 'text'}
           autoComplete="off"
           maxLength={MAX_LENGTH[q.type]}
-          aria-invalid={rejected}
+          aria-invalid={invalid}
           aria-describedby={error}
           value={draft.text}
           onChange={(e) => onChange({ ...draft, text: e.target.value })}
         />
       ) : (
-        <textarea id={id} rows={6} maxLength={MAX_LENGTH[q.type]} aria-invalid={rejected} aria-describedby={error} value={draft.text} onChange={(e) => onChange({ ...draft, text: e.target.value })} />
+        <textarea id={id} rows={6} maxLength={MAX_LENGTH[q.type]} aria-invalid={invalid} aria-describedby={error} value={draft.text} onChange={(e) => onChange({ ...draft, text: e.target.value })} />
       )}
-      {rejected ? (
-        <span id={error} role="alert">
-          {m.rejected}
+      {/* A note alone is no live region: it can change with every key, and the exam's status bar announces it. */}
+      {invalid ? (
+        <span id={error} role={rejected ? 'alert' : undefined} className="qm-exam-problem">
+          {rejected ? m.rejected : null} {note}
         </span>
       ) : null}
       {q.type === 'numeric' ? (
@@ -81,6 +83,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();
   const [rejected, setRejected] = useState<ReadonlySet<string>>(new Set());
+  const [onServer, setOnServer] = useState<ReadonlySet<string>>(new Set());
   const pending = useRef(new Map<string, unknown>());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const end = useRef(0);
@@ -90,16 +93,25 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     window.location.assign(resultHref);
   }, [attemptId, resultHref]);
 
-  const flushing = useRef<Promise<void>>(Promise.resolve());
+  const flushing = useRef<Promise<boolean>>(Promise.resolve(false));
 
   // Saves run one after another, so an older answer can never land on the server after a newer one.
-  const saveAll = useCallback(async () => {
+  // Resolves to true when an answer it sent was not saved.
+  const saveAll = useCallback(async (): Promise<boolean> => {
     clearTimeout(timer.current);
-    if (pending.current.size === 0) return setSync('saved');
+    if (pending.current.size === 0) {
+      setSync('saved');
+      return false;
+    }
     setSync('saving');
     const outcomes = await drainSaves(pending.current, (questionId, answer) => examsApi.save(attemptId, questionId, answer));
     const values = [...outcomes.values()];
-    if (values.includes('closed')) return toResult();
+    if (values.includes('closed')) {
+      toResult();
+      return false;
+    }
+    const lost = values.some((v) => v !== 'saved');
+    setOnServer((s) => new Set([...s, ...[...outcomes].filter(([, o]) => o === 'saved').map(([q]) => q)]));
     setRejected((r) => {
       const next = new Set(r);
       for (const [questionId, outcome] of outcomes) {
@@ -108,18 +120,22 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
       }
       return next;
     });
-    if (pending.current.size === 0) return setSync('saved');
+    if (pending.current.size === 0) setSync('saved');
     // Only edits made during this save are left: send them now, without a warning.
-    if (!values.includes('failed') && !values.includes('signedOut')) return void flush();
-    setSync(values.includes('signedOut') ? 'signedOut' : 'unsaved');
-    timer.current = setTimeout(() => void flush(), RETRY_MS);
+    else if (!values.includes('failed') && !values.includes('signedOut')) void flush();
+    else {
+      setSync(values.includes('signedOut') ? 'signedOut' : 'unsaved');
+      timer.current = setTimeout(() => void flush(), RETRY_MS);
+    }
+    return lost;
   }, [attemptId, toResult]);
 
   const flush = useCallback(() => (flushing.current = flushing.current.then(saveAll)), [saveAll]);
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(async (timeUp: boolean) => {
     setSubmitting(true);
-    await flush();
+    // Submitting deletes the drafts on this device, so a last save that failed needs the student's word first.
+    if ((await flush()) && !timeUp && !window.confirm(m.confirmNotSaved)) return setSubmitting(false);
     const submitted = await examsApi.submit(attemptId, idempotencyKey(`submit:${attemptId}`));
     // 409: already submitted, by the auto-submit job or a lazy read.
     if (submitted.ok || submitted.problem.status === 409) return toResult();
@@ -140,6 +156,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
           const answer = toAnswer(q.type, local[q.questionId]);
           if (answer !== undefined && JSON.stringify(answer) !== JSON.stringify(loaded.body.answers[q.questionId])) pending.current.set(q.questionId, answer);
         }
+        setOnServer(new Set(Object.keys(loaded.body.answers)));
         end.current = endsAt(loaded.body.remainingSec);
         setLeft(loaded.body.remainingSec);
         if (pending.current.size > 0) void flush();
@@ -175,7 +192,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   useEffect(() => {
     if (left !== 0 || autoSubmitted.current) return;
     autoSubmitted.current = true;
-    void submit();
+    void submit(true);
   }, [left, submit]);
 
   function change(q: ExamQuestion, draft: Draft) {
@@ -183,7 +200,11 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     setDrafts(next);
     saveLocal(attemptId, next);
     const answer = toAnswer(q.type, draft);
-    if (answer === undefined) return;
+    if (answer === undefined) {
+      // Else the "1" of a "1/3" being typed would still be sent, and graded.
+      pending.current.delete(q.questionId);
+      return;
+    }
     pending.current.set(q.questionId, answer);
     setSync('saving');
     clearTimeout(timer.current);
@@ -200,19 +221,27 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     );
   }
   const { questions } = state.body;
+  const notSaved = (q: ExamQuestion) => notSavedReason(q.type, drafts[q.questionId], onServer.has(q.questionId), rejected.has(q.questionId));
+  const noteOn = (q: ExamQuestion) => {
+    const reason = notSaved(q);
+    if (reason === undefined) return undefined;
+    // The rejected text itself comes from AnswerInput.
+    return [reason === 'rejected' ? '' : m[reason], onServer.has(q.questionId) ? m.earlierCounts : ''].join(' ').trim() || undefined;
+  };
+  const anyNotSaved = questions.some((q) => notSaved(q) !== undefined);
   return (
     <form
       className="qm-exam-attempt"
       onSubmit={(e) => {
         e.preventDefault();
-        if (window.confirm(m.confirmSubmit)) void submit();
+        if (window.confirm(anyNotSaved ? m.confirmNotSaved : m.confirmSubmit)) void submit(false);
       }}
     >
       <div className="qm-exam-bar">
         <p role="timer" aria-live="off" className="qm-exam-clock">
           {m.timeLeft}: <strong>{formatClock(left ?? 0)}</strong>
         </p>
-        <p role="status">{left === 0 ? m.timeUp : sync === 'saving' ? m.saving : sync === 'unsaved' ? m.unsaved : sync === 'signedOut' ? m.signedOut : rejected.size > 0 ? m.notAllSaved : m.saved}</p>
+        <p role="status">{left === 0 ? m.timeUp : sync === 'saving' ? m.saving : sync === 'signedOut' ? m.signedOut : anyNotSaved ? m.notAllSaved : sync === 'unsaved' ? m.unsaved : m.saved}</p>
       </div>
       {error === undefined ? null : (
         <div role="alert" className="qm-notice">
@@ -225,7 +254,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
             <section aria-labelledby={`q-${q.questionId}`}>
               <h2 id={`q-${q.questionId}`}>{m.question(i + 1, questions.length)}</h2>
               <Markdown text={q.stem} />
-              <AnswerInput q={q} draft={drafts[q.questionId] ?? { text: '' }} onChange={(d) => change(q, d)} rejected={rejected.has(q.questionId)} m={m} />
+              <AnswerInput q={q} draft={drafts[q.questionId] ?? { text: '' }} onChange={(d) => change(q, d)} rejected={notSaved(q) === 'rejected'} note={noteOn(q)} m={m} />
             </section>
           </li>
         ))}

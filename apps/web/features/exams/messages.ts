@@ -10,6 +10,15 @@ export interface ExamMessages {
   premium: string;
   start: string;
   starting: string;
+  confirmStart: (title: string, minutes: number) => string;
+  yourExams: string;
+  /** Shown for an attempt whose exam is no longer listed. */
+  unlistedExam: string;
+  startedAt: (when: string) => string;
+  continueExam: string;
+  seeResult: string;
+  more: string;
+  historyFailed: string;
   loading: string;
   loadFailed: string;
   premiumRequired: string;
@@ -25,6 +34,10 @@ export interface ExamMessages {
   falseLabel: string;
   noOptions: string;
   rejected: string;
+  unreadable: string;
+  empty: string;
+  /** Follows rejected, unreadable or empty when the server holds an earlier answer. */
+  earlierCounts: string;
   notAllSaved: string;
   signedOut: string;
   saved: string;
@@ -33,6 +46,7 @@ export interface ExamMessages {
   submit: string;
   submitting: string;
   confirmSubmit: string;
+  confirmNotSaved: string;
   timeUp: string;
   resultHeading: string;
   total: (score: number, max: number) => string;
@@ -67,6 +81,14 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     premium: 'Premium',
     start: 'Start exam',
     starting: 'Starting…',
+    confirmStart: (title, n) => `Start “${title}”? The clock starts at once and cannot be paused. You have ${n} min.`,
+    yourExams: 'Your exams',
+    unlistedExam: 'Exam',
+    startedAt: (when) => `Started ${when}`,
+    continueExam: 'Continue',
+    seeResult: 'See result',
+    more: 'Show more',
+    historyFailed: 'Your exams could not be loaded.',
     loading: 'Loading…',
     loadFailed: 'This could not be loaded. Check your connection and try again.',
     premiumRequired: 'This exam is part of Premium.',
@@ -82,6 +104,9 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     noOptions: 'The options for this question could not be loaded.',
     notAllSaved: 'Some answers could not be saved',
     rejected: 'This answer could not be saved: it is too long or not in a form this question accepts.',
+    unreadable: 'This answer is not saved: write a number such as 0.25, not a fraction or text.',
+    empty: 'The empty field is not saved.',
+    earlierCounts: 'Your earlier saved answer counts until a new one is saved.',
     signedOut: 'Your session has ended. Sign in again in another tab; your answers are kept on this device.',
     saved: 'All answers saved',
     saving: 'Saving…',
@@ -89,6 +114,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     submit: 'Submit exam',
     submitting: 'Submitting…',
     confirmSubmit: 'Submit your answers? You cannot change them afterwards.',
+    confirmNotSaved: 'Some answers are not saved and will not be graded as you see them. Submit anyway? You cannot change your answers afterwards.',
     timeUp: 'Time is up. Your answers are being submitted.',
     resultHeading: 'Exam result',
     total: (s, m) => `Score: ${s} of ${m}`,
@@ -127,6 +153,14 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     premium: 'Premium',
     start: 'Starta provet',
     starting: 'Startar…',
+    confirmStart: (title, n) => `Starta ”${title}”? Tiden börjar genast och kan inte pausas. Du har ${n} min på dig.`,
+    yourExams: 'Dina prov',
+    unlistedExam: 'Prov',
+    startedAt: (when) => `Påbörjat ${when}`,
+    continueExam: 'Fortsätt',
+    seeResult: 'Se resultat',
+    more: 'Visa fler',
+    historyFailed: 'Dina prov kunde inte laddas.',
     loading: 'Laddar…',
     loadFailed: 'Det gick inte att ladda. Kontrollera anslutningen och försök igen.',
     premiumRequired: 'Det här provet ingår i Premium.',
@@ -142,6 +176,9 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     noOptions: 'Svarsalternativen kunde inte laddas.',
     notAllSaved: 'Vissa svar kunde inte sparas',
     rejected: 'Svaret kunde inte sparas: det är för långt eller i en form som frågan inte tar emot.',
+    unreadable: 'Svaret är inte sparat: skriv ett tal, till exempel 0,25, inte ett bråk eller text.',
+    empty: 'Det tomma fältet är inte sparat.',
+    earlierCounts: 'Ditt tidigare sparade svar räknas tills ett nytt har sparats.',
     signedOut: 'Din session har gått ut. Logga in igen i en annan flik; dina svar finns kvar på enheten.',
     saved: 'Alla svar sparade',
     saving: 'Sparar…',
@@ -149,6 +186,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     submit: 'Lämna in provet',
     submitting: 'Lämnar in…',
     confirmSubmit: 'Lämna in dina svar? Du kan inte ändra dem efteråt.',
+    confirmNotSaved: 'Vissa svar är inte sparade och rättas inte så som du ser dem. Lämna in ändå? Du kan inte ändra dina svar efteråt.',
     timeUp: 'Tiden är slut. Dina svar lämnas in.',
     resultHeading: 'Provresultat',
     total: (s, m) => `Poäng: ${s} av ${m}`,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { clearLocal, drainSaves, loadLocal, saveLocal, toAnswer, toDraft } from './answers';
+import { clearLocal, drainSaves, loadLocal, notSavedReason, saveLocal, toAnswer, toDraft } from './answers';
 import type { ApiResult } from './api';
 import { call, forgetKeyOn, idempotencyKey } from './api';
 import { endsAt, formatClock, POLL_LIMIT_MS, pollDelay, secondsLeft } from './clock';
@@ -49,6 +49,22 @@ describe('toAnswer', () => {
     expect(toDraft({ value: 2, unit: 'kg' })).toEqual({ text: '2', unit: 'kg' });
     expect(toDraft(['A'])).toEqual({ text: 'A' });
     expect(toDraft(null)).toEqual({ text: '' });
+  });
+});
+
+describe('notSavedReason', () => {
+  it.each([
+    ['an unreadable number', 'numeric', { text: '1/3' }, false, false, 'unreadable'],
+    ['an unreadable number over a saved one', 'numeric', { text: '1/3' }, true, false, 'unreadable'],
+    ['an unreadable edit of a refused answer', 'numeric', { text: '1/3' }, false, true, 'unreadable'],
+    ['a unit without a number', 'numeric', { text: '', unit: 'm' }, false, false, 'unreadable'],
+    ['a cleared field over a saved answer', 'symbolic', { text: ' ' }, true, false, 'empty'],
+    ['a refused answer', 'symbolic', { text: 'x' }, true, true, 'rejected'],
+    ['a readable answer', 'numeric', { text: '0,33' }, true, false, undefined],
+    ['a refused answer cleared again', 'symbolic', { text: '' }, false, true, undefined],
+    ['a question never answered', 'numeric', undefined, false, false, undefined],
+  ])('judges %s', (_, type, draft, saved, rejected, reason) => {
+    expect(notSavedReason(type, draft, saved, rejected)).toBe(reason);
   });
 });
 
@@ -180,6 +196,13 @@ describe('drainSaves', () => {
       return ok;
     });
     expect(pending.get('a')).toBe(2);
+  });
+
+  it('does not send an answer withdrawn while an earlier one was being saved', async () => {
+    const pending = new Map<string, unknown>([['a', 1], ['b', 2]]);
+    const save = vi.fn(async () => (pending.delete('b'), ok));
+    expect(Object.fromEntries(await drainSaves(pending, save))).toEqual({ a: 'saved' });
+    expect(save).toHaveBeenCalledTimes(1);
   });
 
   it('stops at EXAM_CLOSED without sending the rest', async () => {

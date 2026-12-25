@@ -159,6 +159,7 @@ export const seeQrCode = (page: Page) =>
 
 /** From the exam list → the e2e exam → one numeric answer → submit → a graded result. */
 export async function examToResult(page: Page): Promise<void> {
+  page.once('dialog', (dialog) => void dialog.accept());
   await page.getByRole('listitem').filter({ hasText: EXAM_TITLE }).getByRole('button', { name: 'Start exam' }).click();
   await see(page).toHaveURL(/\/en\/exams\/[0-9A-Z]{26}$/);
   await page.getByLabel('Your answer').fill('7');

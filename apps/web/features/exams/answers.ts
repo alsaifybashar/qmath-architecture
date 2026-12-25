@@ -30,6 +30,16 @@ export function toAnswer(type: string, draft: Draft | undefined): unknown {
   }
 }
 
+/**
+ * Why what the student sees is not what will be graded, or undefined when it is (or is on its way to the server). An
+ * empty field counts only when the server holds an earlier answer, which stays there: the API cannot clear an answer.
+ */
+export function notSavedReason(type: string, draft: Draft | undefined, saved: boolean, rejected: boolean): 'rejected' | 'unreadable' | 'empty' | undefined {
+  if (toAnswer(type, draft) !== undefined) return rejected ? 'rejected' : undefined;
+  if (draft?.text.trim() || draft?.unit?.trim()) return 'unreadable';
+  return saved ? 'empty' : undefined;
+}
+
 /** The draft that shows a saved answer again. */
 export function toDraft(answer: unknown): Draft {
   if (typeof answer === 'string') return { text: answer };
@@ -75,12 +85,14 @@ export type SaveOutcome = 'saved' | 'refused' | 'closed' | 'failed' | 'signedOut
 
 /**
  * Sends each pending answer once, in order, and says what happened to each. A sent answer leaves `pending` only if it
- * is still the latest one for its question, so an edit made during the save is sent next time. 400/413 mean the
+ * is still the latest one for its question, so an edit made during the save is sent next time; one withdrawn from
+ * `pending` before its turn is not sent. 400/413 mean the
  * module refused the answer (retrying cannot help); `EXAM_CLOSED` stops at once.
  */
 export async function drainSaves(pending: Map<string, unknown>, save: (questionId: string, answer: unknown) => Promise<ApiResult<undefined>>): Promise<Map<string, SaveOutcome>> {
   const outcomes = new Map<string, SaveOutcome>();
   for (const [questionId, answer] of [...pending]) {
+    if (!pending.has(questionId)) continue;
     const result = await save(questionId, answer);
     const { status, code } = result.ok ? { status: result.status, code: undefined } : result.problem;
     if (code === 'EXAM_CLOSED') {
