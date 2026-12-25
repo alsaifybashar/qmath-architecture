@@ -94,7 +94,7 @@ Qmath is a modular monolith: Next.js on Vercel, Postgres, Auth, Storage, `pg_cro
 
 ## 3. Delivery
 
-- PR CI (`ci.yml`) must pass before merge: lint, typecheck and unit tests (affected packages); contract compatibility; the database job (`supabase db lint`, migrations on a fresh database, pgTAP tests) once `supabase/` exists; the AI golden set on prompt or model changes; gitleaks, OSV-Scanner and Semgrep (README §14.1).
+- PR CI (`ci.yml`) must pass before merge: lint, typecheck and unit tests (affected packages); contract compatibility; the database job (`supabase db lint`, migrations on a fresh database, pgTAP tests) when the PR changes the database, a package or something its tests read; the AI golden set on prompt or model changes; gitleaks, OSV-Scanner and Semgrep (README §14.1).
 - Vercel builds a preview deployment for every PR (README §14.1).
 - Main applies migrations to the dev project, then runs integration tests. Prod is released only by a manual run of `deploy.yml` on `main` with a typed confirmation, started by the maintainer or at their request; a push never touches prod (ADR-0052). The release applies migrations first, then builds and promotes the commit in the production Vercel projects and runs a read-only smoke suite (README §14.1).
 - Rollback is RB-03, a Vercel instant rollback that takes about one minute. Schema changes roll forward, never back by restore (README §14.2).

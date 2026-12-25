@@ -24,6 +24,8 @@ name: deploy
 on:
   push:
     branches: [main]
+    # Nothing here reaches the dev project. A release is a manual run, so it is never skipped.
+    paths-ignore: ['docs/**', 'backlog/**', 'factory/**', 'tests/**', '*.md', '.github/workflows/ci.yml', '.github/workflows/e2e.yml', '.github/workflows/web-a11y.yml']
   workflow_dispatch:
     inputs:
       confirm_prod:
@@ -52,7 +54,7 @@ jobs:
   # ---------------------------------------------------------------------------
   gate:
     name: prod gate
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:

@@ -5,9 +5,12 @@ name: web-a11y
 
 on:
   pull_request:
+    # Not on drafts (cost); marking the PR ready runs it.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      # packages/render is the only package that produces markup.
       - apps/web/**
-      - packages/**
+      - packages/render/**
       - pnpm-lock.yaml
       - .github/workflows/web-a11y.yml
 
@@ -27,6 +30,7 @@ env:
 jobs:
   lighthouse:
     name: lighthouse a11y
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

@@ -538,7 +538,7 @@ A monthly availability figure (uptime checks × 2xx ratio) is shown in the admin
 
 ### 14.1 Pipeline
 
-1. **PR (`ci.yml`):** lint, typecheck and unit tests (affected packages); contract compatibility (OpenAPI and event schemas); database job (`supabase db lint`, migrations applied to a fresh local database, pgTAP tests) once `supabase/` exists; AI golden set on prompt or model changes; gitleaks, OSV-Scanner, Semgrep. Vercel builds a preview deployment per PR.
+1. **PR (`ci.yml`):** lint, typecheck and unit tests (affected packages); contract compatibility (OpenAPI and event schemas); database job (`supabase db lint`, migrations applied to a fresh local database, pgTAP tests) when the PR changes the database, a package or something its tests read; AI golden set on prompt or model changes; gitleaks, OSV-Scanner, Semgrep. Vercel builds a preview deployment per PR. A draft PR runs only the short checks; marking it ready runs everything, and a draft cannot be merged.
 2. **Main:** migrations are applied to `qmath-dev` by GitHub Actions, then integration tests run against the dev preview. A push never touches prod. A prod release is a manual run of the same workflow on `main` with a typed confirmation (ADR-0052): after its dev job passes, it applies migrations to `qmath-prod`, builds the commit in the production Vercel projects, promotes the builds and runs a read-only smoke suite.
 3. **Migrations run before the app that needs them**, so every migration must be backward compatible with the running app (expand → backfill → contract).
 
