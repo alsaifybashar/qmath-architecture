@@ -30,6 +30,16 @@ export function toAnswer(type: string, draft: Draft | undefined): unknown {
   }
 }
 
+/**
+ * Why what the student sees is not what will be graded, or undefined when it is (or is on its way to the server). An
+ * empty field counts only when the server holds an earlier answer, which stays there: the API cannot clear an answer.
+ */
+export function notSavedReason(type: string, draft: Draft | undefined, saved: boolean, rejected: boolean): 'rejected' | 'unreadable' | 'empty' | undefined {
+  if (toAnswer(type, draft) !== undefined) return rejected ? 'rejected' : undefined;
+  if (draft?.text.trim() || draft?.unit?.trim()) return 'unreadable';
+  return saved ? 'empty' : undefined;
+}
+
 /** The draft that shows a saved answer again. */
 export function toDraft(answer: unknown): Draft {
   if (typeof answer === 'string') return { text: answer };
@@ -42,12 +52,22 @@ export function toDraft(answer: unknown): Draft {
   return { text: '' };
 }
 
-const storageKey = (attemptId: string) => `qm:exam:${attemptId}`;
+/** Whether two answers are the same, whatever the key order: Postgres reorders the keys of `{value, unit}`. */
+export const sameAnswer = (a: unknown, b: unknown): boolean => a !== undefined && b !== undefined && JSON.stringify(toDraft(a)) === JSON.stringify(toDraft(b));
 
-/** Drafts kept on this device until submit, so a reload or a lost connection loses nothing (README §5.3). */
-export function loadLocal(attemptId: string, storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): Record<string, Draft> {
+/** Drafts of an attempt that the server has not confirmed (attempt-session.ts). */
+export const unsentScope = (attemptId: string) => `unsent:${attemptId}`;
+
+const PREFIX = 'qm:exam:';
+const storageKey = (attemptId: string) => `${PREFIX}${attemptId}`;
+
+/**
+ * Drafts kept on this device, so a reload or a lost connection loses nothing (README §5.3). Reading
+ * `globalThis.localStorage` itself throws when the browser blocks storage, so each helper does it inside its `try`.
+ */
+export function loadLocal(attemptId: string, storage?: Pick<Storage, 'getItem'>): Record<string, Draft> {
   try {
-    const parsed: unknown = JSON.parse(storage?.getItem(storageKey(attemptId)) ?? '{}');
+    const parsed: unknown = JSON.parse((storage ?? globalThis.localStorage)?.getItem(storageKey(attemptId)) ?? '{}');
     if (typeof parsed !== 'object' || parsed === null) return {};
     return Object.fromEntries(Object.entries(parsed).filter(([, d]) => typeof (d as Draft | null)?.text === 'string')) as Record<string, Draft>;
   } catch {
@@ -55,17 +75,26 @@ export function loadLocal(attemptId: string, storage: Pick<Storage, 'getItem'> |
   }
 }
 
-export function saveLocal(attemptId: string, drafts: Record<string, Draft>, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): void {
+export function saveLocal(attemptId: string, drafts: Record<string, Draft>, storage?: Pick<Storage, 'setItem'>): void {
   try {
-    storage?.setItem(storageKey(attemptId), JSON.stringify(drafts));
+    (storage ?? globalThis.localStorage)?.setItem(storageKey(attemptId), JSON.stringify(drafts));
   } catch {
     // Storage full or disabled: the server copy still autosaves.
   }
 }
 
-export function clearLocal(attemptId: string, storage: Pick<Storage, 'removeItem'> | undefined = globalThis.localStorage): void {
+export function clearLocal(attemptId: string, storage?: Pick<Storage, 'removeItem'>): void {
   try {
-    storage?.removeItem(storageKey(attemptId));
+    (storage ?? globalThis.localStorage)?.removeItem(storageKey(attemptId));
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+/** On sign-out and account deletion: every exam and exercise draft leaves the device with the student. */
+export function clearAllLocal(): void {
+  try {
+    for (const key of Object.keys(globalThis.localStorage)) if (key.startsWith(PREFIX)) globalThis.localStorage.removeItem(key);
   } catch {
     // Nothing to clear.
   }
@@ -75,12 +104,14 @@ export type SaveOutcome = 'saved' | 'refused' | 'closed' | 'failed' | 'signedOut
 
 /**
  * Sends each pending answer once, in order, and says what happened to each. A sent answer leaves `pending` only if it
- * is still the latest one for its question, so an edit made during the save is sent next time. 400/413 mean the
+ * is still the latest one for its question, so an edit made during the save is sent next time; one withdrawn from
+ * `pending` before its turn is not sent. 400/413 mean the
  * module refused the answer (retrying cannot help); `EXAM_CLOSED` stops at once.
  */
 export async function drainSaves(pending: Map<string, unknown>, save: (questionId: string, answer: unknown) => Promise<ApiResult<undefined>>): Promise<Map<string, SaveOutcome>> {
   const outcomes = new Map<string, SaveOutcome>();
   for (const [questionId, answer] of [...pending]) {
+    if (!pending.has(questionId)) continue;
     const result = await save(questionId, answer);
     const { status, code } = result.ok ? { status: result.status, code: undefined } : result.problem;
     if (code === 'EXAM_CLOSED') {

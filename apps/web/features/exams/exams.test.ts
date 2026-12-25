@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { clearLocal, drainSaves, loadLocal, saveLocal, toAnswer, toDraft } from './answers';
+import { clearAllLocal, clearLocal, drainSaves, loadLocal, notSavedReason, saveLocal, toAnswer, toDraft } from './answers';
 import type { ApiResult } from './api';
 import { call, forgetKeyOn, idempotencyKey } from './api';
 import { endsAt, formatClock, POLL_LIMIT_MS, pollDelay, secondsLeft } from './clock';
@@ -52,6 +52,22 @@ describe('toAnswer', () => {
   });
 });
 
+describe('notSavedReason', () => {
+  it.each([
+    ['an unreadable number', 'numeric', { text: '1/3' }, false, false, 'unreadable'],
+    ['an unreadable number over a saved one', 'numeric', { text: '1/3' }, true, false, 'unreadable'],
+    ['an unreadable edit of a refused answer', 'numeric', { text: '1/3' }, false, true, 'unreadable'],
+    ['a unit without a number', 'numeric', { text: '', unit: 'm' }, false, false, 'unreadable'],
+    ['a cleared field over a saved answer', 'symbolic', { text: ' ' }, true, false, 'empty'],
+    ['a refused answer', 'symbolic', { text: 'x' }, true, true, 'rejected'],
+    ['a readable answer', 'numeric', { text: '0,33' }, true, false, undefined],
+    ['a refused answer cleared again', 'symbolic', { text: '' }, false, true, undefined],
+    ['a question never answered', 'numeric', undefined, false, false, undefined],
+  ])('judges %s', (_, type, draft, saved, rejected, reason) => {
+    expect(notSavedReason(type, draft, saved, rejected)).toBe(reason);
+  });
+});
+
 describe('local drafts', () => {
   it('keeps drafts per attempt, drops malformed entries and clears on submit', () => {
     const storage = memoryStorage();
@@ -64,6 +80,16 @@ describe('local drafts', () => {
     expect(loadLocal('A4', storage)).toEqual({});
     clearLocal('A1', storage);
     expect(loadLocal('A1', storage)).toEqual({});
+  });
+
+  it('never throws when the browser blocks storage', () => {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => { throw new Error('SecurityError'); } });
+    try {
+      expect(loadLocal('A1')).toEqual({});
+      expect(() => (saveLocal('A1', {}), clearLocal('A1'), clearAllLocal())).not.toThrow();
+    } finally {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
   });
 
   it('never throws when storage refuses a write', () => {
@@ -180,6 +206,13 @@ describe('drainSaves', () => {
       return ok;
     });
     expect(pending.get('a')).toBe(2);
+  });
+
+  it('does not send an answer withdrawn while an earlier one was being saved', async () => {
+    const pending = new Map<string, unknown>([['a', 1], ['b', 2]]);
+    const save = vi.fn(async () => (pending.delete('b'), ok));
+    expect(Object.fromEntries(await drainSaves(pending, save))).toEqual({ a: 'saved' });
+    expect(save).toHaveBeenCalledTimes(1);
   });
 
   it('stops at EXAM_CLOSED without sending the rest', async () => {

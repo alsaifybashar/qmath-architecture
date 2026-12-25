@@ -112,7 +112,7 @@ export const templates: Templates = {
     title: { en: 'Your exam result is ready', sv: 'Ditt tentamensresultat är klart' },
     body: { en: `You scored ${d.score} of ${d.maxScore}.`, sv: `Du fick ${d.score} av ${d.maxScore} poäng.` },
     inbox: 'examResults',
-    link: '/exams',
+    link: `/exams/${d.attemptId}/result`,
     email: true,
     dedupeKey: `exam.graded:${d.attemptId}`,
   }),

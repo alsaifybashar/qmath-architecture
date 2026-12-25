@@ -30,6 +30,40 @@
   margin-top: auto;
 }
 
+.qm-exam-history {
+  max-width: 56rem;
+  margin-bottom: 1.25rem;
+}
+
+.qm-exam-history ul {
+  padding-left: 0;
+  list-style: none;
+}
+
+.qm-exam-history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--qm-space-1) var(--qm-space-6);
+  padding-block: var(--qm-space-3);
+  border-top: 1px solid var(--qm-hairline);
+}
+
+.qm-exam-history time {
+  color: var(--qm-muted);
+}
+
+.qm-exam-history li a {
+  margin-left: auto;
+}
+
+.qm-exam-lock {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .qm-exam-attempt,
 .qm-exam-questions {
   max-width: 56rem;
@@ -138,7 +172,7 @@
   max-width: 40rem;
 }
 
-.qm-exam-answer [role='alert'] {
+.qm-exam-problem {
   color: var(--qm-bad);
 }
 
