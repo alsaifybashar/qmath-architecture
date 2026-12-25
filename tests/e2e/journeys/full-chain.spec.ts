@@ -232,15 +232,22 @@ test.describe('full chain: import → review → publish → lesson → exam →
     await see(student).toHaveURL(resultUrl);
   });
 
-  test('student: the dashboard shows progress and strengths, and the city shows the points', async () => {
+  test('student: the dashboard shows the strengths and study day at once, and the city the points', async () => {
     await expect(async () => {
       await pump(stack);
       await student.goto('/en/dashboard');
-      await expect(student.getByRole('region', { name: 'Progress over time' })).toContainText('% mastery');
       await expect(student.getByRole('progressbar', { name: EXERCISES[0]?.topic ?? '', exact: true })).toBeVisible();
+      await expect(student.getByRole('region', { name: 'Study habits' })).toContainText('1 day');
       await student.goto('/en/city');
       // gamification/engine/rules.ts: a lesson 10, an exercise 3, a passed exam 30, and 20 for each of two first-time achievements.
       await expect(student.getByText(`${10 + 3 * EXERCISES.length + 30 + 2 * 20} points in total`)).toBeVisible();
     }).toPass(SETTLE);
+  });
+
+  test('student: after the nightly job, the dashboard shows progress over time', async () => {
+    // Only this job writes the series (README §5.6): on the first day the section still says it is empty.
+    expect((await postInternal(stack, 'jobs', 'adaptive-reconcile')).status).toBe(200);
+    await student.goto('/en/dashboard');
+    await see(student.getByRole('region', { name: 'Progress over time' })).toContainText('% mastery');
   });
 });
