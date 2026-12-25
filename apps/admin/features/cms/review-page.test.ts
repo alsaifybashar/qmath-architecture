@@ -55,10 +55,11 @@ describe('review page', () => {
     expect(html).toContain(`href="/content/review?course=${COURSE}&amp;step=approve&amp;cursor=NEXT"`);
   });
 
-  it('leads from a question to its answer key and solutions, not to the English preview', async () => {
-    rows = [entry(L1, { itemType: 'exercise', questionId: L2, locales: ['en', 'sv'] })];
+  it('leads from a question to its answer key and solutions, and from an exam to its settings, not to a preview', async () => {
+    rows = [entry(L1, { itemType: 'exercise', questionId: L2, locales: ['en', 'sv'] }), entry(L1, { itemType: 'examTemplate', version: 3 })];
     const html = await render({ step: 'approve' });
     expect(html).toContain(`href="/content/questions?edit=${L2}">Question, key and solutions`);
+    expect(html).toContain(`href="/content/exam-templates?course=${COURSE}&amp;edit=${L1}">Exam settings`);
     expect(html).not.toContain('?preview=');
   });
 
