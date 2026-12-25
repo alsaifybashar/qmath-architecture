@@ -103,7 +103,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
       )}
       {list.ok ? (
         // The step and page in the key: ticks never carry over to another step.
-        <ReviewTable key={`${step ?? ''}.${cursor ?? ''}`} rows={rows} step={allowed ? step : undefined} base={`${first}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`} m={m} />
+        <ReviewTable key={`${step ?? ''}.${cursor ?? ''}`} rows={rows} course={course} step={allowed ? step : undefined} base={`${first}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`} m={m} />
       ) : (
         <p role="alert" className="qo-error">
           {m.loadFailed}

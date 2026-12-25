@@ -167,9 +167,10 @@ const en = {
     tickAll: 'Tick every version on this page',
     check: 'Check',
     question: 'Question, key and solutions',
+    template: 'Exam settings',
     hints: {
       submit: 'Submitting sends the ticked versions to review. No code is needed.',
-      approve: 'Approving means that you have opened the link under Check for every ticked version, and checked the text, the answer key and the solutions in both languages. One code covers all of them.',
+      approve: 'Approving means that you have opened the link under Check for every ticked version, and checked the text, the answer key, the solutions and the exam settings in both languages. One code covers all of them.',
       publish: 'Publishing makes the ticked versions visible to students. One code covers all of them.',
     },
     running: 'Working through the ticked versions. This can take up to 25 seconds.',
@@ -390,9 +391,10 @@ const sv: CmsMessages = {
     tickAll: 'Kryssa i alla versioner på sidan',
     check: 'Kontrollera',
     question: 'Fråga, facit och lösningar',
+    template: 'Tentamallens inställningar',
     hints: {
       submit: 'De ikryssade versionerna skickas till granskning. Ingen kod behövs.',
-      approve: 'Att godkänna betyder att du har öppnat länken under Kontrollera för varje ikryssad version och kontrollerat texten, facit och lösningarna på båda språken. En kod räcker för alla.',
+      approve: 'Att godkänna betyder att du har öppnat länken under Kontrollera för varje ikryssad version och kontrollerat texten, facit, lösningarna och tentamallens inställningar på båda språken. En kod räcker för alla.',
       publish: 'De ikryssade versionerna blir synliga för elever. En kod räcker för alla.',
     },
     running: 'Går igenom de ikryssade versionerna. Det kan ta upp till 25 sekunder.',

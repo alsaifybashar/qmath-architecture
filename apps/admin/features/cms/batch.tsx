@@ -12,15 +12,20 @@ type Entry = AdminComponents['schemas']['CmsReviewEntry'];
 export type ReviewStep = 'submit' | 'approve' | 'publish';
 
 const keyOf = (e: Entry) => `${e.itemId}.${e.version}`;
-/** Where to check the content: the question editor holds both languages, the key and the solutions; the preview only the English question. */
-const checkLink = (e: Entry) => (e.questionId === undefined ? `/content/items/${e.itemId}?preview=${e.version}` : `/content/questions?edit=${e.questionId}`);
+/** Where to check the content: the preview of a question or an exam template shows little more than its text, its form shows everything. */
+const checkLink = (e: Entry, course: string, m: CmsMessages): [href: string, text: string] =>
+  e.questionId !== undefined
+    ? [`/content/questions?edit=${e.questionId}`, m.batch.question]
+    : e.itemType === 'examTemplate'
+      ? [`/content/exam-templates?course=${course}&edit=${e.itemId}`, m.batch.template]
+      : [`/content/items/${e.itemId}?preview=${e.version}`, m.preview];
 const isRunning = (e: Entry) => e.publishJob?.status === 'queued' || e.publishJob?.status === 'running';
 
 /**
  * The review list. With a `step`, each row can be ticked and one press runs that step for the ticked rows in list order.
  * What a press did not reach stays ticked. `base` is this page's address, to follow the publishes it queued.
  */
-export function ReviewTable({ rows, step, base, m }: { rows: Entry[]; step: ReviewStep | undefined; base: string; m: CmsMessages }) {
+export function ReviewTable({ rows, course, step, base, m }: { rows: Entry[]; course: string; step: ReviewStep | undefined; base: string; m: CmsMessages }) {
   const router = useRouter();
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   // The rows of the last press: a row leaves the list once its step is done, and its result still needs a name.
@@ -123,6 +128,7 @@ export function ReviewTable({ rows, step, base, m }: { rows: Entry[]; step: Revi
           <tbody>
             {rows.map((e) => {
               const key = keyOf(e);
+              const [href, check] = checkLink(e, course, m);
               const name = `${entryTitle(e)}, ${e.locales.map((l) => m.locales[l]).join(', ')}, ${m.version} ${e.version}`;
               return (
                 <tr key={key}>
@@ -156,8 +162,8 @@ export function ReviewTable({ rows, step, base, m }: { rows: Entry[]; step: Revi
                   </td>
                   <td>{e.authorId === undefined ? null : <code>{e.authorId}</code>}</td>
                   <td>
-                    <Link href={checkLink(e)}>
-                      {e.questionId === undefined ? m.preview : m.batch.question}
+                    <Link href={href}>
+                      {check}
                       <span className="qo-sr">: {name}</span>
                     </Link>
                   </td>
