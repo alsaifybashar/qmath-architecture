@@ -2,7 +2,7 @@
 
 Each SRS requirement has a stable ID (the SRS itself is unnumbered; IDs are assigned here from its bullets). The "Component(s)" column describes the **Vercel + Supabase design v2.0** ([`README.md`](README.md), [ADR-0043](adr/ADR-0043-managed-platform-vercel-supabase.md)). Gaps G1–G3 are explained in [`hosting-alternatives.md`](hosting-alternatives.md) §6. The AWS v1.1 matrix is at tag [`aws-design-v1.1`](https://github.com/alsaifybashar/qmath-architecture/blob/aws-design-v1.1/docs/architecture/traceability.md). Source: `SRS.md`.
 
-Status: **✔** met, **◐** met with a documented compromise.
+Status: **✔** met, **◐** met with a documented compromise, **○** partly built.
 
 ## Business & constraints (C)
 | ID | Requirement | Component(s) | Status |
@@ -47,7 +47,7 @@ Status: **✔** met, **◐** met with a documented compromise.
 | ID | Requirement | Component(s) | Status |
 |---|---|---|---|
 | FR-ADP-01 | Student profile: strengths, weaknesses, habits, interactions, time, achievements, scores, attempts | Adaptive schema (mastery, exam summaries, habits) fed by events; analytics curated tables for interactions (README §5.6, §5.5) | ✔ |
-| FR-ADP-02 | Adaptive learning paths, questions, exam practice, recommendations | Adaptive engine recommendations, `POST /adaptive/v1/practice-sets` → exams, `profile.mastery.updated` (README §5.6) | ✔ |
+| FR-ADP-02 | Adaptive learning paths, questions, exam practice, recommendations | Adaptive engine recommendations, `POST /adaptive/v1/practice-sets` → exams, `profile.mastery.updated` (README §5.6). Built: recommendations, exercises and mastery. Not built: exam practice; the exams module refuses `practiceSet`, and no screen asks for a practice set | ○ |
 | FR-ADP-03 | Smart dashboard: progress, strengths/weaknesses, habits, "study next" | `GET /adaptive/v1/dashboard` from the precomputed `dashboard_summary` (README §5.6) | ✔ |
 | FR-ANL-01 | Async independent tracking pipeline; failures can't interrupt learning | Analytics route with fire-and-forget client, consent check, pseudonym swap, insert into `analytics.events_raw`; failures drop events only (README §5.5) | ✔ |
 | FR-ANL-02 | Non-essential tracking requires consent | Consent ledger in profile, `user.consent.changed` → analytics consent cache; non-consented categories dropped; PostHog only with consent (README §5.5, §11.3) | ✔ |
@@ -57,7 +57,7 @@ Status: **✔** met, **◐** met with a documented compromise.
 | ID | Requirement | Component(s) | Status |
 |---|---|---|---|
 | FR-EXM-01 | Timed practice exams, auto-submitted | Server deadline per attempt, `exam-autosubmit` job every minute, lazy submit on read, conditional `ACTIVE → SUBMITTED` (README §5.3) | ✔ |
-| FR-EXM-02 | Randomized questions & numeric parameters | Question-bank projection from `content.published`, seeded PRNG parameters stored per attempt (README §5.3) | ✔ |
+| FR-EXM-02 | Randomized questions & numeric parameters | Question-bank projection from `content.published`, seeded PRNG, seed stored per attempt (README §5.3). Built: random choice of questions. Not built: random numbers inside a question | ○ |
 | FR-EXM-03 | Auto-grade MC, T/F, numeric (tolerance+units), symbolic (SymPy equivalence) | In-process MC/TF/numeric grading; Python SymPy function on Vercel, synchronous for single exercises within the timeout budget (`GRADING_DEFERRED` on timeout), asynchronous through the `exams_symbolic` queue on exam submit (`PARTIAL`) (README §5.3) | ✔ |
 | FR-EXM-04 | AI grading of step-by-step/free-text with step feedback; counts against AI quota | `ai.grading.requested` → `tutor_ai_grading` queue → Bedrock Haiku → Sonnet, quota-counted, `ai.grading.completed` with `promptVersion`; final answer checked in code first, AI only for wrong or uncheckable answers; AI grades final, no human review; `NOT_GRADED` with the solution when the AI cannot grade (README §5.3, §5.4, ADR-0047) | ✔ |
 | FR-EXM-05 | Exam results feed student profile | `exam.graded` (outbox) → adaptive, gamification, planner, analytics; AI grades count toward pass/fail and mastery when they arrive (README §5.3, ADR-0047) | ✔ |
@@ -127,4 +127,4 @@ Launch is blocked until each gate is closed and recorded in the readiness review
 
 ## Coverage check
 
-All 62 requirement IDs in this matrix (C-01..09, FR-AUTH-01..04, FR-ADM-01..07, FR-LRN-01..02, FR-AI-01..05, FR-ADP-01..03, FR-ANL-01..03, FR-EXM-01..05, FR-PLN-01..04, FR-GAM-01, PRV-01..07, NFR-01..12) map to at least one component. Eight rows carry a documented compromise (◐): C-05, C-07, FR-ADM-01, FR-ADM-02, NFR-01, NFR-05, NFR-06 and NFR-11. Re-run this check whenever an ADR adds or removes a component.
+All 62 requirement IDs in this matrix (C-01..09, FR-AUTH-01..04, FR-ADM-01..07, FR-LRN-01..02, FR-AI-01..05, FR-ADP-01..03, FR-ANL-01..03, FR-EXM-01..05, FR-PLN-01..04, FR-GAM-01, PRV-01..07, NFR-01..12) map to at least one component. Eight rows carry a documented compromise (◐): C-05, C-07, FR-ADM-01, FR-ADM-02, NFR-01, NFR-05, NFR-06 and NFR-11. Two rows are partly built (○): FR-ADP-02 and FR-EXM-02. Re-run this check whenever an ADR adds or removes a component.
