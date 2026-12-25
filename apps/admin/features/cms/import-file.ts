@@ -32,7 +32,8 @@ export interface ImportFile {
 const en = {
   emptyFile: 'The file is empty. Copy a file from the sample course and fill it in.',
   textOutsideSection: 'This text is before the first section. Start the file with a line such as "=== Lesson ===".',
-  unknownSection: 'There is no section "{name}". Use one of: {known}.',
+  unknownSection: 'There is no section "{name}". Use one of: {known}. If the line is part of a text, reword it.',
+  answerKeyInBody: 'A lesson text cannot have a line that starts with "Answer key:". The section line of the question above it is missing or misspelt: write "=== Exercise ===" or "=== Exam question ===". If the line is part of the text, reword it.',
   headingForm: 'Write this section line exactly as "=== {name} ===", with nothing before or after it.',
   duplicateSection: 'The section "{name}" is already in this file. Remove one, or move it to a file of its own.',
   missingSection: 'The lesson has no "=== {name} ===" section with text. Add it.',
@@ -62,6 +63,7 @@ const en = {
   range: '"{name}" must be a whole number from {min} to {max}, not "{value}".',
   passMark: 'The pass mark must be a percentage from 1 to 100, without the % sign, not "{value}".',
   symbolicKey: 'The grader cannot read "{part}" in this answer key. Use one-letter variables with * between them, ^ for powers, ( ) in pairs, a decimal point and these functions: {functions}.',
+  spacedNumber: 'The grader reads "{part}" as two numbers to multiply. Write a number without spaces, such as 10000, or put * between two numbers.',
   ambiguousKey: 'The grader can misread "{part}" in this answer key. Add brackets or * to show what belongs together, for example e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 or sin(x)^2.',
   plainMaths: 'Students would see "{source}" as plain text. Write maths as $...$ or $$...$$, with no space just inside single dollar signs and no digit right after the closing one. Write a dollar sign as \\$.',
   maths: 'The formula "{source}" is not valid. Correct the LaTeX.',
@@ -70,6 +72,7 @@ const en = {
   widgetsJson: 'The widget list is not valid JSON. Check the commas, quotes and brackets on this line and the line before.',
   widgetsList: 'The widgets must be a JSON list, [ ... ], of at most 50 widgets in { }.',
   widget: 'Widget {index} is not valid: {detail}.',
+  widgetPlace: 'Students would see this line as text. Write {{widget:0}}, with the number of the widget, alone on its line and with an empty line before and after it. Only a lesson text can have widgets.',
   widgetMissing: 'There is no widget {index} in "{name}". The first widget is number 0.',
 };
 export type ImportErrorKey = keyof typeof en;
@@ -77,7 +80,8 @@ export type ImportErrorKey = keyof typeof en;
 const sv: Record<ImportErrorKey, string> = {
   emptyFile: 'Filen är tom. Kopiera en fil från exempelkursen och fyll i den.',
   textOutsideSection: 'Texten står före den första sektionen. Börja filen med en rad som "=== Lesson ===".',
-  unknownSection: 'Det finns ingen sektion "{name}". Använd en av: {known}.',
+  unknownSection: 'Det finns ingen sektion "{name}". Använd en av: {known}. Formulera om raden om den hör till en text.',
+  answerKeyInBody: 'En lektionstext får inte ha en rad som börjar med "Answer key:". Sektionsraden för frågan ovanför saknas eller är felstavad: skriv "=== Exercise ===" eller "=== Exam question ===". Formulera om raden om den hör till texten.',
   headingForm: 'Skriv sektionsraden exakt som "=== {name} ===", utan något före eller efter.',
   duplicateSection: 'Sektionen "{name}" finns redan i filen. Ta bort den ena eller flytta den till en egen fil.',
   missingSection: 'Lektionen saknar sektionen "=== {name} ===" med text. Lägg till den.',
@@ -107,6 +111,7 @@ const sv: Record<ImportErrorKey, string> = {
   range: '"{name}" måste vara ett heltal från {min} till {max}, inte "{value}".',
   passMark: 'Godkäntgränsen måste vara en procentsats från 1 till 100, utan %-tecken, inte "{value}".',
   symbolicKey: 'Rättaren kan inte läsa "{part}" i facit. Använd variabler med en bokstav och * mellan dem, ^ för potenser, ( ) i par, decimalpunkt och de här funktionerna: {functions}.',
+  spacedNumber: 'Rättaren läser "{part}" som två tal som ska multipliceras. Skriv ett tal utan mellanslag, till exempel 10000, eller sätt * mellan två tal.',
   ambiguousKey: 'Rättaren kan missförstå "{part}" i facit. Lägg till parenteser eller * som visar vad som hör ihop, till exempel e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 eller sin(x)^2.',
   plainMaths: 'Elever skulle se "{source}" som vanlig text. Skriv matematik som $...$ eller $$...$$, utan mellanslag direkt innanför enkla dollartecken och utan siffra direkt efter det avslutande. Skriv ett dollartecken som \\$.',
   maths: 'Formeln "{source}" är inte giltig. Rätta LaTeX-koden.',
@@ -115,6 +120,7 @@ const sv: Record<ImportErrorKey, string> = {
   widgetsJson: 'Widgetlistan är inte giltig JSON. Kontrollera kommatecken, citattecken och parenteser på den här raden och raden före.',
   widgetsList: 'Widgetarna måste vara en JSON-lista, [ ... ], med högst 50 widgetar inom { }.',
   widget: 'Widget {index} är inte giltig: {detail}.',
+  widgetPlace: 'Elever skulle se raden som text. Skriv {{widget:0}}, med widgetens nummer, ensamt på raden och med en tom rad före och efter. Bara en lektionstext kan ha widgetar.',
   widgetMissing: 'Det finns ingen widget {index} i "{name}". Den första widgeten har nummer 0.',
 };
 
@@ -201,6 +207,8 @@ function trimmed({ line, lines }: Text): Text {
   return first === -1 ? { line, lines: [] } : { line: line + first, lines: lines.slice(first, lines.findLastIndex((l) => !isBlank(l)) + 1) };
 }
 
+const WIDGET = /\{\{\s*widget/i;
+
 function split(text: string, report: Report): Section[] {
   const sections: Section[] = [];
   let section: Section | undefined;
@@ -231,12 +239,15 @@ function split(text: string, report: Report): Section[] {
       outside ||= !isBlank(raw);
       return;
     }
+    // The last sign that a question lost its heading, whatever stands in the heading's place.
+    if (section.kind === 'body' && /^[\s*_#>-]*answer\s*key[\s*_]*[:：]/i.test(visible(raw))) report(line, 'answerKeyInBody');
     if (section.kind === 'body' || section.kind === 'widgets') return void section.lines.push(raw);
 
     const known = FIELDS[section.kind];
     const label = labelOf(visible(raw));
     const name = known.find((f) => same(f, label ?? ''));
     const isQuestion = section.kind === 'exercise' || section.kind === 'examQuestion';
+    if (isQuestion && WIDGET.test(visible(raw))) report(line, 'widgetPlace');
     const bilingual = known.find((f) => label !== undefined && same(f, `${label} (sv)`));
     if (name !== undefined || bilingual !== undefined) {
       field = { line, lines: [raw.slice(raw.indexOf(':') + 1)] };
@@ -349,7 +360,10 @@ function unreadablePart(key: string): string | undefined {
  * x/2 and `x^1/2` is x/2. A superscript or a bracket shows where the power ends. `x^2/2` stays, as no one means x¹ by it.
  */
 function ambiguousPart(key: string): string | undefined {
-  const t = key.replace(/[π·×−]/g, (c) => TYPED[c] ?? c).match(/\d+\.?\d*(?:e[-+]?\d+)?|\.\d+|[a-z]+|\*\*|[²³]+|\S/gi) ?? [];
+  const typed = [...key.matchAll(/\d+\.?\d*(?:e[-+]?\d+)?|\.\d+|[a-z]+|\*\*|[²³]+|\S/gi)];
+  const t = typed.map(([token]) => TYPED[token]?.trim() ?? token);
+  /** Tokens `from` up to `end`, as the author typed them. */
+  const quote = (from: number, end: number) => key.slice(typed[from]?.index, typed[end]?.index).trim();
   const isCall = (i: number) => (t[i]?.length ?? 0) > 1 && GRADER_FUNCTIONS.includes(t[i] ?? '') && t[i] !== 'pi';
   const isNumber = (i: number) => /^[\d.]/.test(t[i] ?? '');
   const isPower = (i: number) => t[i] === '^' || t[i] === '**';
@@ -361,8 +375,8 @@ function ambiguousPart(key: string): string | undefined {
     return at + 1;
   };
   for (let i = 0; i < t.length; i++) {
-    const part = (end: number) => t.slice(Math.max(i - 1, 0), end).join('');
-    if (isCall(i) && t[i + 1] !== '(') return t.slice(i, i + 2).join('');
+    const part = (end: number) => quote(Math.max(i - 1, 0), end);
+    if (isCall(i) && t[i + 1] !== '(') return quote(i, i + 2);
     if (t[i] === '/') {
       let end = afterAtom(unsigned(i + 1));
       while (isPower(end) || /^[²³]/.test(t[end] ?? '')) end = isPower(end) ? afterAtom(unsigned(end + 1)) : end + 1;
@@ -503,6 +517,11 @@ function lessonOf(section: Section, sections: readonly Section[], report: Report
     const text = trimmed(sections.find((s) => s.name === `Body (${lang})`) ?? { line: lineOf(''), lines: [] });
     if (text.lines.length === 0) report(lineOf(''), 'missingSection', { name: `Body (${lang})` });
     checkMaths(renderMarkdown, text.lines.join('\n'), text, report);
+    // Exactly what `splitBody` in @qmath/render replaces with a widget; any other placeholder stays in the text.
+    const stray = renderMarkdown(text.lines.join('\n')).replace(/<p>\{\{widget:\d+\}\}<\/p>/g, '');
+    text.lines.forEach((l, i) => {
+      if (WIDGET.test(visible(l)) && (!/^\s*\{\{widget:\d+\}\}\s*$/.test(l) || stray.includes(l.trim()))) report(text.line + i, 'widgetPlace');
+    });
     const written = sections.find((s) => s.name === `Widgets (${lang})`);
     const errors = { count: 0 };
     const widgets = written && widgetsOf(written, (...args) => ((errors.count += 1), report(...args)));
@@ -561,8 +580,10 @@ function questionOf(section: Section, report: Report): ImportQuestion {
     const part = unreadablePart(value);
     if (part !== undefined) report(line, 'symbolicKey', { part, functions: GRADER_FUNCTIONS.join(', ') });
     else {
+      const spaced = /[\d.]+\s+[\d.]+/.exec(value)?.[0];
       const twoWays = ambiguousPart(value);
-      if (twoWays !== undefined) report(line, 'ambiguousKey', { part: twoWays });
+      if (spaced !== undefined) report(line, 'spacedNumber', { part: spaced });
+      else if (twoWays !== undefined) report(line, 'ambiguousKey', { part: twoWays });
     }
   }
   return {
