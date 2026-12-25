@@ -1,0 +1,137 @@
+import type { AdminIdentity } from '@qmath/authz';
+import { ulid } from '@qmath/server';
+import pg from 'pg';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createModuleDb } from '../../../src/db.js';
+import { createContentAdmin } from '../../../src/content/admin/index.js';
+import { createContentPublisher, type PublishStore } from '../../../src/content/publisher/index.js';
+import { rolledBackContentDb } from './rolled-back-db.js';
+
+// QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres (the owner, for fixtures).
+const url = process.env['QMATH_TEST_DATABASE_URL'];
+const noop = async () => undefined;
+const store: PublishStore = { putPublic: noop, putPremium: noop, putPrivate: noop };
+
+// Two publishers need two connections, so this test commits its rows and deletes them. Its jobs unpublish, which emits no event.
+describe.skipIf(url === undefined)('two publishers at once against Postgres', () => {
+  it('the extra one reads and hides nothing, and the first finishes every message on its first read', async () => {
+    const owner = new pg.Client({ connectionString: url });
+    const dbs = [createModuleDb('content', { connectionString: url as string }), createModuleDb('content', { connectionString: url as string })] as const;
+    const courseId = ulid();
+    const jobs = [ulid(), ulid(), ulid()];
+    const messages = async (table: 'q' | 'a') =>
+      (
+        await owner.query<{ read_ct: number; visible: boolean }>(
+          `select read_ct, vt <= clock_timestamp() as visible from pgmq.${table}_content_publish where message ->> 'jobId' = any($1) order by msg_id`,
+          [jobs],
+        )
+      ).rows;
+    let release = () => {};
+    let first: Promise<unknown> = Promise.resolve();
+    await owner.connect();
+    try {
+      const { rows } = await owner.query('select 1 from pgmq.q_content_publish');
+      expect(rows, 'the publish queue must be empty: this test would drain it into a fake store').toHaveLength(0);
+      await owner.query(`insert into content.courses (id, slug, created_by, title) values ($1, $2, $3, '{"en": "Synthetic course", "sv": "Syntetisk kurs"}')`, [courseId, courseId.toLowerCase(), ulid()]);
+      for (const jobId of jobs) {
+        const itemId = ulid();
+        await owner.query(`insert into content.items (id, course_id, item_type, created_by) values ($1, $2, 'lesson', $3)`, [itemId, courseId, ulid()]);
+        await owner.query(`insert into content.publish_jobs (id, item_id, version, action, requested_by) values ($1, $2, 1, 'unpublish', $3)`, [jobId, itemId, ulid()]);
+        await owner.query(`select pgmq.send('content_publish', $1::jsonb)`, [JSON.stringify({ jobId })]);
+      }
+
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let started = () => {};
+      const working = new Promise<void>((resolve) => (started = resolve));
+      const putPublic = async () => {
+        started();
+        await released;
+      };
+      const drain = createContentPublisher({ db: dbs[0], store: { ...store, putPublic }, purge: noop })();
+      first = drain.catch(() => undefined);
+      await Promise.race([working, drain]);
+
+      expect(await createContentPublisher({ db: dbs[1], store, purge: noop })()).toMatchObject({ read: 0, busy: 1 });
+      expect(await messages('q')).toEqual([
+        { read_ct: 1, visible: false },
+        { read_ct: 0, visible: true },
+        { read_ct: 0, visible: true },
+      ]);
+
+      release();
+      expect(await drain).toMatchObject({ read: 3, succeeded: 3, busy: 0 });
+      expect((await messages('a')).map((m) => m.read_ct)).toEqual([1, 1, 1]);
+      expect((await owner.query('select distinct status from content.publish_jobs where id = any($1)', [jobs])).rows).toEqual([{ status: 'succeeded' }]);
+    } finally {
+      release();
+      await first;
+      for (const table of ['q', 'a']) await owner.query(`delete from pgmq.${table}_content_publish where message ->> 'jobId' = any($1)`, [jobs]);
+      await owner.query('delete from content.publish_jobs where id = any($1)', [jobs]);
+      await owner.query('delete from content.items where course_id = $1', [courseId]);
+      await owner.query('delete from content.courses where id = $1', [courseId]);
+      await Promise.all([owner.end(), ...dbs.map((db) => db.end())]);
+    }
+  });
+});
+
+describe.skipIf(url === undefined)('a publish message on its last read against Postgres', () => {
+  const author: AdminIdentity = { adminId: ulid(), groups: ['cms-editor'] };
+  const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
+  let ctx: Awaited<ReturnType<typeof rolledBackContentDb>>;
+  let itemId: string;
+  let version: number;
+  let jobId: string;
+
+  const requestPublish = () => createContentAdmin(ctx.db).publishVersion(approver, itemId, version, { correlationId: 'corr-publisher-queue-0001' });
+  const setReads = (reads: number) =>
+    ctx.owner.query(`update pgmq.q_content_publish set read_ct = $1, vt = clock_timestamp() where message ->> 'jobId' = $2`, [reads, jobId]);
+  const job = async () => (await ctx.owner.query('select status, error_code from content.publish_jobs where id = $1', [jobId])).rows[0];
+  const count = async (table: string) =>
+    (await ctx.owner.query<{ n: number }>(`select count(*)::int as n from pgmq.${table} where message ->> 'jobId' = $1`, [jobId])).rows[0]?.n;
+
+  beforeEach(async () => {
+    ctx = await rolledBackContentDb(url as string);
+    try {
+      await ctx.owner.query('delete from pgmq.q_content_publish');
+      const cms = createContentAdmin(ctx.db);
+      const { courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } });
+      ({ itemId } = await cms.createLesson(author, courseId, { title: { en: 'Synthetic lesson', sv: 'Syntetisk lektion' }, premium: false }));
+      ({ version } = await cms.createVersion(author, itemId, { locale: 'en', body: '# Lesson', changeNote: 'first draft' }));
+      await cms.submitVersion(author, itemId, version);
+      await cms.approveVersion(approver, itemId, version);
+      ({ publishJobId: jobId } = await requestPublish());
+    } catch (error) {
+      await ctx.rollback();
+      throw error;
+    }
+  });
+  afterEach(() => ctx.rollback());
+
+  it('a fifth attempt that fails fails the job, and the next read dead-letters the message', async () => {
+    const putPublic = async () => {
+      throw new Error('storage down');
+    };
+    const publish = createContentPublisher({ db: ctx.db, store: { ...store, putPublic }, purge: noop });
+    await setReads(3);
+    expect(await publish()).toMatchObject({ read: 1, retried: 1 });
+    expect(await job()).toEqual({ status: 'queued', error_code: 'PUBLISH_ERROR' });
+    await setReads(4);
+    expect(await publish()).toMatchObject({ read: 1, failed: 1 });
+    expect(await job()).toEqual({ status: 'failed', error_code: 'PUBLISH_ERROR' });
+    await setReads(5);
+    expect(await publish()).toMatchObject({ read: 0 });
+    expect([await count('q_content_publish'), await count('q_content_publish_dlq')]).toEqual([0, 1]);
+  });
+
+  it('a fifth attempt that died fails the job when the message is dead-lettered, so the item can be published again', async () => {
+    await setReads(5);
+    await expect(requestPublish()).rejects.toMatchObject({ code: 'CONFLICT' });
+    const publish = createContentPublisher({ db: ctx.db, store, purge: noop });
+    expect(await publish()).toMatchObject({ read: 0, failed: 0 });
+    expect(await job()).toEqual({ status: 'failed', error_code: 'PUBLISH_ERROR' });
+    expect([await count('q_content_publish'), await count('q_content_publish_dlq')]).toEqual([0, 1]);
+
+    await requestPublish();
+    expect(await publish()).toMatchObject({ read: 1, succeeded: 1 });
+  });
+});
