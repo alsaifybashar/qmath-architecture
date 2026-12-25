@@ -392,6 +392,25 @@ paths:
         '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
         '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/cms/courses/{courseId}/review:
+    get:
+      operationId: listCmsReview
+      summary: The newest version of each item and locale of the course that still needs submit, approve or publish. Lessons first, then exercises, exam questions and exam templates; within an item, the lowest version first.
+      x-qmath-auth: admin:cms-editor
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { name: step, in: query, required: false, description: Only versions whose next step is this one., schema: { type: string, enum: [submit, approve, publish] } }
+        - { name: itemIds, in: query, required: false, style: form, explode: false, description: 'Only the newest versions of these items, in any state, to follow a publish.', schema: { type: array, minItems: 1, maxItems: 50, items: { $ref: 'shared.yaml#/components/schemas/Id' } } }
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/CmsReviewPage' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'shared.yaml#/components/responses/ServiceUnavailable' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/cms/courses/{courseId}/topics:
     post:
       operationId: createCmsTopic
@@ -1284,6 +1303,32 @@ components:
         questionId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'examQuestion and exercise items: the question that backs the item (ADR-0049).' }
         lessonId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'exercise items: the lesson of the latest version (ADR-0049).' }
         position: { type: integer, minimum: 0, description: "exercise items: order among the lesson's exercises (ADR-0049)." }
+        publishJob: { $ref: '#/components/schemas/CmsPublishJob', description: 'GET of one item only: its latest publish.' }
+    CmsPublishJob:
+      type: object
+      required: [version, status]
+      properties:
+        version: { type: integer, minimum: 1 }
+        status: { type: string, enum: [queued, running, succeeded, failed] }
+        error: { type: string, description: 'failed only: the publisher error code, such as PUBLISH_ERROR or CONTEXT_PACK_TOO_LARGE.' }
+    CmsReviewEntry:
+      type: object
+      required: [itemId, itemType, version, locales, state]
+      properties:
+        itemId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        itemType: { $ref: '#/components/schemas/CmsItemType' }
+        title: { $ref: 'shared.yaml#/components/schemas/BilingualText', description: 'The item title, or the start of the question.' }
+        version: { type: integer, minimum: 1 }
+        locales: { type: array, minItems: 1, items: { $ref: 'shared.yaml#/components/schemas/Locale' }, description: 'The locales this version holds; a workflow step moves them together.' }
+        state: { $ref: '#/components/schemas/CmsState' }
+        authorId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        publishJob: { $ref: '#/components/schemas/CmsPublishJob', description: 'The latest publish of this version.' }
+    CmsReviewPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CmsReviewEntry' } }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
     CmsVersionCreate:
       type: object
       required: [locale, body, changeNote]

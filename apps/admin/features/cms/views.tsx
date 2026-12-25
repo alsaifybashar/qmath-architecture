@@ -2,6 +2,7 @@ import type { AdminComponents } from '@qmath/contracts/api';
 import { LessonBody, splitBody } from '@qmath/render';
 import Link from 'next/link';
 import { cmsAction } from './actions';
+import { publishText } from './error-text';
 import type { CmsMessages } from './messages';
 import { Refresh } from './refresh';
 
@@ -299,19 +300,23 @@ export function SavedPreview({ preview, locale, m }: { preview: S['CmsPreview'];
   );
 }
 
-/** A queued publish of `version`, finished once the item's published version is that version. */
-export function PublishJob({ publishedVersion, version, m }: { publishedVersion: number | undefined; version: number; m: CmsMessages }) {
-  if (publishedVersion === version) {
-    return (
-      <p role="status" className="qo-ok">
-        {m.jobDone}
-      </p>
-    );
-  }
+/** The item's latest publish: running (the page follows it), live, or failed with the reason. */
+export function PublishJob({ job, m }: { job: NonNullable<S['CmsItem']['publishJob']>; m: CmsMessages }) {
+  const failed = job.status === 'failed';
+  const running = !failed && job.status !== 'succeeded';
   return (
-    <p role="status">
-      {m.jobRunning}
-      <Refresh seconds={3} times={40} />
+    <p role={failed ? 'alert' : 'status'} className={failed ? 'qo-error' : running ? undefined : 'qo-ok'}>
+      {m.version} {job.version}: {publishText(m, job)}
+      {running ? (
+        <>
+          {' '}
+          {m.jobWait}
+          <FollowPublish />
+        </>
+      ) : null}
     </p>
   );
 }
+
+/** Five minutes: the publisher retries a job up to five times, a minute apart. */
+export const FollowPublish = () => <Refresh seconds={3} times={100} />;

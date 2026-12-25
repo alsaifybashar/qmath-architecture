@@ -63,11 +63,14 @@ describe('TemplateEditor', () => {
 });
 
 describe('PublishJob', () => {
-  const render = (publishedVersion: number | undefined) => renderToStaticMarkup(createElement(PublishJob, { publishedVersion, version: 3, m }));
+  const render = (status: 'queued' | 'running' | 'succeeded' | 'failed', error?: string) =>
+    renderToStaticMarkup(createElement(PublishJob, { job: { version: 3, status, ...(error === undefined ? {} : { error }) }, m }));
 
-  it('is running until the item publishes this version, and announces each state', () => {
-    expect(render(2)).toBe(`<p role="status">${m.jobRunning}</p>`);
-    expect(render(undefined)).toContain(m.jobRunning);
-    expect(render(3)).toBe(`<p role="status" class="qo-ok">${m.jobDone}</p>`);
+  it('announces a running, a live and a failed publish, with a readable reason', () => {
+    for (const status of ['queued', 'running'] as const) expect(render(status)).toBe(`<p role="status">${m.version} 3: ${m.jobRunning} ${m.jobWait}</p>`);
+    expect(render('succeeded')).toBe(`<p role="status" class="qo-ok">${m.version} 3: ${m.jobDone}</p>`);
+    expect(render('failed', 'CONTEXT_PACK_TOO_LARGE')).toBe(`<p role="alert" class="qo-error">${m.version} 3: ${m.jobFailed} ${m.publishErrors['CONTEXT_PACK_TOO_LARGE']}</p>`);
+    // A code the console does not know, or none, still gives the editor something to do.
+    for (const code of ['toString', undefined]) expect(render('failed', code)).toContain(m.publishErrors['PUBLISH_ERROR']);
   });
 });
