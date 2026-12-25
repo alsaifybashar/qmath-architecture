@@ -1,0 +1,6 @@
+=== Exam ===
+Title (sv): Exempelkurs i derivata: prov
+Title (en): Sample course in derivatives: exam
+Minutes: 20
+Questions: 5
+Pass mark: 60

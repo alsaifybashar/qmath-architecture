@@ -12,50 +12,64 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 export const COURSE = '01JDEVSEEDC0VRSE0000000000';
 export const COURSE_TITLE = 'Demo calculus (local)';
 export const LESSON = '01JDEVSEED1ESS0N1000000000';
-const NUMERIC_QUESTION = '01JDEVSEEDEXERC1SE10000000';
+/** The other seeded lesson, "Derivatives": exercise 1 is true/false (false), exercise 2 symbolic (2*x). */
+export const NEXT_LESSON = '01JDEVSEED1ESS0N2000000000';
 export const LIMITS_TOPIC = '01JDEVSEEDT0P1C10000000000';
 const REVIEWER = '01JDEVSEEDREV1EWER00000000';
-const EXAM_QUESTION = '01JE2EEXAMQ000000000000000';
+/** The examQuestion item of each seeded exercise: numeric, mc, tf and symbolic. */
+const EXAM_QUESTIONS = [
+  ['01JE2EEXAMQ000000000000000', '01JDEVSEEDEXERC1SE10000000'],
+  ['01JE2EEXAMQ200000000000000', '01JDEVSEEDEXERC1SE20000000'],
+  ['01JE2EEXAMQ300000000000000', '01JDEVSEEDEXERC1SE30000000'],
+  ['01JE2EEXAMQ400000000000000', '01JDEVSEEDEXERC1SE40000000'],
+] as const;
 const TEMPLATE = '01JE2EEXAMT000000000000000';
+const MIXED_TEMPLATE = '01JE2EEXAMT200000000000000';
 export const EXAM_TITLE = 'Limits check (e2e)';
+/** Draws all four questions, in a random order per attempt. */
+export const MIXED_EXAM_TITLE = 'All question types (e2e)';
 
 /** For UI assertions: generous, because CI runners are slow. */
 export const see = expect.configure({ timeout: 60_000 });
 
 /**
- * A free exam of one question: an examQuestion item on the seeded numeric question, published through the content
- * publisher like a CMS publish, and a template for it. The exam "Limits check (e2e)" and its examQuestion item stay in
- * the local database on purpose: fixed IDs make a re-run reuse them.
- * shortcut: the template is written into exams directly, because content cannot publish templates yet (exam-source
- * `template()` returns nothing); publish it through content once a contract lets editors author templates.
+ * Two free exams, "Limits check (e2e)" with the numeric question and "All question types (e2e)" with all four: an
+ * examQuestion item on each seeded question, published through the content publisher like a CMS publish, and the
+ * templates. They stay in the local database on purpose: fixed IDs make a re-run reuse them.
+ * shortcut: the templates are written into exams directly; publish them through content when the full-chain test
+ * makes its exam in the CMS.
  */
 export async function publishExam(stack: Stack): Promise<void> {
+  const items = EXAM_QUESTIONS.map(([item]) => `'${item}'`).join(', ');
   await stack.sql(`
     insert into content.items (id, course_id, item_type, question_id, topic_ids, created_by)
-    select '${EXAM_QUESTION}', id, 'examQuestion', '${NUMERIC_QUESTION}', array['${LIMITS_TOPIC}'], created_by
-      from content.courses where id = '${COURSE}'
+    select v.item, e.course_id, 'examQuestion', e.question_id, e.topic_ids, e.created_by
+      from (values ${EXAM_QUESTIONS.map(([item, exercise]) => `('${item}', '${exercise}')`).join(', ')}) as v(item, exercise)
+      join content.items e on e.id = v.exercise
     on conflict do nothing;
     insert into content.item_versions (item_id, version, locale, status, body, author_id, reviewer_id, reviewed_at)
     select i.id, 1, l.locale, 'approved', jsonb_build_object('markdown', q.stem ->> l.locale), i.created_by, '${REVIEWER}', now()
       from content.items i join content.questions q on q.question_id = i.question_id and q.version = 1,
            unnest(array['en', 'sv']) as l(locale)
-     where i.id = '${EXAM_QUESTION}'
+     where i.id in (${items})
     on conflict do nothing;
     with jobs as (
       insert into content.publish_jobs (id, item_id, version, requested_by)
       select admin.new_ulid(), id, 1, created_by from content.items i
-       where id = '${EXAM_QUESTION}' and not exists (select 1 from content.publish_jobs j where j.item_id = i.id and j.version = 1)
+       where id in (${items}) and not exists (select 1 from content.publish_jobs j where j.item_id = i.id and j.version = 1)
       returning id
     )
     select pgmq.send('content_publish', jsonb_build_object('jobId', id)) from jobs;
-    insert into exams.templates (template_id, course_id, version, title, duration_sec, question_count, pass_ratio)
-    values ('${TEMPLATE}', '${COURSE}', 1, '{"en": "${EXAM_TITLE}", "sv": "Gränsvärden (e2e)"}', 600, 1, 0.5)
-    on conflict do nothing;
+    insert into exams.templates (template_id, course_id, version, title, duration_sec, question_count, pass_ratio, selection)
+    values ('${TEMPLATE}', '${COURSE}', 1, '{"en": "${EXAM_TITLE}", "sv": "Gränsvärden (e2e)"}', 600, 1, 0.5, '{"types": ["numeric"]}'),
+           ('${MIXED_TEMPLATE}', '${COURSE}', 1, '{"en": "${MIXED_EXAM_TITLE}", "sv": "Alla frågetyper (e2e)"}', 600, ${EXAM_QUESTIONS.length}, 0.5, '{}')
+    on conflict (template_id) do update set selection = excluded.selection;
   `);
   await expect(async () => {
     await postInternal(stack, 'jobs', 'content-publish');
     await pump(stack, ['exams']);
-    expect(await stack.sql('select 1 from exams.question_bank where item_id = $1 and unpublished_at is null', [EXAM_QUESTION])).toHaveLength(1);
+    // The exercises too: exams grades them from the same bank.
+    expect(await stack.sql('select 1 from exams.question_bank where item_id = any ($1) and unpublished_at is null', [EXAM_QUESTIONS.flat()])).toHaveLength(2 * EXAM_QUESTIONS.length);
   }).toPass(SETTLE);
 }
 
