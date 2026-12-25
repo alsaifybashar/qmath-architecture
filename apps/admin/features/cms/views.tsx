@@ -319,4 +319,4 @@ export function PublishJob({ job, m }: { job: NonNullable<S['CmsItem']['publishJ
 }
 
 /** Five minutes: the publisher retries a job up to five times, a minute apart. */
-export const FollowPublish = () => <Refresh seconds={3} times={100} />;
+export const FollowPublish = () => <Refresh seconds={10} times={30} />;

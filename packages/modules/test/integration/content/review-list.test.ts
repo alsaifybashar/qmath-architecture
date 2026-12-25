@@ -46,7 +46,8 @@ describe.skipIf(url === undefined)('the CMS review list against Postgres as qm_c
       const list = (filter: Parameters<typeof cms.listReview>[2] = {}, limit = 50) => cms.listReview(author, courseId, filter, { cursor: undefined, limit });
       const all = await list();
       expect(all.items.map(key)).toEqual(expected);
-      expect(all.items[5]).toMatchObject({ title: stem, authorId: author.adminId });
+      expect(all.items[5]).toMatchObject({ title: stem, authorId: author.adminId, questionId: exam.questionId });
+      expect(all.items[0]).not.toHaveProperty('questionId');
       expect(contractErrors('CmsReviewPage', all)).toEqual([]);
 
       const paged: CmsReviewEntry[] = [];
@@ -58,7 +59,7 @@ describe.skipIf(url === undefined)('the CMS review list against Postgres as qm_c
       } while (cursor !== null);
       expect(paged).toEqual(all.items);
 
-      expect((await cms.listReview(author, otherCourse, { itemIds: [one.itemId] }, { cursor: undefined, limit: 50 })).items).toEqual([]);
+      expect((await cms.listReview(author, otherCourse, { versions: [`${one.itemId}.2`] }, { cursor: undefined, limit: 50 })).items).toEqual([]);
       await expect(cms.listReview(author, ulid(), {}, { cursor: undefined, limit: 50 })).rejects.toMatchObject({ code: 'NOT_FOUND' });
       await expect(cms.listReview(author, courseId, {}, { cursor: { id: 'x' }, limit: 50 })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
       await expect(cms.listReview(approver, courseId, {}, { cursor: undefined, limit: 50 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -86,7 +87,9 @@ describe.skipIf(url === undefined)('the CMS review list against Postgres as qm_c
       const publish = createContentPublisher({ db, store: { putPublic: async () => undefined, putPremium: async () => undefined, putPrivate: async () => undefined }, purge: async () => undefined });
       expect((await publish()).succeeded).toBeGreaterThanOrEqual(1);
       expect((await list({ step: 'publish' })).items).toEqual([]);
-      expect((await list({ itemIds: [one.itemId] })).items).toMatchObject([
+      // A newer draft of the same language does not hide the version that was published.
+      await draft(one.itemId, 'sv');
+      expect((await list({ versions: [`${one.itemId}.2`, `${one.itemId}.3`] })).items).toMatchObject([
         { version: 2, state: 'published', publishJob: { status: 'succeeded' } },
         { version: 3, state: 'draft' },
       ]);

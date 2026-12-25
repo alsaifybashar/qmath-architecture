@@ -43,12 +43,12 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     cmsMessages(),
     callAdmin<S['CmsCourse'], Args>(getCourse as Get, `/cms/courses/${course}`, {}, args),
     review(`${step === undefined ? '' : `&step=${step}`}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`),
-    watched.length === 0 ? undefined : review(`&itemIds=${watched.map((key) => key.slice(0, 26)).join(',')}`),
+    watched.length === 0 ? undefined : review(`&versions=${watched.join(',')}`),
   ]);
   const roles = { adminId: admin.adminId, groups: [...admin.groups] };
   const allowed = step !== undefined && hasAdminGroup(roles, [step === 'submit' ? 'cms-editor' : 'cms-reviewer']);
   const rows = list.ok ? list.body.items : [];
-  const jobs = (watch?.ok === true ? watch.body.items : []).flatMap((e) => (e.publishJob === undefined || !watched.includes(`${e.itemId}.${e.version}`) ? [] : [{ ...e, publishJob: e.publishJob }]));
+  const jobs = (watch?.ok === true ? watch.body.items : []).flatMap((e) => (e.publishJob === undefined ? [] : [{ ...e, publishJob: e.publishJob }]));
   const running = [...rows, ...jobs].some((e) => e.publishJob?.status === 'queued' || e.publishJob?.status === 'running');
   const count = (...statuses: string[]) => jobs.filter((e) => statuses.includes(e.publishJob.status)).length;
 
@@ -83,7 +83,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
       {running ? (
         <p>
           {m.jobWait}
-          <FollowPublish />
+          <FollowPublish key={q.watch} />
         </p>
       ) : null}
       {jobs.length === 0 ? null : (

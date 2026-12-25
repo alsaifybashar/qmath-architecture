@@ -24,7 +24,7 @@ vi.mock('../ops/admin-call', () => ({
   callAdmin: async (_h: unknown, path: string) => {
     paths.push(path);
     if (!path.includes('/review')) return { ok: true, body: { courseId: COURSE, title: { en: 'Calculus', sv: 'Analys' } } };
-    return { ok: true, body: { items: path.includes('itemIds') ? watched : rows, nextCursor: 'NEXT' } };
+    return { ok: true, body: { items: path.includes('versions') ? watched : rows, nextCursor: 'NEXT' } };
   },
 }));
 vi.mock('../../app/api/admin/v1/cms/courses/[courseId]/route', () => ({ GET: vi.fn() }));
@@ -47,11 +47,27 @@ describe('review page', () => {
     expect(paths).toContain(`/cms/courses/${COURSE}/review?limit=40&step=approve`);
     expect(html).toContain('aria-label="Limits / Gränsvärden, Swedish, Version 2" name="entry"');
     expect(html).toContain(`href="/content/items/${L1}?preview=2"`);
-    expect(html).toContain('<p id="batch-hint">Approving means that you have opened the preview');
+    expect(html).toContain('<p id="batch-hint">Approving means that you have opened the link under Check');
     expect(html).toContain('aria-describedby="batch-hint">Approve (0)');
+    expect(html).toContain('<form method="post"');
     expect(html.match(/name="code"/g)).toHaveLength(1);
     expect(html).toContain('aria-current="page"');
     expect(html).toContain(`href="/content/review?course=${COURSE}&amp;step=approve&amp;cursor=NEXT"`);
+  });
+
+  it('leads from a question to its answer key and solutions, not to the English preview', async () => {
+    rows = [entry(L1, { itemType: 'exercise', questionId: L2, locales: ['en', 'sv'] })];
+    const html = await render({ step: 'approve' });
+    expect(html).toContain(`href="/content/questions?edit=${L2}">Question, key and solutions`);
+    expect(html).not.toContain('?preview=');
+  });
+
+  it('counts every version of a full press, two languages per lesson', async () => {
+    const ids = Array.from({ length: 21 }, (_, i) => `01JTESTCMS1ESS0N00000001${String(i).padStart(2, '0')}`);
+    watched = ids.slice(0, 20).flatMap((id) => [1, 2].map((version) => entry(id, { version, state: 'published', publishJob: { version, status: 'succeeded' } })));
+    const html = await render({ step: 'publish', watch: ids.flatMap((id) => [`${id}.1`, `${id}.2`]).join(',') });
+    expect(paths.find((p) => p.includes('versions='))?.split('versions=')[1]?.split(',')).toHaveLength(40);
+    expect(html).toContain('Running: 0. Live: 40. Failed: 0.');
   });
 
   it('asks no code to submit, and does not offer a version whose publish is running', async () => {
@@ -73,10 +89,9 @@ describe('review page', () => {
     watched = [
       entry(L1, { state: 'published', publishJob: { version: 2, status: 'succeeded' } }),
       entry(L2, { publishJob: { version: 2, status: 'failed', error: 'CONTEXT_PACK_TOO_LARGE' } }),
-      entry(L2, { version: 1, locales: ['en'], state: 'published', publishJob: { version: 1, status: 'succeeded' } }),
     ];
     const html = await render({ step: 'publish', watch: `${L1}.2,${L2}.2,../x` });
-    expect(paths).toContain(`/cms/courses/${COURSE}/review?limit=40&itemIds=${L1},${L2}`);
+    expect(paths).toContain(`/cms/courses/${COURSE}/review?limit=40&versions=${L1}.2,${L2}.2`);
     expect(html).toContain('<p role="status">Running: 0. Live: 1. Failed: 1.</p>');
     expect(html).toContain('Publishing failed. The lesson is too long.');
   });

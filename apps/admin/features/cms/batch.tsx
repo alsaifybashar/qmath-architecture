@@ -12,6 +12,8 @@ type Entry = AdminComponents['schemas']['CmsReviewEntry'];
 export type ReviewStep = 'submit' | 'approve' | 'publish';
 
 const keyOf = (e: Entry) => `${e.itemId}.${e.version}`;
+/** Where to check the content: the question editor holds both languages, the key and the solutions; the preview only the English question. */
+const checkLink = (e: Entry) => (e.questionId === undefined ? `/content/items/${e.itemId}?preview=${e.version}` : `/content/questions?edit=${e.questionId}`);
 const isRunning = (e: Entry) => e.publishJob?.status === 'queued' || e.publishJob?.status === 'running';
 
 /**
@@ -41,7 +43,9 @@ export function ReviewTable({ rows, step, base, m }: { rows: Entry[]; step: Revi
   }, [state]);
 
   return (
+    // A press before hydration is a plain submit: POST keeps the code out of the address.
     <form
+      method="post"
       onSubmit={(e) => {
         e.preventDefault();
         if (running || chosen.length === 0) return;
@@ -53,7 +57,7 @@ export function ReviewTable({ rows, step, base, m }: { rows: Entry[]; step: Revi
         if (code instanceof HTMLInputElement) code.value = '';
       }}
     >
-      {state.error === undefined ? null : (
+      {running || state.error === undefined ? null : (
         <p role="alert" className="qo-error">
           {Object.hasOwn(m.errors, state.error) ? m.errors[state.error] : m.failed}
         </p>
@@ -113,7 +117,7 @@ export function ReviewTable({ rows, step, base, m }: { rows: Entry[]; step: Revi
               <th scope="col">{m.version}</th>
               <th scope="col">{m.state}</th>
               <th scope="col">{m.author}</th>
-              <th scope="col">{m.preview}</th>
+              <th scope="col">{m.batch.check}</th>
             </tr>
           </thead>
           <tbody>
@@ -152,8 +156,8 @@ export function ReviewTable({ rows, step, base, m }: { rows: Entry[]; step: Revi
                   </td>
                   <td>{e.authorId === undefined ? null : <code>{e.authorId}</code>}</td>
                   <td>
-                    <Link href={`/content/items/${e.itemId}?preview=${e.version}`}>
-                      {m.preview}
+                    <Link href={checkLink(e)}>
+                      {e.questionId === undefined ? m.preview : m.batch.question}
                       <span className="qo-sr">: {name}</span>
                     </Link>
                   </td>
