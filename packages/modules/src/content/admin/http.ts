@@ -9,6 +9,7 @@ import type {
   AssetUploadInput,
   CmsCourseInput,
   CmsExamTemplateInput,
+  CmsImport,
   CmsLessonInput,
   CmsLessonUpdateInput,
   CmsTopicInput,
@@ -42,7 +43,8 @@ const lessonSchema = z.strictObject({ title: bilingual, chapterIndex: z.number()
 const position = z.number().int().min(0).max(2_147_483_647).optional();
 const lessonUpdateSchema = z.strictObject({ title: bilingual, position });
 const topicName = z.string().trim().min(1).max(200);
-const topicSchema = z.strictObject({ title: z.strictObject({ en: topicName, sv: topicName }) });
+const names = z.strictObject({ en: topicName, sv: topicName });
+const topicSchema = z.strictObject({ title: names });
 const versionSchema = z.strictObject({
   locale: z.enum(['en', 'sv']),
   body: z.string().max(200_000),
@@ -83,6 +85,21 @@ const templateSchema = z.strictObject({
   passRatio: z.number().gt(0).max(1),
   premium: z.boolean().optional(),
 });
+
+const importVersion = versionSchema.pick({ body: true, widgets: true });
+const importStem = z.string().trim().min(1);
+const importQuestionSchema = questionSchema
+  .pick({ answerKey: true, solution: true, tolerance: true, units: true, options: true })
+  .extend({ type: questionType.exclude(['aiGraded']), stem: z.strictObject({ en: importStem, sv: importStem }), topics: z.array(names).min(1).max(20) });
+const importSchema = z
+  .strictObject({
+    lesson: z.strictObject({ title: names, chapter: names.optional(), versions: z.strictObject({ en: importVersion, sv: importVersion }) }).optional(),
+    exercises: z.array(importQuestionSchema).min(1).max(100).optional(),
+    examQuestions: z.array(importQuestionSchema).min(1).max(100).optional(),
+    examTemplate: templateSchema.pick({ durationSec: true, questionCount: true, passRatio: true }).extend({ title: names, topics: z.array(names).max(50).optional() }).optional(),
+  })
+  .refine((f) => Object.keys(f).length > 0, 'The file holds nothing to import')
+  .refine((f) => f.exercises === undefined || f.lesson !== undefined, { path: ['exercises'], message: 'Exercises need their lesson' });
 
 const EDITOR: readonly AdminGroup[] = ['cms-editor'];
 const REVIEWER: readonly AdminGroup[] = ['cms-reviewer'];
@@ -275,6 +292,10 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
     /** `POST /v1/cms/courses/{courseId}/exercises`: 201, the question and its exercise item at version 1 (ADR-0049). */
     createExercise: write(EDITOR, 'cms.question.create', course, async (ctx, raw, args) =>
       ok(await port.createExercise(ctx.admin, await idOf(args, 'courseId'), parse<ExerciseInput>(exerciseSchema, raw)), 201),
+    ),
+    /** `POST /v1/cms/courses/{courseId}/import`: 201, the drafts of one course file, all or nothing. */
+    importCmsFile: write(EDITOR, 'cms.course.import', course, async (ctx, raw, args) =>
+      ok(await port.importFile(ctx.admin, await idOf(args, 'courseId'), parse<CmsImport>(importSchema, raw)), 201),
     ),
     /** `PUT /v1/cms/question-bank/{questionId}`: the next version. */
     updateQuestion: write(EDITOR, 'cms.question.update', question, async (ctx, raw, args) =>
