@@ -182,10 +182,10 @@ test("only ai-golden-set and db-backup can be assumed from GitHub Actions, from 
   const gh = trustFiles.filter((f) => f.startsWith("github-"));
   assert.deepEqual(gh.sort(), ["github-ai-eval-trust.json", "github-db-backup-trust.json"]);
   const subs = (f) => arr(load(f).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"]);
-  assert.deepEqual(subs("github-ai-eval-trust.json"), ["repo:alsaifybashar/qmath-architecture:environment:ai-eval"], "only jobs in the ai-eval GitHub environment");
+  assert.deepEqual(subs("github-ai-eval-trust.json"), ["repo:alsaifybashar@135858373/qmath-architecture@1478414901:environment:ai-eval"], "only jobs in the ai-eval GitHub environment");
   assert.deepEqual(subs("github-db-backup-trust.json").sort(), [
-    "repo:alsaifybashar/qmath-architecture:environment:dev-backup",
-    "repo:alsaifybashar/qmath-architecture:environment:prod-backup",
+    "repo:alsaifybashar@135858373/qmath-architecture@1478414901:environment:dev-backup",
+    "repo:alsaifybashar@135858373/qmath-architecture@1478414901:environment:prod-backup",
   ], "only the db-backup.yml jobs, in their own environments (no required reviewers, main only)");
   for (const f of gh) {
     assert.equal(load(f).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"], "sts.amazonaws.com");

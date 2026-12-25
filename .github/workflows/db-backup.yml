@@ -41,6 +41,8 @@ jobs:
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends postgresql-client-17
+          # The runner image has a PostgreSQL 16 cluster, and the pg_dump wrapper would pick that version.
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: Assume qmath-gh-offsite-backup
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -80,6 +82,8 @@ jobs:
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends postgresql-client-17
+          # The runner image has a PostgreSQL 16 cluster, and the pg_dump wrapper would pick that version.
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: Assume qmath-gh-offsite-backup
         uses: aws-actions/configure-aws-credentials@v4
         with:
