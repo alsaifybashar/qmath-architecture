@@ -12,8 +12,8 @@
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
           "token.actions.githubusercontent.com:sub": [
-            "repo:alsaifybashar/qmath-architecture:environment:dev-backup",
-            "repo:alsaifybashar/qmath-architecture:environment:prod-backup"
+            "repo:alsaifybashar@135858373/qmath-architecture@1478414901:environment:dev-backup",
+            "repo:alsaifybashar@135858373/qmath-architecture@1478414901:environment:prod-backup"
           ],
           "token.actions.githubusercontent.com:job_workflow_ref": "alsaifybashar/qmath-architecture/.github/workflows/db-backup.yml@refs/heads/main",
           "token.actions.githubusercontent.com:repository_id": "1478414901",
