@@ -7,6 +7,7 @@ export interface Student {
   /** `sub`, the Supabase Auth user ID. */
   authUserId: string;
   email: string;
+  password: string;
   /** A password sign-in: a fresh session, so routes that need auth_time ≤ 5 min accept it. Throws when Auth refuses. */
   signIn(): Promise<void>;
   /** Calls a student route with the current access token. */
@@ -51,6 +52,7 @@ export async function createStudent(stack: Stack): Promise<Student> {
     userId: claims['qm:uid'],
     authUserId: claims.sub,
     email,
+    password,
     signIn,
     async api(method, path, body) {
       const res = await fetch(`${WEB_URL}${path}`, {

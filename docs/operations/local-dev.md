@@ -34,7 +34,7 @@ Local mail (sign-up confirmations, password resets) goes to Mailpit at <http://1
 
 ## Seeded data
 
-All synthetic: two users, one admin row, and the course `local-demo-calculus` with two lessons (`Limits`, `Derivatives`) and two exercises on the first lesson, in English and Swedish. The seed (`scripts/dev/seed.sql`) inserts approved versions and queues them on `content_publish`, as the CMS does, so the running web app publishes them through the real publisher. The bundles appear in the `content-published` bucket within about 30 seconds of `pnpm dev` starting.
+All synthetic: two users, one admin row, and the course `local-demo-calculus` with two lessons (`Limits`, `Derivatives`) and two exercises on each (numeric and multiple choice, true/false and symbolic), in English and Swedish. The seed (`scripts/dev/seed.sql`) inserts approved versions and queues them on `content_publish`, as the CMS does, so the running web app publishes them through the real publisher. The bundles appear in the `content-published` bucket within about 30 seconds of `pnpm dev` starting.
 
 Exam questions are not seeded. Content has no way yet to make an exam template readable (`template()` in `packages/modules/src/content/exam-source` always returns nothing), so no exam can start from seeded content. Once the exam question authoring and solutions work (PRs #216–#220) and a template contract are merged, add questions to the seed through the same queue.
 
