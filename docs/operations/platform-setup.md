@@ -96,7 +96,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
        Until the copy runs, already published premium lessons answer 404, and new publishes go straight to `content-premium`.
 11. Create `qmath-prod` at launch preparation, following [section 6](#6-create-production).
 
-**Cost:** Free plan while there is only dev. Free projects pause after a week without activity, and there are no daily backups. Pro costs USD 25/month per organization, which includes USD 10 of compute credit (one small instance), plus about USD 10/month for each additional project. Set the spend cap on.
+**Cost:** dev stays on the Free plan in its own organization (ADR-0053). Free projects can pause after about a week of low activity, and there are no daily backups. Prod is on Pro. It costs USD 25/month per organization, which includes USD 10 of compute credit (one small instance), plus about USD 10/month for each additional project. Set the spend cap on in the Pro organization.
 
 ## 2. Vercel
 
@@ -185,7 +185,7 @@ Production has its own Supabase project and its own three Vercel projects. The p
 
 | # | Who | Do | Good | Undo |
 |---|---|---|---|---|
-| 1 | You (payment) | Organization → Billing → **Pro**. Leave the **Spend Cap** on (Billing → Cost Control) | Plan is Pro, spend cap on. Dev is not in this organization (ADR-0053) | Downgrade on the same page |
+| 1 | You (payment) | Use an organization of its own for prod, not `qmath-free`: Organization → Billing → **Pro**. Leave the **Spend Cap** on (Billing → Cost Control) | Plan is Pro, spend cap on. Dev is not in this organization (ADR-0053) | Downgrade on the same page |
 | 2 | You (database password) | Dashboard → New project: `qmath-prod`, region **Central EU (Frankfurt), `eu-central-1`**. Generate the password into the password manager | Project is healthy and its region is `eu-central-1`. The region can't be changed later | Delete the project while it is empty |
 | 3 | You (uses the password) | In a clean, up-to-date checkout of `main`: `pnpm exec supabase login`, then `pnpm exec supabase db push --remote=<prod-ref> --dry-run`, then the same without `--dry-run`. The ref in the command avoids changing the checkout's linked project | The dry run lists every file in `supabase/migrations/`; a second dry run lists none | Delete the project and repeat step 2. Never edit a migration |
 | 4 | Agent | Database → Settings → SSL configuration → **Enforce SSL on incoming connections**, or `pnpm exec supabase ssl-enforcement update --remote=<prod-ref> --enable-db-ssl-enforcement` | The setting shows on | The same command with `--disable-db-ssl-enforcement` |

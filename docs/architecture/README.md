@@ -584,6 +584,8 @@ Full model and sources: [`hosting-alternatives.md`](hosting-alternatives.md) §7
 | 10k students | ≈ 1,340 [≈ 1,250–1,450] |
 | Idle month (prod + dev) | ≈ 71 |
 
+These totals include USD 10 for a paid dev project. Dev is on the Free plan since ADR-0053, so subtract USD 10 from each.
+
 At 1k students the dynamic AI cap resolves to its full USD 120.
 
 ---

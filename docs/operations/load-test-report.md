@@ -152,7 +152,7 @@ docker run --rm --network host -u "$(id -u)" -e VERCEL_BYPASS -v "$PWD/tests/loa
 
 ## 5. Cost projection method
 
-The target is [hosting-alternatives.md §7.1](../architecture/hosting-alternatives.md#71-option-a-line-by-line-usd-per-month), option A at 1k students: USD 198 a month, of which 91.5 is platform. Most of that total is fixed:
+The target is [hosting-alternatives.md §7.1](../architecture/hosting-alternatives.md#71-option-a-line-by-line-usd-per-month), option A at 1k students: USD 198 a month, of which 91.5 is platform. This baseline predates ADR-0053: dev is now on the Free plan, so the real total is USD 10 lower. Most of the total is fixed:
 
 - **Fixed (USD 70):** the Vercel Pro fee and the Supabase organization, dev and auth-domain lines.
 - **AI (USD 106.5):** set by the AI cap, not by request load. QA-02 does not exercise Bedrock.
