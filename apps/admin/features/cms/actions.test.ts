@@ -5,13 +5,15 @@ const verified: string[] = [];
 let codeAccepted = true;
 let reply: { ok: boolean; body?: unknown; code?: string; status?: number; extra?: Record<string, unknown> } = { ok: true, body: {} };
 /** Answers for the next calls, in order, before `reply`. */
-let replies: (typeof reply)[] = [];
+let replies: (typeof reply | Error)[] = [];
 
 vi.mock('../ops/admin-call', () => ({
   requireSection: async () => ({ admin: { adminId: 'A', groups: ['cms-reviewer'] }, title: 'Content' }),
   callAdmin: async (_h: unknown, path: string, init: { method?: string; body?: unknown }, args?: { params: Promise<unknown> }) => {
     calls.push({ path, init, params: await args?.params });
-    return { ...(replies.shift() ?? reply), correlationId: 'corr-1' };
+    const next = replies.shift() ?? reply;
+    if (next instanceof Error) throw next;
+    return { ...next, correlationId: 'corr-1' };
   },
 }));
 vi.mock('@qmath/authz', () => ({
@@ -98,6 +100,14 @@ describe('runBatch', () => {
       { entry: `${id(1)}.1`, ok: false, code: 'CONFLICT', missing: ['solution.sv'], ref: 'corr-1' },
       { entry: `${id(2)}.1`, ok: false, code: 'FORBIDDEN', ref: 'corr-1' },
       { entry: `${id(3)}.1`, ok: true, ref: 'corr-1' },
+    ]);
+  });
+
+  it('goes on when a route throws, and names that version as failed', async () => {
+    replies = [new Error('database gone')];
+    expect((await press('approve', [`${id(1)}.1`, `${id(2)}.1`])).results).toEqual([
+      { entry: `${id(1)}.1`, ok: false, code: 'INTERNAL' },
+      { entry: `${id(2)}.1`, ok: true, ref: 'corr-1' },
     ]);
   });
 

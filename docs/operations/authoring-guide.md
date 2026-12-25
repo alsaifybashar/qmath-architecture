@@ -241,7 +241,7 @@ Draft → **Submit for review** → In review → **Approve** → Approved → *
 On the Content page, press **Review and publish the course** under the course. The page lists the newest version of everything that still needs a step, in publish order: lessons, exercises, exam questions, exam templates.
 
 1. Choose the next step at the top: **Submit for review**, **Approve** or **Publish**.
-2. Tick the versions, or tick the box in the table head for the whole page (40 at a time). Before you approve, open **Preview** on each row: approving means that you have checked the content (section 5).
+2. Tick the versions, or tick the box in the table head for the whole page (40 at a time). Before you approve, open the link under **Check** on each row: a lesson's preview, or a question with its answer key and solutions in both languages. Approving means that you have checked the content (section 5).
 3. Enter one code and press the button. Submit needs no code. One code covers every ticked version.
 4. Read the result. One refused version does not stop the others, and each refusal says why. What was not reached stays ticked: press again with a new code.
 

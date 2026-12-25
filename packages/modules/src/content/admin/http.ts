@@ -111,15 +111,17 @@ async function idOf(args: CmsRouteArgs, name: 'courseId' | 'lessonId' | 'topicId
   return id;
 }
 
-/** `?step=` and `?itemIds=` (comma-separated, at most a page of them) of the review list. */
-function reviewFilter(params: URLSearchParams): { step?: ReviewStep; itemIds?: string[] } {
+/** `?step=` and `?versions=` (`itemId.version`, comma-separated, at most a page of them) of the review list. */
+function reviewFilter(params: URLSearchParams): { step?: ReviewStep; versions?: string[] } {
   const step = params.get('step');
-  const itemIds = params.get('itemIds')?.split(',');
+  const versions = params.get('versions')?.split(',');
   const issues: ValidationIssue[] = [];
   if (step !== null && !Object.hasOwn(REVIEW_STEPS, step)) issues.push({ path: 'step', message: `Must be one of ${Object.keys(REVIEW_STEPS).join(', ')}` });
-  if (itemIds !== undefined && !z.array(ulidSchema).max(50).safeParse(itemIds).success) issues.push({ path: 'itemIds', message: 'Must be 1 to 50 item IDs' });
+  if (versions !== undefined && !z.array(z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}\.[1-9]\d{0,8}$/)).max(50).safeParse(versions).success) {
+    issues.push({ path: 'versions', message: 'Must be 1 to 50 of itemId.version' });
+  }
   if (issues.length > 0) throw problems.validationFailed(issues);
-  return { ...(step === null ? {} : { step: step as ReviewStep }), ...(itemIds === undefined ? {} : { itemIds }) };
+  return { ...(step === null ? {} : { step: step as ReviewStep }), ...(versions === undefined ? {} : { versions }) };
 }
 
 async function versionOf(args: CmsRouteArgs): Promise<number> {
@@ -173,7 +175,7 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
     ),
     /** `GET /v1/cms/courses/{courseId}/review`: what still needs submit, approve or publish. */
     listCmsReview: withAdmin({ groups: EDITOR, action: 'cms.review.list', target: course }, async (ctx, args: CmsRouteArgs) => {
-      const params = checkQuery(ctx.request, ['step', 'itemIds', 'cursor', 'limit']);
+      const params = checkQuery(ctx.request, ['step', 'versions', 'cursor', 'limit']);
       return ok(await port.listReview(ctx.admin, await idOf(args, 'courseId'), reviewFilter(params), parsePageParams(params)));
     }),
     /** `POST /v1/cms/courses/{courseId}/lessons`: 201. */

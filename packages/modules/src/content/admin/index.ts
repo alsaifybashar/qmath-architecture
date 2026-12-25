@@ -84,10 +84,10 @@ export interface ContentAdminPort {
   /** Saves version N of the template and of both locales' item versions; `premium` applies to the item at once. */
   updateExamTemplate(admin: AdminIdentity, templateId: string, input: CmsExamTemplateInput): Promise<CmsExamTemplate>;
   /**
-   * The newest version of each item and locale of the course that still needs a step, or with `itemIds` the newest versions
-   * of those items in any state. Lessons, exercises, exam questions, then exam templates; an item's lowest version first.
+   * The newest version of each item and locale of the course that still needs a step, or with `versions`
+   * (`itemId.version`) exactly those, in any state. Lessons, exercises, exam questions, then exam templates; an item's lowest version first.
    */
-  listReview(admin: AdminIdentity, courseId: string, filter: { step?: ReviewStep; itemIds?: string[] }, page: PageRequest): Promise<Page<CmsReviewEntry>>;
+  listReview(admin: AdminIdentity, courseId: string, filter: { step?: ReviewStep; versions?: string[] }, page: PageRequest): Promise<Page<CmsReviewEntry>>;
   /** draft → review. */
   submitVersion(admin: AdminIdentity, itemId: string, version: number): Promise<CmsVersion>;
   /** review → approved; the reviewer must not be the author (403), except the only active admin (ADR-0054). */
@@ -348,6 +348,7 @@ const toPublishJob = (r: PublishJobRow): NonNullable<CmsItem['publishJob']> => (
 interface ReviewRow {
   id: string;
   item_type: CmsItem['itemType'];
+  question_id: string | null;
   title: Bilingual | null;
   /** The start of each locale's text: the question itself for an exercise or exam question. */
   text: Partial<Bilingual>;
@@ -373,6 +374,7 @@ function toReviewEntry(r: ReviewRow): CmsReviewEntry {
     state: versionState(r.status),
     authorId: r.author_id,
     ...(title === undefined ? {} : { title }),
+    ...(GRADED_ITEM_TYPES.includes(r.item_type) ? { questionId: r.question_id ?? r.id } : {}),
     ...(r.job_status === null ? {} : { publishJob: toPublishJob({ version: r.version, status: r.job_status, error_code: r.error_code }) }),
   };
 }
@@ -885,7 +887,7 @@ export function createContentAdmin(
       return { uploadUrl, assetKey, expiresAt: iso(expiresAt) };
     },
 
-    async listReview(admin, courseId, { step, itemIds }, page) {
+    async listReview(admin, courseId, { step, versions }, page) {
       assertEditor(admin);
       assertId(courseId);
       const c = page.cursor;
@@ -897,12 +899,14 @@ export function createContentAdmin(
         await findCourse(tx, courseId);
         const result = await tx.query<ReviewRow>(
           `with newest as (
-             select distinct on (v.item_id, v.locale) v.item_id, v.locale, v.version, v.status, v.author_id, v.body
+             select distinct on (v.item_id, v.locale, k.version) v.item_id, v.locale, v.version, v.status, v.author_id, v.body
                from content.item_versions v join content.items i on i.id = v.item_id
-              where i.course_id = $1 and ($2::text[] is null or i.id = any($2))
-              order by v.item_id, v.locale, v.version desc
+               -- The versions asked for are each their own; otherwise only the newest of a locale counts.
+               cross join lateral (select case when $2::text[] is not null then v.version end as version) k
+              where i.course_id = $1 and ($2::text[] is null or v.item_id || '.' || v.version = any($2))
+              order by v.item_id, v.locale, k.version, v.version desc
            ), entries as (
-             select i.id, i.item_type, i.title, i.position, n.version, n.status, min(n.author_id) as author_id,
+             select i.id, i.item_type, i.question_id, i.title, i.position, n.version, n.status, min(n.author_id) as author_id,
                     array_agg(n.locale order by n.locale) as locales,
                     jsonb_object_agg(n.locale, left(n.body ->> 'markdown', 200)) as text,
                     case i.item_type when 'examTemplate' then 3 when 'examQuestion' then 2 when 'lesson' then 0 else 1 end as type_rank,
@@ -924,8 +928,8 @@ export function createContentAdmin(
             order by p.type_rank, p.lesson_position, p.position, p.id, p.version`,
           [
             courseId,
-            itemIds ?? null,
-            step ? [REVIEW_STEPS[step]] : itemIds ? [...Object.values(REVIEW_STEPS), 'published', 'superseded'] : Object.values(REVIEW_STEPS),
+            versions ?? null,
+            step ? [REVIEW_STEPS[step]] : versions ? [...Object.values(REVIEW_STEPS), 'published', 'superseded'] : Object.values(REVIEW_STEPS),
             ...(after ?? [null, null, null, null, null]),
             page.limit + 1,
           ],

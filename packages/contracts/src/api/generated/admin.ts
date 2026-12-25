@@ -1120,6 +1120,8 @@ export interface components {
             locales: components["schemas"]["Locale"][];
             /** @description The latest publish of this version. */
             publishJob?: components["schemas"]["CmsPublishJob"];
+            /** @description exercise and examQuestion only: the question to check before approving. */
+            questionId?: components["schemas"]["Id"];
             state: components["schemas"]["CmsState"];
             /** @description The item title, or the start of the question. */
             title?: components["schemas"]["BilingualText"];
@@ -2065,11 +2067,11 @@ export interface operations {
             query?: {
                 /** @description Opaque cursor from a previous nextCursor. */
                 cursor?: components["parameters"]["Cursor"];
-                /** @description Only the newest versions of these items, in any state, to follow a publish. */
-                itemIds?: components["schemas"]["Id"][];
                 limit?: components["parameters"]["Limit"];
                 /** @description Only versions whose next step is this one. */
                 step?: "submit" | "approve" | "publish";
+                /** @description Exactly these versions, each `itemId.version`, in any state, to follow a publish. */
+                versions?: string[];
             };
             header?: never;
             path: {

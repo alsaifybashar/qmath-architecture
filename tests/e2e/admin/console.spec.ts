@@ -192,7 +192,7 @@ test.describe('admin console: sign-in and the CMS', () => {
     await see(page.getByText('Nothing here needs this step.')).toBeVisible();
 
     await steps.getByRole('link', { name: 'Approve' }).click();
-    await see(page.getByText(/^Approving means that you have opened the preview/)).toBeVisible();
+    await see(page.getByText(/^Approving means that you have opened the link under Check/)).toBeVisible();
     await page.getByRole('checkbox', { name: 'Tick every version on this page' }).check();
     await page.getByLabel('Authenticator code').fill('000000');
     await page.getByRole('button', { name: 'Approve (4)' }).click();
