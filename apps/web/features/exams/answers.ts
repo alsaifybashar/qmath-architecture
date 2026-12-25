@@ -1,9 +1,11 @@
-import type { ApiResult } from './api';
+import type { ApiResult, Problem } from './api';
 
 /** What an input holds while the student types; `unit` only for numeric questions. */
 export interface Draft {
   text: string;
   unit?: string;
+  /** When it was typed, on this device's clock. Set on the stored drafts of an exam (attempt-session.ts). */
+  typedAt?: number;
 }
 
 /**
@@ -100,15 +102,18 @@ export function clearAllLocal(): void {
   }
 }
 
-export type SaveOutcome = 'saved' | 'refused' | 'closed' | 'failed' | 'signedOut';
+export type SaveOutcome = 'saved' | 'stale' | 'refused' | 'closed' | 'failed' | 'signedOut';
+
+export const isStale = (result: ApiResult<undefined>): result is { ok: false; problem: Problem & { extra: { answer: unknown } } } =>
+  !result.ok && result.problem.code === 'CONFLICT' && result.problem.extra?.['answer'] !== undefined;
 
 /**
  * Sends each pending answer once, in order, and says what happened to each. A sent answer leaves `pending` only if it
  * is still the latest one for its question, so an edit made during the save is sent next time; one withdrawn from
  * `pending` before its turn is not sent. 400/413 mean the
- * module refused the answer (retrying cannot help); `EXAM_CLOSED` stops at once.
+ * module refused the answer (retrying cannot help); `CONFLICT` that the server holds a newer one; `EXAM_CLOSED` stops at once.
  */
-export async function drainSaves(pending: Map<string, unknown>, save: (questionId: string, answer: unknown) => Promise<ApiResult<undefined>>): Promise<Map<string, SaveOutcome>> {
+export async function drainSaves<T>(pending: Map<string, T>, save: (questionId: string, answer: T) => Promise<ApiResult<undefined>>): Promise<Map<string, SaveOutcome>> {
   const outcomes = new Map<string, SaveOutcome>();
   for (const [questionId, answer] of [...pending]) {
     if (!pending.has(questionId)) continue;
@@ -118,8 +123,8 @@ export async function drainSaves(pending: Map<string, unknown>, save: (questionI
       outcomes.set(questionId, 'closed');
       return outcomes;
     }
-    const outcome: SaveOutcome = result.ok ? 'saved' : status === 400 || status === 413 ? 'refused' : status === 401 ? 'signedOut' : 'failed';
-    if ((outcome === 'saved' || outcome === 'refused') && pending.get(questionId) === answer) pending.delete(questionId);
+    const outcome: SaveOutcome = result.ok ? 'saved' : isStale(result) ? 'stale' : status === 400 || status === 413 ? 'refused' : status === 401 ? 'signedOut' : 'failed';
+    if ((outcome === 'saved' || outcome === 'stale' || outcome === 'refused') && pending.get(questionId) === answer) pending.delete(questionId);
     outcomes.set(questionId, outcome);
   }
   return outcomes;

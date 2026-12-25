@@ -64,7 +64,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Autosave an answer. EXAM_CLOSED after deadline plus 15 s */
+        /**
+         * Autosave an answer. EXAM_CLOSED after deadline plus 15 s
+         * @description 409 CONFLICT when the server holds a different answer that was typed later, with that answer in extra.answer. Nothing is stored. Sending the stored answer again always succeeds.
+         */
         put: operations["saveExamAnswer"];
         post?: never;
         delete?: never;
@@ -207,6 +210,8 @@ export interface components {
         Answer: unknown;
         AnswerSave: {
             answer: components["schemas"]["Answer"];
+            /** @description How long before this request was sent the answer was typed, in ms on the client's clock. Absent means 0. Never counted as earlier than the start of the attempt. */
+            typedAgoMs?: number;
         };
         Attempt: {
             attemptId: components["schemas"]["Id"];

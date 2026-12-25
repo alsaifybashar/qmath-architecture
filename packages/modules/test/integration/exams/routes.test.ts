@@ -99,6 +99,49 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
     }
   });
 
+  it('never lets an answer typed earlier replace a newer one, whichever arrives last', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await seedExam(owner);
+      const api = examsApi(dbFor('exams'), NOW_MS);
+      const a = await signIn(owner, NOW_MS, 'exm-stale');
+      const t = a.token();
+      const { attemptId } = (await call(api.startExam, '/exams', { token: t, key: id(150), body: START })).body as Started;
+      // now() stands still inside this transaction, so the attempt starts 5 minutes ago.
+      await owner.query("select set_config('qm.actor', 'system', true)");
+      await owner.query(`update exams.attempts set created_at = now() - interval '5 minutes' where attempt_id = $1`, [attemptId]);
+      await owner.query("select set_config('qm.actor', '', true)");
+      const save = (questionId: string, answer: unknown, typedAgoMs?: number) =>
+        call(api.saveExamAnswer, '', { method: 'PUT', token: t, body: { answer, typedAgoMs }, params: { attemptId, questionId } });
+      const stored = async (questionId: string) =>
+        (
+          await owner.query(
+            'select answer, extract(epoch from now() - answered_at)::int as ago from exams.attempt_items where attempt_id = $1 and question_id = $2',
+            [attemptId, questionId],
+          )
+        ).rows[0];
+
+      await save(Q.symbolic, 'x', 120_000);
+      expect(await stored(Q.symbolic)).toEqual({ answer: 'x', ago: 120 });
+      await save(Q.symbolic, 'x^2', 60_000);
+      await expect(save(Q.symbolic, 'x^3', 90_000)).rejects.toMatchObject({ status: 409, code: 'CONFLICT', extra: { answer: 'x^2' } });
+      expect(await stored(Q.symbolic)).toEqual({ answer: 'x^2', ago: 60 });
+      // A retry of the stored answer that looks older is no conflict, and does not make the stored one older.
+      expect(await save(Q.symbolic, 'x^2', 90_000)).toMatchObject({ status: 204 });
+      expect(await stored(Q.symbolic)).toEqual({ answer: 'x^2', ago: 60 });
+      await save(Q.symbolic, 'x^4');
+      expect(await stored(Q.symbolic)).toEqual({ answer: 'x^4', ago: 0 });
+
+      // An age without end counts from the start of the attempt: it fills an empty answer and replaces none.
+      await save(Q.tfTrue, true, Number.MAX_SAFE_INTEGER);
+      expect(await stored(Q.tfTrue)).toEqual({ answer: true, ago: 300 });
+      await save(Q.tfTrue, false, 299_000);
+      await expect(save(Q.tfTrue, true, Number.MAX_SAFE_INTEGER)).rejects.toMatchObject({ code: 'CONFLICT', extra: { answer: false } });
+    } finally {
+      await rollback();
+    }
+  });
+
   it('writes exam.graded in the transaction of the grade: a failed submit leaves neither the grade nor the event (ADR-0010)', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {

@@ -523,9 +523,9 @@ describe('exam state and history', () => {
 });
 
 describe('PUT /v1/exams/{attemptId}/answers/{questionId}', () => {
-  const save = (respond: Responder, answer: unknown) => {
-    const { api, calls } = setup(respond);
-    return call(api.saveExamAnswer, { attemptId: EXAM, questionId: Q1 }, { method: 'PUT', body: { answer } }).then((r) => ({ ...r, calls }));
+  const save = (base: Responder, answer: unknown, extra: object = {}) => {
+    const { api, calls } = setup((text, values) => base(text, values) ?? (text.includes('set answer') ? [{ question_id: Q1 }] : undefined));
+    return call(api.saveExamAnswer, { attemptId: EXAM, questionId: Q1 }, { method: 'PUT', body: { answer, ...extra } }).then((r) => ({ ...r, calls }));
   };
 
   it('saves the answer as the student', async () => {
@@ -533,7 +533,25 @@ describe('PUT /v1/exams/{attemptId}/answers/{questionId}', () => {
     expect(result?.status).toBe(204);
     const update = calls.find((c) => c.text.includes('set answer'));
     expect(update?.actor.kind).toBe('student');
-    expect(update?.values).toEqual([USER, EXAM, Q1, 'false']);
+    expect(update?.values).toEqual([USER, EXAM, Q1, 'false', 0]);
+  });
+
+  it('passes on how long ago the answer was typed, and refuses anything but a non-negative integer', async () => {
+    const { calls } = await save(examDb().respond, false, { typedAgoMs: 90_000 });
+    expect(calls.find((c) => c.text.includes('set answer'))?.values).toEqual([USER, EXAM, Q1, 'false', 90_000]);
+    for (const typedAgoMs of [-1, 1.5, '5', null, 1e300]) {
+      const { error, calls: none } = await save(examDb().respond, false, { typedAgoMs });
+      expect(error).toMatchObject({ code: 'VALIDATION_FAILED', extra: { errors: [{ path: 'typedAgoMs' }] } });
+      expect(none.some((c) => c.text.includes('set answer'))).toBe(false);
+    }
+    expect((await save(examDb().respond, false, { typedAgoMs: 1, at: 2 })).error).toMatchObject({ extra: { errors: [{ path: 'at' }] } });
+  });
+
+  it('refuses an answer older than the stored one with CONFLICT and the stored answer, never 204 or EXAM_CLOSED', async () => {
+    const base = examDb().respond;
+    const stale: Responder = (text, values) =>
+      text.includes('set answer') ? [] : text.startsWith('select answer from exams.attempt_items') ? [{ answer: true }] : base(text, values);
+    expect((await save(stale, false, { typedAgoMs: 90_000 })).error).toMatchObject({ code: 'CONFLICT', extra: { answer: true } });
   });
 
   it('returns EXAM_CLOSED after the grace period or submit, and validates the answer', async () => {

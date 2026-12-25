@@ -199,6 +199,14 @@ describe('drainSaves', () => {
     expect([...pending.keys()]).toEqual(['c', 'd']);
   });
 
+  it('drops an answer the server holds a newer one for, and retries a conflict that does not carry it', async () => {
+    const stale: ApiResult<undefined> = { ok: false, problem: { status: 409, code: 'CONFLICT', extra: { answer: false } } };
+    const pending = new Map([['a', 1], ['b', 2]]);
+    const outcomes = await drainSaves(pending, async (q) => (q === 'a' ? stale : fail(409, 'CONFLICT')));
+    expect(Object.fromEntries(outcomes)).toEqual({ a: 'stale', b: 'failed' });
+    expect([...pending.keys()]).toEqual(['b']);
+  });
+
   it('keeps an answer edited while its older value was being saved', async () => {
     const pending = new Map<string, unknown>([['a', 1]]);
     await drainSaves(pending, async () => {

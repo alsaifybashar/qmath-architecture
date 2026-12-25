@@ -38,13 +38,23 @@ export function maxScoreOf(question: Pick<Question, 'type' | 'rubric'>): number 
   return question.type === 'aiGraded' ? (question.rubric ?? []).reduce((sum, step) => sum + step.maxPoints, 0) : 1;
 }
 
-/** Strict `AttemptSubmission` / `AnswerSave`: `{answer}` and nothing else. */
+/** Strict `AttemptSubmission`: `{answer}` and nothing else. */
 export function parseAnswerBody(input: unknown): unknown {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) throw invalid('Body must be a JSON object');
   const extra = Object.keys(input).filter((name) => name !== 'answer');
   if (extra.length > 0) throw problems.validationFailed(extra.map((path) => ({ path, message: 'Unknown field' })));
   if (!('answer' in input) || input.answer === null || input.answer === undefined) throw invalid('Required');
   return input.answer;
+}
+
+/** Strict `AnswerSave`: `{answer, typedAgoMs?}`. */
+export function parseAnswerSave(input: unknown): { answer: unknown; typedAgoMs: number } {
+  if (typeof input !== 'object' || input === null || !('typedAgoMs' in input)) return { answer: parseAnswerBody(input), typedAgoMs: 0 };
+  const { typedAgoMs, ...rest } = input;
+  if (!Number.isSafeInteger(typedAgoMs) || (typedAgoMs as number) < 0) {
+    throw problems.validationFailed([{ path: 'typedAgoMs', message: 'Must be a non-negative integer' }]);
+  }
+  return { answer: parseAnswerBody(rest), typedAgoMs: typedAgoMs as number };
 }
 
 /** Checks the answer fits the question type; MC, true/false and numeric answers are graded here, in process. */
