@@ -1,0 +1,140 @@
+=== Lesson ===
+Title (sv): 1.2 Deriveringsregler
+Title (en): 1.2 Differentiation rules
+Chapter (sv): Derivata
+Chapter (en): Derivatives
+
+=== Body (sv) ===
+Med deriveringsreglerna slipper vi gå tillbaka till definitionen varje gång.
+
+## Standardderivator
+
+| $f(x)$ | $f'(x)$ |
+|---|---|
+| $x^n$ | $nx^{n-1}$ |
+| $e^x$ | $e^x$ |
+| $\ln x$, där $x > 0$ | $\frac{1}{x}$ |
+| $\sin x$ | $\cos x$ |
+| $\cos x$ | $-\sin x$ |
+
+## Räkneregler
+
+Låt $f$ och $g$ vara deriverbara och $c$ en konstant.
+
+- **Summa och konstant:** $(f+g)' = f'+g'$ och $(cf)' = cf'$
+- **Produktregeln:** $(fg)' = f'g+fg'$
+- **Kvotregeln:** $\left(\frac{f}{g}\right)' = \frac{f'g-fg'}{g^2}$, där $g \neq 0$
+- **Kedjeregeln:** derivatan av $f(g(x))$ är $f'(g(x)) \cdot g'(x)$
+
+Faktorn $g'(x)$ i kedjeregeln kallas *inre derivatan*. Den är lätt att glömma.
+
+## Exempel
+
+Vi deriverar $x^2 e^{3x}$. Funktionen är en produkt, och den ena faktorn är sammansatt.
+
+{{widget:0}}
+
+## Hastighet
+
+Om $s(t)$ är läget i meter efter $t$ sekunder är derivatan $s'(t)$ hastigheten i meter per sekund.
+
+=== Widgets (sv) ===
+[
+  { "type": "steps",
+    "steps": [
+      "Välj faktorerna $f(x) = x^2$ och $g(x) = e^{3x}$.",
+      "Derivera dem var för sig: $f'(x) = 2x$, och kedjeregeln ger $g'(x) = 3e^{3x}$.",
+      "Produktregeln ger $f'g+fg' = 2xe^{3x}+3x^2e^{3x}$.",
+      "Bryt ut den gemensamma faktorn: $xe^{3x}(2+3x)$."
+    ],
+    "caption": "Derivatan av $x^2 e^{3x}$, steg för steg." }
+]
+
+=== Body (en) ===
+With the differentiation rules, we do not have to go back to the definition every time.
+
+## Standard derivatives
+
+| $f(x)$ | $f'(x)$ |
+|---|---|
+| $x^n$ | $nx^{n-1}$ |
+| $e^x$ | $e^x$ |
+| $\ln x$, where $x > 0$ | $\frac{1}{x}$ |
+| $\sin x$ | $\cos x$ |
+| $\cos x$ | $-\sin x$ |
+
+## Rules
+
+Let $f$ and $g$ be differentiable and $c$ a constant.
+
+- **Sum and constant:** $(f+g)' = f'+g'$ and $(cf)' = cf'$
+- **Product rule:** $(fg)' = f'g+fg'$
+- **Quotient rule:** $\left(\frac{f}{g}\right)' = \frac{f'g-fg'}{g^2}$, where $g \neq 0$
+- **Chain rule:** the derivative of $f(g(x))$ is $f'(g(x)) \cdot g'(x)$
+
+The factor $g'(x)$ in the chain rule is called the *inner derivative*. It is easy to forget.
+
+## Example
+
+We differentiate $x^2 e^{3x}$. The function is a product, and one of the factors is a composite function.
+
+{{widget:0}}
+
+## Velocity
+
+If $s(t)$ is the position in metres after $t$ seconds, the derivative $s'(t)$ is the velocity in metres per second.
+
+=== Widgets (en) ===
+[
+  { "type": "steps",
+    "steps": [
+      "Choose the factors $f(x) = x^2$ and $g(x) = e^{3x}$.",
+      "Differentiate each one: $f'(x) = 2x$, and the chain rule gives $g'(x) = 3e^{3x}$.",
+      "The product rule gives $f'g+fg' = 2xe^{3x}+3x^2e^{3x}$.",
+      "Take out the common factor: $xe^{3x}(2+3x)$."
+    ],
+    "caption": "The derivative of $x^2 e^{3x}$, step by step." }
+]
+
+=== Exercise ===
+Type: mc
+Topics: Deriveringsregler / Differentiation rules
+Question (sv): Vad är derivatan av $\sin(x^2)$?
+Question (en): What is the derivative of $\sin(x^2)$?
+Options:
+$\cos(x^2)$
+$\cos(2x)$
+$2x\cos(x^2)$
+$-2x\cos(x^2)$
+Answer key: $2x\cos(x^2)$
+Solution (sv): Kedjeregeln: den yttre funktionen $\sin u$ har derivatan $\cos u$, och den inre funktionen $u = x^2$ har derivatan $2x$. Svaret är $2x\cos(x^2)$.
+Solution (en): Chain rule: the outer function $\sin u$ has the derivative $\cos u$, and the inner function $u = x^2$ has the derivative $2x$. The answer is $2x\cos(x^2)$.
+
+=== Exercise ===
+Type: tf
+Topics: Deriveringsregler / Differentiation rules
+Question (sv): Sant eller falskt: för $x > 0$ är derivatan av $\ln(5x)$ lika med $\frac{1}{x}$.
+Question (en): True or false: for $x > 0$, the derivative of $\ln(5x)$ is $\frac{1}{x}$.
+Answer key: true
+Solution (sv): Sant. Kedjeregeln ger $\frac{1}{5x} \cdot 5 = \frac{1}{x}$. Det syns också direkt, eftersom $\ln(5x) = \ln 5+\ln x$ och $\ln 5$ är en konstant.
+Solution (en): True. The chain rule gives $\frac{1}{5x} \cdot 5 = \frac{1}{x}$. You can also see it directly, because $\ln(5x) = \ln 5+\ln x$ and $\ln 5$ is a constant.
+
+=== Exercise ===
+Type: numeric
+Topics: Deriveringsregler / Differentiation rules; Tillämpningar av derivata / Applications of derivatives
+Question (sv): En sten släpps från en bro och har efter $t$ sekunder fallit $s(t) = 4{,}9t^2$ meter. Vilken hastighet har stenen efter $1{,}5$ sekunder? Svara med en decimal och enheten m/s.
+Question (en): A stone is dropped from a bridge and has fallen $s(t) = 4.9t^2$ metres after $t$ seconds. What is the velocity of the stone after $1.5$ seconds? Give your answer to one decimal place, with the unit m/s.
+Answer key: 14.7
+Tolerance: 0.06
+Units: m/s
+Solution (sv): Hastigheten är derivatan $s'(t) = 9{,}8t$. Efter $1{,}5$ sekunder är den $9{,}8 \cdot 1{,}5 = 14{,}7$ m/s.
+Solution (en): The velocity is the derivative $s'(t) = 9.8t$. After $1.5$ seconds it is $9.8 \cdot 1.5 = 14.7$ m/s.
+
+=== Exercise ===
+Type: symbolic
+Topics: Deriveringsregler / Differentiation rules
+Question (sv): Derivera $f(x) = \frac{x}{x^2+1}$. Skriv svaret i variabeln $x$ och sätt parenteser runt täljare och nämnare, till exempel `(3*x+1)/(x-2)^2`.
+Question (en): Differentiate $f(x) = \frac{x}{x^2+1}$. Write your answer in the variable $x$ and put brackets around the numerator and the denominator, for example `(3*x+1)/(x-2)^2`.
+Answer key: (1-x^2)/(x^2+1)^2
+Solution (sv): Kvotregeln ger $f'(x) = \frac{1 \cdot (x^2+1)-x \cdot 2x}{(x^2+1)^2} = \frac{1-x^2}{(x^2+1)^2}$.
+Solution (en): The quotient rule gives $f'(x) = \frac{1 \cdot (x^2+1)-x \cdot 2x}{(x^2+1)^2} = \frac{1-x^2}{(x^2+1)^2}$.
