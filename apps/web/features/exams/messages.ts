@@ -1,5 +1,6 @@
 import type { Locale } from '../../i18n/config';
 import type { ItemStatus } from './api';
+import type { Question } from './attempt-session';
 
 export interface ExamMessages {
   heading: string;
@@ -38,7 +39,10 @@ export interface ExamMessages {
   falseLabel: string;
   noOptions: string;
   rejected: string;
+  /** A numeric answer that is not a number. */
   unreadable: string;
+  /** A symbolic answer with a comma that is no clear decimal comma. */
+  unclearComma: string;
   empty: string;
   /** Follows rejected, unreadable or empty when the server holds an earlier answer. */
   earlierCounts: string;
@@ -51,6 +55,8 @@ export interface ExamMessages {
   unsaved: string;
   submit: string;
   submitting: string;
+  /** Comes before the submit questions. */
+  unanswered: (n: number) => string;
   confirmSubmit: string;
   confirmNotSaved: string;
   /** Asked after confirmSubmit, when the save that a submit makes first did not work. */
@@ -120,6 +126,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     notAllSaved: 'Some answers could not be saved',
     rejected: 'This answer could not be saved: it is too long or not in a form this question accepts.',
     unreadable: 'This answer is not saved: write a number such as 0.25, not a fraction or text.',
+    unclearComma: 'This answer is not saved: the comma is unclear. Write 2.5 with a point for a decimal, and log(8, 2) with a space for a logarithm with base 2.',
     empty: 'The empty field is not saved.',
     earlierCounts: 'Your earlier saved answer counts until a new one is saved.',
     replaced: 'A newer answer was saved in another tab or on another device, and it is now shown here. Change it if you want to answer something else.',
@@ -129,6 +136,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     unsaved: 'Saved on this device; will sync when the connection is back',
     submit: 'Submit exam',
     submitting: 'Submitting…',
+    unanswered: (n) => (n === 1 ? '1 question is unanswered.' : `${n} questions are unanswered.`),
     confirmSubmit: 'Submit your answers? You cannot change them afterwards.',
     confirmNotSaved: 'Some answers are not saved and will not be graded as you see them. Submit anyway? You cannot change your answers afterwards.',
     confirmSaveFailed: 'Your last changes could not be saved, so they will not be graded. Cancel to stay in the exam and try again, or submit without them?',
@@ -201,6 +209,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     notAllSaved: 'Vissa svar kunde inte sparas',
     rejected: 'Svaret kunde inte sparas: det är för långt eller i en form som frågan inte tar emot.',
     unreadable: 'Svaret är inte sparat: skriv ett tal, till exempel 0,25, inte ett bråk eller text.',
+    unclearComma: 'Svaret är inte sparat: kommat är otydligt. Skriv 2.5 med punkt för ett decimaltal och log(8, 2) med mellanslag för en logaritm med basen 2.',
     empty: 'Det tomma fältet är inte sparat.',
     earlierCounts: 'Ditt tidigare sparade svar räknas tills ett nytt har sparats.',
     replaced: 'Ett nyare svar sparades i en annan flik eller på en annan enhet och visas nu här. Ändra det om du vill svara något annat.',
@@ -210,6 +219,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     unsaved: 'Sparat på enheten; synkas när anslutningen är tillbaka',
     submit: 'Lämna in provet',
     submitting: 'Lämnar in…',
+    unanswered: (n) => (n === 1 ? '1 fråga är obesvarad.' : `${n} frågor är obesvarade.`),
     confirmSubmit: 'Lämna in dina svar? Du kan inte ändra dem efteråt.',
     confirmNotSaved: 'Vissa svar är inte sparade och rättas inte så som du ser dem. Lämna in ändå? Du kan inte ändra dina svar efteråt.',
     confirmSaveFailed: 'Dina senaste ändringar kunde inte sparas och rättas därför inte. Avbryt för att stanna i provet och försöka igen, eller lämna in utan dem?',
@@ -250,6 +260,15 @@ const MESSAGES: Record<Locale, ExamMessages> = {
 
 export function examMessages(locale: Locale): ExamMessages {
   return MESSAGES[locale];
+}
+
+/** Why an answer cannot be sent as typed (`toAnswer`), in the words of an exam or an exercise. */
+export const unreadableText = (m: Pick<ExamMessages, 'unreadable' | 'unclearComma'>, type: string): string => (type === 'symbolic' ? m.unclearComma : m.unreadable);
+
+/** What the student confirms before the exam is submitted. */
+export function confirmText(m: ExamMessages, question: Question, unanswered: number): string {
+  const text = { submit: m.confirmSubmit, notSaved: m.confirmNotSaved, saveFailed: m.confirmSaveFailed }[question];
+  return unanswered > 0 ? `${m.unanswered(unanswered)} ${text}` : text;
 }
 
 /** The problem's own bilingual message when it has one, else ours. */

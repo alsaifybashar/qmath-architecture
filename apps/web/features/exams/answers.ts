@@ -8,6 +8,27 @@ export interface Draft {
   typedAt?: number;
 }
 
+const GROUPED = /^[-−+]?[1-9]\d{0,2}(?:\s\d{3})+(?:[.,]\d+)?$/;
+
+function readNumber(text: string): number | undefined {
+  const value = Number((GROUPED.test(text) ? text.replace(/\s/g, '') : text).replaceAll('−', '-').replace(',', '.'));
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * Whether the grader would refuse a comma or read it as something the student may not mean (`parse` in
+ * services/grader/api/grade.py): "2,5" is a decimal, except directly inside log and ln, where it gives the base.
+ */
+function hasUnclearComma(text: string): boolean {
+  const inLog = [false];
+  for (const [token] of text.matchAll(/(?:(?:log|ln)\s*)?\(|\)|\d+(?:\.\d*|,\d+(?![.,]?\d))?|\.\d+|,/g)) {
+    if (token.endsWith('(')) inLog.push(token !== '(');
+    else if (token === ')') inLog.pop();
+    else if (token.includes(',') && (token === ',') !== (inLog.at(-1) ?? false)) return true;
+  }
+  return false;
+}
+
 /**
  * The `Answer` the exams module accepts for a question type (packages/modules/src/exams/domain/grading.ts): an option
  * ID for `mc`, a boolean for `tf`, a number or `{value, unit}` for `numeric`, and text otherwise. Undefined while the
@@ -20,13 +41,15 @@ export function toAnswer(type: string, draft: Draft | undefined): unknown {
     case 'tf':
       return text === 'true' ? true : text === 'false' ? false : undefined;
     case 'numeric': {
-      const value = Number(text.replace(',', '.'));
-      if (!Number.isFinite(value)) return undefined;
+      const value = readNumber(text);
+      if (value === undefined) return undefined;
       const unit = draft?.unit?.trim();
       return unit ? { value, unit } : value;
     }
     case 'mc':
       return text;
+    case 'symbolic':
+      return hasUnclearComma(text) ? undefined : draft?.text;
     default:
       return draft?.text;
   }

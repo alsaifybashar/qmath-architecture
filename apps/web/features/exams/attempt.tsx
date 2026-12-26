@@ -8,14 +8,18 @@ import { toAnswer, type Draft } from './answers';
 import type { ExamQuestion } from './api';
 import { createAttemptSession } from './attempt-session';
 import { formatClock, secondsLeft } from './clock';
-import { examMessages, problemText, type ExamMessages } from './messages';
+import { confirmText, examMessages, problemText, unreadableText, type ExamMessages } from './messages';
 import { Markdown } from './stem';
 import { useReloadOnRestore } from './use-reload-on-restore';
 
 // The exams module's limits (grading.ts): longer answers are refused with 400.
 const MAX_LENGTH: Record<string, number> = { symbolic: 2048, aiGraded: 8000 };
 
-export function AnswerInput({ q, draft, onChange, rejected, note, m }: { q: ExamQuestion; draft: Draft; onChange: (d: Draft) => void; rejected: boolean; note?: string | undefined; m: ExamMessages }) {
+// A phone would turn "x" into "X" or "m" into "M", which is another answer.
+const MATHS_FIELD = { type: 'text', autoComplete: 'off', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } as const;
+
+/** `announceNote`: for a note that does not change while the student types. */
+export function AnswerInput({ q, draft, onChange, rejected, note, announceNote = false, m }: { q: ExamQuestion; draft: Draft; onChange: (d: Draft) => void; rejected: boolean; note?: string | undefined; announceNote?: boolean; m: ExamMessages }) {
   const id = `answer-${q.questionId}`;
   const invalid = rejected || note !== undefined;
   const error = invalid ? `${id}-error` : undefined;
@@ -35,8 +39,8 @@ export function AnswerInput({ q, draft, onChange, rejected, note, m }: { q: Exam
     );
   }
   const typing = q.type === 'numeric' || q.type === 'symbolic' ? m.typing[q.type] : undefined;
-  // "1,000" is 1 here, so a comma is never read in silence.
-  const read = q.type === 'numeric' && draft.text.includes(',') ? toAnswer('numeric', { text: draft.text }) : undefined;
+  // "1,000" is 1 here and "1 000" is 1000, so neither is read in silence.
+  const read = q.type === 'numeric' && /[,\s]/.test(draft.text.trim()) ? toAnswer('numeric', { text: draft.text }) : undefined;
   const readAs = typeof read === 'number' ? m.readAs(read) : null;
   const help = typing === undefined ? undefined : `${id}-help`;
   return (
@@ -50,9 +54,8 @@ export function AnswerInput({ q, draft, onChange, rejected, note, m }: { q: Exam
       {q.type === 'symbolic' || q.type === 'numeric' ? (
         <input
           id={id}
-          type="text"
-          inputMode={q.type === 'numeric' ? 'decimal' : 'text'}
-          autoComplete="off"
+          // No inputMode: the decimal keypad of an iPhone has no minus key.
+          {...MATHS_FIELD}
           maxLength={MAX_LENGTH[q.type]}
           aria-invalid={invalid}
           aria-describedby={[help, error].filter(Boolean).join(' ') || undefined}
@@ -62,16 +65,16 @@ export function AnswerInput({ q, draft, onChange, rejected, note, m }: { q: Exam
       ) : (
         <textarea id={id} rows={6} maxLength={MAX_LENGTH[q.type]} aria-invalid={invalid} aria-describedby={error} value={draft.text} onChange={(e) => onChange({ ...draft, text: e.target.value })} />
       )}
-      {/* A note alone is no live region: it can change with every key, and the exam's status bar announces it. */}
+      {/* In an exam a note alone is no live region: it can change with every key, and the status bar announces it. */}
       {invalid ? (
-        <span id={error} role={rejected ? 'alert' : undefined} className="qm-exam-problem">
+        <span id={error} role={rejected || announceNote ? 'alert' : undefined} className="qm-exam-problem">
           {rejected ? m.rejected : null} {note}
         </span>
       ) : null}
       {q.type === 'numeric' ? (
         <>
           <label htmlFor={`${id}-unit`}>{m.unitLabel}</label>
-          <input id={`${id}-unit`} type="text" autoComplete="off" aria-describedby={error} value={draft.unit ?? ''} onChange={(e) => onChange({ ...draft, unit: e.target.value })} />
+          <input id={`${id}-unit`} {...MATHS_FIELD} aria-describedby={error} value={draft.unit ?? ''} onChange={(e) => onChange({ ...draft, unit: e.target.value })} />
         </>
       ) : null}
     </p>
@@ -131,11 +134,11 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     );
   }
   const { questions } = loaded.body;
-  const noteOn = ({ questionId }: ExamQuestion) => {
+  const noteOn = ({ questionId, type }: ExamQuestion) => {
     const reason = session.reasonFor(questionId);
     if (reason === undefined) return undefined;
     // The rejected text itself comes from AnswerInput.
-    return [reason === 'rejected' ? '' : m[reason], onServer.has(questionId) ? m.earlierCounts : ''].join(' ').trim() || undefined;
+    return [reason === 'rejected' ? '' : reason === 'unreadable' ? unreadableText(m, type) : m.empty, onServer.has(questionId) ? m.earlierCounts : ''].join(' ').trim() || undefined;
   };
   const status = { saving: m.saving, unsaved: m.unsaved, signedOut: m.signedOut, saved: session.notSaved().length > 0 ? m.notAllSaved : m.saved }[sync];
   return (
@@ -143,7 +146,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
       className="qm-exam-attempt"
       onSubmit={(e) => {
         e.preventDefault();
-        void session.submit((question) => window.confirm({ submit: m.confirmSubmit, notSaved: m.confirmNotSaved, saveFailed: m.confirmSaveFailed }[question]));
+        void session.submit((question) => window.confirm(confirmText(m, question, session.unanswered())));
       }}
     >
       <div className="qm-exam-bar">

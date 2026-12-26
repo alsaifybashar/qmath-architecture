@@ -4,7 +4,7 @@ import { clearAllLocal, clearLocal, drainSaves, loadLocal, notSavedReason, saveL
 import type { ApiResult } from './api';
 import { call, forgetKeyOn, idempotencyKey } from './api';
 import { endsAt, formatClock, POLL_LIMIT_MS, pollDelay, secondsLeft } from './clock';
-import { examMessages, problemText } from './messages';
+import { confirmText, examMessages, problemText } from './messages';
 
 function memoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -27,7 +27,17 @@ describe('toAnswer', () => {
     ['tf', { text: 'true' }, true],
     ['numeric', { text: '9,81' }, 9.81],
     ['numeric', { text: '9.81', unit: ' m/s^2 ' }, { value: 9.81, unit: 'm/s^2' }],
+    ['numeric', { text: '−7' }, -7],
+    ['numeric', { text: '-0,5' }, -0.5],
+    ['numeric', { text: '1,5e−3' }, 0.0015],
+    ['numeric', { text: '7 000' }, 7000],
+    ['numeric', { text: '−1\u00a0234\u202f567,5' }, -1234567.5],
     ['symbolic', { text: ' x^2 ' }, ' x^2 '],
+    ['symbolic', { text: '2,0*x' }, '2,0*x'],
+    ['symbolic', { text: 'sqrt(2,25)+log((2,5))' }, 'sqrt(2,25)+log((2,5))'],
+    ['symbolic', { text: 'log(8, 2)' }, 'log(8, 2)'],
+    ['symbolic', { text: 'log(1.5,2)+ln(x,2)' }, 'log(1.5,2)+ln(x,2)'],
+    ['aiGraded', { text: 'First, x = 1, 2' }, 'First, x = 1, 2'],
     ['aiGraded', { text: 'Because…' }, 'Because…'],
   ])('encodes a %s draft as the module expects', (type, draft, answer) => {
     expect(toAnswer(type, draft)).toEqual(answer);
@@ -36,6 +46,22 @@ describe('toAnswer', () => {
   it.each([
     ['numeric', { text: 'abc' }],
     ['numeric', { text: '' }],
+    ['numeric', { text: '−' }],
+    ['numeric', { text: '5−7' }],
+    ['numeric', { text: '14/2' }],
+    ['numeric', { text: 'sju' }],
+    ['numeric', { text: '7 00' }],
+    ['numeric', { text: '1 2' }],
+    ['numeric', { text: '0 500' }],
+    ['numeric', { text: '7000 000' }],
+    ['numeric', { text: '1,000,000' }],
+    ['numeric', { text: '1.234,5' }],
+    ['symbolic', { text: 'log(8,2)' }],
+    ['symbolic', { text: 'ln (2,5*x)' }],
+    ['symbolic', { text: '1, 2' }],
+    ['symbolic', { text: '1,234.5' }],
+    ['symbolic', { text: '1,5,2' }],
+    ['symbolic', { text: 'sqrt(4, 2)' }],
     ['tf', { text: 'maybe' }],
     ['symbolic', { text: '   ' }],
     ['mc', undefined],
@@ -175,6 +201,18 @@ describe('exam messages', () => {
     const [en, sv] = LOCALES.map(examMessages);
     expect(Object.keys(sv ?? {})).toEqual(Object.keys(en ?? {}));
     expect(Object.keys(sv?.status ?? {})).toEqual(['GRADED', 'PENDING_SYMBOLIC', 'GRADING_AI', 'PENDING_AI', 'NOT_GRADED', 'UNDETERMINED']);
+  });
+
+  it.each([
+    ['en', '', '1 question is unanswered. ', '2 questions are unanswered. '],
+    ['sv', '', '1 fråga är obesvarad. ', '2 frågor är obesvarade. '],
+  ] as const)('puts the unanswered questions before each submit question in %s', (locale, ...leads) => {
+    const m = examMessages(locale);
+    for (const [n, lead] of leads.entries()) {
+      expect(confirmText(m, 'submit', n)).toBe(lead + m.confirmSubmit);
+      expect(confirmText(m, 'notSaved', n)).toBe(lead + m.confirmNotSaved);
+      expect(confirmText(m, 'saveFailed', n)).toBe(lead + m.confirmSaveFailed);
+    }
   });
 
   it('prefers the server bilingual maintenance message', () => {

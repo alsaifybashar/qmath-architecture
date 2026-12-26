@@ -84,7 +84,6 @@ def test_typed_symbols_keep_their_meaning(answer, key):
     "2 * * 3",
     "pir",
     "√2",
-    "0,5",
     "x⁴",
     "Π",
     "x²__class__",
@@ -103,9 +102,41 @@ def test_typed_symbols_in_numeric_answers(answer, expected):
     assert verdict(answer, "6.28", tolerance=0.01)["verdict"] == expected
 
 
+@pytest.mark.parametrize("answer,key", [
+    ("2,0*x", "2*x"),
+    ("0,5", "1/2"),
+    ("x^0,5", "sqrt(x)"),
+    ("(1,5+x)*2", "3+2x"),
+    ("sin(1,5*x)", "sin(3x/2)"),
+    ("sqrt(2,25)", "1.5"),
+    ("1,5e3x", "1500x"),
+    ("log((2,5))", "ln(5/2)"),
+    ("log(sin(1,5))", "ln(sin(1.5))"),
+    ("log(x)*2,5", "2.5ln(x)"),
+])
+def test_decimal_comma(answer, key):
+    assert verdict(answer, key) == {"verdict": "CORRECT", "reason": None}
+
+
+@pytest.mark.parametrize("answer", ["log(8,2)", "log(8, 2)", "ln (8,2)", "log(2^3,2)", "log(log(256,2),2)"])
+def test_comma_in_a_logarithm_still_separates_the_base(answer):
+    assert verdict(answer, "3") == {"verdict": "CORRECT", "reason": None}
+
+
+@pytest.mark.parametrize("answer", [
+    "1,5,2", "1,234.5", "1.234,5", "1,000,000", "1e-2,5", "1, 5", "1 ,5", "1,", ",5", "x,2", "sqrt(4, 2)", "sqrt(1,5,2)", "sin(1,5,2)", "log(1,5,2)",
+])
+def test_unclear_comma_is_undetermined(answer):
+    assert verdict(answer, "x") == {"verdict": "UNDETERMINED", "reason": "PARSE_ERROR"}
+
+
+def test_decimal_comma_in_a_numeric_answer_with_a_unit():
+    assert verdict("9,81 m/s^2", "9.81", tolerance=0.001, units="m/s^2")["verdict"] == "CORRECT"
+
+
 @pytest.mark.parametrize("answer", [
     "x2", "2x2", "x2y", "pi2", "π2x3", "e5", "sin2", "log2(8)", "1e5e5",
-    "2x)", ")", "sin(())", "sin((1,2))", "sqrt((x,y))", "0x1", "٣", "x٣",
+    "2x)", ")", "sin(())", "sin((1, 2))", "sqrt((x,y))", "0x1", "٣", "x٣",
 ])
 def test_unreadable_answer_is_never_an_error(answer):
     unreadable = {"verdict": "UNDETERMINED", "reason": "PARSE_ERROR"}

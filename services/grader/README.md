@@ -28,6 +28,7 @@ Errors are problem+json: `401 UNAUTHENTICATED` (wrong or unset secret), `400 VAL
 ## Limits
 
 - `π`, `·`, `×`, `−`, `²` and `³` are first rewritten to `pi`, `*`, `-` and `^2`, `^3`. The 2 KB limit counts the original input.
+- A comma between two digits is a decimal comma (`2,5*x` is `2.5*x`), except directly inside `log(...)` and `ln(...)`, where it separates the base: `log(8,2)` is 3. Any other comma is refused, so `1,234.5` and `1, 2` are unreadable. The student app stops a comma that is unclear before the answer is sent (`toAnswer` in `apps/web/features/exams/answers.ts`).
 - Input is then tokenized against a whitelist (numbers, single-letter symbols, `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs pi e`, the units in `UNITS`, and `+ - * / ^ ** ( ) ,`) before `parse_expr` sees it; nothing else is ever evaluated. A digit directly after a name (`x2`) is refused, because it can mean `2x` or `x^2`.
 - Each grading runs in a forked child with a 2 s limit and a 1 GB address-space limit, so a hostile input cannot hang the function. A hostile input that always times out ends in the `exams_symbolic` dead-letter queue, which alarms. The function's `maxDuration` is 4 s: grader 4 s < client 5 s < route 10 s (ADR-0032).
 
