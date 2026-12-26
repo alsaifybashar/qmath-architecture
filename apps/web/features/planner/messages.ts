@@ -16,6 +16,9 @@ export interface PlannerMessages {
   types: Record<ItemType, string>;
   title: string;
   due: string;
+  course: string;
+  noCourse: string;
+  unlistedCourse: string;
   reminder: string;
   reminders: Record<'none' | '60' | '1440', string>;
   byEmail: string;
@@ -67,6 +70,9 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     types: { task: 'Task', deadline: 'Deadline', examDate: 'Exam date', studySession: 'Study session' },
     title: 'Title',
     due: 'Date and time',
+    course: 'Course (optional)',
+    noCourse: 'No course chosen',
+    unlistedCourse: 'Your chosen course (no longer listed)',
     reminder: 'Reminder',
     reminders: { none: 'No reminder', '60': '1 hour before', '1440': '1 day before' },
     byEmail: 'Also by email',
@@ -116,6 +122,9 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     types: { task: 'Uppgift', deadline: 'Deadline', examDate: 'Provdatum', studySession: 'Studiepass' },
     title: 'Titel',
     due: 'Datum och tid',
+    course: 'Kurs (valfritt)',
+    noCourse: 'Ingen kurs vald',
+    unlistedCourse: 'Din valda kurs (visas inte längre i listan)',
     reminder: 'Påminnelse',
     reminders: { none: 'Ingen påminnelse', '60': '1 timme innan', '1440': '1 dag innan' },
     byEmail: 'Även via e-post',

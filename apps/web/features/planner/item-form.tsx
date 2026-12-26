@@ -1,18 +1,21 @@
 'use client';
 
 import { useId, useState, type FormEvent } from 'react';
+import type { Catalog, Loaded } from '../lessons/bundles';
+import { hasTopics } from '../readiness/api';
 import { fromLocalInput, ITEM_TYPES, toLocalInput, type ItemCreate, type ItemType, type PlannerItem } from './api';
 import type { PlannerMessages } from './messages';
 
 type Offset = 'none' | '60' | '1440';
 
 /** Create or edit form; `onSubmit` returns false when the server refused, so the form keeps its values. */
-export function ItemForm({ m, item, onSubmit, onCancel }: { m: PlannerMessages; item?: PlannerItem; onSubmit: (body: ItemCreate) => Promise<boolean>; onCancel?: () => void }) {
+export function ItemForm({ m, catalog, item, onSubmit, onCancel }: { m: PlannerMessages; catalog: Loaded<Catalog>; item?: PlannerItem; onSubmit: (body: ItemCreate) => Promise<boolean>; onCancel?: () => void }) {
   const id = useId();
   const first = item?.reminders[0];
   const [type, setType] = useState<ItemType>(item?.type ?? 'task');
   const [title, setTitle] = useState(item?.title ?? '');
   const [due, setDue] = useState(item ? toLocalInput(item.dueAt) : '');
+  const [courseId, setCourseId] = useState(item?.courseId ?? '');
   const known = first && (first.offsetMin === 60 || first.offsetMin === 1440);
   const [offset, setOffset] = useState<Offset>(known ? (String(first.offsetMin) as Offset) : 'none');
   const [email, setEmail] = useState(first?.channels.includes('email') ?? false);
@@ -21,18 +24,23 @@ export function ItemForm({ m, item, onSubmit, onCancel }: { m: PlannerMessages; 
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
+  const saved = item?.courseId;
+  // The same courses as on the readiness card, and the saved one.
+  const courses = type === 'examDate' && catalog.state === 'ok' ? catalog.data.courses.filter((c) => c.courseId === saved || hasTopics(c)) : [];
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     const dueAt = fromLocalInput(due);
     if (title.trim() === '' || dueAt === undefined) return setError(m.invalid);
     const reminders = item && !touched ? item.reminders : offset === 'none' ? [] : [{ offsetMin: Number(offset), channels: email ? (['inapp', 'email'] as const).slice() : ['inapp' as const] }];
     setBusy(true);
-    const ok = await onSubmit({ type, title: title.trim(), dueAt, reminders });
+    const ok = await onSubmit({ type, title: title.trim(), dueAt, reminders, ...(type === 'examDate' && courseId !== (saved ?? '') ? { courseId } : {}) });
     setBusy(false);
     setError(ok ? undefined : m.failed);
     if (ok && !item) {
       setTitle('');
       setDue('');
+      setCourseId('');
     }
   }
 
@@ -58,6 +66,20 @@ export function ItemForm({ m, item, onSubmit, onCancel }: { m: PlannerMessages; 
         {m.due}
         <input type="datetime-local" value={due} required onChange={(e) => setDue(e.target.value)} />
       </label>
+      {courses.length === 0 ? null : (
+        <label>
+          {m.course}
+          <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+            {/* The API cannot clear a saved course, and one that is no longer listed stays until the student changes it. */}
+            {saved === undefined ? <option value="">{m.noCourse}</option> : courses.some((c) => c.courseId === saved) ? null : <option value={saved}>{m.unlistedCourse}</option>}
+            {courses.map((c) => (
+              <option key={c.courseId} value={c.courseId}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         {m.reminder}
         <select

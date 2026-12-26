@@ -260,6 +260,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 
 - **Responsibilities:** tasks, deadlines and exam dates; email and in-app reminders; the iCal feed; habit chains and streaks.
 - **Reminders:** stored in `planner.reminders` with `due_at` (computed in the student's timezone). The `planner-reminders` job runs every minute and emits `planner.reminder.due` for due rows. Jobs `planner-daily-digest` (06:30) and `streak-at-risk` (19:00) run in Europe/Stockholm time.
+- **Course of an exam date:** the form offers the courses of the static catalogue, optionally, so that exam readiness (§5.6) need not ask. A saved course can be changed but not cleared, and an edit sends the course only when the student changed it, so a course that is no longer listed stays. Without the catalogue the form saves as usual, without the field.
 - **iCal:** `GET /api/planner/v1/ical/{token}.ics`, 256-bit token stored as SHA-256, revocable, `Referrer-Policy: no-referrer`, cached 15 min on the CDN, path redacted from logs.
 - **Tables:** `items`, `reminders`, `habit_days`, `streaks`, `ical_tokens`.
 - **Events.** In: `lesson.completed`, `exercise.attempted`, `exam.graded`, `user.updated`, `profile.mastery.updated`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.export.requested`. Out: `planner.item.completed`, `planner.reminder.due`, `study.streak.updated`, `study.streak.at-risk`.
