@@ -8,7 +8,7 @@ import type { Locale } from '../../i18n/config';
 import { catalogPath, isCatalog, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { Readiness } from '../readiness/readiness';
-import { dashboardApi, openReviews, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
+import { dashboardApi, firstOpen, openNext, openReviews, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
 import { COURSES, NextStep, StepView } from './next-step';
 
@@ -119,11 +119,11 @@ export type Next = Recommendation | 'later' | null;
 export const nextOf = (d: Pick<Dashboard, 'topRecommendation' | 'recommendationSnoozed'>): Next => d.topRecommendation ?? (d.recommendationSnoozed ? 'later' : null);
 
 /** Puts `rec` off until tomorrow and gives what to show instead; undefined when that failed. */
-export async function putOff(rec: Recommendation, api: Pick<typeof dashboardApi, 'dismiss' | 'recommendations'> = dashboardApi): Promise<Next | undefined> {
+export async function putOff(rec: Recommendation, locale: Locale, api: Pick<typeof dashboardApi, 'dismiss' | 'recommendations'> = dashboardApi, open = firstOpen): Promise<Next | undefined> {
   const dismissed = await api.dismiss(rec.recommendationId, 1);
   if (!dismissed.ok) return undefined;
   const more = await api.recommendations();
-  return (more.ok ? more.body.items.find((r) => r.recommendationId !== rec.recommendationId) : undefined) ?? 'later';
+  return (more.ok ? await open(more.body.items.filter((r) => r.recommendationId !== rec.recommendationId), locale) : undefined) ?? 'later';
 }
 
 // Long enough that a normal load goes straight to the recommendation.
@@ -135,7 +135,7 @@ const SLOW_MS = 1_500;
  */
 export function DashboardView({ locale }: { locale: Locale }) {
   const [dashboard, setDashboard] = useState<DashboardState>();
-  const [next, setNext] = useState<Next>(null);
+  const [next, setNext] = useState<Next>();
   const [reviews, setReviews] = useState<Review[]>([]);
   const [slow, setSlow] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -154,14 +154,16 @@ export function DashboardView({ locale }: { locale: Locale }) {
     void dashboardApi.dashboard().then((r) => {
       setDashboard(r.ok ? r.body : loadFailure(r.status));
       if (!r.ok) return;
-      setNext(nextOf(r.body));
+      const first = nextOf(r.body);
+      if (typeof first === 'object' && first !== null) void openNext(first, locale).then(setNext);
+      else setNext(first);
       void openReviews(r.body.reviewToday ?? [], setReviews);
     });
-  }, [settled]);
+  }, [settled, locale]);
 
   async function later(rec: Recommendation) {
     setBusy(true);
-    const instead = await putOff(rec);
+    const instead = await putOff(rec, locale);
     setBusy(false);
     if (instead === undefined) return;
     setNext(instead);
@@ -183,7 +185,8 @@ type DashboardState = Dashboard | 'maintenance' | 'signedOut' | 'failed' | undef
 interface PageProps {
   locale: Locale;
   dashboard: DashboardState;
-  next: Next;
+  /** Undefined while it is not known which recommendation opens. */
+  next: Next | undefined;
   reviews?: readonly Review[];
   slow: boolean;
   busy: boolean;
@@ -195,7 +198,7 @@ interface PageProps {
 export function DashboardPage({ locale, dashboard, next, reviews = [], slow, busy, catalog, nextHeading, onLater }: PageProps) {
   const m = dashboardMessages(locale);
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
-  const topic = typeof next === 'object' && next?.topicId ? topics?.get(next.topicId)?.title : undefined;
+  const topic = next && typeof next === 'object' && next.topicId ? topics?.get(next.topicId)?.title : undefined;
   if (dashboard === 'signedOut') return <SignInPrompt locale={locale} />;
   return (
     <div className="qm-dash">
@@ -210,7 +213,7 @@ export function DashboardPage({ locale, dashboard, next, reviews = [], slow, bus
         <h2 id="qm-next" ref={nextHeading} tabIndex={-1}>
           {m.studyNext}
         </h2>
-        {typeof next === 'object' && next !== null ? (
+        {next && typeof next === 'object' ? (
           <>
             <p>{topic === undefined ? next.reason[locale] : `${next.reason[locale]}: ${topic}`}</p>
             <p className="qm-actions">
@@ -224,6 +227,8 @@ export function DashboardPage({ locale, dashboard, next, reviews = [], slow, bus
           </>
         ) : next === 'later' ? (
           <StepView step={COURSES} locale={locale} m={m} />
+        ) : next === undefined && typeof dashboard === 'object' && !slow ? (
+          <p>{m.loading}</p>
         ) : (
           <NextStep catalog={catalog} locale={locale} m={m} />
         )}

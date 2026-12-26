@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { call, openReviews, progressLine, studyHref, topicsById } from './api';
+import type { Loaded, Outline } from '../lessons/bundles';
+import { call, firstOpen, openNext, openReviews, progressLine, studyHref, topicsById, type Recommendation } from './api';
 import { Progress, ReviewToday, Topics } from './dashboard-view';
 import { dashboardMessages } from './messages';
 
@@ -123,6 +124,64 @@ describe('openReviews', () => {
     expect(read).not.toHaveBeenCalled();
     expect(await shown(2, read)).toEqual([[]]);
     expect(await shown(2, async () => ({ ok: false, problem: { status: 503 } }))).toEqual([]);
+  });
+});
+
+describe('recommendations that open in the language of the student', () => {
+  const rec = (type: string, id: string, courseId = 'C') => ({ recommendationId: `R-${id}`, type, id, courseId, reasonCode: 'X', reason: { en: 'x', sv: 'x' } }) as Recommendation;
+  const course = (...lessonIds: string[]): Loaded<Outline> => ({ state: 'ok', data: { courseId: 'C', title: 'C', chapters: [{ chapterId: 'K', title: 'K', lessons: lessonIds.map((lessonId) => ({ lessonId, title: lessonId, premium: false })) }] } });
+  const gone: Loaded<Outline> = { state: 'error', missing: true };
+  const failed: Loaded<Outline> = { state: 'error' };
+  /** Content with these exercises (null: down) and these outlines by course. */
+  const content = (exercises: string[] | null, outlines: Record<string, Loaded<Outline>> = {}) => ({
+    exercises: vi.fn(async (ids: readonly string[]) =>
+      exercises ? { ok: true as const, status: 200, body: { items: ids.filter((id) => exercises.includes(id)).map((exerciseId) => ({ exerciseId })) } } : { ok: false as const, problem: { status: 503 } },
+    ),
+    outline: vi.fn(async (_locale: string, courseId: string) => outlines[courseId] ?? gone),
+  });
+  const first = async (items: Recommendation[], read: ReturnType<typeof content>) => (await firstOpen(items, 'en', undefined, read))?.id;
+
+  it('passes offline lessons and exercises, and a course with no outline', async () => {
+    const read = content(['E2'], { C: course('L2') });
+    expect(await first([rec('lesson', 'L1'), rec('exercise', 'E1'), rec('lesson', 'L3', 'GONE'), rec('lesson', 'L2'), rec('exercise', 'E2')], read)).toBe('L2');
+    expect(await first([rec('exercise', 'E1'), rec('exercise', 'E2')], read)).toBe('E2');
+    expect(await first([rec('exercise', 'E1'), rec('lesson', 'L1')], read)).toBeUndefined();
+    expect(await first([rec('lesson', 'L1')], content([], { C: course() }))).toBeUndefined();
+  });
+
+  it('asks for each outline and for the exercises only once', async () => {
+    const read = content([], { C: course() });
+    await first([rec('lesson', 'L1'), rec('lesson', 'L2'), rec('exercise', 'E1'), rec('exercise', 'E2')], read);
+    expect(read.outline).toHaveBeenCalledTimes(1);
+    expect(read.exercises.mock.calls.map(([ids]) => ids)).toEqual([['E1', 'E2']]);
+  });
+
+  it('keeps an exam, and an item whose check fails', async () => {
+    const down = content(null, { C: failed });
+    expect(await first([rec('exam', 'X')], down)).toBe('X');
+    expect(down.exercises).not.toHaveBeenCalled();
+    expect(await first([rec('exercise', 'E1')], down)).toBe('E1');
+    expect(await first([rec('lesson', 'L1')], down)).toBe('L1');
+  });
+
+  it('keeps an item when content does not answer in time', async () => {
+    const hang = (_: unknown, init?: RequestInit) => new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+    vi.stubGlobal('fetch', hang);
+    try {
+      for (const item of [rec('lesson', 'L1'), rec('exercise', 'E1')]) expect(await firstOpen([item], 'en', AbortSignal.timeout(10))).toBe(item);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reads the other recommendations only when the top one does not open', async () => {
+    const read = content(['E2'], { C: course('L1') });
+    const list = vi.fn(async () => ({ ok: true as const, body: { items: [rec('exercise', 'E1'), rec('exercise', 'E2')] } }));
+    expect((await openNext(rec('lesson', 'L1'), 'en', list, read))?.id).toBe('L1');
+    expect(list).not.toHaveBeenCalled();
+    expect((await openNext(rec('exercise', 'E1'), 'en', list, read))?.id).toBe('E2');
+    expect(await openNext(rec('exercise', 'E1'), 'en', list, content([]))).toBeNull();
+    expect(await openNext(rec('exercise', 'E1'), 'en', async () => ({ ok: false, status: 0 }), read)).toBeNull();
   });
 });
 
