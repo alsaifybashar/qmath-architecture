@@ -10,6 +10,8 @@ export interface DashboardMessages {
   allDone: string;
   toExams: string;
   noCourses: string;
+  reviewHeading: string;
+  reviewIntro: string;
   progressHeading: string;
   progressLabel: (first: string, last: string, from: number, to: number) => string;
   noProgress: string;
@@ -38,6 +40,8 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     allDone: 'You have done every lesson. Test yourself with an exam.',
     toExams: 'Go to the exams',
     noCourses: 'The first courses are on their way.',
+    reviewHeading: 'Review today',
+    reviewIntro: 'A short practice now helps you remember.',
     progressHeading: 'Progress over time',
     progressLabel: (a, b, from, to) => `Mastery from ${a} to ${b}: ${from} % to ${to} %`,
     noProgress: 'This chart is updated overnight. It appears the day after you start studying.',
@@ -64,6 +68,8 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     allDone: 'Du är klar med alla lektioner. Testa dig med ett prov.',
     toExams: 'Gå till proven',
     noCourses: 'De första kurserna är på väg.',
+    reviewHeading: 'Repetera i dag',
+    reviewIntro: 'Öva en kort stund nu, så minns du bättre.',
     progressHeading: 'Framsteg över tid',
     progressLabel: (a, b, from, to) => `Behärskning från ${a} till ${b}: ${from} % till ${to} %`,
     noProgress: 'Diagrammet uppdateras under natten. Det visas dagen efter att du har börjat plugga.',

@@ -72,6 +72,7 @@ describe('GET /v1/dashboard', () => {
   it('builds the dashboard from the student\'s own rows', async () => {
     const { api, calls } = setup((text) => {
       if (text.includes('dashboard_summary')) return [{ summary: { progress: [{ date: '2026-12-01', mastery: 0.5 }] }, current_streak: 3, longest_streak: 9 }];
+      if (text.includes('adaptive.practice_days')) return [];
       if (text.includes('adaptive.mastery')) return [{ topic_id: TOPIC, mastery: '0.8500' }, { topic_id: ITEM, mastery: '0.2000' }];
       if (text.includes('adaptive.habits')) return [{ sessions: 2, active_seconds: 1200 }];
       if (text.includes('adaptive.recommendations')) return [recRow];
@@ -93,10 +94,35 @@ describe('GET /v1/dashboard', () => {
     expect(calls.filter((q) => !items.includes(q)).every((q) => q.actor.kind === 'student' && q.values[0] === USER)).toBe(true);
   });
 
+  it('lists the topics to review today, longest due first, without future ones and ones without a published exercise', async () => {
+    const topic = (n: number) => `01JF9A0000000000000000010${n}`;
+    const row = (n: number, day: string, failed: boolean) => ({ topic_id: topic(n), day, failed });
+    const { api, calls } = setup((text) => {
+      if (text.includes('adaptive.practice_days')) {
+        return [
+          row(1, '2026-12-11', true),
+          row(2, '2026-12-12', true),
+          row(3, '2026-12-04', false),
+          row(4, '2026-12-01', false),
+          row(6, '2026-12-01', true),
+        ];
+      }
+      if (text.includes('from adaptive.mastery')) return [{ topic_id: topic(3), mastery: '0.9200' }, { topic_id: topic(4), mastery: '0.7000' }];
+      if (text.includes('topic_items')) return [1, 3, 4].map((n) => ({ topic_id: topic(n), course_id: COURSE, exercise_ids: [ITEM] }));
+      return undefined;
+    });
+    const { result } = await call(api.getDashboard, undefined);
+    expect(contractErrors('Dashboard', result?.body)).toEqual([]);
+    expect(result?.body).toMatchObject({ reviewToday: [4, 3, 1].map((n) => ({ topicId: topic(n), courseId: COURSE, exerciseIds: [ITEM] })) });
+    expect(calls.filter((q) => q.text.includes('topic_items'))).toMatchObject([{ actor: { kind: 'system' }, values: [[6, 4, 3, 1].map(topic)] }]);
+    expect(calls.find((q) => q.text.includes('practice_days'))).toMatchObject({ actor: { kind: 'student' }, values: [USER] });
+  });
+
   it('serves an empty dashboard to a new student', async () => {
     const { api } = setup();
     const { result } = await call(api.getDashboard, undefined);
     expect(contractErrors('Dashboard', result?.body)).toEqual([]);
+    expect(result?.body).toMatchObject({ reviewToday: [] });
     expect(result?.body).not.toHaveProperty('topRecommendation');
     expect(result?.body).not.toHaveProperty('recommendationSnoozed');
   });
