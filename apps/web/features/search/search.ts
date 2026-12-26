@@ -39,3 +39,16 @@ export function findLessons(lessons: readonly SearchLesson[], query: string): Se
     })
     .map((l) => ({ ...l, headings: l.headings.filter((h) => words.some((w) => fold(h).includes(w))) }));
 }
+
+const nameKey = (name: string) => name.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ');
+
+/**
+ * The lessons of a course that have the topic with exactly this name, in the order of the file. Premium lessons come last, and only
+ * with `premium`. Topics have no ID in the file, so one renamed since it was written is not found.
+ */
+export function lessonsOfTopic(lessons: readonly SearchLesson[], courseId: string, topic: string, premium: boolean): SearchLesson[] {
+  const found = lessons.filter((l) => l.courseId === courseId && l.topics.some((t) => nameKey(t) === nameKey(topic)));
+  // isSearchFile does not check the flag, so a lesson without it counts as premium.
+  const isFree = (l: SearchLesson) => l.premium === false;
+  return [...found.filter(isFree), ...(premium ? found.filter((l) => !isFree(l)) : [])];
+}

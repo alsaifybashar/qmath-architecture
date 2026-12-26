@@ -1,6 +1,6 @@
 # Sample course
 
-Import files to copy when you write a real course, and the fixture of the full-chain browser test. The rules behind them are in the [authoring guide](../authoring-guide.md). **Never publish this course on prod.**
+Import files to copy when you write a real course, and the fixture of the full-chain browser test. The rules behind them are in the [authoring guide](../authoring-guide.md). A lesson can also hold [questions with an answer to open](../authoring-questions-in-lessons.md); these files have none. **Never publish this course on prod.**
 
 | | Swedish | English |
 |---|---|---|

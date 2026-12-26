@@ -1,4 +1,5 @@
 import type { AdaptiveComponents, ContentComponents } from '@qmath/contracts/api';
+import { draftTime, isOthersDraft, storedTime } from '../exams/answers';
 import type { ApiResult } from '../exams/api';
 import { call, isGrading, withRetry, type Attempt, type Exercise } from '../exercises/api';
 
@@ -26,6 +27,8 @@ export interface SavedSet {
   waiting?: Attempt[];
   /** The student it belongs to, because a session can end without a sign-out. Only compared on this device. */
   owner?: string;
+  /** When it was stored, on this device's clock. */
+  at?: number;
 }
 
 export interface PracticeSet {
@@ -54,20 +57,27 @@ export function loadSaved(owner: string | undefined, courseId: string, topicId: 
   return owner !== undefined && saved?.owner === owner ? saved : undefined;
 }
 
-/** Removes the sets of other students, and those from before a set had an owner. */
-export function clearOthers(owner: string | undefined): void {
+/**
+ * Removes the sets and exercise drafts of other students, and those from before they had an owner. Only when a page is loaded, and
+ * only what is older than `since`, when `owner` was signed in: a newer one is of a student who signed in later, in another tab.
+ */
+export function clearOthers(owner: string | undefined, since = Infinity): void {
   if (owner === undefined) return;
   try {
-    for (const key of Object.keys(globalThis.localStorage)) if (key.startsWith(PREFIX) && read(key)?.owner !== owner) globalThis.localStorage.removeItem(key);
+    for (const key of Object.keys(globalThis.localStorage)) {
+      const set: Partial<SavedSet> | undefined = key.startsWith(PREFIX) ? (read(key) ?? {}) : undefined;
+      if ((set ? set.owner !== owner : isOthersDraft(key, owner)) && (set ? storedTime(set.at) : draftTime(key)) <= since) globalThis.localStorage.removeItem(key);
+    }
   } catch {
     // Blocked: nothing is stored.
   }
 }
 
+/** Not over the set of another student, who has signed in since this page was loaded. */
 export function save(owner: string | undefined, courseId: string, topicId: string | undefined, set: SavedSet): void {
-  if (owner === undefined) return;
+  if (owner === undefined || (loadAnyones(courseId, topicId)?.owner ?? owner) !== owner) return;
   try {
-    globalThis.localStorage.setItem(storageKey(courseId, topicId), JSON.stringify({ ...set, owner }));
+    globalThis.localStorage.setItem(storageKey(courseId, topicId), JSON.stringify({ ...set, owner, at: Date.now() }));
   } catch {
     // Storage full or blocked: the set works, but a reload starts a new one.
   }
@@ -129,7 +139,10 @@ export function summarise(ids: readonly string[], set: SavedSet): Summary | unde
   };
 }
 
-/** A new set: exercises the student has not attempted first, and those of the `previous` set last. */
+/**
+ * A new set: exercises the student has not attempted first. Those of the `previous` set come last when they were answered, and
+ * else after the others of their group, so that a new set does not show the same ones again.
+ */
 export async function newSet(courseId: string, topicId: string | undefined, previous: SavedSet | undefined, api = practiceApi): Promise<ApiResult<PracticeSet>> {
   const picked = await withRetry(() => api.pick(courseId, topicId));
   if (!picked.ok) return picked;
@@ -137,7 +150,8 @@ export async function newSet(courseId: string, topicId: string | undefined, prev
   // An attempt reaches the adaptive module some seconds later; this device already knows its own.
   const done = new Set(Object.keys(previous?.results ?? {}));
   const fresh = new Set(itemIds.slice(0, unattemptedCount).filter((id) => !done.has(id)));
-  const rank = (id: string) => (fresh.has(id) ? 0 : done.has(id) ? 2 : 1);
+  const shown = new Set(previous?.exerciseIds);
+  const rank = (id: string) => (done.has(id) ? 4 : (fresh.has(id) ? 0 : 2) + Number(shown.has(id)));
   const read = itemIds.length === 0 ? undefined : await withRetry(() => api.exercises([...itemIds].sort((a, b) => rank(a) - rank(b))));
   if (read && !read.ok) return read;
   const exercises = read?.body.items.slice(0, SET_SIZE) ?? [];

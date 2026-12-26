@@ -128,6 +128,33 @@
   scroll-margin-top: var(--qm-space-4);
 }
 
+/* Leaves room for the focus ring at the top of the window. */
+.qm-exam-target {
+  scroll-margin-block: var(--qm-space-4);
+}
+
+/* The options of a wrong answer, to think again: nothing to press here. A long formula scrolls inside its option. */
+.qm-exam-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.qm-exam-choices > li {
+  padding: var(--qm-space-2) var(--qm-space-4);
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius);
+  overflow: auto hidden;
+  overflow-wrap: anywhere;
+}
+
+/* The option that the student chose. */
+.qm-exam-choices ~ h3 + p {
+  overflow: auto hidden;
+}
+
 /* On a phone the status keeps its own line, so that the questions do not move when it or the notice changes. */
 @media (max-width: 39.99rem) {
   .qm-exam-clock {
@@ -402,6 +429,17 @@
 .qm-exam-questions th p,
 .qm-exam-questions td p {
   margin: 0;
+}
+
+/* A printed result has only what is part of the result. */
+@media print {
+  .qm-exam-onscreen {
+    display: none;
+  }
+
+  .qm-exam-actions {
+    display: block;
+  }
 }
 
 /* The tutor is closed during an exam (423 IN_EXAM): its menu entry is hidden while an attempt is on the page. */

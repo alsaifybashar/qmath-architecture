@@ -10,7 +10,7 @@ import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { practiceMessages } from './messages';
 import { SetProblem } from './practice-view';
-import { REVIEW, openReview, type ReviewSet } from './review-set';
+import { REVIEW, openReview, tidy, type ReviewSet } from './review-set';
 import { SetExercises } from './set-exercises';
 
 /** The topics due for review today, as one short mixed set (ADR-0055). */
@@ -23,6 +23,9 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
   const heading = useRef<HTMLHeadingElement>(null);
   const catalog = useBundle(catalogPath(locale), isCatalog);
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
+
+  // Before the set is read, and not again for a new one.
+  useEffect(() => tidy(owner), [owner]);
 
   useEffect(() => {
     let live = true;
@@ -68,6 +71,8 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
             set={set.body}
             savedAs={[owner, REVIEW, undefined]}
             due={set.body.saved.due.map((t, i) => ({
+              courseId: t.courseId,
+              title: topics?.get(t.topicId)?.title,
               name: topics?.get(t.topicId)?.title ?? dashboardMessages(locale).topic(i + 1),
               href: practiceHref(locale, t.courseId, t.topicId),
               exerciseIds: t.exerciseIds,

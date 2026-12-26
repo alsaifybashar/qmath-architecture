@@ -61,29 +61,85 @@ export const reasonText = (code: string): { en: string; sv: string } => REASONS[
 /** Mastery assumed for a topic the student has not practised yet: the knowledge-tracing prior. */
 const PRIOR = 0.3;
 
+/** The student's answers to an exercise, from `adaptive.attempted_exercises`. */
+export interface PastAnswers {
+  needsRepeat: boolean;
+  /** The last answer. Null when all are from before the times were stored. */
+  lastAt: Date | null;
+}
+
 /**
- * Picks `size` exercises. `weak` takes the items whose weakest topic has the lowest mastery; `mixed` takes half that
- * way and fills the rest at random from the remaining items. Items not in `attempted` come before all others (ADR-0055).
- * Ties and the random half use `random` (0 ≤ x < 1).
+ * New exercises for a set on a whole course. First those whose topics the student has all met: one per topic in turn, the
+ * weakest topic first, where an exercise belongs to its weakest topic. Then the others by ID, the order in which they were
+ * written, so the next new topic comes before the last chapter.
+ * shortcut: an exercise that is added to an early chapter later comes last; send the position in `content.published` when
+ * that matters.
+ */
+function inCourseOrder<T extends { id: string; topicIds: readonly string[] }>(fresh: readonly T[], mastery: ReadonlyMap<string, number>): T[] {
+  const met = new Map([...mastery].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([topicId], place) => [topicId, place]));
+  const taken = new Map<number, number>();
+  return [...fresh]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((item) => {
+      const known = item.topicIds.length > 0 && item.topicIds.every((t) => met.has(t));
+      const topic = known ? Math.min(...item.topicIds.map((t) => met.get(t) ?? 0)) : 0;
+      const round = known ? (taken.get(topic) ?? 0) : Number.MAX_SAFE_INTEGER;
+      if (known) taken.set(topic, round + 1);
+      return { item, topic, round };
+    })
+    .sort((a, b) => a.round - b.round || a.topic - b.topic)
+    .map(({ item }) => item);
+}
+
+/** The exercises that need a repeat, then those without a time, then the rest. */
+const repeatGroup = ({ needsRepeat, lastAt }: PastAnswers) => (needsRepeat ? 0 : lastAt === null ? 1 : 2);
+
+/**
+ * The part of a set that is kept for new exercises from further on: content may leave out all of the first ones (premium, or not
+ * in this language), which this module does not know. A set of fewer than 10 has none, so its first ones stay as they are.
+ */
+const FURTHER_ON = 0.2;
+const MIN_SIZE_FURTHER_ON = 10;
+
+/**
+ * Picks `size` exercises, those never attempted before all others (ADR-0055). `weak` takes the new ones by `inCourseOrder`, or
+ * on one topic those whose weakest topic has the lowest mastery. After them come the repeats: what went wrong, then the
+ * rest, each the longest ago first. When more new ones exist than fit, the last places go to random ones from further on
+ * (`FURTHER_ON`). `mixed` takes half by the lowest mastery and fills the rest at random. Ties and the
+ * random half use `random` (0 ≤ x < 1).
  */
 export function selectPracticeItems(
   items: readonly { item_id: string; topic_ids: readonly string[] }[],
   mastery: ReadonlyMap<string, number>,
-  attempted: ReadonlySet<string>,
-  size: number,
-  focus: 'weak' | 'mixed',
+  attempted: ReadonlyMap<string, PastAnswers>,
+  { size, focus, topicId }: Pick<PracticeSetRequest, 'size' | 'focus' | 'topicId'>,
   random: () => number,
 ): string[] {
   const scored = items
     .map((item) => ({
       id: item.item_id,
+      topicIds: item.topic_ids,
       seen: Number(attempted.has(item.item_id)),
       score: Math.min(1, ...item.topic_ids.map((t) => mastery.get(t) ?? PRIOR)),
       tie: random(),
     }))
     .sort((a, b) => a.seen - b.seen || a.score - b.score || a.tie - b.tie);
-  const weakCount = focus === 'weak' ? size : Math.ceil(size / 2);
-  const weakest = scored.slice(0, weakCount);
-  const rest = scored.slice(weakCount).map((s) => ({ ...s, tie: random() })).sort((a, b) => a.seen - b.seen || a.tie - b.tie);
-  return [...weakest, ...rest].slice(0, size).map((s) => s.id);
+  const shuffled = (rest: typeof scored) => rest.map((s) => ({ ...s, tie: random() })).sort((a, b) => a.seen - b.seen || a.tie - b.tie);
+  if (focus === 'mixed') {
+    const half = Math.ceil(size / 2);
+    return [...scored.slice(0, half), ...shuffled(scored.slice(half))].slice(0, size).map((s) => s.id);
+  }
+  const unseen = scored.filter((s) => s.seen === 0);
+  const fresh = topicId === undefined ? inCourseOrder(unseen, mastery) : unseen;
+  if (fresh.length > size && size >= MIN_SIZE_FURTHER_ON) {
+    const first = size - Math.floor(size * FURTHER_ON);
+    return [...fresh.slice(0, first), ...shuffled(fresh.slice(first))].slice(0, size).map((s) => s.id);
+  }
+  const repeats = scored
+    .flatMap(({ id }) => {
+      const past = attempted.get(id);
+      return past ? [{ id, group: repeatGroup(past), at: past.lastAt?.getTime() ?? 0 }] : [];
+    })
+    .sort((a, b) => a.group - b.group || a.at - b.at);
+  return [...fresh, ...repeats].slice(0, size).map((s) => s.id);
 }

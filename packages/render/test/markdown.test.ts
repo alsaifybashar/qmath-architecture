@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formulasOf, headingId, renderHeading, renderInline, renderLesson, renderMarkdown } from '../src/markdown.js';
+import { formulaBlocks, formulasOf, headingId, questionBlocks, renderHeading, renderInline, renderLesson, renderMarkdown } from '../src/markdown.js';
 import { splitBody } from '../src/split-body.js';
 
 describe('renderMarkdown', () => {
@@ -118,6 +118,25 @@ describe('formula blocks', () => {
     expect(formulasOf('no formula')).toBe('');
   });
 
+  it('lists the title and the text of each block, equal titles too', () => {
+    const code = ':::formula The *chain* rule\n```\n:::\n:::formula x\n```\nend\n:::';
+    const blocks = formulaBlocks(`# Secret\n\n${block}\nsecret\n\n- item\n\n  :::formula   The *chain* rule  \n  text\n  :::\n\n${code}`);
+    expect(blocks).toEqual([
+      { title: 'The *chain* rule for $x$', markdown: block, hasBody: true },
+      { title: 'The *chain* rule', markdown: ':::formula   The *chain* rule  \ntext\n:::', hasBody: true },
+      { title: 'The *chain* rule', markdown: code, hasBody: true },
+    ]);
+    // The web app reads the blocks from the text that the publisher wrote.
+    expect(formulaBlocks(blocks.map((b) => b.markdown).join('\n\n'))).toEqual(blocks);
+    expect(formulaBlocks('no formula')).toEqual([]);
+  });
+
+  it.each(['', '\n', '\n[1]: https://example.org'])('knows a block with only a title, and still collects it', (body) => {
+    const markdown = `:::formula Title${body}\n:::`;
+    expect(formulaBlocks(markdown)).toEqual([{ title: 'Title', markdown, hasBody: false }]);
+    expect(formulasOf(markdown)).toBe(markdown);
+  });
+
   it.each([
     ['no title', ':::formula\ntext\n:::'],
     ['no end', ':::formula Title\ntext'],
@@ -167,4 +186,112 @@ describe('formula blocks', () => {
   it('escapes HTML in the title and the text', () => {
     expect(renderMarkdown(':::formula <b>x</b>\n<img src=x>\n:::')).not.toMatch(/<b>|<img/);
   });
+});
+
+describe('question blocks', () => {
+  const block = ':::question What is $|x|$ at *zero*?\nIt is $0$:\n\n- a\n- b\n\n```\n:::\n# code {{widget:0}}\n```\n:::';
+
+  it('shows the question, and the answer closed below it', () => {
+    const html = renderMarkdown(`Before\n${block}\nAfter`);
+    expect(html).toMatch(/^<p>Before<\/p>\n<div class="qm-question">\s*<p class="qm-question-text">What is <span class="katex">.*<\/span> at <em>zero<\/em>\?<\/p>\s*<details>\s*<summary>Show the answer<\/summary>\s*<p>It is /s);
+    expect(html).toMatch(/<li>b<\/li>\s*<\/ul>\s*<pre><code>:::\n# code \{\{widget:0\}\}\n<\/code><\/pre>\s*<\/details>\s*<\/div>\s*<p>After<\/p>\n$/);
+    expect(splitBody(html, 1)).toEqual([{ html }, { widget: 0 }]);
+  });
+
+  it('says it in the language of the lesson', () => {
+    expect(renderMarkdown(block, 'sv')).toBe(renderMarkdown(block).replace('Show the answer', 'Visa svaret'));
+    expect(renderLesson(block, 'sv')).toEqual({ html: renderMarkdown(block, 'sv'), headings: [] });
+    expect(renderLesson(block, 'en').html).toBe(renderMarkdown(block, 'en'));
+  });
+
+  it('lists the question and the whole block, in order, and each looks the same on its own', () => {
+    const blocks = questionBlocks(`# Secret\n\n${block}\nsecret\n\n- item\n\n  :::question   Second?  \n  text\n  :::\n\n${block}`);
+    expect(blocks).toEqual([
+      { question: 'What is $|x|$ at *zero*?', markdown: block },
+      { question: 'Second?', markdown: ':::question   Second?  \ntext\n:::' },
+      { question: 'What is $|x|$ at *zero*?', markdown: block },
+    ]);
+    for (const b of blocks) {
+      expect(questionBlocks(b.markdown)).toEqual([b]);
+      expect(renderMarkdown(`before\n\n${b.markdown}`)).toBe(`<p>before</p>\n${renderMarkdown(b.markdown)}`);
+    }
+    expect(questionBlocks('no question')).toEqual([]);
+  });
+
+  it.each([
+    ['no question', ':::question\ntext\n:::'],
+    ['no answer', ':::question Why?\n:::'],
+    ['an empty answer', ':::question Why?\n\n[1]: https://example.org\n\n:::'],
+    ['no end', ':::question Why?\ntext'],
+    ['its end outside the list item', '- :::question Why?\n  text\n\nsecret\n\n:::'],
+    ['its end only in a code fence', ':::question Why?\ntext\n\n```\n:::\n```'],
+    ['a heading', ':::question Why?\ntext\n\n## Heading\n:::'],
+    ['an underlined heading', ':::question Why?\ntext\n---\n:::'],
+    ['a heading in a list', ':::question Why?\n- # Heading\n:::'],
+    ['a heading in a quote', ':::question Why?\n> # Heading\n:::'],
+    ['a heading after a code fence that a list holds', ':::question Why?\n- ```\n  x\n  ```\n\n# Heading\n\n```\nx\n:::'],
+    ['a widget', ':::question Why?\ntext\n\n{{widget:0}}\n\n:::'],
+    ['a widget written with an escape', ':::question Why?\n\\{{widget:0}}\n:::'],
+    ['a widget written with an entity', ':::question Why?\n&#123;{widget:0}}\n:::'],
+    ['a widget as the question', ':::question {{widget:0}}\ntext\n:::'],
+    ['a formula', ':::question Why?\ntext\n\n:::formula Title\ntext\n:::\n\n:::'],
+    ['another name', ':::questions Why?\ntext\n:::'],
+    ['a code fence around it', '```\n:::question Why?\ntext\n:::\n```'],
+    ['code indentation', '    :::question Why?\n    text\n    :::'],
+  ])('is no question with %s, and stays visible as text', (_name, markdown) => {
+    expect(questionBlocks(markdown)).toEqual([]);
+    expect(renderMarkdown(markdown)).toContain(':::question');
+    expect(renderMarkdown(markdown)).not.toContain('<details');
+  });
+
+  it('is no question when the search file would find a heading in its code', () => {
+    // Without an empty line after the list, the parser of the search file still reads the block as part of the list.
+    const answer = ':::question Why?\n  ```\n# secret\n  ```\n:::';
+    expect(questionBlocks(`- a\n\n${answer}`)).toHaveLength(1);
+    expect(questionBlocks(`- a\n${answer}`)).toEqual([]);
+  });
+
+  it.each(['', '> ', '- '])('does not hold another question after %j: the outer one stays text and the inner one counts once', (prefix) => {
+    const markdown = [':::question Outer', 'prose', '', `${prefix}:::question Inner`, ...['text', ':::'].map((l) => prefix.replace('-', ' ') + l), '', ':::'].join('\n');
+    expect(questionBlocks(markdown)).toEqual([{ question: 'Inner', markdown: ':::question Inner\ntext\n:::' }]);
+    expect(renderMarkdown(markdown)).toContain('<p>:::question Outer\nprose</p>');
+  });
+
+  it.each([
+    ['plainly', ':::formula Title\n:::question Secret\ntext\n:::\n:::'],
+    ['behind a code fence that a list holds', ':::formula Title\n- ```\n  x\n  ```\n\n:::question Secret\ntext\n:::\n\n```\n```\n:::'],
+  ])('is not on the formula sheet when a formula holds it %s', (_name, markdown) => {
+    expect(formulasOf(markdown)).toBe('');
+    expect(questionBlocks(markdown)).toHaveLength(1);
+    expect(renderMarkdown(markdown)).toContain(':::formula Title');
+  });
+
+  it.each([
+    ['a list', '- a\n- b\n'],
+    ['a quote', '> a\n'],
+    ['text', 'a\n'],
+  ])('starts right below %s without an empty line', (_name, before) => {
+    expect(questionBlocks(before + block)).toHaveLength(1);
+    expect(renderMarkdown(before + block)).toBe(renderMarkdown(before) + renderMarkdown(block));
+  });
+
+  it('works in a quote and with Windows line ends', () => {
+    expect(questionBlocks(`> ${block.replaceAll('\n', '\n> ')}`)).toEqual(questionBlocks(block));
+    expect(renderMarkdown(block.replaceAll('\n', '\r\n'))).toBe(renderMarkdown(block));
+  });
+
+  it('escapes HTML, refuses unsafe links and maths, and stays whole', () => {
+    const attack = '</p></summary></details><script>alert(1)</script> <img src=x> [x](javascript:alert(1)) $\\href{javascript:alert(1)}{x}$ $</details>$ [ok](/en/courses)';
+    const html = renderMarkdown(`:::question ${attack}\n${attack}\n:::`);
+    expect(html).not.toMatch(/<script|<img|<a href="javascript/);
+    for (const tag of ['details', 'summary', 'div']) expect([...html.matchAll(new RegExp(`</?${tag}\\b`, 'g'))].map(String)).toEqual([`<${tag}`, `</${tag}`]);
+    expect(html).toContain('<summary>Show the answer</summary>');
+  });
+
+  it('reads a very long lesson fast, also with many blocks that are refused', () => {
+    const lessons = [block, ':::question Why?\ntext\n# Heading\n:::', ':::question Why?\ntext', `:::question ${'$ '.repeat(20)}\n${'> '.repeat(20)}text\n:::`, ':::question'].map((b) => `${b}\n\n`.repeat(2000));
+    const start = performance.now();
+    for (const lesson of lessons) questionBlocks(lesson);
+    expect(performance.now() - start).toBeLessThan(15_000);
+  }, 60_000);
 });

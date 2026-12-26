@@ -34,6 +34,7 @@ export interface PlannerMessages {
   invalid: string;
   loading: string;
   unavailable: string;
+  partial: string;
   feedHeading: string;
   feedIntro: string;
   feedPrivate: string;
@@ -88,6 +89,7 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     invalid: 'Fill in a title and a valid date and time.',
     loading: 'Loading your planner…',
     unavailable: 'Your planner is not available right now. Lessons and exams work as usual.',
+    partial: 'This list is not complete. We could not load everything in your planner. Reload the page to try again.',
     feedHeading: 'Calendar link',
     feedIntro: 'See your planner in Google Calendar, Apple Calendar or Outlook. Create a link and add it there as a calendar subscription.',
     feedPrivate: 'The link is secret. Anyone who has it can read the titles, types and times in your planner, so do not share it.',
@@ -140,6 +142,7 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     invalid: 'Fyll i en titel och ett giltigt datum och klockslag.',
     loading: 'Laddar din planering…',
     unavailable: 'Planeringen är inte tillgänglig just nu. Lektioner och prov fungerar som vanligt.',
+    partial: 'Listan är inte komplett. Vi kunde inte ladda allt i din planering. Ladda om sidan för att försöka igen.',
     feedHeading: 'Kalenderlänk',
     feedIntro: 'Se din planering i Google Kalender, Apple Kalender eller Outlook. Skapa en länk och lägg till den där som en kalenderprenumeration.',
     feedPrivate: 'Länken är hemlig. Alla som har den kan läsa titlar, typer och tider i din planering, så dela den inte.',

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { S3Client } from '@aws-sdk/client-s3';
+import { questionBlocks } from '@qmath/render';
 import { fakeDb } from '../../fake-db.test-helper.js';
+import { createContentAdmin } from '../admin/index.js';
 import { buildArtifacts, buildFormulas, buildOutline, buildSearch, estimateTokens, MAX_PACK_TOKENS, PublishRejected, type PublishItem } from './bundle.js';
 import { createContentPublisher, s3PublishStore, type PublishStore } from './index.js';
 
@@ -79,6 +81,42 @@ describe('buildSearch', () => {
       lessons: [{ lessonId: ITEM, courseId: COURSE, title: 'Limits', premium: true, topics: ['Limits and continuity'], headings: ['Limits', 'The *squeeze* theorem for $x_1$', 'Practice'] }],
     });
     expect(JSON.stringify(file)).not.toMatch(/secret/i);
+  });
+});
+
+describe('a question with an answer to open', () => {
+  const question = ':::question Secret?\n```\n# secret code\n```\n:::';
+  const lesson = (markdown: string) => ({ lesson_id: ITEM, premium: false, body: { title: 'Limits', markdown }, content_hash: 'a'.repeat(64) });
+  const course = { id: COURSE, slug: 'calculus-one', title: 'Calculus', chapters: [] };
+  const search = (markdown: string) => buildSearch('en', [{ lesson_id: ITEM, course_id: COURSE, premium: false, title: 'Limits', topics: [], markdown }]).lessons[0]?.headings;
+
+  it('is in the lesson, but not in the search file, the outline or on the formula sheet', () => {
+    const markdown = `# Limits\n\n- list\n${question}\n\n:::formula Limit\nText\n:::\n\n${question}`;
+    expect(buildArtifacts({ ...item, bodies: { en: { title: 'Limits', markdown } } }).bundle?.json).toContain('Secret?');
+    expect(search(markdown)).toEqual(['Limits']);
+    expect(buildFormulas('en', course, [lesson(markdown)]).lessons).toEqual([{ lessonId: ITEM, title: 'Limits', markdown: ':::formula Limit\nText\n:::' }]);
+    expect(buildOutline('en', course, [lesson(question)])).not.toHaveProperty('formulas');
+  });
+
+  it.each([
+    ['sv', 'Visa svaret'],
+    ['en', 'Show the answer'],
+  ])('is in the saved preview, in the language of the version (%s)', async (locale, label) => {
+    const { db } = fakeDb(() => [{ item_id: ITEM, version: 1, locale, body: { markdown: question } }]);
+    const { html } = await createContentAdmin(db).previewVersion({ adminId: '01JTESTADM1N0000000000000A', groups: ['cms-editor'] }, ITEM, 1);
+    expect(html).toContain(`<summary>${label}</summary>`);
+  });
+
+  it('keeps a formula off the sheet that holds a question', () => {
+    expect(buildFormulas('en', course, [lesson(`:::formula Title\n${question}\n:::`)]).lessons).toEqual([]);
+  });
+
+  it.each(['', '- list\n', '- list\n\n', '1. list\n   - list\n'])('never has a heading that the search file finds, after %j', (before) => {
+    for (const indent of ['', ' ', '  ', '   ', '    ', '     '])
+      for (const line of ['# secret', '- # secret', '> # secret', '```\n# secret\n```', `${indent}\`\`\`\n# secret\n${indent}\`\`\``]) {
+        const markdown = `${before}:::question Why?\ntext\n${indent}${line}\n:::`;
+        if (questionBlocks(markdown).length > 0) expect(search(markdown), markdown).toEqual([]);
+      }
   });
 });
 

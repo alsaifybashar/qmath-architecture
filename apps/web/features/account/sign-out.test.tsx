@@ -18,12 +18,12 @@ function browserStorage(entries: Record<string, string>) {
 it.each([
   ['signing out', () => SignOut({ label: 'Sign out' }).props.onSubmit],
   ['deleting the account', () => ForgetOnSubmit({ children: null }).props.onSubmit],
-])('%s clears the waiting lessons and every answer draft on this device', (_, handler) => {
-  const storage = browserStorage({ 'qm:progress': '[]', 'qm:exam:exercise:E': '{}', 'qm:consent': 'x' });
+])('%s clears the waiting lessons and every answer draft and set on this device', (_, handler) => {
+  const storage = browserStorage({ 'qm:progress': '[]', 'qm:exam:exercise:U:E': '{}', 'qm:exam:practice:C:T': '{}', 'qm:consent': 'x' });
   vi.stubGlobal('localStorage', storage);
   saveLocal(unsentScope('A'), { Q: { text: '5' } });
   saveLocal('A', { Q: { text: '5' } });
-  expect(Object.keys(storage)).toHaveLength(5);
+  expect(Object.keys(storage)).toHaveLength(6);
   handler()();
   expect(Object.keys(storage)).toEqual(['qm:consent']);
 });

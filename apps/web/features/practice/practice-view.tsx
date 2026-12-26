@@ -9,9 +9,12 @@ import { exerciseMessages, problemText } from '../exercises/messages';
 import { topicsById } from '../dashboard/api';
 import { catalogPath, courseHref, coursesHref, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
+import { useTopicLessons, type TopicLesson } from '../search/topic-lessons';
 import { practiceMessages } from './messages';
 import { clearOthers, loadSaved, newSet, openSet, save, type PracticeSet } from './practice-set';
 import { SetExercises } from './set-exercises';
+
+const SHOWN_LESSONS = 3;
 
 interface Props {
   locale: Locale;
@@ -29,10 +32,12 @@ export function PracticeView({ locale, owner, courseId, topicId }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const catalog = useBundle(catalogPath(locale), isCatalog);
 
+  // Before the set is read, and not again for a new one.
+  useEffect(() => clearOthers(owner), [owner]);
+
   useEffect(() => {
     let live = true;
     setSet(undefined);
-    clearOthers(owner);
     const saved = loadSaved(owner, courseId, topicId);
     void (load.fresh ? newSet(courseId, topicId, saved) : openSet(courseId, topicId, saved)).then((opened) => {
       if (!live) return;
@@ -55,12 +60,14 @@ export function PracticeView({ locale, owner, courseId, topicId }: Props) {
   // The catalogue lists only courses with a lesson in this language.
   const unlisted = loaded !== undefined && course === undefined;
   const name = topicId === undefined ? practiceMessages(locale).wholeCourse : loaded && topicsById(loaded).get(topicId)?.title;
+  const topic = topicId === undefined ? undefined : name;
+  const lessons = useTopicLessons(locale, set?.ok === true && topic !== undefined)(courseId, topic);
   return (
     <div className="qm-panel">
       <h2 ref={heading} tabIndex={-1}>
         {[course, name].filter(Boolean).join(': ') || exerciseMessages(locale).heading}
       </h2>
-      <PracticeBody {...{ locale, owner, courseId, topicId, unlisted, set }} onRetry={() => reload(load.fresh)} onNew={() => reload(true)} />
+      <PracticeBody {...{ locale, owner, courseId, topicId, unlisted, set, lessons }} onRetry={() => reload(load.fresh)} onNew={() => reload(true)} />
     </div>
   );
 }
@@ -83,11 +90,13 @@ export function SetProblem({ locale, problem, onRetry }: { locale: Locale; probl
 interface BodyProps extends Props {
   unlisted?: boolean;
   set: ApiResult<PracticeSet> | undefined;
+  /** Those of the topic. They can arrive after the exercises. */
+  lessons?: readonly TopicLesson[];
   onRetry: () => void;
   onNew: () => void;
 }
 
-export function PracticeBody({ locale, owner, courseId, topicId, unlisted = false, set, onRetry, onNew }: BodyProps) {
+export function PracticeBody({ locale, owner, courseId, topicId, unlisted = false, set, lessons = [], onRetry, onNew }: BodyProps) {
   const m = practiceMessages(locale);
   if (set === undefined) return <p role="status">{exerciseMessages(locale).loading}</p>;
   if (!set.ok) return <SetProblem {...{ locale, onRetry }} problem={set.problem} />;
@@ -95,11 +104,11 @@ export function PracticeBody({ locale, owner, courseId, topicId, unlisted = fals
   return (
     <>
       {saved.repeats ? (
-        <div role="status" className="qm-notice">
-          <p>{exercises.length === 0 ? m.nothingNew : topicId === undefined ? m.onlyRepeats : m.onlyRepeatsTopic}</p>
+        <div className="qm-notice">
+          <p role="status">{exercises.length === 0 ? m.nothingNew : topicId === undefined ? m.onlyRepeats : m.onlyRepeatsTopic}</p>
           <p className="qm-actions">
-            <a className="qm-button" href={unlisted ? coursesHref(locale) : courseHref(locale, courseId)}>
-              {m.toCourse}
+            <a className="qm-button qm-to-lesson" href={lessons[0]?.href ?? (unlisted ? coursesHref(locale) : courseHref(locale, courseId))}>
+              {lessons[0] ? m.toLesson : m.toCourse}
             </a>
             {topicId === undefined || unlisted ? null : <a href={practiceHref(locale, courseId)}>{m.toWholeCourse}</a>}
           </p>
@@ -115,6 +124,17 @@ export function PracticeBody({ locale, owner, courseId, topicId, unlisted = fals
               {m.newSet}
             </button>
           </p>
+          {/* Below everything to press, because the links arrive after the exercises. */}
+          {saved.repeats || lessons.length === 0 ? null : (
+            <p className="qm-actions qm-read-about">
+              <span>{m.readAbout}</span>
+              {lessons.slice(0, SHOWN_LESSONS).map((l) => (
+                <a key={l.href} href={l.href}>
+                  {l.title}
+                </a>
+              ))}
+            </p>
+          )}
         </>
       )}
     </>
