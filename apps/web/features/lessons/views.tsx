@@ -5,7 +5,8 @@ import { useEffect, type CSSProperties } from 'react';
 import { pageTitle } from '../../components/shell/page-metadata';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
-import { catalogPath, findLesson, isCatalog, isLesson, isOutline, outlinePath, practiceHref, tutorHref, type Loaded, type Outline } from './bundles';
+import { LessonSearch } from '../search/views';
+import { catalogPath, courseHref, coursesHref, findLesson, isCatalog, isLesson, isOutline, lessonHref, outlinePath, practiceHref, tutorHref, type Loaded, type Outline } from './bundles';
 import { TickIcon } from './icons';
 import { lessonMessages, type LessonMessages } from './messages';
 import { countDone, lessonsOf, loadCourseCounts, loadDoneLessons, type Counts, type DoneLessons } from './progress';
@@ -18,10 +19,6 @@ const LessonBody = dynamic(() => import('@qmath/render').then((m) => m.LessonBod
 const LessonExercises = dynamic(() => import('../exercises/views').then((m) => m.LessonExercises), { ssr: false });
 // The same for the "Mark as done" button.
 const LessonDone = dynamic(() => import('./lesson-done').then((m) => m.LessonDone), { ssr: false });
-
-const coursesHref = (locale: Locale) => `/${locale}/courses`;
-const courseHref = (locale: Locale, courseId: string) => `${coursesHref(locale)}/${encodeURIComponent(courseId)}`;
-const lessonHref = (locale: Locale, courseId: string, lessonId: string) => `${courseHref(locale, courseId)}/lessons/${encodeURIComponent(lessonId)}`;
 
 /** With billing off (free launch) nothing is for sale: no Premium badge and no upgrade prompt. */
 const useBilling = () => useShown('billing');
@@ -94,6 +91,7 @@ export function CourseCatalog({ locale }: { locale: Locale }) {
   return (
     <>
       <h1>{m.coursesHeading}</h1>
+      <LessonSearch locale={locale} courseTitles={new Map(catalog.state === 'ok' ? catalog.data.courses.map((c) => [c.courseId, c.title]) : [])} />
       {catalog.state !== 'ok' ? (
         <Pending loaded={catalog} missing={m.noCourses} m={m} />
       ) : catalog.data.courses.length === 0 ? (

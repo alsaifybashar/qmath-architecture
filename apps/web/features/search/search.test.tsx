@@ -1,0 +1,102 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LOCALES } from '../../i18n/config';
+import type { Loaded } from '../lessons/bundles';
+import { searchMessages } from './messages';
+import { findLessons, fold, isSearchFile, searchPath, type SearchFile, type SearchLesson } from './search';
+
+const bundle = vi.hoisted(() => ({ search: undefined as unknown }));
+vi.mock('../lessons/use-bundle', () => ({
+  useBundle: (path: string) => (path.endsWith('search.json') ? bundle.search : { state: 'ok', data: { courses: [{ courseId: 'C1', title: 'Calculus', premium: false }] } }),
+}));
+vi.mock('../lessons/use-progress', () => ({ useProgress: () => [undefined, () => undefined] }));
+const { CourseCatalog } = await import('../lessons/views');
+const { loadMarkdown, SearchResults } = await import('./views');
+
+const lesson = (lessonId: string, title: string, topics: string[] = [], headings: string[] = []): SearchLesson => ({ lessonId, courseId: 'C1', title, premium: false, topics, headings });
+const lessons = [
+  lesson('L1', 'Gränsvärden', ['Analys'], ['Definition', "L'Hôpitals regel"]),
+  lesson('L2', 'Kedjeregeln', ['Derivator', 'Översikt'], ['Bevis']),
+  lesson('L3', 'Pólya on problem solving'),
+];
+const ids = (query: string) => findLessons(lessons, query).map((l) => l.lessonId);
+
+describe('findLessons', () => {
+  it.each([
+    ['a title', 'kedje', ['L2']],
+    ['a topic', 'derivator', ['L2']],
+    ['a heading', 'definition', ['L1']],
+    ['any case', 'GRÄNSVÄRDEN', ['L1']],
+    ['a missing accent', 'polya', ['L3']],
+    ['an accent the text lacks', 'dérivator', ['L2']],
+    ['a curly apostrophe', 'l’hopital', ['L1']],
+    ['words from different places, in any order', ' bevis  kedjeregeln ', ['L2']],
+  ])('finds a lesson by %s', (_name, query, expected) => expect(ids(query)).toEqual(expected));
+
+  it.each(['gransvarden', 'oversikt', 'änalys', 'kedjeregeln definition', '', '  '])('finds nothing for %j', (query) => expect(ids(query)).toEqual([]));
+
+  it('keeps only the headings that match', () => {
+    expect(findLessons(lessons, 'gränsvärden hopital')[0]?.headings).toEqual(["L'Hôpitals regel"]);
+    expect(findLessons(lessons, 'gränsvärden')[0]?.headings).toEqual([]);
+  });
+
+  it('keeps å, ä and ö apart from a and o, however they are typed', () => {
+    expect(fold('Å Ä Ö É Ü')).toBe('å ä ö e u');
+    expect(fold('a\u030a a\u0308 o\u0308')).toBe('å ä ö');
+  });
+});
+
+describe('the search file', () => {
+  it('is next to the catalogue and is refused when malformed', () => {
+    expect(searchPath('sv')).toBe('/content/v1/sv/search.json');
+    expect(isSearchFile({ locale: 'sv', lessons })).toBe(true);
+    for (const v of [null, {}, { lessons: [null] }, { lessons: [{ ...lessons[0], headings: undefined }] }, { lessons: [{ ...lessons[0], topics: [1] }] }]) expect(isSearchFile(v)).toBe(false);
+  });
+});
+
+describe('search on the course page', () => {
+  const page = (search: Loaded<SearchFile>) => {
+    bundle.search = search;
+    return renderToStaticMarkup(<CourseCatalog locale="sv" />);
+  };
+  afterEach(() => void (bundle.search = undefined));
+
+  it('shows a labelled field above the courses', () => {
+    const html = page({ state: 'ok', data: { lessons } });
+    expect(html).toMatch(/role="search".*<label>Sök efter en lektion, ett ämne eller en rubrik<input type="search"/);
+    expect(html).toContain('Calculus');
+  });
+
+  it.each<Loaded<SearchFile>>([{ state: 'error', missing: true }, { state: 'error' }, { state: 'loading' }])('hides the search and keeps the courses for %j', (state) => {
+    const html = page(state);
+    expect(html).not.toContain('role="search"');
+    expect(html).toContain('Calculus');
+  });
+
+  const results = (Markdown: Awaited<ReturnType<typeof loadMarkdown>>) =>
+    renderToStaticMarkup(<SearchResults locale="sv" lessons={findLessons(lessons, 'bevis')} courseTitles={new Map([['C1', 'Calculus']])} Markdown={Markdown} />);
+
+  it('renders the headings as Markdown once the renderer has loaded', () => {
+    expect(results(({ text }) => <i>{text}</i>)).toContain('<i>Bevis</i>');
+  });
+
+  it('shows plain headings, and never throws, when the renderer cannot load', async () => {
+    vi.doMock('../exams/stem', () => {
+      throw new Error('offline');
+    });
+    const renderer = await loadMarkdown();
+    vi.doUnmock('../exams/stem');
+    expect(renderer).toBeUndefined();
+    expect(results(renderer)).toContain('I lektionen: Bevis');
+  });
+
+  it('links a result to its lesson, with its course, topics and headings', () => {
+    const html = results(undefined);
+    expect(html).toContain('<a href="/sv/courses/C1/lessons/L2">Kedjeregeln</a>');
+    expect(html.replace(/<[^>]+>/g, '')).toBe('KedjeregelnCalculusÄmnen: Derivator, ÖversiktI lektionen: Bevis');
+  });
+
+  it('has every string in both locales', () => {
+    for (const m of LOCALES.map(searchMessages)) for (const n of [0, 1, 2]) for (const v of Object.values(m)) expect(typeof v === 'function' ? v(n) : v).toMatch(/\S/);
+  });
+});

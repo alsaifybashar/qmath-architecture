@@ -6,7 +6,7 @@ import { toCatalog, type Locale, type OutlineCourse } from '../domain/catalog.js
 import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
 import { emitContentPublished } from '../events/producers.js';
 import { catalogRows } from '../repo/content-repo.js';
-import { buildArtifacts, buildOutline, PublishRejected, type OutlineLesson, type PublishItem } from './bundle.js';
+import { buildArtifacts, buildOutline, buildSearch, PublishRejected, type OutlineLesson, type PublishItem, type SearchRow } from './bundle.js';
 
 export { PublishRejected } from './bundle.js';
 
@@ -106,6 +106,41 @@ async function writeOutlines(tx: Sql, store: PublishStore, courseId: string): Pr
   return paths;
 }
 
+/**
+ * One file per locale over every course, so the course page finds a lesson without an API call. A lesson has the topics
+ * of its live exercises too: the CMS sets topics on exercises, not on lessons.
+ */
+async function writeSearch(tx: Sql, store: PublishStore): Promise<string[]> {
+  const paths: string[] = [];
+  for (const locale of LOCALES) {
+    const { rows } = await tx.query<SearchRow>(
+      `with exercise_topics as materialized (
+         select v.body ->> 'lessonId' as lesson_id, unnest(e.topic_ids) as topic_id
+           from content.items e
+           join content.item_versions v on v.item_id = e.id and v.locale = $1 and v.status = 'published'
+          where e.item_type = 'exercise' and e.unpublished_at is null
+       )
+       select i.id as lesson_id, i.course_id, i.premium, coalesce(v.body ->> 'title', '') as title, coalesce(v.body ->> 'markdown', '') as markdown,
+              array(select t.title ->> $1::text from content.topics t
+                     where t.course_id = i.course_id
+                       and (t.id = any(i.topic_ids) or t.id in (select x.topic_id from exercise_topics x where x.lesson_id = i.id))
+                     order by t.id) as topics
+         from content.items i
+         join content.courses c on c.id = i.course_id and c.archived_at is null
+         join content.item_versions v
+           on v.item_id = i.id and v.locale = $1 and v.status = 'published'
+          and v.version = (case $1::text when 'sv' then i.published_version_sv else i.published_version_en end)
+        where i.item_type = 'lesson' and i.unpublished_at is null
+        order by c.slug, i.position, i.id`,
+      [locale],
+    );
+    const search = `${locale}/search.json`;
+    await store.putPublic(search, JSON.stringify(buildSearch(locale, rows)));
+    paths.push(`/content/v1/${search}`);
+  }
+  return paths;
+}
+
 async function writeCatalogs(tx: Sql, store: PublishStore): Promise<string[]> {
   const paths: string[] = [];
   // Catalogues last (README §5.2): until they change, readers keep the previous, still valid, set.
@@ -120,7 +155,7 @@ async function writeCatalogs(tx: Sql, store: PublishStore): Promise<string[]> {
 /**
  * The content publisher (README §5.2, events.md §3): drains `content_publish`, one `{jobId}` at a time under an advisory
  * lock taken before the first read, so only one publisher runs and the others use up no reads. A job runs in one transaction: it marks the version published, writes the immutable
- * bundle and packs, then the outlines and catalogues, then emits `content.published` and archives the message. Any error
+ * bundle and packs, then the outlines, search files and catalogues, then emits `content.published` and archives the message. Any error
  * rolls the database back, so the job and the old catalogue stay as they were; Storage keys are content-hashed or
  * per-version, so a retry rewrites the same objects. A transient error retries until the fifth read, then the job is
  * `failed` and the message dead-letters on its next read (alarm), also when the fifth attempt died without a trace. A `PublishRejected` fails and dead-letters the job at once.
@@ -213,6 +248,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     }
 
     const purge = job.item_type === 'lesson' ? await writeOutlines(tx, deps.store, job.course_id) : [];
+    if (job.item_type === 'lesson' || job.item_type === 'exercise') purge.push(...(await writeSearch(tx, deps.store)));
     // An exercise or exam question can bring the first live use of a topic, or take away the last one.
     if (job.item_type === 'lesson' || GRADED_ITEM_TYPES.includes(job.item_type)) purge.push(...(await writeCatalogs(tx, deps.store)));
     await tx.query(`update content.publish_jobs set status = 'succeeded', error_code = null, finished_at = now() where id = $1`, [jobId]);
@@ -236,6 +272,20 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     return { outcome: 'succeeded', purge };
   }
 
+  /**
+   * A job that finally fails may already have written its search files, and an admin cannot unpublish what the database
+   * never published. So they are written again from the rolled-back state. Best effort: the job has failed either way.
+   * shortcut: with Storage still down they stay wrong until the next lesson or exercise job; retry from a job if that happens.
+   */
+  async function restoreSearch(): Promise<void> {
+    try {
+      const paths = await system(async (tx) => ((await tx.query<{ ok: boolean }>(JOB_LOCK)).rows[0]?.ok ? writeSearch(tx, deps.store) : []));
+      if (paths.length > 0) await deps.purge(paths);
+    } catch {
+      // The job's own error is the one to report.
+    }
+  }
+
   async function handle(msg: QueueMessage): Promise<{ outcome: PublishOutcome; jobId?: string; errorCode?: string }> {
     const msgId = String(msg.msg_id);
     const jobId = jobIdOf(msg.message);
@@ -251,6 +301,8 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       const rejected = error instanceof PublishRejected;
       const errorCode = rejected ? error.code : 'PUBLISH_ERROR';
       const final = rejected || msg.read_ct >= MAX_READS;
+      // A rejected job wrote nothing. Before the status, so a crash here leaves the job for nextMessage, which restores them too.
+      if (final && !rejected) await restoreSearch();
       // If this write fails too, the message comes back after the visibility timeout; nextMessage fails the job after the last read.
       await system(async (tx) => {
         await tx.query(
@@ -269,17 +321,18 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
   const nextMessage = () =>
     system(async (tx) => {
       // No visibility check: under the drain lock, nobody is still working on a message that used its last read.
-      await tx.query(
+      const died = await tx.query(
         `update content.publish_jobs set status = 'failed', error_code = 'PUBLISH_ERROR', finished_at = now()
           where status in ('queued', 'running')
-            and id in (select message ->> 'jobId' from pgmq.q_${QUEUE} where read_ct >= $1)`,
+            and id in (select message ->> 'jobId' from pgmq.q_${QUEUE} where read_ct >= $1)
+          returning id`,
         [MAX_READS],
       );
       const { rows } = await tx.query<QueueMessage>(`select msg_id, read_ct, message from content.read_events(1, $1, $2, '${QUEUE}')`, [
         VISIBILITY_SEC,
         MAX_READS,
       ]);
-      return rows[0];
+      return { msg: rows[0], died: died.rows.length > 0 };
     });
 
   return async function drain(): Promise<PublishResult> {
@@ -293,7 +346,8 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
           result.busy += 1;
           break;
         }
-        const msg = await nextMessage();
+        const { msg, died } = await nextMessage();
+        if (died) await restoreSearch();
         if (!msg) break;
         result.read += 1;
         const { outcome, jobId, errorCode } = await handle(msg);

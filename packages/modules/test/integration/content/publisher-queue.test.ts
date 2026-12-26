@@ -123,6 +123,21 @@ describe.skipIf(url === undefined)('a publish message on its last read against P
     expect([await count('q_content_publish'), await count('q_content_publish_dlq')]).toEqual([0, 1]);
   });
 
+  it('a final failure after the search files were written takes the lesson out of them again', async () => {
+    const files = new Map<string, string>();
+    const putPublic = async (key: string, json: string) => {
+      if (key === 'en/catalog.json') throw new Error('storage down');
+      files.set(key, json);
+    };
+    const publish = createContentPublisher({ db: ctx.db, store: { ...store, putPublic }, purge: noop });
+    await setReads(3);
+    expect(await publish()).toMatchObject({ retried: 1 });
+    expect(files.get('en/search.json')).toContain(itemId);
+    await setReads(4);
+    expect(await publish()).toMatchObject({ failed: 1 });
+    expect(files.get('en/search.json')).not.toContain(itemId);
+  });
+
   it('a fifth attempt that died fails the job when the message is dead-lettered, so the item can be published again', async () => {
     await setReads(5);
     await expect(requestPublish()).rejects.toMatchObject({ code: 'CONFLICT' });
@@ -133,5 +148,64 @@ describe.skipIf(url === undefined)('a publish message on its last read against P
 
     await requestPublish();
     expect(await publish()).toMatchObject({ read: 1, succeeded: 1 });
+  });
+});
+
+describe.skipIf(url === undefined)('the public search files against Postgres', () => {
+  const author: AdminIdentity = { adminId: ulid(), groups: ['cms-editor'] };
+  const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
+  const correlationId = 'corr-publisher-search-0001';
+
+  it('hold the published lessons of each language with their own and their exercise topics and headings, no lesson text, and lose an unpublished one', async () => {
+    const { db, owner, rollback } = await rolledBackContentDb(url as string);
+    try {
+      await owner.query('delete from pgmq.q_content_publish');
+      const cms = createContentAdmin(db);
+      const files = new Map<string, string>();
+      const publish = createContentPublisher({ db, store: { ...store, putPublic: async (key, json) => void files.set(key, json) }, purge: noop });
+      const { courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } });
+      const { topicId } = await cms.createTopic(author, courseId, { title: { en: 'Sums', sv: 'Summor' } });
+      const search = (locale: string) => (JSON.parse(files.get(`${locale}/search.json`) ?? '') as { lessons: { courseId: string }[] }).lessons.filter((l) => l.courseId === courseId);
+      const lesson = async (premium: boolean) =>
+        (await cms.createLesson(author, courseId, { title: { en: 'Synthetic lesson', sv: 'Syntetisk lektion' }, premium })).itemId;
+      const draft = (itemId: string, locale: 'en' | 'sv', body: string) => cms.createVersion(author, itemId, { locale, body, changeNote: 'first draft' });
+      const goLive = async (itemId: string, version: number) => {
+        await cms.submitVersion(author, itemId, version);
+        await cms.approveVersion(approver, itemId, version);
+        await cms.publishVersion(approver, itemId, version, { correlationId });
+        expect((await publish()).succeeded).toBe(1);
+      };
+
+      const [premium, free, unpublished] = [await lesson(true), await lesson(false), await lesson(false)];
+      // The CMS sets no topics on a lesson, but the dev seed does.
+      await owner.query('update content.items set topic_ids = $2 where id = $1', [free, [topicId]]);
+      await draft(unpublished, 'en', '# Secret draft');
+      for (const [itemId, locale, body] of [
+        [premium, 'en', '# Adding\n\nSecret premium text'],
+        [premium, 'sv', '# Addera\n\nSecret premium text'],
+        [free, 'en', '# Counting\n\nText'],
+      ] as const) {
+        await goLive(itemId, (await draft(itemId, locale, body)).version);
+      }
+      expect(search('sv')).toMatchObject([{ lessonId: premium, topics: [] }]);
+      const both = { en: 'Secret 2 + 2', sv: 'Secret 2 + 2' };
+      const exercise = await cms.createExercise(author, courseId, { type: 'numeric', stem: both, answerKey: 4, tolerance: 0.01, solution: both, lessonId: premium, topicIds: [topicId] });
+      await goLive(exercise.questionId, 1);
+      await draft(free, 'en', '# Secret next version');
+
+      const entry = (lessonId: string, isPremium: boolean, title: string, topic: string, heading: string) => ({ lessonId, courseId, title, premium: isPremium, topics: [topic], headings: [heading] });
+      const live = [entry(premium, true, 'Synthetic lesson', 'Sums', 'Adding'), entry(free, false, 'Synthetic lesson', 'Sums', 'Counting')];
+      expect(search('en')).toHaveLength(2);
+      expect(search('en')).toEqual(expect.arrayContaining(live));
+      expect(search('sv')).toEqual([entry(premium, true, 'Syntetisk lektion', 'Summor', 'Addera')]);
+      expect([...files.values()].join()).not.toContain('Secret');
+
+      await cms.unpublishItem(approver, premium, { correlationId });
+      expect((await publish()).succeeded).toBe(1);
+      expect(search('en')).toEqual([live[1]]);
+      expect(search('sv')).toEqual([]);
+    } finally {
+      await rollback();
+    }
   });
 });
