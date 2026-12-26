@@ -1,3 +1,32 @@
+/* A long formula scrolls inside its title or box. The padding keeps its height. */
+.qm-formula-test :is(h2, li > span) {
+  padding-block: var(--qm-space-1);
+}
+
+.qm-formula-test :is(h2, li > span, .qm-formula) {
+  overflow: auto hidden;
+  overflow-wrap: anywhere;
+}
+
+.qm-formula-test h2 {
+  margin-block: var(--qm-space-4) var(--qm-space-2);
+  scroll-margin-top: var(--qm-space-4);
+}
+
+.qm-formula-test li > span {
+  display: block;
+}
+
+.qm-formula-test li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.qm-formula-print {
+  display: none;
+}
+
 /* Loaded by the formula sheet only, so the print rules may name the shell. */
 @page {
   size: A4;
@@ -20,8 +49,13 @@
   .qm-app-nav,
   .qm-skip-link,
   .qm-back,
+  .qm-formula-test,
   .qm-formulas button {
     display: none;
+  }
+
+  .qm-formula-print {
+    display: block;
   }
 
   /* The space that the hidden consent banner keeps free would print an empty page. */
