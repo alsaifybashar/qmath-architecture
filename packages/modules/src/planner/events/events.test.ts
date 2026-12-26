@@ -56,16 +56,13 @@ describe('planner handlers (events.md §3, §5)', () => {
     expect(calls.find((c) => c.text.includes('insert into planner.habit_days'))?.values[2]).toBe('2026-12-13');
   });
 
-  it('pauses reminders on user.deletion.requested and resumes only for the same request', async () => {
-    const paused = recorder();
-    await run('user.deletion.requested', paused.tx, { data: { erasureRequestId: 'er_2' } });
-    expect(paused.calls[0]?.text).toContain('insert into planner.reminder_pauses');
-    expect(paused.calls[0]?.values).toEqual([USER, 'b2c', 'er_2']);
-
-    const resumed = recorder();
-    await run('user.deletion.cancelled', resumed.tx, { data: { erasureRequestId: 'er_1' } });
-    expect(resumed.calls[0]?.text).toContain('erasure_request_id = $2');
-    expect(resumed.calls[0]?.values).toEqual([USER, 'er_1']);
+  // Which event wins is decided in SQL: test/integration/planner/events.test.ts runs every order.
+  it.each([['user.deletion.requested', 'false'], ['user.deletion.cancelled', 'true']] as const)('%s stores the pause state with the event time', async (type, cancelled) => {
+    const { tx, calls } = recorder();
+    await run(type, tx, { data: { erasureRequestId: 'er_2' } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.text).toContain(`values ($1, $2, $3, ${cancelled}, $4)`);
+    expect(calls[0]?.values).toEqual([USER, 'b2c', 'er_2', eventFixtures[type].meta.occurredAt]);
   });
 
   it('user.updated and profile.mastery.updated change nothing', async () => {

@@ -47,7 +47,7 @@ export async function runReminders(db: ModuleDb, nowMs = Date.now()): Promise<Jo
          select reminder_id from planner.reminders
           where fired_at is null and due_at <= $1
             and not exists (select 1 from planner.tombstones t where t.user_id = planner.reminders.user_id)
-            and not exists (select 1 from planner.reminder_pauses p where p.user_id = planner.reminders.user_id)
+            and not exists (select 1 from planner.reminder_pauses p where p.user_id = planner.reminders.user_id and not p.cancelled)
           order by due_at limit $2 for update skip locked
        )
        update planner.reminders r set fired_at = $1
@@ -91,7 +91,7 @@ export async function runDailyDigest(db: ModuleDb, nowMs = Date.now()): Promise<
       `select distinct on (user_id) user_id, item_id, type, title, due_at from planner.items
         where completed_at is null and (due_at at time zone 'Europe/Stockholm')::date = $1::date
           and not exists (select 1 from planner.tombstones t where t.user_id = planner.items.user_id)
-          and not exists (select 1 from planner.reminder_pauses p where p.user_id = planner.items.user_id)
+          and not exists (select 1 from planner.reminder_pauses p where p.user_id = planner.items.user_id and not p.cancelled)
         order by user_id, due_at, item_id`,
       [today],
     );

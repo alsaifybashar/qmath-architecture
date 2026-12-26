@@ -52,7 +52,7 @@ const url = process.env['QMATH_TEST_DATABASE_URL'];
 
 // Planner tables with user rows that the export leaves out, and why. A new user table must be exported or listed here.
 const NOT_EXPORTED: Record<string, string> = {
-  reminder_pauses: 'operational flag that exists only during the erasure grace period',
+  reminder_pauses: 'operational flag of an erasure request: until the erasure, or 35 days after its cancellation',
   idempotency_keys: 'replay cache of API responses, expires after 24 h',
 };
 const EXPORTED_AS: Record<string, string> = { items: 'items', reminders: 'items', habit_days: 'habitDays', streaks: 'streak', ical_tokens: 'icalFeeds' };
@@ -134,6 +134,9 @@ describe.skipIf(url === undefined)('plannerPrivacy against Postgres as qm_planne
         ($2, $3, 'task', 'Recent done', now() - interval '2 months', now() - interval '11 months')`, [ulid('T5'), ulid('T6'), kept]);
       await client.query(`insert into planner.ical_tokens (token_id, user_id, token_sha256, revoked_at)
         values ($1, $2, sha256(convert_to('old-' || $2, 'utf8')), now() - interval '31 days')`, [ulid('K5'), kept]);
+      const cancelled = [ulid('P5'), ulid('P6')];
+      await client.query(`insert into planner.reminder_pauses (user_id, erasure_request_id, cancelled, updated_at) values
+        ($1, 'req-5', true, now() - interval '34 days'), ($2, 'req-6', true, now() - interval '36 days')`, cancelled);
       await client.query('insert into planner.tombstones (user_id) values ($1)', [gone]);
       await client.query('select planner.purge_retention()');
 
@@ -141,6 +144,8 @@ describe.skipIf(url === undefined)('plannerPrivacy against Postgres as qm_planne
         (await client.query<{ id: string }>(`select ${column} as id from planner.${table} where user_id = $1 order by 1`, [kept])).rows.map((r) => r.id);
       expect(await ids('items', 'item_id')).toEqual([ulid('T3'), ulid('T6')].sort());
       expect(await ids('ical_tokens', 'token_id')).toEqual([ulid('K3')]);
+      expect(await countFor(client, 'reminder_pauses', kept)).toBe(1);
+      expect(await Promise.all(cancelled.map((user) => countFor(client, 'reminder_pauses', user)))).toEqual([1, 0]);
       for (const t of await userTables(client)) {
         if (t !== 'idempotency_keys') expect(await countFor(client, t, gone), t).toBe(0);
       }

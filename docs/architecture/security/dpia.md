@@ -56,6 +56,7 @@ From README §11.5, enforced as described in [`retention.md`](../../operations/r
 |---|---|---|
 | Account and profile | Account lifetime; inactive 24 months → warning → erasure | Erasure flow. The date of last activity is recorded at sign-in and token refresh, at most once a day. The inactivity job is not built: accepted for launch with a dated task within 6 months (D-07) |
 | Learning data, learner profile, planner, city | Account lifetime (completed planner items 12 months) | Erasure handlers; module retention jobs |
+| Reminder pause of an erasure request (IDs, state and time only) | Until the erasure; 35 days after a cancellation | Erasure handler; `planner-retention` |
 | Raw analytics and device signals | 30 days | `analytics-retention` |
 | Curated pseudonymous analytics | 24 months | `analytics-retention` |
 | Anonymous aggregates (k ≥ 10) | Indefinite | Not purged |

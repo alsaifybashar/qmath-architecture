@@ -173,7 +173,8 @@ Student DELETE /profile/v1/me (auth_time ≤ 5 min)    or    Admin DELETE /admin
   ├─► billing: cancel Stripe subscription immediately (no renewal during grace)
   ├─► planner: pause reminders
   └─► notifications: confirmation email ("deletion scheduled; contact support to cancel")
-  (Cancel within grace: admin POST /gdpr/requests/{id}/cancel → user.deletion.cancelled, unban)
+  (Cancel within grace: admin POST /gdpr/requests/{id}/cancel → user.deletion.cancelled, unban;
+   planner resumes reminders. The two events may arrive in any order: the newest by meta.occurredAt counts)
 
 T+7d  erasure-execute job (hourly): dsr status IN_PROGRESS, outbox → user.deleted
   │   fan-out (one queue per module, idempotent on erasureRequestId)

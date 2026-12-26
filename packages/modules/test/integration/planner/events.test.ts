@@ -32,6 +32,23 @@ async function itemWithReminder(owner: pg.Client, userId: string, itemId: string
   );
 }
 
+/** The time of the n-th step of an erasure history. */
+const minute = (n: number) => ({ occurredAt: new Date(NOW_MS - DAY + n * 60_000) });
+
+const permutations = <T>(list: T[]): T[][] =>
+  list.length < 2 ? [list] : list.flatMap((x, i) => permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [x, ...rest]));
+
+/** Request, cancellation, second request, its cancellation. An admin's request can open last and still have the lower ID. */
+const erasureHistory = (userId: string, idsInOrder: boolean) => {
+  const [first, second] = idsInOrder ? [id(123), id(124)] : [id(124), id(123)];
+  return [
+    event('user.deletion.requested', { userId, erasureRequestId: first }, minute(1)),
+    event('user.deletion.cancelled', { userId, erasureRequestId: first }, minute(2)),
+    event('user.deletion.requested', { userId, erasureRequestId: second }, minute(3)),
+    event('user.deletion.cancelled', { userId, erasureRequestId: second }, minute(4)),
+  ];
+};
+
 describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
   it('records habit days once per eventId, emits study.streak.updated on a change only, and drops tombstoned users', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
@@ -89,18 +106,18 @@ describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
       await emptyQueue(owner);
       await itemWithReminder(owner, A, id(121), id(122));
       const [older, newer] = [id(123), id(124)];
-      await send(owner, event('user.deletion.requested', { userId: A, erasureRequestId: older }));
-      await send(owner, event('user.deletion.requested', { userId: A, erasureRequestId: newer }));
+      await send(owner, event('user.deletion.requested', { userId: A, erasureRequestId: older }, minute(1)));
+      await send(owner, event('user.deletion.requested', { userId: A, erasureRequestId: newer }, minute(3)));
       expect((await consume()).body).toMatchObject({ handled: 2, failed: 0 });
       await runReminders(db, NOW_MS);
       expect(await outbox(owner, 'planner.reminder.due', A)).toEqual([]);
 
-      await send(owner, event('user.deletion.cancelled', { userId: A, erasureRequestId: older }));
+      await send(owner, event('user.deletion.cancelled', { userId: A, erasureRequestId: older }, minute(2)));
       expect((await consume()).body).toMatchObject({ handled: 1 });
       await runReminders(db, NOW_MS);
       expect(await outbox(owner, 'planner.reminder.due', A)).toEqual([]);
 
-      await send(owner, event('user.deletion.cancelled', { userId: A, erasureRequestId: newer }));
+      await send(owner, event('user.deletion.cancelled', { userId: A, erasureRequestId: newer }, minute(4)));
       expect((await consume()).body).toMatchObject({ handled: 1 });
       await runReminders(db, NOW_MS);
       const due = await outbox(owner, 'planner.reminder.due', A);
@@ -110,6 +127,110 @@ describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
       // Marked fired with the event: a second run sends nothing.
       await runReminders(db, NOW_MS);
       expect(await outbox(owner, 'planner.reminder.due', A)).toHaveLength(1);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('follows the newest erasure event in every order of two requests and their cancellations, with duplicates and a replay', { timeout: 60_000 }, async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('planner');
+      const { consume } = consumerFor(db, NOW_MS);
+      await emptyQueue(owner);
+      const drain = async () => {
+        for (;;) {
+          const { body } = await consume();
+          expect(body).toMatchObject({ failed: 0, 'dead-lettered': 0 });
+          if ((body as { read: number }).read === 0) return;
+        }
+      };
+      // Every order of the first 1, 2, 3 and 4 events, one student each. The last event of the history is the truth.
+      let n = 1000;
+      const students = [true, false].flatMap((idsInOrder) =>
+        [1, 2, 3, 4].flatMap((length) =>
+          permutations([0, 1, 2, 3].slice(0, length)).map((order) => {
+            const userId = id(n++);
+            const history = erasureHistory(userId, idsInOrder);
+            return { userId, name: `${order.join()} ${idsInOrder}`, paused: length % 2 === 1, events: order.map((i) => history[i] as object) };
+          }),
+        ),
+      );
+      expect(students).toHaveLength(66);
+      for (const [i, s] of students.entries()) await itemWithReminder(owner, s.userId, id(2000 + i), id(3000 + i));
+      const paused = async () => {
+        const open = await rows(owner, 'select user_id from planner.reminder_pauses where not cancelled');
+        return students.filter((s) => open.some((r) => r.user_id === s.userId)).map((s) => s.name);
+      };
+      const expected = students.filter((s) => s.paused).map((s) => s.name);
+
+      // One event per student and batch, so the order within a batch does not matter.
+      for (let step = 0; step < 4; step += 1) {
+        for (const s of students) for (const e of s.events.slice(step, step + 1)) await send(owner, e);
+        await drain();
+      }
+      expect(await paused()).toEqual(expected);
+
+      for (const s of students) for (const e of s.events) await send(owner, e);
+      await drain();
+      expect(await paused()).toEqual(expected);
+
+      // A replay after the processed-event keys are gone (7 days).
+      await owner.query('delete from planner.processed_events');
+      for (const s of students) for (const e of s.events) await send(owner, e, { 'replay-name': 'it-replay' });
+      await drain();
+      expect(await paused()).toEqual(expected);
+
+      await runReminders(db, NOW_MS);
+      const reminded = await rows(owner, `select envelope -> 'data' ->> 'userId' as u from planner.outbox where detail_type = 'planner.reminder.due'`);
+      expect(students.filter((s) => !reminded.some((r) => r.u === s.userId)).map((s) => s.name)).toEqual(expected);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('keeps the student paused when a cancellation and the next request share a second', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const { consume } = consumerFor(dbFor('planner'), NOW_MS);
+      await emptyQueue(owner);
+      for (const [userId, order] of [[A, [0, 1]], [B, [1, 0]]] as const) {
+        const events = [
+          event('user.deletion.cancelled', { userId, erasureRequestId: id(123) }, minute(1)),
+          event('user.deletion.requested', { userId, erasureRequestId: id(124) }, minute(1)),
+        ];
+        for (const i of order) {
+          await send(owner, events[i] as object);
+          expect((await consume()).body).toMatchObject({ handled: 1 });
+        }
+        expect(await rows(owner, 'select erasure_request_id, cancelled from planner.reminder_pauses where user_id = $1', [userId])).toEqual([
+          { erasure_request_id: id(124), cancelled: false },
+        ]);
+      }
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('leaves no pause after user.deleted, wherever it arrives among the requests and the cancellation', { timeout: 60_000 }, async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const { consume } = consumerFor(dbFor('planner'), NOW_MS);
+      await emptyQueue(owner);
+      for (const [i, order] of permutations([0, 1, 2, 3]).entries()) {
+        const userId = id(1000 + i);
+        const events = [...erasureHistory(userId, true).slice(0, 3), event('user.deleted', { userId, erasureRequestId: id(124) }, minute(5))];
+        for (const step of order) {
+          await send(owner, events[step] as object);
+          expect((await consume()).body).toMatchObject({ read: 1, failed: 0 });
+        }
+        expect(await rows(owner, 'select 1 from planner.reminder_pauses where user_id = $1', [userId]), order.join()).toEqual([]);
+        await owner.query('delete from planner.processed_events');
+        for (const e of events) await send(owner, e, { 'replay-name': 'it-replay' });
+        expect((await consume()).body).toMatchObject({ read: 4, tombstoned: 4 });
+        expect(await rows(owner, 'select 1 from planner.reminder_pauses where user_id = $1', [userId]), order.join()).toEqual([]);
+        expect(await outbox(owner, 'gdpr.erasure.completed', userId), order.join()).toHaveLength(1);
+      }
     } finally {
       await rollback();
     }
@@ -178,11 +299,11 @@ describe.skipIf(url === undefined)('planner jobs against Postgres', () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       const db = dbFor('planner');
-      const C = id(103);
+      const [C, D] = [id(103), id(104)];
       // 2026-12-16 is CET (UTC+1): 05:30Z is 06:30 and 18:30Z is 19:30 in Stockholm.
       const digestAt = Date.UTC(2026, 11, 16, 5, 30);
       const riskAt = Date.UTC(2026, 11, 16, 18, 30);
-      for (const [user, item] of [[A, id(141)], [B, id(142)], [C, id(143)]] as const) {
+      for (const [user, item] of [[A, id(141)], [B, id(142)], [C, id(143)], [D, id(145)]] as const) {
         await owner.query(`insert into planner.items (item_id, user_id, tenant_id, type, title, due_at) values ($1, $2, 'b2c', 'task', $3, '2026-12-16T15:00:00Z')`, [
           item,
           user,
@@ -192,6 +313,7 @@ describe.skipIf(url === undefined)('planner jobs against Postgres', () => {
       }
       await owner.query('insert into planner.tombstones (user_id) values ($1)', [B]);
       await owner.query('insert into planner.reminder_pauses (user_id, tenant_id, erasure_request_id) values ($1, $2, $3)', [C, 'b2c', id(144)]);
+      await owner.query('insert into planner.reminder_pauses (user_id, erasure_request_id, cancelled) values ($1, $2, true)', [D, id(146)]);
 
       expect(await runDailyDigest(db, digestAt + 3_600_000)).toEqual({ emitted: 0, skipped: 0 });
       await runDailyDigest(db, digestAt);
@@ -199,6 +321,7 @@ describe.skipIf(url === undefined)('planner jobs against Postgres', () => {
       expect(digest.map((e) => e.data)).toEqual([
         expect.objectContaining({ itemId: id(141), reminderId: 'digest:2026-12-16', kind: 'digest', dueAt: '2026-12-16T15:00:00Z', title: 'x'.repeat(120) }),
       ]);
+      expect(await outbox(owner, 'planner.reminder.due', D)).toHaveLength(1);
       expect([...(await outbox(owner, 'planner.reminder.due', B)), ...(await outbox(owner, 'planner.reminder.due', C))]).toEqual([]);
 
       expect(await runStreakAtRisk(db, riskAt - 3_600_000)).toEqual({ emitted: 0 });
