@@ -156,6 +156,16 @@
   width: 100%;
 }
 
+.qm-dash summary {
+  padding-block: 0.625rem;
+  margin-top: var(--qm-space-3);
+  cursor: pointer;
+}
+
+.qm-dash select {
+  max-width: 100%;
+}
+
 .qm-dash-half[data-strong='true'] {
   --qm-meter: var(--qm-good);
 }
@@ -198,6 +208,11 @@
 }
 
 @media (min-width: 72rem) {
+  /* Progress stays beside the next step, above the full-width exam card between them. */
+  .qm-dash {
+    grid-auto-flow: dense;
+  }
+
   .qm-dash-next {
     grid-column: span 7;
   }
