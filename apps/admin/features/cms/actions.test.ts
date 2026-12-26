@@ -62,7 +62,7 @@ vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route', 
 vi.doMock('../../app/api/admin/v1/cms/exam-templates/[templateId]/route', () => ({ PUT: vi.fn() }));
 
 const { BATCH_MAX } = await import('./batch-limits');
-const { fieldName } = await import('./error-text');
+const { fieldName, formField } = await import('./error-text');
 const { cmsMessages } = await import('./messages');
 const { attachItem, cmsAction, importFile, runBatch, saveDraft, saveQuestion, saveTemplate } = await import('./actions');
 const ID = '01JTESTCMS00000000000000A1';
@@ -191,6 +191,8 @@ describe('cmsAction', () => {
     );
     reply = { ok: false, status: 409, code: 'CONFLICT', extra: { missing: ['emptyToleranceAndUnits'] } };
     await expect(cmsAction(form({ action: 'publish', itemId: ID, version: '2', code: '123456' }))).rejects.toThrow('error=CONFLICT&missing=emptyToleranceAndUnits&');
+    reply = { ok: false, status: 409, code: 'CONFLICT', extra: { missing: ['variables', 'examOnly'] } };
+    await expect(cmsAction(form({ action: 'publish', itemId: ID, version: '2', code: '123456' }))).rejects.toThrow('error=CONFLICT&missing=variables,examOnly&');
   });
 
   it('shows the route refusal of a self-approval with the audit reference', async () => {
@@ -443,6 +445,90 @@ describe('saveQuestion', () => {
     reply = { ok: true, body: { questionId: ID } };
     await expect(saveQuestion({}, form({ ...fields, type: 'symbolic', answerKey: '42', tolerance: '', questionId: ID }))).rejects.toThrow('done=question');
     expect((calls[0]?.init.body as { answerKey: unknown }).answerKey).toBe('42');
+  });
+
+  describe('with random numbers', () => {
+    const random = { ...fields, stemEn: 'Compute {{a}} times {{b}}.', stemSv: 'Beräkna {{a}} gånger {{b}}.', answerKey: 'a*b', tolerance: '', solutionEn: 'It is {{a*b}}.', solutionSv: 'Det är {{a*b}}.', variables: 'a = 2 to 9\nb = -5 to 5 step 0.5 not 0, 1', questionId: ID };
+    const variables = [{ name: 'a', min: 2, max: 9, step: 1 }, { name: 'b', min: -5, max: 5, step: 0.5, exclude: [0, 1] }];
+    const symbolic = { ...random, type: 'symbolic', answerKey: 'a*x + b' };
+    const sent = async (over: Record<string, string>) => {
+      reply = { ok: true, body: { questionId: ID } };
+      await expect(saveQuestion({}, form({ ...random, ...over }))).rejects.toThrow('done=question');
+      return calls.pop()?.init.body as Record<string, unknown>;
+    };
+
+    it('sends them with the key as an expression, for a numeric and a symbolic question', async () => {
+      expect(await sent({})).toMatchObject({ type: 'numeric', answerKey: 'a*b', variables });
+      expect(await sent({ answerKey: '4' })).toMatchObject({ answerKey: '4', variables });
+      expect(await sent(symbolic)).toMatchObject({ type: 'symbolic', answerKey: 'a*x + b', variables });
+    });
+
+    it('sends none when the field is emptied, and none for a type without the field', async () => {
+      const plain = await sent({ variables: ' \n', answerKey: '4' });
+      expect(plain).not.toHaveProperty('variables');
+      expect(plain['answerKey']).toBe(4);
+      expect(await sent({ type: 'tf', answerKey: 'true' })).not.toHaveProperty('variables');
+    });
+
+    it.each([
+      ['en', 'Random numbers: Line 2, "b = 1 till 3", cannot be read. Write for example "a = 2 to 9"'],
+      ['sv', 'Slumptal: Rad 2, "b = 1 till 3", går inte att läsa. Skriv till exempel ”a = 2 to 9”'],
+    ])('refuses a line that cannot be read, by its number and at its field (%s)', async (lang, text) => {
+      locale = lang;
+      for (const intent of ['', 'examples']) {
+        const state = await saveQuestion({}, form({ ...random, variables: 'a = 2 to 9\nb = 1 till 3', intent }));
+        expect(state).toMatchObject({ error: intent === '' ? 'VALIDATION_FAILED' : 'EXAMPLES_REFUSED', errors: [{ path: expect.stringContaining(text) as string, field: 'variables' }] });
+        expect(state.examples).toBeUndefined();
+      }
+      expect(calls).toEqual([]);
+    });
+
+    it.each([['en', 'Random numbers (b)', 'Solution (Swedish)', 'Random numbers work only'], ['sv', 'Slumptal (b)', 'Lösning (svenska)', 'Slumptal fungerar']])(
+      'names the field of a refused definition, and says that an exercise cannot have them (%s)',
+      async (lang, number, solution, examOnly) => {
+        locale = lang;
+        const m = await cmsMessages();
+        const errors = [{ path: 'variables.1.step', message: 'step must be above 0' }, { path: 'solution.sv', message: 'Unknown name "c"' }];
+        replies = [{ ok: false, status: 400, code: 'VALIDATION_FAILED', extra: { errors } }];
+        const refused = await saveQuestion({}, form(random));
+        expect(refused.errors).toEqual([{ path: number, field: 'variables', message: 'step must be above 0' }, errors[1]]);
+        expect(fieldName(m, refused.errors?.[1]?.path ?? '')).toBe(solution);
+        expect(refused.errors?.map(formField)).toEqual(['variables', 'solutionSv']);
+        replies = [{ ok: false, status: 400, code: 'VALIDATION_FAILED', extra: { errors: [{ path: 'variables', message: 'x' }], examOnly: true } }];
+        const [only, ...rest] = (await saveQuestion({}, form(random))).errors ?? [];
+        expect(rest).toEqual([]);
+        expect(only?.path).toContain(examOnly);
+        expect(only?.field).toBe('variables');
+      },
+    );
+
+    it('shows three draws in both languages without saving, also before the question exists', async () => {
+      const show = (over: Record<string, string>) => saveQuestion({}, form({ ...random, intent: 'examples', questionId: '', ...over }));
+      const { examples, ...rest } = await show({ courseId: COURSE });
+      expect(rest).toEqual({});
+      expect(examples).toHaveLength(3);
+      expect(JSON.stringify(examples)).not.toContain('{{');
+      const [first] = examples ?? [];
+      expect(first?.stem.sv).toMatch(/^Beräkna \d gånger [\d(-]/);
+      expect(first?.solution?.en).toMatch(/^It is /);
+      expect((await show(symbolic)).examples?.[0]?.answer.en).toMatch(/^\(\d\)\*x/);
+      expect(calls).toEqual([]);
+    });
+
+    it('shows the refusals of a definition instead of examples, and asks for a number when there is none', async () => {
+      const show = async (over: Record<string, string>) => {
+        const state = await saveQuestion({}, form({ ...random, intent: 'examples', ...over }));
+        expect(state.error).toBe('EXAMPLES_REFUSED');
+        expect(state.examples).toBeUndefined();
+        return state.errors ?? [];
+      };
+      expect(await show({ solutionSv: 'Det är {{c}}.' })).toEqual([{ path: 'solution.sv', message: 'Unknown name "c"' }]);
+      expect(await show({ variables: 'a = 2 to 9\nb = 5 to 1' })).toContainEqual({ path: 'Random numbers (b)', field: 'variables', message: expect.stringContaining('max at least min') as string });
+      expect(await show({ answerKey: '2a' })).toContainEqual({ path: 'answerKey', message: 'Expected an operator before "a"' });
+      expect(await show({ variables: '' })).toEqual([{ path: 'Random numbers: Write at least one random number, such as "a = 2 to 9".', field: 'variables' }]);
+      expect((await show({ variables: 'a = 1 to 2\n'.repeat(500) })).length).toBeLessThanOrEqual(20);
+      expect(calls).toEqual([]);
+    });
   });
 
   describe('a symbolic question', () => {

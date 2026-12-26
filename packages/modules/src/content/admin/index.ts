@@ -1363,7 +1363,7 @@ export function createContentAdmin(
         const source = items[0];
         if (!source) throw problems.conflict({ detail: 'The question has no item, so it has no course; create it under a course instead.' });
         if (items.some((i) => i.item_type === target.itemType)) throw problems.conflict({ detail: `The question already has an ${target.itemType} item.` });
-        if (target.itemType === 'exercise' && latest.variables !== null) throw problems.conflict({ detail: `${EXAM_ONLY}.`, extra: { examOnly: true } });
+        if (target.itemType === 'exercise' && latest.variables) throw problems.conflict({ detail: `${EXAM_ONLY}.`, extra: { examOnly: true } });
         if (target.itemType === 'exercise') await lessonTopics(tx, source.course_id, target.lessonId);
         const id = ulid();
         await insertItem(tx, { ...target, id, courseId: source.course_id, questionId, premium: source.premium, topicIds: source.topic_ids }, admin.adminId);

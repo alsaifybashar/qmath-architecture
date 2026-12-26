@@ -226,11 +226,14 @@ describe('CMS routes', () => {
   it('reads one bank question by ID', async () => {
     const { api, portCalls, audits } = build(['cms-editor']);
     expect((await invoke(api.getQuestion, req(`/question-bank/${QID}`), args({ questionId: QID }))).status).toBe(200);
-    expect(portCalls).toEqual([['getQuestion', QID]]);
+    expect(portCalls).toEqual([['getQuestion', QID, undefined]]);
     expect(audits.some((a) => a.action === 'cms.question.view' && a.targetId === QID)).toBe(true);
     expect((await invoke(api.getQuestion, req('/question-bank/x'), args({ questionId: 'x' }))).status).toBe(404);
     expect((await invoke(api.getQuestion, req(`/question-bank/${QID}?v=1`), args({ questionId: QID }))).status).toBe(400);
+    for (const bad of ['0', 'x', '1.5', '']) expect((await invoke(api.getQuestion, req(`/question-bank/${QID}?version=${bad}`), args({ questionId: QID }))).status).toBe(400);
     expect(portCalls).toHaveLength(1);
+    expect((await invoke(api.getQuestion, req(`/question-bank/${QID}?version=2`), args({ questionId: QID }))).status).toBe(200);
+    expect(portCalls[1]).toEqual(['getQuestion', QID, 2]);
   });
 
   it('creates an exam question under a course against ExamQuestionCreate (topicIds required), editors only', async () => {

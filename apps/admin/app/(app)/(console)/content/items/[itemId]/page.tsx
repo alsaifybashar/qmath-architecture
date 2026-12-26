@@ -71,7 +71,7 @@ export default async function ItemPage({
   const shown = preview !== undefined ? [Number(preview)] : inReview.length > 0 ? [...new Set(inReview)].slice(0, 3) : item.body.latestVersion === undefined ? [] : [item.body.latestVersion];
   const bankId = item.body.questionId ?? itemId;
   const questions =
-    item.body.itemType !== 'examQuestion' && item.body.itemType !== 'exercise'
+    item.body.itemType !== 'examQuestion'
       ? []
       : await Promise.all(
           shown.map((n) => callAdmin<S['Question'], Args>(getQuestion as Get, `/cms/question-bank/${bankId}?version=${n}`, {}, { params: Promise.resolve({ questionId: bankId }) })),
@@ -164,7 +164,7 @@ export default async function ItemPage({
           <Examples key={d.version} examples={d.examples} version={d.version} m={m} />
         ) : (
           <p key={d.version} role="alert" className="qo-error">
-            {m.version} {d.version}: {m.missingNames['variables']}
+            {m.version} {d.version}. {m.errors['EXAMPLES_REFUSED']} {m.missingNames['variables']}
           </p>
         ),
       )}

@@ -3,7 +3,7 @@ import type { AdminIdentity } from '@qmath/authz';
 import { ProblemError } from '@qmath/server';
 import { fakeDb } from '../../fake-db.test-helper.js';
 import { buildArtifacts } from '../publisher/bundle.js';
-import { createContentAdmin } from './index.js';
+import { createContentAdmin, questionExamples } from './index.js';
 
 const EDITOR: AdminIdentity = { adminId: '01JTESTADM1N0000000000000A', groups: ['cms-editor'] };
 const COURSE = '01JTESTC0VRSE0000000000000';
@@ -377,6 +377,7 @@ describe('content admin port', () => {
           [{ type: 'mc', answer_key: ['a'], options: null }, ['options']],
           [undefined, ['answerKey', 'solution.en', 'solution.sv']],
           [{ type: 'symbolic', answer_key: 'x^2', tolerance: '0', units: null }, ['emptyToleranceAndUnits']],
+          [{ stem: { en: '{{a}}', sv: '{{a}}' }, answer_key: 'b', variables: [{ name: 'a', min: 1, max: 2, step: 1 }] }, ['variables']],
           [{ type: 'symbolic', answer_key: 'sqrt(2)', tolerance: null, units: 'm' }, ['emptyToleranceAndUnits']],
           [{ type: 'symbolic', answer_key: 'x^2', tolerance: '0.1', units: 'm', solution: null }, ['solution.en', 'solution.sv', 'emptyToleranceAndUnits']],
         ];
@@ -671,6 +672,42 @@ describe('content admin port', () => {
         expect(await code(none.port.createExamQuestion(EDITOR, COURSE_ID, input))).toBe('NOT_FOUND');
         expect(none.calls.some((c) => c.text.includes('insert into'))).toBe(false);
         expect(await code(setup().port.createExamQuestion(EDITOR, COURSE_ID, { ...input, answerKey: 'four' }))).toBe('VALIDATION_FAILED');
+      });
+    });
+
+    describe('random numbers (LRN-04b)', () => {
+      const variables = [{ name: 'a', min: 2, max: 4, step: 1 }];
+      const random = { type: 'numeric' as const, stem: { en: 'Halve ${{a}}$.', sv: 'Halvera ${{a}}$.' }, answerKey: 'a/2', solution: { en: '{{a/2}}', sv: '{{a/2}}' }, units: 'm', variables };
+
+      it('stores them, null for a question without them, and refuses a key or a text that does not fit them', async () => {
+        const stored = async (input: Parameters<ReturnType<typeof bank>['port']['updateQuestion']>[2], type = 'numeric') => {
+          const { port, calls } = bank({ version: 1, type }, [examItem]);
+          await port.updateQuestion(EDITOR, QID, input);
+          return calls.find((c) => c.text.includes('insert into content.questions'))?.values;
+        };
+        const values = await stored(random);
+        expect([values?.[4], values?.[12]]).toEqual([JSON.stringify('a/2'), JSON.stringify(variables)]);
+        expect((await stored({ type: 'numeric', stem, answerKey: 4 }))?.[12]).toBeNull();
+        expect((await stored({ type: 'symbolic', stem: random.stem, answerKey: 'a*x', variables }, 'symbolic'))?.[12]).toBe(JSON.stringify(variables));
+
+        for (const [over, path] of [[{ answerKey: 'a/3' }, 'answerKey'], [{ solution: { en: '{{a/2}}', sv: '{{b}}' } }, 'solution.sv'], [{ variables: [{ ...variables[0], step: 0 }] }, 'variables.0']] as const) {
+          const { port, calls } = bank({ version: 1 }, [examItem]);
+          await expect(port.updateQuestion(EDITOR, QID, { ...random, ...over } as typeof random)).rejects.toMatchObject({ code: 'VALIDATION_FAILED', extra: { errors: expect.arrayContaining([expect.objectContaining({ path })]) as unknown } });
+          expect(calls.some((c) => c.text.includes('insert into'))).toBe(false);
+        }
+        expect(await code(bank({ version: 1 }, [examItem]).port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: '4' }))).toBe('VALIDATION_FAILED');
+      });
+
+      it('draws up to three different examples as a student sees them, all of them when there are few', () => {
+        const all = questionExamples(random).sort((x, y) => x.answer.en.localeCompare(y.answer.en));
+        expect(all).toEqual([
+          { stem: { en: 'Halve ${2}$.', sv: 'Halvera ${2}$.' }, answer: { en: '1 m', sv: '1 m' }, solution: { en: '1', sv: '1' } },
+          { stem: { en: 'Halve ${3}$.', sv: 'Halvera ${3}$.' }, answer: { en: '1.5 m', sv: '1,5 m' }, solution: { en: '1.5', sv: '1,5' } },
+          { stem: { en: 'Halve ${4}$.', sv: 'Halvera ${4}$.' }, answer: { en: '2 m', sv: '2 m' }, solution: { en: '2', sv: '2' } },
+        ]);
+        expect(questionExamples({ ...random, variables: [{ name: 'a', min: 2, max: 3, step: 1 }] })).toHaveLength(2);
+        expect(questionExamples({ type: 'numeric', stem, answerKey: 4 })).toEqual([]);
+        expect(() => questionExamples({ ...random, answerKey: 'b' })).toThrow(ProblemError);
       });
     });
 
