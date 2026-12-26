@@ -12,7 +12,7 @@ import { DashboardView } from '../dashboard/dashboard-view';
 import { clearAllLocal } from '../exams/answers';
 import { exerciseMessages } from '../exercises/messages';
 import { practiceMessages } from './messages';
-import { loadSaved } from './practice-set';
+import { loadSaved, save, withAnswer } from './practice-set';
 import { PracticeView } from './practice-view';
 import { REVIEW, reviewedToday, startReview, type SavedReview } from './review-set';
 import { ReviewView } from './review-view';
@@ -29,19 +29,18 @@ const topic = (n: number, ...exerciseIds: string[]) => ({ topicId: `T${n}`, cour
 
 let root: Root;
 /** What the APIs answer now; an exercise is right unless `answers` says otherwise. */
-let api: { due: ReturnType<typeof topic>[]; closed: string[]; answers: Record<string, { status: number; body: object }>; graded?: object; down: Record<string, number> };
-let calls: string[];
+let api: { due: ReturnType<typeof topic>[]; closed: string[]; answers: Record<string, { status: number; body: object }>; graded?: object; down: Record<string, number>; hangs: string[]; me: string };
 
 const flush = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
 const text = () => document.body.textContent ?? '';
-const open = async (view = <ReviewView locale="en" />) => {
+const open = async (view = <ReviewView locale="en" owner="U" />) => {
   await act(async () => root.render(view));
   await flush();
 };
 const reload = async (locale: Locale = 'en') => {
   await act(async () => root.unmount());
   root = createRoot(document.body.appendChild(document.createElement('div')));
-  await open(<ReviewView locale={locale} />);
+  await open(<ReviewView locale={locale} owner="U" />);
 };
 const press = async (name: string) => {
   await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === name)?.click());
@@ -66,12 +65,23 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-26T12:00:00Z') });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   localStorage.clear();
-  api = { due: [], closed: [], answers: {}, down: {} };
-  calls = [];
-  vi.stubGlobal('fetch', async (url: string) => {
-    calls.push(url);
+  api = { due: [], closed: [], answers: {}, down: {}, hangs: [], me: 'U' };
+  // happy-dom and Node time a signal with their own clocks.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const limit = new AbortController();
+    setTimeout(() => limit.abort(), ms);
+    return limit.signal;
+  });
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (api.hangs.some((path) => url.includes(path)))
+      return new Promise((_, reject) => {
+        const abort = () => reject(new Error('aborted'));
+        if (init?.signal?.aborted) abort();
+        else init?.signal?.addEventListener('abort', abort);
+      });
     const down = Object.entries(api.down).find(([path]) => url.includes(path));
     if (down) return Response.json({}, { status: down[1] });
+    if (url.endsWith('/profile/v1/me')) return Response.json({ userId: api.me });
     if (url.endsWith('catalog.json')) return Response.json({ courses: [{ courseId: 'C', title: 'Calculus', topics: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ topicId: `T${n}`, title: `Name ${n}` })) }] });
     if (url.endsWith('/adaptive/v1/dashboard')) return Response.json({ progress: [], strengths: [], weaknesses: [], studyHabits: { avgSessionMin: 0, activeDaysLast30: 0 }, streak: { current: 0, longest: 0 }, reviewToday: api.due });
     if (url.includes('/practice-sets')) return Response.json({ itemIds: ['A', 'B'], unattemptedCount: 0 });
@@ -202,7 +212,7 @@ describe('the summary of a review', () => {
     await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
     expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 2)}${m.wrongIn(['Name 2'])} ${m.tomorrow(1)}`);
     expect(announcing()).toBe('off');
-    expect((loadSaved(REVIEW, undefined) as SavedReview).results['B']?.status).toBe('GRADED');
+    expect((loadSaved('U', REVIEW, undefined) as SavedReview).results['B']?.status).toBe('GRADED');
   });
 
   it('follows a grade after a reload, and again after "Refresh"', async () => {
@@ -218,7 +228,46 @@ describe('the summary of a review', () => {
     await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
     expect(result()?.textContent).toBe(`${m.resultHeading}${m.notGraded(1)}`);
     // Nothing reached the adaptive module, so the topic is still due.
-    expect(reviewedToday()).toEqual([]);
+    expect(await reviewedToday()).toEqual([]);
+  });
+
+  it('waits for the grade of a first answer that a right one replaced, also after a reload', async () => {
+    api.due = [topic(1, 'A')];
+    api.answers = { A: pending };
+    await open();
+    await answer('A');
+    api.answers = {};
+    await answer('A');
+    expect(text()).toContain('Correct · ');
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.grading(1)}`);
+    await reload();
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.grading(1)}`);
+    api.graded = { exerciseId: 'A', status: 'GRADED', ...wrong.body };
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    const final = `${m.resultHeading}${m.right(0, 1)}${m.retried}${m.wrongIn(['Name 1'])} ${m.tomorrow(1)}`;
+    expect(result()?.textContent).toBe(final);
+    expect(text()).toContain('Correct · ');
+    await reload();
+    expect(result()?.textContent).toBe(final);
+  });
+
+  it('drops "tomorrow" at midnight, and takes in the answers of another tab', async () => {
+    api.due = [topic(1, 'A'), topic(2, 'B')];
+    api.answers = { A: wrong };
+    await open();
+    await answer('A');
+    const stored = loadSaved('U', REVIEW, undefined) as SavedReview;
+    save('U', REVIEW, undefined, withAnswer(stored, { attemptId: '', exerciseId: 'B', submittedAt: '2026-12-26T12:00:00Z', status: 'GRADED', correct: true, score: 1, maxScore: 1 }));
+    await act(async () => void window.dispatchEvent(new Event('storage')));
+    expect(result()?.textContent).toContain(m.right(1, 2));
+    expect(announcing()).toBe('off');
+    expect(text()).toContain('Correct · ');
+    vi.setSystemTime(new Date('2026-12-26T23:00:01Z'));
+    // The dashboard in another tab removes what is from yesterday; this page keeps what it shows.
+    await reviewedToday();
+    await act(async () => void window.dispatchEvent(new Event('storage')));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 2)}${m.wrongIn(['Name 1'])} `);
   });
 
   it('works without storage', async () => {
@@ -261,6 +310,65 @@ describe('after a review', () => {
     expect(shown()).toEqual(['E6', 'E7']);
   });
 
+  it('starts a new set from the dashboard when an exercise of the finished one went offline', async () => {
+    api.due = [topic(1, 'A'), topic(2, 'B')];
+    await open();
+    await answer('A');
+    api.closed = ['B'];
+    await reload();
+    expect(result()?.textContent).toContain(m.right(1, 1));
+    api.due = [...api.due, topic(3, 'C')];
+    startReview();
+    await reload();
+    expect(shown()).toEqual(['C']);
+    await answer('C');
+    await reload();
+    expect(result()?.textContent).toContain(m.right(1, 1));
+  });
+
+  it('shows and counts nothing of another student on the same device', async () => {
+    api.due = [topic(1, 'A'), topic(2, 'B')];
+    await open();
+    await answerAll();
+    // Signed out by the end of the session: nobody is told, and nothing is lost.
+    await open(<ReviewView locale="en" owner={undefined} />);
+    expect(result()).toBeNull();
+    expect(await reviewedToday()).toEqual(['T1', 'T2']);
+    api.down = { '/profile/v1/me': 503 };
+    expect(await reviewedToday()).toEqual([]);
+    api.down = {};
+    api.me = 'V';
+    expect(await reviewedToday()).toEqual([]);
+    expect(localStorage.getItem('qm:exam:practice:review:')).toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    api.me = 'U';
+    await open();
+    await answerAll();
+    await open(<ReviewView locale="en" owner="V" />);
+    expect(shown()).toEqual(['A', 'B']);
+    expect(result()).toBeNull();
+    expect(text()).not.toContain('Correct · ');
+  });
+
+  it('keeps only the exercises of an earlier day, from the next visit on', async () => {
+    api.due = [topic(1, 'A')];
+    await open();
+    await answer('A');
+    const kept = () => JSON.parse(localStorage.getItem('qm:exam:practice:review:') ?? 'null') as unknown;
+    const ids = { owner: 'U', exerciseIds: ['A'], results: {}, repeats: false };
+    expect(kept()).toMatchObject({ results: { A: { solution: 'S' } } });
+    vi.setSystemTime(new Date('2026-12-27T12:00:00Z'));
+    const before = localStorage.getItem('qm:exam:practice:review:') ?? '';
+    expect(await reviewedToday()).toEqual([]);
+    expect(kept()).toEqual(ids);
+    localStorage.setItem('qm:exam:practice:review:', before);
+    api.due = [];
+    await reload();
+    expect(text()).toContain(m.nothingDue);
+    expect(kept()).toEqual(ids);
+  });
+
   it('starts an exercise of the last set empty', async () => {
     api.due = [topic(1, 'A')];
     api.answers = { A: { status: 202, body: { attemptId: 'P', status: 'GRADING_AI' } } };
@@ -295,7 +403,7 @@ describe('a review that cannot start', () => {
   it('says that nothing is due', async () => {
     await open();
     expect(text()).toContain(m.nothingDue);
-    expect(loadSaved(REVIEW, undefined)).toBeUndefined();
+    expect(loadSaved('U', REVIEW, undefined)).toBeUndefined();
   });
 
   it.each(['/adaptive/v1/dashboard', '/content/v1/exercises'])('offers another try when %s fails', async (path) => {
@@ -305,6 +413,24 @@ describe('a review that cannot start', () => {
     expect(text()).toContain(m.loadFailed);
     expect(text()).not.toContain(m.nothingDue);
     api.down = {};
+    await press(m.retry);
+    expect(shown()).toEqual(['A']);
+  });
+
+  it.each([
+    ['content', '/content/v1/exercises', 5_000, false],
+    ['content, with a saved set,', '/content/v1/exercises', 10_000, true],
+    ['the dashboard', '/adaptive/v1/dashboard', 10_000, false],
+  ])('offers another try when %s never answers', async (_, path, limit, saved) => {
+    api.due = [topic(1, 'A')];
+    if (saved) await open();
+    api.hangs = [path];
+    await reload();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(limit - 100)));
+    expect(text()).toContain(e.loading);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
+    expect(text()).toContain(m.loadFailed);
+    api.hangs = [];
     await press(m.retry);
     expect(shown()).toEqual(['A']);
   });
@@ -332,7 +458,7 @@ describe('a review that cannot start', () => {
 
 it('a finished practice set shows the number, without a word on reviews', async () => {
   api.answers = { B: wrong };
-  await open(<PracticeView locale="en" courseId="C" topicId="T1" />);
+  await open(<PracticeView locale="en" owner="U" courseId="C" topicId="T1" />);
   expect(text()).toContain(m.onlyRepeatsTopic);
   await answerAll();
   expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 2)}`);

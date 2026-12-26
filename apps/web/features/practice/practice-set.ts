@@ -11,7 +11,7 @@ type Pick = AdaptiveComponents['schemas']['PracticeSet'];
 export const practiceApi = {
   pick: (courseId: string, topicId: string | undefined) =>
     call<Pick>('/adaptive/v1/practice-sets', { method: 'POST', body: JSON.stringify({ courseId, ...(topicId === undefined ? {} : { topicId }), size: POOL, focus: 'weak' }) }),
-  exercises: (ids: readonly string[]) => call<ContentComponents['schemas']['ExerciseList']>(`/content/v1/exercises?ids=${ids.map(encodeURIComponent).join(',')}`),
+  exercises: (ids: readonly string[], init: RequestInit = {}) => call<ContentComponents['schemas']['ExerciseList']>(`/content/v1/exercises?ids=${ids.map(encodeURIComponent).join(',')}`, init),
 };
 
 /** The set as kept on this device, so a reload in the middle loses neither the exercises nor the results. */
@@ -22,6 +22,10 @@ export interface SavedSet {
   repeats: boolean;
   /** When each exercise last had a wrong answer. A later right answer does not undo it, as the solution was on screen. */
   wrong?: Record<string, string>;
+  /** Answers still being graded when the student answered the same exercise again. Each counts for the review too. */
+  waiting?: Attempt[];
+  /** The student it belongs to, because a session can end without a sign-out. Only compared on this device. */
+  owner?: string;
 }
 
 export interface PracticeSet {
@@ -30,29 +34,49 @@ export interface PracticeSet {
 }
 
 /** Under the prefix of the exercise drafts, so signing out clears both (features/exams/answers.ts). */
-const storageKey = (courseId: string, topicId: string | undefined) => `qm:exam:practice:${courseId}:${topicId ?? ''}`;
+const PREFIX = 'qm:exam:practice:';
+const storageKey = (courseId: string, topicId: string | undefined) => `${PREFIX}${courseId}:${topicId ?? ''}`;
 
-export function loadSaved(courseId: string, topicId: string | undefined): SavedSet | undefined {
+function read(key: string): SavedSet | undefined {
   try {
-    const saved = JSON.parse(globalThis.localStorage.getItem(storageKey(courseId, topicId)) ?? 'null') as SavedSet | null;
+    const saved = JSON.parse(globalThis.localStorage.getItem(key) ?? 'null') as SavedSet | null;
     return saved && Array.isArray(saved.exerciseIds) && typeof saved.results === 'object' && saved.results !== null ? saved : undefined;
   } catch {
     return undefined;
   }
 }
 
-export function save(courseId: string, topicId: string | undefined, set: SavedSet): void {
+/** The set whoever owns it, for a page that does not know the student yet. */
+export const loadAnyones = (courseId: string, topicId: string | undefined) => read(storageKey(courseId, topicId));
+
+export function loadSaved(owner: string | undefined, courseId: string, topicId: string | undefined): SavedSet | undefined {
+  const saved = loadAnyones(courseId, topicId);
+  return owner !== undefined && saved?.owner === owner ? saved : undefined;
+}
+
+/** Removes the sets of other students, and those from before a set had an owner. */
+export function clearOthers(owner: string | undefined): void {
+  if (owner === undefined) return;
   try {
-    globalThis.localStorage.setItem(storageKey(courseId, topicId), JSON.stringify(set));
+    for (const key of Object.keys(globalThis.localStorage)) if (key.startsWith(PREFIX) && read(key)?.owner !== owner) globalThis.localStorage.removeItem(key);
+  } catch {
+    // Blocked: nothing is stored.
+  }
+}
+
+export function save(owner: string | undefined, courseId: string, topicId: string | undefined, set: SavedSet): void {
+  if (owner === undefined) return;
+  try {
+    globalThis.localStorage.setItem(storageKey(courseId, topicId), JSON.stringify({ ...set, owner }));
   } catch {
     // Storage full or blocked: the set works, but a reload starts a new one.
   }
 }
 
 /** Changes the stored set, unless it left this device meanwhile (a sign-out in another tab). */
-export function update(courseId: string, topicId: string | undefined, change: (set: SavedSet) => SavedSet): void {
-  const saved = loadSaved(courseId, topicId);
-  if (saved) save(courseId, topicId, change(saved));
+export function update(owner: string | undefined, courseId: string, topicId: string | undefined, change: (set: SavedSet) => SavedSet): void {
+  const saved = loadSaved(owner, courseId, topicId);
+  if (saved) save(owner, courseId, topicId, change(saved));
 }
 
 const isGraded = (a: Attempt) => a.status === 'GRADED' || a.status === 'UNDETERMINED';
@@ -60,11 +84,20 @@ const isGraded = (a: Attempt) => a.status === 'GRADED' || a.status === 'UNDETERM
 /** Less than half of the points, as the adaptive module counts it; an unreadable answer has none. */
 const isWrong = (a: Attempt) => isGraded(a) && (a.maxScore ? (a.score ?? 0) / a.maxScore < 0.5 : !a.correct);
 
-export const withAnswer = (set: SavedSet, a: Attempt): SavedSet => ({
-  ...set,
-  results: { ...set.results, [a.exerciseId]: a },
-  ...(isWrong(a) ? { wrong: { ...set.wrong, [a.exerciseId]: a.submittedAt } } : {}),
-});
+/** Takes in a new answer, or the grade of an earlier one. The grade of an answer that a newer one replaced can only make the exercise wrong. */
+export function withAnswer(set: SavedSet, a: Attempt): SavedSet {
+  const id = a.exerciseId;
+  const before = set.results[id];
+  const replaced = set.waiting?.some((w) => w.attemptId === a.attemptId) ?? false;
+  const waiting = [...(set.waiting ?? []), ...(before && !replaced && isGrading(before.status) ? [before] : [])].filter((w) => w.attemptId !== a.attemptId);
+  const last = set.wrong?.[id];
+  return {
+    ...set,
+    waiting,
+    results: replaced ? set.results : { ...set.results, [id]: a },
+    ...(isWrong(a) ? { wrong: { ...set.wrong, [id]: last !== undefined && last > a.submittedAt ? last : a.submittedAt } } : {}),
+  };
+}
 
 export interface Summary {
   right: number;
@@ -82,13 +115,15 @@ export function summarise(ids: readonly string[], set: SavedSet): Summary | unde
   const answers = ids.flatMap((id) => set.results[id] ?? []);
   if (answers.length === 0 || answers.length < ids.length) return undefined;
   const wrong = new Map(ids.flatMap((id) => (set.wrong?.[id] === undefined ? [] : [[id, set.wrong[id]] as const])));
-  const correct = answers.filter((a) => isGraded(a) && a.correct);
-  const count = (is: (a: Attempt) => boolean) => answers.filter(is).length;
+  // A right answer is not final while an earlier one to the same exercise can still turn out wrong.
+  const isOpen = (a: Attempt) => isGrading(a.status) || (!wrong.has(a.exerciseId) && (set.waiting?.some((w) => w.exerciseId === a.exerciseId) ?? false));
+  const settled = answers.filter((a) => !isOpen(a));
+  const correct = settled.filter((a) => isGraded(a) && a.correct);
   return {
     right: correct.filter((a) => !wrong.has(a.exerciseId)).length,
-    graded: count(isGraded),
-    grading: count((a) => isGrading(a.status)),
-    notGraded: count((a) => a.status === 'NOT_GRADED'),
+    graded: settled.filter(isGraded).length,
+    grading: answers.length - settled.length,
+    notGraded: settled.filter((a) => a.status === 'NOT_GRADED').length,
     wrong,
     retried: correct.some((a) => wrong.has(a.exerciseId)),
   };
@@ -115,7 +150,7 @@ export async function openSet(courseId: string, topicId: string | undefined, sav
   if (saved?.exerciseIds.some((id) => !saved.results[id])) {
     const read = await withRetry(() => api.exercises(saved.exerciseIds));
     if (!read.ok) return read;
-    if (read.body.items.length > 0) return { ok: true, status: 200, body: { exercises: read.body.items, saved } };
+    if (read.body.items.some((e) => !saved.results[e.exerciseId])) return { ok: true, status: 200, body: { exercises: read.body.items, saved } };
   }
   return newSet(courseId, topicId, saved, api);
 }

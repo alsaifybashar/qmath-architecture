@@ -180,6 +180,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
     // At the same time, so that another one is at hand when the first does not open.
     const list = dashboardApi.recommendations();
     recommendations.current = list;
+    const reviewed = reviewedToday();
     void dashboardApi.dashboard().then((r) => {
       setDashboard(r.ok ? r.body : loadFailure(r.status));
       if (!r.ok) return;
@@ -188,9 +189,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
       const first = nextOf(r.body);
       if (first && typeof first === 'object' && catalogLoad.current) void openNext(first, locale, catalogLoad.current, list).then(show);
       else show(first);
-      // An answer reaches the adaptive module some seconds later; this device already knows its own.
-      const reviewed = reviewedToday();
-      void openReviews((r.body.reviewToday ?? []).filter((t) => !reviewed.includes(t.topicId)), setReviews);
+      void reviewed.then((done) => openReviews((r.body.reviewToday ?? []).filter((t) => !done.includes(t.topicId)), setReviews));
     });
   }, [settled, locale]);
 

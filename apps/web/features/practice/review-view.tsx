@@ -9,13 +9,12 @@ import { exerciseMessages } from '../exercises/messages';
 import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { practiceMessages } from './messages';
-import { update } from './practice-set';
 import { SetProblem } from './practice-view';
 import { REVIEW, openReview, type ReviewSet } from './review-set';
 import { SetExercises } from './set-exercises';
 
 /** The topics due for review today, as one short mixed set (ADR-0055). */
-export function ReviewView({ locale }: { locale: Locale }) {
+export function ReviewView({ locale, owner }: { locale: Locale; owner: string | undefined }) {
   const m = practiceMessages(locale);
   const e = exerciseMessages(locale);
   const [set, setSet] = useState<ApiResult<ReviewSet>>();
@@ -28,13 +27,13 @@ export function ReviewView({ locale }: { locale: Locale }) {
   useEffect(() => {
     let live = true;
     setSet(undefined);
-    void openReview(load.fresh).then((opened) => {
+    void openReview(owner, load.fresh).then((opened) => {
       if (live) setSet(opened);
     });
     return () => {
       live = false;
     };
-  }, [load]);
+  }, [owner, load]);
 
   function reload(fresh: boolean) {
     setLoad({ fresh });
@@ -67,7 +66,7 @@ export function ReviewView({ locale }: { locale: Locale }) {
           <SetExercises
             locale={locale}
             set={set.body}
-            onAnswer={(change) => update(REVIEW, undefined, change)}
+            savedAs={[owner, REVIEW, undefined]}
             due={set.body.saved.due.map((t, i) => ({
               name: topics?.get(t.topicId)?.title ?? dashboardMessages(locale).topic(i + 1),
               href: practiceHref(locale, t.courseId, t.topicId),
