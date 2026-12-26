@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlannerItem } from '../planner/api';
 import { plannerMessages } from '../planner/messages';
 import { PlannerView } from '../planner/planner-view';
-import { readPlanner } from './api';
+import { inTurn, isJustSaved, readPlanner, type Made } from './api';
 import { studyPlanMessages } from './messages';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/planner' }));
@@ -15,6 +15,53 @@ const pm = plannerMessages('en');
 const exam: PlannerItem = { itemId: 'EXAM', type: 'examDate', title: 'Final', dueAt: new Date(2027, 0, 9, 9).toISOString(), courseId: 'C', reminders: [], completed: false };
 const session = (itemId: string, over: Partial<PlannerItem> = {}): PlannerItem => ({ itemId, type: 'studySession', title: `Old ${itemId}`, dueAt: new Date(2027, 0, 4, 10).toISOString(), courseId: 'C', reminders: [], completed: false, ...over });
 const lesson = (n: number, over = {}) => ({ lessonId: `l${n}`, title: `Lesson ${n}`, ...over });
+
+/** The parts of LockManager that the plan uses, shared by all tabs of a test. */
+function fakeLocks() {
+  type Held = { reject: (e: unknown) => void; clientId: number };
+  let clients = 0;
+  const held = new Map<string, Held>();
+  const queue: { name: string; start: () => void }[] = [];
+  const next = (name: string) => {
+    const at = queue.findIndex((q) => q.name === name);
+    if (at >= 0 && !held.has(name)) queue.splice(at, 1)[0]?.start();
+  };
+  return {
+    held,
+    queue,
+    query: async () => ({ held: [...held].map(([name, { clientId }]) => ({ name, clientId })) }),
+    request: (name: string, { ifAvailable, steal, signal }: LockOptions, job: (lock: object | null) => unknown) =>
+      new Promise<unknown>((resolve, reject) => {
+        const start = () => {
+          const mine = { reject, clientId: clients++ };
+          held.set(name, mine);
+          void Promise.resolve()
+            .then(() => job({ name }))
+            .then(resolve, reject)
+            .finally(() => {
+              if (held.get(name) !== mine) return;
+              held.delete(name);
+              next(name);
+            });
+        };
+        if (steal) {
+          held.get(name)?.reject(new DOMException('stolen', 'AbortError'));
+          return start();
+        }
+        if (!held.has(name)) return start();
+        if (ifAvailable) return void Promise.resolve(job(null)).then(resolve, reject);
+        const entry = { name, start };
+        queue.push(entry);
+        signal?.addEventListener('abort', () => {
+          if (!queue.includes(entry)) return;
+          queue.splice(queue.indexOf(entry), 1);
+          reject(new DOMException('left', 'AbortError'));
+        });
+      }),
+  };
+}
+const setLocks = (locks: unknown) => Object.defineProperty(navigator, 'locks', { configurable: true, value: locks });
+
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 describe('the study plan of an exam date', () => {
@@ -420,6 +467,56 @@ describe('the study plan of an exam date', () => {
     expect(shown()).toEqual(['Lesson 2', 'Lesson 3', 'Lesson 4', 'Final']);
   });
 
+  describe('with more than 500 items', () => {
+    const old = Array.from({ length: 500 }, (_, i) => session(`X${i}`, { type: 'task', dueAt: new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString() }));
+    let fails: boolean;
+    let asked: string[];
+    const partial = () => [...document.querySelectorAll('.qm-planner-panel > [role=status]')].some((p) => p.textContent === pm.partial);
+    beforeEach(() => {
+      fails = false;
+      asked = [];
+      const real = globalThis.fetch;
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        const answer = await real(url, init);
+        if (!url.startsWith('/api/planner/v1/items') || init?.method !== undefined) return answer;
+        asked.push(url);
+        if (fails && url.includes('from=')) return json({}, 503);
+        const { items: all } = (await answer.json()) as { items: PlannerItem[] };
+        return json({ items: all.sort((a, b) => a.dueAt.localeCompare(b.dueAt)).slice(0, 500) });
+      });
+    });
+
+    it('lists an item ahead after 500 older ones, and asks once for a short list', async () => {
+      items = [exam, ...old];
+      await act(async () => root.render(<PlannerView locale="en" />));
+      expect(shown()).toHaveLength(501);
+      expect(shown()).toContain('Final');
+      expect(partial()).toBe(false);
+      items = [exam];
+      asked = [];
+      await act(async () => root.render(null));
+      await act(async () => root.render(<PlannerView locale="en" />));
+      expect(asked).toEqual(['/api/planner/v1/items']);
+    });
+
+    it('shows what was read and says that the list is not complete when a later page fails', async () => {
+      items = [exam, ...old];
+      fails = true;
+      await act(async () => root.render(<PlannerView locale="en" />));
+      expect(shown()).toHaveLength(500);
+      expect(partial()).toBe(true);
+    });
+
+    it('keeps the list on the page when it can be read only in part after a plan', async () => {
+      items = [exam, ...old];
+      await open();
+      fails = true;
+      await click(m.cancel);
+      expect(shown()).toHaveLength(501);
+      expect(partial()).toBe(true);
+    });
+  });
+
   it('keeps the plan on the page when the exam goes out of the list, and frees the other plan buttons on close', async () => {
     const task = session('T', { type: 'task', title: 'Laundry' });
     items = [exam, { ...exam, itemId: 'EXAM2', title: 'Other' }, task];
@@ -462,6 +559,163 @@ describe('the study plan of an exam date', () => {
     expect(shown()).toEqual(['My task', 'Final']);
   });
 
+  const notes = () => [...document.querySelectorAll('.qm-study-plan-list b')].map((b) => [b.previousSibling?.textContent, b.textContent?.trim()]);
+
+  it('names the sessions that it just saved and those after the exam, when the exam moved during the saves', async () => {
+    items = [exam, session('own', { dueAt: new Date(2027, 0, 5, 8).toISOString() }), session('late', { dueAt: new Date(2027, 0, 20, 8).toISOString() })];
+    fault = (method, nth) => {
+      if (method === 'POST' && nth === 2) items = items.map((i) => (i.itemId === 'EXAM' ? { ...i, dueAt: new Date(2027, 0, 5, 16).toISOString() } : i));
+      return undefined;
+    };
+    await open();
+    expect(notes()).toEqual([['Old late', `(${m.afterExam})`]]);
+    await tick(m.replace(2));
+    await click(m.save);
+    expect(deleted).toEqual([]);
+    expect(notes()).toEqual([
+      ['Old late', `(${m.afterExam})`],
+      ['Lesson 2', `(${m.justSaved})`],
+      ['Lesson 3', `(${m.justSaved}, ${m.afterExam})`],
+      ['Lesson 4', `(${m.justSaved}, ${m.afterExam})`],
+    ]);
+    expect(document.querySelector<HTMLInputElement>('.qm-study-plan fieldset:last-of-type input')?.checked).toBe(false);
+  });
+
+  it('still knows what was just saved when an interrupted plan is opened again, also without an answer, but not after half an hour or a reload', async () => {
+    items = [exam, session('own')];
+    fault = (method, nth) => (method === 'POST' && nth === 1 ? 'lost' : undefined);
+    await open();
+    await click(m.save);
+    await click(m.close);
+    // Added by hand with the title of a session that was never sent.
+    items = [...items, session('hand', { title: 'Lesson 4', dueAt: new Date(2027, 0, 6, 17).toISOString() })];
+    const expected = [['Lesson 2', `(${m.justSaved})`], ['Lesson 3', `(${m.justSaved})`]];
+    await click(`${m.open}: Final`);
+    expect(notes()).toEqual(expected);
+    await click(m.cancel);
+    vi.setSystemTime(new Date(2027, 0, 1, 12, 31));
+    await click(`${m.open}: Final`);
+    expect(notes()).toEqual([]);
+    vi.setSystemTime(new Date(2027, 0, 1, 12, 5));
+    await act(async () => root.render(null));
+    await open();
+    expect(notes()).toEqual([]);
+  });
+
+  describe('in two tabs', () => {
+    let locks: ReturnType<typeof fakeLocks>;
+    const NAME = 'qm-study-plan:C';
+    /** The other tab holds the lock until `finish`. */
+    let finish: () => void;
+    const otherTab = () => void locks.request(NAME, {}, () => new Promise<void>((resolve) => (finish = resolve))).catch(() => undefined);
+    beforeEach(() => setLocks((locks = fakeLocks())));
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'locks');
+      vi.useRealTimers();
+    });
+
+    it('waits for the other tab, says so, and then shows its sessions instead of saving twice', async () => {
+      await open();
+      otherTab();
+      await click(m.save);
+      expect(status()).toBe(m.waiting);
+      expect(button(m.save)?.getAttribute('aria-disabled')).toBe('true');
+      await click(m.save);
+      expect(locks.queue).toHaveLength(1);
+      items = [exam, session('T1')];
+      await act(async () => finish());
+      expect(posts).toEqual([]);
+      expect(status()).toBe(`${m.changed} ${m.summary(3, 3)}`);
+      expect(text()).toContain('Old T1');
+      expect(notes()).toEqual([]);
+      expect(locks.held.size).toBe(0);
+      await click(m.save);
+      expect(status()).toBe(m.done(3));
+    });
+
+    it.each(['Close', 'the page'])('saves nothing later when the student leaves while it waits (%s)', async (how) => {
+      await open();
+      otherTab();
+      await click(m.save);
+      if (how === 'Close') {
+        await click(m.close);
+        expect(document.activeElement).toBe(button(`${m.open}: Final`));
+      } else await act(async () => root.render(null));
+      expect(locks.queue).toHaveLength(0);
+      await act(async () => finish());
+      expect(posts).toEqual([]);
+    });
+
+    it('frees the lock after a failure and after an answer that it cannot read', async () => {
+      fault = (method, nth) => (method === 'POST' && nth === 1 ? json({}, 503) : undefined);
+      await open();
+      await click(m.save);
+      expect(status()).toBe(`${m.savedSoFar(1, 3)} ${m.addRest}`);
+      expect(locks.held.size).toBe(0);
+      const real = globalThis.fetch;
+      vi.stubGlobal('fetch', async () => json({ items: [null] }));
+      await click(m.retry);
+      expect(status()).toBe(`${m.savedSoFar(1, 3)} ${m.addRest}`);
+      expect(locks.held.size).toBe(0);
+      vi.stubGlobal('fetch', real);
+      fault = () => undefined;
+      await click(m.retry);
+      expect(status()).toBe(m.done(3));
+    });
+
+    it('stops saving when another tab took the turn over', async () => {
+      await open();
+      fault = (method, nth) => {
+        if (method === 'POST' && nth === 0) void locks.request(NAME, { steal: true }, () => undefined);
+        return undefined;
+      };
+      await click(m.save);
+      expect(posts).toHaveLength(1);
+      expect(status()).toBe(`${m.changed} ${m.summary(3, 3)}`);
+      expect(notes()).toEqual([['Lesson 2', `(${m.justSaved})`]]);
+    });
+
+    it('saves nothing more in a tab that wakes up before it hears that it lost the turn', async () => {
+      await open();
+      fault = (method, nth) => {
+        if (method === 'POST' && nth === 0) locks.held.set(NAME, { reject: () => undefined, clientId: 99 });
+        return undefined;
+      };
+      await click(m.save);
+      expect(posts).toHaveLength(1);
+      expect(status()).toBe(`${m.changed} ${m.summary(3, 3)}`);
+    });
+
+    it('does not wait for a tab that saves a plan of another course', async () => {
+      void locks.request('qm-study-plan:D', {}, () => new Promise(() => {}));
+      await open();
+      await click(m.save);
+      expect(status()).toBe(m.done(3));
+    });
+
+    it('takes the turn over from a tab that sleeps, after a minute', async () => {
+      otherTab();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const job = vi.fn(async () => 'ok' as const);
+      const onTurn = vi.fn();
+      const result = inTurn('C', job, onTurn, new AbortController().signal);
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(onTurn.mock.calls).toEqual([['waiting']]);
+      expect(job).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(await result).toBe('ok');
+      expect(onTurn.mock.calls).toEqual([['waiting'], ['busy']]);
+    });
+
+    it.each([undefined, { request: () => Promise.reject(new DOMException('no', 'SecurityError')) }])('saves as before when the browser has no locks or refuses them', async (none) => {
+      setLocks(none);
+      await open();
+      await click(m.save);
+      expect(posts).toHaveLength(3);
+      expect(status()).toBe(m.done(3));
+    });
+  });
+
   it('plans and saves in Swedish', async () => {
     const sv = studyPlanMessages('sv');
     const real = globalThis.fetch;
@@ -481,11 +735,24 @@ describe('readPlanner', () => {
   it('reads on when the list is full, and reports a failure on a later page', async () => {
     const full = Array.from({ length: 500 }, (_, i) => session(`X${i}`));
     const pages = [full, [full[499] as PlannerItem, session('A')]];
-    const read = vi.fn(async (_from: string) => ({ ok: true as const, body: { items: pages.shift() ?? [] } }));
+    const read = vi.fn(async (_from?: string) => ({ ok: true as const, body: { items: pages.shift() ?? [] } }));
     expect(await readPlanner(new Date(2027, 0, 1, 12), read)).toHaveLength(501);
     expect(read.mock.calls).toEqual([[new Date(2027, 0, 1).toISOString()], [full[499]?.dueAt]]);
     let calls = 0;
     expect(await readPlanner(new Date(2027, 0, 1), async () => (calls++ === 0 ? { ok: true, body: { items: full } } : { ok: false, status: 503 }))).toBe(503);
+  });
+});
+
+describe('isJustSaved', () => {
+  it('needs the ID, or for a lost answer a new session with the title and the time', () => {
+    const now = new Date(2027, 0, 1, 12);
+    const sent = { title: 'Old A', dueAt: session('A').dueAt, at: now.getTime(), before: new Set(['A']) };
+    const known = (made: object, id: string, over = {}) => isJustSaved(session(id, over), new Map([['key', made]]) as Made, now);
+    expect(known(sent, 'B', { title: 'Old A' })).toBe(true);
+    expect(known(sent, 'A')).toBe(false);
+    expect(known(sent, 'B')).toBe(false);
+    expect(known({ ...sent, itemId: 'B' }, 'B', { title: 'Renamed' })).toBe(true);
+    expect(known({ ...sent, itemId: 'B' }, 'C', { title: 'Old A' })).toBe(false);
   });
 });
 

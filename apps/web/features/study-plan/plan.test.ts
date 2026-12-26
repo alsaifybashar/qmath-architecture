@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { makePlan, sessionTitle, studyDays } from './plan';
+import { isAfterExam, makePlan, sessionTitle, studyDays } from './plan';
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const names = (n: number) => Array.from({ length: n }, (_, i) => `L${i + 1}`);
@@ -23,6 +23,21 @@ describe('studyDays', () => {
     for (const day of [2, 1]) expect(studyDays(at(2027, 0, day, 23).toISOString(), EVERY_DAY, at(2027, 0, 1))).toEqual([]);
     expect(studyDays(at(2026, 0, 1).toISOString(), EVERY_DAY, at(2027, 0, 1))).toEqual([]);
     expect(studyDays(at(9999, 0, 1).toISOString(), EVERY_DAY, at(2027, 0, 1))).toHaveLength(729);
+  });
+});
+
+describe('isAfterExam', () => {
+  const after = (session: Date, exam: Date) => isAfterExam(session.toISOString(), exam.toISOString());
+
+  it('counts a session on the day of the exam only after its time', () => {
+    const exam = at(2027, 0, 9, 9);
+    expect([at(2027, 0, 8, 23), at(2027, 0, 9, 8, 59), exam, at(2027, 0, 9, 9, 1), at(2027, 0, 10)].map((s) => after(s, exam))).toEqual([false, false, false, true, true]);
+  });
+
+  it('takes an exam at 00:00 as one without a known time, also on the day of the change to summer time', () => {
+    vi.stubEnv('TZ', 'Europe/Stockholm');
+    const exam = at(2027, 2, 28);
+    expect([at(2027, 2, 28, 0, 1), at(2027, 2, 28, 23, 59), at(2027, 2, 29)].map((s) => after(s, exam))).toEqual([false, false, true]);
   });
 });
 

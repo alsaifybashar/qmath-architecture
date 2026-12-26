@@ -31,8 +31,8 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
 const item = (id: string) => `/items/${encodeURIComponent(id)}`;
 
 export const plannerApi = {
-  // Unfiltered, so an old unfinished item never drops out of sight; the module caps the list at 500.
-  items: () => call<{ items: PlannerItem[] }>('/items'),
+  /** At most LIST_CAP items, earliest first; `readItems` reads them all. */
+  items: (from?: string) => call<{ items: PlannerItem[] }>(from === undefined ? '/items' : `/items?from=${encodeURIComponent(from)}`),
   create: (body: ItemCreate, key?: string) => call<PlannerItem>('/items', { method: 'POST', body: JSON.stringify(body), ...(key === undefined ? {} : { headers: { 'idempotency-key': key } }) }),
   update: (id: string, body: ItemUpdate) => call<PlannerItem>(item(id), { method: 'PATCH', body: JSON.stringify(body) }),
   // Already gone (a second tab, a double click) is what the student wanted.
@@ -47,6 +47,39 @@ export const plannerApi = {
   createFeed: () => call<Schemas['IcalFeedCreated']>('/ical-feed', { method: 'POST' }),
   removeFeed: () => call<undefined>('/ical-feed', { method: 'DELETE' }),
 };
+
+/** Of the module (modules/src/planner/repo/planner-repo.ts): the list has no cursor but stops here. */
+const LIST_CAP = 500;
+
+export interface ItemList {
+  items: PlannerItem[];
+  /** False when a request failed, or when more items than one answer holds have the same time. */
+  whole: boolean;
+  /** Of the request that failed. */
+  status?: number;
+}
+
+/** Every item due at `from` or later, or every item. A full answer goes on from its last time, whose items come twice. */
+export async function readItems(from?: string, read = plannerApi.items): Promise<ItemList> {
+  const found = new Map<string, PlannerItem>();
+  let whole = true;
+  for (;;) {
+    const r = await read(from);
+    if (!r.ok || !Array.isArray(r.body?.items)) return { items: [...found.values()], whole: false, status: r.ok ? 0 : r.status };
+    const before = found.size;
+    for (const i of r.body.items) found.set(i.itemId, i);
+    const last = r.body.items.at(-1);
+    if (last === undefined || r.body.items.length < LIST_CAP) return { items: [...found.values()], whole };
+    let next = last.dueAt;
+    if (found.size === before) {
+      // A full answer of one single time: the rest of that time cannot be read, but what comes after it can.
+      whole = false;
+      next = new Date(Date.parse(next) + 1).toISOString();
+      if (next === from) return { items: [...found.values()], whole };
+    }
+    from = next;
+  }
+}
 
 /** False when the browser has no clipboard or refuses it; the student then copies by hand. */
 export async function copyText(text: string): Promise<boolean> {

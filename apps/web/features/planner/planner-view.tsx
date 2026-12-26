@@ -7,9 +7,9 @@ import { catalogPath, courseHref, isCatalog, type Catalog, type Loaded } from '.
 import { useBundle } from '../lessons/use-bundle';
 import { isAhead } from '../readiness/api';
 import { studyPlanMessages } from '../study-plan/messages';
-import type { Work } from '../study-plan/api';
+import type { Made, Work } from '../study-plan/api';
 import { StudyPlan } from '../study-plan/study-plan';
-import { plannerApi, sortItems, type ApiResult, type Habits, type PlannerItem } from './api';
+import { plannerApi, readItems, sortItems, type ApiResult, type Habits, type PlannerItem } from './api';
 import { CalendarFeed } from './calendar-feed';
 import { ItemForm } from './item-form';
 import { plannerMessages, type PlannerMessages } from './messages';
@@ -56,12 +56,15 @@ export function PlannerView({ locale }: { locale: Locale }) {
   const m = plannerMessages(locale);
   const catalog = useBundle(catalogPath(locale), isCatalog);
   const [items, setItems] = useState<PlannerItem[] | 'signedOut' | 'failed'>();
+  const [partial, setPartial] = useState(false);
   const [habits, setHabits] = useState<Habits>();
   const [editing, setEditing] = useState<string>();
   // The item itself, so that its panel and a running save stay on the page when the exam date is gone from the list.
   const [planning, setPlanning] = useState<PlannerItem>();
   // The exam date whose plan was closed without a change: its button gets the focus back.
   const [planClosed, setPlanClosed] = useState<string>();
+  // Kept here, so that a plan that is opened again still knows what the last one saved.
+  const made = useRef<Made>(new Map()).current;
   const heading = useRef<HTMLHeadingElement>(null);
   const [notice, setNotice] = useState<string>();
   const [pending, setPending] = useState<string>();
@@ -71,10 +74,12 @@ export function PlannerView({ locale }: { locale: Locale }) {
   const loadItems = useCallback(async () => {
     for (;;) {
       const at = edits.current;
-      const r = await plannerApi.items();
+      const { items: read, whole, status } = await readItems();
       if (at !== edits.current) continue;
-      const next = !r.ok ? loadFailure(r.status) : Array.isArray(r.body?.items) ? r.body.items : 'failed';
-      return setItems((list) => (next === 'failed' && Array.isArray(list) ? list : next));
+      const next = status !== undefined && read.length === 0 ? loadFailure(status) : read;
+      if (Array.isArray(next)) setPartial(!whole);
+      // A list on the page is kept when the new one could not be read, or only in part.
+      return setItems((list) => (Array.isArray(list) && (next === 'failed' || (Array.isArray(next) && status !== undefined)) ? list : next));
     }
   }, []);
   const load = useCallback(() => {
@@ -137,6 +142,11 @@ export function PlannerView({ locale }: { locale: Locale }) {
           {m.itemsHeading}
         </h2>
         <p role="status">{notice}</p>
+        {partial ? (
+          <p role="status" className="qm-notice">
+            {m.partial}
+          </p>
+        ) : null}
         {items.length === 0 ? <p>{m.noItems}</p> : null}
         <ul className="qm-planner-items" onClickCapture={ignoreSecondClick}>
           {sortItems(shown).map((item) => (
@@ -155,7 +165,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
                   }
                 />
               ) : planning?.itemId === item.itemId ? (
-                <StudyPlan locale={locale} exam={item} onClose={(work, gone) => closePlan(item.itemId, work, gone)} />
+                <StudyPlan locale={locale} exam={item} made={made} onClose={(work, gone) => closePlan(item.itemId, work, gone)} />
               ) : (
                 <>
                   <div className="qm-planner-what">

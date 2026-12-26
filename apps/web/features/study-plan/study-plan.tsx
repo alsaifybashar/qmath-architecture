@@ -6,14 +6,14 @@ import type { Locale } from '../../i18n/config';
 import { practiceHref } from '../lessons/bundles';
 import type { PlannerItem } from '../planner/api';
 import { daysLeft } from '../readiness/api';
-import { loadBasis, savePlan, type Basis, type Work } from './api';
+import { inTurn, isJustSaved, loadBasis, savePlan, type Basis, type Made, type Work } from './api';
 import { studyPlanMessages } from './messages';
-import { makePlan, studyDays, type Session } from './plan';
+import { isAfterExam, makePlan, studyDays, type Session } from './plan';
 
 const MONDAY_FIRST = [1, 2, 3, 4, 5, 6, 0];
 
 /** Plans the lessons left before an exam. The student sees the plan first, and only "Save plan" stores it. */
-export function StudyPlan({ locale, exam, onClose }: { locale: Locale; exam: PlannerItem; onClose: (work: Work, gone: boolean) => void }) {
+export function StudyPlan({ locale, exam, made, onClose }: { locale: Locale; exam: PlannerItem; made: Made; onClose: (work: Work, gone: boolean) => void }) {
   const m = studyPlanMessages(locale);
   const [now, setNow] = useState(() => new Date());
   const [basis, setBasis] = useState<Basis>();
@@ -23,10 +23,12 @@ export function StudyPlan({ locale, exam, onClose }: { locale: Locale; exam: Pla
   const [replace, setReplace] = useState(false);
   const [changed, setChanged] = useState(false);
   // Set by "Save plan". From then on the plan is fixed, because a request without an answer may have been saved.
-  const [run, setRun] = useState<{ sessions: readonly Session[]; old: readonly PlannerItem[]; state: 'busy' | 'failed' | 'signedOut' | 'done' }>();
+  const [run, setRun] = useState<{ sessions: readonly Session[]; old: readonly PlannerItem[]; state: 'waiting' | 'busy' | 'failed' | 'signedOut' | 'done' }>();
   const [, setSteps] = useState(0);
-  const work = useRef<Work>({ saved: new Map(), sent: new Set(), removed: new Set() }).current;
+  const work = useRef<Work>({ saved: new Map(), sent: new Set(), removed: new Set(), made }).current;
   const busy = useRef(false);
+  // Set while this tab waits for another one, which the student can leave.
+  const waiting = useRef<AbortController>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const status = useRef<HTMLParagraphElement>(null);
 
@@ -36,6 +38,7 @@ export function StudyPlan({ locale, exam, onClose }: { locale: Locale; exam: Pla
   const loading = basis === undefined;
 
   useEffect(() => heading.current?.focus(), []);
+  useEffect(() => () => waiting.current?.abort(), []);
   useEffect(() => {
     if (!loading) return;
     let live = true;
@@ -60,8 +63,18 @@ export function StudyPlan({ locale, exam, onClose }: { locale: Locale; exam: Pla
     if (busy.current || run?.state === 'done') return;
     busy.current = true;
     const next = run ?? { sessions, old: replace ? seen.old : [] };
-    setRun({ ...next, state: 'busy' });
-    const result = await savePlan(next, seen, work, () => setSteps((n) => n + 1));
+    const leave = new AbortController();
+    waiting.current = leave;
+    const result = await inTurn(
+      seen.exam.courseId,
+      (myTurn) => savePlan(next, seen, work, () => setSteps((n) => n + 1), undefined, undefined, myTurn),
+      (state) => {
+        waiting.current = state === 'waiting' ? leave : undefined;
+        setRun({ ...next, state });
+      },
+      leave.signal,
+    );
+    if (result === 'left') return;
     busy.current = false;
     if (result === 'changed') {
       setRun(undefined);
@@ -77,6 +90,7 @@ export function StudyPlan({ locale, exam, onClose }: { locale: Locale; exam: Pla
     const saved = sessions.filter((s) => work.saved.has(s.key)).length;
     const removed = old.filter((i) => work.removed.has(i.itemId)).length;
     const allSaved = saved === sessions.length;
+    if (state === 'waiting') return m.waiting;
     if (state === 'busy') return allSaved && old.length > 0 ? m.removing(removed, old.length) : m.progress(saved, sessions.length);
     if (state === 'done') return `${m.done(saved)}${old.length > 0 ? ` ${m.removed(removed)}` : ''}`;
     const soFar = allSaved ? m.removedSoFar(removed, old.length) : m.savedSoFar(saved, sessions.length);
@@ -97,7 +111,9 @@ export function StudyPlan({ locale, exam, onClose }: { locale: Locale; exam: Pla
   }
 
   function close() {
-    if (!busy.current) onClose(work, basis?.state === 'gone');
+    if (busy.current && waiting.current === undefined) return;
+    waiting.current?.abort();
+    onClose(work, basis?.state === 'gone');
   }
 
   const choose = (set: () => void) => {
@@ -108,6 +124,7 @@ export function StudyPlan({ locale, exam, onClose }: { locale: Locale; exam: Pla
     setBasis(undefined);
     heading.current?.focus();
   }
+  const notesOf = (i: PlannerItem, { dueAt }: PlannerItem) => [...(isJustSaved(i, made, now) ? [m.justSaved] : []), ...(isAfterExam(i.dueAt, dueAt) ? [m.afterExam] : [])];
   const signedOut = run?.state === 'signedOut' || (run === undefined && basis?.state === 'signedOut');
   const ready = !noDay && basis?.state === 'ready' ? basis : undefined;
   const allDone = ready?.lessons.length === 0;
@@ -144,7 +161,7 @@ export function StudyPlan({ locale, exam, onClose }: { locale: Locale; exam: Pla
             <fieldset disabled={run !== undefined}>
               <legend>{m.oldHeading(ready.old.length)}</legend>
               <p>{m.oldIntro}</p>
-              <Dated items={ready.old.map((i) => ({ id: i.itemId, dueAt: i.dueAt, text: i.title }))} locale={locale} />
+              <Dated items={ready.old.map((i) => ({ id: i.itemId, dueAt: i.dueAt, text: i.title, notes: notesOf(i, ready.exam) }))} locale={locale} />
               <label>
                 <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> {m.replace(ready.old.length)}
               </label>
@@ -160,7 +177,7 @@ export function StudyPlan({ locale, exam, onClose }: { locale: Locale; exam: Pla
       <p className="qm-actions">
         {/* aria-disabled, not disabled: the button keeps the keyboard focus while the plan is saved. */}
         {ready && form && !signedOut && run?.state !== 'done' ? (
-          <button type="button" className="qm-button" aria-disabled={sessions.length === 0 || run?.state === 'busy'} onClick={() => (sessions.length === 0 ? undefined : void save(ready))}>
+          <button type="button" className="qm-button" aria-disabled={sessions.length === 0 || run?.state === 'busy' || run?.state === 'waiting'} onClick={() => (sessions.length === 0 ? undefined : void save(ready))}>
             {run?.state === 'failed' ? m.retry : m.save}
           </button>
         ) : null}
@@ -189,14 +206,17 @@ export function StudyPlan({ locale, exam, onClose }: { locale: Locale; exam: Pla
   );
 }
 
-function Dated({ items, locale }: { items: { id: string; dueAt: string; text: string }[]; locale: Locale }) {
+function Dated({ items, locale }: { items: { id: string; dueAt: string; text: string; notes?: string[] }[]; locale: Locale }) {
   const when = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   return (
     <ul className="qm-study-plan-list">
       {items.map((i) => (
         <li key={i.id}>
           <time dateTime={i.dueAt}>{when.format(new Date(i.dueAt))}</time>
-          <span>{i.text}</span>
+          <span>
+            {i.text}
+            {i.notes?.length ? <b> ({i.notes.join(', ')})</b> : null}
+          </span>
         </li>
       ))}
     </ul>
