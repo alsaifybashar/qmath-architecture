@@ -115,7 +115,7 @@ describe.skipIf(url === undefined)('restoring the search files while another ses
       await new Promise((resolve) => setTimeout(resolve, 500));
       await holder.query('select pg_advisory_unlock_all()');
       await drain;
-      expect(keys).toEqual(['en/search.json', 'sv/search.json']);
+      expect(keys).toEqual(['en/search.json', 'sv/search.json', `en/courses/${courseId}/formulas.json`, `sv/courses/${courseId}/formulas.json`]);
       expect(errors).toHaveLength(1);
       expect((await owner.query('select distinct status from content.publish_jobs where id = any($1)', [jobs])).rows).toEqual([{ status: 'failed' }]);
     } finally {
@@ -133,6 +133,7 @@ describe.skipIf(url === undefined)('a publish message on its last read against P
   const author: AdminIdentity = { adminId: ulid(), groups: ['cms-editor'] };
   const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
   let ctx: Awaited<ReturnType<typeof rolledBackContentDb>>;
+  let courseId: string;
   let itemId: string;
   let version: number;
   let jobId: string;
@@ -149,9 +150,9 @@ describe.skipIf(url === undefined)('a publish message on its last read against P
     try {
       await ctx.owner.query('delete from pgmq.q_content_publish');
       const cms = createContentAdmin(ctx.db);
-      const { courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } });
+      ({ courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } }));
       ({ itemId } = await cms.createLesson(author, courseId, { title: { en: 'Synthetic lesson', sv: 'Syntetisk lektion' }, premium: false }));
-      ({ version } = await cms.createVersion(author, itemId, { locale: 'en', body: '# Lesson', changeNote: 'first draft' }));
+      ({ version } = await cms.createVersion(author, itemId, { locale: 'en', body: '# Lesson\n\n:::formula Rule\n$x$\n:::', changeNote: 'first draft' }));
       await cms.submitVersion(author, itemId, version);
       await cms.approveVersion(approver, itemId, version);
       ({ publishJobId: jobId } = await requestPublish());
@@ -178,7 +179,7 @@ describe.skipIf(url === undefined)('a publish message on its last read against P
     expect([await count('q_content_publish'), await count('q_content_publish_dlq')]).toEqual([0, 1]);
   });
 
-  it('a final failure after the search files were written takes the lesson out of them again', async () => {
+  it('a final failure after the search files and formula sheets were written takes the lesson out of them again', async () => {
     const files = new Map<string, string>();
     const putPublic = async (key: string, json: string) => {
       if (key === 'en/catalog.json') throw new Error('storage down');
@@ -187,10 +188,11 @@ describe.skipIf(url === undefined)('a publish message on its last read against P
     const publish = createContentPublisher({ db: ctx.db, store: { ...store, putPublic }, purge: noop });
     await setReads(3);
     expect(await publish()).toMatchObject({ retried: 1 });
-    expect(files.get('en/search.json')).toContain(itemId);
+    const sheet = `en/courses/${courseId}/formulas.json`;
+    for (const file of ['en/search.json', sheet]) expect(files.get(file)).toContain(itemId);
     await setReads(4);
     expect(await publish()).toMatchObject({ failed: 1 });
-    expect(files.get('en/search.json')).not.toContain(itemId);
+    for (const file of ['en/search.json', sheet]) expect(files.get(file)).not.toContain(itemId);
   });
 
   it('a fifth attempt that died fails the job when the message is dead-lettered, so the item can be published again', async () => {
@@ -259,6 +261,53 @@ describe.skipIf(url === undefined)('the public search files against Postgres', (
       expect((await publish()).succeeded).toBe(1);
       expect(search('en')).toEqual([live[1]]);
       expect(search('sv')).toEqual([]);
+    } finally {
+      await rollback();
+    }
+  });
+});
+
+describe.skipIf(url === undefined)('the public formula sheets against Postgres', () => {
+  const author: AdminIdentity = { adminId: ulid(), groups: ['cms-editor'] };
+  const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
+  const correlationId = 'corr-publisher-formulas-01';
+
+  it('hold only the live formulas of free lessons in each language, and lose those of an unpublished lesson', async () => {
+    const { db, owner, rollback } = await rolledBackContentDb(url as string);
+    try {
+      await owner.query('delete from pgmq.q_content_publish');
+      const cms = createContentAdmin(db);
+      const files = new Map<string, string>();
+      const publish = createContentPublisher({ db, store: { ...store, putPublic: async (key, json) => void files.set(key, json) }, purge: noop });
+      const { courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } });
+      const sheet = (locale: string) => JSON.parse(files.get(`${locale}/courses/${courseId}/formulas.json`) ?? '') as unknown;
+      const formula = (title: string) => `:::formula ${title}\n$x$\n:::`;
+      const lesson = async (premium: boolean) =>
+        (await cms.createLesson(author, courseId, { title: { en: 'Synthetic lesson', sv: 'Syntetisk lektion' }, premium })).itemId;
+      const draft = (itemId: string, locale: 'en' | 'sv', body: string) => cms.createVersion(author, itemId, { locale, body, changeNote: 'first draft' });
+      const goLive = async (itemId: string, locale: 'en' | 'sv', body: string) => {
+        const { version } = await draft(itemId, locale, body);
+        await cms.submitVersion(author, itemId, version);
+        await cms.approveVersion(approver, itemId, version);
+        await cms.publishVersion(approver, itemId, version, { correlationId });
+        expect((await publish()).succeeded).toBe(1);
+      };
+
+      const [free, premium, unpublished] = [await lesson(false), await lesson(true), await lesson(false)];
+      await draft(unpublished, 'en', formula('Secret draft'));
+      await goLive(free, 'en', `Secret text\n\n${formula('Sum')}`);
+      const live = { locale: 'en', courseId, title: 'Synthetic course', lessons: [{ lessonId: free, title: 'Synthetic lesson', markdown: formula('Sum') }], premiumFormulas: false };
+      expect(sheet('en')).toEqual(live);
+      expect(sheet('sv')).toEqual({ locale: 'sv', courseId, title: 'Syntetisk kurs', lessons: [], premiumFormulas: false });
+
+      await draft(free, 'en', formula('Secret next version'));
+      await goLive(premium, 'en', formula('Secret premium'));
+      expect(sheet('en')).toEqual({ ...live, premiumFormulas: true });
+      expect([...files].filter(([key]) => key.endsWith('formulas.json')).join()).not.toContain('Secret');
+
+      await cms.unpublishItem(approver, free, { correlationId });
+      expect((await publish()).succeeded).toBe(1);
+      expect(sheet('en')).toEqual({ ...live, lessons: [], premiumFormulas: true });
     } finally {
       await rollback();
     }

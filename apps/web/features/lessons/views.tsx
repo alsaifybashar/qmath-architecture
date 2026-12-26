@@ -5,6 +5,8 @@ import { useEffect, type CSSProperties } from 'react';
 import { pageTitle } from '../../components/shell/page-metadata';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
+import { formulasHref } from '../formulas/formulas';
+import { formulaMessages } from '../formulas/messages';
 import { LessonSearch } from '../search/views';
 import { catalogPath, courseHref, coursesHref, findLesson, isCatalog, isLesson, isOutline, lessonHref, outlinePath, practiceHref, tutorHref, type Loaded, type Outline } from './bundles';
 import { TickIcon } from './icons';
@@ -24,13 +26,13 @@ const LessonDone = dynamic(() => import('./lesson-done').then((m) => m.LessonDon
 const useBilling = () => useShown('billing');
 
 /** The server knows only the ID; the name arrives with the static bundle. */
-function useTitle(name: string | undefined) {
+export function useTitle(name: string | undefined) {
   useEffect(() => {
     if (name !== undefined) document.title = pageTitle(name);
   }, [name]);
 }
 
-function Pending({ loaded, missing, m }: { loaded: Exclude<Loaded<unknown>, { state: 'ok' }>; missing: string; m: LessonMessages }) {
+export function Pending({ loaded, missing, m }: { loaded: Exclude<Loaded<unknown>, { state: 'ok' }>; missing: string; m: LessonMessages }) {
   const { premiumRequired } = useSaleMessages(m);
   if (loaded.state === 'loading') return <p role="status">{m.loading}</p>;
   return (
@@ -138,11 +140,18 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
         <div className="qm-course">
           <h1>{outline.data.title}</h1>
           <CourseMeter outline={outline.data} done={done} m={m} />
-          {practice ? (
-            <p>
-              <a className="qm-button qm-button-secondary" href={practiceHref(locale, courseId)}>
-                {m.practise}
-              </a>
+          {practice || outline.data.formulas ? (
+            <p className="qm-actions">
+              {practice ? (
+                <a className="qm-button qm-button-secondary" href={practiceHref(locale, courseId)}>
+                  {m.practise}
+                </a>
+              ) : null}
+              {outline.data.formulas ? (
+                <a className="qm-button qm-button-secondary" href={formulasHref(locale, courseId)}>
+                  {formulaMessages(locale).heading}
+                </a>
+              ) : null}
             </p>
           ) : null}
           <Chapters outline={outline.data} locale={locale} courseId={courseId} done={done} />

@@ -43,7 +43,7 @@ describe.skipIf(url === undefined)('notifications consumer, dispatcher and email
       expect(await sendEmail()).toMatchObject({ read: 4, sent: 3, skipped: 1, failed: 0 });
       const to = (s: { to: string[] }) => s.to[0];
       expect(sent.map(to).sort()).toEqual([`${A.toLowerCase()}@example.invalid`, `${A.toLowerCase()}@example.invalid`, 'ops@qmath.test'].sort());
-      const welcome = sent.find((s) => s.subject === 'Välkommen till Qmath');
+      const welcome = sent.find((s) => s.subject === 'Välkommen till Formla');
       expect(welcome?.headers['List-Unsubscribe']).toBeUndefined();
       const payment = sent.find((s) => s.subject === 'Din betalning misslyckades');
       expect(payment?.headers['List-Unsubscribe']).toMatch(/^<https:\/\/app\.qmath\.test\/api\/notifications\/v1\/unsubscribe\?token=/);

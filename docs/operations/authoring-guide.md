@@ -54,6 +54,7 @@ A lesson is Markdown with LaTeX maths. The lesson title is already the page head
 | Several aligned lines | `$$\begin{aligned} a &= b \\ &= c \end{aligned}$$` |
 | Swedish decimal comma | `$2{,}5$` |
 | A dollar sign | `\$5` |
+| A formula for the formula sheet | See [below](#formula-sheet) |
 
 The maths is LaTeX as [KaTeX](https://katex.org/docs/supported.html) supports it. TikZ does not work.
 
@@ -65,6 +66,25 @@ The maths is LaTeX as [KaTeX](https://katex.org/docs/supported.html) supports it
 - In a table, `|` inside maths splits the cell. Write `\lvert x \rvert`.
 - HTML tags, `<https://…>`, `\href`, `\url` and `\includegraphics` are refused.
 - Titles are plain text: no Markdown or maths.
+
+### Formula sheet
+
+Each course has a formula sheet that students can print. Mark every definition or law that belongs on it:
+
+```text
+:::formula Chain rule
+If $f$ and $g$ are differentiable, then
+
+$$(f(g(x)))' = f'(g(x)) \cdot g'(x)$$
+:::
+```
+
+- The title is required and may contain maths. The last line is `:::` alone. If the preview shows `:::formula` as text, the title or the last line is missing, or the block holds another formula or a widget.
+- The lesson shows the formula in a box with its title. The sheet shows the same box under the lesson's title, in lesson order.
+- Write the formula so that it can be read without the rest of the lesson. It cannot hold a widget or another formula: put them before or after it.
+- In a formula, write a link in full, `[text](https://example.org)`. A short link such as `[text][1]` does not work on the sheet.
+- Mark it in both languages. Each language has its own sheet.
+- The sheet changes when a lesson in the course is published or unpublished. A course without marked formulas has no sheet. Formulas in premium lessons are not on it: the sheet only says that there are more.
 
 ### Widgets
 
@@ -324,7 +344,7 @@ On the Content page, press **Review and publish the course** under the course. T
 
 **Lesson**, in each language:
 - [ ] The preview shows every formula, table and widget. No red text, no loose `$`.
-- [ ] Both languages say the same thing.
+- [ ] Both languages say the same thing, and mark the same formulas for the formula sheet.
 - [ ] No images.
 
 **Question:**

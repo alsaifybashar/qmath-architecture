@@ -15,7 +15,7 @@ Prices are list prices as of 2026-12. Check them at sign-up.
 | 5 | PLT-06, TUT, PLT-08 | AWS account for Bedrock and the off-site bucket ([bedrock-account-setup.md](bedrock-account-setup.md)) |
 | Later | BIL, NTF, PLT-05 social sign-in, launch | Stripe, Resend, Google/Microsoft/Apple OAuth apps, PostHog EU, `qmath-prod`, domain |
 
-Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#delivery-plan-2026-12-06)) needs steps 1–3 only. Once they are done, every PR gets web and admin preview URLs on `qmath-dev`, and every push to `main` migrates dev and runs the smoke checks.
+Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#delivery-plan-2026-12-06)) needs steps 1–3 only. Once they are done, every PR gets web and admin preview URLs on `qmath-dev` (except on `agent/*` and `loop/*` branches, ADR-0057), and every push to `main` migrates dev and runs the smoke checks.
 
 **Check the previews:** `GET /api/<module>/v1/health` on a preview returns `200 {"status":"ok",...}` for each wired module (it also checks the database login). Send the header `x-vercel-protection-bypass` if the preview is protected. Next, `select platform.trigger_consumers();` in the dev SQL editor returns more than 0 while a queue has messages, and the Vercel logs show a 2xx from `/api/internal/consumers/<module>`.
 
@@ -106,6 +106,14 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    - `qmath-admin` with root directory `apps/admin`
 
    Both use the Next.js framework preset, and pnpm installs from the repository root. Import a third project, `qmath-grader`, with root directory `services/grader` (Python, `api/grade.py`). Its only variables are `GRADER_SECRET` and `QMATH_PROBLEM_BASE_URL`.
+
+   In `qmath-grader` only, set **Settings → Git → Ignored Build Step** to this command, so the grader builds only when `services/grader` changed since its last deployment (ADR-0057). Exit code 0 skips the build:
+
+   ```sh
+   [ -n "$VERCEL_GIT_PREVIOUS_SHA" ] && git diff --quiet "$VERCEL_GIT_PREVIOUS_SHA" HEAD -- . || exit 1
+   ```
+
+   After you change one of its environment variables, redeploy it by hand.
 3. In each project, check that **Settings → Functions → Region** is `fra1` (Frankfurt). `vercel.json` (PLT-04) also pins it.
 4. Turn on **Spend Management** with a hard limit (PLT-07 documents the amount).
 5. Create a team access token. It becomes the GitHub secret `VERCEL_TOKEN`. Note the team ID and both project IDs for step 3.

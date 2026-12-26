@@ -145,7 +145,7 @@ describe('the practice page', () => {
   it('has a title in both languages, and gives way to the maintenance notice', async () => {
     for (const locale of LOCALES) {
       const { title } = practiceMessages(locale);
-      expect(await generateMetadata({ params: params(locale) })).toEqual({ title: { absolute: `${title} · Qmath` } });
+      expect(await generateMetadata({ params: params(locale) })).toEqual({ title: { absolute: `${title} · Formla` } });
       const page = renderToStaticMarkup(
         <ModuleStatusContext value={{ statuses: parseClientConfig({ modules: { adaptive: { maintenance: true } } }), settled: true }}>
           {await Page({ params: params(locale, ['T']) })}

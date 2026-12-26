@@ -164,12 +164,12 @@ describe('resendSender', () => {
 
   it('posts with the idempotency key and the API key', async () => {
     const requests: RequestInit[] = [];
-    const send = resendSender({ apiKey: 're_test', from: 'Qmath <no-reply@example.test>', fetch: async (_url, init) => (requests.push(init ?? {}), new Response('{}')) });
+    const send = resendSender({ apiKey: 're_test', from: 'Formla <no-reply@example.test>', fetch: async (_url, init) => (requests.push(init ?? {}), new Response('{}')) });
     await send(email);
     const headers = requests[0]?.headers as Record<string, string>;
     expect(headers['idempotency-key']).toBe('k1');
     expect(headers['authorization']).toBe('Bearer re_test');
-    expect(JSON.parse(String(requests[0]?.body))).toMatchObject({ to: ['a@example.test'], from: 'Qmath <no-reply@example.test>' });
+    expect(JSON.parse(String(requests[0]?.body))).toMatchObject({ to: ['a@example.test'], from: 'Formla <no-reply@example.test>' });
   });
 
   it('opens the breaker after 5 provider failures and closes it after 30 s', async () => {

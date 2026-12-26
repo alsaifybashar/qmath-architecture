@@ -58,8 +58,8 @@ describe('premium access gate', () => {
 describe('public bundle paths', () => {
   const COURSE = '01JTESTC0VRSE0000000000000';
 
-  it('gives the catalogue, search file and outlines a short shared cache that outlives a Storage outage', () => {
-    for (const key of ['en/catalog.json', 'sv/search.json', `sv/courses/${COURSE}/outline.json`]) {
+  it('gives the catalogue, search file, outlines and formula sheets a short shared cache that outlives a Storage outage', () => {
+    for (const key of ['en/catalog.json', 'sv/search.json', `sv/courses/${COURSE}/outline.json`, `en/courses/${COURSE}/formulas.json`]) {
       expect(publicBundle(`/content/v1/${key}`)).toEqual({
         objectKey: key,
         cacheControl: 'public, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400',
@@ -79,6 +79,8 @@ describe('public bundle paths', () => {
       '/content/v1/en/catalog.json.bak',
       '/content/v1/de/search.json',
       '/content/v1/premium/en/search.json',
+      `/content/v1/premium/en/courses/${COURSE}/formulas.json`,
+      '/content/v1/en/formulas.json',
       '/content/v1/en/courses/not-a-ulid/outline.json',
       `/content/v1/en/courses/${COURSE}/${HASH}/../../catalog.json`,
       `/content/v1/en/courses/${COURSE}/${HASH}/`,
