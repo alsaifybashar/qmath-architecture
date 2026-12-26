@@ -10,6 +10,16 @@ export function describeTangent(point: Pair, slope: number | undefined, locale: 
   return slope === undefined ? m.noSlope(formatPoint(point, locale)) : m.slope(formatPoint(point, locale), formatNumber(slope, locale));
 }
 
+/** One line for x and one for each curve; `inside` says whether a value lies in the picture. */
+export function describeValues(x: number, curves: readonly { name: string; y: number | undefined }[], inside: (y: number) => boolean, locale: RenderLocale): string {
+  const m = renderMessages(locale);
+  const value = (y: number | undefined) => {
+    if (y === undefined) return m.missing;
+    return inside(y) ? formatNumber(y, locale) : m.outside(formatNumber(y, locale));
+  };
+  return [`x = ${formatNumber(x, locale)}.`, ...curves.map(({ name, y }) => `${name}: ${value(y)}.`)].join('\n');
+}
+
 export function describeArea(f: Compiled, from: number, to: number, n: number, locale: RenderLocale): string {
   const m = renderMessages(locale);
   const { sum } = midpointSum(f, from, to, n);

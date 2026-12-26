@@ -29,10 +29,41 @@ const plot = { fn: z.string().min(1), xMin: z.number().default(-5), xMax: z.numb
 const ordered = (w: { xMin: number; xMax: number }) => w.xMin < w.xMax;
 const orderedIssue = { path: ['xMax'], message: 'xMax must be above xMin' };
 
+const pointInside = (w: { xMin: number; xMax: number; at?: number | undefined }) => w.at === undefined || (w.at >= w.xMin && w.at <= w.xMax);
+const pointIssue = { path: ['at'], message: 'at must be between xMin and xMax' };
+
+const curve = z.object({
+  fn: z.string().min(1),
+  label: z.string().trim().min(1).max(40).refine((s) => !s.includes('$'), 'a label is plain text, without $').optional(),
+});
+
+const graphVariables = (w: Sliders) => ['x', ...(w.sliders ?? []).map((s) => s.name)];
 const graph = z
-  .object({ type: z.literal('graph'), ...plot, sliders: z.array(slider).max(4).optional() })
+  .object({
+    type: z.literal('graph'),
+    ...plot,
+    sliders: z.array(slider).max(4).optional(),
+    curves: z.array(curve).max(3, 'at most 3 curves besides fn').optional(),
+    at: z.number().optional(),
+  })
   .refine(ordered, orderedIssue)
-  .superRefine(formula((w) => ['x', ...(w.sliders ?? []).map((s) => s.name)]));
+  .refine(pointInside, pointIssue)
+  .superRefine(formula(graphVariables))
+  .superRefine((w, ctx) => {
+    const names = curveNames(w);
+    w.curves?.forEach(({ fn }, i) => {
+      try {
+        compile(fn, graphVariables(w));
+      } catch (error) {
+        ctx.addIssue({ code: 'custom', path: ['curves', i, 'fn'], message: `${(error as Error).message} in "${fn}"` });
+      }
+      const name = names[i + 1] ?? '';
+      if (names.indexOf(name) <= i) ctx.addIssue({ code: 'custom', path: ['curves', i, 'label'], message: `another curve is also called "${name}"` });
+    });
+  });
+
+/** What the legend and the text call each curve, `fn` first. */
+export const curveNames = (w: { fn: string; curves?: { fn: string; label?: string | undefined }[] | undefined }) => [w.fn, ...(w.curves ?? []).map((c) => c.label ?? c.fn)];
 
 const surface = z
   .object({ type: z.literal('surface'), fn: z.string().min(1), range: z.number().positive().max(100).default(3), caption })
@@ -41,7 +72,7 @@ const surface = z
 const tangent = z
   .object({ type: z.literal('tangent'), ...plot, at: z.number().optional() })
   .refine(ordered, orderedIssue)
-  .refine((w) => w.at === undefined || (w.at >= w.xMin && w.at <= w.xMax), { path: ['at'], message: 'at must be between xMin and xMax' })
+  .refine(pointInside, pointIssue)
   .superRefine(formula(() => ['x']));
 
 const area = z

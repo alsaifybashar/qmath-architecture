@@ -2,13 +2,13 @@ import type { Compiled } from '../expr.js';
 
 export const PLOT = { width: 600, height: 360, samples: 300 } as const;
 
-export interface Plotted {
-  d: string;
+interface Box {
   yMin: number;
   yMax: number;
   sx: (x: number) => number;
   sy: (y: number) => number;
 }
+export type Plotted = Box & { d: string };
 
 /**
  * The two sides of a jump of f between a and b, or undefined when f is continuous there. Narrowing in on the steepest
@@ -29,47 +29,77 @@ function findJump(f: (x: number) => number, a: number, b: number): [number, numb
   return Math.abs(fb - fa) > 0.9 * halfway ? [a, b] : undefined;
 }
 
+/** The y range of one curve, from its finite values in rising order. */
+function curveRange(finite: readonly number[]): Pair {
+  // Clip the outer 2 % when it is much of the height, so one asymptote does not flatten the rest of the curve.
+  const yMin = finite[Math.floor(finite.length * 0.02)] ?? -1;
+  const yMax = finite[Math.ceil(finite.length * 0.98) - 1] ?? 1;
+  const [low = yMin, high = yMax] = [finite[0], finite.at(-1)];
+  return high - low <= 1.5 * (yMax - yMin) ? [low, high] : [yMin, yMax];
+}
+
 /**
- * Samples y = f(x) and returns an SVG path in a PLOT-sized box, with the y range taken from the finite values and
- * the finite ones in `include`. The path breaks at gaps, jumps and asymptotes instead of drawing across them, and
+ * One y range for all curves, from the lowest curve to the highest. A curve more than 10 times as high as the others
+ * together, such as one with an asymptote, is cut off so that they keep a fifth of the height, if a quarter of it still shows.
+ */
+function sharedRange(curves: readonly (readonly number[])[]): Pair {
+  const known = curves.map((ys) => ys.filter(Number.isFinite).sort((a, b) => a - b)).filter((finite) => finite.length > 0);
+  const [first, ...rest] = known.map((finite) => ({ finite, range: curveRange(finite) })).sort((a, b) => a.range[1] - a.range[0] - (b.range[1] - b.range[0]));
+  let [yMin, yMax] = first?.range ?? [-1, 1];
+  for (const { finite, range: [low, high] } of rest) {
+    const height = yMax - yMin;
+    const [bottom, top] = [yMin - 2 * height, yMax + 2 * height];
+    const cut = height >= 1e-9 && high - low > 10 * height && finite.filter((y) => y >= bottom && y <= top).length >= finite.length / 4;
+    [yMin, yMax] = [Math.min(yMin, cut ? Math.max(low, bottom) : low), Math.max(yMax, cut ? Math.min(high, top) : high)];
+  }
+  return [yMin, yMax];
+}
+
+/**
+ * Samples each y = f(x) and returns SVG paths in one PLOT-sized box, with the y range taken from the finite values and
+ * the finite ones in `include`. A path breaks at gaps, jumps and asymptotes instead of drawing across them, and
  * reaches both sides of a jump, so a step narrower than two samples still shows.
  */
-export function plotPath(f: Compiled, xMin: number, xMax: number, params: Record<string, number>, include: readonly number[] = []): Plotted {
+export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, params: Record<string, number>, include: readonly number[] = []): Box & { paths: string[] } {
   const xs = Array.from({ length: PLOT.samples + 1 }, (_, i) => xMin + ((xMax - xMin) * i) / PLOT.samples);
-  const ys = xs.map((x) => f({ ...params, x }));
-  const finite = ys.filter(Number.isFinite).sort((a, b) => a - b);
-  // Clip the outer 2 % when it is much of the height, so one asymptote does not flatten the rest of the curve.
-  let yMin = finite[Math.floor(finite.length * 0.02)] ?? -1;
-  let yMax = finite[Math.ceil(finite.length * 0.98) - 1] ?? 1;
-  const [low = yMin, high = yMax] = [finite[0], finite.at(-1)];
-  if (high - low <= 1.5 * (yMax - yMin)) [yMin, yMax] = [low, high];
+  const curves = fs.map((f) => xs.map((x) => f({ ...params, x })));
+  let [yMin, yMax] = sharedRange(curves);
   const wanted = include.filter(Number.isFinite);
   [yMin, yMax] = [Math.min(yMin, ...wanted), Math.max(yMax, ...wanted)];
   if (yMax - yMin < 1e-9) [yMin, yMax] = [yMin - 1, yMax + 1];
   const sx = (x: number) => ((x - xMin) / (xMax - xMin)) * PLOT.width;
   const sy = (y: number) => PLOT.height - ((y - yMin) / (yMax - yMin)) * PLOT.height;
-  const height = (x: number) => sy(f({ ...params, x }));
   const visible = (py: number) => Number.isFinite(py) && Math.abs(py - PLOT.height / 2) < PLOT.height * 2;
   const point = (command: 'M' | 'L', x: number, py: number) => `${command}${sx(x).toFixed(1)} ${py.toFixed(1)}`;
-  let d = '';
-  let previous: number | undefined;
-  xs.forEach((x, i) => {
-    const py = sy(ys[i] ?? NaN);
-    if (!visible(py)) {
-      previous = undefined;
-      return;
-    }
-    const jump = previous === undefined ? undefined : findJump(height, previous, x);
-    if (previous !== undefined && jump) {
-      const [before, after] = jump;
-      const [end, start] = [height(before), height(after)];
-      if (visible(end) && !findJump(height, previous, before)) d += point('L', before, end);
-      const reaches = visible(start) && !findJump(height, after, x);
-      d += reaches ? point('M', after, start) + point('L', x, py) : point('M', x, py);
-    } else d += point(previous === undefined ? 'M' : 'L', x, py);
-    previous = x;
+  const paths = fs.map((f, curve) => {
+    const height = (x: number) => sy(f({ ...params, x }));
+    let d = '';
+    let previous: number | undefined;
+    xs.forEach((x, i) => {
+      const py = sy(curves[curve]?.[i] ?? NaN);
+      if (!visible(py)) {
+        previous = undefined;
+        return;
+      }
+      const jump = previous === undefined ? undefined : findJump(height, previous, x);
+      if (previous !== undefined && jump) {
+        const [before, after] = jump;
+        const [end, start] = [height(before), height(after)];
+        if (visible(end) && !findJump(height, previous, before)) d += point('L', before, end);
+        const reaches = visible(start) && !findJump(height, after, x);
+        d += reaches ? point('M', after, start) + point('L', x, py) : point('M', x, py);
+      } else d += point(previous === undefined ? 'M' : 'L', x, py);
+      previous = x;
+    });
+    return d;
   });
-  return { d, yMin, yMax, sx, sy };
+  return { paths, yMin, yMax, sx, sy };
+}
+
+/** `plotPaths` for one curve. */
+export function plotPath(f: Compiled, xMin: number, xMax: number, params: Record<string, number>, include?: readonly number[]): Plotted {
+  const { paths: [d = ''], ...box } = plotPaths([f], xMin, xMax, params, include);
+  return { d, ...box };
 }
 
 /** Where y = 0 (or x = 0) falls in the box, when it is inside it. */
@@ -122,6 +152,21 @@ export function slopeAt(f: Compiled, x: number, span: number, h = span * 1e-6): 
   }
   // Zero when it is only rounding, or when it still falls towards zero with the step, as for x^3 at 0.
   return Math.abs(slope) < Math.max(rounding, Math.abs(farLeft + farRight) / 10) ? 0 : slope;
+}
+
+/**
+ * f(x), or undefined where f has no value. A value made of rounding errors is not one: at a pole that x only just misses
+ * it is far above the values beside it, so there is none, and at a zero it is far below them, so it is 0.
+ */
+export function valueAt(f: Compiled, x: number, span: number): number | undefined {
+  const y = f({ x });
+  if (!Number.isFinite(y)) return undefined;
+  const h = span * 1e-6;
+  const beside = [x - h, x + h].map((x) => Math.abs(f({ x }))).filter(Number.isFinite);
+  if (Math.abs(y) > 1e3 * Math.max(1, ...beside)) return undefined;
+  const nearZero = beside.length === 2 && Math.abs(y) < 1e-8 * Math.min(...beside);
+  // With a step this small, only rounding is left of the differences, also close to a pole.
+  return nearZero || Math.abs(y) < roundingNear(f, x, h / 1000) ? 0 : y;
 }
 
 /** The midpoint sum of n rectangles under f from a to b; NaN when f has no value at a midpoint. */
