@@ -10,6 +10,7 @@ import { dashboardMessages } from './messages';
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/dashboard' }));
 // A marker, because the real one starts as the same course link that 'later' shows.
 vi.mock('./next-step', async (importOriginal) => ({ ...(await importOriginal<object>()), NextStep: () => <p>NEXT STEP</p> }));
+vi.mock('../readiness/readiness', () => ({ Readiness: () => <p>READINESS</p> }));
 const { DashboardPage, nextOf, putOff } = await import('./dashboard-view');
 
 const m = dashboardMessages('en');
@@ -55,6 +56,13 @@ describe('the next step on the dashboard', () => {
 
   it('asks a signed-out visitor to sign in', () => {
     expect(html({ dashboard: 'signedOut', slow: true })).not.toContain('NEXT STEP');
+  });
+});
+
+describe('exam readiness on the dashboard', () => {
+  it('does not depend on the adaptive dashboard, but needs a signed-in student', () => {
+    for (const dashboard of [loaded, 'failed', 'maintenance', undefined] as const) expect(html({ dashboard })).toContain('READINESS');
+    expect(html({ dashboard: 'signedOut' })).not.toContain('READINESS');
   });
 });
 
