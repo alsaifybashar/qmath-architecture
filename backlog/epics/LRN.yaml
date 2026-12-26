@@ -804,6 +804,8 @@ tasks:
     owns_paths:
       - apps/web/features/planner/**
       - apps/web/features/study-plan/**
+      - apps/web/features/lessons/bundles.ts
+      - apps/web/features/lessons/lessons.test.ts
     inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.7, docs/architecture/contracts/api.md#4.2, docs/architecture/contracts/api.md#4.7, SRS.md#5]
     srs: [FR-PLN-01, FR-ADP-02]
     description: >
