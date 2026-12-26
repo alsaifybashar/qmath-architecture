@@ -88,8 +88,10 @@ interface Scenario {
   job?: Record<string, unknown> | null;
   version?: Record<string, unknown> | Record<string, unknown>[] | null;
   question?: Record<string, unknown> | null;
-  /** False when no lesson is live any more. */
-  live?: boolean;
+  /** Whether the lesson is live when a search file is built; by default it is. */
+  live?: () => boolean;
+  /** Jobs whose fifth attempt died without a trace. */
+  died?: { id: string }[];
 }
 
 const bankQuestion = {
@@ -106,12 +108,13 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
   const { db, calls } = fakeDb((text) => {
     if (text.includes('read_events')) return messages.splice(0, 1);
     if (text.includes('pg_try_advisory_xact_lock')) return [{ ok: s.lock ?? true }];
+    if (text.includes('read_ct >= $1')) return s.died?.splice(0) ?? [];
     if (text.includes('from content.publish_jobs j')) return job ? [job] : [];
     if (text.startsWith('select locale, status, body')) return Array.isArray(version) ? version : version ? [version] : [];
     if (text.includes('from content.questions')) return s.question === null ? [] : [s.question ?? bankQuestion];
     if (text.startsWith('select slug')) return [{ slug: 'calculus-one', title: { en: 'Calculus', sv: 'Analys' }, chapters: [{ title: { en: 'Limits', sv: 'Gränser' }, lessonIds: [ITEM] }] }];
     if (text.includes('v.content_hash')) return [{ lesson_id: ITEM, premium: false, body: lessonBody, content_hash: 'b'.repeat(64) }];
-    if (text.includes('as markdown')) return s.live === false ? [] : [{ lesson_id: ITEM, course_id: COURSE, premium: false, title: lessonBody.title, markdown: lessonBody.markdown, topics: ['Gränsvärden'] }];
+    if (text.includes('as markdown')) return s.live?.() === false ? [] : [{ lesson_id: ITEM, course_id: COURSE, premium: false, title: lessonBody.title, markdown: lessonBody.markdown, topics: ['Gränsvärden'] }];
     if (text.includes('bool_or(i.premium)')) return [{ course_id: COURSE, slug: 'calculus-one', title: 'Analys', premium: false, topics: [{ topicId: TOPIC, title: 'Gränsvärden' }] }];
     return [];
   });
@@ -215,6 +218,32 @@ describe('content publisher', () => {
     expect(sql('pgmq.archive')).toHaveLength(0);
   });
 
+  it('puts the search files back to what is live when a job finally fails after writing them', async () => {
+    let failed = false;
+    const files = new Map<string, string>();
+    const { publish, purged } = setup(
+      { messages: [{ msg_id: 7, read_ct: 5, message: { jobId: JOB } }], live: () => !failed },
+      {
+        putPublic: async (key, json) => {
+          if (key === 'en/catalog.json') {
+            failed = true;
+            throw new Error('storage down');
+          }
+          files.set(key, json);
+        },
+      },
+    );
+    expect((await publish()).failed).toBe(1);
+    for (const locale of ['en', 'sv']) expect(JSON.parse(files.get(`${locale}/search.json`) ?? '')).toEqual({ locale, lessons: [] });
+    expect(purged).toEqual([['/content/v1/en/search.json', '/content/v1/sv/search.json']]);
+  });
+
+  it('puts the search files back when the fifth attempt died without a trace', async () => {
+    const { publish, writes } = setup({ messages: [], died: [{ id: JOB }] });
+    expect(await publish()).toMatchObject({ read: 0, failed: 0 });
+    expect(writes.map((w) => w.key)).toEqual(['en/search.json', 'sv/search.json']);
+  });
+
   it('fails at once and dead-letters when the publish can never succeed', async () => {
     const big = { ...lessonBody, markdown: 'x'.repeat(MAX_PACK_TOKENS * 3) };
     for (const [version, code] of [
@@ -307,7 +336,7 @@ describe('content publisher', () => {
 
   it('unpublishes both locales, so republishing one later cannot bring the other back', async () => {
     const { publish, writes, sql } = setup({
-      live: false,
+      live: () => false,
       job: { id: JOB, item_id: ITEM, version: 3, action: 'unpublish', status: 'queued', correlation_id: CORR, item_type: 'lesson', course_id: COURSE, premium: false, topic_ids: [] },
     });
     expect((await publish()).succeeded).toBe(1);

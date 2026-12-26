@@ -25,8 +25,8 @@ export function isSearchFile(v: unknown): v is SearchFile {
   );
 }
 
-/** Drops case and accents (é, ü), but å, ä and ö are letters of their own in Swedish, so they never match a or o. */
-export const fold = (text: string) => text.toLowerCase().normalize('NFC').replace(/[^åäö]/gu, (c) => c.normalize('NFD').replace(/\p{M}/gu, ''));
+/** Drops case and accents (é, ü) and straightens the curly apostrophes of phone keyboards, but å, ä and ö are letters of their own in Swedish, so they never match a or o. */
+export const fold = (text: string) => text.toLowerCase().replace(/[‘’]/g, "'").normalize('NFC').replace(/[^åäö]/gu, (c) => c.normalize('NFD').replace(/\p{M}/gu, ''));
 
 /** The lessons that hold every word of the query in the title, a topic or a heading, each with only the headings that hold one. */
 export function findLessons(lessons: readonly SearchLesson[], query: string): SearchLesson[] {

@@ -272,6 +272,20 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     return { outcome: 'succeeded', purge };
   }
 
+  /**
+   * A job that finally fails may already have written its search files, and an admin cannot unpublish what the database
+   * never published. So they are written again from the rolled-back state. Best effort: the job has failed either way.
+   * shortcut: with Storage still down they stay wrong until the next lesson or exercise job; retry from a job if that happens.
+   */
+  async function restoreSearch(): Promise<void> {
+    try {
+      const paths = await system(async (tx) => ((await tx.query<{ ok: boolean }>(JOB_LOCK)).rows[0]?.ok ? writeSearch(tx, deps.store) : []));
+      if (paths.length > 0) await deps.purge(paths);
+    } catch {
+      // The job's own error is the one to report.
+    }
+  }
+
   async function handle(msg: QueueMessage): Promise<{ outcome: PublishOutcome; jobId?: string; errorCode?: string }> {
     const msgId = String(msg.msg_id);
     const jobId = jobIdOf(msg.message);
@@ -287,6 +301,8 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       const rejected = error instanceof PublishRejected;
       const errorCode = rejected ? error.code : 'PUBLISH_ERROR';
       const final = rejected || msg.read_ct >= MAX_READS;
+      // A rejected job wrote nothing. Before the status, so a crash here leaves the job for nextMessage, which restores them too.
+      if (final && !rejected) await restoreSearch();
       // If this write fails too, the message comes back after the visibility timeout; nextMessage fails the job after the last read.
       await system(async (tx) => {
         await tx.query(
@@ -305,17 +321,18 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
   const nextMessage = () =>
     system(async (tx) => {
       // No visibility check: under the drain lock, nobody is still working on a message that used its last read.
-      await tx.query(
+      const died = await tx.query(
         `update content.publish_jobs set status = 'failed', error_code = 'PUBLISH_ERROR', finished_at = now()
           where status in ('queued', 'running')
-            and id in (select message ->> 'jobId' from pgmq.q_${QUEUE} where read_ct >= $1)`,
+            and id in (select message ->> 'jobId' from pgmq.q_${QUEUE} where read_ct >= $1)
+          returning id`,
         [MAX_READS],
       );
       const { rows } = await tx.query<QueueMessage>(`select msg_id, read_ct, message from content.read_events(1, $1, $2, '${QUEUE}')`, [
         VISIBILITY_SEC,
         MAX_READS,
       ]);
-      return rows[0];
+      return { msg: rows[0], died: died.rows.length > 0 };
     });
 
   return async function drain(): Promise<PublishResult> {
@@ -329,7 +346,8 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
           result.busy += 1;
           break;
         }
-        const msg = await nextMessage();
+        const { msg, died } = await nextMessage();
+        if (died) await restoreSearch();
         if (!msg) break;
         result.read += 1;
         const { outcome, jobId, errorCode } = await handle(msg);

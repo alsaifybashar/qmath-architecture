@@ -10,9 +10,8 @@ vi.mock('../lessons/use-bundle', () => ({
   useBundle: (path: string) => (path.endsWith('search.json') ? bundle.search : { state: 'ok', data: { courses: [{ courseId: 'C1', title: 'Calculus', premium: false }] } }),
 }));
 vi.mock('../lessons/use-progress', () => ({ useProgress: () => [undefined, () => undefined] }));
-vi.mock('next/dynamic', () => ({ default: () => ({ text }: { text: string }) => <span>{text}</span> }));
 const { CourseCatalog } = await import('../lessons/views');
-const { SearchResults } = await import('./views');
+const { loadMarkdown, SearchResults } = await import('./views');
 
 const lesson = (lessonId: string, title: string, topics: string[] = [], headings: string[] = []): SearchLesson => ({ lessonId, courseId: 'C1', title, premium: false, topics, headings });
 const lessons = [
@@ -30,6 +29,7 @@ describe('findLessons', () => {
     ['any case', 'GRÄNSVÄRDEN', ['L1']],
     ['a missing accent', 'polya', ['L3']],
     ['an accent the text lacks', 'dérivator', ['L2']],
+    ['a curly apostrophe', 'l’hopital', ['L1']],
     ['words from different places, in any order', ' bevis  kedjeregeln ', ['L2']],
   ])('finds a lesson by %s', (_name, query, expected) => expect(ids(query)).toEqual(expected));
 
@@ -73,8 +73,25 @@ describe('search on the course page', () => {
     expect(html).toContain('Calculus');
   });
 
+  const results = (Markdown: Awaited<ReturnType<typeof loadMarkdown>>) =>
+    renderToStaticMarkup(<SearchResults locale="sv" lessons={findLessons(lessons, 'bevis')} courseTitles={new Map([['C1', 'Calculus']])} Markdown={Markdown} />);
+
+  it('renders the headings as Markdown once the renderer has loaded', () => {
+    expect(results(({ text }) => <i>{text}</i>)).toContain('<i>Bevis</i>');
+  });
+
+  it('shows plain headings, and never throws, when the renderer cannot load', async () => {
+    vi.doMock('../exams/stem', () => {
+      throw new Error('offline');
+    });
+    const renderer = await loadMarkdown();
+    vi.doUnmock('../exams/stem');
+    expect(renderer).toBeUndefined();
+    expect(results(renderer)).toContain('I lektionen: Bevis');
+  });
+
   it('links a result to its lesson, with its course, topics and headings', () => {
-    const html = renderToStaticMarkup(<SearchResults locale="sv" lessons={findLessons(lessons, 'bevis')} courseTitles={new Map([['C1', 'Calculus']])} />);
+    const html = results(undefined);
     expect(html).toContain('<a href="/sv/courses/C1/lessons/L2">Kedjeregeln</a>');
     expect(html.replace(/<[^>]+>/g, '')).toBe('KedjeregelnCalculusÄmnen: Derivator, ÖversiktI lektionen: Bevis');
   });

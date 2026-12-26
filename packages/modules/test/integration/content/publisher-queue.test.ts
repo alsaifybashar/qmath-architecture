@@ -123,6 +123,21 @@ describe.skipIf(url === undefined)('a publish message on its last read against P
     expect([await count('q_content_publish'), await count('q_content_publish_dlq')]).toEqual([0, 1]);
   });
 
+  it('a final failure after the search files were written takes the lesson out of them again', async () => {
+    const files = new Map<string, string>();
+    const putPublic = async (key: string, json: string) => {
+      if (key === 'en/catalog.json') throw new Error('storage down');
+      files.set(key, json);
+    };
+    const publish = createContentPublisher({ db: ctx.db, store: { ...store, putPublic }, purge: noop });
+    await setReads(3);
+    expect(await publish()).toMatchObject({ retried: 1 });
+    expect(files.get('en/search.json')).toContain(itemId);
+    await setReads(4);
+    expect(await publish()).toMatchObject({ failed: 1 });
+    expect(files.get('en/search.json')).not.toContain(itemId);
+  });
+
   it('a fifth attempt that died fails the job when the message is dead-lettered, so the item can be published again', async () => {
     await setReads(5);
     await expect(requestPublish()).rejects.toMatchObject({ code: 'CONFLICT' });

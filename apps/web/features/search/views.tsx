@@ -1,19 +1,28 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
+import type { Markdown as HeadingMarkdown } from '../exams/stem';
 import { lessonHref } from '../lessons/bundles';
 import { lessonMessages } from '../lessons/messages';
 import { useBundle } from '../lessons/use-bundle';
 import { searchMessages } from './messages';
 import { findLessons, isSearchFile, searchPath, type SearchLesson } from './search';
 
-// KaTeX loads only when a heading is shown.
-const Markdown = dynamic(() => import('../exams/stem').then((m) => m.Markdown), { ssr: false });
+type HeadingRenderer = typeof HeadingMarkdown;
+/** Not `next/dynamic`: that throws when the chunk cannot load, and the error page would replace the course list. */
+export const loadMarkdown = (): Promise<HeadingRenderer | undefined> => import('../exams/stem').then((m) => m.Markdown, () => undefined);
 
-export function SearchResults({ locale, lessons, courseTitles }: { locale: Locale; lessons: readonly SearchLesson[]; courseTitles: ReadonlyMap<string, string> }) {
+interface ResultsProps {
+  locale: Locale;
+  lessons: readonly SearchLesson[];
+  courseTitles: ReadonlyMap<string, string>;
+  /** Undefined until its chunk has loaded, or when it cannot: headings then show as plain text. */
+  Markdown: HeadingRenderer | undefined;
+}
+
+export function SearchResults({ locale, lessons, courseTitles, Markdown }: ResultsProps) {
   const m = searchMessages(locale);
   const billing = useShown('billing');
   return (
@@ -34,7 +43,7 @@ export function SearchResults({ locale, lessons, courseTitles }: { locale: Local
               {l.headings.map((h, i) => (
                 <Fragment key={i}>
                   {i > 0 ? ' · ' : null}
-                  <Markdown text={h} inline />
+                  {Markdown ? <Markdown text={h} inline /> : h}
                 </Fragment>
               ))}
             </p>
@@ -50,6 +59,11 @@ export function LessonSearch({ locale, courseTitles }: { locale: Locale; courseT
   const m = searchMessages(locale);
   const file = useBundle(searchPath(locale), isSearchFile);
   const [query, setQuery] = useState('');
+  const [Markdown, setMarkdown] = useState<HeadingRenderer>();
+  // Before the student types, so a connection lost after that does not matter.
+  useEffect(() => {
+    if (file.state === 'ok') void loadMarkdown().then((loaded) => setMarkdown(() => loaded));
+  }, [file.state]);
   if (file.state !== 'ok') return null;
   const searching = query.trim() !== '';
   const found = searching ? findLessons(file.data.lessons, query) : [];
@@ -60,7 +74,7 @@ export function LessonSearch({ locale, courseTitles }: { locale: Locale; courseT
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" />
       </label>
       <p role="status">{searching ? m.found(found.length) : null}</p>
-      {found.length > 0 ? <SearchResults locale={locale} lessons={found} courseTitles={courseTitles} /> : null}
+      {found.length > 0 ? <SearchResults locale={locale} lessons={found} courseTitles={courseTitles} Markdown={Markdown} /> : null}
     </div>
   );
 }
