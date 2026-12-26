@@ -108,6 +108,19 @@ describe.skipIf(url === undefined)('erasure mails against Postgres', () => {
     }
   });
 
+  it('RB-03: a replay of a cancellation that the version before ignored stops the request mail that still waits', async () => {
+    const { rollback, handle, sendEmail, sent } = await setup();
+    try {
+      const [request, cancellation] = history(id(1)) as [object, object];
+      await handle([request]);
+      await handle([cancellation], { 'replay-name': 'rb-03' });
+      expect(await sendEmail()).toMatchObject({ read: 1, sent: 0, skipped: 1 });
+      expect(sent).toEqual([]);
+    } finally {
+      await rollback();
+    }
+  });
+
   it('sends the mail of a request that opens in the second of the cancellation before it, and then not that cancellation', async () => {
     const { rollback, handle, mail, sent } = await setup();
     try {

@@ -45,20 +45,29 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
   4. Open the incident (PB-02) for SEV1 or SEV2. Record the break-glass reason (ADR-0048).
   5. Fix on `main`, then release the freeze and promote the fixed deployment: start a release (its promotion also clears the rollback state).
 - **Rollback of the rollback:** **Promote** the newer deployment again in the Vercel dashboard.
-- **After rolling forward again:** if the app was rolled back to a version before LRN-25, do [the erasure step](#erasure-events-after-a-rollback-behind-lrn-25).
+- **After rolling forward again:** if the version that was live during the rollback does not mail about cancelled erasures (every version before LRN-31), do [the erasure step](#erasure-events-after-a-rollback-to-a-version-before-lrn-31) at once.
 - **Escalation:** owner → backup. Vercel support only if rollback itself fails.
 - **Rehearsal:** quarterly (README §14.4). Roll back the dev project `qmath-web` first, check the smoke paths, promote forward again, and write down the minutes it took.
 
-### Erasure events after a rollback behind LRN-25
+### Erasure events after a rollback to a version before LRN-31
 
-The versions before LRN-25 do not keep a cancelled erasure. When a cancellation reached them before its request, the student's reminders stay paused. Notifications ignored cancellations until LRN-31, so a late request could still send the email that the account will be deleted. Once the newer version is live again, replay the erasure events of the students who had one in that time. Run both parts in the Supabase SQL editor of `qmath-prod`.
+- **Trigger:** the app was rolled back to a version before LRN-31, and a newer version is live again. To check the version, take the commit of the deployment that was live during the rollback (its `deploy` run) and run the line below. No output means that this step is needed. The database cannot tell: a rollback leaves the migration in place.
 
-1. List the events. This only reads, and returns IDs, event types and times. Replace the two times: the start is 15 minutes before the rollback, the end is when the newer version was live again. For each student it lists every erasure event that the outbox still has (30 days), in the order of the event times. No rows: stop here.
+  ```sh
+  git grep "'user.deletion.cancelled'" <commit> -- packages/modules/src/notifications/events/handlers.ts
+  ```
+
+- **Why:** those versions ignore a cancelled erasure in notifications. The student gets no email about it, and an email that says the account will be deleted can still go out. The versions before LRN-25 can also leave the student's reminders paused.
+- **Actions:** do this as soon as the newer version is live, because an email that waits can go out at any time. Run the SQL in the Supabase SQL editor of `qmath-prod`.
+
+1. List the erasure events of the students who had one in that time. This only reads, and returns IDs, event types, times and whether notifications has still to handle the event. Replace the two times: the start is 15 minutes before the rollback, the end is when the newer version was live again. For each student it lists every erasure event that the outbox still has (30 days), in the order of the event times. No rows: stop here.
 
    ```sql
-   select o.envelope -> 'data' ->> 'userId' as user_id, o.event_id, o.detail_type, o.envelope -> 'meta' ->> 'occurredAt' as occurred_at
+   select o.envelope -> 'data' ->> 'userId' as user_id, o.event_id, o.detail_type, o.envelope -> 'meta' ->> 'occurredAt' as occurred_at,
+          exists (select 1 from pgmq.q_notifications_events q where q.message -> 'meta' ->> 'eventId' = o.event_id)
+            or exists (select 1 from pgmq.q_notifications_events_dlq d where d.message -> 'meta' ->> 'eventId' = o.event_id) as still_waits
      from profile.outbox o
-    where o.detail_type in ('user.deletion.requested', 'user.deletion.cancelled')
+    where o.detail_type in ('user.deletion.requested', 'user.deletion.cancelled') and o.published_at is not null
       and o.envelope -> 'data' ->> 'userId' in (
         select w.envelope -> 'data' ->> 'userId' from profile.outbox w
          where w.detail_type in ('user.deletion.requested', 'user.deletion.cancelled')
@@ -66,20 +75,42 @@ The versions before LRN-25 do not keep a cancelled erasure. When a cancellation 
     order by (o.envelope -> 'meta' ->> 'occurredAt')::timestamptz, o.created_at, o.event_id;
    ```
 
-2. Replay them. This writes. Put the listed `event_id` values in the first line, separated by commas. A consumer skips an event it handled in the last 7 days, so the block first forgets these IDs, then queues the events in the order of their times. They carry `replay-name`: the state is put right and no email is sent.
+2. Replay them. This writes. Put all listed `event_id` values in place of `EVENT_IDS`, separated by commas, spaces or line breaks. The block queues every event in the order of the event times, or it fails, names the IDs it does not know and changes nothing. A consumer skips an event it handled in the last 7 days, so the block forgets these IDs first. The events carry `replay-name`: the state is put right and no email is sent. Notifications gets no replay of an event that still waits there, because the original would then count as a duplicate and its email would be lost.
 
    ```sql
-   begin;
-   create temporary table rb03 on commit drop as select unnest(string_to_array('EVENT_IDS', ',')) as event_id;
-   delete from planner.processed_events where event_id in (select trim(event_id) from rb03);
-   delete from notifications.processed_events where event_id in (select trim(event_id) from rb03);
-   select o.event_id, platform.replay_outbox('profile', array['planner_events', 'notifications_events'], o.created_at, o.created_at + interval '1 microsecond', 'rb-03') as queued
-     from profile.outbox o where o.event_id in (select trim(event_id) from rb03)
-    order by (o.envelope -> 'meta' ->> 'occurredAt')::timestamptz, o.created_at, o.event_id;
-   commit;
+   do $$
+   declare
+     ids text[] := array(select id from regexp_split_to_table('EVENT_IDS', '[\s,]+') as id where id <> '');
+     unknown text[];
+     e record;
+   begin
+     unknown := array(
+       select id from unnest(ids) as id
+        where not exists (select 1 from profile.outbox o where o.event_id = id and o.published_at is not null
+                             and o.detail_type in ('user.deletion.requested', 'user.deletion.cancelled')));
+     if cardinality(ids) = 0 or cardinality(unknown) > 0 then
+       raise exception 'nothing replayed: % IDs given, unknown: %', cardinality(ids), unknown;
+     end if;
+     for e in
+       select o.event_id, o.envelope from profile.outbox o where o.event_id = any (ids)
+        order by (o.envelope -> 'meta' ->> 'occurredAt')::timestamptz, o.created_at, o.event_id
+     loop
+       delete from planner.processed_events where event_id = e.event_id;
+       perform pgmq.send('planner_events', e.envelope, '{"replay-name": "rb-03"}'::jsonb);
+       if not exists (select 1 from pgmq.q_notifications_events q where q.message -> 'meta' ->> 'eventId' = e.event_id)
+          and not exists (select 1 from pgmq.q_notifications_events_dlq d where d.message -> 'meta' ->> 'eventId' = e.event_id) then
+         delete from notifications.processed_events where event_id = e.event_id;
+         perform pgmq.send('notifications_events', e.envelope, '{"replay-name": "rb-03"}'::jsonb);
+       end if;
+     end loop;
+   end
+   $$;
    ```
 
-3. After a minute, check that no new dead letters appeared (RB-07). A student whose erasure was cancelled while a version before LRN-31 was live got no email about it: tell them through support. A cancellation email that was waiting at the rollback is in `notifications_email_dlq`: re-drive it (RB-07).
+3. After a minute, check that no new dead letters appeared. Then, and not before, re-drive `notifications_events_dlq` and `notifications_email_dlq` (RB-07): an event or a cancellation email that waited there is mailed now, and the replayed state stops it if it is no longer true.
+4. Tell the students through support that their erasure was cancelled and the account stays: those in the list of step 1 with a `user.deletion.cancelled` from that time whose `still_waits` is false. They got no email about it.
+
+- **Rollback:** none; consumers are idempotent. Stop the replay by deleting its remaining messages (header `replay-name` = `rb-03`) from the two queues.
 
 ## Configuration
 
