@@ -1,5 +1,5 @@
 import type { AdaptiveComponents, ContentComponents } from '@qmath/contracts/api';
-import { draftTime, isOthersDraft } from '../exams/answers';
+import { draftTime, isOthersDraft, storedTime } from '../exams/answers';
 import type { ApiResult } from '../exams/api';
 import { call, isGrading, withRetry, type Attempt, type Exercise } from '../exercises/api';
 
@@ -66,7 +66,7 @@ export function clearOthers(owner: string | undefined, since = Infinity): void {
   try {
     for (const key of Object.keys(globalThis.localStorage)) {
       const set: Partial<SavedSet> | undefined = key.startsWith(PREFIX) ? (read(key) ?? {}) : undefined;
-      if ((set ? set.owner !== owner : isOthersDraft(key, owner)) && (set ? (set.at ?? 0) : draftTime(key)) <= since) globalThis.localStorage.removeItem(key);
+      if ((set ? set.owner !== owner : isOthersDraft(key, owner)) && (set ? storedTime(set.at) : draftTime(key)) <= since) globalThis.localStorage.removeItem(key);
     }
   } catch {
     // Blocked: nothing is stored.

@@ -2,7 +2,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearAllLocal, saveLocal, unsentScope } from '../exams/answers';
+import { clearAllLocal, loadLocal, saveLocal, unsentScope } from '../exams/answers';
 import { practiceMessages } from '../practice/messages';
 import { loadSaved } from '../practice/practice-set';
 import { PracticeView } from '../practice/practice-view';
@@ -151,6 +151,56 @@ describe('a typed answer that was not sent', () => {
   });
 });
 
+describe('a device clock that was a day ahead and is put right', () => {
+  const NOW = new Date('2026-12-26T12:00:00Z');
+  const ahead = () => vi.setSystemTime(NOW.getTime() + 86_400_000);
+
+  it('keeps new typing, and removes the old answer when it is sent, emptied or of another student', async () => {
+    for (const end of ['sent', 'emptied', 'left'] as const) {
+      ahead();
+      await type(await lesson(), 'old');
+      vi.setSystemTime(NOW);
+      const tab = await lesson();
+      expect(field(tab)?.value).toBe('old');
+      await type(tab, 'new');
+      expect(stored('A')).toBe('new');
+      ahead();
+      await type(tab, 'old');
+      vi.setSystemTime(NOW);
+      if (end === 'sent') await check(tab);
+      if (end === 'emptied') await type(tab, '');
+      if (end === 'left') {
+        await practice('A');
+        me = { userId: 'B' };
+        await lesson();
+        expect(loadSaved('A', 'C', 'T')).toBeUndefined();
+      }
+      expect(stored('A')).toBeUndefined();
+    }
+  });
+
+  it('is put right while the page is open, before and after the student is known', async () => {
+    ahead();
+    me = { userId: 'A', ms: 5_000 };
+    const tab = await lesson();
+    vi.setSystemTime(NOW);
+    await type(tab, 'one');
+    await after(5_000);
+    expect(stored('A')).toBe('one');
+    await type(tab, '');
+    await type(tab, 'two');
+    expect(stored('A')).toBe('two');
+  });
+
+  it('changes no draft of an exam', async () => {
+    const draft = { Q: { text: '5', typedAt: NOW.getTime() + 86_400_000 } };
+    saveLocal(unsentScope('X'), draft);
+    await type(await lesson(), 'x');
+    await practice('B');
+    expect(loadLocal(unsentScope('X'))).toEqual(draft);
+  });
+});
+
 describe('a lesson while the student is not known', () => {
   beforeEach(() => localStorage.setItem(KEY('A'), '{"answer":{"text":"old"}}'));
 
@@ -252,6 +302,20 @@ describe('a lesson while the student is not known', () => {
     await type(tab, 'one two three');
     expect(meCalls()).toBe(5);
     expect(stored('A')).toBe('one two three');
+  });
+
+  it('waits longer after each failure, up to a minute', async () => {
+    me = { status: 503 };
+    const tab = await lesson();
+    await after(10_000);
+    const asked: number[] = [];
+    for (let s = 0; s < 240; s++) {
+      const before = meCalls();
+      await type(tab, `x+${s}`);
+      if (meCalls() > before) asked.push(s);
+      await after(1_000);
+    }
+    expect(asked).toEqual([0, 3, 9, 21, 45, 93, 153, 213]);
   });
 
   it('works and touches nothing when nobody can say who it is', async () => {

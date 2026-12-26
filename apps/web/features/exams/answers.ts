@@ -133,12 +133,15 @@ export function clearAllLocal(): void {
   }
 }
 
+/** The time of a stored exercise draft or set. One in the future is from before the clock of the device was put right, and counts as old. */
+export const storedTime = (at: number | undefined) => (at !== undefined && at <= Date.now() ? at : 0);
+
 /** When the exercise draft under `key` was typed. */
-export const draftTime = (key: string) => loadLocal(key.slice(PREFIX.length))['answer']?.typedAt ?? 0;
+export const draftTime = (key: string) => storedTime(loadLocal(key.slice(PREFIX.length))['answer']?.typedAt);
 
 /** Stores an exercise draft, or removes it once it is empty or `sent`, unless a newer one is there from another tab. */
 export function keepDraft(scope: string, draft: Draft, sent = false): void {
-  if ((loadLocal(scope)['answer']?.typedAt ?? 0) > (draft.typedAt ?? 0)) return;
+  if (draftTime(storageKey(scope)) > (draft.typedAt ?? 0)) return;
   if (sent || isEmpty(draft)) clearLocal(scope);
   else saveLocal(scope, { answer: draft });
 }

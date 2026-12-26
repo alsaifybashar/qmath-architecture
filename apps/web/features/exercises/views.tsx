@@ -25,7 +25,10 @@ interface Check {
   resumed?: boolean;
 }
 
-/** A student, and when the request left that said so. What was typed before that could be another student's. */
+/**
+ * A student, and when the request left that said so. What was typed before that could be another student's. Times on this page
+ * are of `performance.now()`, which only goes forward when the clock of the device is changed.
+ */
 interface Student {
   id: string;
   since: number;
@@ -74,7 +77,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
       if (since <= wholeAt.current) keepDraft(scope, d, done);
     };
     if (typed.current && !isEmpty(typed.current)) return keep.current(typed.current, sent.current === typed.current);
-    wholeAt.current = Date.now();
+    wholeAt.current = performance.now();
     setDraft(loadLocal(scope).answer ?? { text: '' });
   }, [owner, since, exercise.exerciseId]);
 
@@ -101,10 +104,10 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
 
   function change(d: Draft) {
     asking?.ask.current();
-    const typedAt = Date.now();
+    const now = performance.now();
     const anew = isEmpty(draft) || exercise.type === 'mc' || exercise.type === 'tf';
-    if (anew || (asking?.left.current ?? 0) < wholeAt.current) wholeAt.current = typedAt;
-    typed.current = { ...d, typedAt };
+    if (anew || (asking?.left.current ?? 0) < wholeAt.current) wholeAt.current = now;
+    typed.current = { ...d, typedAt: Date.now() };
     setDraft(typed.current);
     keep.current(typed.current, false);
     if (!unreadable(d)) setExplain(false);
@@ -212,10 +215,12 @@ class Contained extends Component<{ fallback: ReactNode; children: ReactNode }, 
 }
 
 const ASK_AGAIN_MS = 3_000;
+const ASK_AGAIN_MAX_MS = 60_000;
 
 /**
  * Who the student is, for a static page, where only the browser can ask. Asks when `wanted`, twice more when that fails, and
- * when the student types: one request at a time, and none once it is known.
+ * when the student types, after a wait that doubles each time: a class shares the rate limit of one address (README §10).
+ * One request at a time, and none once it is known.
  */
 function useStudent(wanted: boolean): [Student | undefined, Asking] {
   const [student, setStudent] = useState<Student>();
@@ -226,28 +231,30 @@ function useStudent(wanted: boolean): [Student | undefined, Asking] {
     let live = true;
     let busy = false;
     let failed = 0;
-    let typed = 0;
+    let next = 0;
+    let wait = ASK_AGAIN_MS;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const send = async () => {
       clearTimeout(timer);
       busy = true;
-      const since = Date.now();
+      const [since, clock] = [performance.now(), Date.now()];
       const who = await me();
       if (!live) return;
       if (who.ok && typeof who.body.userId === 'string') {
         // `busy` stays: it is known.
-        clearOthers(who.body.userId, since);
+        clearOthers(who.body.userId, clock);
         return setStudent({ id: who.body.userId, since });
       }
       busy = false;
       if (failed < 2) timer = setTimeout(() => void send(), pollDelay(failed++));
     };
     ask.current = () => {
-      if (busy || Date.now() - typed < ASK_AGAIN_MS) return;
-      typed = Date.now();
+      if (busy || performance.now() < next) return;
+      next = performance.now() + wait;
+      wait = Math.min(wait * 2, ASK_AGAIN_MAX_MS);
       void send();
     };
-    const leave = () => void (left.current = Date.now());
+    const leave = () => void (left.current = performance.now());
     // `storage`: another tab is in use.
     for (const name of ['blur', 'storage']) window.addEventListener(name, leave);
     document.addEventListener('visibilitychange', leave);
