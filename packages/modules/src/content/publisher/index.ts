@@ -6,7 +6,7 @@ import { toCatalog, type Locale, type OutlineCourse } from '../domain/catalog.js
 import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
 import { emitContentPublished } from '../events/producers.js';
 import { catalogRows } from '../repo/content-repo.js';
-import { buildArtifacts, buildOutline, PublishRejected, type OutlineLesson, type PublishItem } from './bundle.js';
+import { buildArtifacts, buildOutline, buildSearch, PublishRejected, type OutlineLesson, type PublishItem, type SearchRow } from './bundle.js';
 
 export { PublishRejected } from './bundle.js';
 
@@ -106,6 +106,41 @@ async function writeOutlines(tx: Sql, store: PublishStore, courseId: string): Pr
   return paths;
 }
 
+/**
+ * One file per locale over every course, so the course page finds a lesson without an API call. A lesson has the topics
+ * of its live exercises too: the CMS sets topics on exercises, not on lessons.
+ */
+async function writeSearch(tx: Sql, store: PublishStore): Promise<string[]> {
+  const paths: string[] = [];
+  for (const locale of LOCALES) {
+    const { rows } = await tx.query<SearchRow>(
+      `with exercise_topics as materialized (
+         select v.body ->> 'lessonId' as lesson_id, unnest(e.topic_ids) as topic_id
+           from content.items e
+           join content.item_versions v on v.item_id = e.id and v.locale = $1 and v.status = 'published'
+          where e.item_type = 'exercise' and e.unpublished_at is null
+       )
+       select i.id as lesson_id, i.course_id, i.premium, coalesce(v.body ->> 'title', '') as title, coalesce(v.body ->> 'markdown', '') as markdown,
+              array(select t.title ->> $1::text from content.topics t
+                     where t.course_id = i.course_id
+                       and (t.id = any(i.topic_ids) or t.id in (select x.topic_id from exercise_topics x where x.lesson_id = i.id))
+                     order by t.id) as topics
+         from content.items i
+         join content.courses c on c.id = i.course_id and c.archived_at is null
+         join content.item_versions v
+           on v.item_id = i.id and v.locale = $1 and v.status = 'published'
+          and v.version = (case $1::text when 'sv' then i.published_version_sv else i.published_version_en end)
+        where i.item_type = 'lesson' and i.unpublished_at is null
+        order by c.slug, i.position, i.id`,
+      [locale],
+    );
+    const search = `${locale}/search.json`;
+    await store.putPublic(search, JSON.stringify(buildSearch(locale, rows)));
+    paths.push(`/content/v1/${search}`);
+  }
+  return paths;
+}
+
 async function writeCatalogs(tx: Sql, store: PublishStore): Promise<string[]> {
   const paths: string[] = [];
   // Catalogues last (README §5.2): until they change, readers keep the previous, still valid, set.
@@ -120,7 +155,7 @@ async function writeCatalogs(tx: Sql, store: PublishStore): Promise<string[]> {
 /**
  * The content publisher (README §5.2, events.md §3): drains `content_publish`, one `{jobId}` at a time under an advisory
  * lock taken before the first read, so only one publisher runs and the others use up no reads. A job runs in one transaction: it marks the version published, writes the immutable
- * bundle and packs, then the outlines and catalogues, then emits `content.published` and archives the message. Any error
+ * bundle and packs, then the outlines, search files and catalogues, then emits `content.published` and archives the message. Any error
  * rolls the database back, so the job and the old catalogue stay as they were; Storage keys are content-hashed or
  * per-version, so a retry rewrites the same objects. A transient error retries until the fifth read, then the job is
  * `failed` and the message dead-letters on its next read (alarm), also when the fifth attempt died without a trace. A `PublishRejected` fails and dead-letters the job at once.
@@ -213,6 +248,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     }
 
     const purge = job.item_type === 'lesson' ? await writeOutlines(tx, deps.store, job.course_id) : [];
+    if (job.item_type === 'lesson' || job.item_type === 'exercise') purge.push(...(await writeSearch(tx, deps.store)));
     // An exercise or exam question can bring the first live use of a topic, or take away the last one.
     if (job.item_type === 'lesson' || GRADED_ITEM_TYPES.includes(job.item_type)) purge.push(...(await writeCatalogs(tx, deps.store)));
     await tx.query(`update content.publish_jobs set status = 'succeeded', error_code = null, finished_at = now() where id = $1`, [jobId]);

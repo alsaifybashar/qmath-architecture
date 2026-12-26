@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import MarkdownIt from 'markdown-it';
 import { toLesson, toOutline, type Locale, type OutlineCourse } from '../domain/catalog.js';
 import type { QuestionPackRow } from '../domain/question.js';
 
@@ -120,5 +121,41 @@ export function buildOutline(locale: Locale, course: OutlineCourse, rows: readon
   return {
     ...outline,
     chapters: outline.chapters.map((c) => ({ ...c, lessons: c.lessons.map((l) => ({ ...l, bundlePath: paths.get(l.lessonId) })) })),
+  };
+}
+
+export interface SearchRow {
+  lesson_id: string;
+  course_id: string;
+  premium: boolean;
+  title: string;
+  /** The lesson text, of premium lessons too: only its headings may leave `buildSearch`. */
+  markdown: string;
+  topics: string[];
+}
+
+const md = new MarkdownIt();
+
+/**
+ * The `#` headings, as Markdown. An underlined heading does not count: a paragraph right above a `---` line is one, and
+ * that would put lesson text in the public file.
+ */
+function headingsOf(markdown: string): string[] {
+  const tokens = md.parse(markdown, {});
+  return tokens.flatMap((t, i) => (t.type === 'heading_open' && t.markup.startsWith('#') ? [tokens[i + 1]?.content ?? ''] : [])).filter((h) => h !== '');
+}
+
+/** The public search file of a locale: what the course page can find a lesson by, and never any other lesson text. */
+export function buildSearch(locale: Locale, rows: readonly SearchRow[]) {
+  return {
+    locale,
+    lessons: rows.map((r) => ({
+      lessonId: r.lesson_id,
+      courseId: r.course_id,
+      title: r.title,
+      premium: r.premium,
+      topics: r.topics,
+      headings: headingsOf(r.markdown),
+    })),
   };
 }

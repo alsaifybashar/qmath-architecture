@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { S3Client } from '@aws-sdk/client-s3';
 import { fakeDb } from '../../fake-db.test-helper.js';
-import { buildArtifacts, buildOutline, estimateTokens, MAX_PACK_TOKENS, PublishRejected, type PublishItem } from './bundle.js';
+import { buildArtifacts, buildOutline, buildSearch, estimateTokens, MAX_PACK_TOKENS, PublishRejected, type PublishItem } from './bundle.js';
 import { createContentPublisher, s3PublishStore, type PublishStore } from './index.js';
 
 const JOB = '01JTESTJ0B000000000000000A';
@@ -65,12 +65,31 @@ describe('buildArtifacts', () => {
   });
 });
 
+describe('buildSearch', () => {
+  const row = { lesson_id: ITEM, course_id: COURSE, premium: true, title: 'Limits', topics: ['Limits and continuity'] };
+
+  it('takes only the headings from the text of a premium lesson', () => {
+    const markdown = [
+      'Secret intro', '', '# Limits', 'secret text', '## The *squeeze* theorem for $x_1$ ##', '', 'Secret paragraph above a rule', '---', '',
+      '```', '# secret code', '```', '', '    # secret indented code', '', '- ```', '  # secret code in a list', '  ```', '', '#secret-tag', '#', '### Practice',
+    ].join('\n');
+    const file = buildSearch('en', [{ ...row, markdown }]);
+    expect(file).toEqual({
+      locale: 'en',
+      lessons: [{ lessonId: ITEM, courseId: COURSE, title: 'Limits', premium: true, topics: ['Limits and continuity'], headings: ['Limits', 'The *squeeze* theorem for $x_1$', 'Practice'] }],
+    });
+    expect(JSON.stringify(file)).not.toMatch(/secret/i);
+  });
+});
+
 interface Scenario {
   messages?: { msg_id: number; read_ct: number; message: unknown }[];
   lock?: boolean;
   job?: Record<string, unknown> | null;
   version?: Record<string, unknown> | Record<string, unknown>[] | null;
   question?: Record<string, unknown> | null;
+  /** False when no lesson is live any more. */
+  live?: boolean;
 }
 
 const bankQuestion = {
@@ -92,6 +111,7 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
     if (text.includes('from content.questions')) return s.question === null ? [] : [s.question ?? bankQuestion];
     if (text.startsWith('select slug')) return [{ slug: 'calculus-one', title: { en: 'Calculus', sv: 'Analys' }, chapters: [{ title: { en: 'Limits', sv: 'Gränser' }, lessonIds: [ITEM] }] }];
     if (text.includes('v.content_hash')) return [{ lesson_id: ITEM, premium: false, body: lessonBody, content_hash: 'b'.repeat(64) }];
+    if (text.includes('as markdown')) return s.live === false ? [] : [{ lesson_id: ITEM, course_id: COURSE, premium: false, title: lessonBody.title, markdown: lessonBody.markdown, topics: ['Gränsvärden'] }];
     if (text.includes('bool_or(i.premium)')) return [{ course_id: COURSE, slug: 'calculus-one', title: 'Analys', premium: false, topics: [{ topicId: TOPIC, title: 'Gränsvärden' }] }];
     return [];
   });
@@ -122,7 +142,7 @@ describe('content publisher', () => {
     expect(writes.filter((w) => w.key.endsWith(`/${ITEM}.json`)).map((w) => w.bucket)).toEqual(['premium']);
   });
 
-  it('publishes a lesson: bundle and pack first, outlines, catalogues last, then the event and the archive', async () => {
+  it('publishes a lesson: bundle and pack first, outlines and search files, catalogues last, then the event and the archive', async () => {
     const { publish, writes, purged, sql, calls } = setup();
     expect(await publish()).toEqual({ read: 1, succeeded: 1, skipped: 0, retried: 0, failed: 0, busy: 0 });
     expect(writes.map((w) => `${w.bucket}:${w.key.replace(/[0-9a-f]{64}/, 'H')}`)).toEqual([
@@ -130,11 +150,16 @@ describe('content publisher', () => {
       `private:context-packs/${ITEM}/3.json`,
       `public:en/courses/${COURSE}/outline.json`,
       `public:sv/courses/${COURSE}/outline.json`,
+      'public:en/search.json',
+      'public:sv/search.json',
       'public:en/catalog.json',
       'public:sv/catalog.json',
     ]);
     expect([2, 3].map((i) => (JSON.parse(writes[i]?.json ?? '') as { title: string }).title)).toEqual(['Calculus', 'Analys']);
-    expect(JSON.parse(writes[5]?.json ?? '')).toEqual({ locale: 'sv', courses: [{ courseId: COURSE, title: 'Analys', premium: false, topics: [{ topicId: TOPIC, title: 'Gränsvärden' }] }] });
+    expect(JSON.parse(writes[5]?.json ?? '')).toEqual({
+      locale: 'sv', lessons: [{ lessonId: ITEM, courseId: COURSE, title: 'Gränsvärden', premium: false, topics: ['Gränsvärden'], headings: ['Gränsvärden'] }],
+    });
+    expect(JSON.parse(writes[7]?.json ?? '')).toEqual({ locale: 'sv', courses: [{ courseId: COURSE, title: 'Analys', premium: false, topics: [{ topicId: TOPIC, title: 'Gränsvärden' }] }] });
     const published = sql("set status = 'published'")[0];
     expect(published?.values).toEqual([ITEM, 3, expect.stringMatching(/^[0-9a-f]{64}$/), `context-packs/${ITEM}/3.json`]);
     const outbox = sql('.outbox (')[0];
@@ -148,7 +173,8 @@ describe('content publisher', () => {
     expect(order.findIndex((t) => t.includes("status = 'succeeded'"))).toBeLessThan(order.findIndex((t) => t.includes('pgmq.archive')));
     expect(sql('pgmq.archive')[0]?.values).toEqual(['7']);
     expect(purged).toEqual([[
-      `/content/v1/en/courses/${COURSE}/outline.json`, `/content/v1/sv/courses/${COURSE}/outline.json`, '/content/v1/en/catalog.json', '/content/v1/sv/catalog.json',
+      `/content/v1/en/courses/${COURSE}/outline.json`, `/content/v1/sv/courses/${COURSE}/outline.json`,
+      '/content/v1/en/search.json', '/content/v1/sv/search.json', '/content/v1/en/catalog.json', '/content/v1/sv/catalog.json',
     ]]);
     expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
   });
@@ -251,6 +277,12 @@ describe('content publisher', () => {
     expect(envelope.data).not.toHaveProperty('contextPackKey');
   });
 
+  it('rewrites the search files for an exercise, which gives its lesson its topics', async () => {
+    const { publish, writes } = setup({ job: { ...examJob, item_type: 'exercise' }, version: both });
+    expect((await publish()).succeeded).toBe(1);
+    expect(writes.map((w) => w.key)).toEqual([`grading-packs/${ITEM}/2.json`, 'en/search.json', 'sv/search.json', 'en/catalog.json', 'sv/catalog.json']);
+  });
+
   it('refuses a version whose other locale is not approved', async () => {
     const { publish, writes, sql } = setup({ job: examJob, version: [both[0] as Record<string, unknown>, { ...both[1], status: 'review' }] });
     expect((await publish()).failed).toBe(1);
@@ -275,12 +307,14 @@ describe('content publisher', () => {
 
   it('unpublishes both locales, so republishing one later cannot bring the other back', async () => {
     const { publish, writes, sql } = setup({
+      live: false,
       job: { id: JOB, item_id: ITEM, version: 3, action: 'unpublish', status: 'queued', correlation_id: CORR, item_type: 'lesson', course_id: COURSE, premium: false, topic_ids: [] },
     });
     expect((await publish()).succeeded).toBe(1);
     expect(sql('published_version_en = null, published_version_sv = null')[0]?.values).toEqual([ITEM]);
     expect(sql("set status = 'superseded'")[0]?.values).toEqual([ITEM]);
-    expect(writes.map((w) => w.key)).toEqual([`en/courses/${COURSE}/outline.json`, `sv/courses/${COURSE}/outline.json`, 'en/catalog.json', 'sv/catalog.json']);
+    expect(writes.map((w) => w.key)).toEqual([`en/courses/${COURSE}/outline.json`, `sv/courses/${COURSE}/outline.json`, 'en/search.json', 'sv/search.json', 'en/catalog.json', 'sv/catalog.json']);
+    expect(JSON.parse(writes[3]?.json ?? '')).toEqual({ locale: 'sv', lessons: [] });
     expect(sql('.outbox (')).toHaveLength(0);
   });
 
