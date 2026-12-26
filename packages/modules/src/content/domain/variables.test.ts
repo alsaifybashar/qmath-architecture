@@ -143,6 +143,20 @@ describe('variableErrors', () => {
     expect(variableErrors([a], question({ stem: both(stem), answer_key: 'a', solution: null }))).toEqual([]);
   });
 
+  it.each([
+    ['[2 + 5]{{a}}'], ['Compute [{{a}} + 5]{{a}}'], ['[2 + 5]({{a}})'], ['[x]( {{a}} )'], ['[x](f(1){{a}})'], ['[a]: {{a}}'], ['Text\n\n> [a]:\n> {{a}}'], ['[{{a}}]: 5'],
+    ['{{a}}**x'], ['= {{a}}**x'], ['({{a}}**x)'], ['{{a}} + x**2 + y**2'], ['$x$**2 + y**2 = {{a}}'], ['2*x + 3*y = {{a}}'],
+  ])('refuses plain text of which Markdown hides a part: %j', (stem) => {
+    expect(paths([a], question({ stem: both(stem), answer_key: 'a', solution: null }))).toEqual(['stem.en', 'stem.sv']);
+  });
+
+  it.each([
+    ['$[2 + 5]{{a}}$'], ['$[2 + 5]({{a}})$'], ['[2 + 5] + {{a}}'], ['[page](https://example.org) {{a}}'], ['Speed [m/s]: {{a}}'],
+    ['**{{a}}**'], ['**The number** is **{{a}}**, *not* {{a}}'], ['$x**2 + y**2$ {{a}}'], ['x**2 = {{a}}'], ['* {{a}}\n* {{a}}'],
+  ])('accepts brackets and emphasis that hide nothing: %j', (stem) => {
+    expect(variableErrors([a], question({ stem: both(stem), answer_key: 'a', solution: null }))).toEqual([]);
+  });
+
   it('refuses a Swedish decimal comma put together from two numbers', () => {
     const q = question({ stem: { en: '(1,{{a}})', sv: '(1,{{a}})' }, answer_key: 'a', solution: null });
     expect(paths([a], q)).toEqual(['stem.sv']);
@@ -208,6 +222,7 @@ describe('a shown number', () => {
     ['x⁴{{a}}', 'x⁴(-3)'], ['x² {{a}}', 'x² (-3)'], ['x ${{a}}$', 'x ${(-3)}$'], ['$x\\hspace{1pt}{{a}}$', '$x\\hspace{1pt}{(-3)}$'],
     // Known to be safe.
     ['a = {{a}}, b = 2', 'a = -3, b = 2'], ['({{a}}, {{a}})', '(-3, -3)'], ['$x = {{a}}$.', '$x = {-3}$.'], ['$({{a}})^2$', '$({-3})^2$'], ['**{{a}}**', '**-3**'],
+    ['{{a}}**-x', '(-3)**-x'], ['${{a}}$**-x', '${(-3)}$**-x'],
     ['x${{a}}$', 'x${(-3)}$'], ['${{a}}$', '${-3}$'],
   ])('keeps its meaning in %s when negative', (stem, shown) => {
     expect(show(stem, -3)).toBe(shown);

@@ -41,8 +41,15 @@ const SAFE_AFTER = /^(?:[A-Za-z]|\s*(?:$|[-+−·×÷=)\]]|[.,;:?]+(?:\s|$)))/;
 const SAFE_BEFORE_MATHS = /(?:[=([,;<>]|\\(?:leq?|geq?|neq?|lt|gt|approx|in|to))$/;
 const SAFE_AFTER_MATHS = /^(?:[A-Za-z\-+=<>/),;:\]]|\.\s*$|\\(?:cdot|times|leq?|geq?|neq?|lt|gt|approx)(?![A-Za-z]))/;
 
+/** After `]` a negative number's brackets make a link, and Markdown hides all that stands in a link's `(...)`. */
+const IN_LINK = /\](?:\((?:\S*|(?:[^()]|\([^()]*\))*))?$/;
+/** A line such as `[a]: 5` is hidden as the address of a link, also inside a quote or list. */
+const LINK_ADDRESS = /^[\s>*+\-\d.)]*\[(?:\\.|[^\]\\])*\]:/m;
+/** A `*` or `**` with something to calculate with on both sides: it pairs with any other one, and both vanish. */
+const STAR_OPERATOR = /(?<=[\p{L}\p{N})\]])\*+(?=[\p{L}\p{N}([])/u;
+
 /** The maths of a text, and a `$` that opens none. Placeholders are masked by digits, which is what students get there. */
-function mathsOf(masked: string): { ranges: [from: number, to: number][]; stray: boolean } {
+function mathsOf(masked: string): { ranges: [from: number, to: number][]; stray: boolean; hiddenStars: boolean } {
   const ranges: [number, number][] = [];
   let blank = false;
   const rest = masked.replace(MARKUP, (match, _ticks, display: string | undefined, inDisplay: string, inline: string | undefined, inInline: string, at: number) => {
@@ -53,10 +60,13 @@ function mathsOf(masked: string): { ranges: [from: number, to: number][]; stray:
       // The renderer ends a paragraph, and so its maths, at an empty line.
       blank ||= /\n\s*\n/.test(content);
     }
-    return ' '.repeat(match.length);
+    return (match.startsWith('\\') ? ' ' : '0').repeat(match.length);
   });
-  return { ranges, stray: blank || rest.includes('$') };
+  return { ranges, stray: blank || rest.includes('$'), hiddenStars: STAR_OPERATOR.test(rest) && (rest.match(/\*+/g) ?? []).length > 1 };
 }
+
+/** Marks after a number that none before it opens are perhaps no emphasis but a power: `{{a}}**-x`. */
+const unpaired = (before: string, after: string): boolean => /^[*_`~]/.test(after) && !/[*_`~]$/.test(before);
 
 /** The placeholders of a text, and what makes the text itself unusable. */
 export function readText(text: string, locale: Locale): { placeholders: Placeholder[]; problems: string[] } {
@@ -66,8 +76,10 @@ export function readText(text: string, locale: Locale): { placeholders: Placehol
   let depth = 0;
   const unbalanced = [...left].some((c) => (depth += c === '{' ? 1 : c === '}' ? -1 : 0) < 0) || depth !== 0;
   if (left.includes('{{') || unbalanced) problems.push('Has a { or } without its pair, or a {{...}} that is not an expression');
-  const { ranges, stray } = mathsOf(masked);
+  const { ranges, stray, hiddenStars } = mathsOf(masked);
   if (stray) problems.push('Has a $ that is not maths, which is written \\$');
+  if (hiddenStars) problems.push('Has a * that Markdown hides together with another one; use maths');
+  if (LINK_ADDRESS.test(masked)) problems.push('Has a line that starts like [a]:, which Markdown hides; use maths');
 
   const placeholders = [...text.matchAll(PLACEHOLDER)].map((match): Placeholder => {
     const start = match.index;
@@ -84,9 +96,10 @@ export function readText(text: string, locale: Locale): { placeholders: Placehol
     if (range === undefined) {
       const before = masked.slice(0, start).replace(/[*_`~]+$/, '');
       const after = masked.slice(end).replace(/^[*_`~]+/, '');
-      const emphasis = /[\p{L}\d)]\*$/u.test(masked.slice(0, start)) || /^\*[\p{L}\d(\\]/u.test(masked.slice(end));
-      const problem = escaped ?? (touches(before, after) ? joined : emphasis ? 'Stands next to a *, which Markdown hides; use maths' : undefined);
-      const brackets = !SAFE_BEFORE.test(before) || !SAFE_AFTER.test(after);
+      const emphasis = /[\p{L}\d)]\*+$/u.test(masked.slice(0, start)) || /^\*+[\p{L}\d(\\]/u.test(masked.slice(end));
+      const link = IN_LINK.test(masked.slice(0, start)) ? 'Stands right after a ] or in the (...) after it, which Markdown reads as a link; use maths' : undefined;
+      const problem = escaped ?? link ?? (touches(before, after) ? joined : emphasis ? 'Stands next to a *, which Markdown hides; use maths' : undefined);
+      const brackets = !SAFE_BEFORE.test(before) || !SAFE_AFTER.test(after) || unpaired(masked.slice(0, start), masked.slice(end));
       return { ...place, brackets, ...(problem ? { problem } : {}) };
     }
 
@@ -104,7 +117,8 @@ export function readText(text: string, locale: Locale): { placeholders: Placehol
     const problem = escaped ?? (touches(before, after) || grouped ? joined : undefined);
     const alone = OWN_PLACE.test(rawBefore) || (OWN_GROUP.test(rawBefore) && /^\s*\}/.test(rawAfter));
     const safe = (inner === '' ? SAFE_BEFORE : SAFE_BEFORE_MATHS).test(before) && (rest === '' ? SAFE_AFTER : SAFE_AFTER_MATHS).test(after);
-    return { ...place, brackets: !alone && !safe, ...(problem ? { problem } : {}) };
+    const split = rest === '' && unpaired(masked.slice(0, from).replace(/\$+$/, ''), masked.slice(to).replace(/^\$+/, ''));
+    return { ...place, brackets: !alone && (!safe || split), ...(problem ? { problem } : {}) };
   });
   return { placeholders, problems };
 }
