@@ -1,4 +1,5 @@
-import { assertPublishable } from '@qmath/events';
+import { readFileSync } from 'node:fs';
+import { assertPublishable, writeOutbox } from '@qmath/events';
 import pg from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { maintenanceSource } from '../../../src/maintenance.js';
@@ -251,6 +252,48 @@ describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
     }
   });
 
+  it('RB-03: the runbook lists the erasure events by ID, and its replay puts the pauses right', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const { consume } = consumerFor(dbFor('planner'), NOW_MS);
+      await emptyQueue(owner);
+      await owner.query('delete from pgmq.q_notifications_events');
+      const runbook = readFileSync(new URL('../../../../../docs/operations/runbooks/rb-03-deploy-rollback.md', import.meta.url), 'utf8');
+      const [list, replay] = [...runbook.matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1] as string) as [string, string];
+
+      // A: the version before handled the cancellation first. B: only the older events, before the rollback.
+      const events = { a: erasureHistory(A, true).slice(0, 2), b: erasureHistory(B, true).slice(2) };
+      for (const [e, createdAt] of [
+        [events.a[1], '2020-01-02T12:00:00Z'], [events.a[0], '2019-12-31T12:00:00Z'], [events.b[0], '2019-12-31T13:00:00Z'], [events.b[1], '2020-01-03T00:00:00Z'],
+      ] as const) {
+        await writeOutbox({ query: async (text, values) => owner.query(text, values as unknown[]) as never }, 'profile', e as never);
+        await owner.query('update profile.outbox set created_at = $2, published_at = $2 where event_id = $1', [e?.meta.eventId, createdAt]);
+      }
+      await previous(owner, events.a[1] as never);
+      await previous(owner, events.a[0] as never);
+      for (const module of ['planner', 'notifications']) {
+        for (const e of events.a) await owner.query(`insert into ${module}.processed_events (event_id) values ($1)`, [e.meta.eventId]);
+      }
+
+      // In a savepoint, so that the step is read-only for this one statement.
+      await owner.query('savepoint readonly');
+      await owner.query('set local transaction_read_only = on');
+      const listed = await rows(owner, list.replace('2000-01-01T', '2020-01-02T').replace('2000-01-02T', '2020-01-03T'));
+      expect(listed).toEqual(
+        events.a.map((e) => ({ user_id: A, event_id: e.meta.eventId, detail_type: e['detail-type'], occurred_at: e.meta.occurredAt })),
+      );
+      await owner.query('rollback to savepoint readonly');
+
+      const block = replay.replace('EVENT_IDS', listed.map((r) => r.event_id).join(', ')).replace(/^\s*(begin|commit);$/gm, '');
+      await owner.query(block);
+      expect(await rows(owner, 'select headers from pgmq.q_notifications_events')).toEqual([{ headers: { 'replay-name': 'rb-03' } }, { headers: { 'replay-name': 'rb-03' } }]);
+      expect((await consume()).body).toMatchObject({ read: 2, handled: 2 });
+      expect(await rows(owner, 'select 1 from planner.reminder_pauses where user_id = $1', [A])).toEqual([]);
+    } finally {
+      await rollback();
+    }
+  });
+
   it('puts right what the version before got wrong: a late older request, and a request after its cancellation', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
@@ -434,6 +477,16 @@ describe.skipIf(url === undefined)('planner jobs against Postgres', () => {
       expect(await runStreakAtRisk(db, riskAt - 3_600_000)).toEqual({ emitted: 0 });
       await runStreakAtRisk(db, riskAt);
       expect((await outbox(owner, 'study.streak.at-risk', A)).map((e) => e.data)).toEqual([{ userId: A, currentDays: 4 }]);
+      expect(await outbox(owner, 'study.streak.at-risk', D)).toHaveLength(1);
+      expect([...(await outbox(owner, 'study.streak.at-risk', B)), ...(await outbox(owner, 'study.streak.at-risk', C))]).toEqual([]);
+
+      // C's cancellation brings the warning back.
+      const { consume } = consumerFor(db, NOW_MS);
+      await emptyQueue(owner);
+      await send(owner, event('user.deletion.cancelled', { userId: C, erasureRequestId: id(144) }));
+      expect((await consume()).body).toMatchObject({ handled: 1 });
+      await runStreakAtRisk(db, riskAt);
+      expect(await outbox(owner, 'study.streak.at-risk', C)).toHaveLength(1);
       expect(await outbox(owner, 'study.streak.at-risk', B)).toEqual([]);
     } finally {
       await rollback();

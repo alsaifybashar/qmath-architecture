@@ -40,13 +40,17 @@ describe.skipIf(url === undefined)('notifications email through profile.recipien
       const { consume, sendEmail, sent } = consumerFor(dbFor('notifications'), { recipient: createRecipientLookup(dbFor('profile')) });
       for (const uid of [VERIFIED, ERASED, UNVERIFIED, NEW, id(205)]) await send(owner, event('payment.failed', { userId: uid }));
       await send(owner, event('user.created', { userId: VERIFIED }));
+      // NEW has no profile row, so no stored language.
+      for (const uid of [VERIFIED, NEW]) await send(owner, event('user.deletion.cancelled', { userId: uid }));
       await consume();
-      expect(await emailJobs(owner)).toHaveLength(6);
+      expect(await emailJobs(owner)).toHaveLength(8);
 
-      expect(await sendEmail()).toMatchObject({ read: 6, sent: 3, skipped: 3, failed: 0 });
+      expect(await sendEmail()).toMatchObject({ read: 8, sent: 5, skipped: 3, failed: 0 });
       expect(sent.map((s) => [s.to[0], s.subject]).sort()).toEqual([
         ['new@example.test', 'Din betalning misslyckades'],
+        ['new@example.test', 'Ditt Formla-konto raderas inte'],
         ['student@example.test', 'Welcome to Formla'],
+        ['student@example.test', 'Your Formla account will not be deleted'],
         ['student@example.test', 'Your payment failed'],
       ]);
       expect(await emailJobs(owner)).toEqual([]);

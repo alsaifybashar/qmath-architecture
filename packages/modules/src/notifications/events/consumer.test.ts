@@ -28,6 +28,7 @@ function setup(batch: object[], opts: { processed?: boolean; tombstoned?: boolea
   const notified: string[] = [];
   const { db, calls } = fakeDb((text, values) => {
     if (text.includes('read_events(')) return batch;
+    if (text.includes('insert into notifications.erasure_events')) return [{}];
     if (text.includes('processed_events')) return opts.processed ? [] : [{ event_id: values[0] }];
     if (text.includes('.tombstones') && text.startsWith('select')) return opts.tombstoned ? [{ x: 1 }] : [];
     return [];

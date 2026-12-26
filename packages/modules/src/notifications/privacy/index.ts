@@ -5,8 +5,8 @@ const count = async (tx: Sql, sql: string, userId: string) =>
   (await tx.query<{ n: number }>(`with gone as (${sql} returning 1) select count(*)::int as n from gone`, [userId])).rows[0]?.n ?? 0;
 
 /**
- * Notifications' GDPR participation (events.md §6, ADR-0019): the inbox, the preferences, idempotency keys, and email
- * jobs still queued, dead-lettered or archived for the user (they may hold a reminder title). Suppressions hold only address
+ * Notifications' GDPR participation (events.md §6, ADR-0019): the inbox, the preferences, erasure events, idempotency
+ * keys, and email jobs still queued, dead-lettered or archived for the user (they may hold a reminder title). Suppressions hold only address
  * hashes with no user link and outlive erasure (README §11.4). Runs as the system actor in the consumer transaction;
  * `erase` leaves the outbox and the tombstone to the `user.deleted` handler (`eraseEventTraces`).
  */
@@ -35,6 +35,7 @@ export const notificationsPrivacy: PrivacyParticipant = {
       deletedCounts: {
         inbox: await count(tx, 'delete from notifications.inbox where user_id = $1', userId),
         preferences: await count(tx, 'delete from notifications.preferences where user_id = $1', userId),
+        erasure_events: await count(tx, 'delete from notifications.erasure_events where user_id = $1', userId),
         idempotency_keys: await eraseIdempotencyKeys(tx, 'notifications', userId),
         email_jobs:
           (await count(tx, "delete from pgmq.q_notifications_email where message ->> 'userId' = $1", userId)) +

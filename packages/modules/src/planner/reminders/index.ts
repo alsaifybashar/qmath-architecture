@@ -18,6 +18,11 @@ const LOCALE = 'sv';
 
 const iso = (value: Date | string) => new Date(value).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
+/** SQL: the student in `userId` (a column) is not erased and has no open erasure request, so planner may notify them. */
+export const notErasing = (userId: string) =>
+  `not exists (select 1 from planner.tombstones t where t.user_id = ${userId})
+   and not exists (select 1 from planner.reminder_pauses p where p.user_id = ${userId})`;
+
 interface DueRow {
   reminder_id: string;
   user_id: string;
@@ -46,8 +51,7 @@ export async function runReminders(db: ModuleDb, nowMs = Date.now()): Promise<Jo
       `with due as (
          select reminder_id from planner.reminders
           where fired_at is null and due_at <= $1
-            and not exists (select 1 from planner.tombstones t where t.user_id = planner.reminders.user_id)
-            and not exists (select 1 from planner.reminder_pauses p where p.user_id = planner.reminders.user_id)
+            and ${notErasing('planner.reminders.user_id')}
           order by due_at limit $2 for update skip locked
        )
        update planner.reminders r set fired_at = $1
@@ -90,8 +94,7 @@ export async function runDailyDigest(db: ModuleDb, nowMs = Date.now()): Promise<
     const { rows } = await tx.query<{ user_id: string; item_id: string; type: string; title: string; due_at: Date | string }>(
       `select distinct on (user_id) user_id, item_id, type, title, due_at from planner.items
         where completed_at is null and (due_at at time zone 'Europe/Stockholm')::date = $1::date
-          and not exists (select 1 from planner.tombstones t where t.user_id = planner.items.user_id)
-          and not exists (select 1 from planner.reminder_pauses p where p.user_id = planner.items.user_id)
+          and ${notErasing('planner.items.user_id')}
         order by user_id, due_at, item_id`,
       [today],
     );

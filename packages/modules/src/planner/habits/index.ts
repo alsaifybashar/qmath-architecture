@@ -3,6 +3,7 @@ import type { EnvelopeContext, Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import { currentStreak, stockholmDate } from '../domain/planner.js';
+import { notErasing } from '../reminders/index.js';
 
 /** Local hour of `streak-at-risk` (README §7: 19:00 Europe/Stockholm). */
 const AT_RISK_HOUR = 19;
@@ -75,6 +76,7 @@ const STREAK = `current_days, longest_days, to_char(last_active_day, 'YYYY-MM-DD
 /**
  * `streak-at-risk` (README §7): scheduled hourly in UTC, acts only in the 19:00 Europe/Stockholm hour. Emits
  * `study.streak.at-risk` for each student whose streak is alive (last active yesterday) but who has not studied today.
+ * A student with an open erasure request gets none, as for reminders.
  */
 export async function runStreakAtRisk(db: ModuleDb, nowMs = Date.now()): Promise<{ emitted: number }> {
   const hour = Number(new Date(nowMs).toLocaleString('en-GB', { timeZone: 'Europe/Stockholm', hour: '2-digit', hourCycle: 'h23' }));
@@ -84,7 +86,7 @@ export async function runStreakAtRisk(db: ModuleDb, nowMs = Date.now()): Promise
     const { rows } = await tx.query<{ user_id: string; current_days: number }>(
       `select s.user_id, s.current_days from planner.streaks s
         where s.last_active_day = $1::date - 1 and s.current_days > 0
-          and not exists (select 1 from planner.tombstones t where t.user_id = s.user_id)`,
+          and ${notErasing('s.user_id')}`,
       [today],
     );
     const correlationId = ulid(nowMs);

@@ -45,8 +45,41 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
   4. Open the incident (PB-02) for SEV1 or SEV2. Record the break-glass reason (ADR-0048).
   5. Fix on `main`, then release the freeze and promote the fixed deployment: start a release (its promotion also clears the rollback state).
 - **Rollback of the rollback:** **Promote** the newer deployment again in the Vercel dashboard.
+- **After rolling forward again:** if the app was rolled back to a version before LRN-25, do [the erasure step](#erasure-events-after-a-rollback-behind-lrn-25).
 - **Escalation:** owner → backup. Vercel support only if rollback itself fails.
 - **Rehearsal:** quarterly (README §14.4). Roll back the dev project `qmath-web` first, check the smoke paths, promote forward again, and write down the minutes it took.
+
+### Erasure events after a rollback behind LRN-25
+
+The versions before LRN-25 do not keep a cancelled erasure. When a cancellation reached them before its request, the student's reminders stay paused. Notifications ignored cancellations until LRN-31, so a late request could still send the email that the account will be deleted. Once the newer version is live again, replay the erasure events of the students who had one in that time. Run both parts in the Supabase SQL editor of `qmath-prod`.
+
+1. List the events. This only reads, and returns IDs, event types and times. Replace the two times: the start is 15 minutes before the rollback, the end is when the newer version was live again. For each student it lists every erasure event that the outbox still has (30 days), in the order of the event times. No rows: stop here.
+
+   ```sql
+   select o.envelope -> 'data' ->> 'userId' as user_id, o.event_id, o.detail_type, o.envelope -> 'meta' ->> 'occurredAt' as occurred_at
+     from profile.outbox o
+    where o.detail_type in ('user.deletion.requested', 'user.deletion.cancelled')
+      and o.envelope -> 'data' ->> 'userId' in (
+        select w.envelope -> 'data' ->> 'userId' from profile.outbox w
+         where w.detail_type in ('user.deletion.requested', 'user.deletion.cancelled')
+           and w.created_at >= '2000-01-01T00:00:00Z' and w.created_at < '2000-01-02T00:00:00Z')
+    order by (o.envelope -> 'meta' ->> 'occurredAt')::timestamptz, o.created_at, o.event_id;
+   ```
+
+2. Replay them. This writes. Put the listed `event_id` values in the first line, separated by commas. A consumer skips an event it handled in the last 7 days, so the block first forgets these IDs, then queues the events in the order of their times. They carry `replay-name`: the state is put right and no email is sent.
+
+   ```sql
+   begin;
+   create temporary table rb03 on commit drop as select unnest(string_to_array('EVENT_IDS', ',')) as event_id;
+   delete from planner.processed_events where event_id in (select trim(event_id) from rb03);
+   delete from notifications.processed_events where event_id in (select trim(event_id) from rb03);
+   select o.event_id, platform.replay_outbox('profile', array['planner_events', 'notifications_events'], o.created_at, o.created_at + interval '1 microsecond', 'rb-03') as queued
+     from profile.outbox o where o.event_id in (select trim(event_id) from rb03)
+    order by (o.envelope -> 'meta' ->> 'occurredAt')::timestamptz, o.created_at, o.event_id;
+   commit;
+   ```
+
+3. After a minute, check that no new dead letters appeared (RB-07). A student whose erasure was cancelled while a version before LRN-31 was live got no email about it: tell them through support. A cancellation email that was waiting at the rollback is in `notifications_email_dlq`: re-drive it (RB-07).
 
 ## Configuration
 
