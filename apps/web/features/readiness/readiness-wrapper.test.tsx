@@ -67,6 +67,13 @@ describe('Readiness', () => {
     expect(text()).toContain(m.noExam);
   });
 
+  it('says so when the planner does not find an exam that it still lists', async () => {
+    patch = () => new Response(null, { status: 404 });
+    await show();
+    await submit();
+    expect(document.querySelector('[role=alert]')?.textContent).toBe(m.saveFailed);
+  });
+
   it('does not call adaptive in maintenance, and keeps the days left', async () => {
     items = [{ ...exam, courseId: 'C' }];
     await show({ adaptive: { maintenance: true } });

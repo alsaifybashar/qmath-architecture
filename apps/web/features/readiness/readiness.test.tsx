@@ -67,6 +67,10 @@ describe('saveCourse', () => {
     expect(await save({ ok: false, status: 404 })).toBe(next);
   });
 
+  it('reports a failure when the planner still lists the exam it did not find', async () => {
+    expect(await saveCourse('NEXT', 'C', now, async () => ({ ok: false, status: 404 }), async () => next)).toBeUndefined();
+  });
+
   it('reports a failure', async () => {
     expect(await save({ ok: false, status: 503 })).toBeUndefined();
   });
@@ -83,6 +87,27 @@ describe('loadLearner', () => {
     const recommendations = recommend(['E1', 'T1', 'WEAK_TOPIC'], ['E2', 'T2', 'WEAK_TOPIC'], ['E3', 'T3', 'REVIEW_DUE']);
     expect(await loadLearner({ mastery, recommendations }, read)).toEqual({ mastery: new Map([['T1', 0.5]]), open: ['T2'] });
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the mastery without them after one short limit, also when they hang', async () => {
+    const hang = () => new Promise<never>(() => {});
+    vi.useFakeTimers();
+    try {
+      for (const [recommendations, read] of [[hang, content()], [recommend(['E1', 'T1', 'WEAK_TOPIC']), hang]] as const) {
+        const loaded = loadLearner({ mastery, recommendations }, read);
+        await vi.advanceTimersByTimeAsync(1_500);
+        expect(await loaded).toEqual({ mastery: new Map([['T1', 0.5]]), open: [] });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives the mastery after an unexpected answer or an exception of an extra call', async () => {
+    const recommendations = recommend(['E1', 'T1', 'WEAK_TOPIC']);
+    const broken = [async () => ({ ok: true as const, status: 200, body: {} as never }), async () => Promise.reject(new Error('broken'))];
+    for (const read of broken) expect(await loadLearner({ mastery, recommendations }, read)).toMatchObject({ open: [] });
+    expect(await loadLearner({ mastery, recommendations: async () => ({ ok: true, body: { items: [null] } as never }) }, content())).toMatchObject({ open: [] });
   });
 
   it('knows none with recommendations or content down, and fails without mastery', async () => {
@@ -102,15 +127,15 @@ describe('daysLeft', () => {
 });
 
 describe('courseTopics', () => {
-  it('puts topics with a new exercise first, then not started by name, tried ones and strong ones', () => {
+  it('puts weak topics first, of which those with a known new exercise lead, then not started by name, half-learnt and strong ones', () => {
     const c = course(7);
     c.topics[6] = { topicId: 'T6', title: 'Algebra' };
     const topics = courseTopics(c, learner([['T0', 0.9], ['T1', 0.1], ['T3', 0.6], ['T4', 0.3], ['T5', 0.7], ['OTHER', 0]], 'OTHER', 'T4'), 'en');
     expect(topics.map((t) => [t.topicId, t.status])).toEqual([
       ['T4', 'practice'],
+      ['T1', 'practice'],
       ['T6', 'new'],
       ['T2', 'new'],
-      ['T1', 'practice'],
       ['T3', 'practice'],
       ['T5', 'strong'],
       ['T0', 'strong'],

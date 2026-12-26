@@ -39,7 +39,7 @@ export const dashboardApi = {
 const SHOWN_REVIEWS = 3;
 /** 5 topics of at most 10 exercises: content answers for 50 at a time. */
 const REVIEW_BATCH = 5;
-export const REVIEWS_MS = 5_000;
+const REVIEWS_MS = 5_000;
 
 export const readExercises = (ids: readonly string[], signal: AbortSignal) =>
   callApi<{ items: Pick<Exercise, 'exerciseId'>[] }>(`/content/v1/exercises?ids=${ids.map(encodeURIComponent).join(',')}`, { signal });
