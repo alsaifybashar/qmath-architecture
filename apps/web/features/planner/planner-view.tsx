@@ -7,7 +7,8 @@ import { catalogPath, courseHref, isCatalog, type Catalog, type Loaded } from '.
 import { useBundle } from '../lessons/use-bundle';
 import { isAhead } from '../readiness/api';
 import { studyPlanMessages } from '../study-plan/messages';
-import { StudyPlan, type Changes } from '../study-plan/study-plan';
+import type { Work } from '../study-plan/api';
+import { StudyPlan } from '../study-plan/study-plan';
 import { plannerApi, sortItems, type ApiResult, type Habits, type PlannerItem } from './api';
 import { CalendarFeed } from './calendar-feed';
 import { ItemForm } from './item-form';
@@ -57,32 +58,44 @@ export function PlannerView({ locale }: { locale: Locale }) {
   const [items, setItems] = useState<PlannerItem[] | 'signedOut' | 'failed'>();
   const [habits, setHabits] = useState<Habits>();
   const [editing, setEditing] = useState<string>();
-  const [planning, setPlanning] = useState<string>();
+  // The item itself, so that its panel and a running save stay on the page when the exam date is gone from the list.
+  const [planning, setPlanning] = useState<PlannerItem>();
   // The exam date whose plan was closed without a change: its button gets the focus back.
   const [planClosed, setPlanClosed] = useState<string>();
   const heading = useRef<HTMLHeadingElement>(null);
   const [notice, setNotice] = useState<string>();
   const [pending, setPending] = useState<string>();
 
-  const load = useCallback(() => {
-    void plannerApi.items().then((r) => setItems(!r.ok ? loadFailure(r.status) : Array.isArray(r.body?.items) ? r.body.items : 'failed'));
-    void plannerApi.habits().then((r) => r.ok && setHabits(r.body));
+  // Counts the changes made on this page: a list that was read before the last one is out of date.
+  const edits = useRef(0);
+  const loadItems = useCallback(async () => {
+    for (;;) {
+      const at = edits.current;
+      const r = await plannerApi.items();
+      if (at !== edits.current) continue;
+      const next = !r.ok ? loadFailure(r.status) : Array.isArray(r.body?.items) ? r.body.items : 'failed';
+      return setItems((list) => (next === 'failed' && Array.isArray(list) ? list : next));
+    }
   }, []);
+  const load = useCallback(() => {
+    void loadItems();
+    void plannerApi.habits().then((r) => r.ok && setHabits(r.body));
+  }, [loadItems]);
   useEffect(load, [load]);
 
   function replace(next: PlannerItem) {
     setItems((list) => (Array.isArray(list) ? list.map((i) => (i.itemId === next.itemId ? next : i)) : list));
   }
 
-  function closePlan(itemId: string, changes?: Changes) {
+  function closePlan(itemId: string, { saved, removed }: Work, gone: boolean) {
     setPlanning(undefined);
-    if (changes === undefined) return setPlanClosed(itemId);
-    const saved = [...changes.saved.values()];
-    const gone = new Set([...changes.removed, ...saved.map((i) => i.itemId)]);
-    setItems((list) => (Array.isArray(list) ? [...list.filter((i) => !gone.has(i.itemId)), ...saved] : list));
-    heading.current?.focus();
-    // A request without an answer may have been saved.
-    if (!changes.complete) void plannerApi.items().then((r) => r.ok && Array.isArray(r.body?.items) && setItems(r.body.items));
+    if (gone || saved.size + removed.size > 0) heading.current?.focus();
+    else setPlanClosed(itemId);
+    edits.current++;
+    const added = [...saved.values()];
+    setItems((list) => (Array.isArray(list) ? [...list.filter((i) => !added.some((a) => a.itemId === i.itemId)), ...added].filter((i) => !removed.has(i.itemId)) : list));
+    // The planner may have more: a request without an answer, or a change in another tab that the plan found.
+    void loadItems();
   }
 
   async function act<T>(result: Promise<ApiResult<T>>, apply: (body: T) => void, id?: string): Promise<boolean> {
@@ -90,6 +103,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
     const r = await result;
     setPending(undefined);
     if (r.ok) {
+      edits.current++;
       apply(r.body);
       setNotice(undefined);
     } else {
@@ -109,6 +123,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
   if (items === undefined) return <p role="status">{m.loading}</p>;
   if (items === 'signedOut') return <SignInPrompt locale={locale} />;
   if (items === 'failed') return <p className="qm-notice">{m.unavailable}</p>;
+  const shown = planning && !items.some((i) => i.itemId === planning.itemId) ? [...items, planning] : items;
   const plan = studyPlanMessages(locale);
   const today = new Date();
   const now = today.toISOString();
@@ -123,7 +138,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
         <p role="status">{notice}</p>
         {items.length === 0 ? <p>{m.noItems}</p> : null}
         <ul className="qm-planner-items" onClickCapture={ignoreSecondClick}>
-          {sortItems(items).map((item) => (
+          {sortItems(shown).map((item) => (
             <li key={item.itemId} data-completed={item.completed}>
               {editing === item.itemId ? (
                 <ItemForm
@@ -138,8 +153,8 @@ export function PlannerView({ locale }: { locale: Locale }) {
                     })
                   }
                 />
-              ) : planning === item.itemId && item.courseId !== undefined ? (
-                <StudyPlan locale={locale} exam={item} courseId={item.courseId} onClose={(changes) => closePlan(item.itemId, changes)} />
+              ) : planning?.itemId === item.itemId ? (
+                <StudyPlan locale={locale} exam={item} onClose={(work, gone) => closePlan(item.itemId, work, gone)} />
               ) : (
                 <>
                   <div className="qm-planner-what">
@@ -167,7 +182,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
                         </button>
                         {item.type === 'examDate' && item.courseId !== undefined && isAhead(item, today) ? (
                           // One plan at a time: two could save sessions for the same days.
-                          <button type="button" aria-label={`${plan.open}: ${item.title}`} autoFocus={planClosed === item.itemId} disabled={planning !== undefined} onClick={() => setPlanning(item.itemId)}>
+                          <button type="button" aria-label={`${plan.open}: ${item.title}`} autoFocus={planClosed === item.itemId} disabled={planning !== undefined} onClick={() => setPlanning(item)}>
                             {plan.open}
                           </button>
                         ) : null}
@@ -191,7 +206,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
       <div className="qm-planner-side">
         <section aria-labelledby="qm-new-item" className="qm-panel qm-planner-panel">
           <h2 id="qm-new-item">{m.newItem}</h2>
-          <ItemForm m={m} catalog={catalog} onSubmit={(body) => act(plannerApi.create(body), (created) => setItems((list) => (Array.isArray(list) ? [...list, created] : list)))} />
+          <ItemForm m={m} catalog={catalog} onSubmit={(body) => act(plannerApi.create(body), (created) => setItems((list) => (Array.isArray(list) ? [...list.filter((i) => i.itemId !== created.itemId), created] : list)))} />
         </section>
         <CalendarFeed m={m} locale={locale} />
       </div>

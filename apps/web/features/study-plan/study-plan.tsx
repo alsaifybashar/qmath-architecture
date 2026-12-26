@@ -12,13 +12,8 @@ import { makePlan, studyDays, type Session } from './plan';
 
 const MONDAY_FIRST = [1, 2, 3, 4, 5, 6, 0];
 
-export interface Changes extends Work {
-  /** False when a request failed: the planner may have more than `saved` and `removed` say. */
-  complete: boolean;
-}
-
 /** Plans the lessons left before an exam. The student sees the plan first, and only "Save plan" stores it. */
-export function StudyPlan({ locale, exam, courseId, onClose }: { locale: Locale; exam: PlannerItem; courseId: string; onClose: (changes?: Changes) => void }) {
+export function StudyPlan({ locale, exam, onClose }: { locale: Locale; exam: PlannerItem; onClose: (work: Work, gone: boolean) => void }) {
   const m = studyPlanMessages(locale);
   const [now, setNow] = useState(() => new Date());
   const [basis, setBasis] = useState<Basis>();
@@ -26,85 +21,94 @@ export function StudyPlan({ locale, exam, courseId, onClose }: { locale: Locale;
   const [weekdays, setWeekdays] = useState<readonly number[]>([1, 2, 3, 4, 5]);
   const [time, setTime] = useState('17:00');
   const [replace, setReplace] = useState(false);
-  const [stale, setStale] = useState(false);
-  // Set by the first "Save plan". From then on the plan is fixed, because a request without an answer may have been saved.
-  const [run, setRun] = useState<{ sessions: Session[]; old: PlannerItem[]; state: 'busy' | 'failed' | 'signedOut' | 'done' }>();
+  const [changed, setChanged] = useState(false);
+  // Set by "Save plan". From then on the plan is fixed, because a request without an answer may have been saved.
+  const [run, setRun] = useState<{ sessions: readonly Session[]; old: readonly PlannerItem[]; state: 'busy' | 'failed' | 'signedOut' | 'done' }>();
   const [, setSteps] = useState(0);
-  const work = useRef<Work>({ saved: new Map(), removed: new Set() }).current;
+  const work = useRef<Work>({ saved: new Map(), sent: new Set(), removed: new Set() }).current;
   const busy = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const status = useRef<HTMLParagraphElement>(null);
 
-  const noDay = daysLeft(exam.dueAt, now) <= 1;
-  const loading = basis === undefined && !noDay;
+  // The date from the planner, not from the list on the page, which another tab may have changed.
+  const examAt = basis?.state === 'ready' ? basis.exam.dueAt : undefined;
+  const noDay = examAt !== undefined && daysLeft(examAt, now) <= 1;
+  const loading = basis === undefined;
 
   useEffect(() => heading.current?.focus(), []);
   useEffect(() => {
     if (!loading) return;
     let live = true;
-    void loadBasis(locale, courseId).then((loaded) => {
-      if (live) setBasis(loaded);
+    void loadBasis(locale, exam.itemId).then((loaded) => {
+      if (!live) return;
+      setNow(new Date());
+      setBasis(loaded);
     });
     return () => {
       live = false;
     };
-  }, [loading, locale, courseId]);
+  }, [loading, locale, exam.itemId]);
 
   const lessons = basis?.state === 'ready' && (basis.progressKnown || planAll) ? basis.lessons : undefined;
   const plan = useMemo(
-    () => (lessons === undefined || time === '' ? undefined : makePlan(lessons, studyDays(exam.dueAt, weekdays, now), time, m.more)),
-    [lessons, exam.dueAt, weekdays, now, time, m],
+    () => (lessons === undefined || examAt === undefined || time === '' ? undefined : makePlan(lessons, studyDays(examAt, weekdays, now), time, m.more)),
+    [lessons, examAt, weekdays, now, time, m],
   );
   const sessions = run?.sessions ?? plan?.sessions ?? [];
 
-  async function save(old: PlannerItem[]) {
+  async function save(seen: Extract<Basis, { state: 'ready' }>) {
     if (busy.current || run?.state === 'done') return;
-    if (run === undefined && sessions.some((s) => Date.parse(s.dueAt) <= Date.now())) {
-      setNow(new Date());
-      return setStale(true);
-    }
     busy.current = true;
-    const next = { sessions: run?.sessions ?? sessions, old: run?.old ?? old };
+    const next = run ?? { sessions, old: replace ? seen.old : [] };
     setRun({ ...next, state: 'busy' });
-    const result = await savePlan(next.sessions, courseId, next.old, work, () => setSteps((n) => n + 1));
+    const result = await savePlan(next, seen, work, () => setSteps((n) => n + 1));
     busy.current = false;
+    if (result === 'changed') {
+      setRun(undefined);
+      setReplace(false);
+      setChanged(true);
+      return again();
+    }
     setRun({ ...next, state: result === 'ok' ? 'done' : result === 401 ? 'signedOut' : 'failed' });
     status.current?.focus();
   }
 
-  function close() {
-    if (busy.current) return;
-    onClose(run === undefined ? undefined : { ...work, complete: run.state === 'done' });
+  function runMessage({ sessions, old, state }: NonNullable<typeof run>): string {
+    const saved = sessions.filter((s) => work.saved.has(s.key)).length;
+    const removed = old.filter((i) => work.removed.has(i.itemId)).length;
+    const allSaved = saved === sessions.length;
+    if (state === 'busy') return allSaved && old.length > 0 ? m.removing(removed, old.length) : m.progress(saved, sessions.length);
+    if (state === 'done') return `${m.done(saved)}${old.length > 0 ? ` ${m.removed(removed)}` : ''}`;
+    const soFar = allSaved ? m.removedSoFar(removed, old.length) : m.savedSoFar(saved, sessions.length);
+    return `${soFar} ${state === 'signedOut' ? m.signIn : allSaved ? m.deleteRest : m.addRest}`;
   }
 
-  function message(): string {
-    if (run !== undefined) {
-      const [saved, total] = [work.saved.size, run.sessions.length];
-      const allSaved = saved === total;
-      if (run.state === 'busy') return allSaved ? m.removing(work.removed.size, run.old.length) : m.progress(saved, total);
-      if (run.state === 'done') return [m.done(saved), run.old.length > 0 ? m.removed(work.removed.size) : ''].join(' ').trim();
-      return allSaved ? m.removeFailed(work.removed.size, run.old.length) : m.saveFailed(saved, total);
-    }
-    if (noDay) return m.noDay;
+  function planMessage(): string {
     if (basis === undefined) return m.loading;
     if (basis.state === 'signedOut') return '';
+    if (basis.state === 'gone' && work.saved.size > 0) return `${m.gone} ${m.done(work.saved.size)}`;
     if (basis.state !== 'ready') return m[basis.state];
+    if (noDay) return m.noDay;
     if (basis.lessons.length === 0) return (basis.closed > 0 ? m.noneOpen : m.allDone)(basis.course);
     if (lessons === undefined) return m.noProgress;
     if (weekdays.length === 0) return m.chooseWeekday;
     if (time === '') return m.chooseTime;
     if (sessions.length === 0) return m.noChosenDay;
-    return `${stale ? `${m.stale} ` : ''}${m.summary(sessions.length, lessons.length)}`;
+    return `${changed ? `${m.changed} ` : ''}${m.summary(sessions.length, lessons.length)}`;
+  }
+
+  function close() {
+    if (!busy.current) onClose(work, basis?.state === 'gone');
   }
 
   const choose = (set: () => void) => {
-    setStale(false);
+    setChanged(false);
     set();
   };
-  const again = () => {
+  function again() {
     setBasis(undefined);
     heading.current?.focus();
-  };
+  }
   const signedOut = run?.state === 'signedOut' || (run === undefined && basis?.state === 'signedOut');
   const ready = !noDay && basis?.state === 'ready' ? basis : undefined;
   const allDone = ready?.lessons.length === 0;
@@ -119,7 +123,7 @@ export function StudyPlan({ locale, exam, courseId, onClose }: { locale: Locale;
       {ready && form ? (
         <>
           <p>
-            {(ready.progressKnown ? m.intro : m.introAll)(lessons.length, ready.course)} {ready.closed > 0 ? m.closed(ready.closed) : null}
+            {(ready.progressKnown ? m.intro : m.introAll)(lessons.length, ready.course)} {ready.closed > 0 ? m.closed(ready.closed) : null} {ready.unchecked > 0 ? m.unchecked(ready.unchecked) : null}
           </p>
           <fieldset disabled={run !== undefined}>
             <legend>{m.weekdays}</legend>
@@ -151,13 +155,13 @@ export function StudyPlan({ locale, exam, courseId, onClose }: { locale: Locale;
         </>
       ) : null}
       <p role="status" ref={status} tabIndex={-1}>
-        {message()}
+        {run ? runMessage(run) : planMessage()}
       </p>
       {signedOut ? <SignInPrompt locale={locale} /> : null}
       <p className="qm-actions">
         {/* aria-disabled, not disabled: the button keeps the keyboard focus while the plan is saved. */}
         {ready && form && !signedOut && run?.state !== 'done' ? (
-          <button type="button" className="qm-button" aria-disabled={sessions.length === 0 || run?.state === 'busy'} onClick={() => (sessions.length === 0 ? undefined : void save(replace ? ready.old : []))}>
+          <button type="button" className="qm-button" aria-disabled={sessions.length === 0 || run?.state === 'busy'} onClick={() => (sessions.length === 0 ? undefined : void save(ready))}>
             {run?.state === 'failed' ? m.retry : m.save}
           </button>
         ) : null}
@@ -177,7 +181,7 @@ export function StudyPlan({ locale, exam, courseId, onClose }: { locale: Locale;
             {m.planAll}
           </button>
         ) : null}
-        {allDone ? <a href={practiceHref(locale, courseId)}>{m.practise}</a> : null}
+        {allDone ? <a href={practiceHref(locale, ready.exam.courseId)}>{m.practise}</a> : null}
         <button type="button" aria-disabled={run?.state === 'busy'} onClick={close}>
           {run === undefined && ready && form ? m.cancel : m.close}
         </button>

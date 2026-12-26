@@ -52,7 +52,7 @@ export function findLesson(outline: Outline, lessonId: string): OutlineLesson | 
 /**
  * Reads a static bundle from the CDN; no module API is involved, so lessons load with every backend down. A premium
  * bundle refused for want of the entitlement cookie asks the content module for one (`GET /api/content/v1/access`)
- * and retries once; if that is refused too, the student is on the free tier.
+ * and retries once. The cookie also comes for the free tier, so a bundle that is then still refused is a premium one that this student cannot open.
  */
 export async function loadBundle<T>(path: string, guard: (v: unknown) => v is T, fetchImpl: typeof fetch = fetch): Promise<Loaded<T>> {
   // Only our own static bundles: the outline names the path, so it is checked before any fetch.
@@ -63,6 +63,7 @@ export async function loadBundle<T>(path: string, guard: (v: unknown) => v is T,
       const access = await fetchImpl(ACCESS_PATH, { credentials: 'same-origin' });
       if (!access.ok) return { state: access.status === 403 || access.status === 401 ? 'premium' : 'error' };
       response = await fetchImpl(path);
+      if (response.status === 401 || response.status === 403) return { state: 'premium' };
     }
     if (response.status === 404) return { state: 'error', missing: true };
     if (!response.ok) return { state: 'error' };

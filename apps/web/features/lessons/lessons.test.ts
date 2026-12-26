@@ -58,6 +58,11 @@ describe('loadBundle', () => {
     expect(await loadBundle(PREMIUM, isLesson, fakeFetch(json({}, 401), json({ code: 'TIER_REQUIRED' }, 403)))).toEqual({ state: 'premium' });
   });
 
+  it.each([401, 403])('shows the premium state when the bundle is still refused with %i, as the access route answers 204 for the free tier too', async (status) => {
+    expect(await loadBundle(PREMIUM, isLesson, fakeFetch(json({}, 401), new Response(null, { status: 204 }), json({}, status)))).toEqual({ state: 'premium' });
+    expect(await loadBundle(PREMIUM, isLesson, fakeFetch(json({}, 401), new Response(null, { status: 204 }), json({}, 503)))).toEqual({ state: 'error' });
+  });
+
   it('reports an error when the access route is down', async () => {
     expect(await loadBundle(PREMIUM, isLesson, fakeFetch(json({}, 403), json({ code: 'MAINTENANCE' }, 503)))).toEqual({ state: 'error' });
   });
