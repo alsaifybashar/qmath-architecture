@@ -1,6 +1,6 @@
 import type { Locale } from '../../i18n/config';
 import type { ItemStatus } from './api';
-import type { Question } from './attempt-session';
+import type { AnswerState, Question } from './attempt-session';
 
 export interface ExamMessages {
   heading: string;
@@ -29,6 +29,13 @@ export interface ExamMessages {
   maintenance: string;
   retry: string;
   timeLeft: string;
+  /** Instead of `timeLeft` once the exam has passed 5 minutes and 1 minute. */
+  lessThan: (minutes: number) => string;
+  /** Names the list of links to the questions. */
+  questionList: string;
+  answered: (n: number, total: number) => string;
+  answerState: Record<AnswerState, string>;
+  jumpTo: (n: number, state: string) => string;
   question: (n: number, total: number) => string;
   answerLabel: string;
   unitLabel: string;
@@ -68,6 +75,8 @@ export interface ExamMessages {
   /** Asked after confirmSubmit, when the save that a submit makes first did not work. */
   confirmSaveFailed: string;
   timeUp: string;
+  /** Instead of `timeUp` when the server has not confirmed answers in time: one whose reply was lost may be saved. */
+  timeUpUnconfirmed: (n: number) => string;
   resultHeading: string;
   total: (score: number, max: number) => string;
   passed: string;
@@ -121,6 +130,11 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     maintenance: 'Exams are under maintenance. Your answers are kept; try again shortly.',
     retry: 'Try again',
     timeLeft: 'Time left',
+    lessThan: (n) => (n === 1 ? 'Less than 1 minute left' : `Less than ${n} minutes left`),
+    questionList: 'Questions',
+    answered: (n, total) => `${n} of ${total} answered`,
+    answerState: { answered: 'answered', unanswered: 'unanswered', notSaved: 'answer not saved' },
+    jumpTo: (n, state) => `Question ${n}, ${state}`,
     question: (n, total) => `Question ${n} of ${total}`,
     answerLabel: 'Your answer',
     unitLabel: 'Unit',
@@ -150,6 +164,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     confirmNotSaved: 'Some answers are not saved and will not be graded as you see them. Submit anyway? You cannot change your answers afterwards.',
     confirmSaveFailed: 'Your last changes could not be saved, so they will not be graded. Cancel to stay in the exam and try again, or submit without them?',
     timeUp: 'Time is up. Your answers are being submitted.',
+    timeUpUnconfirmed: (n) => `Time is up. We could not confirm that ${n === 1 ? '1 answer was' : `${n} answers were`} saved.`,
     resultHeading: 'Exam result',
     total: (s, m) => `Score: ${s} of ${m}`,
     passed: 'Passed',
@@ -207,6 +222,11 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     maintenance: 'Proven har underhåll. Dina svar sparas; försök igen om en stund.',
     retry: 'Försök igen',
     timeLeft: 'Tid kvar',
+    lessThan: (n) => (n === 1 ? 'Mindre än 1 minut kvar' : `Mindre än ${n} minuter kvar`),
+    questionList: 'Frågor',
+    answered: (n, total) => `${n} av ${total} ${total === 1 ? 'besvarad' : 'besvarade'}`,
+    answerState: { answered: 'besvarad', unanswered: 'obesvarad', notSaved: 'svaret är inte sparat' },
+    jumpTo: (n, state) => `Fråga ${n}, ${state}`,
     question: (n, total) => `Fråga ${n} av ${total}`,
     answerLabel: 'Ditt svar',
     unitLabel: 'Enhet',
@@ -236,6 +256,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     confirmNotSaved: 'Vissa svar är inte sparade och rättas inte så som du ser dem. Lämna in ändå? Du kan inte ändra dina svar efteråt.',
     confirmSaveFailed: 'Dina senaste ändringar kunde inte sparas och rättas därför inte. Avbryt för att stanna i provet och försöka igen, eller lämna in utan dem?',
     timeUp: 'Tiden är slut. Dina svar lämnas in.',
+    timeUpUnconfirmed: (n) => `Tiden är slut. Vi kunde inte bekräfta att ${n} svar sparades.`,
     resultHeading: 'Provresultat',
     total: (s, m) => `Poäng: ${s} av ${m}`,
     passed: 'Godkänd',
