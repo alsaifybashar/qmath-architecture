@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
-import { LESSON, LIMITS_TOPIC, disableTutor, examToResult, lessonWithExercise, publishExam, see, signUp } from './journey.js';
+import { COURSE, LESSON, LIMITS_TOPIC, disableTutor, examToResult, lessonWithExercise, publishExam, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -46,6 +46,26 @@ test.describe('student journey: sign-up → lesson → tutor → exam → dashbo
 
   test('sign-up: the confirmation link keeps the student on the app origin', () => {
     expect(landed).toBe(`${WEB_URL}/en/dashboard`);
+  });
+
+  test('search: with every API down, the student finds a lesson in both languages', async () => {
+    await page.route('**/api/**', (route) => route.abort());
+    try {
+      for (const [locale, field, query, title] of [
+        ['en', 'Search for a lesson, topic or heading', 'LIMITS', 'Limits'],
+        ['sv', 'Sök efter en lektion, ett ämne eller en rubrik', 'gränsvärden', 'Gränsvärden'],
+      ] as const) {
+        await page.goto(`/${locale}/courses`);
+        await see(page.getByLabel(field)).toBeVisible();
+        await page.getByLabel(field).fill(query);
+        const result = page.getByRole('search').getByRole('link', { name: title });
+        await see(result).toHaveAttribute('href', `/${locale}/courses/${COURSE}/lessons/${LESSON}`);
+        await result.press('Enter');
+        await see(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+      }
+    } finally {
+      await page.unroute('**/api/**');
+    }
   });
 
   test('lesson: the lesson renders and its exercise is graded', takeLesson);

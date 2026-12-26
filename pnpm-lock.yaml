@@ -476,6 +476,9 @@ importers:
       '@qmath/server':
         specifier: workspace:*
         version: link:../server
+      markdown-it:
+        specifier: ^15.0.3
+        version: 15.0.3
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -489,6 +492,9 @@ importers:
       '@qmath/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
+      '@types/markdown-it':
+        specifier: ^14.2.0
+        version: 14.2.0
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
