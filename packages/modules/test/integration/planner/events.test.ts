@@ -1,7 +1,8 @@
 import { assertPublishable } from '@qmath/events';
-import type pg from 'pg';
+import pg from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { maintenanceSource } from '../../../src/maintenance.js';
+import { plannerEventHandlers } from '../../../src/planner/events/handlers.js';
 import { stockholmDate } from '../../../src/planner/domain/planner.js';
 import { runStreakAtRisk } from '../../../src/planner/habits/index.js';
 import { reportPlannerQueueMetrics } from '../../../src/planner/ops/index.js';
@@ -159,7 +160,7 @@ describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
       expect(students).toHaveLength(66);
       for (const [i, s] of students.entries()) await itemWithReminder(owner, s.userId, id(2000 + i), id(3000 + i));
       const paused = async () => {
-        const open = await rows(owner, 'select user_id from planner.reminder_pauses where not cancelled');
+        const open = await rows(owner, 'select user_id from planner.reminder_pauses');
         return students.filter((s) => open.some((r) => r.user_id === s.userId)).map((s) => s.name);
       };
       const expected = students.filter((s) => s.paused).map((s) => s.name);
@@ -203,8 +204,8 @@ describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
           await send(owner, events[i] as object);
           expect((await consume()).body).toMatchObject({ handled: 1 });
         }
-        expect(await rows(owner, 'select erasure_request_id, cancelled from planner.reminder_pauses where user_id = $1', [userId])).toEqual([
-          { erasure_request_id: id(124), cancelled: false },
+        expect(await rows(owner, 'select erasure_request_id from planner.reminder_pauses where user_id = $1', [userId])).toEqual([
+          { erasure_request_id: id(124) },
         ]);
       }
     } finally {
@@ -212,11 +213,117 @@ describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
     }
   });
 
-  it('leaves no pause after user.deleted, wherever it arrives among the requests and the cancellation', { timeout: 60_000 }, async () => {
+  // RB-03 rolls the app back and leaves the schema: the two statements of the version before (LRN-21).
+  const previous = (tx: pg.Client, e: { 'detail-type': string; data: object }) => {
+    const { userId, erasureRequestId } = e.data as { userId: string; erasureRequestId: string };
+    return e['detail-type'] === 'user.deletion.requested'
+      ? tx.query(
+          `insert into planner.reminder_pauses (user_id, tenant_id, erasure_request_id) values ($1, $2, $3)
+           on conflict (user_id) do update set erasure_request_id = excluded.erasure_request_id`,
+          [userId, 'b2c', erasureRequestId],
+        )
+      : tx.query('delete from planner.reminder_pauses where user_id = $1 and erasure_request_id = $2', [userId, erasureRequestId]);
+  };
+
+  it('is right after every event while the app is rolled back and forward again', { timeout: 60_000 }, async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       const { consume } = consumerFor(dbFor('planner'), NOW_MS);
       await emptyQueue(owner);
+      let n = 1000;
+      // Each of the four events by either version, for both orders of the request IDs.
+      for (const idsInOrder of [true, false]) {
+        for (let versions = 0; versions < 16; versions += 1) {
+          const userId = id(n++);
+          for (const [i, e] of erasureHistory(userId, idsInOrder).entries()) {
+            if (versions & (1 << i)) await previous(owner, e);
+            else {
+              await send(owner, e);
+              expect((await consume()).body).toMatchObject({ handled: 1 });
+            }
+            const open = await rows(owner, 'select erasure_request_id from planner.reminder_pauses where user_id = $1', [userId]);
+            expect(open, `${idsInOrder} ${versions.toString(2)} after ${i}`).toEqual(i % 2 === 0 ? [{ erasure_request_id: e.data.erasureRequestId }] : []);
+          }
+        }
+      }
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('puts right what the version before got wrong: a late older request, and a request after its cancellation', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const { consume } = consumerFor(dbFor('planner'), NOW_MS);
+      await emptyQueue(owner);
+      const handle = async (e: object) => {
+        await send(owner, e);
+        expect((await consume()).body).toMatchObject({ handled: 1 });
+      };
+      const open = (userId: string) => rows(owner, 'select erasure_request_id from planner.reminder_pauses where user_id = $1', [userId]);
+      // The version before took the second request; the first one and its cancellation arrive late.
+      const [request, cancellation, second] = erasureHistory(A, true) as [object, object, Parameters<typeof previous>[1]];
+      await previous(owner, second);
+      await handle(request);
+      await handle(cancellation);
+      expect(await open(A)).toEqual([{ erasure_request_id: id(124) }]);
+
+      // It pauses for a request that is already cancelled: the nightly purge ends that, also while it is still live.
+      const [late, cancelled] = erasureHistory(B, true) as [Parameters<typeof previous>[1], object];
+      await handle(cancelled);
+      await previous(owner, late);
+      expect(await open(B)).toHaveLength(1);
+      await owner.query('select planner.purge_retention()');
+      expect(await open(B)).toEqual([]);
+      expect(await open(A)).toHaveLength(1);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('two consumers that handle a request and its cancellation at the same time take turns', { timeout: 60_000 }, async () => {
+    // Real transactions on two connections, both rolled back or cleaned up: a savepoint cannot show a race.
+    const connections = [new pg.Client({ connectionString: url }), new pg.Client({ connectionString: url })] as const;
+    const userId = id(900);
+    const [request, cancellation] = erasureHistory(userId, true);
+    const handlers = plannerEventHandlers({ writeExportPart: async () => undefined });
+    const handle = (c: pg.Client, e: typeof request) =>
+      (handlers[e?.['detail-type'] as 'user.deletion.requested'] as (e: unknown, c: unknown) => Promise<void>)(e, { tx: c, replayName: null, sideEffects: true });
+    const clean = async () => {
+      for (const t of ['reminder_pauses', 'erasure_cancellations']) await connections[0].query(`delete from planner.${t} where user_id = $1`, [userId]);
+    };
+    try {
+      for (const c of connections) await c.connect();
+      for (const [first, second] of [[request, cancellation], [cancellation, request]]) {
+        await clean();
+        for (const c of connections) {
+          await c.query('begin');
+          await c.query('set local role qm_planner');
+          await c.query("select set_config('qm.actor', 'system', true)");
+        }
+        await handle(connections[0], first);
+        let done = false;
+        const waiting = handle(connections[1], second).then(() => void (done = true));
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        expect(done).toBe(false);
+        await connections[0].query('commit');
+        await waiting;
+        await connections[1].query('commit');
+        expect(await rows(connections[0], 'select 1 from planner.reminder_pauses where user_id = $1', [userId])).toEqual([]);
+      }
+    } finally {
+      for (const c of connections) await c.query('rollback').catch(() => undefined);
+      await clean().catch(() => undefined);
+      for (const c of connections) await c.end();
+    }
+  });
+
+  it('leaves no pause and no cancellation after user.deleted, wherever it arrives among the requests and the cancellation', { timeout: 60_000 }, async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const { consume } = consumerFor(dbFor('planner'), NOW_MS);
+      await emptyQueue(owner);
+      const left = 'select user_id from planner.reminder_pauses where user_id = $1 union all select user_id from planner.erasure_cancellations where user_id = $1';
       for (const [i, order] of permutations([0, 1, 2, 3]).entries()) {
         const userId = id(1000 + i);
         const events = [...erasureHistory(userId, true).slice(0, 3), event('user.deleted', { userId, erasureRequestId: id(124) }, minute(5))];
@@ -224,11 +331,11 @@ describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
           await send(owner, events[step] as object);
           expect((await consume()).body).toMatchObject({ read: 1, failed: 0 });
         }
-        expect(await rows(owner, 'select 1 from planner.reminder_pauses where user_id = $1', [userId]), order.join()).toEqual([]);
+        expect(await rows(owner, left, [userId]), order.join()).toEqual([]);
         await owner.query('delete from planner.processed_events');
         for (const e of events) await send(owner, e, { 'replay-name': 'it-replay' });
         expect((await consume()).body).toMatchObject({ read: 4, tombstoned: 4 });
-        expect(await rows(owner, 'select 1 from planner.reminder_pauses where user_id = $1', [userId]), order.join()).toEqual([]);
+        expect(await rows(owner, left, [userId]), order.join()).toEqual([]);
         expect(await outbox(owner, 'gdpr.erasure.completed', userId), order.join()).toHaveLength(1);
       }
     } finally {
@@ -313,7 +420,7 @@ describe.skipIf(url === undefined)('planner jobs against Postgres', () => {
       }
       await owner.query('insert into planner.tombstones (user_id) values ($1)', [B]);
       await owner.query('insert into planner.reminder_pauses (user_id, tenant_id, erasure_request_id) values ($1, $2, $3)', [C, 'b2c', id(144)]);
-      await owner.query('insert into planner.reminder_pauses (user_id, erasure_request_id, cancelled) values ($1, $2, true)', [D, id(146)]);
+      await owner.query('insert into planner.erasure_cancellations (user_id, erasure_request_id, event_at) values ($1, $2, now())', [D, id(146)]);
 
       expect(await runDailyDigest(db, digestAt + 3_600_000)).toEqual({ emitted: 0, skipped: 0 });
       await runDailyDigest(db, digestAt);
@@ -380,6 +487,7 @@ describe.skipIf(url === undefined)('planner GDPR export and erasure against Post
         `select (select count(*) from planner.items where user_id = $1) + (select count(*) from planner.reminders where user_id = $1)
               + (select count(*) from planner.habit_days where user_id = $1) + (select count(*) from planner.streaks where user_id = $1)
               + (select count(*) from planner.ical_tokens where user_id = $1) + (select count(*) from planner.reminder_pauses where user_id = $1)
+              + (select count(*) from planner.erasure_cancellations where user_id = $1)
               + (select count(*) from planner.idempotency_keys where user_id = $1) as n,
                 (select count(*)::int from planner.tombstones where user_id = $1) as tombstone`,
         [A],

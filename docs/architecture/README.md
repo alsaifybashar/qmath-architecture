@@ -263,8 +263,8 @@ Every module follows one pattern: a schema with its tables, route handlers under
 - **Reminders:** stored in `planner.reminders` with `due_at` (computed in the student's timezone). The `planner-reminders` job runs every minute and emits `planner.reminder.due` for due rows. Jobs `planner-daily-digest` (06:30) and `streak-at-risk` (19:00) run in Europe/Stockholm time.
 - **Course of an exam date:** the form offers the courses of the static catalogue that have topics, optionally, so that exam readiness (§5.6) need not ask. A saved course can be changed but not cleared, and an edit sends the course only when the student changed it, so a course that is not listed stays. Without the catalogue the form saves as usual, without the field.
 - **iCal:** `GET /api/planner/v1/ical/{token}.ics`, 256-bit token stored as SHA-256, revocable, `Referrer-Policy: no-referrer`, cached 15 min on the CDN, path redacted from logs.
-- **Erasure:** `reminder_pauses` holds one row per student with the newest erasure event by `occurredAt`: a request, or its cancellation (`cancelled`). An older event changes nothing, so the two may arrive in any order. Reminders and the digest skip a student whose row is not cancelled.
-- **Tables:** `items`, `reminders`, `habit_days`, `streaks`, `ical_tokens`, `reminder_pauses`.
+- **Erasure:** a row in `reminder_pauses` pauses a student's reminders and digest for the newest open erasure request. `erasure_cancellations` keeps each cancellation, so that its request, or an older one, changes nothing when it arrives later: the events may come in any order. The nightly purge also ends a pause whose request is cancelled.
+- **Tables:** `items`, `reminders`, `habit_days`, `streaks`, `ical_tokens`, `reminder_pauses`, `erasure_cancellations`.
 - **Events.** In: `lesson.completed`, `exercise.attempted`, `exam.graded`, `user.updated`, `profile.mastery.updated`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.export.requested`. Out: `planner.item.completed`, `planner.reminder.due`, `study.streak.updated`, `study.streak.at-risk`.
 - **Failure behaviour:** reminders are best effort; a missed minute is caught by the next run; the digest is a second path.
 - **SRS:** FR-PLN-01..04.
@@ -418,7 +418,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 
 - **Export:** `POST /profile/v1/me/exports` (recent re-authentication) or the admin route creates a tracker in `profile.dsr` and emits `user.export.requested`. Each module writes `gdpr-exports/staging/{id}/{module}.json` and emits `gdpr.export.part.ready`. The orchestrator zips the parts (JSON plus a sv/en README) and emits `user.export.ready`; the email contains no data and no link. The student downloads in-app through a 15-minute signed URL; files expire after 7 days.
 - **Erasure (7-day grace):**
-  1. `DELETE /profile/v1/me` (recent re-authentication) or the admin route (step-up plus a second approver, or the requester after 24 h while there is one admin, ADR-0048) bans the auth user (`banned_until`), revokes sessions, creates the tracker and emits `user.deletion.requested`. Billing cancels the subscription and planner pauses reminders. Support can cancel during the grace period (`user.deletion.cancelled`), and reminders start again. Planner keeps the cancelled pause for 35 days, so that a late or replayed request cannot stop them.
+  1. `DELETE /profile/v1/me` (recent re-authentication) or the admin route (step-up plus a second approver, or the requester after 24 h while there is one admin, ADR-0048) bans the auth user (`banned_until`), revokes sessions, creates the tracker and emits `user.deletion.requested`. Billing cancels the subscription and planner pauses reminders. Support can cancel during the grace period (`user.deletion.cancelled`), and reminders start again. Planner keeps the cancellation for 35 days, so that a late or replayed request cannot stop them.
   2. At T + 7 d the `erasure-execute` job emits `user.deleted` (outbox). Every module deletes its rows and files idempotently, writes a tombstone (35 d) and emits `gdpr.erasure.completed`. Analytics deletes curated rows by `pseudo_id`, then the mapping. Billing deletes the Stripe customer and minimises invoices. Notifications keeps the suppression hash.
   3. When all modules are done, the orchestrator writes the **erasure ledger record** `erasure-ledger/{qmathUserId}.json` to the Object Lock bucket in the Bedrock account (retention ≈ 100 days). This write is **fail-closed**: erasure does not finalise without it. The ledger lives outside the database so that a database restore cannot lose it.
   4. It deletes the profile and the auth user last, and emits `user.erasure.finalized`.
@@ -431,7 +431,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 |---|---|
 | Account and profile | Account lifetime. Inactive for 24 months → warning → erasure |
 | Learning profile, exam attempts and feedback, planner, city | Account lifetime (completed planner items 12 months) |
-| Reminder pause of an erasure request (IDs, state and time only) | Until the erasure; 35 days after a cancellation |
+| Reminder pause / cancellation of an erasure request (IDs and times only) | Until the erasure or its cancellation / 35 days |
 | Tutor Q&A text (scrubbed) | 180 days |
 | Raw analytics events and device signals | 30 days |
 | Curated (pseudonymous) analytics | 24 months |
