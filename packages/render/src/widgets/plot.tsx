@@ -2,7 +2,7 @@ import { useId, useMemo, useState, type ReactNode } from 'react';
 import { formatList, type RenderLocale } from '../messages.js';
 import { axisAt, PLOT, sliderStops, type Plotted } from './compute.js';
 
-// Shapes carry their own fill and stroke: the CMS preview has no widget styles, and CSS overrides these attributes.
+// Shapes carry their own fill and stroke, for the lines that widgets.css gives no colour; CSS overrides these attributes.
 export const LINE = { fill: 'none', stroke: 'currentColor', vectorEffect: 'non-scaling-stroke' } as const;
 
 /** The axes and curve of y = f(x), with a small margin so marks at the ends stay whole; `children` draws on top. */
