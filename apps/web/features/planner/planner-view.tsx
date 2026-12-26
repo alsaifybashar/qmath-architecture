@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
+import { catalogPath, isCatalog } from '../lessons/bundles';
+import { useBundle } from '../lessons/use-bundle';
 import { plannerApi, sortItems, type ApiResult, type Habits, type PlannerItem } from './api';
 import { CalendarFeed } from './calendar-feed';
 import { ItemForm } from './item-form';
@@ -42,6 +44,7 @@ function HabitChain({ habits, locale, m }: { habits: Habits; locale: Locale; m: 
 /** The study planner (FR-PLN-01..04): habit chain and streak, and planner items with create, edit, done and delete. */
 export function PlannerView({ locale }: { locale: Locale }) {
   const m = plannerMessages(locale);
+  const catalog = useBundle(catalogPath(locale), isCatalog);
   const [items, setItems] = useState<PlannerItem[] | 'signedOut' | 'failed'>();
   const [habits, setHabits] = useState<Habits>();
   const [editing, setEditing] = useState<string>();
@@ -90,10 +93,11 @@ export function PlannerView({ locale }: { locale: Locale }) {
               {editing === item.itemId ? (
                 <ItemForm
                   m={m}
+                  catalog={catalog}
                   item={item}
                   onCancel={() => setEditing(undefined)}
-                  onSubmit={({ title, dueAt, reminders }) =>
-                    act(plannerApi.update(item.itemId, { title, dueAt, reminders }), (next) => {
+                  onSubmit={({ title, dueAt, reminders, courseId }) =>
+                    act(plannerApi.update(item.itemId, { title, dueAt, reminders, ...(courseId === undefined ? {} : { courseId }) }), (next) => {
                       replace(next);
                       setEditing(undefined);
                     })
@@ -143,7 +147,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
       <div className="qm-planner-side">
         <section aria-labelledby="qm-new-item" className="qm-panel qm-planner-panel">
           <h2 id="qm-new-item">{m.newItem}</h2>
-          <ItemForm m={m} onSubmit={(body) => act(plannerApi.create(body), (created) => setItems((list) => (Array.isArray(list) ? [...list, created] : list)))} />
+          <ItemForm m={m} catalog={catalog} onSubmit={(body) => act(plannerApi.create(body), (created) => setItems((list) => (Array.isArray(list) ? [...list, created] : list)))} />
         </section>
         <CalendarFeed m={m} locale={locale} />
       </div>
