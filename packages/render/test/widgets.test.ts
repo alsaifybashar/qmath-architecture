@@ -3,9 +3,9 @@ import { compile } from '../src/expr.js';
 import { splitBody } from '../src/split-body.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { formatNumber } from '../src/messages.js';
-import { applyMatrix, arrowPath, axisAt, determinant, matrixView, midpointSum, plotPath, sliderStep, slopeAt, surfaceLines } from '../src/widgets/compute.js';
+import { applyMatrix, arrowPath, axisAt, determinant, matrixView, midpointSum, plotPath, sliderStops, slopeAt, surfaceLines, tipLabels } from '../src/widgets/compute.js';
 import { describeArea, describeMatrix, describeTangent } from '../src/widgets/describe.js';
-import { parseWidget } from '../src/widgets/registry.js';
+import { parseWidget, widgetKey } from '../src/widgets/registry.js';
 
 describe('parseWidget', () => {
   it('accepts each registered type and fills defaults', () => {
@@ -73,6 +73,21 @@ describe('plotPath', () => {
     expect(plotPath(compile('x^2+5', ['x']), 0, 1, {}, [0])).toMatchObject({ yMin: 0, yMax: 6 });
   });
 
+  it('keeps a wanted point in the box, and ignores one without a value', () => {
+    expect(plotPath(compile('1/x', ['x']), -5, 5, {}, [10]).sy(10)).toBe(0);
+    expect(plotPath(compile('exp(3*x)', ['x']), -5, 5, {}, [Math.exp(15)]).sy(Math.exp(15))).toBe(0);
+    expect(plotPath(compile('x', ['x']), 0, 1, {}, [NaN, Infinity])).toMatchObject({ yMin: 0, yMax: 1 });
+  });
+
+  it.each([
+    ['atan(1/(x-0.01))', 2],
+    ['1/(x-0.01)', 2],
+    ['floor(x/5)', 3],
+    ['tanh(1000*(x-0.01))', 1],
+    ['(x-0.01)/sqrt((x-0.01)^2+0.000001)', 1],
+    ['exp(3*x)', 1],
+  ])('draws %s in %d pieces', (fn, pieces) => expect(plotPath(compile(fn, ['x']), -5, 5, {}).d.match(/M/g)).toHaveLength(pieces));
+
   it('applies slider parameters', () => {
     expect(plotPath(compile('a*x', ['x', 'a']), 0, 1, { a: 5 }).yMax).toBeCloseTo(5, 0);
   });
@@ -88,6 +103,27 @@ describe('slopeAt', () => {
     ['3', 2, 0],
   ])('%s at %d has slope %d', (fn, x, slope) => expect(slopeAt(compile(fn, ['x']), x, 10)).toBeCloseTo(slope, 4));
 
+  it.each([
+    ['x^3-9*x^2+27*x-27', 3, 10, 0],
+    ['x^3+9*x^2+27*x+27', -3, 10, 0],
+    ['x^3-12*x^2+48*x-64', 4, 10, 0],
+    ['x^3+12*x^2+48*x+64', -4, 10, 0],
+    ['x*abs(x)', 0, 10, 0],
+    ['x^3', 0, 20, 0],
+    ['x^3', 0, 100, 0],
+    ['x^2-2000*x+1000000', 1000, 2000, 0],
+  ])('%s at %d over %d has slope exactly %d', (fn, x, span, slope) => expect(slopeAt(compile(fn, ['x']), x, span)).toBe(slope));
+
+  it.each([
+    ['0.000001*x', 0, 10, 1e-6],
+    ['exp(x)', -10, 20, Math.exp(-10)],
+    ['exp(x)', 0, 100, 1],
+    ['x^2', 0.0001, 10, 0.0002],
+    ['x^3', 0.01, 100, 0.0003],
+  ])('%s at %d over %d keeps its small slope', (fn, x, span, slope) => expect((slopeAt(compile(fn, ['x']), x, span) ?? NaN) / slope).toBeCloseTo(1, 2));
+
+  it('still sees a corner beside large values', () => expect(slopeAt(compile('exp(x)+abs(x)', ['x']), 0, 100)).toBeUndefined());
+
   it.each([['abs(x)', 0], ['1/x', 0], ['sqrt(x)', 0], ['sqrt(abs(x))', 0], ['floor(x)', 1], ['ln(x)', -1]])('%s at %d has none', (fn, x) =>
     expect(slopeAt(compile(fn, ['x']), x, 10)).toBeUndefined(),
   );
@@ -100,6 +136,8 @@ describe('midpointSum', () => {
     expect(midpointSum(square, 0, 2, 100).sum).toBeCloseTo(8 / 3, 3);
     expect(midpointSum(compile('x', ['x']), -2, 0, 4).sum).toBe(-2);
     expect(midpointSum(square, 1, 1, 4).sum).toBe(0);
+    expect(midpointSum(compile('x^3', ['x']), -50, 50, 3).sum).toBe(0);
+    expect(midpointSum(compile('0.000001*x', ['x']), 0, 1, 1).sum).toBeCloseTo(5e-7, 12);
   });
 
   it('is not a number where the curve has no value', () => {
@@ -118,6 +156,14 @@ describe('matrix maths', () => {
     expect(matrixView([[0, 0], [1, 0]])).toEqual({ extent: 2, grid: 1 });
     expect(matrixView([[0, -3.2]])).toEqual({ extent: 4, grid: 1 });
     expect(matrixView([[200, 0]])).toEqual({ extent: 200, grid: 100 });
+  });
+
+  it('joins the names of vectors with the same tip and leaves room for each name', () => {
+    const tips = [{ name: 'e₁', at: [90, -90] as const }, { name: 'e₂', at: [90, -90] as const }, { name: 'v₁', at: [180, -90] as const }];
+    const { labels, margin } = tipLabels(tips, 180);
+    expect(labels.map((l) => l.names)).toEqual([['e₁', 'e₂'], ['v₁']]);
+    expect(margin).toBeGreaterThanOrEqual(40);
+    expect(tipLabels(tips.slice(0, 1), 180).margin).toBe(28);
   });
 
   it('draws no arrow for a vector sent to zero', () => {
@@ -149,15 +195,30 @@ describe('text alternatives', () => {
 
 describe('formatNumber', () => {
   it('rounds, hides rounding noise and never writes minus zero', () => {
+    expect([1012000, -1234567890, 5.82e-8].map((n) => formatNumber(n, 'en'))).toEqual(['1.012·10⁶', '-1.235·10⁹', '5.82·10⁻⁸']);
+    expect(formatNumber(1234567890, 'sv')).toBe('1,235·10⁹');
     expect([1.99999999, 1e-12, -0, 1000.5, 0.000412].map((n) => formatNumber(n, 'en'))).toEqual(['2', '0', '0', '1000.5', '0.000412']);
   });
 });
 
-describe('sliderStep', () => {
-  it('reaches round values', () => {
-    expect(sliderStep(-5, 5)).toBe(0.1);
-    expect(sliderStep(0, 1)).toBe(0.01);
-    expect(sliderStep(0, 1000)).toBe(10);
+describe('sliderStops', () => {
+  it('visits both ends, 0, round values and the start', () => {
+    const stops = sliderStops(-3.14, 3.14, 1.57);
+    expect([stops[0], stops.at(-1)]).toEqual([-3.14, 3.14]);
+    for (const x of [0, 1, -0.3, 1.57]) expect(stops).toContain(x);
+    expect(sliderStops(0, 1000, 0)).toHaveLength(101);
+    expect(stops).toEqual([...new Set(stops)].sort((a, b) => a - b));
+  });
+});
+
+describe('widgetKey', () => {
+  const key = (raw: unknown) => {
+    const result = parseWidget(raw);
+    return result.ok ? widgetKey(result.widget) : undefined;
+  };
+  it('changes with the definition, but never for steps', () => {
+    expect(key({ type: 'tangent', fn: 'x', at: 1 })).not.toBe(key({ type: 'tangent', fn: 'x', at: 2 }));
+    expect(key({ type: 'steps', steps: ['a', 'b'] })).toBe(key({ type: 'steps', steps: ['a', 'c'] }));
   });
 });
 

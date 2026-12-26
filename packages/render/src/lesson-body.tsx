@@ -4,7 +4,7 @@ import { lazy, Suspense, useMemo, type ComponentType } from 'react';
 import { renderMarkdown } from './markdown.js';
 import { renderMessages, type RenderLocale } from './messages.js';
 import { splitBody } from './split-body.js';
-import { parseWidget, type Widget } from './widgets/registry.js';
+import { parseWidget, widgetKey, type Widget } from './widgets/registry.js';
 
 // Each widget type is its own chunk, fetched only when a lesson uses it.
 const COMPONENTS: { [T in Widget['type']]: ComponentType<{ widget: Extract<Widget, { type: T }>; locale: RenderLocale }> } = {
@@ -36,8 +36,7 @@ function WidgetSlot({ raw, locale, preview }: { raw: unknown; locale: RenderLoca
   const Component = COMPONENTS[parsed.widget.type] as ComponentType<{ widget: Widget; locale: RenderLocale }>;
   return (
     <Suspense fallback={<p role="status">{m.loading}</p>}>
-      {/* The key restarts a widget whose definition the author changes in the preview. */}
-      <Component key={JSON.stringify(raw)} widget={parsed.widget} locale={locale} />
+      <Component key={widgetKey(parsed.widget)} widget={parsed.widget} locale={locale} />
     </Suspense>
   );
 }

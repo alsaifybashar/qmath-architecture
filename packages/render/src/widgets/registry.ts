@@ -70,6 +70,9 @@ export type AreaWidget = Extract<Widget, { type: 'area' }>;
 export type MatrixWidget = Extract<Widget, { type: 'matrix' }>;
 export type StepsWidget = Extract<Widget, { type: 'steps' }>;
 
+/** Restarts a widget whose definition the author changes in the preview, except `steps`, which would jump back to step 1. */
+export const widgetKey = (widget: Widget) => (widget.type === 'steps' ? 'steps' : JSON.stringify(widget));
+
 /** A widget the registry accepts, or the reasons it does not (shown to authors in the CMS preview). */
 export function parseWidget(raw: unknown): { ok: true; widget: Widget } | { ok: false; errors: string[] } {
   const result = widgetSchema.safeParse(raw);

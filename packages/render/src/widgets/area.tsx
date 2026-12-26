@@ -7,7 +7,7 @@ import type { AreaWidget } from './registry.js';
 import { midpointSum, PLOT, plotPath } from './compute.js';
 import { describeArea } from './describe.js';
 import { Caption } from './caption.js';
-import { LINE, Plot, Slider } from './plot.js';
+import { LINE, Plot, Slider, StepSlider } from './plot.js';
 
 /** The area under y = f(x) between two limits the student moves, approximated by rectangles. */
 export default function Area({ widget, locale }: { widget: AreaWidget; locale: RenderLocale }) {
@@ -34,9 +34,9 @@ export default function Area({ widget, locale }: { widget: AreaWidget; locale: R
           <line key={i} x1={sx(x)} x2={sx(x)} y1={0} y2={PLOT.height} strokeDasharray="6 4" {...LINE} />
         ))}
       </Plot>
-      <Slider label={`${m.from} = ${formatNumber(from, locale)}`} min={xMin} max={xMax} value={from} onChange={(x) => setFrom(Math.min(x, to))} />
-      <Slider label={`${m.to} = ${formatNumber(to, locale)}`} min={xMin} max={xMax} value={to} onChange={(x) => setTo(Math.max(x, from))} />
-      <Slider label={`${m.rectangles} = ${n}`} min={1} max={100} step={1} value={n} onChange={setN} />
+      <Slider name={m.from} text={formatNumber(from, locale)} min={xMin} max={xMax} value={from} onChange={(x) => setFrom(Math.min(x, to))} />
+      <Slider name={m.to} text={formatNumber(to, locale)} min={xMin} max={xMax} value={to} onChange={(x) => setTo(Math.max(x, from))} />
+      <StepSlider name={m.rectangles} text={String(n)} min={1} max={100} step={1} value={n} onChange={setN} />
       <output className="qm-widget-values">{text}</output>
       <Caption text={widget.caption} />
     </figure>

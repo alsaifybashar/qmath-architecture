@@ -1,6 +1,6 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { formatList, type RenderLocale } from '../messages.js';
-import { axisAt, PLOT, sliderStep, type Plotted } from './compute.js';
+import { axisAt, PLOT, sliderStops, type Plotted } from './compute.js';
 
 // Shapes carry their own fill and stroke: the CMS preview has no widget styles, and CSS overrides these attributes.
 export const LINE = { fill: 'none', stroke: 'currentColor', vectorEffect: 'non-scaling-stroke' } as const;
@@ -24,13 +24,35 @@ export function Plot({ plot, xMin, xMax, label, locale, children }: { plot: Plot
   );
 }
 
+interface SliderProps {
+  name: string;
+  text: string;
+  min: number;
+  max: number;
+  value: number;
+  onChange: (value: number) => void;
+}
+
 /** A labelled range input: the browser gives it mouse, touch and keyboard control. */
-export function Slider({ label, min, max, step = sliderStep(min, max), value, onChange }: { label: string; min: number; max: number; step?: number; value: number; onChange: (value: number) => void }) {
+export function StepSlider({ name, text, onChange, ...input }: SliderProps & { step: number }) {
   const id = useId();
   return (
     <p className="qm-widget-control">
-      <label htmlFor={id}>{label}</label>
-      <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <label htmlFor={id}>
+        {name} = {text}
+      </label>
+      <input id={id} type="range" {...input} aria-valuetext={text} onChange={(e) => onChange(Number(e.target.value))} />
     </p>
   );
+}
+
+/**
+ * A slider over the round values between its ends. A native `step` counts from `min`, so from -3.14 it would miss 0 and
+ * 3.14; this one moves through a list of values instead.
+ */
+export function Slider({ min, max, value, onChange, ...rest }: SliderProps) {
+  const [start] = useState(value);
+  const stops = useMemo(() => sliderStops(min, max, start), [min, max, start]);
+  const index = Math.max(0, stops.findIndex((stop) => stop >= value));
+  return <StepSlider {...rest} min={0} max={stops.length - 1} step={1} value={index} onChange={(i) => onChange(stops[i] ?? value)} />;
 }

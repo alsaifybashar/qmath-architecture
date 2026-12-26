@@ -10,9 +10,23 @@ export interface Plotted {
   sy: (y: number) => number;
 }
 
+/** Whether f jumps between a and b: narrowing in on the steepest part shrinks a continuous rise, but not a jump. */
+function jumps(f: (x: number) => number, a: number, b: number): boolean {
+  let [fa, fb] = [f(a), f(b)];
+  const start = Math.abs(fb - fa);
+  for (let i = 0; i < 40; i++) {
+    const mid = (a + b) / 2;
+    const fm = f(mid);
+    if (!Number.isFinite(fm)) return true;
+    if (Math.abs(fm - fa) > Math.abs(fb - fm)) [b, fb] = [mid, fm];
+    else [a, fa] = [mid, fm];
+  }
+  return Math.abs(fb - fa) > start / 2;
+}
+
 /**
  * Samples y = f(x) and returns an SVG path in a PLOT-sized box, with the y range taken from the finite values and
- * `include`. The path breaks at gaps and asymptotes (non-finite values or jumps taller than the box) instead of drawing across them.
+ * the finite ones in `include`. The path breaks at gaps, jumps and asymptotes instead of drawing across them.
  */
 export function plotPath(f: Compiled, xMin: number, xMax: number, params: Record<string, number>, include: readonly number[] = []): Plotted {
   const xs = Array.from({ length: PLOT.samples + 1 }, (_, i) => xMin + ((xMax - xMin) * i) / PLOT.samples);
@@ -23,7 +37,8 @@ export function plotPath(f: Compiled, xMin: number, xMax: number, params: Record
   let yMax = finite[Math.ceil(finite.length * 0.98) - 1] ?? 1;
   const [low = yMin, high = yMax] = [finite[0], finite.at(-1)];
   if (high - low <= 1.5 * (yMax - yMin)) [yMin, yMax] = [low, high];
-  [yMin, yMax] = [Math.min(yMin, ...include), Math.max(yMax, ...include)];
+  const wanted = include.filter(Number.isFinite);
+  [yMin, yMax] = [Math.min(yMin, ...wanted), Math.max(yMax, ...wanted)];
   if (yMax - yMin < 1e-9) [yMin, yMax] = [yMin - 1, yMax + 1];
   const sx = (x: number) => ((x - xMin) / (xMax - xMin)) * PLOT.width;
   const sy = (y: number) => PLOT.height - ((y - yMin) / (yMax - yMin)) * PLOT.height;
@@ -35,7 +50,8 @@ export function plotPath(f: Compiled, xMin: number, xMax: number, params: Record
     const visible = Number.isFinite(py) && Math.abs(py - PLOT.height / 2) < PLOT.height * 2;
     if (!visible) previous = undefined;
     else {
-      d += `${previous === undefined || Math.abs(py - previous) > PLOT.height ? 'M' : 'L'}${sx(x).toFixed(1)} ${py.toFixed(1)}`;
+      const joined = previous !== undefined && (Math.abs(py - previous) < PLOT.height / 20 || !jumps((v) => f({ ...params, x: v }), xs[i - 1] ?? x, x));
+      d += `${joined ? 'L' : 'M'}${sx(x).toFixed(1)} ${py.toFixed(1)}`;
       previous = py;
     }
   });
@@ -49,8 +65,25 @@ export function axisAt(min: number, max: number, size: number, flip: boolean): n
   return (flip ? 1 - t : t) * size;
 }
 
-/** A slider step that is a power of ten, so round values such as x = 1 can be reached. */
-export const sliderStep = (min: number, max: number) => 10 ** Math.floor(Math.log10((max - min) / 50));
+/** The values a slider visits: both ends, the round values between them (0 included) and the author's starting value. */
+export function sliderStops(min: number, max: number, start: number): number[] {
+  const step = 10 ** Math.floor(Math.log10((max - min) / 50));
+  const first = Math.ceil(min / step);
+  const round = Array.from({ length: Math.floor(max / step) - first + 1 }, (_, i) => Number(((first + i) * step).toPrecision(15)));
+  return [...new Set([min, ...round, start, max])].sort((a, b) => a - b);
+}
+
+/**
+ * The size of the rounding errors in f close to x. Fourth differences cancel a smooth curve and leave the errors; taking
+ * them on each side of x keeps a corner or jump at x itself out.
+ */
+function roundingNear(f: Compiled, x: number, h: number): number {
+  const errors = [-1, 1].flatMap((side) => {
+    const y = Array.from({ length: 12 }, (_, i) => f({ x: x + side * h * (i + 1) }));
+    return y.slice(4).map((last, i) => Math.abs((y[i] ?? NaN) - 4 * (y[i + 1] ?? NaN) + 6 * (y[i + 2] ?? NaN) - 4 * (y[i + 3] ?? NaN) + last));
+  });
+  return Math.max(16 * Number.EPSILON * Math.max(1, Math.abs(f({ x }))), ...errors.filter(Number.isFinite).map((e) => 4 * e));
+}
 
 /**
  * The slope of f at x, or undefined where f has no tangent with a slope (a gap, jump, corner or vertical tangent).
@@ -65,10 +98,11 @@ export function slopeAt(f: Compiled, x: number, span: number): number | undefine
   const slope = (left + right) / 2;
   if (!Number.isFinite(slope)) return undefined;
   const gap = Math.abs(right - left);
-  const rounding = (16 * Number.EPSILON * Math.max(1, Math.abs(at))) / h;
+  const rounding = roundingNear(f, x, h) / h;
   const tolerance = rounding + 1e-4 * Math.max(Math.abs(left), Math.abs(right));
   if (gap > tolerance && gap > Math.abs(farRight - farLeft) / 2) return undefined;
-  return Math.abs(slope) < rounding ? 0 : slope;
+  // Zero when it is only rounding, or when it still falls towards zero with the step, as for x^3 at 0.
+  return Math.abs(slope) < Math.max(rounding, Math.abs(farLeft + farRight) / 10) ? 0 : slope;
 }
 
 /** The midpoint sum of n rectangles under f from a to b; NaN when f has no value at a midpoint. */
@@ -76,7 +110,9 @@ export function midpointSum(f: Compiled, a: number, b: number, n: number): { sum
   const width = (b - a) / n;
   const bars = Array.from({ length: n }, (_, i) => ({ x: a + i * width, height: f({ x: a + (i + 0.5) * width }) }));
   const sum = bars.reduce((total, bar) => total + bar.height * width, 0);
-  return { sum: Number.isFinite(sum) ? sum : NaN, bars };
+  const size = bars.reduce((total, bar) => total + Math.abs(bar.height * width), 0);
+  if (!Number.isFinite(sum)) return { sum: NaN, bars };
+  return { sum: Math.abs(sum) < 1e-12 * size ? 0 : sum, bars };
 }
 
 export type Pair = readonly [number, number];
@@ -98,6 +134,20 @@ export function arrowPath([x1, y1]: Pair, [x2, y2]: Pair): string {
   const [ux, uy] = [((x2 - x1) / length) * 9, ((y2 - y1) / length) * 9];
   const p = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
   return `M${p(x1, y1)}L${p(x2, y2)}M${p(x2 - ux - uy / 2, y2 - uy + ux / 2)}L${p(x2, y2)}L${p(x2 - ux + uy / 2, y2 - uy - ux / 2)}`;
+}
+
+/**
+ * Where to write the vectors' names, joined when their tips are too close for separate ones, and the margin around a
+ * picture of ±half that keeps every name whole.
+ */
+export function tipLabels(tips: readonly { name: string; at: Pair }[], half: number): { labels: { names: string[]; at: Pair }[]; margin: number } {
+  const labels: { names: string[]; at: Pair }[] = [];
+  for (const { name, at } of tips) {
+    const near = labels.find((l) => Math.hypot(l.at[0] - at[0], l.at[1] - at[1]) < 20);
+    if (near) near.names.push(name);
+    else labels.push({ names: [name], at });
+  }
+  return { labels, margin: Math.max(28, ...labels.map(({ names, at }) => Math.abs(at[0]) + 8 + 32 * names.length - half)) };
 }
 
 export const SURFACE = { size: 360, grid: 24 } as const;

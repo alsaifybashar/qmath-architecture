@@ -13,9 +13,9 @@ import { LINE, Plot, Slider } from './plot.js';
 export default function Tangent({ widget, locale }: { widget: TangentWidget; locale: RenderLocale }) {
   const { fn, xMin, xMax } = widget;
   const f = useMemo(() => compile(fn, ['x']), [fn]);
-  const plot = useMemo(() => plotPath(f, xMin, xMax, {}), [f, xMin, xMax]);
   const [x, setX] = useState(widget.at ?? (xMin + xMax) / 2);
   const y = f({ x });
+  const plot = useMemo(() => plotPath(f, xMin, xMax, {}, [y]), [f, xMin, xMax, y]);
   const slope = slopeAt(f, x, xMax - xMin);
   const text = describeTangent([x, y], slope, locale);
   const [px, py] = [plot.sx(x), plot.sy(y)];
@@ -30,7 +30,7 @@ export default function Tangent({ widget, locale }: { widget: TangentWidget; loc
         )}
         {Number.isFinite(py) ? <circle cx={px} cy={py} r={8} fill="currentColor" /> : null}
       </Plot>
-      <Slider label={`x = ${formatNumber(x, locale)}`} min={xMin} max={xMax} value={x} onChange={setX} />
+      <Slider name="x" text={formatNumber(x, locale)} min={xMin} max={xMax} value={x} onChange={setX} />
       <output className="qm-widget-values">{text}</output>
       <Caption text={widget.caption} />
     </figure>

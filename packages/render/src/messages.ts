@@ -57,11 +57,16 @@ export function renderMessages(locale: RenderLocale): RenderMessages {
   return MESSAGES[locale];
 }
 
-/** Three decimals, or three significant digits for a small number, with the locale's decimal sign. */
+/** Up to three decimals with the locale's decimal sign; very large and very small numbers as 1.235·10⁶. */
 export function formatNumber(n: number, locale: RenderLocale): string {
-  const value = Math.abs(n) < 1e-10 ? 0 : n;
-  const notation = Math.abs(n) >= 1e6 ? 'scientific' : 'standard';
-  return value.toLocaleString(locale, { maximumFractionDigits: 3, maximumSignificantDigits: 3, roundingPriority: 'morePrecision', useGrouping: false, notation });
+  const size = Math.abs(n);
+  if (size < 1e-10) return '0';
+  if (size >= 1e-4 && size < 1e6) {
+    return n.toLocaleString(locale, { maximumFractionDigits: 3, maximumSignificantDigits: 3, roundingPriority: 'morePrecision', useGrouping: false });
+  }
+  const [mantissa, exponent = ''] = n.toExponential(3).split('e');
+  const power = [...exponent.replace('+', '')].map((c) => (c === '-' ? '⁻' : '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(c)])).join('');
+  return `${Number(mantissa).toLocaleString(locale, { maximumFractionDigits: 3 })}·10${power}`;
 }
 
 /** "1.5, 2" in English and "1,5; 2" in Swedish. */
