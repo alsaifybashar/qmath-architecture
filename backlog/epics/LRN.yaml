@@ -135,7 +135,7 @@ tasks:
     title: "Random numbers in exercises and practice"
     wave: 10
     role: ts-backend
-    depends_on: [LRN-04b]
+    depends_on: [LRN-04b, LRN-13, LRN-18]
     owns_paths:
       - packages/modules/src/content/**
       - packages/modules/src/exams/**
@@ -383,4 +383,147 @@ tasks:
       - pnpm turbo run lint typecheck --filter=@qmath/e2e
       - pnpm turbo run build --filter=@qmath/web --filter=@qmath/admin
     done_when: "An author sees widgets in the lesson preview laid out as the student sees them and readable in light and dark mode, the student's lesson page is unchanged, and the browser test of the CMS preview checks a widget style."
+    deploys_dev: true
+
+  - id: LRN-13
+    title: "Numeric grading: an answer exactly at the edge of the tolerance is correct"
+    wave: 10
+    role: ts-backend
+    owns_paths:
+      - packages/modules/src/exams/domain/grading.ts
+      - packages/modules/src/exams/domain/grading.test.ts
+      - services/grader/api/grade.py
+      - services/grader/tests/test_tolerance.py
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.3, SRS.md#2]
+    srs: [FR-EXM-03]
+    adrs: [ADR-0047]
+    description: >
+      Do this one first: it marks right answers wrong. checkAnswer in grading.ts compares abs(value - key) with the tolerance and no margin for
+      binary rounding, so key 0.3 with tolerance 0.1 rejects 0.4, and a key computed as 0.1 + 0.2 with tolerance 0 rejects 0.3. Add a tiny margin
+      relative to the size of the numbers compared. numeric_verdict in services/grader/api/grade.py has a margin of 1e-12 * max(1, abs(key)),
+      which is absolute for small keys: key 1.6e-19 with tolerance 1e-21 accepts 0. Do not copy that; give both graders the same relative rule. An
+      answer that is really outside the tolerance stays wrong, also for very small and very large keys, and the unit check stays as it is. Results
+      that students already have do not change. Put the Python tests in the new file test_tolerance.py, because LRN-04a changes test_grade.py.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "A student who answers 0.4 or 0.2 to key 0.3 with tolerance 0.1 is marked correct and 0.401 is not, and the same table of cases, with keys near 1e-19, 0 and 1e12, passes in the TypeScript and the Python tests."
+    deploys_dev: true
+
+  - id: LRN-14
+    title: "Review today: a browser test, and documents that say when a topic returns"
+    wave: 10
+    role: qa
+    depends_on: [LRN-09]
+    owns_paths:
+      - tests/e2e/journeys/review-today.spec.ts
+      - packages/modules/src/adaptive/engine/review.ts
+      - packages/modules/src/adaptive/engine/mastery.ts
+    inputs: [docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#4.6, docs/architecture/security/dpia.md, docs/architecture/traceability.md]
+    srs: [FR-ADP-02, FR-ADP-03]
+    description: >
+      (1) No browser test covers the "Review today" card. In a new spec with its own student: answer the exercise of the demo lesson, see no card on
+      the same day, move that student's rows in adaptive.practice_days back in time through stack.sql, see the topic on the dashboard, follow its link to
+      the practice page, answer right, and see the card gone. Use the helpers in tests/e2e/journeys/journey.ts without changing them.
+      (2) README 5.6, the learner profile row of the DPIA and the comments in review.ts and mastery.ts say that any wrong answer brings a topic back the
+      next day. In the code a day fails for a topic when an exercise, or the topic's part of an exam, gives less than half of its points, so an
+      exam topic with a wrong answer but half of the points or more counts as right. Correct the text and change no behaviour.
+      (3) In traceability.md, FR-ADP-02 says "review intervals per topic"; make it "review dates per topic".
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "The browser suite fails when a due topic is missing from the dashboard or stays after a right answer, and README, DPIA and comments describe the half-of-the-points rule of the code."
+
+  - id: LRN-15
+    title: "Planner: choose the course of an exam date"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-09]
+    owns_paths: [apps/web/features/planner/**]
+    inputs: [docs/architecture/README.md#5.7, docs/architecture/contracts/api.md#4.7, SRS.md#5]
+    srs: [FR-PLN-01, FR-ADP-03]
+    description: >
+      The API stores a courseId on a planner item, but the form never asks for one, so every student must name the course again on the readiness card. For
+      the type "Exam date", show an optional course field with the courses of the static catalogue, as the dashboard reads it. planner-view.tsx passes
+      only title, dueAt and reminders on an edit; add the course. PATCH cannot clear a course, so do not offer "no course" once one is saved. If the
+      catalogue fails to load, hide the field; the form still saves. An edit never drops or changes a course that the catalogue does not list. Other
+      types look and behave as today. No API change.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student who adds an exam date with a course sees its topics on the dashboard without being asked again, can change the course later, and tests cover create, edit, a catalogue that fails and a course that is no longer listed."
+    deploys_dev: true
+
+  - id: LRN-16
+    title: "Exam readiness knows which topics have exercises to practise"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-09]
+    owns_paths:
+      - packages/modules/src/content/repo/content-repo.ts
+      - packages/modules/src/content/repo/content-repo.test.ts
+      - packages/modules/src/content/domain/catalog.ts
+      - packages/modules/src/content/domain/catalog.test.ts
+      - packages/modules/test/integration/content/content.test.ts
+      - packages/contracts/openapi/content.yaml
+      - packages/contracts/src/api/generated/content.ts
+      - apps/web/features/readiness/**
+      - apps/web/features/dashboard/api.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#3, docs/architecture/contracts/api.md#4.2]
+    srs: [FR-ADP-03, FR-LRN-01]
+    description: >
+      The readiness card links every topic to practice, also one without a published exercise: it stays "Not started" and its page is empty. Add an
+      optional boolean to each topic of a course in the catalogue (catalogRows feeds both catalog.json and GET /v1/courses): true when an exercise on the
+      topic is live in that language, in a live lesson of the course, and both are free, so every student can open it. The publisher already rewrites
+      the catalogue when a lesson or an exercise is published or unpublished. On the card, a topic with false has no practice link, says that there are no
+      exercises yet, and comes last. A catalogue written before this has no field: then the card behaves as today. Document the field in api.md section 3 and
+      update the known limits in README 5.6. Correct the comment in readiness.tsx that says the planner form asks for no course: LRN-15 adds it.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "A student is never sent to an empty practice page from the readiness card, and tests cover a topic with no exercise, a premium one, one live in only the other language, one in an unpublished lesson, and an old catalogue without the field."
+    deploys_dev: true
+
+  - id: LRN-17
+    title: "A failed publish leaves no trace in the outline and the catalogue"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-07]
+    owns_paths:
+      - packages/modules/src/content/publisher/index.ts
+      - packages/modules/src/content/publisher/publisher.test.ts
+      - packages/modules/test/integration/content/publisher-queue.test.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#3]
+    srs: [FR-LRN-01, FR-ADM-07]
+    description: >
+      runJob writes outline.json, search.json and catalog.json before its transaction commits. When the job finally fails, the database rolls back and
+      restoreSearch rewrites only the search files (PR #362). outline.json can keep the title of a lesson that never went live, and catalog.json, written
+      one language after the other, a topic or course that never did. Rewrite every shared public file of the job from the rolled-back state: the
+      outlines of its course, search, the catalogues and the formula sheets of LRN-07. Cover both ways a job ends: the error on the last read, and a job
+      whose last attempt died, where nextMessage must also say which courses to restore. Keep the present order, locks, purge and error report, and
+      make sure that no late write of the failed attempt lands on top of a restored file.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "After a publish that finally fails, a student sees the same course outline, search, catalogue and formula sheet as before it, and tests prove it for both endings and for a failure between the two languages."
+    deploys_dev: true
+
+  - id: LRN-18
+    title: "Changed topics of a question reach students only when the version is published"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-04b, LRN-16, LRN-17]
+    owns_paths:
+      - packages/modules/src/content/admin/**
+      - packages/modules/src/content/publisher/**
+      - packages/modules/test/integration/content/**
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#3, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md]
+    srs: [FR-ADM-07, FR-LRN-01]
+    adrs: [ADR-0045, ADR-0049]
+    description: >
+      updateQuestion writes content.items.topic_ids when a draft is saved, so an unreviewed draft changes the topics of a live lesson in search.json and
+      catalog.json at the next publish of anything. Keep the topics in the body of each item version, as position is kept when an exercise moves (ADR-0049), and let the
+      publisher copy them to the item when that version is published. Bundles, packs and content.published use the topics of the version being
+      published. The question bank shows the topics of the newest version, a save without topicIds keeps those, and "use as exercise" or "use as exam
+      question" copies them. A version saved before this has no topics in its body and keeps the item's; no migration is needed. premium still
+      applies at once (ADR-0049). Remove the sentence in api.md section 3 that describes the fault. Student routes never return the new body field.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/admin
+    done_when: "An author changes the topics of a live exercise, students see the old ones until the new version is published, and tests cover search, catalogue, event, a second draft, a rejected draft and a version saved before this change."
     deploys_dev: true
