@@ -55,9 +55,16 @@ describe('insertion', () => {
     [')', 'sqrt(x+1|)', 'sqrt(x+1)|', '\\sqrt{x + 1}'],
     [')', '((x+1|)/2)', '((x+1)|/2)', '\\frac{x + 1}{2}'],
     [')', '((x+1|)', '((x+1)|)', 'x + 1'],
+    [')', 'sqrt(x| )', 'sqrt(x )|', '\\sqrt{x}'],
   ])('%s in %s gives %s, which is read', (types, from, to, latex) => {
     expect(press(types, from)).toBe(to);
     expect(readTyped(to.replace('|', ''))).toEqual({ latex });
+  });
+
+  it('steps over a bracket that closes one before the cursor, whatever stands further on', () => {
+    expect(press(')', 'sqrt(x+1|))')).toBe('sqrt(x+1)|)');
+    expect(press(')', 'sqrt(x+1|)*(')).toBe('sqrt(x+1)|*(');
+    expect(press(')', '(x|(y)')).toBe('(x)|(y)');
   });
 
   it('stands between empty brackets after a root', () => {
@@ -104,7 +111,8 @@ describe('the buttons below a formula', () => {
     await act(async () => root.render(<Host start={marked.replaceAll('|', '')} type={type} />));
     if (type === 'mc' || type === 'tf') return;
     field().focus();
-    field().dispatchEvent(new Event('pointerdown'));
+    field().setSelectionRange?.(before.length, before.length);
+    document.dispatchEvent(new Event('selectionchange'));
     field().setSelectionRange?.(before.length, before.length + (after === undefined ? 0 : middle.length));
   }
 
@@ -169,47 +177,82 @@ describe('the buttons below a formula', () => {
 
   it('keeps an answer that the browser selected when Tab entered the field', async () => {
     const leave = () => act(async () => box.querySelector<HTMLButtonElement>('[type=submit]')?.focus());
-    const enterByTab = () => act(async () => (field().focus(), field().select()));
     await open('3*x|+1');
     await leave();
-    await enterByTab();
+    await tab();
     await act(async () => buttons()[0]?.focus());
     await act(async () => button('Squared').click());
     expect(shown()).toBe('3*x^2|+1');
     // Left without a change, twice: still the same place.
     await leave();
     for (let i = 0; i < 2; i++) {
-      await enterByTab();
+      await tab();
       await leave();
     }
-    await enterByTab();
+    await tab();
     await press('Times');
     expect(shown()).toBe('3*x^2*|+1');
   });
 
   it('goes to the end of an answer whose cursor is not known', async () => {
     await act(async () => root.render(<Host start="3*x+1" type="symbolic" />));
-    await act(async () => (field().focus(), field().select()));
+    await tab();
     await press('Squared');
     expect(shown()).toBe('3*x+1^2|');
   });
 
   it.each([
-    ['Ctrl+A', () => new KeyboardEvent('keydown', { key: 'a', ctrlKey: true })],
-    ['Shift+Home', () => new KeyboardEvent('keydown', { key: 'Home', shiftKey: true })],
-    ['the pointer', () => new Event('pointerdown')],
-  ])('writes over all of it when the student selected it with %s', async (_, event) => {
-    await open('x+1|');
-    field().dispatchEvent(event());
+    ['Ctrl+A', () => field().dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true }))],
+    ['a cursor first, as by mouse or Shift+Home', () => (field().setSelectionRange(3, 3), document.dispatchEvent(new Event('selectionchange')))],
+  ])('writes over all of it when the student selected it with %s', async (_, select) => {
+    await enter();
+    select();
     field().select();
+    document.dispatchEvent(new Event('selectionchange'));
     await press('Square root');
     expect(shown()).toBe('sqrt(x+1)|');
+  });
+
+  /** Tab into "x+1", whose cursor was last at the end. */
+  async function enter() {
+    await open('x+1|');
+    await act(async () => box.querySelector<HTMLButtonElement>('[type=submit]')?.focus());
+    await tab();
+  }
+  const tab = () =>
+    act(async () => {
+      field().focus();
+      field().select();
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+  const touch = (...types: string[]) => types.forEach((type) => field().dispatchEvent(new Event(type, { bubbles: true })));
+
+  it.each([
+    ['a swipe before Tab', async () => (await open('x+1|'), box.querySelector<HTMLButtonElement>('[type=submit]')?.focus(), touch('pointerdown', 'pointercancel'), tab())],
+    ['a swipe after Tab', async () => (await enter(), touch('pointerdown', 'pointercancel'))],
+    ['a right click after Tab', async () => (await enter(), touch('pointerdown', 'mousedown', 'contextmenu', 'pointerup'))],
+  ])('keeps the answer after %s', async (_, come) => {
+    await come();
+    await press('Squared');
+    expect(shown()).toBe('x+1^2|');
+  });
+
+  it('keeps the answer when the field was switched off while it had the focus', async () => {
+    await open('x+1|');
+    field().disabled = true;
+    field().disabled = false;
+    // A browser says nothing when it takes the focus, only when Tab comes back.
+    field().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    field().select();
+    await press('Squared');
+    expect(shown()).toBe('x+1^2|');
   });
 
   it('keeps a selection of the student while another window is in front', async () => {
     await open('|x+1|');
     // The browser sends this with the field still active, and gives the focus back later.
     field().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    field().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     await press('Square root');
     expect(shown()).toBe('sqrt(x+1)|');
   });

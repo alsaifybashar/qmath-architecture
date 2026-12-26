@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { memo, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { memo, useEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '../../i18n/config';
 import './maths-keys.css';
 
@@ -19,12 +19,15 @@ const KEYS: readonly ({ shows: string; types: string } & Record<Locale, string>)
   { shows: 'π', types: 'pi', en: 'Pi', sv: 'Pi' },
 ];
 
-const count = (text: string, sign: string) => text.split(sign).length;
-
-/** What a button writes between `before` and `after`, and how many characters of it stay behind the cursor (-1: it steps over the next one). */
+/** What a button writes between `before` and `after`, and how many characters of it stay behind the cursor (below 0: it steps over them). */
 export function insertion(types: string, before: string, selected: string, after: string): { text: string; behind: number } {
   // The bracket that √ closed already: one more would make the formula unreadable.
-  if (types === ')' && selected === '' && after.startsWith(')') && count(before + after, '(') === count(before + after, ')')) return { text: '', behind: -1 };
+  const next = /^\s*\)/.exec(after);
+  if (types === ')' && selected === '' && next) {
+    let open = before.split('(').length - before.split(')').length;
+    for (const sign of after) if (open > 0) open += sign === '(' ? 1 : sign === ')' ? -1 : 0;
+    if (open <= 0) return { text: '', behind: -next[0].length };
+  }
   const brackets = types === '(' || types === ')';
   const text = types === 'sqrt()' ? `sqrt(${selected})` : brackets && selected !== '' ? `(${selected})` : types;
   // The grader reads "x pi", "sin pi" and "pi x", but not "xpi", "sinpi" and "pix"; and "x^2" before 3, .5 or ,2 must not become x^23 or x^2.5.
@@ -34,7 +37,7 @@ export function insertion(types: string, before: string, selected: string, after
 }
 
 /** Moving between the field and its buttons is not leaving the field: the form shows a note when the student does. */
-export function stayInside(e: FocusEvent<HTMLElement>) {
+export function stayInside(e: ReactFocusEvent<HTMLElement>) {
   if (e.currentTarget.contains(e.relatedTarget)) e.stopPropagation();
 }
 
@@ -44,8 +47,8 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
   const locale = isLocale(first) ? first : DEFAULT_LOCALE;
   const [stop, setStop] = useState(0);
   const composing = useRef(false);
-  /** Whether the student selected something since coming here. A browser selects the whole text when Tab enters the field. */
-  const selecting = useRef(false);
+  /** Whether a selection is the student's own. A browser selects the whole text when Tab enters the field. */
+  const own = useRef(false);
   /** The cursor when the student last left, and the text then. */
   const left = useRef({ at: 0, value: '' });
   useEffect(() => {
@@ -55,23 +58,33 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
     const { signal } = listening;
     field.addEventListener('compositionstart', () => (composing.current = true), { signal });
     field.addEventListener('compositionend', () => (composing.current = false), { signal });
-    field.addEventListener('pointerdown', () => (selecting.current = true), { signal });
-    field.addEventListener(
-      'keydown',
-      (e) => {
-        if (e.shiftKey ? /^(?:Arrow|Home|End|Page)/.test(e.key) : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') selecting.current = true;
+    // Whoever selects all of it by hand has a cursor or a part of it first. Not so with Ctrl+A.
+    document.addEventListener(
+      'selectionchange',
+      () => {
+        if (document.activeElement === field && (field.selectionEnd ?? 0) - (field.selectionStart ?? 0) < field.value.length) own.current = true;
       },
       { signal },
     );
+    field.addEventListener('keydown', (e) => (own.current ||= (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a'), { signal });
     const answer = field.parentElement;
+    const outside = (e: FocusEvent) => !answer?.contains(e.relatedTarget as Node | null);
+    let otherWindow = false;
+    answer?.addEventListener(
+      'focusin',
+      (e) => {
+        // From another window the selection comes back as it was.
+        if (outside(e) && !otherWindow) own.current = false;
+        otherWindow = false;
+      },
+      { signal },
+    );
     answer?.addEventListener(
       'focusout',
       (e) => {
-        // Another window: the browser brings the focus and the selection back as they were.
-        if (e.target === document.activeElement || answer.contains(e.relatedTarget as Node | null)) return;
+        otherWindow = e.target === document.activeElement;
         const { selectionStart, selectionEnd, value } = field;
-        if (selecting.current || selectionStart === selectionEnd) left.current = { at: selectionEnd ?? value.length, value };
-        selecting.current = false;
+        if (outside(e) && (own.current || selectionStart === selectionEnd)) left.current = { at: selectionEnd ?? value.length, value };
       },
       { signal },
     );
@@ -88,7 +101,7 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
     const { value, selectionStart, selectionEnd, maxLength } = field;
     let from = selectionStart ?? value.length;
     let to = selectionEnd ?? from;
-    if (from !== to && !selecting.current) {
+    if (from !== to && !own.current) {
       from = to = left.current.value === value ? left.current.at : value.length;
       field.setSelectionRange(from, to);
     }
