@@ -209,6 +209,61 @@ describe.skipIf(url === undefined)('content routes and events against Postgres',
     expect((await invoke(a.getCourseOutline, request(`/v1/courses/${ulid()}`), { courseId: ulid() })).status).toBe(404);
   });
 
+  it('says for each language which topics have an exercise that every student can open, live and in the static catalogue', async () => {
+    const cms = createContentAdmin(ctx.db);
+    const topicId = async (name: string) => (await cms.createTopic(editor(), ctx.courseId, { title: { en: name, sv: name } })).topicId;
+    const topics = { open: await topicId('Open'), none: await topicId('None'), premium: await topicId('Premium'), locked: await topicId('Locked'), swedish: await topicId('Swedish'), offline: await topicId('Offline'), draft: await topicId('Draft') };
+    const live = async (over: { topic: string; lessonId: string; premium?: boolean; locale?: 'en' | 'sv'; type?: 'exercise' | 'lesson'; live?: boolean }) => {
+      const id = ulid();
+      const { topic, lessonId, premium = false, locale = 'en', type = 'exercise' } = over;
+      const version = over.live === false ? null : 1;
+      await ctx.owner.query(
+        `insert into content.items (id, course_id, item_type, created_by, premium, topic_ids, published_version, published_version_${locale}) values ($1, $2, $3, $4, $5, $6, $7, $7)`,
+        [id, ctx.courseId, type, ulid(), premium, [topic], version],
+      );
+      await ctx.owner.query(
+        `insert into content.item_versions (item_id, version, locale, status, body, content_hash, author_id, reviewer_id, published_at)
+         values ($1, 1, $2, $3, $4, repeat('a', 64), $5, $6, now())`,
+        [id, locale, version === null ? 'approved' : 'published', JSON.stringify({ lessonId, type: 'numeric', stem: 'What is 2 + 2?' }), ulid(), ulid()],
+      );
+      return id;
+    };
+    const files = new Map<string, string>();
+    const offlineLesson = await publishLesson(ctx, ctx.courseId, false, '# Offline', files);
+    const swedishLesson = await live({ topic: topics.swedish, lessonId: '', type: 'lesson', locale: 'sv' });
+    const openExercise = await live({ topic: topics.open, lessonId: ctx.freeLesson });
+    await live({ topic: topics.premium, lessonId: ctx.freeLesson, premium: true });
+    await live({ topic: topics.locked, lessonId: ctx.premiumLesson });
+    await live({ topic: topics.swedish, lessonId: swedishLesson, locale: 'sv' });
+    await live({ topic: topics.offline, lessonId: offlineLesson });
+    // A topic is listed through any live item, here a lesson, and a draft exercise adds nothing.
+    await ctx.owner.query('update content.items set topic_ids = $2 where id = $1', [ctx.freeLesson, [topics.none, topics.draft]]);
+    await live({ topic: topics.draft, lessonId: ctx.freeLesson, live: false });
+
+    type Body = { courses: { courseId: string; topics: { title: string; hasExercises: boolean }[] }[] };
+    const open = (body: Body) => {
+      const listed = body.courses.find((c) => c.courseId === ctx.courseId)?.topics ?? [];
+      return { listed: listed.length, open: listed.filter((t) => t.hasExercises).map((t) => t.title) };
+    };
+    const served = async (locale: string) => {
+      const { body } = await invoke(api(ctx).listCourses, new Request('https://qmath.invalid/api/content/v1/courses', { headers: { 'accept-language': locale } }), undefined);
+      expect(contractErrors('Catalog', body)).toEqual([]);
+      return open(body as Body);
+    };
+    const stored = (locale: string) => open(JSON.parse(files.get(`${locale}/catalog.json`) ?? '') as Body);
+    expect(await served('en')).toEqual({ listed: 7, open: ['Open', 'Offline'] });
+    expect(await served('sv')).toEqual({ listed: 7, open: ['Swedish'] });
+
+    await cms.unpublishItem(reviewer(), offlineLesson, { correlationId: CORR });
+    expect(await served('en')).toEqual({ listed: 7, open: ['Open'] });
+    await publishLesson(ctx, ctx.courseId, false, '# Another', files);
+    expect(stored('en')).toEqual({ listed: 7, open: ['Open'] });
+    expect(stored('sv')).toEqual({ listed: 7, open: ['Swedish'] });
+
+    await cms.unpublishItem(reviewer(), openExercise, { correlationId: CORR });
+    expect(await served('en')).toEqual({ listed: 6, open: [] });
+  });
+
   it('serves a free lesson and its exercises, and refuses a premium lesson until subscription.changed arrives', async () => {
     const a = api(ctx);
     const free = await invoke(a.getLesson, request(`/v1/courses/${ctx.courseId}/lessons/${ctx.freeLesson}`, { token: 'student' }), {

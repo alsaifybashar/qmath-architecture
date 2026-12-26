@@ -28,6 +28,13 @@ describe('course title', () => {
   });
 });
 
+describe('toCatalog', () => {
+  it('passes on which topics have an exercise to practise', () => {
+    const topics = [{ topicId: 't1', title: 'Limits', hasExercises: true }, { topicId: 't2', title: 'Series', hasExercises: false }];
+    expect(toCatalog('en', [{ course_id: 'c', slug: 'c', title: 'Course', premium: false, topics }]).courses[0]?.topics).toEqual(topics);
+  });
+});
+
 describe('course chapters', () => {
   const chapters = [
     { title: { en: 'Limits', sv: 'Gränsvärden' }, lessonIds: ['l3', 'l1'] },

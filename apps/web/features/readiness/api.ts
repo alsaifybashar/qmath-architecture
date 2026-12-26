@@ -7,6 +7,8 @@ export interface TopicState {
   topicId: string;
   title: string;
   status: Status;
+  /** False when the catalogue lists no exercise that the student can open. True also when that is not known. */
+  practice: boolean;
 }
 
 /** `none`: no exam date ahead. `signedOut` shows nothing, because the dashboard itself asks to sign in. */
@@ -86,14 +88,15 @@ export const hasTopics = (course: Catalog['courses'][number]) => topicsById({ co
 
 /**
  * The topics of a course: the weak ones, of which the `open` ones first, then those not started by name, then the
- * half-learnt and the strong ones. The catalogue gives no teaching order.
+ * half-learnt and the strong ones, and last those without an exercise to practise. The catalogue gives no teaching order.
+ * It knows only free exercises and can be some minutes old, so an `open` topic has one whatever it says.
  */
 export function courseTopics(course: Catalog['courses'][number], { mastery, open }: Learner, locale: string): TopicState[] {
   const known = (topicId: string) => mastery.get(topicId) ?? 0;
   const statusOf = (topicId: string): Status => (!mastery.has(topicId) ? 'new' : known(topicId) >= STRONG ? 'strong' : 'practice');
-  const group = ({ topicId, status }: TopicState) =>
-    status === 'practice' && known(topicId) < WEAK ? (open.includes(topicId) ? 0 : 1) : { new: 2, practice: 3, strong: 4 }[status];
+  const group = ({ topicId, status, practice }: TopicState) =>
+    !practice ? 5 : status === 'practice' && known(topicId) < WEAK ? (open.includes(topicId) ? 0 : 1) : { new: 2, practice: 3, strong: 4 }[status];
   return [...topicsById({ courses: [course] })]
-    .map(([topicId, { title }]) => ({ topicId, title, status: statusOf(topicId) }))
+    .map(([topicId, { title, hasExercises }]) => ({ topicId, title, status: statusOf(topicId), practice: hasExercises !== false || open.includes(topicId) }))
     .sort((a, b) => group(a) - group(b) || known(a.topicId) - known(b.topicId) || a.title.localeCompare(b.title, locale));
 }

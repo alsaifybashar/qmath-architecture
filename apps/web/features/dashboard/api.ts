@@ -8,7 +8,7 @@ export type Recommendation = Schemas['Recommendation'];
 
 export type Review = Schemas['ReviewTopic'];
 
-export type Topics = ReadonlyMap<string, { title: string; courseId: string }>;
+export type Topics = ReadonlyMap<string, Omit<NonNullable<Catalog['courses'][number]['topics']>[number], 'topicId'> & { courseId: string }>;
 
 export type ApiResult<T> = { ok: true; body: T } | { ok: false; status: number };
 
@@ -76,7 +76,7 @@ export function studyHref(locale: string, { type, id, courseId, topicId }: Pick<
  */
 export function topicsById(catalog: Pick<Catalog, 'courses'>): Topics {
   const topics = catalog.courses.flatMap((c) => (Array.isArray(c.topics) ? c.topics.map((t) => ({ ...t, courseId: c.courseId })) : []));
-  return new Map(topics.filter((t) => typeof t.title === 'string').map(({ topicId, title, courseId }) => [topicId, { title, courseId }]));
+  return new Map(topics.filter((t) => typeof t.title === 'string').map(({ topicId, ...topic }) => [topicId, topic]));
 }
 
 /** Points for an SVG polyline of mastery over time in a `width` x `height` box (mastery is 0–1). */

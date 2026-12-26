@@ -11,6 +11,7 @@ const now = new Date(2027, 0, 10, 12, 0);
 const at = (day: number, hour = 9) => new Date(2027, 0, day, hour).toISOString();
 const exam = (over: Partial<PlannerItem> = {}): PlannerItem => ({ itemId: 'I', type: 'examDate', title: 'Final', dueAt: at(20), courseId: 'C', reminders: [], completed: false, ...over });
 const course = (n: number) => ({ courseId: 'C', title: 'Calculus', premium: false, topics: Array.from({ length: n }, (_, i) => ({ topicId: `T${i}`, title: `Topic ${i}` })) });
+const withExercises = (...has: (boolean | undefined)[]) => ({ ...course(0), topics: has.map((h, i) => ({ topicId: `T${i}`, title: `Topic ${i}`, ...(h === undefined ? {} : { hasExercises: h }) })) });
 const catalog = (n = 4) => ({ state: 'ok' as const, data: { locale: 'en' as const, courses: [course(n)] } });
 const learner = (mastery: [string, number][] = [], ...open: string[]): Learner => ({ mastery: new Map(mastery), open });
 const render = (over: Partial<Parameters<typeof ReadinessCard>[0]> = {}) =>
@@ -141,6 +142,12 @@ describe('courseTopics', () => {
       ['T0', 'strong'],
     ]);
   });
+
+  it('puts topics without an exercise last, but believes a known open exercise over the catalogue', () => {
+    const c = withExercises(false, true, false, undefined);
+    const topics = courseTopics(c, learner([['T0', 0.1], ['T1', 0.9], ['T2', 0.2]], 'T2'), 'en');
+    expect(topics.map((t) => [t.topicId, t.practice])).toEqual([['T2', true], ['T3', true], ['T1', true], ['T0', false]]);
+  });
 });
 
 describe('ReadinessCard', () => {
@@ -150,6 +157,25 @@ describe('ReadinessCard', () => {
     expect([...html.matchAll(/<a href="([^"]+)">/g)].map((l) => l[1])).toEqual(['T2', 'T1', 'T3', 'T0'].map((t) => `/en/practice/C/${t}`));
     for (const status of Object.values(m.status)) expect(html).toContain(status);
     expect(html).not.toContain('<details');
+  });
+
+  it('does not link a topic without exercises and says so, in both languages', () => {
+    for (const locale of LOCALES) {
+      const t = readinessMessages(locale);
+      const html = render({ locale, catalog: { state: 'ok', data: { locale, courses: [withExercises(false, true, false)] } }, learner: learner([['T1', 0.9], ['T2', 0.2]]) });
+      expect([...html.matchAll(/<a href="([^"]+)">/g)].map((l) => l[1])).toEqual([`/${locale}/practice/C/T1`]);
+      // A result from an exam still shows; a topic that cannot be started is not called "not started".
+      expect(html).toContain(`<span>Topic 2</span><span>${t.status.practice}. ${t.noExercises}</span>`);
+      expect(html).toContain(`<span>Topic 0</span><span>${t.noExercises}</span>`);
+      expect(html).not.toContain(t.status.new);
+      expect(html).not.toContain(t.newMeans);
+    }
+  });
+
+  it('links every topic of a catalogue written before it knew the exercises', () => {
+    const html = render();
+    expect(html.match(/<a href="\/en\/practice/g)).toHaveLength(4);
+    expect(html).not.toContain(m.noExercises);
   });
 
   it('says to start at the top only when that topic has something new to practise', () => {

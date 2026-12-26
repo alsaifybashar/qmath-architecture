@@ -15,6 +15,7 @@ export interface ReadinessMessages {
   startWith: string;
   newMeans: string;
   status: Record<Status, string>;
+  noExercises: string;
   moreTopics: (n: number) => string;
   topicsUnavailable: string;
   examUnavailable: string;
@@ -35,6 +36,7 @@ const MESSAGES: Record<Locale, ReadinessMessages> = {
     startWith: 'Start with the topic at the top.',
     newMeans: '“Not started” means that you have not answered any exercises on the topic yet.',
     status: { practice: 'Needs practice', new: 'Not started', strong: 'Strong' },
+    noExercises: 'No exercises yet',
     moreTopics: (n) => (n === 1 ? '1 more topic' : `${n} more topics`),
     topicsUnavailable: 'We cannot show the topics of this course right now.',
     examUnavailable: 'Your exam date is not available right now.',
@@ -53,6 +55,7 @@ const MESSAGES: Record<Locale, ReadinessMessages> = {
     startWith: 'Börja med ämnet överst.',
     newMeans: '”Inte påbörjat” betyder att du inte har svarat på några uppgifter i ämnet än.',
     status: { practice: 'Behöver övas', new: 'Inte påbörjat', strong: 'Starkt' },
+    noExercises: 'Inga uppgifter än',
     moreTopics: (n) => (n === 1 ? '1 ämne till' : `${n} ämnen till`),
     topicsUnavailable: 'Vi kan inte visa kursens ämnen just nu.',
     examUnavailable: 'Ditt provdatum är inte tillgängligt just nu.',
