@@ -11,7 +11,7 @@ import { LessonDoneView } from './lesson-done';
 import { lessonMessages } from './messages';
 import { countDone, loadCourseCounts, loadDoneLessons, markDone, type DoneLessons, type SaveState } from './progress';
 
-const bundles = vi.hoisted(() => ({ done: undefined as ReadonlySet<string> | undefined }));
+const bundles = vi.hoisted(() => ({ done: undefined as ReadonlySet<string> | undefined, empty: false }));
 const lessonIn = (lessonId: string, title: string) => ({ lessonId, title, premium: false, bundlePath: `/content/v1/en/${lessonId}.json` });
 const outline: Outline = {
   courseId: 'C',
@@ -23,7 +23,7 @@ const outline: Outline = {
 };
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/courses/C/lessons/L1' }));
 vi.mock('./use-bundle', () => ({
-  useBundle: (path: string | undefined) => (path === undefined ? { state: 'loading' } : { state: 'ok', data: path.endsWith('outline.json') ? outline : { lessonId: 'L1', version: 1, title: 'Limits', body: '' } }),
+  useBundle: (path: string | undefined) => (path === undefined ? { state: 'loading' } : { state: 'ok', data: path.endsWith('outline.json') ? (bundles.empty ? { ...outline, chapters: [{ ...outline.chapters[0], lessons: [] }] } : outline) : { lessonId: 'L1', version: 1, title: 'Limits', body: '' } }),
 }));
 vi.mock('./use-progress', () => ({ useProgress: () => [bundles.done, () => undefined] }));
 // Every island renders as a marker, so a test sees whether the "Mark as done" button is mounted.
@@ -38,6 +38,7 @@ const refused = (status: number, code = 'X'): ApiResult<never> => ({ ok: false, 
 afterEach(() => {
   vi.unstubAllGlobals();
   bundles.done = undefined;
+  bundles.empty = false;
 });
 
 describe('markDone', () => {
@@ -205,6 +206,17 @@ describe('progress in the pages', () => {
     const at = (lessonId: string) => renderToStaticMarkup(<LessonView locale="en" courseId="C" lessonId={lessonId} />);
     expect(at('L2')).toContain('href="/en/courses/C/lessons/L3">Next: Chain rule</a>');
     expect(at('L3')).not.toContain('Next:');
+  });
+
+  it.each(LOCALES)('says that a course has no lessons in this language, with the course list and no practice (%s)', (locale) => {
+    const { courseEmpty, otherCourses } = lessonMessages(locale);
+    const page = () => renderToStaticMarkup(<CourseOutlineView locale={locale} courseId="C" />);
+    expect(page()).toContain(`href="/${locale}/practice/C"`);
+    expect(page()).not.toContain(courseEmpty);
+    bundles.empty = true;
+    expect(page()).toContain(courseEmpty);
+    expect(page()).toContain(`href="/${locale}/courses">${otherCourses}</a>`);
+    expect(page()).not.toMatch(/\/practice\/|<nav/);
   });
 
   it('marks the current lesson and survives an empty course', () => {

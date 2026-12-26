@@ -9,7 +9,7 @@ import type { Shown } from '../exercises/api';
 import { exerciseMessages, problemText } from '../exercises/messages';
 import { ExerciseItem } from '../exercises/views';
 import { topicsById } from '../dashboard/api';
-import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
+import { catalogPath, courseHref, coursesHref, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { practiceMessages } from './messages';
 import { loadSaved, newSet, openSet, save, type PracticeSet } from './practice-set';
@@ -57,25 +57,28 @@ export function PracticeView({ locale, courseId, topicId }: Props) {
 
   const loaded = catalog.state === 'ok' ? catalog.data : undefined;
   const course = loaded?.courses.find((c) => c.courseId === courseId)?.title;
+  // The catalogue lists only courses with a lesson in this language.
+  const unlisted = loaded !== undefined && course === undefined;
   const name = topicId === undefined ? practiceMessages(locale).wholeCourse : loaded && topicsById(loaded).get(topicId)?.title;
   return (
     <div className="qm-panel">
       <h2 ref={heading} tabIndex={-1}>
         {[course, name].filter(Boolean).join(': ') || exerciseMessages(locale).heading}
       </h2>
-      <PracticeBody {...{ locale, courseId, topicId, set, onShown }} onRetry={() => reload(load.fresh)} onNew={() => reload(true)} />
+      <PracticeBody {...{ locale, courseId, topicId, unlisted, set, onShown }} onRetry={() => reload(load.fresh)} onNew={() => reload(true)} />
     </div>
   );
 }
 
 interface BodyProps extends Props {
+  unlisted?: boolean;
   set: ApiResult<PracticeSet> | undefined;
   onShown: (exerciseId: string, shown: Shown) => void;
   onRetry: () => void;
   onNew: () => void;
 }
 
-export function PracticeBody({ locale, courseId, topicId, set, onShown, onRetry, onNew }: BodyProps) {
+export function PracticeBody({ locale, courseId, topicId, unlisted = false, set, onShown, onRetry, onNew }: BodyProps) {
   const m = practiceMessages(locale);
   const e = useSaleMessages(exerciseMessages(locale));
   if (set === undefined) return <p role="status">{e.loading}</p>;
@@ -97,10 +100,10 @@ export function PracticeBody({ locale, courseId, topicId, set, onShown, onRetry,
         <div role="status" className="qm-notice">
           <p>{exercises.length === 0 ? m.nothingNew : m.onlyRepeats}</p>
           <p className="qm-actions">
-            <a className="qm-button" href={`/${locale}/courses/${encodeURIComponent(courseId)}`}>
+            <a className="qm-button" href={unlisted ? coursesHref(locale) : courseHref(locale, courseId)}>
               {m.toCourse}
             </a>
-            {topicId === undefined ? null : <a href={practiceHref(locale, courseId)}>{m.toWholeCourse}</a>}
+            {topicId === undefined || unlisted ? null : <a href={practiceHref(locale, courseId)}>{m.toWholeCourse}</a>}
           </p>
         </div>
       ) : (

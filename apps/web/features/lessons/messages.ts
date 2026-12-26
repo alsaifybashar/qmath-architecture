@@ -11,6 +11,8 @@ export interface LessonMessages {
   unavailable: string;
   notFound: string;
   courseNotFound: string;
+  courseEmpty: string;
+  otherCourses: string;
   backToCourses: string;
   backToCourse: string;
   practise: string;
@@ -45,6 +47,8 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     unavailable: 'This lesson is not available yet.',
     notFound: 'This lesson could not be found. It may not be available in English.',
     courseNotFound: 'This course could not be found. It may not be available in English.',
+    courseEmpty: 'This course has no lessons in English yet.',
+    otherCourses: 'Choose another course',
     backToCourses: 'All courses',
     backToCourse: 'Back to the course',
     practise: 'Practise',
@@ -75,6 +79,8 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     unavailable: 'Den här lektionen är inte tillgänglig än.',
     notFound: 'Lektionen kunde inte hittas. Den kanske inte finns på svenska.',
     courseNotFound: 'Kursen kunde inte hittas. Den kanske inte finns på svenska.',
+    courseEmpty: 'Den här kursen har inga lektioner på svenska än.',
+    otherCourses: 'Välj en annan kurs',
     backToCourses: 'Alla kurser',
     backToCourse: 'Tillbaka till kursen',
     practise: 'Öva',
