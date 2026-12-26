@@ -1,7 +1,8 @@
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
+import { catalogPath, isCatalog, loadBundle, practiceHref } from '../lessons/bundles';
 import { toDraft } from './answers';
-import { examsApi, type ApiResult, type ExamQuestion, type ExamReviewItem, type Problem } from './api';
+import { examsApi, type ApiResult, type ExamQuestion, type ExamResultItem, type ExamReviewItem, type Problem } from './api';
 import { problemText, type ExamMessages } from './messages';
 import { Markdown } from './stem';
 
@@ -18,6 +19,20 @@ export async function loadReview(attemptId: string, api: Pick<typeof examsApi, '
   return { ...review, body: new Map(review.body.items.map((i) => [i.questionId, { ...i, question: questions.get(i.questionId) }])) };
 }
 
+/**
+ * Practice on the course of an exam. The result does not name the course, so it comes from the newest attempts and the
+ * exams on offer. Nothing when it is not found there, or when the catalogue in this language has no exercise for it.
+ */
+export async function findPractice(locale: Locale, attemptId: string): Promise<string | undefined> {
+  const [attempts, templates, catalog] = await Promise.all([examsApi.attempts(), examsApi.templates(), loadBundle(catalogPath(locale), isCatalog)]);
+  if (!attempts.ok || !templates.ok || catalog.state !== 'ok') return undefined;
+  const templateId = attempts.body.items.find((a) => a.attemptId === attemptId)?.templateId;
+  const courseId = templates.body.items.find((t) => t.templateId === templateId)?.courseId;
+  const course = catalog.data.courses.find((c) => c.courseId === courseId);
+  // A catalogue without topics, or without `hasExercises`, is older than these fields: then it is not known.
+  return course && (course.topics?.some((t) => t.hasExercises !== false) ?? true) ? practiceHref(locale, course.courseId) : undefined;
+}
+
 export interface SolutionsState {
   open: boolean;
   busy: boolean;
@@ -31,6 +46,63 @@ export async function toggleSolutions(state: SolutionsState, set: (next: Solutio
   set({ open: false, busy: true });
   const review = await load();
   set({ open: review.ok, busy: false, review });
+}
+
+/** The outcome at a glance, beside the words: full marks, some, or none. Nothing while there is no score. */
+function Mark({ score, maxScore }: { score: number | undefined; maxScore: number | undefined }) {
+  if (score === undefined || !maxScore) return null;
+  const mark = score >= maxScore ? 'full' : score > 0 ? 'part' : 'none';
+  return (
+    <svg aria-hidden="true" className="qm-exam-mark" data-mark={mark} width="22" height="22" viewBox="0 0 22 22">
+      <circle cx="11" cy="11" r="11" />
+      <path d={{ full: 'M6.5 11.3l3 3 6-6.5', part: 'M6.5 11h9', none: 'M7.5 7.5l7 7m0-7l-7 7' }[mark]} />
+    </svg>
+  );
+}
+
+export function Grade({ item, m }: { item: ExamResultItem; m: ExamMessages }) {
+  return (
+    <p className="qm-exam-grade">
+      <Mark score={item.score} maxScore={item.maxScore} />
+      <span>
+        <strong>{m.status[item.status]}</strong>
+        {item.score !== undefined && item.maxScore !== undefined ? ` · ${m.points(item.score, item.maxScore)}` : null}
+      </span>
+    </p>
+  );
+}
+
+/** The feedback and the points per step, plus the solution once it is loaded. */
+export function Explanation({ item, reviewed, m }: { item: ExamResultItem; reviewed: ReviewedQuestion | undefined; m: ExamMessages }) {
+  return (
+    <>
+      {item.feedback ? <Markdown text={item.feedback} /> : null}
+      {item.steps && item.steps.length > 0 ? (
+        <div className="qm-exam-steps" role="group" aria-label={m.steps} tabIndex={0}>
+          <table>
+            <caption>{m.steps}</caption>
+            <tbody>
+              {item.steps.map((s, j) => (
+                <tr key={j}>
+                  <th scope="row">
+                    <Markdown text={s.step} />
+                  </th>
+                  <td>{m.points(s.awarded, s.maxScore)}</td>
+                  <td>{s.comment ? <Markdown text={s.comment} /> : null}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {reviewed ? (
+        <>
+          <h3>{m.solution}</h3>
+          <Markdown text={reviewed.solution} />
+        </>
+      ) : null}
+    </>
+  );
 }
 
 export function StudentAnswer({ reviewed, m }: { reviewed: ReviewedQuestion; m: ExamMessages }) {

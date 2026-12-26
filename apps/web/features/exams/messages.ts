@@ -97,6 +97,16 @@ export interface ExamMessages {
   hideSolutions: string;
   solutionsShown: string;
   solution: string;
+  /** Opens the wrong answers one by one. */
+  mistakes: (n: number) => string;
+  mistake: (n: number, total: number) => string;
+  tryAgain: string;
+  showSolution: string;
+  previous: string;
+  next: string;
+  close: string;
+  allRight: string;
+  practise: string;
   noAnswer: string;
   solutionsPremium: string;
   /** solutionsPremium while billing is off. */
@@ -185,6 +195,15 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     hideSolutions: 'Hide solutions',
     solutionsShown: 'Each question now shows your answer and the solution.',
     solution: 'Solution',
+    mistakes: (n) => `Go through my mistakes (${n})`,
+    mistake: (n, total) => `Mistake ${n} of ${total}`,
+    tryAgain: 'Try again on paper before you look at the solution.',
+    showSolution: 'Show the solution',
+    previous: 'Previous',
+    next: 'Next',
+    close: 'Close',
+    allRight: 'All your answers were right.',
+    practise: 'Practise the course',
     noAnswer: 'You did not answer this question.',
     solutionsPremium: 'The solutions to this exam are part of Premium.',
     solutionsUnavailable: 'The solutions to this exam are not available yet.',
@@ -277,6 +296,15 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     hideSolutions: 'Dölj lösningar',
     solutionsShown: 'Varje fråga visar nu ditt svar och lösningen.',
     solution: 'Lösning',
+    mistakes: (n) => `Gå igenom mina fel (${n})`,
+    mistake: (n, total) => `Fel ${n} av ${total}`,
+    tryAgain: 'Försök igen på papper innan du tittar på lösningen.',
+    showSolution: 'Visa lösningen',
+    previous: 'Föregående',
+    next: 'Nästa',
+    close: 'Stäng',
+    allRight: 'Alla dina svar var rätt.',
+    practise: 'Öva på kursen',
     noAnswer: 'Du svarade inte på frågan.',
     solutionsPremium: 'Lösningarna till provet ingår i Premium.',
     solutionsUnavailable: 'Lösningarna till provet är inte tillgängliga än.',

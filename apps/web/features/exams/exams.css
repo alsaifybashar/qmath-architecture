@@ -404,6 +404,17 @@
   margin: 0;
 }
 
+/* A printed result has only what is part of the result. */
+@media print {
+  .qm-exam-onscreen {
+    display: none;
+  }
+
+  .qm-exam-actions {
+    display: block;
+  }
+}
+
 /* The tutor is closed during an exam (423 IN_EXAM): its menu entry is hidden while an attempt is on the page. */
 body:has(.qm-exam-attempt) .qm-app-nav li:has(> a[href$='/tutor']) {
   display: none;
