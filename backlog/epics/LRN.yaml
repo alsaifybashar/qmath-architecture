@@ -1018,7 +1018,7 @@ tasks:
       A student who fails exercises on a topic can only practise more. No page says which lesson explains the topic, and a topic without an exercise to practise is dead text on the dashboard. When all exercises are tried, "Go to the lessons" opens the course, not the lesson.
       The static search file lists for each lesson the names of its topics, those of its exercises included (listingFiles in the publisher), and the catalogue gives the name of each topic in the same language. So the lessons of a topic are known without an API.
       (1) Add a pure function to features/search/search.ts that gives the lessons of a course that have a topic by its name, in the order of the file. Compare course and full name, not parts. While billing is off, leave out premium lessons, which the student cannot open; with billing on, keep them last.
-      (2) Practice page of one topic: below the introduction, "Read about it" with links to at most 3 of these lessons. When nothing new is left, the first of them takes the place of "Go to the lessons". In the summary of LRN-32, on both pages, each topic with a wrong answer links to its first lesson.
+      (2) Practice page of one topic: below the introduction, "Read about it" with links to at most 3 of these lessons. When nothing new is left, the first of them takes the place of "Go to the lessons". In the summary of the review page (LRN-32), each topic with a wrong answer links to its first lesson. The summary of the practice page shows only how many answers were right and gets no topic links: no student API tells which topic an exercise of a whole course belongs to.
       (3) Dashboard, "To work on", and the topics of the exam card: a topic that has no exercise to practise links to its first lesson and says that it is a lesson, so that the two kinds of link can be told apart. A topic with exercises keeps its link to practice.
       (4) On the same dashboard, "Remind me tomorrow" that fails says so near the button, announced once, with the recommendation still there. The button uses aria-disabled while it works, so that it keeps the focus, and a second press then does nothing. A later success or another recommendation removes the message.
       Load the search file only when a page has a use for it, once per page, and never wait for it: the page shows everything else first, and a link that arrives does not move the focus. When the file or the catalogue fails, is old or does not know the topic, the pages look as they do today. No API change, no change in the publisher, and
@@ -1051,4 +1051,112 @@ tasks:
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
     done_when: "An author adds h to a tangent and sees it in the preview, a student moves h towards 0 from both sides and reads how the slope of the secant approaches that of the tangent, and tests cover x^2 at 1, h of 0 and close to 0, a corner, a jump, a point without a value, x+h outside the graph, an invalid h, and a tangent without the field."
+    deploys_dev: true
+
+  - id: LRN-37
+    title: "What a student types or practises on a shared device is not shown to the next student"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-32, LRN-35]
+    owns_paths:
+      - apps/web/features/exams/answers.ts
+      - apps/web/features/exams/answers.test.ts
+      - apps/web/features/exercises/**
+      - apps/web/features/practice/**
+      - apps/web/features/dashboard/**
+      - "apps/web/app/[locale]/(app)/dashboard/page.tsx"
+      - apps/web/features/lessons/save-queue.ts
+      - apps/web/features/lessons/save-queue.test.ts
+      - apps/web/features/account/sign-out.tsx
+      - apps/web/features/account/sign-out.test.tsx
+      - apps/web/features/legal/documents.ts
+      - apps/web/features/legal/legal.test.tsx
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.3, docs/architecture/README.md#5.6, docs/architecture/README.md#9, docs/architecture/contracts/api.md#4.1]
+    srs: [FR-EXM-01, PRV-01]
+    adrs: [ADR-0055]
+    description: >
+      Signing out clears this device, but a session can also end without it. Since LRN-32 a saved practice or review set belongs to a student. Three gaps are left.
+      (1) A typed answer to an exercise that was not sent is stored under the ID of the exercise only (loadLocal in features/exams/answers.ts, used by ExerciseItem), so the next student who opens the exercise finds it in the field. Store it with its student, and show it only to that student. On the practice and review pages the
+      server hands over the ID (student-id.ts). A lesson page is static, so there ask /profile/v1/me in the browser, as save-queue.ts does, once per page and only when the lesson has exercises; the exercises do not wait for it. While the student is not known, typing and checking work, but no stored answer is shown, removed or overwritten,
+      and what is typed is stored once the student is known. A stored answer never replaces what the student has typed meanwhile. An entry of another student, or one from before this change without an owner, is removed when a page with exercises opens. Drafts of an exam do not change: they are stored under an attempt that the server opens only for its
+      student, and removing them could lose answers of a running exam.
+      (2) A practice page of student A that is still open in an old tab removes the sets of student B: "New set" calls clearOthers with the owner from when the page was loaded, and save then writes over the set. Remove the sets of others only when a page is loaded, and never write over a set of another student later.
+      (3) The card "Review today" asks /profile/v1/me who the student is, while the review page gets it from the session. When that call fails, the card still lists topics that the review page counts as done today. Hand the ID to the dashboard from its page with studentId() and drop the call.
+      The page on cookies says that answer drafts are kept, but not whose, and does not name the saved sets. Add in both languages what is stored on the device: the exercises of a practice or review set with answers, results, feedback and solutions, the topics and day of a review, and the account ID in sets and drafts, and when each is removed. Write only what the
+      code does. It is a legal text: the PR says that the maintainer should read it, and quotes it. The ID is compared only in the browser and decides no access. No API change, nothing new is sent.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "Student B, who signs in on a device where student A typed an answer and did not sign out, sees an empty field in the lesson, in practice and in the review, while A finds the answer again after a reload; the page on cookies names the sets, the drafts and the account ID in Swedish and English; and tests cover an entry without an owner, a failed and a slow /profile/v1/me, typing before the student is known, a new set in an old tab of another student, an exam draft that stays, sign-out, and a dashboard card that agrees with the review page."
+    deploys_dev: true
+
+  - id: LRN-38
+    title: "Practice that recovers from a slow server, late grades and a second tab"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-37]
+    owns_paths:
+      - apps/web/features/practice/**
+      - apps/web/features/exercises/**
+    inputs: [docs/architecture/README.md#5.6, docs/architecture/README.md#9, docs/architecture/contracts/api.md#2.8, docs/architecture/contracts/api.md#4.3, docs/architecture/contracts/api.md#4.6]
+    srs: [FR-ADP-02, NFR-02]
+    adrs: [ADR-0055]
+    description: >
+      Three faults in the practice sets, found in the review of LRN-32.
+      (1) The review page stops waiting for a slow server and offers "Try again", but the practice page has no limit, neither for a new set (newSet) nor for a saved one (openSet): the student sees "loading" until the browser gives up. Use the limit of the review page, READ_MS with retryUntil in review-set.ts, for both. Share it, do not copy it.
+      "Try again" keeps the saved set and its results.
+      (2) Two tabs with the same set both ask for the grade of an answer. When the student has answered again in one tab, and that tab has already taken in the first grade, the same grade that arrives in the other tab replaces the newer answer (withAnswer in practice-set.ts). A grade that was asked for counts only when its attemptId is the
+      current answer of the exercise or one that waits; any other is ignored. A new answer of the student is always taken in, also one without an attemptId.
+      (3) An answer that the student replaced while it was being graded is asked for during 5 minutes and then never again before a reload. The summary goes on saying that an answer is being graded, without a way to ask. api.md 2.8 wants a manual refresh. When asking has ended without a grade, show one button "Refresh" at that line of the summary, which asks again for
+      every answer without a grade. While they are asked for, there is no button. ExerciseItem keeps its own "Refresh" for its current answer. The two must not ask twice at the same time. The focus stays on a sensible element when the button goes away, and the line is not read aloud again at each poll.
+      What counts as right, wrong or returning tomorrow does not change. No API change.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student whose practice does not load gets \"Try again\" within the limit of the review page, in both languages, and finds the saved set again; a newer answer is never replaced by the grade of an older one; a grade that takes longer than 5 minutes can be asked for from the summary; and tests cover a pick, a read of the exercises and a saved set that never answer, the grade of an older answer that arrives twice, an answer without an attemptId, a replaced answer that is graded after a refresh as wrong and as right, and a refresh that fails."
+    deploys_dev: true
+
+  - id: LRN-39
+    title: "Widgets say very small and very large numbers in words, and print dark lines"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-36]
+    owns_paths:
+      - packages/render/src/widgets/**
+      - packages/render/src/messages.ts
+      - packages/render/test/widgets.test.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, SRS.md#5]
+    srs: [FR-LRN-02, C-04]
+    description: >
+      formatNumber writes a number below 0.0001 or from a million as 1.389·10⁻¹¹. That is right to look at, but the same text goes to screen readers, in the label of the picture, the value and label of a slider and the values that are announced, and raised digits and a raised minus are read wrong or left out. A student who listens then hears another number.
+      (1) Give screen readers such a number in words: "1.389 times 10 to the power of minus 11" and "1,389 gånger 10 upphöjt till minus 11". Do it once beside formatNumber, for all widgets: graph, tangent with its secant, area and matrix. Other numbers, and everything that is seen on the page, stay as they are. Where text is both seen and announced
+      (the output below a widget), hide the seen text from screen readers and announce the words, once per change and not twice. Formulas in the labels are not changed.
+      (2) widgets.css prints a graph in dark colours only when it has a legend; every other widget prints the light lines of the dark page on white paper. Let the print rule count for all widgets, also the surface, the area, the matrix and the steps. The formula sheet prints as before.
+      (3) In a graph with one curve, a logarithmic pole between two samples, such as ln(abs(x-0.013)), is joined at the bottom as if the curve turned there. LRN-30 breaks the line there when a graph has several curves (poleBetween in plotPaths). Do it for one curve too, for tangent and area as well. The range of y and every graph without such a pole stay exactly
+      as they are; compare the paths before and after for the formulas in the tests and in the authoring guide.
+      No new dependency, no change of the parameters of a widget.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+    done_when: "A screen reader gets every number of a widget in words that say its size, in Swedish and English, while the page looks the same; each widget prints dark lines on white; ln(abs(x-0.013)) is drawn as two branches; and tests cover a small, a large, a negative and an ordinary number in both languages, a slider value, the label of a picture, the announced values, the matrix, the print rule for a widget without a legend, and unchanged paths for 1/x, tan(x), a jump and a sharp but ordinary minimum."
+    deploys_dev: true
+
+  - id: LRN-40
+    title: "Study plan: say which sessions are new or after the exam, and never save it twice from two tabs"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-28]
+    owns_paths:
+      - apps/web/features/planner/**
+      - apps/web/features/study-plan/**
+    inputs: [docs/architecture/README.md#5.7, docs/architecture/contracts/api.md#4.7, SRS.md#5]
+    srs: [FR-PLN-01]
+    description: >
+      Follow-ups of LRN-28, all in the browser.
+      (1) The study plan lists the open sessions that the course already has and offers to delete them all with one tick. The list does not say that some were saved a moment ago, when saving stopped because the exam or the plan had changed, or that some lie after the exam. Say it in words at each such session: "just saved" and "after the exam", in both
+      languages. An exam date that was moved forward leaves such sessions behind, so they can still be deleted. One tick still counts for the whole list, and nothing is deleted without it.
+      (2) Two tabs of one browser that save in the same second both add their sessions. Let savePlan run under a lock of the browser (navigator.locks) that all tabs share. The second tab waits, reads the planner again as savePlan does today, finds the sessions of the first and shows the plan again with them. While it waits, it says that another tab is saving. A browser
+      without this function works as today. Two devices in the same second remain a known limit; README 5.7 says so in place of "There is no lock".
+      (3) GET /v1/items returns at most 500 items, the earliest first, and the planner page reads only once. A student with more never sees the newest, which are the ones ahead. Read on as readPlanner does, with one shared function. When a later page fails, show what was read and say that the list is not complete; never show it as the whole list.
+      No change in the planner module, no route and no migration.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student who plans again after an interrupted save or after moving the exam sees which sessions are new and which lie after the exam, in Swedish and English; two tabs that save at once give one plan; an item ahead is listed after 500 older ones; and tests cover a session that is both, a session on the day of the exam before and after its time, a second tab that waits, a lock that is freed after a failure, a browser without locks, 500, 501 and 1000 items, items with the same time at the limit of a page, and a failed second page."
     deploys_dev: true
