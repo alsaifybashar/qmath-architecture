@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import type { PlannerItem } from '../planner/api';
 import { courseTopics, daysLeft, loadExam, loadLearner, saveCourse, type Learner } from './api';
+import { dashboardMessages } from '../dashboard/messages';
 import { readinessMessages } from './messages';
 import { ReadinessCard } from './readiness';
 
@@ -159,14 +160,21 @@ describe('ReadinessCard', () => {
     expect(html).not.toContain('<details');
   });
 
+  it('links a topic without exercises to its first lesson, and still says that it has none', () => {
+    const lessonsOf = (courseId: string, topic: string | undefined) => (topic === 'Topic 0' ? ['L1', 'L2'].map((id) => ({ title: id, href: `/${courseId}/${id}` })) : []);
+    const html = render({ lessonsOf, catalog: { state: 'ok', data: { locale: 'en', courses: [withExercises(false, true, false)] } }, learner: learner([['T1', 0.9]]) });
+    expect([...html.matchAll(/href="([^"]+)"/g)].map((l) => l[1])).toEqual(['/en/practice/C/T1', '/C/L1']);
+    expect(html).toContain(`Topic 0 <small>(lesson)</small></a><span>${m.noExercises}</span>`);
+  });
+
   it('does not link a topic without exercises and says so, in both languages', () => {
     for (const locale of LOCALES) {
       const t = readinessMessages(locale);
       const html = render({ locale, catalog: { state: 'ok', data: { locale, courses: [withExercises(false, true, false)] } }, learner: learner([['T1', 0.9], ['T2', 0.2]]) });
       expect([...html.matchAll(/<a href="([^"]+)">/g)].map((l) => l[1])).toEqual([`/${locale}/practice/C/T1`]);
       // A result from an exam still shows; a topic that cannot be started is not called "not started".
-      expect(html).toContain(`<span>Topic 2</span><span>${t.status.practice}. ${t.noExercises}</span>`);
-      expect(html).toContain(`<span>Topic 0</span><span>${t.noExercises}</span>`);
+      expect(html).toContain(`Topic 2 <small>${dashboardMessages(locale).lesson}</small></span><span>${t.status.practice}. ${t.noExercises}</span>`);
+      expect(html).toContain(`Topic 0 <small>${dashboardMessages(locale).lesson}</small></span><span>${t.noExercises}</span>`);
       expect(html).not.toContain(t.status.new);
       expect(html).not.toContain(t.newMeans);
     }

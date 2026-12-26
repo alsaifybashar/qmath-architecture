@@ -24,12 +24,17 @@
 }
 
 /* For screen readers: the button shows the same text. */
-.qm-dash-next .qm-actions > [role='status'] {
+.qm-dash-next .qm-actions > [role='status']:not([data-failed]) {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* On a line of its own, below the button. */
+.qm-dash-next .qm-actions > [data-failed] {
+  flex-basis: 100%;
 }
 
 .qm-dash-next p:not(.qm-actions) {
@@ -155,8 +160,17 @@
   padding-block: 0.625rem;
 }
 
-.qm-dash-topics li:has(a) {
+.qm-dash-topics li:has(a:not(.qm-dash-lesson)) {
   align-items: center;
+}
+
+/* Large enough to press, but no higher than the text, because the link can come after the rows below it. */
+.qm-dash-topics a.qm-dash-lesson {
+  margin-block: -0.625rem;
+}
+
+.qm-dash-topics span.qm-dash-lesson small {
+  visibility: hidden;
 }
 
 .qm-dash-topics span:last-child {

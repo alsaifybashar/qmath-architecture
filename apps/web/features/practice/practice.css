@@ -1,3 +1,24 @@
 .qm-notice + .qm-exercises {
   margin-top: 1.25rem;
 }
+
+/* One line of a fixed height, which scrolls sideways on a phone: the links come after the exercises below them, and must not move them. */
+.qm-read-about {
+  display: flex;
+  gap: var(--qm-space-4);
+  align-items: center;
+  height: 3rem;
+  margin-block: -0.5rem 0.5rem;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.qm-read-about a {
+  padding-block: 0.625rem;
+}
+
+/* As wide with either text. */
+.qm-to-lesson {
+  justify-content: center;
+  min-width: 11.5rem;
+}

@@ -9,9 +9,12 @@ import { exerciseMessages, problemText } from '../exercises/messages';
 import { topicsById } from '../dashboard/api';
 import { catalogPath, courseHref, coursesHref, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
+import { useTopicLessons, type TopicLesson } from '../search/topic-lessons';
 import { practiceMessages } from './messages';
 import { clearOthers, loadSaved, newSet, openSet, save, type PracticeSet } from './practice-set';
 import { SetExercises } from './set-exercises';
+
+const SHOWN_LESSONS = 3;
 
 interface Props {
   locale: Locale;
@@ -57,12 +60,16 @@ export function PracticeView({ locale, owner, courseId, topicId }: Props) {
   // The catalogue lists only courses with a lesson in this language.
   const unlisted = loaded !== undefined && course === undefined;
   const name = topicId === undefined ? practiceMessages(locale).wholeCourse : loaded && topicsById(loaded).get(topicId)?.title;
+  const topic = topicId === undefined ? undefined : name;
+  const lessons = useTopicLessons(locale, set?.ok === true && topic !== undefined)(courseId, topic);
+  // Not known yet, or known by name.
+  const readable = topicId !== undefined && (catalog.state === 'loading' || topic !== undefined);
   return (
     <div className="qm-panel">
       <h2 ref={heading} tabIndex={-1}>
         {[course, name].filter(Boolean).join(': ') || exerciseMessages(locale).heading}
       </h2>
-      <PracticeBody {...{ locale, owner, courseId, topicId, unlisted, set }} onRetry={() => reload(load.fresh)} onNew={() => reload(true)} />
+      <PracticeBody {...{ locale, owner, courseId, topicId, unlisted, set, lessons, readable }} onRetry={() => reload(load.fresh)} onNew={() => reload(true)} />
     </div>
   );
 }
@@ -82,14 +89,38 @@ export function SetProblem({ locale, problem, onRetry }: { locale: Locale; probl
   );
 }
 
+/** Links to the lessons of the topic. Their place is kept from the start, because they come after the exercises below them, and stays empty when there are none. */
+function ReadAbout({ locale, lessons, readable }: { locale: Locale; lessons: readonly TopicLesson[]; readable: boolean }) {
+  const [kept] = useState(readable);
+  if (!kept) return null;
+  return (
+    <p className="qm-read-about">
+      {lessons.length === 0 ? null : (
+        <>
+          <span>{practiceMessages(locale).readAbout}</span>
+          {lessons.slice(0, SHOWN_LESSONS).map((l) => (
+            <a key={l.href} href={l.href}>
+              {l.title}
+            </a>
+          ))}
+        </>
+      )}
+    </p>
+  );
+}
+
 interface BodyProps extends Props {
   unlisted?: boolean;
   set: ApiResult<PracticeSet> | undefined;
+  /** Those of the topic. They can arrive after the exercises. */
+  lessons?: readonly TopicLesson[];
+  /** The topic can still turn out to have lessons. */
+  readable?: boolean;
   onRetry: () => void;
   onNew: () => void;
 }
 
-export function PracticeBody({ locale, owner, courseId, topicId, unlisted = false, set, onRetry, onNew }: BodyProps) {
+export function PracticeBody({ locale, owner, courseId, topicId, unlisted = false, set, lessons = [], readable = false, onRetry, onNew }: BodyProps) {
   const m = practiceMessages(locale);
   if (set === undefined) return <p role="status">{exerciseMessages(locale).loading}</p>;
   if (!set.ok) return <SetProblem {...{ locale, onRetry }} problem={set.problem} />;
@@ -97,17 +128,20 @@ export function PracticeBody({ locale, owner, courseId, topicId, unlisted = fals
   return (
     <>
       {saved.repeats ? (
-        <div role="status" className="qm-notice">
-          <p>{exercises.length === 0 ? m.nothingNew : topicId === undefined ? m.onlyRepeats : m.onlyRepeatsTopic}</p>
+        <div className="qm-notice">
+          <p role="status">{exercises.length === 0 ? m.nothingNew : topicId === undefined ? m.onlyRepeats : m.onlyRepeatsTopic}</p>
           <p className="qm-actions">
-            <a className="qm-button" href={unlisted ? coursesHref(locale) : courseHref(locale, courseId)}>
-              {m.toCourse}
+            <a className="qm-button qm-to-lesson" href={lessons[0]?.href ?? (unlisted ? coursesHref(locale) : courseHref(locale, courseId))}>
+              {lessons[0] ? m.toLesson : m.toCourse}
             </a>
             {topicId === undefined || unlisted ? null : <a href={practiceHref(locale, courseId)}>{m.toWholeCourse}</a>}
           </p>
         </div>
       ) : (
-        <p>{m.intro}</p>
+        <>
+          <p>{m.intro}</p>
+          <ReadAbout locale={locale} lessons={lessons} readable={readable} />
+        </>
       )}
       {exercises.length === 0 ? null : (
         <>

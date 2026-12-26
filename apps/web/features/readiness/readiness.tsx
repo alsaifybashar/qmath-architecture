@@ -6,13 +6,15 @@ import { useModuleStatuses, useShown } from '../../components/shell/module-statu
 import type { Locale } from '../../i18n/config';
 import { practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import type { PlannerItem } from '../planner/api';
+import { TopicLessonName } from '../dashboard/topic-lesson';
+import type { TopicLessons } from '../search/topic-lessons';
 import { courseTopics, daysLeft, hasTopics, isAhead, loadExam, loadLearner, saveCourse, type Exam, type Learner, type TopicState } from './api';
 import { readinessMessages, type ReadinessMessages } from './messages';
 
 const SHOWN_TOPICS = 5;
 
 /** Days to the next exam date in the planner and the topics of its course. It loads by itself, so it never holds up the dashboard. */
-export function Readiness({ locale, catalog }: { locale: Locale; catalog: Loaded<Catalog> }) {
+export function Readiness({ locale, catalog, lessonsOf, onNoExercise }: Pick<CardProps, 'locale' | 'catalog' | 'lessonsOf' | 'onNoExercise'>) {
   const planner = useShown('planner');
   const adaptive = isAvailable(useModuleStatuses(), 'adaptive');
   const [now, setNow] = useState(() => new Date());
@@ -75,7 +77,7 @@ export function Readiness({ locale, catalog }: { locale: Locale; catalog: Loaded
   }
 
   if (!planner) return null;
-  return <ReadinessCard {...{ locale, catalog, exam, learner, now, saving, heading }} onChoose={(item, courseId) => void choose(item, courseId)} />;
+  return <ReadinessCard {...{ locale, catalog, exam, learner, now, saving, heading, lessonsOf, onNoExercise }} onChoose={(item, courseId) => void choose(item, courseId)} />;
 }
 
 interface CardProps {
@@ -87,9 +89,12 @@ interface CardProps {
   saving?: 'busy' | 'failed' | undefined;
   heading?: Ref<HTMLHeadingElement>;
   onChoose: (item: PlannerItem, courseId: string) => void;
+  lessonsOf?: TopicLessons | undefined;
+  /** A topic is shown that has no exercise to practise, so its lesson is wanted. */
+  onNoExercise?: (() => void) | undefined;
 }
 
-export function ReadinessCard({ locale, catalog, exam, learner, now, saving, heading, onChoose }: CardProps) {
+export function ReadinessCard({ locale, catalog, exam, learner, now, saving, heading, onChoose, lessonsOf, onNoExercise }: CardProps) {
   const m = readinessMessages(locale);
   if (exam === 'signedOut') return null;
   return (
@@ -111,7 +116,7 @@ export function ReadinessCard({ locale, catalog, exam, learner, now, saving, hea
       ) : (
         <>
           <Countdown exam={exam} now={now} locale={locale} m={m} />
-          {catalog.state === 'loading' ? <p>{m.loading}</p> : <Course {...{ locale, exam, learner, saving, onChoose, m }} courses={catalog.state === 'ok' ? catalog.data.courses : []} />}
+          {catalog.state === 'loading' ? <p>{m.loading}</p> : <Course {...{ locale, exam, learner, saving, onChoose, lessonsOf, onNoExercise, m }} courses={catalog.state === 'ok' ? catalog.data.courses : []} />}
         </>
       )}
     </section>
@@ -132,9 +137,9 @@ function Countdown({ exam, now, locale, m }: { exam: PlannerItem; now: Date; loc
   );
 }
 
-type CourseProps = Pick<CardProps, 'locale' | 'learner' | 'saving' | 'onChoose'> & { exam: PlannerItem; courses: Catalog['courses']; m: ReadinessMessages };
+type CourseProps = Pick<CardProps, 'locale' | 'learner' | 'saving' | 'onChoose' | 'lessonsOf' | 'onNoExercise'> & { exam: PlannerItem; courses: Catalog['courses']; m: ReadinessMessages };
 
-function Course({ locale, courses, exam, learner, saving, onChoose, m }: CourseProps) {
+function Course({ locale, courses, exam, learner, saving, onChoose, lessonsOf, onNoExercise, m }: CourseProps) {
   const course = courses.find((c) => c.courseId === exam.courseId);
   const offered = courses.filter(hasTopics);
   const form = <CourseForm courses={offered} current={exam.courseId} saving={saving} onChoose={(courseId) => onChoose(exam, courseId)} m={m} />;
@@ -148,7 +153,7 @@ function Course({ locale, courses, exam, learner, saving, onChoose, m }: CourseP
           {course.title}. {m.topicsUnavailable}
         </p>
       ) : (
-        <TopicList course={course} learner={learner} locale={locale} m={m} />
+        <TopicList {...{ course, learner, locale, lessonsOf, onNoExercise, m }} />
       )}
       {offered.every((c) => c === course) ? null : (
         // The key folds it again after a change.
@@ -161,13 +166,19 @@ function Course({ locale, courses, exam, learner, saving, onChoose, m }: CourseP
   );
 }
 
-function TopicList({ course, learner, locale, m }: { course: Catalog['courses'][number]; learner: Learner; locale: Locale; m: ReadinessMessages }) {
+type TopicListProps = Pick<CardProps, 'locale' | 'lessonsOf' | 'onNoExercise'> & { course: Catalog['courses'][number]; learner: Learner; m: ReadinessMessages };
+
+function TopicList({ course, learner, locale, lessonsOf, onNoExercise, m }: TopicListProps) {
   const topics = courseTopics(course, learner, locale);
+  const noExercise = topics.some((t) => !t.practice);
+  useEffect(() => {
+    if (noExercise) onNoExercise?.();
+  }, [noExercise, onNoExercise]);
   const list = (items: readonly TopicState[]) => (
     <ul className="qm-dash-topics">
       {items.map((t) => (
         <li key={t.topicId}>
-          {t.practice ? <a href={practiceHref(locale, course.courseId, t.topicId)}>{t.title}</a> : <span>{t.title}</span>}
+          {t.practice ? <a href={practiceHref(locale, course.courseId, t.topicId)}>{t.title}</a> : <TopicLessonName name={t.title} lesson={lessonsOf?.(course.courseId, t.title)[0]} locale={locale} />}
           <span>{[t.practice || t.status !== 'new' ? m.status[t.status] : null, t.practice ? null : m.noExercises].filter(Boolean).join('. ')}</span>
         </li>
       ))}

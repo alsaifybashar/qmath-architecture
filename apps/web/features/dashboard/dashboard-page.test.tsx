@@ -51,6 +51,7 @@ describe('the next step on the dashboard', () => {
 
   it('says that it is working after "Remind me tomorrow"', () => {
     expect(html({ next: rec('R1'), busy: true })).toContain(`<span role="status">${m.findingNext}</span>`);
+    expect(html({ next: rec('R1'), busy: true })).toContain('aria-disabled="true"');
     expect(html({ next: rec('R1') })).not.toContain(m.findingNext);
   });
 
