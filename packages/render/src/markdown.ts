@@ -104,9 +104,9 @@ md.block.ruler.before(
     open.block = true;
     open.attrSet('class', `qm-${name}`);
     open.content = state.getLines(startLine, end + 1, state.blkIndent, false).trim();
-    state.line = end + 1;
     if (state.env.marksOnly) {
       state.push(`${name}_close`, open.tag, -1);
+      state.line = end + 1;
       return true;
     }
     const titleOpen = state.push(`${name}_title_open`, name === 'formula' ? 'figcaption' : 'p', 1);

@@ -326,7 +326,10 @@ span.qm-mark-open::before {
     }
   }
 
-  /* Safari: the whole paragraph, title or list. Not one with a block inside, whose margins would then add up. */
+  /*
+   * Safari: the whole paragraph, title or list. shortcut: not one with a block inside, such as `$$…$$`, whose margins would
+   * then add up, so a wide formula beside one still scrolls the page. Goes away when Safari has `baseline-source`.
+   */
   @supports not (baseline-source: first) {
     .qm-lesson-body :is(p, figcaption, h1, h2, h3, h4, h5, h6, ul, ol):has(.katex):not(:has(.katex-display, p, pre, blockquote, figure, div)) {
       overflow: auto hidden;
