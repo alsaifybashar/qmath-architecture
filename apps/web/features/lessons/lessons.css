@@ -304,12 +304,23 @@ span.qm-mark-open::before {
     overflow-wrap: break-word;
   }
 
-  .qm-lesson-body :is(pre, table) {
+  .qm-lesson-body pre {
     overflow-x: auto;
   }
 
-  .qm-lesson-body table {
+  /*
+   * A fraction reaches a little below its cell, which would make the table scroll up and down too. The room around the table
+   * keeps it whole, and the margins take it back. The class twice: more than the last margin in a formula or an answer.
+   */
+  .qm-lesson-body.qm-lesson-body table {
     display: block;
+    margin: -0.5em;
+    padding: 0.5em;
+    overflow: auto hidden;
+  }
+
+  .qm-lesson-body.qm-lesson-body table + table {
+    margin-top: -1em;
   }
 
   /*
