@@ -5,6 +5,7 @@ export interface DashboardMessages {
   start: string;
   later: string;
   findingNext: string;
+  laterFailed: string;
   noRecommendation: string;
   toCourses: string;
   nextLesson: (title: string) => string;
@@ -20,6 +21,8 @@ export interface DashboardMessages {
   strengths: string;
   weaknesses: string;
   topic: (n: number) => string;
+  /** After the name of a topic that links to a lesson, not to practice. */
+  lesson: string;
   mastery: (percent: number) => string;
   masteryUnit: string;
   habitsHeading: string;
@@ -37,6 +40,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     start: 'Start',
     later: 'Remind me tomorrow',
     findingNext: 'Finding your next step…',
+    laterFailed: 'The reminder was not saved. Try again.',
     noRecommendation: 'Choose a course to study next.',
     toCourses: 'See the courses',
     nextLesson: (title) => `Next lesson: ${title}`,
@@ -52,6 +56,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     strengths: 'Strengths',
     weaknesses: 'To work on',
     topic: (n) => `Topic ${n}`,
+    lesson: '(lesson)',
     mastery: (p) => `${p} % mastered`,
     habitsHeading: 'Study habits',
     masteryUnit: '% mastery',
@@ -67,6 +72,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     start: 'Börja',
     later: 'Påminn mig i morgon',
     findingNext: 'Letar upp ditt nästa steg…',
+    laterFailed: 'Påminnelsen sparades inte. Försök igen.',
     noRecommendation: 'Välj en kurs att plugga härnäst.',
     toCourses: 'Se kurserna',
     nextLesson: (title) => `Nästa lektion: ${title}`,
@@ -82,6 +88,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     strengths: 'Styrkor',
     weaknesses: 'Att öva på',
     topic: (n) => `Ämne ${n}`,
+    lesson: '(lektion)',
     mastery: (p) => `${p} % behärskat`,
     habitsHeading: 'Studievanor',
     masteryUnit: '% behärskat',

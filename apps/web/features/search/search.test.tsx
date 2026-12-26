@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import type { Loaded } from '../lessons/bundles';
 import { searchMessages } from './messages';
-import { findLessons, fold, isSearchFile, searchPath, type SearchFile, type SearchLesson } from './search';
+import { findLessons, fold, isSearchFile, lessonsOfTopic, searchPath, type SearchFile, type SearchLesson } from './search';
 
 const bundle = vi.hoisted(() => ({ search: undefined as unknown }));
 vi.mock('../lessons/use-bundle', () => ({
@@ -44,6 +44,35 @@ describe('findLessons', () => {
   it('keeps å, ä and ö apart from a and o, however they are typed', () => {
     expect(fold('Å Ä Ö É Ü')).toBe('å ä ö e u');
     expect(fold('a\u030a a\u0308 o\u0308')).toBe('å ä ö');
+  });
+});
+
+describe('lessonsOfTopic', () => {
+  const premium = (l: SearchLesson): SearchLesson => ({ ...l, premium: true });
+  const find = (list: SearchLesson[], topic: string, billing = false) => lessonsOfTopic(list, 'C1', topic, billing).map((l) => l.lessonId);
+  const many = ['L5', 'L4', 'L3', 'L2', 'L1'].map((id) => lesson(id, id, ['Kedjeregeln', 'Derivator']));
+
+  it('gives every lesson with the topic, in the order of the file', () => {
+    expect(find(many, 'Derivator')).toEqual(['L5', 'L4', 'L3', 'L2', 'L1']);
+    expect(find(many, 'Integraler')).toEqual([]);
+  });
+
+  it('compares the course and the full name', () => {
+    const list = [{ ...lesson('L0', 'x', ['Derivator']), courseId: 'C2' }, lesson('L1', 'Derivator', ['Derivator av högre ordning'], ['Derivator']), lesson('L2', 'x', ['Derivator'])];
+    expect(find(list, 'Derivator')).toEqual(['L2']);
+    expect(find(list, 'Derivator av')).toEqual([]);
+  });
+
+  it('allows for capitals, spaces and how an accent is typed, but not for another letter', () => {
+    const list = [lesson('L1', 'x', ['Gränsvärden  i\u00a0oändligheten '])];
+    expect(find(list, 'gra\u0308nsva\u0308rden i oändligheten')).toEqual(['L1']);
+    expect(find(list, 'Gransvarden i oandligheten')).toEqual([]);
+  });
+
+  it('leaves out premium lessons while billing is off, else puts them last', () => {
+    const list = [premium(lesson('P1', 'x', ['Derivator'])), lesson('L1', 'x', ['Derivator']), { ...lesson('P2', 'x', ['Derivator']), premium: undefined as never }];
+    expect(find(list, 'Derivator')).toEqual(['L1']);
+    expect(find(list, 'Derivator', true)).toEqual(['L1', 'P1', 'P2']);
   });
 });
 

@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { isGrading, pollAttempt, resume, type Attempt, type Shown } from '../exercises/api';
 import { exerciseMessages } from '../exercises/messages';
 import { ExerciseItem } from '../exercises/views';
+import { useTopicLessons, type TopicLessons } from '../search/topic-lessons';
 import { practiceMessages } from './messages';
 import { loadSaved, summarise, update, withAnswer, type PracticeSet, type SavedSet, type Summary } from './practice-set';
 import { stockholmDate } from './review-set';
@@ -13,6 +14,9 @@ import { stockholmDate } from './review-set';
 /** A topic due for review, with its exercises in the set. */
 export interface DueTopic {
   name: string;
+  courseId: string;
+  /** Its name in the catalogue, when that is known. */
+  title: string | undefined;
   href: string;
   exerciseIds: readonly string[];
 }
@@ -93,6 +97,8 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
 
   const { saved, latest, announced, today } = state;
   const summary = summarise(ids, saved);
+  // From the first wrong answer on, so that the links are there before the summary is.
+  const lessonsOf = useTopicLessons(locale, due?.some((t) => t.title !== undefined && t.exerciseIds.some((id) => saved.wrong?.[id] !== undefined)) ?? false);
   return (
     <>
       <ol className="qm-exercises">
@@ -126,16 +132,17 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
           );
         })}
       </ol>
-      <div aria-live={announced ? 'off' : 'polite'}>{summary ? <Result {...{ locale, summary, due, today }} /> : null}</div>
+      <div aria-live={announced ? 'off' : 'polite'}>{summary ? <Result {...{ locale, summary, due, lessonsOf, today }} /> : null}</div>
       {summary ? children : null}
     </>
   );
 }
 
-function Result({ locale, summary, due = [], today }: { locale: Locale; summary: Summary; due: readonly DueTopic[] | undefined; today: string }) {
+function Result({ locale, summary, due = [], lessonsOf, today }: { locale: Locale; summary: Summary; due: readonly DueTopic[] | undefined; lessonsOf: TopicLessons; today: string }) {
   const m = practiceMessages(locale);
   const { right, graded, grading, notGraded, wrong, retried } = summary;
-  const topics = due.filter((t) => t.exerciseIds.some((id) => wrong.has(id)));
+  // `wrong` leaves out an exercise that is no longer shown, for example one unpublished since.
+  const topics = due.filter((t) => t.exerciseIds.some((id) => wrong.has(id))).map((t) => ({ name: t.name, lesson: lessonsOf(t.courseId, t.title)[0] }));
   // After midnight, a topic failed before it is due already.
   const tomorrow = topics.length > 0 && [...wrong.values()].every((at) => stockholmDate(at) === today);
   return (
@@ -147,7 +154,17 @@ function Result({ locale, summary, due = [], today }: { locale: Locale; summary:
       {retried ? <p>{m.retried}</p> : null}
       {topics.length > 0 ? (
         <p>
-          {m.wrongIn(topics.map((t) => t.name))} {tomorrow ? m.tomorrow(topics.length) : null}
+          {m.wrongIn}{' '}
+          {topics.map(({ name, lesson }, i) => (
+            <Fragment key={i}>
+              {i > 0 ? ', ' : null}
+              {/* Without a lesson it is plain text. A link that comes later only adds the address, which no screen reader reads out by itself. */}
+              <a href={lesson?.href} title={lesson && `${m.toLesson}: ${lesson.title}`}>
+                {name}
+              </a>
+            </Fragment>
+          ))}
+          . {tomorrow ? m.tomorrow(topics.length) : null}
         </p>
       ) : null}
     </section>

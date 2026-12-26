@@ -10,6 +10,8 @@ export interface PracticeMessages {
   onlyRepeats: string;
   onlyRepeatsTopic: string;
   toCourse: string;
+  toLesson: string;
+  readAbout: string;
   toWholeCourse: string;
   newSet: string;
   reviewTitle: string;
@@ -23,7 +25,7 @@ export interface PracticeMessages {
   grading: (n: number) => string;
   notGraded: (n: number) => string;
   retried: string;
-  wrongIn: (topics: readonly string[]) => string;
+  wrongIn: string;
   tomorrow: (topics: number) => string;
 }
 
@@ -38,6 +40,8 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     onlyRepeats: 'There is nothing new to practise here: you have tried every exercise. You can repeat them below, but that does not change your mastery.',
     onlyRepeatsTopic: 'There is nothing new to practise here: you have tried every exercise. You can repeat them below. That does not change your mastery, but it counts as review of the topic.',
     toCourse: 'Go to the lessons',
+    toLesson: 'Go to the lesson',
+    readAbout: 'Read about it:',
     toWholeCourse: 'Practise the whole course',
     newSet: 'New set',
     reviewTitle: 'Your review for today',
@@ -51,7 +55,7 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     grading: (n) => (n === 1 ? '1 answer is still being graded.' : `${n} answers are still being graded.`),
     notGraded: (n) => (n === 1 ? '1 answer could not be graded.' : `${n} answers could not be graded.`),
     retried: 'An exercise you answered wrong counts as wrong here, also when you got it right later.',
-    wrongIn: (topics) => `Topics with a wrong answer: ${topics.join(', ')}.`,
+    wrongIn: 'Topics with a wrong answer:',
     tomorrow: (n) => (n === 1 ? 'This topic returns for review tomorrow.' : 'These topics return for review tomorrow.'),
   },
   sv: {
@@ -64,6 +68,8 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     onlyRepeats: 'Det finns inget nytt att öva på här: du har provat alla övningar. Du kan göra om dem nedan, men det ändrar inte hur mycket du behärskar.',
     onlyRepeatsTopic: 'Det finns inget nytt att öva på här: du har provat alla övningar. Du kan göra om dem nedan. Det ändrar inte hur mycket du behärskar, men det räknas som repetition av ämnet.',
     toCourse: 'Till lektionerna',
+    toLesson: 'Till lektionen',
+    readAbout: 'Läs om det:',
     toWholeCourse: 'Öva på hela kursen',
     newSet: 'Nya övningar',
     reviewTitle: 'Dagens repetition',
@@ -77,7 +83,7 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     grading: (n) => `${n} svar rättas fortfarande.`,
     notGraded: (n) => `${n} svar kunde inte rättas.`,
     retried: 'En övning som du svarade fel på räknas som fel här, även om du fick rätt senare.',
-    wrongIn: (topics) => `Ämnen med fel svar: ${topics.join(', ')}.`,
+    wrongIn: 'Ämnen med fel svar:',
     tomorrow: (n) => (n === 1 ? 'Ämnet kommer tillbaka för repetition i morgon.' : 'Ämnena kommer tillbaka för repetition i morgon.'),
   },
 };
