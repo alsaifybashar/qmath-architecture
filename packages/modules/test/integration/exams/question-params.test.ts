@@ -10,7 +10,7 @@ import type { GradeRequest } from '../../../src/exams/symbolic/index.js';
 import { projectPublished } from '../../../src/exams/templates/projection.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { signIn } from '../profile/support.js';
-import { call, contractErrors, examsApi, id, SYSTEM } from './support.js';
+import { call, contractErrors, COURSE, examsApi, id, Q, seedExam, START, SYSTEM, TOPIC } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -101,6 +101,47 @@ describe.skipIf(url === undefined)('random numbers in exam questions (LRN-04a)',
         const solutions = Object.fromEntries((review.body as { items: { questionId: string; solution: string }[] }).items.map((i) => [i.questionId, i.solution]));
         expect(solutions).toEqual({ [numeric]: `${a} * ${b} = ${a * b}`, [symbolic]: `${c}x + ${c * d}` });
       }
+    } finally {
+      await rollback();
+    }
+  }, 60_000);
+
+  it('keeps the fixed question for attempts that run when its first version with variables arrives', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await seedExam(owner);
+      const db = dbFor('exams');
+      const api = examsApi(db, NOW_MS);
+      const t = (await signIn(owner, NOW_MS, 'lrn-04a-republish')).token();
+      const start = async (n: number) => (await call(api.startExam, '/exams', { token: t, key: id(n), body: START })).body as { attemptId: string; questions: object[] };
+      const [stored, old] = [await start(460), await start(461)];
+      // `old` started before exams kept the question on the item.
+      await owner.query("select set_config('qm.actor', 'system', true)");
+      await owner.query(`update exams.attempt_items set params = '{}' where attempt_id = $1`, [old.attemptId]);
+      await owner.query("select set_config('qm.actor', '', true)");
+
+      const next = {
+        itemId: Q.symbolic, itemType: 'examQuestion' as const, questionId: Q.symbolic, version: 2, courseId: COURSE, type: 'symbolic' as const,
+        stem: both('{{a}}x'), answerKey: 'a*x', solution: both('{{a}}x'), topicIds: [TOPIC], premium: false, variables: [{ name: 'a', min: 3, max: 9, step: 1 }],
+      };
+      const published = { itemType: 'examQuestion', itemId: Q.symbolic, version: 2, courseId: COURSE, topicIds: [TOPIC], locales: ['en', 'sv'] } as EventData<'content.published'>;
+      const source = { question: async () => next, template: async () => undefined };
+      await db.run(SYSTEM, (tx) => projectPublished(tx, published, source));
+      // A redelivery changes nothing more.
+      await db.run(SYSTEM, (tx) => projectPublished(tx, published, source));
+
+      for (const [n, { attemptId, questions }] of [stored, old].entries()) {
+        const state = await call(api.getExam, '', { token: t, params: { attemptId } });
+        expect((state.body as { questions: object[] }).questions).toEqual(questions);
+        await call(api.saveExamAnswer, '', { method: 'PUT', token: t, body: { answer: 'x*x' }, params: { attemptId, questionId: Q.symbolic } });
+        await owner.query('delete from pgmq.q_exams_symbolic');
+        await call(api.submitExam, '', { token: t, key: id(462 + n), params: { attemptId } });
+        const asked: GradeRequest[] = [];
+        await drainSymbolic({ db, grader: { available: () => true, grade: async (r) => (asked.push(r), { verdict: 'CORRECT', reason: null }) } });
+        expect(asked.map((r) => r.answerKey)).toEqual(['x^2']);
+      }
+      const fresh = await start(464);
+      expect(JSON.stringify(fresh.questions)).toMatch(/"stem":"[3-9]x"/);
     } finally {
       await rollback();
     }

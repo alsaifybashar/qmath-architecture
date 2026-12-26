@@ -2,6 +2,7 @@ import type { Sql } from '@qmath/events';
 import type { EventData } from '@qmath/contracts/events';
 import type { Variable } from '../../content/exam-source/index.js';
 import type { Bilingual, QuestionType } from '../domain/grading.js';
+import { KEPT_COLUMNS } from './params.js';
 import { parseSelection } from './select.js';
 import type { Candidate } from './select.js';
 
@@ -68,6 +69,7 @@ export async function projectPublished(tx: Sql, data: EventData<'content.publish
   if (GRADED.includes(data.itemType)) {
     const q = await source.question(data.itemId, data.version);
     if (!q || q.itemId !== data.itemId || q.itemType !== data.itemType || q.version !== data.version) return;
+    if (q.variables) await keepFixedQuestion(tx, q.questionId);
     await tx.query(
       `insert into exams.question_bank as q (item_id, item_type, question_id, lesson_id, version, course_id, type, stem, answer_key,
          tolerance, units, symbolic_form, rubric, topic_ids, premium, solution, options, variables, published_at, unpublished_at)
@@ -103,6 +105,19 @@ export async function projectPublished(tx: Sql, data: EventData<'content.publish
       ],
     );
   }
+}
+
+/**
+ * Attempts started before exams kept the question on the item (LRN-04a) read the projection. They get a copy of the
+ * fixed question they show now, so its first version with variables never reaches them.
+ */
+async function keepFixedQuestion(tx: Sql, questionId: string): Promise<void> {
+  await tx.query(
+    `update exams.attempt_items i set params = jsonb_build_object(${KEPT_COLUMNS.map((c) => `'${c}', b.${c}`).join(', ')})
+       from exams.question_bank b
+      where i.question_id = $1 and i.params = '{}' and b.question_id = i.question_id and b.item_type = 'examQuestion' and b.variables is null`,
+    [questionId],
+  );
 }
 
 /** Applies `content.unpublished`: hides the item unless a newer version has already been projected. */

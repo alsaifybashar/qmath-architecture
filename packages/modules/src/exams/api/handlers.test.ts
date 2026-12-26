@@ -444,7 +444,7 @@ describe('POST /v1/exams', () => {
     expect([...ids].sort()).toEqual([Q1, Q2]);
     expect(items?.values.slice(1, 3)).toEqual([USER, 'b2c']);
     expect(items?.values[4]).toEqual(ids.map((id) => (id === Q1 ? 1 : 3)));
-    expect(items?.values[6]).toEqual(['{}', '{}']);
+    expect((items?.values[6] as string[]).map((p) => JSON.parse(p).stem)).toEqual([{ en: 'Is 1 odd?', sv: expect.any(String) }, { en: 'Is 1 odd?', sv: expect.any(String) }]);
     const seed = calls.find((c) => c.text.includes('insert into exams.attempts'))?.values[5];
     expect(seed).toMatch(/^-?\d+$/);
     expect(outbox(calls)).toMatchObject([{ 'detail-type': 'exam.started', data: { userId: USER, courseId: COURSE, mode: 'timed', questionCount: 2 } }]);
@@ -468,7 +468,7 @@ describe('POST /v1/exams', () => {
     expect(questions[at]).toEqual({ questionId: Q1, type: 'numeric', stem: `What is ${a} + 1?`, maxScore: 1 });
     const stored = calls.find((c) => c.text.includes('insert into exams.attempt_items'))?.values[6] as string[];
     expect(JSON.parse(stored[at] as string)).toMatchObject({ stem: { sv: `Vad är ${a} + 1?` }, answer_key: a + 1, solution: { en: String(a + 1) } });
-    expect(stored[1 - at]).toBe('{}');
+    expect(JSON.parse(stored[1 - at] as string)).toMatchObject({ stem: { en: 'Is 1 odd?' } });
   });
 
   it('refuses a missing key, bad bodies, unknown and premium templates, and a reused key', async () => {

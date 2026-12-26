@@ -2,7 +2,10 @@ import { drawValues, fillQuestion } from '../../content/exam-source/index.js';
 import type { Variable, VariableQuestion } from '../../content/exam-source/index.js';
 import { seededRandom } from './prng.js';
 
-type Source = VariableQuestion & { units: string | null; variables: Variable[] | null };
+type Source = VariableQuestion & { options?: unknown; units: unknown; rubric: unknown; variables: Variable[] | null };
+
+/** What an attempt keeps of `question_bank`: all that decides what the student sees and how the answer is graded. */
+export const KEPT_COLUMNS = ['stem', 'options', 'answer_key', 'symbolic_form', 'solution', 'tolerance', 'units', 'rubric'] as const;
 
 /**
  * Draws the numbers of an attempt's questions, in exam order, from the attempt's seed. `params` is what the item stores:
@@ -13,8 +16,7 @@ export function drawParams<Q extends Source>(questions: readonly Q[], seed: stri
   // Not the sequence that picked the questions, which starts at the seed itself.
   const random = seededRandom(BigInt(seed) + 1n);
   return questions.map((q) => {
-    if (!q.variables) return { ...q, params: {} };
-    const filled = fillQuestion(q, drawValues(q.variables, random));
-    return { ...q, ...filled, params: { ...filled, tolerance: q.tolerance, units: q.units } };
+    const drawn = q.variables ? { ...q, ...fillQuestion(q, drawValues(q.variables, random)) } : q;
+    return { ...drawn, params: Object.fromEntries(KEPT_COLUMNS.map((column) => [column, drawn[column]])) };
   });
 }

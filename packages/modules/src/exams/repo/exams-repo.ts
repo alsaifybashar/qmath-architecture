@@ -16,7 +16,7 @@ const ATTEMPTS = 'exams.exercise_attempts x left join exams.question_bank q on q
 export const EXERCISE_OF = 'select item_id from exams.question_bank where question_id = $3';
 /** A question may also back an exercise (ADR-0049): exam items join only its exam question row. */
 const EXAM_BANK = "exams.question_bank b on b.question_id = i.question_id and b.item_type = 'examQuestion'";
-/** The question as this attempt has it: the columns in `params` (its drawn numbers) replace the projection's. */
+/** The question as this attempt has it: the columns kept in `params` (drawParams) replace the projection's. */
 export const EXAM_ROW = `join ${EXAM_BANK} cross join lateral jsonb_populate_record(b, i.params) q`;
 
 export async function templates(tx: Sql, courseId: string | undefined): Promise<TemplateRow[]> {

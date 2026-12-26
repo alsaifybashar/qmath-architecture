@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseExpression, substitute } from './expression.js';
+import { decimal, fromNumber, toFloat } from './number.js';
 
-const values = new Map([['a', -3], ['b', 0.5]]);
+const values = new Map([['a', fromNumber(-3)], ['b', fromNumber(0.5)], ['z', fromNumber(0)]]);
 const run = (source: string) => parseExpression(source, (name) => values.has(name)).evaluate(values);
 
 describe('parseExpression', () => {
@@ -20,14 +21,27 @@ describe('parseExpression', () => {
     ['sin(pi)', 0],
     ['sqrt(16) + abs(a)', 7],
   ])('reads %s as the SymPy grader does', (source, result) => {
-    expect(run(source)).toBeCloseTo(result, 12);
+    const value = run(source);
+    expect(value && toFloat(value).value).toBeCloseTo(result, 12);
+  });
+
+  it.each([
+    ['0.1 + 0.2', '0.3'], ['1000.1 - 1000', '0.1'], ['100000^2 - (100000 - 0.01)*(100000 + 0.01)', '0.0001'],
+    ['(-29)^13', '-10260628712958602189'], ['2^-3', '0.125'], ['1/3*3', '1'], ['0 * a', '0'], ['1.5e-3', '0.0015'],
+  ])('calculates %s exactly', (source, text) => {
+    expect(decimal(run(source) ?? fromNumber(NaN), 0)).toBe(text);
+  });
+
+  it.each(['1/3', 'sqrt(2)', 'sin(pi)', 'pi', '0.0000001'])('never calls %s exact with six decimals', (source) => {
+    expect(decimal(run(source) ?? fromNumber(0), 0)).toBeUndefined();
   });
 
   it.each([
     ['1/0'], ['1/(1/0)'], ['0^-1'], ['(1/0)^0'], ['log(0)'], ['ln(a)'], ['sqrt(a)'], ['log(8, 1)'], ['asin(2)'], ['tan(pi/2)'],
-    ['1/sin(pi)'], ['1/(0.1 + 0.2 - 0.3)'], ['a^b'], ['10^400'],
+    ['1/sin(pi)'], ['1/(0.1 + 0.2 - 0.3)'], ['a^b'], ['10^400'], ['1e400'], ['(-1)^1e9'],
+    ['log(8, z)'], ['1/sin(500*pi)'], ['1/(sqrt(2)^2 - 2)'], ['1/(exp(1) - e)'], ['ln(sin(pi))'], ['0^(sin(pi))'], ['z^-1'], ['tan(501*pi/2)'],
   ])('finds %s undefined', (source) => {
-    expect(() => run(source)).toThrow('Undefined');
+    expect(run(source)).toBeUndefined();
   });
 
   it.each([

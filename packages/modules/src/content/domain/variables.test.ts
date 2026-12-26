@@ -1,3 +1,4 @@
+import { renderMarkdown } from '@qmath/render';
 import { describe, expect, it } from 'vitest';
 import { missingForPublish, type QuestionPackRow } from './question.js';
 import { drawValues, fillQuestion, variableErrors, type VariableQuestion } from './variables.js';
@@ -62,6 +63,12 @@ describe('variableErrors', () => {
     expect(variableErrors([{ name: 'a', min: 0, max: 12, step: 12, exclude: [0] }], q)).toEqual([]);
   });
 
+  it('refuses a symbolic key whose digits cancel in the floats of the SymPy grader', () => {
+    const q = question({ type: 'symbolic', stem: both('{{a}}'), answer_key: '(a^2 - (a - 0.01)*(a + 0.01))*x', solution: null });
+    expect(variableErrors([{ name: 'a', min: 100_000, max: 100_000, step: 1 }], q)).toEqual([{ path: 'answerKey', message: 'Loses too many digits to grade for a = 100000' }]);
+    expect(variableErrors([{ name: 'a', min: 1, max: 9, step: 1 }], q)).toEqual([]);
+  });
+
   it('checks the symbolic form as well as the key', () => {
     const q = question({ type: 'symbolic', stem: both('{{a}}'), answer_key: 'a*x', symbolic_form: 'x/(a-2)', solution: null });
     expect(paths([a], q)).toEqual(['symbolicForm']);
@@ -76,9 +83,67 @@ describe('variableErrors', () => {
 
   it('needs a tolerance when an answer cannot be typed exactly', () => {
     const q = question({ stem: both('{{a}}'), answer_key: '1/a', solution: null });
-    expect(variableErrors([a], q)).toEqual([{ path: 'answerKey', message: 'Needs a tolerance: the answer has more than 6 decimals for a = 3' }]);
+    expect(variableErrors([a], q)).toEqual([{ path: 'answerKey', message: 'Needs a larger tolerance: six decimals do not write the answer for a = 3' }]);
     expect(variableErrors([a], { ...q, tolerance: '0.01' })).toEqual([]);
-    expect(paths([{ ...a, min: 3 }], { ...q, answer_key: '1000000/a' })).toEqual(['answerKey']);
+    // The size of the number does not matter, only its decimals.
+    expect(paths([{ ...a, min: 3 }], { ...q, answer_key: '100000000/a' })).toEqual(['answerKey']);
+    expect(paths([{ ...a, min: 3 }], { ...q, answer_key: '1/a', tolerance: '0.0000001' })).toEqual(['answerKey']);
+  });
+
+  it('accepts an exact answer whose terms lose digits in floats, and refuses one with too many digits to compare', () => {
+    const q = question({ stem: both('{{a}} - {{b}}'), answer_key: 'a - b', solution: null });
+    expect(variableErrors([{ name: 'a', min: 1000.1, max: 1000.9, step: 0.1 }, { name: 'b', min: 1000, max: 1000, step: 1 }], q)).toEqual([]);
+    const large = question({ stem: both('$({{a}})^{13}$'), answer_key: 'a^13', solution: null });
+    expect(variableErrors([{ name: 'a', min: -29, max: -29, step: 1 }], large)).toEqual([{ path: 'answerKey', message: 'Too many digits to compare exactly for a = -29' }]);
+  });
+
+  it('refuses a stem that reads the same for two different answers', () => {
+    const sum = question({ stem: both('The sum is {{a+c}}.'), answer_key: 'a*c', solution: null });
+    const c = { name: 'c', min: 2, max: 4, step: 1 };
+    const [error] = variableErrors([{ ...a, max: 4 }, c], sum);
+    expect(error).toEqual({ path: 'stem.en', message: 'Reads the same for a = 2, c = 4 and a = 3, c = 3, but the answers differ' });
+    expect(variableErrors([{ ...a, max: 4 }, c], { ...sum, answer_key: '2*(a + c)' })).toEqual([]);
+  });
+
+  it('refuses a rounded number in the stem, and in a solution unless the tolerance covers it', () => {
+    const q = question({ stem: both('Compute ${{a/7}} \\cdot 7$.'), answer_key: 'a', solution: null });
+    expect(paths([a], q)).toEqual(['stem.en', 'stem.sv']);
+    expect(paths([a], { ...q, tolerance: '0.1' })).toEqual(['stem.en', 'stem.sv']);
+    const solved = question({ stem: both('{{a}}'), answer_key: 'a', solution: both('{{a/7}}') });
+    expect(paths([a], solved)).toEqual(['solution.en', 'solution.sv']);
+    expect(paths([a], { ...solved, tolerance: '0.01' })).toEqual([]);
+  });
+
+  it.each([
+    ['{{a*2} {{a}}'], ['{{\\frac{a}{2}}} {{a}}'], ['{a}} {{a}}'], ['{{}} {{a}}'], ['Costs $5 and {{a}}'], ['$x$ and $ {{a}} $'], ['$a\n\n{{a}}$'],
+    ['2{{a}}'], ['{{a}}{{a}}'], ['${{a}} {{a}}$'], ['$2 {{a}}$'], ['$2\\,{{a}}$'], ['${2}{{a}}$'], ['${{a}}{2}$'], ['2${{a}}$'], ['2**{{a}}**'],
+    ['1.{{a}}'], ['{{a}}.5'], ['{{a}}*{{a}}*{{a}}'], ['\\{{a}}'], ['$x${{a}}'],
+  ])('refuses a stem that would show something else than the number: %j', (stem) => {
+    expect(paths([a], question({ stem: { en: stem, sv: '{{a}}' }, answer_key: 'a', solution: null }))).toContain('stem.en');
+  });
+
+  it.each([
+    ['$\\frac{1}{x^{2}} + \\frac{{a}}{2} + \\frac{{{a}}}{2} + \\frac{1}{{a}} + x^{2}\\cdot {{a}}$'], ['\\$5 plus {{a}} kr. ${{a}}$, **{{a}}** and $$\\{{{a}}, 2\\}$$'],
+    ['`$5` and {{a}}'],
+  ])('accepts ordinary maths and text: %j', (stem) => {
+    expect(variableErrors([a], question({ stem: both(stem), answer_key: 'a', solution: null }))).toEqual([]);
+  });
+
+  it('refuses a Swedish decimal comma put together from two numbers', () => {
+    const q = question({ stem: { en: '(1,{{a}})', sv: '(1,{{a}})' }, answer_key: 'a', solution: null });
+    expect(paths([a], q)).toEqual(['stem.sv']);
+  });
+
+  it('checks the most work it accepts well under 5 seconds, and refuses more', () => {
+    const wide = [{ ...a, min: 0, max: 99 }, { name: 'c', min: 0, max: 99, step: 1 }];
+    const q = question({ type: 'symbolic', stem: both('{{a}} {{c}}'), answer_key: Array(16).fill('sqrt(1+x^2)').join('+'), solution: null });
+    // Processor time, so that a busy machine does not fail it.
+    const from = process.cpuUsage();
+    expect(paths(wide, q)).toEqual([]);
+    expect(paths(wide, { ...q, answer_key: 'sqrt(0-1-x^2)' })).toEqual(['answerKey']);
+    expect(process.cpuUsage(from).user / 1e6).toBeLessThan(5);
+    const texts = both(Array.from({ length: 1500 }, (_, i) => `{{a+${i}}}`).join(' '));
+    expect(paths(wide, question({ stem: both('{{a}} {{c}}'), answer_key: 'a', solution: texts }))).toEqual(['variables']);
   });
 
   it('refuses unknown names, a number the stem does not show, and other question types', () => {
@@ -100,18 +165,41 @@ describe('drawValues and fillQuestion', () => {
   it('fills the text, the key and the solution with the same numbers, with a decimal comma in Swedish', () => {
     const q = question({ stem: both('Cost \\$5: ${{a}} \\cdot {{b}}$ or {{b}}?') });
     expect(fillQuestion(q, new Map([['a', 3], ['b', 0.1]]))).toEqual({
-      stem: { en: 'Cost \\$5: $3 \\cdot 0.1$ or 0.1?', sv: 'Cost \\$5: $3 \\cdot 0{,}1$ or 0,1?' },
+      stem: { en: 'Cost \\$5: ${3} \\cdot {0.1}$ or 0.1?', sv: 'Cost \\$5: ${3} \\cdot {0{,}1}$ or 0,1?' },
       answer_key: 0.3,
       symbolic_form: null,
-      solution: { en: '$3 \\cdot 0.1 = 0.3$', sv: '$3 \\cdot 0{,}1 = 0{,}3$' },
+      solution: { en: '${3} \\cdot {0.1} = {0.3}$', sv: '${3} \\cdot {0{,}1} = {0{,}3}$' },
     });
   });
 
   it('fills a symbolic key in brackets, and keeps LaTeX braces around a placeholder', () => {
     const q = question({ type: 'symbolic', stem: both('$\\frac{{{a}}}{x}$'), answer_key: 'a/x', symbolic_form: 'a*x^-1', solution: null });
     expect(fillQuestion(q, new Map([['a', -3]]))).toEqual({
-      stem: both('$\\frac{-3}{x}$'), answer_key: '(-3)/x', symbolic_form: '(-3)*x^-1', solution: null,
+      stem: both('$\\frac{{-3}}{x}$'), answer_key: '(-3)/x', symbolic_form: '(-3)*x^-1', solution: null,
     });
+  });
+});
+
+describe('a shown number', () => {
+  const show = (stem: string, value: number, locale: 'en' | 'sv' = 'en') => fillQuestion(question({ stem: both(stem), answer_key: 'a', solution: null }), new Map([['a', value]])).stem[locale];
+
+  it.each([
+    ['${{a}}^2$', '${(-3)}^2$'], ['${{{a}}}^2$', '${{(-3)}}^2$'], ['$x + {{a}}$', '$x + {(-3)}$'], ['$x{{a}}$', '$x{(-3)}$'], ['$|x|{{a}}$', '$|x|{(-3)}$'],
+    ['$y = {{a}}x$', '$y = {-3}x$'], ['$x^{{a}}$', '$x^{-3}$'], ['{{a}}^2', '(-3)^2'], ['5 - {{a}}', '5 - (-3)'], ['x{{a}}', 'x(-3)'], ['Is {{a}} odd?', 'Is -3 odd?'],
+    ['x${{a}}$', 'x${(-3)}$'], ['${{a}}$', '${-3}$'],
+  ])('keeps its meaning in %s when negative', (stem, shown) => {
+    expect(show(stem, -3)).toBe(shown);
+  });
+
+  it('is one group in maths', () => {
+    expect(show('$x^{{a}}$', 12)).toBe('$x^{12}$');
+    expect(show('$\\frac{{a}}{2}$', 12)).toBe('$\\frac{12}{2}$');
+  });
+
+  it.each(['Pris $x^{{a}}$ och {{a}} kr', '\\$5 plus {{a}} kr', '`$` {{a}} `$`', '$$x = {{a}}$$ {{a}}', '$x \\$ {{a}}$ {{a}}'])('has braces around a Swedish comma exactly where the renderer sees maths: %s', (stem) => {
+    const html = renderMarkdown(show(stem, 0.5, 'sv')).replace(/<annotation[\s\S]*?<\/annotation>/g, '');
+    expect(html).not.toContain('{,}');
+    expect(html.match(/katex-error/)).toBeNull();
   });
 });
 

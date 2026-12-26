@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(8);
 
 grant usage on schema extensions to qm_exams, qm_content, authenticated;
 
@@ -23,6 +23,8 @@ select results_eq($$select q.stem ->> 'en', q.answer_key, q.tolerance, q.solutio
 select results_eq($$select q.* from exams.question_bank b cross join lateral jsonb_populate_record(b, '{}') q where b.item_id = '01J7EX0Q0000000000000000PA'$$,
   $$select * from exams.question_bank where item_id = '01J7EX0Q0000000000000000PA'$$, 'without drawn values the question is unchanged');
 reset role;
+
+select has_index('exams', 'attempt_items', 'attempt_items_no_params', array['question_id'], 'old items are found by question');
 
 set local role qm_content;
 select throws_ok($$select variables from exams.question_bank$$, '42501', null, 'another module cannot read the exams copy');

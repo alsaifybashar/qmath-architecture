@@ -1,6 +1,8 @@
 import type { Locale } from './catalog.js';
-import { isReservedName, parseExpression, substitute, type Expression } from './expression.js';
+import { isReservedName, parseExpression, substitute, type Expression, type NumValues } from './expression.js';
+import { asGrader, decimal, fromNumber, toFloat, type Num } from './number.js';
 import type { QuestionPackRow } from './question.js';
+import { readText, writeText } from './texts.js';
 
 /** One random number of a question: min, min + step, ... up to max, without the excluded values. */
 export interface Variable {
@@ -25,9 +27,9 @@ export interface VariableError {
 /** Every combination is checked, so there is a limit to how many a question may have. */
 const MAX_COMBINATIONS = 10_000;
 const MAX_VARIABLES = 10;
-const MAX_PLACEHOLDERS = 50;
+/** Characters of expressions times combinations: keeps the check, which runs in the publish request, to a second or two. */
+const MAX_WORK = 30_000_000;
 const MAX_ABS = 1_000_000;
-const PLACEHOLDER = /\{\{([^{}]+)\}\}/g;
 const LOCALES = ['en', 'sv'] as const;
 
 const sixDecimals = (value: number) => Number(value.toFixed(6));
@@ -73,36 +75,30 @@ const SAMPLES = 12;
 /** Fixed, unrelated points in the grader's range of [-3, 3]. */
 const sample = (point: number, symbol: number) => 3 * Math.sin(12.9898 * (point + 1) + 78.233 * (symbol + 1));
 
-/** Defined for these numbers: a key with free symbols must have a real value at some sample point. */
-function assertDefined({ names, evaluate }: Expression, values: Values): void {
+/**
+ * What is wrong with a symbolic key for these numbers. The grader compares it with the answer at such points, in floats
+ * and within 1e-9: the key needs a real value at one of them, and no value that cancellation leaves without digits.
+ */
+function symbolicProblem({ names, evaluate }: Expression, values: Values): string | undefined {
+  const nums = new Map([...toNums(values)].map(([name, value]) => [name, asGrader(value)] as const));
   const symbols = [...names].filter((name) => !values.has(name));
-  if (symbols.length === 0) return void evaluate(values);
-  let error: unknown;
-  for (let point = 0; point < SAMPLES; point++) {
-    try {
-      return void evaluate(new Map([...values, ...symbols.map((name, i) => [name, sample(point, i)] as const)]));
-    } catch (e) {
-      error = e;
-    }
+  let defined = false;
+  for (let point = 0; point < (symbols.length === 0 ? 1 : SAMPLES); point++) {
+    symbols.forEach((name, i) => nums.set(name, { value: sample(point, i), error: 0 }));
+    const value = evaluate(nums);
+    if (!value) continue;
+    defined = true;
+    const float = toFloat(value);
+    if (float.error > 1e-10 * Math.max(1, Math.abs(float.value))) return 'Loses too many digits to grade';
   }
-  throw error;
+  return defined ? undefined : 'Undefined';
 }
 
-/** A computed key, and whether six decimals write it exactly. That form is without binary noise: 3 * 0.1 is 0.3. */
-function numericKey(expression: Expression, values: Values): { key: number; exact: boolean } {
-  const value = expression.evaluate(values);
-  const short = sixDecimals(value);
-  const exact = Math.abs(short - value) <= 1e-13 * Math.abs(value);
-  return { key: exact ? short : value, exact };
-}
+const toNums = (values: Values): NumValues => new Map([...values].map(([name, value]) => [name, fromNumber(value)]));
+const toleranceOf = (q: VariableQuestion) => (q.type === 'numeric' ? Number(q.tolerance ?? 0) : 0);
 
-/** A value as students read it, with at most six decimals. Throws when that is not the number any more. */
-function valueText(value: number): string {
-  const shown = sixDecimals(value);
-  const text = String(shown);
-  if (Math.abs(shown - value) > 1e-3 * Math.abs(value) || text.includes('e')) throw new Error('Too small or too large to show');
-  return text;
-}
+/** The key as the number that a student's typed answer is compared with. */
+const keyNumber = (key: Num): number => Number(decimal(key, 0) ?? toFloat(key).value);
 
 /** The fields that hold a key, as text. The grader reads a symbolic question's form before its key. */
 function keysOf(q: VariableQuestion): [path: string, key: unknown][] {
@@ -111,9 +107,9 @@ function keysOf(q: VariableQuestion): [path: string, key: unknown][] {
 }
 
 /**
- * Everything wrong with a question's variables, so that no drawn combination can fail later: the definition, a name or
- * expression that cannot be read, a key that uses a number the student is not shown, and a value or key that is
- * undefined, or cannot be typed exactly without a tolerance, for some combination.
+ * Everything wrong with a question's variables. For every combination of an accepted question the texts and the key are
+ * defined, the stem shows exact numbers that decide the key, and the key accepts the answer written with at most six
+ * decimals. In doubt it refuses: a wrong refusal costs the author a rewrite, a wrong key costs a student the point.
  */
 export function variableErrors(input: unknown, q: VariableQuestion): VariableError[] {
   const errors = definitionErrors(input);
@@ -121,61 +117,83 @@ export function variableErrors(input: unknown, q: VariableQuestion): VariableErr
   if (q.type !== 'numeric' && q.type !== 'symbolic') return [{ path: 'variables', message: 'Only a numeric or symbolic question has variables' }];
   const variables = input as Variable[];
   const isVariable = (name: string) => variables.some((v) => v.name === name);
-  const checks: { path: string; check: (values: Values) => void }[] = [];
-  const parse = (path: string, source: string, allowed: (name: string) => boolean): Expression | undefined => {
+  let work = 0;
+  const parse = (path: string, source: string, allowed: (name: string) => boolean, floats = false): Expression | undefined => {
     try {
-      return parseExpression(source, allowed);
+      const expression = parseExpression(source, allowed, floats);
+      work += source.length * ([...expression.names].every(isVariable) ? 1 : SAMPLES);
+      return expression;
     } catch (error) {
       errors.push({ path, message: (error as Error).message });
       return undefined;
     }
   };
 
-  const shown: Record<Locale, Set<string>> = { en: new Set(), sv: new Set() };
+  const texts: { path: string; tolerance: number; inStem: boolean; expressions: Expression[] }[] = [];
   for (const [field, text] of [['stem', q.stem], ['solution', q.solution]] as const) {
     for (const locale of LOCALES) {
       const path = `${field}.${locale}`;
-      for (const source of new Set([...(text?.[locale] ?? '').matchAll(PLACEHOLDER)].map((m) => m[1] as string))) {
-        const expression = parse(path, source, isVariable);
-        if (!expression) continue;
-        if (field === 'stem') expression.names.forEach((name) => shown[locale].add(name));
-        checks.push({ path, check: (values) => void valueText(expression.evaluate(values)) });
-      }
+      const { placeholders, problems } = readText(text?.[locale] ?? '', locale);
+      for (const message of problems) errors.push({ path, message });
+      for (const p of placeholders) if (p.problem) errors.push({ path, message: `{{${p.source}}}: ${p.problem}` });
+      const expressions = [...new Set(placeholders.map((p) => p.source))].flatMap((source) => parse(path, source, isVariable) ?? []);
+      // The stem is what the student calculates with, so it is never rounded.
+      texts.push({ path, inStem: field === 'stem', tolerance: field === 'stem' ? 0 : toleranceOf(q), expressions });
     }
   }
-  if (checks.length > MAX_PLACEHOLDERS) return [{ path: 'stem', message: `The texts have more than ${MAX_PLACEHOLDERS} different {{...}} parts` }];
-
-  const mustBeExact = q.type === 'numeric' && !(Number(q.tolerance) > 0);
-  for (const [path, key] of keysOf(q)) {
+  const keys = keysOf(q).flatMap(([path, key]) => {
     if (typeof key !== 'string') {
       errors.push({ path, message: 'Must be an expression' });
-      continue;
+      return [];
     }
-    const expression = parse(path, key, (name) => isVariable(name) || (q.type === 'symbolic' && name.length === 1));
-    if (!expression) continue;
-    for (const locale of LOCALES) {
-      const hidden = [...expression.names].filter((name) => isVariable(name) && !shown[locale].has(name));
-      if (hidden.length > 0) errors.push({ path: `stem.${locale}`, message: `Does not show ${hidden.join(', ')}, which the answer key uses` });
-    }
-    checks.push({
-      path,
-      check: (values) => {
-        assertDefined(expression, values);
-        if (mustBeExact && !numericKey(expression, values).exact) throw new Error('Needs a tolerance: the answer has more than 6 decimals');
-      },
-    });
-  }
+    const expression = parse(path, key, (name) => isVariable(name) || (q.type === 'symbolic' && name.length === 1), q.type === 'symbolic');
+    return expression ? [{ path, key, expression }] : [];
+  });
   if (errors.length > 0) return errors;
 
   const all = combinations(variables);
-  for (const { path, check } of checks) {
-    for (const values of all) {
-      try {
-        check(values);
-      } catch (error) {
-        errors.push({ path, message: `${(error as Error).message} for ${[...values].map(([name, value]) => `${name} = ${value}`).join(', ')}` });
-        break;
+  if (work * all.length > MAX_WORK) return [{ path: 'variables', message: 'Too many combinations for this many and this long expressions; use fewer values' }];
+  const named = (values: Values) => [...values].map(([name, value]) => `${name} = ${value}`).join(', ');
+  const refuse = (path: string, message: string) => {
+    if (!errors.some((e) => e.path === path)) errors.push({ path, message });
+  };
+  const tolerance = toleranceOf(q);
+  /** Per stem: the first combination that shows these numbers, and its key. */
+  const seen = new Map<string, { values: Values; key: string }>();
+  for (const values of all) {
+    // One faulty combination is enough to refuse.
+    if (errors.length > 0) break;
+    const nums = toNums(values);
+    const drawnKeys = keys.map(({ path, key, expression }) => {
+      if (q.type === 'symbolic') {
+        const problem = symbolicProblem(expression, values);
+        if (problem) refuse(path, `${problem} for ${named(values)}`);
+        return substitute(key, values);
       }
+      const value = expression.evaluate(nums);
+      if (!value) {
+        refuse(path, `Undefined for ${named(values)}`);
+        return '';
+      }
+      if (decimal(value, tolerance) === undefined) refuse(path, `Needs a larger tolerance: six decimals do not write the answer for ${named(values)}`);
+      else if (tolerance === 0 && Math.abs(keyNumber(value)) * 1e6 > Number.MAX_SAFE_INTEGER && !Number.isSafeInteger(keyNumber(value))) {
+        refuse(path, `Too many digits to compare exactly for ${named(values)}`);
+      }
+      return String(keyNumber(value));
+    });
+    for (const { path, inStem, tolerance: rounding, expressions } of texts) {
+      const shown = expressions.map((expression) => {
+        const value = expression.evaluate(nums);
+        const text = value && decimal(value, rounding);
+        if (text === undefined) refuse(path, `${value ? 'Cannot be written exactly with six decimals' : 'Undefined'} for ${named(values)}`);
+        return text;
+      });
+      if (!inStem) continue;
+      const signature = JSON.stringify([path, shown]);
+      const key = drawnKeys.join('|');
+      const first = seen.get(signature);
+      if (!first) seen.set(signature, { values, key });
+      else if (first.key !== key) refuse(path, `Reads the same for ${named(first.values)} and ${named(values)}, but the answers differ`);
     }
   }
   return errors;
@@ -190,28 +208,28 @@ export const drawValues = (variables: readonly Variable[], random: () => number)
     }),
   );
 
-function fillText(text: string, values: Values, locale: Locale): string {
-  return text.replace(PLACEHOLDER, (_, source: string, at: number) => {
-    const value = valueText(parseExpression(source, (name) => values.has(name)).evaluate(values));
-    if (locale === 'en') return value;
-    // A Swedish decimal comma; inside maths it needs braces, or KaTeX puts a space after it.
-    const inMaths = (text.slice(0, at).replaceAll('\\$', '').match(/\$\$?/g)?.length ?? 0) % 2 === 1;
-    return value.replace('.', inMaths ? '{,}' : ',');
-  });
-}
-
-const fillBoth = (text: Record<Locale, string>, values: Values): Record<Locale, string> => ({
-  en: fillText(text.en, values, 'en'),
-  sv: fillText(text.sv, values, 'sv'),
-});
-
 /** The question with these numbers: texts, key and solution. For a question that `variableErrors` accepts. */
 export function fillQuestion(q: VariableQuestion, values: Values): Pick<VariableQuestion, 'stem' | 'answer_key' | 'symbolic_form' | 'solution'> {
+  const nums = toNums(values);
+  const evaluate = (source: string): Num => {
+    const value = parseExpression(source, (name) => values.has(name)).evaluate(nums);
+    if (!value) throw new Error('The question is undefined for the drawn numbers');
+    return value;
+  };
+  const both = (text: Record<Locale, string>, tolerance: number): Record<Locale, string> => {
+    const write = (locale: Locale) =>
+      writeText(text[locale], locale, (source) => {
+        const shown = decimal(evaluate(source), tolerance);
+        if (shown === undefined) throw new Error('The question cannot show the drawn numbers');
+        return shown;
+      });
+    return { en: write('en'), sv: write('sv') };
+  };
   const key = String(q.answer_key);
   return {
-    stem: fillBoth(q.stem, values),
-    answer_key: q.type === 'numeric' ? numericKey(parseExpression(key, (name) => values.has(name)), values).key : substitute(key, values),
+    stem: both(q.stem, 0),
+    answer_key: q.type === 'numeric' ? keyNumber(evaluate(key)) : substitute(key, values),
     symbolic_form: q.symbolic_form === null ? null : substitute(q.symbolic_form, values),
-    solution: q.solution === null ? null : fillBoth(q.solution, values),
+    solution: q.solution === null ? null : both(q.solution, toleranceOf(q)),
   };
 }
