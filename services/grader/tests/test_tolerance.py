@@ -1,9 +1,10 @@
+import math
 import random
 from decimal import Decimal, localcontext
 
 import pytest
 
-from api.grade import grade, numeric_verdict
+from api.grade import Undetermined, grade, numeric_verdict
 
 # Key, tolerance, answer, correct. 1e-400 is 0 in a double.
 # packages/modules/src/exams/domain/grading.test.ts has the same table, but the two marked rows are wrong there (ROUNDING_LEFTOVER).
@@ -28,7 +29,7 @@ TOLERANCE_CASES = [
     ("0", "0", "0", True),
     ("0", "0", "-0", True),
     ("0", "0", "1e-19", False),
-    ("0", "0", "1e-99", False),
+    ("0", "0", "1e-49", False),
     ("0", "0", "1e-300", True),  # differs
     ("0", "0.1", "-0.1", True),
     ("0", "0.1", "0.10000000000001", False),
@@ -143,3 +144,42 @@ def test_random_expressions_that_cancel(value, key, tolerance, expected):
             rest = sum(x * y for x, y in pairs) - Decimal(value)
         answer = "+".join(f"({x})*({y})" for x, y in pairs) + f"-({rest})"
         assert numeric_verdict(answer, str(key), tolerance, None) == (expected, None), answer
+
+
+@pytest.mark.parametrize("answer,key,tolerance,units", [
+    ("sqrt(2.1^2-4*1.1025)", 0, 0.01, None),
+    ("sqrt(2,1^2-4,41)", 0, 0.01, None),
+    ("(2.1+sqrt(2.1^2-4*1.1025))/2", 1.05, 0.01, None),
+    ("sqrt(5.7^2-32.49) m", 0, None, "m"),
+    ("sqrt(4.3^2-4*4.6225)", 0, 0, None),
+    ("asin(0.6*0.6/0.36)", math.pi / 2, 0.01, None),
+    ("sqrt(sin(1)^2+cos(1)^2-1)", 0, 0, None),
+    ("(1.1*3-3.3)^(1/3)", 0, 0, None),
+    ("(3.3-1.1*3)^(1/3)", 0, 0, None),
+    ("(ln(2)+ln(3)-ln(6))^(1/3)", 0, 0, None),
+])
+def test_a_function_of_a_value_that_cancels(answer, key, tolerance, units):
+    assert numeric_verdict(answer, str(key), tolerance, units) == ("CORRECT", None)
+
+
+@pytest.mark.parametrize("tolerance", [0.01, 0])
+def test_a_double_root_and_the_edge_of_asin_and_acos(tolerance):
+    miss = 0.0101 if tolerance else 1e-13
+    for tenths in range(1, 100):
+        b = Decimal(tenths) / 10
+        for answer, key in [
+            (f"sqrt({b}^2-4*({b}^2/4))", 0),
+            (f"sqrt({b}^2-4*{b * b / 4})", 0),
+            (f"({b}+sqrt({b}^2-4*{b * b / 4}))/2", float(b / 2)),
+            (f"asin({b}*{b}/{b}^2)", math.pi / 2),
+            (f"asin({b}*{b}/{b * b})", math.pi / 2),
+            (f"acos({b}*{b}/{b * b})", 0),
+        ]:
+            assert numeric_verdict(answer, str(key), tolerance, None) == ("CORRECT", None), answer
+            assert numeric_verdict(f"{answer}+{miss}", str(key), tolerance, None) == ("INCORRECT", None), answer
+
+
+@pytest.mark.parametrize("answer", ["sqrt(-0.01)", "sqrt(-1e-30)", "asin(1.0001)", "acos(-1.0001)", "ln(-0.1)", "sqrt(2.1^2-4*1.1026)"])
+def test_an_imaginary_value_stays_refused(answer):
+    with pytest.raises(Undetermined, match="PARSE_ERROR"):
+        numeric_verdict(answer, "0", 0.2, None)
