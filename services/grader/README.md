@@ -13,7 +13,7 @@ The only Python in Qmath (README §5.3, ADR-0017, ADR-0032): a Vercel Python fun
 - `answer`: the student's expression, at most 2 KB.
 - `answerKey`: the question's symbolic form or numeric key (string or number).
 - `tolerance` (absolute, inclusive) or `units` switch to numeric grading: the answer must evaluate to a number, optionally with a unit such as `981 cm/s^2`, which is converted to `units` before the comparison.
-- Otherwise the grading is symbolic: both sides are evaluated at seeded random points in [-3, 3] (complex values allowed), falling back to `simplify(answer - key) == 0`. Outside [-1, 1] `arcsin` and `arccos` are complex, and equal formulas can differ there: when a point differs, formulas with these functions are compared again at points where all their arguments are in [-1, 1], drawn from ranges up to [-100, 100]. If too few such points are found, or the formula is very long or deeply nested, the first result counts.
+- Otherwise the grading is symbolic: both sides are evaluated at seeded random points in [-3, 3] (complex values allowed), falling back to `simplify(answer - key) == 0`. Outside [-1, 1] `arcsin` and `arccos` are complex, and equal formulas can differ there: when a point differs and one of the formulas has these functions, they are compared again at points where the key is real, drawn from ranges up to [-100, 100]. The key alone decides these points, and the answer must agree at all of them. An answer whose `arcsin` and `arccos` cancel each other keeps the first result. So does a formula that is very long, deeply nested or slow, and a key that is real at too few points.
 
 Response `200`:
 
