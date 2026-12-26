@@ -1235,6 +1235,9 @@ tasks:
       - apps/web/features/exercises/**
       - tests/e2e/journeys/question-types.spec.ts
       - tests/e2e/journeys/full-chain.spec.ts
+      - apps/web/features/exams/stem.tsx
+      - docs/architecture/adr/ADR-0058-solution-on-request-after-a-wrong-answer.md
+      - docs/architecture/adr/README.md
     inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.3, docs/architecture/adr/ADR-0047-final-answer-first-ai-grading-no-human-review.md, docs/architecture/adr/ADR-0055-free-practice-sets.md, SRS.md#5]
     srs: [FR-LRN-01, FR-ADP-02]
     adrs: [ADR-0047, ADR-0055]
@@ -1246,6 +1249,8 @@ tasks:
       Focus: the button goes away when it is pressed, and the focus moves to the heading "Solution". A double click or a held Enter does nothing more. Put the button outside the live region of the result: in a set, SetExercises takes any button in that region for "Refresh" and asks for the grade again. The hint is announced with the result, once, and not after a reload.
       The same component is used in lessons, practice and the review, so all three change; exams do not. What counts does not change either: only the first attempt moves the mastery, and an exercise with a wrong answer counts as wrong in the summary of a set and returns tomorrow. The texts of the practice page follow in LRN-38.
       At 320 px, a long code line or a wide table in a question or a solution scrolls in its own box and not the page (exercises.css). question-types.spec.ts expects the solution after an unreadable and a wrong answer: change it to open the solution first. No API change, nothing is tracked. Update README 5.2 and 5.3. The guide for authors is right as it is: the solution can be read after every attempt.
+      The maintainer decided on 2026-12-26 that the solution may stay closed after a wrong answer until the student asks for it. Write ADR-0058 for it: it partly supersedes ADR-0047 (point 1, "after every exercise attempt") and ADR-0055 (point 2, "at once") for what the page shows, not for the API. Do not edit those two.
+      While an answer is being graded the page does not speak of a mistake, as the answer may be right: it says that the student can open the solution while waiting. Pressing the button or typing does not write the feedback again (memo on Markdown in stem.tsx), so that a screen reader does not repeat it.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
     done_when: "A student who answers wrong sees no solution in the page, tries again or opens it with one press, in Swedish and English, by keyboard and at 320 px, in a lesson, in practice and in the review; tests cover each question type, two and three options, right after wrong, wrong after right, an unreadable answer, NOT_GRADED, a grade that arrives late as right and as wrong with the solution open and closed, a reload, a failed check, a double click, and that the button in a set does not ask for a grade."
