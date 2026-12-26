@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { rebuildSummary, refreshRecommendations } from './recommendations.js';
 
 const NOW = Date.parse('2026-12-13T10:00:00Z');
-const AT = new Date(NOW).toISOString();
 const USER = '01JF9A00000000000000000001';
 const COURSE = '01JF9A0000000000000000000C';
 const T1 = '01JF9A00000000000000000T01';
@@ -29,10 +28,11 @@ describe('refreshRecommendations', () => {
     { item_id: '01JF9A000000000000000000E2', item_type: 'exercise', topic_ids: [T2] },
   ];
   const world = (existing: unknown[]) => (text: string) => {
+    if (text.includes('adaptive.practice_days')) return [];
     if (text.includes('from adaptive.mastery')) {
       return [
-        { topic_id: T1, course_id: COURSE, mastery: '0.1', source_event_at: AT },
-        { topic_id: T2, course_id: COURSE, mastery: '0.2', source_event_at: AT },
+        { topic_id: T1, course_id: COURSE, mastery: '0.1' },
+        { topic_id: T2, course_id: COURSE, mastery: '0.2' },
       ];
     }
     if (text.includes('from adaptive.topic_items')) return ITEMS;
@@ -79,6 +79,16 @@ describe('refreshRecommendations', () => {
     const upsert = find('insert into adaptive.recommendations')?.values as unknown[][];
     expect(upsert[3]).toEqual([ITEMS[1]?.item_id]);
     expect(upsert[6]).toEqual([T2]);
+  });
+
+  it('recommends the review of a strong topic once it is due', async () => {
+    const strong = (day?: string) => (text: string) => {
+      if (text.includes('adaptive.practice_days')) return day === undefined ? [] : [{ topic_id: T1, day, failed: true }];
+      return text.includes('from adaptive.mastery') ? [{ topic_id: T1, course_id: COURSE, mastery: '0.9' }] : world([])(text);
+    };
+    expect(await refreshRecommendations(fakeTx(strong('2026-12-12')).tx, USER, NOW)).toMatchObject({ reasonCode: 'REVIEW_DUE' });
+    expect(await refreshRecommendations(fakeTx(strong('2026-12-13')).tx, USER, NOW)).toBeUndefined();
+    expect(await refreshRecommendations(fakeTx(strong()).tx, USER, NOW)).toBeUndefined();
   });
 
   it('writes nothing for a student without content to recommend', async () => {
