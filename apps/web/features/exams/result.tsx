@@ -1,27 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { useSaleMessages } from '../../components/shell/module-status';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { clearLocal, loadLocal, unsentScope, type Draft } from './answers';
-import { examsApi, type ApiResult, type ExamResult, type ExamResultItem } from './api';
+import { examsApi, type ApiResult, type ExamResult, type ExamResultItem, type Problem } from './api';
 import { POLL_LIMIT_MS, pollDelay } from './clock';
 import { examMessages, problemText, type ExamMessages } from './messages';
-import { ReviewProblem, StudentAnswer, loadReview, toggleSolutions, type Review, type SolutionsState } from './review';
+import { Explanation, Grade, ReviewProblem, StudentAnswer, findPractice, loadReview, toggleSolutions, type Review, type SolutionsState } from './review';
 import { Markdown } from './stem';
-
-/** The outcome at a glance, beside the words: full marks, some, or none. Nothing while there is no score. */
-function Mark({ score, maxScore }: { score: number | undefined; maxScore: number | undefined }) {
-  if (score === undefined || !maxScore) return null;
-  const mark = score >= maxScore ? 'full' : score > 0 ? 'part' : 'none';
-  return (
-    <svg aria-hidden="true" className="qm-exam-mark" data-mark={mark} width="22" height="22" viewBox="0 0 22 22">
-      <circle cx="11" cy="11" r="11" />
-      <path d={{ full: 'M6.5 11.3l3 3 6-6.5', part: 'M6.5 11h9', none: 'M7.5 7.5l7 7m0-7l-7 7' }[mark]} />
-    </svg>
-  );
-}
+import { WrongAnswers, isWrong } from './wrong-answers';
 
 /** Every question with its grading, plus the question, the student's answer and the solution once `review` is loaded. */
 export function ResultItems({ items, review, m }: { items: ExamResultItem[]; review?: Review | undefined; m: ExamMessages }) {
@@ -33,39 +23,9 @@ export function ResultItems({ items, review, m }: { items: ExamResultItem[]; rev
           <li key={item.questionId} className="qm-panel">
             <h2>{m.question(i + 1, items.length)}</h2>
             {reviewed?.question ? <Markdown text={reviewed.question.stem} /> : null}
-            <p className="qm-exam-grade">
-              <Mark score={item.score} maxScore={item.maxScore} />
-              <span>
-                <strong>{m.status[item.status]}</strong>
-                {item.score !== undefined && item.maxScore !== undefined ? ` · ${m.points(item.score, item.maxScore)}` : null}
-              </span>
-            </p>
+            <Grade item={item} m={m} />
             {reviewed ? <StudentAnswer reviewed={reviewed} m={m} /> : null}
-            {item.feedback ? <Markdown text={item.feedback} /> : null}
-            {item.steps && item.steps.length > 0 ? (
-              <div className="qm-exam-steps" role="group" aria-label={m.steps} tabIndex={0}>
-                <table>
-                <caption>{m.steps}</caption>
-                <tbody>
-                  {item.steps.map((s, j) => (
-                    <tr key={j}>
-                      <th scope="row">
-                        <Markdown text={s.step} />
-                      </th>
-                      <td>{m.points(s.awarded, s.maxScore)}</td>
-                      <td>{s.comment ? <Markdown text={s.comment} /> : null}</td>
-                    </tr>
-                  ))}
-                </tbody>
-                </table>
-              </div>
-            ) : null}
-            {reviewed ? (
-              <>
-                <h3>{m.solution}</h3>
-                <Markdown text={reviewed.solution} />
-              </>
-            ) : null}
+            <Explanation item={item} reviewed={reviewed} m={m} />
           </li>
         );
       })}
@@ -102,23 +62,123 @@ function UnsentAnswers({ attemptId, items, m }: { attemptId: string; items: Exam
   return <UnsentView items={items} unsent={unsent} m={m} onClear={() => (clearLocal(scope), setUnsent({}))} />;
 }
 
-/** The graded questions. Solutions load on request, so the result itself stays one light call. */
-function Solutions({ locale, attemptId, items, m }: { locale: Locale; attemptId: string; items: ExamResultItem[]; m: ExamMessages }) {
-  const [state, setState] = useState<SolutionsState>({ open: false, busy: false });
-  return <SolutionsView {...{ locale, attemptId, items, m, state }} onToggle={() => void toggleSolutions(state, setState, () => loadReview(attemptId))} />;
+/** The page of practice on the course of this exam, once it is found. The result never waits for it. */
+function usePractice(locale: Locale, attemptId: string, complete: boolean): string | undefined {
+  const wanted = useShown('adaptive') && complete;
+  const [href, setHref] = useState<string>();
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    void findPractice(locale, attemptId).then((found) => {
+      if (live) setHref(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [locale, attemptId, wanted]);
+  return wanted ? href : undefined;
 }
 
-export function SolutionsView({ locale, attemptId, items, m, state, onToggle }: { locale: Locale; attemptId: string; items: ExamResultItem[]; m: ExamMessages; state: SolutionsState; onToggle: () => void }) {
+/**
+ * Drops the second click of a double click, and a held Enter, when it would press the button that took the place of the
+ * first one. The same button again counts, so quick presses of "Next" all move on, and so does a double click on it.
+ */
+function useIgnoreRepeat() {
+  // By text: "Next" is a new element at each question.
+  const last = useRef<string | null>(undefined);
+  const drop = (event: KeyboardEvent | MouseEvent) => (event.preventDefault(), event.stopPropagation());
+  return {
+    onClickCapture(event: MouseEvent) {
+      const pressed = (event.target as Element).closest('button, a')?.textContent;
+      if (event.detail > 1 && pressed !== last.current) return drop(event);
+      last.current = pressed;
+    },
+    onKeyDownCapture(event: KeyboardEvent) {
+      if (event.repeat && event.key === 'Enter') drop(event);
+    },
+  };
+}
+
+/** The graded questions, or only the wrong ones, one by one. Solutions load on request, so the result itself stays one light call. */
+function Solutions({ locale, attemptId, items, complete, m }: { locale: Locale; attemptId: string; items: ExamResultItem[]; complete: boolean; m: ExamMessages }) {
+  const [state, setState] = useState<SolutionsState>({ open: false, busy: false });
+  const [oneByOne, setOneByOne] = useState(false);
+  const wrongButton = useRef<HTMLButtonElement>(null);
+  const ignoreRepeat = useIgnoreRepeat();
+  const href = usePractice(locale, attemptId, complete);
+  const load = () => loadReview(attemptId);
+  const wrong = items.filter(isWrong).length;
+
+  function openWrong() {
+    if (state.review?.ok) return setOneByOne(true);
+    void toggleSolutions(
+      state,
+      (next) => {
+        setState({ ...next, open: false });
+        if (next.review?.ok) setOneByOne(true);
+      },
+      load,
+    );
+  }
+
+  function close() {
+    flushSync(() => setOneByOne(false));
+    wrongButton.current?.focus();
+  }
+
+  const practice = href ? (
+    <a className="qm-button qm-button-secondary qm-exam-onscreen" href={href}>
+      {m.practise}
+    </a>
+  ) : null;
+  return (
+    <div {...ignoreRepeat}>
+      {oneByOne && wrong > 0 && state.review?.ok ? (
+        <WrongAnswers items={items} review={state.review.body} practice={practice} m={m} onClose={close} />
+      ) : (
+        <SolutionsView
+          {...{ locale, attemptId, items, m, state, practice }}
+          onToggle={() => void toggleSolutions(state, setState, load)}
+          mistakes={
+            wrong > 0 ? (
+              <button type="button" ref={wrongButton} className="qm-button qm-exam-onscreen" aria-disabled={state.busy} onClick={openWrong}>
+                {m.mistakes(wrong)}
+              </button>
+            ) : null
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+interface SolutionsViewProps {
+  locale: Locale;
+  attemptId: string;
+  items: ExamResultItem[];
+  m: ExamMessages;
+  state: SolutionsState;
+  onToggle: () => void;
+  /** Stand beside the button for the solutions. */
+  mistakes?: ReactNode;
+  practice?: ReactNode;
+}
+
+export function SolutionsView({ locale, attemptId, items, m, state, onToggle, mistakes, practice }: SolutionsViewProps) {
   const problems = useSaleMessages({ ...m, premiumRequired: m.solutionsPremium, unavailable: m.solutionsUnavailable });
   const { open, busy, review } = state;
   const shown = open && review?.ok ? review.body : undefined;
   return (
     <>
-      <p>
+      {/* A question can have a maximum of 0 points, which says nothing about the answer. */}
+      {items.length > 0 && items.every((i) => i.status === 'GRADED' && i.maxScore && !isWrong(i)) ? <p className="qm-exam-onscreen">{m.allRight}</p> : null}
+      <p className={mistakes || practice ? 'qm-actions qm-exam-actions' : undefined}>
+        {mistakes}
         {/* aria-disabled, not disabled: the button keeps the keyboard focus while the solutions load. */}
         <button type="button" aria-expanded={open} aria-disabled={busy} onClick={onToggle}>
           {open ? m.hideSolutions : m.showSolutions}
         </button>
+        {practice}
       </p>
       <p role="status">{busy ? m.loading : shown ? m.solutionsShown : null}</p>
       {review && !review.ok ? <ReviewProblem problem={review.problem} locale={locale} attemptId={attemptId} m={problems} /> : null}
@@ -132,6 +192,8 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
   const m = useSaleMessages(examMessages(locale));
   const [result, setResult] = useState<ApiResult<ExamResult>>();
   const [gaveUp, setGaveUp] = useState(false);
+  /** Why the last update failed, while the result before it stays on the page. */
+  const [failed, setFailed] = useState<Problem>();
   const [run, setRun] = useState(0);
   const refresh = useCallback(() => (setGaveUp(false), setRun((n) => n + 1)), []);
 
@@ -142,8 +204,11 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
     const poll = async (attempt: number) => {
       const loaded = await examsApi.result(attemptId);
       if (!live) return;
-      setResult(loaded);
-      const grading = loaded.ok ? loaded.body.gradingStatus !== 'COMPLETE' : loaded.problem.status === 0 || loaded.problem.status >= 500;
+      const down = !loaded.ok && (loaded.problem.status === 0 || loaded.problem.status >= 500);
+      // A failed update keeps the result, and with it the question that the student is reading.
+      setResult((shown) => (down && shown?.ok ? shown : loaded));
+      setFailed(down ? loaded.problem : undefined);
+      const grading = loaded.ok ? loaded.body.gradingStatus !== 'COMPLETE' : down;
       if (!grading) return;
       if (Date.now() - started + pollDelay(attempt) > POLL_LIMIT_MS) return setGaveUp(true);
       timer = setTimeout(() => void poll(attempt + 1), pollDelay(attempt));
@@ -194,7 +259,8 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
       ) : null}
       {r.gradingStatus === 'COMPLETE' ? null : (
         <div role="status" className="qm-notice">
-          <p>{gaveUp ? m.gradingGaveUp : m.stillGrading}</p>
+          <p>{!gaveUp ? m.stillGrading : failed ? problemText(m, locale, failed) : m.gradingGaveUp}</p>
+          {failed && !gaveUp ? <p>{failed.code === 'MAINTENANCE' ? problemText(m, locale, failed) : m.updateFailed}</p> : null}
           {gaveUp ? (
             <button type="button" onClick={refresh}>
               {m.refresh}
@@ -202,7 +268,7 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
           ) : null}
         </div>
       )}
-      <Solutions locale={locale} attemptId={attemptId} items={r.items} m={m} />
+      <Solutions locale={locale} attemptId={attemptId} items={r.items} complete={r.gradingStatus === 'COMPLETE'} m={m} />
     </>
   );
 }
