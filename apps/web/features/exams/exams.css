@@ -173,6 +173,50 @@
   max-width: 40rem;
 }
 
+/* The room for a fraction or two lines of text is kept, so that the page does not jump at the first key. */
+.qm-exam-read {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 4rem;
+  padding-block: var(--qm-space-2);
+  overflow-x: auto;
+  overflow-y: hidden;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Its room stays, but a screen reader does not meet an empty box. */
+.qm-exam-read:empty {
+  visibility: hidden;
+}
+
+.qm-exam-read .katex {
+  color: var(--qm-text);
+}
+
+.qm-exam-answer:has(> .qm-exam-spoken) {
+  position: relative;
+}
+
+/* For screen readers only. */
+.qm-exam-spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* In an exercise the button goes below the formula: beside it, it would move while the student types. */
+.qm-exercise .qm-exam-answer:has(> .qm-exam-read) {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .qm-exam-problem {
   color: var(--qm-bad);
 }

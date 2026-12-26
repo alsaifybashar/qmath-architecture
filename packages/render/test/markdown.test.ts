@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formulasOf, renderInline, renderMarkdown } from '../src/markdown.js';
+import { formulasOf, headingId, renderHeading, renderInline, renderLesson, renderMarkdown } from '../src/markdown.js';
 import { splitBody } from '../src/split-body.js';
 
 describe('renderMarkdown', () => {
@@ -45,6 +45,59 @@ describe('renderMarkdown', () => {
 
   it('renders inline Markdown without a paragraph', () => {
     expect(renderInline('a *b* $c$')).toMatch(/^a <em>b<\/em> <span class="katex">/);
+  });
+});
+
+describe('lesson headings', () => {
+  const ids = (markdown: string) => renderLesson(markdown).headings.map((h) => h.id);
+
+  it.each([
+    ['Kedjeregeln', 'h-Kedjeregeln'],
+    ['Gränsvärden på  ön', 'h-Gränsvärden-på-ön'],
+    ['Gra\u0308nsva\u0308rden', 'h-Gränsvärden'],
+    ['The rule for $x_1$', 'h-The-rule-for-_24_x_5f_1_24_'],
+    ['$\\int$', 'h-_24__5c_int_24_'],
+    ['+', 'h-_2b_'],
+    ['😀', 'h-_1f600_'],
+  ])('gives %j the ID %s, in the lesson and on its own', (text, id) => {
+    expect(headingId(text)).toBe(id);
+    expect(ids(`## ${text}`)).toEqual([id]);
+  });
+
+  it('keeps headings apart that differ only in symbols or case, so a search hit opens the right one', () => {
+    const texts = ['$x+y$', '$x-y$', '$x$', '$X$', 'C', 'C++', 'a-b', 'a b', 'a_b', '∫', '∑'];
+    expect(new Set(texts.map(headingId)).size).toBe(texts.length);
+  });
+
+  it('numbers a repeated heading, the first without a number, and never like another heading', () => {
+    expect(ids('# A\n\n# A 2\n\n## A\n\n# A~2\n\n> # A')).toEqual(['h-A', 'h-A-2', 'h-A~2', 'h-A_7e_2', 'h-A~3']);
+  });
+
+  it('leaves the plain ID to the `#` heading that search lists, below an underlined one with the same text', () => {
+    expect(ids('Hej\n===\n\n## Hej\n\nHej\n---\n\n## Hej')).toEqual(['h-Hej~u', 'h-Hej', 'h-Hej~u~2', 'h-Hej~2']);
+  });
+
+  it('never lets HTML or a space into an ID', () => {
+    const texts = ['"><script>alert(1)</script>', "' onclick='x", '<img src=x onerror=alert(1)>', '&quot; &#34;', '\u202e\u200b\ud800'];
+    for (const text of texts) expect(headingId(text)).toMatch(/^h-[\p{L}\p{N}_-]+$/u);
+    expect(renderLesson(texts.map((t) => `# ${t}`).join('\n')).html).not.toMatch(/<script|<img|<h1[^>]* on/);
+  });
+
+  it('changes nothing in the HTML but the IDs, and finds headings where the page has them', () => {
+    const markdown = ['# One $x$', 'text', '- ## In a list', '', 'Under', '===', '', '#', '', ':::formula Title', '### In a formula', ':::', '', '```', '# code', '```', '', '[one][1] {{widget:0}}', '', '[1]: /en/courses'].join('\n');
+    const { html, headings } = renderLesson(markdown);
+    expect(headings.map((h) => h.id)).toEqual(['h-One-_24_x_24_', 'h-In-a-list', 'h-Under~u', 'h-In-a-formula']);
+    expect(html.replace(/(<h\d) id="[^"]+"/g, '$1')).toBe(renderMarkdown(markdown));
+    expect(renderMarkdown(markdown)).not.toContain(' id=');
+  });
+
+  it('draws a heading for a link: with its maths, without its own links', () => {
+    const html = 'See <em>this</em> on <span class="katex">';
+    for (const drawn of [renderHeading('See [*this*](/x) on $x$'), renderLesson('# See [*this*][1] on $x$\n\n[1]: /x').headings[0]?.html]) {
+      expect(drawn?.startsWith(html)).toBe(true);
+      expect(drawn).not.toContain('<a ');
+    }
+    expect(renderHeading('')).toBe('');
   });
 });
 
