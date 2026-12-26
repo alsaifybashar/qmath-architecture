@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { assertPublishable, writeOutbox } from '@qmath/events';
+import { assertPublishable } from '@qmath/events';
 import pg from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { maintenanceSource } from '../../../src/maintenance.js';
@@ -247,76 +246,6 @@ describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
           }
         }
       }
-    } finally {
-      await rollback();
-    }
-  });
-
-  it('RB-03: the runbook lists the erasure events by ID, and its replay puts the pauses right and loses no mail', async () => {
-    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
-    try {
-      const { consume } = consumerFor(dbFor('planner'), NOW_MS);
-      await emptyQueue(owner);
-      await owner.query('delete from pgmq.q_notifications_events');
-      const runbook = readFileSync(new URL('../../../../../docs/operations/runbooks/rb-03-deploy-rollback.md', import.meta.url), 'utf8');
-      const [list, replay] = [...runbook.matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1] as string) as [string, string];
-
-      // A: the version before handled the cancellation first. B: only older events and one after that time.
-      const C = id(103);
-      const D = id(104);
-      const a = erasureHistory(A, true).slice(0, 2);
-      const b = erasureHistory(B, true).slice(2);
-      // The originals of C and D still wait for notifications: in its queue, and in its dead-letter queue.
-      const c = erasureHistory(C, true).slice(1, 2);
-      const d = erasureHistory(D, true).slice(3);
-      const during = '2020-01-02T12:00:00Z';
-      for (const [e, createdAt] of [
-        [a[1], during], [a[0], '2019-12-31T12:00:00Z'], [b[0], '2019-12-31T12:00:00Z'], [b[1], '2020-01-03T00:00:00Z'], [c[0], during], [d[0], during],
-      ] as const) {
-        await writeOutbox({ query: async (text, values) => owner.query(text, values as unknown[]) as never }, 'profile', e as never);
-        await owner.query('update profile.outbox set created_at = $2, published_at = $2 where event_id = $1', [e?.meta.eventId, createdAt]);
-      }
-      await owner.query(`select pgmq.send('notifications_events', $1::jsonb), pgmq.send('notifications_events_dlq', $2::jsonb)`, [JSON.stringify(c[0]), JSON.stringify(d[0])]);
-      await previous(owner, a[1] as never);
-      await previous(owner, a[0] as never);
-      const handled = async (module: string, events: typeof a) => {
-        for (const e of events) await owner.query(`insert into ${module}.processed_events (event_id) values ($1)`, [e.meta.eventId]);
-      };
-      await handled('planner', [...a, ...c, ...d]);
-      await handled('notifications', a);
-
-      // In a savepoint, so that the step is read-only for this one statement.
-      await owner.query('savepoint readonly');
-      await owner.query('set local transaction_read_only = on');
-      const listed = await rows(owner, list.replace('2000-01-01T', '2020-01-02T').replace('2000-01-02T', '2020-01-03T'));
-      const row = (e: (typeof a)[number], waits: boolean) => ({
-        user_id: e.data.userId, event_id: e.meta.eventId, detail_type: e['detail-type'], occurred_at: e.meta.occurredAt, still_waits: waits,
-      });
-      expect(listed.slice(0, 1)).toEqual([row(a[0] as never, false)]);
-      expect(listed).toHaveLength(4);
-      expect(listed).toEqual(expect.arrayContaining([row(a[1] as never, false), row(c[0] as never, true), row(d[0] as never, true)]));
-      await owner.query('rollback to savepoint readonly');
-
-      const ids = listed.map((r) => r.event_id as string);
-      const queued = (queue: string) =>
-        rows(owner, `select message -> 'meta' ->> 'eventId' as id, headers ->> 'replay-name' as replay from pgmq.q_${queue} order by msg_id`);
-      // An unknown ID, the untouched placeholder and an empty list change nothing.
-      for (const bad of [`${ids.join(',')},${id(999)}`, 'EVENT_IDS', ' \n']) {
-        await owner.query('savepoint bad');
-        await expect(owner.query(replay.replace('EVENT_IDS', bad))).rejects.toThrow(bad.trim() === '' ? '0 IDs given' : bad.split(',').at(-1));
-        await owner.query('rollback to savepoint bad');
-      }
-      expect(await queued('planner_events')).toEqual([]);
-
-      await owner.query(replay.replace('EVENT_IDS', `\n${ids[0]},\r\n${ids[1]}\n\t${ids[2]} , ${ids[3]}\n`));
-      expect(await queued('planner_events')).toEqual(ids.map((x) => ({ id: x, replay: 'rb-03' })));
-      expect(await queued('notifications_events')).toEqual([
-        { id: c[0]?.meta.eventId, replay: null },
-        ...a.map((e) => ({ id: e.meta.eventId, replay: 'rb-03' })),
-      ]);
-      expect(await rows(owner, 'select 1 from notifications.processed_events where event_id = any ($1)', [ids])).toEqual([]);
-      expect((await consume()).body).toMatchObject({ read: 4, handled: 4 });
-      expect(await rows(owner, 'select 1 from planner.reminder_pauses where user_id = $1', [A])).toEqual([]);
     } finally {
       await rollback();
     }

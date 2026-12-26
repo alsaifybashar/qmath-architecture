@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { writeOutbox } from '@qmath/events';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import { createDispatcher, sendEmailBatch } from '../../../src/notifications/dispatcher/index.js';
 import { notificationsEventHandlers } from '../../../src/notifications/events/index.js';
 import { createModuleDb } from '../../../src/db.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
+import { consumerFor as plannerConsumer } from '../planner/support.js';
 import { consumerFor, emailJobs, emptyQueues, event, expireVisibility, id, outbox, send } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
@@ -41,7 +44,7 @@ async function setup(opts: Parameters<typeof consumerFor>[1] = {}) {
   };
   const kept = async (userId: string) =>
     (await owner.query('select kind from notifications.erasure_events where user_id = $1 order by event_at', [userId])).rows.map((r: { kind: string }) => r.kind);
-  return { ...c, owner, rollback, handle, mail, kept };
+  return { ...c, dbFor, owner, rollback, handle, mail, kept };
 }
 
 describe.skipIf(url === undefined)('erasure mails against Postgres', () => {
@@ -108,14 +111,120 @@ describe.skipIf(url === undefined)('erasure mails against Postgres', () => {
     }
   });
 
-  it('RB-03: a replay of a cancellation that the version before ignored stops the request mail that still waits', async () => {
-    const { rollback, handle, sendEmail, sent } = await setup();
+  it('RB-03: every SQL block of the runbook, run in order and then again, for all kinds of students at once', { timeout: 60_000 }, async () => {
+    let status = 422;
+    const { dbFor, owner, rollback, handle, mail, sent } = await setup({ status: () => status });
     try {
-      const [request, cancellation] = history(id(1)) as [object, object];
-      await handle([request]);
-      await handle([cancellation], { 'replay-name': 'rb-03' });
-      expect(await sendEmail()).toMatchObject({ read: 1, sent: 0, skipped: 1 });
-      expect(sent).toEqual([]);
+      const runbook = readFileSync(new URL('../../../../../docs/operations/runbooks/rb-03-deploy-rollback.md', import.meta.url), 'utf8');
+      const blocks = [...runbook.matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1] as string);
+      expect(blocks).toHaveLength(5);
+      const [tell, replay, pending, putBack, stop] = blocks as [string, string, string, string, string];
+      const rows = async (sql: string) => (await owner.query(sql)).rows as Record<string, unknown>[];
+      const planner = plannerConsumer(dbFor('planner'), Date.now());
+      const drainPlanner = async () => {
+        while (((await planner.consume()).body as { read: number }).read > 0);
+      };
+      await owner.query('delete from profile.outbox; delete from pgmq.q_planner_events; delete from pgmq.q_planner_events_dlq');
+
+      const student = async (n: number, length: number) => {
+        const userId = id(n);
+        const events = history(userId).slice(0, length);
+        for (const e of events) {
+          await writeOutbox({ query: async (text, values) => owner.query(text, values as unknown[]) as never }, 'profile', e);
+          await owner.query('update profile.outbox set published_at = now() where event_id = $1', [e.meta.eventId]);
+        }
+        return { userId, events };
+      };
+      type Events = Awaited<ReturnType<typeof student>>['events'];
+      /** The version before LRN-31 marks the event handled and keeps nothing; a request leaves an email job. */
+      const before = async (events: Events) => {
+        for (const e of events) {
+          await owner.query('insert into notifications.processed_events (event_id) values ($1)', [e.meta.eventId]);
+          if (e['detail-type'] !== 'user.deletion.requested') continue;
+          const job = { key: e.meta.eventId, userId: e.data.userId, kind: null, detailType: e['detail-type'], occurredAt: e.meta.occurredAt, data: e.data };
+          await owner.query(`select pgmq.send('notifications_email', $1::jsonb)`, [JSON.stringify(job)]);
+        }
+      };
+      const deadLetter = (e: object, queue = 'notifications_events') =>
+        owner.query('select pgmq.send($1, $2::jsonb, $3::jsonb)', [`${queue}_dlq`, JSON.stringify(e), JSON.stringify({ 'dlq-read-ct': 6 })]);
+
+      const mailed = await student(501, 2); // The newer version handled both: the mails are out.
+      status = 200;
+      await handle(mailed.events);
+      await mail();
+      expect(sent.map((m) => m.subject)).toEqual([SUBJECTS.cancelled.sv]);
+      const open = await student(502, 1); // Asked while the old version was live: the mail still waits.
+      await before(open.events);
+      const ignored = await student(503, 2); // Cancelled while the old version was live, which also left the pause.
+      await before(ignored.events);
+      await owner.query('insert into planner.reminder_pauses (user_id, erasure_request_id) values ($1, $2)', [ignored.userId, ignored.events[0]?.data.erasureRequestId]);
+      for (const e of ignored.events) await owner.query('insert into planner.processed_events (event_id) values ($1)', [e.meta.eventId]);
+      const deadCancellation = await student(504, 2);
+      await before(deadCancellation.events.slice(0, 1));
+      await deadLetter(deadCancellation.events[1] as object);
+      const again = await student(505, 3); // Cancelled, then asked again; the first cancellation is a dead letter.
+      await before([again.events[0], again.events[2]] as Events);
+      await deadLetter(again.events[1] as object);
+      const againIgnored = await student(506, 3);
+      await before(againIgnored.events);
+      const longAgo = await student(507, 2); // An hour before the rollback, when the faulty release had stopped the consumer.
+      await owner.query(`update profile.outbox set created_at = now() - interval '3 hours' where envelope -> 'data' ->> 'userId' = $1`, [longAgo.userId]);
+      await before(longAgo.events);
+      const deadMail = await student(508, 2); // Its cancellation email went to the dead letters of the old sender.
+      for (const [i, e] of deadMail.events.entries()) {
+        await owner.query(`insert into notifications.erasure_events (user_id, erasure_request_id, kind, event_at) values ($1, $2, $3, $4)`, [
+          deadMail.userId, e.data.erasureRequestId, i === 0 ? 'requested' : 'cancelled', e.meta.occurredAt,
+        ]);
+      }
+      const job = (userId: string, detailType: string, e: Events[number]) => ({ key: `${detailType}:${userId}`, userId, kind: null, detailType, occurredAt: e.meta.occurredAt, data: e.data });
+      await deadLetter(job(deadMail.userId, 'user.deletion.cancelled', deadMail.events[1] as Events[number]), 'notifications_email');
+      await deadLetter({ key: 'old', userId: id(509), kind: 'reminders', detailType: 'planner.reminder.due' }, 'notifications_email');
+
+      sent.length = 0;
+      const support = await rows(tell);
+      expect(support.map((r) => r['user_id']).sort()).toEqual([ignored.userId, longAgo.userId]);
+
+      // A replay that is stopped and started again ends the same way; a second run right away adds nothing for notifications.
+      await rows(replay);
+      const waiting = async () => (await rows('select 1 from pgmq.q_notifications_events')).length;
+      const queued = await waiting();
+      await rows(replay);
+      expect(await waiting()).toBe(queued);
+      // 17 events of 8 students; two waited as dead letters.
+      expect(await rows(stop)).toEqual([{ stopped: String(17 + 15) }]);
+      await rows(replay);
+      expect(await rows(`select headers from pgmq.q_notifications_events where not headers ? 'replay-name'`)).toEqual([{ headers: {} }, { headers: {} }]);
+      expect((await rows(pending)).length).toBe(17);
+      await handle([]);
+      await mail();
+      expect((await rows(pending)).length).toBe(17);
+      await drainPlanner();
+      expect(await rows(pending)).toEqual([]);
+      expect(await rows(putBack)).toHaveLength(1);
+      await mail();
+
+      const got = () => sent.map((m) => `${m.to[0]?.slice(0, 26).toUpperCase()} ${m.subject}`).sort();
+      const expected = [
+        `${open.userId} ${SUBJECTS.requested.sv}`,
+        `${deadCancellation.userId} ${SUBJECTS.cancelled.sv}`,
+        `${again.userId} ${SUBJECTS.requested.sv}`,
+        `${againIgnored.userId} ${SUBJECTS.requested.sv}`,
+        `${deadMail.userId} ${SUBJECTS.cancelled.sv}`,
+      ].sort();
+      expect(got()).toEqual(expected);
+      const paused = async () => (await rows('select user_id from planner.reminder_pauses order by 1')).map((r) => r['user_id']);
+      expect(await paused()).toEqual([open.userId, again.userId, againIgnored.userId]);
+      expect(await rows(`select message ->> 'detailType' as t from pgmq.q_notifications_email_dlq`)).toEqual([{ t: 'planner.reminder.due' }]);
+
+      expect(await rows(tell)).toEqual([]);
+      await rows(replay);
+      await handle([]);
+      await drainPlanner();
+      expect(await rows(pending)).toEqual([]);
+      expect(await rows(putBack)).toEqual([]);
+      await mail();
+      expect(got()).toEqual(expected);
+      expect(await paused()).toEqual([open.userId, again.userId, againIgnored.userId]);
     } finally {
       await rollback();
     }

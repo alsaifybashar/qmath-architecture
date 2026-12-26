@@ -51,66 +51,99 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
 
 ### Erasure events after a rollback to a version before LRN-31
 
-- **Trigger:** the app was rolled back to a version before LRN-31, and a newer version is live again. To check the version, take the commit of the deployment that was live during the rollback (its `deploy` run) and run the line below. No output means that this step is needed. The database cannot tell: a rollback leaves the migration in place.
+- **Trigger:** the app was rolled back to a version before LRN-31, and a newer version is live again. To check the version, take the commit of the deployment that was live during the rollback (its `deploy` run) and run the line below. No output and no error means that this step is needed. The database cannot tell: a rollback leaves the migration in place.
 
   ```sh
   git grep "'user.deletion.cancelled'" <commit> -- packages/modules/src/notifications/events/handlers.ts
   ```
 
-- **Why:** those versions ignore a cancelled erasure in notifications. The student gets no email about it, and an email that says the account will be deleted can still go out. The versions before LRN-25 can also leave the student's reminders paused.
-- **Actions:** do this as soon as the newer version is live, because an email that waits can go out at any time. Run the SQL in the Supabase SQL editor of `qmath-prod`.
+- **Why:** those versions ignore a cancelled erasure in notifications, so a waiting email can still say that the account will be deleted, and nobody tells the student that it stays. The versions before LRN-25 can also leave the student's reminders paused.
+- **Actions:** start as soon as the newer version is live, because a waiting email can go out at any time. Run each block as it is, in this order, in the Supabase SQL editor of `qmath-prod`, with "No limit" set. The blocks look at every erasure event that the outbox still has (30 days), so there is no time to fill in, and events that the faulty release left waiting are included.
 
-1. List the erasure events of the students who had one in that time. This only reads, and returns IDs, event types, times and whether notifications has still to handle the event. Replace the two times: the start is 15 minutes before the rollback, the end is when the newer version was live again. For each student it lists every erasure event that the outbox still has (30 days), in the order of the event times. No rows: stop here.
+1. List the students that support must write to. This only reads. Keep the result: after step 2 the list is empty. It has the students whose cancellation was ignored and who made no newer request.
 
    ```sql
-   select o.envelope -> 'data' ->> 'userId' as user_id, o.event_id, o.detail_type, o.envelope -> 'meta' ->> 'occurredAt' as occurred_at,
-          exists (select 1 from pgmq.q_notifications_events q where q.message -> 'meta' ->> 'eventId' = o.event_id)
-            or exists (select 1 from pgmq.q_notifications_events_dlq d where d.message -> 'meta' ->> 'eventId' = o.event_id) as still_waits
-     from profile.outbox o
-    where o.detail_type in ('user.deletion.requested', 'user.deletion.cancelled') and o.published_at is not null
-      and o.envelope -> 'data' ->> 'userId' in (
-        select w.envelope -> 'data' ->> 'userId' from profile.outbox w
-         where w.detail_type in ('user.deletion.requested', 'user.deletion.cancelled')
-           and w.created_at >= '2000-01-01T00:00:00Z' and w.created_at < '2000-01-02T00:00:00Z')
-    order by (o.envelope -> 'meta' ->> 'occurredAt')::timestamptz, o.created_at, o.event_id;
+   select distinct c.envelope -> 'data' ->> 'userId' as user_id
+     from profile.outbox c
+    where c.detail_type = 'user.deletion.cancelled' and c.published_at is not null
+      and not exists (select 1 from notifications.erasure_events k
+                       where k.user_id = c.envelope -> 'data' ->> 'userId' and k.erasure_request_id = c.envelope -> 'data' ->> 'erasureRequestId' and k.kind = 'cancelled')
+      and not exists (select 1 from notifications.tombstones t where t.user_id = c.envelope -> 'data' ->> 'userId')
+      and not exists (select 1 from (select message from pgmq.q_notifications_events union all select message from pgmq.q_notifications_events_dlq) w
+                       where w.message -> 'meta' ->> 'eventId' = c.event_id)
+      and not exists (select 1 from profile.outbox r
+                       where r.detail_type = 'user.deletion.requested' and r.envelope -> 'data' ->> 'userId' = c.envelope -> 'data' ->> 'userId'
+                         and r.envelope -> 'data' ->> 'erasureRequestId' <> c.envelope -> 'data' ->> 'erasureRequestId'
+                         and (r.envelope -> 'meta' ->> 'occurredAt')::timestamptz >= (c.envelope -> 'meta' ->> 'occurredAt')::timestamptz);
    ```
 
-2. Replay them. This writes. Put all listed `event_id` values in place of `EVENT_IDS`, separated by commas, spaces or line breaks. The block queues every event in the order of the event times, or it fails, names the IDs it does not know and changes nothing. A consumer skips an event it handled in the last 7 days, so the block forgets these IDs first. The events carry `replay-name`: the state is put right and no email is sent. Notifications gets no replay of an event that still waits there, because the original would then count as a duplicate and its email would be lost.
+2. Replay the erasure events to planner and notifications, in the order of their times. This writes, all or nothing. A consumer skips an event it handled in the last 7 days, so the block forgets the event first. A replay sends no email. An event that still waits is not replayed, because its email would be lost; if it is a dead letter, it goes back to its queue, after the replays.
 
    ```sql
    do $$
    declare
-     ids text[] := array(select id from regexp_split_to_table('EVENT_IDS', '[\s,]+') as id where id <> '');
-     unknown text[];
+     m text;
      e record;
+     waits boolean;
    begin
-     unknown := array(
-       select id from unnest(ids) as id
-        where not exists (select 1 from profile.outbox o where o.event_id = id and o.published_at is not null
-                             and o.detail_type in ('user.deletion.requested', 'user.deletion.cancelled')));
-     if cardinality(ids) = 0 or cardinality(unknown) > 0 then
-       raise exception 'nothing replayed: % IDs given, unknown: %', cardinality(ids), unknown;
-     end if;
-     for e in
-       select o.event_id, o.envelope from profile.outbox o where o.event_id = any (ids)
-        order by (o.envelope -> 'meta' ->> 'occurredAt')::timestamptz, o.created_at, o.event_id
-     loop
-       delete from planner.processed_events where event_id = e.event_id;
-       perform pgmq.send('planner_events', e.envelope, '{"replay-name": "rb-03"}'::jsonb);
-       if not exists (select 1 from pgmq.q_notifications_events q where q.message -> 'meta' ->> 'eventId' = e.event_id)
-          and not exists (select 1 from pgmq.q_notifications_events_dlq d where d.message -> 'meta' ->> 'eventId' = e.event_id) then
-         delete from notifications.processed_events where event_id = e.event_id;
-         perform pgmq.send('notifications_events', e.envelope, '{"replay-name": "rb-03"}'::jsonb);
-       end if;
+     foreach m in array array['planner', 'notifications'] loop
+       for e in
+         select event_id, envelope from profile.outbox
+          where detail_type in ('user.deletion.requested', 'user.deletion.cancelled') and published_at is not null
+          order by (envelope -> 'meta' ->> 'occurredAt')::timestamptz, created_at, event_id
+       loop
+         execute format($q$select exists (select 1 from (select message from pgmq.%I union all select message from pgmq.%I) w
+                                           where w.message -> 'meta' ->> 'eventId' = $1)$q$, 'q_' || m || '_events', 'q_' || m || '_events_dlq')
+           into waits using e.event_id;
+         if not waits then
+           execute format('delete from %I.processed_events where event_id = $1', m) using e.event_id;
+           perform pgmq.send(m || '_events', e.envelope, '{"replay-name": "rb-03"}'::jsonb);
+         end if;
+       end loop;
+       for e in execute format($q$delete from pgmq.%I where message ->> 'detail-type' in ('user.deletion.requested', 'user.deletion.cancelled')
+                                  returning message, headers$q$, 'q_' || m || '_events_dlq')
+       loop
+         perform pgmq.send(m || '_events', e.message, coalesce(e.headers, '{}'::jsonb) - 'dlq-read-ct' - 'dlq-reason');
+       end loop;
      end loop;
    end
    $$;
    ```
 
-3. After a minute, check that no new dead letters appeared. Then, and not before, re-drive `notifications_events_dlq` and `notifications_email_dlq` (RB-07): an event or a cancellation email that waited there is mailed now, and the replayed state stops it if it is no longer true.
-4. Tell the students through support that their erasure was cancelled and the account stays: those in the list of step 1 with a `user.deletion.cancelled` from that time whose `still_waits` is false. They got no email about it.
+3. After a minute, list the erasure events that are not handled yet. This only reads. Go on when there are no rows. If rows stay for 10 minutes, find the error (RB-07, diagnosis), fix it and run step 2 again.
 
-- **Rollback:** none; consumers are idempotent. Stop the replay by deleting its remaining messages (header `replay-name` = `rb-03`) from the two queues.
+   ```sql
+   select o.envelope -> 'data' ->> 'userId' as user_id, o.event_id, o.detail_type
+     from profile.outbox o
+    where o.detail_type in ('user.deletion.requested', 'user.deletion.cancelled') and o.published_at is not null
+      and not exists (select 1 from notifications.tombstones t where t.user_id = o.envelope -> 'data' ->> 'userId')
+      and (not exists (select 1 from notifications.erasure_events k
+                        where k.user_id = o.envelope -> 'data' ->> 'userId' and k.erasure_request_id = o.envelope -> 'data' ->> 'erasureRequestId'
+                          and 'user.deletion.' || k.kind = o.detail_type)
+           or exists (select 1 from (select message from pgmq.q_planner_events union all select message from pgmq.q_planner_events_dlq
+                                     union all select message from pgmq.q_notifications_events union all select message from pgmq.q_notifications_events_dlq) w
+                       where w.message -> 'meta' ->> 'eventId' = o.event_id))
+    order by (o.envelope -> 'meta' ->> 'occurredAt')::timestamptz, o.event_id;
+   ```
+
+4. Put the erasure emails that are dead letters back, and no other email. The result has one row per email. The sender drops an email that is no longer true.
+
+   ```sql
+   with back as (
+     delete from pgmq.q_notifications_email_dlq where message ->> 'detailType' in ('user.deletion.requested', 'user.deletion.cancelled') returning message
+   )
+   select pgmq.send('notifications_email', message) as email from back;
+   ```
+
+5. Support writes to the students of step 1 that the erasure is cancelled and the account stays. Before each message, support checks in the admin app that the student has no open erasure now.
+
+- **Rollback:** none; consumers are idempotent. To stop a replay, run the block below, and run step 2 again when the cause is fixed: half a replay can leave reminders paused.
+
+  ```sql
+  with a as (delete from pgmq.q_planner_events where headers ->> 'replay-name' = 'rb-03' returning 1),
+       b as (delete from pgmq.q_notifications_events where headers ->> 'replay-name' = 'rb-03' returning 1)
+  select (select count(*) from a) + (select count(*) from b) as stopped;
+  ```
 
 ## Configuration
 
