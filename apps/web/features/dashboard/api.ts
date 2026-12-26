@@ -30,6 +30,7 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
 
 export const dashboardApi = {
   dashboard: () => call<Dashboard>('/dashboard'),
+  mastery: () => call<Schemas['MasteryList']>('/mastery'),
   recommendations: () => call<{ items: Recommendation[] }>('/recommendations'),
   dismiss: (recommendationId: string, snoozeDays?: number) =>
     call<undefined>(`/recommendations/${encodeURIComponent(recommendationId)}/dismiss`, { method: 'POST', body: JSON.stringify(snoozeDays === undefined ? {} : { snoozeDays }) }),
@@ -73,7 +74,7 @@ export function studyHref(locale: string, { type, id, courseId, topicId }: Pick<
  * Topics by ID, over all courses. A topic can be missing: only those of a published item are listed. A malformed
  * one is skipped, so a bad catalogue never takes the dashboard down.
  */
-export function topicsById(catalog: Catalog): Topics {
+export function topicsById(catalog: Pick<Catalog, 'courses'>): Topics {
   const topics = catalog.courses.flatMap((c) => (Array.isArray(c.topics) ? c.topics.map((t) => ({ ...t, courseId: c.courseId })) : []));
   return new Map(topics.filter((t) => typeof t.title === 'string').map(({ topicId, title, courseId }) => [topicId, { title, courseId }]));
 }
