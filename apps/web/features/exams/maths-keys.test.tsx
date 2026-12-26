@@ -238,6 +238,26 @@ describe('the buttons below a formula', () => {
     expect(shown()).toBe('x+1^2|');
   });
 
+  it('keeps the answer after an undo, but not once the student selects it', async () => {
+    const undone = async () => {
+      await enter();
+      // The typed letter left a cursor behind it.
+      field().setSelectionRange(1, 1);
+      document.dispatchEvent(new Event('selectionchange'));
+      field().select();
+      field().dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'historyUndo' }));
+      document.dispatchEvent(new Event('selectionchange'));
+    };
+    await undone();
+    await press('Pi');
+    expect(shown()).toBe('x+1pi|');
+    await act(async () => root.render(null));
+    await undone();
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true }));
+    await press('Square root');
+    expect(shown()).toBe('sqrt(x+1)|');
+  });
+
   it('keeps the answer when the field was switched off while it had the focus', async () => {
     await open('x+1|');
     field().disabled = true;

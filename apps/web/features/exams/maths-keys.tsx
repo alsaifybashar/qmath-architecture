@@ -65,6 +65,8 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
     document.addEventListener('selectionchange', look, { signal });
     for (const event of ['keydown', 'pointermove', 'pointerup']) field.addEventListener(event, look, { signal });
     field.addEventListener('keydown', (e) => (own.current ||= (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a'), { signal });
+    // Undo brings back the selection of the browser too.
+    field.addEventListener('input', (e) => (own.current &&= !(e as InputEvent).inputType?.startsWith('history')), { signal });
     const answer = field.parentElement;
     const outside = (e: FocusEvent) => !answer?.contains(e.relatedTarget as Node | null);
     let otherWindow = false;
@@ -77,6 +79,7 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
       },
       { signal },
     );
+    document.addEventListener('focusin', (e) => (otherWindow &&= answer?.contains(e.target as Node) ?? false), { signal });
     answer?.addEventListener(
       'focusout',
       (e) => {
