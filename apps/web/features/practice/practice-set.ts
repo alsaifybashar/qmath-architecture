@@ -1,4 +1,5 @@
 import type { AdaptiveComponents, ContentComponents } from '@qmath/contracts/api';
+import { draftTime, isOthersDraft, storedTime } from '../exams/answers';
 import type { ApiResult } from '../exams/api';
 import { call, isGrading, withRetry, type Attempt, type Exercise } from '../exercises/api';
 
@@ -26,6 +27,8 @@ export interface SavedSet {
   waiting?: Attempt[];
   /** The student it belongs to, because a session can end without a sign-out. Only compared on this device. */
   owner?: string;
+  /** When it was stored, on this device's clock. */
+  at?: number;
 }
 
 export interface PracticeSet {
@@ -54,20 +57,27 @@ export function loadSaved(owner: string | undefined, courseId: string, topicId: 
   return owner !== undefined && saved?.owner === owner ? saved : undefined;
 }
 
-/** Removes the sets of other students, and those from before a set had an owner. */
-export function clearOthers(owner: string | undefined): void {
+/**
+ * Removes the sets and exercise drafts of other students, and those from before they had an owner. Only when a page is loaded, and
+ * only what is older than `since`, when `owner` was signed in: a newer one is of a student who signed in later, in another tab.
+ */
+export function clearOthers(owner: string | undefined, since = Infinity): void {
   if (owner === undefined) return;
   try {
-    for (const key of Object.keys(globalThis.localStorage)) if (key.startsWith(PREFIX) && read(key)?.owner !== owner) globalThis.localStorage.removeItem(key);
+    for (const key of Object.keys(globalThis.localStorage)) {
+      const set: Partial<SavedSet> | undefined = key.startsWith(PREFIX) ? (read(key) ?? {}) : undefined;
+      if ((set ? set.owner !== owner : isOthersDraft(key, owner)) && (set ? storedTime(set.at) : draftTime(key)) <= since) globalThis.localStorage.removeItem(key);
+    }
   } catch {
     // Blocked: nothing is stored.
   }
 }
 
+/** Not over the set of another student, who has signed in since this page was loaded. */
 export function save(owner: string | undefined, courseId: string, topicId: string | undefined, set: SavedSet): void {
-  if (owner === undefined) return;
+  if (owner === undefined || (loadAnyones(courseId, topicId)?.owner ?? owner) !== owner) return;
   try {
-    globalThis.localStorage.setItem(storageKey(courseId, topicId), JSON.stringify({ ...set, owner }));
+    globalThis.localStorage.setItem(storageKey(courseId, topicId), JSON.stringify({ ...set, owner, at: Date.now() }));
   } catch {
     // Storage full or blocked: the set works, but a reload starts a new one.
   }

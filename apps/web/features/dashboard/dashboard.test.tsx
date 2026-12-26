@@ -225,7 +225,7 @@ describe('ReviewToday', () => {
     const topics = new Map([['T1', { title: 'Limits', courseId: 'A' }]]);
     for (const locale of LOCALES) {
       const m = dashboardMessages(locale);
-      const render = (items: { topicId: string; courseId: string; exerciseIds: string[] }[]) => renderToStaticMarkup(<ReviewToday items={items} topics={topics} locale={locale} m={m} />);
+      const render = (items: { topicId: string; courseId: string; exerciseIds: string[] }[]) => renderToStaticMarkup(<ReviewToday owner="U" items={items} topics={topics} locale={locale} m={m} />);
       const html = render([{ topicId: 'T1', courseId: 'C', exerciseIds: ['E1'] }, { topicId: 'T2', courseId: 'C', exerciseIds: ['E2'] }]);
       expect(html).toContain(m.reviewHeading);
       expect(html).toContain(`href="/${locale}/practice/review">${m.startReview}</a>`);

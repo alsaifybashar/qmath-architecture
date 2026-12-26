@@ -96,7 +96,7 @@ describe('the saved set', () => {
     define('removeItem', (k: string) => Reflect.deleteProperty(storage, k));
     vi.stubGlobal('localStorage', storage);
     save('U', 'C', 'T', set);
-    expect(loadSaved('U', 'C', 'T')).toEqual({ ...set, owner: 'U' });
+    expect(loadSaved('U', 'C', 'T')).toEqual({ ...set, owner: 'U', at: expect.any(Number) });
     expect(loadSaved('U', 'C', undefined)).toBeUndefined();
     clearAllLocal();
     expect(loadSaved('U', 'C', 'T')).toBeUndefined();
@@ -113,14 +113,16 @@ describe('the saved set', () => {
     save('B', 'C', 'T2', set);
     save(undefined, 'C', 'T3', set);
     storage['qm:exam:practice:C:old'] = JSON.stringify(set);
-    storage['qm:exam:exercise:E'] = '{}';
     expect(loadSaved('B', 'C', 'T')).toBeUndefined();
     expect(loadSaved(undefined, 'C', 'T')).toBeUndefined();
     // Nobody is signed in, so it cannot tell.
     clearOthers(undefined);
-    expect(Object.keys(storage)).toHaveLength(4);
+    expect(Object.keys(storage)).toHaveLength(3);
     clearOthers('B');
-    expect(Object.keys(storage)).toEqual(['qm:exam:practice:C:T2', 'qm:exam:exercise:E']);
+    expect(Object.keys(storage)).toEqual(['qm:exam:practice:C:T2']);
+    // A's page is still open in another tab.
+    save('A', 'C', 'T2', { ...set, exerciseIds: ['X'] });
+    expect(loadSaved('B', 'C', 'T2')?.exerciseIds).toEqual(['A']);
   });
 
   it('survives blocked or broken storage', () => {

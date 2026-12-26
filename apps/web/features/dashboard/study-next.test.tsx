@@ -27,7 +27,7 @@ describe('"Study next" on the loaded dashboard', () => {
   const text = () => card()?.textContent ?? '';
   const href = () => card()?.querySelector('a')?.getAttribute('href');
   const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-  const page = (settled: boolean) => <ModuleStatusContext value={{ statuses: parseClientConfig({}), settled }}><DashboardView locale="en" /></ModuleStatusContext>;
+  const page = (settled: boolean) => <ModuleStatusContext value={{ statuses: parseClientConfig({}), settled }}><DashboardView locale="en" owner="U" /></ModuleStatusContext>;
   /** `config`: when client.json answers. */
   const show = async (given: Record<string, Answer>, config = 0) => {
     answers = { 'catalog.json': { body: catalog(false) }, '/content/v1/progress': { body: { items: [] } }, '/progress/courses/C': { body: { lessons: [] } }, ...given };
