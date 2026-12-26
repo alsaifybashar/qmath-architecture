@@ -16,11 +16,13 @@ export interface Problem {
   status: number;
   code?: string;
   message?: Record<'en' | 'sv', string>;
+  extra?: Record<string, unknown>;
 }
 
 export type ApiResult<T> = { ok: true; status: number; body: T } | { ok: false; problem: Problem };
 
 const BASE = '/api/exams/v1';
+export const SAVE_TIMEOUT_MS = 10_000;
 
 /** One same-origin call. Never throws: network failures and an unreadable 2xx body other than a 204 come back as status 0. */
 export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: typeof fetch = fetch): Promise<ApiResult<T>> {
@@ -39,7 +41,7 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
     }
     if (response.ok) return body === undefined && response.status !== 204 ? { ok: false, problem: { status: 0 } } : { ok: true, status: response.status, body: body as T };
     const p = (typeof body === 'object' && body !== null ? body : {}) as Partial<Problem>;
-    return { ok: false, problem: { status: response.status, ...(typeof p.code === 'string' ? { code: p.code } : {}), ...(p.message ? { message: p.message } : {}) } };
+    return { ok: false, problem: { status: response.status, ...(typeof p.code === 'string' ? { code: p.code } : {}), ...(p.message ? { message: p.message } : {}), ...(p.extra ? { extra: p.extra } : {}) } };
   } catch {
     return { ok: false, problem: { status: 0 } };
   }
@@ -69,8 +71,8 @@ export const examsApi = {
     call<Schemas['ExamStarted']>('/exams', { method: 'POST', headers: { 'idempotency-key': key }, body: JSON.stringify({ templateId, mode: 'timed' }) }),
   attempts: (cursor?: string) => call<ExamPage>(`/exams?limit=5${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`),
   state: (attemptId: string) => call<ExamState>(`/exams/${encodeURIComponent(attemptId)}`),
-  save: (attemptId: string, questionId: string, answer: unknown) =>
-    call<undefined>(`/exams/${encodeURIComponent(attemptId)}/answers/${encodeURIComponent(questionId)}`, { method: 'PUT', body: JSON.stringify({ answer }), signal: AbortSignal.timeout(10_000) }),
+  save: (attemptId: string, questionId: string, answer: unknown, typedAgoMs: number) =>
+    call<undefined>(`/exams/${encodeURIComponent(attemptId)}/answers/${encodeURIComponent(questionId)}`, { method: 'PUT', body: JSON.stringify({ answer, typedAgoMs }), signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) }),
   submit: (attemptId: string, key: string) =>
     call<Schemas['ExamSubmitted']>(`/exams/${encodeURIComponent(attemptId)}/submit`, { method: 'POST', headers: { 'idempotency-key': key } }),
   result: (attemptId: string) => call<ExamResult>(`/exams/${encodeURIComponent(attemptId)}/result`),
