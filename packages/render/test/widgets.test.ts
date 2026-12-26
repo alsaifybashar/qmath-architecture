@@ -83,10 +83,27 @@ describe('plotPath', () => {
     ['atan(1/(x-0.01))', 2],
     ['1/(x-0.01)', 2],
     ['floor(x/5)', 3],
+    ['(x+abs(x))^0.1', 1],
     ['tanh(1000*(x-0.01))', 1],
     ['(x-0.01)/sqrt((x-0.01)^2+0.000001)', 1],
     ['exp(3*x)', 1],
   ])('draws %s in %d pieces', (fn, pieces) => expect(plotPath(compile(fn, ['x']), -5, 5, {}).d.match(/M/g)).toHaveLength(pieces));
+
+  it.each([10, 20, 50, 100, 150])('draws floor(x) on ±%d as flat steps, each as wide as it is', (end) => {
+    const { d, sx } = plotPath(compile('floor(x)', ['x']), -end, end, {});
+    const steps = d.split('M').slice(1).map((step) => step.split('L').map((p) => p.split(' ').map(Number)));
+    expect(steps).toHaveLength(2 * end + 1);
+    steps.forEach((step, i) => {
+      expect(new Set(step.map(([, y]) => y)).size).toBe(1);
+      expect(step[0]?.[0]).toBeCloseTo(sx(i - end), 0);
+      expect(step.at(-1)?.[0]).toBeCloseTo(sx(Math.min(i + 1 - end, end)), 0);
+    });
+  });
+
+  it('draws no line across two jumps between the same samples', () => {
+    const { d } = plotPath(compile('floor(20*sin(x))', ['x']), -10, 10, {});
+    for (const piece of d.split('M').slice(1)) expect(new Set(piece.split('L').map((p) => p.split(' ')[1])).size).toBe(1);
+  });
 
   it('applies slider parameters', () => {
     expect(plotPath(compile('a*x', ['x', 'a']), 0, 1, { a: 5 }).yMax).toBeCloseTo(5, 0);
@@ -101,6 +118,8 @@ describe('slopeAt', () => {
     ['sin(100*x)', 0, 100],
     ['exp(x)', 1, Math.E],
     ['3', 2, 0],
+    ['1000*x', 0, 1000],
+    ['1000*x', 3, 1000],
   ])('%s at %d has slope %d', (fn, x, slope) => expect(slopeAt(compile(fn, ['x']), x, 10)).toBeCloseTo(slope, 4));
 
   it.each([
@@ -120,13 +139,22 @@ describe('slopeAt', () => {
     ['exp(x)', 0, 100, 1],
     ['x^2', 0.0001, 10, 0.0002],
     ['x^3', 0.01, 100, 0.0003],
-  ])('%s at %d over %d keeps its small slope', (fn, x, span, slope) => expect((slopeAt(compile(fn, ['x']), x, span) ?? NaN) / slope).toBeCloseTo(1, 2));
+    ['tanh(1000*x)', 0, 10, 1000],
+    ['tanh(100000*x)', 0, 10, 100000],
+  ])('%s at %d over %d keeps its small or steep slope', (fn, x, span, slope) => expect((slopeAt(compile(fn, ['x']), x, span) ?? NaN) / slope).toBeCloseTo(1, 2));
 
   it('still sees a corner beside large values', () => expect(slopeAt(compile('exp(x)+abs(x)', ['x']), 0, 100)).toBeUndefined());
 
   it.each([['abs(x)', 0], ['1/x', 0], ['sqrt(x)', 0], ['sqrt(abs(x))', 0], ['floor(x)', 1], ['ln(x)', -1]])('%s at %d has none', (fn, x) =>
     expect(slopeAt(compile(fn, ['x']), x, 10)).toBeUndefined(),
   );
+
+  it.each([
+    ['(x+abs(x))^(1/3)-(abs(x)-x)^(1/3)', 0],
+    ['1000+(x-3+abs(x-3))^(1/3)-(abs(x-3)-x+3)^(1/3)', 3],
+    ['(x+abs(x))^0.9-(abs(x)-x)^0.9', 0],
+    ['floor(x)+ceil(x)', 0],
+  ])('%s at %d has none, though both sides are equally steep', (fn, x) => expect(slopeAt(compile(fn, ['x']), x, 10)).toBeUndefined());
 });
 
 describe('midpointSum', () => {
@@ -164,6 +192,29 @@ describe('matrix maths', () => {
     expect(labels.map((l) => l.names)).toEqual([['e₁', 'e₂'], ['v₁']]);
     expect(margin).toBeGreaterThanOrEqual(40);
     expect(tipLabels(tips.slice(0, 1), 180).margin).toBe(28);
+  });
+
+  it('keeps every label apart and inside the picture', () => {
+    const boxes = ({ labels }: ReturnType<typeof tipLabels>) =>
+      labels.map(({ names, at: [x, y] }) => ({ left: x < 0 ? x - 32 * names.length : x, right: x < 0 ? x : x + 32 * names.length, top: y - 16, bottom: y + 4 }));
+    const apart = (tips: Parameters<typeof tipLabels>[0]) => {
+      const result = tipLabels(tips, 180);
+      const edge = 180 + result.margin;
+      expect(result.labels.flatMap((l) => l.names).sort()).toEqual(tips.map((t) => t.name).sort());
+      boxes(result).forEach((p, i, all) => {
+        expect(Math.max(-p.left, p.right, -p.top, p.bottom)).toBeLessThanOrEqual(edge);
+        for (const q of all.slice(i + 1)) expect(p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).toBe(false);
+      });
+      return result;
+    };
+    // The matrix [[1, 1], [0, 0]] with the vector [1, 0.5].
+    const { labels } = apart([{ name: 'e₁', at: [90, 0] }, { name: 'e₂', at: [90, 0] }, { name: 'v₁', at: [135, 0] }]);
+    expect(labels).toEqual([{ names: ['e₁', 'e₂'], at: [98, -6] }, { names: ['v₁'], at: [143, -28] }]);
+
+    const names = ['e₁', 'e₂', 'v₁', 'v₂', 'v₃', 'v₄'];
+    for (const [x, y] of [[180, 180], [-180, 180], [180, -180], [-180, -180], [0, 0]] as const)
+      for (const [dx, dy] of [[21, 0], [0, 21], [15, 15], [15, -15], [36, 4]] as const)
+        apart(names.map((name, i) => ({ name, at: [x - Math.sign(x || 1) * dx * i, y - Math.sign(y || 1) * dy * i] })));
   });
 
   it('draws no arrow for a vector sent to zero', () => {
