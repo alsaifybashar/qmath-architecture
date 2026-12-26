@@ -15,9 +15,10 @@ export function describeValues(x: number, curves: readonly { name: string; y: nu
   const m = renderMessages(locale);
   const value = (y: number | undefined) => {
     if (y === undefined) return m.missing;
-    return inside(y) ? formatNumber(y, locale) : m.outside(formatNumber(y, locale));
+    const text = formatNumber(y, locale, 0);
+    return inside(y) ? text : m.outside(text);
   };
-  return [`x = ${formatNumber(x, locale)}.`, ...curves.map(({ name, y }) => `${name}: ${value(y)}.`)].join('\n');
+  return [`x = ${formatNumber(x, locale, 0)}.`, ...curves.map(({ name, y }) => `${name}: ${value(y)}.`)].join('\n');
 }
 
 export function describeArea(f: Compiled, from: number, to: number, n: number, locale: RenderLocale): string {

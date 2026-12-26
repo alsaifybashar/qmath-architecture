@@ -1,10 +1,10 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { compile } from '../expr.js';
+import { compile, compileExact } from '../expr.js';
 import { formatNumber, renderMessages, type RenderLocale } from '../messages.js';
 import { curveNames, type GraphWidget } from './registry.js';
-import { PLOT, plotPaths, valueAt } from './compute.js';
+import { PLOT, plotPaths } from './compute.js';
 import { describeValues } from './describe.js';
 import { CURVES, Legend, LINE, Plot, Slider, StepSlider } from './plot.js';
 import { Caption } from './caption.js';
@@ -15,18 +15,20 @@ import { Caption } from './caption.js';
  */
 export default function Graph({ widget, locale }: { widget: GraphWidget; locale: RenderLocale }) {
   const sliders = useMemo(() => widget.sliders ?? [], [widget]);
-  const fs = useMemo(
-    () => [widget, ...(widget.curves ?? [])].map(({ fn }) => compile(fn, ['x', ...sliders.map((s) => s.name)])),
-    [widget, sliders],
-  );
+  const [fs, exact] = useMemo(() => {
+    const variables = ['x', ...sliders.map((s) => s.name)];
+    const formulas = [widget, ...(widget.curves ?? [])].map(({ fn }) => fn);
+    return [formulas.map((fn) => compile(fn, variables)), formulas.map((fn) => compileExact(fn, variables))];
+  }, [widget, sliders]);
   const [params, setParams] = useState(() => Object.fromEntries(sliders.map((s) => [s.name, s.value ?? s.min])));
   const [x, setX] = useState(widget.at);
   const { xMin, xMax } = widget;
   const { paths: [d = '', ...more], ...box } = useMemo(() => plotPaths(fs, xMin, xMax, params), [fs, xMin, xMax, params]);
   const m = renderMessages(locale);
   const names = curveNames(widget);
+  const isPlain = names.length === 1 && x === undefined;
   const title = names.length === 1 ? m.graphOf(widget.fn) : m.graphsOf(names.join('; '));
-  const values = x === undefined ? [] : fs.map((f) => valueAt((v) => f({ ...params, ...v }), x, xMax - xMin));
+  const values = x === undefined ? [] : exact.map((f) => f({ ...params, x }));
   const inside = (y: number) => Math.abs(box.sy(y) - PLOT.height / 2) < PLOT.height / 2 + 1;
   const text = x === undefined ? undefined : describeValues(x, names.map((name, i) => ({ name, y: values[i] })), inside, locale);
   return (
@@ -42,7 +44,7 @@ export default function Graph({ widget, locale }: { widget: GraphWidget; locale:
         <StepSlider
           key={s.name}
           name={s.name}
-          text={String(params[s.name])}
+          text={isPlain ? String(params[s.name]) : formatNumber(params[s.name] ?? s.min, locale, 0)}
           min={s.min}
           max={s.max}
           step={s.step ?? (s.max - s.min) / 100}
@@ -50,7 +52,7 @@ export default function Graph({ widget, locale }: { widget: GraphWidget; locale:
           onChange={(value) => setParams((p) => ({ ...p, [s.name]: value }))}
         />
       ))}
-      {x === undefined ? null : <Slider name="x" text={formatNumber(x, locale)} min={xMin} max={xMax} value={x} onChange={setX} />}
+      {x === undefined ? null : <Slider name="x" text={formatNumber(x, locale, 0)} min={xMin} max={xMax} value={x} onChange={setX} />}
       {text === undefined ? null : <output className="qm-widget-values">{text}</output>}
       <Caption text={widget.caption} />
     </figure>

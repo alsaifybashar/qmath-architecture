@@ -63,10 +63,13 @@ export function renderMessages(locale: RenderLocale): RenderMessages {
   return MESSAGES[locale];
 }
 
-/** Up to three decimals with the locale's decimal sign; very large and very small numbers as 1.235·10⁶. */
-export function formatNumber(n: number, locale: RenderLocale): string {
+/**
+ * Up to three decimals with the locale's decimal sign; very large and very small numbers as 1.235·10⁶. Anything below
+ * `noise` counts as a rounding error and becomes 0.
+ */
+export function formatNumber(n: number, locale: RenderLocale, noise = 1e-10): string {
   const size = Math.abs(n);
-  if (size < 1e-10) return '0';
+  if (size === 0 || size < noise) return '0';
   if (size >= 1e-4 && size < 1e6) {
     return n.toLocaleString(locale, { maximumFractionDigits: 3, maximumSignificantDigits: 3, roundingPriority: 'morePrecision', useGrouping: false });
   }

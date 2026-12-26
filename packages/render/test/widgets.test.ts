@@ -3,7 +3,7 @@ import { compile } from '../src/expr.js';
 import { splitBody } from '../src/split-body.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { formatNumber } from '../src/messages.js';
-import { applyMatrix, arrowPath, axisAt, determinant, matrixView, midpointSum, plotPath, plotPaths, sliderStops, slopeAt, surfaceLines, tipLabels, valueAt } from '../src/widgets/compute.js';
+import { applyMatrix, arrowPath, axisAt, determinant, matrixView, midpointSum, plotPath, plotPaths, sliderStops, slopeAt, surfaceLines, tipLabels } from '../src/widgets/compute.js';
 import { describeArea, describeMatrix, describeTangent, describeValues } from '../src/widgets/describe.js';
 import { curveNames, parseWidget, widgetKey } from '../src/widgets/registry.js';
 
@@ -28,6 +28,7 @@ describe('parseWidget', () => {
     [{ type: 'graph', fn: 'x', curves: [1, 2, 3, 4].map((n) => ({ fn: `${n}*x` })) }, 'curves: at most 3 curves besides fn'],
     [{ type: 'graph', fn: 'x', curves: [{ fn: 'x^2', label: '$x^2$' }] }, 'curves.0.label: a label is plain text'],
     [{ type: 'graph', fn: 'x', curves: [{ fn: 'x^2', label: ' ' }] }, 'curves.0.label'],
+    [{ type: 'graph', fn: 'x', curves: [{ fn: 'x^2', label: '\u200b' }] }, 'curves.0.label'],
     [{ type: 'graph', fn: 'x', curves: [{ fn: 'x^2', label: 'x' }] }, 'curves.0.label: another curve is also called "x"'],
     [{ type: 'graph', fn: 'x', at: 6 }, 'at: at must be between'],
     [{ type: 'surface', fn: 'x*t' }, 'fn'],
@@ -133,11 +134,12 @@ describe('plotPaths', () => {
   /** How much of the height the bounded curve gets. */
   const share = ({ yMin, yMax }: { yMin: number; yMax: number }, height: number) => height / (yMax - yMin);
 
-  it('draws a single curve as plotPath does', () => {
-    for (const fn of ['x^2', '1/x', 'floor(x)', 'sqrt(-1)', '3', 'exp(3*x)']) {
-      const { paths, yMin, yMax } = plot([fn]);
-      expect({ d: paths[0], yMin, yMax }).toEqual((({ d, yMin, yMax }) => ({ d, yMin, yMax }))(plotPath(compile(fn, ['x']), -5, 5, {})));
-    }
+  it('draws a single curve as it did before there were more', () => {
+    expect(plot(['x'], 0, 1).paths[0]).toMatch(/^M0\.0 360\.0L2\.0 358\.8L.*L598\.0 1\.2L600\.0 0\.0$/);
+    // Clipped at the 7th value from each end; the last sample before the pole is y = 15, at 180 - 15 * 42.
+    const { paths: [d], yMin, yMax } = plot(['1/x']);
+    expect([yMin, yMax]).toEqual([expect.closeTo(-30 / 7, 10), expect.closeTo(30 / 7, 10)]);
+    expect(d?.split('M').slice(1).map((piece) => [piece.split('L')[0], piece.split('L').at(-1)])).toEqual([['0.0 188.4', '296.0 810.0'], ['304.0 -450.0', '600.0 171.6']]);
   });
 
   it('puts all curves in one range, and applies each slider to all of them', () => {
@@ -162,42 +164,40 @@ describe('plotPaths', () => {
     expect(plot(['0', 'x^2'])).toMatchObject({ yMin: 0, yMax: 25 });
   });
 
+  it.each([
+    [['sin(x)', '1/x', '-1/x^2'], 2, 5],
+    [['sin(x)', 'exp(3*x)', 'exp(5*x)', 'exp(7*x)'], 2, 5],
+    [['1/x', '-1/x^2', '2/x^3'], 0.0103, 157],
+  ])('keeps a fifth of the height for the flattest of %j', (fns, height, end) => expect(share(plot(fns, -end, end), height)).toBeGreaterThan(0.19));
+
+  it.each([
+    [['exp(-x^2)', '0.001*x'], 10, 1],
+    [['exp(-x^2/2)/sqrt(2*pi)', 'exp(-(x/0.05)^2/2)/(0.05*sqrt(2*pi))'], 5, 7.97],
+    [['exp(-x^2)', 'exp(-(x/0.03)^2)'], 5, 1],
+  ])('never cuts off the top of a bounded curve: %j', (fns, end, top) => expect(plot(fns, -end, end).yMax).toBeGreaterThan(0.99 * top));
+
+  it.each([
+    ['1/(x-0.25)^2', '1000*x', 1],
+    ['-1/(x-0.25)^2', '1000*x', -1],
+    ['1/abs(x-0.25)', '100*x', 1],
+    ['1/x^2', '1000*x', 1],
+    ['1/(x-0.25)', '100*x', 0],
+  ])('follows %s out of the picture on both sides of its pole beside %s', (fn, other, side) => {
+    const pieces = (plot([fn, other]).paths[0] ?? '').split('M').slice(1).map((piece) => piece.split('L').map((p) => Number(p.split(' ')[1])));
+    expect(pieces).toHaveLength(2);
+    const ends = [pieces[0]?.at(-1) ?? NaN, pieces[1]?.[0] ?? NaN];
+    if (side === 0) return;
+    for (const y of ends) expect(-side * (y - 180)).toBeGreaterThan(180);
+  });
+
+  it('keeps an ordinary narrow top in one piece', () => {
+    for (const fn of ['exp(-(x-0.01)^2*1000)', 'cos(20*x)', '1/((x-0.25)^2+0.001)']) expect(plot([fn, '100*x']).paths[0]?.match(/M/g)).toHaveLength(1);
+  });
+
   it('ignores a curve without any value', () => {
     expect(plot(['sqrt(-1)', 'x'])).toMatchObject({ yMin: -5, yMax: 5 });
     expect(plot(['sqrt(-1)', 'ln(-1)'])).toMatchObject({ paths: ['', ''], yMin: -1, yMax: 1 });
   });
-});
-
-describe('valueAt', () => {
-  const at = (fn: string, x: number) => valueAt(compile(fn, ['x']), x, 10);
-
-  it.each([
-    ['x^2', 1.5, 2.25],
-    ['floor(x)', 1, 1],
-    ['floor(x)+0.5', 0, 0.5],
-    ['1-ceil(abs(x)/1000)', 0, 1],
-    ['sqrt(x)', 0, 0],
-    ['1/x', 0.1, 10],
-    ['100000*x', 0.1, 10000],
-    ['0.0001*x', 0.1, 0.00001],
-    ['1/x', 0.0001, 10000],
-    ['sin(1000*x)', 0.003, Math.sin(3)],
-  ])('%s at %d is %d', (fn, x, y) => expect(at(fn, x)).toBeCloseTo(y, 10));
-
-  it.each([
-    ['1/x', 0],
-    ['sin(x)/x', 0],
-    ['ln(x)', -1],
-    ['tan(x)', Math.PI / 2],
-    ['1/(x-0.1-0.2)', 0.3],
-    ['1/(x-0.1-0.2)^2', 0.3],
-  ])('%s at %d has none', (fn, x) => expect(at(fn, x)).toBeUndefined());
-
-  it.each([
-    ['1000000*sin(x)', Math.PI],
-    ['100000000*(sin(x)^2+cos(x)^2-1)', 1.3],
-    ['(sin(x+0.0000000001)-sin(x))/0.0000000001', Math.PI / 2],
-  ])('%s at %d is 0 and not its rounding error', (fn, x) => expect(at(fn, x)).toBe(0));
 });
 
 describe('slopeAt', () => {
@@ -329,6 +329,12 @@ describe('text alternatives', () => {
     const curves = [{ name: 'sin(x)', y: 0.4794 }, { name: 'ln(x)', y: undefined }, { name: 'g', y: 200 }];
     expect(describeValues(0.5, curves, (y) => y < 10, 'en')).toBe('x = 0.5.\nsin(x): 0.479.\nln(x): no value.\ng: 200 (outside the picture).');
     expect(describeValues(0.5, curves, (y) => y < 10, 'sv')).toBe('x = 0,5.\nsin(x): 0,479.\nln(x): saknar värde.\ng: 200 (utanför bilden).');
+  });
+
+  it('states small values, which only the other widgets take for rounding errors', () => {
+    const curves = [{ name: 'f', y: Math.exp(-25) }];
+    expect(describeValues(5, curves, () => true, 'en')).toBe('x = 5.\nf: 1.389·10⁻¹¹.');
+    expect(describeValues(5, curves, () => true, 'sv')).toBe('x = 5.\nf: 1,389·10⁻¹¹.');
   });
 
   it('names a curve by its label, or by its formula', () => {

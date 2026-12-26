@@ -39,31 +39,77 @@ function curveRange(finite: readonly number[]): Pair {
 }
 
 /**
- * One y range for all curves, from the lowest curve to the highest. A curve more than 10 times as high as the others
- * together, such as one with an asymptote, is cut off so that they keep a fifth of the height, if a quarter of it still shows.
+ * Where f rises above all bounds between a and b, whose ends lie `rise` apart from the points beside them, or undefined.
+ * `side` is -1 for a fall. The search closes in on the highest point; at a pole that has no end.
  */
-function sharedRange(curves: readonly (readonly number[])[]): Pair {
-  const known = curves.map((ys) => ys.filter(Number.isFinite).sort((a, b) => a - b)).filter((finite) => finite.length > 0);
-  const [first, ...rest] = known.map((finite) => ({ finite, range: curveRange(finite) })).sort((a, b) => a.range[1] - a.range[0] - (b.range[1] - b.range[0]));
-  let [yMin, yMax] = first?.range ?? [-1, 1];
-  for (const { finite, range: [low, high] } of rest) {
-    const height = yMax - yMin;
-    const [bottom, top] = [yMin - 2 * height, yMax + 2 * height];
-    const cut = height >= 1e-9 && high - low > 10 * height && finite.filter((y) => y >= bottom && y <= top).length >= finite.length / 4;
-    [yMin, yMax] = [Math.min(yMin, cut ? Math.max(low, bottom) : low), Math.max(yMax, cut ? Math.min(high, top) : high)];
+function findPole(f: (x: number) => number, a: number, b: number, side: 1 | -1, rise: number): number | undefined {
+  const height = (x: number) => {
+    const y = side * f(x);
+    return Number.isNaN(y) ? -Infinity : y;
+  };
+  const start = Math.max(height(a), height(b));
+  if (start === Infinity) return height(a) === Infinity ? a : b;
+  for (let i = 1; i <= 80; i++) {
+    const [left, right] = [a + (b - a) / 3, b - (b - a) / 3];
+    const [low, high] = [height(left), height(right)];
+    const top = Math.max(low, high);
+    if (top - start > 1e4 * rise) return low > high ? left : right;
+    // Most curves have an ordinary top here, and this is enough to tell.
+    if (i === 12 && top - start <= rise) return undefined;
+    if (low < high) a = left;
+    else b = right;
   }
-  return [yMin, yMax];
+  return undefined;
+}
+
+/** Whether the highest or lowest of the samples lies at a pole. */
+function hasPole(f: (x: number) => number, xs: readonly number[], ys: readonly number[]): boolean {
+  return ([1, -1] as const).some((side) => {
+    const top = ys.reduce((best, y, i) => (Number.isFinite(y) && side * y > side * (ys[best] ?? NaN) ? i : best), ys.findIndex(Number.isFinite));
+    const [a, x, b] = [xs[top - 1] ?? xs[top], xs[top], xs[top + 1] ?? xs[top]];
+    if (a === undefined || x === undefined || b === undefined) return false;
+    const beside = [ys[top - 1], ys[top + 1]].filter((y) => y !== undefined && Number.isFinite(y)) as number[];
+    const rise = Math.max(0, ...beside.map((y) => Math.abs((ys[top] ?? NaN) - y)));
+    return rise > 0 && findPole(f, a, b, side, rise) !== undefined;
+  });
+}
+
+/**
+ * One y range for all curves. The flattest curve that is not constant is the measure: a curve with a pole, and any curve
+ * more than 1000 times as high, is cut off 2 of its heights above and below it, if a quarter of that curve still shows.
+ * So the flattest keeps a fifth of the picture beside poles, and an ordinary top is never cut off.
+ */
+function sharedRange(fs: readonly ((x: number) => number)[], xs: readonly number[], curves: readonly (readonly number[])[]): Pair {
+  const height = ([low, high]: Pair) => high - low;
+  const known = curves.flatMap((ys, i) => {
+    const finite = ys.filter(Number.isFinite).sort((a, b) => a - b);
+    const [f, low, high] = [fs[i], finite[0], finite.at(-1)];
+    if (f === undefined || low === undefined || high === undefined) return [];
+    if (fs.length === 1) return [{ finite, pole: false, range: curveRange(finite) }];
+    const pole = hasPole(f, xs, ys);
+    return [{ finite, pole, range: pole ? curveRange(finite) : ([low, high] as const) }];
+  });
+  const [flattest] = known.map(({ range }) => range).filter((range) => height(range) >= 1e-9).sort((a, b) => height(a) - height(b));
+  const shown = known.map(({ finite, pole, range }): Pair => {
+    if (!flattest || !(pole || height(range) > 1000 * height(flattest))) return range;
+    const [bottom, top] = [flattest[0] - 2 * height(flattest), flattest[1] + 2 * height(flattest)];
+    if (finite.filter((y) => y >= bottom && y <= top).length < finite.length / 4) return range;
+    return [Math.max(range[0], bottom), Math.min(range[1], top)];
+  });
+  return shown.length > 0 ? [Math.min(...shown.map(([low]) => low)), Math.max(...shown.map(([, high]) => high))] : [-1, 1];
 }
 
 /**
  * Samples each y = f(x) and returns SVG paths in one PLOT-sized box, with the y range taken from the finite values and
  * the finite ones in `include`. A path breaks at gaps, jumps and asymptotes instead of drawing across them, and
- * reaches both sides of a jump, so a step narrower than two samples still shows.
+ * reaches both sides of a jump, so a step narrower than two samples still shows. Beside other curves, where the range is
+ * not its own, a path also follows its curve out of the picture; alone it stays as lessons have always shown it.
  */
 export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, params: Record<string, number>, include: readonly number[] = []): Box & { paths: string[] } {
   const xs = Array.from({ length: PLOT.samples + 1 }, (_, i) => xMin + ((xMax - xMin) * i) / PLOT.samples);
-  const curves = fs.map((f) => xs.map((x) => f({ ...params, x })));
-  let [yMin, yMax] = sharedRange(curves);
+  const ats = fs.map((f) => (x: number) => f({ ...params, x }));
+  const curves = ats.map((at) => xs.map(at));
+  let [yMin, yMax] = sharedRange(ats, xs, curves);
   const wanted = include.filter(Number.isFinite);
   [yMin, yMax] = [Math.min(yMin, ...wanted), Math.max(yMax, ...wanted)];
   if (yMax - yMin < 1e-9) [yMin, yMax] = [yMin - 1, yMax + 1];
@@ -71,14 +117,39 @@ export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, p
   const sy = (y: number) => PLOT.height - ((y - yMin) / (yMax - yMin)) * PLOT.height;
   const visible = (py: number) => Number.isFinite(py) && Math.abs(py - PLOT.height / 2) < PLOT.height * 2;
   const point = (command: 'M' | 'L', x: number, py: number) => `${command}${sx(x).toFixed(1)} ${py.toFixed(1)}`;
-  const paths = fs.map((f, curve) => {
-    const height = (x: number) => sy(f({ ...params, x }));
+  const paths = ats.map((at, curve) => {
+    const height = (x: number) => sy(at(x));
+    /** The last point of the curve on its way from x to a point far outside the picture. */
+    const edge = (command: 'M' | 'L', x: number, outside: number) => {
+      for (let i = 0; i < 40; i++) {
+        const mid = (x + outside) / 2;
+        if (visible(height(mid))) x = mid;
+        else outside = mid;
+      }
+      return point(command, x, height(x));
+    };
+    const poleBetween = (i: number) => {
+      const [y0 = NaN, y1 = NaN, y2 = NaN, y3 = NaN] = [i - 2, i - 1, i, i + 1].map((k) => curves[curve]?.[k]);
+      const rises = [y1 - y0, y2 - y3].filter(Number.isFinite);
+      const side = Math.sign(rises[0] ?? 0);
+      if ((side !== 1 && side !== -1) || rises.some((rise) => rise * side <= 0)) return undefined;
+      return findPole(at, xs[i - 1] ?? NaN, xs[i] ?? NaN, side, Math.max(...rises.map(Math.abs)));
+    };
     let d = '';
     let previous: number | undefined;
+    let outside: number | undefined;
     xs.forEach((x, i) => {
       const py = sy(curves[curve]?.[i] ?? NaN);
-      if (!visible(py)) {
+      const pole = fs.length > 1 && previous !== undefined && visible(py) ? poleBetween(i) : undefined;
+      if (!visible(py) || pole !== undefined) {
+        outside = fs.length > 1 && !Number.isNaN(py) ? (pole ?? x) : undefined;
+        if (previous !== undefined && outside !== undefined) d += edge('L', previous, outside);
         previous = undefined;
+        if (pole === undefined) return;
+      }
+      if (outside !== undefined) {
+        d += edge('M', x, outside) + point('L', x, py);
+        [previous, outside] = [x, undefined];
         return;
       }
       const jump = previous === undefined ? undefined : findJump(height, previous, x);
@@ -152,21 +223,6 @@ export function slopeAt(f: Compiled, x: number, span: number, h = span * 1e-6): 
   }
   // Zero when it is only rounding, or when it still falls towards zero with the step, as for x^3 at 0.
   return Math.abs(slope) < Math.max(rounding, Math.abs(farLeft + farRight) / 10) ? 0 : slope;
-}
-
-/**
- * f(x), or undefined where f has no value. A value made of rounding errors is not one: at a pole that x only just misses
- * it is far above the values beside it, so there is none, and at a zero it is far below them, so it is 0.
- */
-export function valueAt(f: Compiled, x: number, span: number): number | undefined {
-  const y = f({ x });
-  if (!Number.isFinite(y)) return undefined;
-  const h = span * 1e-6;
-  const beside = [x - h, x + h].map((x) => Math.abs(f({ x }))).filter(Number.isFinite);
-  if (Math.abs(y) > 1e3 * Math.max(1, ...beside)) return undefined;
-  const nearZero = beside.length === 2 && Math.abs(y) < 1e-8 * Math.min(...beside);
-  // With a step this small, only rounding is left of the differences, also close to a pole.
-  return nearZero || Math.abs(y) < roundingNear(f, x, h / 1000) ? 0 : y;
 }
 
 /** The midpoint sum of n rectangles under f from a to b; NaN when f has no value at a midpoint. */

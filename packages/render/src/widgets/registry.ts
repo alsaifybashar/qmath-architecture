@@ -34,7 +34,7 @@ const pointIssue = { path: ['at'], message: 'at must be between xMin and xMax' }
 
 const curve = z.object({
   fn: z.string().min(1),
-  label: z.string().trim().min(1).max(40).refine((s) => !s.includes('$'), 'a label is plain text, without $').optional(),
+  label: z.string().trim().max(40).regex(/[\p{L}\p{N}\p{P}\p{S}]/u, 'a label needs at least one visible character').refine((s) => !s.includes('$'), 'a label is plain text, without $').optional(),
 });
 
 const graphVariables = (w: Sliders) => ['x', ...(w.sliders ?? []).map((s) => s.name)];
