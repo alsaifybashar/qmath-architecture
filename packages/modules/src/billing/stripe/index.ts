@@ -71,6 +71,7 @@ function subscriptionSnapshot(s: Stripe.Subscription): StripeSubscriptionSnapsho
     // 0 fails the processor's parse, so a subscription without items is retried, never written.
     currentPeriodEnd: periodEnd(s) ?? 0,
     cancelAtPeriodEnd: s.cancel_at_period_end,
+    created: s.created,
   };
 }
 

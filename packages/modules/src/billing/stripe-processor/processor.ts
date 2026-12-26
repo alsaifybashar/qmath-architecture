@@ -132,17 +132,17 @@ async function apply(tx: Sql, event: StripeEventSnapshot, deps: StripeProcessorD
   if (decision.kind !== 'changed') return decision.kind;
 
   const subscriptionId = prev?.subscription_id ?? ulid();
-  const values = [subscriptionId, next.tier, next.status, next.currentPeriodEnd, next.cancelAtPeriodEnd, created];
+  const values = [subscriptionId, next.tier, next.status, next.currentPeriodEnd, next.cancelAtPeriodEnd, created, new Date(sub.created * 1000)];
   if (prev === undefined) {
     await tx.query(
       `insert into billing.subscriptions (subscription_id, tier, status, current_period_end, cancel_at_period_end,
-         stripe_event_created, user_id, stripe_subscription_id) values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+         stripe_event_created, stripe_created_at, user_id, stripe_subscription_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [...values, userId, sub.id],
     );
   } else {
     await tx.query(
       `update billing.subscriptions set tier = $2, status = $3, current_period_end = $4, cancel_at_period_end = $5,
-         stripe_event_created = $6 where subscription_id = $1`,
+         stripe_event_created = $6, stripe_created_at = $7 where subscription_id = $1`,
       values,
     );
   }

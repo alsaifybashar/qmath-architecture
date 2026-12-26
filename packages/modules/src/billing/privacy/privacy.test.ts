@@ -54,7 +54,7 @@ describe('billingPrivacy.erase', () => {
   it('deletes the user rows and only minimises invoices', async () => {
     const { tx, calls } = recorder(() => [{ n: 1 }]);
     const { deletedCounts } = await billingPrivacy.erase(tx, USER);
-    expect(deletedCounts).toEqual({ subscriptions: 1, customers: 1, invoices_minimised: 1, complimentary_grants: 1, idempotency_keys: 1 });
+    expect(deletedCounts).toEqual({ subscriptions: 1, customers: 1, invoices_minimised: 1, complimentary_grants: 1, erasure_cancellations: 1, idempotency_keys: 1 });
     for (const c of calls) expect(c.values).toEqual([USER]);
     expect(calls.find((c) => c.text.includes('billing.invoices'))?.text).toContain('update billing.invoices set user_id = null');
     expect(calls.some((c) => /delete from "?billing"?\.invoices/.test(c.text))).toBe(false);
@@ -80,6 +80,7 @@ describe.skipIf(url === undefined)('billingPrivacy against Postgres as qm_billin
       [user, ulid(`N${n}`), ulid(`C${n}`), n]);
     await client.query(`insert into billing.complimentary_grants (grant_id, user_id, until, granted_by) values ($2, $1, now() + interval '1 day', $3)`,
       [user, ulid(`G${n}`), ulid('ADM')]);
+    await client.query(`insert into billing.erasure_cancellations (user_id, erasure_request_id) values ($1, 'req-' || $2)`, [user, n]);
     await client.query(`insert into billing.idempotency_keys (scoped_key, user_id, status, body_hash, expires_at)
       values ($1 || '#k', $1, 'completed', repeat('a', 64), now() + interval '1 day')`, [user]);
   };
@@ -100,7 +101,7 @@ describe.skipIf(url === undefined)('billingPrivacy against Postgres as qm_billin
       }
 
       const first = await billingPrivacy.erase(tx, USER);
-      expect(first.deletedCounts).toEqual({ subscriptions: 1, customers: 1, invoices_minimised: 1, complimentary_grants: 1, idempotency_keys: 1 });
+      expect(first.deletedCounts).toEqual({ subscriptions: 1, customers: 1, invoices_minimised: 1, complimentary_grants: 1, erasure_cancellations: 1, idempotency_keys: 1 });
       const second = await billingPrivacy.erase(tx, USER);
       expect(Object.values(second.deletedCounts).every((n) => n === 0)).toBe(true);
 
