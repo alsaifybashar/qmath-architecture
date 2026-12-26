@@ -119,13 +119,17 @@ tasks:
       - docs/operations/sample-course/**
       - tests/e2e/admin/**
       - tests/e2e/journeys/question-types.spec.ts
-    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md]
+      - docs/operations/runbooks/rb-03-deploy-rollback.md
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md, docs/operations/runbooks/rb-03-deploy-rollback.md]
     srs: [FR-EXM-02, FR-ADM-07]
     adrs: [ADR-0045, ADR-0049]
     description: >
       Authors define the variables of LRN-04a in the question form and in the question file of the course import. The form shows the author at
       least 3 drawn examples with text, answer and solution before saving, and a clear error for a definition that LRN-04a rejects.
       Explain it with an example in the authoring guide and in the sample course.
+      Code older than LRN-04a shows such a question with a raw {{a}}. So add a step to RB-03, before the rollback of the app: when it goes back past LRN-04a, first
+      unpublish the live items whose question has variables (content.questions.variables is not null), with a read-only query that lists them, and publish them
+      again after the fix. This must be in place before the first author can write one.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules --filter=@qmath/contracts
     done_when: "An author writes a question with variables by hand and by file, sees drawn examples, and a browser test proves that a student gets such a question graded correctly."
@@ -527,4 +531,178 @@ tasks:
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/admin
     done_when: "An author changes the topics of a live exercise, students see the old ones until the new version is published, and tests cover search, catalogue, event, a second draft, a rejected draft and a version saved before this change."
+    deploys_dev: true
+
+  - id: LRN-19
+    title: "Refuse a formula question whose key the grader cannot read"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-13]
+    owns_paths:
+      - packages/modules/src/content/admin/index.ts
+      - packages/modules/src/content/admin/admin.test.ts
+      - packages/modules/test/integration/content/question-solution.test.ts
+      - apps/admin/features/cms/actions.ts
+      - apps/admin/features/cms/actions.test.ts
+      - apps/admin/features/cms/import-file.ts
+      - apps/admin/features/cms/import-file.test.ts
+      - apps/admin/features/cms/messages.ts
+      - apps/admin/features/cms/messages.test.ts
+      - docs/operations/authoring-guide.md
+      - docs/operations/launch-checklist.md
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md, docs/operations/launch-checklist.md]
+    srs: [FR-ADM-07, FR-EXM-03]
+    adrs: [ADR-0047, ADR-0049]
+    description: >
+      A symbolic question with a tolerance (also 0) or units goes to the numeric part of the grader, which reads no variables: with key x^2 even the
+      answer x^2 "could not be read", so every student gets 0. The course file import refuses these fields for symbolic; the form and the API do not.
+      (1) assertQuestion in content/admin refuses tolerance or units on a symbolic question, and the form shows the error at the field. Refuse them for constant
+      keys such as sqrt(2) too, as the import does, although the grader can read those.
+      (2) A version saved before this is refused at publish, in assertQuestionComplete, with a new name in extra.missing[] that the CMS shows in words (sv, en);
+      document it in api.md 4.11. Leave content/domain/question.ts alone: LRN-04a changes it.
+      (3) The form also accepts keys that the import refuses, such as xy, x+1) or 1/2x. In saveQuestion, use the import's own checks (unreadablePart and
+      ambiguousPart in import-file.ts) on the key that the grader uses: the symbolic form when it is filled in, else the answer key. Do not copy them.
+      (4) Questions that are already live stay live. Add a row to section 3 of the launch checklist with a read-only query on content.items and content.questions
+      that lists them (live per language: published_version_en and published_version_sv, unpublished_at null) and the fix: save without the fields, publish.
+      (5) Authoring guide: the form now checks keys, and the advice under Numeric to set the tolerance slightly larger goes, because LRN-13 counts an
+      answer exactly on the limit as right.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules
+    done_when: "An author who saves a formula question with a tolerance, units or an unreadable key sees which field to correct, an older draft with a tolerance or units cannot be published and the CMS says why, the maintainer has a query for live ones, and tests cover each case and a numeric question with both fields."
+    deploys_dev: true
+
+  - id: LRN-20
+    title: "Never send a student to a course or practice page that is empty in their language"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-16, LRN-24]
+    owns_paths:
+      - apps/web/features/dashboard/**
+      - apps/web/features/practice/**
+      - apps/web/features/lessons/views.tsx
+      - apps/web/features/lessons/messages.ts
+      - apps/web/features/lessons/lessons.test.ts
+      - apps/web/features/lessons/progress.test.tsx
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#3, docs/architecture/contracts/api.md#4.6, SRS.md#5]
+    srs: [FR-ADP-03, FR-LRN-01]
+    adrs: [ADR-0055]
+    description: >
+      Adaptive does not know languages, and an exercise goes offline with its lesson without an event. So "Study next" can name an item that the student cannot open:
+      studyHref then leads to a missing lesson or an empty practice page, and "Go to the lessons" there to a course with a title and no lessons.
+      (1) Dashboard: show the first recommendation that opens in the student's language. A lesson must be in the static outline of its course; an exercise must come
+      back from readExercises, as openReviews does it. If none opens, show the existing NextStep. Recommendations for an exam stay as they are. When a check fails or takes
+      longer than the present time limit for reviews, show the recommendation as today. A recommendation that the student put off stays put off.
+      (2) Practice page: when the loaded catalogue does not list the course (LRN-17), "Go to the lessons" leads to the course list, and "Practise the whole course" is not offered.
+      (3) Course page: an outline without lessons says that the course has no lessons in this language yet, with a link to the course list and without the practice
+      button. No new route, no change in adaptive, and the lesson page still calls no module API to render.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student who studies in English never gets a link from the dashboard to a lesson or exercise that is only live in Swedish, an old link to such a course explains itself, and tests cover a lesson and an exercise that are offline, one that opens, none that opens, and each check failing."
+    deploys_dev: true
+
+  - id: LRN-21
+    title: "Integration tests that do not depend on midnight or on the read order of a queue"
+    wave: 10
+    role: qa
+    owns_paths:
+      - packages/modules/test/integration/adaptive/routes.test.ts
+      - packages/modules/test/integration/planner/events.test.ts
+      - packages/modules/test/integration/gamification/events.test.ts
+      - packages/modules/test/integration/analytics/events.test.ts
+      - packages/modules/test/integration/notifications/events.test.ts
+      - packages/modules/test/integration/profile/events.test.ts
+      - packages/modules/test/integration/tutor/events.test.ts
+    inputs: [docs/architecture/README.md#4.4, docs/architecture/contracts/events.md#2]
+    srs: [FR-ADP-03, FR-PLN-04, FR-GAM-01]
+    description: >
+      A test that fails by chance stops the merge of unrelated work. LRN-10 (PR #371) repaired the adaptive tests; two kinds of fault are left.
+      (1) Clock: in adaptive/routes.test.ts, attempt in seed takes the real time while the test counts days from NOW_MS, so a run over midnight in
+      Stockholm moves the review dates by a day. Give each event of seed a time from NOW_MS, and look for the same mix in the other files listed here.
+      (2) Order: pgmq.read returns rows without a guaranteed order, and delivery is unordered (events.md section 2). At least two tests send several events in one batch
+      and expect a result that depends on their order: the streaks [0, 2, 3] in planner/events.test.ts, and the first final grade of attempt 40 in
+      gamification/events.test.ts. Check every batch in the files listed here. Where the order matters to the assertion, drain in steps or assert what holds in any order. Keep
+      each guard under test (duplicates, tombstones, older events) and weaken no count.
+      The exams tests belong to LRN-04a now: only report what you find there. If product code depends on the order, stop and report it. Say in the PR
+      which tests changed and how you tried reversed reads without the shared local stack.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "The listed suites pass in CI with a batch read in any order and at any time of day, no guard lost its test, and the PR lists each test that depended on order or clock."
+
+  - id: LRN-22
+    title: "Browser tests for the formula sheet and for an exam date with its course"
+    wave: 10
+    role: qa
+    depends_on: [LRN-07, LRN-09, LRN-15]
+    owns_paths: [tests/e2e/journeys/full-chain.spec.ts]
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.6, docs/architecture/README.md#5.7, docs/architecture/README.md#9, docs/operations/sample-course/README.md]
+    srs: [FR-LRN-01, FR-PLN-01, FR-ADP-03]
+    description: >
+      No browser test opens the formula sheet (LRN-07) or picks the course of an exam date (LRN-15). full-chain.spec.ts already imports and publishes the sample course,
+      whose two lessons mark a formula, so add two student steps there instead of new seed data.
+      (1) From the course page, open the formula sheet with every /api call blocked, as the search test in student.spec.ts does: it shows the formula of each lesson with its
+      title and drawn maths, the link goes back to the lesson, and the print button calls window.print. Check the Swedish page too.
+      (2) In the planner, add an exam date some days ahead and choose the sample course in the form. The Exam readiness card on the dashboard then shows the days
+      left and topics of that course, and does not ask for the course. Change the title of the exam date in the planner and check that the course stays.
+      Read titles from the sample files, as the suite does. Place the steps so that the later checks of points, streak and next lesson keep their present values. If a step
+      finds a fault in the app, report it and do not fix it here.
+    acceptance:
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "The browser suite fails when a student cannot open or print the formula sheet of a course, or when the course chosen for an exam date does not reach the dashboard."
+
+  - id: LRN-23
+    title: "Show how a typed formula is read before the student answers"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - apps/web/features/exams/typed-maths.ts
+      - apps/web/features/exams/typed-maths.test.ts
+      - apps/web/features/exams/attempt.tsx
+      - apps/web/features/exams/answer-input.test.tsx
+      - apps/web/features/exams/messages.ts
+      - apps/web/features/exams/exams.css
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/README.md#9, docs/architecture/contracts/api.md#4.3, docs/operations/authoring-guide.md, SRS.md#5]
+    srs: [FR-EXM-03, FR-LRN-01]
+    description: >
+      A student who knows the maths can lose the point on how it is typed. The grader reads 1/2x and x^1/2 as x/2, e^2x as e²·x and 10 000 as 0, and it cannot
+      read xy. Today the student sees only a line of examples and learns the rest from a wrong mark. A number with a comma or a space already shows "Read as …".
+      Do the same for symbolic answers in AnswerInput, so that exercises, practice and exams all get it: below the field, show the typed formula drawn as maths, exactly as the grader
+      reads it. Write a small pure function from the typed text to LaTeX or to "cannot be read", with the rules of parse in services/grader/api/grade.py (functions, π, ·, ×, −, ² and ³,
+      implied products, powers from the right, decimal commas, the base in log(8, 2)), and draw it with the Markdown component in stem.tsx. No eval, no new dependency, no call to a server.
+      When the text cannot be read, say so in calm words and name the part; half-typed text such as x^ is no error. The answer is still saved and sent as typed, and the preview never says whether it is right.
+      If the function is not sure how the grader reads something, it shows no preview: a wrong preview is worse than none. Take the expected values of the test table from the
+      real grader and say so in the test. Long formulas scroll inside the field's box on a phone, and a screen reader is not interrupted at every key.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student who types 1/2x sees one half times x and can correct it to 1/(2x) before answering, in exercises and in exams, in both languages, and tests cover each row of the authoring guide's table of what works and what does not."
+    deploys_dev: true
+
+  - id: LRN-24
+    title: "Contents of a lesson, and search that opens it at the right heading"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - packages/render/src/markdown.ts
+      - packages/render/src/lesson-body.tsx
+      - packages/render/src/index.ts
+      - packages/render/test/**
+      - apps/web/features/search/**
+      - apps/web/features/lessons/views.tsx
+      - apps/web/features/lessons/messages.ts
+      - apps/web/features/lessons/lessons.css
+      - apps/web/features/lessons/lessons.test.ts
+      - apps/web/features/lessons/progress.test.tsx
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/architecture/contracts/api.md#3, SRS.md#5]
+    srs: [FR-LRN-01, NFR-02]
+    description: >
+      Search finds a lesson by a heading and shows that heading, but the link opens the top of the lesson, and a long lesson has no list of its parts.
+      (1) Give each heading in a lesson body an ID made from its text by one function in @qmath/render, which the search uses too, so search.json does not change. The same
+      heading twice in a lesson gets different IDs, and a search hit opens the first. An ID never clashes with an ID of the page. Exercise texts, solutions and the
+      formula sheet get no IDs, because several of them share a page.
+      (2) A lesson with at least three headings shows "In this lesson" above the text: links to its headings, with their maths drawn. It is folded on a phone.
+      (3) A heading in a search hit is a link to that place. The lesson is drawn in the browser after the page has loaded, so scroll to the part of the address after # once the body is there, and
+      move the keyboard focus to that heading. Respect reduced motion. An unknown part opens the lesson at the top.
+      The CMS preview uses the same renderer and must look as before. Everything works with every API down.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+    done_when: "A student who searches for a heading lands on it, can jump between the parts of a long lesson by mouse and keyboard in both languages, a short lesson looks as before, and tests cover maths, å, ä and ö, and the same heading twice."
     deploys_dev: true
