@@ -71,6 +71,8 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
             set={set.body}
             savedAs={[owner, REVIEW, undefined]}
             due={set.body.saved.due.map((t, i) => ({
+              courseId: t.courseId,
+              title: topics?.get(t.topicId)?.title,
               name: topics?.get(t.topicId)?.title ?? dashboardMessages(locale).topic(i + 1),
               href: practiceHref(locale, t.courseId, t.topicId),
               exerciseIds: t.exerciseIds,

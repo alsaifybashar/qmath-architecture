@@ -40,6 +40,13 @@ export function studyDays(examAt: string, weekdays: readonly number[], now: Date
   return days;
 }
 
+/** An exam at 00:00 has a date but no known time, as in `isAhead`: only the next day comes after it. */
+export function isAfterExam(dueAt: string, examAt: string): boolean {
+  const exam = new Date(examAt);
+  const noTime = exam.getTime() === new Date(exam.getFullYear(), exam.getMonth(), exam.getDate()).getTime();
+  return noTime ? daysLeft(dueAt, exam) > 0 : Date.parse(dueAt) > exam.getTime();
+}
+
 /** Spreads the lessons, in their order, evenly over the days: at most one session a day, and none without a lesson. */
 export function makePlan(lessons: readonly string[], days: readonly Date[], time: string, more: (rest: number) => string): Plan {
   const practice = days.length >= 3 ? days.at(-1) : undefined;

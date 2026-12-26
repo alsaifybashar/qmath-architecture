@@ -1,3 +1,20 @@
 .qm-notice + .qm-exercises {
   margin-top: 1.25rem;
 }
+
+.qm-read-about a {
+  min-width: 0;
+  padding-block: 0.625rem;
+  overflow-wrap: anywhere;
+}
+
+/* As wide with either text. */
+.qm-to-lesson {
+  justify-content: center;
+  min-width: 11.5rem;
+}
+
+/* The name of a topic without a lesson is plain text. */
+[aria-labelledby='qm-set-result'] a:not([href]):hover {
+  color: inherit;
+}
