@@ -1,0 +1,108 @@
+import type { AdminIdentity } from '@qmath/authz';
+import type { EventData } from '@qmath/contracts/events';
+import { ulid } from '@qmath/server';
+import { describe, expect, it } from 'vitest';
+import { createContentAdmin } from '../../../src/content/admin/index.js';
+import { createExamContentSource } from '../../../src/content/exam-source/index.js';
+import { createContentPublisher } from '../../../src/content/publisher/index.js';
+import { drainSymbolic } from '../../../src/exams/symbolic/index.js';
+import type { GradeRequest } from '../../../src/exams/symbolic/index.js';
+import { projectPublished } from '../../../src/exams/templates/projection.js';
+import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
+import { signIn } from '../profile/support.js';
+import { call, contractErrors, examsApi, id, SYSTEM } from './support.js';
+
+// QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
+const url = process.env['QMATH_TEST_DATABASE_URL'];
+const NOW_MS = Math.floor(Date.now() / 1000) * 1000;
+const both = (text: string) => ({ en: text, sv: text });
+const variables = [{ name: 'a', min: 2, max: 99, step: 1 }, { name: 'b', min: 2, max: 99, step: 1 }];
+
+describe.skipIf(url === undefined)('random numbers in exam questions (LRN-04a)', () => {
+  it('publishes the definition, draws numbers per attempt, and grades and explains each attempt with its own', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await owner.query('delete from pgmq.q_exams_symbolic');
+      const author: AdminIdentity = { adminId: ulid(), groups: ['cms-editor'] };
+      const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
+      const cms = createContentAdmin(dbFor('content'));
+      const { courseId } = await cms.createCourse(author, { title: both('Synthetic course') });
+      const { topicId } = await cms.createTopic(author, courseId, { title: both('Sums') });
+      const publish = createContentPublisher({
+        db: dbFor('content'),
+        store: { putPublic: async () => undefined, putPremium: async () => undefined, putPrivate: async () => undefined },
+        purge: async () => undefined,
+      });
+
+      /** The CMS cannot save variables yet (LRN-04b), so the test puts them in the saved question. */
+      const live = async (type: 'numeric' | 'symbolic', stem: string, key: string, solution: string) => {
+        const { questionId } = await cms.createExamQuestion(author, courseId, {
+          type, stem: both(stem), answerKey: type === 'numeric' ? 1 : 'x', solution: both(solution), topicIds: [topicId],
+        });
+        await cms.submitVersion(author, questionId, 1);
+        await cms.approveVersion(approver, questionId, 1);
+        const define = (answerKey: string) =>
+          owner.query('update content.questions set variables = $2, answer_key = $3 where question_id = $1', [questionId, JSON.stringify(variables), JSON.stringify(answerKey)]);
+        const send = () => cms.publishVersion(approver, questionId, 1, { correlationId: 'corr-lrn-04a' });
+        await define(`${key} + 1/(a - 50)`);
+        await expect(send()).rejects.toMatchObject({ code: 'CONFLICT', extra: { missing: ['variables'] } });
+        await define(key);
+        const exercise = ulid();
+        await owner.query(`insert into content.items (id, course_id, item_type, question_id, created_by) values ($1, $2, 'exercise', $3, $4)`, [exercise, courseId, questionId, author.adminId]);
+        await expect(send()).rejects.toMatchObject({ code: 'CONFLICT', extra: { missing: ['examOnly'] } });
+        await owner.query('delete from content.items where id = $1', [exercise]);
+        await send();
+        expect((await publish()).succeeded).toBe(1);
+        const published = { itemType: 'examQuestion', itemId: questionId, version: 1, courseId, topicIds: [topicId], locales: ['en', 'sv'] } as EventData<'content.published'>;
+        await dbFor('exams').run(SYSTEM, (tx) => projectPublished(tx, published, createExamContentSource(dbFor('content'))));
+        return questionId;
+      };
+      const numeric = await live('numeric', 'Compute {{a}} * {{b}}', 'a*b', '{{a}} * {{b}} = {{a*b}}');
+      const symbolic = await live('symbolic', 'Expand {{a}}(x + {{b}})', 'a*x + a*b', '{{a}}x + {{a*b}}');
+      const template = id(440);
+      await owner.query(
+        `insert into exams.templates (template_id, course_id, version, title, duration_sec, question_count, pass_ratio)
+         values ($1, $2, 1, '{"en": "Exam", "sv": "Tenta"}', 600, 2, 0.5)`,
+        [template, courseId],
+      );
+
+      const api = examsApi(dbFor('exams'), NOW_MS);
+      const t = (await signIn(owner, NOW_MS, 'lrn-04a-params')).token();
+      type Shown = { questionId: string; stem: string }[];
+      const numbers = (questions: Shown, questionId: string) => (questions.find((q) => q.questionId === questionId)?.stem.match(/\d+/g) ?? []).map(Number) as [number, number];
+      const start = async (n: number) => {
+        const started = await call(api.startExam, '/exams', { token: t, key: id(n), body: { templateId: template, mode: 'timed' } });
+        expect(contractErrors('ExamStarted', started.body)).toEqual([]);
+        expect(JSON.stringify(started.body)).not.toMatch(/\{\{|variables|answer|solution|params/i);
+        return started.body as { attemptId: string; questions: Shown };
+      };
+      const attempts = [await start(441), await start(442)];
+
+      // The question changes while both attempts run: they keep the text, key and solution they started with.
+      await owner.query(`update exams.question_bank set version = 2, stem = '{"en": "New", "sv": "Ny"}', answer_key = '"a"', solution = '{"en": "New", "sv": "Ny"}' where course_id = $1`, [courseId]);
+
+      for (const [n, { attemptId, questions }] of attempts.entries()) {
+        const state = await call(api.getExam, '', { token: t, params: { attemptId } });
+        expect((state.body as { questions: Shown }).questions).toEqual(questions);
+        const [a, b] = numbers(questions, numeric);
+        const [c, d] = numbers(questions, symbolic);
+        const save = (questionId: string, answer: unknown) => call(api.saveExamAnswer, '', { method: 'PUT', token: t, body: { answer }, params: { attemptId, questionId } });
+        await save(numeric, a * b);
+        await save(symbolic, 'x');
+        await call(api.submitExam, '', { token: t, key: id(443 + n), params: { attemptId } });
+
+        const asked: GradeRequest[] = [];
+        await drainSymbolic({ db: dbFor('exams'), grader: { available: () => true, grade: async (r) => (asked.push(r), { verdict: 'INCORRECT', reason: null }) } });
+        expect(asked).toEqual([{ answer: 'x', answerKey: `(${c})*x + (${c})*(${d})`, tolerance: null, units: null }]);
+
+        const result = await call(api.getExamResult, '', { token: t, params: { attemptId } });
+        expect(result.body).toMatchObject({ gradingStatus: 'COMPLETE', score: 1, maxScore: 2 });
+        const review = await call(api.getExamReview, '', { token: t, params: { attemptId } });
+        const solutions = Object.fromEntries((review.body as { items: { questionId: string; solution: string }[] }).items.map((i) => [i.questionId, i.solution]));
+        expect(solutions).toEqual({ [numeric]: `${a} * ${b} = ${a * b}`, [symbolic]: `${c}x + ${c * d}` });
+      }
+    } finally {
+      await rollback();
+    }
+  }, 60_000);
+});

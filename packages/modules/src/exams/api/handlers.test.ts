@@ -386,7 +386,7 @@ function examDb(over: Record<string, unknown> = {}) {
     if (text.includes('for update of a')) {
       return exam ? [{ template_id: TEMPLATE, course_id: COURSE, pass_ratio: '0.5', created_at: exam['created_at'], submitted_at: new Date(NOW) }] : [];
     }
-    if (text.includes('q.topic_ids')) {
+    if (text.includes('topic_ids from exams.attempt_items')) {
       return [
         { status: 'GRADED', score: '1', max_score: '1', topic_ids: ['01JF9A00000000000000000T0P'] },
         { status: 'PENDING_SYMBOLIC', score: null, max_score: '1', topic_ids: ['01JF9A00000000000000000T0P'] },
@@ -444,9 +444,31 @@ describe('POST /v1/exams', () => {
     expect([...ids].sort()).toEqual([Q1, Q2]);
     expect(items?.values.slice(1, 3)).toEqual([USER, 'b2c']);
     expect(items?.values[4]).toEqual(ids.map((id) => (id === Q1 ? 1 : 3)));
+    expect(items?.values[6]).toEqual(['{}', '{}']);
     const seed = calls.find((c) => c.text.includes('insert into exams.attempts'))?.values[5];
     expect(seed).toMatch(/^-?\d+$/);
     expect(outbox(calls)).toMatchObject([{ 'detail-type': 'exam.started', data: { userId: USER, courseId: COURSE, mode: 'timed', questionCount: 2 } }]);
+  });
+
+  it('draws the numbers of a question with variables, stores them with the key, and shows only the text', async () => {
+    const base = examDb().respond;
+    const drawn = {
+      type: 'numeric', stem: { en: 'What is {{a}} + 1?', sv: 'Vad är {{a}} + 1?' }, answer_key: 'a + 1', symbolic_form: null, solution: { en: '{{a + 1}}', sv: '{{a + 1}}' },
+      tolerance: null, units: null, variables: [{ name: 'a', min: 100, max: 900, step: 1 }],
+    };
+    const { api, calls } = setup((text, values) => {
+      const rows = base(text, values);
+      return text.includes('with ordinality d(id, ord)') ? (rows as { question_id: string }[]).map((r) => (r.question_id === Q1 ? { ...r, ...drawn } : r)) : rows;
+    });
+    const { result } = await start(api, { mode: 'timed', templateId: TEMPLATE });
+    expect(contractErrors('ExamStarted', result?.body)).toEqual([]);
+    const { questions } = result?.body as { questions: { questionId: string; stem: string }[] };
+    const at = questions.findIndex((q) => q.questionId === Q1);
+    const a = Number(/^What is (\d{3}) \+ 1\?$/.exec(questions[at]?.stem ?? '')?.[1]);
+    expect(questions[at]).toEqual({ questionId: Q1, type: 'numeric', stem: `What is ${a} + 1?`, maxScore: 1 });
+    const stored = calls.find((c) => c.text.includes('insert into exams.attempt_items'))?.values[6] as string[];
+    expect(JSON.parse(stored[at] as string)).toMatchObject({ stem: { sv: `Vad är ${a} + 1?` }, answer_key: a + 1, solution: { en: String(a + 1) } });
+    expect(stored[1 - at]).toBe('{}');
   });
 
   it('refuses a missing key, bad bodies, unknown and premium templates, and a reused key', async () => {
