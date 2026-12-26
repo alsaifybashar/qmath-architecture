@@ -2,6 +2,7 @@ import { eraseEventTraces } from '@qmath/events';
 import type { ConsumedEvent, EventHandlers, HandlerContext, Sql } from '@qmath/events';
 import type { DetailType } from '@qmath/contracts/events';
 import { applyConfigDeployed } from '../../maintenance.js';
+import { lockErasureState } from '../dispatcher/erasure.js';
 import { notificationsPrivacy } from './privacy.js';
 import { emitErasureCompleted, emitExportPartReady } from './producers.js';
 
@@ -44,13 +45,29 @@ export function notificationsEventHandlers(deps: { notify: Notify; writeExportPa
       await deps.notify(tx, { userId, kind, detailType: event.detailType, event } as Notification);
     };
 
+  // events.md §6.1: the two events arrive in any order. Each is kept, also from a replay, and mailed the first time it
+  // is seen; the email sender then drops a mail that a later event has made untrue.
+  const erasure =
+    <K extends 'user.deletion.requested' | 'user.deletion.cancelled'>(kind: 'requested' | 'cancelled') =>
+    async (event: ConsumedEvent<K>, ctx: HandlerContext) => {
+      const { userId, erasureRequestId } = event.data;
+      await lockErasureState(ctx.tx, userId);
+      const { rows } = await ctx.tx.query(
+        `insert into notifications.erasure_events (user_id, tenant_id, erasure_request_id, kind, event_at) values ($1, $2, $3, $4, $5)
+         on conflict do nothing returning 1`,
+        [userId, event.meta.tenantId, erasureRequestId, kind, event.meta.occurredAt],
+      );
+      if (rows.length > 0) await notify<K>(null)(event, ctx);
+    };
+
   return {
     'user.created': notify(null),
     // Locale, timezone and display name live in profile; the dispatcher reads them through profile's interface at send
     // time, so there is no copy to update.
     'user.updated': async () => undefined,
     'user.suspended': notify(null),
-    'user.deletion.requested': notify(null),
+    'user.deletion.requested': erasure('requested'),
+    'user.deletion.cancelled': erasure('cancelled'),
     'user.export.ready': notify(null),
     'planner.reminder.due': (event, ctx) => notify<'planner.reminder.due'>(event.data.kind === 'digest' ? 'digest' : 'reminders')(event, ctx),
     'study.streak.at-risk': notify('reminders'),

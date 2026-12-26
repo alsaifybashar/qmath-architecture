@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { ModuleDb } from '../../db.js';
 import type { NotificationKind } from '../events/handlers.js';
 import { EMAIL_QUEUE } from './dispatcher.js';
+import { isStaleErasureMail } from './erasure.js';
 import { EmailUnavailableError } from './resend.js';
 import type { SendEmail } from './resend.js';
 import { isNotifiedType, render } from './templates.js';
@@ -59,8 +60,8 @@ export const addressHash = (email: string): Buffer => createHash('sha256').updat
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
- * Sends one batch from `notifications_email`. Each job is checked at send time against tombstones, the student's
- * preference for its kind and the suppression list, then sent with the job key as idempotency key and deleted. A failed
+ * Sends one batch from `notifications_email`. Each job is checked at send time against later erasure events, tombstones,
+ * the student's preference for its kind and the suppression list, then sent with the job key as idempotency key and deleted. A failed
  * send leaves the job for a retry after the visibility timeout; after 5 reads `read_events` moves it to
  * `notifications_email_dlq` for re-drive. After the first unavailable error no job in the batch reaches the provider,
  * but jobs that need no send (tombstoned, opted out, suppressed) are still dropped instead of waiting behind it.
@@ -115,6 +116,7 @@ async function deliver(tx: Sql, deps: EmailSenderDeps, msgId: string, job: z.inf
   if (job.userId === null) {
     to = deps.opsAddress ? { email: deps.opsAddress, locale: 'en' } : null;
   } else {
+    if (await isStaleErasureMail(tx, job.userId, job)) return done('skipped');
     if ((await tx.query('select 1 from notifications.tombstones where user_id = $1', [job.userId])).rows.length > 0) return done('skipped');
     if (job.kind !== null) {
       const { rows } = await tx.query<{ allowed: boolean }>(`select (${PREF[job.kind]}) as allowed from notifications.preferences where user_id = $1`, [job.userId]);

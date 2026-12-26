@@ -117,6 +117,8 @@ export const send = (owner: pg.Client, envelope: EventEnvelope | object, headers
 const SOURCES: Partial<Record<DetailType, Parameters<typeof buildEnvelope>[0]>> = {
   'user.created': 'profile',
   'user.consent.changed': 'profile',
+  'user.deletion.requested': 'profile',
+  'user.deletion.cancelled': 'profile',
   'user.deleted': 'profile',
   'user.export.requested': 'profile',
   'exam.graded': 'exams',

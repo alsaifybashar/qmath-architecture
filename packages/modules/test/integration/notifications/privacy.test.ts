@@ -23,7 +23,8 @@ describe.skipIf(url === undefined)('notifications GDPR participant and retention
       });
       for (const uid of [A, B]) await send(owner, event('payment.failed', { userId: uid }));
       await owner.query(`insert into notifications.suppressions (suppression_id, address_sha256, reason) values ($1, $2, 'bounce')`, [id(90), addressHash('a@example.invalid')]);
-      expect((await consume()).body).toMatchObject({ handled: 2 });
+      await send(owner, event('user.deletion.requested', { userId: A, erasureRequestId: ERASURE }));
+      expect((await consume()).body).toMatchObject({ handled: 3 });
 
       await send(owner, event('user.export.requested', { userId: A, exportRequestId: EXPORT }));
       expect((await consume()).body).toMatchObject({ handled: 1 });
@@ -40,10 +41,11 @@ describe.skipIf(url === undefined)('notifications GDPR participant and retention
       await send(owner, event('payment.failed', { userId: A }));
       expect((await consume()).body).toMatchObject({ read: 3, handled: 1, duplicate: 1, tombstoned: 1 });
       expect(await outbox(owner, 'gdpr.erasure.completed', A)).toEqual([
-        { erasureRequestId: ERASURE, userId: A, module: 'notifications', deletedCounts: { inbox: 1, preferences: 1, idempotency_keys: 1, email_jobs: 1, outbox: 0 } },
+        { erasureRequestId: ERASURE, userId: A, module: 'notifications', deletedCounts: { inbox: 1, preferences: 1, erasure_events: 1, idempotency_keys: 1, email_jobs: 2, outbox: 0 } },
       ]);
       expect(await inboxOf(owner, A)).toEqual([]);
       expect((await owner.query('select 1 from notifications.preferences where user_id = $1', [A])).rows).toEqual([]);
+      expect((await owner.query('select 1 from notifications.erasure_events where user_id = $1', [A])).rows).toEqual([]);
       expect((await owner.query('select 1 from notifications.tombstones where user_id = $1', [A])).rows).toHaveLength(1);
       expect(await emailJobs(owner)).toEqual([`payment.failed:${B}`]);
       expect(await inboxOf(owner, B)).toHaveLength(1);
