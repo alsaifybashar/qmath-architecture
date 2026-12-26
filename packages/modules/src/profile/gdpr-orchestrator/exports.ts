@@ -40,13 +40,13 @@ const exportKeys = (exportRequestId: string, participants: readonly string[]) =>
   archiveKey(exportRequestId),
 ];
 
-const README = `Qmath – your personal data / dina personuppgifter
+const README = `Formla – your personal data / dina personuppgifter
 
-EN: This archive holds the personal data Qmath keeps about you (GDPR Art. 15), one JSON file per part of the
+EN: This archive holds the personal data Formla keeps about you (GDPR Art. 15), one JSON file per part of the
 service. profile.json holds your account, settings and consent history. The download link works for 15 minutes,
-and the archive is deleted 7 days after it was made. Questions: contact Qmath support.
+and the archive is deleted 7 days after it was made. Questions: contact Formla support.
 
-SV: Arkivet innehåller de personuppgifter Qmath har om dig (GDPR art. 15), en JSON-fil per del av tjänsten.
+SV: Arkivet innehåller de personuppgifter Formla har om dig (GDPR art. 15), en JSON-fil per del av tjänsten.
 profile.json innehåller ditt konto, dina inställningar och din samtyckeshistorik. Nedladdningslänken gäller i
 15 minuter, och arkivet raderas 7 dagar efter att det skapades. Frågor: kontakta Qmaths support.
 `;

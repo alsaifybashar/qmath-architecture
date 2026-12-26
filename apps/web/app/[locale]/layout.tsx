@@ -30,7 +30,7 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
             <circle cx="12" cy="12" r="10" />
             <path d="M12 6.5c4.5 0 5.5 3 5.5 5.5s-2 5.5-5.5 5.5-5.5-2.5-5.5-5.5M17 17l7 7" />
           </svg>
-          Qmath
+          Formla
         </a>
         <LanguageSwitch locale={locale} messages={nav} />
       </header>

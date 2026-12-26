@@ -46,7 +46,7 @@ describe.skipIf(url === undefined)('notifications email through profile.recipien
       expect(await sendEmail()).toMatchObject({ read: 6, sent: 3, skipped: 3, failed: 0 });
       expect(sent.map((s) => [s.to[0], s.subject]).sort()).toEqual([
         ['new@example.test', 'Din betalning misslyckades'],
-        ['student@example.test', 'Welcome to Qmath'],
+        ['student@example.test', 'Welcome to Formla'],
         ['student@example.test', 'Your payment failed'],
       ]);
       expect(await emailJobs(owner)).toEqual([]);

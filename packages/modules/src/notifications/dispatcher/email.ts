@@ -132,7 +132,7 @@ async function deliver(tx: Sql, deps: EmailSenderDeps, msgId: string, job: z.inf
   const subject = message.title[to.locale];
   const body = message.body[to.locale];
   const footer =
-    to.locale === 'sv' ? 'Du kan ändra vilka mejl du får under Inställningar i Qmath.' : 'You can change which emails you get under Settings in Qmath.';
+    to.locale === 'sv' ? 'Du kan ändra vilka mejl du får under Inställningar i Formla.' : 'You can change which emails you get under Settings in Formla.';
   const headers: Record<string, string> = {};
   const secret = deps.unsubscribeSecret().current;
   if (job.userId !== null && job.kind !== null && secret !== '') {
