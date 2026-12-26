@@ -1,0 +1,113 @@
+/* The lesson widgets, for the student app and the CMS preview. */
+
+/* Defaults for an app without the student app's design tokens (the admin console). At zero specificity, so tokens.css always wins. */
+:where(:root) {
+  --qm-text: currentColor;
+  --qm-muted: #4b5563;
+  --qm-border: #6b7280;
+  --qm-hairline: #d1d5db;
+  --qm-accent: #b45309;
+  --qm-good: #15803d;
+  --qm-text-sm: 0.9375rem;
+  --qm-text-md: 1rem;
+  --qm-space-2: 0.5rem;
+  --qm-space-3: 0.75rem;
+  --qm-space-4: 1rem;
+  --qm-space-6: 1.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :where(:root) {
+    --qm-muted: #d1d5db;
+    --qm-border: #9ca3af;
+    --qm-hairline: #4b5563;
+    --qm-accent: #f2a65a;
+    --qm-good: #7fd6a0;
+  }
+}
+
+.qm-widget {
+  margin: var(--qm-space-6) 0;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border: 1px solid var(--qm-hairline);
+  border-radius: 1.25rem;
+  background: rgb(255 255 255 / 4%);
+  font-size: var(--qm-text-md);
+}
+
+.qm-widget svg {
+  display: block;
+  width: 100%;
+  max-width: 48rem;
+  height: auto;
+  margin-inline: auto;
+}
+
+.qm-widget svg:is(.qm-widget-plane, :has(.qm-widget-mesh)) {
+  max-width: 30rem;
+}
+
+.qm-widget-curve {
+  fill: none;
+  stroke: var(--qm-text);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.qm-widget-mesh {
+  stroke: var(--qm-accent);
+  stroke-width: 1;
+}
+
+.qm-widget-axis {
+  stroke: var(--qm-border);
+  vector-effect: non-scaling-stroke;
+}
+
+.qm-widget-mark {
+  color: var(--qm-accent);
+}
+
+.qm-widget-shape {
+  color: var(--qm-good);
+}
+
+.qm-widget-values {
+  display: block;
+  margin-top: var(--qm-space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-widget-range,
+.qm-widget figcaption {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-widget-control {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2) var(--qm-space-4);
+  align-items: center;
+  margin: var(--qm-space-2) 0 0;
+}
+
+.qm-main .qm-widget-control {
+  max-width: none;
+}
+
+.qm-widget-control label {
+  min-width: 5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-widget-control input[type='range'] {
+  flex: 1 1 12rem;
+  min-width: 0;
+  height: 2.75rem;
+  margin: 0;
+}
+
+.qm-widget-steps li + li {
+  margin-top: var(--qm-space-3);
+}
