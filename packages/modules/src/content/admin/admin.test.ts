@@ -347,6 +347,14 @@ describe('content admin port', () => {
         }
       });
 
+      it('publishes a symbolic question without a tolerance and units, and a numeric one with both', async () => {
+        for (const question of [{ type: 'symbolic', answer_key: 'x^2', tolerance: null, units: null }, { tolerance: '0.01', units: 'm/s' }]) {
+          const { port, calls } = graded('exercise', question);
+          await port.publishVersion(REVIEWER, ITEM, 1, ctx);
+          expect(calls.some((c) => c.text.includes('pgmq.send'))).toBe(true);
+        }
+      });
+
       it('checks the question an attached item names, not the item ID (ADR-0049)', async () => {
         const QID = '01JTESTQVEST10N00000000000';
         const { port, calls } = withVersion('approved', (text) =>
@@ -368,6 +376,9 @@ describe('content admin port', () => {
           [{ answer_key: null }, ['answerKey']],
           [{ type: 'mc', answer_key: ['a'], options: null }, ['options']],
           [undefined, ['answerKey', 'solution.en', 'solution.sv']],
+          [{ type: 'symbolic', answer_key: 'x^2', tolerance: '0', units: null }, ['emptyToleranceAndUnits']],
+          [{ type: 'symbolic', answer_key: 'sqrt(2)', tolerance: null, units: 'm' }, ['emptyToleranceAndUnits']],
+          [{ type: 'symbolic', answer_key: 'x^2', tolerance: '0.1', units: 'm', solution: null }, ['solution.en', 'solution.sv', 'emptyToleranceAndUnits']],
         ];
         for (const [question, expected] of cases) {
           const { port, calls } = graded('examQuestion', question);
@@ -450,6 +461,20 @@ describe('content admin port', () => {
       const solution = { en: 'ok', sv: '[x](javascript:alert(1))' };
       expect(await code(port.createQuestion(EDITOR, { type: 'tf', stem, answerKey: true, solution }))).toBe('VALIDATION_FAILED');
       expect(calls).toHaveLength(0);
+    });
+
+    it('refuses a tolerance, also 0, and units on a symbolic question by field, and takes both on a numeric one', async () => {
+      const { port, calls } = setup((text) => (text.includes('insert into content.questions') ? [qRow({ units: 'm' })] : []));
+      const symbolic = { type: 'symbolic' as const, stem, answerKey: 'sqrt(2)' };
+      const message = 'Not for a symbolic question';
+      for (const [fields, paths] of [[{ tolerance: 0 }, ['tolerance']], [{ units: 'm' }, ['units']], [{ tolerance: 0.1, units: 'm' }, ['tolerance', 'units']]] as const) {
+        const refused = { code: 'VALIDATION_FAILED', extra: { errors: paths.map((path) => ({ path, message })) } };
+        await expect(port.createQuestion(EDITOR, { ...symbolic, ...fields })).rejects.toMatchObject(refused);
+        await expect(port.updateQuestion(EDITOR, QID, { ...symbolic, ...fields })).rejects.toMatchObject(refused);
+      }
+      expect(calls).toHaveLength(0);
+      await port.createQuestion(EDITOR, symbolic);
+      expect(await port.createQuestion(EDITOR, { type: 'numeric', stem, answerKey: 4, tolerance: 0.01, units: 'm' })).toMatchObject({ tolerance: 0.01, units: 'm' });
     });
 
     it('checks the answer key against the type, and needs a rubric for AI grading', async () => {
