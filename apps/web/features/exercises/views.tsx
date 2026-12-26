@@ -219,7 +219,7 @@ const ASK_AGAIN_MAX_MS = 60_000;
 
 /**
  * Who the student is, for a static page, where only the browser can ask. Asks when `wanted`, twice more when that fails, and
- * when the student types, after a wait that doubles each time: a class shares the rate limit of one address (README §10).
+ * when the student types, after a wait that doubles each time: a class shares the rate limit of one address (README §8).
  * One request at a time, and none once it is known.
  */
 function useStudent(wanted: boolean): [Student | undefined, Asking] {
