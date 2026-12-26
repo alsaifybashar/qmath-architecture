@@ -26,10 +26,16 @@ describe("planNext", () => {
   });
 
   it("does not restart a task in review, and counts it as a used lane", () => {
-    const p = plan({ prs: [pr(5, "agent/LRN-01", "OPEN", { files: [] })], lanes: 1 });
+    const p = plan({ prs: [pr(5, "agent/LRN-01", "OPEN", { files: [], body: `Text ${LOOP_MARKER}` })], lanes: 1 });
     expect(p.start).toEqual([]);
     expect(p.inReview).toEqual([{ id: "LRN-01", pr: 5 }]);
     expect(p.waiting).toEqual(["LRN-03"]);
+  });
+
+  it("does not claim a PR that somebody else opened for a task, nor start that task", () => {
+    const p = plan({ prs: [pr(5, "agent/LRN-01", "OPEN", { files: [], body: "Built by hand" })] });
+    expect(p.inReview).toEqual([]);
+    expect(started(p)).toEqual(["LRN-03"]);
   });
 
   it("takes a task again when its PR was closed without merging", () => {

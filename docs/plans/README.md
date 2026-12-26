@@ -44,7 +44,7 @@ wave 1: 33, wave 2: 71, wave 3: 18, wave 4: 4), every SRS ID covered and no unor
 CodeBuild, Step Functions and DynamoDB parts of the harness were removed; the factory runs locally only.
 
 **Delivery:** hybrid. Claude builds the foundation in-session, one PR per task on `agent/<ID>`, then
-`factory auto` runs the rest. A human merges every PR.
+`factory auto` runs the rest. A human merges every PR, except those of the development loop (ADR-0056).
 
 **Milestone 1 - walking skeleton on dev.** A synthetic student signs up on Supabase `qmath-dev`, the
 access-token hook adds `qm:uid`, and `GET /api/profile/v1/me` and `GET /api/profile/v1/health` answer from

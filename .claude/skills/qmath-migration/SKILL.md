@@ -31,4 +31,4 @@ Prove at least the following:
 5. Another student is denied. Set the JWT claims with `set local request.jwt.claims = '{"qm:uid":"01J...A"}'` and `set local role authenticated`, then expect no rows or a denial.
 
 ## Run
-`pnpm run db:reset && pnpm run db:lint && pnpm run db:test`
+`pnpm run db:reset && pnpm run db:lint && pnpm run db:test`. Not in the development loop: other sessions share the local database, so CI runs these on the PR.

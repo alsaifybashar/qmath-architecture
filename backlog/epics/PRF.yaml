@@ -47,6 +47,10 @@ tasks:
       - supabase/tests/profile/**
       - supabase/tests/retention/schedule.test.sql
       - supabase/tests/platform/**
+      - packages/contracts/src/events/**
+      - packages/modules/src/notifications/**
+      - packages/modules/test/integration/notifications/**
+      - supabase/migrations/*_notifications_*inactivity*.sql
       - docs/operations/retention.md
     inputs:
       - docs/architecture/README.md#11.4

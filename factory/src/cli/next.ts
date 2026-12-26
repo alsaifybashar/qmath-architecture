@@ -15,6 +15,8 @@ export interface LoopPr {
   headRefName: string;
   state: "OPEN" | "MERGED" | "CLOSED";
   isCrossRepository: boolean;
+  /** Read for open PRs only. */
+  body?: string;
   /** Changed files; read for open PRs only. */
   files?: string[];
 }
@@ -41,6 +43,7 @@ export interface NextInput {
 export interface NextPlan {
   paused: boolean;
   start: { id: string; title: string; role: string; branch: string; migrationTimestamp: string }[];
+  /** PRs the loop opened; a person may use an agent/<ID> branch too, and those PRs are not the loop's to merge. */
   inReview: { id: string; pr: number }[];
   blocked: string[];
   /** READY tasks not started now: no free lane, or their files are locked. */
@@ -115,7 +118,7 @@ export function planNext(input: NextInput): NextPlan {
     })),
     inReview: open.flatMap((p) => {
       const id = taskIdFromBranch(p.headRefName);
-      return id && byId.has(id) ? [{ id, pr: p.number }] : [];
+      return id && byId.has(id) && p.body?.includes(LOOP_MARKER) ? [{ id, pr: p.number }] : [];
     }),
     blocked: ids("FAILED"),
     waiting: ids("READY").filter((id) => !picked.includes(id)),
@@ -139,7 +142,9 @@ export function readGitHub(gh: Gh): Pick<NextInput, "prs" | "issues" | "owner"> 
   const list = (...args: string[]) => JSON.parse(gh(...args) || "[]");
   const prs = list("pr", "list", "--state", "all", "--limit", "5000", "--json", "number,headRefName,state,isCrossRepository") as LoopPr[];
   for (const p of prs) {
-    if (p.state === "OPEN" && !p.isCrossRepository) p.files = gh("pr", "diff", String(p.number), "--name-only").split("\n").filter(Boolean);
+    if (p.state !== "OPEN" || p.isCrossRepository) continue;
+    p.files = gh("pr", "diff", String(p.number), "--name-only").split("\n").filter(Boolean);
+    p.body = gh("pr", "view", String(p.number), "--json", "body", "--jq", ".body");
   }
   const issues = ["loop-status", "loop-question", "loop-blocked"].flatMap(
     (label) => list("issue", "list", "--state", "open", "--label", label, "--limit", "200", "--json", "number,title,labels,comments") as LoopIssue[],
