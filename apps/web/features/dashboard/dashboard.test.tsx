@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { call, progressLine, studyHref, topicsById } from './api';
-import { Progress, Topics } from './dashboard-view';
+import { call, openReviews, progressLine, studyHref, topicsById } from './api';
+import { Progress, ReviewToday, Topics } from './dashboard-view';
 import { dashboardMessages } from './messages';
 
 describe('progressLine', () => {
@@ -77,6 +77,67 @@ describe('Topics', () => {
 
   it('numbers every topic while there is no catalogue', () => {
     expect(render()).toContain('aria-label="Ämne 1"');
+  });
+});
+
+describe('openReviews', () => {
+  const due = (n: number) => Array.from({ length: n }, (_, i) => ({ topicId: `T${i}`, courseId: 'C', exerciseIds: [`E${i}a`, `E${i}b`] }));
+  const content = (...open: string[]) =>
+    vi.fn(async (ids: readonly string[]) => ({ ok: true as const, status: 200, body: { items: ids.filter((id) => open.includes(id)).map((exerciseId) => ({ exerciseId })) as never } }));
+
+  const shown = async (n: number, read: Parameters<typeof openReviews>[2], signal?: AbortSignal) => {
+    const show = vi.fn<Parameters<typeof openReviews>[1]>();
+    await openReviews(due(n), show, read, signal);
+    return show.mock.calls.map(([found]) => found.map((t) => t.topicId));
+  };
+
+  it('skips topics content does not serve, however many come first, shows each find at once and stops at 3', async () => {
+    const read = content('E1a', 'E6b', 'E8a', 'E9a', 'E12a');
+    expect(await shown(20, read)).toEqual([['T1'], ['T1', 'T6', 'T8']]);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(read.mock.calls[0]?.[0]).toHaveLength(10);
+  });
+
+  it('ends at one time limit for all calls, and keeps what it has shown', async () => {
+    const limit = new AbortController();
+    const fetchImpl = vi.fn((_: unknown, init?: RequestInit) =>
+      fetchImpl.mock.calls.length === 1
+        ? Promise.resolve(new Response('{"items":[{"exerciseId":"E0a"}]}'))
+        : new Promise<Response>((_, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+            limit.abort();
+          }),
+    );
+    vi.stubGlobal('fetch', fetchImpl);
+    try {
+      expect(await shown(20, undefined, limit.signal)).toEqual([['T0']]);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('shows nothing when nothing is due, none can be opened or content is down', async () => {
+    const read = content();
+    expect(await shown(0, read)).toEqual([]);
+    expect(read).not.toHaveBeenCalled();
+    expect(await shown(2, read)).toEqual([[]]);
+    expect(await shown(2, async () => ({ ok: false, problem: { status: 503 } }))).toEqual([]);
+  });
+});
+
+describe('ReviewToday', () => {
+  it('links each due topic to its practice in both languages, and shows nothing when none is due', () => {
+    const topics = new Map([['T1', { title: 'Limits', courseId: 'A' }]]);
+    for (const locale of LOCALES) {
+      const m = dashboardMessages(locale);
+      const render = (items: { topicId: string; courseId: string; exerciseIds: string[] }[]) => renderToStaticMarkup(<ReviewToday items={items} topics={topics} locale={locale} m={m} />);
+      const html = render([{ topicId: 'T1', courseId: 'C', exerciseIds: ['E1'] }, { topicId: 'T2', courseId: 'C', exerciseIds: ['E2'] }]);
+      expect(html).toContain(m.reviewHeading);
+      expect(html).toContain(`<a href="/${locale}/practice/C/T1">Limits</a>`);
+      expect(html).toContain(`<a href="/${locale}/practice/C/T2">${m.topic(2)}</a>`);
+      expect(render([])).toBe('');
+    }
   });
 });
 

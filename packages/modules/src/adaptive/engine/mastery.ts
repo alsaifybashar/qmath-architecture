@@ -22,6 +22,16 @@ export async function recordActivity(tx: Sql, userId: string, at: string, second
   );
 }
 
+/** Marks the Stockholm date of the answer as practised for each topic, failed when any answer that date was wrong (review.ts). */
+async function recordPractice(tx: Sql, userId: string, topicIds: readonly string[], failed: readonly boolean[], occurredAt: string): Promise<void> {
+  await tx.query(
+    `insert into adaptive.practice_days as p (user_id, topic_id, day, failed)
+     select $1, t, ($4::timestamptz at time zone 'Europe/Stockholm')::date, bool_or(f) from unnest($2::text[], $3::boolean[]) as u(t, f) group by t order by t
+     on conflict (user_id, topic_id, day) do update set failed = p.failed or excluded.failed`,
+    [userId, topicIds, failed, occurredAt],
+  );
+}
+
 /**
  * Traces each observed topic one step. Attempts accumulate, so an event that arrives late still counts; the caller
  * dedupes on `meta.eventId`. Rows are created at the prior, then locked, so concurrent events for a topic serialise.
@@ -59,13 +69,14 @@ async function observe(
       where m.user_id = $1 and m.topic_id = u.topic_id`,
     [userId, topics.map((t) => t.topicId), topics.map((t) => t.mastery), topics.map((t) => t.correct), occurredAt],
   );
+  await recordPractice(tx, userId, topics.map((t) => t.topicId), topics.map((t) => t.correct === 0), occurredAt);
   return { userId, courseId, topics: topics.map(({ topicId, mastery, delta }) => ({ topicId, mastery, delta })) };
 }
 
 /**
  * `exercise.attempted`: one observation per topic of the exercise, scored by its share of the points. Only the first attempt
  * is evidence: every answer returns the solution, so a later attempt can copy it (first-attempt BKT). A later attempt only
- * marks its topics as practised, which is what a due review asks for (ADR-0055).
+ * marks its topics as practised, which moves their next review (ADR-0055).
  */
 export async function applyExerciseAttempt(
   tx: Sql,
@@ -77,11 +88,14 @@ export async function applyExerciseAttempt(
     data.userId,
     data.exerciseId,
   ]);
+  const evidence = data.maxScore > 0 ? data.score / data.maxScore : data.correct ? 1 : 0;
   if (data.attemptNo > 1) {
     await tx.query(
       'update adaptive.mastery set source_event_at = greatest(source_event_at, $3::timestamptz) where user_id = $1 and topic_id = any($2::text[])',
       [data.userId, data.topicIds, occurredAt],
     );
+    const topicIds = data.topicIds.filter((t) => ULID.test(t));
+    await recordPractice(tx, data.userId, topicIds, topicIds.map(() => evidence < 0.5), occurredAt);
     return undefined;
   }
   // The event has no courseId; the topic graph from content.published has it.
@@ -92,13 +106,15 @@ export async function applyExerciseAttempt(
   );
   // Thrown so the message retries: content.published for this exercise has not been projected yet.
   if (!rows[0]) throw new Error('adaptive: exercise is not in the topic graph yet');
-  const evidence = data.maxScore > 0 ? data.score / data.maxScore : data.correct ? 1 : 0;
   return observe(tx, data.userId, rows[0].course_id, data.topicIds.map((topicId) => ({ topicId, evidence })), occurredAt);
 }
 
 /**
  * `exam.graded`: keeps the attempt summary (a final grade is never replaced) and traces the per-topic scores once,
  * when the attempt first turns final, so provisional grades never count and a redelivery never counts twice.
+ * shortcut: the review counts from the grade, as `exam.graded` has no time of the answers. It is late when an answer waits for
+ * AI grading or, with the grader down, for symbolic grading (up to about 7 days each); add `submittedAt` to the event before
+ * AI grading launches.
  */
 export async function applyExamGraded(tx: Sql, data: EventData<'exam.graded'>, occurredAt: string): Promise<MasteryChange | undefined> {
   if (data.maxScore <= 0) return undefined;

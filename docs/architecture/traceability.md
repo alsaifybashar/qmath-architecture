@@ -47,8 +47,8 @@ Status: **✔** met, **◐** met with a documented compromise.
 | ID | Requirement | Component(s) | Status |
 |---|---|---|---|
 | FR-ADP-01 | Student profile: strengths, weaknesses, habits, interactions, time, achievements, scores, attempts | Adaptive schema (mastery, exam summaries, habits) fed by events; analytics curated tables for interactions (README §5.6, §5.5) | ✔ |
-| FR-ADP-02 | Adaptive learning paths, questions, exam practice, recommendations | Adaptive engine recommendations, `POST /adaptive/v1/practice-sets` → exams, `profile.mastery.updated` (README §5.6) | ✔ |
-| FR-ADP-03 | Smart dashboard: progress, strengths/weaknesses, habits, "study next" | `GET /adaptive/v1/dashboard` from the precomputed `dashboard_summary` (README §5.6) | ✔ |
+| FR-ADP-02 | Adaptive learning paths, questions, exam practice, recommendations | Adaptive engine recommendations, review intervals per topic, `POST /adaptive/v1/practice-sets` → exams, `profile.mastery.updated` (README §5.6) | ✔ |
+| FR-ADP-03 | Smart dashboard: progress, strengths/weaknesses, habits, "study next" | `GET /adaptive/v1/dashboard` from the precomputed `dashboard_summary`, mastery and the reviews due today (README §5.6) | ✔ |
 | FR-ANL-01 | Async independent tracking pipeline; failures can't interrupt learning | Analytics route with fire-and-forget client, consent check, pseudonym swap, insert into `analytics.events_raw`; failures drop events only (README §5.5) | ✔ |
 | FR-ANL-02 | Non-essential tracking requires consent | Consent ledger in profile, `user.consent.changed` → analytics consent cache; non-consented categories dropped; PostHog only with consent (README §5.5, §11.3) | ✔ |
 | FR-ANL-03 | Product owners analyze consented interaction data | Curated and aggregate tables through a read-only `analyst` role; PostHog EU Cloud for consented UX funnels (README §5.5) | ✔ |

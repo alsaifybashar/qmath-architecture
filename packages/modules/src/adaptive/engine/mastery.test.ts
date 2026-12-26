@@ -81,6 +81,7 @@ describe('applyExerciseAttempt', () => {
       ],
     });
     expect(find('update adaptive.mastery m')?.values).toEqual([USER, [T1, T2], [m1, m2], [1, 1], AT]);
+    expect(find('adaptive.practice_days')?.values).toEqual([USER, [T1, T2], [false, false], AT]);
   });
 
   it('counts a later attempt as activity but not as evidence: the solution was already shown', async () => {
@@ -92,6 +93,15 @@ describe('applyExerciseAttempt', () => {
     const mastery = calls.filter((c) => c.text.includes('adaptive.mastery') || c.text.includes('adaptive.topic_items'));
     expect(mastery.map((c) => c.values)).toEqual([[USER, [T1, T2], AT]]);
     expect(mastery[0]?.text).toMatch(/set source_event_at = greatest\(source_event_at, \$3::timestamptz\) where/);
+  });
+
+  it('records a repeat as practice too, right or wrong, without a mastery value', async () => {
+    for (const score of [1, 0]) {
+      const { tx, find } = fakeTx(known);
+      await applyExerciseAttempt(tx, attempt({ attemptNo: 2, topicIds: [T1, 'algebra'], correct: score === 1, score }), AT);
+      expect(find('adaptive.practice_days')?.values).toEqual([USER, [T1], [score === 0], AT]);
+      expect(find('insert into adaptive.mastery')).toBeUndefined();
+    }
   });
 
   it('scores partial credit by the share of points', async () => {
@@ -153,6 +163,8 @@ describe('applyLessonCompleted', () => {
     await applyLessonCompleted(tx, { userId: USER, courseId: COURSE, lessonId: LESSON, topicIds: [T1, 'intro'], timeSpentSec: 600, completedAt: AT, locale: 'sv' });
     expect(find('adaptive.habits')?.values).toEqual([USER, AT, 600]);
     expect(find('do nothing')?.values).toEqual([USER, [T1], COURSE, BKT.prior, AT]);
+    // Reading is not practice, so the topic does not come back for review.
+    expect(find('adaptive.practice_days')).toBeUndefined();
   });
 });
 
