@@ -10,11 +10,15 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./widgets.css": "./src/widgets/widgets.css"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "*.css"
+  ],
   "files": [
-    "dist"
+    "dist",
+    "src/widgets/widgets.css"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
