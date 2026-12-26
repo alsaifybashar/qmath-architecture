@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import type { PlannerItem } from '../planner/api';
-import { courseTopics, daysLeft, loadExam, loadMastery } from './api';
+import { courseTopics, daysLeft, loadExam, loadLearner, saveCourse, type Learner } from './api';
 import { readinessMessages } from './messages';
 import { ReadinessCard } from './readiness';
 
@@ -12,8 +12,9 @@ const at = (day: number, hour = 9) => new Date(2027, 0, day, hour).toISOString()
 const exam = (over: Partial<PlannerItem> = {}): PlannerItem => ({ itemId: 'I', type: 'examDate', title: 'Final', dueAt: at(20), courseId: 'C', reminders: [], completed: false, ...over });
 const course = (n: number) => ({ courseId: 'C', title: 'Calculus', premium: false, topics: Array.from({ length: n }, (_, i) => ({ topicId: `T${i}`, title: `Topic ${i}` })) });
 const catalog = (n = 4) => ({ state: 'ok' as const, data: { locale: 'en' as const, courses: [course(n)] } });
+const learner = (mastery: [string, number][] = [], ...open: string[]): Learner => ({ mastery: new Map(mastery), open });
 const render = (over: Partial<Parameters<typeof ReadinessCard>[0]> = {}) =>
-  renderToStaticMarkup(<ReadinessCard locale="en" catalog={catalog()} exam={exam()} mastery={new Map()} now={now} onChoose={() => {}} {...over} />);
+  renderToStaticMarkup(<ReadinessCard locale="en" catalog={catalog()} exam={exam()} learner={learner()} now={now} onChoose={() => {}} {...over} />);
 
 describe('loadExam', () => {
   const load = (...items: PlannerItem[]) => loadExam(now, async () => ({ ok: true, body: { items } }));
@@ -29,12 +30,17 @@ describe('loadExam', () => {
     expect(await load()).toBe('none');
   });
 
+  it('keeps an exam at 00:00, which has no known time, for its whole day', async () => {
+    expect(await load(exam({ dueAt: at(10, 0) }))).toMatchObject({ dueAt: at(10, 0) });
+    expect(await load(exam({ dueAt: at(9, 0) }))).toBe('none');
+  });
+
   it('asks the planner only for exam dates ahead', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response('{"items":[]}'));
     vi.stubGlobal('fetch', fetchImpl);
     try {
       await loadExam(now);
-      expect(fetchImpl.mock.calls[0]?.[0]).toBe(`/api/planner/v1/items?type=examDate&from=${encodeURIComponent(now.toISOString())}`);
+      expect(fetchImpl.mock.calls[0]?.[0]).toBe(`/api/planner/v1/items?type=examDate&from=${encodeURIComponent(at(10, 0))}`);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -47,11 +53,43 @@ describe('loadExam', () => {
   });
 });
 
-describe('loadMastery', () => {
-  it('maps mastery by topic, and fails when adaptive is down', async () => {
-    expect(await loadMastery(async () => ({ ok: true, body: { items: [{ topicId: 'T1', mastery: 0.5 }] } }))).toEqual(new Map([['T1', 0.5]]));
-    expect(await loadMastery(async () => ({ ok: false, status: 503 }))).toBe('failed');
-    expect(await loadMastery(async () => ({ ok: true, body: undefined as never }))).toBe('failed');
+describe('saveCourse', () => {
+  const next = exam({ itemId: 'NEXT' });
+  const save = (r: Awaited<ReturnType<NonNullable<Parameters<typeof saveCourse>[3]>>>) => saveCourse('I', 'C', now, async () => r, async () => next);
+
+  it('shows the exam as the planner has it, with a date moved elsewhere', async () => {
+    expect(await save({ ok: true, body: exam({ dueAt: at(25) }) })).toMatchObject({ itemId: 'I', dueAt: at(25) });
+  });
+
+  it('goes on to the next exam when this one was finished, moved into the past or deleted elsewhere', async () => {
+    expect(await save({ ok: true, body: exam({ completed: true }) })).toBe(next);
+    expect(await save({ ok: true, body: exam({ dueAt: at(9) }) })).toBe(next);
+    expect(await save({ ok: false, status: 404 })).toBe(next);
+  });
+
+  it('reports a failure', async () => {
+    expect(await save({ ok: false, status: 503 })).toBeUndefined();
+  });
+});
+
+describe('loadLearner', () => {
+  const recommend = (...items: [string, string, string][]) => async () => ({ ok: true as const, body: { items: items.map(([id, topicId, reasonCode]) => ({ recommendationId: id, type: 'exercise', id, topicId, reasonCode, reason: { en: '', sv: '' } })) } });
+  const mastery = async () => ({ ok: true as const, body: { items: [{ topicId: 'T1', mastery: 0.5 }] } });
+  const down = async () => ({ ok: false as const, status: 503 });
+  const content = (...open: string[]) => vi.fn(async (ids: readonly string[]) => ({ ok: true as const, status: 200, body: { items: ids.filter((id) => open.includes(id)).map((exerciseId) => ({ exerciseId })) as never } }));
+
+  it('knows the weak topics with a new exercise that content lets the student open, in one call', async () => {
+    const read = content('E2', 'E3');
+    const recommendations = recommend(['E1', 'T1', 'WEAK_TOPIC'], ['E2', 'T2', 'WEAK_TOPIC'], ['E3', 'T3', 'REVIEW_DUE']);
+    expect(await loadLearner({ mastery, recommendations }, read)).toEqual({ mastery: new Map([['T1', 0.5]]), open: ['T2'] });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('knows none with recommendations or content down, and fails without mastery', async () => {
+    const recommendations = recommend(['E1', 'T1', 'WEAK_TOPIC']);
+    expect(await loadLearner({ mastery, recommendations: down }, content('E1'))).toMatchObject({ open: [] });
+    expect(await loadLearner({ mastery, recommendations }, async () => ({ ok: false, problem: { status: 503 } }))).toMatchObject({ open: [] });
+    expect(await loadLearner({ mastery: down, recommendations }, content('E1'))).toBe('failed');
   });
 });
 
@@ -64,12 +102,15 @@ describe('daysLeft', () => {
 });
 
 describe('courseTopics', () => {
-  it('puts weak topics first, then those not started, the half-learnt and the strong ones', () => {
-    const topics = courseTopics(course(6), new Map([['T0', 0.9], ['T1', 0.3], ['T3', 0.6], ['T4', 0.1], ['T5', 0.7], ['OTHER', 0]]));
+  it('puts topics with a new exercise first, then not started by name, tried ones and strong ones', () => {
+    const c = course(7);
+    c.topics[6] = { topicId: 'T6', title: 'Algebra' };
+    const topics = courseTopics(c, learner([['T0', 0.9], ['T1', 0.1], ['T3', 0.6], ['T4', 0.3], ['T5', 0.7], ['OTHER', 0]], 'OTHER', 'T4'), 'en');
     expect(topics.map((t) => [t.topicId, t.status])).toEqual([
       ['T4', 'practice'],
-      ['T1', 'practice'],
+      ['T6', 'new'],
       ['T2', 'new'],
+      ['T1', 'practice'],
       ['T3', 'practice'],
       ['T5', 'strong'],
       ['T0', 'strong'],
@@ -79,11 +120,25 @@ describe('courseTopics', () => {
 
 describe('ReadinessCard', () => {
   it('shows the days left and links the topics to their practice', () => {
-    const html = render({ mastery: new Map([['T0', 0.8], ['T2', 0.2]]) });
+    const html = render({ learner: learner([['T0', 0.8], ['T2', 0.2]], 'T2') });
     expect(html).toContain(`<span class="qm-number">10</span> ${m.daysLeft(10)}`);
     expect([...html.matchAll(/<a href="([^"]+)">/g)].map((l) => l[1])).toEqual(['T2', 'T1', 'T3', 'T0'].map((t) => `/en/practice/C/${t}`));
     for (const status of Object.values(m.status)) expect(html).toContain(status);
     expect(html).not.toContain('<details');
+  });
+
+  it('says to start at the top only when that topic has something new to practise', () => {
+    expect(render({ learner: learner([['T2', 0.2]], 'T2') })).toContain(m.startWith);
+    expect(render({ learner: learner([['T2', 0.2]]) })).not.toContain(m.startWith);
+  });
+
+  it('offers only courses with topics, also to change from a course without any', () => {
+    const courses = [{ ...course(0), courseId: 'EMPTY', title: 'Empty' }, course(1)];
+    const html = render({ exam: exam({ courseId: 'EMPTY' }), catalog: { state: 'ok', data: { locale: 'en', courses } } });
+    expect(html).toContain(m.topicsUnavailable);
+    expect(html).toContain(`<summary>${m.changeCourse}</summary>`);
+    expect(html.match(/<option/g)).toHaveLength(1);
+    expect(html).toContain('<option value="C" selected="">Calculus</option>');
   });
 
   it('folds a long list after 5 topics', () => {
@@ -107,7 +162,7 @@ describe('ReadinessCard', () => {
   });
 
   it('keeps the days left with adaptive or the catalogue down', () => {
-    for (const over of [{ mastery: 'failed' as const }, { catalog: { state: 'error' as const } }]) {
+    for (const over of [{ learner: 'failed' as const }, { catalog: { state: 'error' as const } }]) {
       const html = render(over);
       expect(html).toContain('<span class="qm-number">10</span>');
       expect(html).toContain(m.topicsUnavailable);
@@ -116,7 +171,8 @@ describe('ReadinessCard', () => {
   });
 
   it('shows the days left while the topics load', () => {
-    const html = render({ mastery: undefined });
+    const html = render({ learner: undefined });
+    expect(html).toContain(m.loading);
     expect(html).toContain('<span class="qm-number">10</span>');
     expect(html).not.toContain(m.topicsUnavailable);
   });
