@@ -15,9 +15,11 @@ $$\frac{f(a+h)-f(a)}{h}$$
 
 ## Definition
 
+:::formula Derivatans definition
 Funktionen $f$ är **deriverbar** i $a$ om differenskvoten har ett ändligt gränsvärde när $h \to 0$. Gränsvärdet är **derivatan** av $f$ i $a$:
 
 $$f'(a) = \lim_{h \to 0} \frac{f(a+h)-f(a)}{h}$$
+:::
 
 {{widget:0}}
 
@@ -57,9 +59,11 @@ $$\frac{f(a+h)-f(a)}{h}$$
 
 ## Definition
 
+:::formula Definition of the derivative
 The function $f$ is **differentiable** at $a$ if the difference quotient has a finite limit as $h \to 0$. The limit is the **derivative** of $f$ at $a$:
 
 $$f'(a) = \lim_{h \to 0} \frac{f(a+h)-f(a)}{h}$$
+:::
 
 {{widget:0}}
 

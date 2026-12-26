@@ -7,7 +7,7 @@ import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type Quest
 import { emitContentPublished } from '../events/producers.js';
 import { reportContentError } from '../ops/index.js';
 import { catalogRows } from '../repo/content-repo.js';
-import { buildArtifacts, buildOutline, buildSearch, PublishRejected, type OutlineLesson, type PublishItem, type SearchRow } from './bundle.js';
+import { buildArtifacts, buildFormulas, buildOutline, buildSearch, PublishRejected, type OutlineLesson, type PublishItem, type SearchRow } from './bundle.js';
 
 export { PublishRejected } from './bundle.js';
 
@@ -17,14 +17,14 @@ const LOCALES: readonly Locale[] = ['en', 'sv'];
 const VISIBILITY_SEC = 60;
 /**
  * Stop taking jobs after this long. Inside the route's 60 s when every Storage write takes its full 5 s: 10 s, then a
- * last job of 35 s (the two search files are written together), then 8 s to restore the search files.
+ * last job of 35 s (the search and formula files are written together), then 8 s to restore them, also together.
  */
 const DRAIN_BUDGET_MS = 10_000;
 /** Held for a whole drain, in its own transaction, so an extra publisher stops before it reads a message. */
 const DRAIN_LOCK = `select pg_try_advisory_xact_lock(hashtextextended('content-publisher', 1)) as ok`;
 /** Held by the job's own transaction, so two jobs never write the catalogue at once even if a drain loses its lock's connection. */
 const JOB_LOCK = `select pg_try_advisory_xact_lock(hashtextextended('content-publisher', 0)) as ok`;
-/** The same lock for restoring the search files, which nothing tries again: it waits, then throws. */
+/** The same lock for restoring the search and formula files, which nothing tries again: it waits, then throws. */
 const JOB_LOCK_WAIT = `select pg_advisory_xact_lock(hashtextextended('content-publisher', 0))`;
 const JOB_LOCK_WAIT_MS = 3_000;
 
@@ -89,25 +89,30 @@ async function deadLetter(tx: Sql, msg: QueueMessage): Promise<void> {
   await archive(tx, String(msg.msg_id));
 }
 
-async function writeOutlines(tx: Sql, store: PublishStore, courseId: string): Promise<string[]> {
+/** What a course's static files in one locale are built from: its live lessons, premium ones included. */
+async function liveCourse(tx: Sql, courseId: string, locale: Locale): Promise<{ course: OutlineCourse; rows: OutlineLesson[] }> {
   const { rows: courses } = await tx.query<{ slug: string; title: Record<Locale, string> | null; chapters: OutlineCourse['chapters'] }>(
     'select slug, title, chapters from content.courses where id = $1',
     [courseId],
   );
+  const { rows } = await tx.query<OutlineLesson>(
+    `select i.id as lesson_id, i.premium, v.body, v.content_hash
+       from content.items i
+       join content.courses c on c.id = i.course_id and c.archived_at is null
+       join content.item_versions v
+         on v.item_id = i.id and v.locale = $1 and v.status = 'published'
+        and v.version = (case $1::text when 'sv' then i.published_version_sv else i.published_version_en end)
+      where i.item_type = 'lesson' and i.course_id = $2 and i.unpublished_at is null
+      order by i.position, i.id`,
+    [locale, courseId],
+  );
+  return { course: { id: courseId, slug: courses[0]?.slug ?? courseId.toLowerCase(), title: courses[0]?.title?.[locale] ?? null, chapters: courses[0]?.chapters ?? [] }, rows };
+}
+
+async function writeOutlines(tx: Sql, store: PublishStore, courseId: string): Promise<string[]> {
   const paths: string[] = [];
   for (const locale of LOCALES) {
-    const course = { id: courseId, slug: courses[0]?.slug ?? courseId.toLowerCase(), title: courses[0]?.title?.[locale] ?? null, chapters: courses[0]?.chapters ?? [] };
-    const { rows } = await tx.query<OutlineLesson>(
-      `select i.id as lesson_id, i.premium, v.body, v.content_hash
-         from content.items i
-         join content.courses c on c.id = i.course_id and c.archived_at is null
-         join content.item_versions v
-           on v.item_id = i.id and v.locale = $1 and v.status = 'published'
-          and v.version = (case $1::text when 'sv' then i.published_version_sv else i.published_version_en end)
-        where i.item_type = 'lesson' and i.course_id = $2 and i.unpublished_at is null
-        order by i.position, i.id`,
-      [locale, courseId],
-    );
+    const { course, rows } = await liveCourse(tx, courseId, locale);
     const outline = `${locale}/courses/${courseId}/outline.json`;
     await store.putPublic(outline, JSON.stringify(buildOutline(locale, course, rows)));
     paths.push(`/content/v1/${outline}`);
@@ -116,10 +121,12 @@ async function writeOutlines(tx: Sql, store: PublishStore, courseId: string): Pr
 }
 
 /**
- * One file per locale over every course, so the course page finds a lesson without an API call. A lesson has the topics
+ * The search files and the formula sheets of `courseIds`, written together.
+ *
+ * One search file per locale over every course, so the course page finds a lesson without an API call. A lesson has the topics
  * of its live exercises too: the CMS sets topics on exercises, not on lessons.
  */
-async function writeSearch(tx: Sql, store: PublishStore): Promise<string[]> {
+async function writeListings(tx: Sql, store: PublishStore, courseIds: readonly string[]): Promise<string[]> {
   const files: { key: string; json: string }[] = [];
   for (const locale of LOCALES) {
     const { rows } = await tx.query<SearchRow>(
@@ -145,7 +152,13 @@ async function writeSearch(tx: Sql, store: PublishStore): Promise<string[]> {
     );
     files.push({ key: `${locale}/search.json`, json: JSON.stringify(buildSearch(locale, rows)) });
   }
-  // Both have ended before a failure is thrown, so a late write cannot land on top of restored files.
+  for (const courseId of courseIds) {
+    for (const locale of LOCALES) {
+      const { course, rows } = await liveCourse(tx, courseId, locale);
+      files.push({ key: `${locale}/courses/${courseId}/formulas.json`, json: JSON.stringify(buildFormulas(locale, course, rows)) });
+    }
+  }
+  // All have ended before a failure is thrown, so a late write cannot land on top of restored files.
   const failed = (await Promise.allSettled(files.map(({ key, json }) => store.putPublic(key, json)))).find((r) => r.status === 'rejected');
   if (failed) throw failed.reason;
   return files.map(({ key }) => `/content/v1/${key}`);
@@ -165,7 +178,7 @@ async function writeCatalogs(tx: Sql, store: PublishStore): Promise<string[]> {
 /**
  * The content publisher (README §5.2, events.md §3): drains `content_publish`, one `{jobId}` at a time under an advisory
  * lock taken before the first read, so only one publisher runs and the others use up no reads. A job runs in one transaction: it marks the version published, writes the immutable
- * bundle and packs, then the outlines, search files and catalogues, then emits `content.published` and archives the message. Any error
+ * bundle and packs, then the outlines, search files, formula sheets and catalogues, then emits `content.published` and archives the message. Any error
  * rolls the database back, so the job and the old catalogue stay as they were; Storage keys are content-hashed or
  * per-version, so a retry rewrites the same objects. A transient error retries until the fifth read, then the job is
  * `failed` and the message dead-letters on its next read (alarm), also when the fifth attempt died without a trace. A `PublishRejected` fails and dead-letters the job at once.
@@ -259,7 +272,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     }
 
     const purge = job.item_type === 'lesson' ? await writeOutlines(tx, deps.store, job.course_id) : [];
-    if (job.item_type === 'lesson' || job.item_type === 'exercise') purge.push(...(await writeSearch(tx, deps.store)));
+    if (job.item_type === 'lesson' || job.item_type === 'exercise') purge.push(...(await writeListings(tx, deps.store, job.item_type === 'lesson' ? [job.course_id] : [])));
     // An exercise or exam question can bring the first live use of a topic, or take away the last one.
     if (job.item_type === 'lesson' || GRADED_ITEM_TYPES.includes(job.item_type)) purge.push(...(await writeCatalogs(tx, deps.store)));
     await tx.query(`update content.publish_jobs set status = 'succeeded', error_code = null, finished_at = now() where id = $1`, [jobId]);
@@ -284,20 +297,25 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
   }
 
   /**
-   * A job that finally fails may already have written its search files, and an admin cannot unpublish what the database
-   * never published. So they are written again from the rolled-back state. The job has failed either way, so an error here is only reported.
-   * shortcut: with Storage still down they stay wrong until the next lesson or exercise job; retry from a job if that happens.
+   * Jobs that finally fail may already have written their search and formula files, and an admin cannot unpublish what the database
+   * never published. So the files are written again from the rolled-back state. The jobs have failed either way, so an error here is only reported.
+   * shortcut: with Storage still down they stay wrong until the next lesson or exercise job (a formula sheet: the next lesson job of its course); retry from a job if that happens.
    */
-  async function restoreSearch(): Promise<void> {
+  async function restoreListings(jobIds: readonly string[]): Promise<void> {
     try {
       const paths = await system(async (tx) => {
         await tx.query(`set local lock_timeout = ${JOB_LOCK_WAIT_MS}`);
         await tx.query(JOB_LOCK_WAIT);
-        return writeSearch(tx, deps.store);
+        const { rows } = await tx.query<{ course_id: string }>(
+          `select distinct i.course_id from content.publish_jobs j join content.items i on i.id = j.item_id
+            where j.id = any($1) and i.item_type = 'lesson' and i.course_id is not null`,
+          [jobIds],
+        );
+        return writeListings(tx, deps.store, rows.map((r) => r.course_id));
       });
       await deps.purge(paths).catch(() => undefined);
     } catch (cause) {
-      onError(new Error('The search files were not restored after a failed publish job', { cause }));
+      onError(new Error('The search and formula files were not restored after a failed publish job', { cause }));
     }
   }
 
@@ -317,7 +335,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       const errorCode = rejected ? error.code : 'PUBLISH_ERROR';
       const final = rejected || msg.read_ct >= MAX_READS;
       // A rejected job wrote nothing. Before the status, so a crash here leaves the job for nextMessage, which restores them too.
-      if (final && !rejected) await restoreSearch();
+      if (final && !rejected) await restoreListings([jobId]);
       // If this write fails too, the message comes back after the visibility timeout; nextMessage fails the job after the last read.
       await system(async (tx) => {
         await tx.query(
@@ -333,20 +351,20 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
   }
 
   /**
-   * `content.read_events` dead-letters a message past its last read without telling us, so its job fails first. `'died'`
-   * then: no message was read, and the search files must be restored.
+   * `content.read_events` dead-letters a message past its last read without telling us, so its job fails first. An
+   * array then: no message was read, and the search and formula files of these jobs must be restored.
    */
   const nextMessage = () =>
     system(async (tx) => {
       // No visibility check: under the drain lock, nobody is still working on a message that used its last read.
-      const died = await tx.query(
+      const died = await tx.query<{ id: string }>(
         `update content.publish_jobs set status = 'failed', error_code = 'PUBLISH_ERROR', finished_at = now()
           where status in ('queued', 'running')
             and id in (select message ->> 'jobId' from pgmq.q_${QUEUE} where read_ct >= $1)
           returning id`,
         [MAX_READS],
       );
-      if (died.rows.length > 0) return 'died' as const;
+      if (died.rows.length > 0) return died.rows.map((r) => r.id);
       const { rows } = await tx.query<QueueMessage>(`select msg_id, read_ct, message from content.read_events(1, $1, $2, '${QUEUE}')`, [
         VISIBILITY_SEC,
         MAX_READS,
@@ -366,8 +384,8 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
           break;
         }
         const msg = await nextMessage();
-        if (msg === 'died') {
-          await restoreSearch();
+        if (Array.isArray(msg)) {
+          await restoreListings(msg);
           continue;
         }
         if (!msg) break;
