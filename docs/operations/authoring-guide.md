@@ -203,7 +203,7 @@ Every type below gives 1 point or 0 points. There are no part marks.
 **Numeric**
 
 - The student can type `2,5` or `2.5`, but not `1/3`. If the exact answer is a fraction or a root, use `symbolic`.
-- Always set a **tolerance**, unless the answer is a whole number. It is the largest allowed difference: key `3.14` with tolerance `0.01`. Make it slightly larger than the limit you want, because an answer exactly on the limit can be marked wrong.
+- Always set a **tolerance**, unless the answer is a whole number. It is the largest allowed difference: key `3.14` with tolerance `0.01`. An answer exactly on the limit, here `3.13` or `3.15`, is right.
 - **Units** is optional, at most 32 characters. If you set it, the student must type exactly that text, for example `m/s`. State the unit in the question.
 - Say in the question how many decimals you want.
 
@@ -229,10 +229,11 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 
 - Functions: `sin cos tan asin acos atan sinh cosh tanh exp ln log sqrt abs`.
 - A variable is one letter. Capitals matter: `C` is not `c`. Tell the student which letters to use, for example "use $C$ for the constant".
-- An unreadable **key** makes every student's answer count as unreadable. The import refuses most of them, and keys that can be read in two ways, but not all (`x+` passes), and the form in the console does not warn you. After publishing, type the key as a student and check that it is marked right.
+- An unreadable **key** makes every student's answer count as unreadable. The import and the form in the console refuse most of them, and keys that can be read in two ways, and say which part to correct. They do not find all (`x+` passes). After publishing, type the key as a student and check that it is marked right.
 - Rounded decimals are wrong: `1.4142` is not `sqrt(2)`.
 - Avoid keys with `ln` of a square, another power or a product of variables: the grader also tests negative $x$, so `ln(x^2)` and `2*ln(x)` do not count as equal.
-- Leave out **Tolerance** and **Units**, and leave **Symbolic form** empty in the form.
+- Leave out **Tolerance** and **Units**: with either of them, also a tolerance of 0, the grader cannot read any variable. The import and the form refuse them. An older question that still has them cannot be published again: open it in the question bank, empty both fields, save, and publish the new version.
+- Leave **Symbolic form** empty in the form. If you fill it in, the grader compares with it instead of the answer key.
 - Students get no typing help on the page, so show the format in the question: "Write for example `3*x^2`".
 
 ### Question file
@@ -313,7 +314,7 @@ While there is only **one active admin account**, that person can approve their 
 4. **An exercise.** On the Content page, press **New exercise** next to the lesson and fill in the form.
 5. **An exam question or exam template.** Press **New exam question** or **Exam templates** under the course.
 
-If a save is refused, the console names each field that is wrong, and what you typed stays in the form. The reason is in English. The "go wrong" lists above explain the most common ones.
+If a save is refused, the console names each field that is wrong, and what you typed stays in the form. The reason is in English, except for the key, tolerance and units of a symbolic question. The "go wrong" lists above explain the most common ones.
 
 ### Publish one item
 
