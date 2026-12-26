@@ -305,6 +305,14 @@ describe('contents of a lesson', () => {
       expect(goTo('#h-Bevis~2')).toBe(heading);
     });
 
+    it('moves the focus from heading to heading when the browser does not', async () => {
+      await open('#h-Bevis');
+      const oldURL = window.location.href;
+      window.happyDOM.setURL('https://app.example/en/courses/C/lessons/L1#h-%C3%96versikt');
+      window.dispatchEvent(new window.HashChangeEvent('hashchange', { oldURL }));
+      expect(window.document.activeElement?.id).toBe('h-Översikt');
+    });
+
     it('moves the focus to the folded list when the link in it is hidden', async () => {
       await open('#h-Bevis', 360);
       const link = window.document.querySelector('.qm-contents a[href="#h-Bevis"]') as HappyElement | null;
@@ -340,18 +348,23 @@ describe('contents of a lesson', () => {
             disconnect = disconnect;
           }
           Object.assign(w, { ResizeObserver: Observer });
+          w.HTMLElement.prototype.scrollIntoView = function () {
+            y += this.getBoundingClientRect().top;
+          };
           w.HTMLElement.prototype.getBoundingClientRect = function () {
             const at = [...(this.parentElement?.children ?? [])].indexOf(this);
             const [top, height] = this.className === 'qm-lesson-body' ? [0, first + 300] : at === 0 ? [0, first] : [first + (at - 1) * 100, 100];
             return new w.DOMRect(0, 1000 + top - y, 100, height);
           };
         });
+        y = scrollY;
       };
 
       it.each<[string, string, number, string, number]>([
         ['holds the heading that the student jumped to', '#h-Bevis', 1200, '', 1900],
         ['holds what a student sees who has scrolled on, without going back to the heading', '#h-%C3%96versikt', 1350, '', 2050],
         ['holds the end of the page', '', 1500, '', 2200],
+        ['does not move the text above a loading widget for a focused heading below it', '#h-Bevis', 1050, '', 1050],
         ['leaves a student at the top there', '#h-Bevis', 0, '', 0],
         ['leaves it to a browser that does this itself', '#h-Bevis', 1200, 'auto', 1200],
       ])('%s', async (_name, hash, scrollY, anchoring, expected) => {
@@ -363,22 +376,46 @@ describe('contents of a lesson', () => {
         expect(window.document.activeElement).toBe(focus);
       });
 
-      it.each(['', 'auto'])('corrects the old scroll position that Forward restores, but not a new jump from the list (anchoring %j)', async (anchoring) => {
-        await load('#h-Bevis', 1200, anchoring);
-        const go = (from: string, to: string, scrollY: number) => {
+      describe.each(['', 'auto'])('Back and Forward (anchoring %j)', (anchoring) => {
+        const top = (id: string) => window.document.getElementById(id)?.getBoundingClientRect().top;
+        /** `restored`: the browser goes to this old position. Without it, it goes to the heading, as for a link. */
+        const go = (from: string, to: string, restored?: number) => {
           window.happyDOM.setURL(`https://app.example/en/courses/C/lessons/L1${to}`);
-          y = scrollY;
+          y = restored ?? y + (top(to.slice(1)) ?? 0);
           window.dispatchEvent(new window.HashChangeEvent('hashchange', { oldURL: `https://app.example/en/courses/C/lessons/L1${from}` }));
         };
-        go('#h-Bevis', '', 0);
-        grow();
-        expect(y).toBe(0);
-        go('', '#h-Bevis', 1200);
-        expect(y).toBe(1900);
-        go('#h-Bevis', '', 0);
-        window.document.querySelector('.qm-contents a[href="#h-Bevis"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-        go('', '#h-Bevis', 1900);
-        expect(y).toBe(1900);
+
+        it('stays at the heading that the browser went to, when the text has grown since', async () => {
+          await load('#h-Bevis', 1200, anchoring);
+          go('#h-Bevis', '#h-Bevis~2');
+          grow();
+          go('#h-Bevis~2', '#h-Bevis');
+          expect([top('h-Bevis'), y]).toEqual([0, 1900]);
+        });
+
+        it('goes to the heading when the browser restores a position from before the text grew', async () => {
+          await load('#h-Bevis', 1200, anchoring);
+          go('#h-Bevis', '', 0);
+          grow();
+          expect(y).toBe(0);
+          go('', '#h-Bevis', 1200);
+          expect([top('h-Bevis'), y]).toEqual([0, 1900]);
+        });
+
+        it('keeps the restored position of a student who had read on, when the text is as it was', async () => {
+          await load('#h-Bevis', 1200, anchoring);
+          go('#h-Bevis', '', 0);
+          go('', '#h-Bevis', 1350);
+          expect(y).toBe(1350);
+        });
+
+        it('stays at the heading of a link in the text to a part from before the text grew', async () => {
+          await load('#h-Bevis', 1200, anchoring);
+          go('#h-Bevis', '', 1400);
+          grow();
+          go('', '#h-Bevis');
+          expect([top('h-Bevis'), y]).toEqual([0, 1900]);
+        });
       });
 
       it('stops when the student leaves the lesson', async () => {
