@@ -1005,7 +1005,7 @@ tasks:
     title: "From a weak topic to the lesson that explains it"
     wave: 10
     role: frontend
-    depends_on: [LRN-32]
+    depends_on: [LRN-32, LRN-37]
     owns_paths:
       - apps/web/features/search/**
       - apps/web/features/practice/**
@@ -1057,7 +1057,7 @@ tasks:
     title: "What a student types or practises on a shared device is not shown to the next student"
     wave: 10
     role: frontend
-    depends_on: [LRN-32, LRN-35]
+    depends_on: [LRN-32]
     owns_paths:
       - apps/web/features/exams/answers.ts
       - apps/web/features/exams/answers.test.ts
@@ -1093,7 +1093,7 @@ tasks:
     title: "Practice that recovers from a slow server, late grades and a second tab"
     wave: 10
     role: frontend
-    depends_on: [LRN-37]
+    depends_on: [LRN-35, LRN-37]
     owns_paths:
       - apps/web/features/practice/**
       - apps/web/features/exercises/**
