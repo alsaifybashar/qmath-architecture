@@ -1,6 +1,6 @@
 import { assertPublishable } from '@qmath/events';
 import type pg from 'pg';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { maintenanceSource } from '../../../src/maintenance.js';
 import { stockholmDate } from '../../../src/planner/domain/planner.js';
 import { runStreakAtRisk } from '../../../src/planner/habits/index.js';
@@ -36,35 +36,39 @@ describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
   it('records habit days once per eventId, emits study.streak.updated on a change only, and drops tombstoned users', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
-      const { consume } = consumerFor(dbFor('planner'), NOW_MS);
+      // The live streak is counted from the real clock, so the clock stands still at noon, away from midnight and clock changes.
+      const now = Date.UTC(2026, 11, 16, 12);
+      vi.setSystemTime(now);
+      const { consume } = consumerFor(dbFor('planner'), now);
       await emptyQueue(owner);
       await owner.query('insert into planner.tombstones (user_id) values ($1)', [B]);
-      const at = (daysAgo: number) => new Date(NOW_MS - daysAgo * DAY);
+      const at = (daysAgo: number) => new Date(now - daysAgo * DAY);
       const lesson = event('lesson.completed', { userId: A, completedAt: at(2).toISOString() }, { eventId: id(111) });
-      for (const e of [
-        lesson,
-        lesson,
-        event('exercise.attempted', { userId: A }, { occurredAt: at(1) }),
-        event('exam.graded', { userId: A }, { occurredAt: at(0) }),
-        event('exam.graded', { userId: A }, { occurredAt: at(0) }),
-        event('lesson.completed', { userId: B, completedAt: at(0).toISOString() }),
-        event('user.updated', { userId: A }),
-        event('profile.mastery.updated', { userId: A }),
-      ]) {
-        await send(owner, e);
-      }
-
+      // A batch is read in no fixed order and each study day changes the streak, so every day is a batch of its own.
+      const none = { duplicate: 0, tombstoned: 0, ignored: 0, 'dead-lettered': 0, failed: 0 };
+      for (const e of [lesson, lesson, event('lesson.completed', { userId: B, completedAt: at(0).toISOString() })]) await send(owner, e);
       await expect(consume('x'.repeat(40))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
-      expect((await consume()).body).toEqual({ read: 8, handled: 6, duplicate: 1, tombstoned: 1, ignored: 0, 'dead-lettered': 0, failed: 0 });
+      expect((await consume()).body).toEqual({ ...none, read: 3, handled: 1, duplicate: 1, tombstoned: 1 });
+      for (const e of [event('exercise.attempted', { userId: A }, { occurredAt: at(1) }), event('user.updated', { userId: A })]) await send(owner, e);
+      expect((await consume()).body).toEqual({ ...none, read: 2, handled: 2 });
+      for (const e of [
+        event('exam.graded', { userId: A }, { occurredAt: at(0) }),
+        event('exam.graded', { userId: A }, { occurredAt: at(0) }),
+        event('profile.mastery.updated', { userId: A }),
+      ]) await send(owner, e);
+      expect((await consume()).body).toEqual({ ...none, read: 3, handled: 3 });
 
-      const days = [2, 1, 0].map((n) => stockholmDate(NOW_MS - n * DAY));
+      const days = [2, 1, 0].map((n) => stockholmDate(now - n * DAY));
       expect(await rows(owner, `select to_char(day, 'YYYY-MM-DD') as d from planner.habit_days where user_id = $1 order by day`, [A])).toEqual(
         days.map((d) => ({ d })),
       );
       expect(await rows(owner, `select current_days, longest_days, to_char(last_active_day, 'YYYY-MM-DD') as l from planner.streaks where user_id = $1`, [A])).toEqual([
         { current_days: 3, longest_days: 3, l: days[2] },
       ]);
-      const streaks = await outbox(owner, 'study.streak.updated', A);
+      // Events of one millisecond have no fixed order in the outbox; longestDays grows with each.
+      const streaks = (await outbox(owner, 'study.streak.updated', A)).sort(
+        (a, b) => (a.data as { longestDays: number }).longestDays - (b.data as { longestDays: number }).longestDays,
+      );
       // currentDays is the live streak: a run that ended two days ago reports 0.
       expect(streaks.map((e) => e.data)).toEqual([0, 2, 3].map((n, i) => ({ userId: A, currentDays: n, longestDays: i + 1, date: days[i] })));
       expect(streaks[0]?.meta).toMatchObject({ causationId: lesson.meta.eventId, correlationId: lesson.meta.correlationId, producer: 'planner' });
@@ -72,6 +76,7 @@ describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
       expect(await outbox(owner, 'study.streak.updated', B)).toEqual([]);
       expect((await owner.query('select count(*)::int as n from pgmq.q_planner_events')).rows[0]).toEqual({ n: 0 });
     } finally {
+      vi.useRealTimers();
       await rollback();
     }
   });
