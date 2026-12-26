@@ -12,6 +12,8 @@ export interface ExerciseMessages {
   checking: string;
   checkFailed: string;
   rejected: string;
+  unreadable: string;
+  unclearComma: string;
   correct: string;
   incorrect: string;
   grading: string;
@@ -34,6 +36,8 @@ const MESSAGES: Record<Locale, ExerciseMessages> = {
     checking: 'Checking…',
     checkFailed: 'Your answer could not be checked. Check your connection and try again.',
     rejected: 'This answer could not be checked: it is too long or not in a form this exercise accepts.',
+    unreadable: 'Write a number such as 0.25, not a fraction or text.',
+    unclearComma: 'The comma is unclear. Write 2.5 with a point for a decimal, and log(8, 2) with a space for a logarithm with base 2.',
     correct: 'Correct',
     incorrect: 'Not correct',
     grading: 'Your answer is being graded. The result appears here when it is ready.',
@@ -53,6 +57,8 @@ const MESSAGES: Record<Locale, ExerciseMessages> = {
     checking: 'Kontrollerar…',
     checkFailed: 'Svaret kunde inte kontrolleras. Kontrollera anslutningen och försök igen.',
     rejected: 'Svaret kunde inte kontrolleras: det är för långt eller i en form som övningen inte tar emot.',
+    unreadable: 'Skriv ett tal, till exempel 0,25, inte ett bråk eller text.',
+    unclearComma: 'Kommat är otydligt. Skriv 2.5 med punkt för ett decimaltal och log(8, 2) med mellanslag för en logaritm med basen 2.',
     correct: 'Rätt',
     incorrect: 'Inte rätt',
     grading: 'Ditt svar rättas. Resultatet visas här när det är klart.',

@@ -193,6 +193,8 @@ export function createAttemptSession(
     },
     reasonFor,
     notSaved,
+    /** How many questions have no answer at all: neither in the field nor on the server. */
+    unanswered: () => questions.filter(({ questionId, type }) => reasonFor(questionId) === undefined && toAnswer(type, view.drafts[questionId]) === undefined).length,
     timeUp,
 
     async load() {

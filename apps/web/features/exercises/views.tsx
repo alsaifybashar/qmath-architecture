@@ -4,10 +4,10 @@ import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode 
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { clearLocal, loadLocal, saveLocal, toAnswer, type Draft } from '../exams/answers';
+import { clearLocal, loadLocal, notSavedReason, saveLocal, toAnswer, type Draft } from '../exams/answers';
 import type { ApiResult, Problem } from '../exams/api';
 import { AnswerInput } from '../exams/attempt';
-import { examMessages } from '../exams/messages';
+import { examMessages, unreadableText } from '../exams/messages';
 import { Markdown } from '../exams/stem';
 import { CrossIcon, TickIcon } from '../lessons/icons';
 import { exercisesApi, isGrading, latestAttempts, pollAttempt, resume, shownOf, withRetry, type Attempt, type Exercise, type Shown } from './api';
@@ -27,6 +27,7 @@ function ExerciseItem({ exercise, n, locale, m, latest }: { exercise: Exercise; 
   // The unsent answer is kept on this device, so a reload loses nothing (README §9).
   const scope = `exercise:${exercise.exerciseId}`;
   const [draft, setDraft] = useState<Draft>(() => loadLocal(scope).answer ?? { text: '' });
+  const [explain, setExplain] = useState(false);
   const [check, setCheck] = useState<Check>({});
   const polling = useRef<AbortController>(undefined);
   const answered = useRef(false);
@@ -51,10 +52,18 @@ function ExerciseItem({ exercise, n, locale, m, latest }: { exercise: Exercise; 
     if (resumed.poll !== undefined) follow(resumed.poll);
   }, [latest]);
 
+  const unreadable = (d: Draft) => notSavedReason(exercise.type, d, false, false) === 'unreadable';
+
+  function change(d: Draft) {
+    setDraft(d);
+    saveLocal(scope, { answer: d });
+    if (!unreadable(d)) setExplain(false);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     const answer = toAnswer(exercise.type, draft);
-    if (answer === undefined) return;
+    if (answer === undefined) return setExplain(unreadable(draft));
     answered.current = true;
     polling.current?.abort();
     setCheck({ busy: true });
@@ -78,15 +87,17 @@ function ExerciseItem({ exercise, n, locale, m, latest }: { exercise: Exercise; 
       <section aria-labelledby={id} className="qm-exercise">
         <h3 id={id}>{m.exercise(n)}</h3>
         <Markdown text={exercise.stem} />
-        <form onSubmit={(event) => void submit(event)}>
+        <form onSubmit={(event) => void submit(event)} onBlur={() => setExplain(unreadable(draft))}>
           <AnswerInput
             q={{ ...exercise, questionId: exercise.exerciseId }}
             draft={draft}
-            onChange={(d) => (setDraft(d), saveLocal(scope, { answer: d }))}
-            rejected={fieldRejected}
+            onChange={change}
+            rejected={fieldRejected && !explain}
+            note={explain ? unreadableText(m, exercise.type) : undefined}
+            announceNote
             m={{ ...e, rejected: m.rejected }}
           />
-          <button type="submit" disabled={check.busy || toAnswer(exercise.type, draft) === undefined}>
+          <button type="submit" disabled={check.busy || (toAnswer(exercise.type, draft) === undefined && !unreadable(draft))}>
             {m.check}
           </button>
         </form>

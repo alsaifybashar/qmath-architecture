@@ -39,7 +39,8 @@ UNITS = {
     "V": u.volt, "A": u.ampere, "K": u.kelvin, "Hz": u.hertz,
 }
 # A digit right after a name is refused: "x2" can mean 2x, x^2 or x_2.
-TOKEN = re.compile(r"\s*(?:([0-9]+\.?[0-9]*(?:[eE][-+]?[0-9]+)?|\.[0-9]+)|([A-Za-z]+(?![0-9]))|(\*\*|[-+*/^(),]))")
+# "2,5" is a decimal, but "1,234.5" and "1,2,3" are not one number.
+TOKEN = re.compile(r"\s*(?:([0-9]+(?:\.[0-9]*|,[0-9]+(?![.,]?[0-9]))?(?:[eE][-+]?[0-9]+)?|\.[0-9]+)|([A-Za-z]+(?![0-9]))|(\*\*|[-+*/^(),]))")
 # The spaces keep a replacement from merging with its neighbours: "πr" is pi*r, and "x²3" is not x^23.
 TYPED = str.maketrans({"π": " pi ", "·": " * ", "×": " * ", "−": "-"})
 # "x²³" is x^23. The whitelist refuses "x²^3": ^ binds to the right, so it would silently become x^8.
@@ -65,6 +66,8 @@ def normalise(text):
 def parse(text, names, allow_symbols):
     local = {}
     tokens = []
+    # Per open bracket: whether a comma separates arguments there. Only log and ln take two: log(8,2) has base 2.
+    separates = [False]
     pos = 0
     text = normalise(text)
     while pos < len(text):
@@ -79,8 +82,21 @@ def parse(text, names, allow_symbols):
                 local[name] = sp.Symbol(name)
             else:
                 raise Undetermined("PARSE_ERROR")
-        tokens.append(match.group().strip())
+        token = match.group().strip()
         pos = match.end()
+        if token == "(":
+            separates.append(tokens[-1:] in (["log"], ["ln"]))
+        elif token == ")" and len(separates) > 1:
+            separates.pop()
+        elif token == "," and not separates[-1]:
+            raise Undetermined("PARSE_ERROR")
+        elif match.group(1) and "," in token:
+            if separates[-1]:
+                token = token[:token.index(",")]
+                pos = match.start(1) + len(token)
+            else:
+                token = token.replace(",", ".")
+        tokens.append(token)
     # The tokenizer above admits only numbers, whitelisted names and operators, so parse_expr never sees attribute access or builtins.
     try:
         # Joined with spaces, so Python reads the same tokens: "5J" is 5 joule, not an imaginary number.

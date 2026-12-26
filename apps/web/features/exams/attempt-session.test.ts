@@ -319,6 +319,22 @@ describe('a newer answer from another device or tab', () => {
 });
 
 describe('submit', () => {
+  it('counts a question as unanswered only when nothing is typed and nothing is saved', async () => {
+    const { session, type } = await open();
+    expect(session.unanswered()).toBe(2);
+    type(Q1, '1/3');
+    expect(session.unanswered()).toBe(1);
+    type(Q1, '');
+    expect(session.unanswered()).toBe(2);
+    type(Q1, '5');
+    type(Q2, 'x');
+    expect(session.unanswered()).toBe(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    type(Q2, '');
+    expect(session.unanswered()).toBe(0);
+    expect(session.notSaved()).toEqual(['Q2']);
+  });
+
   it('asks again when a save already on its way is refused', async () => {
     let refuse: (r: ApiResult<undefined>) => void = () => undefined;
     save.mockImplementationOnce(() => new Promise((resolve) => (refuse = resolve)));

@@ -55,7 +55,7 @@ describe('AnswerInput', () => {
     expect(render(m.unreadable)).toMatch(/aria-invalid="true" aria-describedby="answer-Q-help answer-Q-error"/);
     expect(render(m.unreadable)).toContain(`id="answer-Q-error" class="qm-exam-problem"> ${m.unreadable}`);
     expect(render(m.earlierCounts, true)).toContain(`role="alert" class="qm-exam-problem">${m.rejected} ${m.earlierCounts}`);
-    expect(render(m.unreadable)).toContain('id="answer-Q-unit" type="text" autoComplete="off" aria-describedby="answer-Q-error"');
+    expect(render(m.unreadable)).toContain('id="answer-Q-unit" type="text" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck="false" aria-describedby="answer-Q-error"');
     expect(render()).toContain('aria-invalid="false" aria-describedby="answer-Q-help"');
     expect(render()).toContain(`id="answer-Q-help" class="qm-exam-help">${m.typing.numeric}`);
     expect(render()).not.toContain('answer-Q-error');
