@@ -4,9 +4,11 @@ import type { ApiResult, Problem } from './api';
 export interface Draft {
   text: string;
   unit?: string;
-  /** When it was typed, on this device's clock. Set on the stored drafts of an exam (attempt-session.ts). */
+  /** When it was typed, on this device's clock. Set on the drafts that are stored. */
   typedAt?: number;
 }
+
+export const isEmpty = (d: Draft) => d.text === '' && !d.unit;
 
 const GROUPED = /^[-−+]?[1-9]\d{0,2}(?:\s\d{3})+(?:[.,]\d+)?$/;
 
@@ -86,6 +88,12 @@ export const unsentScope = (attemptId: string) => `unsent:${attemptId}`;
 const PREFIX = 'qm:exam:';
 const storageKey = (attemptId: string) => `${PREFIX}${attemptId}`;
 
+/** The draft of an exercise that was not sent. The student is part of the key, so two students in two tabs never write over each other. */
+export const exerciseScope = (owner: string, exerciseId: string) => `exercise:${owner}:${exerciseId}`;
+
+/** An exercise draft of another student, or one from before drafts had an owner. An exam draft (an attempt ID or `unsent:`) never is. */
+export const isOthersDraft = (key: string, owner: string) => key.startsWith(storageKey('exercise:')) && !key.startsWith(storageKey(exerciseScope(owner, '')));
+
 /**
  * Drafts kept on this device, so a reload or a lost connection loses nothing (README §5.3). Reading
  * `globalThis.localStorage` itself throws when the browser blocks storage, so each helper does it inside its `try`.
@@ -123,6 +131,19 @@ export function clearAllLocal(): void {
   } catch {
     // Nothing to clear.
   }
+}
+
+/** The time of a stored exercise draft or set. One in the future is from before the clock of the device was put right, and counts as old. */
+export const storedTime = (at: number | undefined) => (at !== undefined && at <= Date.now() ? at : 0);
+
+/** When the exercise draft under `key` was typed. */
+export const draftTime = (key: string) => storedTime(loadLocal(key.slice(PREFIX.length))['answer']?.typedAt);
+
+/** Stores an exercise draft, or removes it once it is empty or `sent`, unless a newer one is there from another tab. */
+export function keepDraft(scope: string, draft: Draft, sent = false): void {
+  if (draftTime(storageKey(scope)) > (draft.typedAt ?? 0)) return;
+  if (sent || isEmpty(draft)) clearLocal(scope);
+  else saveLocal(scope, { answer: draft });
 }
 
 export type SaveOutcome = 'saved' | 'stale' | 'refused' | 'closed' | 'failed' | 'signedOut';

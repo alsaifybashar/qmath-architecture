@@ -39,7 +39,8 @@ function write(entries: Entry[]): boolean {
   }
 }
 
-const me = () => call<ProfileComponents['schemas']['Profile']>('/profile/v1/me', { signal: AbortSignal.timeout(10_000) });
+/** Who is signed in, for a static page. */
+export const me = () => call<ProfileComponents['schemas']['Profile']>('/profile/v1/me', { signal: AbortSignal.timeout(10_000) });
 
 /** Worth sending later: the network, a rate limit or the server failed, not the request. */
 export const canWait = ({ status }: Problem) => status === 0 || status === 429 || status >= 500;
