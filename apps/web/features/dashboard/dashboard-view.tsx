@@ -7,6 +7,7 @@ import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt
 import type { Locale } from '../../i18n/config';
 import { catalogPath, isCatalog, loadBundle, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
+import { reviewedToday, reviewHref, startReview } from '../practice/review-set';
 import { Readiness } from '../readiness/readiness';
 import { dashboardApi, firstOpen, openNext, openReviews, openTopics, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
@@ -49,13 +50,19 @@ export function Topics({ heading, items, topics, locale, m, strong = false, open
   );
 }
 
-/** The topics whose review is due today, each with a link to its practice; nothing when none is. */
+/** The topics whose review is due today: one mixed set on all of them, and a link to the practice of each; nothing when none is. */
 export function ReviewToday({ items, topics, locale, m }: { items: readonly Review[]; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
   if (items.length === 0) return null;
   return (
     <section className="qm-card qm-dash-wide" aria-labelledby="qm-review">
       <h2 id="qm-review">{m.reviewHeading}</h2>
       <p>{m.reviewIntro}</p>
+      {/* Above the list, which can still grow. */}
+      <p className="qm-actions">
+        <a className="qm-button" href={reviewHref(locale)} onClick={startReview}>
+          {m.startReview}
+        </a>
+      </p>
       <ul className="qm-dash-topics">
         {items.map((t, i) => (
           <li key={t.topicId}>
@@ -181,7 +188,9 @@ export function DashboardView({ locale }: { locale: Locale }) {
       const first = nextOf(r.body);
       if (first && typeof first === 'object' && catalogLoad.current) void openNext(first, locale, catalogLoad.current, list).then(show);
       else show(first);
-      void openReviews(r.body.reviewToday ?? [], setReviews);
+      // An answer reaches the adaptive module some seconds later; this device already knows its own.
+      const reviewed = reviewedToday();
+      void openReviews((r.body.reviewToday ?? []).filter((t) => !reviewed.includes(t.topicId)), setReviews);
     });
   }, [settled, locale]);
 

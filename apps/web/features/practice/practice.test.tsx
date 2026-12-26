@@ -9,7 +9,7 @@ import { clearAllLocal } from '../exams/answers';
 import type { ApiResult } from '../exams/api';
 import type { Attempt } from '../exercises/api';
 import { practiceMessages } from './messages';
-import { SET_SIZE, loadSaved, newSet, openSet, save, type PracticeSet, type SavedSet } from './practice-set';
+import { SET_SIZE, loadSaved, newSet, openSet, save, summarise, withAnswer, type PracticeSet, type SavedSet } from './practice-set';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/en/practice/C/T',
@@ -108,16 +108,42 @@ describe('the saved set', () => {
   });
 });
 
+describe('summarise', () => {
+  const answer = (exerciseId: string, a: Partial<Attempt>): Attempt => ({ ...result(exerciseId), ...a });
+  const after = (...answers: Attempt[]) => answers.reduce(withAnswer, { exerciseIds: ['A', 'B'], results: {}, repeats: false });
+  const right = { correct: true, score: 1, maxScore: 1 };
+
+  it('waits for the last answer, and counts one without a grade as neither right nor wrong', () => {
+    expect(summarise(['A', 'B'], after(answer('A', right)))).toBeUndefined();
+    expect(summarise([], after())).toBeUndefined();
+    expect(summarise(['A', 'B'], after(answer('A', right), answer('B', { status: 'GRADING_AI' })))).toMatchObject({ right: 1, graded: 1, grading: 1, notGraded: 0, wrong: new Map() });
+    expect(summarise(['A', 'B'], after(answer('A', right), answer('B', { status: 'NOT_GRADED' })))).toMatchObject({ right: 1, graded: 1, grading: 0, notGraded: 1, wrong: new Map() });
+  });
+
+  it.each<[string, Partial<Attempt>, boolean]>([
+    ['a wrong answer', { score: 0, maxScore: 1 }, true],
+    ['an unreadable answer', { status: 'UNDETERMINED', score: 0, maxScore: 1 }, true],
+    ['less than half of the points', { score: 2, maxScore: 5 }, true],
+    ['half of the points', { score: 2, maxScore: 4 }, false],
+  ])('counts %s as the adaptive module does', (_, a, wrong) => {
+    expect(summarise(['A'], after(answer('A', a)))).toMatchObject({ right: 0, graded: 1, wrong: new Map(wrong ? [['A', result('A').submittedAt]] : []) });
+  });
+
+  it('keeps an answer wrong after a later right one', () => {
+    expect(summarise(['A'], after(answer('A', {}), answer('A', right)))).toMatchObject({ right: 0, graded: 1, wrong: new Map([['A', result('A').submittedAt]]), retried: true });
+  });
+});
+
 describe('PracticeBody', () => {
   const m = practiceMessages('en');
   const html = (set: ApiResult<PracticeSet> | undefined, topicId: string | undefined = 'T', unlisted = false) =>
-    renderToStaticMarkup(<PracticeBody locale="en" courseId="C" topicId={topicId} unlisted={unlisted} set={set} onShown={() => {}} onRetry={() => {}} onNew={() => {}} />);
+    renderToStaticMarkup(<PracticeBody locale="en" courseId="C" topicId={topicId} unlisted={unlisted} set={set} onAnswer={() => {}} onRetry={() => {}} onNew={() => {}} />);
   const loaded = (ids: string[], repeats: boolean) => ok({ exercises: ids.map(exercise), saved: { exerciseIds: ids, results: {}, repeats } });
 
   it('shows the exercises, then the button for a new set', () => {
     const page = html(loaded(['A', 'B'], false));
     expect(page).toContain(m.intro);
-    expect(page.match(/<li>/g)).toHaveLength(2);
+    expect(page.match(/<h3 /g)).toHaveLength(2);
     expect(page.indexOf(m.newSet)).toBeGreaterThan(page.lastIndexOf('</li>'));
   });
 
@@ -127,7 +153,9 @@ describe('PracticeBody', () => {
     expect(empty).toContain('href="/en/courses/C"');
     expect(empty).toContain('href="/en/practice/C"');
     expect(empty).not.toContain(m.newSet);
-    expect(html(loaded(['A'], true))).toContain(m.onlyRepeats);
+    // Named as review only where one topic is practised.
+    expect(html(loaded(['A'], true))).toContain(m.onlyRepeatsTopic);
+    expect(renderToStaticMarkup(<PracticeBody locale="en" courseId="C" topicId={undefined} set={loaded(['A'], true)} onAnswer={() => {}} onRetry={() => {}} onNew={() => {}} />)).toContain(m.onlyRepeats);
   });
 
   it('leads to the course list when the course has no lessons in this language', () => {

@@ -50,17 +50,17 @@ export const readExercises = (ids: readonly string[], signal: AbortSignal) =>
 /**
  * Shows the first due topics with an exercise the student can open, as they are found. Only content knows that (ADR-0055):
  * an exercise goes offline with its lesson, and may not exist in the student's language. When content is down there is
- * nothing to practise either. One time limit covers all the calls.
+ * nothing to practise either. One time limit covers all the calls. Stops at `wanted` topics.
  */
-export async function openReviews(due: readonly Review[], show: (found: Review[]) => void, read = readExercises, signal = AbortSignal.timeout(REVIEWS_MS)): Promise<void> {
+export async function openReviews(due: readonly Review[], show: (found: Review[]) => void, read = readExercises, signal = AbortSignal.timeout(REVIEWS_MS), wanted = SHOWN_REVIEWS): Promise<void> {
   const found: Review[] = [];
-  for (let i = 0; i < due.length && found.length < SHOWN_REVIEWS; i += REVIEW_BATCH) {
+  for (let i = 0; i < due.length && found.length < wanted; i += REVIEW_BATCH) {
     const batch = due.slice(i, i + REVIEW_BATCH);
     const exercises = await read(batch.flatMap((t) => t.exerciseIds), signal);
     if (!exercises.ok) return;
     const open = new Set(exercises.body.items.map((e) => e.exerciseId));
     found.push(...batch.filter((t) => t.exerciseIds.some((id) => open.has(id))));
-    show(found.slice(0, SHOWN_REVIEWS));
+    show(found.slice(0, wanted));
   }
 }
 

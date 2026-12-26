@@ -1,0 +1,103 @@
+import type { ApiResult, Problem } from '../exams/api';
+import { call, withRetry, type Exercise } from '../exercises/api';
+import { openReviews, type Dashboard, type Review } from '../dashboard/api';
+import { SET_SIZE, loadSaved, practiceApi, save, summarise, update, type SavedSet } from './practice-set';
+
+/** Also the key of the saved set: no course has this ID. */
+export const REVIEW = 'review';
+export const reviewHref = (locale: string) => `/${locale}/practice/${REVIEW}`;
+
+export interface SavedReview extends SavedSet {
+  /** The day it was made. */
+  date: string;
+  /** The due topics of its exercises, longest due first, each with only its exercises in the set. */
+  due: Review[];
+  /** Topics reviewed in earlier sets of the same day. */
+  done: string[];
+  /** Finished, and the student asked for a review again. */
+  left?: boolean;
+}
+
+export interface ReviewSet {
+  exercises: Exercise[];
+  saved: SavedReview;
+}
+
+export const reviewApi = {
+  dashboard: () => call<Pick<Dashboard, 'reviewToday'>>('/adaptive/v1/dashboard'),
+  exercises: practiceApi.exercises,
+};
+
+/** The day by which the adaptive module counts reviews (engine/review.ts), wherever the device is. */
+export const stockholmDate = (at: number | string = Date.now()): string => new Date(at).toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
+
+function ofToday(saved: SavedSet | undefined): SavedReview | undefined {
+  const review = saved as Partial<SavedReview> | undefined;
+  return review?.date === stockholmDate() && Array.isArray(review.due) && Array.isArray(review.done) ? (review as SavedReview) : undefined;
+}
+
+/** Topics that a review on this device has an answer for today. One that was not graded reaches no other module, so its topic stays due. */
+export function reviewedToday(review = ofToday(loadSaved(REVIEW, undefined))): string[] {
+  if (!review) return [];
+  const answered = (id: string) => review.results[id] !== undefined && review.results[id].status !== 'NOT_GRADED';
+  return [...review.done, ...review.due.filter((t) => t.exerciseIds.some(answered)).map((t) => t.topicId)];
+}
+
+/** From the dashboard, where only topics that are left are offered: a finished set makes way for them. A reload keeps it. */
+export const startReview = () => update(REVIEW, undefined, (set) => ({ ...set, left: summarise(set.exerciseIds, set) !== undefined }) as SavedReview);
+
+const shuffled = <T>(items: readonly T[]): T[] => items.map((item) => ({ item, at: Math.random() })).sort((a, b) => a.at - b.at).map(({ item }) => item);
+
+/** One exercise for each topic, and a second one while there are too few topics to fill the set. One that two topics share counts for both. */
+function choose(topics: readonly Review[], open: readonly string[], previous: ReadonlySet<string>): string[] {
+  const pool = shuffled(open).sort((a, b) => Number(previous.has(a)) - Number(previous.has(b)));
+  const chosen: string[] = [];
+  for (const wanted of topics.length < SET_SIZE ? [1, 2] : [1]) {
+    for (const { exerciseIds } of topics) {
+      if (chosen.length === SET_SIZE || chosen.filter((id) => exerciseIds.includes(id)).length >= wanted) continue;
+      const next = pool.find((id) => exerciseIds.includes(id) && !chosen.includes(id));
+      if (next !== undefined) chosen.push(next);
+    }
+  }
+  return shuffled(chosen);
+}
+
+/** A new set on the topics that are due, without those already reviewed today. Empty when none has an exercise that opens. */
+export async function newReview(previous: SavedSet | undefined, api = reviewApi): Promise<ApiResult<ReviewSet>> {
+  const read = await withRetry(api.dashboard);
+  if (!read.ok) return read;
+  const done = reviewedToday(ofToday(previous));
+  const due = (read.body.reviewToday ?? []).filter((t) => !done.includes(t.topicId));
+  const open = new Map<string, Exercise>();
+  let topics: Review[] = [];
+  let problem: Problem | undefined;
+  const readBatch = async (ids: readonly string[]) => {
+    const batch = await withRetry(() => api.exercises(ids));
+    if (batch.ok) for (const e of batch.body.items) open.set(e.exerciseId, e);
+    else problem = batch.problem;
+    return batch;
+  };
+  await openReviews(due, (found) => (topics = found), readBatch, undefined, SET_SIZE);
+  if (topics.length === 0 && problem) return { ok: false, problem };
+  const exerciseIds = choose(topics, [...open.keys()], new Set(previous?.exerciseIds));
+  const inSet = due.map((t) => ({ ...t, exerciseIds: exerciseIds.filter((id) => t.exerciseIds.includes(id)) })).filter((t) => t.exerciseIds.length > 0);
+  return {
+    ok: true,
+    status: 200,
+    body: { exercises: exerciseIds.flatMap((id) => open.get(id) ?? []), saved: { exerciseIds, results: {}, repeats: false, date: stockholmDate(), due: inSet, done } },
+  };
+}
+
+/** Today's set, also when it is finished; else, or when `fresh`, a new one, which is kept on this device unless it is empty. */
+export async function openReview(fresh: boolean, api = reviewApi): Promise<ApiResult<ReviewSet>> {
+  const previous = loadSaved(REVIEW, undefined);
+  const saved = fresh ? undefined : ofToday(previous);
+  if (saved && !saved.left) {
+    const read = await withRetry(() => api.exercises(saved.exerciseIds));
+    if (!read.ok) return read;
+    if (read.body.items.length > 0) return { ok: true, status: 200, body: { exercises: read.body.items, saved } };
+  }
+  const made = await newReview(previous, api);
+  if (made.ok && made.body.exercises.length > 0) save(REVIEW, undefined, made.body.saved);
+  return made;
+}

@@ -1,6 +1,6 @@
 import type { AdaptiveComponents, ContentComponents } from '@qmath/contracts/api';
 import type { ApiResult } from '../exams/api';
-import { call, withRetry, type Attempt, type Exercise } from '../exercises/api';
+import { call, isGrading, withRetry, type Attempt, type Exercise } from '../exercises/api';
 
 export const SET_SIZE = 5;
 /** More than a set shows, because content leaves out the exercises the student cannot open (ADR-0055). */
@@ -20,6 +20,8 @@ export interface SavedSet {
   results: Record<string, Attempt>;
   /** The student had attempted every exercise in it before. */
   repeats: boolean;
+  /** When each exercise last had a wrong answer. A later right answer does not undo it, as the solution was on screen. */
+  wrong?: Record<string, string>;
 }
 
 export interface PracticeSet {
@@ -45,6 +47,51 @@ export function save(courseId: string, topicId: string | undefined, set: SavedSe
   } catch {
     // Storage full or blocked: the set works, but a reload starts a new one.
   }
+}
+
+/** Changes the stored set, unless it left this device meanwhile (a sign-out in another tab). */
+export function update(courseId: string, topicId: string | undefined, change: (set: SavedSet) => SavedSet): void {
+  const saved = loadSaved(courseId, topicId);
+  if (saved) save(courseId, topicId, change(saved));
+}
+
+const isGraded = (a: Attempt) => a.status === 'GRADED' || a.status === 'UNDETERMINED';
+
+/** Less than half of the points, as the adaptive module counts it; an unreadable answer has none. */
+const isWrong = (a: Attempt) => isGraded(a) && (a.maxScore ? (a.score ?? 0) / a.maxScore < 0.5 : !a.correct);
+
+export const withAnswer = (set: SavedSet, a: Attempt): SavedSet => ({
+  ...set,
+  results: { ...set.results, [a.exerciseId]: a },
+  ...(isWrong(a) ? { wrong: { ...set.wrong, [a.exerciseId]: a.submittedAt } } : {}),
+});
+
+export interface Summary {
+  right: number;
+  graded: number;
+  grading: number;
+  notGraded: number;
+  /** Exercises with a wrong answer, and when. */
+  wrong: Map<string, string>;
+  /** One of them has a right answer since. */
+  retried: boolean;
+}
+
+/** Undefined until each of `ids` has an answer. One without a grade counts as neither right nor wrong. */
+export function summarise(ids: readonly string[], set: SavedSet): Summary | undefined {
+  const answers = ids.flatMap((id) => set.results[id] ?? []);
+  if (answers.length === 0 || answers.length < ids.length) return undefined;
+  const wrong = new Map(ids.flatMap((id) => (set.wrong?.[id] === undefined ? [] : [[id, set.wrong[id]] as const])));
+  const correct = answers.filter((a) => isGraded(a) && a.correct);
+  const count = (is: (a: Attempt) => boolean) => answers.filter(is).length;
+  return {
+    right: correct.filter((a) => !wrong.has(a.exerciseId)).length,
+    graded: count(isGraded),
+    grading: count((a) => isGrading(a.status)),
+    notGraded: count((a) => a.status === 'NOT_GRADED'),
+    wrong,
+    retried: correct.some((a) => wrong.has(a.exerciseId)),
+  };
 }
 
 /** A new set: exercises the student has not attempted first, and those of the `previous` set last. */
