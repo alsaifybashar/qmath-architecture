@@ -35,6 +35,12 @@ export interface ExamMessages {
   /** How to type an answer, by question type. */
   typing: Record<'numeric' | 'symbolic', string>;
   readAs: (value: number) => string;
+  /** Names the box with the formula, which takes the focus when it scrolls. Without `answerLabel` in it: that names the field. */
+  readingLabel: string;
+  /** How a typed formula is read, as Markdown. */
+  readFormula: (latex: string) => string;
+  /** The part of a typed formula that the grader cannot read. */
+  cannotRead: (part: string) => string;
   trueLabel: string;
   falseLabel: string;
   noOptions: string;
@@ -120,6 +126,9 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     unitLabel: 'Unit',
     typing: { numeric: 'A decimal number, such as 2.5 or 2,5. No fractions.', symbolic: 'Type maths like this: x^2, sqrt(2), pi, 1/2, 2*x' },
     readAs: (value) => `Read as ${value}`,
+    readingLabel: 'How the formula is read',
+    readFormula: (latex) => `Read as $\\displaystyle ${latex}$`,
+    cannotRead: (part) => `“${part}” cannot be read. Write an expression, such as x*y or sin(x)^2.`,
     trueLabel: 'True',
     falseLabel: 'False',
     noOptions: 'The options for this question could not be loaded.',
@@ -203,6 +212,9 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     unitLabel: 'Enhet',
     typing: { numeric: 'Ett decimaltal, till exempel 2,5 eller 2.5. Inga bråk.', symbolic: 'Skriv matematik så här: x^2, sqrt(2), pi, 1/2, 2*x' },
     readAs: (value) => `Läses som ${String(value).replace('.', ',')}`,
+    readingLabel: 'Så läses formeln',
+    readFormula: (latex) => `Läses som $\\displaystyle ${latex.replace(/(\d)\.(?=\d)/g, '$1{,}')}$`,
+    cannotRead: (part) => `”${part}” går inte att läsa. Skriv ett uttryck, till exempel x*y eller sin(x)^2.`,
     trueLabel: 'Sant',
     falseLabel: 'Falskt',
     noOptions: 'Svarsalternativen kunde inte laddas.',

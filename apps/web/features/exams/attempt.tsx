@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
@@ -10,6 +10,7 @@ import { createAttemptSession } from './attempt-session';
 import { formatClock, secondsLeft } from './clock';
 import { confirmText, examMessages, problemText, unreadableText, type ExamMessages } from './messages';
 import { Markdown } from './stem';
+import { readTyped } from './typed-maths';
 import { useReloadOnRestore } from './use-reload-on-restore';
 
 // The exams module's limits (grading.ts): longer answers are refused with 400.
@@ -17,6 +18,37 @@ const MAX_LENGTH: Record<string, number> = { symbolic: 2048, aiGraded: 8000 };
 
 // A phone would turn "x" into "X" or "m" into "M", which is another answer.
 const MATHS_FIELD = { type: 'text', autoComplete: 'off', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } as const;
+
+type ReadingMessages = Pick<ExamMessages, 'readFormula' | 'cannotRead'>;
+
+// Drawn again only for another text: an exam renders every second.
+const Reading = memo(function Reading({ text, readFormula, cannotRead }: { text: string } & ReadingMessages) {
+  // An answer that is not sent has its own note.
+  const reading = toAnswer('symbolic', { text }) === undefined ? undefined : readTyped(text);
+  if (reading === undefined) return null;
+  return 'latex' in reading ? <Markdown text={readFormula(reading.latex)} inline /> : cannotRead(reading.unreadable);
+});
+
+/** How the grader reads a formula: drawn at once, and read aloud when the student pauses instead of at every key. */
+function TypedFormula({ text, label, readFormula, cannotRead }: { text: string; label: string } & ReadingMessages) {
+  const shown = useDeferredValue(text);
+  const [spoken, setSpoken] = useState(text);
+  useEffect(() => {
+    const pause = setTimeout(() => setSpoken(text), 1000);
+    return () => clearTimeout(pause);
+  }, [text]);
+  return (
+    <>
+      {/* Not hidden from a screen reader: a browser makes it a Tab stop when a long formula scrolls. */}
+      <span className="qm-exam-read" role="group" aria-label={label}>
+        <Reading text={shown} readFormula={readFormula} cannotRead={cannotRead} />
+      </span>
+      <span className="qm-exam-spoken" aria-live="polite">
+        <Reading text={spoken} readFormula={readFormula} cannotRead={cannotRead} />
+      </span>
+    </>
+  );
+}
 
 /** `announceNote`: for a note that does not change while the student types. */
 export function AnswerInput({ q, draft, onChange, rejected, note, announceNote = false, m }: { q: ExamQuestion; draft: Draft; onChange: (d: Draft) => void; rejected: boolean; note?: string | undefined; announceNote?: boolean; m: ExamMessages }) {
@@ -65,6 +97,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
       ) : (
         <textarea id={id} rows={6} maxLength={MAX_LENGTH[q.type]} aria-invalid={invalid} aria-describedby={error} value={draft.text} onChange={(e) => onChange({ ...draft, text: e.target.value })} />
       )}
+      {q.type === 'symbolic' ? <TypedFormula text={draft.text} label={m.readingLabel} readFormula={m.readFormula} cannotRead={m.cannotRead} /> : null}
       {/* In an exam a note alone is no live region: it can change with every key, and the status bar announces it. */}
       {invalid ? (
         <span id={error} role={rejected || announceNote ? 'alert' : undefined} className="qm-exam-problem">
