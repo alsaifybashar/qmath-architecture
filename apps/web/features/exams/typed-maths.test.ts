@@ -6,7 +6,7 @@ import { readTyped, UNITS } from './typed-maths';
 
 // The second column is what `parse` in services/grader/api/grade.py returned for the text (SymPy 1.14.0, 2026-12-26). When
 // the grader changes, run it again: `parse(text, FUNCTIONS, True)`. The "guide" rows are the table of what works and what does
-// not in docs/operations/authoring-guide.md; where that table and the grader disagree (0,5 and x^2 e^x), the grader counts.
+// not in docs/operations/authoring-guide.md; it also lists 1/2x and e^2x, which the grader reads and people can misread.
 describe('readTyped', () => {
   it.each([
     // guide
@@ -76,6 +76,15 @@ describe('readTyped', () => {
     ['sqrt(x)^2', 'x', '\\left(\\sqrt{x}\\right)^{2}'],
     ['(x+1)^2x', 'x*(x + 1)**2', '\\left(x + 1\\right)^{2} \\cdot x'],
     ['f(x)', 'f*x', 'f \\cdot x'],
+    ['arcsin(x)', 'asin(x)', '\\arcsin\\left(x\\right)'],
+    ['arccos(x)', 'acos(x)', '\\arccos\\left(x\\right)'],
+    ['arctan(x)', 'atan(x)', '\\arctan\\left(x\\right)'],
+    ['arctan 2x', 'atan(2*x)', '\\arctan\\left(2 x\\right)'],
+    ['cot(x)', 'cot(x)', '\\cot\\left(x\\right)'],
+    ['cot x^2', 'cot(x**2)', '\\cot\\left(x^{2}\\right)'],
+    ['lg(x)', 'log(x)/log(10)', '\\lg\\left(x\\right)'],
+    ['lg 2x', 'log(2*x)/log(10)', '\\lg\\left(2 x\\right)'],
+    ['lg(2,5)', '0.39794...', '\\lg\\left(2.5\\right)'],
   ])('%s is read as %s', (typed, _grader, latex) => {
     expect(readTyped(typed)).toEqual({ latex });
   });
@@ -100,8 +109,6 @@ describe('readTyped', () => {
     ['√2', '√'],
     ['\\frac{1}{2}', '\\frac'],
     ['pir', 'pir'],
-    ['lg(x)', 'lg'],
-    ['cot(x)', 'cot'],
     ['sinx', 'sinx'],
     ['|x|', '|'],
     ['x = 3', '='],
@@ -119,21 +126,30 @@ describe('readTyped', () => {
     ['två', 'två'],
     ['x+1)*2', ')'],
     ['2^*3', '*'],
+    ['lg(8, 2)', ','],
+    ['cot^2(x)', 'cot^2'],
+    ['arctanx', 'arctanx'],
+    ['arccot(x)', 'arccot'],
+    ['lg2', 'lg2'],
+    ['1//2', '//'],
+    ['1/ /2', '/ /'],
+    ['exp(exp)', 'exp)'],
   ])('%s cannot be read, because of %s', (typed, unreadable) => {
     expect(readTyped(typed)).toEqual({ unreadable });
   });
 
-  it.each(['', ' ', 'x^', 'x+', '1/', '-', '(', '2(x', 'sin', 'sin(', 'sq', '2ab', 'log(8,', 'sin^'])('says nothing about the half-typed %j', (typed) => {
+  it.each(['', ' ', 'x^', 'x+', '1/', '-', '(', '2(x', 'sin', 'sin(', 'sq', 'arc', 'exp exp', '2ab', 'log(8,', 'sin^'])('says nothing about the half-typed %j', (typed) => {
     expect(readTyped(typed)).toBeUndefined();
   });
 
-  // The grader reads these, but in a way that is not drawn here: 1//2 as 0, sin**2 x as sin(x)^2, and exp exp as 1.
-  it.each(['1//2', 'sin**2 x', 'log(8,)', 'sqrt 2**x', 'exp exp -2', 'exp(exp)'])('shows nothing for %s, whose reading is not drawn', (typed) => {
+  // The grader reads these, but in a way that is not drawn here: sin**2 x as sin(x)^2.
+  it.each(['sin**2 x', 'log(8,)', 'sqrt 2**x'])('shows nothing for %s, whose reading is not drawn', (typed) => {
     expect(readTyped(typed)).toBeUndefined();
   });
 
   // The grader raises PARSE_ERROR for each of these: SymPy closes the bracket that it adds after the function too early.
   it.each([
+    'exp exp -2', 'lg x**2', 'arctan x cot x + 1',
     'sin x cos x + 1', 'sin x(y+1)', 'sin x^-2',
     'sin x**2', 'ln x**2', 'sqrt x**2', 'abs x**2', 'exp x**2', 'cos 2x**2', '1/sin x**2', '2*sin x**2', 'sin e**x', 'sin pi**2', 'sin x^y**2',
   ])('draws nothing for %s, which the grader refuses', (typed) => {
@@ -147,6 +163,13 @@ describe('readTyped', () => {
     ['x**2 sin x', 'x^{2} \\cdot \\sin\\left(x\\right)'],
   ])('still draws %s, which the grader reads', (typed, latex) => {
     expect(readTyped(typed)).toEqual({ latex });
+  });
+
+  it('draws every function of the grader', () => {
+    const source = readFileSync(new URL('../../../../services/grader/api/grade.py', import.meta.url), 'utf8');
+    const names = [...source.matchAll(/^FUNCTIONS (?:= \{.*?in \(([^)]*)\)|\|= \{(.*?)\}$)/gms)].flatMap(([, a, b]) => [...(a ?? b ?? '').matchAll(/"(\w+)"/g)].map(([, name = '']) => name));
+    expect(names).toEqual(expect.arrayContaining(['sin', 'arctan', 'lg', 'pi']));
+    for (const name of names) expect([name, readTyped(`${name}(x)`)]).toEqual([name, { latex: expect.any(String) }]);
   });
 
   it('knows the units of the grader, and never says that one after a number cannot be read', () => {
@@ -169,7 +192,7 @@ describe('readTyped', () => {
       const reading = readTyped(typed);
       return renderInline(examMessages(locale).readFormula(reading && 'latex' in reading ? reading.latex : ''));
     };
-    for (const typed of ['1/2x', 'log(8, 2)*abs(x)', 'sqrt(sin(x)^2)/e^-x', '1,5e-3π']) {
+    for (const typed of ['1/2x', 'lg(x)+cot(x)', 'log(8, 2)*abs(x)', 'sqrt(sin(x)^2)/e^-x', '1,5e-3π']) {
       expect(draw('en', typed)).toMatch(/^Read as <span class="katex">/);
       expect(draw('sv', typed)).toMatch(/^Läses som <span class="katex">/);
       expect(draw('en', typed) + draw('sv', typed)).not.toMatch(/katex-error|\$/);
