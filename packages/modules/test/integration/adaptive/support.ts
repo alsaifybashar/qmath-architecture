@@ -3,6 +3,7 @@ import { eventFixtures, type DetailType, type EventData } from '@qmath/contracts
 import { assertPublishable, buildEnvelope, signConsumerToken, type EventEnvelope } from '@qmath/events';
 import { MaintenanceChecker, createIdempotencyRunner, type HttpResult } from '@qmath/server';
 import type pg from 'pg';
+import { onTestFailed } from 'vitest';
 import type { ModuleDb } from '../../../src/db.js';
 import { pgIdempotencyStore } from '../../../src/idempotency.js';
 import { maintenanceSource } from '../../../src/maintenance.js';
@@ -51,11 +52,30 @@ export function call<P>(
   return handler(request, { correlationId: corr.correlationId, headers }, init.params as P);
 }
 
-/** The consumer route with the real engine and a capturing export store; `consume(secret)` posts a signed request. */
+/**
+ * The consumer route with the real engine and a capturing export store; `consume(secret)` posts a signed request. When the
+ * test fails, every message the drain failed is printed with its error message, which the drain log leaves out on purpose.
+ */
 export function consumerFor(db: ModuleDb, nowMs: number, writeExportPart?: WriteExportPart) {
   const written: { key: string; body: string }[] = [];
+  const failures: string[] = [];
+  let thrown: unknown;
+  onTestFailed(() => {
+    if (failures.length > 0) process.stderr.write(`adaptive consumer, failed messages:\n${failures.join('\n')}\n`);
+  });
   const consume = createAdaptiveConsumer({
-    db,
+    db: {
+      ...db,
+      run: (actor, fn) =>
+        db.run(actor, fn).catch((error: unknown) => {
+          thrown = error;
+          throw error;
+        }),
+    },
+    log: ({ outcome, msgId, detailType, errorName }) => {
+      if (outcome === 'failed') failures.push(`${detailType ?? 'unknown detail-type'} (msg ${msgId}): ${thrown instanceof Error ? thrown.message : errorName}`);
+      thrown = undefined;
+    },
     secrets: () => ({ current: SECRET }),
     writeExportPart: writeExportPart ?? (async (key, body) => void written.push({ key, body })),
     learner: engineLearner,

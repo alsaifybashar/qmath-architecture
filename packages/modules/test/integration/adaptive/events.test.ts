@@ -36,12 +36,12 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
       const { consume } = consumerFor(dbFor('adaptive'), NOW_MS);
       await emptyQueue(owner);
       await owner.query('insert into adaptive.tombstones (user_id) values ($1)', [B]);
+      // A batch is read in no fixed order, so the content is drained before the attempts that need it.
+      for (const e of [published(E1, 'exercise', [T1]), published(E2, 'exercise', [T1]), published(L1, 'lesson', [T2])]) await send(owner, e);
+      expect((await consume()).body).toMatchObject({ read: 3, handled: 3, failed: 0 });
       const first = attempt(A, 0, id(141));
       for (const e of [
         event('user.created', { userId: A }),
-        published(E1, 'exercise', [T1]),
-        published(E2, 'exercise', [T1]),
-        published(L1, 'lesson', [T2]),
         first,
         first,
         // A second, untimed attempt: activity for the day, but neither evidence nor a session.
@@ -54,7 +54,7 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
       }
 
       await expect(consume('x'.repeat(40))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
-      expect((await consume()).body).toEqual({ read: 10, handled: 8, duplicate: 1, tombstoned: 1, ignored: 0, 'dead-lettered': 0, failed: 0 });
+      expect((await consume()).body).toEqual({ read: 7, handled: 5, duplicate: 1, tombstoned: 1, ignored: 0, 'dead-lettered': 0, failed: 0 });
 
       expect(await rows(owner, 'select user_id, topic_id, course_id, mastery::float8 as m, attempts, correct from adaptive.mastery where user_id = any($1)', [[A, B]])).toEqual([
         { user_id: A, topic_id: T1, course_id: COURSE, m: 0.1458, attempts: 1, correct: 0 },
@@ -138,7 +138,8 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
       expect((await consume()).body).toMatchObject({ read: 1, handled: 0, failed: 1 });
       await emptyQueue(owner);
 
-      expect(await live(published(E1, 'exercise', [T1], 2, 0), first)).toEqual({ live: false, version: 2 });
+      expect(await live(published(E1, 'exercise', [T1], 2, 0))).toEqual({ live: true, version: 2 });
+      expect(await live(first)).toEqual({ live: false, version: 2 });
       // A late older publish.
       expect(await live(published(E1, 'exercise', [T1], 1, -5))).toEqual({ live: false, version: 2 });
       await live(attempt(A, 0));
@@ -167,9 +168,10 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
           { userId: A, attemptId: id(162), templateId: id(151), courseId: COURSE, score, maxScore: 10, passed: score >= 5, final: true, perTopic: [{ topicId: T2, score, max: 10 }] },
           { occurredAt: new Date(NOW_MS + s * 1000) },
         );
-      await send(owner, graded(8, 1));
-      await send(owner, graded(3, 2));
-      expect((await consume()).body).toMatchObject({ handled: 2, failed: 0 });
+      for (const e of [graded(8, 1), graded(3, 2)]) {
+        await send(owner, e);
+        expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
+      }
       expect(await rows(owner, 'select score::float8 as s, passed from adaptive.exam_summaries where attempt_id = $1', [id(162)])).toEqual([{ s: 3, passed: false }]);
     } finally {
       await rollback();
@@ -278,10 +280,12 @@ describe.skipIf(url === undefined)('adaptive GDPR export and erasure against Pos
       const db = dbFor('adaptive');
       const { consume, written } = consumerFor(db, NOW_MS);
       await emptyQueue(owner);
-      for (const e of [published(E1, 'exercise', [T1]), published(E2, 'exercise', [T1]), published(L1, 'lesson', [T2]), attempt(A, 0), attempt(B, 1)]) await send(owner, e);
+      for (const e of [published(E1, 'exercise', [T1]), published(E2, 'exercise', [T1]), published(L1, 'lesson', [T2])]) await send(owner, e);
+      expect((await consume()).body).toMatchObject({ handled: 3, failed: 0 });
+      for (const e of [attempt(A, 0), attempt(B, 1)]) await send(owner, e);
       await send(owner, event('study.streak.updated', { userId: A, currentDays: 2, longestDays: 2, date: '2026-12-15' }));
       await send(owner, event('subscription.changed', { userId: A }));
-      expect((await consume()).body).toMatchObject({ handled: 7, failed: 0 });
+      expect((await consume()).body).toMatchObject({ handled: 4, failed: 0 });
       await owner.query(
         `insert into adaptive.idempotency_keys (scoped_key, user_id, status, body_hash, expires_at) values ($1, $2, 'completed', repeat('a', 64), now() + interval '1 day')`,
         [`${A}:${id(171)}`, A],
