@@ -9,7 +9,7 @@ import { clearAllLocal } from '../exams/answers';
 import type { ApiResult } from '../exams/api';
 import type { Attempt } from '../exercises/api';
 import { practiceMessages } from './messages';
-import { SET_SIZE, loadSaved, newSet, openSet, save, type PracticeSet, type SavedSet } from './practice-set';
+import { SET_SIZE, clearOthers, loadSaved, newSet, openSet, save, summarise, withAnswer, type PracticeSet, type SavedSet } from './practice-set';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/en/practice/C/T',
@@ -74,6 +74,7 @@ describe('openSet', () => {
   it('starts a new one when it is finished, or when its exercises are gone', async () => {
     expect(idsOf(await openSet('C', 'T', { ...middle, exerciseIds: ['A'] }, api(['X'], 1)))).toEqual(['X']);
     expect(idsOf(await openSet('C', 'T', middle, api(['X'], 1, ['A', 'B'])))).toEqual(['X']);
+    expect(idsOf(await openSet('C', 'T', middle, api(['X'], 1, ['B'])))).toEqual(['X']);
   });
 
   it('keeps the saved set when it cannot be read now', async () => {
@@ -94,30 +95,92 @@ describe('the saved set', () => {
     define('setItem', (k: string, v: string) => void (storage[k] = v));
     define('removeItem', (k: string) => Reflect.deleteProperty(storage, k));
     vi.stubGlobal('localStorage', storage);
-    save('C', 'T', set);
-    expect(loadSaved('C', 'T')).toEqual(set);
-    expect(loadSaved('C', undefined)).toBeUndefined();
+    save('U', 'C', 'T', set);
+    expect(loadSaved('U', 'C', 'T')).toEqual({ ...set, owner: 'U' });
+    expect(loadSaved('U', 'C', undefined)).toBeUndefined();
     clearAllLocal();
-    expect(loadSaved('C', 'T')).toBeUndefined();
+    expect(loadSaved('U', 'C', 'T')).toBeUndefined();
+  });
+
+  it('belongs to one student', () => {
+    const storage: Record<string, string> = {};
+    const define = (name: string, value: unknown) => Object.defineProperty(storage, name, { value, enumerable: false });
+    define('getItem', (k: string) => storage[k] ?? null);
+    define('setItem', (k: string, v: string) => void (storage[k] = v));
+    define('removeItem', (k: string) => Reflect.deleteProperty(storage, k));
+    vi.stubGlobal('localStorage', storage);
+    save('A', 'C', 'T', set);
+    save('B', 'C', 'T2', set);
+    save(undefined, 'C', 'T3', set);
+    storage['qm:exam:practice:C:old'] = JSON.stringify(set);
+    storage['qm:exam:exercise:E'] = '{}';
+    expect(loadSaved('B', 'C', 'T')).toBeUndefined();
+    expect(loadSaved(undefined, 'C', 'T')).toBeUndefined();
+    // Nobody is signed in, so it cannot tell.
+    clearOthers(undefined);
+    expect(Object.keys(storage)).toHaveLength(4);
+    clearOthers('B');
+    expect(Object.keys(storage)).toEqual(['qm:exam:practice:C:T2', 'qm:exam:exercise:E']);
   });
 
   it('survives blocked or broken storage', () => {
     vi.stubGlobal('localStorage', { getItem: () => '{"exerciseIds":1}', setItem: () => { throw new Error('full'); } });
-    expect(loadSaved('C', 'T')).toBeUndefined();
-    expect(() => save('C', 'T', set)).not.toThrow();
+    expect(loadSaved('U', 'C', 'T')).toBeUndefined();
+    expect(() => save('U', 'C', 'T', set)).not.toThrow();
+  });
+});
+
+describe('summarise', () => {
+  const answer = (exerciseId: string, a: Partial<Attempt>): Attempt => ({ ...result(exerciseId), ...a });
+  const after = (...answers: Attempt[]) => answers.reduce(withAnswer, { exerciseIds: ['A', 'B'], results: {}, repeats: false });
+  const right = { correct: true, score: 1, maxScore: 1 };
+
+  it('waits for the last answer, and counts one without a grade as neither right nor wrong', () => {
+    expect(summarise(['A', 'B'], after(answer('A', right)))).toBeUndefined();
+    expect(summarise([], after())).toBeUndefined();
+    expect(summarise(['A', 'B'], after(answer('A', right), answer('B', { status: 'GRADING_AI' })))).toMatchObject({ right: 1, graded: 1, grading: 1, notGraded: 0, wrong: new Map() });
+    expect(summarise(['A', 'B'], after(answer('A', right), answer('B', { status: 'NOT_GRADED' })))).toMatchObject({ right: 1, graded: 1, grading: 0, notGraded: 1, wrong: new Map() });
+  });
+
+  it.each<[string, Partial<Attempt>, boolean]>([
+    ['a wrong answer', { score: 0, maxScore: 1 }, true],
+    ['an unreadable answer', { status: 'UNDETERMINED', score: 0, maxScore: 1 }, true],
+    ['less than half of the points', { score: 2, maxScore: 5 }, true],
+    ['half of the points', { score: 2, maxScore: 4 }, false],
+  ])('counts %s as the adaptive module does', (_, a, wrong) => {
+    expect(summarise(['A'], after(answer('A', a)))).toMatchObject({ right: 0, graded: 1, wrong: new Map(wrong ? [['A', result('A').submittedAt]] : []) });
+  });
+
+  it('is not final while an earlier answer to the same exercise waits for its grade', () => {
+    const first = answer('A', { attemptId: 'P', status: 'GRADING_DEFERRED', submittedAt: '2026-12-26T09:00:00Z' });
+    const both = after(first, answer('A', right));
+    expect(summarise(['A'], both)).toMatchObject({ right: 0, graded: 0, grading: 1, wrong: new Map() });
+    const graded = (a: Partial<Attempt>) => withAnswer(both, { ...first, status: 'GRADED', ...a });
+    expect(graded({ correct: false }).results['A']).toMatchObject(right);
+    expect(summarise(['A'], graded({ correct: false }))).toMatchObject({ right: 0, graded: 1, grading: 0, wrong: new Map([['A', first.submittedAt]]), retried: true });
+    expect(summarise(['A'], graded({ correct: true }))).toMatchObject({ right: 1, graded: 1, grading: 0, wrong: new Map() });
+    expect(summarise(['A'], graded({ status: 'NOT_GRADED' }))).toMatchObject({ right: 1, graded: 1, grading: 0, notGraded: 0 });
+    // Already wrong: the first grade changes nothing, and the later date stays.
+    const wrongAgain = after(first, answer('A', {}));
+    expect(summarise(['A'], wrongAgain)).toMatchObject({ right: 0, graded: 1, grading: 0 });
+    expect(withAnswer(wrongAgain, { ...first, status: 'GRADED', correct: false }).wrong).toEqual({ A: result('A').submittedAt });
+  });
+
+  it('keeps an answer wrong after a later right one', () => {
+    expect(summarise(['A'], after(answer('A', {}), answer('A', right)))).toMatchObject({ right: 0, graded: 1, wrong: new Map([['A', result('A').submittedAt]]), retried: true });
   });
 });
 
 describe('PracticeBody', () => {
   const m = practiceMessages('en');
   const html = (set: ApiResult<PracticeSet> | undefined, topicId: string | undefined = 'T', unlisted = false) =>
-    renderToStaticMarkup(<PracticeBody locale="en" courseId="C" topicId={topicId} unlisted={unlisted} set={set} onShown={() => {}} onRetry={() => {}} onNew={() => {}} />);
+    renderToStaticMarkup(<PracticeBody locale="en" owner="U" courseId="C" topicId={topicId} unlisted={unlisted} set={set} onRetry={() => {}} onNew={() => {}} />);
   const loaded = (ids: string[], repeats: boolean) => ok({ exercises: ids.map(exercise), saved: { exerciseIds: ids, results: {}, repeats } });
 
   it('shows the exercises, then the button for a new set', () => {
     const page = html(loaded(['A', 'B'], false));
     expect(page).toContain(m.intro);
-    expect(page.match(/<li>/g)).toHaveLength(2);
+    expect(page.match(/<h3 /g)).toHaveLength(2);
     expect(page.indexOf(m.newSet)).toBeGreaterThan(page.lastIndexOf('</li>'));
   });
 
@@ -127,7 +190,9 @@ describe('PracticeBody', () => {
     expect(empty).toContain('href="/en/courses/C"');
     expect(empty).toContain('href="/en/practice/C"');
     expect(empty).not.toContain(m.newSet);
-    expect(html(loaded(['A'], true))).toContain(m.onlyRepeats);
+    // Named as review only where one topic is practised.
+    expect(html(loaded(['A'], true))).toContain(m.onlyRepeatsTopic);
+    expect(renderToStaticMarkup(<PracticeBody locale="en" owner="U" courseId="C" topicId={undefined} set={loaded(['A'], true)} onRetry={() => {}} onNew={() => {}} />)).toContain(m.onlyRepeats);
   });
 
   it('leads to the course list when the course has no lessons in this language', () => {

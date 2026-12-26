@@ -1,0 +1,469 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Page, { generateMetadata } from '../../app/[locale]/(app)/practice/review/page';
+import { parseClientConfig } from '../../components/shell/client-config';
+import { shellMessages } from '../../components/shell/messages';
+import { ModuleStatusContext } from '../../components/shell/module-status';
+import { LOCALES, type Locale } from '../../i18n/config';
+import { DashboardView } from '../dashboard/dashboard-view';
+import { clearAllLocal } from '../exams/answers';
+import { exerciseMessages } from '../exercises/messages';
+import { practiceMessages } from './messages';
+import { loadSaved, save, withAnswer } from './practice-set';
+import { PracticeView } from './practice-view';
+import { REVIEW, reviewedToday, startReview, type SavedReview } from './review-set';
+import { ReviewView } from './review-view';
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/en/practice/review' }));
+vi.mock('../readiness/readiness', () => ({ Readiness: () => null }));
+
+const m = practiceMessages('en');
+const e = exerciseMessages('en');
+const right = { status: 200, body: { correct: true, score: 1, maxScore: 1, feedback: '', solution: 'S' } };
+const wrong = { status: 200, body: { correct: false, score: 0, maxScore: 1, feedback: '', solution: 'S' } };
+const pending = { status: 202, body: { attemptId: 'P', status: 'GRADING_AI', solution: 'S' } };
+const topic = (n: number, ...exerciseIds: string[]) => ({ topicId: `T${n}`, courseId: 'C', exerciseIds });
+
+let root: Root;
+/** What the APIs answer now; an exercise is right unless `answers` says otherwise. */
+let api: { due: ReturnType<typeof topic>[]; closed: string[]; answers: Record<string, { status: number; body: object }>; graded?: object; down: Record<string, number>; hangs: string[]; me: string };
+
+const flush = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+const text = () => document.body.textContent ?? '';
+const open = async (view = <ReviewView locale="en" owner="U" />) => {
+  await act(async () => root.render(view));
+  await flush();
+};
+const reload = async (locale: Locale = 'en') => {
+  await act(async () => root.unmount());
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await open(<ReviewView locale={locale} owner="U" />);
+};
+const press = async (name: string) => {
+  await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === name)?.click());
+  await flush();
+};
+const items = () => [...document.querySelectorAll<HTMLElement>('.qm-exercise')];
+const idOf = (section: HTMLElement) => /Stem (\w+)/.exec(section.textContent ?? '')?.[1] ?? '';
+const shown = () => items().map(idOf).sort();
+const answer = async (id: string) => {
+  const section = items().find((s) => idOf(s) === id);
+  await act(async () => section?.querySelector<HTMLInputElement>('input[type=radio]')?.click());
+  await act(async () => section?.querySelector<HTMLButtonElement>('button[type=submit]')?.click());
+  await flush();
+};
+const answerAll = async () => {
+  for (const id of shown()) await answer(id);
+};
+const result = () => document.querySelector('[aria-labelledby=qm-set-result]');
+const announcing = () => result()?.parentElement?.getAttribute('aria-live');
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-12-26T12:00:00Z') });
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  localStorage.clear();
+  api = { due: [], closed: [], answers: {}, down: {}, hangs: [], me: 'U' };
+  // happy-dom and Node time a signal with their own clocks.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const limit = new AbortController();
+    setTimeout(() => limit.abort(), ms);
+    return limit.signal;
+  });
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (api.hangs.some((path) => url.includes(path)))
+      return new Promise((_, reject) => {
+        const abort = () => reject(new Error('aborted'));
+        if (init?.signal?.aborted) abort();
+        else init?.signal?.addEventListener('abort', abort);
+      });
+    const down = Object.entries(api.down).find(([path]) => url.includes(path));
+    if (down) return Response.json({}, { status: down[1] });
+    if (url.endsWith('/profile/v1/me')) return Response.json({ userId: api.me });
+    if (url.endsWith('catalog.json')) return Response.json({ courses: [{ courseId: 'C', title: 'Calculus', topics: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ topicId: `T${n}`, title: `Name ${n}` })) }] });
+    if (url.endsWith('/adaptive/v1/dashboard')) return Response.json({ progress: [], strengths: [], weaknesses: [], studyHabits: { avgSessionMin: 0, activeDaysLast30: 0 }, streak: { current: 0, longest: 0 }, reviewToday: api.due });
+    if (url.includes('/practice-sets')) return Response.json({ itemIds: ['A', 'B'], unattemptedCount: 0 });
+    if (url.includes('/content/v1/exercises?ids=')) {
+      const ids = [...new Set((url.split('ids=')[1] ?? '').split(','))].filter((id) => !api.closed.includes(id));
+      return Response.json({ items: ids.map((exerciseId) => ({ exerciseId, type: 'mc', stem: `Stem ${exerciseId}`, options: ['1', '2'] })) });
+    }
+    if (url.includes('/exercise-attempts/')) return Response.json({ attemptId: 'P', submittedAt: '2026-12-26T12:00:00Z', ...(api.graded ?? { status: 'GRADING_AI' }) });
+    const id = /exercises\/(\w+)\/attempts/.exec(url)?.[1];
+    if (id) return Response.json((api.answers[id] ?? right).body, { status: (api.answers[id] ?? right).status });
+    return Response.json({ items: [] });
+  });
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('the exercises of a review', () => {
+  const due = (n: number) => Array.from({ length: n }, (_, i) => topic(i + 1, `E${i + 1}a`, `E${i + 1}b`, `E${i + 1}c`));
+  const perTopic = () => due(7).map((t) => shown().filter((id) => t.exerciseIds.includes(id)).length);
+
+  it.each([
+    [1, [2, 0, 0, 0, 0, 0, 0]],
+    [3, [2, 2, 1, 0, 0, 0, 0]],
+    [7, [1, 1, 1, 1, 1, 0, 0]],
+  ])('takes with %d due topics the longest due first', async (n, expected) => {
+    api.due = due(n);
+    await open();
+    expect(perTopic()).toEqual(expected);
+  });
+
+  it('takes one that two topics share once, for both', async () => {
+    api.due = [topic(1, 'X'), topic(2, 'X')];
+    api.answers = { X: wrong };
+    await open();
+    expect(shown()).toEqual(['X']);
+    expect(text()).not.toContain('Name');
+    await answer('X');
+    expect([...document.querySelectorAll('ol a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Name 1', '/en/practice/C/T1'], ['Name 2', '/en/practice/C/T2']]);
+    expect(result()?.textContent).toContain(m.wrongIn(['Name 1', 'Name 2']));
+    expect(result()?.textContent).toContain(m.tomorrow(2));
+  });
+
+  it('passes over exercises that do not open, and says that nothing is due when none does', async () => {
+    api.due = due(7);
+    api.closed = ['E1a', 'E1b', 'E1c', 'E2a', 'E2b'];
+    await open();
+    expect(perTopic()).toEqual([0, 1, 1, 1, 1, 1, 0]);
+    expect(shown()).toContain('E2c');
+    api.closed = due(7).flatMap((t) => t.exerciseIds);
+    localStorage.clear();
+    await reload();
+    expect(text()).toContain(m.nothingDue);
+    expect(document.querySelector('.qm-notice a')?.getAttribute('href')).toBe('/en/dashboard');
+  });
+
+  it('keeps the set and its results over a reload in the middle, and takes the exercises of yesterday last', async () => {
+    api.due = [topic(1, 'A', 'B', 'C', 'D')];
+    await open();
+    const first = shown();
+    await answer(first[0] ?? '');
+    await reload();
+    expect(shown()).toEqual(first);
+    expect(text().match(/Correct · /g)).toHaveLength(1);
+    expect(result()).toBeNull();
+    // Midnight in Stockholm.
+    vi.setSystemTime(new Date('2026-12-26T23:00:01Z'));
+    await reload();
+    expect(shown()).toHaveLength(2);
+    expect(shown().filter((id) => first.includes(id))).toEqual([]);
+    expect(text()).not.toContain('Correct · ');
+  });
+});
+
+describe('the summary of a review', () => {
+  it('counts the right answers, names the topics that return tomorrow, and is read aloud once', async () => {
+    api.due = [topic(1, 'A'), topic(2, 'B'), topic(3, 'C')];
+    api.answers = { B: wrong, C: { status: 200, body: { ...wrong.body, status: 'UNDETERMINED' } } };
+    await open();
+    await answer('A');
+    expect(result()).toBeNull();
+    await answer('B');
+    await answer('C');
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 3)}${m.wrongIn(['Name 2', 'Name 3'])} ${m.tomorrow(2)}`);
+    expect(announcing()).toBe('polite');
+    await reload();
+    expect(result()?.textContent).toContain(m.right(1, 3));
+    expect(announcing()).toBe('off');
+    await reload('sv');
+    expect(result()?.textContent).toContain('1 av 3 rätt.');
+  });
+
+  it('keeps a wrong answer wrong after a right one, and says why', async () => {
+    api.due = [topic(1, 'A')];
+    api.answers = { A: wrong };
+    await open();
+    await answer('A');
+    api.answers = {};
+    await answer('A');
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(0, 1)}${m.retried}${m.wrongIn(['Name 1'])} ${m.tomorrow(1)}`);
+    expect(announcing()).toBe('off');
+  });
+
+  it('does not say "tomorrow" for an answer from before midnight', async () => {
+    vi.setSystemTime(new Date('2026-12-26T22:59:50Z'));
+    api.due = [topic(1, 'A'), topic(2, 'B')];
+    api.answers = { A: wrong };
+    await open();
+    await answer('A');
+    vi.setSystemTime(new Date('2026-12-26T23:00:10Z'));
+    await answer('B');
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 2)}${m.wrongIn(['Name 1'])} `);
+  });
+
+  it('takes in a late grade without reading it aloud', async () => {
+    api.due = [topic(1, 'A'), topic(2, 'B')];
+    api.answers = { B: pending };
+    await open();
+    await answerAll();
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 1)}${m.grading(1)}`);
+    expect(announcing()).toBe('polite');
+    api.graded = { exerciseId: 'B', status: 'GRADED', ...wrong.body };
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 2)}${m.wrongIn(['Name 2'])} ${m.tomorrow(1)}`);
+    expect(announcing()).toBe('off');
+    expect((loadSaved('U', REVIEW, undefined) as SavedReview).results['B']?.status).toBe('GRADED');
+  });
+
+  it('follows a grade after a reload, and again after "Refresh"', async () => {
+    api.due = [topic(1, 'A')];
+    api.answers = { A: pending };
+    await open();
+    await answer('A');
+    await reload();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(301_000)));
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.grading(1)}`);
+    api.graded = { exerciseId: 'A', status: 'NOT_GRADED' };
+    await press('Refresh');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.notGraded(1)}`);
+    // Nothing reached the adaptive module, so the topic is still due.
+    expect(await reviewedToday()).toEqual([]);
+  });
+
+  it('waits for the grade of a first answer that a right one replaced, also after a reload', async () => {
+    api.due = [topic(1, 'A')];
+    api.answers = { A: pending };
+    await open();
+    await answer('A');
+    api.answers = {};
+    await answer('A');
+    expect(text()).toContain('Correct · ');
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.grading(1)}`);
+    await reload();
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.grading(1)}`);
+    api.graded = { exerciseId: 'A', status: 'GRADED', ...wrong.body };
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    const final = `${m.resultHeading}${m.right(0, 1)}${m.retried}${m.wrongIn(['Name 1'])} ${m.tomorrow(1)}`;
+    expect(result()?.textContent).toBe(final);
+    expect(text()).toContain('Correct · ');
+    await reload();
+    expect(result()?.textContent).toBe(final);
+  });
+
+  it('drops "tomorrow" at midnight, and takes in the answers of another tab', async () => {
+    api.due = [topic(1, 'A'), topic(2, 'B')];
+    api.answers = { A: wrong };
+    await open();
+    await answer('A');
+    const stored = loadSaved('U', REVIEW, undefined) as SavedReview;
+    save('U', REVIEW, undefined, withAnswer(stored, { attemptId: '', exerciseId: 'B', submittedAt: '2026-12-26T12:00:00Z', status: 'GRADED', correct: true, score: 1, maxScore: 1 }));
+    await act(async () => void window.dispatchEvent(new Event('storage')));
+    expect(result()?.textContent).toContain(m.right(1, 2));
+    expect(announcing()).toBe('off');
+    expect(text()).toContain('Correct · ');
+    vi.setSystemTime(new Date('2026-12-26T23:00:01Z'));
+    // The dashboard in another tab removes what is from yesterday; this page keeps what it shows.
+    await reviewedToday();
+    await act(async () => void window.dispatchEvent(new Event('storage')));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 2)}${m.wrongIn(['Name 1'])} `);
+  });
+
+  it('works without storage', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    api.due = [topic(1, 'A')];
+    await open();
+    await answer('A');
+    expect(result()?.textContent).toContain(m.right(1, 1));
+  });
+});
+
+describe('after a review', () => {
+  it('goes on with the topics that are left, before the adaptive module has the answers', async () => {
+    api.due = [1, 2, 3, 4, 5, 6, 7].map((n) => topic(n, `E${n}`, 'X'));
+    api.closed = ['X'];
+    await open();
+    await answerAll();
+    await press(m.moreReview);
+    expect(document.activeElement?.tagName).toBe('H2');
+    expect(shown()).toEqual(['E6', 'E7']);
+    await answerAll();
+    await press(m.moreReview);
+    expect(text()).toContain(m.nothingDue);
+    // The finished set is still there.
+    await reload();
+    expect(result()?.textContent).toContain(m.right(2, 2));
+  });
+
+  it('starts with the topics that are left when asked from the dashboard, and goes on with a set in the middle', async () => {
+    api.due = [1, 2, 3, 4, 5, 6, 7].map((n) => topic(n, `E${n}`));
+    await open();
+    await answer('E1');
+    startReview();
+    await reload();
+    expect(shown()).toEqual(['E1', 'E2', 'E3', 'E4', 'E5']);
+    await answerAll();
+    startReview();
+    await reload();
+    expect(shown()).toEqual(['E6', 'E7']);
+  });
+
+  it('starts a new set from the dashboard when an exercise of the finished one went offline', async () => {
+    api.due = [topic(1, 'A'), topic(2, 'B')];
+    await open();
+    await answer('A');
+    api.closed = ['B'];
+    await reload();
+    expect(result()?.textContent).toContain(m.right(1, 1));
+    api.due = [...api.due, topic(3, 'C')];
+    startReview();
+    await reload();
+    expect(shown()).toEqual(['C']);
+    await answer('C');
+    await reload();
+    expect(result()?.textContent).toContain(m.right(1, 1));
+  });
+
+  it('shows and counts nothing of another student on the same device', async () => {
+    api.due = [topic(1, 'A'), topic(2, 'B')];
+    await open();
+    await answerAll();
+    // Signed out by the end of the session: nobody is told, and nothing is lost.
+    await open(<ReviewView locale="en" owner={undefined} />);
+    expect(result()).toBeNull();
+    expect(await reviewedToday()).toEqual(['T1', 'T2']);
+    api.down = { '/profile/v1/me': 503 };
+    expect(await reviewedToday()).toEqual([]);
+    api.down = {};
+    api.me = 'V';
+    expect(await reviewedToday()).toEqual([]);
+    expect(localStorage.getItem('qm:exam:practice:review:')).toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    api.me = 'U';
+    await open();
+    await answerAll();
+    await open(<ReviewView locale="en" owner="V" />);
+    expect(shown()).toEqual(['A', 'B']);
+    expect(result()).toBeNull();
+    expect(text()).not.toContain('Correct · ');
+  });
+
+  it('keeps only the exercises of an earlier day, from the next visit on', async () => {
+    api.due = [topic(1, 'A')];
+    await open();
+    await answer('A');
+    const kept = () => JSON.parse(localStorage.getItem('qm:exam:practice:review:') ?? 'null') as unknown;
+    const ids = { owner: 'U', exerciseIds: ['A'], results: {}, repeats: false };
+    expect(kept()).toMatchObject({ results: { A: { solution: 'S' } } });
+    vi.setSystemTime(new Date('2026-12-27T12:00:00Z'));
+    const before = localStorage.getItem('qm:exam:practice:review:') ?? '';
+    expect(await reviewedToday()).toEqual([]);
+    expect(kept()).toEqual(ids);
+    localStorage.setItem('qm:exam:practice:review:', before);
+    api.due = [];
+    await reload();
+    expect(text()).toContain(m.nothingDue);
+    expect(kept()).toEqual(ids);
+  });
+
+  it('starts an exercise of the last set empty', async () => {
+    api.due = [topic(1, 'A')];
+    api.answers = { A: { status: 202, body: { attemptId: 'P', status: 'GRADING_AI' } } };
+    api.graded = { exerciseId: 'A', status: 'NOT_GRADED' };
+    await open();
+    await answer('A');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    await press(m.moreReview);
+    expect(shown()).toEqual(['A']);
+    expect(result()).toBeNull();
+    expect(text()).not.toContain('Name 1');
+  });
+
+  it('leaves the done topics off the dashboard, until sign-out', async () => {
+    api.due = [topic(1, 'A'), topic(2, 'B')];
+    api.answers = { B: { status: 500, body: {} } };
+    await open();
+    await answer('A');
+    const links = async () => {
+      await act(async () => root.unmount());
+      root = createRoot(document.body.appendChild(document.createElement('div')));
+      await open(<ModuleStatusContext value={{ statuses: parseClientConfig({}), settled: true }}><DashboardView locale="en" /></ModuleStatusContext>);
+      return [...document.querySelectorAll('[aria-labelledby=qm-review] a')].map((a) => a.getAttribute('href'));
+    };
+    expect(await links()).toEqual(['/en/practice/review', '/en/practice/C/T2']);
+    clearAllLocal();
+    expect(await links()).toEqual(['/en/practice/review', '/en/practice/C/T1', '/en/practice/C/T2']);
+  });
+});
+
+describe('a review that cannot start', () => {
+  it('says that nothing is due', async () => {
+    await open();
+    expect(text()).toContain(m.nothingDue);
+    expect(loadSaved('U', REVIEW, undefined)).toBeUndefined();
+  });
+
+  it.each(['/adaptive/v1/dashboard', '/content/v1/exercises'])('offers another try when %s fails', async (path) => {
+    api.due = [topic(1, 'A')];
+    api.down = { [path]: 400 };
+    await open();
+    expect(text()).toContain(m.loadFailed);
+    expect(text()).not.toContain(m.nothingDue);
+    api.down = {};
+    await press(m.retry);
+    expect(shown()).toEqual(['A']);
+  });
+
+  it.each([
+    ['content', '/content/v1/exercises', 5_000, false],
+    ['content, with a saved set,', '/content/v1/exercises', 10_000, true],
+    ['the dashboard', '/adaptive/v1/dashboard', 10_000, false],
+  ])('offers another try when %s never answers', async (_, path, limit, saved) => {
+    api.due = [topic(1, 'A')];
+    if (saved) await open();
+    api.hangs = [path];
+    await reload();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(limit - 100)));
+    expect(text()).toContain(e.loading);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
+    expect(text()).toContain(m.loadFailed);
+    api.hangs = [];
+    await press(m.retry);
+    expect(shown()).toEqual(['A']);
+  });
+
+  it('asks a visitor to sign in', async () => {
+    api.down = { '/adaptive/v1/dashboard': 401 };
+    await open();
+    expect(document.querySelector('a')?.getAttribute('href')).toBe('/en/sign-in?next=%2Fen%2Fpractice%2Freview');
+  });
+
+  it('has a title in both languages, and gives way to the maintenance notice', async () => {
+    for (const locale of LOCALES) {
+      const params = Promise.resolve({ locale });
+      const { reviewTitle } = practiceMessages(locale);
+      expect(await generateMetadata({ params })).toEqual({ title: { absolute: `${reviewTitle} · Formla` } });
+      const page = renderToStaticMarkup(
+        <ModuleStatusContext value={{ statuses: parseClientConfig({ modules: { adaptive: { maintenance: true } } }), settled: true }}>{await Page({ params })}</ModuleStatusContext>,
+      );
+      expect(page).toContain(`<h1>${reviewTitle}</h1>`);
+      expect(page).toContain(shellMessages(locale).maintenanceHeading);
+      expect(page).not.toContain(exerciseMessages(locale).heading);
+    }
+  });
+});
+
+it('a finished practice set shows the number, without a word on reviews', async () => {
+  api.answers = { B: wrong };
+  await open(<PracticeView locale="en" owner="U" courseId="C" topicId="T1" />);
+  expect(text()).toContain(m.onlyRepeatsTopic);
+  await answerAll();
+  expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 2)}`);
+  expect(announcing()).toBe('polite');
+  await press(m.newSet);
+  expect(result()).toBeNull();
+  expect(text()).not.toContain(e.correct);
+});
