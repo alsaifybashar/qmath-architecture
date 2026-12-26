@@ -34,7 +34,7 @@ test.describe('question types: exercises and a mixed exam', () => {
     await see(exercise(2).getByText('Correct · 1 / 1 points', { exact: true })).toBeVisible();
   });
 
-  test('true/false: the wrong answer is not correct, and the solution says why', async () => {
+  test('true/false: the wrong answer is not correct, and the solution says why at once', async () => {
     await page.goto(`/en/courses/${COURSE}/lessons/${NEXT_LESSON}`);
     await exercise(1).getByRole('radio', { name: 'True', exact: true }).check();
     await check(1);
@@ -42,11 +42,15 @@ test.describe('question types: exercises and a mixed exam', () => {
     await see(exercise(1).getByText('The power rule gives')).toBeVisible();
   });
 
-  test('symbolic: an unreadable, a wrong and a right answer each get their own result', async () => {
+  test('symbolic: an unreadable, a wrong and a right answer each get their own result, and a solution to open', async () => {
     const answer = async (text: string, result: string) => {
       await exercise(2).getByLabel('Your answer').fill(text);
       await check(2);
       await see(exercise(2).getByText(result, { exact: true })).toBeVisible();
+      if (!result.startsWith('Correct')) {
+        await expect(exercise(2).getByRole('heading', { name: 'Solution' })).toHaveCount(0);
+        await exercise(2).getByRole('button', { name: 'Show the solution' }).click();
+      }
       await see(exercise(2).getByText('The constant disappears')).toBeVisible();
     };
     await answer('2x =', 'Answer could not be read');

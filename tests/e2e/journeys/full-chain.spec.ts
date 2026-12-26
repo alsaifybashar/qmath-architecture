@@ -185,6 +185,9 @@ test.describe('full chain: import → review → publish → lesson → exam →
         await answer(exercise, q, q.options.find((o) => o !== q.key));
         await check.click();
         await see(exercise.getByText('Not correct · 0 / 1 points', { exact: true })).toBeVisible();
+        // Closed until the student asks for it, with more than two options.
+        await see(exercise.getByRole('button', { name: 'Show the solution' })).toBeVisible();
+        await expect(exercise).not.toContainText(q.solution);
       }
       await answer(exercise, q);
       await check.click();

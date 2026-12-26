@@ -89,6 +89,12 @@ export function shownOf(submitted: { status: number; body: Exams['AttemptGraded'
   return submitted.status === 202 ? (submitted.body as Exams['AttemptPending']) : { status: 'GRADED', ...(submitted.body as Exams['AttemptGraded']) };
 }
 
+/** Whether the solution comes with the result: a second try has nothing to find after a right answer, without a grade or with two choices. */
+export function opensAtOnce(exercise: Pick<Exercise, 'type' | 'options'>, shown: Shown | undefined): boolean {
+  if (shown === undefined) return false;
+  return shown.correct === true || shown.status === 'NOT_GRADED' || exercise.type === 'tf' || (exercise.type === 'mc' && exercise.options?.length === 2);
+}
+
 const RETRIES = 2;
 // A network error, a 5xx other than maintenance, or a duplicate still in progress (409 CONFLICT) may pass on its own.
 const transient = (p: Problem) => ((p.status === 0 || p.status >= 500) && p.code !== 'MAINTENANCE') || p.code === 'CONFLICT';
