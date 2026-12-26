@@ -125,6 +125,7 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
     putPrivate: store.putPrivate ?? (async (key, json) => void writes.push({ bucket: 'private', key, json })),
   };
   const purged: string[][] = [];
+  const errors: unknown[] = [];
   const publish = createContentPublisher({
     db,
     store: fullStore,
@@ -132,9 +133,10 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
       purged.push(paths);
       await purge(paths);
     },
+    onError: (error) => void errors.push(error),
   });
   const sql = (fragment: string) => calls.filter((c) => c.text.includes(fragment));
-  return { publish, calls, writes, purged, sql };
+  return { publish, calls, writes, purged, errors, sql };
 }
 
 describe('content publisher', () => {
@@ -236,6 +238,34 @@ describe('content publisher', () => {
     expect((await publish()).failed).toBe(1);
     for (const locale of ['en', 'sv']) expect(JSON.parse(files.get(`${locale}/search.json`) ?? '')).toEqual({ locale, lessons: [] });
     expect(purged).toEqual([['/content/v1/en/search.json', '/content/v1/sv/search.json']]);
+  });
+
+  it('reports search files it cannot put back, still fails the job, and goes on with the next one', async () => {
+    const down = new Error('storage down');
+    // Both files, by the job and then by the restore.
+    let failing = 4;
+    const { publish, errors, sql } = setup(
+      { messages: [{ msg_id: 7, read_ct: 5, message: { jobId: JOB } }, { msg_id: 8, read_ct: 1, message: { jobId: JOB } }] },
+      {
+        putPublic: async (key) => {
+          if (key.endsWith('search.json') && failing-- > 0) throw down;
+        },
+      },
+    );
+    expect(await publish()).toMatchObject({ read: 2, failed: 1, succeeded: 1 });
+    expect(sql('set error_code').map((c) => c.values)).toEqual([[JOB, 'PUBLISH_ERROR', true]]);
+    expect(errors).toEqual([expect.objectContaining({ cause: down })]);
+  });
+
+  it('starts no job once restoring the search files has used up the drain time', async () => {
+    let time = 0;
+    const { db } = fakeDb((text) => {
+      if (text.includes('read_ct >= $1')) return [{ id: JOB }];
+      if (text.includes('read_events')) return [{ msg_id: 7, read_ct: 1, message: { jobId: JOB } }];
+      return text.includes('as markdown') ? [] : [{ ok: true }];
+    });
+    const store: PublishStore = { putPublic: async () => void (time += 5_000), putPremium: async () => undefined, putPrivate: async () => undefined };
+    expect(await createContentPublisher({ db, store, purge: async () => undefined, now: () => time })()).toMatchObject({ read: 0 });
   });
 
   it('puts the search files back when the fifth attempt died without a trace', async () => {

@@ -5,6 +5,7 @@ import type { ModuleDb } from '../../db.js';
 import { toCatalog, type Locale, type OutlineCourse } from '../domain/catalog.js';
 import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
 import { emitContentPublished } from '../events/producers.js';
+import { reportContentError } from '../ops/index.js';
 import { catalogRows } from '../repo/content-repo.js';
 import { buildArtifacts, buildOutline, buildSearch, PublishRejected, type OutlineLesson, type PublishItem, type SearchRow } from './bundle.js';
 
@@ -14,12 +15,18 @@ const QUEUE = 'content_publish';
 const LOCALES: readonly Locale[] = ['en', 'sv'];
 /** Longer than one job: Storage writes and a few queries. */
 const VISIBILITY_SEC = 60;
-/** Stop taking jobs after this long, inside a 30 s function budget. */
-const DRAIN_BUDGET_MS = 15_000;
+/**
+ * Stop taking jobs after this long. Inside the route's 60 s when every Storage write takes its full 5 s: 10 s, then a
+ * last job of 35 s (the two search files are written together), then 8 s to restore the search files.
+ */
+const DRAIN_BUDGET_MS = 10_000;
 /** Held for a whole drain, in its own transaction, so an extra publisher stops before it reads a message. */
 const DRAIN_LOCK = `select pg_try_advisory_xact_lock(hashtextextended('content-publisher', 1)) as ok`;
 /** Held by the job's own transaction, so two jobs never write the catalogue at once even if a drain loses its lock's connection. */
 const JOB_LOCK = `select pg_try_advisory_xact_lock(hashtextextended('content-publisher', 0)) as ok`;
+/** The same lock for restoring the search files, which nothing tries again: it waits, then throws. */
+const JOB_LOCK_WAIT = `select pg_advisory_xact_lock(hashtextextended('content-publisher', 0))`;
+const JOB_LOCK_WAIT_MS = 3_000;
 
 /** Supabase Storage. Keys never start with `/`. */
 export interface PublishStore {
@@ -38,6 +45,8 @@ export interface ContentPublisherDeps {
   purge: (paths: string[]) => Promise<void>;
   /** IDs and outcomes only. */
   log?: (entry: { jobId?: string; msgId: string; outcome: PublishOutcome; errorCode?: string }) => void;
+  /** A failure no job result shows; the default sends it to Sentry. */
+  onError?: (error: unknown) => void;
   now?: () => number;
 }
 
@@ -111,7 +120,7 @@ async function writeOutlines(tx: Sql, store: PublishStore, courseId: string): Pr
  * of its live exercises too: the CMS sets topics on exercises, not on lessons.
  */
 async function writeSearch(tx: Sql, store: PublishStore): Promise<string[]> {
-  const paths: string[] = [];
+  const files: { key: string; json: string }[] = [];
   for (const locale of LOCALES) {
     const { rows } = await tx.query<SearchRow>(
       `with exercise_topics as materialized (
@@ -134,11 +143,12 @@ async function writeSearch(tx: Sql, store: PublishStore): Promise<string[]> {
         order by c.slug, i.position, i.id`,
       [locale],
     );
-    const search = `${locale}/search.json`;
-    await store.putPublic(search, JSON.stringify(buildSearch(locale, rows)));
-    paths.push(`/content/v1/${search}`);
+    files.push({ key: `${locale}/search.json`, json: JSON.stringify(buildSearch(locale, rows)) });
   }
-  return paths;
+  // Both have ended before a failure is thrown, so a late write cannot land on top of restored files.
+  const failed = (await Promise.allSettled(files.map(({ key, json }) => store.putPublic(key, json)))).find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
+  return files.map(({ key }) => `/content/v1/${key}`);
 }
 
 async function writeCatalogs(tx: Sql, store: PublishStore): Promise<string[]> {
@@ -162,6 +172,7 @@ async function writeCatalogs(tx: Sql, store: PublishStore): Promise<string[]> {
  */
 export function createContentPublisher(deps: ContentPublisherDeps) {
   const now = deps.now ?? Date.now;
+  const onError = deps.onError ?? ((error: unknown) => reportContentError(error));
   const system = <T>(fn: (tx: Sql) => Promise<T>) => deps.db.run({ kind: 'system' }, fn);
 
   async function runJob(tx: Sql, jobId: string, msgId: string): Promise<{ outcome: PublishOutcome; purge: string[] }> {
@@ -274,15 +285,19 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
 
   /**
    * A job that finally fails may already have written its search files, and an admin cannot unpublish what the database
-   * never published. So they are written again from the rolled-back state. Best effort: the job has failed either way.
+   * never published. So they are written again from the rolled-back state. The job has failed either way, so an error here is only reported.
    * shortcut: with Storage still down they stay wrong until the next lesson or exercise job; retry from a job if that happens.
    */
   async function restoreSearch(): Promise<void> {
     try {
-      const paths = await system(async (tx) => ((await tx.query<{ ok: boolean }>(JOB_LOCK)).rows[0]?.ok ? writeSearch(tx, deps.store) : []));
-      if (paths.length > 0) await deps.purge(paths);
-    } catch {
-      // The job's own error is the one to report.
+      const paths = await system(async (tx) => {
+        await tx.query(`set local lock_timeout = ${JOB_LOCK_WAIT_MS}`);
+        await tx.query(JOB_LOCK_WAIT);
+        return writeSearch(tx, deps.store);
+      });
+      await deps.purge(paths).catch(() => undefined);
+    } catch (cause) {
+      onError(new Error('The search files were not restored after a failed publish job', { cause }));
     }
   }
 
@@ -317,7 +332,10 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     }
   }
 
-  /** `content.read_events` dead-letters a message past its last read without telling us, so its job fails first, in the same transaction. */
+  /**
+   * `content.read_events` dead-letters a message past its last read without telling us, so its job fails first. `'died'`
+   * then: no message was read, and the search files must be restored.
+   */
   const nextMessage = () =>
     system(async (tx) => {
       // No visibility check: under the drain lock, nobody is still working on a message that used its last read.
@@ -328,11 +346,12 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
           returning id`,
         [MAX_READS],
       );
+      if (died.rows.length > 0) return 'died' as const;
       const { rows } = await tx.query<QueueMessage>(`select msg_id, read_ct, message from content.read_events(1, $1, $2, '${QUEUE}')`, [
         VISIBILITY_SEC,
         MAX_READS,
       ]);
-      return { msg: rows[0], died: died.rows.length > 0 };
+      return rows[0];
     });
 
   return async function drain(): Promise<PublishResult> {
@@ -346,8 +365,11 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
           result.busy += 1;
           break;
         }
-        const { msg, died } = await nextMessage();
-        if (died) await restoreSearch();
+        const msg = await nextMessage();
+        if (msg === 'died') {
+          await restoreSearch();
+          continue;
+        }
         if (!msg) break;
         result.read += 1;
         const { outcome, jobId, errorCode } = await handle(msg);

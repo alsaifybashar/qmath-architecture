@@ -74,6 +74,61 @@ describe.skipIf(url === undefined)('two publishers at once against Postgres', ()
   });
 });
 
+// Commits its rows and deletes them, like the test above: the job lock only matters between connections.
+describe.skipIf(url === undefined)('restoring the search files while another session holds the job lock', () => {
+  it('waits for the lock, and reports a lock that does not come free', async () => {
+    const owner = new pg.Client({ connectionString: url });
+    const holder = new pg.Client({ connectionString: url });
+    const db = createModuleDb('content', { connectionString: url as string });
+    const courseId = ulid();
+    const jobs: string[] = [];
+    const errors: unknown[] = [];
+    const keys: string[] = [];
+    const publish = createContentPublisher({
+      db,
+      store: { ...store, putPublic: async (key) => void keys.push(key) },
+      purge: noop,
+      onError: (error) => void errors.push(error),
+    });
+    /** A job whose fifth attempt died. */
+    const died = async () => {
+      const [jobId, itemId] = [ulid(), ulid()];
+      jobs.push(jobId);
+      await owner.query(`insert into content.items (id, course_id, item_type, created_by) values ($1, $2, 'lesson', $3)`, [itemId, courseId, ulid()]);
+      await owner.query(`insert into content.publish_jobs (id, item_id, version, action, requested_by) values ($1, $2, 1, 'unpublish', $3)`, [jobId, itemId, ulid()]);
+      await owner.query(`select pgmq.send('content_publish', $1::jsonb)`, [JSON.stringify({ jobId })]);
+      await owner.query(`update pgmq.q_content_publish set read_ct = 5 where message ->> 'jobId' = $1`, [jobId]);
+    };
+    await Promise.all([owner.connect(), holder.connect()]);
+    try {
+      expect((await owner.query('select 1 from pgmq.q_content_publish')).rows, 'the publish queue must be empty').toHaveLength(0);
+      await owner.query(`insert into content.courses (id, slug, created_by, title) values ($1, $2, $3, '{"en": "Synthetic course", "sv": "Syntetisk kurs"}')`, [courseId, courseId.toLowerCase(), ulid()]);
+      await holder.query(`select pg_advisory_lock(hashtextextended('content-publisher', 0))`);
+
+      await died();
+      expect(await publish()).toMatchObject({ read: 0 });
+      expect(keys).toEqual([]);
+      expect(errors).toEqual([expect.objectContaining({ cause: expect.objectContaining({ code: '55P03' }) })]);
+
+      await died();
+      const drain = publish();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await holder.query('select pg_advisory_unlock_all()');
+      await drain;
+      expect(keys).toEqual(['en/search.json', 'sv/search.json']);
+      expect(errors).toHaveLength(1);
+      expect((await owner.query('select distinct status from content.publish_jobs where id = any($1)', [jobs])).rows).toEqual([{ status: 'failed' }]);
+    } finally {
+      await holder.end();
+      for (const table of ['q_content_publish', 'a_content_publish', 'q_content_publish_dlq']) await owner.query(`delete from pgmq.${table} where message ->> 'jobId' = any($1)`, [jobs]);
+      await owner.query('delete from content.publish_jobs where id = any($1)', [jobs]);
+      await owner.query('delete from content.items where course_id = $1', [courseId]);
+      await owner.query('delete from content.courses where id = $1', [courseId]);
+      await Promise.all([owner.end(), db.end()]);
+    }
+  }, 60_000);
+});
+
 describe.skipIf(url === undefined)('a publish message on its last read against Postgres', () => {
   const author: AdminIdentity = { adminId: ulid(), groups: ['cms-editor'] };
   const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
