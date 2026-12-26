@@ -232,6 +232,18 @@
   .qm-dash-next > svg {
     display: block;
   }
+
+  /* Out of the flow: the card centres its text, so one more line would move the button. */
+  .qm-dash-next .qm-actions {
+    position: relative;
+  }
+
+  .qm-dash-next .qm-actions > [data-failed] {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    padding-top: var(--qm-space-1);
+  }
 }
 
 @media (min-width: 72rem) {
