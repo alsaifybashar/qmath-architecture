@@ -75,7 +75,7 @@ describe.skipIf(url === undefined)('two publishers at once against Postgres', ()
 });
 
 // Commits its rows and deletes them, like the test above: the job lock only matters between connections.
-describe.skipIf(url === undefined)('restoring the search files while another session holds the job lock', () => {
+describe.skipIf(url === undefined)('restoring the public files while another session holds the job lock', () => {
   it('waits for the lock, and reports a lock that does not come free', async () => {
     const owner = new pg.Client({ connectionString: url });
     const holder = new pg.Client({ connectionString: url });
@@ -115,7 +115,8 @@ describe.skipIf(url === undefined)('restoring the search files while another ses
       await new Promise((resolve) => setTimeout(resolve, 500));
       await holder.query('select pg_advisory_unlock_all()');
       await drain;
-      expect(keys).toEqual(['en/search.json', 'sv/search.json', `en/courses/${courseId}/formulas.json`, `sv/courses/${courseId}/formulas.json`]);
+      const restored = ['en', 'sv'].flatMap((l) => [`${l}/catalog.json`, `${l}/courses/${courseId}/formulas.json`, `${l}/courses/${courseId}/outline.json`, `${l}/search.json`]);
+      expect([...keys].sort()).toEqual(restored);
       expect(errors).toHaveLength(1);
       expect((await owner.query('select distinct status from content.publish_jobs where id = any($1)', [jobs])).rows).toEqual([{ status: 'failed' }]);
     } finally {
@@ -179,20 +180,53 @@ describe.skipIf(url === undefined)('a publish message on its last read against P
     expect([await count('q_content_publish'), await count('q_content_publish_dlq')]).toEqual([0, 1]);
   });
 
-  it('a final failure after the search files and formula sheets were written takes the lesson out of them again', async () => {
+  it.each([
+    ['a fifth attempt that fails', 'en'],
+    ['a fifth attempt that fails', 'sv'],
+    ['a fifth attempt that died', 'en'],
+    ['a fifth attempt that died', 'sv'],
+  ])('%s, after a write of %s/catalog.json failed, leaves every public file as it was', async (ending, locale) => {
     const files = new Map<string, string>();
+    let down = false;
     const putPublic = async (key: string, json: string) => {
-      if (key === 'en/catalog.json') throw new Error('storage down');
-      files.set(key, json);
+      if (down && key === `${locale}/catalog.json`) {
+        down = false;
+        throw new Error('storage down');
+      }
+      if (/(catalog|search|outline|formulas)\.json$/.test(key)) files.set(key, json);
     };
-    const publish = createContentPublisher({ db: ctx.db, store: { ...store, putPublic }, purge: noop });
+    const errors: unknown[] = [];
+    const publish = createContentPublisher({ db: ctx.db, store: { ...store, putPublic }, purge: noop, onError: (error) => void errors.push(error) });
+    const cms = createContentAdmin(ctx.db);
+    // The first lesson of the course is live; the second one would bring the first formula sheet entry in Swedish and a new topic.
+    expect(await publish()).toMatchObject({ succeeded: 1 });
+    const before = new Map(files);
+    expect(before.size).toBe(8);
+    const { topicId } = await cms.createTopic(author, courseId, { title: { en: 'Sums', sv: 'Summor' } });
+    ({ itemId } = await cms.createLesson(author, courseId, { title: { en: 'Never live', sv: 'Aldrig publicerad' }, premium: false }));
+    await ctx.owner.query('update content.items set topic_ids = $2 where id = $1', [itemId, [topicId]]);
+    ({ version } = await cms.createVersion(author, itemId, { locale: 'sv', body: '# Lektion\n\n:::formula Regel\n$y$\n:::', changeNote: 'first draft' }));
+    await cms.submitVersion(author, itemId, version);
+    await cms.approveVersion(approver, itemId, version);
+    ({ publishJobId: jobId } = await requestPublish());
+
+    down = true;
     await setReads(3);
     expect(await publish()).toMatchObject({ retried: 1 });
-    const sheet = `en/courses/${courseId}/formulas.json`;
-    for (const file of ['en/search.json', sheet]) expect(files.get(file)).toContain(itemId);
-    await setReads(4);
-    expect(await publish()).toMatchObject({ failed: 1 });
-    for (const file of ['en/search.json', sheet]) expect(files.get(file)).not.toContain(itemId);
+    for (const file of [`sv/courses/${courseId}/outline.json`, 'sv/search.json', `sv/courses/${courseId}/formulas.json`]) expect(files.get(file)).toContain(itemId);
+    expect(files.get(`${locale === 'en' ? 'sv' : 'en'}/catalog.json`)).toContain(topicId);
+
+    if (ending === 'a fifth attempt that died') {
+      await setReads(5);
+      expect(await publish()).toMatchObject({ read: 0 });
+    } else {
+      down = true;
+      await setReads(4);
+      expect(await publish()).toMatchObject({ failed: 1 });
+    }
+    expect(await job()).toEqual({ status: 'failed', error_code: 'PUBLISH_ERROR' });
+    expect(files).toEqual(before);
+    expect(errors).toEqual([]);
   });
 
   it('a fifth attempt that died fails the job when the message is dead-lettered, so the item can be published again', async () => {
