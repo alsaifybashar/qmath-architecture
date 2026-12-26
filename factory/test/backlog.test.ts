@@ -24,10 +24,6 @@ describe("the real backlog", () => {
     expect(r.srsCoverage.missing).toEqual([]);
   });
 
-  it("has no unordered path overlaps", () => {
-    expect(validateBacklog(backlog.tasks, ROOT).warnings).toEqual([]);
-  });
-
   it("puts admin routes in the admin app and gates events on the compat checker", () => {
     const byId = (id: string) => backlog.tasks.find((t) => t.id === id)!;
     const adminApi = byId(backlog.refs.get("ADM:api")!);

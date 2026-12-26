@@ -136,7 +136,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 - Each module's tables are owned by a per-module Postgres role. App code connects with that module's role, so cross-schema access fails at the database, not only in review.
 - **Keys:** ULID primary keys (`text`, generated in code). Every user-scoped row carries `user_id` (the `qmathUserId`) and `tenant_id` (`'b2c'` at launch, C-01).
 - **RLS:** user-scoped tables have policies on `user_id = (auth.jwt() ->> 'qm:uid')`. Server code that acts for the system uses the module role, never the Supabase `service_role` key in request paths.
-- **Migrations:** plain SQL in `supabase/migrations/`, named `<timestamp>_<module>_<change>.sql`. Expand → backfill → contract, idempotent. A destructive statement (`DROP`, `TRUNCATE`, column type change) needs the `destructive-migration` label and the maintainer's explicit approval (ADR-0048).
+- **Migrations:** plain SQL in `supabase/migrations/`, named `<timestamp>_<module>_<change>.sql`. Expand → backfill → contract, idempotent. A destructive statement (`DROP`, `TRUNCATE`, column type change) needs the `destructive-migration` label and the maintainer's explicit approval (ADR-0048), or the development loop's conditions in ADR-0056.
 - **Retention:** TTL-like columns (`expires_at`) purged by the nightly `retention-sweep` job (§11.5).
 - **Pseudonyms:** `analytics.pseudonyms(user_id → pseudo_id)` is readable only by the analytics module role (§11.3).
 
@@ -545,7 +545,7 @@ A monthly availability figure (uptime checks × 2xx ratio) is shown in the admin
 ### 14.2 Release safety
 
 - **Rollback:** Vercel instant rollback to the previous production deployment (about 1 min, RB-03). A schema change is rolled back by a forward migration, never by restoring.
-- **Destructive migrations** need the `destructive-migration` label and the maintainer's explicit approval of the PR (ADR-0048).
+- **Destructive migrations** need the `destructive-migration` label and the maintainer's explicit approval of the PR (ADR-0048), or the development loop's conditions in ADR-0056.
 - **Deploy freeze:** prod deploys are frozen during exam-deadline clusters and declared incidents.
 
 ### 14.3 Operating model

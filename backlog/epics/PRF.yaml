@@ -4,7 +4,7 @@ description: Tasks added after the PRF module epic in modules.yaml was expanded.
 tasks:
   - id: PRF-03a
     title: "Profile: record each student's last activity (deadline: within 6 months of launch)"
-    wave: 2
+    wave: 10
     role: ts-backend
     depends_on: [PRF:api, PRF-03]
     owns_paths:
@@ -13,6 +13,7 @@ tasks:
       - packages/modules/test/integration/profile/**
       - supabase/migrations/*_profile_*activity*.sql
       - supabase/tests/profile/**
+      - supabase/tests/auth/**
     inputs:
       - docs/architecture/README.md#5.1
       - docs/architecture/README.md#11.5
@@ -30,13 +31,11 @@ tasks:
       Do this before PRF-03b: without it every student would be warned and erased 24 months after sign-up.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules
-      - pnpm run db:lint
-      - pnpm run db:test
     done_when: "Tests prove that activity moves last_active_at forward, at most once a day, that a failed write does not fail the request, and that existing rows are backfilled."
     deploys_dev: true
   - id: PRF-03b
     title: "Profile: warn, then erase, accounts inactive for 24 months (deadline: within 6 months of launch)"
-    wave: 2
+    wave: 10
     role: ts-backend
     depends_on: [PRF-03a, PRF-03, NTF:worker:dispatcher, TUT-06a, XCT-05]
     owns_paths:
@@ -71,7 +70,5 @@ tasks:
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules
       - pnpm turbo run typecheck --filter=@qmath/web
-      - pnpm run db:lint
-      - pnpm run db:test
     done_when: "The retention test proves that an account inactive for 24 months is warned first and erased only after the agreed period, that activity after the warning stops the erasure, and that an active account is untouched."
     deploys_dev: true

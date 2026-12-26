@@ -4,11 +4,20 @@ import { literalPrefix } from "../scheduler/paths.js";
 import type { GateResult, TaskSpec } from "../types.js";
 import { sh } from "./exec.js";
 
-/** Files any task may touch in addition to its owned paths. */
-export const ALWAYS_ALLOWED = ["pnpm-lock.yaml", ".factory/notes.md", ".factory/split.json"];
+/** Files any task may touch in addition to its owned paths. The shared docs are here because owning them would serialize every task. */
+export const ALWAYS_ALLOWED = [
+  "pnpm-lock.yaml",
+  ".factory/notes.md",
+  ".factory/split.json",
+  "docs/architecture/README.md",
+  "docs/architecture/contracts/api.md",
+  "docs/architecture/contracts/events.md",
+  "docs/architecture/security/dpia.md",
+  "docs/architecture/traceability.md",
+];
 
 /** Paths agents may never change, whatever the task says. */
-export const FORBIDDEN = ["factory/**", "backlog/**", ".claude/**", ".github/workflows/factory*.yml", "docs/architecture/adr/**", "SRS.md"];
+export const FORBIDDEN = ["factory/**", "backlog/**", ".claude/**", ".github/**", "CLAUDE.md", "docs/architecture/adr/**", "SRS.md"];
 
 export interface ScopeCheck {
   ok: boolean;
@@ -50,13 +59,16 @@ export function ownsInsidePackage(spec: Pick<TaskSpec, "owns_paths">, manifest: 
   return spec.owns_paths.some((p) => literalPrefix(p).startsWith(`${dir}/`));
 }
 
+/** Next.js folder names such as `[locale]` and `(app)` are literal here; picomatch reads them as a character class and a group. */
+const literalFolders = (pattern: string) => pattern.replace(/[[\]()]/g, "\\$&");
+
 /**
  * Checks the changed files against the task's owned paths (agents must stay in their lane).
  * `addsDependenciesOnly` says whether a changed package.json only gained dependencies; such a change is
  * allowed in a package the task owns paths in.
  */
 export function checkScope(spec: TaskSpec, changedFiles: string[], addsDependenciesOnly: (file: string) => boolean = () => false): ScopeCheck {
-  const allowed = picomatch([...spec.owns_paths, ...ALWAYS_ALLOWED], { dot: true });
+  const allowed = picomatch([...spec.owns_paths, ...ALWAYS_ALLOWED].map(literalFolders), { dot: true });
   const forbidden = picomatch(FORBIDDEN, { dot: true });
   const forbiddenHits = changedFiles.filter((f) => forbidden(f));
   const depOnly = (f: string) => f.endsWith("package.json") && ownsInsidePackage(spec, f) && addsDependenciesOnly(f);

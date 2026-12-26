@@ -21,3 +21,6 @@ next-env.d.ts
 # Local dev stack (pnpm dev:setup): generated config, grader venv and logins
 .local-dev/
 !.env.local.example
+
+# Worktrees of Claude Code agents
+.claude/worktrees/
