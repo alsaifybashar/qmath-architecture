@@ -7,6 +7,7 @@ import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt
 import type { Locale } from '../../i18n/config';
 import { catalogPath, isCatalog, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
+import { Readiness } from '../readiness/readiness';
 import { dashboardApi, openReviews, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
 import { COURSES, NextStep, StepView } from './next-step';
@@ -235,6 +236,7 @@ export function DashboardPage({ locale, dashboard, next, reviews = [], slow, bus
         </svg>
       </section>
       )}
+      <Readiness locale={locale} catalog={catalog} />
       {typeof dashboard === 'object' ? <Insights dashboard={dashboard} reviews={reviews} topics={topics} locale={locale} m={m} /> : null}
     </div>
   );
