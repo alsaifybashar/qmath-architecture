@@ -33,8 +33,10 @@ DIGITS = 160
 ROUNDING_LEFTOVER = 1e-50
 
 FUNCTIONS = {name: getattr(sp, name) for name in (
-    "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "exp", "log", "sqrt")}
-FUNCTIONS |= {"ln": sp.log, "abs": sp.Abs, "pi": sp.pi, "e": sp.E}
+    "sin", "cos", "tan", "cot", "asin", "acos", "atan", "sinh", "cosh", "tanh", "log", "sqrt")}
+FUNCTIONS |= {"arcsin": sp.asin, "arccos": sp.acos, "arctan": sp.atan}
+# The + refuses the name of a function: SymPy's exp(exp) is 1 and its log(abs) is infinite.
+FUNCTIONS |= {"exp": lambda x: sp.exp(+x), "lg": lambda x: sp.log(+x, 10), "ln": sp.log, "abs": sp.Abs, "pi": sp.pi, "e": sp.E}
 UNITS = {
     "m": u.meter, "cm": u.centimeter, "mm": u.millimeter, "km": u.kilometer,
     "s": u.second, "ms": u.millisecond, "min": u.minute, "h": u.hour,
@@ -61,8 +63,8 @@ class Undetermined(Exception):
 
 def normalise(text):
     text = SUPERSCRIPT.sub(lambda m: f"^{m[0].replace('²', '2').replace('³', '3')} ", text).translate(TYPED).strip()
-    # SymPy drops the space, so "2··3" would silently become 2**3.
-    if re.search(r"\*\s+\*", text):
+    # SymPy drops the space, so "2··3" would silently become 2**3, and "1//2" is a division that rounds down.
+    if re.search(r"\*\s+\*|/\s*/", text):
         raise Undetermined("PARSE_ERROR")
     return text
 

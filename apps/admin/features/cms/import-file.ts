@@ -64,7 +64,7 @@ const en = {
   passMark: 'The pass mark must be a percentage from 1 to 100, without the % sign, not "{value}".',
   symbolicKey: 'The grader cannot read "{part}" in this answer key. Use one-letter variables with * between them, ^ for powers, ( ) in pairs, a decimal point and these functions: {functions}.',
   spacedNumber: 'The grader reads "{part}" as two numbers to multiply. Write a number without spaces, such as 10000, or put * between two numbers.',
-  ambiguousKey: 'The grader can misread "{part}" in this answer key. Add brackets or * to show what belongs together, for example e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 or sin(x)^2.',
+  ambiguousKey: 'The grader can misread "{part}" in this answer key. Add brackets or * to show what belongs together, for example e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 or sin(x)^2. In log(8, 2), put a space after the comma.',
   plainMaths: 'Students would see "{source}" as plain text. Write maths as $...$ or $$...$$, with no space just inside single dollar signs and no digit right after the closing one. Write a dollar sign as \\$.',
   maths: 'The formula "{source}" is not valid. Correct the LaTeX.',
   curlyQuotes: 'The widget list has curly quotes. Replace them with straight quotes ("), and write the file in a plain-text editor.',
@@ -112,7 +112,7 @@ const sv: Record<ImportErrorKey, string> = {
   passMark: 'Godkäntgränsen måste vara en procentsats från 1 till 100, utan %-tecken, inte "{value}".',
   symbolicKey: 'Rättaren kan inte läsa "{part}" i facit. Använd variabler med en bokstav och * mellan dem, ^ för potenser, ( ) i par, decimalpunkt och de här funktionerna: {functions}.',
   spacedNumber: 'Rättaren läser "{part}" som två tal som ska multipliceras. Skriv ett tal utan mellanslag, till exempel 10000, eller sätt * mellan två tal.',
-  ambiguousKey: 'Rättaren kan missförstå "{part}" i facit. Lägg till parenteser eller * som visar vad som hör ihop, till exempel e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 eller sin(x)^2.',
+  ambiguousKey: 'Rättaren kan missförstå "{part}" i facit. Lägg till parenteser eller * som visar vad som hör ihop, till exempel e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 eller sin(x)^2. I log(8, 2) ska det vara ett mellanslag efter kommat.',
   plainMaths: 'Elever skulle se "{source}" som vanlig text. Skriv matematik som $...$ eller $$...$$, utan mellanslag direkt innanför enkla dollartecken och utan siffra direkt efter det avslutande. Skriv ett dollartecken som \\$.',
   maths: 'Formeln "{source}" är inte giltig. Rätta LaTeX-koden.',
   curlyQuotes: 'Widgetlistan har typografiska citattecken. Byt dem mot raka citattecken ("), och skriv filen i en ren textredigerare.',
@@ -325,10 +325,10 @@ function numberOf(value: string, name: string, line: number, report: Report): nu
 
 // The rules of services/grader/api/grade.py: FUNCTIONS, SUPERSCRIPT, TYPED and TOKEN. import-file.test.ts compares the
 // functions with that file; the patterns must be changed in both by hand.
-export const GRADER_FUNCTIONS = ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'exp', 'log', 'sqrt', 'ln', 'abs', 'pi', 'e'];
+export const GRADER_FUNCTIONS = ['sin', 'cos', 'tan', 'cot', 'arcsin', 'arccos', 'arctan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'exp', 'ln', 'log', 'lg', 'sqrt', 'abs', 'pi', 'e'];
 const SUPERSCRIPT = /[²³]+(?!\s*(?:\^|\*\*))/g;
 const TYPED: Record<string, string> = { π: ' pi ', '·': ' * ', '×': ' * ', '−': '-' };
-const TOKEN = /\s*(?:(?:[0-9]+\.?[0-9]*(?:[eE][-+]?[0-9]+)?|\.[0-9]+)|([A-Za-z]+(?![0-9]))|(\*\*|[-+*/^(),]))/y;
+const TOKEN = /\s*(?:(?:[0-9]+(?:\.[0-9]*|,[0-9]+(?![.,]?[0-9]))?(?:[eE][-+]?[0-9]+)?|\.[0-9]+)|([A-Za-z]+(?![A-Za-z0-9]))|(\*\*|[-+*/^(),]))/y;
 
 /**
  * The first part of a symbolic key that the grader cannot read. It checks characters, names and brackets only: the
@@ -339,28 +339,31 @@ function unreadablePart(key: string): string | undefined {
     .replace(SUPERSCRIPT, (s) => `^${s.replaceAll('²', '2').replaceAll('³', '3')} `)
     .replace(/[π·×−]/g, (c) => TYPED[c] ?? c)
     .trim();
-  const doubled = /\*\s+\*/.exec(text)?.[0];
+  const doubled = /\*\s+\*|\/\s*\//.exec(text)?.[0];
   if (doubled !== undefined) return doubled;
-  let depth = 0;
+  // Per open bracket: whether a comma separates arguments there. Only log and ln take two: log(x, 2) has base 2.
+  const separates = [false];
+  let previous: string | undefined;
   for (TOKEN.lastIndex = 0; TOKEN.lastIndex < text.length; ) {
     const at = TOKEN.lastIndex;
     const token = TOKEN.exec(text);
     const [, name, sign] = token ?? [];
-    if (sign === '(') depth += 1;
-    if (sign === ')') depth -= 1;
-    // A comma separates a function's arguments, so outside brackets it is a decimal comma or a second answer.
-    const readable = token !== null && depth >= 0 && !(sign === ',' && depth === 0) && (name === undefined || name.length === 1 || GRADER_FUNCTIONS.includes(name));
+    if (sign === '(') separates.push(previous === 'log' || previous === 'ln');
+    if (sign === ')') separates.pop();
+    previous = name;
+    const readable = token !== null && separates.length > 0 && !(sign === ',' && !separates.at(-1)) && (name === undefined || name.length === 1 || GRADER_FUNCTIONS.includes(name));
     if (!readable) return /^\s*([A-Za-z]+[0-9]*|.)/u.exec(text.slice(at))?.[1] ?? text;
   }
-  return depth > 0 ? '(' : undefined;
+  return separates.length > 1 ? '(' : undefined;
 }
 
 /**
  * The first part of a readable symbolic key that people and the grader can read differently: `e^2x` is e²·x, `1/2x` is
- * x/2 and `x^1/2` is x/2. A superscript or a bracket shows where the power ends. `x^2/2` stays, as no one means x¹ by it.
+ * x/2 and `x^1/2` is x/2. A superscript, a bracket or a space shows where the power ends. `x^2/2` stays, as no one means
+ * x¹ by it. `ln x` stays when nothing after the x can belong to the function too.
  */
 function ambiguousPart(key: string): string | undefined {
-  const typed = [...key.matchAll(/\d+\.?\d*(?:e[-+]?\d+)?|\.\d+|[a-z]+|\*\*|[²³]+|\S/gi)];
+  const typed = [...key.matchAll(/\d+(?:\.\d*|,\d+(?![.,]?\d))?(?:e[-+]?\d+)?|\.\d+|[a-z]+|\*\*|[²³]+|\S/gi)];
   const t = typed.map(([token]) => TYPED[token]?.trim() ?? token);
   /** Tokens `from` up to `end`, as the author typed them. */
   const quote = (from: number, end: number) => key.slice(typed[from]?.index, typed[end]?.index).trim();
@@ -374,9 +377,16 @@ function ambiguousPart(key: string): string | undefined {
     for (let depth = 1; depth > 0 && at < t.length; ) depth += t[++at] === '(' ? 1 : t[at] === ')' ? -1 : 0;
     return at + 1;
   };
+  const spaceAfter = (i: number) => /\s/.test(key[(typed[i]?.index ?? 0) + (typed[i]?.[0].length ?? 0)] ?? '');
+  const inLog = [false];
   for (let i = 0; i < t.length; i++) {
     const part = (end: number) => quote(Math.max(i - 1, 0), end);
-    if (isCall(i) && t[i + 1] !== '(') return quote(i, i + 2);
+    if (t[i] === '(') inLog.push(t[i - 1] === 'log' || t[i - 1] === 'ln');
+    if (t[i] === ')') inLog.pop();
+    // The grader reads log(2,5) as the logarithm of 2 with base 5.
+    if (t[i]?.includes(',') && t[i] !== ',' && inLog.at(-1)) return quote(i, i + 1);
+    const oneArgument = !isCall(i + 1) && /^[a-z\d.]/i.test(t[i + 1] ?? '') && /^[-+),]?$/.test(t[i + 2] ?? '');
+    if (isCall(i) && t[i + 1] !== '(' && !oneArgument) return quote(i, i + 2);
     if (t[i] === '/') {
       let end = afterAtom(unsigned(i + 1));
       while (isPower(end) || /^[²³]/.test(t[end] ?? '')) end = isPower(end) ? afterAtom(unsigned(end + 1)) : end + 1;
@@ -384,7 +394,7 @@ function ambiguousPart(key: string): string | undefined {
     }
     const from = unsigned(i + 1);
     if (isPower(i) && t[from] !== '(' && !isCall(from)) {
-      if (/^[a-z\d.]/i.test(t[from + 1] ?? '')) return part(from + 2);
+      if (/^[a-z\d.]/i.test(t[from + 1] ?? '') && !spaceAfter(from)) return part(from + 2);
       const whole = from === i + 1 && Number(t[from]) % Number(t[from + 2]) === 0;
       if (t[from + 1] === '/' && isNumber(from + 2) && !whole) return part(from + 3);
     }
@@ -396,7 +406,7 @@ function ambiguousPart(key: string): string | undefined {
 export function symbolicKeyError(key: string): Pick<ImportError, 'key' | 'values'> | undefined {
   const unreadable = unreadablePart(key);
   if (unreadable !== undefined) return { key: 'symbolicKey', values: { part: unreadable, functions: GRADER_FUNCTIONS.join(', ') } };
-  const spaced = /[\d.]+\s+[\d.]+/.exec(key)?.[0];
+  const spaced = /[\d.]+(?:,\d+)?\s+[\d.]+/.exec(key)?.[0];
   if (spaced !== undefined) return { key: 'spacedNumber', values: { part: spaced } };
   const twoWays = ambiguousPart(key);
   return twoWays === undefined ? undefined : { key: 'ambiguousKey', values: { part: twoWays } };

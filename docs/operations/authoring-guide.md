@@ -215,26 +215,28 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 |---|---|
 | `2x`, `2*x`, `2·x`, `2×x`, `x(x+1)`, `x*y` | `xy` (write `x*y`) |
 | `x^2`, `x²`, `x³`, `sin(x)^2` | `x2`, `sin^2(x)`, `sin²(x)`, `x⁴` (write `x^4`) |
-| `sqrt(2)`, `1/2`, `0.5` | `√2`, `\frac{1}{2}`, `0,5` |
+| `sqrt(2)`, `1/2`, `0.5`, `0,5` | `√2`, `\frac{1}{2}`, `1//2` |
 | `pi`, `π`, `2πr`, `e^x`, `exp(x)` | `pir` (write `pi*r`) |
 | `x-1`, also with the long minus `−` | |
-| `ln(x)`; `log(x)` is **also** the natural logarithm | `lg(x)`, `cot(x)`, `sinx` |
+| `ln(x)`, `ln x`; `log(x)` is **also** the natural logarithm | `sinx`, `ln x^2` (write `ln(x^2)`) |
+| `lg(x)` is the logarithm with base 10; `log(8, 2)` has base 2 | `lg(8, 2)`, `log(8,2)` (put a space after the comma) |
+| `arctan(x)` or `atan(x)`, `cot(x)` | `arccot(x)` |
 | `abs(x)` | `\|x\|` |
 | `e^(2x)`, `e^2*x` | `e^2x` |
-| `x^2*e^x` | `x^2 e^x` (write the `*`) |
+| `x^2*e^x`, `x^2 e^x` | `x^2y` (write `x^2*y`) |
 | `10000` | `10 000` (read as 10 times 0) |
 | `1/(2x)`, `1/2*x` | `1/2x` |
 | `x^(1/2)`, `(x^3)/2`, `x^2/2` | `x^1/2`, `x^3/2`, `e^x/2` (the grader divides the whole power) |
 | `3` | `x = 3`, `x > 3`, two answers |
 
-- Functions: `sin cos tan asin acos atan sinh cosh tanh exp ln log sqrt abs`.
+- Functions: `sin cos tan cot arcsin arccos arctan sinh cosh tanh exp ln log lg sqrt abs`. `asin acos atan` mean the same as `arcsin arccos arctan`.
 - A variable is one letter. Capitals matter: `C` is not `c`. Tell the student which letters to use, for example "use $C$ for the constant".
 - An unreadable **key** makes every student's answer count as unreadable. The import and the form in the console refuse most of them, and keys that can be read in two ways, and say which part to correct. They do not find all (`x+` passes). After publishing, type the key as a student and check that it is marked right.
 - Rounded decimals are wrong: `1.4142` is not `sqrt(2)`.
 - Avoid keys with `ln` of a square, another power or a product of variables: the grader also tests negative $x$, so `ln(x^2)` and `2*ln(x)` do not count as equal.
 - Leave out **Tolerance** and **Units**: with either of them, also a tolerance of 0, the grader cannot read any variable. The import and the form refuse them. An older question that still has them cannot be published again: open it in the question bank, empty both fields, save, and publish the new version.
 - Leave **Symbolic form** empty in the form. If you fill it in, the grader compares with it instead of the answer key.
-- Students get no typing help on the page, so show the format in the question: "Write for example `3*x^2`".
+- While the student types, the page draws the formula as the grader reads it, or names the part that cannot be read. It does not say how to write it, so show the format in the question: "Write for example `3*x^2`".
 
 ### Question file
 
