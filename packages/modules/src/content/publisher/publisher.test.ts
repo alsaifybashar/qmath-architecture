@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { S3Client } from '@aws-sdk/client-s3';
 import { questionBlocks } from '@qmath/render';
 import { fakeDb } from '../../fake-db.test-helper.js';
+import { createContentAdmin } from '../admin/index.js';
 import { buildArtifacts, buildFormulas, buildOutline, buildSearch, estimateTokens, MAX_PACK_TOKENS, PublishRejected, type PublishItem } from './bundle.js';
 import { createContentPublisher, s3PublishStore, type PublishStore } from './index.js';
 
@@ -95,6 +96,15 @@ describe('a question with an answer to open', () => {
     expect(search(markdown)).toEqual(['Limits']);
     expect(buildFormulas('en', course, [lesson(markdown)]).lessons).toEqual([{ lessonId: ITEM, title: 'Limits', markdown: ':::formula Limit\nText\n:::' }]);
     expect(buildOutline('en', course, [lesson(question)])).not.toHaveProperty('formulas');
+  });
+
+  it.each([
+    ['sv', 'Visa svaret'],
+    ['en', 'Show the answer'],
+  ])('is in the saved preview, in the language of the version (%s)', async (locale, label) => {
+    const { db } = fakeDb(() => [{ item_id: ITEM, version: 1, locale, body: { markdown: question } }]);
+    const { html } = await createContentAdmin(db).previewVersion({ adminId: '01JTESTADM1N0000000000000A', groups: ['cms-editor'] }, ITEM, 1);
+    expect(html).toContain(`<summary>${label}</summary>`);
   });
 
   it('keeps a formula off the sheet that holds a question', () => {
