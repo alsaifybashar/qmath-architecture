@@ -247,9 +247,45 @@ span.qm-mark-open::before {
   margin-bottom: var(--qm-space-6);
 }
 
+.qm-contents {
+  margin-bottom: var(--qm-space-6);
+  padding: var(--qm-space-2) var(--qm-space-4);
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius);
+}
+
+.qm-contents summary {
+  padding-block: 0.625rem;
+  cursor: pointer;
+}
+
+.qm-contents ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-contents a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+/* A long formula scrolls inside its line. The padding keeps its height, and the focus ring of the link stays whole. */
+.qm-contents a > span {
+  min-width: 0;
+  padding-block: var(--qm-space-1);
+  overflow: auto hidden;
+  overflow-wrap: anywhere;
+}
+
 .qm-lesson-body {
   font-size: 1.125rem;
   line-height: 1.7;
+}
+
+.qm-lesson-body :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: var(--qm-space-4);
 }
 
 .qm-lesson-body :is(ul, ol) {

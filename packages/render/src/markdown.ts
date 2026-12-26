@@ -1,5 +1,5 @@
 import katex from 'katex';
-import MarkdownIt from 'markdown-it';
+import MarkdownIt, { type Token } from 'markdown-it';
 
 // KaTeX commands that link, load or inject markup. KaTeX's `trust: false` already refuses them; this makes it explicit.
 const UNSAFE_TEX = /\\(?:href|url|includegraphics|htmlClass|htmlId|htmlStyle|htmlData)\b/;
@@ -105,6 +105,49 @@ export function formulasOf(markdown: string): string {
 /** Lesson Markdown with LaTeX to HTML that is safe to insert: no author markup, script or links outside http(s), mailto and relative paths. */
 export function renderMarkdown(markdown: string): string {
   return md.render(markdown);
+}
+
+/**
+ * The ID of a lesson heading, from its Markdown. Only letters, digits, `-` and `_` come out: spaces become `-` and anything
+ * else its code point, so different headings (`$x+y$` and `$x-y$`) never share an ID. No ID of the page starts with `h-`.
+ */
+export function headingId(heading: string): string {
+  return `h-${heading.normalize().trim().replace(/\s+/g, ' ').replace(/[^\p{L}\p{N}]/gu, (c) => (c === ' ' ? '-' : `_${(c.codePointAt(0) ?? 0).toString(16)}_`))}`;
+}
+
+/** A heading can hold a link, and it is drawn inside one. */
+const renderInLink = (tokens: Token[] | null | undefined) =>
+  md.renderer.render((tokens ?? []).filter((t) => t.type !== 'link_open' && t.type !== 'link_close'), md.options, {});
+
+/** A heading's Markdown to HTML that fits inside a link. */
+export function renderHeading(heading: string): string {
+  return renderInLink(md.parseInline(heading, {})[0]?.children);
+}
+
+export interface LessonHeading {
+  id: string;
+  /** Fits inside a link. */
+  html: string;
+}
+
+/** `renderMarkdown` with an ID on each heading. Only for the one lesson body of a page: other texts share a page, so they get no IDs. */
+export function renderLesson(markdown: string): { html: string; headings: LessonHeading[] } {
+  const env = {};
+  const tokens = md.parse(markdown, env);
+  const seen = new Map<string, number>();
+  const headings: LessonHeading[] = [];
+  tokens.forEach((token, i) => {
+    const text = tokens[i + 1];
+    if (token.type !== 'heading_open' || !text?.content) return;
+    const first = headingId(text.content);
+    const count = (seen.get(first) ?? 0) + 1;
+    seen.set(first, count);
+    // `headingId` never writes `~`, so a numbered ID cannot be another heading's.
+    const id = count === 1 ? first : `${first}~${count}`;
+    token.attrSet('id', id);
+    headings.push({ id, html: renderInLink(text.children) });
+  });
+  return { html: md.renderer.render(tokens, md.options, env), headings };
 }
 
 /** One paragraph's worth of Markdown, without the wrapping `<p>`: step texts and captions. */

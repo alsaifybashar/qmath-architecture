@@ -1,7 +1,8 @@
 'use client';
 
+import type { LessonHeading } from '@qmath/render';
 import dynamic from 'next/dynamic';
-import { useEffect, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { pageTitle } from '../../components/shell/page-metadata';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
@@ -161,6 +162,63 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
   );
 }
 
+function partOfAddress(): string {
+  try {
+    return decodeURIComponent(window.location.hash.slice(1));
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Links to the headings of a longer lesson, open where there is room. It mounts together with the text, long after the browser
+ * looked for the part of the address after `#`, so it goes there itself. After that the browser does it: a heading that can
+ * hold the focus gets it on a jump. There is no smooth scrolling, so nothing moves for reduced motion.
+ */
+export function LessonContents({ headings, label }: { headings: readonly LessonHeading[]; label: string }) {
+  const nav = useRef<HTMLElement>(null);
+  const [open] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 40rem)').matches);
+  useEffect(() => {
+    const part = partOfAddress();
+    for (const { id } of headings) {
+      const heading = document.getElementById(id);
+      if (!heading) continue;
+      heading.tabIndex = -1;
+      if (id !== part) continue;
+      heading.scrollIntoView();
+      heading.focus({ preventScroll: true });
+    }
+  }, [headings]);
+  // Back and Forward restore the scroll position but not the focus: it would stay on the heading that the student left.
+  useEffect(() => {
+    const onHashChange = () => {
+      const part = partOfAddress();
+      const { activeElement } = document;
+      if (nav.current?.contains(activeElement)) document.getElementById(part)?.focus({ preventScroll: true });
+      else if (activeElement?.id && activeElement.id !== part) nav.current?.querySelector<HTMLElement>(`a[href="#${activeElement.id}"]`)?.focus({ preventScroll: true });
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+  if (headings.length < 3) return null;
+  return (
+    <nav ref={nav} className="qm-contents" aria-label={label}>
+      <details open={open}>
+        <summary>{label}</summary>
+        <ul>
+          {headings.map((h) => (
+            <li key={h.id}>
+              <a href={`#${h.id}`}>
+                <span dangerouslySetInnerHTML={{ __html: h.html }} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </nav>
+  );
+}
+
 export function LessonView({ locale, courseId, lessonId }: { locale: Locale; courseId: string; lessonId: string }) {
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
@@ -207,7 +265,7 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
         ) : (
           <>
             <h1>{lesson.data.title}</h1>
-            <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} />
+            <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} contents={(headings) => <LessonContents headings={headings} label={m.contents} />} />
             <LessonExercises locale={locale} lessonId={lesson.data.lessonId} />
             {tutor ? (
               <p>
