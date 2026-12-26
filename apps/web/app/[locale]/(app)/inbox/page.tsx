@@ -1,10 +1,13 @@
 import { notFound } from 'next/navigation';
 import '../../../../features/inbox/inbox.css';
 import { ModuleGate } from '../../../../components/shell/module-gate';
+import { pageMetadata } from '../../../../components/shell/page-metadata';
 import { shellMessages } from '../../../../components/shell/messages';
 import { InboxView } from '../../../../features/inbox/inbox-view';
 import { inboxMessages } from '../../../../features/inbox/messages';
 import { isLocale } from '../../../../i18n/config';
+
+export const generateMetadata = pageMetadata((locale) => inboxMessages(locale).heading);
 
 export default async function InboxPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;

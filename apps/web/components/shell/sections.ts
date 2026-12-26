@@ -13,10 +13,6 @@ export const SECTIONS: readonly { key: SectionKey; module: ModuleKey }[] = [
   { key: 'inbox', module: 'notifications' },
 ];
 
-export function sectionByKey(key: string): (typeof SECTIONS)[number] | undefined {
-  return SECTIONS.find((s) => s.key === key);
-}
-
 export function sectionHref(locale: string, key: SectionKey): string {
   return `/${locale}/${key}`;
 }

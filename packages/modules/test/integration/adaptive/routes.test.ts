@@ -145,6 +145,26 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       const after = await call(api.getDashboard, '/dashboard', { token: t });
       expect(contractErrors('Dashboard', after.body)).toEqual([]);
       expect(after.body).not.toHaveProperty('topRecommendation');
+      expect(after.body).toMatchObject({ recommendationSnoozed: true });
+
+      // The nightly rebuild keeps the snooze.
+      expect(await reconcileDashboards(db, { now: NOW_MS + 86_400_000 })).toMatchObject({ failed: 0 });
+      const read = async () => (await call(api.getDashboard, '/dashboard', { token: t })).body;
+      expect(await read()).toMatchObject({ recommendationSnoozed: true });
+
+      // It ends when the snooze expires, the item is unpublished, or the student dismisses it for good.
+      const expire = `update adaptive.recommendations set snoozed_until = now() - interval '1 second' where recommendation_id = $1`;
+      await owner.query(expire, [lesson.recommendationId]);
+      const expired = await read();
+      expect(expired).toMatchObject({ topRecommendation: { id: L1 } });
+      expect(expired).not.toHaveProperty('recommendationSnoozed');
+      await dismiss(lesson.recommendationId, { snoozeDays: 1 });
+      await owner.query('update adaptive.topic_items set unpublished_at = now() where item_id = $1', [L1]);
+      expect(await read()).not.toHaveProperty('recommendationSnoozed');
+      await owner.query('update adaptive.topic_items set unpublished_at = null where item_id = $1', [L1]);
+      expect(await read()).toMatchObject({ recommendationSnoozed: true });
+      await dismiss(lesson.recommendationId, {});
+      expect(await read()).not.toHaveProperty('recommendationSnoozed');
     } finally {
       await rollback();
     }

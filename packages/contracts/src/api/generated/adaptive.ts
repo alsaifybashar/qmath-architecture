@@ -113,6 +113,8 @@ export interface components {
         };
         Dashboard: {
             progress: components["schemas"]["ProgressPoint"][];
+            /** @description True when there is no topRecommendation because the student snoozed it: at least one recommendation is snoozed now and its item is still published. Absent otherwise. */
+            recommendationSnoozed?: boolean;
             streak: {
                 current: number;
                 longest: number;

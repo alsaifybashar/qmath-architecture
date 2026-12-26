@@ -1,3 +1,6 @@
+import { eventFixtures } from '@qmath/contracts/events';
+import type { Sql } from '@qmath/events';
+import { createCityEngine } from '@qmath/modules/gamification/engine';
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import { BUILDING_TYPES, call, gridSize, occupancy } from './api';
@@ -41,5 +44,21 @@ describe('city messages', () => {
     expect(Object.keys(sv ?? {})).toEqual(Object.keys(en ?? {}));
     for (const type of BUILDING_TYPES) for (const m of [en, sv]) expect(m?.buildings[type]).toMatch(/\S/);
     expect(Object.keys(sv?.sources ?? {})).toEqual(Object.keys(en?.sources ?? {}));
+  });
+
+  it('names every source the city engine writes to the ledger', async () => {
+    const sources = new Set<string>();
+    const tx: Sql = {
+      query: async <R extends object>(sql: string, values: readonly unknown[] = []) => {
+        if (sql.includes('insert into gamification.ledger')) sources.add(String(values[3]));
+        return { rows: [{ level: 1, population: 0 }] as R[] };
+      },
+    };
+    for (const [detailType, { meta, data }] of Object.entries(eventFixtures)) {
+      const event = { detailType, source: 'qmath.test', meta, data: { ...data, correct: true, final: true, passed: true } };
+      await createCityEngine().apply(tx, event as unknown as Parameters<ReturnType<typeof createCityEngine>['apply']>[1]);
+    }
+    expect(sources).toContain('achievement.unlocked');
+    for (const source of sources) for (const m of LOCALES.map(cityMessages)) expect(m.sources[source], source).toMatch(/\S/);
   });
 });

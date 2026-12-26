@@ -15,6 +15,7 @@ import { Notice } from '../../../../../../features/ops/views';
 import '../../../../../../features/ops/ops.css';
 import '../../../../../../features/cms/cms.css';
 import 'katex/dist/katex.min.css';
+import '@qmath/render/widgets.css';
 
 type S = AdminComponents['schemas'];
 type Args = [{ params: Promise<Record<string, string>> }];

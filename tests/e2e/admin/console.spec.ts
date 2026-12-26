@@ -47,6 +47,12 @@ test.describe('admin console: sign-in and the CMS', () => {
     await see(page.getByRole('region', { name: /Saved preview of version/ }).locator('.katex').first()).toBeVisible();
     await page.getByLabel(/^Widgets/).fill(JSON.stringify(WIDGETS));
     await useWidgets(page);
+    const widget = page.locator('.qm-widget').filter({ has: page.getByRole('img', { name: 'Surface z = x*y' }) });
+    await see(widget.locator('.qm-widget-control')).toHaveCSS('display', 'flex');
+    for (const [colorScheme, accent] of [['dark', 'rgb(242, 166, 90)'], ['light', 'rgb(180, 83, 9)']] as const) {
+      await page.emulateMedia({ colorScheme });
+      await see(widget.locator('.qm-widget-mesh').first()).toHaveCSS('stroke', accent);
+    }
   });
 
   test('CMS: an author builds a course by clicking, and a refused save names the field and keeps the form', async () => {

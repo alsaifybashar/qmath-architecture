@@ -1,6 +1,6 @@
-import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import './legal.css';
+import { pageMetadata } from '../../components/shell/page-metadata';
 import { isLocale } from '../../i18n/config';
 import { legalDocument, type LegalKind } from './documents';
 
@@ -8,10 +8,7 @@ type Params = { params: Promise<{ locale: string }> };
 
 /** A static legal page: no API call, so it renders with every backend down (CLAUDE.md §2.10). */
 export function legalPage(kind: LegalKind) {
-  async function generateMetadata({ params }: Params): Promise<Metadata> {
-    const { locale } = await params;
-    return isLocale(locale) ? { title: `${legalDocument(locale, kind).title} · Qmath` } : {};
-  }
+  const generateMetadata = pageMetadata((locale) => legalDocument(locale, kind).title);
   async function LegalPage({ params }: Params) {
     const { locale } = await params;
     if (!isLocale(locale)) notFound();

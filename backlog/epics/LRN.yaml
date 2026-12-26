@@ -1,0 +1,386 @@
+epic: LRN
+title: Better learning
+description: First feature list of the development loop (ADR-0056). Every student text is in Swedish and English.
+tasks:
+  - id: LRN-01
+    title: "More visualizations: tangent, area under a curve, vectors and 2D matrices"
+    wave: 10
+    role: frontend
+    owns_paths: [packages/render/**, apps/web/features/lessons/lessons.css, docs/operations/authoring-guide.md]
+    inputs: [docs/architecture/README.md#5.2, docs/operations/authoring-guide.md, SRS.md#2, SRS.md#5]
+    srs: [FR-LRN-02]
+    description: >
+      Add three widget types to the registry in packages/render/src/widgets/registry.ts, following graph and surface:
+      (1) tangent: a curve with a movable point, its tangent line and the slope as a number;
+      (2) area: the area under a curve between two movable limits, with a chosen number of rectangles and the sum;
+      (3) matrix: how a 2x2 matrix moves the unit square, the base vectors and optional vectors, with the determinant.
+      Each has validated parameters, sv and en labels, keyboard control, a text alternative that states the current values, and
+      respects reduced motion. No new dependency and no eval: the CSP is enforced. Check that the CMS preview and the course file
+      import accept the new types through the registry, and document each type with an example in the authoring guide (Widgets).
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+    done_when: "An author can put each new widget in a lesson, a student can move it with mouse, touch and keyboard, and tests cover the maths, invalid parameters and the text alternative."
+    deploys_dev: true
+
+  - id: LRN-02
+    title: "Course search that works with every backend down"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - packages/modules/src/content/premium-access/**
+      - packages/modules/src/content/publisher/**
+      - packages/modules/test/integration/content/publisher-queue.test.ts
+      - apps/web/features/search/**
+      - apps/web/features/lessons/**
+      - "apps/web/app/[locale]/(app)/courses/**"
+      - tests/e2e/journeys/student.spec.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/architecture/contracts/api.md#3, SRS.md#5]
+    srs: [FR-LRN-01, NFR-02]
+    description: >
+      The publisher writes one static search file per locale next to the catalogue, from published free and premium lessons: IDs,
+      titles, topic names and section headings. Never put premium lesson text in it, because the file is public. The course list page gets
+      a search field that filters in the browser, ignores case and accents where Swedish readers expect it (but keeps a/å/ä and o/ö
+      apart), and links to the lesson. premium-access must allow the new public path. A missing file hides the search; the page still works. Unpublishing removes the entry.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web
+    done_when: "A student finds a lesson by title, topic or heading in both languages with every API down, and tests prove that premium text and unpublished lessons are not in the file."
+    deploys_dev: true
+
+  - id: LRN-03
+    title: "Review today: topics return before they are forgotten"
+    wave: 10
+    role: ts-backend
+    owns_paths:
+      - packages/modules/src/adaptive/**
+      - packages/modules/test/integration/adaptive/**
+      - packages/contracts/openapi/adaptive.yaml
+      - packages/contracts/src/api/generated/adaptive.ts
+      - apps/web/features/dashboard/**
+      - "apps/web/app/[locale]/(app)/dashboard/**"
+      - supabase/migrations/*_adaptive_*review*.sql
+      - supabase/tests/adaptive/**
+    inputs: [docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#4.6, docs/architecture/contracts/events.md#2, SRS.md#2]
+    srs: [FR-ADP-02, FR-ADP-03]
+    description: >
+      Mastery never falls with time today. Add a review date per topic from mastery and the last practice, with intervals that grow
+      after a success and shrink after a failure. Keep the rule a small pure function with its reasoning in one comment. The dashboard
+      shows at most 3 topics due today with a link to practise them, using the practice sets of ADR-0055 when they exist. Do not lower the mastery the
+      student sees. Topics without published items are left out. The API change is additive.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "A topic practised well returns later than one practised badly, the dashboard shows what is due today or nothing, and tests cover the interval rule, time zones and unpublished topics."
+    deploys_dev: true
+
+  - id: LRN-04a
+    title: "Random numbers in exam questions: draw them per attempt and grade against them"
+    wave: 10
+    role: ts-backend
+    owns_paths:
+      - packages/modules/src/exams/**
+      - packages/modules/src/content/domain/**
+      - packages/modules/src/content/exam-source/**
+      - packages/modules/test/integration/exams/**
+      - packages/modules/test/integration/content/exam-source.test.ts
+      - packages/contracts/openapi/exams.yaml
+      - packages/contracts/src/api/generated/exams.ts
+      - services/grader/**
+      - packages/modules/src/content/repo/**
+      - supabase/migrations/*_exams_*param*.sql
+      - supabase/migrations/*_content_*param*.sql
+      - supabase/tests/exams/**
+      - supabase/tests/content/**
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.3, docs/architecture/adr/ADR-0047-final-answer-first-ai-grading-no-human-review.md, SRS.md#2]
+    srs: [FR-EXM-02, FR-EXM-03]
+    adrs: [ADR-0045, ADR-0047, ADR-0049]
+    description: >
+      A numeric or symbolic question may define variables (name, range, step, excluded values) used in the question text, the answer key and
+      the solution. Define and validate that format in content/domain. The exams module draws the values from the attempt's seed (exams/templates/prng.ts),
+      so the same attempt always shows the same numbers. Timed exams only: publishing an exercise with variables is refused until LRN-04c. content.questions gets a
+      column for the definition. The answer key is an expression evaluated without eval.
+      Reject a definition where some drawn value makes the answer undefined. The student never receives the variable
+      definitions or the key before answering. Questions without variables behave exactly as today. LRN-04b adds the authoring, LRN-04c the exercises.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "Two attempts show different numbers, a reload shows the same ones, text, key and solution agree, and tests cover each excluded or undefined value and questions without variables."
+    deploys_dev: true
+
+  - id: LRN-04b
+    title: "Random numbers in questions: write them in the CMS and in course files"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-04a]
+    owns_paths:
+      - apps/admin/features/cms/**
+      - packages/modules/src/content/admin/**
+      - packages/modules/test/integration/content/**
+      - packages/contracts/openapi/admin.yaml
+      - packages/contracts/src/api/generated/admin.ts
+      - docs/operations/authoring-guide.md
+      - docs/operations/sample-course/**
+      - tests/e2e/admin/**
+      - tests/e2e/journeys/question-types.spec.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md]
+    srs: [FR-EXM-02, FR-ADM-07]
+    adrs: [ADR-0045, ADR-0049]
+    description: >
+      Authors define the variables of LRN-04a in the question form and in the question file of the course import. The form shows the author at
+      least 3 drawn examples with text, answer and solution before saving, and a clear error for a definition that LRN-04a rejects.
+      Explain it with an example in the authoring guide and in the sample course.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules --filter=@qmath/contracts
+    done_when: "An author writes a question with variables by hand and by file, sees drawn examples, and a browser test proves that a student gets such a question graded correctly."
+    deploys_dev: true
+
+  - id: LRN-04c
+    title: "Random numbers in exercises and practice"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-04b]
+    owns_paths:
+      - packages/modules/src/content/**
+      - packages/modules/src/exams/**
+      - packages/modules/test/integration/content/**
+      - packages/modules/test/integration/exams/**
+      - packages/contracts/openapi/content.yaml
+      - packages/contracts/openapi/exams.yaml
+      - packages/contracts/src/api/generated/**
+      - apps/web/app/api/content/v1/**
+      - apps/web/app/api/exams/v1/**
+      - apps/web/features/exercises/**
+      - docs/operations/authoring-guide.md
+      - docs/operations/sample-course/**
+      - supabase/migrations/*_exams_*param*.sql
+      - supabase/tests/exams/**
+      - tests/e2e/journeys/question-types.spec.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.2, docs/architecture/contracts/api.md#4.3]
+    srs: [FR-EXM-02, FR-ADP-02]
+    adrs: [ADR-0047, ADR-0049]
+    description: >
+      Today content serves an exercise's text before any attempt exists, and the student posts only the answer. Extend that flow so that an exercise
+      with variables shows drawn numbers and is graded against the same ones: the server chooses and verifies the draw, so a student cannot
+      pick or alter it. "Try again" gives new numbers. Practice sets (ADR-0055) use the same flow. No module reads another module's schema. The API change
+      is additive, and exercises without variables behave as today. Allow publishing such exercises and update the authoring guide.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "An exercise with variables shows new numbers on each try and is graded against the shown ones, tests prove that a changed or replayed draw is refused, and a browser test covers it."
+    deploys_dev: true
+
+  - id: LRN-05
+    title: "Hints written by the author, shown one at a time before the solution"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-04c]
+    owns_paths:
+      - packages/modules/src/content/**
+      - packages/modules/src/exams/**
+      - packages/modules/test/integration/content/**
+      - packages/modules/test/integration/exams/**
+      - packages/contracts/openapi/content.yaml
+      - packages/contracts/openapi/admin.yaml
+      - packages/contracts/src/api/generated/**
+      - apps/admin/features/cms/**
+      - apps/web/features/exercises/**
+      - docs/operations/authoring-guide.md
+      - docs/operations/sample-course/**
+      - supabase/migrations/*_content_*hint*.sql
+      - supabase/tests/content/**
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#4.2, docs/operations/authoring-guide.md, SRS.md#5]
+    srs: [FR-LRN-01, FR-ADM-07]
+    adrs: [ADR-0049]
+    description: >
+      An exercise may have up to 3 hints per language, written in the CMS or the question file. A student opens them one at a time before
+      answering. Hints never contain the key by accident: the reviewer's checklist in the authoring guide says so. Hints appear in exercises
+      and practice sets, never in a timed exam. Opening a hint costs no points; do not track it.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "A student can open hints one by one in an exercise, a timed exam never sends them to the browser, exercises without hints look as before, and tests prove it."
+    deploys_dev: true
+
+  - id: LRN-06
+    title: "My mistakes: exercises answered wrong, with a retry"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-05]
+    owns_paths:
+      - packages/modules/src/exams/**
+      - packages/modules/test/integration/exams/**
+      - packages/contracts/openapi/exams.yaml
+      - packages/contracts/src/api/generated/exams.ts
+      - apps/web/app/api/exams/v1/**
+      - apps/web/features/mistakes/**
+      - apps/web/features/exercises/**
+      - "apps/web/app/[locale]/(app)/mistakes/**"
+      - apps/web/components/**
+      - supabase/migrations/*_exams_*mistake*.sql
+      - supabase/tests/exams/**
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#2.4, docs/architecture/contracts/api.md#4.3, SRS.md#5]
+    srs: [FR-ADP-01, FR-ADP-02]
+    description: >
+      A page lists the exercises whose newest attempt by the student was wrong, newest first, grouped by topic, with a retry in place. A
+      correct retry removes the exercise. Read it from the exams module's existing attempts; add no copy of the data. Unpublished exercises are left out.
+      The list uses cursor pagination. Link the page from the navigation or the dashboard, whichever adds least clutter.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "A wrong answer appears on the page, a correct retry removes it, another student's mistakes are never visible, and tests prove it."
+    deploys_dev: true
+
+  - id: LRN-07
+    title: "Formula sheet per course, printable"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-02]
+    owns_paths:
+      - packages/render/**
+      - packages/modules/src/content/premium-access/**
+      - packages/modules/src/content/publisher/**
+      - packages/modules/test/integration/content/publisher-queue.test.ts
+      - apps/web/features/formulas/**
+      - apps/web/features/lessons/**
+      - "apps/web/app/[locale]/(app)/courses/**"
+      - docs/operations/authoring-guide.md
+      - docs/operations/sample-course/**
+    inputs: [docs/architecture/README.md#5.2, docs/operations/authoring-guide.md, SRS.md#5]
+    srs: [FR-LRN-01]
+    description: >
+      An author marks a definition or law in a lesson as a formula with a title. The publisher collects them per course and locale into a
+      static file, in lesson order. A page shows them with links back to the lesson and prints well on A4. Formulas from premium lessons are
+      not put in the public file; the page says that more exist. premium-access must allow the new public path. The page needs no API. A course without formulas shows no link.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/admin
+    done_when: "A student opens and prints the formula sheet of a course with every API down, and tests prove that premium and unpublished formulas are not in the public file."
+    deploys_dev: true
+
+  - id: LRN-08
+    title: "Own notes and bookmarks in lessons"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-05, LRN-07]
+    owns_paths:
+      - packages/modules/src/content/**
+      - packages/modules/test/integration/content/**
+      - packages/contracts/openapi/content.yaml
+      - packages/contracts/src/api/generated/content.ts
+      - apps/web/app/api/content/v1/**
+      - apps/web/features/notes/**
+      - apps/web/features/lessons/**
+      - apps/web/features/legal/documents.ts
+      - "apps/web/app/[locale]/(app)/courses/**"
+      - "apps/web/app/[locale]/(app)/notes/**"
+      - supabase/migrations/*_content_*note*.sql
+      - supabase/tests/content/**
+      - supabase/tests/retention/**
+      - docs/operations/retention.md
+      - tests/e2e/gdpr/**
+    inputs: [docs/architecture/README.md#4.3, docs/architecture/README.md#5.2, docs/architecture/README.md#11.4, docs/architecture/README.md#11.5, docs/architecture/contracts/api.md#2, docs/architecture/contracts/api.md#4.2]
+    srs: [FR-LRN-01, PRV-04, PRV-05]
+    adrs: [ADR-0019]
+    description: >
+      A signed-in student can write one private note per lesson and bookmark a lesson, and sees all of them on one page. A note is free text and
+      therefore personal data: RLS, never in events, logs or analytics, plain text only, a length limit, a retention rule, and part of the module's data
+      export and erasure. Update the DPIA, the retention schedule and the privacy page (sv, en). The lesson renders without the API; notes load after it.
+      Unsaved text survives a failed save.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "Notes and bookmarks survive a reload, another student can never read them, export contains them and erasure deletes them, and tests prove it."
+    deploys_dev: true
+
+  - id: LRN-09
+    title: "Exam readiness: topic strengths against the planned exam date"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-03]
+    owns_paths:
+      - apps/web/features/readiness/**
+      - apps/web/features/dashboard/**
+      - "apps/web/app/[locale]/(app)/dashboard/**"
+    inputs: [docs/architecture/README.md#5.6, docs/architecture/README.md#5.7, docs/architecture/contracts/api.md#4.6, docs/architecture/contracts/api.md#4.7, SRS.md#5]
+    srs: [FR-ADP-03, FR-PLN-01]
+    description: >
+      When the planner holds an exam date, the dashboard shows the days left and the topics of that course as strong, needs practice or not
+      started, with the most useful next topic first. Use the existing planner and mastery APIs from the browser; no new route and no grade
+      prediction. If one API is down the rest of the dashboard still works. Without an exam date it offers a link to add one.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student with an exam date sees days left and topics to practise first, a student without one sees how to add it, and tests cover a passed date and each API being down."
+    deploys_dev: true
+
+  - id: LRN-10
+    title: "Unreliable adaptive route test: find the cause and show the error when it fails"
+    wave: 10
+    role: ts-backend
+    owns_paths:
+      - packages/modules/test/integration/adaptive/routes.test.ts
+      - packages/modules/test/integration/adaptive/events.test.ts
+      - packages/modules/test/integration/adaptive/topic-names.test.ts
+      - packages/modules/test/integration/adaptive/support.ts
+    inputs: [docs/architecture/README.md#4.4, docs/architecture/README.md#5.6, docs/architecture/contracts/events.md#2]
+    srs: [FR-ADP-03]
+    description: >
+      seed in routes.test.ts failed once in CI (run 51882664065, attempt 1, job "database migrations") with read 7, handled 6, failed 1, and
+      passed on a rerun of the same commit. The cause is not proven. Suspicion: seed sends content.published and exercise.attempted in one batch
+      and expects one pass to handle all. An attempt read before its content.published fails on purpose, to be retried (applyExerciseAttempt in
+      adaptive/engine/mastery.ts), and pgmq.read returns rows from UPDATE ... RETURNING without a guaranteed order. Another order could not be
+      reproduced in a throwaway Postgres, so look for other causes too.
+      First make a failed message visible: the test output must show its detail-type and error message. The drain log has only the error's name,
+      on purpose, so capture the message in the test support and leave the product log as it is. Then make every test here that sends an attempt
+      together with its content independent of the read order, for example by draining the content first; events.test.ts and topic-names.test.ts
+      do this too. Keep the test that proves the retry of an early attempt. No blind retry, no weaker counts. If the cause is in product code,
+      stop and report it. If it stays unproven, say so in the PR with what was ruled out.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "The adaptive integration tests pass in CI whatever order a batch is read in, a failed message shows its detail-type and error message in the test output, and the PR states the cause or what was ruled out."
+
+  - id: LRN-11
+    title: "Widget faults: jumps drawn as lines, touching labels, a slope at a vertical tangent"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - packages/render/src/widgets/compute.ts
+      - packages/render/src/widgets/matrix.tsx
+      - packages/render/test/widgets.test.ts
+      - tests/e2e/journeys/journey.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/operations/authoring-guide.md]
+    srs: [FR-LRN-02]
+    description: >
+      Fix three faults of the LRN-01 widgets.
+      (1) plotPath joins points less than PLOT.height / 20 apart without checking for a jump. floor(x) on [-10, 10] has steps of exactly that
+      height, so rounding draws 2 of its 20 jumps as vertical lines; on a wider range all steps are below it. Steep continuous curves must stay joined.
+      (2) tipLabels joins names whose tips are close, but a joined label can run into its neighbour: matrix [[1,1],[0,0]] with vector [1, 0.5]
+      puts "e₁, e₂" at x = 90 and "v₁" at x = 135 on the same line. No two labels may overlap, and every name stays inside the picture.
+      (3) slopeAt compares only the left and right slopes, so a symmetric vertical tangent passes: (x+abs(x))^(1/3)-(abs(x)-x)^(1/3) at 0 on a span
+      of 10 gives 2714.418 instead of undefined. A steep but finite slope, such as 1000*x, must keep its value.
+      Also add tangent, area and matrix to WIDGETS and useWidgets in tests/e2e/journeys/journey.ts: move one slider of each and check that its text
+      changes. The student launch suite and the CMS preview test both use this list, so keep its present checks working in both.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "A student sees gaps at every jump of floor(x), readable matrix labels and 'not defined' at a vertical tangent, unit tests cover each example above, and the browser suites use all six widget types."
+    deploys_dev: true
+
+  - id: LRN-12
+    title: "CMS preview shows lesson widgets with their styles"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - packages/render/package.json
+      - packages/render/src/widgets/widgets.css
+      - packages/render/src/widgets/plot.tsx
+      - apps/web/features/lessons/lessons.css
+      - "apps/web/app/[locale]/(app)/courses/layout.tsx"
+      - "apps/admin/app/(app)/(console)/content/items/[itemId]/page.tsx"
+      - tests/e2e/admin/console.spec.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9]
+    srs: [FR-ADM-07, FR-LRN-02]
+    description: >
+      The .qm-widget rules live in apps/web/features/lessons/lessons.css, which only the student app loads, so the lesson preview in apps/admin
+      shows widgets with only the fallback attributes in plot.tsx. Move these rules to one stylesheet in packages/render that both apps load; do not
+      copy them. @qmath/render builds with tsc, which copies no CSS, and declares sideEffects false, so export the file and make sure a production
+      build keeps it. The rules use the --qm-* tokens of the student app, which the admin console does not have: give them values there that are
+      readable in its light and dark schemes, without changing the rest of the console. The student app must look as before. Leave
+      apps/admin/features/cms alone; another session may be working there. Correct the comment in plot.tsx that says the preview has no styles.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+      - pnpm turbo run build --filter=@qmath/web --filter=@qmath/admin
+    done_when: "An author sees widgets in the lesson preview laid out as the student sees them and readable in light and dark mode, the student's lesson page is unchanged, and the browser test of the CMS preview checks a widget style."
+    deploys_dev: true

@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import '../../../../features/dashboard/dashboard.css';
 import { ModuleGate } from '../../../../components/shell/module-gate';
 import { shellMessages } from '../../../../components/shell/messages';
-import { DashboardView } from '../../../../features/dashboard/dashboard-view';
+import { DashboardView, MaintenanceNextStep } from '../../../../features/dashboard/dashboard-view';
 import { isLocale } from '../../../../i18n/config';
 
 export default async function DashboardPage({ params }: { params: Promise<{ locale: string }> }) {
@@ -15,6 +15,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ loca
       <ModuleGate module="adaptive" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>
         <DashboardView locale={locale} />
       </ModuleGate>
+      <MaintenanceNextStep locale={locale} />
     </>
   );
 }

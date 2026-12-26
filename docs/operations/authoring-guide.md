@@ -74,15 +74,35 @@ Widgets are the only interactive or graphical content. In the lesson text, write
 |---|---|---|
 | `graph` | The curve y = f(x) | `fn`; `xMin`, `xMax` (default -5 and 5); up to 4 `sliders`, each with `name`, `min`, `max` and optional `step`, `value`; `caption` |
 | `surface` | The surface z = f(x, y), which can be turned | `fn`; `range` (default 3, at most 100); `caption` |
+| `tangent` | The curve y = f(x) with a point the student moves, its tangent and the slope | `fn`; `xMin`, `xMax` (default -5 and 5); `at`, where the point starts (default the middle); `caption` |
+| `area` | The area between y = f(x) and the x-axis, split into rectangles whose sum is shown | `fn`; `xMin`, `xMax` (default -5 and 5); `from` and `to`, where the limits start (default `xMin` and `xMax`); `rectangles`, 1 to 100 (default 4); `caption` |
+| `matrix` | What a 2×2 matrix does to the unit square, the base vectors and your own vectors, with the determinant | `matrix`: the two rows; `vectors`: up to 4 pairs; all numbers from -10 to 10; `caption` |
 | `steps` | A worked example, shown one step at a time | `steps`: 1 to 30 texts of at most 2,000 characters; `caption` |
 
 - `fn` is a formula, not LaTeX, of at most 200 characters. Write every `*`: `2*x`, not `2x`.
 - `fn` accepts `+ - * / ^ ( )`, `pi`, `e`, `sin cos tan asin acos atan sinh cosh tanh sqrt abs exp ln log floor ceil`. Here `log` is base 10 and `ln` is the natural logarithm.
+- In `tangent` and `area`, `fn` uses only `x`.
+- In `tangent`, `area` and `matrix`, the student moves the point, the limits, the number of rectangles or the four matrix entries with sliders. They need no `sliders` field.
+- `tangent` says that the slope is not defined at a corner, a jump, a gap, or where the formula stops having values, such as `sqrt(x)` at 0.
+- In `area`, each rectangle is as high as the curve at its middle. Area below the x-axis counts as negative. The limits must lie between `xMin` and `xMax`.
 - A slider name is one lowercase letter, not `e`, `x` or `y`.
 - A `caption` has at most 300 characters. Captions and steps may contain Markdown and maths.
 - In the JSON, write every backslash twice: `$\\frac{1}{2}$`.
 - Give each language its own widget list, with translated captions and steps.
 - The live preview says what is wrong with a widget. The import checks widgets too, but saving by hand and publishing do not, so always look at the preview.
+
+An example of each of the three:
+
+```json
+[
+  { "type": "tangent", "fn": "x^3 - 3*x", "xMin": -3, "xMax": 3, "at": 2,
+    "caption": "Where is the slope $0$?" },
+  { "type": "area", "fn": "x^2", "xMin": 0, "xMax": 3, "from": 0, "to": 2, "rectangles": 4,
+    "caption": "More rectangles bring the sum closer to $\\frac{8}{3}$." },
+  { "type": "matrix", "matrix": [[2, 1], [0, 1]], "vectors": [[1, 2]],
+    "caption": "The determinant is the area of the moved square, negative when the square is flipped." }
+]
+```
 
 ### Lesson file
 

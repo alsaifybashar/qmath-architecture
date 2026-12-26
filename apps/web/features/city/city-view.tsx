@@ -187,9 +187,9 @@ export function CityView({ locale }: { locale: Locale }) {
               <ul className="qm-city-list">
                 {points.bySource.map((s) => (
                   <li key={s.source}>
-                    <strong>{m.sources[s.source] ?? s.source}</strong>
+                    <strong>{m.sources[s.source] ?? m.otherSource}</strong>
                     <span>{s.points}</span>
-                    <progress value={s.points} max={Math.max(points.total, 1)} aria-label={m.sources[s.source] ?? s.source} />
+                    <progress value={s.points} max={Math.max(points.total, 1)} aria-label={m.sources[s.source] ?? m.otherSource} />
                   </li>
                 ))}
               </ul>

@@ -12,14 +12,17 @@ export function ActionForm({
   action,
   submit,
   results,
+  initial = {},
   children,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   submit: string;
   results: AccountMessages['results'];
+  /** An outcome to show from the start, when the action ended in a redirect to this form. */
+  initial?: ActionState;
   children?: ReactNode;
 }) {
-  const [state, formAction, pending] = useActionState(action, {});
+  const [state, formAction, pending] = useActionState(action, initial);
   const { result } = state;
   return (
     <form action={formAction} className="qm-form">

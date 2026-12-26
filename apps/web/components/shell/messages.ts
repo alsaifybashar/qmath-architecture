@@ -14,10 +14,12 @@ export interface ShellMessages {
   unread: string;
   maintenanceHeading: string;
   maintenanceBody: string;
-  comingSoon: string;
   errorHeading: string;
   errorBody: string;
   retry: string;
+  notFoundHeading: string;
+  notFoundBody: string;
+  backHome: string;
 }
 
 /** The shell's strings. Kept with the shell so it can change without touching the app-wide bundles. */
@@ -42,10 +44,12 @@ const MESSAGES: Record<Locale, ShellMessages> = {
     unread: 'unread',
     maintenanceHeading: 'Temporarily unavailable',
     maintenanceBody: 'This part of Qmath is under maintenance. Lessons and the rest of the app still work.',
-    comingSoon: 'This section is on its way.',
     errorHeading: 'Something went wrong',
     errorBody: 'This part of the page could not load. The rest of Qmath still works.',
     retry: 'Try again',
+    notFoundHeading: 'Page not found',
+    notFoundBody: 'There is no page at this address. It may have moved, or the link may be wrong.',
+    backHome: 'Go to the home page',
   },
   sv: {
     skipToContent: 'Hoppa till innehållet',
@@ -67,10 +71,12 @@ const MESSAGES: Record<Locale, ShellMessages> = {
     unread: 'olästa',
     maintenanceHeading: 'Tillfälligt otillgänglig',
     maintenanceBody: 'Den här delen av Qmath har underhåll. Lektionerna och resten av appen fungerar som vanligt.',
-    comingSoon: 'Den här delen kommer snart.',
     errorHeading: 'Något gick fel',
     errorBody: 'Den här delen av sidan kunde inte laddas. Resten av Qmath fungerar.',
     retry: 'Försök igen',
+    notFoundHeading: 'Sidan hittades inte',
+    notFoundBody: 'Det finns ingen sida på den här adressen. Den kan ha flyttats, eller så är länken fel.',
+    backHome: 'Till startsidan',
   },
 };
 

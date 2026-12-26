@@ -52,6 +52,7 @@ export const templates: Templates = {
     title: { en: 'Welcome to Qmath', sv: 'Välkommen till Qmath' },
     body: { en: 'Your account is ready. Start with your first lesson.', sv: 'Ditt konto är klart. Börja med din första lektion.' },
     inbox: 'product',
+    link: '/courses',
     email: true,
   }),
   'user.suspended': () => ({
@@ -135,6 +136,7 @@ export const templates: Templates = {
     title: { en: 'A new suggestion for you', sv: 'Ett nytt förslag till dig' },
     body: { en: 'Open Qmath to see what to study next.', sv: 'Öppna Qmath och se vad du kan plugga härnäst.' },
     inbox: 'digest',
+    link: '/dashboard',
     email: false,
     dedupeKey: `recommendation:${stockholmDay(meta.occurredAt)}`,
   }),

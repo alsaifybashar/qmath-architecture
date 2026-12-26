@@ -101,15 +101,17 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
 
   const getDashboard: AdaptiveHandler = async (request) => {
     const c = await caller(request);
-    const { recommendations, body } = await deps.db.run(c.student, async (tx) => {
-      const [summary, topics, habits, recommendations] = [
+    const { recommendations, snoozed, body } = await deps.db.run(c.student, async (tx) => {
+      const [summary, topics, habits, recommendations, snoozed] = [
         await repo.dashboardSummary(tx, c.uid),
         await repo.mastery(tx, c.uid, undefined),
         await repo.habitsLast30(tx, c.uid),
         await repo.recommendations(tx, c.uid, RECOMMENDATIONS),
+        await repo.snoozedItems(tx, c.uid),
       ];
       return {
         recommendations,
+        snoozed,
         body: {
           progress: progressOf(summary?.summary),
           ...strengthsAndWeaknesses(topics.map(toMastery)),
@@ -119,7 +121,9 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
       };
     });
     const [topRecommendation] = await published(recommendations);
-    return ok({ ...body, ...(topRecommendation ? { topRecommendation } : {}) });
+    if (topRecommendation) return ok({ ...body, topRecommendation });
+    const recommendationSnoozed = snoozed.length > 0 && (await deps.db.run(system, (tx) => repo.itemCourses(tx, snoozed))).size > 0;
+    return ok({ ...body, ...(recommendationSnoozed ? { recommendationSnoozed } : {}) });
   };
 
   const listRecommendations: AdaptiveHandler = async (request) => {
