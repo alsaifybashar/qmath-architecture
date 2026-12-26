@@ -76,6 +76,51 @@ def test_values_that_cancel(answer, key):
     assert verdict(answer, key, tolerance=0)["verdict"] == "CORRECT"
 
 
+@pytest.mark.parametrize("one,other", [
+    ("arcsin(x)", "arctan(x/sqrt(1-x^2))"),
+    ("arcsin(x/2)", "arctan(x/sqrt(4-x^2))"),
+    ("arccos(x)", "2arctan(sqrt((1-x)/(1+x)))"),
+    ("arcsin(x)+arccos(x)", "pi/2"),
+    ("arccos(-x)", "pi-arccos(x)"),
+    ("arcsin(sqrt(x))", "arctan(sqrt(x/(1-x)))"),
+    ("x*arcsin(x)+C", "x*arctan(x/sqrt(1-x^2))+C"),
+    ("arcsin(100x)", "arctan(100x/sqrt(1-10000x^2))"),
+    ("arcsin(x-5)", "arctan((x-5)/sqrt(1-(x-5)^2))"),
+    ("arcsin(x-20)", "arctan((x-20)/sqrt(1-(x-20)^2))"),
+    ("arcsin(x*y)", "arctan(x*y/sqrt(1-x^2*y^2))"),
+])
+def test_equal_in_the_domain_of_arcsin_and_arccos(one, other):
+    assert verdict(one, other) == {"verdict": "CORRECT", "reason": None}
+    assert verdict(other, one) == {"verdict": "CORRECT", "reason": None}
+
+
+@pytest.mark.parametrize("one,other", [
+    ("arcsin(x)", "x"),
+    ("arcsin(sin(x))", "x"),
+    ("arccos(x)", "arcsin(x)"),
+    ("arcsin(x)+arccos(x)", "pi"),
+    ("arccos(-x)", "arccos(x)"),
+    # Equal for x >= 0 only, and for -0.7 < x < 0.7 only.
+    ("arcsin(sqrt(1-x^2))", "arccos(x)"),
+    ("arcsin(2x*sqrt(1-x^2))", "2arcsin(x)"),
+    ("arcsin(100x)", "100x"),
+    ("arcsin(100x)", "arctan(100x/sqrt(1-10000x^2))+x^3"),
+    ("arcsin(x-5)", "x-5"),
+    ("arcsin(x*y)", "x*y"),
+    # The domain is empty: compared at the ordinary points, as before.
+    ("arcsin(x^2+2)", "arctan((x^2+2)/sqrt(1-(x^2+2)^2))"),
+    ("arcsin(2)", "arccos(2)"),
+])
+def test_different_in_the_domain_of_arcsin_and_arccos(one, other):
+    assert verdict(one, other) == {"verdict": "INCORRECT", "reason": None}
+    assert verdict(other, one) == {"verdict": "INCORRECT", "reason": None}
+
+
+@pytest.mark.parametrize("answer", ["arcsin(9+abs(ln(x)))", "arcsin(sinh(cosh(sinh(x))))", "arcsin(ln(ln(ln(x))))", "arcsin(9+x^x^x)", "arcsin(abs(e^x))", "arcsin(x)" + "+ln(x)*sin(x)" * 60])
+def test_a_slow_domain_ends_in_time(answer):
+    assert verdict(answer, "arctan(x)") == {"verdict": "INCORRECT", "reason": None}
+
+
 def test_unit():
     assert verdict("lg(100) m", 2, units="m")["verdict"] == "CORRECT"
     assert verdict("lg(100 m)", 2, units="m") == UNREADABLE

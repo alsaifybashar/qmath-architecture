@@ -31,6 +31,15 @@ SPOT_CHECKS = 6
 DIGITS = 160
 # Anything smaller counts as 0: "1.1*3 - 3.3" gives about 1e-161, its square root 1e-80 (or an imaginary number) and its cube root 1e-54.
 ROUNDING_LEFTOVER = 1e-50
+# Symbols are drawn from [-r, r] for each r, so that also arcsin(100x) and arcsin(x-20) have points inside their domain.
+DOMAIN_RANGES = (3, 10, 30, 100, 0.3, 0.03)
+DOMAIN_DRAWS = 1000
+DOMAIN_POINTS = 12
+# Far below the 1e-9 of the other points: near 0, x^3 is small too.
+DOMAIN_LEFTOVER = 1e-30
+# shortcut: a formula with more operations, or functions deeper inside each other, is compared at the SPOT_CHECKS only, to stay within TIME_LIMIT_S; raise them if real answers need it.
+DOMAIN_MAX_OPS = 60
+DOMAIN_MAX_NESTING = 3
 
 FUNCTIONS = {name: getattr(sp, name) for name in (
     "sin", "cos", "tan", "cot", "asin", "acos", "atan", "sinh", "cosh", "tanh", "log", "sqrt")}
@@ -120,6 +129,82 @@ def as_complex(expr):
     return value if cmath.isfinite(value) else None
 
 
+def nesting(expr):
+    is_function = isinstance(expr, sp.Function) or (isinstance(expr, sp.Pow) and not expr.exp.is_number)
+    return is_function + max(map(nesting, expr.args), default=0)
+
+
+def in_floats(expr, symbols):
+    """The expression as a Python function of floats, about a hundred times faster than SymPy. Floats overflow instead of growing."""
+    if expr in symbols:
+        index = symbols.index(expr)
+        return lambda values: values[index]
+    if not expr.args:
+        number = complex(expr)
+        return lambda values: number
+    parts = [in_floats(part, symbols) for part in expr.args]
+    if expr.is_Add:
+        return lambda values: sum(part(values) for part in parts)
+    if expr.is_Mul:
+        return lambda values: math.prod(part(values) for part in parts)
+    if expr.is_Pow:
+        return lambda values: parts[0](values) ** parts[1](values)
+    # Every other function of FUNCTIONS has the same name in cmath. SymPy turns abs(e^x) into e^re(x).
+    function = {"Abs": abs, "re": lambda z: z.real, "cot": lambda z: 1 / cmath.tan(z)}.get(expr.func.__name__) or getattr(cmath, expr.func.__name__)
+    return lambda values: function(parts[0](values))
+
+
+def domain_gap(a, k, arguments, point):
+    """How far a and k are apart at the point, or None when an argument of asin or acos is outside [-1, 1] there."""
+    point = {symbol: sp.Float(value, DIGITS) for symbol, value in point.items()}
+    try:
+        for argument in arguments:
+            value = as_complex(argument.xreplace(point))
+            if value is None or abs(value.imag) >= ROUNDING_LEFTOVER or abs(value.real) > 1:
+                return None
+        gap = as_complex(a.xreplace(point) - k.xreplace(point))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return None if gap is None else abs(gap)
+
+
+def equal_in_domain(a, k, unequal_at):
+    """Whether a and k, which differ at one point, are equal wherever each asin and acos in them is real. Outside, equal formulas can have different complex values."""
+    arguments = sorted({f.args[0] for f in a.atoms(sp.asin, sp.acos) | k.atoms(sp.asin, sp.acos)}, key=str)
+    if not arguments or not unequal_at or a.count_ops() + k.count_ops() > DOMAIN_MAX_OPS or max(nesting(a), nesting(k)) > DOMAIN_MAX_NESTING:
+        return False
+    gap = domain_gap(a, k, arguments, unequal_at)
+    if gap is not None and gap >= DOMAIN_LEFTOVER:
+        return False
+    symbols = list(unequal_at)
+    # Only to skip points that are clearly outside the domain: domain_gap decides.
+    try:
+        rough = [in_floats(argument, symbols) for argument in arguments]
+    except (TypeError, AttributeError):
+        return False
+    rng = random.Random(0)
+    compared = 0
+    for reach in DOMAIN_RANGES:
+        found = 0
+        for _ in range(DOMAIN_DRAWS):
+            values = [rng.uniform(-reach, reach) for _ in symbols]
+            try:
+                if any(abs(z.imag) > 1e-6 or abs(z.real) > 1 + 1e-6 for z in (argument(values) for argument in rough)):
+                    continue
+            except (ValueError, ArithmeticError):
+                continue
+            gap = domain_gap(a, k, arguments, dict(zip(symbols, values)))
+            if gap is None:
+                continue
+            if gap >= DOMAIN_LEFTOVER:
+                return False
+            found += 1
+            if found == DOMAIN_POINTS:
+                break
+        compared += found
+    return compared >= SPOT_CHECKS
+
+
 def symbolic_verdict(answer, key):
     a = parse(answer, FUNCTIONS, True)
     k = parse(key, FUNCTIONS, True)
@@ -135,7 +220,7 @@ def symbolic_verdict(answer, key):
         if va is None or vk is None:
             continue
         if not cmath.isclose(va, vk, rel_tol=1e-9, abs_tol=1e-9):
-            return "INCORRECT", None
+            return ("CORRECT" if equal_in_domain(a, k, point) else "INCORRECT"), None
         compared += 1
     if compared:
         return "CORRECT", None

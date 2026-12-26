@@ -13,7 +13,7 @@ The only Python in Qmath (README §5.3, ADR-0017, ADR-0032): a Vercel Python fun
 - `answer`: the student's expression, at most 2 KB.
 - `answerKey`: the question's symbolic form or numeric key (string or number).
 - `tolerance` (absolute, inclusive) or `units` switch to numeric grading: the answer must evaluate to a number, optionally with a unit such as `981 cm/s^2`, which is converted to `units` before the comparison.
-- Otherwise the grading is symbolic: both sides are evaluated at seeded random points in [-3, 3] (complex values allowed), falling back to `simplify(answer - key) == 0`.
+- Otherwise the grading is symbolic: both sides are evaluated at seeded random points in [-3, 3] (complex values allowed), falling back to `simplify(answer - key) == 0`. Outside [-1, 1] `arcsin` and `arccos` are complex, and equal formulas can differ there: when a point differs, formulas with these functions are compared again at points where all their arguments are in [-1, 1], drawn from ranges up to [-100, 100]. If too few such points are found, or the formula is very long or deeply nested, the first result counts.
 
 Response `200`:
 
@@ -28,7 +28,7 @@ Errors are problem+json: `401 UNAUTHENTICATED` (wrong or unset secret), `400 VAL
 ## Limits
 
 - `π`, `·`, `×`, `−`, `²` and `³` are first rewritten to `pi`, `*`, `-` and `^2`, `^3`. The 2 KB limit counts the original input.
-- A comma between two digits is a decimal comma (`2,5*x` is `2.5*x`), except directly inside `log(...)` and `ln(...)`, where it separates the base: `log(8,2)` is 3. `lg` has base 10 and takes one argument, so `lg(2,5)` is `lg(2.5)`. Any other comma is refused, so `1,234.5` and `1, 2` are unreadable. The student app stops a comma that is unclear before the answer is sent (`toAnswer` in `apps/web/features/exams/answers.ts`).
+- A comma between two digits is a decimal comma (`2,5*x` is `2.5*x`), except directly inside `log(...)` and `ln(...)`, where it separates the base: `log(8,2)` is 3. `lg` has base 10 and takes one argument, so `lg(2,5)` is `lg(2.5)`. Any other comma is refused, so `1,234.5` and `1, 2` are unreadable. The student app stops a comma that is unclear before the answer is sent (`toAnswer` in `apps/web/features/exams/answers.ts`), and the console refuses it in a key (`unclearComma` in `apps/admin/features/cms/import-file.ts`), also in `10,000` and `lg(8,2)`.
 - Input is then tokenized against a whitelist (numbers, single-letter symbols, `sin cos tan cot arcsin arccos arctan asin acos atan sinh cosh tanh exp log ln lg sqrt abs pi e`, the units in `UNITS`, and `+ - * / ^ ** ( ) ,`) before `parse_expr` sees it; nothing else is ever evaluated. `log` and `ln` are the natural logarithm. A digit directly after a name (`x2`) is refused, because it can mean `2x` or `x^2`. So are `1//2`, which Python rounds down to 0, and `exp` of a function name (`exp(exp)`), which SymPy reads as 1.
 - Each grading runs in a forked child with a 2 s limit and a 1 GB address-space limit, so a hostile input cannot hang the function. A hostile input that always times out ends in the `exams_symbolic` dead-letter queue, which alarms. The function's `maxDuration` is 4 s: grader 4 s < client 5 s < route 10 s (ADR-0032).
 

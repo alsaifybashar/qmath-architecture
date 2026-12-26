@@ -219,18 +219,20 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 | `pi`, `π`, `2πr`, `e^x`, `exp(x)` | `pir` (write `pi*r`) |
 | `x-1`, also with the long minus `−` | |
 | `ln(x)`, `ln x`; `log(x)` is **also** the natural logarithm | `sinx`, `ln x^2` (write `ln(x^2)`) |
-| `lg(x)` is the logarithm with base 10; `log(8, 2)` has base 2 | `lg(8, 2)`, `log(8,2)` (put a space after the comma) |
+| `lg(x)` is the logarithm with base 10; `log(8, 2)` has base 2 | `lg(8, 2)`, `log(8,2)` (put a space after the comma), `log(x, 2,5)` and `lg(2,5)` (write `2.5`) |
 | `arctan(x)` or `atan(x)`, `cot(x)` | `arccot(x)` |
 | `abs(x)` | `\|x\|` |
 | `e^(2x)`, `e^2*x` | `e^2x` |
-| `x^2*e^x`, `x^2 e^x` | `x^2y` (write `x^2*y`) |
-| `10000` | `10 000` (read as 10 times 0) |
+| `x^2*e^x`, `x^2 e^x`, `x^2 y` | `x^2y`, `e^2 x`, `e^k t`, `e^x sin(x)` (write the `*`, or brackets around the exponent) |
+| `10000` | `10 000` (read as 10 times 0), `10,000` (read as 10) |
 | `1/(2x)`, `1/2*x` | `1/2x` |
 | `x^(1/2)`, `(x^3)/2`, `x^2/2` | `x^1/2`, `x^3/2`, `e^x/2` (the grader divides the whole power) |
-| `3` | `x = 3`, `x > 3`, two answers |
+| `3` | `x = 3`, `x > 3`, two answers: `1,2` is the number 1.2 |
 
 - Functions: `sin cos tan cot arcsin arccos arctan sinh cosh tanh exp ln log lg sqrt abs`. `asin acos atan` mean the same as `arcsin arccos arctan`.
 - A variable is one letter. Capitals matter: `C` is not `c`. Tell the student which letters to use, for example "use $C$ for the constant".
+- A key holds one answer. Ask one question for each value.
+- The grader has no rule for constants: `arctan(x)+C` is not equal to `arctan(x)`, and `arcsin(x)+C` is not equal to `-arccos(x)+C`.
 - An unreadable **key** makes every student's answer count as unreadable. The import and the form in the console refuse most of them, and keys that can be read in two ways, and say which part to correct. They do not find all (`x+` passes). After publishing, type the key as a student and check that it is marked right.
 - Rounded decimals are wrong: `1.4142` is not `sqrt(2)`.
 - Avoid keys with `ln` of a square, another power or a product of variables: the grader also tests negative $x$, so `ln(x^2)` and `2*ln(x)` do not count as equal.
