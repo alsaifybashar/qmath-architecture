@@ -188,7 +188,7 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/v1/dashboard` | student | Progress over time, strengths and weaknesses per topic, study habits, streak summary, top recommendation, and `reviewToday`: at most 3 topics `{topicId, courseId}` whose review is due. Without a `topRecommendation`, `recommendationSnoozed: true` says that a still published one is snoozed |
+| GET | `/v1/dashboard` | student | Progress over time, strengths and weaknesses per topic, study habits, streak summary, top recommendation, and `reviewToday`: the topics `{topicId, courseId, exerciseIds[]}` whose review is due, longest due first, at most 50. The page asks `GET /content/v1/exercises` which exercises the student can open and shows the first 3 topics that have one. Without a `topRecommendation`, `recommendationSnoozed: true` says that a still published one is snoozed |
 | GET | `/v1/recommendations` | student | Ranked "study next" items `{type, id, courseId?, topicId?, reasonCode, reason{en,sv}}`. `topicId` is the topic an exercise is recommended for |
 | POST | `/v1/recommendations/{recommendationId}/dismiss` | student | `{snoozeDays?}` |
 | GET | `/v1/mastery` | student | `?courseId=`. Mastery 0–1 per topic |

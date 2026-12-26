@@ -31,8 +31,8 @@ describe('refreshRecommendations', () => {
   const world = (existing: unknown[]) => (text: string) => {
     if (text.includes('from adaptive.mastery')) {
       return [
-        { topic_id: T1, course_id: COURSE, mastery: '0.1', source_event_at: AT, review_days: 1 },
-        { topic_id: T2, course_id: COURSE, mastery: '0.2', source_event_at: AT, review_days: 1 },
+        { topic_id: T1, course_id: COURSE, mastery: '0.1', last_practice_at: AT, review_days: 1 },
+        { topic_id: T2, course_id: COURSE, mastery: '0.2', last_practice_at: AT, review_days: 1 },
       ];
     }
     if (text.includes('from adaptive.topic_items')) return ITEMS;
@@ -79,6 +79,16 @@ describe('refreshRecommendations', () => {
     const upsert = find('insert into adaptive.recommendations')?.values as unknown[][];
     expect(upsert[3]).toEqual([ITEMS[1]?.item_id]);
     expect(upsert[6]).toEqual([T2]);
+  });
+
+  it('recommends the review of a strong topic once it is due', async () => {
+    const strong = (last_practice_at: string | null) => (text: string) =>
+      text.includes('from adaptive.mastery')
+        ? [{ topic_id: T1, course_id: COURSE, mastery: '0.9', last_practice_at, review_days: last_practice_at && 1 }]
+        : world([])(text);
+    expect(await refreshRecommendations(fakeTx(strong('2026-12-12T22:30:00Z')).tx, USER, NOW)).toMatchObject({ reasonCode: 'REVIEW_DUE' });
+    expect(await refreshRecommendations(fakeTx(strong(AT)).tx, USER, NOW)).toBeUndefined();
+    expect(await refreshRecommendations(fakeTx(strong(null)).tx, USER, NOW)).toBeUndefined();
   });
 
   it('writes nothing for a student without content to recommend', async () => {

@@ -147,15 +147,16 @@ components:
           properties:
             current: { type: integer, minimum: 0 }
             longest: { type: integer, minimum: 0 }
-        reviewToday: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/ReviewTopic' }, description: 'Topics whose review is due today (Europe/Stockholm), longest due first. A topic without a published exercise is left out.' }
+        reviewToday: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/ReviewTopic' }, description: 'Topics whose review is due today (Europe/Stockholm), longest due first. A topic without a published exercise is left out. The dashboard shows the first 3 with an exercise the student can open.' }
         topRecommendation: { $ref: '#/components/schemas/Recommendation' }
         recommendationSnoozed: { type: boolean, description: 'True when there is no topRecommendation because the student snoozed it: at least one recommendation is snoozed now and its item is still published. Absent otherwise.' }
     ReviewTopic:
       type: object
-      required: [topicId, courseId]
+      required: [topicId, courseId, exerciseIds]
       properties:
         topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
         courseId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'A course with a published exercise on the topic, to practise it in.' }
+        exerciseIds: { type: array, minItems: 1, maxItems: 10, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'The newest exercises on the topic in the course. The student may not be able to open them; GET /content/v1/exercises leaves those out.' }
     PracticeSetRequest:
       type: object
       required: [courseId, size, focus]

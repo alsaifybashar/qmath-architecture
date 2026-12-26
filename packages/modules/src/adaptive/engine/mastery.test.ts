@@ -6,7 +6,6 @@ import { applyExamGraded, applyExerciseAttempt, applyLessonCompleted, applyStrea
 
 const NOW = Date.parse('2026-12-13T10:00:00Z');
 const AT = new Date(NOW).toISOString();
-const DAY = 86_400_000;
 const USER = '01JF9A00000000000000000001';
 const COURSE = '01JF9A0000000000000000000C';
 const T1 = '01JF9A00000000000000000T01';
@@ -62,10 +61,10 @@ const graded = (over: Partial<EventData<'exam.graded'>> = {}): EventData<'exam.g
 describe('applyExerciseAttempt', () => {
   const known = (text: string) => {
     if (text.includes('from adaptive.topic_items')) return [{ course_id: COURSE }];
-    if (text.includes('for update')) return [
-        { topic_id: T1, mastery: '0.3000', attempts: 0, review_days: 1, source_event_at: new Date(NOW - 30 * DAY) },
-        { topic_id: T2, mastery: 0.8, attempts: 3, review_days: 7, source_event_at: new Date(NOW - 7 * DAY) },
-      ];
+    if (text.includes('from adaptive.topic_reviews')) {
+      return [{ topic_id: T1, review_days: 1, last_practice_at: null }, { topic_id: T2, review_days: 7, last_practice_at: new Date(NOW - 7 * 86_400_000) }];
+    }
+    if (text.includes('for update')) return [{ topic_id: T1, mastery: '0.3000' }, { topic_id: T2, mastery: 0.8 }];
     return [];
   };
 
@@ -84,7 +83,8 @@ describe('applyExerciseAttempt', () => {
         { topicId: T2, mastery: m2, delta: Math.round((m2 - 0.8) * 1e4) / 1e4 },
       ],
     });
-    expect(find('update adaptive.mastery m')?.values).toEqual([USER, [T1, T2], [m1, m2], [1, 1], AT, [5, 14]]);
+    expect(find('update adaptive.mastery m')?.values).toEqual([USER, [T1, T2], [m1, m2], [1, 1], AT]);
+    expect(find('update adaptive.topic_reviews')?.values).toEqual([USER, [T1, T2], [5, 14], AT]);
   });
 
   it('counts a later attempt as activity but not as evidence: the solution was already shown', async () => {
@@ -92,17 +92,19 @@ describe('applyExerciseAttempt', () => {
     expect(await applyExerciseAttempt(tx, attempt({ attemptNo: 2 }), AT)).toBeUndefined();
     expect(find('adaptive.habits')?.values).toEqual([USER, AT, 90]);
     expect(find('insert into adaptive.attempted_exercises')?.values).toEqual([USER, EX]);
-    // The only write to mastery is the time of the practice and the next review; never the value.
+    // The only write to mastery is the time of the practice, for a due review; never the value.
     const mastery = calls.filter((c) => c.text.includes('adaptive.mastery') || c.text.includes('adaptive.topic_items'));
-    expect(mastery.map((c) => c.values)).toEqual([[USER, [T1, T2]], [USER, [T1, T2], AT, [1, 14]]]);
-    expect(mastery[1]?.text).toMatch(/set source_event_at = greatest\(m\.source_event_at, \$3::timestamptz\), review_days = u\.review_days\s+from/);
+    expect(mastery.map((c) => c.values)).toEqual([[USER, [T1, T2], AT]]);
+    expect(mastery[0]?.text).toMatch(/set source_event_at = greatest\(source_event_at, \$3::timestamptz\) where/);
   });
 
-  it('brings a topic back the next day after a wrong answer, also on a repeat', async () => {
-    for (const attemptNo of [1, 2]) {
-      const { tx, calls } = fakeTx(known);
-      await applyExerciseAttempt(tx, attempt({ attemptNo, correct: false, score: 0 }), AT);
-      expect(calls.find((c) => c.text.includes('update adaptive.mastery'))?.values.at(-1)).toEqual([1, 1]);
+  it('moves the review of a topic on a repeat too, right or wrong, also without a mastery value', async () => {
+    for (const [score, days] of [[1, [1, 14]], [0, [1, 1]]] as const) {
+      const { tx, find } = fakeTx(known);
+      await applyExerciseAttempt(tx, attempt({ attemptNo: 2, correct: score === 1, score }), AT);
+      expect(find('insert into adaptive.topic_reviews')?.values).toEqual([USER, [T1, T2]]);
+      expect(find('update adaptive.topic_reviews')?.values).toEqual([USER, [T1, T2], days, AT]);
+      expect(find('insert into adaptive.mastery')).toBeUndefined();
     }
   });
 
@@ -128,7 +130,7 @@ describe('applyExerciseAttempt', () => {
 describe('applyExamGraded', () => {
   const rows = (summaryRows: unknown[]) => (text: string) => {
     if (text.includes('adaptive.exam_summaries')) return summaryRows;
-    if (text.includes('for update')) return [T1, T2].map((topic_id) => ({ topic_id, mastery: 0.3, attempts: 0, review_days: 1, source_event_at: AT }));
+    if (text.includes('for update')) return [{ topic_id: T1, mastery: 0.3 }, { topic_id: T2, mastery: 0.3 }];
     return [];
   };
 
@@ -165,6 +167,8 @@ describe('applyLessonCompleted', () => {
     await applyLessonCompleted(tx, { userId: USER, courseId: COURSE, lessonId: LESSON, topicIds: [T1, 'intro'], timeSpentSec: 600, completedAt: AT, locale: 'sv' });
     expect(find('adaptive.habits')?.values).toEqual([USER, AT, 600]);
     expect(find('do nothing')?.values).toEqual([USER, [T1], COURSE, BKT.prior, AT]);
+    // Reading is not practice, so the topic does not come back for review.
+    expect(find('adaptive.topic_reviews')).toBeUndefined();
   });
 });
 

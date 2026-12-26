@@ -11,9 +11,6 @@ export interface RecommendationRow {
 export interface MasteryRow {
   topic_id: string;
   mastery: string | number;
-  attempts: number;
-  source_event_at: string | Date;
-  review_days: number;
 }
 
 /** Active recommendations, best first: not dismissed and not snoozed. */
@@ -45,14 +42,34 @@ export async function itemCourses(tx: Sql, itemIds: string[]): Promise<Map<strin
   return new Map(rows.map((r) => [r.item_id, r.course_id]));
 }
 
-/** A course with a published exercise for each topic that has one; `topic_items` is readable to the system actor only. */
-export async function practiceCourses(tx: Sql, topicIds: string[]): Promise<Map<string, string>> {
-  const { rows } = await tx.query<{ topic_id: string; course_id: string }>(
-    `select t as topic_id, min(i.course_id) as course_id from unnest($1::text[]) t
-       join adaptive.topic_items i on i.topic_ids @> array[t] and i.item_type = 'exercise' and i.unpublished_at is null group by t`,
+export interface ReviewRow {
+  topic_id: string;
+  review_days: number;
+  last_practice_at: string | Date;
+}
+
+/** Every topic the student has practised, with its review interval. */
+export async function topicReviews(tx: Sql, userId: string): Promise<ReviewRow[]> {
+  const { rows } = await tx.query<ReviewRow>(
+    'select topic_id, review_days, last_practice_at from adaptive.topic_reviews where user_id = $1 and last_practice_at is not null order by topic_id',
+    [userId],
+  );
+  return rows;
+}
+
+/**
+ * For each topic with a published exercise: a course and its 10 newest exercises there. `topic_items` is readable to the
+ * system actor only.
+ */
+export async function topicExercises(tx: Sql, topicIds: string[]): Promise<Map<string, { courseId: string; exerciseIds: string[] }>> {
+  const { rows } = await tx.query<{ topic_id: string; course_id: string; exercise_ids: string[] }>(
+    `select distinct on (t) t as topic_id, i.course_id, (array_agg(i.item_id order by i.item_id desc))[1:10] as exercise_ids
+       from unnest($1::text[]) t
+       join adaptive.topic_items i on i.topic_ids @> array[t] and i.item_type = 'exercise' and i.unpublished_at is null
+      group by t, i.course_id order by t, i.course_id`,
     [topicIds],
   );
-  return new Map(rows.map((r) => [r.topic_id, r.course_id]));
+  return new Map(rows.map((r) => [r.topic_id, { courseId: r.course_id, exerciseIds: r.exercise_ids }]));
 }
 
 /** Snoozes for `snoozeDays`, or dismisses for good without one. False when the caller has no such recommendation. */
@@ -69,7 +86,7 @@ export async function dismiss(tx: Sql, userId: string, recommendationId: string,
 
 export async function mastery(tx: Sql, userId: string, courseId: string | undefined): Promise<MasteryRow[]> {
   const { rows } = await tx.query<MasteryRow>(
-    `select topic_id, mastery, attempts, source_event_at, review_days from adaptive.mastery where user_id = $1 and ($2::text is null or course_id = $2)
+    `select topic_id, mastery from adaptive.mastery where user_id = $1 and ($2::text is null or course_id = $2)
       order by topic_id`,
     [userId, courseId ?? null],
   );

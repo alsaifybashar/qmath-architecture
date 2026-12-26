@@ -93,29 +93,28 @@ describe('GET /v1/dashboard', () => {
     expect(calls.filter((q) => !items.includes(q)).every((q) => q.actor.kind === 'student' && q.values[0] === USER)).toBe(true);
   });
 
-  it('lists at most 3 topics to review today, longest due first, without future, unpractised or unpublished ones', async () => {
+  it('lists the topics to review today, longest due first, without future ones and ones without a published exercise', async () => {
     const topic = (n: number) => `01JF9A0000000000000000010${n}`;
-    const row = (n: number, source_event_at: string, review_days: number, attempts = 1) => ({ topic_id: topic(n), mastery: '0.5000', attempts, source_event_at, review_days });
+    const row = (n: number, last_practice_at: string, review_days: number) => ({ topic_id: topic(n), last_practice_at, review_days });
     const { api, calls } = setup((text) => {
-      if (text.includes('from adaptive.mastery')) {
+      if (text.includes('from adaptive.topic_reviews')) {
         return [
           row(1, '2026-12-11T22:30:00Z', 1),
           row(2, '2026-12-11T23:30:00Z', 1),
           row(3, '2026-12-01T10:00:00Z', 5),
           row(4, '2026-12-01T10:00:00Z', 3),
-          row(5, '2026-12-01T10:00:00Z', 1, 0),
           row(6, '2026-12-01T10:00:00Z', 1),
-          row(7, '2026-12-01T10:00:00Z', 6),
         ];
       }
-      if (text.includes('topic_items')) return [1, 3, 4, 7].map((n) => ({ topic_id: topic(n), course_id: COURSE }));
+      if (text.includes('topic_items')) return [1, 3, 4].map((n) => ({ topic_id: topic(n), course_id: COURSE, exercise_ids: [ITEM] }));
       return undefined;
     });
     const { result } = await call(api.getDashboard, undefined);
     expect(contractErrors('Dashboard', result?.body)).toEqual([]);
-    expect(result?.body).toMatchObject({ reviewToday: [4, 3, 7].map((n) => ({ topicId: topic(n), courseId: COURSE })) });
+    expect(result?.body).toMatchObject({ reviewToday: [4, 3, 1].map((n) => ({ topicId: topic(n), courseId: COURSE, exerciseIds: [ITEM] })) });
     // Topic 2 was practised after midnight in Stockholm, so it is due tomorrow; topic 1, an hour earlier, is due today.
-    expect(calls.filter((q) => q.text.includes('topic_items'))).toMatchObject([{ actor: { kind: 'system' }, values: [[6, 4, 3, 7, 1].map(topic)] }]);
+    expect(calls.filter((q) => q.text.includes('topic_items'))).toMatchObject([{ actor: { kind: 'system' }, values: [[6, 4, 3, 1].map(topic)] }]);
+    expect(calls.find((q) => q.text.includes('topic_reviews'))).toMatchObject({ actor: { kind: 'student' }, values: [USER] });
   });
 
   it('serves an empty dashboard to a new student', async () => {

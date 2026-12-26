@@ -11,6 +11,7 @@ import { adaptiveApi, call, consumerFor, contractErrors, emptyQueue, event, id, 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
 const NOW_MS = Date.now();
+const DAY = 86_400_000;
 const COURSE = id(1);
 const [T1, T2, T3] = [id(11), id(12), id(13)];
 const [E1, E2, L1, E3] = [id(21), id(22), id(23), id(24)];
@@ -196,32 +197,66 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       const db = dbFor('adaptive');
       const a = await signIn(owner, NOW_MS, 'lrn03-review');
       await seed(owner, db, a);
-      const dueIn = async (days: number) => {
-        const { body } = await call(adaptiveApi(db, NOW_MS + days * 86_400_000).getDashboard, '/dashboard', { token: a.token() });
+      const dueIn = async (days: number, student = a) => {
+        const { body } = await call(adaptiveApi(db, NOW_MS + days * DAY).getDashboard, '/dashboard', { token: student.token() });
         expect(contractErrors('Dashboard', body)).toEqual([]);
         return (body as { reviewToday: unknown }).reviewToday;
       };
-      const [t1, t2] = [T1, T2].map((topicId) => ({ topicId, courseId: COURSE }));
+      const t1 = { topicId: T1, courseId: COURSE, exerciseIds: [E3, E1] };
+      const t2 = { topicId: T2, courseId: COURSE, exerciseIds: [E2] };
       expect(await dueIn(0)).toEqual([]);
       expect(await dueIn(2)).toEqual([t1]);
       expect(await dueIn(8)).toEqual([t1, t2]);
       await owner.query('update adaptive.topic_items set unpublished_at = now() where item_id = any($1)', [[E1, E3]]);
       expect(await dueIn(8)).toEqual([t2]);
 
-      // Another right answer to the same exercise a week later: the mastery stays, the interval doubles.
-      const before = await owner.query('select mastery from adaptive.mastery where user_id = $1 and topic_id = $2', [a.uid, T2]);
-      await send(
-        owner,
+      // A right repeat a week later: the mastery stays, the interval doubles.
+      const { consume } = consumerFor(db, NOW_MS);
+      const repeat = (student: SignedIn, days: number) =>
         event(
           'exercise.attempted',
-          { userId: a.uid, exerciseId: E2, lessonId: L1, topicIds: [T2], attemptNo: 3, score: 1, maxScore: 1, correct: true },
-          { occurredAt: new Date(NOW_MS + 7 * 86_400_000) },
-        ),
-      );
-      expect((await consumerFor(db, NOW_MS).consume()).body).toMatchObject({ handled: 1, failed: 0 });
-      const after = await owner.query('select mastery, review_days from adaptive.mastery where user_id = $1 and topic_id = $2', [a.uid, T2]);
-      expect(after.rows).toEqual([{ ...before.rows[0], review_days: 14 }]);
+          { userId: student.uid, exerciseId: E2, lessonId: L1, topicIds: [T2], attemptNo: 2, score: 1, maxScore: 1, correct: true },
+          { occurredAt: new Date(NOW_MS + days * DAY) },
+        );
+      const masteryOf = async (student: SignedIn) => (await owner.query('select mastery from adaptive.mastery where user_id = $1 and topic_id = $2', [student.uid, T2])).rows;
+      const before = await masteryOf(a);
+      await send(owner, repeat(a, 7));
+      expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
+      expect(await masteryOf(a)).toEqual(before);
+      expect((await owner.query('select review_days from adaptive.topic_reviews where user_id = $1 and topic_id = $2', [a.uid, T2])).rows).toEqual([{ review_days: 14 }]);
       expect(await dueIn(8)).toEqual([]);
+
+      // The first try was never graded, so the first event is attempt 2: a review, but no mastery. A lesson only read is no review.
+      const b = await signIn(owner, NOW_MS, 'lrn03-ungraded');
+      await send(owner, repeat(b, 0));
+      await send(owner, event('lesson.completed', { userId: b.uid, courseId: COURSE, lessonId: L1, topicIds: [T3] }));
+      expect((await consume()).body).toMatchObject({ handled: 2, failed: 0 });
+      expect(await masteryOf(b)).toEqual([]);
+      expect(await dueIn(2, b)).toEqual([t2]);
+      expect((await owner.query('select topic_id from adaptive.topic_reviews where user_id = $1', [b.uid])).rows).toEqual([{ topic_id: T2 }]);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('gives the same review when a repeat is delivered before the first attempt', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('adaptive');
+      const a = await signIn(owner, NOW_MS, 'lrn03-order');
+      await seed(owner, db, a);
+      const { consume } = consumerFor(db, NOW_MS);
+      const at = (attemptNo: number, score: number, minutes: number) =>
+        event(
+          'exercise.attempted',
+          { userId: a.uid, exerciseId: L1, lessonId: L1, topicIds: [T3], attemptNo, score, maxScore: 1, correct: score === 1 },
+          { occurredAt: new Date(NOW_MS + minutes * 60_000) },
+        );
+      for (const e of [at(2, 0, 5), at(1, 1, 0)]) {
+        await send(owner, e);
+        expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
+      }
+      expect((await owner.query('select review_days from adaptive.topic_reviews where user_id = $1 and topic_id = $2', [a.uid, T3])).rows).toEqual([{ review_days: 1 }]);
     } finally {
       await rollback();
     }

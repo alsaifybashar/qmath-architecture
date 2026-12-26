@@ -16,8 +16,8 @@ export function appendProgress(
 export interface TopicState {
   topicId: string;
   mastery: number;
-  /** The date the topic returns, `YYYY-MM-DD` (review.ts). */
-  reviewOn: string;
+  /** The date the topic returns, `YYYY-MM-DD` (review.ts); undefined before the first practice. */
+  reviewOn: string | undefined;
 }
 
 export interface ContentItem {
@@ -70,7 +70,9 @@ export function rankRecommendations(
   for (const t of sorted.filter((t) => t.mastery < WEAK)) take(exerciseFor(t.topicId, unattempted), 'WEAK_TOPIC', t.topicId);
   const fresh = lessons.filter((l) => !taken.has(l.itemId) && l.topicIds.some((t) => !seen.has(t)));
   for (const l of fresh.slice(0, NEXT_LESSONS)) take(l, 'NEXT_LESSON');
-  const due = topics.filter((t) => t.mastery >= STRONG && t.reviewOn <= today).sort((a, b) => a.reviewOn.localeCompare(b.reviewOn));
+  const due = topics
+    .flatMap(({ topicId, mastery, reviewOn }) => (mastery >= STRONG && reviewOn !== undefined && reviewOn <= today ? [{ topicId, reviewOn }] : []))
+    .sort((a, b) => a.reviewOn.localeCompare(b.reviewOn));
   for (const t of due) take(exerciseFor(t.topicId, unattempted) ?? exerciseFor(t.topicId, exercises), 'REVIEW_DUE', t.topicId);
   return out;
 }

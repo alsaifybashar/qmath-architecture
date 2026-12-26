@@ -115,7 +115,7 @@ export interface components {
             progress: components["schemas"]["ProgressPoint"][];
             /** @description True when there is no topRecommendation because the student snoozed it: at least one recommendation is snoozed now and its item is still published. Absent otherwise. */
             recommendationSnoozed?: boolean;
-            /** @description Topics whose review is due today (Europe/Stockholm), longest due first. A topic without a published exercise is left out. */
+            /** @description Topics whose review is due today (Europe/Stockholm), longest due first. A topic without a published exercise is left out. The dashboard shows the first 3 with an exercise the student can open. */
             reviewToday?: components["schemas"]["ReviewTopic"][];
             streak: {
                 current: number;
@@ -199,6 +199,8 @@ export interface components {
         ReviewTopic: {
             /** @description A course with a published exercise on the topic, to practise it in. */
             courseId: components["schemas"]["Id"];
+            /** @description The newest exercises on the topic in the course. The student may not be able to open them; GET /content/v1/exercises leaves those out. */
+            exerciseIds: components["schemas"]["Id"][];
             topicId: components["schemas"]["Id"];
         };
         TopicMastery: {

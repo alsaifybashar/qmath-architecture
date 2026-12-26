@@ -7,7 +7,7 @@ import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt
 import type { Locale } from '../../i18n/config';
 import { catalogPath, isCatalog, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
-import { dashboardApi, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Topics as TopicMap } from './api';
+import { dashboardApi, openReviews, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
 import { COURSES, NextStep, StepView } from './next-step';
 
@@ -47,8 +47,8 @@ export function Topics({ heading, items, topics, locale, m, strong = false }: To
 }
 
 /** The topics whose review is due today, each with a link to its practice; nothing when none is. */
-export function ReviewToday({ items, topics, locale, m }: { items: Dashboard['reviewToday']; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
-  if (!items?.length) return null;
+export function ReviewToday({ items, topics, locale, m }: { items: readonly Review[]; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
+  if (items.length === 0) return null;
   return (
     <section className="qm-card qm-dash-wide" aria-labelledby="qm-review">
       <h2 id="qm-review">{m.reviewHeading}</h2>
@@ -135,6 +135,7 @@ const SLOW_MS = 1_500;
 export function DashboardView({ locale }: { locale: Locale }) {
   const [dashboard, setDashboard] = useState<DashboardState>();
   const [next, setNext] = useState<Next>(null);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [slow, setSlow] = useState(false);
   const [busy, setBusy] = useState(false);
   const nextHeading = useRef<HTMLHeadingElement>(null);
@@ -151,7 +152,9 @@ export function DashboardView({ locale }: { locale: Locale }) {
     if (!settled) return;
     void dashboardApi.dashboard().then((r) => {
       setDashboard(r.ok ? r.body : loadFailure(r.status));
-      if (r.ok) setNext(nextOf(r.body));
+      if (!r.ok) return;
+      setNext(nextOf(r.body));
+      void openReviews(r.body.reviewToday ?? []).then(setReviews);
     });
   }, [settled]);
 
@@ -164,7 +167,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
     nextHeading.current?.focus();
   }
 
-  return <DashboardPage {...{ locale, dashboard, next, slow, busy, catalog, nextHeading }} onLater={(rec) => void later(rec)} />;
+  return <DashboardPage {...{ locale, dashboard, next, reviews, slow, busy, catalog, nextHeading }} onLater={(rec) => void later(rec)} />;
 }
 
 /** The "study next" card from static content, for below the maintenance notice of ModuleGate; it never calls the adaptive API. */
@@ -180,6 +183,7 @@ interface PageProps {
   locale: Locale;
   dashboard: DashboardState;
   next: Next;
+  reviews?: readonly Review[];
   slow: boolean;
   busy: boolean;
   catalog: Loaded<Catalog>;
@@ -187,7 +191,7 @@ interface PageProps {
   onLater: (rec: Recommendation) => void;
 }
 
-export function DashboardPage({ locale, dashboard, next, slow, busy, catalog, nextHeading, onLater }: PageProps) {
+export function DashboardPage({ locale, dashboard, next, reviews = [], slow, busy, catalog, nextHeading, onLater }: PageProps) {
   const m = dashboardMessages(locale);
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
   const topic = typeof next === 'object' && next?.topicId ? topics?.get(next.topicId)?.title : undefined;
@@ -231,20 +235,20 @@ export function DashboardPage({ locale, dashboard, next, slow, busy, catalog, ne
         </svg>
       </section>
       )}
-      {typeof dashboard === 'object' ? <Insights dashboard={dashboard} topics={topics} locale={locale} m={m} /> : null}
+      {typeof dashboard === 'object' ? <Insights dashboard={dashboard} reviews={reviews} topics={topics} locale={locale} m={m} /> : null}
     </div>
   );
 }
 
-function Insights({ dashboard, topics, locale, m }: { dashboard: Dashboard; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
-  const { progress, strengths, weaknesses, studyHabits, streak, reviewToday } = dashboard;
+function Insights({ dashboard, reviews, topics, locale, m }: { dashboard: Dashboard; reviews: readonly Review[]; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
+  const { progress, strengths, weaknesses, studyHabits, streak } = dashboard;
   return (
     <>
       <section className="qm-card qm-dash-progress" aria-labelledby="qm-progress">
         <h2 id="qm-progress">{m.progressHeading}</h2>
         <Progress points={progress} locale={locale} m={m} />
       </section>
-      <ReviewToday items={reviewToday} topics={topics} locale={locale} m={m} />
+      <ReviewToday items={reviews} topics={topics} locale={locale} m={m} />
       <section className="qm-card qm-dash-wide" aria-labelledby="qm-habits">
         <h2 id="qm-habits">{m.habitsHeading}</h2>
         <dl className="qm-dash-habits">
