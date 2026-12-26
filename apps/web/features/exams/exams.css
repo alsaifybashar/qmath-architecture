@@ -128,6 +128,11 @@
   scroll-margin-top: var(--qm-space-4);
 }
 
+/* Leaves room for the focus ring at the top of the window. */
+.qm-exam-target {
+  scroll-margin-block: var(--qm-space-4);
+}
+
 /* On a phone the status keeps its own line, so that the questions do not move when it or the notice changes. */
 @media (max-width: 39.99rem) {
   .qm-exam-clock {

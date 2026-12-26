@@ -104,6 +104,8 @@ describe('going through the mistakes', () => {
     expect(focused()).toBe('Question 3 of 20');
     expect(document.getElementById(box.querySelector('h2')?.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Mistake 1 of 3');
     expect(box.querySelectorAll('h2')).toHaveLength(1);
+    // A list inside a question has the same margins as in the list of all questions.
+    expect(box.querySelector('ol[role=none].qm-exam-questions > li[role=none] > h2')).not.toBeNull();
     expect(box.querySelector('strong')?.textContent).toBe('bold');
     expect(text()).toContain('Graded · 0.5 / 1 points');
     expect(text()).toContain('x^2');

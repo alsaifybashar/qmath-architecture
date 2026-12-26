@@ -27,7 +27,8 @@ export function WrongAnswers({ items, review, practice, m, onClose }: Props) {
   const target = useRef<HTMLDivElement & HTMLHeadingElement>(null);
   useEffect(() => {
     target.current?.focus({ preventScroll: true });
-    target.current?.scrollIntoView({ block: 'nearest' });
+    // A question starts at the top of the window. The solution comes below what the student is reading.
+    target.current?.scrollIntoView({ block: view.solved ? 'nearest' : 'start' });
   }, [view]);
 
   const n = Math.max(0, wrong.findIndex((i) => i.questionId === view.questionId));
@@ -36,9 +37,10 @@ export function WrongAnswers({ items, review, practice, m, onClose }: Props) {
   const reviewed = review.get(item.questionId);
   const go = (step: number) => setView({ questionId: wrong[n + step]?.questionId, solved: false });
   return (
-    <div className="qm-exam-questions">
-      <section className="qm-panel" key={item.questionId}>
-        <h2 ref={view.solved ? undefined : target} tabIndex={-1} aria-describedby={progress}>
+    // The elements of the whole list, though it is no list here: a browser gives a list in a question other margins inside a list.
+    <ol role="none" className="qm-exam-questions">
+      <li role="none" className="qm-panel" key={item.questionId}>
+        <h2 ref={view.solved ? undefined : target} className="qm-exam-target" tabIndex={-1} aria-describedby={progress}>
           {m.question(items.indexOf(item) + 1, items.length)}
         </h2>
         <p id={progress}>{m.mistake(n + 1, wrong.length)}</p>
@@ -46,7 +48,7 @@ export function WrongAnswers({ items, review, practice, m, onClose }: Props) {
         <Grade item={item} m={m} />
         {reviewed ? <StudentAnswer reviewed={reviewed} m={m} /> : null}
         {view.solved ? (
-          <div ref={target} tabIndex={-1} role="group" aria-label={m.solution}>
+          <div ref={target} className="qm-exam-target" tabIndex={-1} role="group" aria-label={m.solution}>
             <Explanation item={item} reviewed={reviewed} m={m} />
           </div>
         ) : (
@@ -73,7 +75,7 @@ export function WrongAnswers({ items, review, practice, m, onClose }: Props) {
           </button>
           {n === wrong.length - 1 ? practice : null}
         </p>
-      </section>
-    </div>
+      </li>
+    </ol>
   );
 }
