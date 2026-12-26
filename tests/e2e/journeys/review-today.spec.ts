@@ -1,0 +1,85 @@
+import { expect, type Page } from '@playwright/test';
+import { hasLocalStack, localStack, postInternal, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
+import { test } from '../support/test.js';
+import { COURSE, COURSE_TITLE, lessonWithExercise, LIMITS_TOPIC, see, signUp } from './journey.js';
+
+test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
+
+/** The seeded exercises on limits: the numeric one of `lessonWithExercise`, and a multiple-choice one (answer 0). */
+const EXERCISES = ['01JDEVSEEDEXERC1SE10000000', '01JDEVSEEDEXERC1SE20000000'];
+
+// The clock is never faked: the student's practice moves back in time instead. A topic answered right waits at least a
+// day, and here 5 days or more, so a run over midnight gives the same result.
+test.describe('review today: a practised topic returns when it is due', () => {
+  test.describe.configure({ mode: 'serial' });
+  let stack: Stack;
+  let page: Page;
+  let userId = '';
+
+  const card = () => page.getByRole('region', { name: 'Review today' });
+  /** Waits until adaptive has stored `dates` dates of practice on limits, all answered right. */
+  const practised = (dates: number) =>
+    expect(async () => {
+      await pump(stack, ['adaptive']);
+      expect(await stack.sql('select topic_id, failed from adaptive.practice_days where user_id = $1', [userId])).toEqual(
+        Array.from({ length: dates }, () => ({ topic_id: LIMITS_TOPIC, failed: false })),
+      );
+    }).toPass(SETTLE);
+  /** The page draws the card some time after the rest, so the answer it draws from is checked too. */
+  const seeNoCard = async () => {
+    const answer = page.waitForResponse((res) => res.url().endsWith('/api/adaptive/v1/dashboard'));
+    await page.goto('/en/dashboard');
+    expect(await (await answer).json()).toMatchObject({ reviewToday: [] });
+    await see(page.getByRole('heading', { name: 'Study habits' })).toBeVisible();
+    await see(card()).toHaveCount(0);
+  };
+
+  test.beforeAll(async ({ browser }) => {
+    test.skip(!(await webIsUp()), 'needs pnpm dev start: the student app does not answer on 127.0.0.1:3000');
+    stack = localStack();
+    // Exams grades the exercises, and adaptive needs their topic.
+    await expect(async () => {
+      await postInternal(stack, 'jobs', 'content-publish');
+      await pump(stack, ['exams', 'adaptive']);
+      for (const table of ['exams.question_bank', 'adaptive.topic_items']) {
+        expect(await stack.sql(`select 1 from ${table} where item_id = any ($1) and unpublished_at is null`, [EXERCISES])).toHaveLength(EXERCISES.length);
+      }
+    }).toPass(SETTLE);
+    page = await browser.newPage({ baseURL: WEB_URL });
+    await signUp(page, stack);
+    userId = ((await (await page.request.get('/api/profile/v1/me')).json()) as { userId: string }).userId;
+  });
+  test.afterAll(async () => {
+    await page?.close();
+    await stack?.end();
+  });
+
+  test('on the day of a right answer the dashboard shows no review', async () => {
+    await page.goto('/en/courses');
+    await lessonWithExercise(page);
+    await practised(1);
+    await seeNoCard();
+  });
+
+  test('30 days later the topic is due, and its link opens practice on it', async () => {
+    await stack.sql('update adaptive.practice_days set day = day - 30 where user_id = $1', [userId]);
+    const topic = card().getByRole('link', { name: 'Limits', exact: true });
+    // The page gives up on the exercises of a due topic after 5 s, so a slow runner may need another load.
+    await expect(async () => {
+      await page.goto('/en/dashboard');
+      await expect(topic).toBeVisible({ timeout: 15_000 });
+    }).toPass(SETTLE);
+    await topic.click();
+    await see(page).toHaveURL(new RegExp(`/en/practice/${COURSE}/${LIMITS_TOPIC}$`));
+    await see(page.getByRole('heading', { name: `${COURSE_TITLE}: Limits` })).toBeVisible();
+  });
+
+  test('a right answer in practice takes the topic off the dashboard', async () => {
+    const exercise = page.getByRole('region', { name: /^Exercise \d+$/ }).filter({ hasText: 'What is' });
+    await exercise.getByRole('radio', { name: '0', exact: true }).check();
+    await exercise.getByRole('button', { name: 'Check answer' }).click();
+    await see(exercise.getByText('Correct · 1 / 1 points', { exact: true })).toBeVisible();
+    await practised(2);
+    await seeNoCard();
+  });
+});

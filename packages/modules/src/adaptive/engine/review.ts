@@ -7,15 +7,15 @@ export const stockholmDate = (now: number): string => new Date(now).toLocaleDate
 /** A date the student practised a topic. */
 export interface PracticeDay {
   day: string;
-  /** At least one answer that date was wrong. */
+  /** An exercise, or the topic's part of an exam, gave less than half of its points that date. */
   failed: boolean;
 }
 
 /**
- * The date a topic returns. After a date with a wrong answer: the next day. Otherwise after up to a week by `mastery`, plus
- * the days between the first and the last right date since then: the time the student has proven to remember it, so each
- * review done on time about doubles the wait. A right answer on the date of a wrong one proves nothing, as the student has
- * just read the solution. The order of `days` does not matter, so late events cannot change the result.
+ * The date a topic returns. After a failed date: the next day. Otherwise after up to a week by `mastery`, plus the days
+ * between the first and the last right (not failed) date since then: the time the student has proven to remember it, so
+ * each review done on time about doubles the wait. A right answer on a failed date proves nothing, as the student has just
+ * read the solution. The order of `days` does not matter, so late events cannot change the result.
  */
 export function reviewDate(days: readonly PracticeDay[], mastery: number): string {
   const failedOn = days.reduce((last, d) => (d.failed && d.day > last ? d.day : last), '');
