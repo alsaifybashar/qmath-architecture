@@ -7,7 +7,7 @@ import type { ExamQuestion } from './api';
 import { examMessages } from './messages';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/exams/A' }));
-const { AnswerInput } = await import('./attempt');
+const { AnswerInput, ExamAttempt } = await import('./attempt');
 
 const m = examMessages('en');
 const render = (type: ExamQuestion['type'], text = '', props: { note?: string; announceNote?: boolean } = {}) =>
@@ -92,5 +92,44 @@ describe('the reading of a formula', () => {
     await act(async () => vi.advanceTimersByTime(100));
     expect(spoken()).toContain('Read as');
     await act(async () => root.unmount());
+  });
+});
+
+describe('the maths buttons in an exam', () => {
+  it('save what they write, and are off once the time is up', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    localStorage.clear();
+    // Writes past the setter of React, as a browser does.
+    Object.assign(document, {
+      execCommand: (_command: string, _ui: boolean, text: string) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field(), field().value + text);
+        return field().dispatchEvent(new Event('input', { bubbles: true }));
+      },
+    });
+    const saves: unknown[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.includes('/answers/')) return (saves.push((JSON.parse(String(init?.body)) as { answer: unknown }).answer), new Response(null, { status: 204 }));
+      if (url.endsWith('/submit')) return new Response('{}', { status: 500 });
+      return Response.json({ attemptId: 'A', status: 'ACTIVE', remainingSec: 5, questions: [{ questionId: 'Q', type: 'symbolic', stem: 'Stem', maxScore: 1 }], answers: { Q: 'x' } });
+    });
+    const box = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(box);
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const field = () => box.querySelector('#answer-Q') as HTMLInputElement;
+    const square = () => box.querySelector('[role=toolbar] button') as HTMLButtonElement;
+    await act(async () => root.render(<ExamAttempt locale="en" attemptId="A" />));
+    await wait(0);
+    field().setSelectionRange(1, 1);
+    await act(async () => square().click());
+    await wait(1_000);
+    expect(saves).toEqual(['x^2']);
+    expect(square().closest('fieldset:disabled')).toBeNull();
+    await wait(5_000);
+    // A browser gives no press to a button in there.
+    expect(square().closest('fieldset:disabled')).toBe(field().closest('fieldset'));
+    await act(async () => root.unmount());
+    box.remove();
+    Reflect.deleteProperty(document, 'execCommand');
   });
 });

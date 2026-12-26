@@ -76,7 +76,12 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
 
   function move(e: KeyboardEvent<HTMLElement>) {
     // Alt and an arrow is the browser's Back.
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Tab' && e.shiftKey) {
+      // The browser would select the whole formula, and the next key would replace it.
+      e.preventDefault();
+      document.getElementById(id)?.focus();
+    }
     const to = { ArrowRight: stop + 1, ArrowLeft: stop - 1, Home: 0, End: -1 }[e.key];
     if (to === undefined) return;
     e.preventDefault();
