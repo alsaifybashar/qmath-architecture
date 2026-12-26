@@ -906,3 +906,145 @@ tasks:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules
     done_when: "Integration tests drain the request and its cancellation in both orders, twice and as a replay: a student whose erasure is cancelled never gets the erasure mail after the cancellation and gets one mail that the account stays, in Swedish or English; a student with an open erasure gets no streak warning and gets it again after the cancellation; and the stored IDs are gone after an erasure and after 35 days."
     deploys_dev: true
+
+  - id: LRN-32
+    title: "Today's review as one short mixed set, that says what comes back tomorrow"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - apps/web/features/practice/**
+      - apps/web/features/dashboard/**
+      - "apps/web/app/[locale]/(app)/practice/**"
+      - tests/e2e/journeys/review-today.spec.ts
+    inputs: [docs/architecture/README.md#5.6, docs/architecture/README.md#9, docs/architecture/contracts/api.md#4.6, docs/architecture/adr/ADR-0055-free-practice-sets.md, SRS.md#5]
+    srs: [FR-ADP-02, FR-ADP-03]
+    adrs: [ADR-0055]
+    description: >
+      The card "Review today" links to one practice page per topic. There a student who has tried every exercise reads that there is "nothing new to practise here" and that repeating does not change the mastery. That is true of the
+      mastery, but a repeat does decide when the topic returns (ADR-0055 point 5, practice_days), so the page talks the student out of the review it asked for. The topics also come one at a time, although mixing them is what trains choosing a method.
+      (1) The card gets the button "Start the review", which opens the new page /practice/review. The links to the single topics stay, because the browser test and students use them.
+      (2) The page reads reviewToday from GET /adaptive/v1/dashboard and the exercises from GET /content/v1/exercises, in batches as openReviews does; extend that function or share its loop, do not copy it. It takes up to 5 exercises, one per due
+      topic, longest due first, and a second one per topic only when fewer than 5 topics are due. An exercise that belongs to two due topics is taken once and counts for both. Among the exercises of a topic, choose at random, and those of the saved previous set last. Mix the order. Use ExerciseItem.
+      The heading of an exercise does not name its topic; the name appears after the answer, with a link to practice on that topic.
+      (3) Keep the set on this device with loadSaved and save of practice-set.ts, under a key of its own with the prefix qm:exam:, which signing out clears. A reload in the middle keeps exercises and results. A set from an earlier local date is dropped, also when it is not finished.
+      (4) When every exercise in a set has an answer, show a summary, on the review page and on the present practice page: how many were right, and which topics had a wrong answer (on a practice page for one topic only the number). On the review page add that a topic with a wrong answer
+      returns tomorrow; promise no date for the others, because a right answer at low mastery can also mean tomorrow (engine/review.ts). An answer that is still being graded, or was not graded, counts as neither. Announce the summary once and not again after a reload. An unreadable answer counts as wrong, as in the adaptive module.
+      (5) On the practice page of one topic, the text for repeats says that repeating also counts as review of the topic.
+      Failures: nothing due (also when all was done on another device) says so, with a link to the dashboard; topics due but no exercise that opens says the same; a failed load offers "Try again"; signed out shows SignInPrompt; maintenance of adaptive is handled by ModuleGate, as on the present page. No new route in the API,
+      no change in the adaptive module, nothing is tracked beyond the attempts themselves.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student with three due topics presses one button, solves a mixed set in Swedish or English by keyboard or touch, sees how many were right and which topics return tomorrow, and finds the finished topics gone from the dashboard once the answers are processed; unit tests cover 1, 3 and 7 due topics, an exercise shared by two topics, exercises that do not open, a reload in the middle, a set from yesterday, a wrong, unreadable and ungraded answer, nothing due and a failed load, and the browser test review-today covers the button and the page."
+    deploys_dev: true
+
+  - id: LRN-33
+    title: "Test yourself on the formula sheet: recall each formula before you see it"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - apps/web/features/formulas/**
+      - "apps/web/app/[locale]/(app)/courses/[courseId]/formulas/**"
+      - packages/render/src/markdown.ts
+      - packages/render/src/index.ts
+      - packages/render/test/markdown.test.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/architecture/contracts/api.md#3, docs/operations/authoring-guide.md, SRS.md#5]
+    srs: [FR-LRN-01]
+    description: >
+      The formula sheet of LRN-07 can be read and printed, but reading a formula again teaches little compared with recalling it. Add a mode "Test yourself" to the same page, from the same static file.
+      (1) Export formulaBlocks(markdown) from @qmath/render: the title and the Markdown of each formula block, in order, from the parser that formulasOf uses, and let formulasOf use it too. Do not split the text with a pattern in the web app: a block may hold a code
+      fence. The text that formulasOf returns does not change, because the publisher writes it to the public file.
+      (2) The button "Test yourself" stands beside "Print". It shows one card at a time, in random order over the whole course: the title of the formula (it may contain maths, use renderInline) and the title of its lesson, with the task to write the formula down. "Show the formula" adds the
+      box as on the sheet. Before that the formula is not in the page at all, also not for a screen reader. Then the student chooses "I knew it" or "Not yet". A card with "Not yet" comes back after the others, until each was known once.
+      (3) A line says how many are left. At the end the page says how many were known the first time and lists the others, each with a link to its lesson, and offers the test again with only those or with all. "Back to the sheet" is always there.
+      The student judges alone: say so, and give no points, no mastery and no effect on the streak. Nothing is sent or stored, so a reload starts again from the sheet. No API call and no new request: the mode works with every backend down, like the sheet.
+      Focus moves to the title of the next card and to the heading at the end, and stays on a sensible element when a button goes away. Two formulas with the same title are two cards. A sheet with one formula works. Printing in the mode prints the full sheet or is not offered; it never prints a
+      half card. The button is missing when the sheet has no formula, is loading or has failed. The sentence about formulas in premium lessons stays on the sheet. An author changes nothing.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/modules --filter=@qmath/admin
+    done_when: "A student goes through all formulas of a course from memory in Swedish and English, by keyboard and at 320 px, with every API down, and ends with a list of those to read again; the sheet and its print look as before, and tests cover a code fence in a block, maths in a title, two equal titles, one formula, a card that comes back twice, a new test with only the missed ones, and that a formula is not in the page before it is asked for."
+    deploys_dev: true
+
+  - id: LRN-34
+    title: "After an exam: go through the wrong answers one by one, then practise the course"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-29]
+    owns_paths:
+      - apps/web/features/exams/result.tsx
+      - apps/web/features/exams/review.tsx
+      - apps/web/features/exams/review.test.tsx
+      - apps/web/features/exams/wrong-answers.tsx
+      - apps/web/features/exams/wrong-answers.test.tsx
+      - apps/web/features/exams/messages.ts
+      - apps/web/features/exams/exams.css
+      - apps/web/features/exams/exams.test.ts
+      - "apps/web/app/[locale]/(app)/exams/[attemptId]/result/page.tsx"
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#4.3, docs/architecture/adr/ADR-0055-free-practice-sets.md, SRS.md#5]
+    srs: [FR-EXM-01, FR-ADP-02]
+    adrs: [ADR-0055]
+    description: >
+      The result of an exam ends with "Show solutions", which opens every solution at once, right and wrong answers mixed, up to 100 of them. A student reads the answer before thinking again about the mistake, and nothing on the page leads on to practice.
+      (1) When a graded answer has less than full points, show the button "Go through my mistakes" with their number. It loads the same data as the solutions, with loadReview, and only once for both. It shows one question at a time with its number in the exam, the question, the points and the student's
+      answer, and asks to try again on paper. "Show the solution" then adds the solution, and the feedback and step table when there are any. "Next" and "Previous" move between the mistakes, and "Close" returns to the list. The list of all questions is hidden meanwhile. Reuse StudentAnswer, Mark and Markdown, and share the parts of ResultItems that both need.
+      A mistake is a question with status GRADED or UNDETERMINED and score below maxScore, unanswered ones included. A question that is not graded, or not yet, is none. While grading goes on, the number may grow; the question in view does not jump.
+      (2) When grading is complete, link to practice on the course: practiceHref(locale, courseId), whose sets put the weak topics first, and the exam counts there as soon as adaptive has read it. The result has no course, so find it from examsApi.attempts (the first page holds a new exam) and examsApi.templates.
+      Show the link only when the course is found, the catalogue in this language lists it and the adaptive module is available (useShown). In every other case, and when a call fails, there is no link and no message, and the result does not wait for it.
+      With no mistakes there is no button, and the page says that every answer was right only when every question was graded.
+      "Show solutions" works as today, with the same names, because three browser tests use it. The refusal of premium solutions, an outage, a signed-out student and maintenance use ReviewProblem for both buttons. No change in the exams module (LRN-04a changes it) or in the API: a result by topic needs both and is
+      not part of this task. The solution is not in the page before the student asks for it. Focus moves to the heading of the question shown, and back to the button after "Close".
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student with 3 mistakes among 20 questions sees only those, thinks again before opening each solution, and goes on to practice in the course, in both languages and by keyboard; tests cover partial points, an unanswered and an unreadable answer, a question that is not graded, no mistakes, a refused and a failed load with a retry, a result still being graded, an exam that is not on the first page, a course that is missing from the catalogue, and Show solutions unchanged."
+    deploys_dev: true
+
+  - id: LRN-35
+    title: "From a weak topic to the lesson that explains it"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-32]
+    owns_paths:
+      - apps/web/features/search/**
+      - apps/web/features/practice/**
+      - apps/web/features/dashboard/**
+      - apps/web/features/readiness/**
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#3, docs/architecture/contracts/api.md#4.6, SRS.md#5]
+    srs: [FR-ADP-02, FR-ADP-03, FR-LRN-01]
+    adrs: [ADR-0055]
+    description: >
+      A student who fails exercises on a topic can only practise more. No page says which lesson explains the topic, and a topic without an exercise to practise is dead text on the dashboard. When all exercises are tried, "Go to the lessons" opens the course, not the lesson.
+      The static search file lists for each lesson the names of its topics, those of its exercises included (listingFiles in the publisher), and the catalogue gives the name of each topic in the same language. So the lessons of a topic are known without an API.
+      (1) Add a pure function to features/search/search.ts that gives the lessons of a course that have a topic by its name, in the order of the file. Compare course and full name, not parts. While billing is off, leave out premium lessons, which the student cannot open; with billing on, keep them last.
+      (2) Practice page of one topic: below the introduction, "Read about it" with links to at most 3 of these lessons. When nothing new is left, the first of them takes the place of "Go to the lessons". In the summary of LRN-32, on both pages, each topic with a wrong answer links to its first lesson.
+      (3) Dashboard, "To work on", and the topics of the exam card: a topic that has no exercise to practise links to its first lesson and says that it is a lesson, so that the two kinds of link can be told apart. A topic with exercises keeps its link to practice.
+      (4) On the same dashboard, "Remind me tomorrow" that fails says so near the button, announced once, with the recommendation still there. The button uses aria-disabled while it works, so that it keeps the focus, and a second press then does nothing. A later success or another recommendation removes the message.
+      Load the search file only when a page has a use for it, once per page, and never wait for it: the page shows everything else first, and a link that arrives does not move the focus. When the file or the catalogue fails, is old or does not know the topic, the pages look as they do today. No API change, no change in the publisher, and
+      the lesson page is not touched.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student with a weak topic reaches its lesson in one press from practice, from the review summary and, for a topic without exercises, from the dashboard and the exam card, in the language of the page; a failed Remind me tomorrow is explained and keeps the focus; and tests cover a topic in no lesson, in five lessons, with the same name in another course, a name that is part of another name, premium lessons with billing on and off, a failed search file, and a snooze that fails and then succeeds."
+    deploys_dev: true
+
+  - id: LRN-36
+    title: "Tangent widget: see the slope of a secant become the slope of the tangent"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-30]
+    owns_paths:
+      - packages/render/src/widgets/**
+      - packages/render/src/messages.ts
+      - packages/render/test/widgets.test.ts
+      - docs/operations/authoring-guide.md
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/operations/authoring-guide.md, SRS.md#2]
+    srs: [FR-LRN-02]
+    description: >
+      The tangent widget shows the finished tangent and its slope. The step that students find hard, that the derivative is the limit of the slope of a secant, cannot be shown: graph draws y = f(x) only and has no line through two points of the curve. Extend the type tangent with one optional field:
+      h, a number other than 0, the distance from the point to a second point where the student starts. With it, the widget draws the second point on the curve and the secant through both, and adds a slider for h from -|h| to |h|, beside the present slider for x. The text states x, h, the slope of the secant (f(x+h) - f(x))/h and the slope
+      of the tangent. The secant differs from the tangent by line pattern as well as colour, with a legend; use the patterns and the legend of LRN-30.
+      At h = 0 there is no secant: draw none and say that two points are needed, never NaN or 0. When h is so small that the difference of the values is lost in rounding, use roundingNear of compute.ts, as slopeAt does, and never show a slope made of rounding errors. When f has no value at x+h or at x, or x+h lies outside xMin to
+      xMax, say so and draw no secant. A jump between the two points does not stop the secant, as it is still the line through both. At a corner, such as abs(x) at 0, the secants from the left and from the right have different slopes and the text says as today that the tangent has none: this is the example for the guide, beside x^2.
+      The y range is that of the curve, so it does not change while h moves. A tangent without h looks and behaves exactly as today. The text alternative names both slopes, in Swedish and English. Works with mouse, touch and keyboard at 320 px. No eval, no new dependency, no animation that starts by itself.
+      Invalid h (0, not a number, or larger than the width of the graph) gives the author a message in the preview and in the import. Document the field with both examples in the authoring guide. Change no text of the sample course.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+    done_when: "An author adds h to a tangent and sees it in the preview, a student moves h towards 0 from both sides and reads how the slope of the secant approaches that of the tangent, and tests cover x^2 at 1, h of 0 and close to 0, a corner, a jump, a point without a value, x+h outside the graph, an invalid h, and a tangent without the field."
+    deploys_dev: true
