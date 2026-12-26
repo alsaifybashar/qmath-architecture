@@ -123,7 +123,7 @@ interface Scenario {
   job?: Record<string, unknown> | null;
   version?: Record<string, unknown> | Record<string, unknown>[] | null;
   question?: Record<string, unknown> | null;
-  /** Whether the lesson is live when a search file is built; by default it is. */
+  /** Whether the lesson is live when a public file is built; by default it is. */
   live?: () => boolean;
   /** Its body, when it matters. */
   liveBody?: Record<string, unknown>;
@@ -153,7 +153,7 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
     if (text.startsWith('select distinct i.course_id')) return (job?.['item_type'] ?? 'lesson') === 'lesson' ? [{ course_id: COURSE }] : [];
     if (text.includes('v.content_hash')) return s.live?.() === false ? [] : [{ lesson_id: ITEM, premium: false, body: s.liveBody ?? lessonBody, content_hash: 'b'.repeat(64) }];
     if (text.includes('as markdown')) return s.live?.() === false ? [] : [{ lesson_id: ITEM, course_id: COURSE, premium: false, title: lessonBody.title, markdown: lessonBody.markdown, topics: ['Gränsvärden'] }];
-    if (text.includes('bool_or(i.premium)')) return [{ course_id: COURSE, slug: 'calculus-one', title: 'Analys', premium: false, topics: [{ topicId: TOPIC, title: 'Gränsvärden' }] }];
+    if (text.includes('bool_or(i.premium)')) return s.live?.() === false ? [] : [{ course_id: COURSE, slug: 'calculus-one', title: 'Analys', premium: false, topics: [{ topicId: TOPIC, title: 'Gränsvärden' }] }];
     return [];
   });
   const writes: { bucket: 'public' | 'premium' | 'private'; key: string; json: string }[] = [];
@@ -176,6 +176,10 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
   const sql = (fragment: string) => calls.filter((c) => c.text.includes(fragment));
   return { publish, calls, writes, purged, errors, sql };
 }
+
+const PUBLIC_FILES = ['outline.json', 'search.json', 'formulas.json', 'catalog.json'].flatMap((file) =>
+  ['en', 'sv'].map((locale) => (/^[of]/.test(file) ? `${locale}/courses/${COURSE}/${file}` : `${locale}/${file}`)),
+);
 
 describe('content publisher', () => {
   it('writes a premium lesson to the private bucket only', async () => {
@@ -261,11 +265,11 @@ describe('content publisher', () => {
     expect(sql('pgmq.archive')).toHaveLength(0);
   });
 
-  it('puts the search files and formula sheets back to what is live when a job finally fails after writing them', async () => {
+  it.each(['en', 'sv'])('puts every public file back to what is live when a job finally fails at %s/catalog.json', async (locale) => {
     let failed = false;
-    const formulaBody = { title: 'x', markdown: ':::formula Never live\n$x$\n:::' };
+    const formulaBody = { title: 'Never live', markdown: ':::formula Never live\n$x$\n:::' };
     const files = new Map<string, string>();
-    const { publish, purged } = setup(
+    const { publish, purged, errors } = setup(
       {
         messages: [{ msg_id: 7, read_ct: 5, message: { jobId: JOB } }],
         version: { locale: 'sv', status: 'approved', body: formulaBody },
@@ -274,8 +278,9 @@ describe('content publisher', () => {
       },
       {
         putPublic: async (key, json) => {
-          if (key === 'en/catalog.json') {
+          if (key === `${locale}/catalog.json` && !failed) {
             failed = true;
+            expect(files.get(`sv/courses/${COURSE}/outline.json`)).toContain('"formulas":true');
             expect(files.get(`sv/courses/${COURSE}/formulas.json`)).toContain('Never live');
             throw new Error('storage down');
           }
@@ -284,9 +289,60 @@ describe('content publisher', () => {
       },
     );
     expect((await publish()).failed).toBe(1);
-    for (const locale of ['en', 'sv']) expect(JSON.parse(files.get(`${locale}/search.json`) ?? '')).toEqual({ locale, lessons: [] });
-    for (const locale of ['en', 'sv']) expect(JSON.parse(files.get(`${locale}/courses/${COURSE}/formulas.json`) ?? '')).toMatchObject({ locale, lessons: [], premiumFormulas: false });
-    expect(purged).toEqual([['/content/v1/en/search.json', '/content/v1/sv/search.json', `/content/v1/en/courses/${COURSE}/formulas.json`, `/content/v1/sv/courses/${COURSE}/formulas.json`]]);
+    const file = (key: string) => JSON.parse(files.get(key) ?? '') as unknown;
+    for (const l of ['en', 'sv']) {
+      const title = l === 'en' ? 'Calculus' : 'Analys';
+      expect(file(`${l}/courses/${COURSE}/outline.json`)).toEqual({ courseId: COURSE, title, chapters: [] });
+      expect(file(`${l}/search.json`)).toEqual({ locale: l, lessons: [] });
+      expect(file(`${l}/courses/${COURSE}/formulas.json`)).toEqual({ locale: l, courseId: COURSE, title, lessons: [], premiumFormulas: false });
+      expect(file(`${l}/catalog.json`)).toEqual({ locale: l, courses: [] });
+    }
+    expect(purged.map((paths) => [...paths].sort())).toEqual([PUBLIC_FILES.map((key) => `/content/v1/${key}`).sort()]);
+    expect(errors).toEqual([]);
+  });
+
+  it('restores only after every write of the failed attempt has ended', async () => {
+    const log: string[] = [];
+    let failed = false;
+    const { publish } = setup(
+      { messages: [{ msg_id: 7, read_ct: 5, message: { jobId: JOB } }] },
+      {
+        putPublic: async (key) => {
+          if (key === 'en/catalog.json' && !failed) {
+            failed = true;
+            throw new Error('storage down');
+          }
+          if (key === 'sv/catalog.json') {
+            if (!log.includes('late write')) await new Promise((resolve) => setTimeout(resolve, 20));
+            log.push(log.includes('late write') ? 'restored' : 'late write');
+          }
+        },
+      },
+    );
+    expect((await publish()).failed).toBe(1);
+    expect(log).toEqual(['late write', 'restored']);
+  });
+
+  it('restores the other public files when one of them cannot be written', async () => {
+    const files = new Set<string>();
+    const { publish, errors } = setup(
+      { messages: [], died: [{ id: JOB }] },
+      {
+        putPublic: async (key) => {
+          if (key.endsWith('outline.json')) throw new Error('storage down');
+          files.add(key);
+        },
+      },
+    );
+    await publish();
+    expect([...files].sort()).toEqual(PUBLIC_FILES.filter((key) => !key.endsWith('outline.json')).sort());
+    expect(errors).toHaveLength(1);
+  });
+
+  it('restores the public files when a retry is refused, as the attempt before it may have written them', async () => {
+    const { publish, writes } = setup({ messages: [{ msg_id: 7, read_ct: 2, message: { jobId: JOB } }], version: null });
+    expect((await publish()).failed).toBe(1);
+    expect(writes.map((w) => w.key).sort()).toEqual([...PUBLIC_FILES].sort());
   });
 
   it('reports search files it cannot put back, still fails the job, and goes on with the next one', async () => {
@@ -306,7 +362,7 @@ describe('content publisher', () => {
     expect(errors).toEqual([expect.objectContaining({ cause: down })]);
   });
 
-  it('starts no job once restoring the search files has used up the drain time', async () => {
+  it('starts no job once restoring the public files has used up the drain time', async () => {
     let time = 0;
     const { db } = fakeDb((text) => {
       if (text.includes('read_ct >= $1')) return [{ id: JOB }];
@@ -318,10 +374,10 @@ describe('content publisher', () => {
     expect(await createContentPublisher({ db, store, purge: async () => undefined, now: () => time })()).toMatchObject({ read: 0 });
   });
 
-  it('puts the search files and formula sheets back when the fifth attempt died without a trace', async () => {
+  it('puts every public file back when the fifth attempt died without a trace', async () => {
     const { publish, writes } = setup({ messages: [], died: [{ id: JOB }] });
     expect(await publish()).toMatchObject({ read: 0, failed: 0 });
-    expect(writes.map((w) => w.key)).toEqual(['en/search.json', 'sv/search.json', `en/courses/${COURSE}/formulas.json`, `sv/courses/${COURSE}/formulas.json`]);
+    expect(writes.map((w) => w.key).sort()).toEqual([...PUBLIC_FILES].sort());
   });
 
   it('fails at once and dead-letters when the publish can never succeed', async () => {

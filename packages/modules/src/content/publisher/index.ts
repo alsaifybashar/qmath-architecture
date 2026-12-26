@@ -17,14 +17,15 @@ const LOCALES: readonly Locale[] = ['en', 'sv'];
 const VISIBILITY_SEC = 60;
 /**
  * Stop taking jobs after this long. Inside the route's 60 s when every Storage write takes its full 5 s: 10 s, then a
- * last job of 35 s (the search and formula files are written together), then 8 s to restore them, also together.
+ * last job of 25 s (bundle, pack, then three batches of public files), then 8 s to restore the public files (3 s for the
+ * lock and one batch). That leaves 17 s for the queries.
  */
 const DRAIN_BUDGET_MS = 10_000;
 /** Held for a whole drain, in its own transaction, so an extra publisher stops before it reads a message. */
 const DRAIN_LOCK = `select pg_try_advisory_xact_lock(hashtextextended('content-publisher', 1)) as ok`;
 /** Held by the job's own transaction, so two jobs never write the catalogue at once even if a drain loses its lock's connection. */
 const JOB_LOCK = `select pg_try_advisory_xact_lock(hashtextextended('content-publisher', 0)) as ok`;
-/** The same lock for restoring the search and formula files, which nothing tries again: it waits, then throws. */
+/** The same lock for restoring the public files, which nothing tries again: it waits, then throws. */
 const JOB_LOCK_WAIT = `select pg_advisory_xact_lock(hashtextextended('content-publisher', 0))`;
 const JOB_LOCK_WAIT_MS = 3_000;
 
@@ -109,25 +110,40 @@ async function liveCourse(tx: Sql, courseId: string, locale: Locale): Promise<{ 
   return { course: { id: courseId, slug: courses[0]?.slug ?? courseId.toLowerCase(), title: courses[0]?.title?.[locale] ?? null, chapters: courses[0]?.chapters ?? [] }, rows };
 }
 
-async function writeOutlines(tx: Sql, store: PublishStore, courseId: string): Promise<string[]> {
-  const paths: string[] = [];
-  for (const locale of LOCALES) {
-    const { course, rows } = await liveCourse(tx, courseId, locale);
-    const outline = `${locale}/courses/${courseId}/outline.json`;
-    await store.putPublic(outline, JSON.stringify(buildOutline(locale, course, rows)));
-    paths.push(`/content/v1/${outline}`);
+/** A file at a fixed key, which every job on its course or its language writes again. */
+interface PublicFile {
+  key: string;
+  json: string;
+}
+
+/** Writes the files together and returns the paths to purge. */
+async function putPublicFiles(store: PublishStore, files: readonly PublicFile[]): Promise<string[]> {
+  // All have ended before a failure is thrown, so a late write cannot land on top of restored files.
+  // shortcut: Storage can still finish a write we gave up on after 5 s; compare versions if a stale file ever shows up.
+  const failed = (await Promise.allSettled(files.map(({ key, json }) => store.putPublic(key, json)))).find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
+  return files.map(({ key }) => `/content/v1/${key}`);
+}
+
+async function outlineFiles(tx: Sql, courseIds: readonly string[]): Promise<PublicFile[]> {
+  const files: PublicFile[] = [];
+  for (const courseId of courseIds) {
+    for (const locale of LOCALES) {
+      const { course, rows } = await liveCourse(tx, courseId, locale);
+      files.push({ key: `${locale}/courses/${courseId}/outline.json`, json: JSON.stringify(buildOutline(locale, course, rows)) });
+    }
   }
-  return paths;
+  return files;
 }
 
 /**
- * The search files and the formula sheets of `courseIds`, written together.
+ * The search files and the formula sheets of `courseIds`.
  *
  * One search file per locale over every course, so the course page finds a lesson without an API call. A lesson has the topics
  * of its live exercises too: the CMS sets topics on exercises, not on lessons.
  */
-async function writeListings(tx: Sql, store: PublishStore, courseIds: readonly string[]): Promise<string[]> {
-  const files: { key: string; json: string }[] = [];
+async function listingFiles(tx: Sql, courseIds: readonly string[]): Promise<PublicFile[]> {
+  const files: PublicFile[] = [];
   for (const locale of LOCALES) {
     const { rows } = await tx.query<SearchRow>(
       `with exercise_topics as materialized (
@@ -158,28 +174,20 @@ async function writeListings(tx: Sql, store: PublishStore, courseIds: readonly s
       files.push({ key: `${locale}/courses/${courseId}/formulas.json`, json: JSON.stringify(buildFormulas(locale, course, rows)) });
     }
   }
-  // All have ended before a failure is thrown, so a late write cannot land on top of restored files.
-  const failed = (await Promise.allSettled(files.map(({ key, json }) => store.putPublic(key, json)))).find((r) => r.status === 'rejected');
-  if (failed) throw failed.reason;
-  return files.map(({ key }) => `/content/v1/${key}`);
+  return files;
 }
 
-async function writeCatalogs(tx: Sql, store: PublishStore): Promise<string[]> {
-  const paths: string[] = [];
-  // Catalogues last (README §5.2): until they change, readers keep the previous, still valid, set.
-  for (const locale of LOCALES) {
-    const catalog = `${locale}/catalog.json`;
-    await store.putPublic(catalog, JSON.stringify(toCatalog(locale, await catalogRows(tx, locale))));
-    paths.push(`/content/v1/${catalog}`);
-  }
-  return paths;
+async function catalogFiles(tx: Sql): Promise<PublicFile[]> {
+  const files: PublicFile[] = [];
+  for (const locale of LOCALES) files.push({ key: `${locale}/catalog.json`, json: JSON.stringify(toCatalog(locale, await catalogRows(tx, locale))) });
+  return files;
 }
 
 /**
  * The content publisher (README §5.2, events.md §3): drains `content_publish`, one `{jobId}` at a time under an advisory
  * lock taken before the first read, so only one publisher runs and the others use up no reads. A job runs in one transaction: it marks the version published, writes the immutable
  * bundle and packs, then the outlines, search files, formula sheets and catalogues, then emits `content.published` and archives the message. Any error
- * rolls the database back, so the job and the old catalogue stay as they were; Storage keys are content-hashed or
+ * rolls the database back, so the job stays as it was, and after the last attempt the public files are written again from it; Storage keys are content-hashed or
  * per-version, so a retry rewrites the same objects. A transient error retries until the fifth read, then the job is
  * `failed` and the message dead-letters on its next read (alarm), also when the fifth attempt died without a trace. A `PublishRejected` fails and dead-letters the job at once.
  */
@@ -271,10 +279,12 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       ]);
     }
 
-    const purge = job.item_type === 'lesson' ? await writeOutlines(tx, deps.store, job.course_id) : [];
-    if (job.item_type === 'lesson' || job.item_type === 'exercise') purge.push(...(await writeListings(tx, deps.store, job.item_type === 'lesson' ? [job.course_id] : [])));
+    const lessonCourse = job.item_type === 'lesson' ? [job.course_id] : [];
+    const purge = await putPublicFiles(deps.store, await outlineFiles(tx, lessonCourse));
+    if (job.item_type === 'lesson' || job.item_type === 'exercise') purge.push(...(await putPublicFiles(deps.store, await listingFiles(tx, lessonCourse))));
+    // Catalogues last (README §5.2): until they change, readers keep the previous, still valid, set.
     // An exercise or exam question can bring the first live use of a topic, or take away the last one.
-    if (job.item_type === 'lesson' || GRADED_ITEM_TYPES.includes(job.item_type)) purge.push(...(await writeCatalogs(tx, deps.store)));
+    if (job.item_type === 'lesson' || GRADED_ITEM_TYPES.includes(job.item_type)) purge.push(...(await putPublicFiles(deps.store, await catalogFiles(tx))));
     await tx.query(`update content.publish_jobs set status = 'succeeded', error_code = null, finished_at = now() where id = $1`, [jobId]);
     if (locales.length > 0) {
       await emitContentPublished(
@@ -297,11 +307,12 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
   }
 
   /**
-   * Jobs that finally fail may already have written their search and formula files, and an admin cannot unpublish what the database
-   * never published. So the files are written again from the rolled-back state. The jobs have failed either way, so an error here is only reported.
-   * shortcut: with Storage still down they stay wrong until the next lesson or exercise job (a formula sheet: the next lesson job of its course); retry from a job if that happens.
+   * Jobs that finally fail may already have written their public files, and an admin cannot unpublish what the database never
+   * published. So the outlines and formula sheets of their courses, the search files and the catalogues are written again from
+   * the rolled-back state, all at once: one that fails does not stop the others. The jobs have failed either way, so an error here is only reported.
+   * shortcut: with Storage still down they stay wrong until the next job that writes them (an outline or formula sheet: the next lesson job of its course); retry from a job if that happens.
    */
-  async function restoreListings(jobIds: readonly string[]): Promise<void> {
+  async function restorePublicFiles(jobIds: readonly string[]): Promise<void> {
     try {
       const paths = await system(async (tx) => {
         await tx.query(`set local lock_timeout = ${JOB_LOCK_WAIT_MS}`);
@@ -311,11 +322,12 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
             where j.id = any($1) and i.item_type = 'lesson' and i.course_id is not null`,
           [jobIds],
         );
-        return writeListings(tx, deps.store, rows.map((r) => r.course_id));
+        const courseIds = rows.map((r) => r.course_id);
+        return putPublicFiles(deps.store, [...(await outlineFiles(tx, courseIds)), ...(await listingFiles(tx, courseIds)), ...(await catalogFiles(tx))]);
       });
       await deps.purge(paths).catch(() => undefined);
     } catch (cause) {
-      onError(new Error('The search and formula files were not restored after a failed publish job', { cause }));
+      onError(new Error('The public content files were not restored after a failed publish job', { cause }));
     }
   }
 
@@ -334,8 +346,8 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       const rejected = error instanceof PublishRejected;
       const errorCode = rejected ? error.code : 'PUBLISH_ERROR';
       const final = rejected || msg.read_ct >= MAX_READS;
-      // A rejected job wrote nothing. Before the status, so a crash here leaves the job for nextMessage, which restores them too.
-      if (final && !rejected) await restoreListings([jobId]);
+      // A rejected attempt wrote nothing, but an earlier one may have. Before the status, so a crash here leaves the job for nextMessage, which restores them too.
+      if (final && (!rejected || msg.read_ct > 1)) await restorePublicFiles([jobId]);
       // If this write fails too, the message comes back after the visibility timeout; nextMessage fails the job after the last read.
       await system(async (tx) => {
         await tx.query(
@@ -352,7 +364,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
 
   /**
    * `content.read_events` dead-letters a message past its last read without telling us, so its job fails first. An
-   * array then: no message was read, and the search and formula files of these jobs must be restored.
+   * array then: no message was read, and the public files of these jobs must be restored.
    */
   const nextMessage = () =>
     system(async (tx) => {
@@ -385,7 +397,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
         }
         const msg = await nextMessage();
         if (Array.isArray(msg)) {
-          await restoreListings(msg);
+          await restorePublicFiles(msg);
           continue;
         }
         if (!msg) break;
