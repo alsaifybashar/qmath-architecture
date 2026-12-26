@@ -8,6 +8,7 @@ import { toAnswer, type Draft } from './answers';
 import type { ExamQuestion } from './api';
 import { createAttemptSession, type Question } from './attempt-session';
 import { formatClock, secondsLeft } from './clock';
+import { MathsKeys, stayInside } from './maths-keys';
 import { confirmText, examMessages, problemText, unreadableText, type ExamMessages } from './messages';
 import { Markdown } from './stem';
 import { readTyped } from './typed-maths';
@@ -79,7 +80,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
   const readAs = typeof read === 'number' ? m.readAs(read) : null;
   const help = typing === undefined ? undefined : `${id}-help`;
   return (
-    <p className="qm-exam-answer">
+    <p className="qm-exam-answer" onBlur={q.type === 'symbolic' ? stayInside : undefined}>
       <label htmlFor={id}>{m.answerLabel}</label>
       {typing === undefined ? null : (
         <span id={help} className="qm-exam-help">
@@ -100,6 +101,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
       ) : (
         <textarea id={id} rows={6} maxLength={MAX_LENGTH[q.type]} aria-invalid={invalid} aria-describedby={error} value={draft.text} onChange={(e) => onChange({ ...draft, text: e.target.value })} />
       )}
+      {q.type === 'symbolic' ? <MathsKeys field={id} /> : null}
       {q.type === 'symbolic' ? <TypedFormula text={draft.text} label={m.readingLabel} readFormula={m.readFormula} cannotRead={m.cannotRead} /> : null}
       {/* In an exam a note alone is no live region: it can change with every key, and the status bar announces it. */}
       {invalid ? (

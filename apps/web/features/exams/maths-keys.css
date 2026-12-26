@@ -1,0 +1,15 @@
+.qm-maths-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2);
+  /* Two quick presses are two presses, not a zoom. */
+  touch-action: manipulation;
+}
+
+.qm-maths-keys button {
+  min-width: 2.875rem;
+  padding-inline: var(--qm-space-2);
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
