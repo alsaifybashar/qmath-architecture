@@ -59,7 +59,7 @@ A message goes to the dead-letter queue when it has failed 5 times, or at once w
 
 | Queue | Read by, every 30 s | Log text | What happens to a message that you put back |
 |---|---|---|---|
-| `<module>_events` | consumer `<module>` | `consumer message` | It is handled as if it came now, with its emails, inbox messages and Stripe calls, however old it is. A message from a replay stays a replay. An event of an erased student is dropped |
+| `<module>_events` | consumer `<module>` | `consumer message` | It is handled as if it came now, with its emails, inbox messages and Stripe calls, however old it is. A message from a replay stays a replay. An event of an erased student is dropped. In `tutor_events`, an old `user.suspended` or `user.reinstated` overrules a newer one |
 | `tutor_ai_grading` | consumer `tutor` | `consumer message` | The answer is graded by AI, which costs money. While the breaker is open it waits (RB-08) |
 | `notifications_email` | consumer `notifications` | `email job` | **The email is really sent, however old it is.** The sender drops it only for an erased student, a kind of email that the student turned off, a blocked address, and an erasure email that is no longer true |
 | `notifications_feedback` | consumer `notifications` | `email feedback` | The address that bounced or complained is blocked. Right at any age |
@@ -129,9 +129,10 @@ Before you start:
 1. Choose the time so that only the events that you need are in it. A replay takes every event type that the producer sent to the queue in that time.
 2. A consumer skips an event that it handled in the last 7 days. That is right for an event that it handled well. If it handled the events wrongly, set `handled_before` to the time when the fixed version went live. The block then forgets every event in the replay that the consumer handled before that time, so it handles them once more.
 3. An event that the consumer handled more than 7 days ago is not skipped: it is handled again.
-4. `adaptive_events` and `analytics_events` count an event that is handled twice twice: practice time, topic mastery and the statistics. For these queues, replay only events that the consumer never handled, or whose effect the bug lost.
-5. An event that still waits in the queue or in its dead-letter queue is not replayed: the replay would take its place, and its email would be lost. Put dead letters back with block 3.
-6. After a restore, do RB-05 first.
+4. Two consumers count an event again each time they handle it: `adaptive_events` (practice time, topic mastery) and `analytics_events` (the statistics). For these queues, replay only events that the consumer never handled, or whose effect the bug lost.
+5. In `tutor_events`, the last `user.suspended` or `user.reinstated` that arrives wins. Do not repeat an old one when the student has a newer one.
+6. An event that still waits in the queue or in its dead-letter queue is not replayed: the replay would take its place, and its email would be lost. Put dead letters back with block 3.
+7. After a restore, do RB-05 first.
 
 - **Block 5, writes.** Start the replay. Times are in UTC. It stops when the outbox has no such event for one of the queues.
 
@@ -151,12 +152,12 @@ Before you start:
       raise exception 'RB-07: nothing was replayed. Fill in every value at the top of the block.';
     end if;
     perform set_config('timezone', 'UTC', true);
+    if handled_before::timestamptz > now() then
+      raise exception 'RB-07: nothing was replayed. handled_before is in the future.';
+    end if;
     foreach queue in array regexp_split_to_array(trim(queues), '\s*,\s*') loop
       if queue = 'tutor_ai_grading' then
         raise exception 'RB-07: nothing was replayed. A replay to tutor_ai_grading loses the grades.';
-      end if;
-      if handled_before::timestamptz > now() then
-        raise exception 'RB-07: nothing was replayed. handled_before is in the future.';
       end if;
       if platform.replay_outbox(producer, array[queue], from_time::timestamptz, to_time::timestamptz, replay_name) = 0 then
         raise exception 'RB-07: nothing was replayed. The outbox of % has no event for % in this time.', producer, queue;
