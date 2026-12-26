@@ -88,7 +88,7 @@ describe('applyExerciseAttempt', () => {
     const { tx, calls, find } = fakeTx(known);
     expect(await applyExerciseAttempt(tx, attempt({ attemptNo: 2 }), AT)).toBeUndefined();
     expect(find('adaptive.habits')?.values).toEqual([USER, AT, 90]);
-    expect(find('insert into adaptive.attempted_exercises')?.values).toEqual([USER, EX]);
+    expect(find('insert into adaptive.attempted_exercises')?.values).toEqual([USER, EX, null, AT]);
     // The only write to mastery is the time of the practice, for a due review; never the value.
     const mastery = calls.filter((c) => c.text.includes('adaptive.mastery') || c.text.includes('adaptive.topic_items'));
     expect(mastery.map((c) => c.values)).toEqual([[USER, [T1, T2], AT]]);
@@ -101,6 +101,16 @@ describe('applyExerciseAttempt', () => {
       await applyExerciseAttempt(tx, attempt({ attemptNo: 2, topicIds: [T1, 'algebra'], correct: score === 1, score }), AT);
       expect(find('adaptive.practice_days')?.values).toEqual([USER, [T1], [score === 0], AT]);
       expect(find('insert into adaptive.mastery')).toBeUndefined();
+    }
+  });
+
+  it('stores the time of a wrong answer (less than half of the points) or of a right one, at every attempt', async () => {
+    for (const attemptNo of [1, 2]) {
+      for (const [score, maxScore, times] of [[1, 4, [AT, null]], [2, 4, [null, AT]], [0, 0, [null, AT]]] as const) {
+        const { tx, find } = fakeTx(known);
+        await applyExerciseAttempt(tx, attempt({ attemptNo, score, maxScore }), AT);
+        expect(find('insert into adaptive.attempted_exercises')?.values).toEqual([USER, EX, ...times]);
+      }
     }
   });
 

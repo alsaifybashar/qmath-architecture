@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { LessonBody } from '@qmath/render';
+import { Window } from 'happy-dom';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import { contextFrom } from '../tutor/api';
 import { ACCESS_PATH, catalogPath, findLesson, isCatalog, isLesson, isOutline, loadBundle, outlinePath, tutorHref, type Outline } from './bundles';
@@ -111,5 +115,40 @@ describe('lesson messages', () => {
     const [en, sv] = LOCALES.map((l) => lessonMessages(l));
     expect(Object.keys(sv ?? {})).toEqual(Object.keys(en ?? {}));
     for (const value of Object.values(sv ?? {})) expect(typeof value === 'function' ? value(1 as never, 2) : value).toMatch(/\S/);
+  });
+});
+
+describe('a question inside a lesson', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['sv', 'Visa svaret'],
+    ['en', 'Show the answer'],
+  ] as const)('keeps its answer open when the page draws again (%s)', async (locale, label) => {
+    const window = new Window();
+    vi.stubGlobal('window', window);
+    vi.stubGlobal('document', window.document);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const container = window.document.createElement('div');
+    const root = createRoot(container as unknown as HTMLElement);
+    // As the lesson page does it: a new list of widgets and a new function each time.
+    const show = () => act(async () => root.render(createElement(LessonBody, { markdown: ':::question Why?\nBecause.\n:::', widgets: [], locale, contents: () => null })));
+    await show();
+    const answer = container.querySelector('details');
+    expect([answer?.open, answer?.querySelector('summary')?.textContent]).toEqual([false, label]);
+    answer?.setAttribute('open', '');
+    // Next.js brings an older React than these tests run on: it writes the HTML again when this object is a new one.
+    const html = () => {
+      const [, props] = Object.entries(container.querySelector('.qm-lesson-body > div') ?? {}).find(([key]) => key.startsWith('__reactProps')) ?? [];
+      return (props as { dangerouslySetInnerHTML?: object } | undefined)?.dangerouslySetInnerHTML;
+    };
+    const before = html();
+    expect(before).toBeDefined();
+    await show();
+    expect(html()).toBe(before);
+    expect(container.querySelector('details')).toBe(answer);
+    expect(answer?.open).toBe(true);
+    await act(async () => root.unmount());
+    await window.happyDOM.close();
   });
 });

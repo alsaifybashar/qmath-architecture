@@ -186,7 +186,7 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
         attempted: await repo.attemptedExercises(tx, c.uid),
       }));
       const mastery = new Map(rows.map((r) => [r.topic_id, Number(r.mastery)]));
-      const itemIds = selectPracticeItems(items, mastery, attempted, input.size, input.focus, random);
+      const itemIds = selectPracticeItems(items, mastery, attempted, input, random);
       return ok({ itemIds, unattemptedCount: itemIds.filter((id) => !attempted.has(id)).length });
     });
   };

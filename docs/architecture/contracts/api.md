@@ -192,7 +192,7 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 | GET | `/v1/recommendations` | student | Ranked "study next" items `{type, id, courseId?, topicId?, reasonCode, reason{en,sv}}`. `topicId` is the topic an exercise is recommended for |
 | POST | `/v1/recommendations/{recommendationId}/dismiss` | student | `{snoozeDays?}` |
 | GET | `/v1/mastery` | student | `?courseId=`. Mastery 0–1 per topic |
-| POST | `/v1/practice-sets` | student | `{courseId, topicId?, size, focus: weak\|mixed}` → `{itemIds[], unattemptedCount}`: exercises to solve one by one with `POST /exams/v1/exercises/{exerciseId}/attempts`, the ones never attempted first. Free for every student. The list can hold premium exercises; `GET /content/v1/exercises` leaves out those the caller cannot open (ADR-0055) |
+| POST | `/v1/practice-sets` | student | `{courseId, topicId?, size, focus: weak\|mixed}` → `{itemIds[], unattemptedCount}`: exercises to solve one by one with `POST /exams/v1/exercises/{exerciseId}/attempts`, the ones never attempted first. With `focus: weak` on a course, the new ones start with those whose topics the student has all met, one per topic in turn and the weakest first, and go on in the order in which they were created. When more new ones exist than `size`, a fifth of a set of 10 or more is taken at random from further on and comes last. The repeats start with what went wrong, the longest ago first (README §5.6). Free for every student. The list can hold premium exercises; `GET /content/v1/exercises` leaves out those the caller cannot open (ADR-0055) |
 | GET | `/v1/health` | public | Health |
 
 ### 4.7 planner
