@@ -1,4 +1,6 @@
 import type { ModuleDb } from '../../db.js';
+export { drawValues, fillQuestion } from '../domain/variables.js';
+export type { Variable, VariableQuestion } from '../domain/variables.js';
 import type { ExamContentSource, PublishedQuestion, PublishedTemplate } from '../../exams/index.js';
 
 interface QuestionRow {
@@ -17,6 +19,7 @@ interface QuestionRow {
   rubric: NonNullable<PublishedQuestion['rubric']> | null;
   solution: PublishedQuestion['stem'] | null;
   options: string[] | null;
+  variables: NonNullable<PublishedQuestion['variables']> | null;
 }
 
 interface TemplateRow {
@@ -54,7 +57,7 @@ export function createExamContentSource(
         const { rows } = await tx.query<QuestionRow>(
           `select i.item_type, coalesce(i.question_id, i.id) as question_id, i.course_id, i.topic_ids, i.premium,
                   (select v.body ->> 'lessonId' from content.item_versions v where v.item_id = i.id and v.version = $2 limit 1) as lesson_id,
-                  q.type, q.stem, q.answer_key, q.tolerance::text as tolerance, q.units, q.symbolic_form, q.rubric, q.solution, q.options
+                  q.type, q.stem, q.answer_key, q.tolerance::text as tolerance, q.units, q.symbolic_form, q.rubric, q.solution, q.options, q.variables
              from content.items i
              left join content.questions q on q.question_id = coalesce(i.question_id, i.id) and q.version = $2
             where i.id = $1 and i.item_type in ('exercise', 'examQuestion') and $2 in (i.published_version_en, i.published_version_sv)
@@ -84,6 +87,7 @@ export function createExamContentSource(
         ...(row.rubric === null ? {} : { rubric: row.rubric }),
         ...(row.solution === null ? {} : { solution: row.solution }),
         ...(row.options === null ? {} : { options: row.options }),
+        ...(row.variables ? { variables: row.variables } : {}),
         topicIds: row.topic_ids,
         premium: row.premium,
       };

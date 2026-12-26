@@ -67,6 +67,18 @@ describe('projectPublished', () => {
     expect(calls[0]?.values[15]).toBe(JSON.stringify(solution));
   });
 
+  it('copies the variables of a question that has them', async () => {
+    const { tx, calls } = recorder();
+    const variables = [{ name: 'a', min: 1, max: 5, step: 1 }];
+    await projectPublished(tx, published('examQuestion', QID, 3), source({ question: async () => ({ ...question, variables }) }));
+    await projectPublished(tx, published('examQuestion', QID, 3), source());
+    // First, attempts that still read the projection keep the fixed question it held.
+    expect(calls[0]?.text).toContain("where i.question_id = $1 and i.params = '{}'");
+    expect(calls[0]?.values).toEqual([QID]);
+    expect(calls[1]?.text).toContain('variables = excluded.variables');
+    expect(calls.slice(1).map((c) => c.values[17])).toEqual([JSON.stringify(variables), null]);
+  });
+
   it('upserts a template with a validated selection', async () => {
     const { tx, calls } = recorder();
     await projectPublished(tx, published('examTemplate', TID, 2), source());
