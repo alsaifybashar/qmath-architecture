@@ -32,30 +32,44 @@ describe('rankRecommendations', () => {
       { topicId: 'T4', mastery: 0.9, lastSeen: NOW },
     ];
     const items = [ex('E1', 'T1'), ex('E2', 'T2'), ex('E3', 'T3'), ex('E4', 'T4'), lesson('L1', 'T1'), lesson('L5', 'T5')];
-    expect(rankRecommendations(topics, items, new Set(), NOW)).toEqual([
-      { itemType: 'exercise', itemId: 'E1', reasonCode: 'WEAK_TOPIC' },
-      { itemType: 'exercise', itemId: 'E2', reasonCode: 'WEAK_TOPIC' },
+    expect(rankRecommendations(topics, items, new Set(), new Set(), NOW)).toEqual([
+      { itemType: 'exercise', itemId: 'E1', reasonCode: 'WEAK_TOPIC', topicId: 'T1' },
+      { itemType: 'exercise', itemId: 'E2', reasonCode: 'WEAK_TOPIC', topicId: 'T2' },
       { itemType: 'lesson', itemId: 'L5', reasonCode: 'NEXT_LESSON' },
-      { itemType: 'exercise', itemId: 'E3', reasonCode: 'REVIEW_DUE' },
+      { itemType: 'exercise', itemId: 'E3', reasonCode: 'REVIEW_DUE', topicId: 'T3' },
     ]);
   });
 
   it('never offers a hidden item, and never the same item twice', () => {
     const topics = [{ topicId: 'T1', mastery: 0.1, lastSeen: NOW }, { topicId: 'T2', mastery: 0.2, lastSeen: NOW }];
     const items = [ex('E1', 'T1', 'T2'), ex('E2', 'T1'), ex('E3', 'T2')];
-    expect(rankRecommendations(topics, items, new Set(['E1']), NOW).map((r) => r.itemId)).toEqual(['E2', 'E3']);
-    expect(rankRecommendations(topics, items, new Set(), NOW).map((r) => r.itemId)).toEqual(['E1', 'E3']);
+    expect(rankRecommendations(topics, items, new Set(['E1']), new Set(), NOW).map((r) => r.itemId)).toEqual(['E2', 'E3']);
+    expect(rankRecommendations(topics, items, new Set(), new Set(), NOW).map((r) => r.itemId)).toEqual(['E1', 'E3']);
+  });
+
+  it('gives a weak topic only an exercise not attempted yet, and none when all are, so a new lesson comes up', () => {
+    const topics = [{ topicId: 'T1', mastery: 0.1, lastSeen: NOW }];
+    const items = [ex('E1', 'T1'), ex('E2', 'T1'), lesson('L5', 'T5')];
+    expect(rankRecommendations(topics, items, new Set(), new Set(['E1']), NOW).map((r) => r.itemId)).toEqual(['E2', 'L5']);
+    expect(rankRecommendations(topics, items, new Set(), new Set(['E1', 'E2']), NOW).map((r) => r.reasonCode)).toEqual(['NEXT_LESSON']);
+  });
+
+  it('reviews with a new exercise when there is one, else repeats one', () => {
+    const topics = [{ topicId: 'T1', mastery: 0.9, lastSeen: NOW - REVIEW_AFTER_MS }];
+    const items = [ex('E1', 'T1'), ex('E2', 'T1')];
+    expect(rankRecommendations(topics, items, new Set(), new Set(['E1']), NOW)).toMatchObject([{ itemId: 'E2', reasonCode: 'REVIEW_DUE' }]);
+    expect(rankRecommendations(topics, items, new Set(), new Set(['E1', 'E2']), NOW)).toMatchObject([{ itemId: 'E1', reasonCode: 'REVIEW_DUE' }]);
   });
 
   it('caps the list and offers at most three new lessons', () => {
     const topics = Array.from({ length: 20 }, (_, i) => ({ topicId: `W${String(i).padStart(2, '0')}`, mastery: 0.1, lastSeen: NOW }));
     const items = topics.map((t) => ex(`E${t.topicId}`, t.topicId));
-    expect(rankRecommendations(topics, items, new Set(), NOW)).toHaveLength(MAX_RECOMMENDATIONS);
+    expect(rankRecommendations(topics, items, new Set(), new Set(), NOW)).toHaveLength(MAX_RECOMMENDATIONS);
     const lessons = Array.from({ length: 6 }, (_, i) => lesson(`L${i}`, `N${i}`));
-    expect(rankRecommendations([], lessons, new Set(), NOW).map((r) => r.itemId)).toEqual(['L0', 'L1', 'L2']);
+    expect(rankRecommendations([], lessons, new Set(), new Set(), NOW).map((r) => r.itemId)).toEqual(['L0', 'L1', 'L2']);
   });
 
   it('returns nothing without content', () => {
-    expect(rankRecommendations([{ topicId: 'T1', mastery: 0.1, lastSeen: NOW }], [], new Set(), NOW)).toEqual([]);
+    expect(rankRecommendations([{ topicId: 'T1', mastery: 0.1, lastSeen: NOW }], [], new Set(), new Set(), NOW)).toEqual([]);
   });
 });

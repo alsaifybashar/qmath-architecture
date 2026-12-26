@@ -30,6 +30,8 @@ export interface Recommendation {
   itemType: string;
   itemId: string;
   reasonCode: 'WEAK_TOPIC' | 'REVIEW_DUE' | 'NEXT_LESSON';
+  /** The topic an exercise is recommended for. */
+  topicId?: string;
 }
 
 export const WEAK = 0.4;
@@ -40,13 +42,15 @@ const NEXT_LESSONS = 3;
 
 /**
  * Ranked "study next" items: an exercise for each weak topic (weakest first), then up to three lessons that introduce a
- * topic the student has not met, then an exercise for a strong topic not practised for 14 days. `hidden` items (dismissed or
- * snoozed) never come back. Every item appears once.
+ * topic the student has not met, then an exercise for a strong topic not practised for 14 days. A weak topic gets only an
+ * exercise the student has not attempted, as a repeat is no evidence (ADR-0055); a review may repeat one. `hidden` items
+ * (dismissed or snoozed) never come back. Every item appears once.
  */
 export function rankRecommendations(
   topics: readonly TopicState[],
   items: readonly ContentItem[],
   hidden: ReadonlySet<string>,
+  attempted: ReadonlySet<string>,
   now: number,
 ): Recommendation[] {
   const byId = (a: { itemId: string }, b: { itemId: string }) => a.itemId.localeCompare(b.itemId);
@@ -55,18 +59,19 @@ export function rankRecommendations(
   const seen = new Set(topics.map((t) => t.topicId));
   const taken = new Set(hidden);
   const out: Recommendation[] = [];
-  const take = (item: ContentItem | undefined, reasonCode: Recommendation['reasonCode']) => {
+  const take = (item: ContentItem | undefined, reasonCode: Recommendation['reasonCode'], topicId?: string) => {
     if (!item || out.length >= MAX_RECOMMENDATIONS) return;
     taken.add(item.itemId);
-    out.push({ itemType: item.itemType, itemId: item.itemId, reasonCode });
+    out.push({ itemType: item.itemType, itemId: item.itemId, reasonCode, ...(topicId === undefined ? {} : { topicId }) });
   };
-  const exerciseFor = (topicId: string) => exercises.find((e) => !taken.has(e.itemId) && e.topicIds.includes(topicId));
+  const exerciseFor = (topicId: string, pool: readonly ContentItem[]) => pool.find((e) => !taken.has(e.itemId) && e.topicIds.includes(topicId));
+  const unattempted = exercises.filter((e) => !attempted.has(e.itemId));
 
   const sorted = [...topics].sort((a, b) => a.mastery - b.mastery || a.topicId.localeCompare(b.topicId));
-  for (const t of sorted.filter((t) => t.mastery < WEAK)) take(exerciseFor(t.topicId), 'WEAK_TOPIC');
+  for (const t of sorted.filter((t) => t.mastery < WEAK)) take(exerciseFor(t.topicId, unattempted), 'WEAK_TOPIC', t.topicId);
   const fresh = lessons.filter((l) => !taken.has(l.itemId) && l.topicIds.some((t) => !seen.has(t)));
   for (const l of fresh.slice(0, NEXT_LESSONS)) take(l, 'NEXT_LESSON');
   const due = topics.filter((t) => t.mastery >= STRONG && now - t.lastSeen >= REVIEW_AFTER_MS).sort((a, b) => a.lastSeen - b.lastSeen);
-  for (const t of due) take(exerciseFor(t.topicId), 'REVIEW_DUE');
+  for (const t of due) take(exerciseFor(t.topicId, unattempted) ?? exerciseFor(t.topicId, exercises), 'REVIEW_DUE', t.topicId);
   return out;
 }

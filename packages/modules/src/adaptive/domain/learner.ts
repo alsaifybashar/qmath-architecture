@@ -6,6 +6,7 @@ export const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 export const dismissSchema = z.strictObject({ snoozeDays: z.int().min(1).max(365).optional() });
 export const practiceSetSchema = z.strictObject({
   courseId: z.string().regex(ULID, 'must be a ULID'),
+  topicId: z.string().regex(ULID, 'must be a ULID').optional(),
   size: z.int().min(1).max(50),
   focus: z.enum(['weak', 'mixed']),
 });
@@ -57,22 +58,18 @@ const DEFAULT_REASON = { en: 'Recommended for you', sv: 'Rekommenderat för dig'
 
 export const reasonText = (code: string): { en: string; sv: string } => REASONS[code] ?? DEFAULT_REASON;
 
-const PREMIUM_STATUSES: readonly string[] = ['active', 'trialing', 'past_due'];
-
-/** Premium from the module's own tier copy (api.md §2.1). The JWT `qm:tier` claim is never consulted. */
-export const isPremium = (projection: { tier: string; status: string } | undefined): boolean =>
-  projection?.tier === 'premium' && PREMIUM_STATUSES.includes(projection.status);
-
 /** Mastery assumed for a topic the student has not practised yet: the knowledge-tracing prior. */
 const PRIOR = 0.3;
 
 /**
  * Picks `size` exercises. `weak` takes the items whose weakest topic has the lowest mastery; `mixed` takes half that
- * way and fills the rest at random from the remaining items. Ties and the random half use `random` (0 ≤ x < 1).
+ * way and fills the rest at random from the remaining items. Items not in `attempted` come before all others (ADR-0055).
+ * Ties and the random half use `random` (0 ≤ x < 1).
  */
 export function selectPracticeItems(
   items: readonly { item_id: string; topic_ids: readonly string[] }[],
   mastery: ReadonlyMap<string, number>,
+  attempted: ReadonlySet<string>,
   size: number,
   focus: 'weak' | 'mixed',
   random: () => number,
@@ -80,12 +77,13 @@ export function selectPracticeItems(
   const scored = items
     .map((item) => ({
       id: item.item_id,
+      seen: Number(attempted.has(item.item_id)),
       score: Math.min(1, ...item.topic_ids.map((t) => mastery.get(t) ?? PRIOR)),
       tie: random(),
     }))
-    .sort((a, b) => a.score - b.score || a.tie - b.tie);
+    .sort((a, b) => a.seen - b.seen || a.score - b.score || a.tie - b.tie);
   const weakCount = focus === 'weak' ? size : Math.ceil(size / 2);
   const weakest = scored.slice(0, weakCount);
-  const rest = scored.slice(weakCount).map((s) => ({ ...s, tie: random() })).sort((a, b) => a.tie - b.tie);
+  const rest = scored.slice(weakCount).map((s) => ({ ...s, tie: random() })).sort((a, b) => a.seen - b.seen || a.tie - b.tie);
   return [...weakest, ...rest].slice(0, size).map((s) => s.id);
 }

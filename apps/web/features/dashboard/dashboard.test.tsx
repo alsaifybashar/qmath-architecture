@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { call, progressLine, studyHref, topicNames } from './api';
+import { call, progressLine, studyHref, topicsById } from './api';
 import { Progress, Topics } from './dashboard-view';
 import { dashboardMessages } from './messages';
 
@@ -40,9 +40,10 @@ describe('Progress', () => {
 });
 
 describe('studyHref', () => {
-  it('opens the lesson itself, the course of an exercise, and the exam list', () => {
+  it('opens the lesson itself, practice on the topic of an exercise, and the exam list', () => {
     expect(studyHref('sv', { type: 'lesson', id: 'L', courseId: 'C' })).toBe('/sv/courses/C/lessons/L');
-    expect(studyHref('en', { type: 'exercise', id: 'E', courseId: 'C' })).toBe('/en/courses/C');
+    expect(studyHref('en', { type: 'exercise', id: 'E', courseId: 'C', topicId: 'T' })).toBe('/en/practice/C/T');
+    expect(studyHref('en', { type: 'exercise', id: 'E', courseId: 'C' })).toBe('/en/practice/C');
     expect(studyHref('en', { type: 'exam', id: 'X', courseId: 'C' })).toBe('/en/exams');
   });
 
@@ -54,20 +55,24 @@ describe('studyHref', () => {
 
 describe('Topics', () => {
   const m = dashboardMessages('sv');
-  const render = (names?: ReadonlyMap<string, string>) =>
-    renderToStaticMarkup(<Topics heading={m.strengths} items={[{ topicId: 'T1', mastery: 0.9 }, { topicId: 'T2', mastery: 0.8 }]} names={names} m={m} />);
+  const render = (topics?: ReturnType<typeof topicsById>, strong = false) =>
+    renderToStaticMarkup(<Topics heading={m.strengths} items={[{ topicId: 'T1', mastery: 0.9 }, { topicId: 'T2', mastery: 0.8 }]} topics={topics} locale="sv" m={m} strong={strong} />);
 
   it('names topics from any course, and numbers one the catalogue leaves out', () => {
     const course = { courseId: 'A', title: 'A', summary: '', premium: false, chapters: 1, lessons: 1 };
-    const names = topicNames({ courses: [course, { ...course, courseId: 'B', topics: [{ topicId: 'T1', title: 'Gränsvärden' }] }] } as never);
-    const html = render(names);
+    const topics = topicsById({ courses: [course, { ...course, courseId: 'B', topics: [{ topicId: 'T1', title: 'Gränsvärden' }] }] } as never);
+    const html = render(topics);
     expect(html).toContain('aria-label="Gränsvärden"');
     expect(html).toContain('aria-label="Ämne 2"');
+    // A weak topic leads to its practice; one without a course, or a strong one, does not.
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toContain('<a href="/sv/practice/B/T1">Gränsvärden</a>');
+    expect(render(topics, true)).not.toContain('<a ');
   });
 
   it('skips malformed topics', () => {
     const topics = [null, { topicId: 'T1', title: { en: 'x' } }, { topicId: 'T2', title: 'Derivator' }];
-    expect(topicNames({ courses: [{ topics }, { topics: 'x' }] } as never)).toEqual(new Map([['T2', 'Derivator']]));
+    expect(topicsById({ courses: [{ courseId: 'C', topics }, { topics: 'x' }] } as never)).toEqual(new Map([['T2', { title: 'Derivator', courseId: 'C' }]]));
   });
 
   it('numbers every topic while there is no catalogue', () => {

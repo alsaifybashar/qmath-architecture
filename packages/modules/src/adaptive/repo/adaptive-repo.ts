@@ -5,6 +5,7 @@ export interface RecommendationRow {
   item_type: string;
   item_id: string;
   reason_code: string;
+  topic_id: string | null;
 }
 
 export interface MasteryRow {
@@ -15,7 +16,7 @@ export interface MasteryRow {
 /** Active recommendations, best first: not dismissed and not snoozed. */
 export async function recommendations(tx: Sql, userId: string, limit: number): Promise<RecommendationRow[]> {
   const { rows } = await tx.query<RecommendationRow>(
-    `select recommendation_id, item_type, item_id, reason_code from adaptive.recommendations
+    `select recommendation_id, item_type, item_id, reason_code, topic_id from adaptive.recommendations
       where user_id = $1 and dismissed_at is null and (snoozed_until is null or snoozed_until <= now())
       order by rank, recommendation_id limit $2`,
     [userId, limit],
@@ -82,19 +83,18 @@ export async function dashboardSummary(
   return rows[0];
 }
 
-export async function tierProjection(tx: Sql, userId: string): Promise<{ tier: string; status: string } | undefined> {
-  const { rows } = await tx.query<{ tier: string; status: string }>(
-    'select tier, status from adaptive.tier_projection where user_id = $1',
-    [userId],
-  );
-  return rows[0];
+/** The exercises the student has attempted, right or wrong (ADR-0055). */
+export async function attemptedExercises(tx: Sql, userId: string): Promise<Set<string>> {
+  const { rows } = await tx.query<{ exercise_id: string }>('select exercise_id from adaptive.attempted_exercises where user_id = $1', [userId]);
+  return new Set(rows.map((r) => r.exercise_id));
 }
 
-/** Every published exercise of the course with its topics: the candidate pool for a practice set. */
-export async function courseExercises(tx: Sql, courseId: string): Promise<{ item_id: string; topic_ids: string[] }[]> {
+/** Every published exercise of the course, or of one topic in it, with its topics: the candidate pool for a practice set. */
+export async function courseExercises(tx: Sql, courseId: string, topicId: string | undefined): Promise<{ item_id: string; topic_ids: string[] }[]> {
   const { rows } = await tx.query<{ item_id: string; topic_ids: string[] }>(
-    `select item_id, topic_ids from adaptive.topic_items where course_id = $1 and item_type = 'exercise' and unpublished_at is null`,
-    [courseId],
+    `select item_id, topic_ids from adaptive.topic_items where course_id = $1 and item_type = 'exercise' and unpublished_at is null
+        and ($2::text is null or $2 = any(topic_ids))`,
+    [courseId, topicId ?? null],
   );
   return rows;
 }

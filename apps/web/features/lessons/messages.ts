@@ -12,6 +12,7 @@ export interface LessonMessages {
   notFound: string;
   backToCourses: string;
   backToCourse: string;
+  practise: string;
   chapters: string;
   askTutor: string;
   nextLesson: (title: string) => string;
@@ -42,6 +43,7 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     notFound: 'This lesson is not in the course.',
     backToCourses: 'All courses',
     backToCourse: 'Back to the course',
+    practise: 'Practise',
     chapters: 'Chapters',
     askTutor: 'Ask the tutor about this lesson',
     nextLesson: (title) => `Next: ${title}`,
@@ -69,6 +71,7 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     notFound: 'Lektionen finns inte i kursen.',
     backToCourses: 'Alla kurser',
     backToCourse: 'Tillbaka till kursen',
+    practise: 'Öva',
     chapters: 'Kapitel',
     askTutor: 'Fråga handledaren om den här lektionen',
     nextLesson: (title) => `Nästa: ${title}`,

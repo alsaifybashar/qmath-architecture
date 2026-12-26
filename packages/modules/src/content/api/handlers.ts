@@ -19,6 +19,7 @@ import { isId, parseProgressUpdate } from '../domain/progress.js';
 import * as repo from '../repo/content-repo.js';
 
 const MODULE = 'content';
+const MAX_EXERCISE_IDS = 50;
 const MAX_BODY_BYTES = 16 * 1024;
 const PUBLIC_HEADERS = { 'cache-control': 'no-store' };
 const PRIVATE_HEADERS = { 'cache-control': 'private, no-store' };
@@ -125,6 +126,20 @@ export function createContentApi(deps: ContentApiDeps) {
     return ok({ items: rows.map(toExercise) }, { ...PRIVATE_HEADERS, 'content-language': locale });
   };
 
+  const listExercises: ContentHandler = async (request, ctx) => {
+    await guard(request);
+    const { identity, actor } = await authenticate(request);
+    const ids = (new URL(request.url).searchParams.get('ids') ?? '').split(',');
+    if (ids.length > MAX_EXERCISE_IDS || !ids.every(isId)) {
+      throw problems.validationFailed([{ path: 'ids', message: `must be 1 to ${MAX_EXERCISE_IDS} exercise IDs, separated by commas` }]);
+    }
+    const locale = localeOf(ctx);
+    const rows = await deps.db.run(actor, async (tx) =>
+      repo.publishedExercisesById(tx, ids, locale, tierOf(await repo.entitlementOf(tx, identity.qmathUserId)) === 'premium'),
+    );
+    return ok({ items: rows.map(toExercise) }, { ...PRIVATE_HEADERS, 'content-language': locale });
+  };
+
   const getAccess: ContentHandler = async (request) => {
     await guard(request);
     const { identity, actor } = await authenticate(request);
@@ -224,7 +239,7 @@ export function createContentApi(deps: ContentApiDeps) {
     return ok({ status: 'ok', module: MODULE, version: deps.version }, PUBLIC_HEADERS);
   };
 
-  return { listCourses, getCourseOutline, getLesson, listLessonExercises, getAccess, putLessonProgress, listProgress, getCourseProgress, getHealth };
+  return { listCourses, getCourseOutline, getLesson, listLessonExercises, listExercises, getAccess, putLessonProgress, listProgress, getCourseProgress, getHealth };
 }
 
 export type ContentApi = ReturnType<typeof createContentApi>;

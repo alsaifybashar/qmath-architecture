@@ -93,7 +93,7 @@ paths:
   /v1/exams:
     post:
       operationId: startExam
-      summary: Start an exam from a template or a practice set. Creates the auto-submit schedule and emits exam.started
+      summary: Start an exam from a template. Creates the auto-submit schedule and emits exam.started
       x-qmath-auth: student+tier, Idempotency-Key
       parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKeyRequired' }]
       requestBody:
@@ -304,6 +304,8 @@ components:
         templateId: { $ref: 'shared.yaml#/components/schemas/Id' }
         practiceSet:
           type: object
+          deprecated: true
+          description: 'Always refused with 400 VALIDATION_FAILED. A practice set is solved as single exercises (ADR-0055).'
           required: [itemIds]
           additionalProperties: false
           properties:

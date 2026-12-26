@@ -18,6 +18,9 @@ export const ACCESS_PATH = '/api/content/v1/access';
 export const tutorHref = (locale: Locale, lessonId: string, version: number) =>
   `/${locale}/tutor?${new URLSearchParams({ contextType: 'lesson', contextId: lessonId, lessonVersion: String(version) }).toString()}`;
 
+export const practiceHref = (locale: string, courseId: string, topicId?: string) =>
+  `/${locale}/practice/${[courseId, ...(topicId === undefined ? [] : [topicId])].map(encodeURIComponent).join('/')}`;
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const hasStrings = (v: Record<string, unknown>, ...keys: string[]) => keys.every((k) => typeof v[k] === 'string');
 

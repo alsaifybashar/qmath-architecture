@@ -1,9 +1,11 @@
 import type { AdaptiveComponents } from '@qmath/contracts/api';
-import type { Catalog } from '../lessons/bundles';
+import { practiceHref, type Catalog } from '../lessons/bundles';
 
 type Schemas = AdaptiveComponents['schemas'];
 export type Dashboard = Schemas['Dashboard'];
 export type Recommendation = Schemas['Recommendation'];
+
+export type Topics = ReadonlyMap<string, { title: string; courseId: string }>;
 
 export type ApiResult<T> = { ok: true; body: T } | { ok: false; status: number };
 
@@ -30,21 +32,22 @@ export const dashboardApi = {
     call<undefined>(`/recommendations/${encodeURIComponent(recommendationId)}/dismiss`, { method: 'POST', body: JSON.stringify(snoozeDays === undefined ? {} : { snoozeDays }) }),
 };
 
-/** Where a "study next" item leads. An exercise has no page of its own, so it opens its course; without a course, the course list. */
-export function studyHref(locale: string, { type, id, courseId }: Pick<Recommendation, 'type' | 'id' | 'courseId'>): string {
+/** Where a "study next" item leads. An exercise has no page of its own, so it opens practice on its topic; without a course, the course list. */
+export function studyHref(locale: string, { type, id, courseId, topicId }: Pick<Recommendation, 'type' | 'id' | 'courseId' | 'topicId'>): string {
   if (type === 'exam') return `/${locale}/exams`;
   if (!courseId) return `/${locale}/courses`;
+  if (type === 'exercise') return practiceHref(locale, courseId, topicId);
   const course = `/${locale}/courses/${encodeURIComponent(courseId)}`;
   return type === 'lesson' ? `${course}/lessons/${encodeURIComponent(id)}` : course;
 }
 
 /**
- * Topic names by ID, over all courses. A topic can be missing: only those of a published item are listed. A malformed
+ * Topics by ID, over all courses. A topic can be missing: only those of a published item are listed. A malformed
  * one is skipped, so a bad catalogue never takes the dashboard down.
  */
-export function topicNames(catalog: Catalog): ReadonlyMap<string, string> {
-  const topics = catalog.courses.flatMap((c) => (Array.isArray(c.topics) ? c.topics : []));
-  return new Map(topics.filter((t) => typeof t?.title === 'string').map((t) => [t.topicId, t.title]));
+export function topicsById(catalog: Catalog): Topics {
+  const topics = catalog.courses.flatMap((c) => (Array.isArray(c.topics) ? c.topics.map((t) => ({ ...t, courseId: c.courseId })) : []));
+  return new Map(topics.filter((t) => typeof t.title === 'string').map(({ topicId, title, courseId }) => [topicId, { title, courseId }]));
 }
 
 /** Points for an SVG polyline of mastery over time in a `width` x `height` box (mastery is 0–1). */

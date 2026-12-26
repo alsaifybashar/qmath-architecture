@@ -210,6 +210,32 @@ describe('listLessonExercises', () => {
   });
 });
 
+describe('listExercises', () => {
+  const list = (query: string, respond?: Parameters<typeof setup>[0]) => {
+    const { api, calls } = setup(respond);
+    return { calls, answer: call(api.listExercises, undefined, { path: `/api/content/v1/exercises${query}` }) };
+  };
+
+  it('projects the exercises asked for, without the answer key', async () => {
+    const body = { type: 'numeric', stem: '$1+1$', answerKey: { value: 2 }, solution: 'two' };
+    const { calls, answer } = list('?ids=ex1,ex2', (text) => (text.includes("i.item_type = 'exercise'") ? [{ exercise_id: 'ex1', body }] : undefined));
+    const { result } = await answer;
+    expect(contractErrors('ExerciseList', result?.body)).toEqual([]);
+    expect(result?.body).toEqual({ items: [{ exerciseId: 'ex1', type: 'numeric', stem: '$1+1$' }] });
+    expect(calls.find((c) => c.text.includes("i.item_type = 'exercise'"))?.values.slice(1)).toEqual([['ex1', 'ex2'], false]);
+  });
+
+  it('asks for premium exercises only with the entitlement', async () => {
+    const { calls, answer } = list('?ids=ex1', (text) => (text.includes('content.entitlements') ? [{ tier: 'premium', status: 'active' }] : undefined));
+    await answer;
+    expect(calls.find((c) => c.text.includes("i.item_type = 'exercise'"))?.values[2]).toBe(true);
+  });
+
+  it.each(['', '?ids=', '?ids=a,,b', `?ids=${Array(51).fill('a').join(',')}`])('refuses %s', async (query) => {
+    expect((await list(query).answer).error?.code).toBe('VALIDATION_FAILED');
+  });
+});
+
 describe('getAccess', () => {
   it.each([
     ['premium', [{ tier: 'premium', status: 'trialing' }]],

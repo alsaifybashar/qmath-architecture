@@ -61,7 +61,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Select exercise IDs to pass to POST /exams/v1/exams */
+        /** Select exercises to practise one by one with POST /exams/v1/exercises/{exerciseId}/attempts (ADR-0055) */
         post: operations["createPracticeSet"];
         delete?: never;
         options?: never;
@@ -144,13 +144,18 @@ export interface components {
             items: components["schemas"]["TopicMastery"][];
         };
         PracticeSet: {
+            /** @description Exercises the student has not attempted come first. The list can hold exercises the student cannot open (premium); GET /content/v1/exercises leaves those out. */
             itemIds: components["schemas"]["Id"][];
+            /** @description How many of itemIds, from the first, the student has not attempted. */
+            unattemptedCount: number;
         };
         PracticeSetRequest: {
             courseId: components["schemas"]["Id"];
             /** @enum {string} */
             focus: "weak" | "mixed";
             size: number;
+            /** @description Only exercises on this topic of the course. */
+            topicId?: components["schemas"]["Id"];
         };
         /** @description RFC 9457 problem details, served as application/problem+json. */
         Problem: {
@@ -181,6 +186,8 @@ export interface components {
             reason: components["schemas"]["BilingualText"];
             reasonCode: string;
             recommendationId: components["schemas"]["Id"];
+            /** @description The topic an exercise is recommended for. Absent for other items. */
+            topicId?: components["schemas"]["Id"];
             /** @description Kind of item to study, for example lesson, exercise or exam. */
             type: string;
         };

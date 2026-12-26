@@ -69,6 +69,28 @@ paths:
         '403': { $ref: 'shared.yaml#/components/responses/Forbidden' }
         '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/exercises:
+    get:
+      operationId: listExercises
+      summary: Exercise stems and metadata by ID, no answers
+      description: |
+        In the order of `ids`. An exercise that is not published, or that is premium (itself or its lesson) while the caller
+        has no premium entitlement, is left out.
+      x-qmath-auth: student+tier
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: 1 to 50 exercise IDs, separated by commas.
+          style: form
+          explode: false
+          schema: { type: array, minItems: 1, maxItems: 50, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        - { $ref: 'shared.yaml#/components/parameters/AcceptLanguage' }
+      responses:
+        '200': { description: The exercises the caller can open, content: { application/json: { schema: { $ref: '#/components/schemas/ExerciseList' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/access:
     get:
       operationId: getAccess

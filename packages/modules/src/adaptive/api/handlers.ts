@@ -8,7 +8,6 @@ import type { ModuleDb } from '../../db.js';
 import {
   ULID,
   dismissSchema,
-  isPremium,
   practiceSetSchema,
   progressOf,
   reasonText,
@@ -61,6 +60,7 @@ const toRecommendation = (r: RecommendationRow, courseId: string) => ({
   courseId,
   reasonCode: r.reason_code,
   reason: reasonText(r.reason_code),
+  ...(r.topic_id === null ? {} : { topicId: r.topic_id }),
 });
 
 const toMastery = (r: MasteryRow) => ({ topicId: r.topic_id, mastery: Number(r.mastery) });
@@ -156,15 +156,16 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
     const raw = await readBody(request);
     const input = parse(practiceSetSchema, raw);
     return idempotent(c, ctx, raw, async () => {
-      // Tier copy and the topic graph are module data, not student-readable; both queries are scoped here.
-      const { premium, items } = await deps.db.run(system, async (tx) => ({
-        premium: isPremium(await repo.tierProjection(tx, c.uid)),
-        items: await repo.courseExercises(tx, input.courseId),
+      // The topic graph is module data, not student-readable. It does not know which exercises are premium: content leaves
+      // those out when the student reads the set (ADR-0055).
+      const items = await deps.db.run(system, (tx) => repo.courseExercises(tx, input.courseId, input.topicId));
+      const { rows, attempted } = await deps.db.run(c.student, async (tx) => ({
+        rows: await repo.mastery(tx, c.uid, input.courseId),
+        attempted: await repo.attemptedExercises(tx, c.uid),
       }));
-      if (!premium) throw problems.tierRequired();
-      const rows = await deps.db.run(c.student, (tx) => repo.mastery(tx, c.uid, input.courseId));
       const mastery = new Map(rows.map((r) => [r.topic_id, Number(r.mastery)]));
-      return ok({ itemIds: selectPracticeItems(items, mastery, input.size, input.focus, random) });
+      const itemIds = selectPracticeItems(items, mastery, attempted, input.size, input.focus, random);
+      return ok({ itemIds, unattemptedCount: itemIds.filter((id) => !attempted.has(id)).length });
     });
   };
 

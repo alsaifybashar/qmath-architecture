@@ -73,6 +73,14 @@ describe('refreshRecommendations', () => {
     expect((find('insert into adaptive.recommendations')?.values as unknown[][])[3]).toEqual(['01JF9A000000000000000000E2']);
   });
 
+  it('stores the topic of a recommendation and leaves out what the student has attempted', async () => {
+    const { tx, find } = fakeTx((text) => (text.includes('attempted_exercises') ? [{ exercise_id: ITEMS[0]?.item_id }] : world([])(text)));
+    await refreshRecommendations(tx, USER, NOW);
+    const upsert = find('insert into adaptive.recommendations')?.values as unknown[][];
+    expect(upsert[3]).toEqual([ITEMS[1]?.item_id]);
+    expect(upsert[6]).toEqual([T2]);
+  });
+
   it('writes nothing for a student without content to recommend', async () => {
     const { tx, find } = fakeTx((text) => (text.includes('from adaptive.mastery') ? [] : []));
     expect(await refreshRecommendations(tx, USER, NOW)).toBeUndefined();

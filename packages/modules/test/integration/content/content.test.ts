@@ -222,6 +222,25 @@ describe.skipIf(url === undefined)('content routes and events against Postgres',
     expect(contractErrors('ExerciseList', exercises.body)).toEqual([]);
     expect((exercises.body as { items: unknown[] }).items).toHaveLength(1);
 
+    // By ID: the same exercise, in the order asked for, without one that is unknown or behind a premium lesson.
+    const locked = ulid();
+    await ctx.owner.query(
+      `insert into content.items (id, course_id, item_type, created_by, published_version, published_version_en) values ($1, $2, 'exercise', $3, 1, 1)`,
+      [locked, ctx.courseId, ulid()],
+    );
+    await ctx.owner.query(
+      `insert into content.item_versions (item_id, version, locale, status, body, content_hash, author_id, reviewer_id, published_at)
+       values ($1, 1, 'en', 'published', $2, repeat('a', 64), $3, $4, now())`,
+      [locked, JSON.stringify({ lessonId: ctx.premiumLesson, type: 'numeric', stem: 'What is 3 + 3?' }), ulid(), ulid()],
+    );
+    const byId = async (token?: string) => {
+      const res = await invoke(a.listExercises, request(`/v1/exercises?ids=${locked},${ulid()},${ctx.exerciseId}`, token ? { token } : {}), undefined);
+      return { ...res, ids: (res.body as { items: { exerciseId: string }[] } | undefined)?.items.map((e) => e.exerciseId) };
+    };
+    expect((await byId()).status).toBe(401);
+    expect((await byId('student')).ids).toEqual([ctx.exerciseId]);
+    expect((await byId('student')).body).toEqual(exercises.body);
+
     const premiumArgs = { courseId: ctx.courseId, lessonId: ctx.premiumLesson };
     const premiumPath = `/v1/courses/${ctx.courseId}/lessons/${ctx.premiumLesson}`;
     expect(await invoke(a.getLesson, request(premiumPath, { token: 'student' }), premiumArgs)).toMatchObject({ status: 403, code: 'TIER_REQUIRED' });

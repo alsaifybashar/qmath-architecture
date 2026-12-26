@@ -76,10 +76,11 @@ describe.skipIf(url === undefined)('a CMS topic from the console to the dashboar
 
       const dashboard = (await call(adaptiveApi(dbFor('adaptive'), NOW_MS).getDashboard, '/dashboard', { token })).body as {
         weaknesses: { topicId: string }[];
-        topRecommendation: { id: string; courseId: string };
+        topRecommendation?: object;
       };
       expect(dashboard.weaknesses.map((t) => t.topicId)).toEqual([topicId]);
-      expect(dashboard.topRecommendation).toMatchObject({ id: exerciseId, courseId });
+      // The topic's only exercise is attempted, so there is nothing left to recommend (ADR-0055).
+      expect(dashboard.topRecommendation).toBeUndefined();
       const topics = () => (JSON.parse(files.get('sv/catalog.json') ?? '{}') as Catalog).courses.find((c) => c.courseId === courseId)?.topics;
       expect(topics()).toEqual([{ topicId, title: 'Gränsvärden' }]);
 

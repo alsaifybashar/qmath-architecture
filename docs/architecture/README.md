@@ -242,9 +242,10 @@ Every module follows one pattern: a schema with its tables, route handlers under
 
 ### 5.6 Adaptive
 
-- **Responsibilities:** learner model (per-skill mastery with Bayesian knowledge tracing, exam summaries, study habits, tutor difficulty signals), recommendations, adaptive practice sets, the dashboard read model.
+- **Responsibilities:** learner model (per-skill mastery with Bayesian knowledge tracing, exam summaries, study habits, tutor difficulty signals), recommendations, practice sets, the dashboard read model.
+- **Practice (ADR-0055):** a practice set is free for every student and is solved as single exercises through exams, each with its solution at once. Exercises the student has not attempted come first, and a weak topic recommends only those. Only a first attempt is evidence for mastery.
 - **Routes:** `/api/adaptive/v1/dashboard`, `/recommendations`, `/recommendations/{id}/dismiss`, `/mastery`, `/practice-sets`.
-- **Tables:** `mastery`, `exam_summaries`, `habits`, `recommendations`, `dashboard_summary`, plus a nullable `class_id` reserved for future teacher views (C-01).
+- **Tables:** `mastery`, `attempted_exercises`, `exam_summaries`, `habits`, `recommendations`, `dashboard_summary`, plus a nullable `class_id` reserved for future teacher views (C-01).
 - **Events.** In: `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `tutor.question.answered`, `achievement.unlocked`, `study.streak.updated`, `content.published`, `content.unpublished`, `subscription.changed`, `user.deleted`, `user.export.requested`. Out: `profile.mastery.updated`, `recommendation.updated`.
 - **Failure behaviour:** the dashboard widget hides itself; recommendations are eventually consistent; a nightly reconciliation rebuilds the summary.
 - **SRS:** FR-ADP-01..03, FR-EXM-05, FR-AI-05, NFR-03.

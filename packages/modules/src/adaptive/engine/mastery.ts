@@ -64,7 +64,8 @@ async function observe(
 
 /**
  * `exercise.attempted`: one observation per topic of the exercise, scored by its share of the points. Only the first attempt
- * is evidence: every answer returns the solution, so a later attempt can copy it (first-attempt BKT).
+ * is evidence: every answer returns the solution, so a later attempt can copy it (first-attempt BKT). A later attempt only
+ * marks its topics as practised, which is what a due review asks for (ADR-0055).
  */
 export async function applyExerciseAttempt(
   tx: Sql,
@@ -72,7 +73,17 @@ export async function applyExerciseAttempt(
   occurredAt: string,
 ): Promise<MasteryChange | undefined> {
   await recordActivity(tx, data.userId, occurredAt, data.durationSec);
-  if (data.attemptNo > 1) return undefined;
+  await tx.query('insert into adaptive.attempted_exercises (user_id, exercise_id) values ($1, $2) on conflict (user_id, exercise_id) do nothing', [
+    data.userId,
+    data.exerciseId,
+  ]);
+  if (data.attemptNo > 1) {
+    await tx.query(
+      'update adaptive.mastery set source_event_at = greatest(source_event_at, $3::timestamptz) where user_id = $1 and topic_id = any($2::text[])',
+      [data.userId, data.topicIds, occurredAt],
+    );
+    return undefined;
+  }
   // The event has no courseId; the topic graph from content.published has it.
   const { rows } = await tx.query<{ course_id: string }>(
     `select course_id from adaptive.topic_items where item_id = any($1::text[])
