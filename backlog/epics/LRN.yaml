@@ -706,3 +706,31 @@ tasks:
       - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
     done_when: "A student who searches for a heading lands on it, can jump between the parts of a long lesson by mouse and keyboard in both languages, a short lesson looks as before, and tests cover maths, å, ä and ö, and the same heading twice."
     deploys_dev: true
+
+  - id: LRN-25
+    title: "Reminders start again after a cancelled erasure, in whatever order the events arrive"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-21]
+    owns_paths:
+      - packages/modules/src/planner/events/handlers.ts
+      - packages/modules/src/planner/events/events.test.ts
+      - packages/modules/src/planner/reminders/**
+      - packages/modules/src/planner/privacy/privacy.test.ts
+      - packages/modules/test/integration/planner/events.test.ts
+      - supabase/migrations/*_planner_*.sql
+      - supabase/tests/planner/reminder_pauses.test.sql
+    inputs: [docs/architecture/README.md#5.7, docs/architecture/README.md#11.5, docs/architecture/contracts/events.md#2, docs/architecture/contracts/events.md#3]
+    srs: [FR-PLN-02, FR-AUTH-04]
+    description: >
+      A queue gives events in no fixed order, but the planner keeps the erasure request that arrives last. Two cases go wrong, both proven with reversed reads in LRN-21.
+      When the cancellation arrives before its own request, it finds nothing to delete and the late request pauses the student for good: no reminders, although the erasure was
+      cancelled. When an older request arrives after a newer one, it replaces it, and the cancellation of the older one starts the reminders while the newer erasure is still open.
+      Keep one row per student with the newest request (request IDs are ULIDs made by profile, so a later request sorts after an earlier one; check this for requests that an
+      admin makes too) and whether it is cancelled. A request or a cancellation that is older than the row changes nothing. The two reminder queries skip only a student whose
+      row is not cancelled. The migration only adds; the running version must keep working until the new one is live. Erasure removes the row as today, and the
+      retention text in README 11.4 and the DPIA covers a cancelled row. Also read how billing and notifications handle the same two events and report a fault there without changing it.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "A student who cancels an erasure gets reminders again whatever the order of the events, reminders stay off while a newer erasure is open, and integration tests prove every order of two requests and their cancellations."
+    deploys_dev: true
