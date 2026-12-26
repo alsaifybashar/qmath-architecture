@@ -1093,7 +1093,7 @@ tasks:
     title: "Practice that recovers from a slow server, late grades and a second tab"
     wave: 10
     role: frontend
-    depends_on: [LRN-35, LRN-37, LRN-43]
+    depends_on: [LRN-35, LRN-37, LRN-43, LRN-45]
     owns_paths:
       - apps/web/features/practice/**
       - apps/web/features/exercises/**
@@ -1108,7 +1108,8 @@ tasks:
       current answer of the exercise or one that waits; any other is ignored. A new answer of the student is always taken in, also one without an attemptId.
       (3) An answer that the student replaced while it was being graded is asked for during 5 minutes and then never again before a reload. The summary goes on saying that an answer is being graded, without a way to ask. api.md 2.8 wants a manual refresh. When asking has ended without a grade, show one button "Refresh" at that line of the summary, which asks again for
       every answer without a grade. While they are asked for, there is no button. ExerciseItem keeps its own "Refresh" for its current answer. The two must not ask twice at the same time. The focus stays on a sensible element when the button goes away, and the line is not read aloud again at each poll.
-      (4) Since LRN-43 the solution of a wrong answer opens only when the student asks. The texts at the top of the practice and the review page still say that it is shown after each answer: say in both languages that it can be opened.
+      (4) Since LRN-43 the solution of a wrong answer opens only when the student asks. The texts at the top of the practice and the review page still say that it is shown after each answer: say in both languages that it can be opened. Correct the comments in practice-set.ts and practice-view.tsx that say the same.
+      (5) drafts.test.tsx in features/exercises fails under heavy load, first at "waits longer after each failure, up to a minute". Find out why and make it independent of the speed of the machine, without longer waits.
       What counts as right, wrong or returning tomorrow does not change. No API change.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
@@ -1281,7 +1282,7 @@ tasks:
     title: "Practice sets follow the course, mix the topics and repeat what went wrong"
     wave: 10
     role: ts-backend
-    depends_on: [LRN-32]
+    depends_on: [LRN-32, LRN-37]
     owns_paths:
       - packages/modules/src/adaptive/domain/**
       - packages/modules/src/adaptive/engine/**
@@ -1291,6 +1292,8 @@ tasks:
       - packages/modules/test/integration/adaptive/**
       - supabase/migrations/*_adaptive_*answer*.sql
       - supabase/tests/adaptive/**
+      - apps/web/features/practice/practice-set.ts
+      - apps/web/features/practice/practice.test.tsx
     inputs: [docs/architecture/README.md#4.3, docs/architecture/README.md#5.6, docs/architecture/README.md#11.5, docs/architecture/contracts/api.md#4.6, docs/architecture/contracts/events.md#2, docs/architecture/adr/ADR-0055-free-practice-sets.md, docs/architecture/security/dpia.md]
     srs: [FR-ADP-01, FR-ADP-02, PRV-05]
     adrs: [ADR-0055]
@@ -1302,11 +1305,13 @@ tasks:
       (2) Within the met ones, take one exercise per topic in turn, the weakest topic first, then the next round. An exercise belongs to its weakest topic. With one met topic the set is about that one, and then goes on to the new ones.
       (3) Among the attempted ones, come first those that need a repeat, the longest ago first, then the others, the longest ago first. One needs a repeat when its last wrong answer (less than half of the points, as in recordPractice) is newer than its last right one, or from the same date in Stockholm, because the student had just read the solution.
       For this, attempted_exercises gets two nullable times, the last wrong and the last right answer, set from exercise.attempted with greatest(), so that events in any order, twice or as a replay give the same row. Rows from before have neither and come between the two groups. Every attempt counts here, not only the first. An exam does not, because its questions are not exercises.
-      A set on one topic uses (3), and leaves out (1) and (2), as the student chose the topic. The focus "mixed", which no page uses, may stay as it is. itemIds keeps the never attempted ones first and unattemptedCount keeps its meaning, because the page cuts the list there. The page sorts only by new, old and the previous set, and content keeps the order of the IDs, so no page changes.
+      A set on one topic uses (3), and leaves out (1) and (2), as the student chose the topic. The focus "mixed", which no page uses, may stay as it is. itemIds keeps the never attempted ones first and unattemptedCount keeps its meaning, because the page cuts the list there. The page sorts only by new, old and the previous set, and content keeps the order of the IDs.
+      (4) The new order is fixed, so "New set" would give the same 5 exercises until they are answered. In newSet (practice-set.ts) let the exercises of the previous set that have no answer come after the others of their group; new ones still come before old ones. Nothing else on the page changes.
+      (5) The page asks for 50 and then learns which ones the student can open. When the first 50 are premium, unpublished or not in this language, every set is empty. Keep a part of the 50 for exercises from further on, chosen at random, at the end of the new ones, so that a set is found; a set that can be filled from the first ones stays as it is.
       Mastery, recommendations and review dates do not change. The two times are part of the learning profile: the same table, purpose, RLS, erasure and retention for the life of the account; add them to the export and to the row of the learner profile in the DPIA. The migration only adds columns, so the app that is live keeps working. No new event, route or field in the API. Update README 5.6 and api.md 4.6.
     acceptance:
-      - pnpm turbo run lint typecheck test --filter=@qmath/modules
-    done_when: "A student who answered the first topic right gets the rest of that topic and then the next one of the course, not the last chapter; a student with several met topics gets a mixed set with the weakest first; a student who has tried everything gets the exercises that went wrong first and no longer after a right answer on a later day; and tests cover one, two and seven met topics, an exercise with a met and an unmet topic, no mastery at all, wrong and right on one day around midnight in Stockholm, events in both orders, twice and as a replay, rows without times, a set on one topic, the export and the erasure."
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web
+    done_when: "A student who answered the first topic right gets the rest of that topic and then the next one of the course, not the last chapter; a student with several met topics gets a mixed set with the weakest first; a student who has tried everything gets the exercises that went wrong first and no longer after a right answer on a later day; and tests cover one, two and seven met topics, an exercise with a met and an unmet topic, no mastery at all, wrong and right on one day around midnight in Stockholm, events in both orders, twice and as a replay, rows without times, a set on one topic, a new set without an answer to the one before, 50 exercises in front that cannot be opened, the export and the erasure."
     deploys_dev: true
 
   - id: LRN-46
