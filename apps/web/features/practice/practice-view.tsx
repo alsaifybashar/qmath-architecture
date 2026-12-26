@@ -29,10 +29,12 @@ export function PracticeView({ locale, owner, courseId, topicId }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const catalog = useBundle(catalogPath(locale), isCatalog);
 
+  // Before the set is read, and not again for a new one.
+  useEffect(() => clearOthers(owner), [owner]);
+
   useEffect(() => {
     let live = true;
     setSet(undefined);
-    clearOthers(owner);
     const saved = loadSaved(owner, courseId, topicId);
     void (load.fresh ? newSet(courseId, topicId, saved) : openSet(courseId, topicId, saved)).then((opened) => {
       if (!live) return;
