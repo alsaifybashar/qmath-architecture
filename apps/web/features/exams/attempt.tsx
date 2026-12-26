@@ -6,11 +6,12 @@ import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { toAnswer, type Draft } from './answers';
 import type { ExamQuestion } from './api';
-import { createAttemptSession } from './attempt-session';
+import { createAttemptSession, type Question } from './attempt-session';
 import { formatClock, secondsLeft } from './clock';
 import { confirmText, examMessages, problemText, unreadableText, type ExamMessages } from './messages';
 import { Markdown } from './stem';
 import { readTyped } from './typed-maths';
+import { goToQuestion, headingId, QuestionList } from './question-list';
 import { useReloadOnRestore } from './use-reload-on-restore';
 
 // The exams module's limits (grading.ts): longer answers are refused with 400.
@@ -21,7 +22,9 @@ const MATHS_FIELD = { type: 'text', autoComplete: 'off', autoCapitalize: 'none',
 
 type ReadingMessages = Pick<ExamMessages, 'readFormula' | 'cannotRead'>;
 
-// Drawn again only for another text: an exam renders every second.
+// Both are drawn again only for another text: an exam renders at every key and every second, and React would replace each
+// formula even by the same one.
+const FixedMarkdown = memo(Markdown);
 const Reading = memo(function Reading({ text, readFormula, cannotRead }: { text: string } & ReadingMessages) {
   // An answer that is not sent has its own note.
   const reading = toAnswer('symbolic', { text }) === undefined ? undefined : readTyped(text);
@@ -64,7 +67,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
         {options.map(([value = '', label = '']) => (
           <label key={value} className="qm-exam-option">
             <input type="radio" name={id} value={value} checked={draft.text === value} onChange={() => onChange({ text: value })} />{' '}
-            {q.type === 'mc' ? <Markdown text={label} inline /> : label}
+            {q.type === 'mc' ? <FixedMarkdown text={label} inline /> : label}
           </label>
         ))}
       </fieldset>
@@ -111,6 +114,41 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
         </>
       ) : null}
     </p>
+  );
+}
+
+/** Minutes left at which the student is told, the nearest first. */
+const NOTICES = [1, 5];
+
+/**
+ * The time left. Below 5 minutes and 1 minute it says so, and a screen reader hears each of the two once. An exam that was
+ * opened with less time left (`opened`, in seconds) says nothing about that limit.
+ */
+export function ExamClock({ left, opened, m }: { left: number; opened: number; m: Pick<ExamMessages, 'timeLeft' | 'lessThan'> }) {
+  const notice = left > 0 ? NOTICES.find((minutes) => left <= minutes * 60 && opened > minutes * 60) : undefined;
+  const said = useRef(new Set<number>());
+  const [spoken, setSpoken] = useState<number>();
+  useEffect(() => {
+    // A screen reader does not hear a tab in the background: `left` changes again once the student is back.
+    if (notice === undefined || said.current.has(notice) || document.visibilityState !== 'visible') return;
+    said.current.add(notice);
+    setSpoken(notice);
+  }, [left, notice]);
+  useEffect(() => {
+    if (spoken === undefined) return;
+    // The words beside the clock stay; these would be read a second time by a student who reads through the page.
+    const heard = setTimeout(() => setSpoken(undefined), 10_000);
+    return () => clearTimeout(heard);
+  }, [spoken]);
+  return (
+    <>
+      <p role="timer" aria-live="off" className="qm-exam-clock" data-notice={notice}>
+        {notice === undefined ? m.timeLeft : m.lessThan(notice)}: <strong>{formatClock(left)}</strong>
+      </p>
+      <span className="qm-exam-spoken" aria-live="polite">
+        {spoken === undefined ? null : m.lessThan(spoken)}
+      </span>
+    </>
   );
 }
 
@@ -179,13 +217,20 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
       className="qm-exam-attempt"
       onSubmit={(e) => {
         e.preventDefault();
-        void session.submit((question) => window.confirm(confirmText(m, question, session.unanswered())));
+        let cancelled = false;
+        const ask = (question: Question) => {
+          const go = window.confirm(confirmText(m, question, session.unanswered()));
+          cancelled = !go;
+          return go;
+        };
+        void session.submit(ask).then(() => {
+          const open = cancelled ? questions.find((q) => session.stateOf(q.questionId) !== 'answered') : undefined;
+          if (open) goToQuestion(open.questionId);
+        });
       }}
     >
       <div className="qm-exam-bar">
-        <p role="timer" aria-live="off" className="qm-exam-clock">
-          {m.timeLeft}: <strong>{formatClock(left ?? 0)}</strong>
-        </p>
+        <ExamClock left={left ?? 0} opened={loaded.body.remainingSec} m={m} />
         <p role="status">{left === 0 ? m.timeUp : status}</p>
       </div>
       {submitProblem === undefined ? null : (
@@ -193,13 +238,14 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
           <p>{problemText(m, locale, submitProblem)}</p>
         </div>
       )}
+      <QuestionList questions={questions} states={questions.map((q) => session.stateOf(q.questionId))} m={m} />
       <fieldset role="presentation" className="qm-exam-lock" disabled={locked || left === 0}>
         <ol className="qm-exam-questions">
           {questions.map((q, i) => (
             <li key={q.questionId} className="qm-panel">
-              <section aria-labelledby={`q-${q.questionId}`}>
-                <h2 id={`q-${q.questionId}`}>{m.question(i + 1, questions.length)}</h2>
-                <Markdown text={q.stem} />
+              <section aria-labelledby={headingId(q.questionId)}>
+                <h2 id={headingId(q.questionId)} tabIndex={-1}>{m.question(i + 1, questions.length)}</h2>
+                <FixedMarkdown text={q.stem} />
                 <AnswerInput
                   q={q}
                   draft={drafts[q.questionId] ?? { text: '' }}

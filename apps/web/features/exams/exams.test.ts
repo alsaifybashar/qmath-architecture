@@ -215,6 +215,14 @@ describe('exam messages', () => {
     }
   });
 
+  it('says the time left, the count and the state of a question in both languages, also for one', () => {
+    const [en, sv] = [examMessages('en'), examMessages('sv')];
+    expect([5, 1].map(en.lessThan)).toEqual(['Less than 5 minutes left', 'Less than 1 minute left']);
+    expect([5, 1].map(sv.lessThan)).toEqual(['Mindre än 5 minuter kvar', 'Mindre än 1 minut kvar']);
+    expect([en.answered(3, 10), sv.answered(3, 10), sv.answered(1, 1)]).toEqual(['3 of 10 answered', '3 av 10 besvarade', '1 av 1 besvarad']);
+    expect([en.jumpTo(3, en.answerState.notSaved), sv.jumpTo(3, sv.answerState.notSaved)]).toEqual(['Question 3, answer not saved', 'Fråga 3, svaret är inte sparat']);
+  });
+
   it('prefers the server bilingual maintenance message', () => {
     const m = examMessages('sv');
     expect(problemText(m, 'sv', { status: 503, code: 'MAINTENANCE', message: { en: 'x', sv: 'Tillbaka 10:00' } })).toBe('Tillbaka 10:00');

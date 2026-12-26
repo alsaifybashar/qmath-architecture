@@ -1,6 +1,6 @@
 import type { Locale } from '../../i18n/config';
 import type { ItemStatus } from './api';
-import type { Question } from './attempt-session';
+import type { AnswerState, Question } from './attempt-session';
 
 export interface ExamMessages {
   heading: string;
@@ -29,6 +29,13 @@ export interface ExamMessages {
   maintenance: string;
   retry: string;
   timeLeft: string;
+  /** Instead of `timeLeft` once the exam has passed 5 minutes and 1 minute. */
+  lessThan: (minutes: number) => string;
+  /** Names the list of links to the questions. */
+  questionList: string;
+  answered: (n: number, total: number) => string;
+  answerState: Record<AnswerState, string>;
+  jumpTo: (n: number, state: string) => string;
   question: (n: number, total: number) => string;
   answerLabel: string;
   unitLabel: string;
@@ -121,6 +128,11 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     maintenance: 'Exams are under maintenance. Your answers are kept; try again shortly.',
     retry: 'Try again',
     timeLeft: 'Time left',
+    lessThan: (n) => (n === 1 ? 'Less than 1 minute left' : `Less than ${n} minutes left`),
+    questionList: 'Questions',
+    answered: (n, total) => `${n} of ${total} answered`,
+    answerState: { answered: 'answered', unanswered: 'unanswered', notSaved: 'answer not saved' },
+    jumpTo: (n, state) => `Question ${n}, ${state}`,
     question: (n, total) => `Question ${n} of ${total}`,
     answerLabel: 'Your answer',
     unitLabel: 'Unit',
@@ -207,6 +219,11 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     maintenance: 'Proven har underhåll. Dina svar sparas; försök igen om en stund.',
     retry: 'Försök igen',
     timeLeft: 'Tid kvar',
+    lessThan: (n) => (n === 1 ? 'Mindre än 1 minut kvar' : `Mindre än ${n} minuter kvar`),
+    questionList: 'Frågor',
+    answered: (n, total) => `${n} av ${total} ${total === 1 ? 'besvarad' : 'besvarade'}`,
+    answerState: { answered: 'besvarad', unanswered: 'obesvarad', notSaved: 'svaret är inte sparat' },
+    jumpTo: (n, state) => `Fråga ${n}, ${state}`,
     question: (n, total) => `Fråga ${n} av ${total}`,
     answerLabel: 'Ditt svar',
     unitLabel: 'Enhet',

@@ -23,6 +23,9 @@ export interface AttemptView {
   submitProblem?: Problem | undefined;
 }
 
+/** `notSaved`: what the student sees is not what will be graded (notSavedReason). */
+export type AnswerState = 'answered' | 'unanswered' | 'notSaved';
+
 export type Question = 'submit' | 'notSaved' | 'saveFailed';
 
 interface Pending {
@@ -94,6 +97,10 @@ export function createAttemptSession(
   }
 
   const reasonFor = (questionId: string) => notSavedReason(typeOf(questionId), view.drafts[questionId], view.onServer.has(questionId), view.refused.has(questionId));
+  function stateOf(questionId: string): AnswerState {
+    if (reasonFor(questionId) !== undefined) return 'notSaved';
+    return toAnswer(typeOf(questionId), view.drafts[questionId]) === undefined ? 'unanswered' : 'answered';
+  }
   const notSaved = () => questions.map((q) => q.questionId).filter((id) => reasonFor(id) !== undefined);
 
   /** Saves one answer. Runs its follow-up at once, so an edit made meanwhile is always told apart from the sent answer. */
@@ -192,9 +199,10 @@ export function createAttemptSession(
       return () => void listeners.delete(listener);
     },
     reasonFor,
+    stateOf,
     notSaved,
     /** How many questions have no answer at all: neither in the field nor on the server. */
-    unanswered: () => questions.filter(({ questionId, type }) => reasonFor(questionId) === undefined && toAnswer(type, view.drafts[questionId]) === undefined).length,
+    unanswered: () => questions.filter((q) => stateOf(q.questionId) === 'unanswered').length,
     timeUp,
 
     async load() {
