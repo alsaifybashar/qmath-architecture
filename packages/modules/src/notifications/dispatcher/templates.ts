@@ -9,6 +9,7 @@ export type NotifiedType =
   | 'user.created'
   | 'user.suspended'
   | 'user.deletion.requested'
+  | 'user.deletion.cancelled'
   | 'user.export.ready'
   | 'planner.reminder.due'
   | 'study.streak.at-risk'
@@ -73,6 +74,16 @@ export const templates: Templates = {
       email: true,
     };
   },
+  // Says nothing about signing in: a suspended account stays banned after a cancelled erasure.
+  'user.deletion.cancelled': () => ({
+    title: { en: 'Your Formla account will not be deleted', sv: 'Ditt Formla-konto raderas inte' },
+    body: {
+      en: 'The deletion of your account is cancelled. Your account and your data stay.',
+      sv: 'Raderingen av ditt konto är avbruten. Ditt konto och dina data finns kvar.',
+    },
+    inbox: null,
+    email: true,
+  }),
   // No data and no link in the email (README §11.4): the student downloads in the app.
   'user.export.ready': () => ({
     title: { en: 'Your data export is ready', sv: 'Din dataexport är klar' },

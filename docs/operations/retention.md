@@ -19,6 +19,7 @@ This page shows how each period in the README retention schedule ([README §11.5
 | Curated analytics | 24 months | `analytics-retention` on `daily_activity`, `ux_funnel` and `tutor_topics` | schedule.test.sql |
 | Anonymous aggregates | Indefinite | Not purged (`analytics.daily_aggregates`) | schedule.test.sql |
 | In-app notifications | 90 days | `notifications.inbox.expires_at` (capped at +90 d); `notifications-retention` (04:45) | schedule.test.sql |
+| Notifications: erasure requests and their cancellations (`notifications.erasure_events`) | 35 days after each is stored | `notifications-retention` (04:45) | `notifications/erasure_events.test.sql` |
 | Billing invoice references | 7 years | `billing.invoices.expires_at` (default +7 y); `billing-retention` (04:30) | schedule.test.sql |
 | Billing: cancellation of an erasure request (`billing.erasure_cancellations`) | 35 days after the cancellation | `billing-retention` (04:30) | `billing/erasure_cancellations.test.sql` |
 | Outbox / processed events / tombstones | 30 / 7 / 35 days | `event-tables-purge` (03:15), which refuses shorter windows | `events/retention.test.sql`; schedule.test.sql |
