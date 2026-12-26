@@ -19,7 +19,8 @@ name: deploy
 #                          secrets SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, VERCEL_TOKEN,
 #                          VERCEL_AUTOMATION_BYPASS_SECRET (optional)
 #   `prod` env only        variables VERCEL_PROJECT_ID_GRADER, PROD_WEB_URL (https origin, no trailing slash),
-#                          SMOKE_LESSON_PATH (a published free lesson, /en/courses/<courseId>/lessons/<lessonId>)
+#                          SMOKE_LESSON_PATH (a published free lesson, /en/courses/<courseId>/lessons/<lessonId>);
+#                          required once a course is published
 
 on:
   push:

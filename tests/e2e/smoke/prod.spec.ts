@@ -33,7 +33,12 @@ for (const module of modules) {
   });
 }
 
-test('lesson: a free lesson renders from its static bundle', async ({ page }) => {
+test('lesson: a free lesson renders from its static bundle', async ({ page, request }) => {
+  if (!lessonPath) {
+    const res = await request.get('/api/content/v1/courses');
+    expect(res.status(), 'the course list must answer').toBe(200);
+    test.skip(((await res.json()) as { courses: unknown[] }).courses.length === 0, 'no course is published yet');
+  }
   expect(lessonPath, 'set SMOKE_LESSON_PATH to a published free lesson, e.g. /en/courses/<courseId>/lessons/<lessonId>').toMatch(/^\/(en|sv)\/courses\/[^/]+\/lessons\/[^/]+$/);
   await page.goto(lessonPath as string);
   const article = page.locator('article');
