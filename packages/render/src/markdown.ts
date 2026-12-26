@@ -99,12 +99,16 @@ export interface FormulaBlock {
   title: string;
   /** The whole block, with its title and markers. */
   markdown: string;
+  /** False for a title with nothing below it. */
+  hasBody: boolean;
 }
 
 /** The formula blocks of a lesson or a formula sheet, in order. */
 export function formulaBlocks(markdown: string): FormulaBlock[] {
-  // The title is the `inline` token after `formula_open` and `formula_title_open`.
-  return md.parse(markdown, {}).flatMap((t, i, tokens) => (t.type === 'formula_open' ? [{ title: tokens[i + 2]?.content ?? '', markdown: t.content }] : []));
+  // After `formula_open` come `formula_title_open`, the title as `inline`, `formula_title_close` and the body.
+  return md
+    .parse(markdown, {})
+    .flatMap((t, i, tokens) => (t.type === 'formula_open' ? [{ title: tokens[i + 2]?.content ?? '', markdown: t.content, hasBody: tokens[i + 4]?.type !== 'formula_close' }] : []));
 }
 
 /** Only the formula blocks of a lesson, in order, as Markdown that `renderMarkdown` shows the same way; '' without any. */

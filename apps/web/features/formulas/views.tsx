@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { useSaleMessages } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
@@ -27,6 +27,13 @@ export function FormulaSheetView({ locale, courseId }: { locale: Locale; courseI
   return <FormulaSheetPage locale={locale} courseId={courseId} sheet={sheet} renderer={renderer} />;
 }
 
+/** The second click of a double click, or a held Enter, would press the button that took the place of the first one. */
+function ignoreRepeat(event: KeyboardEvent | MouseEvent) {
+  if (!('repeat' in event ? event.repeat && event.key === 'Enter' : event.detail > 1)) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 export function FormulaSheetPage({ locale, courseId, sheet, renderer }: { locale: Locale; courseId: string; sheet: Loaded<FormulaSheet>; renderer: Loaded<Renderer> }) {
   const m = formulaMessages(locale);
   const lesson = lessonMessages(locale);
@@ -37,7 +44,7 @@ export function FormulaSheetPage({ locale, courseId, sheet, renderer }: { locale
       <p className="qm-back">
         <a href={courseHref(locale, courseId)}>{lesson.backToCourse}</a>
       </p>
-      <article className="qm-panel qm-formulas">
+      <article className="qm-panel qm-formulas" onClickCapture={ignoreRepeat} onKeyDownCapture={ignoreRepeat}>
         <h1>{heading ?? m.heading}</h1>
         {sheet.state !== 'ok' ? (
           <Pending loaded={sheet} missing={m.empty} m={lesson} />
@@ -57,7 +64,7 @@ function Sheet({ locale, courseId, sheet, renderer }: { locale: Locale; courseId
   const testButton = useRef<HTMLButtonElement>(null);
   const { LessonBody, formulaBlocks } = renderer;
   const cards = useMemo(
-    () => sheet.lessons.flatMap((l) => formulaBlocks(l.markdown).map((block) => ({ ...block, lesson: l.title, href: lessonHref(locale, courseId, l.lessonId) }))),
+    () => sheet.lessons.flatMap((l) => formulaBlocks(l.markdown).filter((b) => b.hasBody).map((block) => ({ ...block, lesson: l.title, href: lessonHref(locale, courseId, l.lessonId) }))),
     [sheet, formulaBlocks, locale, courseId],
   );
 

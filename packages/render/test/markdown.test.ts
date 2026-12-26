@@ -122,13 +122,19 @@ describe('formula blocks', () => {
     const code = ':::formula The *chain* rule\n```\n:::\n:::formula x\n```\nend\n:::';
     const blocks = formulaBlocks(`# Secret\n\n${block}\nsecret\n\n- item\n\n  :::formula   The *chain* rule  \n  text\n  :::\n\n${code}`);
     expect(blocks).toEqual([
-      { title: 'The *chain* rule for $x$', markdown: block },
-      { title: 'The *chain* rule', markdown: ':::formula   The *chain* rule  \ntext\n:::' },
-      { title: 'The *chain* rule', markdown: code },
+      { title: 'The *chain* rule for $x$', markdown: block, hasBody: true },
+      { title: 'The *chain* rule', markdown: ':::formula   The *chain* rule  \ntext\n:::', hasBody: true },
+      { title: 'The *chain* rule', markdown: code, hasBody: true },
     ]);
     // The web app reads the blocks from the text that the publisher wrote.
     expect(formulaBlocks(blocks.map((b) => b.markdown).join('\n\n'))).toEqual(blocks);
     expect(formulaBlocks('no formula')).toEqual([]);
+  });
+
+  it.each(['', '\n', '\n[1]: https://example.org'])('knows a block with only a title, and still collects it', (body) => {
+    const markdown = `:::formula Title${body}\n:::`;
+    expect(formulaBlocks(markdown)).toEqual([{ title: 'Title', markdown, hasBody: false }]);
+    expect(formulasOf(markdown)).toBe(markdown);
   });
 
   it.each([

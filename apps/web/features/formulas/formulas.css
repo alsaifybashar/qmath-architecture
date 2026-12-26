@@ -1,23 +1,26 @@
+/* Only the titles and the list of the test itself: the formula in a card looks as on the sheet, and may hold a list too. */
 /* A long formula scrolls inside its title or box. The padding keeps its height. */
-.qm-formula-test :is(h2, li > span) {
+.qm-formula-test > h2,
+.qm-formula-again > li > span {
   padding-block: var(--qm-space-1);
-}
-
-.qm-formula-test :is(h2, li > span, .qm-formula) {
   overflow: auto hidden;
   overflow-wrap: anywhere;
 }
 
-.qm-formula-test h2 {
+.qm-formula-test .qm-formula {
+  overflow: auto hidden;
+}
+
+.qm-formula-test > h2 {
   margin-block: var(--qm-space-4) var(--qm-space-2);
   scroll-margin-top: var(--qm-space-4);
 }
 
-.qm-formula-test li > span {
+.qm-formula-again > li > span {
   display: block;
 }
 
-.qm-formula-test li a {
+.qm-formula-again > li > a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
@@ -50,7 +53,7 @@
   .qm-skip-link,
   .qm-back,
   .qm-formula-test,
-  .qm-formulas button {
+  .qm-formulas > .qm-actions {
     display: none;
   }
 

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { formulaBlocks, LessonBody, renderInline } from '@qmath/render';
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -144,6 +145,54 @@ describe('test yourself', () => {
       expect(document.body.innerHTML).toBe(sheet);
       expect(document.activeElement?.textContent).toBe(m.test);
     }
+  });
+
+  it('ignores the second click of a double click and a held Enter', async () => {
+    await open([chain, twins]);
+    const send = (name: string, event: Event) => act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === name)?.dispatchEvent(event));
+    const secondClick = () => new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 });
+    const enter = (repeat: boolean) => new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+    for (const [name, after] of [[m.test, m.backToSheet], [m.show, m.knew], [m.knew, m.show]] as const) {
+      await press(name);
+      const page = document.body.innerHTML;
+      await send(after, secondClick());
+      expect(document.body.innerHTML, name).toBe(page);
+      // The browser makes the click of a held Enter from the key, unless that is prevented.
+      const held = enter(true);
+      await send(after, held);
+      expect(held.defaultPrevented, name).toBe(true);
+    }
+    const first = enter(false);
+    await send(m.backToSheet, first);
+    expect(first.defaultPrevented).toBe(false);
+  });
+
+  it('leaves out a formula with only a title, which stays on the sheet', async () => {
+    const empty = ':::formula Only a title\n:::';
+    await open([empty]);
+    expect(buttons()).toEqual([m.print]);
+    await open([`${empty}\n\n${chain}`]);
+    expect(text()).toContain('Only a title');
+    await press(m.test);
+    expect(text()).toContain('1 formula left');
+    expect(heading()?.textContent).toContain('Chain rule');
+  });
+
+  it('styles only its own titles and list, and leaves no empty row of buttons in print', async () => {
+    const css = readFileSync(`${import.meta.dirname}/formulas.css`, 'utf8').replace(/\/\*.*?\*\//gs, '');
+    const [screen = '', print = ''] = css.split('@media print');
+    const rules = [...screen.matchAll(/([^{}]+)\{/g)].flatMap(([, s = '']) => s.split(',')).map((s) => s.trim()).filter((s) => s.startsWith('.'));
+    expect(rules).toContain('.qm-formula-test > h2');
+    await open([':::formula Rules\n## A\n- [a](https://example.org) *b*\n\n### B\n:::']);
+    await press(m.test);
+    await press(m.show);
+    const inside = [...document.querySelectorAll('figure *')];
+    expect(inside.length).toBeGreaterThan(5);
+    for (const rule of rules) expect(inside.filter((e) => e.matches(rule)), rule).toEqual([]);
+
+    await press(m.backToSheet);
+    expect(print).toMatch(/\.qm-formulas > \.qm-actions \{\s*display: none;/);
+    expect(document.querySelector('.qm-formulas > .qm-actions button')?.textContent).toBe(m.print);
   });
 
   it('is not offered when the file holds no whole formula', async () => {

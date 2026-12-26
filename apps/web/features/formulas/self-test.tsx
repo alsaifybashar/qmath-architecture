@@ -99,7 +99,7 @@ export function FormulaTest({ locale, cards, renderer, onBack }: { locale: Local
               <>
                 <p>{m.encouragement}</p>
                 <h3 id={`${id}-again`}>{m.readAgain}</h3>
-                <ul aria-labelledby={`${id}-again`}>
+                <ul className="qm-formula-again" aria-labelledby={`${id}-again`}>
                   {again.map((c, i) => (
                     <li key={i}>
                       <span dangerouslySetInnerHTML={title(c)} />
