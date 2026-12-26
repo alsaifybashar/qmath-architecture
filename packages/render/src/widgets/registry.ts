@@ -25,30 +25,49 @@ const slider = z
   })
   .refine((s) => s.min < s.max, 'min must be below max');
 
+const plot = { fn: z.string().min(1), xMin: z.number().default(-5), xMax: z.number().default(5), caption };
+const ordered = (w: { xMin: number; xMax: number }) => w.xMin < w.xMax;
+const orderedIssue = { path: ['xMax'], message: 'xMax must be above xMin' };
+
 const graph = z
-  .object({
-    type: z.literal('graph'),
-    fn: z.string().min(1),
-    xMin: z.number().default(-5),
-    xMax: z.number().default(5),
-    sliders: z.array(slider).max(4).optional(),
-    caption,
-  })
-  .refine((w) => w.xMin < w.xMax, { path: ['xMax'], message: 'xMax must be above xMin' })
+  .object({ type: z.literal('graph'), ...plot, sliders: z.array(slider).max(4).optional() })
+  .refine(ordered, orderedIssue)
   .superRefine(formula((w) => ['x', ...(w.sliders ?? []).map((s) => s.name)]));
 
 const surface = z
   .object({ type: z.literal('surface'), fn: z.string().min(1), range: z.number().positive().max(100).default(3), caption })
   .superRefine(formula(() => ['x', 'y']));
 
+const tangent = z
+  .object({ type: z.literal('tangent'), ...plot, at: z.number().optional() })
+  .refine(ordered, orderedIssue)
+  .refine((w) => w.at === undefined || (w.at >= w.xMin && w.at <= w.xMax), { path: ['at'], message: 'at must be between xMin and xMax' })
+  .superRefine(formula(() => ['x']));
+
+const area = z
+  .object({ type: z.literal('area'), ...plot, from: z.number().optional(), to: z.number().optional(), rectangles: z.int().min(1).max(100).default(4) })
+  .refine(ordered, orderedIssue)
+  .refine(({ xMin, xMax, from = xMin, to = xMax }) => xMin <= from && from < to && to <= xMax, {
+    path: ['to'],
+    message: 'from must be below to, both between xMin and xMax',
+  })
+  .superRefine(formula(() => ['x']));
+
+const entry = z.number().min(-10).max(10);
+const pair = z.tuple([entry, entry]);
+const matrix = z.object({ type: z.literal('matrix'), matrix: z.tuple([pair, pair]), vectors: z.array(pair).max(4).default([]), caption });
+
 const steps = z.object({ type: z.literal('steps'), steps: z.array(z.string().min(1).max(2000)).min(1).max(30), caption });
 
 /** The widget registry (README §5.2): each type's parameters, validated before anything renders. */
-export const widgetSchema = z.discriminatedUnion('type', [graph, surface, steps]);
+export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, steps]);
 
 export type Widget = z.infer<typeof widgetSchema>;
 export type GraphWidget = Extract<Widget, { type: 'graph' }>;
 export type SurfaceWidget = Extract<Widget, { type: 'surface' }>;
+export type TangentWidget = Extract<Widget, { type: 'tangent' }>;
+export type AreaWidget = Extract<Widget, { type: 'area' }>;
+export type MatrixWidget = Extract<Widget, { type: 'matrix' }>;
 export type StepsWidget = Extract<Widget, { type: 'steps' }>;
 
 /** A widget the registry accepts, or the reasons it does not (shown to authors in the CMS preview). */
