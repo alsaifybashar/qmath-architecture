@@ -67,12 +67,14 @@ describe.skipIf(url === undefined)('a CMS topic from the console to the dashboar
         await exams.send(owner, envelope);
         await send(owner, envelope);
       }
+      // A batch is read in no fixed order, so the exercise is drained before the attempt that needs it.
+      expect((await learner.consume()).body).toMatchObject({ read: 1, handled: 1 });
       expect((await exams.consumerFor(dbFor('exams'), NOW_MS, createExamContentSource(dbFor('content'))).consume()).body).toMatchObject({ handled: 1 });
 
       const token = (await signIn(owner, NOW_MS, 'topic-names')).token();
       await exams.call(exams.examsApi(dbFor('exams'), NOW_MS).submitExerciseAttempt, '', { token, body: { answer: false }, params: { exerciseId } });
       for (const envelope of await envelopes(owner, 'exams', exerciseId)) await send(owner, envelope);
-      expect((await learner.consume()).body).toMatchObject({ read: 2, handled: 2 });
+      expect((await learner.consume()).body).toMatchObject({ read: 1, handled: 1 });
 
       const dashboard = (await call(adaptiveApi(dbFor('adaptive'), NOW_MS).getDashboard, '/dashboard', { token })).body as {
         weaknesses: { topicId: string }[];
