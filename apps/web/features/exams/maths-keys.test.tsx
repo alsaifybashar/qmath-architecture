@@ -204,6 +204,7 @@ describe('the buttons below a formula', () => {
   it.each([
     ['Ctrl+A', () => field().dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true }))],
     ['a cursor first, as by mouse or Shift+Home', () => (field().setSelectionRange(3, 3), document.dispatchEvent(new Event('selectionchange')))],
+    ['two quick clicks', () => (field().setSelectionRange(3, 3), touch('pointerup'))],
   ])('writes over all of it when the student selected it with %s', async (_, select) => {
     await enter();
     select();
@@ -228,8 +229,8 @@ describe('the buttons below a formula', () => {
   const touch = (...types: string[]) => types.forEach((type) => field().dispatchEvent(new Event(type, { bubbles: true })));
 
   it.each([
-    ['a swipe before Tab', async () => (await open('x+1|'), box.querySelector<HTMLButtonElement>('[type=submit]')?.focus(), touch('pointerdown', 'pointercancel'), tab())],
-    ['a swipe after Tab', async () => (await enter(), touch('pointerdown', 'pointercancel'))],
+    ['a swipe before Tab', async () => (await open('x+1|'), box.querySelector<HTMLButtonElement>('[type=submit]')?.focus(), touch('pointerdown', 'pointermove', 'pointercancel'), tab())],
+    ['a swipe after Tab', async () => (await enter(), touch('pointerdown', 'pointermove', 'pointercancel'))],
     ['a right click after Tab', async () => (await enter(), touch('pointerdown', 'mousedown', 'contextmenu', 'pointerup'))],
   ])('keeps the answer after %s', async (_, come) => {
     await come();

@@ -58,14 +58,12 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
     const { signal } = listening;
     field.addEventListener('compositionstart', () => (composing.current = true), { signal });
     field.addEventListener('compositionend', () => (composing.current = false), { signal });
-    // Whoever selects all of it by hand has a cursor or a part of it first. Not so with Ctrl+A.
-    document.addEventListener(
-      'selectionchange',
-      () => {
-        if (document.activeElement === field && (field.selectionEnd ?? 0) - (field.selectionStart ?? 0) < field.value.length) own.current = true;
-      },
-      { signal },
-    );
+    // Whoever selects all of it by hand has a cursor or a part of it first, seen at the next event. Not so with Ctrl+A.
+    const look = () => {
+      if (document.activeElement === field && (field.selectionEnd ?? 0) - (field.selectionStart ?? 0) < field.value.length) own.current = true;
+    };
+    document.addEventListener('selectionchange', look, { signal });
+    for (const event of ['keydown', 'pointermove', 'pointerup']) field.addEventListener(event, look, { signal });
     field.addEventListener('keydown', (e) => (own.current ||= (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a'), { signal });
     const answer = field.parentElement;
     const outside = (e: FocusEvent) => !answer?.contains(e.relatedTarget as Node | null);
