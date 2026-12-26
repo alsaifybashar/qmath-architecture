@@ -38,12 +38,14 @@
     "@qmath/events": "workspace:*",
     "@qmath/render": "workspace:*",
     "@qmath/server": "workspace:*",
+    "markdown-it": "^15.0.3",
     "pg": "^8.23.1",
     "stripe": "^23.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@qmath/eslint-config": "workspace:*",
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "ajv": "^8.20.0",

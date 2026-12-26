@@ -1,0 +1,38 @@
+.qm-search {
+  margin-bottom: var(--qm-space-6);
+}
+
+.qm-search label {
+  display: grid;
+  gap: var(--qm-space-2);
+  max-width: 32rem;
+}
+
+.qm-search [role='status']:empty {
+  margin: 0;
+}
+
+.qm-search-results {
+  display: grid;
+  gap: var(--qm-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-search-results > li {
+  overflow-wrap: anywhere;
+}
+
+.qm-search-results a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: 1.125rem;
+}
+
+.qm-search-results p {
+  margin: 0;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}

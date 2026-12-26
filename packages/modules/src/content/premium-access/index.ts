@@ -7,7 +7,7 @@ export const PREMIUM_PREFIX = '/content/v1/premium/';
 /** api.md §3: hashed premium bundles are immutable, but only for the browser that holds the entitlement cookie. */
 export const PREMIUM_CACHE_CONTROL = 'private, max-age=31536000, immutable';
 
-/** api.md §3: catalogue and outlines change on publish and are purged then; the CDN serves them stale while Storage is down. */
+/** api.md §3: catalogue, search file and outlines change on publish and are purged then; the CDN serves them stale while Storage is down. */
 export const LISTING_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400';
 export const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 
@@ -15,7 +15,7 @@ export const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const HASHED = '[0-9a-f]{64}\\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}\\/){0,4}[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}';
 const COURSE = '(?:en|sv)\\/courses\\/[0-9A-HJKMNP-TV-Z]{26}';
 const PREMIUM_PATH = new RegExp(`^\\/content\\/v1\\/premium\\/${COURSE}\\/${HASHED}$`);
-const LISTING_PATH = new RegExp(`^\\/content\\/v1\\/(?:(?:en|sv)\\/catalog\\.json|${COURSE}\\/outline\\.json)$`);
+const LISTING_PATH = new RegExp(`^\\/content\\/v1\\/(?:(?:en|sv)\\/(?:catalog|search)\\.json|${COURSE}\\/outline\\.json)$`);
 const IMMUTABLE_PATH = new RegExp(`^\\/content\\/v1\\/${COURSE}\\/${HASHED}$`);
 
 export interface BundleObject {
