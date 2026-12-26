@@ -173,7 +173,8 @@ Student DELETE /profile/v1/me (auth_time ≤ 5 min)    or    Admin DELETE /admin
   ├─► billing: cancel Stripe subscription immediately (no renewal during grace)
   ├─► planner: pause reminders
   └─► notifications: confirmation email ("deletion scheduled; contact support to cancel")
-  (Cancel within grace: admin POST /gdpr/requests/{id}/cancel → user.deletion.cancelled, unban)
+  (Cancel within grace: admin POST /gdpr/requests/{id}/cancel → user.deletion.cancelled, unban;
+   planner resumes reminders and keeps the cancellation 35 d, so that a late or replayed request changes nothing)
 
 T+7d  erasure-execute job (hourly): dsr status IN_PROGRESS, outbox → user.deleted
   │   fan-out (one queue per module, idempotent on erasureRequestId)
@@ -181,7 +182,7 @@ T+7d  erasure-execute job (hourly): dsr status IN_PROGRESS, outbox → user.dele
   ├─► exams         delete attempts + exam-artifacts/{userId}/*            │
   ├─► tutor         delete conversations, Q&A, counters, projections       │ each module, in one transaction,
   ├─► adaptive      delete all rows for userId                             │ deletes rows (incl. its outbox rows
-  ├─► planner       delete items, reminders, iCal token                    │ for userId), writes a tombstone
+  ├─► planner       delete items, reminders, iCal token, erasure pause     │ for userId), writes a tombstone
   ├─► gamification  delete city, achievements, ledger                      │ (35 d) and an outbox row
   ├─► notifications delete inbox and prefs; keep suppression hash          │ gdpr.erasure.completed
   ├─► billing       delete Stripe customer; subscription deleted;          │ {module, deletedCounts}
