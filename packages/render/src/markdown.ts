@@ -1,5 +1,5 @@
 import katex from 'katex';
-import MarkdownIt, { type Token } from 'markdown-it';
+import MarkdownIt, { type StateBlock, type Token } from 'markdown-it';
 import type { RenderLocale } from './messages.js';
 
 // KaTeX commands that link, load or inject markup. KaTeX's `trust: false` already refuses them; this makes it explicit.
@@ -52,10 +52,25 @@ function searchHeadings(markdown: string): number[] {
   return plain.parse(markdown, {}).flatMap((t) => (t.type === 'heading_open' && t.markup.startsWith('#') && t.map ? [t.map[0]] : []));
 }
 
+/**
+ * The lines of a block as Markdown of their own. `getLines` leaves a tab where it stood behind a list or quote marker; at the
+ * start of a line it is wider, and would turn the text into code.
+ */
+function linesOf(state: StateBlock, from: number, to: number, indent: number): string {
+  return Array.from({ length: to - from }, (_, i) => {
+    const line = state.getLines(from + i, from + i + 1, indent, false);
+    const space = /^[ \t]*/.exec(line)?.[0] ?? '';
+    const width = [...space].reduce((w, c) => (c === '\t' ? w + 4 - (w % 4) : w + 1), 0);
+    const inPlace = Math.max((state.sCount[from + i] ?? 0) - indent, 0);
+    return width > inPlace ? ' '.repeat(inPlace) + line.slice(space.length) : line;
+  }).join('\n');
+}
+
 // Two blocks with one rule: `:::formula Title`, a definition or law on the course's formula sheet, and `:::question Text`,
 // whose answer the student opens. Below that line comes the Markdown, then `:::` on a line of its own. The title is required.
 // A block with no end, or with another block or a widget inside, is no block: a mistake stays visible as text in the preview.
-// The same goes for a question without an answer or with a heading, which would be in the search file.
+// The same goes for a question without an answer or with a heading, which would be in the search file, and for every question
+// when the caller gives no language: exercises, exam questions, the tutor and widgets have none.
 const BLOCK = /^:::[ \t]*(formula|question)[ \t]+(.+)$/;
 const NOT_INSIDE = /:::[ \t]*(?:formula|question)\b|\{\{widget:\d+\}\}/;
 md.block.ruler.before(
@@ -67,7 +82,7 @@ md.block.ruler.before(
     const indent = (line: number) => (state.sCount[line] ?? 0) - base;
     const text = (line: number) => state.src.slice((state.bMarks[line] ?? 0) + (state.tShift[line] ?? 0), state.eMarks[line]).trim();
     const [, name, title] = (indent(startLine) < 4 && BLOCK.exec(text(startLine))) || [];
-    if (name === undefined || title === undefined) return false;
+    if (name === undefined || title === undefined || (name === 'question' && !state.env.locale)) return false;
     let end = startLine + 1;
     // Inside a code fence, `:::` is code.
     let fence = '';
@@ -88,7 +103,7 @@ md.block.ruler.before(
     // The loop above only guesses where a code fence is, so what is inside is read once more. There a block is just a mark:
     // blocks in blocks would double the work at each level.
     if (!state.env.marksOnly) {
-      const inside = md.parse(state.getLines(startLine + 1, end, base, false), { marksOnly: true });
+      const inside = md.parse(linesOf(state, startLine + 1, end, base), { locale: 'en', marksOnly: true });
       const has = (type: string) => inside.some((t) => t.type === type);
       if (has('question_open')) return false;
       if (name === 'question') {
@@ -103,7 +118,7 @@ md.block.ruler.before(
     const open = state.push(`${name}_open`, name === 'formula' ? 'figure' : 'div', 1);
     open.block = true;
     open.attrSet('class', `qm-${name}`);
-    open.content = state.getLines(startLine, end + 1, state.blkIndent, false).trim();
+    open.content = linesOf(state, startLine, end + 1, state.blkIndent).trim();
     if (state.env.marksOnly) {
       state.push(`${name}_close`, open.tag, -1);
       state.line = end + 1;
@@ -120,7 +135,7 @@ md.block.ruler.before(
       state.push('answer_open', 'details', 1).block = true;
       state.push('summary_open', 'summary', 1);
       const label = state.push('inline', '', 0);
-      label.content = SHOW_ANSWER[(state.env.locale as RenderLocale | undefined) ?? 'en'];
+      label.content = SHOW_ANSWER[state.env.locale as RenderLocale];
       label.children = [];
       state.push('summary_close', 'summary', -1).block = true;
     }
@@ -149,7 +164,7 @@ export interface FormulaBlock {
 export function formulaBlocks(markdown: string): FormulaBlock[] {
   // After `formula_open` come `formula_title_open`, the title as `inline`, `formula_title_close` and the body.
   return md
-    .parse(markdown, {})
+    .parse(markdown, { locale: 'en' })
     .flatMap((t, i, tokens) => (t.type === 'formula_open' ? [{ title: tokens[i + 2]?.content ?? '', markdown: t.content, hasBody: tokens[i + 4]?.type !== 'formula_close' }] : []));
 }
 
@@ -169,12 +184,12 @@ export interface QuestionBlock {
 
 /** The questions with an answer to open of a lesson, in order. */
 export function questionBlocks(markdown: string): QuestionBlock[] {
-  return md.parse(markdown, {}).flatMap((t, i, tokens) => (t.type === 'question_open' ? [{ question: tokens[i + 2]?.content ?? '', markdown: t.content }] : []));
+  return md.parse(markdown, { locale: 'en' }).flatMap((t, i, tokens) => (t.type === 'question_open' ? [{ question: tokens[i + 2]?.content ?? '', markdown: t.content }] : []));
 }
 
 /**
  * Lesson Markdown with LaTeX to HTML that is safe to insert: no author markup, script or links outside http(s), mailto and
- * relative paths. `locale` is the language of the words that the parser adds.
+ * relative paths. Only a lesson passes its `locale`: without it, a question block stays visible as text.
  */
 export function renderMarkdown(markdown: string, locale?: RenderLocale): string {
   return md.render(markdown, { locale });
@@ -203,7 +218,7 @@ export interface LessonHeading {
   html: string;
 }
 
-/** `renderMarkdown` with an ID on each heading. Only for the one lesson body of a page: other texts share a page, so they get no IDs. */
+/** `renderMarkdown` with an ID on each heading. Only for the one lesson body of a page: other texts share a page, so they get no IDs. `locale` as there. */
 export function renderLesson(markdown: string, locale?: RenderLocale): { html: string; headings: LessonHeading[] } {
   const env = { locale };
   const tokens = md.parse(markdown, env);
