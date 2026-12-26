@@ -30,6 +30,10 @@ describe('findNextStep', () => {
     expect(await find(['A'])).toEqual(lessonStep('A', '1'));
   });
 
+  it('does not read the counts for the only course', async () => {
+    expect(await find(['A'], { counts: null, done: ['1'] })).toEqual(lessonStep('A', '2'));
+  });
+
   it('goes to the first unfinished lesson in course order, across chapters and gaps', async () => {
     expect(await find(['A'], { done: ['1', '3'] })).toEqual(lessonStep('A', '2'));
     expect(await find(['A'], { done: ['1', '2'] })).toEqual(lessonStep('A', '3'));
@@ -54,11 +58,11 @@ describe('findNextStep', () => {
     ['the outline', { outline: null }],
     ['the done lessons', { done: null }],
   ])('sends the student to the course list when %s fail to load', async (_, setup) => {
-    expect(await find(['A'], setup)).toEqual({ kind: 'courses' });
+    expect(await find(['A', 'B'], { counts: { A: { done: 1, total: 3 } }, ...setup })).toEqual({ kind: 'courses' });
   });
 
   it('says so when every lesson is done, but not for a course that has no lessons yet', async () => {
-    expect(await find(['A'], { counts: { A: { done: 3, total: 3 } } })).toEqual({ kind: 'allDone' });
+    expect(await find(['A', 'B'], { counts: { A: { done: 3, total: 3 }, B: { done: 2, total: 2 } } })).toEqual({ kind: 'allDone' });
     expect(await find(['A'], { done: ['1', '2', '3'] })).toEqual({ kind: 'allDone' });
     expect(await find(['A'], { outline: outline([]) })).toEqual({ kind: 'courses' });
   });

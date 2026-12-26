@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import type { Locale } from '../../i18n/config';
 import { isLesson, isOutline, loadBundle, outlinePath, type Catalog, type Loaded } from '../lessons/bundles';
-import { lessonsOf, loadCourseCounts, loadDoneLessons } from '../lessons/progress';
+import { lessonsOf, loadCourseCounts, loadDoneLessons, type Counts } from '../lessons/progress';
 import { studyHref } from './api';
 import type { DashboardMessages } from './messages';
 
@@ -19,9 +19,10 @@ export async function findNextStep(
   load = { counts: loadCourseCounts, done: loadDoneLessons, bundle: loadBundle },
 ): Promise<Step> {
   if (courses.length === 0) return { kind: 'noCourses' };
-  const counts = await load.counts(locale);
-  if (counts === undefined) return COURSES;
   const listed = courses.map((c) => c.courseId);
+  // The counts only choose between courses.
+  const counts = listed.length === 1 ? new Map<string, Counts>() : await load.counts(locale);
+  if (counts === undefined) return COURSES;
   let finished = 0;
   let premium: boolean | undefined;
   // The API lists the last used course first.
@@ -72,19 +73,31 @@ export function StepView({ step, locale, m }: { step: Step; locale: Locale; m: D
   );
 }
 
-/** Links to the course list at once, and to something better when the static content and then the progress arrive. */
-export function NextStep({ catalog, locale, m }: { catalog: Loaded<Catalog>; locale: Locale; m: DashboardMessages }) {
-  const [step, setStep] = useState(COURSES);
+/** Two calls of up to 1 s after each other: the counts, then the outline with the done lessons. After this the card links to the course list. */
+const STEP_MS = 2_500;
+
+/** The next step, or the course list when it is not found in time. What it once shows stays, so nothing moves under a click. */
+export function NextStep({ catalog, locale, m, onShown }: { catalog: Loaded<Catalog>; locale: Locale; m: DashboardMessages; onShown?: (() => void) | undefined }) {
+  const [step, setStep] = useState<Step>();
   const courses = catalog.state === 'ok' ? catalog.data.courses : undefined;
+  const failed = catalog.state !== 'ok' && catalog.state !== 'loading';
+  useEffect(() => {
+    const timer = setTimeout(() => setStep((shown) => shown ?? COURSES), failed ? 0 : STEP_MS);
+    return () => clearTimeout(timer);
+  }, [failed]);
   useEffect(() => {
     if (courses === undefined) return;
     let live = true;
     void findNextStep(locale, courses).then((found) => {
-      if (live) setStep(found);
+      if (live) setStep((shown) => shown ?? found);
     });
     return () => {
       live = false;
     };
   }, [courses, locale]);
-  return <StepView step={step} locale={locale} m={m} />;
+  const shown = step !== undefined;
+  useLayoutEffect(() => {
+    if (shown) onShown?.();
+  }, [shown, onShown]);
+  return step ? <StepView step={step} locale={locale} m={m} /> : <p role="status">{m.findingNext}</p>;
 }

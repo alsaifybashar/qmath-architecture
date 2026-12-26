@@ -26,6 +26,13 @@ describe('the next step on the dashboard', () => {
     expect(html({ next: rec('R1') })).not.toContain('NEXT STEP');
   });
 
+  it('does not flash while it is being checked which recommendation opens, but does not wait long', () => {
+    expect(html({ next: undefined })).toContain(`<p role="status">${m.findingNext}</p>`);
+    expect(html({ next: undefined })).not.toContain('NEXT STEP');
+    expect(html({ next: undefined, slow: true })).toContain('NEXT STEP');
+    expect(html({ next: undefined, dashboard: 'failed' })).toContain('NEXT STEP');
+  });
+
   it('names the topic of a recommendation and leads to its practice, also without the catalogue', () => {
     const weak = { ...rec('R1'), type: 'exercise', topicId: 'T1' };
     const catalog = { state: 'ok', data: { locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Limits' }] }] } } as const;
@@ -33,6 +40,18 @@ describe('the next step on the dashboard', () => {
     const bare = html({ next: weak });
     expect(bare).toContain('<p>Because R1</p>');
     expect(bare).toContain('href="/en/practice/C/T1"');
+  });
+
+  it('shows one loading text at a time while the dashboard is slow', () => {
+    const page = html({ dashboard: undefined, next: undefined, slow: true });
+    expect(page).toContain(m.loading);
+    expect(page).toContain('hidden=""');
+    expect(html({ dashboard: undefined, next: null, slow: true })).not.toContain('hidden=""');
+  });
+
+  it('says that it is working after "Remind me tomorrow"', () => {
+    expect(html({ next: rec('R1'), busy: true })).toContain(`<span role="status">${m.findingNext}</span>`);
+    expect(html({ next: rec('R1') })).not.toContain(m.findingNext);
   });
 
   it('is there with the adaptive module down', () => {
@@ -105,10 +124,17 @@ describe('putOff', () => {
     recommendations: async () => (items ? { ok: true as const, body: { items } } : { ok: false as const, status: 503 }),
   });
 
+  const catalog = Promise.resolve({ state: 'error' as const });
+
   it('shows the next other recommendation, or marks it put off', async () => {
-    expect(await putOff(rec('R1'), api(true, [rec('R1'), rec('R2')]))).toEqual(rec('R2'));
-    expect(await putOff(rec('R1'), api(true, [rec('R1')]))).toBe('later');
-    expect(await putOff(rec('R1'), api(true))).toBe('later');
-    expect(await putOff(rec('R1'), api(false))).toBeUndefined();
+    const open = async (items: readonly Recommendation[]) => items[0];
+    expect(await putOff(rec('R1'), 'en', catalog, api(true, [rec('R1'), rec('R2')]), open)).toEqual(rec('R2'));
+    expect(await putOff(rec('R1'), 'en', catalog, api(true, [rec('R1')]), open)).toBe('later');
+    expect(await putOff(rec('R1'), 'en', catalog, api(true), open)).toBe('later');
+    expect(await putOff(rec('R1'), 'en', catalog, api(false), open)).toBeUndefined();
+  });
+
+  it('stays put off when no other recommendation opens', async () => {
+    expect(await putOff(rec('R1'), 'en', catalog, api(true, [rec('R2')]), async () => undefined)).toBe('later');
   });
 });
