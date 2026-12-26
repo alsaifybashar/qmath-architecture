@@ -89,6 +89,17 @@ describe('plotPath', () => {
     ['exp(3*x)', 1],
   ])('draws %s in %d pieces', (fn, pieces) => expect(plotPath(compile(fn, ['x']), -5, 5, {}).d.match(/M/g)).toHaveLength(pieces));
 
+  it.each([
+    ['(x+abs(x))^0.04', -5, 5, 1],
+    ['atan(ln(x))', 0, 5, 1],
+    ['1/ln(x)', 0, 0.5, 1],
+    ['1/(1-ln(x))', 0, 1, 1],
+    ['1/ln(abs(x))', -0.5, 0.5, 1],
+    ['(x+abs(x))^0.04+floor(x/5)', -4, 4, 2],
+  ])('draws the very slow %s on [%d, %d] in %d pieces', (fn, from, to, pieces) =>
+    expect(plotPath(compile(fn, ['x']), from, to, {}).d.match(/M/g)).toHaveLength(pieces),
+  );
+
   it.each([10, 20, 50, 100, 150])('draws floor(x) on ±%d as flat steps, each as wide as it is', (end) => {
     const { d, sx } = plotPath(compile('floor(x)', ['x']), -end, end, {});
     const steps = d.split('M').slice(1).map((step) => step.split('L').map((p) => p.split(' ').map(Number)));
@@ -190,13 +201,13 @@ describe('matrix maths', () => {
     const tips = [{ name: 'e₁', at: [90, -90] as const }, { name: 'e₂', at: [90, -90] as const }, { name: 'v₁', at: [180, -90] as const }];
     const { labels, margin } = tipLabels(tips, 180);
     expect(labels.map((l) => l.names)).toEqual([['e₁', 'e₂'], ['v₁']]);
-    expect(margin).toBeGreaterThanOrEqual(40);
+    expect(margin).toBeGreaterThanOrEqual(30);
     expect(tipLabels(tips.slice(0, 1), 180).margin).toBe(28);
   });
 
   it('keeps every label apart and inside the picture', () => {
     const boxes = ({ labels }: ReturnType<typeof tipLabels>) =>
-      labels.map(({ names, at: [x, y] }) => ({ left: x < 0 ? x - 32 * names.length : x, right: x < 0 ? x : x + 32 * names.length, top: y - 16, bottom: y + 4 }));
+      labels.map(({ names, at: [x, y] }) => ({ left: x < 0 ? x - (33 * names.length - 9) : x, right: x < 0 ? x : x + 33 * names.length - 9, top: y - 16, bottom: y + 4 }));
     const apart = (tips: Parameters<typeof tipLabels>[0]) => {
       const result = tipLabels(tips, 180);
       const edge = 180 + result.margin;
@@ -210,6 +221,10 @@ describe('matrix maths', () => {
     // The matrix [[1, 1], [0, 0]] with the vector [1, 0.5].
     const { labels } = apart([{ name: 'e₁', at: [90, 0] }, { name: 'e₂', at: [90, 0] }, { name: 'v₁', at: [135, 0] }]);
     expect(labels).toEqual([{ names: ['e₁', 'e₂'], at: [98, -6] }, { names: ['v₁'], at: [143, -28] }]);
+
+    // [[-2, -3], [-3, -3]] with [1, 0.5]: e₂ has room beside e₁, so it does not move down to the tip of v₁.
+    const beside = apart([{ name: 'e₁', at: [-60, 90] }, { name: 'e₂', at: [-90, 90] }, { name: 'v₁', at: [-105, 135] }]);
+    expect(beside.labels.map((l) => l.at)).toEqual([[-68, 110], [-98, 110], [-113, 155]]);
 
     const names = ['e₁', 'e₂', 'v₁', 'v₂', 'v₃', 'v₄'];
     for (const [x, y] of [[180, 180], [-180, 180], [180, -180], [-180, -180], [0, 0]] as const)

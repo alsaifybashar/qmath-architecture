@@ -12,7 +12,7 @@ export interface Plotted {
 
 /**
  * The two sides of a jump of f between a and b, or undefined when f is continuous there. Narrowing in on the steepest
- * part keeps shrinking a continuous rise, but not a jump. f is in SVG units: a rise below 1 is too small to see.
+ * part keeps shrinking a continuous rise, however slowly, but not a jump. f is in SVG units: a rise below 1 is too small to see.
  */
 function findJump(f: (x: number) => number, a: number, b: number): [number, number] | undefined {
   let [fa, fb] = [f(a), f(b)];
@@ -26,7 +26,7 @@ function findJump(f: (x: number) => number, a: number, b: number): [number, numb
     if (Math.abs(fm - fa) > Math.abs(fb - fm)) [b, fb] = [mid, fm];
     else [a, fa] = [mid, fm];
   }
-  return Math.abs(fb - fa) > halfway / 2 ? [a, b] : undefined;
+  return Math.abs(fb - fa) > 0.9 * halfway ? [a, b] : undefined;
 }
 
 /**
@@ -167,8 +167,8 @@ export function tipLabels(tips: readonly { name: string; at: Pair }[], half: num
     if (near) near.names.push(name);
     else groups.push({ names: [name], at });
   }
-  // At font size 20 a name with its comma is less than 32 wide, and a row less than 20 high.
-  const width = (names: string[]) => 32 * names.length;
+  // At font size 20 a name is less than 24 wide, a comma with its space 9, and a row less than 20 high.
+  const width = (names: string[]) => 33 * names.length - 9;
   const left = ({ names, at: [x] }: { names: string[]; at: Pair }) => (x < 0 ? x - width(names) : x);
   const labels: { names: string[]; at: Pair }[] = [];
   for (const { names, at: [tipX, tipY] } of groups.sort((a, b) => Math.abs(a.at[1]) - Math.abs(b.at[1]))) {
