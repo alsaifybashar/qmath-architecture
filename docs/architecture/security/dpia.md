@@ -69,6 +69,7 @@ From README §11.5, enforced as described in [`retention.md`](../../operations/r
 | Backups: Supabase daily / off-site dumps / PITR | 7 / 35 / 7 days (PITR from about 10k students) | Supabase plan; S3 lifecycle |
 | GDPR exports | 7 days | `gdpr-exports` job (D-05) |
 | Tutor Q&A text; billing invoice references | 180 days; 7 years minimised | Off at launch |
+| Billing: cancellation of an erasure request (IDs and times only) | 35 days | Erasure handler; `billing-retention`. Off at launch |
 
 ## 5. Recipients and subprocessors
 
