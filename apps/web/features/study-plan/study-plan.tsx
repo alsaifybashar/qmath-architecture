@@ -86,9 +86,8 @@ export function StudyPlan({ locale, exam, onClose }: { locale: Locale; exam: Pla
   function planMessage(): string {
     if (basis === undefined) return m.loading;
     if (basis.state === 'signedOut') return '';
-    if (basis.state === 'gone' && work.saved.size > 0) return `${m.gone} ${m.done(work.saved.size)}`;
+    if (basis.state === 'gone' || noDay) return `${noDay ? m.noDay : m.gone}${work.saved.size > 0 ? ` ${m.done(work.saved.size)}` : ''}`;
     if (basis.state !== 'ready') return m[basis.state];
-    if (noDay) return m.noDay;
     if (basis.lessons.length === 0) return (basis.closed > 0 ? m.noneOpen : m.allDone)(basis.course);
     if (lessons === undefined) return m.noProgress;
     if (weekdays.length === 0) return m.chooseWeekday;

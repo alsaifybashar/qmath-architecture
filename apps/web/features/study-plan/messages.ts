@@ -43,7 +43,7 @@ const en = {
   signIn: 'Your sign-in has ended. Sign in and open the plan again. It then shows the sessions that you already have.',
   done: (saved: number) => `${n(saved, 'study session is', 'study sessions are')} saved in your planner.`,
   removed: (removed: number) => `${n(removed, 'old session is', 'old sessions are')} deleted.`,
-  changed: 'The exam date, your study sessions or the day have changed since you saw this plan. Nothing more was saved. Look at the new plan before you save.',
+  changed: 'The exam date, your study sessions or the day have changed since you saw this plan. Nothing more was saved or deleted. This is the plan made again: look at it before you save.',
   more: (rest: number) => ` + ${rest} more`,
 };
 
@@ -88,7 +88,7 @@ const sv: typeof en = {
   signIn: 'Du är inte längre inloggad. Logga in och öppna planen igen. Då visar den passen som du redan har.',
   done: (saved) => `${n(saved, 'studiepass är sparat', 'studiepass är sparade')} i din planering.`,
   removed: (removed) => `${n(removed, 'gammalt pass är borttaget', 'gamla pass är borttagna')}.`,
-  changed: 'Provdatumet, dina studiepass eller dagen har ändrats sedan du såg planen. Inget mer har sparats. Titta på den nya planen innan du sparar.',
+  changed: 'Provdatumet, dina studiepass eller dagen har ändrats sedan du såg planen. Inget mer har sparats eller tagits bort. Planen är gjord på nytt: titta på den innan du sparar.',
   more: (rest) => ` + ${rest} till`,
 };
 

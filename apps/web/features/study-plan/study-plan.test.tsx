@@ -293,9 +293,9 @@ describe('the study plan of an exam date', () => {
     expect([...document.querySelectorAll('.qm-study-plan button')].map((b) => b.textContent)).toEqual([m.close]);
   });
 
-  it('says so when it cannot check whether the student can open the premium lessons', async () => {
+  it.each([401, 503])('keeps the premium lessons and says so when it cannot check whether the student can open them (%i)', async (answer) => {
     lessons = [lesson(2), lesson(3, { premium: true, bundlePath: '/content/v1/premium/en/x.json' })];
-    premium = 503;
+    premium = answer;
     await open();
     expect(text()).toContain(m.unchecked(1));
     expect(status()).toBe(m.summary(2, 2));
@@ -324,6 +324,39 @@ describe('the study plan of an exam date', () => {
     await click(button(m.cancel) ? m.cancel : m.close);
     expect(shown()).toEqual(change ? ['Final'] : []);
     expect(document.activeElement?.textContent).toBe(message === m.gone ? pm.itemsHeading : m.open);
+  });
+
+  it.each([
+    ['moved', { dueAt: new Date(2027, 0, 6, 9).toISOString() }, `${m.changed} ${m.summary(2, 3)}`],
+    ['moved to tomorrow', { dueAt: new Date(2027, 0, 2, 9).toISOString() }, `${m.noDay} ${m.done(3)}`],
+    ['deleted', undefined, `${m.gone} ${m.done(3)}`],
+  ])('deletes nothing and reports no success when the exam was %s during the saves', async (_, change, message) => {
+    items = [exam, session('A')];
+    fault = (method, nth) => {
+      if (method === 'POST' && nth === 2) items = items.flatMap((i) => (i.itemId !== 'EXAM' ? [i] : change ? [{ ...i, ...change }] : []));
+      return undefined;
+    };
+    await open();
+    await tick(m.replace(1));
+    await click(m.save);
+    expect(posts).toHaveLength(3);
+    expect(deleted).toEqual([]);
+    expect(status()).toBe(message);
+    if (message.startsWith(m.changed)) expect(text()).toContain(m.oldHeading(4));
+  });
+
+  it('notices an exam that moved during the saves also without old sessions, and is done when only that last look fails', async () => {
+    let reads = 0;
+    await open();
+    before = () => {
+      if (++reads === 2) items = items.map((i) => (i.itemId === 'EXAM' ? { ...i, dueAt: new Date(2027, 0, 6, 9).toISOString() } : i));
+    };
+    await click(m.save);
+    expect(status()).toBe(`${m.changed} ${m.summary(2, 3)}`);
+    reads = 0;
+    before = () => (++reads === 2 ? Promise.reject(new TypeError('offline')) : undefined);
+    await click(m.save);
+    expect(status()).toBe(m.done(2));
   });
 
   it('stops a retry when the exam was deleted, and says what is saved', async () => {
@@ -398,6 +431,7 @@ describe('the study plan of an exam date', () => {
     expect(shown()).toEqual(['Other']);
     expect(text()).toContain(m.heading('Final'));
     await click(m.cancel);
+    expect(document.activeElement?.textContent).toBe(pm.itemsHeading);
     expect(button(`${m.open}: Other`)?.disabled).toBe(false);
     expect(text()).toBe('');
   });

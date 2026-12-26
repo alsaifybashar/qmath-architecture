@@ -121,8 +121,11 @@ export async function savePlan(
   const now = new Date();
   const items = await read(now);
   if (typeof items === 'number') return items;
-  const exam = examIn(items, itemId, now);
-  if (exam?.dueAt !== dueAt || exam.courseId !== courseId) return 'changed';
+  const examChanged = (list: readonly PlannerItem[], at: Date) => {
+    const exam = examIn(list, itemId, at);
+    return exam?.dueAt !== dueAt || exam.courseId !== courseId;
+  };
+  if (examChanged(items, now)) return 'changed';
   const unseen = sessionsIn(items, courseId).filter((i) => !seen.old.some((o) => o.itemId === i.itemId));
   // A request without an answer may have been saved, and the server forgets its key after 24 hours.
   for (const s of sessions) {
@@ -141,10 +144,11 @@ export async function savePlan(
     work.saved.set(s.key, r.body);
     onStep();
   }
-  if (old.length === 0) return 'ok';
   const at = new Date();
   const latest = await read(at);
-  if (typeof latest === 'number') return latest;
+  // Without old sessions nothing is left to do: every session is saved.
+  if (typeof latest === 'number') return old.length === 0 ? 'ok' : latest;
+  if (examChanged(latest, at)) return 'changed';
   const open = openIn(latest, courseId, at);
   for (const o of old) {
     if (work.sent.has(o.itemId) && Date.parse(o.dueAt) > at.getTime() && !latest.some((i) => i.itemId === o.itemId)) work.removed.add(o.itemId);

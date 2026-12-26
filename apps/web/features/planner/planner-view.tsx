@@ -89,7 +89,8 @@ export function PlannerView({ locale }: { locale: Locale }) {
 
   function closePlan(itemId: string, { saved, removed }: Work, gone: boolean) {
     setPlanning(undefined);
-    if (gone || saved.size + removed.size > 0) heading.current?.focus();
+    const listed = Array.isArray(items) && items.some((i) => i.itemId === itemId);
+    if (gone || !listed || saved.size + removed.size > 0) heading.current?.focus();
     else setPlanClosed(itemId);
     edits.current++;
     const added = [...saved.values()];
