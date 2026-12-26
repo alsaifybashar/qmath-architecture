@@ -1,7 +1,7 @@
 'use client';
 
-import { lazy, Suspense, useMemo, type ComponentType } from 'react';
-import { renderMarkdown } from './markdown.js';
+import { lazy, Suspense, useMemo, type ComponentType, type ReactNode } from 'react';
+import { renderLesson, renderMarkdown, type LessonHeading } from './markdown.js';
 import { renderMessages, type RenderLocale } from './messages.js';
 import { splitBody } from './split-body.js';
 import { parseWidget, widgetKey, type Widget } from './widgets/registry.js';
@@ -43,15 +43,36 @@ function WidgetSlot({ raw, locale, preview }: { raw: unknown; locale: RenderLoca
 
 /**
  * A lesson body: sanitised Markdown with KaTeX, and its widgets. The student app and the admin CMS preview both use it;
- * `preview` also lists why a widget was refused.
+ * `preview` also lists why a widget was refused. `contents` draws the list of headings above the text, and gives the headings
+ * their IDs: only for a page with one body.
  */
-export function LessonBody({ markdown, widgets = [], locale, preview = false }: { markdown: string; widgets?: readonly unknown[]; locale: RenderLocale; preview?: boolean }) {
-  const parts = useMemo(() => splitBody(renderMarkdown(markdown), widgets.length), [markdown, widgets.length]);
+export function LessonBody({
+  markdown,
+  widgets = [],
+  locale,
+  preview = false,
+  contents,
+}: {
+  markdown: string;
+  widgets?: readonly unknown[];
+  locale: RenderLocale;
+  preview?: boolean;
+  contents?: (headings: LessonHeading[]) => ReactNode;
+}) {
+  const withIds = contents !== undefined;
+  const { parts, headings } = useMemo(() => {
+    const { html, headings } = withIds ? renderLesson(markdown, locale) : { html: renderMarkdown(markdown, locale), headings: [] };
+    // The React inside Next.js 15 writes the HTML again when this object is a new one, and the focused heading and an opened answer would be gone.
+    return { headings, parts: splitBody(html, widgets.length).map((part) => ('html' in part ? { __html: part.html } : part)) };
+  }, [markdown, widgets.length, withIds, locale]);
   return (
-    <div className="qm-lesson-body">
-      {parts.map((part, i) =>
-        'html' in part ? <div key={i} dangerouslySetInnerHTML={{ __html: part.html }} /> : <WidgetSlot key={i} raw={widgets[part.widget]} locale={locale} preview={preview} />,
-      )}
-    </div>
+    <>
+      {contents?.(headings)}
+      <div className="qm-lesson-body">
+        {parts.map((part, i) =>
+          '__html' in part ? <div key={i} dangerouslySetInnerHTML={part} /> : <WidgetSlot key={i} raw={widgets[part.widget]} locale={locale} preview={preview} />,
+        )}
+      </div>
+    </>
   );
 }

@@ -1,9 +1,10 @@
+import { LessonBody } from '@qmath/render';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import type { Loaded } from '../lessons/bundles';
 import { searchMessages } from './messages';
-import { findLessons, fold, isSearchFile, searchPath, type SearchFile, type SearchLesson } from './search';
+import { findLessons, fold, isSearchFile, lessonsOfTopic, searchPath, type SearchFile, type SearchLesson } from './search';
 
 const bundle = vi.hoisted(() => ({ search: undefined as unknown }));
 vi.mock('../lessons/use-bundle', () => ({
@@ -11,7 +12,7 @@ vi.mock('../lessons/use-bundle', () => ({
 }));
 vi.mock('../lessons/use-progress', () => ({ useProgress: () => [undefined, () => undefined] }));
 const { CourseCatalog } = await import('../lessons/views');
-const { loadMarkdown, SearchResults } = await import('./views');
+const { loadRenderer, SearchResults } = await import('./views');
 
 const lesson = (lessonId: string, title: string, topics: string[] = [], headings: string[] = []): SearchLesson => ({ lessonId, courseId: 'C1', title, premium: false, topics, headings });
 const lessons = [
@@ -46,6 +47,35 @@ describe('findLessons', () => {
   });
 });
 
+describe('lessonsOfTopic', () => {
+  const premium = (l: SearchLesson): SearchLesson => ({ ...l, premium: true });
+  const find = (list: SearchLesson[], topic: string, billing = false) => lessonsOfTopic(list, 'C1', topic, billing).map((l) => l.lessonId);
+  const many = ['L5', 'L4', 'L3', 'L2', 'L1'].map((id) => lesson(id, id, ['Kedjeregeln', 'Derivator']));
+
+  it('gives every lesson with the topic, in the order of the file', () => {
+    expect(find(many, 'Derivator')).toEqual(['L5', 'L4', 'L3', 'L2', 'L1']);
+    expect(find(many, 'Integraler')).toEqual([]);
+  });
+
+  it('compares the course and the full name', () => {
+    const list = [{ ...lesson('L0', 'x', ['Derivator']), courseId: 'C2' }, lesson('L1', 'Derivator', ['Derivator av högre ordning'], ['Derivator']), lesson('L2', 'x', ['Derivator'])];
+    expect(find(list, 'Derivator')).toEqual(['L2']);
+    expect(find(list, 'Derivator av')).toEqual([]);
+  });
+
+  it('allows for capitals, spaces and how an accent is typed, but not for another letter', () => {
+    const list = [lesson('L1', 'x', ['Gränsvärden  i\u00a0oändligheten '])];
+    expect(find(list, 'gra\u0308nsva\u0308rden i oändligheten')).toEqual(['L1']);
+    expect(find(list, 'Gransvarden i oandligheten')).toEqual([]);
+  });
+
+  it('leaves out premium lessons while billing is off, else puts them last', () => {
+    const list = [premium(lesson('P1', 'x', ['Derivator'])), lesson('L1', 'x', ['Derivator']), { ...lesson('P2', 'x', ['Derivator']), premium: undefined as never }];
+    expect(find(list, 'Derivator')).toEqual(['L1']);
+    expect(find(list, 'Derivator', true)).toEqual(['L1', 'P1', 'P2']);
+  });
+});
+
 describe('the search file', () => {
   it('is next to the catalogue and is refused when malformed', () => {
     expect(searchPath('sv')).toBe('/content/v1/sv/search.json');
@@ -73,21 +103,33 @@ describe('search on the course page', () => {
     expect(html).toContain('Calculus');
   });
 
-  const results = (Markdown: Awaited<ReturnType<typeof loadMarkdown>>) =>
-    renderToStaticMarkup(<SearchResults locale="sv" lessons={findLessons(lessons, 'bevis')} courseTitles={new Map([['C1', 'Calculus']])} Markdown={Markdown} />);
+  const results = (renderer: Awaited<ReturnType<typeof loadRenderer>>, found = findLessons(lessons, 'bevis')) =>
+    renderToStaticMarkup(<SearchResults locale="sv" lessons={found} courseTitles={new Map([['C1', 'Calculus']])} renderer={renderer} />);
 
-  it('renders the headings as Markdown once the renderer has loaded', () => {
-    expect(results(({ text }) => <i>{text}</i>)).toContain('<i>Bevis</i>');
+  it('links each heading to the ID it has in the lesson, with its maths drawn and its own links left out', async () => {
+    const headings = ['Bevis för $x^2$', 'Översikt', '[Källa](https://example.org) <b>'];
+    const html = results(await loadRenderer(), [lesson('L2', 'Kedjeregeln', [], headings)]);
+    const lessonHtml = renderToStaticMarkup(<LessonBody markdown={headings.map((h) => `## ${h}`).join('\n\n')} locale="sv" contents={() => null} />);
+    const hrefs = [...html.matchAll(/<a href="([^"]*)"/g)].map((a) => a[1] ?? '');
+    expect(hrefs.shift()).toBe('/sv/courses/C1/lessons/L2');
+    expect(hrefs).toHaveLength(3);
+    for (const href of hrefs) {
+      const [path, id] = href.split('#');
+      expect(path).toBe('/sv/courses/C1/lessons/L2');
+      expect(lessonHtml).toContain(`<h2 id="${id}">`);
+    }
+    expect(html).toContain('class="katex"');
+    expect(html).toContain('Källa &lt;b&gt;');
   });
 
   it('shows plain headings, and never throws, when the renderer cannot load', async () => {
-    vi.doMock('../exams/stem', () => {
+    vi.doMock('@qmath/render', () => {
       throw new Error('offline');
     });
-    const renderer = await loadMarkdown();
-    vi.doUnmock('../exams/stem');
+    const renderer = await loadRenderer();
+    vi.doUnmock('@qmath/render');
     expect(renderer).toBeUndefined();
-    expect(results(renderer)).toContain('I lektionen: Bevis');
+    expect(results(renderer)).toContain('I lektionen: Bevis</p>');
   });
 
   it('links a result to its lesson, with its course, topics and headings', () => {

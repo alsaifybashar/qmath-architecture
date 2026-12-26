@@ -1,9 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { plannerApi, sortItems, type ApiResult, type Habits, type PlannerItem } from './api';
+import { catalogPath, courseHref, isCatalog, type Catalog, type Loaded } from '../lessons/bundles';
+import { useBundle } from '../lessons/use-bundle';
+import { isAhead } from '../readiness/api';
+import { studyPlanMessages } from '../study-plan/messages';
+import type { Made, Work } from '../study-plan/api';
+import { StudyPlan } from '../study-plan/study-plan';
+import { plannerApi, readItems, sortItems, type ApiResult, type Habits, type PlannerItem } from './api';
 import { CalendarFeed } from './calendar-feed';
 import { ItemForm } from './item-form';
 import { plannerMessages, type PlannerMessages } from './messages';
@@ -39,23 +45,66 @@ function HabitChain({ habits, locale, m }: { habits: Habits; locale: Locale; m: 
   );
 }
 
+/** Its line is there before the catalogue is, so that the rows below do not move when the link arrives. */
+function CourseLink({ catalog, courseId, locale }: { catalog: Loaded<Catalog>; courseId: string; locale: Locale }) {
+  const course = catalog.state === 'ok' ? catalog.data.courses.find((c) => c.courseId === courseId) : undefined;
+  return <div className="qm-planner-course">{course ? <a href={courseHref(locale, courseId)}>{course.title}</a> : null}</div>;
+}
+
 /** The study planner (FR-PLN-01..04): habit chain and streak, and planner items with create, edit, done and delete. */
 export function PlannerView({ locale }: { locale: Locale }) {
   const m = plannerMessages(locale);
+  const catalog = useBundle(catalogPath(locale), isCatalog);
   const [items, setItems] = useState<PlannerItem[] | 'signedOut' | 'failed'>();
+  const [partial, setPartial] = useState(false);
   const [habits, setHabits] = useState<Habits>();
   const [editing, setEditing] = useState<string>();
+  // The item itself, so that its panel and a running save stay on the page when the exam date is gone from the list.
+  const [planning, setPlanning] = useState<PlannerItem>();
+  // The exam date whose plan was closed without a change: its button gets the focus back.
+  const [planClosed, setPlanClosed] = useState<string>();
+  // Kept here, so that a plan that is opened again still knows what the last one saved.
+  const made = useRef<Made>(new Map()).current;
+  const heading = useRef<HTMLHeadingElement>(null);
   const [notice, setNotice] = useState<string>();
   const [pending, setPending] = useState<string>();
 
-  const load = useCallback(() => {
-    void plannerApi.items().then((r) => setItems(!r.ok ? loadFailure(r.status) : Array.isArray(r.body?.items) ? r.body.items : 'failed'));
-    void plannerApi.habits().then((r) => r.ok && setHabits(r.body));
+  // Counts the changes made on this page: a list that was read before the last one is out of date.
+  const edits = useRef(0);
+  const listed = useRef(false);
+  const loadItems = useCallback(async () => {
+    for (;;) {
+      const at = edits.current;
+      const { items: read, whole, status } = await readItems();
+      if (at !== edits.current) continue;
+      const next = status !== undefined && read.length === 0 ? loadFailure(status) : read;
+      // A list on the page is kept when the new one could not be read, or only in part.
+      if (listed.current && status !== undefined && next !== 'signedOut') return;
+      listed.current = Array.isArray(next);
+      setPartial(!whole);
+      return setItems(next);
+    }
   }, []);
+  const load = useCallback(() => {
+    void loadItems();
+    void plannerApi.habits().then((r) => r.ok && setHabits(r.body));
+  }, [loadItems]);
   useEffect(load, [load]);
 
   function replace(next: PlannerItem) {
     setItems((list) => (Array.isArray(list) ? list.map((i) => (i.itemId === next.itemId ? next : i)) : list));
+  }
+
+  function closePlan(itemId: string, { saved, removed }: Work, gone: boolean) {
+    setPlanning(undefined);
+    const listed = Array.isArray(items) && items.some((i) => i.itemId === itemId);
+    if (gone || !listed || saved.size + removed.size > 0) heading.current?.focus();
+    else setPlanClosed(itemId);
+    edits.current++;
+    const added = [...saved.values()];
+    setItems((list) => (Array.isArray(list) ? [...list.filter((i) => !added.some((a) => a.itemId === i.itemId)), ...added].filter((i) => !removed.has(i.itemId)) : list));
+    // The planner may have more: a request without an answer, or a change in another tab that the plan found.
+    void loadItems();
   }
 
   async function act<T>(result: Promise<ApiResult<T>>, apply: (body: T) => void, id?: string): Promise<boolean> {
@@ -63,6 +112,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
     const r = await result;
     setPending(undefined);
     if (r.ok) {
+      edits.current++;
       apply(r.body);
       setNotice(undefined);
     } else {
@@ -72,33 +122,53 @@ export function PlannerView({ locale }: { locale: Locale }) {
     return r.ok;
   }
 
+  // Rows move and give way to a form or a plan, so the second click of a double click could hit another button, such as Delete.
+  function ignoreSecondClick(event: MouseEvent) {
+    if (event.detail < 2 || !(event.target as Element).closest('button')) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   if (items === undefined) return <p role="status">{m.loading}</p>;
   if (items === 'signedOut') return <SignInPrompt locale={locale} />;
   if (items === 'failed') return <p className="qm-notice">{m.unavailable}</p>;
-  const now = new Date().toISOString();
+  const shown = planning && !items.some((i) => i.itemId === planning.itemId) ? [...items, planning] : items;
+  const plan = studyPlanMessages(locale);
+  const today = new Date();
+  const now = today.toISOString();
   const when = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
   return (
     <div className="qm-planner">
       {habits ? <HabitChain habits={habits} locale={locale} m={m} /> : null}
       <section aria-labelledby="qm-items" className="qm-panel qm-planner-panel">
-        <h2 id="qm-items">{m.itemsHeading}</h2>
+        <h2 id="qm-items" ref={heading} tabIndex={-1}>
+          {m.itemsHeading}
+        </h2>
         <p role="status">{notice}</p>
+        {partial ? (
+          <p role="status" className="qm-notice">
+            {m.partial}
+          </p>
+        ) : null}
         {items.length === 0 ? <p>{m.noItems}</p> : null}
-        <ul className="qm-planner-items">
-          {sortItems(items).map((item) => (
+        <ul className="qm-planner-items" onClickCapture={ignoreSecondClick}>
+          {sortItems(shown).map((item) => (
             <li key={item.itemId} data-completed={item.completed}>
               {editing === item.itemId ? (
                 <ItemForm
                   m={m}
+                  catalog={catalog}
                   item={item}
                   onCancel={() => setEditing(undefined)}
-                  onSubmit={({ title, dueAt, reminders }) =>
-                    act(plannerApi.update(item.itemId, { title, dueAt, reminders }), (next) => {
+                  onSubmit={({ title, dueAt, reminders, courseId }) =>
+                    act(plannerApi.update(item.itemId, { title, dueAt, reminders, ...(courseId === undefined ? {} : { courseId }) }), (next) => {
                       replace(next);
                       setEditing(undefined);
                     })
                   }
                 />
+              ) : planning?.itemId === item.itemId ? (
+                <StudyPlan locale={locale} exam={item} made={made} onClose={(work, gone) => closePlan(item.itemId, work, gone)} />
               ) : (
                 <>
                   <div className="qm-planner-what">
@@ -108,6 +178,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
                       <time dateTime={item.dueAt}>{when.format(new Date(item.dueAt))}</time>
                       {item.completed ? <span className="qm-planner-done">{m.completed}</span> : item.dueAt < now ? <span className="qm-planner-overdue">{m.overdue}</span> : null}
                     </div>
+                    {item.courseId === undefined ? null : <CourseLink catalog={catalog} courseId={item.courseId} locale={locale} />}
                   </div>
                   <span className="qm-planner-actions">
                     {item.completed ? null : (
@@ -123,6 +194,12 @@ export function PlannerView({ locale }: { locale: Locale }) {
                         <button type="button" aria-label={`${m.edit}: ${item.title}`} onClick={() => setEditing(item.itemId)}>
                           {m.edit}
                         </button>
+                        {item.type === 'examDate' && item.courseId !== undefined && isAhead(item, today) ? (
+                          // One plan at a time: two could save sessions for the same days.
+                          <button type="button" aria-label={`${plan.open}: ${item.title}`} autoFocus={planClosed === item.itemId} disabled={planning !== undefined} onClick={() => setPlanning(item)}>
+                            {plan.open}
+                          </button>
+                        ) : null}
                       </>
                     )}
                     <button
@@ -143,7 +220,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
       <div className="qm-planner-side">
         <section aria-labelledby="qm-new-item" className="qm-panel qm-planner-panel">
           <h2 id="qm-new-item">{m.newItem}</h2>
-          <ItemForm m={m} onSubmit={(body) => act(plannerApi.create(body), (created) => setItems((list) => (Array.isArray(list) ? [...list, created] : list)))} />
+          <ItemForm m={m} catalog={catalog} onSubmit={(body) => act(plannerApi.create(body), (created) => setItems((list) => (Array.isArray(list) ? [...list.filter((i) => i.itemId !== created.itemId), created] : list)))} />
         </section>
         <CalendarFeed m={m} locale={locale} />
       </div>

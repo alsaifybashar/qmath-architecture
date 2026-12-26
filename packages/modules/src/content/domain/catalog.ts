@@ -14,7 +14,7 @@ export interface CatalogRow {
   /** In the requested locale; null for a course saved without a title. */
   title: string | null;
   premium: boolean;
-  topics: { topicId: string; title: string }[];
+  topics: { topicId: string; title: string; hasExercises: boolean }[];
 }
 export interface OutlineCourse {
   id: string;

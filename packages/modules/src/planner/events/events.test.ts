@@ -56,16 +56,21 @@ describe('planner handlers (events.md §3, §5)', () => {
     expect(calls.find((c) => c.text.includes('insert into planner.habit_days'))?.values[2]).toBe('2026-12-13');
   });
 
-  it('pauses reminders on user.deletion.requested and resumes only for the same request', async () => {
+  // Which event wins is decided in SQL: test/integration/planner/events.test.ts runs every order.
+  it('a request pauses and a cancellation is stored and resumes only its own request, both under the lock of the student', async () => {
+    const at = eventFixtures['user.deletion.requested'].meta.occurredAt;
     const paused = recorder();
     await run('user.deletion.requested', paused.tx, { data: { erasureRequestId: 'er_2' } });
-    expect(paused.calls[0]?.text).toContain('insert into planner.reminder_pauses');
-    expect(paused.calls[0]?.values).toEqual([USER, 'b2c', 'er_2']);
+    expect(paused.calls.map((c) => c.values)).toEqual([[USER], [USER, 'b2c', 'er_2', at]]);
+    expect(paused.calls[0]?.text).toContain('pg_advisory_xact_lock');
+    expect(paused.calls[1]?.text).toContain('insert into planner.reminder_pauses');
 
     const resumed = recorder();
     await run('user.deletion.cancelled', resumed.tx, { data: { erasureRequestId: 'er_1' } });
-    expect(resumed.calls[0]?.text).toContain('erasure_request_id = $2');
-    expect(resumed.calls[0]?.values).toEqual([USER, 'er_1']);
+    expect(resumed.calls.map((c) => c.values)).toEqual([[USER], [USER, 'b2c', 'er_1', eventFixtures['user.deletion.cancelled'].meta.occurredAt], [USER, 'er_1']]);
+    expect(resumed.calls[0]?.text).toContain('pg_advisory_xact_lock');
+    expect(resumed.calls[1]?.text).toContain('insert into planner.erasure_cancellations');
+    expect(resumed.calls[2]?.text).toContain('delete from planner.reminder_pauses');
   });
 
   it('user.updated and profile.mastery.updated change nothing', async () => {
@@ -79,7 +84,7 @@ describe('planner handlers (events.md §3, §5)', () => {
   it('user.deleted erases every planner row, the outbox rows and writes the tombstone, then gdpr.erasure.completed', async () => {
     const { tx, calls, outbox } = recorder((text) => (text.includes('erase_outbox') ? [{ n: 2 }] : text.includes('count(*)') ? [{ n: 1 }] : []));
     await run('user.deleted', tx);
-    for (const table of ['reminders', 'items', 'habit_days', 'streaks', 'ical_tokens', 'reminder_pauses', 'idempotency_keys']) {
+    for (const table of ['reminders', 'items', 'habit_days', 'streaks', 'ical_tokens', 'reminder_pauses', 'erasure_cancellations', 'idempotency_keys']) {
       expect(calls.some((c) => new RegExp(`delete from "?planner"?\\.${table} where user_id = \\$1`).test(c.text)), table).toBe(true);
     }
     expect(calls.some((c) => c.text.includes('tombstones'))).toBe(true);

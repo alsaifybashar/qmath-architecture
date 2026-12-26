@@ -21,7 +21,12 @@ export interface AttemptView {
   /** Being submitted: what is typed now would not be graded. */
   locked: boolean;
   submitProblem?: Problem | undefined;
+  /** The time is up and the last retries have ended: an answer that still waits is not saved. */
+  retriesOver: boolean;
 }
+
+/** `notSaved`: what the student sees is not what will be graded (notSavedReason). */
+export type AnswerState = 'answered' | 'unanswered' | 'notSaved';
 
 export type Question = 'submit' | 'notSaved' | 'saveFailed';
 
@@ -44,7 +49,7 @@ export function createAttemptSession(
   onClosed: () => void,
   { api = examsApi, storage }: { api?: Pick<typeof examsApi, 'state' | 'save' | 'submit'>; storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> } = {},
 ) {
-  let view: AttemptView = { drafts: {}, onServer: new Set(), refused: new Set(), replaced: new Set(), sync: 'saved', locked: false };
+  let view: AttemptView = { drafts: {}, onServer: new Set(), refused: new Set(), replaced: new Set(), sync: 'saved', locked: false, retriesOver: false };
   let questions: ExamQuestion[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let saving: Promise<void> = Promise.resolve();
@@ -94,6 +99,10 @@ export function createAttemptSession(
   }
 
   const reasonFor = (questionId: string) => notSavedReason(typeOf(questionId), view.drafts[questionId], view.onServer.has(questionId), view.refused.has(questionId));
+  function stateOf(questionId: string): AnswerState {
+    if (reasonFor(questionId) !== undefined || (view.retriesOver && pending.has(questionId))) return 'notSaved';
+    return toAnswer(typeOf(questionId), view.drafts[questionId]) === undefined ? 'unanswered' : 'answered';
+  }
   const notSaved = () => questions.map((q) => q.questionId).filter((id) => reasonFor(id) !== undefined);
 
   /** Saves one answer. Runs its follow-up at once, so an edit made meanwhile is always told apart from the sent answer. */
@@ -182,7 +191,9 @@ export function createAttemptSession(
       }
     };
     await Promise.race([retry(), sleep(Math.max(0, until - performance.now()))]);
-    if (!closed) await post();
+    if (closed) return;
+    set({ retriesOver: true });
+    await post();
   }
 
   return {
@@ -192,9 +203,15 @@ export function createAttemptSession(
       return () => void listeners.delete(listener);
     },
     reasonFor,
+    stateOf,
     notSaved,
     /** How many questions have no answer at all: neither in the field nor on the server. */
-    unanswered: () => questions.filter(({ questionId, type }) => reasonFor(questionId) === undefined && toAnswer(type, view.drafts[questionId]) === undefined).length,
+    unanswered: () => questions.filter((q) => stateOf(q.questionId) === 'unanswered').length,
+    /** After the time and the last retries: how many typed answers the server has not confirmed. 0 while none waits and the submit has not failed. */
+    unconfirmed: () =>
+      view.retriesOver && (pending.size > 0 || view.submitProblem !== undefined)
+        ? questions.filter(({ questionId: id }) => stateOf(id) === 'notSaved' && reasonFor(id) !== 'empty').length
+        : 0,
     timeUp,
 
     async load() {

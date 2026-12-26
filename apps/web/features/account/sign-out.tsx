@@ -11,7 +11,7 @@ const forget = () => {
 
 /**
  * Lessons waiting to be saved and unsent answers leave the device with the student.
- * shortcut: a form sent before hydration skips this; the next student who opens a course deletes the lesson entry, unsent, but answer drafts stay.
+ * shortcut: a form sent before hydration skips this; the next student who opens a course deletes the lesson entry, unsent, and on a page with exercises the answers and sets. Exam drafts stay.
  */
 export function SignOut({ label }: { label: string }) {
   return (

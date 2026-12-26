@@ -32,19 +32,29 @@ export function billingEventHandlers(deps: { writeExportPart: WriteExportPart; s
 
     // No renewal during the 7-day grace (events.md §6.1). The resulting customer.subscription.deleted webhook updates
     // the subscription and emits subscription.changed through the Stripe processor, the only writer of that state.
+    // The request can arrive after its cancellation, or while that one still waits in the queue, so it leaves alone what
+    // Stripe created after it. The same second counts as before: a student cannot be back that fast.
     'user.deletion.requested': async (event, { tx, sideEffects }) => {
       if (!sideEffects) return;
       const { rows } = await tx.query<{ stripe_subscription_id: string }>(
-        `select stripe_subscription_id from billing.subscriptions where user_id = $1 and status <> 'canceled'`,
-        [event.data.userId],
+        `select stripe_subscription_id from billing.subscriptions
+          where user_id = $1 and status <> 'canceled' and (stripe_created_at is null or stripe_created_at <= $3::timestamptz)
+            and not exists (select 1 from billing.erasure_cancellations where user_id = $1 and erasure_request_id = $2)`,
+        [event.data.userId, event.data.erasureRequestId, event.meta.occurredAt],
       );
       for (const r of rows) {
         await deps.stripe.cancelSubscription(r.stripe_subscription_id, `gdpr-cancel:${event.meta.eventId}:${r.stripe_subscription_id}`);
       }
     },
 
-    // A canceled Stripe subscription cannot be resumed; the student subscribes again through Checkout.
-    'user.deletion.cancelled': async () => undefined,
+    // A canceled Stripe subscription cannot be resumed; the student subscribes again through Checkout. The cancellation is
+    // state, so a replay stores it too.
+    'user.deletion.cancelled': async (event, { tx }) => {
+      await tx.query(
+        'insert into billing.erasure_cancellations (user_id, tenant_id, erasure_request_id) values ($1, $2, $3) on conflict do nothing',
+        [event.data.userId, event.meta.tenantId, event.data.erasureRequestId],
+      );
+    },
 
     // Deleting the Stripe customer also cancels its subscriptions and removes the email and name Stripe holds.
     'user.deleted': async (event, { tx, sideEffects }) => {

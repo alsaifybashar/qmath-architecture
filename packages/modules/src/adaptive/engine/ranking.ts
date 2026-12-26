@@ -49,7 +49,7 @@ export function rankRecommendations(
   topics: readonly TopicState[],
   items: readonly ContentItem[],
   hidden: ReadonlySet<string>,
-  attempted: ReadonlySet<string>,
+  attempted: Pick<ReadonlySet<string>, 'has'>,
   today: string,
 ): Recommendation[] {
   const byId = (a: { itemId: string }, b: { itemId: string }) => a.itemId.localeCompare(b.itemId);

@@ -1,3 +1,35 @@
+/* Only the titles and the list of the test itself: the formula in a card looks as on the sheet, and may hold a list too. */
+/* A long formula scrolls inside its title or box. The padding keeps its height. */
+.qm-formula-test > h2,
+.qm-formula-again > li > span {
+  padding-block: var(--qm-space-1);
+  overflow: auto hidden;
+  overflow-wrap: anywhere;
+}
+
+.qm-formula-test .qm-formula {
+  overflow: auto hidden;
+}
+
+.qm-formula-test > h2 {
+  margin-block: var(--qm-space-4) var(--qm-space-2);
+  scroll-margin-top: var(--qm-space-4);
+}
+
+.qm-formula-again > li > span {
+  display: block;
+}
+
+.qm-formula-again > li > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.qm-formula-print {
+  display: none;
+}
+
 /* Loaded by the formula sheet only, so the print rules may name the shell. */
 @page {
   size: A4;
@@ -20,8 +52,13 @@
   .qm-app-nav,
   .qm-skip-link,
   .qm-back,
-  .qm-formulas button {
+  .qm-formula-test,
+  .qm-formulas > .qm-actions {
     display: none;
+  }
+
+  .qm-formula-print {
+    display: block;
   }
 
   /* The space that the hidden consent banner keeps free would print an empty page. */

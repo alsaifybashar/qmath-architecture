@@ -1,4 +1,5 @@
 import type { Sql } from '@qmath/events';
+import type { PastAnswers } from '../domain/learner.js';
 
 export interface RecommendationRow {
   recommendation_id: string;
@@ -116,10 +117,19 @@ export async function dashboardSummary(
   return rows[0];
 }
 
-/** The exercises the student has attempted, right or wrong (ADR-0055). */
-export async function attemptedExercises(tx: Sql, userId: string): Promise<Set<string>> {
-  const { rows } = await tx.query<{ exercise_id: string }>('select exercise_id from adaptive.attempted_exercises where user_id = $1', [userId]);
-  return new Set(rows.map((r) => r.exercise_id));
+/**
+ * The exercises the student has attempted, right or wrong (ADR-0055). One needs a repeat when the last wrong answer is newer
+ * than the last right one, or from the same date in Stockholm, as the student had just read the solution.
+ */
+export async function attemptedExercises(tx: Sql, userId: string): Promise<Map<string, PastAnswers>> {
+  const { rows } = await tx.query<{ exercise_id: string; needs_repeat: boolean; last_at: Date | null }>(
+    `select exercise_id, greatest(last_wrong_at, last_right_at) as last_at,
+            last_wrong_at is not null and (last_right_at is null
+              or (last_wrong_at at time zone 'Europe/Stockholm')::date >= (last_right_at at time zone 'Europe/Stockholm')::date) as needs_repeat
+       from adaptive.attempted_exercises where user_id = $1`,
+    [userId],
+  );
+  return new Map(rows.map((r) => [r.exercise_id, { needsRepeat: r.needs_repeat, lastAt: r.last_at }]));
 }
 
 /** Every published exercise of the course, or of one topic in it, with its topics: the candidate pool for a practice set. */

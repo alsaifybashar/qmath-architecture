@@ -16,6 +16,9 @@ export interface PlannerMessages {
   types: Record<ItemType, string>;
   title: string;
   due: string;
+  course: string;
+  noCourse: string;
+  unlistedCourse: string;
   reminder: string;
   reminders: Record<'none' | '60' | '1440', string>;
   byEmail: string;
@@ -31,6 +34,7 @@ export interface PlannerMessages {
   invalid: string;
   loading: string;
   unavailable: string;
+  partial: string;
   feedHeading: string;
   feedIntro: string;
   feedPrivate: string;
@@ -67,6 +71,9 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     types: { task: 'Task', deadline: 'Deadline', examDate: 'Exam date', studySession: 'Study session' },
     title: 'Title',
     due: 'Date and time',
+    course: 'Course (optional)',
+    noCourse: 'No course chosen',
+    unlistedCourse: 'Your chosen course (not in this list)',
     reminder: 'Reminder',
     reminders: { none: 'No reminder', '60': '1 hour before', '1440': '1 day before' },
     byEmail: 'Also by email',
@@ -82,6 +89,7 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     invalid: 'Fill in a title and a valid date and time.',
     loading: 'Loading your planner…',
     unavailable: 'Your planner is not available right now. Lessons and exams work as usual.',
+    partial: 'This list is not complete. We could not load everything in your planner. Reload the page to try again.',
     feedHeading: 'Calendar link',
     feedIntro: 'See your planner in Google Calendar, Apple Calendar or Outlook. Create a link and add it there as a calendar subscription.',
     feedPrivate: 'The link is secret. Anyone who has it can read the titles, types and times in your planner, so do not share it.',
@@ -116,6 +124,9 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     types: { task: 'Uppgift', deadline: 'Deadline', examDate: 'Provdatum', studySession: 'Studiepass' },
     title: 'Titel',
     due: 'Datum och tid',
+    course: 'Kurs (valfritt)',
+    noCourse: 'Ingen kurs vald',
+    unlistedCourse: 'Din valda kurs (finns inte i listan)',
     reminder: 'Påminnelse',
     reminders: { none: 'Ingen påminnelse', '60': '1 timme innan', '1440': '1 dag innan' },
     byEmail: 'Även via e-post',
@@ -131,6 +142,7 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     invalid: 'Fyll i en titel och ett giltigt datum och klockslag.',
     loading: 'Laddar din planering…',
     unavailable: 'Planeringen är inte tillgänglig just nu. Lektioner och prov fungerar som vanligt.',
+    partial: 'Listan är inte komplett. Vi kunde inte ladda allt i din planering. Ladda om sidan för att försöka igen.',
     feedHeading: 'Kalenderlänk',
     feedIntro: 'Se din planering i Google Kalender, Apple Kalender eller Outlook. Skapa en länk och lägg till den där som en kalenderprenumeration.',
     feedPrivate: 'Länken är hemlig. Alla som har den kan läsa titlar, typer och tider i din planering, så dela den inte.',

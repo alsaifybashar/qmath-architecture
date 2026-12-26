@@ -108,11 +108,132 @@
   color: var(--qm-muted);
 }
 
+.qm-exam-bar:has([data-notice]) {
+  border-color: var(--qm-accent);
+}
+
 .qm-exam-clock strong {
   margin-left: var(--qm-space-2);
   font-size: 1.875rem;
   font-weight: 300;
   font-variant-numeric: tabular-nums;
+}
+
+/* The clock stays on top: a question or field that the browser scrolls to stops below it. */
+:root:has(.qm-exam-bar) {
+  scroll-padding-top: calc(var(--qm-exam-bar, 6rem) + var(--qm-space-6));
+}
+
+.qm-exam-attempt h2 {
+  scroll-margin-top: var(--qm-space-4);
+}
+
+/* Leaves room for the focus ring at the top of the window. */
+.qm-exam-target {
+  scroll-margin-block: var(--qm-space-4);
+}
+
+/* The options of a wrong answer, to think again: nothing to press here. A long formula scrolls inside its option. */
+.qm-exam-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.qm-exam-choices > li {
+  padding: var(--qm-space-2) var(--qm-space-4);
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius);
+  overflow: auto hidden;
+  overflow-wrap: anywhere;
+}
+
+/* The option that the student chose. */
+.qm-exam-choices ~ h3 + p {
+  overflow: auto hidden;
+}
+
+/* On a phone the status keeps its own line, so that the questions do not move when it or the notice changes. */
+@media (max-width: 39.99rem) {
+  .qm-exam-clock {
+    flex-basis: 100%;
+  }
+}
+
+.qm-exam-overview {
+  margin-bottom: 1.25rem;
+  padding: var(--qm-space-2) var(--qm-space-4);
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius);
+}
+
+.qm-exam-overview summary {
+  padding-block: 0.625rem;
+  cursor: pointer;
+}
+
+.qm-exam-overview ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4rem, 1fr));
+  gap: var(--qm-space-2);
+  margin: 0;
+  padding: var(--qm-space-2) 0;
+  list-style: none;
+}
+
+.qm-exam-overview a {
+  display: flex;
+  gap: var(--qm-space-1);
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.qm-exam-overview a:hover {
+  background: rgb(255 255 255 / 5%);
+}
+
+.qm-exam-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-1) var(--qm-space-4);
+  margin: 0;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-exam-legend span {
+  display: inline-flex;
+  gap: var(--qm-space-1);
+  align-items: center;
+}
+
+.qm-exam-sign {
+  flex: none;
+  fill: none;
+  stroke: var(--qm-muted);
+  stroke-width: 2;
+}
+
+.qm-exam-sign:not([data-state='unanswered']) path {
+  stroke: var(--qm-primary-text);
+  stroke-width: 2.5;
+}
+
+.qm-exam-sign[data-state='answered'] circle {
+  fill: var(--qm-good);
+  stroke: var(--qm-good);
+}
+
+.qm-exam-sign[data-state='notSaved'] circle {
+  fill: var(--qm-bad);
+  stroke: var(--qm-bad);
 }
 
 .qm-exam-questions fieldset {
@@ -171,6 +292,50 @@
 .qm-exam-answer textarea {
   width: 100%;
   max-width: 40rem;
+}
+
+/* The room for a fraction or two lines of text is kept, so that the page does not jump at the first key. */
+.qm-exam-read {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 4rem;
+  padding-block: var(--qm-space-2);
+  overflow-x: auto;
+  overflow-y: hidden;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Its room stays, but a screen reader does not meet an empty box. */
+.qm-exam-read:empty {
+  visibility: hidden;
+}
+
+.qm-exam-read .katex {
+  color: var(--qm-text);
+}
+
+.qm-exam-answer:has(> .qm-exam-spoken) {
+  position: relative;
+}
+
+/* For screen readers only. */
+.qm-exam-spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* In an exercise the button goes below the formula: beside it, it would move while the student types. */
+.qm-exercise .qm-exam-answer:has(> .qm-exam-read) {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .qm-exam-problem {
@@ -264,6 +429,17 @@
 .qm-exam-questions th p,
 .qm-exam-questions td p {
   margin: 0;
+}
+
+/* A printed result has only what is part of the result. */
+@media print {
+  .qm-exam-onscreen {
+    display: none;
+  }
+
+  .qm-exam-actions {
+    display: block;
+  }
 }
 
 /* The tutor is closed during an exam (423 IN_EXAM): its menu entry is hidden while an attempt is on the page. */

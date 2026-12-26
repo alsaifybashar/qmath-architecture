@@ -1,12 +1,17 @@
+import { LessonBody } from '@qmath/render';
+import { Window, type HTMLElement as HappyElement } from 'happy-dom';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LOCALES } from '../../i18n/config';
 import type { ApiResult } from '../exams/api';
 import type { Outline } from './bundles';
 import { LessonDoneView } from './lesson-done';
 import { lessonMessages } from './messages';
 import { countDone, loadCourseCounts, loadDoneLessons, markDone, type DoneLessons, type SaveState } from './progress';
 
-const bundles = vi.hoisted(() => ({ done: undefined as ReadonlySet<string> | undefined }));
+const bundles = vi.hoisted(() => ({ done: undefined as ReadonlySet<string> | undefined, empty: false }));
 const lessonIn = (lessonId: string, title: string) => ({ lessonId, title, premium: false, bundlePath: `/content/v1/en/${lessonId}.json` });
 const outline: Outline = {
   courseId: 'C',
@@ -18,12 +23,12 @@ const outline: Outline = {
 };
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/courses/C/lessons/L1' }));
 vi.mock('./use-bundle', () => ({
-  useBundle: (path: string | undefined) => (path === undefined ? { state: 'loading' } : { state: 'ok', data: path.endsWith('outline.json') ? outline : { lessonId: 'L1', version: 1, title: 'Limits', body: '' } }),
+  useBundle: (path: string | undefined) => (path === undefined ? { state: 'loading' } : { state: 'ok', data: path.endsWith('outline.json') ? (bundles.empty ? { ...outline, chapters: [{ ...outline.chapters[0], lessons: [] }] } : outline) : { lessonId: 'L1', version: 1, title: 'Limits', body: '' } }),
 }));
 vi.mock('./use-progress', () => ({ useProgress: () => [bundles.done, () => undefined] }));
 // Every island renders as a marker, so a test sees whether the "Mark as done" button is mounted.
 vi.mock('next/dynamic', () => ({ default: () => (props: { onDone?: unknown }) => (props.onDone ? <i>done-island</i> : null) }));
-const { Chapters, CourseOutlineView, LessonView } = await import('./views');
+const { Chapters, CourseOutlineView, LessonContents, LessonView } = await import('./views');
 
 const m = lessonMessages('en');
 const row = (lessonId: string, status: 'started' | 'completed') => ({ lessonId, status, timeSpentSec: 0, updatedAt: '2026-12-22T10:00:00Z' });
@@ -33,6 +38,7 @@ const refused = (status: number, code = 'X'): ApiResult<never> => ({ ok: false, 
 afterEach(() => {
   vi.unstubAllGlobals();
   bundles.done = undefined;
+  bundles.empty = false;
 });
 
 describe('markDone', () => {
@@ -202,9 +208,238 @@ describe('progress in the pages', () => {
     expect(at('L3')).not.toContain('Next:');
   });
 
+  it.each(LOCALES)('says that a course has no lessons in this language, with the course list and no practice (%s)', (locale) => {
+    const { courseEmpty, otherCourses } = lessonMessages(locale);
+    const page = () => renderToStaticMarkup(<CourseOutlineView locale={locale} courseId="C" />);
+    expect(page()).toContain(`href="/${locale}/practice/C"`);
+    expect(page()).not.toContain(courseEmpty);
+    bundles.empty = true;
+    expect(page()).toContain(courseEmpty);
+    expect(page()).toContain(`href="/${locale}/courses">${otherCourses}</a>`);
+    expect(page()).not.toMatch(/\/practice\/|<nav/);
+  });
+
   it('marks the current lesson and survives an empty course', () => {
     const chapters = (o: Outline) => renderToStaticMarkup(<Chapters outline={o} locale="en" courseId="C" done={undefined} current="L2" />);
     expect(chapters(outline).match(/aria-current="page"/g)).toHaveLength(1);
     expect(chapters({ ...outline, chapters: [] })).not.toContain('<li');
+  });
+});
+
+describe('contents of a lesson', () => {
+  const body = (markdown: string, label = m.contents) =>
+    renderToStaticMarkup(<LessonBody markdown={markdown} locale="en" contents={(headings) => <LessonContents headings={headings} label={label} />} />);
+
+  it.each(LOCALES)('links to every heading above the text of a longer lesson (%s)', (locale) => {
+    const { contents } = lessonMessages(locale);
+    const html = body('# Översikt\n\n## Bevis för $x^2$\n\n## Översikt', contents);
+    expect(html).toContain(`<nav class="qm-contents" aria-label="${contents}"><details><summary>${contents}</summary>`);
+    const [nav = '', text = ''] = html.split('</nav>');
+    const linked = [...nav.matchAll(/href="#([^"]+)"/g)].map((a) => a[1]);
+    expect(linked).toEqual([...text.matchAll(/<h\d id="([^"]+)"/g)].map((h) => h[1]));
+    expect(new Set(linked).size).toBe(3);
+    expect(nav).toContain('class="katex"');
+  });
+
+  it('leaves a lesson with two headings as it was, but for the IDs', () => {
+    const markdown = '# One\n\n# Two';
+    const plain = '<div class="qm-lesson-body"><div><h1>One</h1>\n<h1>Two</h1>\n</div></div>';
+    expect(body(markdown)).toBe(plain.replace('<h1>One', '<h1 id="h-One">One').replace('<h1>Two', '<h1 id="h-Two">Two'));
+    // The CMS preview and the formula sheet.
+    expect(renderToStaticMarkup(<LessonBody markdown={markdown} locale="en" />)).toBe(plain);
+  });
+
+  describe('in the browser', () => {
+    const markdown = 'Intro\n\n# Översikt\n\n# Bevis\n\n# Bevis';
+    let window: Window;
+    let root: Root;
+    let scrolled: string[];
+    const show = () => act(async () => root.render(<LessonBody markdown={markdown} locale="en" contents={(headings) => <LessonContents headings={headings} label={m.contents} />} />));
+    const open = async (hash: string, width = 1280, prepare: (w: Window) => void = () => undefined) => {
+      window = new Window({ url: `https://app.example/en/courses/C/lessons/L1${hash}`, width });
+      vi.stubGlobal('window', window);
+      vi.stubGlobal('document', window.document);
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+      scrolled = [];
+      window.HTMLElement.prototype.scrollIntoView = function () {
+        scrolled.push(this.id);
+      };
+      prepare(window);
+      const container = window.document.createElement('div');
+      window.document.body.appendChild(container);
+      root = createRoot(container as unknown as HTMLElement);
+      await show();
+    };
+    afterEach(async () => {
+      await act(async () => root.unmount());
+      await window.happyDOM.close();
+    });
+
+    it.each([
+      ['#h-%C3%96versikt', 'h-Översikt'],
+      ['#h-Bevis', 'h-Bevis'],
+      ['#h-Bevis~2', 'h-Bevis~2'],
+      ['#h-Bevis%7E2', 'h-Bevis~2'],
+    ])('goes to %s once the text is there, and the focus stays when the page draws again', async (hash, id) => {
+      await open(hash);
+      const heading = window.document.activeElement;
+      expect([heading?.id, scrolled]).toEqual([id, [id]]);
+      // Next.js brings an older React than these tests run on: it writes the HTML again when this object is a new one.
+      const html = () => {
+        const [, props] = Object.entries(heading?.parentElement ?? {}).find(([key]) => key.startsWith('__reactProps')) ?? [];
+        return (props as { dangerouslySetInnerHTML?: object } | undefined)?.dangerouslySetInnerHTML;
+      };
+      const before = html();
+      expect(before).toBeDefined();
+      await show();
+      expect(html()).toBe(before);
+      expect(window.document.activeElement).toBe(heading);
+      expect(scrolled).toEqual([id]);
+    });
+
+    it.each(['', '#', '#gone', '#%', '#qm-content'])('stays at the top for %j, with headings that can take the focus of a later jump', async (hash) => {
+      await open(hash);
+      expect([scrolled, window.document.activeElement]).toEqual([[], window.document.body]);
+      expect(window.document.querySelectorAll('h1[tabindex="-1"]')).toHaveLength(3);
+    });
+
+    it('moves the focus back to the link after Back, and to the heading again after Forward', async () => {
+      await open('#h-Bevis~2');
+      const heading = window.document.activeElement;
+      const goTo = (hash: string) => {
+        const oldURL = window.location.href;
+        window.happyDOM.setURL(`https://app.example/en/courses/C/lessons/L1${hash}`);
+        window.dispatchEvent(new window.HashChangeEvent('hashchange', { oldURL }));
+        return window.document.activeElement;
+      };
+      expect(goTo('')?.getAttribute('href')).toBe('#h-Bevis~2');
+      expect(goTo('#h-Bevis~2')).toBe(heading);
+      expect(goTo('#h-Bevis~2')).toBe(heading);
+    });
+
+    it('moves the focus from heading to heading when the browser does not', async () => {
+      await open('#h-Bevis');
+      const oldURL = window.location.href;
+      window.happyDOM.setURL('https://app.example/en/courses/C/lessons/L1#h-%C3%96versikt');
+      window.dispatchEvent(new window.HashChangeEvent('hashchange', { oldURL }));
+      expect(window.document.activeElement?.id).toBe('h-Översikt');
+    });
+
+    it('moves the focus to the folded list when the link in it is hidden', async () => {
+      await open('#h-Bevis', 360);
+      const link = window.document.querySelector('.qm-contents a[href="#h-Bevis"]') as HappyElement | null;
+      // happy-dom lets a hidden link take the focus, a browser does not.
+      if (link) link.focus = () => undefined;
+      window.happyDOM.setURL('https://app.example/en/courses/C/lessons/L1');
+      window.dispatchEvent(new window.HashChangeEvent('hashchange', { oldURL: 'https://app.example/en/courses/C/lessons/L1#h-Bevis' }));
+      expect(window.document.activeElement?.tagName).toBe('SUMMARY');
+    });
+
+    describe('when a widget above grows late', () => {
+      // The text starts 1000 px down the page. Its first block is 100 px high until it grows, each heading 100 px.
+      let y: number;
+      let first: number;
+      let grow: () => void;
+      const disconnect = vi.fn();
+      const load = async (hash: string, scrollY: number, anchoring = '') => {
+        y = scrollY;
+        first = 100;
+        disconnect.mockClear();
+        await open(hash, 1280, (w) => {
+          w.document.documentElement.style.setProperty('overflow-anchor', anchoring);
+          w.document.body.style.setProperty('overflow-anchor', anchoring);
+          w.scrollBy = ((_x: number, by: number) => void (y += by)) as typeof w.scrollBy;
+          class Observer {
+            constructor(callback: () => void) {
+              grow = () => {
+                first = 800;
+                callback();
+              };
+            }
+            observe() {}
+            disconnect = disconnect;
+          }
+          Object.assign(w, { ResizeObserver: Observer });
+          w.HTMLElement.prototype.scrollIntoView = function () {
+            y += this.getBoundingClientRect().top;
+          };
+          w.HTMLElement.prototype.getBoundingClientRect = function () {
+            const at = [...(this.parentElement?.children ?? [])].indexOf(this);
+            const [top, height] = this.className === 'qm-lesson-body' ? [0, first + 300] : at === 0 ? [0, first] : [first + (at - 1) * 100, 100];
+            return new w.DOMRect(0, 1000 + top - y, 100, height);
+          };
+        });
+        y = scrollY;
+      };
+
+      it.each<[string, string, number, string, number]>([
+        ['holds the heading that the student jumped to', '#h-Bevis', 1200, '', 1900],
+        ['holds what a student sees who has scrolled on, without going back to the heading', '#h-%C3%96versikt', 1350, '', 2050],
+        ['holds the end of the page', '', 1500, '', 2200],
+        ['does not move the text above a loading widget for a focused heading below it', '#h-Bevis', 1050, '', 1050],
+        ['leaves a student at the top there', '#h-Bevis', 0, '', 0],
+        ['leaves it to a browser that does this itself', '#h-Bevis', 1200, 'auto', 1200],
+      ])('%s', async (_name, hash, scrollY, anchoring, expected) => {
+        await load(hash, scrollY, anchoring);
+        const focus = window.document.activeElement;
+        grow();
+        grow();
+        expect(y).toBe(expected);
+        expect(window.document.activeElement).toBe(focus);
+      });
+
+      describe.each(['', 'auto'])('Back and Forward (anchoring %j)', (anchoring) => {
+        const top = (id: string) => window.document.getElementById(id)?.getBoundingClientRect().top;
+        /** `restored`: the browser goes to this old position. Without it, it goes to the heading, as for a link. */
+        const go = (from: string, to: string, restored?: number) => {
+          window.happyDOM.setURL(`https://app.example/en/courses/C/lessons/L1${to}`);
+          y = restored ?? y + (top(to.slice(1)) ?? 0);
+          window.dispatchEvent(new window.HashChangeEvent('hashchange', { oldURL: `https://app.example/en/courses/C/lessons/L1${from}` }));
+        };
+
+        it('stays at the heading that the browser went to, when the text has grown since', async () => {
+          await load('#h-Bevis', 1200, anchoring);
+          go('#h-Bevis', '#h-Bevis~2');
+          grow();
+          go('#h-Bevis~2', '#h-Bevis');
+          expect([top('h-Bevis'), y]).toEqual([0, 1900]);
+        });
+
+        it('goes to the heading when the browser restores a position from before the text grew', async () => {
+          await load('#h-Bevis', 1200, anchoring);
+          go('#h-Bevis', '', 0);
+          grow();
+          expect(y).toBe(0);
+          go('', '#h-Bevis', 1200);
+          expect([top('h-Bevis'), y]).toEqual([0, 1900]);
+        });
+
+        it('keeps the restored position of a student who had read on, when the text is as it was', async () => {
+          await load('#h-Bevis', 1200, anchoring);
+          go('#h-Bevis', '', 0);
+          go('', '#h-Bevis', 1350);
+          expect(y).toBe(1350);
+        });
+
+        it('stays at the heading of a link in the text to a part from before the text grew', async () => {
+          await load('#h-Bevis', 1200, anchoring);
+          go('#h-Bevis', '', 1400);
+          grow();
+          go('', '#h-Bevis');
+          expect([top('h-Bevis'), y]).toEqual([0, 1900]);
+        });
+      });
+
+      it('stops when the student leaves the lesson', async () => {
+        await load('#h-Bevis', 1200);
+        await act(async () => root.render(null));
+        expect(disconnect).toHaveBeenCalledOnce();
+      });
+    });
+
+    it.each([[1280, true], [360, false]])('at %i px wide the contents are open: %s', async (width, expected) => {
+      await open('', width);
+      expect(window.document.querySelector('details')?.hasAttribute('open')).toBe(expected);
+    });
   });
 });

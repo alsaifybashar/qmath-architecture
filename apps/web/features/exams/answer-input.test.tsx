@@ -1,10 +1,13 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExamQuestion } from './api';
 import { examMessages } from './messages';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/exams/A' }));
-const { AnswerInput } = await import('./attempt');
+const { AnswerInput, ExamAttempt } = await import('./attempt');
 
 const m = examMessages('en');
 const render = (type: ExamQuestion['type'], text = '', props: { note?: string; announceNote?: boolean } = {}) =>
@@ -34,5 +37,99 @@ describe('AnswerInput', () => {
     expect(html).toMatch(/aria-invalid="true" aria-describedby="answer-Q-help answer-Q-error"/);
     expect(html).not.toContain('role="alert"');
     expect(render('numeric', '14/2', { note: 'Why', announceNote: true })).toContain('<span id="answer-Q-error" role="alert"');
+  });
+});
+
+describe('the reading of a formula', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(['en', 'sv'] as const)('draws 1/2x as one half times x, below the field (%s)', (locale) => {
+    const messages = examMessages(locale);
+    const html = renderToStaticMarkup(<AnswerInput q={{ questionId: 'Q', type: 'symbolic', stem: '', maxScore: 1 }} draft={{ text: '1/2x' }} onChange={() => undefined} rejected={false} m={messages} />);
+    const [, below = ''] = html.split('<input');
+    expect(below).toContain(`${messages.readFormula('').split(' $')[0]} <span class="katex">`);
+    expect(below).toContain('<mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo><mi>x</mi>');
+  });
+
+  it('names the box that a long formula makes a Tab stop, and does not hide it', () => {
+    expect(render('symbolic', 'x')).toContain('class="qm-exam-read" role="group" aria-label="How the formula is read"');
+    expect(render('symbolic', 'x')).not.toMatch(/qm-exam-read"[^>]*aria-hidden/);
+    for (const { readingLabel, answerLabel } of [examMessages('en'), examMessages('sv')]) expect(readingLabel.toLowerCase()).not.toContain(answerLabel.toLowerCase());
+  });
+
+  it('names what cannot be read as plain text, and marks no error', () => {
+    const html = render('symbolic', '2x = <b>');
+    expect(html).toContain('“=” cannot be read.');
+    expect(html).toContain('aria-invalid="false"');
+    expect(html).not.toContain('role="alert"');
+    expect(render('symbolic', 'x^')).not.toMatch(/Read as|cannot be read/);
+  });
+
+  it('leaves an answer that is not sent to its note, and other types without a preview', () => {
+    expect(render('symbolic', 'log(8,2)')).not.toMatch(/Read as|cannot be read/);
+    expect(render('symbolic', 'log(8, 2)')).toContain('Read as');
+    for (const type of ['numeric', 'aiGraded'] as const) expect(render(type, 'xy')).not.toContain('qm-exam-read');
+  });
+
+  it('shows the reading at once, and speaks it only after a pause', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const box = document.createElement('div');
+    const root = createRoot(box);
+    const type = (text: string) =>
+      act(async () => root.render(<AnswerInput q={{ questionId: 'Q', type: 'symbolic', stem: '', maxScore: 1 }} draft={{ text }} onChange={() => undefined} rejected={false} m={m} />));
+    const spoken = () => box.querySelector('[aria-live=polite].qm-exam-spoken')?.innerHTML;
+    await type('');
+    await type('xy');
+    await act(async () => vi.advanceTimersByTime(900));
+    await type('x*y');
+    await act(async () => vi.advanceTimersByTime(900));
+    expect(box.querySelector('.qm-exam-read')?.innerHTML).toContain('Read as');
+    expect(spoken()).toBe('');
+    await act(async () => vi.advanceTimersByTime(100));
+    expect(spoken()).toContain('Read as');
+    await act(async () => root.unmount());
+  });
+});
+
+describe('the maths buttons in an exam', () => {
+  it('save what they write, and are off once the time is up', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    localStorage.clear();
+    // Writes past the setter of React, as a browser does.
+    Object.assign(document, {
+      execCommand: (_command: string, _ui: boolean, text: string) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field(), field().value + text);
+        return field().dispatchEvent(new Event('input', { bubbles: true }));
+      },
+    });
+    const saves: unknown[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.includes('/answers/')) return (saves.push((JSON.parse(String(init?.body)) as { answer: unknown }).answer), new Response(null, { status: 204 }));
+      if (url.endsWith('/submit')) return new Response('{}', { status: 500 });
+      return Response.json({ attemptId: 'A', status: 'ACTIVE', remainingSec: 5, questions: [{ questionId: 'Q', type: 'symbolic', stem: 'Stem', maxScore: 1 }], answers: { Q: 'x' } });
+    });
+    const box = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(box);
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const field = () => box.querySelector('#answer-Q') as HTMLInputElement;
+    const square = () => box.querySelector('[role=toolbar] button') as HTMLButtonElement;
+    await act(async () => root.render(<ExamAttempt locale="en" attemptId="A" />));
+    await wait(0);
+    field().setSelectionRange(1, 1);
+    await act(async () => square().click());
+    await wait(1_000);
+    expect(saves).toEqual(['x^2']);
+    expect(square().closest('fieldset:disabled')).toBeNull();
+    await wait(5_000);
+    // A browser gives no press to a button in there.
+    expect(square().closest('fieldset:disabled')).toBe(field().closest('fieldset'));
+    await act(async () => root.unmount());
+    box.remove();
+    Reflect.deleteProperty(document, 'execCommand');
   });
 });

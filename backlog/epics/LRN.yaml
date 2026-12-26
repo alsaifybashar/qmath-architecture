@@ -119,13 +119,17 @@ tasks:
       - docs/operations/sample-course/**
       - tests/e2e/admin/**
       - tests/e2e/journeys/question-types.spec.ts
-    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md]
+      - docs/operations/runbooks/rb-03-deploy-rollback.md
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md, docs/operations/runbooks/rb-03-deploy-rollback.md]
     srs: [FR-EXM-02, FR-ADM-07]
     adrs: [ADR-0045, ADR-0049]
     description: >
       Authors define the variables of LRN-04a in the question form and in the question file of the course import. The form shows the author at
       least 3 drawn examples with text, answer and solution before saving, and a clear error for a definition that LRN-04a rejects.
       Explain it with an example in the authoring guide and in the sample course.
+      Code older than LRN-04a shows such a question with a raw {{a}}. So add a step to RB-03, before the rollback of the app: when it goes back past LRN-04a, first
+      unpublish the live items whose question has variables (content.questions.variables is not null), with a read-only query that lists them, and publish them
+      again after the fix. This must be in place before the first author can write one.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules --filter=@qmath/contracts
     done_when: "An author writes a question with variables by hand and by file, sees drawn examples, and a browser test proves that a student gets such a question graded correctly."
@@ -463,6 +467,7 @@ tasks:
       - packages/modules/src/content/domain/catalog.ts
       - packages/modules/src/content/domain/catalog.test.ts
       - packages/modules/test/integration/content/content.test.ts
+      - packages/modules/test/integration/adaptive/topic-names.test.ts
       - packages/contracts/openapi/content.yaml
       - packages/contracts/src/api/generated/content.ts
       - apps/web/features/readiness/**
@@ -527,3 +532,813 @@ tasks:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/admin
     done_when: "An author changes the topics of a live exercise, students see the old ones until the new version is published, and tests cover search, catalogue, event, a second draft, a rejected draft and a version saved before this change."
     deploys_dev: true
+
+  - id: LRN-19
+    title: "Refuse a formula question whose key the grader cannot read"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-13]
+    owns_paths:
+      - packages/modules/src/content/admin/index.ts
+      - packages/modules/src/content/admin/admin.test.ts
+      - packages/modules/test/integration/content/question-solution.test.ts
+      - apps/admin/features/cms/actions.ts
+      - apps/admin/features/cms/actions.test.ts
+      - apps/admin/features/cms/import-file.ts
+      - apps/admin/features/cms/import-file.test.ts
+      - apps/admin/features/cms/messages.ts
+      - apps/admin/features/cms/messages.test.ts
+      - docs/operations/authoring-guide.md
+      - docs/operations/launch-checklist.md
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md, docs/operations/launch-checklist.md]
+    srs: [FR-ADM-07, FR-EXM-03]
+    adrs: [ADR-0047, ADR-0049]
+    description: >
+      A symbolic question with a tolerance (also 0) or units goes to the numeric part of the grader, which reads no variables: with key x^2 even the
+      answer x^2 "could not be read", so every student gets 0. The course file import refuses these fields for symbolic; the form and the API do not.
+      (1) assertQuestion in content/admin refuses tolerance or units on a symbolic question, and the form shows the error at the field. Refuse them for constant
+      keys such as sqrt(2) too, as the import does, although the grader can read those.
+      (2) A version saved before this is refused at publish, in assertQuestionComplete, with a new name in extra.missing[] that the CMS shows in words (sv, en);
+      document it in api.md 4.11. Leave content/domain/question.ts alone: LRN-04a changes it.
+      (3) The form also accepts keys that the import refuses, such as xy, x+1) or 1/2x. In saveQuestion, use the import's own checks (unreadablePart and
+      ambiguousPart in import-file.ts) on the key that the grader uses: the symbolic form when it is filled in, else the answer key. Do not copy them.
+      (4) Questions that are already live stay live. Add a row to section 3 of the launch checklist with a read-only query on content.items and content.questions
+      that lists them (live per language: published_version_en and published_version_sv, unpublished_at null) and the fix: save without the fields, publish.
+      (5) Authoring guide: the form now checks keys, and the advice under Numeric to set the tolerance slightly larger goes, because LRN-13 counts an
+      answer exactly on the limit as right.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules
+    done_when: "An author who saves a formula question with a tolerance, units or an unreadable key sees which field to correct, an older draft with a tolerance or units cannot be published and the CMS says why, the maintainer has a query for live ones, and tests cover each case and a numeric question with both fields."
+    deploys_dev: true
+
+  - id: LRN-20
+    title: "Never send a student to a course or practice page that is empty in their language"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-16, LRN-24]
+    owns_paths:
+      - apps/web/features/dashboard/**
+      - apps/web/features/practice/**
+      - apps/web/features/lessons/views.tsx
+      - apps/web/features/lessons/messages.ts
+      - apps/web/features/lessons/lessons.test.ts
+      - apps/web/features/lessons/progress.test.tsx
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#3, docs/architecture/contracts/api.md#4.6, SRS.md#5]
+    srs: [FR-ADP-03, FR-LRN-01]
+    adrs: [ADR-0055]
+    description: >
+      Adaptive does not know languages, and an exercise goes offline with its lesson without an event. So "Study next" can name an item that the student cannot open:
+      studyHref then leads to a missing lesson or an empty practice page, and "Go to the lessons" there to a course with a title and no lessons.
+      (1) Dashboard: show the first recommendation that opens in the student's language. A lesson must be in the static outline of its course; an exercise must come
+      back from readExercises, as openReviews does it. If none opens, show the existing NextStep. Recommendations for an exam stay as they are. When a check fails or takes
+      longer than the present time limit for reviews, show the recommendation as today. A recommendation that the student put off stays put off.
+      (2) Practice page: when the loaded catalogue does not list the course (LRN-17), "Go to the lessons" leads to the course list, and "Practise the whole course" is not offered.
+      (3) Course page: an outline without lessons says that the course has no lessons in this language yet, with a link to the course list and without the practice
+      button. No new route, no change in adaptive, and the lesson page still calls no module API to render.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student who studies in English never gets a link from the dashboard to a lesson or exercise that is only live in Swedish, an old link to such a course explains itself, and tests cover a lesson and an exercise that are offline, one that opens, none that opens, and each check failing."
+    deploys_dev: true
+
+  - id: LRN-21
+    title: "Integration tests that do not depend on midnight or on the read order of a queue"
+    wave: 10
+    role: qa
+    owns_paths:
+      - packages/modules/test/integration/adaptive/routes.test.ts
+      - packages/modules/test/integration/planner/events.test.ts
+      - packages/modules/test/integration/gamification/events.test.ts
+      - packages/modules/test/integration/analytics/events.test.ts
+      - packages/modules/test/integration/notifications/events.test.ts
+      - packages/modules/test/integration/profile/events.test.ts
+      - packages/modules/test/integration/tutor/events.test.ts
+    inputs: [docs/architecture/README.md#4.4, docs/architecture/contracts/events.md#2]
+    srs: [FR-ADP-03, FR-PLN-04, FR-GAM-01]
+    description: >
+      A test that fails by chance stops the merge of unrelated work. LRN-10 (PR #371) repaired the adaptive tests; two kinds of fault are left.
+      (1) Clock: in adaptive/routes.test.ts, attempt in seed takes the real time while the test counts days from NOW_MS, so a run over midnight in
+      Stockholm moves the review dates by a day. Give each event of seed a time from NOW_MS, and look for the same mix in the other files listed here.
+      (2) Order: pgmq.read returns rows without a guaranteed order, and delivery is unordered (events.md section 2). At least two tests send several events in one batch
+      and expect a result that depends on their order: the streaks [0, 2, 3] in planner/events.test.ts, and the first final grade of attempt 40 in
+      gamification/events.test.ts. Check every batch in the files listed here. Where the order matters to the assertion, drain in steps or assert what holds in any order. Keep
+      each guard under test (duplicates, tombstones, older events) and weaken no count.
+      The exams tests belong to LRN-04a now: only report what you find there. If product code depends on the order, stop and report it. Say in the PR
+      which tests changed and how you tried reversed reads without the shared local stack.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "The listed suites pass in CI with a batch read in any order and at any time of day, no guard lost its test, and the PR lists each test that depended on order or clock."
+
+  - id: LRN-22
+    title: "Browser tests for the formula sheet and for an exam date with its course"
+    wave: 10
+    role: qa
+    depends_on: [LRN-07, LRN-09, LRN-15]
+    owns_paths: [tests/e2e/journeys/full-chain.spec.ts]
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.6, docs/architecture/README.md#5.7, docs/architecture/README.md#9, docs/operations/sample-course/README.md]
+    srs: [FR-LRN-01, FR-PLN-01, FR-ADP-03]
+    description: >
+      No browser test opens the formula sheet (LRN-07) or picks the course of an exam date (LRN-15). full-chain.spec.ts already imports and publishes the sample course,
+      whose two lessons mark a formula, so add two student steps there instead of new seed data.
+      (1) From the course page, open the formula sheet with every /api call blocked, as the search test in student.spec.ts does: it shows the formula of each lesson with its
+      title and drawn maths, the link goes back to the lesson, and the print button calls window.print. Check the Swedish page too.
+      (2) In the planner, add an exam date some days ahead and choose the sample course in the form. The Exam readiness card on the dashboard then shows the days
+      left and topics of that course, and does not ask for the course. Change the title of the exam date in the planner and check that the course stays.
+      Read titles from the sample files, as the suite does. Place the steps so that the later checks of points, streak and next lesson keep their present values. If a step
+      finds a fault in the app, report it and do not fix it here.
+    acceptance:
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "The browser suite fails when a student cannot open or print the formula sheet of a course, or when the course chosen for an exam date does not reach the dashboard."
+
+  - id: LRN-23
+    title: "Show how a typed formula is read before the student answers"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - apps/web/features/exams/typed-maths.ts
+      - apps/web/features/exams/typed-maths.test.ts
+      - apps/web/features/exams/attempt.tsx
+      - apps/web/features/exams/answer-input.test.tsx
+      - apps/web/features/exams/messages.ts
+      - apps/web/features/exams/exams.css
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/README.md#9, docs/architecture/contracts/api.md#4.3, docs/operations/authoring-guide.md, SRS.md#5]
+    srs: [FR-EXM-03, FR-LRN-01]
+    description: >
+      A student who knows the maths can lose the point on how it is typed. The grader reads 1/2x and x^1/2 as x/2, e^2x as e²·x and 10 000 as 0, and it cannot
+      read xy. Today the student sees only a line of examples and learns the rest from a wrong mark. A number with a comma or a space already shows "Read as …".
+      Do the same for symbolic answers in AnswerInput, so that exercises, practice and exams all get it: below the field, show the typed formula drawn as maths, exactly as the grader
+      reads it. Write a small pure function from the typed text to LaTeX or to "cannot be read", with the rules of parse in services/grader/api/grade.py (functions, π, ·, ×, −, ² and ³,
+      implied products, powers from the right, decimal commas, the base in log(8, 2)), and draw it with the Markdown component in stem.tsx. No eval, no new dependency, no call to a server.
+      When the text cannot be read, say so in calm words and name the part; half-typed text such as x^ is no error. The answer is still saved and sent as typed, and the preview never says whether it is right.
+      If the function is not sure how the grader reads something, it shows no preview: a wrong preview is worse than none. Take the expected values of the test table from the
+      real grader and say so in the test. Long formulas scroll inside the field's box on a phone, and a screen reader is not interrupted at every key.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student who types 1/2x sees one half times x and can correct it to 1/(2x) before answering, in exercises and in exams, in both languages, and tests cover each row of the authoring guide's table of what works and what does not."
+    deploys_dev: true
+
+  - id: LRN-24
+    title: "Contents of a lesson, and search that opens it at the right heading"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - packages/render/src/markdown.ts
+      - packages/render/src/lesson-body.tsx
+      - packages/render/src/index.ts
+      - packages/render/test/**
+      - apps/web/features/search/**
+      - apps/web/features/lessons/views.tsx
+      - apps/web/features/lessons/messages.ts
+      - apps/web/features/lessons/lessons.css
+      - apps/web/features/lessons/lessons.test.ts
+      - apps/web/features/lessons/progress.test.tsx
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/architecture/contracts/api.md#3, SRS.md#5]
+    srs: [FR-LRN-01, NFR-02]
+    description: >
+      Search finds a lesson by a heading and shows that heading, but the link opens the top of the lesson, and a long lesson has no list of its parts.
+      (1) Give each heading in a lesson body an ID made from its text by one function in @qmath/render, which the search uses too, so search.json does not change. The same
+      heading twice in a lesson gets different IDs, and a search hit opens the first. An ID never clashes with an ID of the page. Exercise texts, solutions and the
+      formula sheet get no IDs, because several of them share a page.
+      (2) A lesson with at least three headings shows "In this lesson" above the text: links to its headings, with their maths drawn. It is folded on a phone.
+      (3) A heading in a search hit is a link to that place. The lesson is drawn in the browser after the page has loaded, so scroll to the part of the address after # once the body is there, and
+      move the keyboard focus to that heading. Respect reduced motion. An unknown part opens the lesson at the top.
+      The CMS preview uses the same renderer and must look as before. Everything works with every API down.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+    done_when: "A student who searches for a heading lands on it, can jump between the parts of a long lesson by mouse and keyboard in both languages, a short lesson looks as before, and tests cover maths, å, ä and ö, and the same heading twice."
+    deploys_dev: true
+
+  - id: LRN-25
+    title: "Reminders start again after a cancelled erasure, in whatever order the events arrive"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-21]
+    owns_paths:
+      - packages/modules/src/planner/events/handlers.ts
+      - packages/modules/src/planner/events/events.test.ts
+      - packages/modules/src/planner/reminders/**
+      - packages/modules/src/planner/privacy/privacy.test.ts
+      - packages/modules/test/integration/planner/events.test.ts
+      - supabase/migrations/*_planner_*.sql
+      - supabase/tests/planner/reminder_pauses.test.sql
+      - packages/modules/src/planner/events/privacy.ts
+    inputs: [docs/architecture/README.md#5.7, docs/architecture/README.md#11.5, docs/architecture/contracts/events.md#2, docs/architecture/contracts/events.md#3]
+    srs: [FR-PLN-02, FR-AUTH-04]
+    description: >
+      A queue gives events in no fixed order, but the planner keeps the erasure request that arrives last. Two cases go wrong, both proven with reversed reads in LRN-21.
+      When the cancellation arrives before its own request, it finds nothing to delete and the late request pauses the student for good: no reminders, although the erasure was
+      cancelled. When an older request arrives after a newer one, it replaces it, and the cancellation of the older one starts the reminders while the newer erasure is still open.
+      Keep one row per student with the newest request (request IDs are ULIDs made by profile, so a later request sorts after an earlier one; check this for requests that an
+      admin makes too) and whether it is cancelled. A request or a cancellation that is older than the row changes nothing. The two reminder queries skip only a student whose
+      row is not cancelled. The migration only adds; the running version must keep working until the new one is live. Erasure removes the row as today, and the
+      retention text in README 11.4 and the DPIA covers a cancelled row. Also read how billing and notifications handle the same two events and report a fault there without changing it.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "A student who cancels an erasure gets reminders again whatever the order of the events, reminders stay off while a newer erasure is open, and integration tests prove every order of two requests and their cancellations."
+    deploys_dev: true
+
+  - id: LRN-26
+    title: "A late erasure request never cancels a subscription bought after the erasure was cancelled"
+    wave: 10
+    role: ts-backend
+    owns_paths:
+      - packages/modules/src/billing/events/**
+      - packages/modules/src/billing/privacy/**
+      - packages/modules/src/billing/stripe/**
+      - packages/modules/src/billing/stripe-processor/**
+      - packages/modules/test/integration/billing/**
+      - supabase/migrations/*_billing_*erasure*.sql
+      - supabase/tests/billing/**
+      - docs/operations/retention.md
+    inputs: [docs/architecture/README.md#5.10, docs/architecture/README.md#11.4, docs/architecture/README.md#11.5, docs/architecture/contracts/events.md#2, docs/architecture/contracts/events.md#6]
+    srs: [C-02, FR-AUTH-04, PRV-05]
+    adrs: [ADR-0019, ADR-0044]
+    description: >
+      Billing is switched off and stays off: this task switches nothing on, but the fix must be in before anyone does. LRN-25 repairs the same two events in the planner and only
+      reports on billing, so the billing change is made here. A queue gives events in no fixed order. user.deletion.requested cancels every live Stripe subscription of the
+      student, and user.deletion.cancelled does nothing. When the request arrives after its cancellation and the student has bought a new subscription, the new one is cancelled.
+      A reviewer reproduced this with a fake Stripe client. Two guards are needed, because either event can be the late one.
+      (1) Remember each cancelled request ID in a small table of billing (system actor only, RLS on). A request whose ID is there calls Stripe for nothing. A replay stores the ID too, because it is state and
+      not a side effect. Erasure deletes the rows, billing.purge_retention deletes them after 35 days, and the retention schedule (README 11.5, retention.md) names them. Add to retention.md also the row that LRN-25 could not: a cancelled reminder pause of the planner, 35 days, planner-retention.
+      (2) When both events wait in the queue, the request can be handled first. So it also leaves alone a subscription that Stripe created after the request's meta.occurredAt. Use Stripe's own
+      creation time, stored in a new nullable column by the Stripe processor: billing.subscriptions.created_at is the time our webhook ran, which can be later than the purchase. A row without that time is cancelled as today.
+      The migration only adds. Unchanged: a request in the normal order cancels at once, a failed Stripe call is retried, a replay never calls Stripe, and user.deleted deletes the Stripe customer.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "With a fake Stripe client, integration tests drain the request, its cancellation and a new purchase in every order and the new subscription is never cancelled; a subscription older than an open request is still cancelled, also when its webhook was handled after the request was made; a second erasure request still works; and no flag, maintenance setting or key changed."
+    deploys_dev: true
+
+  - id: LRN-27
+    title: "Answers may use arctan, arcsin, arccos, cot and lg"
+    wave: 10
+    role: python-backend
+    depends_on: [LRN-19, LRN-23]
+    owns_paths:
+      - services/grader/api/grade.py
+      - services/grader/tests/test_functions.py
+      - services/grader/README.md
+      - apps/admin/features/cms/import-file.ts
+      - apps/admin/features/cms/import-file.test.ts
+      - apps/web/features/exams/typed-maths.ts
+      - apps/web/features/exams/typed-maths.test.ts
+      - docs/operations/authoring-guide.md
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.3, docs/operations/authoring-guide.md, SRS.md#2]
+    srs: [FR-EXM-03, FR-ADM-07]
+    adrs: [ADR-0047]
+    description: >
+      The grader reads atan(x) but not arctan(x), which is how Swedish and most other textbooks write it. A right answer with arctan, arcsin, arccos, cot or lg "could not be read" and gives 0 points,
+      in exercises and in exams. Add these five names to FUNCTIONS in grade.py: arcsin, arccos and arctan mean the same as asin, acos and atan, cot(x) is cos(x)/sin(x), and lg is the logarithm with base 10 and
+      takes one argument. log stays the natural logarithm, as the guide says. One fault is repaired with it: 1//2 is read as division rounded down and equals 0, so it must be refused as unreadable. The same goes for exp exp and exp(exp), which are read as 1. No other rule of the parser changes: sin^2(x), tan^-1(x) and names run together, such as sinx, are still refused.
+      Two places copy the list and must follow in the same PR: GRADER_FUNCTIONS in import-file.ts, whose test reads the list from grade.py, and the preview of typed formulas from LRN-23, which draws the new names as maths.
+      Keys may use the names as well. Since LRN-19 the form checks keys as the import does, and both refuse some keys that the grader and every reader understand in the same way: a decimal comma (2,5*x), a function
+      before one name or number (ln x), and a product written with a space after a power (x^2 y, x^2 e^x). Accept these. Keys that people can read in two ways stay refused, such as 1/2x, e^2x and x^2/3. Answers that were read before get the same result, and results that students already have do not change. Update the guide's table and its list of functions, and the README of the grader. The guide also says that 0,5 and x^2 e^x do not work and that the page gives no help with typing; check both against the grader and LRN-23 and correct them.
+      Put the Python tests in the new file test_functions.py, because the open PR of LRN-04a changes test_grade.py.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/web
+    done_when: "A student who answers arctan(x) to the key atan(x), cot(x) to 1/tan(x) or lg(x) to ln(x)/ln(10) is marked correct and sees the formula drawn before answering, lg(x) to the key ln(x) is wrong, 1//2 and exp(exp) cannot be read, an author can use the names in a key by form and by file, the keys 2,5*x, ln x and x^2 e^x are accepted and 1/2x and x^2/3 are not, and tests cover each name as answer and as key, lg with two arguments, and a value outside the domain."
+    deploys_dev: true
+
+  - id: LRN-28
+    title: "Study plan: spread the lessons left over the days before an exam"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - apps/web/features/planner/**
+      - apps/web/features/study-plan/**
+      - apps/web/features/lessons/bundles.ts
+      - apps/web/features/lessons/lessons.test.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.7, docs/architecture/contracts/api.md#4.2, docs/architecture/contracts/api.md#4.7, SRS.md#5]
+    srs: [FR-PLN-01, FR-ADP-02]
+    description: >
+      A student can enter an exam date with its course, but must work out alone what to study on which day. In the planner, an open exam date ahead that has a course gets the button "Make a study plan".
+      (1) Read the lessons from the static outline of the course and the finished ones with loadDoneLessons. The student chooses weekdays and a time. A small pure function spreads the lessons left, in course order, evenly over the
+      chosen days from tomorrow to the day before the exam, and keeps the last study day free for practice when there are at least three. One session per day, at most 30 sessions; with more lessons than days a day gets several.
+      (2) Show the plan first, with date and lessons, and store nothing until the student confirms. Then create one planner item per session: type studySession, the course, and a title that names the lessons, within the
+      limit of 200 characters. Each request has its own Idempotency-Key. When some fail, say how many are saved; trying again adds only the missing ones. The daily digest, the calendar feed and the habit chain work as for other items.
+      (3) A planner item with a course that the catalogue lists links to that course. When the course already has open study sessions ahead, say so and offer to replace them: create the new ones first, then delete the old, and only after the student agrees.
+      Explain instead of planning when no day is left, every lesson is finished, the course has no lessons in this language, or progress cannot be read (then offer a plan of all lessons). Local days, also over a change to summer time. No new route, no change in the
+      planner module, no reminder that the student did not choose, and no promise about the result of the exam.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student with an exam date and a course gets a plan of the unfinished lessons in the planner after seeing and confirming it, in Swedish and English and by keyboard, and tests cover more and fewer lessons than days, an exam tomorrow, no weekday chosen, a finished course, a failure half way with a retry that makes no duplicates, and replacing an earlier plan."
+    deploys_dev: true
+
+  - id: LRN-29
+    title: "Exam overview: see which questions are left, jump to them, and hear when time runs short"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-23]
+    owns_paths:
+      - apps/web/features/exams/attempt.tsx
+      - apps/web/features/exams/attempt-session.ts
+      - apps/web/features/exams/attempt-session.test.ts
+      - apps/web/features/exams/question-list.tsx
+      - apps/web/features/exams/question-list.test.tsx
+      - apps/web/features/exams/messages.ts
+      - apps/web/features/exams/exams.css
+      - apps/web/features/exams/exams.test.ts
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/README.md#9, docs/architecture/contracts/api.md#4.3, SRS.md#5]
+    srs: [FR-EXM-01]
+    description: >
+      An exam shows all its questions, up to 100, on one long page. The student learns only from the question before submitting that "2 questions are unanswered", not which ones, and must scroll to find them. The clock is silent for a
+      screen reader and gives no sign before the time is up.
+      (1) Below the clock, show a list of the question numbers. Each number is a link that moves the view and the keyboard focus to the heading of its question. It says in words and with a sign, not with colour alone, whether the question is answered, unanswered or
+      has an answer that is not saved. Use the rules of attempt-session.ts (unanswered and reasonFor), so that the list and the question before submitting never disagree. On a phone the list is folded and shows "3 of 10 answered".
+      (2) When the student cancels the submit while questions are unanswered or not saved, move to the first of them.
+      (3) At 5 minutes and at 1 minute left, show a short calm notice and announce it once to screen readers. An exam that starts or is reopened below a limit does not announce that limit. After a new sync of the clock nothing is announced twice.
+      The names of the question regions stay as they are, because the browser tests use them. Saving, submitting and the auto-submit do not change, the list never covers a question or the focused field, and reduced motion is respected. No API change and nothing is stored.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "In an exam with 20 questions a student sees which are unanswered or not saved and reaches each by mouse, touch and keyboard in both languages, hears each time notice once, and tests cover an answer that is cleared, refused or replaced from another device, a cancelled submit, a reload with less than a minute left, and an exam with one question."
+    deploys_dev: true
+
+  - id: LRN-30
+    title: "Several curves in one graph, with a point that reads their values"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-24, LRN-27]
+    owns_paths:
+      - packages/render/src/widgets/**
+      - packages/render/src/expr.ts
+      - packages/render/test/expr.test.ts
+      - packages/render/src/messages.ts
+      - packages/render/test/widgets.test.ts
+      - docs/operations/authoring-guide.md
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/operations/authoring-guide.md, SRS.md#2]
+    srs: [FR-LRN-02]
+    description: >
+      The graph widget draws one curve and shows no values. So a lesson cannot put a function beside its derivative, its Taylor polynomial or its inverse, and a student cannot read a point off a curve. Extend the type graph with two optional fields:
+      (1) curves: up to 3 more formulas, each with fn and an optional short label. They use the same x range and the same sliders as fn. All curves share one y range. They differ by line pattern as well as colour, and a legend names each
+      with its pattern; without a label it shows the formula.
+      (2) at: the x where a movable point starts. With it, the student moves x with a slider, a mark shows on each curve, and the text below states x and the value of each curve, or that a curve has no value there. Without it there is no point.
+      A graph without the new fields looks and behaves exactly as today. Jumps, gaps and asymptotes are drawn per curve by plotPath, and one curve with an asymptote must not flatten the others. The text alternative names every curve and the current values, in Swedish and English.
+      Works with mouse, touch and keyboard at 320 px. No eval and no new dependency. Invalid parameters give the author a message that names the curve. Document both fields with an example, f and its derivative, in the authoring guide.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+    done_when: "An author can show a function with its derivative in one graph and see it in the preview, a student moves the point and reads both values, the curves can be told apart without colour, and tests cover sliders shared by all curves, a curve without a value at x, an asymptote beside a bounded curve, too many curves, an invalid formula and a graph without the new fields."
+    deploys_dev: true
+
+  - id: LRN-31
+    title: "Mails and streak warnings follow a requested and a cancelled erasure"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-25, LRN-26]
+    owns_paths:
+      - packages/modules/src/notifications/events/**
+      - packages/modules/src/notifications/dispatcher/**
+      - packages/modules/src/notifications/privacy/**
+      - packages/modules/test/integration/notifications/**
+      - packages/modules/src/planner/habits/**
+      - packages/modules/src/planner/reminders/**
+      - packages/contracts/src/events/matrix.ts
+      - packages/modules/test/integration/planner/**
+      - supabase/migrations/*_notifications_*erasure*.sql
+      - supabase/tests/notifications/**
+      - docs/operations/retention.md
+      - docs/operations/runbooks/rb-03-deploy-rollback.md
+    inputs: [docs/architecture/README.md#5.7, docs/architecture/README.md#5.8, docs/architecture/README.md#11.4, docs/architecture/README.md#11.5, docs/architecture/contracts/events.md#2, docs/architecture/contracts/events.md#6]
+    srs: [FR-PLN-02, FR-AUTH-04, PRV-05]
+    adrs: [ADR-0010, ADR-0044]
+    description: >
+      Two faults that LRN-25 found. (1) The module notifications does not receive user.deletion.cancelled. A queue gives events in no fixed order, so a student can get the mail that says the account will be deleted
+      after the erasure was cancelled, and nothing tells the student that it was cancelled. Subscribe notifications to the event, remember the ID of a cancelled request for 35 days (system actor only, RLS on, removed by erasure,
+      named in the retention schedule), send no mail for a request whose ID is there, and send one short transactional mail, in the student's language, that the erasure is cancelled and the account stays. When the cancellation is
+      handled first, only that mail is sent. A replay sends nothing. The mails for a request in the normal order do not change. (2) runStreakAtRisk in the planner ignores the pause, so a student with an open erasure still gets the
+      warning that a streak ends. Skip these students by the rule that the reminders use since LRN-25: only an open request pauses. The erasure itself does not change, and nothing is sent to a tombstoned user.
+      Add a step to RB-03 for the time after a rollback behind the version of LRN-25 has been rolled forward again: replay the erasure events of the students who had one in that time, in the order of their event times,
+      so that their reminder pauses are right. Give a read-only query that lists them by ID. Update events.md 6.1 and README 5.7, 5.8 and 11.5. Users read the product name Formla.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "Integration tests drain the request and its cancellation in both orders, twice and as a replay: a student whose erasure is cancelled never gets the erasure mail after the cancellation and gets one mail that the account stays, in Swedish or English; a student with an open erasure gets no streak warning and gets it again after the cancellation; and the stored IDs are gone after an erasure and after 35 days."
+    deploys_dev: true
+
+  - id: LRN-32
+    title: "Today's review as one short mixed set, that says what comes back tomorrow"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - apps/web/features/practice/**
+      - apps/web/features/dashboard/**
+      - "apps/web/app/[locale]/(app)/practice/**"
+      - tests/e2e/journeys/review-today.spec.ts
+    inputs: [docs/architecture/README.md#5.6, docs/architecture/README.md#9, docs/architecture/contracts/api.md#4.6, docs/architecture/adr/ADR-0055-free-practice-sets.md, SRS.md#5]
+    srs: [FR-ADP-02, FR-ADP-03]
+    adrs: [ADR-0055]
+    description: >
+      The card "Review today" links to one practice page per topic. There a student who has tried every exercise reads that there is "nothing new to practise here" and that repeating does not change the mastery. That is true of the
+      mastery, but a repeat does decide when the topic returns (ADR-0055 point 5, practice_days), so the page talks the student out of the review it asked for. The topics also come one at a time, although mixing them is what trains choosing a method.
+      (1) The card gets the button "Start the review", which opens the new page /practice/review. The links to the single topics stay, because the browser test and students use them.
+      (2) The page reads reviewToday from GET /adaptive/v1/dashboard and the exercises from GET /content/v1/exercises, in batches as openReviews does; extend that function or share its loop, do not copy it. It takes up to 5 exercises, one per due
+      topic, longest due first, and a second one per topic only when fewer than 5 topics are due. An exercise that belongs to two due topics is taken once and counts for both. Among the exercises of a topic, choose at random, and those of the saved previous set last. Mix the order. Use ExerciseItem.
+      The heading of an exercise does not name its topic; the name appears after the answer, with a link to practice on that topic.
+      (3) Keep the set on this device with loadSaved and save of practice-set.ts, under a key of its own with the prefix qm:exam:, which signing out clears. A reload in the middle keeps exercises and results. A set from an earlier local date is dropped, also when it is not finished.
+      (4) When every exercise in a set has an answer, show a summary, on the review page and on the present practice page: how many were right, and which topics had a wrong answer (on a practice page for one topic only the number). On the review page add that a topic with a wrong answer
+      returns tomorrow; promise no date for the others, because a right answer at low mastery can also mean tomorrow (engine/review.ts). An answer that is still being graded, or was not graded, counts as neither. Announce the summary once and not again after a reload. An unreadable answer counts as wrong, as in the adaptive module.
+      (5) On the practice page of one topic, the text for repeats says that repeating also counts as review of the topic.
+      Failures: nothing due (also when all was done on another device) says so, with a link to the dashboard; topics due but no exercise that opens says the same; a failed load offers "Try again"; signed out shows SignInPrompt; maintenance of adaptive is handled by ModuleGate, as on the present page. No new route in the API,
+      no change in the adaptive module, nothing is tracked beyond the attempts themselves.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student with three due topics presses one button, solves a mixed set in Swedish or English by keyboard or touch, sees how many were right and which topics return tomorrow, and finds the finished topics gone from the dashboard once the answers are processed; unit tests cover 1, 3 and 7 due topics, an exercise shared by two topics, exercises that do not open, a reload in the middle, a set from yesterday, a wrong, unreadable and ungraded answer, nothing due and a failed load, and the browser test review-today covers the button and the page."
+    deploys_dev: true
+
+  - id: LRN-33
+    title: "Test yourself on the formula sheet: recall each formula before you see it"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - apps/web/features/formulas/**
+      - "apps/web/app/[locale]/(app)/courses/[courseId]/formulas/**"
+      - packages/render/src/markdown.ts
+      - packages/render/src/index.ts
+      - packages/render/test/markdown.test.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/architecture/contracts/api.md#3, docs/operations/authoring-guide.md, SRS.md#5]
+    srs: [FR-LRN-01]
+    description: >
+      The formula sheet of LRN-07 can be read and printed, but reading a formula again teaches little compared with recalling it. Add a mode "Test yourself" to the same page, from the same static file.
+      (1) Export formulaBlocks(markdown) from @qmath/render: the title and the Markdown of each formula block, in order, from the parser that formulasOf uses, and let formulasOf use it too. Do not split the text with a pattern in the web app: a block may hold a code
+      fence. The text that formulasOf returns does not change, because the publisher writes it to the public file.
+      (2) The button "Test yourself" stands beside "Print". It shows one card at a time, in random order over the whole course: the title of the formula (it may contain maths, use renderInline) and the title of its lesson, with the task to write the formula down. "Show the formula" adds the
+      box as on the sheet. Before that the formula is not in the page at all, also not for a screen reader. Then the student chooses "I knew it" or "Not yet". A card with "Not yet" comes back after the others, until each was known once.
+      (3) A line says how many are left. At the end the page says how many were known the first time and lists the others, each with a link to its lesson, and offers the test again with only those or with all. "Back to the sheet" is always there.
+      The student judges alone: say so, and give no points, no mastery and no effect on the streak. Nothing is sent or stored, so a reload starts again from the sheet. No API call and no new request: the mode works with every backend down, like the sheet.
+      Focus moves to the title of the next card and to the heading at the end, and stays on a sensible element when a button goes away. Two formulas with the same title are two cards. A sheet with one formula works. Printing in the mode prints the full sheet or is not offered; it never prints a
+      half card. The button is missing when the sheet has no formula, is loading or has failed. The sentence about formulas in premium lessons stays on the sheet. An author changes nothing.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/modules --filter=@qmath/admin
+    done_when: "A student goes through all formulas of a course from memory in Swedish and English, by keyboard and at 320 px, with every API down, and ends with a list of those to read again; the sheet and its print look as before, and tests cover a code fence in a block, maths in a title, two equal titles, one formula, a card that comes back twice, a new test with only the missed ones, and that a formula is not in the page before it is asked for."
+    deploys_dev: true
+
+  - id: LRN-34
+    title: "After an exam: go through the wrong answers one by one, then practise the course"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-29]
+    owns_paths:
+      - apps/web/features/exams/result.tsx
+      - apps/web/features/exams/review.tsx
+      - apps/web/features/exams/review.test.tsx
+      - apps/web/features/exams/wrong-answers.tsx
+      - apps/web/features/exams/wrong-answers.test.tsx
+      - apps/web/features/exams/messages.ts
+      - apps/web/features/exams/exams.css
+      - apps/web/features/exams/exams.test.ts
+      - "apps/web/app/[locale]/(app)/exams/[attemptId]/result/page.tsx"
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#4.3, docs/architecture/adr/ADR-0055-free-practice-sets.md, SRS.md#5]
+    srs: [FR-EXM-01, FR-ADP-02]
+    adrs: [ADR-0055]
+    description: >
+      The result of an exam ends with "Show solutions", which opens every solution at once, right and wrong answers mixed, up to 100 of them. A student reads the answer before thinking again about the mistake, and nothing on the page leads on to practice.
+      (1) When a graded answer has less than full points, show the button "Go through my mistakes" with their number. It loads the same data as the solutions, with loadReview, and only once for both. It shows one question at a time with its number in the exam, the question, the points and the student's
+      answer, and asks to try again on paper. "Show the solution" then adds the solution, and the feedback and step table when there are any. "Next" and "Previous" move between the mistakes, and "Close" returns to the list. The list of all questions is hidden meanwhile. Reuse StudentAnswer, Mark and Markdown, and share the parts of ResultItems that both need.
+      A mistake is a question with status GRADED or UNDETERMINED and score below maxScore, unanswered ones included. A question that is not graded, or not yet, is none. While grading goes on, the number may grow; the question in view does not jump.
+      (2) When grading is complete, link to practice on the course: practiceHref(locale, courseId), whose sets put the weak topics first, and the exam counts there as soon as adaptive has read it. The result has no course, so find it from examsApi.attempts (the first page holds a new exam) and examsApi.templates.
+      Show the link only when the course is found, the catalogue in this language lists it and the adaptive module is available (useShown). In every other case, and when a call fails, there is no link and no message, and the result does not wait for it.
+      With no mistakes there is no button, and the page says that every answer was right only when every question was graded.
+      "Show solutions" works as today, with the same names, because three browser tests use it. The refusal of premium solutions, an outage, a signed-out student and maintenance use ReviewProblem for both buttons. No change in the exams module (LRN-04a changes it) or in the API: a result by topic needs both and is
+      not part of this task. The solution is not in the page before the student asks for it. Focus moves to the heading of the question shown, and back to the button after "Close".
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student with 3 mistakes among 20 questions sees only those, thinks again before opening each solution, and goes on to practice in the course, in both languages and by keyboard; tests cover partial points, an unanswered and an unreadable answer, a question that is not graded, no mistakes, a refused and a failed load with a retry, a result still being graded, an exam that is not on the first page, a course that is missing from the catalogue, and Show solutions unchanged."
+    deploys_dev: true
+
+  - id: LRN-35
+    title: "From a weak topic to the lesson that explains it"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-32, LRN-37]
+    owns_paths:
+      - apps/web/features/search/**
+      - apps/web/features/practice/**
+      - apps/web/features/dashboard/**
+      - apps/web/features/readiness/**
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#3, docs/architecture/contracts/api.md#4.6, SRS.md#5]
+    srs: [FR-ADP-02, FR-ADP-03, FR-LRN-01]
+    adrs: [ADR-0055]
+    description: >
+      A student who fails exercises on a topic can only practise more. No page says which lesson explains the topic, and a topic without an exercise to practise is dead text on the dashboard. When all exercises are tried, "Go to the lessons" opens the course, not the lesson.
+      The static search file lists for each lesson the names of its topics, those of its exercises included (listingFiles in the publisher), and the catalogue gives the name of each topic in the same language. So the lessons of a topic are known without an API.
+      (1) Add a pure function to features/search/search.ts that gives the lessons of a course that have a topic by its name, in the order of the file. Compare course and full name, not parts. While billing is off, leave out premium lessons, which the student cannot open; with billing on, keep them last.
+      (2) Practice page of one topic: below the introduction, "Read about it" with links to at most 3 of these lessons. When nothing new is left, the first of them takes the place of "Go to the lessons". In the summary of the review page (LRN-32), each topic with a wrong answer links to its first lesson. The summary of the practice page shows only how many answers were right and gets no topic links: no student API tells which topic an exercise of a whole course belongs to.
+      (3) Dashboard, "To work on", and the topics of the exam card: a topic that has no exercise to practise links to its first lesson and says that it is a lesson, so that the two kinds of link can be told apart. A topic with exercises keeps its link to practice.
+      (4) On the same dashboard, "Remind me tomorrow" that fails says so near the button, announced once, with the recommendation still there. The button uses aria-disabled while it works, so that it keeps the focus, and a second press then does nothing. A later success or another recommendation removes the message.
+      Load the search file only when a page has a use for it, once per page, and never wait for it: the page shows everything else first, and a link that arrives does not move the focus. When the file or the catalogue fails, is old or does not know the topic, the pages look as they do today. No API change, no change in the publisher, and
+      the lesson page is not touched.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student with a weak topic reaches its lesson in one press from practice, from the review summary and, for a topic without exercises, from the dashboard and the exam card, in the language of the page; a failed Remind me tomorrow is explained and keeps the focus; and tests cover a topic in no lesson, in five lessons, with the same name in another course, a name that is part of another name, premium lessons with billing on and off, a failed search file, and a snooze that fails and then succeeds."
+    deploys_dev: true
+
+  - id: LRN-36
+    title: "Tangent widget: see the slope of a secant become the slope of the tangent"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-30]
+    owns_paths:
+      - packages/render/src/widgets/**
+      - packages/render/src/messages.ts
+      - packages/render/test/widgets.test.ts
+      - docs/operations/authoring-guide.md
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/operations/authoring-guide.md, SRS.md#2]
+    srs: [FR-LRN-02]
+    description: >
+      The tangent widget shows the finished tangent and its slope. The step that students find hard, that the derivative is the limit of the slope of a secant, cannot be shown: graph draws y = f(x) only and has no line through two points of the curve. Extend the type tangent with one optional field:
+      h, a number other than 0, the distance from the point to a second point where the student starts. With it, the widget draws the second point on the curve and the secant through both, and adds a slider for h from -|h| to |h|, beside the present slider for x. The text states x, h, the slope of the secant (f(x+h) - f(x))/h and the slope
+      of the tangent. The secant differs from the tangent by line pattern as well as colour, with a legend; use the patterns and the legend of LRN-30.
+      At h = 0 there is no secant: draw none and say that two points are needed, never NaN or 0. When h is so small that the difference of the values is lost in rounding, use roundingNear of compute.ts, as slopeAt does, and never show a slope made of rounding errors. When f has no value at x+h or at x, or x+h lies outside xMin to
+      xMax, say so and draw no secant. A jump between the two points does not stop the secant, as it is still the line through both. At a corner, such as abs(x) at 0, the secants from the left and from the right have different slopes and the text says as today that the tangent has none: this is the example for the guide, beside x^2.
+      The y range is that of the curve, so it does not change while h moves. A tangent without h looks and behaves exactly as today. The text alternative names both slopes, in Swedish and English. Works with mouse, touch and keyboard at 320 px. No eval, no new dependency, no animation that starts by itself.
+      Invalid h (0, not a number, or larger than the width of the graph) gives the author a message in the preview and in the import. Document the field with both examples in the authoring guide. Change no text of the sample course. In the guide, also link the page about questions in a lesson (LRN-41), when it exists.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+    done_when: "An author adds h to a tangent and sees it in the preview, a student moves h towards 0 from both sides and reads how the slope of the secant approaches that of the tangent, and tests cover x^2 at 1, h of 0 and close to 0, a corner, a jump, a point without a value, x+h outside the graph, an invalid h, and a tangent without the field."
+    deploys_dev: true
+
+  - id: LRN-37
+    title: "What a student types or practises on a shared device is not shown to the next student"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-32]
+    owns_paths:
+      - apps/web/features/exams/answers.ts
+      - apps/web/features/exams/answers.test.ts
+      - apps/web/features/exercises/**
+      - apps/web/features/practice/**
+      - apps/web/features/dashboard/**
+      - "apps/web/app/[locale]/(app)/dashboard/page.tsx"
+      - apps/web/features/lessons/save-queue.ts
+      - apps/web/features/lessons/save-queue.test.ts
+      - apps/web/features/account/sign-out.tsx
+      - apps/web/features/account/sign-out.test.tsx
+      - apps/web/features/legal/documents.ts
+      - apps/web/features/legal/legal.test.tsx
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.3, docs/architecture/README.md#5.6, docs/architecture/README.md#9, docs/architecture/contracts/api.md#4.1]
+    srs: [FR-EXM-01, PRV-01]
+    adrs: [ADR-0055]
+    description: >
+      Signing out clears this device, but a session can also end without it. Since LRN-32 a saved practice or review set belongs to a student. Three gaps are left.
+      (1) A typed answer to an exercise that was not sent is stored under the ID of the exercise only (loadLocal in features/exams/answers.ts, used by ExerciseItem), so the next student who opens the exercise finds it in the field. Store it with its student, and show it only to that student. On the practice and review pages the
+      server hands over the ID (student-id.ts). A lesson page is static, so there ask /profile/v1/me in the browser, as save-queue.ts does, once per page and only when the lesson has exercises; the exercises do not wait for it. While the student is not known, typing and checking work, but no stored answer is shown, removed or overwritten,
+      and what is typed is stored once the student is known. A stored answer never replaces what the student has typed meanwhile. An entry of another student, or one from before this change without an owner, is removed when a page with exercises opens. Drafts of an exam do not change: they are stored under an attempt that the server opens only for its
+      student, and removing them could lose answers of a running exam.
+      (2) A practice page of student A that is still open in an old tab removes the sets of student B: "New set" calls clearOthers with the owner from when the page was loaded, and save then writes over the set. Remove the sets of others only when a page is loaded, and never write over a set of another student later.
+      (3) The card "Review today" asks /profile/v1/me who the student is, while the review page gets it from the session. When that call fails, the card still lists topics that the review page counts as done today. Hand the ID to the dashboard from its page with studentId() and drop the call.
+      The page on cookies says that answer drafts are kept, but not whose, and does not name the saved sets. Add in both languages what is stored on the device: the exercises of a practice or review set with answers, results, feedback and solutions, the topics and day of a review, and the account ID in sets and drafts, and when each is removed. Write only what the
+      code does. It is a legal text: the PR says that the maintainer should read it, and quotes it. The ID is compared only in the browser and decides no access. No API change, nothing new is sent.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "Student B, who signs in on a device where student A typed an answer and did not sign out, sees an empty field in the lesson, in practice and in the review, while A finds the answer again after a reload; the page on cookies names the sets, the drafts and the account ID in Swedish and English; and tests cover an entry without an owner, a failed and a slow /profile/v1/me, typing before the student is known, a new set in an old tab of another student, an exam draft that stays, sign-out, and a dashboard card that agrees with the review page."
+    deploys_dev: true
+
+  - id: LRN-38
+    title: "Practice that recovers from a slow server, late grades and a second tab"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-35, LRN-37, LRN-43, LRN-45]
+    owns_paths:
+      - apps/web/features/practice/**
+      - apps/web/features/exercises/**
+    inputs: [docs/architecture/README.md#5.6, docs/architecture/README.md#9, docs/architecture/contracts/api.md#2.8, docs/architecture/contracts/api.md#4.3, docs/architecture/contracts/api.md#4.6]
+    srs: [FR-ADP-02, NFR-02]
+    adrs: [ADR-0055]
+    description: >
+      Three faults in the practice sets, found in the review of LRN-32.
+      (1) The review page stops waiting for a slow server and offers "Try again", but the practice page has no limit, neither for a new set (newSet) nor for a saved one (openSet): the student sees "loading" until the browser gives up. Use the limit of the review page, READ_MS with retryUntil in review-set.ts, for both. Share it, do not copy it.
+      "Try again" keeps the saved set and its results.
+      (2) Two tabs with the same set both ask for the grade of an answer. When the student has answered again in one tab, and that tab has already taken in the first grade, the same grade that arrives in the other tab replaces the newer answer (withAnswer in practice-set.ts). A grade that was asked for counts only when its attemptId is the
+      current answer of the exercise or one that waits; any other is ignored. A new answer of the student is always taken in, also one without an attemptId.
+      (3) An answer that the student replaced while it was being graded is asked for during 5 minutes and then never again before a reload. The summary goes on saying that an answer is being graded, without a way to ask. api.md 2.8 wants a manual refresh. When asking has ended without a grade, show one button "Refresh" at that line of the summary, which asks again for
+      every answer without a grade. While they are asked for, there is no button. ExerciseItem keeps its own "Refresh" for its current answer. The two must not ask twice at the same time. The focus stays on a sensible element when the button goes away, and the line is not read aloud again at each poll.
+      (4) Since LRN-43 the solution of a wrong answer opens only when the student asks. The texts at the top of the practice and the review page still say that it is shown after each answer: say in both languages that it can be opened. Correct the comments in practice-set.ts and practice-view.tsx that say the same.
+      (5) drafts.test.tsx in features/exercises fails under heavy load, first at "waits longer after each failure, up to a minute". Find out why and make it independent of the speed of the machine, without longer waits.
+      What counts as right, wrong or returning tomorrow does not change. No API change.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student whose practice does not load gets \"Try again\" within the limit of the review page, in both languages, and finds the saved set again; a newer answer is never replaced by the grade of an older one; a grade that takes longer than 5 minutes can be asked for from the summary; and tests cover a pick, a read of the exercises and a saved set that never answer, the grade of an older answer that arrives twice, an answer without an attemptId, a replaced answer that is graded after a refresh as wrong and as right, and a refresh that fails."
+    deploys_dev: true
+
+  - id: LRN-39
+    title: "Widgets say very small and very large numbers in words, and print dark lines"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-36]
+    owns_paths:
+      - packages/render/src/widgets/**
+      - packages/render/src/messages.ts
+      - packages/render/test/widgets.test.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, SRS.md#5]
+    srs: [FR-LRN-02, C-04]
+    description: >
+      formatNumber writes a number below 0.0001 or from a million as 1.389·10⁻¹¹. That is right to look at, but the same text goes to screen readers, in the label of the picture, the value and label of a slider and the values that are announced, and raised digits and a raised minus are read wrong or left out. A student who listens then hears another number.
+      (1) Give screen readers such a number in words: "1.389 times 10 to the power of minus 11" and "1,389 gånger 10 upphöjt till minus 11". Do it once beside formatNumber, for all widgets: graph, tangent with its secant, area and matrix. Other numbers, and everything that is seen on the page, stay as they are. Where text is both seen and announced
+      (the output below a widget), hide the seen text from screen readers and announce the words, once per change and not twice. Formulas in the labels are not changed.
+      (2) widgets.css prints a graph in dark colours only when it has a legend; every other widget prints the light lines of the dark page on white paper. Let the print rule count for all widgets, also the surface, the area, the matrix and the steps. The formula sheet prints as before.
+      (3) In a graph with one curve, a logarithmic pole between two samples, such as ln(abs(x-0.013)), is joined at the bottom as if the curve turned there. LRN-30 breaks the line there when a graph has several curves (poleBetween in plotPaths). Do it for one curve too, for tangent and area as well. The range of y and every graph without such a pole stay exactly
+      as they are; compare the paths before and after for the formulas in the tests and in the authoring guide.
+      No new dependency, no change of the parameters of a widget.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+    done_when: "A screen reader gets every number of a widget in words that say its size, in Swedish and English, while the page looks the same; each widget prints dark lines on white; ln(abs(x-0.013)) is drawn as two branches; and tests cover a small, a large, a negative and an ordinary number in both languages, a slider value, the label of a picture, the announced values, the matrix, the print rule for a widget without a legend, and unchanged paths for 1/x, tan(x), a jump and a sharp but ordinary minimum."
+    deploys_dev: true
+
+  - id: LRN-40
+    title: "Study plan: say which sessions are new or after the exam, and never save it twice from two tabs"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-28]
+    owns_paths:
+      - apps/web/features/planner/**
+      - apps/web/features/study-plan/**
+    inputs: [docs/architecture/README.md#5.7, docs/architecture/contracts/api.md#4.7, SRS.md#5]
+    srs: [FR-PLN-01]
+    description: >
+      Follow-ups of LRN-28, all in the browser.
+      (1) The study plan lists the open sessions that the course already has and offers to delete them all with one tick. The list does not say that some were saved a moment ago, when saving stopped because the exam or the plan had changed, or that some lie after the exam. Say it in words at each such session: "just saved" and "after the exam", in both
+      languages. An exam date that was moved forward leaves such sessions behind, so they can still be deleted. One tick still counts for the whole list, and nothing is deleted without it.
+      (2) Two tabs of one browser that save in the same second both add their sessions. Let savePlan run under a lock of the browser (navigator.locks) that all tabs share. The second tab waits, reads the planner again as savePlan does today, finds the sessions of the first and shows the plan again with them. While it waits, it says that another tab is saving. A browser
+      without this function works as today. Two devices in the same second remain a known limit; README 5.7 says so in place of "There is no lock".
+      (3) GET /v1/items returns at most 500 items, the earliest first, and the planner page reads only once. A student with more never sees the newest, which are the ones ahead. Read on as readPlanner does, with one shared function. When a later page fails, show what was read and say that the list is not complete; never show it as the whole list.
+      No change in the planner module, no route and no migration.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student who plans again after an interrupted save or after moving the exam sees which sessions are new and which lie after the exam, in Swedish and English; two tabs that save at once give one plan; an item ahead is listed after 500 older ones; and tests cover a session that is both, a session on the day of the exam before and after its time, a second tab that waits, a lock that is freed after a failure, a browser without locks, 500, 501 and 1000 items, items with the same time at the limit of a page, and a failed second page."
+    deploys_dev: true
+
+  - id: LRN-41
+    title: "Questions inside a lesson: think first, then open the answer"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-33]
+    owns_paths:
+      - packages/render/src/markdown.ts
+      - packages/render/src/lesson-body.tsx
+      - packages/render/src/index.ts
+      - packages/render/test/markdown.test.ts
+      - packages/modules/src/content/admin/index.ts
+      - packages/modules/src/content/publisher/publisher.test.ts
+      - apps/web/features/lessons/lessons.css
+      - apps/web/features/lessons/lessons.test.ts
+      - apps/admin/features/cms/cms.css
+      - docs/operations/authoring-questions-in-lessons.md
+      - docs/operations/sample-course/README.md
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/architecture/contracts/api.md#3, docs/operations/authoring-guide.md, SRS.md#2, SRS.md#5]
+    srs: [FR-LRN-01, FR-ADM-07]
+    description: >
+      A lesson is read from top to bottom, and nothing asks the student to think before the exercises at the end. An author can only write a question with its answer right below it, or hide it in a steps widget. Let an author put a question anywhere in the text, with an answer that the student opens.
+      (1) A block like the formula block: ":::question" with the question on the same line (maths allowed), then the answer as Markdown, then ":::" on a line of its own. Use the rule of the formula block in markdown.ts for both (indent, lists, code fences, no end); do not copy it. A block without a question, an answer or an end stays visible as text, as with formulas.
+      So does one with a heading, a widget, a formula block or another question inside: the publisher writes "#" headings into the public search file, and a widget cuts the HTML in two. A formula block with a question inside is refused in the same way, so the formula sheet never holds one.
+      (2) The page shows the question, and below it a native details element with "Show the answer" / "Visa svaret". It works with keyboard, touch and screen reader without a script, and with every backend down. The words follow the language of the lesson: renderMarkdown and renderLesson take an optional locale, which LessonBody and the saved preview in content/admin pass on. Keep the two texts beside the parser, because LRN-30 changes messages.ts. Without a locale it is English.
+      An opened answer stays open when the exercises, the progress or a widget arrive: React must not write the HTML again. Opening one near the top or the bottom does not move what the student reads (keepPlace in lessons/views.tsx measures the text), also in Safari. The answer is in the lesson file, which everyone can read, so the guide says: never put the answer to an exercise or an exam question there.
+      Nothing is sent, stored or counted.
+      (3) Export questionBlocks(markdown) from @qmath/render, with the question and the Markdown of each block in order, from the same parser. LRN-42 uses it.
+      (4) At 320 px a long code line, a wide table and a formula that cannot be broken, in a paragraph, a list or the title of a formula or question, make the whole page scroll sideways, in lessons and on the formula sheet. Only display maths scrolls in its own box today. Let each of them scroll in its own box, in lessons.css. Lines that fit, the way that ordinary formulas break, and the print of the formula sheet do not change.
+      The style is in lessons.css for students, with a few lines in cms.css for the previews, not in widgets.css (LRN-30).
+      Authors add a question where they want one, in both languages; old lessons look as before. LRN-30 holds the authoring guide, so write one short page of its own with an example, what is refused and what makes a good question, and link it from the README of the sample course. LRN-36 links it from the guide. Do not change the texts of the sample course. Update README 5.2.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin --filter=@qmath/modules
+    done_when: "An author writes a question in a lesson and sees it in both previews, a student opens its answer by keyboard and touch at 320 px in Swedish and English with every API down, and no wide code, table, formula or title scrolls the page sideways; tests cover maths in the question, a list and a code fence with \":::\" in the answer, a block in a list, no end, no question, no answer, a heading, a widget, a formula and a question inside, a question in a formula, raw HTML, two questions, an answer that stays open when the page renders again, and that the search file and the formula sheet hold nothing of a block."
+    deploys_dev: true
+
+  - id: LRN-42
+    title: "At the end of a lesson: do you still remember the lessons before it?"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-41]
+    owns_paths:
+      - apps/web/features/lessons/views.tsx
+      - apps/web/features/lessons/earlier.tsx
+      - apps/web/features/lessons/earlier.test.tsx
+      - apps/web/features/lessons/messages.ts
+      - apps/web/features/lessons/lessons.css
+      - apps/web/features/lessons/lessons.test.ts
+      - docs/operations/authoring-questions-in-lessons.md
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/architecture/contracts/api.md#3, SRS.md#5]
+    srs: [FR-LRN-01]
+    description: >
+      A lesson is read once. "Review today" brings back only topics with exercises that the student answered, so the ideas of a lesson are not recalled before the exam. The questions of LRN-41 make this possible without new content.
+      (1) After the exercises and before "Mark as done", a section "Do you still remember?" shows up to 3 questions, one from each of the last lessons before this one in the order of the outline. Look back at most 5 lessons, nearest first, and stop when 3 have a question. Choose one question of a lesson at random when the page is loaded; it does not change afterwards.
+      Each looks and works as in its own lesson, closed at first, with a link "From the lesson <title>". Leave out premium lessons, also with billing on.
+      (2) Read the lessons from their static files (bundlePath in the outline, loadBundle), only after the lesson itself is on screen, and one after the other so that no more files are read than needed. No API is asked, and nothing is sent or stored: opening an answer is no result, gives no points and changes no mastery and no streak. Say in one line that this is only for the student.
+      (3) The section is an extra. The first lesson of a course, no questions, a file that is missing, old, slow or broken, and a failure while it is drawn leave it out without a message, and the lesson, its exercises, "Mark as done" and "Next lesson" never wait for it. It must not push the button "Mark as done" away from a student who is about to press it: while the end of the lesson is in view, the section is not added any more.
+      An arriving section does not move the focus and is not announced. The heading of the section is not in the contents list of the lesson, and none of its elements repeats an ID of the page. @qmath/render is loaded on its own on lesson pages (LessonBody); do not pull it into the first bundle.
+      Authors do nothing more than write questions; say in the page of LRN-41 that a question returns in the next lessons and must be clear without its lesson. Update README 5.2.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student at the end of a lesson is asked up to 3 questions from the lessons before it, in Swedish or English, by keyboard and at 320 px, with every API down, and can go to the lesson behind each; tests cover the first and the second lesson, a lesson without questions in between, six lessons without any, a premium lesson, a file that fails, one that never answers, one that arrives when the end of the lesson is in view, a question that stays the same when progress arrives, and the number of files read."
+    deploys_dev: true
+
+  - id: LRN-43
+    title: "After a wrong answer: try again before you see the solution"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-37]
+    owns_paths:
+      - apps/web/features/exercises/**
+      - tests/e2e/journeys/question-types.spec.ts
+      - tests/e2e/journeys/full-chain.spec.ts
+      - apps/web/features/exams/stem.tsx
+      - docs/architecture/adr/ADR-0058-solution-on-request-after-a-wrong-answer.md
+      - docs/architecture/adr/README.md
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.3, docs/architecture/adr/ADR-0047-final-answer-first-ai-grading-no-human-review.md, docs/architecture/adr/ADR-0055-free-practice-sets.md, SRS.md#5]
+    srs: [FR-LRN-01, FR-ADP-02]
+    adrs: [ADR-0047, ADR-0055]
+    description: >
+      ExerciseItem puts the whole solution below a wrong answer at once. The student reads it before looking for the mistake, and a slip of the sign costs the exercise. Let the student look first. The answer of the server does not change: the solution comes with every attempt (ADR-0047) and is always one press away.
+      (1) After a wrong or unreadable answer, and while an answer is being graded, the solution is not in the page. The page says "Look for the mistake and try again, or open the solution", and has the button "Show the solution" / "Visa lösningen". The student's answer stays in the field, and checking again is a new attempt, as today. A checked answer closes the solution again, unless it is right.
+      (2) The solution opens at once, as today, after a right answer, when the answer cannot be graded (NOT_GRADED), and for a question with only two choices (true/false, or multiple choice with two options), where a second try only takes the other one.
+      (3) After a reload, a wrong answer from before shows its result with the solution closed. An answer that is graded late as right opens it then, and one that is graded late as wrong leaves it as the student has it: a solution that is open is never taken away while it is being read.
+      Focus: the button goes away when it is pressed, and the focus moves to the heading "Solution". A double click or a held Enter does nothing more. Put the button outside the live region of the result: in a set, SetExercises takes any button in that region for "Refresh" and asks for the grade again. The hint is announced with the result, once, and not after a reload.
+      The same component is used in lessons, practice and the review, so all three change; exams do not. What counts does not change either: only the first attempt moves the mastery, and an exercise with a wrong answer counts as wrong in the summary of a set and returns tomorrow. The texts of the practice page follow in LRN-38.
+      At 320 px, a long code line or a wide table in a question or a solution scrolls in its own box and not the page (exercises.css). question-types.spec.ts expects the solution after an unreadable and a wrong answer: change it to open the solution first. No API change, nothing is tracked. Update README 5.2 and 5.3. The guide for authors is right as it is: the solution can be read after every attempt.
+      The maintainer decided on 2026-12-26 that the solution may stay closed after a wrong answer until the student asks for it. Write ADR-0058 for it: it partly supersedes ADR-0047 (point 1, "after every exercise attempt") and ADR-0055 (point 2, "at once") for what the page shows, not for the API. Do not edit those two.
+      While an answer is being graded the page does not speak of a mistake, as the answer may be right: it says that the student can open the solution while waiting. Pressing the button or typing does not write the feedback again (memo on Markdown in stem.tsx), so that a screen reader does not repeat it.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student who answers wrong sees no solution in the page, tries again or opens it with one press, in Swedish and English, by keyboard and at 320 px, in a lesson, in practice and in the review; tests cover each question type, two and three options, right after wrong, wrong after right, an unreadable answer, NOT_GRADED, a grade that arrives late as right and as wrong with the solution open and closed, a reload, a failed check, a double click, and that the button in a set does not ask for a grade."
+    deploys_dev: true
+
+  - id: LRN-44
+    title: "Buttons for powers, roots and π when a student types a formula"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-29]
+    owns_paths:
+      - apps/web/features/exams/attempt.tsx
+      - apps/web/features/exams/answer-input.test.tsx
+      - apps/web/features/exams/maths-keys.tsx
+      - apps/web/features/exams/maths-keys.test.tsx
+      - apps/web/features/exams/maths-keys.css
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/README.md#9, docs/operations/authoring-guide.md, SRS.md#5]
+    srs: [FR-EXM-03, C-04]
+    description: >
+      A symbolic answer is typed as x^2 or sqrt(2). On a phone "^" is two layers deep in the keyboard, on a Swedish keyboard it is a dead key, and students write √2 or x⁴, which the grader does not read. An unreadable answer gives 0 points in an exam, and only the first attempt at an exercise moves the mastery. So a student can know the maths and still fail. Since LRN-23 the page says what it cannot read, but not how to type it.
+      (1) AnswerInput, which exams, lessons, practice and the review share, shows a row of buttons with a symbolic answer only: x² types "^2", xⁿ types "^", √ types "sqrt()" with the cursor between the brackets, a fraction bar types "/", then "*", "(", ")" and π types "pi". Everything goes in at the cursor, also in the middle of the text. With text selected, √ and the brackets go around it: "(" makes "(text)", and the others replace it.
+      Every button writes only what the grader reads (README of the authoring guide, table Symbolic; typed-maths.ts has the same rules). The row is the same for every question, so it gives no hint about the answer.
+      (2) The text goes through onChange as if typed, so the drawn reading, the draft on this device, saving in an exam and the notes work as they do now. The browser's undo takes the insertion back. The cursor stands behind the insertion after React has written the value. The limit of 2048 characters holds: an insertion that does not fit does nothing.
+      (3) A press with the finger or the mouse leaves the focus in the field, so the keyboard of a phone stays open and the form does not take it for leaving the field (onBlur shows a note). With the keyboard the row is one Tab stop with arrow keys (role toolbar), so that an exam with 20 questions does not get 160 more stops, and the focus stays on the button.
+      Each button has a name in words in Swedish and English and says nothing more when pressed: the reading below the field is announced already. Buttons have type="button" and never submit. Two quick presses insert twice and do not zoom the page. Each button is at least 44 px high, and at 320 px the row wraps without moving the field.
+      When the time of an exam is up or it is being submitted, the buttons are off with the field. AnswerInput is a paragraph and a grid in exercises.css: use elements that may stand in a paragraph, and check the layout in an exercise and an exam at both widths.
+      LRN-34 changes messages.ts and exams.css, so keep the texts in maths-keys.tsx and the style in maths-keys.css, imported by the component. No new dependency. Authors do nothing.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student writes 3*x^2*sqrt(x+1)/pi on a phone with the buttons and letters only, and by keyboard, in an exercise and in an exam, in Swedish and English; tests cover an insertion at the start, in the middle and over a selection, the cursor afterwards, the arrow keys, the length limit, a press that does not blur the field or submit the form, no row for other question types, buttons that are off when the exam is locked, and that readTyped reads what each button writes in a small formula."
+    deploys_dev: true
+
+  - id: LRN-45
+    title: "Practice sets follow the course, mix the topics and repeat what went wrong"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-32, LRN-37]
+    owns_paths:
+      - packages/modules/src/adaptive/domain/**
+      - packages/modules/src/adaptive/engine/**
+      - packages/modules/src/adaptive/repo/**
+      - packages/modules/src/adaptive/api/**
+      - packages/modules/src/adaptive/privacy/**
+      - packages/modules/test/integration/adaptive/**
+      - supabase/migrations/*_adaptive_*answer*.sql
+      - supabase/tests/adaptive/**
+      - apps/web/features/practice/practice-set.ts
+      - apps/web/features/practice/practice.test.tsx
+    inputs: [docs/architecture/README.md#4.3, docs/architecture/README.md#5.6, docs/architecture/README.md#11.5, docs/architecture/contracts/api.md#4.6, docs/architecture/contracts/events.md#2, docs/architecture/adr/ADR-0055-free-practice-sets.md, docs/architecture/security/dpia.md]
+    srs: [FR-ADP-01, FR-ADP-02, PRV-05]
+    adrs: [ADR-0055]
+    description: >
+      "Practise" on a course asks for the weakest exercises (selectPracticeItems in adaptive/domain/learner.ts). Three things go wrong. A topic the student never met counts as 0.3, which is below a topic with one right answer (0.69), so a student in week 2 gets exercises on chapters not read yet. All 5 exercises can be about one topic, although choosing the method is what mixing trains.
+      And when every exercise was tried, the repeats are chosen by topic and at random: an exercise that went wrong counts no more than one that went right.
+      (1) Never attempted exercises still come first, as ADR-0055 says. Among them come first those whose topics the student has all met, which means that each has a row in adaptive.mastery. After them come the others in the order of their IDs, which is the order in which the course was written: the next new topic, not one from the end. Do not count a finished lesson as met by its topics:
+      a lesson made in the CMS or by import has none, so lesson.completed carries none.
+      (2) Within the met ones, take one exercise per topic in turn, the weakest topic first, then the next round. An exercise belongs to its weakest topic. With one met topic the set is about that one, and then goes on to the new ones.
+      (3) Among the attempted ones, come first those that need a repeat, the longest ago first, then the others, the longest ago first. One needs a repeat when its last wrong answer (less than half of the points, as in recordPractice) is newer than its last right one, or from the same date in Stockholm, because the student had just read the solution.
+      For this, attempted_exercises gets two nullable times, the last wrong and the last right answer, set from exercise.attempted with greatest(), so that events in any order, twice or as a replay give the same row. Rows from before have neither and come between the two groups. Every attempt counts here, not only the first. An exam does not, because its questions are not exercises.
+      A set on one topic uses (3), and leaves out (1) and (2), as the student chose the topic. The focus "mixed", which no page uses, may stay as it is. itemIds keeps the never attempted ones first and unattemptedCount keeps its meaning, because the page cuts the list there. The page sorts only by new, old and the previous set, and content keeps the order of the IDs.
+      (4) The new order is fixed, so "New set" would give the same 5 exercises until they are answered. In newSet (practice-set.ts) let the exercises of the previous set that have no answer come after the others of their group; new ones still come before old ones. Nothing else on the page changes.
+      (5) The page asks for 50 and then learns which ones the student can open. When the first 50 are premium, unpublished or not in this language, every set is empty. Keep a part of the 50 for exercises from further on, chosen at random, at the end of the new ones, so that a set is found; a set that can be filled from the first ones stays as it is.
+      Mastery, recommendations and review dates do not change. The two times are part of the learning profile: the same table, purpose, RLS, erasure and retention for the life of the account; add them to the export and to the row of the learner profile in the DPIA. The migration only adds columns, so the app that is live keeps working. No new event, route or field in the API. Update README 5.6 and api.md 4.6.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web
+    done_when: "A student who answered the first topic right gets the rest of that topic and then the next one of the course, not the last chapter; a student with several met topics gets a mixed set with the weakest first; a student who has tried everything gets the exercises that went wrong first and no longer after a right answer on a later day; and tests cover one, two and seven met topics, an exercise with a met and an unmet topic, no mastery at all, wrong and right on one day around midnight in Stockholm, events in both orders, twice and as a replay, rows without times, a set on one topic, a new set without an answer to the one before, 50 exercises in front that cannot be opened, the export and the erasure."
+    deploys_dev: true
+
+  - id: LRN-46
+    title: "RB-07 with SQL that works: dead letters, replays and a waiting outbox"
+    wave: 10
+    role: ops-docs
+    depends_on: [LRN-31]
+    owns_paths:
+      - docs/operations/runbooks/README.md
+      - docs/operations/runbooks/rb-07-dead-letters.md
+      - packages/modules/test/integration/runbook-07.test.ts
+    inputs: [docs/architecture/README.md#4.4, docs/architecture/README.md#14.3, docs/architecture/contracts/events.md#2, docs/architecture/contracts/api.md#4.11, docs/operations/alerts.md, docs/operations/runbooks/rb-03-deploy-rollback.md]
+    srs: [NFR-02, NFR-09, NFR-10]
+    adrs: [ADR-0040]
+    description: >
+      Three alerts name RB-07: dead letters, a waiting outbox and a job that did not run. But RB-07 tells the operator to call GET /v1/ops/dlqs, POST /v1/ops/dlqs/{queue}/redrive and POST /v1/ops/event-replays, which are in the contract and were never built. While an event lies there, an answer is missing from a student's dashboard or an erasure is not finished, and dead letters are deleted after 14 days (30 for the two mail queues).
+      Write rb-07-dead-letters.md in the form of the erasure step in RB-03: numbered blocks for the Supabase SQL editor that run as they are, each marked as only reading or as writing. The values to fill in are at the top of a block. The catalogue keeps a short summary that links to it, as for RB-03, and names no route that does not exist.
+      (1) List each dead-letter queue that is not empty with its number and oldest message, from pgmq.list_queues, so that a new queue is covered; then, for one queue, the event types and reasons (dlq-reason, dlq-read-ct) without printing message bodies, because they hold user IDs.
+      (2) Put the messages of one queue back, all or none, without the two dlq headers and with every other one, so that a replay stays a replay. Say what is special: fix the cause first, a message that breaks the contract comes back at once, an old mail in notifications_email is really sent, exams_symbolic older than 7 days is not graded any more, and content_publish publishes an old version only when its job is still open. Check each of these in the code and write only what is true.
+      (3) Replay events with platform.replay_outbox, which exists: outbox rows of at most 30 days, given producer, consumer queues, times and a name. A consumer skips an event that it handled in the last 7 days; say when and how to remove it from processed_events first, and warn about an event that still waits (RB-03 step 2). How to stop a replay.
+      (4) For the other two alerts one read-only block each: the outboxes with rows that wait, by module and age, and the last runs of a pg_cron job with their error.
+      State trigger, diagnosis, actions, rollback and escalation. The test reads the SQL blocks from the file, as erasure.test.ts of notifications does for RB-03, and runs them on the test database, in a transaction that is rolled back. It stands with the integration tests of the modules, because the database job of CI runs only those. In events.md, name RB-07 instead of the routes. api.md keeps the three routes and says that they are not built. No product code, no migration.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "An operator who gets one of the three alerts finds the cause and puts the messages back with the blocks of RB-07 alone, and an integration test in CI runs every block as written: an empty and a full dead-letter queue, a queue other than the module events, headers that stay and go, a replay that a consumer handles without side effects and one that it skips, a stopped replay, a waiting outbox and a failed job; no runbook names one of the three routes."

@@ -46,6 +46,8 @@ const sub = (over: Record<string, unknown> = {}) => ({
   customer: 'cus_A',
   status: 'active',
   cancel_at_period_end: false,
+  created: 1795000000,
+  start_date: 1794000000,
   items: { object: 'list', data: [{ id: 'si_A', price: { id: 'price_A' }, current_period_end: 1798000000 }] },
   ...over,
 });
@@ -122,7 +124,7 @@ describe('reader', () => {
   it('flattens a subscription, taking price and period end from its first item', async () => {
     const { adapter } = setup([ok(sub())]);
     expect(parseSubscription(await adapter.reader.retrieveSubscription('sub_A'))).toEqual({
-      id: 'sub_A', customerId: 'cus_A', status: 'active', priceId: 'price_A', currentPeriodEnd: 1798000000, cancelAtPeriodEnd: false,
+      id: 'sub_A', customerId: 'cus_A', status: 'active', priceId: 'price_A', currentPeriodEnd: 1798000000, cancelAtPeriodEnd: false, created: 1795000000,
     });
   });
 });

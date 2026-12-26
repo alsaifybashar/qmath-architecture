@@ -27,7 +27,8 @@ import { POST as submitRoute } from '../../app/api/admin/v1/cms/items/[itemId]/v
 import { callAdmin, requireSection } from '../ops/admin-call';
 import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
 import { BATCH_BUDGET_MS, BATCH_MAX } from './batch-limits';
-import type { ImportFile } from './import-file';
+import { importErrorText, symbolicKeyError, type ImportFile } from './import-file';
+import { cmsMessages } from './messages';
 import { parseWidgets } from './widgets';
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -38,7 +39,7 @@ const PLACE = /^[1-9]\d{0,3}$/;
 const TOTP_CODE = /^\d{6}$/;
 const TUTOR_MODES = ['hint', 'socratic', 'full', 'off'];
 /** api.md's publish `extra.missing[]` entries (ADR-0047). */
-const MISSING = ['answerKey', 'options', 'solution.en', 'solution.sv', 'title.en', 'title.sv'];
+const MISSING = ['answerKey', 'options', 'solution.en', 'solution.sv', 'title.en', 'title.sv', 'emptyToleranceAndUnits'];
 const MINUTES = /^[1-9]\d{0,3}$/;
 const COUNT = /^[1-9]\d{0,2}$/;
 
@@ -252,7 +253,10 @@ export async function runBatch(_previous: BatchState, formData: FormData): Promi
 export interface SaveState {
   error?: string;
   ref?: string;
-  /** The refused fields, by contract path; the route's own refusals say why. */
+  /**
+   * The refused fields, by contract path; the route's own refusals say why, in English. A `path` can also be a whole sentence in the
+   * console's language, because `fieldName` shows a path that it does not know as it is.
+   */
   errors?: { path: string; message?: string }[];
   /** Characters a lesson is over the publishable length. */
   tooLongBy?: number;
@@ -319,6 +323,18 @@ export async function importFile(courseId: string, file: ImportFile): Promise<Im
   return { ...routeError(r), ...(Array.isArray(existing) ? { existing: existing as { path: string; name: string }[] } : {}) };
 }
 
+/** Why the grader could not grade a symbolic question, as the course import says it; it reads the symbolic form when there is one. */
+async function symbolicErrors(formData: FormData): Promise<{ path: string }[]> {
+  const m = await cmsMessages();
+  const filled = (name: string) => field(formData, name).trim() !== '';
+  const numericOnly = ['tolerance', 'units'].filter(filled).map((name) => ({
+    path: importErrorText(m.imports.lang, { key: 'notForType', values: { name: m.fieldNames[name] ?? name, type: 'symbolic' } }),
+  }));
+  const keyField = filled('symbolicForm') ? 'symbolicForm' : 'answerKey';
+  const error = symbolicKeyError(field(formData, keyField).trim());
+  return error === undefined ? numericOnly : [{ path: `${m.fieldNames[keyField]}: ${importErrorText(m.imports.lang, error)}` }, ...numericOnly];
+}
+
 const json = (text: string): { ok: true; value: unknown } | { ok: false } => {
   try {
     return { ok: true, value: JSON.parse(text) };
@@ -356,6 +372,7 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
     [position !== '' && !POSITION.test(position), 'position'],
     [!topicIds.every((id) => ULID.test(id)), 'topicIds'],
   ]);
+  if (field(formData, 'type') === 'symbolic') errors.push(...(await symbolicErrors(formData)));
   if (errors.length > 0 || !rubric.ok) return { error: 'VALIDATION_FAILED', errors };
   const body = {
     type: field(formData, 'type'),

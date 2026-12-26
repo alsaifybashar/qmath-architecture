@@ -220,14 +220,21 @@ describe('questions', () => {
 
   it.each([
     ['e^2x', 'e^2x'], ['e^-2x', 'e^-2x'], ['e**2x', 'e**2x'], ['3+1/2x', '1/2x'], ['1/2(x+1)', '1/2('], ['1/(x+1)(x+2)', '1/(x+1)('], ['1/x²y', '1/x²y'], ['1/2π', '1/2π'], ['1/2·x^1/2', 'x^1/2'], ['1/sin(x)x', '1/sin(x)x'],
-    ['x^1/2', 'x^1/2'], ['x^-1/2', 'x^-1/2'], ['x^3/2', 'x^3/2'], ['e^x/2', 'e^x/2'], ['x^2y', 'x^2y'], ['e^x sin(x)', 'e^x sin'], ['x^2 e^x', 'x^2 e'], ['sin^2(x)', 'sin^'], ['sin 2x', 'sin 2'],
+    ['x^1/2', 'x^1/2'], ['x^-1/2', 'x^-1/2'], ['x^3/2', 'x^3/2'], ['e^x/2', 'e^x/2'], ['x^2y', 'x^2y'], ['x^ 2y', 'x^ 2y'], ['sin^2(x)', 'sin^'], ['sin 2x', 'sin 2'],
+    ['1/2,5x', '1/2,5x'], ['1/x^2 y', '1/x^2 y'], ['x^2 /3', 'x^2 /3'], ['ln x^2', 'ln x'], ['ln x²', 'ln x'], ['ln x/2', 'ln x'], ['lg x*y', 'lg x'], ['ln x y', 'ln x'], ['sin x cos x', 'sin x'], ['ln ln x', 'ln ln'], ['exp(exp)', 'exp)'],
+    ['e^x sin(x)', 'e^x sin'], ['e^2 x', 'e^2 x'], ['e^k t', 'e^k t'], ['e^-x y', 'e^-x y'], ['2^3 x', '2^3 x'], ['x^n y', 'x^n y'], ['π^2 x', 'π^2 x'], ['x^2,5/2', 'x^2,5/2'],
   ])('symbolic key %s is refused as ambiguous at %s', (key, part) => {
     expect(errors(question('symbolic', `Answer key: ${key}`))).toEqual(['6 ambiguousKey']);
     expect(valuesOf(question('symbolic', `Answer key: ${key}`))[0]).toEqual({ part });
   });
 
-  it.each([['10 000', '10 000'], ['1 500x', '1 500'], ['x+10\u00a0000', '10 000'], ['10\u2009000', '10 000'], ['10\u202f000', '10 000'], ['2 .5', '2 .5']])('a space inside the number of the key %j is refused', (key, part) => {
+  it.each([['10 000', '10 000'], ['1 500x', '1 500'], ['x+10\u00a0000', '10 000'], ['10\u2009000', '10 000'], ['10\u202f000', '10 000'], ['2 .5', '2 .5'], ['2,5 3', '2,5 3'], ['x^2 3', '2 3']])('a space inside the number of the key %j is refused', (key, part) => {
     expect(errors(question('symbolic', `Answer key: ${key}`))).toEqual(['6 spacedNumber']);
+    expect(valuesOf(question('symbolic', `Answer key: ${key}`))).toEqual([{ part }]);
+  });
+
+  it.each([['10,000*x', '10,000'], ['10,000', '10,000'], ['1,234x', '1,234'], ['(10,000x)', '10,000'], ['x+100,000', '100,000'], ['log(8,2)', '8,2'], ['ln (x+2,5)', '2,5'], ['log(x, 2,5)', '2,5'], ['lg(8,2)', '8,2'], ['2lg (2,5) + 1', '2,5']])('the unclear comma in the key %s is refused', (key, part) => {
+    expect(errors(question('symbolic', `Answer key: ${key}`))).toEqual(['6 unclearComma']);
     expect(valuesOf(question('symbolic', `Answer key: ${key}`))).toEqual([{ part }]);
   });
 
@@ -235,12 +242,14 @@ describe('questions', () => {
     expect(valuesOf(question('tf', 'Answer key: true').replace('Fråga?', '$a<b$ $a<\\frac{$'))).toEqual([{ source: 'a<\\frac{' }]);
   });
 
-  it.each(['2*x+3', '2πr²', 'x·y×z−1', 'x²³', 'x²3', 'sin(x)^2', 'e^(-x)', '1.5e3x', 'log(x, 2)', 'x**2', 'C', 'x^2/2 + C', 'x²y', 'x³/2', 'x^2(x+1)', '1/2*x', 'x/2+1', '(1-x^2)/(x^2+1)^2', 'e^(2x)', '1/(2x)', 'x^(1/2)', '2x/sin(x)', 'e^sin(x)', 'e^x/x', 'x/2-pi', 'x^2*e^x', '10000', '1500*x', '2 * 3'])('symbolic key %s is readable', (key) => {
+  it.each(['2*x+3', '2πr²', 'x·y×z−1', 'x²³', 'x²3', 'sin(x)^2', 'e^(-x)', '1.5e3x', 'log(x, 2)', 'x**2', 'C', 'x^2/2 + C', 'x²y', 'x³/2', 'x^2(x+1)', '1/2*x', 'x/2+1', '(1-x^2)/(x^2+1)^2', 'e^(2x)', '1/(2x)', 'x^(1/2)', '2x/sin(x)', 'e^sin(x)', 'e^x/x', 'x/2-pi', 'x^2*e^x', '10000', '1500*x', '2 * 3',
+    '2,5*x', 'x^2,5', 'log((2,5), 3)', 'ln x', 'ln 2,5', 'ln π', 'x ln x + 1', '(ln x)^2', '1/ln x', 'log(ln x, 2)', 'x^2 y', 'x^2 e^x', 'x^-2 y', '(x+1)^2 y', 'x^2 sin x', 'x^2,5/2,5', '0,125x', '12,5', '1234,567x', '1,2', 'ln x+1', 'sin(2,5)', 'lg(2,5+x)', 'log(x, 2.5)',
+    'arcsin(x)', 'arccos(x)', 'arctan(x)', 'arctan x', 'cot(x)', 'lg(x)'])('symbolic key %s is readable', (key) => {
     expect(parsed(question('symbolic', `Answer key: ${key}`)).examQuestions?.[0]?.answerKey).toBe(key);
   });
 
   it.each([
-    ['xy', 'xy'], ['x2', 'x2'], ['sin2', 'sin2'], ['sin(x)^2+lg(x)', 'lg'], ['x = 3', '='], ['0,5', ','], ['√2', '√'], ['\\frac{1}{2}', '\\'], ['|x|', '|'],
+    ['xy', 'xy'], ['x2', 'x2'], ['sin2', 'sin2'], ['sin(x)^2+sec(x)', 'sec'], ['arctanx', 'arctanx'], ['lg2', 'lg2'], ['x = 3', '='], ['1, 2', ','], ['1,234.5', ','], ['1,234,567', ','], ['log(x, 2, 5)', ','], ['lg(8, 2)', ','], ['1//2', '//'], ['√2', '√'], ['\\frac{1}{2}', '\\'], ['|x|', '|'],
     ['2x)', ')'], ['(x+1', '('], ['2··3', '*  *'], ['x²^3', '²'], ['x⁴', '⁴'],
   ])('symbolic key %s is refused at %s', (key, part) => {
     expect(errors(question('symbolic', `Answer key: ${key}`))).toEqual(['6 symbolicKey']);
@@ -249,8 +258,8 @@ describe('questions', () => {
 
   it('knows the functions of the grader', () => {
     const source = repo('services/grader/api/grade.py');
-    const names = (block: RegExp) => [...(block.exec(source)?.[1] ?? '').matchAll(/"(\w+)"/g)].map(([, name]) => name);
-    expect([...names(/^FUNCTIONS = \{.*?in \(([^)]*)\)/ms), ...names(/^FUNCTIONS \|= \{(.*?)\}/m)].sort()).toEqual([...GRADER_FUNCTIONS].sort());
+    const names = [...source.matchAll(/^FUNCTIONS (?:= \{.*?in \(([^)]*)\)|\|= \{(.*?)\}$)/gms)].flatMap(([, a, b]) => [...(a ?? b ?? '').matchAll(/"(\w+)"/g)].map(([, name]) => name));
+    expect(names.sort()).toEqual([...GRADER_FUNCTIONS].sort());
   });
 });
 

@@ -1,7 +1,8 @@
 'use client';
 
+import type { LessonHeading } from '@qmath/render';
 import dynamic from 'next/dynamic';
-import { useEffect, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { pageTitle } from '../../components/shell/page-metadata';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
@@ -127,7 +128,8 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const [done] = useProgress(courseId, loadDoneLessons);
-  const practice = useShown('adaptive');
+  const empty = outline.state === 'ok' && lessonsOf(outline.data).length === 0;
+  const practice = useShown('adaptive') && !empty;
   useTitle(outline.state === 'ok' ? outline.data.title : undefined);
   return (
     <>
@@ -154,10 +156,128 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
               ) : null}
             </p>
           ) : null}
-          <Chapters outline={outline.data} locale={locale} courseId={courseId} done={done} />
+          {empty ? (
+            <>
+              <p>{m.courseEmpty}</p>
+              <p className="qm-actions">
+                <a className="qm-button" href={coursesHref(locale)}>
+                  {m.otherCourses}
+                </a>
+              </p>
+            </>
+          ) : (
+            <Chapters outline={outline.data} locale={locale} courseId={courseId} done={done} />
+          )}
         </div>
       )}
     </>
+  );
+}
+
+function partOf(hash: string): string {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return '';
+  }
+}
+
+type Place = { top: number; bottom: number };
+
+const lessonBody = () => document.querySelector('.qm-lesson-body');
+/** Where each paragraph, heading and widget (or its loading text) is, from the start of the text. The last place is all that follows the text. */
+function measure(): Place[] {
+  const text = lessonBody()?.getBoundingClientRect();
+  if (!text) return [];
+  const blocks = document.querySelectorAll('.qm-lesson-body > div:not([class]) > *, .qm-lesson-body > [class], .qm-lesson-body > [role]');
+  const places = [...blocks].map((b) => b.getBoundingClientRect()).map((r) => ({ top: r.top - text.top, bottom: r.bottom - text.top }));
+  return [...places, { top: Math.round(text.height), bottom: Infinity }];
+}
+
+/** Widgets load late and push the text down. Chrome and Firefox then keep what the student sees in its place, Safari does not. */
+const browserKeepsPlace = () => [document.documentElement, document.body].every((e) => window.getComputedStyle(e).getPropertyValue('overflow-anchor') === 'auto');
+
+/**
+ * Scrolls by as much as the first block in view has moved. It counts from the present scroll position, so a student who has
+ * moved on stays there.
+ */
+function keepPlace(before: Place[]): Place[] {
+  const now = measure();
+  const start = -(lessonBody()?.getBoundingClientRect().top ?? 0);
+  const seen = before.findIndex((p) => p.bottom > start);
+  const [from, to] = [before[seen], now[seen]];
+  if (from && to && to.top !== from.top) window.scrollBy(0, to.top - from.top);
+  return now;
+}
+
+/**
+ * Links to the headings of a longer lesson, open where there is room. It mounts together with the text, long after the browser
+ * looked for the part of the address after `#`, so it goes there itself. After that the browser does it: a heading that can
+ * hold the focus gets it on a jump. There is no smooth scrolling, so nothing moves for reduced motion.
+ */
+export function LessonContents({ headings, label }: { headings: readonly LessonHeading[]; label: string }) {
+  const nav = useRef<HTMLElement>(null);
+  // The height of the text when the student left a part of the address.
+  const left = useRef(new Map<string, number | undefined>());
+  const [open] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 40rem)').matches);
+  useEffect(() => {
+    const part = partOf(window.location.hash);
+    for (const { id } of headings) {
+      const heading = document.getElementById(id);
+      if (!heading) continue;
+      heading.tabIndex = -1;
+      if (id !== part) continue;
+      heading.scrollIntoView();
+      heading.focus({ preventScroll: true });
+    }
+    const text = lessonBody();
+    if (!text) return;
+    let places = measure();
+    let width = text.clientWidth;
+    const observer = new window.ResizeObserver(() => {
+      // Another width breaks every line anew.
+      places = text.clientWidth !== width || browserKeepsPlace() ? measure() : keepPlace(places);
+      width = text.clientWidth;
+    });
+    observer.observe(text);
+    const onHashChange = (event: HashChangeEvent) => {
+      const part = partOf(window.location.hash);
+      left.current.set(partOf(new URL(event.oldURL).hash), places.at(-1)?.top);
+      places = measure();
+      const heading = headings.some((h) => h.id === part) ? document.getElementById(part) : null;
+      // For Back and Forward a browser goes to the heading or to the old scroll position, which is wrong once the text has
+      // another height. At the heading already, this does not move the page.
+      if (left.current.has(part) && left.current.get(part) !== places.at(-1)?.top) heading?.scrollIntoView();
+      // The focus can stay on the heading that the student left. It goes to the heading of the address, or back to the link.
+      const { activeElement } = document;
+      const link = nav.current?.querySelector<HTMLElement>(`a[href="#${activeElement?.id}"]`);
+      if (!link && !nav.current?.contains(activeElement)) return;
+      (heading ?? link)?.focus({ preventScroll: true });
+      // In a folded list the link is hidden and does not take the focus.
+      if (!heading && link && document.activeElement !== link) nav.current?.querySelector('summary')?.focus({ preventScroll: true });
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, [headings]);
+  if (headings.length < 3) return null;
+  return (
+    <nav ref={nav} className="qm-contents" aria-label={label}>
+      <details open={open}>
+        <summary>{label}</summary>
+        <ul>
+          {headings.map((h) => (
+            <li key={h.id}>
+              <a href={`#${h.id}`}>
+                <span dangerouslySetInnerHTML={{ __html: h.html }} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </nav>
   );
 }
 
@@ -207,7 +327,7 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
         ) : (
           <>
             <h1>{lesson.data.title}</h1>
-            <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} />
+            <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} contents={(headings) => <LessonContents headings={headings} label={m.contents} />} />
             <LessonExercises locale={locale} lessonId={lesson.data.lessonId} />
             {tutor ? (
               <p>

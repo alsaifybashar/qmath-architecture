@@ -31,6 +31,10 @@
   font-size: 1.125rem;
 }
 
+.qm-search-results p a {
+  font-size: inherit;
+}
+
 .qm-search-results p {
   margin: 0;
   color: var(--qm-muted);

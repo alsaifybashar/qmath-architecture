@@ -447,6 +447,7 @@ const toQuestion = (r: QuestionRow): Question => ({
 /**
  * The answer key must fit the question type (QuestionWrite.answerKey); an AI-graded question needs its rubric. An mc
  * question needs distinct options, and its key is exactly one of them (a student picks one): an option is also its option ID.
+ * With a tolerance (also 0) or units, the grader reads a symbolic question as a number and refuses every variable.
  */
 function assertQuestion(input: QuestionInput): void {
   const key = input.answerKey;
@@ -455,6 +456,8 @@ function assertQuestion(input: QuestionInput): void {
   if (input.type === 'mc' && (options === undefined || new Set(options).size !== options.length)) {
     throw problems.validationFailed([{ path: 'options', message: 'An mc question needs distinct options' }]);
   }
+  const numericOnly = (['tolerance', 'units'] as const).filter((path) => input.type === 'symbolic' && input[path] !== undefined);
+  if (numericOnly.length > 0) throw problems.validationFailed(numericOnly.map((path) => ({ path, message: 'Not for a symbolic question' })));
   const fits: Record<Question['type'], boolean> = {
     mc: Array.isArray(key) && key.length === 1 && options?.includes(key[0] as string) === true,
     tf: typeof key === 'boolean',
@@ -593,13 +596,18 @@ async function insertQuestion(tx: Sql, questionId: string, version: number, inpu
   return toQuestion(rows[0] as QuestionRow);
 }
 
-/** ADR-0047: the item's question (same ID, same version) needs its answer key and a solution in both locales. */
+/**
+ * ADR-0047: the item's question (same ID, same version) needs its answer key and a solution in both locales. A symbolic one saved
+ * before `assertQuestion` refused a tolerance and units may still have them.
+ */
 async function assertQuestionComplete(tx: Sql, questionId: string, version: number): Promise<void> {
   const { rows } = await tx.query<QuestionPackRow>(
     `select ${QUESTION_PACK_COLUMNS} from content.questions where question_id = $1 and version = $2`,
     [questionId, version],
   );
-  const missing = missingForPublish(rows[0]);
+  const q = rows[0];
+  const missing = missingForPublish(q);
+  if (q?.type === 'symbolic' && (q.tolerance !== null || q.units)) missing.push('emptyToleranceAndUnits');
   if (missing.length > 0) throw problems.conflict({ detail: `The question lacks: ${missing.join(', ')}.`, extra: { missing } });
 }
 
@@ -1029,7 +1037,7 @@ export function createContentAdmin(
       return {
         itemId: row.item_id,
         version: row.version,
-        html: renderMarkdown(row.body.markdown ?? ''),
+        html: renderMarkdown(row.body.markdown ?? '', row.locale),
         ...(row.body.widgets ? { widgets: row.body.widgets } : {}),
       };
     },

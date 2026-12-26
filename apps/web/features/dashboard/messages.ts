@@ -4,6 +4,8 @@ export interface DashboardMessages {
   studyNext: string;
   start: string;
   later: string;
+  findingNext: string;
+  laterFailed: string;
   noRecommendation: string;
   toCourses: string;
   nextLesson: (title: string) => string;
@@ -12,12 +14,15 @@ export interface DashboardMessages {
   noCourses: string;
   reviewHeading: string;
   reviewIntro: string;
+  startReview: string;
   progressHeading: string;
   progressLabel: (first: string, last: string, from: number, to: number) => string;
   noProgress: string;
   strengths: string;
   weaknesses: string;
   topic: (n: number) => string;
+  /** After the name of a topic that links to a lesson, not to practice. */
+  lesson: string;
   mastery: (percent: number) => string;
   masteryUnit: string;
   habitsHeading: string;
@@ -34,6 +39,8 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     studyNext: 'Study next',
     start: 'Start',
     later: 'Remind me tomorrow',
+    findingNext: 'Finding your next step…',
+    laterFailed: 'The reminder was not saved. Try again.',
     noRecommendation: 'Choose a course to study next.',
     toCourses: 'See the courses',
     nextLesson: (title) => `Next lesson: ${title}`,
@@ -42,12 +49,14 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     noCourses: 'The first courses are on their way.',
     reviewHeading: 'Review today',
     reviewIntro: 'A short practice now helps you remember.',
+    startReview: 'Start the review',
     progressHeading: 'Progress over time',
     progressLabel: (a, b, from, to) => `Mastery from ${a} to ${b}: ${from} % to ${to} %`,
     noProgress: 'This chart is updated overnight. It appears the day after you start studying.',
     strengths: 'Strengths',
     weaknesses: 'To work on',
     topic: (n) => `Topic ${n}`,
+    lesson: '(lesson)',
     mastery: (p) => `${p} % mastered`,
     habitsHeading: 'Study habits',
     masteryUnit: '% mastery',
@@ -62,6 +71,8 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     studyNext: 'Plugga härnäst',
     start: 'Börja',
     later: 'Påminn mig i morgon',
+    findingNext: 'Letar upp ditt nästa steg…',
+    laterFailed: 'Påminnelsen sparades inte. Försök igen.',
     noRecommendation: 'Välj en kurs att plugga härnäst.',
     toCourses: 'Se kurserna',
     nextLesson: (title) => `Nästa lektion: ${title}`,
@@ -70,12 +81,14 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     noCourses: 'De första kurserna är på väg.',
     reviewHeading: 'Repetera i dag',
     reviewIntro: 'Öva en kort stund nu, så minns du bättre.',
+    startReview: 'Starta repetitionen',
     progressHeading: 'Framsteg över tid',
     progressLabel: (a, b, from, to) => `Behärskning från ${a} till ${b}: ${from} % till ${to} %`,
     noProgress: 'Diagrammet uppdateras under natten. Det visas dagen efter att du har börjat plugga.',
     strengths: 'Styrkor',
     weaknesses: 'Att öva på',
     topic: (n) => `Ämne ${n}`,
+    lesson: '(lektion)',
     mastery: (p) => `${p} % behärskat`,
     habitsHeading: 'Studievanor',
     masteryUnit: '% behärskat',

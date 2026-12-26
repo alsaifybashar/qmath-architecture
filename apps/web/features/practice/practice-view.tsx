@@ -4,43 +4,50 @@ import { useEffect, useRef, useState } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import type { ApiResult } from '../exams/api';
-import type { Shown } from '../exercises/api';
+import type { ApiResult, Problem } from '../exams/api';
 import { exerciseMessages, problemText } from '../exercises/messages';
-import { ExerciseItem } from '../exercises/views';
 import { topicsById } from '../dashboard/api';
-import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
+import { catalogPath, courseHref, coursesHref, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
+import { useTopicLessons, type TopicLesson } from '../search/topic-lessons';
 import { practiceMessages } from './messages';
-import { loadSaved, newSet, openSet, save, type PracticeSet } from './practice-set';
+import { clearOthers, loadSaved, newSet, openSet, save, type PracticeSet } from './practice-set';
+import { SetExercises } from './set-exercises';
+
+const SHOWN_LESSONS = 3;
 
 interface Props {
   locale: Locale;
+  /** The signed-in student (student-id.ts). */
+  owner: string | undefined;
   courseId: string;
   topicId: string | undefined;
 }
 
 /** Targeted practice (ADR-0055): a few single exercises on a topic or a course, each with its solution at once. */
-export function PracticeView({ locale, courseId, topicId }: Props) {
+export function PracticeView({ locale, owner, courseId, topicId }: Props) {
   const [set, setSet] = useState<ApiResult<PracticeSet>>();
   // A new object loads again; `fresh` skips the saved set.
   const [load, setLoad] = useState({ fresh: false });
   const heading = useRef<HTMLHeadingElement>(null);
   const catalog = useBundle(catalogPath(locale), isCatalog);
 
+  // Before the set is read, and not again for a new one.
+  useEffect(() => clearOthers(owner), [owner]);
+
   useEffect(() => {
     let live = true;
     setSet(undefined);
-    const saved = loadSaved(courseId, topicId);
+    const saved = loadSaved(owner, courseId, topicId);
     void (load.fresh ? newSet(courseId, topicId, saved) : openSet(courseId, topicId, saved)).then((opened) => {
       if (!live) return;
-      if (opened.ok) save(courseId, topicId, opened.body.saved);
+      if (opened.ok) save(owner, courseId, topicId, opened.body.saved);
       setSet(opened);
     });
     return () => {
       live = false;
     };
-  }, [courseId, topicId, load]);
+  }, [owner, courseId, topicId, load]);
 
   function reload(fresh: boolean) {
     setLoad({ fresh });
@@ -48,59 +55,62 @@ export function PracticeView({ locale, courseId, topicId }: Props) {
     heading.current?.focus();
   }
 
-  function onShown(exerciseId: string, shown: Shown) {
-    const saved = loadSaved(courseId, topicId);
-    if (saved === undefined) return;
-    const attempt = { attemptId: '', ...shown, exerciseId, submittedAt: new Date().toISOString() };
-    save(courseId, topicId, { ...saved, results: { ...saved.results, [exerciseId]: attempt } });
-  }
-
   const loaded = catalog.state === 'ok' ? catalog.data : undefined;
   const course = loaded?.courses.find((c) => c.courseId === courseId)?.title;
+  // The catalogue lists only courses with a lesson in this language.
+  const unlisted = loaded !== undefined && course === undefined;
   const name = topicId === undefined ? practiceMessages(locale).wholeCourse : loaded && topicsById(loaded).get(topicId)?.title;
+  const topic = topicId === undefined ? undefined : name;
+  const lessons = useTopicLessons(locale, set?.ok === true && topic !== undefined)(courseId, topic);
   return (
     <div className="qm-panel">
       <h2 ref={heading} tabIndex={-1}>
         {[course, name].filter(Boolean).join(': ') || exerciseMessages(locale).heading}
       </h2>
-      <PracticeBody {...{ locale, courseId, topicId, set, onShown }} onRetry={() => reload(load.fresh)} onNew={() => reload(true)} />
+      <PracticeBody {...{ locale, owner, courseId, topicId, unlisted, set, lessons }} onRetry={() => reload(load.fresh)} onNew={() => reload(true)} />
+    </div>
+  );
+}
+
+/** Why a set could not be loaded: sign in, or try again. */
+export function SetProblem({ locale, problem, onRetry }: { locale: Locale; problem: Problem; onRetry: () => void }) {
+  const m = practiceMessages(locale);
+  const e = useSaleMessages(exerciseMessages(locale));
+  if (problem.status === 401) return <SignInPrompt locale={locale} />;
+  return (
+    <div role="alert" className="qm-notice">
+      <p>{problemText(e, locale, problem, m.loadFailed)}</p>
+      <button type="button" onClick={onRetry}>
+        {m.retry}
+      </button>
     </div>
   );
 }
 
 interface BodyProps extends Props {
+  unlisted?: boolean;
   set: ApiResult<PracticeSet> | undefined;
-  onShown: (exerciseId: string, shown: Shown) => void;
+  /** Those of the topic. They can arrive after the exercises. */
+  lessons?: readonly TopicLesson[];
   onRetry: () => void;
   onNew: () => void;
 }
 
-export function PracticeBody({ locale, courseId, topicId, set, onShown, onRetry, onNew }: BodyProps) {
+export function PracticeBody({ locale, owner, courseId, topicId, unlisted = false, set, lessons = [], onRetry, onNew }: BodyProps) {
   const m = practiceMessages(locale);
-  const e = useSaleMessages(exerciseMessages(locale));
-  if (set === undefined) return <p role="status">{e.loading}</p>;
-  if (!set.ok) {
-    if (set.problem.status === 401) return <SignInPrompt locale={locale} />;
-    return (
-      <div role="alert" className="qm-notice">
-        <p>{problemText(e, locale, set.problem, m.loadFailed)}</p>
-        <button type="button" onClick={onRetry}>
-          {m.retry}
-        </button>
-      </div>
-    );
-  }
+  if (set === undefined) return <p role="status">{exerciseMessages(locale).loading}</p>;
+  if (!set.ok) return <SetProblem {...{ locale, onRetry }} problem={set.problem} />;
   const { exercises, saved } = set.body;
   return (
     <>
       {saved.repeats ? (
-        <div role="status" className="qm-notice">
-          <p>{exercises.length === 0 ? m.nothingNew : m.onlyRepeats}</p>
+        <div className="qm-notice">
+          <p role="status">{exercises.length === 0 ? m.nothingNew : topicId === undefined ? m.onlyRepeats : m.onlyRepeatsTopic}</p>
           <p className="qm-actions">
-            <a className="qm-button" href={`/${locale}/courses/${encodeURIComponent(courseId)}`}>
-              {m.toCourse}
+            <a className="qm-button qm-to-lesson" href={lessons[0]?.href ?? (unlisted ? coursesHref(locale) : courseHref(locale, courseId))}>
+              {lessons[0] ? m.toLesson : m.toCourse}
             </a>
-            {topicId === undefined ? null : <a href={practiceHref(locale, courseId)}>{m.toWholeCourse}</a>}
+            {topicId === undefined || unlisted ? null : <a href={practiceHref(locale, courseId)}>{m.toWholeCourse}</a>}
           </p>
         </div>
       ) : (
@@ -108,24 +118,23 @@ export function PracticeBody({ locale, courseId, topicId, set, onShown, onRetry,
       )}
       {exercises.length === 0 ? null : (
         <>
-          <ol className="qm-exercises">
-            {exercises.map((exercise, i) => (
-              <ExerciseItem
-                key={exercise.exerciseId}
-                exercise={exercise}
-                n={i + 1}
-                locale={locale}
-                m={e}
-                latest={saved.results[exercise.exerciseId]}
-                onShown={(shown) => onShown(exercise.exerciseId, shown)}
-              />
-            ))}
-          </ol>
+          <SetExercises locale={locale} set={set.body} savedAs={[owner, courseId, topicId]} />
           <p className="qm-actions">
             <button type="button" onClick={onNew}>
               {m.newSet}
             </button>
           </p>
+          {/* Below everything to press, because the links arrive after the exercises. */}
+          {saved.repeats || lessons.length === 0 ? null : (
+            <p className="qm-actions qm-read-about">
+              <span>{m.readAbout}</span>
+              {lessons.slice(0, SHOWN_LESSONS).map((l) => (
+                <a key={l.href} href={l.href}>
+                  {l.title}
+                </a>
+              ))}
+            </p>
+          )}
         </>
       )}
     </>

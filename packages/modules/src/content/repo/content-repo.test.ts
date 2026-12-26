@@ -30,6 +30,13 @@ describe('student read queries', () => {
     expect(sql).not.toMatch(/published_version(?!_)/);
   });
 
+  it('counts only free exercises of free lessons as something to practise, because the catalogue is public', async () => {
+    const sql = await sqlOf(reads.catalog);
+    expect(sql).toMatch(/with lessons as materialized \([^;]*i\.item_type = 'lesson' and not i\.premium\), exercises as/);
+    expect(sql).toContain("i.item_type = 'exercise' and not i.premium)");
+    expect(sql).toContain('join lessons l on l.id = e.lesson_id and l.course_id = e.course_id');
+  });
+
   it('joins the requested locale to its own live version', async () => {
     expect(await sqlOf(reads.lesson)).toContain(
       "v.locale = $1 and v.status = 'published' and v.version = (case $1::text when 'sv' then i.published_version_sv else i.published_version_en end)",

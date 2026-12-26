@@ -92,6 +92,7 @@ describe('runStreakAtRisk', () => {
     expect(await runStreakAtRisk(db, Date.parse('2026-12-12T18:00:00Z'))).toEqual({ emitted: 1 });
     expect(calls[0]?.values).toEqual(['2026-12-12']);
     expect(calls[0]?.text).toContain('planner.tombstones');
+    expect(calls[0]?.text).toContain('planner.reminder_pauses');
     expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
     const event = JSON.parse(String(calls.find((c) => c.text.includes('"planner".outbox'))?.values[3]));
     expect(event).toMatchObject({ 'detail-type': 'study.streak.at-risk', data: { userId: USER, currentDays: 4 } });

@@ -318,6 +318,54 @@ describe('a newer answer from another device or tab', () => {
   });
 });
 
+describe('the state of a question in the list', () => {
+  const states = (session: Awaited<ReturnType<typeof open>>['session']) => [session.stateOf('Q1'), session.stateOf('Q2')];
+
+  it('agrees with the counts before submitting while an answer is typed, saved, unreadable and cleared', async () => {
+    const { session, type } = await open();
+    const seen: string[][] = [];
+    const look = () => {
+      seen.push(states(session));
+      expect(states(session).filter((s) => s === 'unanswered')).toHaveLength(session.unanswered());
+      expect(states(session).filter((s) => s === 'notSaved')).toHaveLength(session.notSaved().length);
+    };
+    look();
+    for (const text of ['1', '1/3', '']) {
+      type(Q1, text);
+      look();
+    }
+    type(Q1, '5');
+    await vi.advanceTimersByTimeAsync(1_000);
+    look();
+    type(Q1, '');
+    look();
+    expect(seen.map(([first]) => first)).toEqual(['unanswered', 'answered', 'notSaved', 'unanswered', 'answered', 'notSaved']);
+    expect(seen.every(([, second]) => second === 'unanswered')).toBe(true);
+  });
+
+  it('says that a refused answer is not saved, until it is changed', async () => {
+    save.mockResolvedValueOnce(fail(400, 'VALIDATION_FAILED'));
+    const { session, type } = await open();
+    type(Q2, 'x^');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(states(session)).toEqual(['unanswered', 'notSaved']);
+    type(Q2, 'x^2');
+    expect(states(session)).toEqual(['unanswered', 'answered']);
+  });
+
+  it('counts a newer answer from another device, also over an answer that waits for the connection', async () => {
+    save.mockResolvedValueOnce(fail(0)).mockResolvedValue(newer(7));
+    const { session, type } = await open();
+    type(Q1, '5');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(session.view().sync).toBe('unsaved');
+    expect(states(session)).toEqual(['answered', 'unanswered']);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect([...session.view().replaced]).toEqual(['Q1']);
+    expect(states(session)).toEqual(['answered', 'unanswered']);
+  });
+});
+
 describe('submit', () => {
   it('counts a question as unanswered only when nothing is typed and nothing is saved', async () => {
     const { session, type } = await open();

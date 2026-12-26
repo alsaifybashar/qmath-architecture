@@ -1,0 +1,92 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import type { Locale } from '../../i18n/config';
+import { topicsById } from '../dashboard/api';
+import { dashboardMessages } from '../dashboard/messages';
+import type { ApiResult } from '../exams/api';
+import { exerciseMessages } from '../exercises/messages';
+import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
+import { useBundle } from '../lessons/use-bundle';
+import { practiceMessages } from './messages';
+import { SetProblem } from './practice-view';
+import { REVIEW, openReview, tidy, type ReviewSet } from './review-set';
+import { SetExercises } from './set-exercises';
+
+/** The topics due for review today, as one short mixed set (ADR-0055). */
+export function ReviewView({ locale, owner }: { locale: Locale; owner: string | undefined }) {
+  const m = practiceMessages(locale);
+  const e = exerciseMessages(locale);
+  const [set, setSet] = useState<ApiResult<ReviewSet>>();
+  // A new object loads again; `fresh` skips the saved set.
+  const [load, setLoad] = useState({ fresh: false });
+  const heading = useRef<HTMLHeadingElement>(null);
+  const catalog = useBundle(catalogPath(locale), isCatalog);
+  const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
+
+  // Before the set is read, and not again for a new one.
+  useEffect(() => tidy(owner), [owner]);
+
+  useEffect(() => {
+    let live = true;
+    setSet(undefined);
+    void openReview(owner, load.fresh).then((opened) => {
+      if (live) setSet(opened);
+    });
+    return () => {
+      live = false;
+    };
+  }, [owner, load]);
+
+  function reload(fresh: boolean) {
+    setLoad({ fresh });
+    // The button that was pressed goes away with the old set.
+    heading.current?.focus();
+  }
+
+  const toDashboard = (
+    <a className="qm-button" href={`/${locale}/dashboard`}>
+      {m.toDashboard}
+    </a>
+  );
+  return (
+    <div className="qm-panel">
+      <h2 ref={heading} tabIndex={-1}>
+        {e.heading}
+      </h2>
+      {set === undefined ? (
+        <p role="status">{e.loading}</p>
+      ) : !set.ok ? (
+        <SetProblem locale={locale} problem={set.problem} onRetry={() => reload(load.fresh)} />
+      ) : set.body.exercises.length === 0 ? (
+        <div role="status" className="qm-notice">
+          <p>{m.nothingDue}</p>
+          <p className="qm-actions">{toDashboard}</p>
+        </div>
+      ) : (
+        <>
+          <p>{m.reviewIntro}</p>
+          <SetExercises
+            locale={locale}
+            set={set.body}
+            savedAs={[owner, REVIEW, undefined]}
+            due={set.body.saved.due.map((t, i) => ({
+              courseId: t.courseId,
+              title: topics?.get(t.topicId)?.title,
+              name: topics?.get(t.topicId)?.title ?? dashboardMessages(locale).topic(i + 1),
+              href: practiceHref(locale, t.courseId, t.topicId),
+              exerciseIds: t.exerciseIds,
+            }))}
+          >
+            <p className="qm-actions">
+              {toDashboard}
+              <button type="button" onClick={() => reload(true)}>
+                {m.moreReview}
+              </button>
+            </p>
+          </SetExercises>
+        </>
+      )}
+    </div>
+  );
+}

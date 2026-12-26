@@ -70,4 +70,32 @@ describe.skipIf(url === undefined)('exam question authoring and ADR-0047 solutio
       await rollback();
     }
   });
+
+  it('refuses to publish a symbolic question that an earlier release saved with a tolerance, until it is saved without', async () => {
+    const { db, owner, rollback } = await rolledBackContentDb(url as string);
+    try {
+      const author: AdminIdentity = { adminId: ulid(), groups: ['cms-editor'] };
+      const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
+      const cms = createContentAdmin(db);
+      const { courseId } = await cms.createCourse(author, { title: { en: 'Synthetic course', sv: 'Syntetisk kurs' } });
+      const { topicId } = await cms.createTopic(author, courseId, { title: { en: 'Powers', sv: 'Potenser' } });
+      const input = { type: 'symbolic' as const, stem, answerKey: 'x^2', solution };
+      const { questionId: id } = await cms.createExamQuestion(author, courseId, { ...input, topicIds: [topicId] });
+      await owner.query('update content.questions set tolerance = 0 where question_id = $1', [id]);
+      const publish = async (version: number) => {
+        await cms.submitVersion(author, id, version);
+        await cms.approveVersion(approver, id, version);
+        return cms.publishVersion(approver, id, version, { correlationId: CORR });
+      };
+      await expect(publish(1)).rejects.toMatchObject({ code: 'CONFLICT', extra: { missing: ['emptyToleranceAndUnits'] } });
+
+      const { tolerance } = await cms.getQuestion(author, id);
+      expect(tolerance).toBe(0);
+      await expect(cms.updateQuestion(author, id, { ...input, tolerance: 0 })).rejects.toMatchObject({ code: 'VALIDATION_FAILED', extra: { errors: [{ path: 'tolerance' }] } });
+      expect((await cms.updateQuestion(author, id, input)).version).toBe(2);
+      await expect(publish(2)).resolves.toHaveProperty('publishJobId');
+    } finally {
+      await rollback();
+    }
+  });
 });

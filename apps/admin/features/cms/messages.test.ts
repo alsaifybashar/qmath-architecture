@@ -26,6 +26,7 @@ describe('missingText', () => {
     expect(missingText(m, 'answerKey,toString,<b>')).toEqual(['ett facit']);
     expect(missingText(m, undefined)).toEqual([]);
     expect(missingText(m, 'title.sv')).toEqual(['en titel på svenska']);
+    expect(missingText(m, 'emptyToleranceAndUnits')).toEqual(['tomma fält för tolerans och enheter (en symbolisk fråga kan inte ha dem)']);
   });
 });
 

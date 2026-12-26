@@ -11,10 +11,14 @@ export interface LessonMessages {
   unavailable: string;
   notFound: string;
   courseNotFound: string;
+  courseEmpty: string;
+  otherCourses: string;
   backToCourses: string;
   backToCourse: string;
   practise: string;
   chapters: string;
+  /** The list of a lesson's headings. */
+  contents: string;
   askTutor: string;
   nextLesson: (title: string) => string;
   lessonCount: (total: number) => string;
@@ -43,10 +47,13 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     unavailable: 'This lesson is not available yet.',
     notFound: 'This lesson could not be found. It may not be available in English.',
     courseNotFound: 'This course could not be found. It may not be available in English.',
+    courseEmpty: 'This course has no lessons in English yet.',
+    otherCourses: 'Choose another course',
     backToCourses: 'All courses',
     backToCourse: 'Back to the course',
     practise: 'Practise',
     chapters: 'Chapters',
+    contents: 'In this lesson',
     askTutor: 'Ask the tutor about this lesson',
     nextLesson: (title) => `Next: ${title}`,
     lessonCount: (total) => (total === 1 ? '1 lesson' : `${total} lessons`),
@@ -72,10 +79,13 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     unavailable: 'Den här lektionen är inte tillgänglig än.',
     notFound: 'Lektionen kunde inte hittas. Den kanske inte finns på svenska.',
     courseNotFound: 'Kursen kunde inte hittas. Den kanske inte finns på svenska.',
+    courseEmpty: 'Den här kursen har inga lektioner på svenska än.',
+    otherCourses: 'Välj en annan kurs',
     backToCourses: 'Alla kurser',
     backToCourse: 'Tillbaka till kursen',
     practise: 'Öva',
     chapters: 'Kapitel',
+    contents: 'I den här lektionen',
     askTutor: 'Fråga handledaren om den här lektionen',
     nextLesson: (title) => `Nästa: ${title}`,
     lessonCount: (total) => (total === 1 ? '1 lektion' : `${total} lektioner`),

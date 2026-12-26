@@ -17,11 +17,20 @@ const LIVE_IN_ANY_LOCALE = 'i.unpublished_at is null and (i.published_version_en
 /**
  * Topic names are not reviewed, so a course lists only topics of its live items. An item live in either language counts:
  * a student's results keep their topic when the student switches language.
+ *
+ * `hasExercises` follows `publishedExercisesById` for a free student. The catalogue is public, so a topic whose exercises are
+ * premium looks like one without any. The CTEs are materialized so that each version is read once: inlined, 10,000
+ * exercises took 9 s.
  */
 export async function catalogRows(tx: Sql, locale: Locale): Promise<CatalogRow[]> {
   const { rows } = await tx.query<CatalogRow>(
-    `select c.id as course_id, c.slug, c.title ->> $1::text as title, bool_or(i.premium) as premium,
-       (select coalesce(jsonb_agg(jsonb_build_object('topicId', t.id, 'title', t.title ->> $1::text) order by t.id), '[]')
+    `with lessons as materialized (select i.id, i.course_id ${PUBLISHED_LESSON} and not i.premium),
+     exercises as materialized (select i.course_id, i.topic_ids, v.body ->> 'lessonId' as lesson_id ${LIVE} and i.item_type = 'exercise' and not i.premium),
+     exercise_topics as materialized (
+       select distinct e.course_id, unnest(e.topic_ids) as topic_id from exercises e join lessons l on l.id = e.lesson_id and l.course_id = e.course_id)
+     select c.id as course_id, c.slug, c.title ->> $1::text as title, bool_or(i.premium) as premium,
+       (select coalesce(jsonb_agg(jsonb_build_object('topicId', t.id, 'title', t.title ->> $1::text,
+            'hasExercises', exists (select 1 from exercise_topics e where e.course_id = t.course_id and e.topic_id = t.id)) order by t.id), '[]')
           from content.topics t where t.course_id = c.id and exists (
             select 1 from content.items i where i.course_id = t.course_id and t.id = any(i.topic_ids) and ${LIVE_IN_ANY_LOCALE})) as topics
      ${PUBLISHED_LESSON} group by c.id, c.slug order by c.slug`,

@@ -1,6 +1,6 @@
 import type { Locale } from '../../i18n/config';
 import type { ItemStatus } from './api';
-import type { Question } from './attempt-session';
+import type { AnswerState, Question } from './attempt-session';
 
 export interface ExamMessages {
   heading: string;
@@ -29,12 +29,25 @@ export interface ExamMessages {
   maintenance: string;
   retry: string;
   timeLeft: string;
+  /** Instead of `timeLeft` once the exam has passed 5 minutes and 1 minute. */
+  lessThan: (minutes: number) => string;
+  /** Names the list of links to the questions. */
+  questionList: string;
+  answered: (n: number, total: number) => string;
+  answerState: Record<AnswerState, string>;
+  jumpTo: (n: number, state: string) => string;
   question: (n: number, total: number) => string;
   answerLabel: string;
   unitLabel: string;
   /** How to type an answer, by question type. */
   typing: Record<'numeric' | 'symbolic', string>;
   readAs: (value: number) => string;
+  /** Names the box with the formula, which takes the focus when it scrolls. Without `answerLabel` in it: that names the field. */
+  readingLabel: string;
+  /** How a typed formula is read, as Markdown. */
+  readFormula: (latex: string) => string;
+  /** The part of a typed formula that the grader cannot read. */
+  cannotRead: (part: string) => string;
   trueLabel: string;
   falseLabel: string;
   noOptions: string;
@@ -62,12 +75,16 @@ export interface ExamMessages {
   /** Asked after confirmSubmit, when the save that a submit makes first did not work. */
   confirmSaveFailed: string;
   timeUp: string;
+  /** Instead of `timeUp` when the server has not confirmed answers in time: one whose reply was lost may be saved. */
+  timeUpUnconfirmed: (n: number) => string;
   resultHeading: string;
   total: (score: number, max: number) => string;
   passed: string;
   failed: string;
   stillGrading: string;
   gradingGaveUp: string;
+  /** Beside `stillGrading` after a failed update, until the next one works. */
+  updateFailed: string;
   refresh: string;
   notSubmitted: string;
   unsentLead: string;
@@ -82,6 +99,18 @@ export interface ExamMessages {
   hideSolutions: string;
   solutionsShown: string;
   solution: string;
+  /** Opens the wrong answers one by one. */
+  mistakes: (n: number) => string;
+  mistake: (n: number, total: number) => string;
+  tryAgain: string;
+  /** Names the list of options of a multiple-choice question. */
+  options: string;
+  showSolution: string;
+  previous: string;
+  next: string;
+  close: string;
+  allRight: string;
+  practise: string;
   noAnswer: string;
   solutionsPremium: string;
   /** solutionsPremium while billing is off. */
@@ -115,11 +144,19 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     maintenance: 'Exams are under maintenance. Your answers are kept; try again shortly.',
     retry: 'Try again',
     timeLeft: 'Time left',
+    lessThan: (n) => (n === 1 ? 'Less than 1 minute left' : `Less than ${n} minutes left`),
+    questionList: 'Questions',
+    answered: (n, total) => `${n} of ${total} answered`,
+    answerState: { answered: 'answered', unanswered: 'unanswered', notSaved: 'answer not saved' },
+    jumpTo: (n, state) => `Question ${n}, ${state}`,
     question: (n, total) => `Question ${n} of ${total}`,
     answerLabel: 'Your answer',
     unitLabel: 'Unit',
     typing: { numeric: 'A decimal number, such as 2.5 or 2,5. No fractions.', symbolic: 'Type maths like this: x^2, sqrt(2), pi, 1/2, 2*x' },
     readAs: (value) => `Read as ${value}`,
+    readingLabel: 'How the formula is read',
+    readFormula: (latex) => `Read as $\\displaystyle ${latex}$`,
+    cannotRead: (part) => `“${part}” cannot be read. Write an expression, such as x*y or sin(x)^2.`,
     trueLabel: 'True',
     falseLabel: 'False',
     noOptions: 'The options for this question could not be loaded.',
@@ -141,12 +178,14 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     confirmNotSaved: 'Some answers are not saved and will not be graded as you see them. Submit anyway? You cannot change your answers afterwards.',
     confirmSaveFailed: 'Your last changes could not be saved, so they will not be graded. Cancel to stay in the exam and try again, or submit without them?',
     timeUp: 'Time is up. Your answers are being submitted.',
+    timeUpUnconfirmed: (n) => `Time is up. We could not confirm that ${n === 1 ? '1 answer was' : `${n} answers were`} saved.`,
     resultHeading: 'Exam result',
     total: (s, m) => `Score: ${s} of ${m}`,
     passed: 'Passed',
     failed: 'Not passed',
     stillGrading: 'Some answers are still being graded. This page updates by itself.',
     gradingGaveUp: 'Grading is taking longer than usual. Check again later.',
+    updateFailed: 'The last update failed. The page will try again.',
     refresh: 'Refresh',
     notSubmitted: 'This exam has not been submitted yet.',
     unsentLead: 'We could not confirm that these answers were saved before the exam closed, so they were probably not graded:',
@@ -161,6 +200,16 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     hideSolutions: 'Hide solutions',
     solutionsShown: 'Each question now shows your answer and the solution.',
     solution: 'Solution',
+    mistakes: (n) => `Go through my mistakes (${n})`,
+    mistake: (n, total) => `Mistake ${n} of ${total}`,
+    options: 'Options',
+    tryAgain: 'Try again on paper before you look at the solution.',
+    showSolution: 'Show the solution',
+    previous: 'Previous',
+    next: 'Next',
+    close: 'Close',
+    allRight: 'All your answers were right.',
+    practise: 'Practise the course',
     noAnswer: 'You did not answer this question.',
     solutionsPremium: 'The solutions to this exam are part of Premium.',
     solutionsUnavailable: 'The solutions to this exam are not available yet.',
@@ -198,11 +247,19 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     maintenance: 'Proven har underhåll. Dina svar sparas; försök igen om en stund.',
     retry: 'Försök igen',
     timeLeft: 'Tid kvar',
+    lessThan: (n) => (n === 1 ? 'Mindre än 1 minut kvar' : `Mindre än ${n} minuter kvar`),
+    questionList: 'Frågor',
+    answered: (n, total) => `${n} av ${total} ${total === 1 ? 'besvarad' : 'besvarade'}`,
+    answerState: { answered: 'besvarad', unanswered: 'obesvarad', notSaved: 'svaret är inte sparat' },
+    jumpTo: (n, state) => `Fråga ${n}, ${state}`,
     question: (n, total) => `Fråga ${n} av ${total}`,
     answerLabel: 'Ditt svar',
     unitLabel: 'Enhet',
     typing: { numeric: 'Ett decimaltal, till exempel 2,5 eller 2.5. Inga bråk.', symbolic: 'Skriv matematik så här: x^2, sqrt(2), pi, 1/2, 2*x' },
     readAs: (value) => `Läses som ${String(value).replace('.', ',')}`,
+    readingLabel: 'Så läses formeln',
+    readFormula: (latex) => `Läses som $\\displaystyle ${latex.replace(/(\d)\.(?=\d)/g, '$1{,}')}$`,
+    cannotRead: (part) => `”${part}” går inte att läsa. Skriv ett uttryck, till exempel x*y eller sin(x)^2.`,
     trueLabel: 'Sant',
     falseLabel: 'Falskt',
     noOptions: 'Svarsalternativen kunde inte laddas.',
@@ -224,12 +281,14 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     confirmNotSaved: 'Vissa svar är inte sparade och rättas inte så som du ser dem. Lämna in ändå? Du kan inte ändra dina svar efteråt.',
     confirmSaveFailed: 'Dina senaste ändringar kunde inte sparas och rättas därför inte. Avbryt för att stanna i provet och försöka igen, eller lämna in utan dem?',
     timeUp: 'Tiden är slut. Dina svar lämnas in.',
+    timeUpUnconfirmed: (n) => `Tiden är slut. Vi kunde inte bekräfta att ${n} svar sparades.`,
     resultHeading: 'Provresultat',
     total: (s, m) => `Poäng: ${s} av ${m}`,
     passed: 'Godkänd',
     failed: 'Inte godkänd',
     stillGrading: 'Vissa svar rättas fortfarande. Sidan uppdateras av sig själv.',
     gradingGaveUp: 'Rättningen tar längre tid än vanligt. Titta igen senare.',
+    updateFailed: 'Den senaste uppdateringen misslyckades. Sidan försöker igen.',
     refresh: 'Uppdatera',
     notSubmitted: 'Provet är inte inlämnat än.',
     unsentLead: 'Vi kunde inte bekräfta att de här svaren sparades innan provet stängdes, så de har troligen inte rättats:',
@@ -244,6 +303,16 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     hideSolutions: 'Dölj lösningar',
     solutionsShown: 'Varje fråga visar nu ditt svar och lösningen.',
     solution: 'Lösning',
+    mistakes: (n) => `Gå igenom mina fel (${n})`,
+    mistake: (n, total) => `Fel ${n} av ${total}`,
+    options: 'Svarsalternativ',
+    tryAgain: 'Försök igen på papper innan du tittar på lösningen.',
+    showSolution: 'Visa lösningen',
+    previous: 'Föregående',
+    next: 'Nästa',
+    close: 'Stäng',
+    allRight: 'Alla dina svar var rätt.',
+    practise: 'Öva på kursen',
     noAnswer: 'Du svarade inte på frågan.',
     solutionsPremium: 'Lösningarna till provet ingår i Premium.',
     solutionsUnavailable: 'Lösningarna till provet är inte tillgängliga än.',

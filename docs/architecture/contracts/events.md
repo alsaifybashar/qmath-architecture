@@ -83,7 +83,7 @@ One subscription set per consuming module. Where a row lists `config.deployed`, 
 | `analytics_events` | analytics | `user.consent.changed`, `user.deleted`, `user.export.requested`, and the learning events `lesson.completed`, `exercise.attempted`, `exam.started`, `exam.submitted`, `exam.graded`, `tutor.question.answered`, `tutor.feedback.given`, `achievement.unlocked`, `city.level.changed`, `profile.mastery.updated`, `user.created`, `ai.quota.exceeded`, `config.deployed` (pseudonymised on consumption into `analytics.events_raw`) |
 | `adaptive_events` | adaptive | `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `tutor.question.answered`, `achievement.unlocked`, `study.streak.updated`, `content.published`, `content.unpublished`, `subscription.changed`, `user.deleted`, `user.export.requested`, `config.deployed` |
 | `planner_events` | planner | `lesson.completed`, `exercise.attempted`, `exam.graded`, `user.updated`, `profile.mastery.updated`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.export.requested`, `config.deployed` |
-| `notifications_events` | notifications | `user.created`, `user.updated`, `user.consent.changed`, `user.suspended`, `user.deletion.requested`, `user.export.ready`, `planner.reminder.due`, `study.streak.at-risk`, `exam.graded` (filter `data.final=true`), `achievement.unlocked`, `city.level.changed`, `recommendation.updated`, `ai.quota.exceeded`, `ai.spend.threshold.crossed`, `subscription.changed`, `payment.failed`, `refund.issued`, `user.deleted`, `user.export.requested`, `config.deployed` |
+| `notifications_events` | notifications | `user.created`, `user.updated`, `user.consent.changed`, `user.suspended`, `user.deletion.requested`, `user.deletion.cancelled`, `user.export.ready`, `planner.reminder.due`, `study.streak.at-risk`, `exam.graded` (filter `data.final=true`), `achievement.unlocked`, `city.level.changed`, `recommendation.updated`, `ai.quota.exceeded`, `ai.spend.threshold.crossed`, `subscription.changed`, `payment.failed`, `refund.issued`, `user.deleted`, `user.export.requested`, `config.deployed` |
 | `gamification_events` | gamification | `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `planner.item.completed`, `study.streak.updated`, `user.deleted`, `user.export.requested`, `config.deployed` |
 | `billing_events` | billing | `user.suspended`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.export.requested`, `config.deployed` |
 | `admin_events` | admin | `ai.spend.threshold.crossed`, `ai.circuit.changed`, `user.erasure.finalized`, `content.published` (completes the CMS publish job and writes its audit `outcome`, ADR-0045), `config.deployed` |
@@ -104,7 +104,7 @@ Timers that were Scheduler schedules in v1.1 are now rows plus jobs: exam auto-s
 | `user.consent.changed` | qmath.profile | userId, analytics, deviceSignals, marketingEmail, policyVersion | profile | analytics (consent cache), notifications (marketing opt-in) |
 | `user.suspended` / `user.reinstated` | qmath.profile | userId, reasonCode, actor (adminId) | profile (via its admin interface) | tutor, billing (flag), notifications |
 | `user.deletion.requested` **(added)** | qmath.profile | userId, erasureRequestId, requestedBy (self\|admin), executeAt | profile (outbox) | billing (cancel subscription now), planner (pause reminders), notifications (confirmation) |
-| `user.deletion.cancelled` **(added)** | qmath.profile | userId, erasureRequestId, actor | profile | billing, planner |
+| `user.deletion.cancelled` **(added)** | qmath.profile | userId, erasureRequestId, actor | profile | billing, planner, notifications (cancellation email) |
 | `user.deleted` | qmath.profile | userId, erasureRequestId, requestedBy, requestedAt | profile (outbox, at T + 7 d) | **all modules**: content, exams, tutor, analytics, adaptive, planner, notifications, gamification, billing |
 | `gdpr.erasure.completed` | qmath.<module> | erasureRequestId, userId, module, deletedCounts{} | every module (outbox) | profile (gdpr-orchestrator) |
 | `user.erasure.finalized` | qmath.profile | erasureRequestId, userId, finalizedAt | profile (direct, not outboxed) | admin (tracker view). `userId` is for observability only; nothing depends on this event for correctness, because the erasure ledger is written directly to the audit bucket (ADR-0029) |
@@ -170,10 +170,15 @@ Student DELETE /profile/v1/me (auth_time ≤ 5 min)    or    Admin DELETE /admin
   2. Insert profile.dsr {status: GRACE, participants: platform.privacy_participants, execute_at: now+7d}
      + outbox → user.deletion.requested            (same transaction)
   │
-  ├─► billing: cancel Stripe subscription immediately (no renewal during grace)
+  ├─► billing: cancel Stripe subscription immediately (no renewal during grace); one that Stripe created after the
+  │            request stays, and a request whose cancellation billing has kept (35 d) cancels nothing
   ├─► planner: pause reminders
-  └─► notifications: confirmation email ("deletion scheduled; contact support to cancel")
-  (Cancel within grace: admin POST /gdpr/requests/{id}/cancel → user.deletion.cancelled, unban)
+  └─► notifications: confirmation email ("deletion scheduled; contact support to cancel"), unless the request is
+               already over when the email is sent
+  (Cancel within grace: admin POST /gdpr/requests/{id}/cancel → user.deletion.cancelled, unban;
+   planner resumes reminders and keeps the cancellation 35 d, so that a late or replayed request changes nothing;
+   notifications sends one email ("the deletion is cancelled; your account stays"), unless a newer request is open.
+   It keeps the IDs and times of requests and cancellations 35 d and checks them just before each of these emails)
 
 T+7d  erasure-execute job (hourly): dsr status IN_PROGRESS, outbox → user.deleted
   │   fan-out (one queue per module, idempotent on erasureRequestId)
@@ -181,9 +186,9 @@ T+7d  erasure-execute job (hourly): dsr status IN_PROGRESS, outbox → user.dele
   ├─► exams         delete attempts + exam-artifacts/{userId}/*            │
   ├─► tutor         delete conversations, Q&A, counters, projections       │ each module, in one transaction,
   ├─► adaptive      delete all rows for userId                             │ deletes rows (incl. its outbox rows
-  ├─► planner       delete items, reminders, iCal token                    │ for userId), writes a tombstone
+  ├─► planner       delete items, reminders, iCal token, erasure pause     │ for userId), writes a tombstone
   ├─► gamification  delete city, achievements, ledger                      │ (35 d) and an outbox row
-  ├─► notifications delete inbox and prefs; keep suppression hash          │ gdpr.erasure.completed
+  ├─► notifications delete inbox, prefs, erasure events; keep suppression  │ gdpr.erasure.completed
   ├─► billing       delete Stripe customer; subscription deleted;          │ {module, deletedCounts}
   │                 invoice refs kept 7 y with userId → customerRef        │
   │                 (Bokföringslagen)                                      │

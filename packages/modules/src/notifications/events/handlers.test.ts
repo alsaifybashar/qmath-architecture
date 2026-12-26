@@ -41,7 +41,7 @@ describe('handles exactly the detail-types on notifications_events (events.md §
   it('registers them all and nothing else', () => {
     expect(Object.keys(notificationsEventHandlers({ notify: async () => undefined, writeExportPart: async () => undefined })).sort()).toEqual(
       [
-        'user.created', 'user.updated', 'user.consent.changed', 'user.suspended', 'user.deletion.requested', 'user.export.ready',
+        'user.created', 'user.updated', 'user.consent.changed', 'user.suspended', 'user.deletion.requested', 'user.deletion.cancelled', 'user.export.ready',
         'planner.reminder.due', 'study.streak.at-risk', 'exam.graded', 'achievement.unlocked', 'city.level.changed',
         'recommendation.updated', 'ai.quota.exceeded', 'ai.spend.threshold.crossed', 'subscription.changed', 'payment.failed',
         'refund.issued', 'user.deleted', 'user.export.requested', 'config.deployed',
@@ -61,7 +61,6 @@ describe('notifications', () => {
     ['refund.issued', 'billing'],
     ['user.created', null],
     ['user.suspended', null],
-    ['user.deletion.requested', null],
     ['user.export.ready', null],
     ['ai.quota.exceeded', null],
   ] as const)('%s goes to the dispatcher for the student, gated by %s', async (type, kind) => {
@@ -101,6 +100,26 @@ describe('notifications', () => {
   });
 });
 
+describe('user.deletion.requested and user.deletion.cancelled', () => {
+  const TYPES = [['user.deletion.requested', 'requested'], ['user.deletion.cancelled', 'cancelled']] as const;
+  const fresh = (t: string) => (t.includes('insert into notifications.erasure_events') ? [{}] : []);
+
+  it.each(TYPES)('%s is kept under the student lock, then goes to the dispatcher as an account message', async (type, kind) => {
+    const { tx, calls } = recorder(fresh);
+    expect(await run(type, tx)).toMatchObject([{ userId: USER, kind: null, detailType: type }]);
+    const { data, meta } = eventFixtures[type];
+    expect(calls[0]?.text).toContain('pg_advisory_xact_lock');
+    expect(calls[1]?.values).toEqual([USER, meta.tenantId, data.erasureRequestId, kind, meta.occurredAt]);
+  });
+
+  it.each(TYPES)('%s is kept but not mailed on a replay, and not mailed when it is already kept', async (type) => {
+    const replayed = recorder(fresh);
+    expect(await run(type, replayed.tx, { over: replay })).toEqual([]);
+    expect(replayed.calls).toHaveLength(2);
+    expect(await run(type, recorder().tx)).toEqual([]);
+  });
+});
+
 describe('user.consent.changed', () => {
   it('stores the marketing consent copy, guarded by the event time, even on a replay', async () => {
     const { tx, calls } = recorder();
@@ -118,19 +137,20 @@ describe('user.deleted', () => {
     const steps = calls.map((c) => c.text);
     expect(steps[0]).toContain('delete from notifications.inbox');
     expect(steps[1]).toContain('delete from notifications.preferences');
-    expect(steps[2]).toContain('"notifications".idempotency_keys');
-    expect(steps[3]).toContain('delete from pgmq.q_notifications_email ');
-    expect(steps[4]).toContain('delete from pgmq.q_notifications_email_dlq');
-    expect(steps[5]).toContain('delete from pgmq.a_notifications_email');
-    expect(steps[6]).toContain('erase_outbox');
-    expect(steps[7]).toContain('"notifications".tombstones');
+    expect(steps[2]).toContain('delete from notifications.erasure_events');
+    expect(steps[3]).toContain('"notifications".idempotency_keys');
+    expect(steps[4]).toContain('delete from pgmq.q_notifications_email ');
+    expect(steps[5]).toContain('delete from pgmq.q_notifications_email_dlq');
+    expect(steps[6]).toContain('delete from pgmq.a_notifications_email');
+    expect(steps[7]).toContain('erase_outbox');
+    expect(steps[8]).toContain('"notifications".tombstones');
     expect(steps.some((s) => s.includes('suppressions'))).toBe(false);
-    const envelope = JSON.parse(String(calls[8]?.values[3])) as { data: unknown };
+    const envelope = JSON.parse(String(calls[9]?.values[3])) as { data: unknown };
     expect(envelope.data).toEqual({
       erasureRequestId: 'ers_01JF9A0001',
       userId: USER,
       module: 'notifications',
-      deletedCounts: { inbox: 1, preferences: 1, idempotency_keys: 1, email_jobs: 3, outbox: 2 },
+      deletedCounts: { inbox: 1, preferences: 1, erasure_events: 1, idempotency_keys: 1, email_jobs: 3, outbox: 2 },
     });
   });
 

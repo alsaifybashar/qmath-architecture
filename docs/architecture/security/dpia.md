@@ -37,7 +37,7 @@ AI grading needs the tutor module, so it is off too: exam questions that need AI
 | Identity and contact | Email, password hash, auth user ID, `qmathUserId`, TOTP factor | Supabase Auth; `profile.identity_map`, `profile.users` | No |
 | Preferences and consent | Locale, timezone, theme; consent ledger | `profile` | No |
 | Learning data | Lesson progress, exercise and exam attempts and answers, scores | `content`, `exams`, Storage `exam-artifacts` | No; exam results of minors |
-| Learner profile | Per-skill mastery, dates of practice per topic and whether an exercise or the topic's part of an exam gave less than half of its points that date, exercises attempted, recommendations, study habits | `adaptive`, `planner` | Profiling |
+| Learner profile | Per-skill mastery, dates of practice per topic and whether an exercise or the topic's part of an exam gave less than half of its points that date, exercises attempted with the time of the last wrong (less than half of the points) and the last right answer to each, recommendations, study habits | `adaptive`, `planner` | Profiling |
 | Gamification | Points, achievements, city layout | `gamification` | No |
 | Notifications | Inbox items, preferences, hashed suppressed addresses | `notifications`; Resend | No |
 | Analytics | Raw events and device signals (network type, battery, orientation, resolution, timezone, theme), pseudonymous curated rows | `analytics` (pseudonym `pseudo_id`, README §11.3) | Device data, consent only |
@@ -56,6 +56,7 @@ From README §11.5, enforced as described in [`retention.md`](../../operations/r
 |---|---|---|
 | Account and profile | Account lifetime; inactive 24 months → warning → erasure | Erasure flow. The date of last activity is recorded at sign-in and token refresh, at most once a day. The inactivity job is not built: accepted for launch with a dated task within 6 months (D-07) |
 | Learning data, learner profile, planner, city | Account lifetime (completed planner items 12 months) | Erasure handlers; module retention jobs |
+| Reminder pause / cancellation of an erasure request (IDs and times only) | Until the erasure or its cancellation / 35 days | Erasure and cancellation handlers; `planner-retention` |
 | Raw analytics and device signals | 30 days | `analytics-retention` |
 | Curated pseudonymous analytics | 24 months | `analytics-retention` |
 | Anonymous aggregates (k ≥ 10) | Indefinite | Not purged |
@@ -68,6 +69,8 @@ From README §11.5, enforced as described in [`retention.md`](../../operations/r
 | Backups: Supabase daily / off-site dumps / PITR | 7 / 35 / 7 days (PITR from about 10k students) | Supabase plan; S3 lifecycle |
 | GDPR exports | 7 days | `gdpr-exports` job (D-05) |
 | Tutor Q&A text; billing invoice references | 180 days; 7 years minimised | Off at launch |
+| Notifications: erasure requests and their cancellations (IDs and times only) | 35 days | Erasure handler; `notifications-retention` |
+| Billing: cancellation of an erasure request (IDs and times only) | 35 days | Erasure handler; `billing-retention`. Off at launch |
 
 ## 5. Recipients and subprocessors
 
