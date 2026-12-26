@@ -149,6 +149,7 @@ export const MODULE_EVENT_MATRIX = {
       'user.consent.changed',
       'user.suspended',
       'user.deletion.requested',
+      'user.deletion.cancelled',
       'user.export.ready',
       'planner.reminder.due',
       'study.streak.at-risk',

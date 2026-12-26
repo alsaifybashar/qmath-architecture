@@ -434,6 +434,16 @@ describe.skipIf(url === undefined)('planner jobs against Postgres', () => {
       expect(await runStreakAtRisk(db, riskAt - 3_600_000)).toEqual({ emitted: 0 });
       await runStreakAtRisk(db, riskAt);
       expect((await outbox(owner, 'study.streak.at-risk', A)).map((e) => e.data)).toEqual([{ userId: A, currentDays: 4 }]);
+      expect(await outbox(owner, 'study.streak.at-risk', D)).toHaveLength(1);
+      expect([...(await outbox(owner, 'study.streak.at-risk', B)), ...(await outbox(owner, 'study.streak.at-risk', C))]).toEqual([]);
+
+      // C's cancellation brings the warning back.
+      const { consume } = consumerFor(db, NOW_MS);
+      await emptyQueue(owner);
+      await send(owner, event('user.deletion.cancelled', { userId: C, erasureRequestId: id(144) }));
+      expect((await consume()).body).toMatchObject({ handled: 1 });
+      await runStreakAtRisk(db, riskAt);
+      expect(await outbox(owner, 'study.streak.at-risk', C)).toHaveLength(1);
       expect(await outbox(owner, 'study.streak.at-risk', B)).toEqual([]);
     } finally {
       await rollback();

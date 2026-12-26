@@ -23,11 +23,13 @@ interface State {
   tombstoned?: boolean;
   pref?: boolean | undefined;
   suppressed?: boolean;
+  stale?: boolean;
 }
 
 function setup(state: State = {}, over: Partial<EmailSenderDeps> = {}) {
   const messages = state.messages ?? [job()];
   const { db, calls } = fakeDb((text) => {
+    if (text.includes('erasure_events')) return state.stale ? [{}] : [];
     if (text.includes('read_events')) return messages.map((message, i) => ({ msg_id: i + 1, message }));
     if (text.includes('tombstones')) return state.tombstoned ? [{}] : [];
     if (text.includes('notifications.preferences')) return state.pref === undefined ? [] : [{ allowed: state.pref }];
@@ -79,6 +81,20 @@ describe('sendEmailBatch', () => {
       expect(await sendEmailBatch(deps)).toMatchObject({ skipped: 1, sent: 0 });
       expect(sent).toHaveLength(0);
       expect(deleted()).toEqual(['1']);
+    }
+  });
+
+  it('checks an erasure mail against later erasure events under the student lock, and drops it when it is no longer true', async () => {
+    for (const detailType of ['user.deletion.requested', 'user.deletion.cancelled'] as const) {
+      for (const stale of [false, true]) {
+        const { deps, sent, calls, deleted } = setup({ stale, messages: [job({ kind: null, detailType, data: eventFixtures[detailType].data })] });
+        expect(await sendEmailBatch(deps)).toMatchObject(stale ? { skipped: 1, sent: 0 } : { skipped: 0, sent: 1 });
+        expect(deleted()).toEqual(['1']);
+        const at = calls.findIndex((c) => c.text.includes('erasure_events'));
+        expect(calls[at]?.values).toEqual([USER, eventFixtures[detailType].data.erasureRequestId, '2026-12-12T10:00:00Z']);
+        expect(calls[at - 1]?.text).toContain('pg_advisory_xact_lock');
+        expect(sent.every((e) => Object.keys(e.headers).length === 0 && !e.text.includes('http'))).toBe(true);
+      }
     }
   });
 
