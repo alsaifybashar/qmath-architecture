@@ -11,6 +11,9 @@ export interface RecommendationRow {
 export interface MasteryRow {
   topic_id: string;
   mastery: string | number;
+  attempts: number;
+  source_event_at: string | Date;
+  review_days: number;
 }
 
 /** Active recommendations, best first: not dismissed and not snoozed. */
@@ -42,6 +45,16 @@ export async function itemCourses(tx: Sql, itemIds: string[]): Promise<Map<strin
   return new Map(rows.map((r) => [r.item_id, r.course_id]));
 }
 
+/** A course with a published exercise for each topic that has one; `topic_items` is readable to the system actor only. */
+export async function practiceCourses(tx: Sql, topicIds: string[]): Promise<Map<string, string>> {
+  const { rows } = await tx.query<{ topic_id: string; course_id: string }>(
+    `select t as topic_id, min(i.course_id) as course_id from unnest($1::text[]) t
+       join adaptive.topic_items i on i.topic_ids @> array[t] and i.item_type = 'exercise' and i.unpublished_at is null group by t`,
+    [topicIds],
+  );
+  return new Map(rows.map((r) => [r.topic_id, r.course_id]));
+}
+
 /** Snoozes for `snoozeDays`, or dismisses for good without one. False when the caller has no such recommendation. */
 export async function dismiss(tx: Sql, userId: string, recommendationId: string, snoozeDays: number | undefined): Promise<boolean> {
   const { rows } = await tx.query(
@@ -56,7 +69,7 @@ export async function dismiss(tx: Sql, userId: string, recommendationId: string,
 
 export async function mastery(tx: Sql, userId: string, courseId: string | undefined): Promise<MasteryRow[]> {
   const { rows } = await tx.query<MasteryRow>(
-    `select topic_id, mastery from adaptive.mastery where user_id = $1 and ($2::text is null or course_id = $2)
+    `select topic_id, mastery, attempts, source_event_at, review_days from adaptive.mastery where user_id = $1 and ($2::text is null or course_id = $2)
       order by topic_id`,
     [userId, courseId ?? null],
   );

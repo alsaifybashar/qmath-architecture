@@ -1,16 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '../../fake-db.test-helper.js';
-import { reconcileDashboards, stockholmDate } from './reconcile.js';
+import { reconcileDashboards } from './reconcile.js';
 
 const NOW = Date.parse('2026-12-13T23:30:00Z');
 const U1 = '01JF9A00000000000000000001';
 const U2 = '01JF9A00000000000000000002';
 
 describe('reconcileDashboards', () => {
-  it('uses the Stockholm date', () => {
-    expect(stockholmDate(NOW)).toBe('2026-12-14');
-  });
-
   it('picks stale, non-tombstoned students as the system actor and rebuilds each', async () => {
     const { db, calls } = fakeDb((text) => (text.includes('select distinct user_id') ? [{ user_id: U1 }, { user_id: U2 }] : []));
     expect(await reconcileDashboards(db, { now: NOW, limit: 50 })).toEqual({ due: 2, rebuilt: 2, failed: 0 });

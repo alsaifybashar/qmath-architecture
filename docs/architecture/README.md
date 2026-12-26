@@ -244,6 +244,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 
 - **Responsibilities:** learner model (per-skill mastery with Bayesian knowledge tracing, exam summaries, study habits, tutor difficulty signals), recommendations, practice sets, the dashboard read model.
 - **Practice (ADR-0055):** a practice set is free for every student and is solved as single exercises through exams, each with its solution at once. Exercises the student has not attempted come first, and a weak topic recommends only those. Only a first attempt is evidence for mastery.
+- **Review:** each practised topic has a review interval, `mastery.review_days`. A failure sets it to 1 day; a success lengthens it by the mastery and by the time since the last practice, up to 60 days. The dashboard lists at most 3 topics due today (Europe/Stockholm). The mastery itself never falls with time.
 - **Routes:** `/api/adaptive/v1/dashboard`, `/recommendations`, `/recommendations/{id}/dismiss`, `/mastery`, `/practice-sets`.
 - **Tables:** `mastery`, `attempted_exercises`, `exam_summaries`, `habits`, `recommendations`, `dashboard_summary`, plus a nullable `class_id` reserved for future teacher views (C-01).
 - **Events.** In: `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `tutor.question.answered`, `achievement.unlocked`, `study.streak.updated`, `content.published`, `content.unpublished`, `subscription.changed`, `user.deleted`, `user.export.requested`. Out: `profile.mastery.updated`, `recommendation.updated`.

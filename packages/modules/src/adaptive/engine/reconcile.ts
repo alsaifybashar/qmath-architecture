@@ -1,5 +1,6 @@
 import type { ModuleDb } from '../../db.js';
 import { rebuildSummary, refreshRecommendations } from './recommendations.js';
+import { stockholmDate } from './review.js';
 
 /** Students per run. The job reruns through the night; the stalest summaries go first, so each run picks up the rest. */
 export const RECONCILE_BATCH = 500;
@@ -11,9 +12,6 @@ export interface ReconcileResult {
 }
 
 const system = { kind: 'system' } as const;
-
-/** The student's calendar date in Europe/Stockholm, `YYYY-MM-DD`. */
-export const stockholmDate = (now: number): string => new Date(now).toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
 
 /**
  * The nightly reconciliation (README §5.6): rebuilds the dashboard summary and the recommendations of every student

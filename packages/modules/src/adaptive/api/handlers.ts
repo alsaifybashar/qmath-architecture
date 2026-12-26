@@ -15,12 +15,14 @@ import {
   strengthsAndWeaknesses,
   studyHabits,
 } from '../domain/learner.js';
+import { reviewDate, stockholmDate } from '../engine/review.js';
 import * as repo from '../repo/adaptive-repo.js';
 import type { MasteryRow, RecommendationRow } from '../repo/adaptive-repo.js';
 
 const MODULE = 'adaptive';
 const HEADERS = { 'cache-control': 'private, no-store' };
 const RECOMMENDATIONS = 20;
+const REVIEW_TOPICS = 3;
 
 export interface ApiContext {
   correlationId: string;
@@ -99,9 +101,27 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
     });
   }
 
+  /** The practised topics that return today or were due earlier, longest due first. One without a published exercise is left out. */
+  async function reviewToday(rows: MasteryRow[]) {
+    const today = stockholmDate(now());
+    const due = rows
+      .filter((r) => r.attempts > 0)
+      .map((r) => ({ topicId: r.topic_id, mastery: Number(r.mastery), on: reviewDate(r.source_event_at, r.review_days) }))
+      .filter((t) => t.on <= today)
+      .sort((a, b) => a.on.localeCompare(b.on) || a.mastery - b.mastery);
+    if (due.length === 0) return [];
+    const courses = await deps.db.run(system, (tx) => repo.practiceCourses(tx, due.map((t) => t.topicId)));
+    return due
+      .flatMap(({ topicId }) => {
+        const courseId = courses.get(topicId);
+        return courseId === undefined ? [] : [{ topicId, courseId }];
+      })
+      .slice(0, REVIEW_TOPICS);
+  }
+
   const getDashboard: AdaptiveHandler = async (request) => {
     const c = await caller(request);
-    const { recommendations, snoozed, body } = await deps.db.run(c.student, async (tx) => {
+    const { recommendations, snoozed, topics, body: own } = await deps.db.run(c.student, async (tx) => {
       const [summary, topics, habits, recommendations, snoozed] = [
         await repo.dashboardSummary(tx, c.uid),
         await repo.mastery(tx, c.uid, undefined),
@@ -112,6 +132,7 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
       return {
         recommendations,
         snoozed,
+        topics,
         body: {
           progress: progressOf(summary?.summary),
           ...strengthsAndWeaknesses(topics.map(toMastery)),
@@ -120,6 +141,7 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
         },
       };
     });
+    const body = { ...own, reviewToday: await reviewToday(topics) };
     const [topRecommendation] = await published(recommendations);
     if (topRecommendation) return ok({ ...body, topRecommendation });
     const recommendationSnoozed = snoozed.length > 0 && (await deps.db.run(system, (tx) => repo.itemCourses(tx, snoozed))).size > 0;

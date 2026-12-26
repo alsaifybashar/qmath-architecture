@@ -2,6 +2,7 @@ import type { EventData } from '@qmath/contracts/events';
 import type { Sql } from '@qmath/events';
 import { ULID } from '../domain/learner.js';
 import { BKT, traceMastery } from './bkt.js';
+import { daysBetween, nextReviewDays } from './review.js';
 
 /** `profile.mastery.updated` data: the topics one event moved. */
 export type MasteryChange = EventData<'profile.mastery.updated'>;
@@ -22,6 +23,26 @@ export async function recordActivity(tx: Sql, userId: string, at: string, second
   );
 }
 
+interface TopicRow {
+  topic_id: string;
+  mastery: string | number;
+  attempts: number;
+  review_days: number;
+  source_event_at: string | Date;
+}
+
+const lockTopics = async (tx: Sql, userId: string, topicIds: readonly string[]) =>
+  (
+    await tx.query<TopicRow>(
+      `select topic_id, mastery, attempts, review_days, source_event_at from adaptive.mastery
+        where user_id = $1 and topic_id = any($2::text[]) order by topic_id for update`,
+      [userId, topicIds],
+    )
+  ).rows;
+
+/** Without an attempt, `source_event_at` is when the lesson was read, not a practice to remember. */
+const sinceDays = (r: TopicRow, occurredAt: string) => (r.attempts > 0 ? daysBetween(r.source_event_at, occurredAt) : 0);
+
 /**
  * Traces each observed topic one step. Attempts accumulate, so an event that arrives late still counts; the caller
  * dedupes on `meta.eventId`. Rows are created at the prior, then locked, so concurrent events for a topic serialise.
@@ -41,23 +62,22 @@ async function observe(
      select $1, t, $3, $4, $5 from unnest($2::text[]) t on conflict (user_id, topic_id) do nothing`,
     [userId, ids, courseId, BKT.prior, occurredAt],
   );
-  const { rows } = await tx.query<{ topic_id: string; mastery: string | number }>(
-    'select topic_id, mastery from adaptive.mastery where user_id = $1 and topic_id = any($2::text[]) order by topic_id for update',
-    [userId, ids],
-  );
+  const rows = await lockTopics(tx, userId, ids);
   const topics = rows.map((r) => {
     const before = Number(r.mastery);
     const evidence = byTopic.get(r.topic_id) ?? 0;
     const mastery = traceMastery(before, evidence);
-    return { topicId: r.topic_id, mastery, delta: Math.round((mastery - before) * 1e4) / 1e4, correct: evidence >= 0.5 ? 1 : 0 };
+    const correct = evidence >= 0.5;
+    const reviewDays = nextReviewDays(r.review_days, sinceDays(r, occurredAt), mastery, correct, false);
+    return { topicId: r.topic_id, mastery, delta: Math.round((mastery - before) * 1e4) / 1e4, correct: correct ? 1 : 0, reviewDays };
   });
   await tx.query(
     `update adaptive.mastery m
         set mastery = u.mastery, attempts = m.attempts + 1, correct = m.correct + u.correct,
-            source_event_at = greatest(m.source_event_at, $5::timestamptz)
-       from unnest($2::text[], $3::numeric[], $4::int[]) as u(topic_id, mastery, correct)
+            source_event_at = greatest(m.source_event_at, $5::timestamptz), review_days = u.review_days
+       from unnest($2::text[], $3::numeric[], $4::int[], $6::int[]) as u(topic_id, mastery, correct, review_days)
       where m.user_id = $1 and m.topic_id = u.topic_id`,
-    [userId, topics.map((t) => t.topicId), topics.map((t) => t.mastery), topics.map((t) => t.correct), occurredAt],
+    [userId, topics.map((t) => t.topicId), topics.map((t) => t.mastery), topics.map((t) => t.correct), occurredAt, topics.map((t) => t.reviewDays)],
   );
   return { userId, courseId, topics: topics.map(({ topicId, mastery, delta }) => ({ topicId, mastery, delta })) };
 }
@@ -65,7 +85,7 @@ async function observe(
 /**
  * `exercise.attempted`: one observation per topic of the exercise, scored by its share of the points. Only the first attempt
  * is evidence: every answer returns the solution, so a later attempt can copy it (first-attempt BKT). A later attempt only
- * marks its topics as practised, which is what a due review asks for (ADR-0055).
+ * marks its topics as practised and moves their next review (ADR-0055).
  */
 export async function applyExerciseAttempt(
   tx: Sql,
@@ -77,10 +97,14 @@ export async function applyExerciseAttempt(
     data.userId,
     data.exerciseId,
   ]);
+  const evidence = data.maxScore > 0 ? data.score / data.maxScore : data.correct ? 1 : 0;
   if (data.attemptNo > 1) {
+    const topics = await lockTopics(tx, data.userId, data.topicIds);
+    const reviewDays = topics.map((r) => nextReviewDays(r.review_days, sinceDays(r, occurredAt), Number(r.mastery), evidence >= 0.5, true));
     await tx.query(
-      'update adaptive.mastery set source_event_at = greatest(source_event_at, $3::timestamptz) where user_id = $1 and topic_id = any($2::text[])',
-      [data.userId, data.topicIds, occurredAt],
+      `update adaptive.mastery m set source_event_at = greatest(m.source_event_at, $3::timestamptz), review_days = u.review_days
+         from unnest($2::text[], $4::int[]) as u(topic_id, review_days) where m.user_id = $1 and m.topic_id = u.topic_id`,
+      [data.userId, topics.map((r) => r.topic_id), occurredAt, reviewDays],
     );
     return undefined;
   }
@@ -92,7 +116,6 @@ export async function applyExerciseAttempt(
   );
   // Thrown so the message retries: content.published for this exercise has not been projected yet.
   if (!rows[0]) throw new Error('adaptive: exercise is not in the topic graph yet');
-  const evidence = data.maxScore > 0 ? data.score / data.maxScore : data.correct ? 1 : 0;
   return observe(tx, data.userId, rows[0].course_id, data.topicIds.map((topicId) => ({ topicId, evidence })), occurredAt);
 }
 

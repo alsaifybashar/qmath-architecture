@@ -46,6 +46,24 @@ export function Topics({ heading, items, topics, locale, m, strong = false }: To
   );
 }
 
+/** The topics whose review is due today, each with a link to its practice; nothing when none is. */
+export function ReviewToday({ items, topics, locale, m }: { items: Dashboard['reviewToday']; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
+  if (!items?.length) return null;
+  return (
+    <section className="qm-card qm-dash-wide" aria-labelledby="qm-review">
+      <h2 id="qm-review">{m.reviewHeading}</h2>
+      <p>{m.reviewIntro}</p>
+      <ul className="qm-dash-topics">
+        {items.map((t, i) => (
+          <li key={t.topicId}>
+            <a href={practiceHref(locale, t.courseId, t.topicId)}>{topics?.get(t.topicId)?.title ?? m.topic(i + 1)}</a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Mastery over time: the latest value, and a line on a fixed 0–100 % scale, so a small change never looks big. */
 export function Progress({ points, locale, m }: { points: Dashboard['progress']; locale: Locale; m: DashboardMessages }) {
   const first = points[0];
@@ -219,13 +237,14 @@ export function DashboardPage({ locale, dashboard, next, slow, busy, catalog, ne
 }
 
 function Insights({ dashboard, topics, locale, m }: { dashboard: Dashboard; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
-  const { progress, strengths, weaknesses, studyHabits, streak } = dashboard;
+  const { progress, strengths, weaknesses, studyHabits, streak, reviewToday } = dashboard;
   return (
     <>
       <section className="qm-card qm-dash-progress" aria-labelledby="qm-progress">
         <h2 id="qm-progress">{m.progressHeading}</h2>
         <Progress points={progress} locale={locale} m={m} />
       </section>
+      <ReviewToday items={reviewToday} topics={topics} locale={locale} m={m} />
       <section className="qm-card qm-dash-wide" aria-labelledby="qm-habits">
         <h2 id="qm-habits">{m.habitsHeading}</h2>
         <dl className="qm-dash-habits">

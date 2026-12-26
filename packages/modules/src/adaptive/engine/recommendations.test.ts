@@ -31,8 +31,8 @@ describe('refreshRecommendations', () => {
   const world = (existing: unknown[]) => (text: string) => {
     if (text.includes('from adaptive.mastery')) {
       return [
-        { topic_id: T1, course_id: COURSE, mastery: '0.1', source_event_at: AT },
-        { topic_id: T2, course_id: COURSE, mastery: '0.2', source_event_at: AT },
+        { topic_id: T1, course_id: COURSE, mastery: '0.1', source_event_at: AT, review_days: 1 },
+        { topic_id: T2, course_id: COURSE, mastery: '0.2', source_event_at: AT, review_days: 1 },
       ];
     }
     if (text.includes('from adaptive.topic_items')) return ITEMS;

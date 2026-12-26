@@ -22,7 +22,7 @@ export const adaptivePrivacy: PrivacyParticipant = {
     return {
       module: 'adaptive',
       mastery: await q(
-        `select topic_id, course_id, mastery, attempts, correct, source_event_at, created_at, updated_at from adaptive.mastery
+        `select topic_id, course_id, mastery, attempts, correct, source_event_at, review_days, created_at, updated_at from adaptive.mastery
           where user_id = $1 order by topic_id`,
       ),
       examSummaries: await q(

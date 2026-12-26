@@ -190,6 +190,43 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
     }
   });
 
+  it('returns a failed topic the next day and a mastered one later, and leaves out a topic whose exercises are unpublished', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('adaptive');
+      const a = await signIn(owner, NOW_MS, 'lrn03-review');
+      await seed(owner, db, a);
+      const dueIn = async (days: number) => {
+        const { body } = await call(adaptiveApi(db, NOW_MS + days * 86_400_000).getDashboard, '/dashboard', { token: a.token() });
+        expect(contractErrors('Dashboard', body)).toEqual([]);
+        return (body as { reviewToday: unknown }).reviewToday;
+      };
+      const [t1, t2] = [T1, T2].map((topicId) => ({ topicId, courseId: COURSE }));
+      expect(await dueIn(0)).toEqual([]);
+      expect(await dueIn(2)).toEqual([t1]);
+      expect(await dueIn(8)).toEqual([t1, t2]);
+      await owner.query('update adaptive.topic_items set unpublished_at = now() where item_id = any($1)', [[E1, E3]]);
+      expect(await dueIn(8)).toEqual([t2]);
+
+      // Another right answer to the same exercise a week later: the mastery stays, the interval doubles.
+      const before = await owner.query('select mastery from adaptive.mastery where user_id = $1 and topic_id = $2', [a.uid, T2]);
+      await send(
+        owner,
+        event(
+          'exercise.attempted',
+          { userId: a.uid, exerciseId: E2, lessonId: L1, topicIds: [T2], attemptNo: 3, score: 1, maxScore: 1, correct: true },
+          { occurredAt: new Date(NOW_MS + 7 * 86_400_000) },
+        ),
+      );
+      expect((await consumerFor(db, NOW_MS).consume()).body).toMatchObject({ handled: 1, failed: 0 });
+      const after = await owner.query('select mastery, review_days from adaptive.mastery where user_id = $1 and topic_id = $2', [a.uid, T2]);
+      expect(after.rows).toEqual([{ ...before.rows[0], review_days: 14 }]);
+      expect(await dueIn(8)).toEqual([]);
+    } finally {
+      await rollback();
+    }
+  });
+
   it('takes the student from qm:uid only and isolates students by RLS', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {

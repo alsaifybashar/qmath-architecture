@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import { call, progressLine, studyHref, topicsById } from './api';
-import { Progress, Topics } from './dashboard-view';
+import { Progress, ReviewToday, Topics } from './dashboard-view';
 import { dashboardMessages } from './messages';
 
 describe('progressLine', () => {
@@ -77,6 +77,22 @@ describe('Topics', () => {
 
   it('numbers every topic while there is no catalogue', () => {
     expect(render()).toContain('aria-label="Ämne 1"');
+  });
+});
+
+describe('ReviewToday', () => {
+  it('links each due topic to its practice in both languages, and shows nothing when none is due', () => {
+    const topics = new Map([['T1', { title: 'Limits', courseId: 'A' }]]);
+    for (const locale of LOCALES) {
+      const m = dashboardMessages(locale);
+      const render = (items: { topicId: string; courseId: string }[] | undefined) => renderToStaticMarkup(<ReviewToday items={items} topics={topics} locale={locale} m={m} />);
+      const html = render([{ topicId: 'T1', courseId: 'C' }, { topicId: 'T2', courseId: 'C' }]);
+      expect(html).toContain(m.reviewHeading);
+      expect(html).toContain(`<a href="/${locale}/practice/C/T1">Limits</a>`);
+      expect(html).toContain(`<a href="/${locale}/practice/C/T2">${m.topic(2)}</a>`);
+      expect(render([])).toBe('');
+      expect(render(undefined)).toBe('');
+    }
   });
 });
 

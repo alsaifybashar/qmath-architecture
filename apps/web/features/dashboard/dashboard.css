@@ -175,7 +175,7 @@
     grid-column: span 6;
   }
 
-  .qm-dash-half:last-child:nth-child(4) {
+  .qm-dash-wide + .qm-dash-half:last-child {
     grid-column: 1 / -1;
   }
 

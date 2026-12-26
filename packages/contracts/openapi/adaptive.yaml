@@ -147,8 +147,15 @@ components:
           properties:
             current: { type: integer, minimum: 0 }
             longest: { type: integer, minimum: 0 }
+        reviewToday: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/ReviewTopic' }, description: 'Topics whose review is due today (Europe/Stockholm), longest due first. A topic without a published exercise is left out.' }
         topRecommendation: { $ref: '#/components/schemas/Recommendation' }
         recommendationSnoozed: { type: boolean, description: 'True when there is no topRecommendation because the student snoozed it: at least one recommendation is snoozed now and its item is still published. Absent otherwise.' }
+    ReviewTopic:
+      type: object
+      required: [topicId, courseId]
+      properties:
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'A course with a published exercise on the topic, to practise it in.' }
     PracticeSetRequest:
       type: object
       required: [courseId, size, focus]
