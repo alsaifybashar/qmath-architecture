@@ -48,6 +48,29 @@ describe('newSet', () => {
     expect(await newSet('C', undefined, previous, api(['A', 'X'], 1))).toMatchObject({ body: { saved: { exerciseIds: ['X', 'A'], repeats: true } } });
   });
 
+  it('does not show the same exercises again before they are answered', async () => {
+    const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
+    const next = async (previous: SavedSet | undefined, count: number, all = ids) => {
+      const set = await newSet('C', undefined, previous, api(all, count));
+      if (!set.ok) throw new Error('refused');
+      return set.body.saved;
+    };
+    const first = await next(undefined, 12);
+    const second = await next(first, 12);
+    expect([first.exerciseIds, second.exerciseIds]).toEqual([['A', 'B', 'C', 'D', 'E'], ['F', 'G', 'H', 'I', 'J']]);
+    // Repeats too.
+    expect(await next(await next(undefined, 0), 0)).toMatchObject({ exerciseIds: ['F', 'G', 'H', 'I', 'J'], repeats: true });
+    // Fewer than two sets: the rest first, then again from the start.
+    expect((await next(first, 7, ids.slice(0, 7))).exerciseIds).toEqual(['F', 'G', 'A', 'B', 'C']);
+    // New ones before old ones, also when they were just shown; the answered one last.
+    expect((await next({ ...first, results: { A: result('A') } }, 3, ids.slice(0, 6))).exerciseIds).toEqual(['B', 'C', 'F', 'D', 'E']);
+  });
+
+  it('finds the ones that can be opened behind forty that cannot', async () => {
+    const locked = Array.from({ length: 40 }, (_, i) => `P${i}`);
+    expect(idsOf(await newSet('C', undefined, undefined, api([...locked, 'A', 'B'], 42, locked)))).toEqual(['A', 'B']);
+  });
+
   it('is empty without exercises, or when the student can open none', async () => {
     const none = api([], 0);
     expect(await newSet('C', 'T', undefined, none)).toMatchObject({ body: { exercises: [], saved: { repeats: true } } });

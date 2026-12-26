@@ -39,7 +39,7 @@ export const adaptivePrivacy: PrivacyParticipant = {
         null,
       tier: (await q('select tier, status, source_event_at from adaptive.tier_projection where user_id = $1'))[0] ?? null,
       attemptedExercises: await q(
-        'select exercise_id, created_at from adaptive.attempted_exercises where user_id = $1 order by exercise_id',
+        'select exercise_id, last_wrong_at, last_right_at, created_at from adaptive.attempted_exercises where user_id = $1 order by exercise_id',
       ),
       practiceDays: await q('select topic_id, day, failed from adaptive.practice_days where user_id = $1 order by topic_id, day'),
       idempotencyKeys: await q(

@@ -213,7 +213,7 @@ describe('POST /v1/practice-sets', () => {
   const world = (attempted: string[] = []): Responder => (text) => {
     if (text.includes('topic_items')) return [{ item_id: ITEM, topic_ids: [TOPIC] }, { item_id: REC, topic_ids: [COURSE] }];
     if (text.includes('adaptive.mastery')) return [{ topic_id: TOPIC, mastery: '0.1000' }];
-    if (text.includes('attempted_exercises')) return attempted.map((exercise_id) => ({ exercise_id }));
+    if (text.includes('attempted_exercises')) return attempted.map((exercise_id, i) => ({ exercise_id, needs_repeat: i > 0, last_at: new Date(0) }));
     return undefined;
   };
 
@@ -231,6 +231,13 @@ describe('POST /v1/practice-sets', () => {
     const { api } = setup(world([ITEM]));
     const { result } = await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, size: 5 } });
     expect(result?.body).toEqual({ itemIds: [REC, ITEM], unattemptedCount: 1 });
+  });
+
+  it('puts what went wrong before what did not, with one query for the topic graph and two for the student', async () => {
+    const { api, calls } = setup(world([ITEM, REC]));
+    const { result } = await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, size: 5 } });
+    expect(result?.body).toEqual({ itemIds: [REC, ITEM], unattemptedCount: 0 });
+    expect(calls.filter((q) => q.text.includes('from adaptive.'))).toHaveLength(3);
   });
 
   it('narrows the set to one topic', async () => {
