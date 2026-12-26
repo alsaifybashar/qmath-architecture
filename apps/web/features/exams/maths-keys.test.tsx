@@ -48,6 +48,13 @@ describe('insertion', () => {
     ['pi', 'x|y|z', 'x pi| z', 'x \\cdot \\pi \\cdot z'],
     ['^2', 'x|3', 'x^2| 3', 'x^{2} \\cdot 3'],
     ['sqrt()', 'x|2|', 'x sqrt(2)|', 'x \\cdot \\sqrt{2}'],
+    ['^2', 'x|.5', 'x^2| .5', 'x^{2} \\cdot 0.5'],
+    ['^2', 'log(x|,2)', 'log(x^2| ,2)', '\\log_{2}\\left(x^{2}\\right)'],
+    ['^2', 'log(x|, 2)', 'log(x^2|, 2)', '\\log_{2}\\left(x^{2}\\right)'],
+    // Steps over a bracket that is there already.
+    [')', 'sqrt(x+1|)', 'sqrt(x+1)|', '\\sqrt{x + 1}'],
+    [')', '((x+1|)/2)', '((x+1)|/2)', '\\frac{x + 1}{2}'],
+    [')', '((x+1|)', '((x+1)|)', 'x + 1'],
   ])('%s in %s gives %s, which is read', (types, from, to, latex) => {
     expect(press(types, from)).toBe(to);
     expect(readTyped(to.replace('|', ''))).toEqual({ latex });
@@ -97,6 +104,7 @@ describe('the buttons below a formula', () => {
     await act(async () => root.render(<Host start={marked.replaceAll('|', '')} type={type} />));
     if (type === 'mc' || type === 'tf') return;
     field().focus();
+    field().dispatchEvent(new Event('pointerdown'));
     field().setSelectionRange?.(before.length, before.length + (after === undefined ? 0 : middle.length));
   }
 
@@ -139,8 +147,63 @@ describe('the buttons below a formula', () => {
     await press('Left bracket');
     expect(shown()).toBe('x^2pi sqrt(((|)');
     await press('Pi');
-    for (let i = 0; i < 2; i++) await press('Right bracket');
+    for (let i = 0; i < 3; i++) await press('Right bracket');
     expect(box.querySelector('.qm-exam-read annotation')?.textContent).toContain('x^{2} \\cdot \\pi \\cdot \\sqrt{\\pi}');
+  });
+
+  it('writes a whole formula with the buttons and letters only', async () => {
+    await open('');
+    const type = (letters: string) =>
+      act(async () => {
+        setRangeText.call(field(), letters, field().selectionStart ?? 0, field().selectionEnd ?? 0);
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await type('3');
+    await press('Times');
+    await type('x');
+    for (const name of ['Squared', 'Times', 'Square root']) await press(name);
+    await type('x+1');
+    for (const name of ['Right bracket', 'Divided by', 'Pi']) await press(name);
+    expect(shown()).toBe('3*x^2*sqrt(x+1)/pi|');
+  });
+
+  it('keeps an answer that the browser selected when Tab entered the field', async () => {
+    const leave = () => act(async () => box.querySelector<HTMLButtonElement>('[type=submit]')?.focus());
+    const enterByTab = () => act(async () => (field().focus(), field().select()));
+    await open('3*x|+1');
+    await leave();
+    await enterByTab();
+    await act(async () => buttons()[0]?.focus());
+    await act(async () => button('Squared').click());
+    expect(shown()).toBe('3*x^2|+1');
+    // Left without a change, twice: still the same place.
+    await leave();
+    for (let i = 0; i < 2; i++) {
+      await enterByTab();
+      await leave();
+    }
+    await enterByTab();
+    await press('Times');
+    expect(shown()).toBe('3*x^2*|+1');
+  });
+
+  it('goes to the end of an answer whose cursor is not known', async () => {
+    await act(async () => root.render(<Host start="3*x+1" type="symbolic" />));
+    await act(async () => (field().focus(), field().select()));
+    await press('Squared');
+    expect(shown()).toBe('3*x+1^2|');
+  });
+
+  it.each([
+    ['Ctrl+A', () => new KeyboardEvent('keydown', { key: 'a', ctrlKey: true })],
+    ['Shift+Home', () => new KeyboardEvent('keydown', { key: 'Home', shiftKey: true })],
+    ['the pointer', () => new Event('pointerdown')],
+  ])('writes over all of it when the student selected it with %s', async (_, event) => {
+    await open('x+1|');
+    field().dispatchEvent(event());
+    field().select();
+    await press('Square root');
+    expect(shown()).toBe('sqrt(x+1)|');
   });
 
   it('writes with the command that the browser can undo, over what is selected', async () => {

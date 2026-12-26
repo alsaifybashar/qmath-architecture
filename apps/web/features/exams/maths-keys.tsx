@@ -19,13 +19,17 @@ const KEYS: readonly ({ shows: string; types: string } & Record<Locale, string>)
   { shows: 'π', types: 'pi', en: 'Pi', sv: 'Pi' },
 ];
 
-/** What a button writes between `before` and `after`, and how many characters of it stay behind the cursor. */
+const count = (text: string, sign: string) => text.split(sign).length;
+
+/** What a button writes between `before` and `after`, and how many characters of it stay behind the cursor (-1: it steps over the next one). */
 export function insertion(types: string, before: string, selected: string, after: string): { text: string; behind: number } {
+  // The bracket that √ closed already: one more would make the formula unreadable.
+  if (types === ')' && selected === '' && after.startsWith(')') && count(before + after, '(') === count(before + after, ')')) return { text: '', behind: -1 };
   const brackets = types === '(' || types === ')';
   const text = types === 'sqrt()' ? `sqrt(${selected})` : brackets && selected !== '' ? `(${selected})` : types;
-  // The grader reads "x pi", "sin pi" and "pi x", but not "xpi", "sinpi" and "pix"; and "x^2" before a 3 must not become x^23.
+  // The grader reads "x pi", "sin pi" and "pi x", but not "xpi", "sinpi" and "pix"; and "x^2" before 3, .5 or ,2 must not become x^23 or x^2.5.
   const lead = /[a-z]$/i.test(before) && /^[a-z]/.test(text) ? ' ' : '';
-  const tail = /[a-z\d]$/.test(text) && /^[a-z\d]/i.test(after) ? ' ' : '';
+  const tail = /[a-z\d]$/.test(text) && /^(?:[a-z\d]|[.,]\d)/i.test(after) ? ' ' : '';
   return { text: lead + text + tail, behind: tail.length + (text === 'sqrt()' ? 1 : 0) };
 }
 
@@ -40,15 +44,37 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
   const locale = isLocale(first) ? first : DEFAULT_LOCALE;
   const [stop, setStop] = useState(0);
   const composing = useRef(false);
+  /** Whether the student selected something since coming here. A browser selects the whole text when Tab enters the field. */
+  const selecting = useRef(false);
+  /** The cursor when the student last left, and the text then. */
+  const left = useRef({ at: 0, value: '' });
   useEffect(() => {
-    const field = document.getElementById(id);
-    const note = (e: Event) => (composing.current = e.type === 'compositionstart');
-    field?.addEventListener('compositionstart', note);
-    field?.addEventListener('compositionend', note);
-    return () => {
-      field?.removeEventListener('compositionstart', note);
-      field?.removeEventListener('compositionend', note);
-    };
+    const field = document.getElementById(id) as HTMLInputElement;
+    const listening = new AbortController();
+    const { signal } = listening;
+    field.addEventListener('compositionstart', () => (composing.current = true), { signal });
+    field.addEventListener('compositionend', () => (composing.current = false), { signal });
+    field.addEventListener('pointerdown', () => (selecting.current = true), { signal });
+    field.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.shiftKey ? /^(?:Arrow|Home|End|Page)/.test(e.key) : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') selecting.current = true;
+      },
+      { signal },
+    );
+    const answer = field.parentElement;
+    answer?.addEventListener(
+      'focusout',
+      (e) => {
+        // Another window: the browser brings the focus and the selection back as they were.
+        if (e.target === document.activeElement || answer.contains(e.relatedTarget as Node | null)) return;
+        const { selectionStart, selectionEnd, value } = field;
+        if (selecting.current || selectionStart === selectionEnd) left.current = { at: selectionEnd ?? value.length, value };
+        selecting.current = false;
+      },
+      { signal },
+    );
+    return () => listening.abort();
   }, [id]);
 
   function press({ currentTarget: button }: MouseEvent<HTMLButtonElement>, types: string) {
@@ -59,12 +85,16 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
     if (composing.current) button.focus({ preventScroll: true });
     field.focus({ preventScroll: true });
     const { value, selectionStart, selectionEnd, maxLength } = field;
-    const from = selectionStart ?? value.length;
-    const to = selectionEnd ?? from;
+    let from = selectionStart ?? value.length;
+    let to = selectionEnd ?? from;
+    if (from !== to && !selecting.current) {
+      from = to = left.current.value === value ? left.current.at : value.length;
+      field.setSelectionRange(from, to);
+    }
     const { text, behind } = insertion(types, value.slice(0, from), value.slice(from, to), value.slice(to));
     if (value.length - (to - from) + text.length <= maxLength) {
       // Deprecated, but the only way to write that the browser's undo knows. Without it everything works except undo.
-      if (!document.execCommand?.('insertText', false, text)) {
+      if (text !== '' && !document.execCommand?.('insertText', false, text)) {
         field.setRangeText(text, from, to, 'end');
         field.dispatchEvent(new Event('input', { bubbles: true }));
       }
