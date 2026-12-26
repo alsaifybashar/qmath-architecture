@@ -17,7 +17,7 @@ description: Write a Qmath Supabase SQL migration with RLS and its pgTAP test, f
   - Student-owned rows: `using (user_id = (auth.jwt() ->> 'qm:uid'))`, with a matching `with check` on write policies.
   - Grant the module's own role (created by PLT-02; see `supabase/migrations/*_platform_schemas.sql`) only the DML it needs. No `using (true)` on personal data. Never rely on `service_role`.
 - Expand → backfill → contract. The previous app version must keep working after each step: add nullable columns or defaults first, backfill in a separate migration, and drop or tighten later.
-- `DROP`, `TRUNCATE` or a column type change makes the migration destructive. Say so in your reply: the PR needs the `destructive-migration` label and the maintainer's explicit approval (ADR-0048).
+- `DROP`, `TRUNCATE` or a column type change makes the migration destructive. Say so in your reply: the PR needs the `destructive-migration` label and the maintainer's explicit approval (ADR-0048), or the conditions of ADR-0056 when the development loop builds it.
 - Queues: `pgmq.create('<module>_events')` and `'<module>_events_dlq'`. Jobs: `cron.schedule('<module>-<job>', ...)` with a unique, idempotent job name.
 - Columns that hold personal data need a retention rule (README §11.5): an `expires_at` column, or a purge in the module's retention job.
 - No real personal data in seeds or tests.
@@ -31,4 +31,4 @@ Prove at least the following:
 5. Another student is denied. Set the JWT claims with `set local request.jwt.claims = '{"qm:uid":"01J...A"}'` and `set local role authenticated`, then expect no rows or a denial.
 
 ## Run
-`pnpm run db:reset && pnpm run db:lint && pnpm run db:test`
+`pnpm run db:reset && pnpm run db:lint && pnpm run db:test`. Not in the development loop: other sessions share the local database, so CI runs these on the PR.
