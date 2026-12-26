@@ -55,8 +55,9 @@ describe('the reading of a formula', () => {
   });
 
   it('names the box that a long formula makes a Tab stop, and does not hide it', () => {
-    expect(render('symbolic', 'x')).toContain('class="qm-exam-read" role="group" aria-label="How your answer is read"');
+    expect(render('symbolic', 'x')).toContain('class="qm-exam-read" role="group" aria-label="How the formula is read"');
     expect(render('symbolic', 'x')).not.toMatch(/qm-exam-read"[^>]*aria-hidden/);
+    for (const { readingLabel, answerLabel } of [examMessages('en'), examMessages('sv')]) expect(readingLabel.toLowerCase()).not.toContain(answerLabel.toLowerCase());
   });
 
   it('names what cannot be read as plain text, and marks no error', () => {

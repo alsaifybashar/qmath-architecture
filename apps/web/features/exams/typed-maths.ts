@@ -201,7 +201,7 @@ export function readTyped(text: string): Reading {
   function application(name: Token): Drawn {
     if (is('(')) return applied(name.value, group(take(), name.value === 'log' || name.value === 'ln' ? 2 : 1));
     // sin**2 x is read, sin^2 x is not. "exp exp" and exp(exp) are read too, as 1.
-    if (is('**', ')') || (bare && tokens[at]?.kind === 'operator')) throw new Stop(undefined);
+    if (is('**', ')') || (bare && tokens[at]?.kind === 'operator' && !is('^'))) throw new Stop(undefined);
     if (tokens[at]?.kind === 'operator') {
       const operator = take();
       throw unreadable(name, operator.value === '^' ? take() : operator);

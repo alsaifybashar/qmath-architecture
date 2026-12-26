@@ -186,6 +186,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Its room stays, but a screen reader does not meet an empty box. */
+.qm-exam-read:empty {
+  visibility: hidden;
+}
+
 .qm-exam-read .katex {
   color: var(--qm-text);
 }
