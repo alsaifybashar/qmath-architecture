@@ -20,7 +20,7 @@ function recorder(respond: (text: string) => object[] = () => []) {
 describe('adaptivePrivacy.export', () => {
   it('returns every adaptive row class, reading only the user', async () => {
     const { tx, calls } = recorder((text) => {
-      for (const t of ['mastery', 'exam_summaries', 'habits', 'recommendations', 'dashboard_summary', 'tier_projection', 'attempted_exercises', 'idempotency_keys']) {
+      for (const t of ['mastery', 'exam_summaries', 'habits', 'recommendations', 'dashboard_summary', 'tier_projection', 'attempted_exercises', 'practice_days', 'idempotency_keys']) {
         if (new RegExp(`adaptive\\.${t}\\s`).test(text)) return [{ t }];
       }
       return [];
@@ -34,9 +34,10 @@ describe('adaptivePrivacy.export', () => {
       dashboard: { t: 'dashboard_summary' },
       tier: { t: 'tier_projection' },
       attemptedExercises: [{ t: 'attempted_exercises' }],
+      practiceDays: [{ t: 'practice_days' }],
       idempotencyKeys: [{ t: 'idempotency_keys' }],
     });
-    expect(calls).toHaveLength(8);
+    expect(calls).toHaveLength(9);
     for (const c of calls) {
       expect(c.values).toEqual([USER]);
       expect(c.text).toMatch(/where user_id = \$1/);
@@ -54,7 +55,7 @@ describe('adaptivePrivacy.erase', () => {
     const { tx, calls } = recorder(() => [{ n: 1 }]);
     const { deletedCounts } = await adaptivePrivacy.erase(tx, USER);
     expect(Object.keys(deletedCounts).sort()).toEqual(
-      ['attempted_exercises', 'dashboard_summary', 'exam_summaries', 'habits', 'idempotency_keys', 'mastery', 'recommendations', 'tier_projection'],
+      ['attempted_exercises', 'dashboard_summary', 'exam_summaries', 'habits', 'idempotency_keys', 'mastery', 'practice_days', 'recommendations', 'tier_projection'],
     );
     for (const c of calls) {
       expect(c.values).toEqual([USER]);
@@ -91,6 +92,7 @@ describe.skipIf(url === undefined)('adaptivePrivacy against Postgres as qm_adapt
         await client.query(`insert into adaptive.dashboard_summary (user_id) values ($1)`, [u]);
         await client.query(`insert into adaptive.tier_projection (user_id, tier, status, source_event_at) values ($1, 'premium', 'active', now())`, [u]);
         await client.query(`insert into adaptive.attempted_exercises (user_id, exercise_id) values ($1, $2)`, [u, item]);
+        await client.query(`insert into adaptive.practice_days (user_id, topic_id, day, failed) values ($1, $2, current_date, false)`, [u, topic]);
         await client.query(`insert into adaptive.idempotency_keys (scoped_key, user_id, status, body_hash, expires_at)
           values ($1 || '#k', $1, 'completed', repeat('a', 64), now() + interval '1 day')`, [u]);
       }
@@ -103,7 +105,7 @@ describe.skipIf(url === undefined)('adaptivePrivacy against Postgres as qm_adapt
       }
 
       const first = await adaptivePrivacy.erase(tx, USER);
-      expect(Object.values(first.deletedCounts)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+      expect(Object.values(first.deletedCounts)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1]);
       const second = await adaptivePrivacy.erase(tx, USER);
       expect(Object.values(second.deletedCounts).every((n) => n === 0)).toBe(true);
 
@@ -121,7 +123,7 @@ describe.skipIf(url === undefined)('adaptivePrivacy against Postgres as qm_adapt
         return found;
       };
       expect(await left(USER)).toEqual({});
-      expect(Object.keys(await left(OTHER))).toHaveLength(8);
+      expect(Object.keys(await left(OTHER))).toHaveLength(9);
     } finally {
       await client.query('rollback');
       await client.end();

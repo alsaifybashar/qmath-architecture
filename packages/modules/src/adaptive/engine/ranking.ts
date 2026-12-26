@@ -16,8 +16,8 @@ export function appendProgress(
 export interface TopicState {
   topicId: string;
   mastery: number;
-  /** Newest evidence for the topic, epoch ms. */
-  lastSeen: number;
+  /** The date the topic returns, `YYYY-MM-DD` (review.ts); undefined before the first practice. */
+  reviewOn: string | undefined;
 }
 
 export interface ContentItem {
@@ -36,13 +36,12 @@ export interface Recommendation {
 
 export const WEAK = 0.4;
 export const STRONG = 0.7;
-export const REVIEW_AFTER_MS = 14 * 86_400_000;
 export const MAX_RECOMMENDATIONS = 10;
 const NEXT_LESSONS = 3;
 
 /**
  * Ranked "study next" items: an exercise for each weak topic (weakest first), then up to three lessons that introduce a
- * topic the student has not met, then an exercise for a strong topic not practised for 14 days. A weak topic gets only an
+ * topic the student has not met, then an exercise for a strong topic whose review is due. A weak topic gets only an
  * exercise the student has not attempted, as a repeat is no evidence (ADR-0055); a review may repeat one. `hidden` items
  * (dismissed or snoozed) never come back. Every item appears once.
  */
@@ -51,7 +50,7 @@ export function rankRecommendations(
   items: readonly ContentItem[],
   hidden: ReadonlySet<string>,
   attempted: ReadonlySet<string>,
-  now: number,
+  today: string,
 ): Recommendation[] {
   const byId = (a: { itemId: string }, b: { itemId: string }) => a.itemId.localeCompare(b.itemId);
   const exercises = items.filter((i) => i.itemType === 'exercise').sort(byId);
@@ -71,7 +70,9 @@ export function rankRecommendations(
   for (const t of sorted.filter((t) => t.mastery < WEAK)) take(exerciseFor(t.topicId, unattempted), 'WEAK_TOPIC', t.topicId);
   const fresh = lessons.filter((l) => !taken.has(l.itemId) && l.topicIds.some((t) => !seen.has(t)));
   for (const l of fresh.slice(0, NEXT_LESSONS)) take(l, 'NEXT_LESSON');
-  const due = topics.filter((t) => t.mastery >= STRONG && now - t.lastSeen >= REVIEW_AFTER_MS).sort((a, b) => a.lastSeen - b.lastSeen);
+  const due = topics
+    .flatMap(({ topicId, mastery, reviewOn }) => (mastery >= STRONG && reviewOn !== undefined && reviewOn <= today ? [{ topicId, reviewOn }] : []))
+    .sort((a, b) => a.reviewOn.localeCompare(b.reviewOn));
   for (const t of due) take(exerciseFor(t.topicId, unattempted) ?? exerciseFor(t.topicId, exercises), 'REVIEW_DUE', t.topicId);
   return out;
 }
