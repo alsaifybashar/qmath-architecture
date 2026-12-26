@@ -392,6 +392,16 @@ function ambiguousPart(key: string): string | undefined {
   return undefined;
 }
 
+/** Why a symbolic key cannot be used, for the course import and the question form. */
+export function symbolicKeyError(key: string): Pick<ImportError, 'key' | 'values'> | undefined {
+  const unreadable = unreadablePart(key);
+  if (unreadable !== undefined) return { key: 'symbolicKey', values: { part: unreadable, functions: GRADER_FUNCTIONS.join(', ') } };
+  const spaced = /[\d.]+\s+[\d.]+/.exec(key)?.[0];
+  if (spaced !== undefined) return { key: 'spacedNumber', values: { part: spaced } };
+  const twoWays = ambiguousPart(key);
+  return twoWays === undefined ? undefined : { key: 'ambiguousKey', values: { part: twoWays } };
+}
+
 const ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'", '&#39;': "'", '&amp;': '&' };
 /** KaTeX marks a formula it cannot parse with a class, and an unknown command with its error colour. */
 const MATHS_ERROR = /class="(?:katex-error|qm-math-error)"[^>]*>([^<]*)<|mathcolor="#cc0000"><mtext>(\\[^<]+)</g;
@@ -577,14 +587,8 @@ function questionOf(section: Section, report: Report): ImportQuestion {
     answerKey = numberOf(value, 'Answer key', line, report);
   } else if (value !== '' && type === 'symbolic') {
     if (value.length > 500) report(line, 'tooLong', { name: 'Answer key', max: 500 });
-    const part = unreadablePart(value);
-    if (part !== undefined) report(line, 'symbolicKey', { part, functions: GRADER_FUNCTIONS.join(', ') });
-    else {
-      const spaced = /[\d.]+\s+[\d.]+/.exec(value)?.[0];
-      const twoWays = ambiguousPart(value);
-      if (spaced !== undefined) report(line, 'spacedNumber', { part: spaced });
-      else if (twoWays !== undefined) report(line, 'ambiguousKey', { part: twoWays });
-    }
+    const error = symbolicKeyError(value);
+    if (error !== undefined) report(line, error.key, error.values);
   }
   return {
     type: type ?? 'mc',

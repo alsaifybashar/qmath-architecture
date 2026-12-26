@@ -29,7 +29,8 @@ vi.mock('@qmath/authz', () => ({
     },
   }),
 }));
-vi.mock('next/headers', () => ({ cookies: async () => ({}) }));
+let locale = 'en';
+vi.mock('next/headers', () => ({ cookies: async () => ({}), headers: async () => new Headers({ 'accept-language': locale }) }));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
     throw new Error(`redirect:${to}`);
@@ -61,6 +62,8 @@ vi.doMock('../../app/api/admin/v1/cms/courses/[courseId]/exam-templates/route', 
 vi.doMock('../../app/api/admin/v1/cms/exam-templates/[templateId]/route', () => ({ PUT: vi.fn() }));
 
 const { BATCH_MAX } = await import('./batch-limits');
+const { fieldName } = await import('./error-text');
+const { cmsMessages } = await import('./messages');
 const { attachItem, cmsAction, importFile, runBatch, saveDraft, saveQuestion, saveTemplate } = await import('./actions');
 const ID = '01JTESTCMS00000000000000A1';
 const OTHER = '01JTESTCMS00000000000000A2';
@@ -76,6 +79,7 @@ beforeEach(() => {
   codeAccepted = true;
   reply = { ok: true, body: {} };
   replies = [];
+  locale = 'en';
 });
 
 describe('runBatch', () => {
@@ -180,11 +184,13 @@ describe('cmsAction', () => {
     await expect(cmsAction(form({ action: 'publish', itemId: ID, version: '2', code: '123456' }))).rejects.toThrow(`redirect:/content/items/${ID}?done=publish&ref=corr-1`);
   });
 
-  it('names the missing title locale of a refused exam template publish', async () => {
+  it('names what a refused publish still needs', async () => {
     reply = { ok: false, status: 409, code: 'CONFLICT', extra: { missing: ['title.sv'] } };
     await expect(cmsAction(form({ action: 'publish', itemId: ID, version: '2', code: '123456' }))).rejects.toThrow(
       `redirect:/content/items/${ID}?error=CONFLICT&missing=title.sv&ref=corr-1`,
     );
+    reply = { ok: false, status: 409, code: 'CONFLICT', extra: { missing: ['emptyToleranceAndUnits'] } };
+    await expect(cmsAction(form({ action: 'publish', itemId: ID, version: '2', code: '123456' }))).rejects.toThrow('error=CONFLICT&missing=emptyToleranceAndUnits&');
   });
 
   it('shows the route refusal of a self-approval with the audit reference', async () => {
@@ -435,8 +441,48 @@ describe('saveQuestion', () => {
 
   it('keeps a symbolic key that looks like a number as text', async () => {
     reply = { ok: true, body: { questionId: ID } };
-    await expect(saveQuestion({}, form({ ...fields, type: 'symbolic', answerKey: '42', questionId: ID }))).rejects.toThrow('done=question');
+    await expect(saveQuestion({}, form({ ...fields, type: 'symbolic', answerKey: '42', tolerance: '', questionId: ID }))).rejects.toThrow('done=question');
     expect((calls[0]?.init.body as { answerKey: unknown }).answerKey).toBe('42');
+  });
+
+  describe('a symbolic question', () => {
+    const symbolic = { ...fields, type: 'symbolic', answerKey: 'x^2', tolerance: '', questionId: ID };
+    const refusals = async (over: Record<string, string>) => {
+      const state = await saveQuestion({}, form({ ...symbolic, ...over }));
+      expect(state.error).toBe('VALIDATION_FAILED');
+      expect(calls).toEqual([]);
+      const m = await cmsMessages();
+      return (state.errors ?? []).map((e) => fieldName(m, e.path));
+    };
+
+    it('is refused with a tolerance, also 0, or units, naming each field in the console language', async () => {
+      expect(await refusals({ tolerance: '0' })).toEqual(['"Tolerance" does not apply to a question of type symbolic. Leave it empty.']);
+      locale = 'sv';
+      expect(await refusals({ tolerance: '0.1', units: 'm' })).toEqual([
+        '"Tolerans" gäller inte för en fråga av typen symbolic. Lämna fältet tomt.',
+        '"Enheter" gäller inte för en fråga av typen symbolic. Lämna fältet tomt.',
+      ]);
+    });
+
+    it.each([
+      [{ answerKey: 'xy' }, 'Answer key: The grader cannot read "xy" in this answer key.'],
+      [{ answerKey: 'x+1)' }, 'Answer key: The grader cannot read ")" in this answer key.'],
+      [{ answerKey: '1/2x' }, 'Answer key: The grader can misread "1/2x" in this answer key.'],
+      [{ answerKey: '10 000' }, 'Answer key: The grader reads "10 000" as two numbers to multiply.'],
+      [{ symbolicForm: 'e^2x' }, 'Symbolic form: The grader can misread "e^2x" in this answer key.'],
+    ])('is refused with the key %o, saying what to correct', async (over, text) => {
+      expect(await refusals(over)).toEqual([expect.stringContaining(text)]);
+    });
+
+    it('is saved when the grader can read the symbolic form, whatever the answer key says', async () => {
+      await expect(saveQuestion({}, form({ ...symbolic, answerKey: 'x squared', symbolicForm: 'x^2' }))).rejects.toThrow('done=question');
+      expect(calls[0]?.init.body).toMatchObject({ answerKey: 'x squared', symbolicForm: 'x^2' });
+    });
+
+    it('is the only type that is checked: a numeric one keeps its tolerance and units', async () => {
+      await expect(saveQuestion({}, form({ ...fields, units: 'm/s', questionId: ID }))).rejects.toThrow('done=question');
+      expect(calls[0]?.init.body).toMatchObject({ type: 'numeric', tolerance: 0.5, units: 'm/s' });
+    });
   });
 
   it('returns the route error, so the editor keeps the text', async () => {
