@@ -30,7 +30,7 @@ const Reading = memo(function Reading({ text, readFormula, cannotRead }: { text:
 });
 
 /** How the grader reads a formula: drawn at once, and read aloud when the student pauses instead of at every key. */
-function TypedFormula({ text, readFormula, cannotRead }: { text: string } & ReadingMessages) {
+function TypedFormula({ text, label, readFormula, cannotRead }: { text: string; label: string } & ReadingMessages) {
   const shown = useDeferredValue(text);
   const [spoken, setSpoken] = useState(text);
   useEffect(() => {
@@ -39,7 +39,8 @@ function TypedFormula({ text, readFormula, cannotRead }: { text: string } & Read
   }, [text]);
   return (
     <>
-      <span className="qm-exam-read" aria-hidden="true">
+      {/* Not hidden from a screen reader: a browser makes it a Tab stop when a long formula scrolls. */}
+      <span className="qm-exam-read" role="group" aria-label={label}>
         <Reading text={shown} readFormula={readFormula} cannotRead={cannotRead} />
       </span>
       <span className="qm-exam-spoken" aria-live="polite">
@@ -96,7 +97,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
       ) : (
         <textarea id={id} rows={6} maxLength={MAX_LENGTH[q.type]} aria-invalid={invalid} aria-describedby={error} value={draft.text} onChange={(e) => onChange({ ...draft, text: e.target.value })} />
       )}
-      {q.type === 'symbolic' ? <TypedFormula text={draft.text} readFormula={m.readFormula} cannotRead={m.cannotRead} /> : null}
+      {q.type === 'symbolic' ? <TypedFormula text={draft.text} label={m.readingLabel} readFormula={m.readFormula} cannotRead={m.cannotRead} /> : null}
       {/* In an exam a note alone is no live region: it can change with every key, and the status bar announces it. */}
       {invalid ? (
         <span id={error} role={rejected || announceNote ? 'alert' : undefined} className="qm-exam-problem">

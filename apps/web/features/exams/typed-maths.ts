@@ -21,9 +21,11 @@ const FUNCTIONS: Record<string, string> = {
   sin: '\\sin', cos: '\\cos', tan: '\\tan', asin: '\\arcsin', acos: '\\arccos', atan: '\\arctan', sinh: '\\sinh', cosh: '\\cosh', tanh: '\\tanh',
   exp: 'e', ln: '\\ln', log: '\\ln', sqrt: '\\sqrt', abs: '|',
 };
+/** The grader's units of two letters or more; one letter reads the same as a variable. */
+export const UNITS = ['cm', 'mm', 'km', 'ms', 'min', 'kg', 'kJ', 'kW', 'Pa', 'kPa', 'Hz'];
 const LONG_NAMES = ['pi', ...Object.keys(FUNCTIONS)];
 // TOKEN, TYPED and SUPERSCRIPT of services/grader/api/grade.py in one: number, name, superscript, π, operator. U+FEFF is a space in JavaScript only.
-const TOKEN = /[^\S\ufeff]*(?:(\d+(?:\.\d*|,\d+(?![.,]?\d))?(?:[eE][-−+]?\d+)?|\.\d+)|([A-Za-z]+(?!\d))|([²³]+(?!\s*(?:\^|\*\*)))|(π)|(\*\*|[-−+*·×/^(),]))/y;
+const TOKEN = /[^\S\ufeff]*(?:(\d+(?:\.\d*|,\d+(?![.,]?\d))?(?:[eE][-−+]?\d+)?|\.\d+)|([A-Za-z]+(?![A-Za-z\d]))|([²³]+(?!\s*(?:\^|\*\*)))|(π)|(\*\*|[-−+*·×/^(),]))/y;
 const UNREADABLE = /[^\S\ufeff]*(\\?\p{L}+\d*|[^])/uy;
 const OPERATORS: Record<string, string> = { '−': '-', '·': '*', '×': '*' };
 // shortcut: a longer or deeper answer gets no preview, because the grader and KaTeX both stop at some depth; raise them if real answers need it.
@@ -40,6 +42,7 @@ function tokensOf(text: string): Token[] {
   const tokens: Token[] = [];
   // Per open bracket: whether a comma separates there, as in log(8, 2).
   const separates = [false];
+  let unit = false;
   let pos = 0;
   while (pos < text.length) {
     TOKEN.lastIndex = pos;
@@ -50,6 +53,11 @@ function tokensOf(text: string): Token[] {
       tokens.push({ kind, value, from, to });
       pos = to;
     };
+    if (name !== undefined && tokens.length > 0 && UNITS.includes(name)) {
+      unit = true;
+      add('name', name);
+      continue;
+    }
     if (all === '' || (name !== undefined && name.length > 1 && !LONG_NAMES.includes(name))) {
       // "sq" at the end can still become sqrt.
       if (name !== undefined && from + name.length === text.length && LONG_NAMES.some((n) => n.startsWith(name))) throw new Stop(undefined);
@@ -75,6 +83,8 @@ function tokensOf(text: string): Token[] {
       add('operator', OPERATORS[symbol] ?? symbol);
     }
   }
+  // Only the grader knows whether the question has a unit: then "500 cm" is read.
+  if (unit) throw new Stop(undefined);
   return tokens;
 }
 
@@ -172,6 +182,7 @@ export function readTyped(text: string): Reading {
       return { tex: `${value}${operand.level < 2 || signed(operand) ? inBrackets(operand.tex) : operand.tex}`, level: 2 };
     }
     const base = atom();
+    if (bare && is('**')) throw new Stop(undefined);
     if (!is('^', '**')) return base;
     take();
     const exponent = deeper(bare, factor);
@@ -189,8 +200,8 @@ export function readTyped(text: string): Reading {
 
   function application(name: Token): Drawn {
     if (is('(')) return applied(name.value, group(take(), name.value === 'log' || name.value === 'ln' ? 2 : 1));
-    // sin**2 x is read, sin^2 x is not.
-    if (is('**')) throw new Stop(undefined);
+    // sin**2 x is read, sin^2 x is not. "exp exp" and exp(exp) are read too, as 1.
+    if (is('**', ')') || (bare && tokens[at]?.kind === 'operator')) throw new Stop(undefined);
     if (tokens[at]?.kind === 'operator') {
       const operator = take();
       throw unreadable(name, operator.value === '^' ? take() : operator);

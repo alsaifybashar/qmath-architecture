@@ -173,15 +173,16 @@
   max-width: 40rem;
 }
 
-/* The room for one fraction is kept, so that the page does not jump at the first key. */
+/* The room for a fraction or two lines of text is kept, so that the page does not jump at the first key. */
 .qm-exam-read {
   box-sizing: border-box;
   min-width: 0;
-  min-height: 3.5rem;
+  min-height: 4rem;
   padding-block: var(--qm-space-2);
   overflow-x: auto;
   overflow-y: hidden;
   color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
   overflow-wrap: anywhere;
 }
 

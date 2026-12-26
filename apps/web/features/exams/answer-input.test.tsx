@@ -54,9 +54,14 @@ describe('the reading of a formula', () => {
     expect(below).toContain('<mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo><mi>x</mi>');
   });
 
+  it('names the box that a long formula makes a Tab stop, and does not hide it', () => {
+    expect(render('symbolic', 'x')).toContain('class="qm-exam-read" role="group" aria-label="How your answer is read"');
+    expect(render('symbolic', 'x')).not.toMatch(/qm-exam-read"[^>]*aria-hidden/);
+  });
+
   it('names what cannot be read as plain text, and marks no error', () => {
     const html = render('symbolic', '2x = <b>');
-    expect(html).toContain('“=” cannot be read here');
+    expect(html).toContain('“=” cannot be read.');
     expect(html).toContain('aria-invalid="false"');
     expect(html).not.toContain('role="alert"');
     expect(render('symbolic', 'x^')).not.toMatch(/Read as|cannot be read/);

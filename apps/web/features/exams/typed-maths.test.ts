@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { renderInline } from '@qmath/render';
 import { describe, expect, it } from 'vitest';
 import { examMessages } from './messages';
-import { readTyped } from './typed-maths';
+import { readTyped, UNITS } from './typed-maths';
 
 // The second column is what `parse` in services/grader/api/grade.py returned for the text (SymPy 1.14.0, 2026-12-26). When
 // the grader changes, run it again: `parse(text, FUNCTIONS, True)`. The "guide" rows are the table of what works and what does
@@ -84,6 +85,9 @@ describe('readTyped', () => {
     // guide
     ['xy', 'xy'],
     ['x2', 'x2'],
+    ['ln2', 'ln2'],
+    ['2ln2', 'ln2'],
+    ['pi2', 'pi2'],
     ['sin^2(x)', 'sin^2'],
     ['sin²(x)', 'sin²'],
     ['x⁴', '⁴'],
@@ -117,9 +121,36 @@ describe('readTyped', () => {
     expect(readTyped(typed)).toBeUndefined();
   });
 
-  // SymPy reads 1//2 as 0, sin**2 x as sin(x)^2 and log(8,) as log(8), and it refuses the other three.
-  it.each(['1//2', 'sin**2 x', 'log(8,)', 'sin x cos x + 1', 'sin x(y+1)', 'sin x^-2'])('shows nothing for %s, whose reading is not drawn here', (typed) => {
+  // The grader reads these, but in a way that is not drawn here: 1//2 as 0, sin**2 x as sin(x)^2, and exp exp as 1.
+  it.each(['1//2', 'sin**2 x', 'log(8,)', 'sqrt 2**x', 'exp exp -2', 'exp(exp)'])('shows nothing for %s, whose reading is not drawn', (typed) => {
     expect(readTyped(typed)).toBeUndefined();
+  });
+
+  // The grader raises PARSE_ERROR for each of these: SymPy closes the bracket that it adds after the function too early.
+  it.each([
+    'sin x cos x + 1', 'sin x(y+1)', 'sin x^-2',
+    'sin x**2', 'ln x**2', 'sqrt x**2', 'abs x**2', 'exp x**2', 'cos 2x**2', '1/sin x**2', '2*sin x**2', 'sin e**x', 'sin pi**2', 'sin x^y**2',
+  ])('draws nothing for %s, which the grader refuses', (typed) => {
+    expect(readTyped(typed)).toBeUndefined();
+  });
+
+  it.each([
+    ['sin x^2', '\\sin\\left(x^{2}\\right)'],
+    ['sin x²', '\\sin\\left(x^{2}\\right)'],
+    ['sin(x**2)', '\\sin\\left(x^{2}\\right)'],
+    ['x**2 sin x', 'x^{2} \\cdot \\sin\\left(x\\right)'],
+  ])('still draws %s, which the grader reads', (typed, latex) => {
+    expect(readTyped(typed)).toEqual({ latex });
+  });
+
+  it('knows the units of the grader, and never says that one after a number cannot be read', () => {
+    const source = readFileSync(new URL('../../../../services/grader/api/grade.py', import.meta.url), 'utf8');
+    const names = [...(/^UNITS = \{([^}]+)\}/m.exec(source)?.[1] ?? '').matchAll(/"(\w+)":/g)].map(([, name = '']) => name);
+    expect(names.filter((name) => name.length > 1).sort()).toEqual([...UNITS].sort());
+    for (const typed of [...names.map((name) => `9,81 ${name}`), '5kg', '5 kg m/s^2', '90 km/h', '1/2 cm²']) expect(readTyped(typed) ?? {}).not.toHaveProperty('unreadable');
+    expect(readTyped('500 cm')).toBeUndefined();
+    expect(readTyped('500 cm = x')).toEqual({ unreadable: '=' });
+    expect(readTyped('kg')).toEqual({ unreadable: 'kg' });
   });
 
   it('shows nothing for a very long or deep answer', () => {
