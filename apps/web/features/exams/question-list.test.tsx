@@ -196,7 +196,7 @@ describe('an answer that waits for the connection when the time runs out', () =>
   };
   const status = () => box.querySelector('.qm-exam-bar > [role=status]')?.textContent;
   const waiting = 'Time is up. Your answers are being submitted.';
-  const onlyHere = 'Time is up. 1 answer is not saved. It is only on this device.';
+  const unconfirmed = 'Time is up. We could not confirm that 1 answer was saved.';
 
   /** Types 9 in question 1 without a connection, 5 s before the end, and lists every status from the end on. */
   async function runOut() {
@@ -223,7 +223,7 @@ describe('an answer that waits for the connection when the time runs out', () =>
     await pressSubmit();
     await wait(2_000);
     expect(submits).toBe(2);
-    expect(said).toEqual([waiting, onlyHere]);
+    expect(said).toEqual([waiting, unconfirmed]);
   });
 
   it('is never called not saved when the connection is back in time', async () => {
@@ -239,7 +239,7 @@ describe('an answer that waits for the connection when the time runs out', () =>
   it('counts as answered again when a later retry still reaches the server', async () => {
     await runOut();
     await wait(10_500);
-    expect(status()).toBe(onlyHere);
+    expect(status()).toBe(unconfirmed);
     onSave = NO_CONTENT;
     await wait(6_000);
     expect([names()[0], status()]).toEqual(['Question 1, answered', waiting]);
@@ -251,7 +251,7 @@ describe('an answer that waits for the connection when the time runs out', () =>
     onSave = () => Response.json({ status: 409, code: 'EXAM_CLOSED' }, { status: 409 });
     await wait(10_000);
     expect(names()[0]).toBe('Question 1, answer not saved');
-    expect(said).toEqual([waiting, onlyHere]);
+    expect(said).toEqual([waiting, unconfirmed]);
   });
 
   it('is said also when only the submit is refused and the answer cannot be read', async () => {
@@ -261,7 +261,7 @@ describe('an answer that waits for the connection when the time runs out', () =>
     await type('Q1', '1/3');
     await type('Q2', '5');
     await wait(6_000);
-    expect([submits, status(), summary()]).toEqual([1, onlyHere, '1 of 3 answered']);
+    expect([submits, status(), summary()]).toEqual([1, unconfirmed, '1 of 3 answered']);
   });
 });
 

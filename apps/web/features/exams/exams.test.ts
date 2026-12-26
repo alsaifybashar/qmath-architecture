@@ -220,8 +220,8 @@ describe('exam messages', () => {
     expect([5, 1].map(en.lessThan)).toEqual(['Less than 5 minutes left', 'Less than 1 minute left']);
     expect([5, 1].map(sv.lessThan)).toEqual(['Mindre än 5 minuter kvar', 'Mindre än 1 minut kvar']);
     expect([en.answered(3, 10), sv.answered(3, 10), sv.answered(1, 1)]).toEqual(['3 of 10 answered', '3 av 10 besvarade', '1 av 1 besvarad']);
-    expect([1, 2].map(en.timeUpOnlyHere)).toEqual(['Time is up. 1 answer is not saved. It is only on this device.', 'Time is up. 2 answers are not saved. They are only on this device.']);
-    expect([1, 2].map(sv.timeUpOnlyHere)).toEqual(['Tiden är slut. 1 svar är inte sparat. Det finns bara på den här enheten.', 'Tiden är slut. 2 svar är inte sparade. De finns bara på den här enheten.']);
+    expect([1, 2].map(en.timeUpUnconfirmed)).toEqual(['Time is up. We could not confirm that 1 answer was saved.', 'Time is up. We could not confirm that 2 answers were saved.']);
+    expect([1, 2].map(sv.timeUpUnconfirmed)).toEqual(['Tiden är slut. Vi kunde inte bekräfta att 1 svar sparades.', 'Tiden är slut. Vi kunde inte bekräfta att 2 svar sparades.']);
     expect([en.jumpTo(3, en.answerState.notSaved), sv.jumpTo(3, sv.answerState.notSaved)]).toEqual(['Question 3, answer not saved', 'Fråga 3, svaret är inte sparat']);
   });
 

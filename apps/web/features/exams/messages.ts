@@ -75,8 +75,8 @@ export interface ExamMessages {
   /** Asked after confirmSubmit, when the save that a submit makes first did not work. */
   confirmSaveFailed: string;
   timeUp: string;
-  /** Instead of `timeUp` when answers did not reach the server in time. */
-  timeUpOnlyHere: (n: number) => string;
+  /** Instead of `timeUp` when the server has not confirmed answers in time: one whose reply was lost may be saved. */
+  timeUpUnconfirmed: (n: number) => string;
   resultHeading: string;
   total: (score: number, max: number) => string;
   passed: string;
@@ -164,7 +164,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     confirmNotSaved: 'Some answers are not saved and will not be graded as you see them. Submit anyway? You cannot change your answers afterwards.',
     confirmSaveFailed: 'Your last changes could not be saved, so they will not be graded. Cancel to stay in the exam and try again, or submit without them?',
     timeUp: 'Time is up. Your answers are being submitted.',
-    timeUpOnlyHere: (n) => `Time is up. ${n === 1 ? '1 answer is not saved. It is' : `${n} answers are not saved. They are`} only on this device.`,
+    timeUpUnconfirmed: (n) => `Time is up. We could not confirm that ${n === 1 ? '1 answer was' : `${n} answers were`} saved.`,
     resultHeading: 'Exam result',
     total: (s, m) => `Score: ${s} of ${m}`,
     passed: 'Passed',
@@ -256,7 +256,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     confirmNotSaved: 'Vissa svar är inte sparade och rättas inte så som du ser dem. Lämna in ändå? Du kan inte ändra dina svar efteråt.',
     confirmSaveFailed: 'Dina senaste ändringar kunde inte sparas och rättas därför inte. Avbryt för att stanna i provet och försöka igen, eller lämna in utan dem?',
     timeUp: 'Tiden är slut. Dina svar lämnas in.',
-    timeUpOnlyHere: (n) => `Tiden är slut. ${n === 1 ? '1 svar är inte sparat. Det' : `${n} svar är inte sparade. De`} finns bara på den här enheten.`,
+    timeUpUnconfirmed: (n) => `Tiden är slut. Vi kunde inte bekräfta att ${n} svar sparades.`,
     resultHeading: 'Provresultat',
     total: (s, m) => `Poäng: ${s} av ${m}`,
     passed: 'Godkänd',

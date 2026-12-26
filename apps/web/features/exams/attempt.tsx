@@ -224,7 +224,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     return [reason === 'rejected' ? '' : reason === 'unreadable' ? unreadableText(m, type) : m.empty, onServer.has(questionId) ? m.earlierCounts : ''].join(' ').trim() || undefined;
   };
   const status = { saving: m.saving, unsaved: m.unsaved, signedOut: m.signedOut, saved: session.notSaved().length > 0 ? m.notAllSaved : m.saved }[sync];
-  const onlyHere = session.onlyHere();
+  const unconfirmed = session.unconfirmed();
   return (
     <form
       className="qm-exam-attempt"
@@ -244,7 +244,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     >
       <div className="qm-exam-bar" ref={measureBar}>
         <ExamClock left={left ?? 0} opened={loaded.body.remainingSec} m={m} />
-        <p role="status">{left !== 0 ? status : onlyHere > 0 ? m.timeUpOnlyHere(onlyHere) : m.timeUp}</p>
+        <p role="status">{left !== 0 ? status : unconfirmed > 0 ? m.timeUpUnconfirmed(unconfirmed) : m.timeUp}</p>
       </div>
       {submitProblem === undefined ? null : (
         <div role="alert" className="qm-notice">

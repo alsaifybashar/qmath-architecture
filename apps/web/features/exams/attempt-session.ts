@@ -207,8 +207,8 @@ export function createAttemptSession(
     notSaved,
     /** How many questions have no answer at all: neither in the field nor on the server. */
     unanswered: () => questions.filter((q) => stateOf(q.questionId) === 'unanswered').length,
-    /** After the time and the last retries: how many typed answers never reached the server. 0 while the submit can still bring the result. */
-    onlyHere: () =>
+    /** After the time and the last retries: how many typed answers the server has not confirmed. 0 while none waits and the submit has not failed. */
+    unconfirmed: () =>
       view.retriesOver && (pending.size > 0 || view.submitProblem !== undefined)
         ? questions.filter(({ questionId: id }) => stateOf(id) === 'notSaved' && reasonFor(id) !== 'empty').length
         : 0,
