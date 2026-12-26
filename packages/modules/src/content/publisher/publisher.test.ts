@@ -102,9 +102,11 @@ describe('a question with an answer to open', () => {
     ['sv', 'Visa svaret'],
     ['en', 'Show the answer'],
   ])('is in the saved preview, in the language of the version (%s)', async (locale, label) => {
-    const { db } = fakeDb(() => [{ item_id: ITEM, version: 1, locale, body: { markdown: question } }]);
-    const { html } = await createContentAdmin(db).previewVersion({ adminId: '01JTESTADM1N0000000000000A', groups: ['cms-editor'] }, ITEM, 1);
-    expect(html).toContain(`<summary>${label}</summary>`);
+    const preview = (item_type: string) =>
+      createContentAdmin(fakeDb(() => [{ item_id: ITEM, item_type, version: 1, locale, body: { markdown: question } }]).db).previewVersion({ adminId: '01JTESTADM1N0000000000000A', groups: ['cms-editor'] }, ITEM, 1);
+    expect((await preview('lesson')).html).toContain(`<summary>${label}</summary>`);
+    // Students see it as text there.
+    for (const type of ['exercise', 'examQuestion']) expect((await preview(type)).html).toContain('<p>:::question');
   });
 
   it('keeps a formula off the sheet that holds a question', () => {
