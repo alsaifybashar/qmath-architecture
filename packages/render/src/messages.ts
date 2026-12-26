@@ -6,6 +6,17 @@ const MESSAGES = {
     unavailable: 'This visualization could not be shown.',
     graphOf: (fn: string) => `Graph of y = ${fn}`,
     surfaceOf: (fn: string) => `Surface z = ${fn}`,
+    noValue: (x: string) => `The curve has no value at x = ${x}.`,
+    slope: (point: string, slope: string) => `Point ${point}. Slope of the tangent: ${slope}.`,
+    noSlope: (point: string) => `Point ${point}. The slope is not defined here.`,
+    from: 'From a',
+    to: 'To b',
+    rectangles: 'Rectangles n',
+    area: (from: string, to: string, n: number) => `Area between the curve and the x-axis from ${from} to ${to}, ${n} ${n === 1 ? 'rectangle' : 'rectangles'}.`,
+    sum: (sum: string) => `Sum: ${sum}.`,
+    noSum: 'The sum is not defined: the curve has no value in the middle of a rectangle.',
+    matrixOf: (row1: string, row2: string) => `The unit square moved by the matrix with rows ${row1} and ${row2}.`,
+    determinant: (det: string) => `Determinant: ${det}.`,
     rotate: 'Rotation',
     play: 'Play',
     pause: 'Pause',
@@ -19,6 +30,17 @@ const MESSAGES = {
     unavailable: 'Visualiseringen kunde inte visas.',
     graphOf: (fn: string) => `Graf för y = ${fn}`,
     surfaceOf: (fn: string) => `Yta z = ${fn}`,
+    noValue: (x: string) => `Kurvan har inget värde i x = ${x}.`,
+    slope: (point: string, slope: string) => `Punkt ${point}. Tangentens lutning: ${slope}.`,
+    noSlope: (point: string) => `Punkt ${point}. Lutningen är inte definierad här.`,
+    from: 'Från a',
+    to: 'Till b',
+    rectangles: 'Rektanglar n',
+    area: (from: string, to: string, n: number) => `Arean mellan kurvan och x-axeln från ${from} till ${to}, ${n} ${n === 1 ? 'rektangel' : 'rektanglar'}.`,
+    sum: (sum: string) => `Summa: ${sum}.`,
+    noSum: 'Summan är inte definierad: kurvan saknar värde mitt i en rektangel.',
+    matrixOf: (row1: string, row2: string) => `Enhetskvadraten avbildad med matrisen med raderna ${row1} och ${row2}.`,
+    determinant: (det: string) => `Determinant: ${det}.`,
     rotate: 'Rotation',
     play: 'Spela',
     pause: 'Pausa',
@@ -34,3 +56,21 @@ export type RenderMessages = (typeof MESSAGES)['en'];
 export function renderMessages(locale: RenderLocale): RenderMessages {
   return MESSAGES[locale];
 }
+
+/** Up to three decimals with the locale's decimal sign; very large and very small numbers as 1.235·10⁶. */
+export function formatNumber(n: number, locale: RenderLocale): string {
+  const size = Math.abs(n);
+  if (size < 1e-10) return '0';
+  if (size >= 1e-4 && size < 1e6) {
+    return n.toLocaleString(locale, { maximumFractionDigits: 3, maximumSignificantDigits: 3, roundingPriority: 'morePrecision', useGrouping: false });
+  }
+  const [mantissa, exponent = ''] = n.toExponential(3).split('e');
+  const power = [...exponent.replace('+', '')].map((c) => (c === '-' ? '⁻' : '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(c)])).join('');
+  return `${Number(mantissa).toLocaleString(locale, { maximumFractionDigits: 3 })}·10${power}`;
+}
+
+/** "1.5, 2" in English and "1,5; 2" in Swedish. */
+export const formatList = (numbers: readonly number[], locale: RenderLocale) =>
+  numbers.map((n) => formatNumber(n, locale)).join(locale === 'sv' ? '; ' : ', ');
+
+export const formatPoint = (point: readonly number[], locale: RenderLocale) => `(${formatList(point, locale)})`;

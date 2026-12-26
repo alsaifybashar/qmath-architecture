@@ -336,7 +336,7 @@ span.qm-mark-open::before {
   margin-inline: auto;
 }
 
-.qm-widget svg:has(.qm-widget-mesh) {
+.qm-widget svg:is(.qm-widget-plane, :has(.qm-widget-mesh)) {
   max-width: 30rem;
 }
 
@@ -355,6 +355,20 @@ span.qm-mark-open::before {
 .qm-widget-axis {
   stroke: var(--qm-border);
   vector-effect: non-scaling-stroke;
+}
+
+.qm-widget-mark {
+  color: var(--qm-accent);
+}
+
+.qm-widget-shape {
+  color: var(--qm-good);
+}
+
+.qm-widget-values {
+  display: block;
+  margin-top: var(--qm-space-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .qm-widget-range,
