@@ -4,6 +4,7 @@ import 'katex/dist/katex.min.css';
 import '../../../../../../features/exams/exams.css';
 import '../../../../../../features/exercises/exercises.css';
 import '../../../../../../features/lessons/lessons.css';
+import '../../../../../../features/practice/practice.css';
 import { shellMessages } from '../../../../../../components/shell/messages';
 import { ModuleGate } from '../../../../../../components/shell/module-gate';
 import { practiceMessages } from '../../../../../../features/practice/messages';
