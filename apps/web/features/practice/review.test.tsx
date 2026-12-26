@@ -290,6 +290,24 @@ describe('the summary of a review', () => {
     expect([...(result()?.querySelectorAll('a[href]') ?? [])].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('title')])).toEqual([['Name 2', '/en/courses/C/lessons/L2', `${m.toLesson}: About L2`]]);
   });
 
+  it('leaves out a wrong answer to an exercise that is gone, also from "tomorrow"', async () => {
+    api.due = [topic(1, 'A'), topic(2, 'B'), topic(3, 'D')];
+    api.answers = { A: wrong };
+    await open();
+    await answer('A');
+    await answer('B');
+    api.closed = ['A'];
+    await reload();
+    await answer('D');
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(2, 2)}`);
+    api.answers = { D: wrong };
+    await answer('D');
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 2)}${wrongIn('Name 3')} ${m.tomorrow(1)}`);
+    vi.setSystemTime(new Date('2026-12-26T23:00:01Z'));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 2)}${wrongIn('Name 3')} `);
+  });
+
   it.each([['fails', () => (api.down = { 'search.json': 500 })], ['hangs', () => (api.hangs = ['search.json'])]])('stays as it is when the search file %s', async (_, break_) => {
     break_();
     api.due = [topic(1, 'A')];

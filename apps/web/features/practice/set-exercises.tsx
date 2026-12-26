@@ -6,7 +6,7 @@ import type { Locale } from '../../i18n/config';
 import { isGrading, pollAttempt, resume, type Attempt, type Shown } from '../exercises/api';
 import { exerciseMessages } from '../exercises/messages';
 import { ExerciseItem } from '../exercises/views';
-import { useTopicLessons, type TopicLesson } from '../search/topic-lessons';
+import { useTopicLessons, type TopicLessons } from '../search/topic-lessons';
 import { practiceMessages } from './messages';
 import { loadSaved, summarise, update, withAnswer, type PracticeSet, type SavedSet, type Summary } from './practice-set';
 import { stockholmDate } from './review-set';
@@ -98,8 +98,7 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
   const { saved, latest, announced, today } = state;
   const summary = summarise(ids, saved);
   // From the first wrong answer on, so that the links are there before the summary is.
-  const failed = due?.filter((t) => t.exerciseIds.some((id) => saved.wrong?.[id] !== undefined)) ?? [];
-  const lessonsOf = useTopicLessons(locale, failed.some((t) => t.title !== undefined));
+  const lessonsOf = useTopicLessons(locale, due?.some((t) => t.title !== undefined && t.exerciseIds.some((id) => saved.wrong?.[id] !== undefined)) ?? false);
   return (
     <>
       <ol className="qm-exercises">
@@ -133,16 +132,17 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
           );
         })}
       </ol>
-      <div aria-live={announced ? 'off' : 'polite'}>{summary ? <Result {...{ locale, summary, today }} topics={failed.map((t) => ({ name: t.name, lesson: lessonsOf(t.courseId, t.title)[0] }))} /> : null}</div>
+      <div aria-live={announced ? 'off' : 'polite'}>{summary ? <Result {...{ locale, summary, due, lessonsOf, today }} /> : null}</div>
       {summary ? children : null}
     </>
   );
 }
 
-/** `topics`: those with a wrong answer. */
-function Result({ locale, summary, topics, today }: { locale: Locale; summary: Summary; topics: readonly { name: string; lesson: TopicLesson | undefined }[]; today: string }) {
+function Result({ locale, summary, due = [], lessonsOf, today }: { locale: Locale; summary: Summary; due: readonly DueTopic[] | undefined; lessonsOf: TopicLessons; today: string }) {
   const m = practiceMessages(locale);
   const { right, graded, grading, notGraded, wrong, retried } = summary;
+  // `wrong` leaves out an exercise that is no longer shown, for example one unpublished since.
+  const topics = due.filter((t) => t.exerciseIds.some((id) => wrong.has(id))).map((t) => ({ name: t.name, lesson: lessonsOf(t.courseId, t.title)[0] }));
   // After midnight, a topic failed before it is due already.
   const tomorrow = topics.length > 0 && [...wrong.values()].every((at) => stockholmDate(at) === today);
   return (

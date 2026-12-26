@@ -136,16 +136,16 @@ export function TidyDevice({ owner }: { owner: string | undefined }) {
   return null;
 }
 
-/** `later`: the student put the recommendation off and there is no other, so no lesson is suggested in its place. */
-export type Next = Recommendation | 'later' | null;
+/** `later`: the student put the recommendation off and there is no other, so no lesson is suggested in its place. `signedOut`: the session has ended. */
+export type Next = Recommendation | 'later' | 'signedOut' | null;
 
 /** What to show first: a recommendation the student put off earlier, maybe on another device, is still put off. */
 export const nextOf = (d: Pick<Dashboard, 'topRecommendation' | 'recommendationSnoozed'>): Next => d.topRecommendation ?? (d.recommendationSnoozed ? 'later' : null);
 
-/** Puts `rec` off until tomorrow and gives what to show instead; undefined when that failed. */
+/** Puts `rec` off until tomorrow and gives what to show instead; undefined when that failed. One that is no longer there needs no reminder: newer ones have replaced it. */
 export async function putOff(rec: Recommendation, locale: Locale, catalog: Promise<Loaded<Catalog>>, api: Pick<typeof dashboardApi, 'dismiss' | 'recommendations'> = dashboardApi, open = firstOpen): Promise<Next | undefined> {
   const dismissed = await api.dismiss(rec.recommendationId, 1);
-  if (!dismissed.ok) return undefined;
+  if (!dismissed.ok && dismissed.status !== 404 && dismissed.status !== 409) return dismissed.status === 401 ? 'signedOut' : undefined;
   const more = await api.recommendations();
   return (more.ok ? await open(more.body.items.filter((r) => r.recommendationId !== rec.recommendationId), locale, catalog) : undefined) ?? 'later';
 }
@@ -307,6 +307,8 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
               </span>
             </p>
           </>
+        ) : next === 'signedOut' ? (
+          <SignInPrompt locale={locale} />
         ) : next === 'later' ? (
           <StepView step={COURSES} locale={locale} m={m} />
         ) : next === undefined && typeof dashboard === 'object' && !slow ? (

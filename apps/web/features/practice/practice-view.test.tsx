@@ -46,9 +46,11 @@ describe('the lessons of the topic', () => {
   const links = () => [...document.querySelectorAll('a')].map((a) => `${a.textContent} ${a.getAttribute('href')}`);
   beforeEach(() => localStorage.clear());
 
-  it('are linked above new exercises, at most three, and loaded once', async () => {
+  it('are linked below everything to press, at most three, and loaded once', async () => {
     search = async () => Response.json({ lessons: [1, 2, 3, 4, 5].map((n) => lesson(`L${n}`)) });
     await show(['A'], 1);
+    const last = [...document.querySelectorAll('button')].at(-1) as Element;
+    expect(last.compareDocumentPosition(document.querySelector('a') as Element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(links()).toEqual(['L1', 'L2', 'L3'].map((id) => `About ${id} /en/courses/C/lessons/${id}`));
     await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === m.newSet)?.click());
     await vi.waitFor(() => expect(links()).toHaveLength(3));

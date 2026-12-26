@@ -141,6 +141,31 @@ describe('"Remind me tomorrow"', () => {
     expect(document.activeElement?.id).toBe('qm-next');
   });
 
+  it('asks to sign in again when the session has ended', async () => {
+    answers['/dismiss'] = () => new Response(null, { status: 401 });
+    await show();
+    button().focus();
+    await click();
+    await settle();
+    expect(document.querySelector('.qm-dash-next a')?.getAttribute('href')).toBe('/en/sign-in?next=%2Fen%2Fdashboard');
+    expect(document.body.textContent).not.toContain(m.laterFailed);
+    expect(document.activeElement?.id).toBe('qm-next');
+  });
+
+  it.each([404, 409])('shows the next recommendation when this one is gone (%i), after one request', async (status) => {
+    answers['/dismiss'] = () => new Response(null, { status });
+    await show();
+    const before = count('/recommendations') - count('/dismiss');
+    answers['/adaptive/v1/recommendations'] = () => Response.json({ items: [rec('R1'), rec('R2')] });
+    await click();
+    for (let i = 0; i < 3; i++) await settle();
+    expect(document.body.textContent).toContain('Because R2');
+    expect(document.body.textContent).not.toContain(m.laterFailed);
+    expect(document.activeElement?.id).toBe('qm-next');
+    expect(count('/dismiss')).toBe(1);
+    expect(count('/recommendations') - count('/dismiss')).toBe(before + 1);
+  });
+
   it('sends one request for a second press while it works, a double click and a held Enter', async () => {
     let fail = () => {};
     answers['/dismiss'] = () => new Promise((resolve) => (fail = () => resolve(new Response(null, { status: 503 }))));
