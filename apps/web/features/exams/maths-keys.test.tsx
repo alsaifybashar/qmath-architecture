@@ -206,6 +206,14 @@ describe('the buttons below a formula', () => {
     expect(shown()).toBe('sqrt(x+1)|');
   });
 
+  it('keeps a selection of the student while another window is in front', async () => {
+    await open('|x+1|');
+    // The browser sends this with the field still active, and gives the focus back later.
+    field().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await press('Square root');
+    expect(shown()).toBe('sqrt(x+1)|');
+  });
+
   it('writes with the command that the browser can undo, over what is selected', async () => {
     const commands: unknown[][] = [];
     Object.assign(document, {
