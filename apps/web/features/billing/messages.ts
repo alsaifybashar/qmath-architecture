@@ -27,7 +27,7 @@ export interface BillingMessages {
 const MESSAGES: Record<Locale, BillingMessages> = {
   en: {
     pricingHeading: 'Plans',
-    pricingLead: 'Payment happens on Stripe’s secure page. Qmath never sees your card details.',
+    pricingLead: 'Payment happens on Stripe’s secure page. Formla never sees your card details.',
     perMonth: 'per month',
     perYear: 'per year',
     upgrade: 'Upgrade',
@@ -50,7 +50,7 @@ const MESSAGES: Record<Locale, BillingMessages> = {
   },
   sv: {
     pricingHeading: 'Abonnemang',
-    pricingLead: 'Betalningen sker på Stripes säkra sida. Qmath ser aldrig dina kortuppgifter.',
+    pricingLead: 'Betalningen sker på Stripes säkra sida. Formla ser aldrig dina kortuppgifter.',
     perMonth: 'per månad',
     perYear: 'per år',
     upgrade: 'Uppgradera',

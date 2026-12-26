@@ -18,7 +18,7 @@ export class EmailUnavailableError extends Error {
 
 export interface ResendOptions {
   apiKey: string;
-  /** `Qmath <no-reply@mail.qmath.<tld>>` on the domain verified in Resend's EU region. */
+  /** `Formla <no-reply@mail.formla.se>` on the domain verified in Resend's EU region. */
   from: string;
   fetch?: typeof fetch;
   timeoutMs?: number;

@@ -403,7 +403,7 @@ const sv: CmsMessages = {
   jobWait: 'Sidan uppdateras av sig själv i fem minuter. Ladda om den efter det.',
   jobFailed: 'Publiceringen misslyckades.',
   publishErrors: {
-    PUBLISH_ERROR: 'Den kunde inte slutföras. Publicera igen. Om det misslyckas igen, säg till den som underhåller Qmath.',
+    PUBLISH_ERROR: 'Den kunde inte slutföras. Publicera igen. Om det misslyckas igen, säg till den som underhåller Formla.',
     CONTEXT_PACK_TOO_LARGE: 'Lektionen är för lång. Korta den eller dela upp den i två lektioner.',
     QUESTION_INCOMPLETE: 'Frågan saknar facit, svarsalternativ eller en lösning på båda språken.',
     VERSION_NOT_APPROVED: 'Versionen var inte längre godkänd. Ladda om för att se dess status.',

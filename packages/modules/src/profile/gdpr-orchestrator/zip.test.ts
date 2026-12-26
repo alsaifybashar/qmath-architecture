@@ -4,7 +4,7 @@ import { zip } from './zip.js';
 
 describe('zip', () => {
   it('writes deflated entries with UTF-8 names that read back byte for byte', () => {
-    const files = { 'README.txt': 'Qmath – dina personuppgifter\n', 'profile.json': JSON.stringify({ a: 'x'.repeat(5000) }), 'empty.json': '' };
+    const files = { 'README.txt': 'Formla – dina personuppgifter\n', 'profile.json': JSON.stringify({ a: 'x'.repeat(5000) }), 'empty.json': '' };
     const archive = zip(Object.entries(files).map(([name, data]) => ({ name, data: Buffer.from(data) })), new Date('2026-12-20T10:11:12Z'));
     expect(unzip(archive)).toEqual(files);
     expect(archive.length).toBeLessThan(1000);

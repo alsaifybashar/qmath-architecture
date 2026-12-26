@@ -102,7 +102,7 @@ function fold(line: string): string {
 
 /** The `text/calendar` body: one VEVENT per item at its due time (RFC 5545). */
 export function renderCalendar(items: readonly FeedItem[], nowMs: number): string {
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Qmath//Planner//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Qmath'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Formla//Planner//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Formla'];
   for (const item of items) {
     const start = stamp(item.due_at);
     lines.push(

@@ -16,7 +16,7 @@ type Params = { params: Promise<{ locale: string; courseId: string; topic?: stri
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { locale } = await params;
-  return isLocale(locale) ? { title: { absolute: `${practiceMessages(locale).title} · Qmath` } } : {};
+  return isLocale(locale) ? { title: { absolute: `${practiceMessages(locale).title} · Formla` } } : {};
 }
 
 export default async function PracticePage({ params }: Params) {

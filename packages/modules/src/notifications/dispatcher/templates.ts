@@ -49,14 +49,14 @@ type Templates = { [K in NotifiedType]: (data: EventData<K>, meta: { occurredAt:
 /** Bilingual templates per detail-type (README §5.8). Text comes from event IDs and numbers, never from profile data. */
 export const templates: Templates = {
   'user.created': () => ({
-    title: { en: 'Welcome to Qmath', sv: 'Välkommen till Qmath' },
+    title: { en: 'Welcome to Formla', sv: 'Välkommen till Formla' },
     body: { en: 'Your account is ready. Start with your first lesson.', sv: 'Ditt konto är klart. Börja med din första lektion.' },
     inbox: 'product',
     link: '/courses',
     email: true,
   }),
   'user.suspended': () => ({
-    title: { en: 'Your Qmath account is suspended', sv: 'Ditt Qmath-konto är avstängt' },
+    title: { en: 'Your Formla account is suspended', sv: 'Ditt Formla-konto är avstängt' },
     body: { en: 'Contact support if you think this is a mistake.', sv: 'Kontakta supporten om du tror att det är fel.' },
     inbox: null,
     email: true,
@@ -64,7 +64,7 @@ export const templates: Templates = {
   'user.deletion.requested': (d) => {
     const at = dates(d.executeAt);
     return {
-      title: { en: 'Your Qmath account will be deleted', sv: 'Ditt Qmath-konto kommer att raderas' },
+      title: { en: 'Your Formla account will be deleted', sv: 'Ditt Formla-konto kommer att raderas' },
       body: {
         en: `Your account and your data will be deleted on ${at.en}. Contact support before then to cancel.`,
         sv: `Ditt konto och dina data raderas ${at.sv}. Kontakta supporten innan dess för att avbryta.`,
@@ -77,8 +77,8 @@ export const templates: Templates = {
   'user.export.ready': () => ({
     title: { en: 'Your data export is ready', sv: 'Din dataexport är klar' },
     body: {
-      en: 'Sign in to Qmath to download it. It is available for 7 days.',
-      sv: 'Logga in på Qmath för att ladda ner den. Den finns kvar i 7 dagar.',
+      en: 'Sign in to Formla to download it. It is available for 7 days.',
+      sv: 'Logga in på Formla för att ladda ner den. Den finns kvar i 7 dagar.',
     },
     inbox: 'product',
     email: true,
@@ -134,7 +134,7 @@ export const templates: Templates = {
   // Rate-limited in-app nudge (events.md §4): one per Stockholm day.
   'recommendation.updated': (_d, meta) => ({
     title: { en: 'A new suggestion for you', sv: 'Ett nytt förslag till dig' },
-    body: { en: 'Open Qmath to see what to study next.', sv: 'Öppna Qmath och se vad du kan plugga härnäst.' },
+    body: { en: 'Open Formla to see what to study next.', sv: 'Öppna Formla och se vad du kan plugga härnäst.' },
     inbox: 'digest',
     link: '/dashboard',
     email: false,
