@@ -6,7 +6,7 @@ import { useSaleMessages, useShown } from '../../components/shell/module-status'
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { clearLocal, loadLocal, unsentScope, type Draft } from './answers';
-import { examsApi, type ApiResult, type ExamResult, type ExamResultItem } from './api';
+import { examsApi, type ApiResult, type ExamResult, type ExamResultItem, type Problem } from './api';
 import { POLL_LIMIT_MS, pollDelay } from './clock';
 import { examMessages, problemText, type ExamMessages } from './messages';
 import { Explanation, Grade, ReviewProblem, StudentAnswer, findPractice, loadReview, toggleSolutions, type Review, type SolutionsState } from './review';
@@ -79,17 +79,19 @@ function usePractice(locale: Locale, attemptId: string, complete: boolean): stri
   return wanted ? href : undefined;
 }
 
-/** A second click sooner than this belongs to a double click. Three quick presses of "Next" are slower. */
-const DOUBLE_CLICK_MS = 400;
-
-/** Drops the second click of a double click and a held Enter: they would press what took the place of the first button. */
+/**
+ * Drops the second click of a double click, and a held Enter, when it would press the button that took the place of the
+ * first one. The same button again counts, so quick presses of "Next" all move on, and so does a double click on it.
+ */
 function useIgnoreRepeat() {
-  const last = useRef(-Infinity);
+  // By text: "Next" is a new element at each question.
+  const last = useRef<string | null>(undefined);
   const drop = (event: KeyboardEvent | MouseEvent) => (event.preventDefault(), event.stopPropagation());
   return {
     onClickCapture(event: MouseEvent) {
-      if (event.detail > 1 && event.timeStamp - last.current < DOUBLE_CLICK_MS) return drop(event);
-      last.current = event.timeStamp;
+      const pressed = (event.target as Element).closest('button, a')?.textContent;
+      if (event.detail > 1 && pressed !== last.current) return drop(event);
+      last.current = pressed;
     },
     onKeyDownCapture(event: KeyboardEvent) {
       if (event.repeat && event.key === 'Enter') drop(event);
@@ -168,7 +170,8 @@ export function SolutionsView({ locale, attemptId, items, m, state, onToggle, mi
   const shown = open && review?.ok ? review.body : undefined;
   return (
     <>
-      {items.length > 0 && items.every((i) => i.status === 'GRADED' && !isWrong(i)) ? <p className="qm-exam-onscreen">{m.allRight}</p> : null}
+      {/* A question can have a maximum of 0 points, which says nothing about the answer. */}
+      {items.length > 0 && items.every((i) => i.status === 'GRADED' && i.maxScore && !isWrong(i)) ? <p className="qm-exam-onscreen">{m.allRight}</p> : null}
       <p className={mistakes || practice ? 'qm-actions qm-exam-actions' : undefined}>
         {mistakes}
         {/* aria-disabled, not disabled: the button keeps the keyboard focus while the solutions load. */}
@@ -189,6 +192,8 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
   const m = useSaleMessages(examMessages(locale));
   const [result, setResult] = useState<ApiResult<ExamResult>>();
   const [gaveUp, setGaveUp] = useState(false);
+  /** Why the last update failed, while the result before it stays on the page. */
+  const [failed, setFailed] = useState<Problem>();
   const [run, setRun] = useState(0);
   const refresh = useCallback(() => (setGaveUp(false), setRun((n) => n + 1)), []);
 
@@ -202,6 +207,7 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
       const down = !loaded.ok && (loaded.problem.status === 0 || loaded.problem.status >= 500);
       // A failed update keeps the result, and with it the question that the student is reading.
       setResult((shown) => (down && shown?.ok ? shown : loaded));
+      setFailed(down ? loaded.problem : undefined);
       const grading = loaded.ok ? loaded.body.gradingStatus !== 'COMPLETE' : down;
       if (!grading) return;
       if (Date.now() - started + pollDelay(attempt) > POLL_LIMIT_MS) return setGaveUp(true);
@@ -253,7 +259,8 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
       ) : null}
       {r.gradingStatus === 'COMPLETE' ? null : (
         <div role="status" className="qm-notice">
-          <p>{gaveUp ? m.gradingGaveUp : m.stillGrading}</p>
+          <p>{!gaveUp ? m.stillGrading : failed ? problemText(m, locale, failed) : m.gradingGaveUp}</p>
+          {failed && !gaveUp ? <p>{failed.code === 'MAINTENANCE' ? problemText(m, locale, failed) : m.updateFailed}</p> : null}
           {gaveUp ? (
             <button type="button" onClick={refresh}>
               {m.refresh}

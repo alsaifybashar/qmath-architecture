@@ -224,14 +224,26 @@ describe('going through the mistakes', () => {
 
     const good = replies.result;
     replies.result = down;
+    const region = box.querySelector('[role=status]');
+    expect(region?.textContent).toBe(m.stillGrading);
     await wait(2_000);
     expect(count('result')).toBe(2);
+    expect(region?.textContent).toBe(m.stillGrading + m.updateFailed);
     expect(document.activeElement).toBe(solution);
+    // A second failure changes nothing on the page, so it is not announced again.
+    const page = box.innerHTML;
+    const changes = new MutationObserver(() => undefined);
+    changes.observe(box, { subtree: true, childList: true, characterData: true, attributes: true });
+    await wait(4_000);
+    expect(count('result')).toBe(3);
+    expect([box.innerHTML, changes.takeRecords().length]).toEqual([page, 0]);
+    changes.disconnect();
 
     replies.result = good;
     items = finished;
     gradingStatus = 'COMPLETE';
-    await wait(4_000);
+    await wait(8_000);
+    expect(text()).not.toContain(m.updateFailed);
     expect(text()).not.toContain(m.stillGrading);
     expect(heading()).toBe('Question 7 of 20');
     expect(text()).toContain('Mistake 2 of 3');
@@ -241,33 +253,87 @@ describe('going through the mistakes', () => {
     expect(heading()).toBe('Question 3 of 20');
   });
 
-  it('ignores the second click of a double click and a held Enter, but not an honest quick click', async () => {
+  it('says why the updates failed after the last try, and goes on with Refresh', async () => {
+    gradingStatus = 'GRADING_AI';
     await open();
-    let at = 1_000;
-    const click = async (name: string, detail: number, after: number) => {
-      const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail });
-      Object.defineProperty(event, 'timeStamp', { value: (at += after) });
-      await act(async () => void button(name).dispatchEvent(event));
+    const good = replies.result;
+    replies.result = () => Response.json({ status: 503, code: 'MAINTENANCE', message: { en: 'Back at 10', sv: 'Åter 10' } }, { status: 503 });
+    const region = box.querySelector('[role=status]');
+    await wait(2_000);
+    expect(region?.textContent).toBe(`${m.stillGrading}Back at 10`);
+    replies.result = down;
+    await wait(300_000);
+    expect(region?.textContent).toBe(m.loadFailed + m.refresh);
+    await press(m.refresh);
+    expect(region?.textContent).toBe(m.stillGrading + m.updateFailed);
+    replies.result = good;
+    await wait(2_000);
+    expect(region?.textContent).toBe(m.stillGrading);
+    // Without a failure the last try says what it says today.
+    await wait(300_000);
+    expect(region?.textContent).toBe(m.gradingGaveUp + m.refresh);
+  });
+
+  it('shows the options of a multiple-choice question in their order, and marks none as right', async () => {
+    items = [graded(1, 0), graded(2, 0)];
+    answers = { Q1: 'none of *these*' };
+    const options = ['$x^2$', 'none of *these*', '$\\dfrac{1}{2}$'];
+    replies.state = () => Response.json({ questions: [{ questionId: 'Q1', type: 'mc', stem: 'Which?', maxScore: 1, options }, { questionId: 'Q2', type: 'tf', stem: 'Is it?', maxScore: 1 }] });
+    await open();
+    await press(m.mistakes(2));
+    const list = box.querySelector('ul');
+    expect(list?.getAttribute('aria-label')).toBe(m.options);
+    const rows = [...(list?.children ?? [])];
+    expect(rows.map((r) => r.querySelectorAll('.katex').length)).toEqual([1, 0, 1]);
+    expect(rows[1]?.innerHTML).toContain('none of <em>these</em>');
+    expect(rows.map((r) => r.attributes.length)).toEqual([0, 0, 0]);
+    expect(list && box.querySelector('h3') && list.compareDocumentPosition(box.querySelector('h3') as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await press(m.next);
+    expect(box.querySelector('ul')).toBeNull();
+  });
+
+  it('counts an unreadable answer without a score, and writes no points for it', async () => {
+    items = [graded(1, 1), { questionId: 'Q2', status: 'UNDETERMINED', maxScore: 1 }];
+    await open();
+    await press(m.mistakes(1));
+    expect(heading()).toBe('Question 2 of 2');
+    expect(box.querySelector('.qm-exam-grade')?.textContent).toBe(m.status.UNDETERMINED);
+  });
+
+  it('ignores a second click that lands on another button and a held Enter, but not quick presses of one button', async () => {
+    items[13] = graded(14, 0);
+    await open();
+    const click = async (name: string, detail: number) => {
+      await act(async () => void button(name).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail })));
       await wait();
     };
-    await click(m.mistakes(3), 1, 0);
-    await click(m.showSolution, 2, 150);
+    await click(m.mistakes(4), 1);
+    await click(m.showSolution, 2);
+    await click(m.next, 3);
+    expect(heading()).toBe('Question 3 of 20');
     expect(buttons()).toContain(m.showSolution);
-    // Another place, a screen reader, and a third press in the same place that is no double click.
-    await click(m.showSolution, 1, 50);
-    await click(m.next, 0, 50);
+    // Another place, and a screen reader.
+    await click(m.showSolution, 1);
+    await click(m.next, 2);
+    expect(heading()).toBe('Question 3 of 20');
+    await click(m.next, 0);
     expect(heading()).toBe('Question 7 of 20');
-    await click(m.next, 2, 100);
-    expect(heading()).toBe('Question 7 of 20');
-    await click(m.next, 3, 450);
-    expect(heading()).toBe('Question 12 of 20');
-    await click(m.close, 1, 500);
-    await click(m.showSolutions, 2, 150);
+    await click(m.next, 2);
+    await click(m.next, 3);
+    expect(heading()).toBe('Question 14 of 20');
+    // At the end "Next" does nothing, and what comes to its place is not pressed either.
+    await click(m.next, 4);
+    await click(m.close, 5);
+    expect(heading()).toBe('Question 14 of 20');
+    await click(m.close, 1);
+    await click(m.showSolutions, 2);
     expect(text()).not.toContain('ZQX solution');
+    await click(m.showSolutions, 1);
+    expect(text()).toContain('ZQX solution');
 
     for (const repeat of [true, false]) {
       const enter = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
-      await act(async () => void button(m.mistakes(3)).dispatchEvent(enter));
+      await act(async () => void button(m.mistakes(4)).dispatchEvent(enter));
       expect(enter.defaultPrevented).toBe(repeat);
     }
   });
@@ -280,6 +346,13 @@ describe('going through the mistakes', () => {
     await act(async () => root?.unmount());
 
     items = [graded(1, 1), { questionId: 'Q2', status: 'NOT_GRADED', maxScore: 1 }];
+    await open();
+    expect(buttons()).toEqual([m.showSolutions]);
+    expect(text()).not.toContain(m.allRight);
+    await act(async () => root?.unmount());
+
+    // A rubric can give 0 points in all: then nobody knows whether the answer was right.
+    items = [graded(1, 1), graded(2, 0, { maxScore: 0 })];
     await open();
     expect(buttons()).toEqual([m.showSolutions]);
     expect(text()).not.toContain(m.allRight);

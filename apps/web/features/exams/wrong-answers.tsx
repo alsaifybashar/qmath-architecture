@@ -4,9 +4,12 @@ import type { ExamMessages } from './messages';
 import { Explanation, Grade, StudentAnswer, type Review } from './review';
 import { Markdown } from './stem';
 
-/** Graded with less than full points, unanswered included. A question that is not graded, or not yet, is no mistake. */
+/**
+ * Unreadable, or graded with less than full points, unanswered included. A question that is not graded, or not yet, is no
+ * mistake. An unreadable answer can come without a score.
+ */
 export const isWrong = ({ status, score, maxScore }: ExamResultItem): boolean =>
-  (status === 'GRADED' || status === 'UNDETERMINED') && score !== undefined && maxScore !== undefined && score < maxScore;
+  status === 'UNDETERMINED' || (status === 'GRADED' && score !== undefined && maxScore !== undefined && score < maxScore);
 
 interface Props {
   items: ExamResultItem[];
@@ -45,6 +48,15 @@ export function WrongAnswers({ items, review, practice, m, onClose }: Props) {
         </h2>
         <p id={progress}>{m.mistake(n + 1, wrong.length)}</p>
         {reviewed?.question ? <Markdown text={reviewed.question.stem} /> : null}
+        {reviewed?.question?.options?.length ? (
+          <ul className="qm-exam-choices" aria-label={m.options}>
+            {reviewed.question.options.map((option) => (
+              <li key={option}>
+                <Markdown text={option} inline />
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <Grade item={item} m={m} />
         {reviewed ? <StudentAnswer reviewed={reviewed} m={m} /> : null}
         {view.solved ? (

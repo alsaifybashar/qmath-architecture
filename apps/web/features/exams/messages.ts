@@ -83,6 +83,8 @@ export interface ExamMessages {
   failed: string;
   stillGrading: string;
   gradingGaveUp: string;
+  /** Beside `stillGrading` after a failed update, until the next one works. */
+  updateFailed: string;
   refresh: string;
   notSubmitted: string;
   unsentLead: string;
@@ -101,6 +103,8 @@ export interface ExamMessages {
   mistakes: (n: number) => string;
   mistake: (n: number, total: number) => string;
   tryAgain: string;
+  /** Names the list of options of a multiple-choice question. */
+  options: string;
   showSolution: string;
   previous: string;
   next: string;
@@ -181,6 +185,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     failed: 'Not passed',
     stillGrading: 'Some answers are still being graded. This page updates by itself.',
     gradingGaveUp: 'Grading is taking longer than usual. Check again later.',
+    updateFailed: 'The last update failed. The page will try again.',
     refresh: 'Refresh',
     notSubmitted: 'This exam has not been submitted yet.',
     unsentLead: 'We could not confirm that these answers were saved before the exam closed, so they were probably not graded:',
@@ -197,6 +202,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     solution: 'Solution',
     mistakes: (n) => `Go through my mistakes (${n})`,
     mistake: (n, total) => `Mistake ${n} of ${total}`,
+    options: 'Options',
     tryAgain: 'Try again on paper before you look at the solution.',
     showSolution: 'Show the solution',
     previous: 'Previous',
@@ -282,6 +288,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     failed: 'Inte godkänd',
     stillGrading: 'Vissa svar rättas fortfarande. Sidan uppdateras av sig själv.',
     gradingGaveUp: 'Rättningen tar längre tid än vanligt. Titta igen senare.',
+    updateFailed: 'Den senaste uppdateringen misslyckades. Sidan försöker igen.',
     refresh: 'Uppdatera',
     notSubmitted: 'Provet är inte inlämnat än.',
     unsentLead: 'Vi kunde inte bekräfta att de här svaren sparades innan provet stängdes, så de har troligen inte rättats:',
@@ -298,6 +305,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     solution: 'Lösning',
     mistakes: (n) => `Gå igenom mina fel (${n})`,
     mistake: (n, total) => `Fel ${n} av ${total}`,
+    options: 'Svarsalternativ',
     tryAgain: 'Försök igen på papper innan du tittar på lösningen.',
     showSolution: 'Visa lösningen',
     previous: 'Föregående',
