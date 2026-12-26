@@ -228,6 +228,7 @@ describe('ReviewToday', () => {
       const render = (items: { topicId: string; courseId: string; exerciseIds: string[] }[]) => renderToStaticMarkup(<ReviewToday items={items} topics={topics} locale={locale} m={m} />);
       const html = render([{ topicId: 'T1', courseId: 'C', exerciseIds: ['E1'] }, { topicId: 'T2', courseId: 'C', exerciseIds: ['E2'] }]);
       expect(html).toContain(m.reviewHeading);
+      expect(html).toContain(`href="/${locale}/practice/review">${m.startReview}</a>`);
       expect(html).toContain(`<a href="/${locale}/practice/C/T1">Limits</a>`);
       expect(html).toContain(`<a href="/${locale}/practice/C/T2">${m.topic(2)}</a>`);
       expect(render([])).toBe('');

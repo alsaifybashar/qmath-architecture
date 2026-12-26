@@ -82,4 +82,40 @@ test.describe('review today: a practised topic returns when it is due', () => {
     await practised(2);
     await seeNoCard();
   });
+
+  test('due again, the review is one set, says how it went, and takes the topic off the dashboard', async () => {
+    // The two dates of practice are 30 days apart, so the topic returns at most 37 days after the last one.
+    await stack.sql('update adaptive.practice_days set day = day - 90 where user_id = $1', [userId]);
+    const start = card().getByRole('link', { name: 'Start the review' });
+    await expect(async () => {
+      await page.goto('/en/dashboard');
+      await expect(start).toBeVisible({ timeout: 15_000 });
+    }).toPass(SETTLE);
+    await start.click();
+    await see(page).toHaveURL(/\/en\/practice\/review$/);
+
+    const exercises = page.getByRole('region', { name: /^Exercise \d+$/ });
+    await see(exercises).toHaveCount(EXERCISES.length);
+    // The order is random, and no topic is named before the answer.
+    const link = page.getByRole('main').getByRole('link', { name: 'Limits', exact: true });
+    await expect(link).toHaveCount(0);
+    const choice = exercises.filter({ hasText: 'What is' });
+    await choice.getByRole('radio', { name: '0', exact: true }).check();
+    await choice.getByRole('button', { name: 'Check answer' }).click();
+    await see(choice.getByText('Correct · 1 / 1 points', { exact: true })).toBeVisible();
+    await see(link).toHaveCount(1);
+    const number = exercises.filter({ hasText: 'Compute' });
+    await number.getByLabel('Your answer').fill('7');
+    await number.getByRole('button', { name: 'Check answer' }).click();
+    await see(page.getByRole('region', { name: 'Your result' })).toContainText('2 of 2 right.');
+
+    // Two answers around midnight are two dates, so the API is asked instead of the table.
+    await expect(async () => {
+      await pump(stack, ['adaptive']);
+      expect(await (await page.request.get('/api/adaptive/v1/dashboard')).json()).toMatchObject({ reviewToday: [] });
+    }).toPass(SETTLE);
+    await page.getByRole('button', { name: 'Look for more to review' }).click();
+    await see(page.getByText('There is nothing to review right now.')).toBeVisible();
+    await seeNoCard();
+  });
 });
