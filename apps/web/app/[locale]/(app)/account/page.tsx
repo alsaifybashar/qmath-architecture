@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { pageMetadata } from '../../../../components/shell/page-metadata';
 import '../../../../features/account/account.css';
 import { LOCALES, isLocale } from '../../../../i18n/config';
 import { GET as listExports } from '../../../api/profile/v1/me/exports/route';
@@ -12,8 +13,10 @@ import { NotificationSettings } from '../../../../features/account/notifications
 import { ForgetOnSubmit, SignOut } from '../../../../features/account/sign-out';
 import { accountPath, callRoute, requireSignedIn, sessionClient } from '../../../../features/account/session';
 
-export default async function AccountPage({ params }: { params: Promise<{ locale: string }> }) {
-  const [{ locale }, { auth }] = await Promise.all([params, sessionClient()]);
+export const generateMetadata = pageMetadata((locale) => accountMessages(locale).accountHeading);
+
+export default async function AccountPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ saved?: string }> }) {
+  const [{ locale }, { saved }, { auth }] = await Promise.all([params, searchParams, sessionClient()]);
   if (!isLocale(locale)) notFound();
   await requireSignedIn(locale);
   const [{ data: factors }, me, exports] = await Promise.all([
@@ -38,7 +41,8 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
         {profile === undefined ? (
           <p role="status">{m.results[me.status === 503 ? 'unavailable' : 'failed']}</p>
         ) : (
-          <ActionForm action={saveProfile} submit={m.save} results={m.results}>
+          <ActionForm action={saveProfile} submit={m.save} results={m.results} initial={saved === '1' ? { result: 'saved' } : {}}>
+            {localeField}
             <label htmlFor="displayName">{m.displayName}</label>
             <input id="displayName" name="displayName" maxLength={80} autoComplete="nickname" defaultValue={value('displayName')} />
             <label htmlFor="language">{m.language}</label>

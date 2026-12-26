@@ -42,6 +42,8 @@ export interface ExamMessages {
   empty: string;
   /** Follows rejected, unreadable or empty when the server holds an earlier answer. */
   earlierCounts: string;
+  /** The draft gave way to a newer saved answer. */
+  replaced: string;
   notAllSaved: string;
   signedOut: string;
   saved: string;
@@ -120,6 +122,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     unreadable: 'This answer is not saved: write a number such as 0.25, not a fraction or text.',
     empty: 'The empty field is not saved.',
     earlierCounts: 'Your earlier saved answer counts until a new one is saved.',
+    replaced: 'A newer answer was saved in another tab or on another device, and it is now shown here. Change it if you want to answer something else.',
     signedOut: 'Your session has ended. Sign in again in another tab; your answers are kept on this device.',
     saved: 'All answers saved',
     saving: 'Saving…',
@@ -200,6 +203,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     unreadable: 'Svaret är inte sparat: skriv ett tal, till exempel 0,25, inte ett bråk eller text.',
     empty: 'Det tomma fältet är inte sparat.',
     earlierCounts: 'Ditt tidigare sparade svar räknas tills ett nytt har sparats.',
+    replaced: 'Ett nyare svar sparades i en annan flik eller på en annan enhet och visas nu här. Ändra det om du vill svara något annat.',
     signedOut: 'Din session har gått ut. Logga in igen i en annan flik; dina svar finns kvar på enheten.',
     saved: 'Alla svar sparade',
     saving: 'Sparar…',

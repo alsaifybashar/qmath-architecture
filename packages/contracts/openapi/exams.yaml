@@ -136,6 +136,7 @@ paths:
     put:
       operationId: saveExamAnswer
       summary: Autosave an answer. EXAM_CLOSED after deadline plus 15 s
+      description: "409 CONFLICT when the server holds a different answer that was typed later, with that answer in extra.answer. Nothing is stored. Sending the stored answer again always succeeds."
       x-qmath-auth: student
       parameters:
         - { $ref: '#/components/parameters/AttemptId' }
@@ -369,6 +370,11 @@ components:
       additionalProperties: false
       properties:
         answer: { $ref: '#/components/schemas/Answer' }
+        typedAgoMs:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: How long before this request was sent the answer was typed, in ms on the client's clock. Absent means 0. Never counted as earlier than the start of the attempt.
     ExamItemStatus:
       type: object
       required: [questionId, status]

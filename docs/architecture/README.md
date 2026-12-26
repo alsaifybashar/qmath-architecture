@@ -136,7 +136,7 @@ A module's code lives in `packages/modules/src/<module>/` so both apps can impor
 - Each module's tables are owned by a per-module Postgres role. App code connects with that module's role, so cross-schema access fails at the database, not only in review.
 - **Keys:** ULID primary keys (`text`, generated in code). Every user-scoped row carries `user_id` (the `qmathUserId`) and `tenant_id` (`'b2c'` at launch, C-01).
 - **RLS:** user-scoped tables have policies on `user_id = (auth.jwt() ->> 'qm:uid')`. Server code that acts for the system uses the module role, never the Supabase `service_role` key in request paths.
-- **Migrations:** plain SQL in `supabase/migrations/`, named `<timestamp>_<module>_<change>.sql`. Expand → backfill → contract, idempotent. A destructive statement (`DROP`, `TRUNCATE`, column type change) needs the `destructive-migration` label and the maintainer's explicit approval (ADR-0048).
+- **Migrations:** plain SQL in `supabase/migrations/`, named `<timestamp>_<module>_<change>.sql`. Expand → backfill → contract, idempotent. A destructive statement (`DROP`, `TRUNCATE`, column type change) needs the `destructive-migration` label and the maintainer's explicit approval (ADR-0048), or the development loop's conditions in ADR-0056.
 - **Retention:** TTL-like columns (`expires_at`) purged by the nightly `retention-sweep` job (§11.5).
 - **Pseudonyms:** `analytics.pseudonyms(user_id → pseudo_id)` is readable only by the analytics module role (§11.3).
 
@@ -163,7 +163,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 ### 5.1 Profile / auth
 
 - **Responsibilities:** student identity on Supabase Auth (email with verified address and minimum length 12, Google, Apple, Microsoft personal accounts; optional TOTP MFA; password reset); the internal user ID; profile, locale, timezone, theme; the consent ledger; GDPR export and erasure orchestration with the erasure ledger (ADR-0019, ADR-0026, ADR-0028, ADR-0029).
-- **Identity:** `profile.identity_map(auth_user_id → user_id)` is the only place that handles the Supabase auth user ID. The custom access-token hook `profile.access_token_hook` reads it and adds `qm:uid`, `qm:tenant`, `qm:roles` and `qm:tier` (UI hint only). If no mapping exists, the hook creates it (ULID) idempotently, with the `users` row; its locale is the sign-up page's when the user metadata says exactly `en`, else `sv`. **On any error the hook fails and no token is issued** (ADR-0028 intent).
+- **Identity:** `profile.identity_map(auth_user_id → user_id)` is the only place that handles the Supabase auth user ID. The custom access-token hook `profile.access_token_hook` reads it and adds `qm:uid`, `qm:tenant`, `qm:roles` and `qm:tier` (UI hint only). If no mapping exists, the hook creates it (ULID) idempotently, with the `users` row; its locale is the sign-up page's when the user metadata says exactly `en`, else `sv`. At every sign-in and token refresh (hourly while signed in) it also moves `users.last_active_at` forward, at most once per UTC day; a failed activity write never blocks the token. **On any error the hook fails and no token is issued** (ADR-0028 intent).
 - **Tables:** `identity_map`, `users`, `consent_log` (append-only), `dsr` (export and erasure trackers), `outbox`, `processed_events`, `tombstones`.
 - **Routes:** `/api/profile/v1/me`, `/me/consent`, `/me/exports`, `/me/erasure/{id}`, `/health` (api.md §4.1). Sign-up, sign-in, MFA and password reset use Supabase Auth directly.
 - **Events.** Out: `user.created`, `user.updated`, `user.consent.changed`, `user.suspended`/`user.reinstated`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.erasure.finalized`, `user.export.requested`, `user.export.ready`. In: `subscription.changed`, `gdpr.erasure.completed`, `gdpr.export.part.ready`.
@@ -355,7 +355,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 
 - `apps/web` and `apps/admin` are Next.js apps with en/sv message bundles, KaTeX and three.js/D3 widgets. Visualisation compute stays in the browser.
 - **Degradation contract:** each module UI sits behind an error boundary. Optional modules (tutor, city, recommendations, notification badge) collapse to a placeholder. Core modules (lesson renderer, exercise checker, exam runner) retry with backoff and persist locally. `503 MAINTENANCE` shows the bilingual module message.
-- **Rendering** of CMS and tutor Markdown goes through `@qmath/render` (HTML disabled, KaTeX `trust:false`, rehype-sanitize, DOMPurify through Trusted Types).
+- **Rendering** of CMS and tutor Markdown goes through `@qmath/render` (HTML disabled, KaTeX `trust:false`, rehype-sanitize, DOMPurify through Trusted Types). Both apps load the widget styles from `@qmath/render/widgets.css`.
 - **CSP:** `script-src 'self'` with nonces, no `unsafe-eval`, `frame-ancestors 'none'`, `connect-src 'self'` plus the Supabase project URL, and on admin the origin of Storage's S3 endpoint (asset uploads). Enforced everywhere: the e2e suites run on production builds and fail on any violation. `QMATH_CSP_REPORT_ONLY=true` turns a dev deployment to Report-Only; production never sets it.
 - **Sessions:** Supabase SSR helpers keep the session in `HttpOnly`, `Secure`, `SameSite=Lax` cookies; tokens are not stored in `localStorage`.
 - **Client telemetry:** Sentry browser SDK for errors and Web Vitals, no PII; `release` is a Sentry tag, not a metric dimension.
@@ -546,7 +546,7 @@ A monthly availability figure (uptime checks × 2xx ratio) is shown in the admin
 ### 14.2 Release safety
 
 - **Rollback:** Vercel instant rollback to the previous production deployment (about 1 min, RB-03). A schema change is rolled back by a forward migration, never by restoring.
-- **Destructive migrations** need the `destructive-migration` label and the maintainer's explicit approval of the PR (ADR-0048).
+- **Destructive migrations** need the `destructive-migration` label and the maintainer's explicit approval of the PR (ADR-0048), or the development loop's conditions in ADR-0056.
 - **Deploy freeze:** prod deploys are frozen during exam-deadline clusters and declared incidents.
 
 ### 14.3 Operating model

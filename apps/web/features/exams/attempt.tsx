@@ -86,7 +86,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, m }: { q: Exam
 export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: string }) {
   const m = useSaleMessages(examMessages(locale));
   const [session] = useState(() => createAttemptSession(attemptId, () => window.location.assign(`/${locale}/exams/${encodeURIComponent(attemptId)}/result`)));
-  const { loaded, end, drafts, onServer, sync, locked, submitProblem } = useSyncExternalStore(session.subscribe, session.view, session.view);
+  const { loaded, end, drafts, onServer, replaced, sync, locked, submitProblem } = useSyncExternalStore(session.subscribe, session.view, session.view);
   const [left, setLeft] = useState<number>();
 
   useReloadOnRestore();
@@ -172,6 +172,11 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
                   note={noteOn(q)}
                   m={m}
                 />
+                {replaced.has(q.questionId) ? (
+                  <p role="alert" className="qm-notice">
+                    {m.replaced}
+                  </p>
+                ) : null}
               </section>
             </li>
           ))}

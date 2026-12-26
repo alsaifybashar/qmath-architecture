@@ -262,11 +262,27 @@ export async function itemForSave(tx: Sql, userId: string, attemptId: string, qu
   return rows[0] && numericTolerance(rows[0]);
 }
 
-export async function saveAnswer(tx: Sql, userId: string, attemptId: string, questionId: string, answer: unknown): Promise<void> {
-  await tx.query(
-    'update exams.attempt_items set answer = $4, answered_at = now() where user_id = $1 and attempt_id = $2 and question_id = $3',
-    [userId, attemptId, questionId, JSON.stringify(answer)],
+/**
+ * Saves the answer unless a different one typed later is stored; returns that one instead. `answered_at` is when the
+ * answer was typed, by the database clock. The same answer again always counts as saved: a retry may arrive faster than
+ * the first request, whose response was lost, and so look older.
+ */
+export async function saveAnswer(tx: Sql, userId: string, attemptId: string, questionId: string, answer: unknown, typedAgoMs: number): Promise<{ answer: unknown } | undefined> {
+  const saved = await tx.query(
+    `update exams.attempt_items i set answer = $4, answered_at = greatest(i.answered_at, t.typed_at)
+       from (select now() - least($5::float8 * interval '1 millisecond', now() - created_at) as typed_at
+               from exams.attempts where user_id = $1 and attempt_id = $2) t
+      where i.user_id = $1 and i.attempt_id = $2 and i.question_id = $3
+        and (i.answered_at is null or i.answered_at <= t.typed_at or i.answer = $4::jsonb)
+      returning i.question_id`,
+    [userId, attemptId, questionId, JSON.stringify(answer), typedAgoMs],
   );
+  if (saved.rows.length > 0) return undefined;
+  const { rows } = await tx.query<{ answer: unknown }>(
+    'select answer from exams.attempt_items where user_id = $1 and attempt_id = $2 and question_id = $3',
+    [userId, attemptId, questionId],
+  );
+  return rows[0];
 }
 
 /** The conditional ACTIVE -> SUBMITTED update shared by manual, lazy and auto submit. Undefined when it was not ACTIVE. */

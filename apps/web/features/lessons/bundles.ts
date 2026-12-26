@@ -9,7 +9,8 @@ export type Lesson = Schemas['Lesson'];
 export type OutlineLesson = Schemas['LessonSummary'] & { bundlePath?: string };
 export type Outline = Omit<Schemas['CourseOutline'], 'chapters'> & { chapters: (Omit<Schemas['Chapter'], 'lessons'> & { lessons: OutlineLesson[] })[] };
 
-export type Loaded<T> = { state: 'loading' } | { state: 'ok'; data: T } | { state: 'premium' } | { state: 'error' };
+/** `missing`: there is no such file, so checking the connection does not help. */
+export type Loaded<T> = { state: 'loading' } | { state: 'ok'; data: T } | { state: 'premium' } | { state: 'error'; missing?: true };
 
 export const catalogPath = (locale: Locale) => `/content/v1/${locale}/catalog.json`;
 export const outlinePath = (locale: Locale, courseId: string) => `/content/v1/${locale}/courses/${encodeURIComponent(courseId)}/outline.json`;
@@ -60,6 +61,7 @@ export async function loadBundle<T>(path: string, guard: (v: unknown) => v is T,
       if (!access.ok) return { state: access.status === 403 || access.status === 401 ? 'premium' : 'error' };
       response = await fetchImpl(path);
     }
+    if (response.status === 404) return { state: 'error', missing: true };
     if (!response.ok) return { state: 'error' };
     const body: unknown = await response.json();
     return guard(body) ? { state: 'ok', data: body } : { state: 'error' };

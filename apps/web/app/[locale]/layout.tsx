@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import '../../features/consent/consent.css';
+import { LanguageSwitch } from '../../components/shell/language-switch';
+import { notFoundMetadata } from '../../components/shell/not-found';
 import { ConsentBanner } from '../../features/consent/banner';
 import { isLocale } from '../../i18n/config';
 import { getMessages } from '../../i18n/messages';
@@ -11,7 +13,7 @@ type LocaleParams = { params: Promise<{ locale: string }> };
 
 export async function generateMetadata({ params }: LocaleParams): Promise<Metadata> {
   const { locale } = await params;
-  if (!isLocale(locale)) return {};
+  if (!isLocale(locale)) return notFoundMetadata();
   const { meta } = getMessages(locale);
   return { title: meta.title, description: meta.description };
 }
@@ -30,14 +32,7 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
           </svg>
           Qmath
         </a>
-        <nav aria-label={nav.language}>
-          <a href="/en" lang="en" hrefLang="en" aria-current={locale === 'en' ? 'true' : undefined}>
-            {nav.english}
-          </a>
-          <a href="/sv" lang="sv" hrefLang="sv" aria-current={locale === 'sv' ? 'true' : undefined}>
-            {nav.swedish}
-          </a>
-        </nav>
+        <LanguageSwitch locale={locale} messages={nav} />
       </header>
       <main className="qm-main">{children}</main>
       <footer className="qm-site-footer">

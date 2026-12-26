@@ -329,19 +329,17 @@ button[aria-disabled='true'] {
   margin-bottom: var(--qm-space-6);
 }
 
-/* One row that scrolls sideways when the pills do not fit. */
+/* Wraps when the pills do not fit, so every destination stays in view. */
 .qm-app-nav ul {
-  position: relative;
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   box-sizing: border-box;
   width: fit-content;
   max-width: 100%;
   margin: 0;
   padding: var(--qm-space-1);
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-radius: 999px;
+  border-radius: var(--qm-radius-lg);
   list-style: none;
 }
 
@@ -349,7 +347,7 @@ button[aria-disabled='true'] {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
-  padding: 0 1.125rem;
+  padding: 0 0.75rem;
   border-radius: 999px;
   font-size: var(--qm-text-sm);
   white-space: nowrap;
@@ -405,9 +403,22 @@ button[aria-disabled='true'] {
     position: absolute;
     top: 1.375rem;
     left: 50%;
+    width: max-content;
     max-width: calc(100% - 28rem);
     margin: 0;
     transform: translateX(-50%);
+  }
+
+  /* No room for a second row here: past the limit (several modules in maintenance) it scrolls, with a scrollbar. */
+  .qm-app-nav ul {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+}
+
+@media (min-width: 80rem) {
+  .qm-app-nav a {
+    padding-inline: 1.125rem;
   }
 }
 

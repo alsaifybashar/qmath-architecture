@@ -30,4 +30,4 @@ In-session work must meet the same bar as a factory attempt (`factory/src/worker
 
 ## 5. Commit and PR
 - Commit messages start with `<ID>: `. The PR title is `<ID>: <title>`, and the body lists the SRS IDs, the ADRs, the `done_when` text, and the gates that ran and their results.
-- Never merge. The user merges, and the factory records the task as done on its next `sync`.
+- Never merge. The user merges a task built this way; only the development loop (`factory-drive`) merges its own PRs (ADR-0056).

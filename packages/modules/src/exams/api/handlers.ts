@@ -16,7 +16,7 @@ import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/s
 import type { ModuleDb } from '../../db.js';
 import { enqueueAiGrading } from '../ai/drain.js';
 import { GRACE_MS, isExpired, parseExamStart, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
-import { checkAnswer, gradeRequestOf, iso, maxScoreOf, parseAnswerBody, settleVerdict, solutionOf, toAttempt, toTemplate } from '../domain/grading.js';
+import { checkAnswer, gradeRequestOf, iso, maxScoreOf, parseAnswerBody, parseAnswerSave, settleVerdict, solutionOf, toAttempt, toTemplate } from '../domain/grading.js';
 import type { Checked, Locale } from '../domain/grading.js';
 import * as repo from '../repo/exams-repo.js';
 import type { SymbolicGrader } from '../symbolic/grader.js';
@@ -250,13 +250,14 @@ export function createExamsApi(deps: ExamsApiDeps) {
   const saveExamAnswer: ExamsHandler<{ attemptId: string; questionId: string }> = async (request, _ctx, { attemptId, questionId }) => {
     const { identity, actor } = await authenticate(request);
     requireIds(attemptId, questionId);
-    const answer = parseAnswerBody(parseJsonBody(await readBody(request)));
+    const { answer, typedAgoMs } = parseAnswerSave(parseJsonBody(await readBody(request)));
     await deps.db.run(actor, async (tx) => {
       const item = await repo.itemForSave(tx, identity.qmathUserId, attemptId, questionId);
       if (!item) throw problems.notFound();
       if (item.status !== 'ACTIVE' || isExpired(item, now())) throw problems.examClosed();
       checkAnswer(item, answer);
-      await repo.saveAnswer(tx, identity.qmathUserId, attemptId, questionId, answer);
+      const newer = await repo.saveAnswer(tx, identity.qmathUserId, attemptId, questionId, answer, typedAgoMs);
+      if (newer) throw problems.conflict({ detail: 'A newer answer is already saved', extra: { answer: newer.answer } });
     }).catch((error: unknown) => {
       // exams.guard_student_writes closes the attempt by the database clock; a save racing the close lands here.
       const { code, message } = error as { code?: string; message?: string };

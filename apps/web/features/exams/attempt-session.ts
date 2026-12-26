@@ -1,5 +1,5 @@
-import { clearLocal, drainSaves, loadLocal, notSavedReason, sameAnswer, saveLocal, toAnswer, toDraft, unsentScope, type Draft } from './answers';
-import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamQuestion, type ExamState, type Problem } from './api';
+import { clearLocal, drainSaves, isStale, loadLocal, notSavedReason, sameAnswer, saveLocal, toAnswer, toDraft, unsentScope, type Draft } from './answers';
+import { examsApi, forgetKeyOn, idempotencyKey, SAVE_TIMEOUT_MS, type ApiResult, type ExamQuestion, type ExamState, type Problem } from './api';
 import { endsAt } from './clock';
 
 const SAVE_DEBOUNCE_MS = 800;
@@ -15,6 +15,8 @@ export interface AttemptView {
   drafts: Record<string, Draft>;
   onServer: ReadonlySet<string>;
   refused: ReadonlySet<string>;
+  /** Questions whose draft gave way to a newer answer, saved in another tab or on another device. */
+  replaced: ReadonlySet<string>;
   sync: 'saved' | 'saving' | 'unsaved' | 'signedOut';
   /** Being submitted: what is typed now would not be graded. */
   locked: boolean;
@@ -22,6 +24,13 @@ export interface AttemptView {
 }
 
 export type Question = 'submit' | 'notSaved' | 'saveFailed';
+
+interface Pending {
+  answer: unknown;
+  typedAt: number;
+}
+
+const without = (set: ReadonlySet<string>, id: string) => new Set([...set].filter((other) => other !== id));
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -35,13 +44,13 @@ export function createAttemptSession(
   onClosed: () => void,
   { api = examsApi, storage }: { api?: Pick<typeof examsApi, 'state' | 'save' | 'submit'>; storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> } = {},
 ) {
-  let view: AttemptView = { drafts: {}, onServer: new Set(), refused: new Set(), sync: 'saved', locked: false };
+  let view: AttemptView = { drafts: {}, onServer: new Set(), refused: new Set(), replaced: new Set(), sync: 'saved', locked: false };
   let questions: ExamQuestion[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let saving: Promise<void> = Promise.resolve();
   let closed = false;
   let expired = false;
-  const pending = new Map<string, unknown>();
+  const pending = new Map<string, Pending>();
   const listeners = new Set<() => void>();
   const scope = unsentScope(attemptId);
 
@@ -87,15 +96,41 @@ export function createAttemptSession(
   const reasonFor = (questionId: string) => notSavedReason(typeOf(questionId), view.drafts[questionId], view.onServer.has(questionId), view.refused.has(questionId));
   const notSaved = () => questions.map((q) => q.questionId).filter((id) => reasonFor(id) !== undefined);
 
+  /** Saves one answer. Runs its follow-up at once, so an edit made meanwhile is always told apart from the sent answer. */
+  async function saveOne(questionId: string, sent: Pending) {
+    const sentAt = Date.now();
+    const result = await api.save(attemptId, questionId, sent.answer, Math.max(0, sentAt - sent.typedAt));
+    const next = pending.get(questionId);
+    if (isStale(result)) {
+      store((s) => {
+        // Another tab may have stored a newer draft.
+        if ((s.get(questionId)?.typedAt ?? 0) <= sent.typedAt) s.delete(questionId);
+      });
+      set({ onServer: new Set([...view.onServer, questionId]), refused: without(view.refused, questionId) });
+      if (next === sent) {
+        set({ drafts: { ...view.drafts, [questionId]: toDraft(result.problem.extra.answer) }, replaced: new Set([...view.replaced, questionId]) });
+      }
+    } else if (next !== undefined && next !== sent) {
+      // The server dates the sent answer by its arrival, so after a slow request it could look newer than this edit.
+      const typedAt = Math.max(next.typedAt, Math.min(Date.now(), sentAt + SAVE_TIMEOUT_MS));
+      pending.set(questionId, { ...next, typedAt });
+      store((s) => {
+        const draft = s.get(questionId);
+        if (draft?.typedAt === next.typedAt) s.set(questionId, { ...draft, typedAt });
+      });
+    }
+    return result;
+  }
+
   async function saveAll(): Promise<void> {
     clearTimeout(timer);
     if (closed) return;
     if (pending.size === 0) return set({ sync: 'saved' });
     set({ sync: 'saving' });
     const sent = new Map<string, unknown>();
-    const outcomes = await drainSaves(pending, (questionId, answer) => {
-      sent.set(questionId, answer);
-      return api.save(attemptId, questionId, answer);
+    const outcomes = await drainSaves(pending, (questionId, next) => {
+      sent.set(questionId, next.answer);
+      return saveOne(questionId, next);
     });
     const onServer = new Set(view.onServer);
     const refused = new Set(view.refused);
@@ -168,7 +203,8 @@ export function createAttemptSession(
       const answers = Object.fromEntries(Object.entries(loaded.body.answers).map(([id, answer]) => [id, toDraft(answer)]));
       for (const { questionId, type } of questions) {
         const answer = toAnswer(type, unsent.get(questionId));
-        if (answer !== undefined) pending.set(questionId, answer);
+        // A draft stored without its time may be older than the server's answer, so it is sent as the oldest: it counts only where there is none.
+        if (answer !== undefined) pending.set(questionId, { answer, typedAt: unsent.get(questionId)?.typedAt ?? 0 });
       }
       set({ loaded, drafts: { ...answers, ...Object.fromEntries(unsent) }, onServer: new Set(Object.keys(answers)), end: endsAt(loaded.body.remainingSec) });
       if (pending.size > 0) void flush();
@@ -187,18 +223,19 @@ export function createAttemptSession(
 
     change({ questionId, type }: ExamQuestion, draft: Draft) {
       if (view.locked || closed) return;
-      set({ drafts: { ...view.drafts, [questionId]: draft }, refused: new Set([...view.refused].filter((id) => id !== questionId)) });
+      set({ drafts: { ...view.drafts, [questionId]: draft }, refused: without(view.refused, questionId), replaced: without(view.replaced, questionId) });
+      const typedAt = Date.now();
       const answer = toAnswer(type, draft);
       store((s) => {
         if (answer === undefined && reasonFor(questionId) === undefined) s.delete(questionId);
-        else s.set(questionId, draft);
+        else s.set(questionId, { ...draft, typedAt });
       });
       if (answer === undefined) {
         // Else the "1" of a "1/3" being typed would still be sent, and graded.
         pending.delete(questionId);
         return;
       }
-      pending.set(questionId, answer);
+      pending.set(questionId, { answer, typedAt });
       set({ sync: 'saving' });
       clearTimeout(timer);
       timer = setTimeout(() => void flush(), SAVE_DEBOUNCE_MS);
@@ -210,9 +247,12 @@ export function createAttemptSession(
       const known = new Set(notSaved());
       if (!ask(known.size > 0 ? 'notSaved' : 'submit')) return;
       set({ locked: true, submitProblem: undefined });
+      const { replaced } = view;
       await flush();
       // The time ran out meanwhile: timeUp takes over.
       if (closed || expired) return;
+      // An answer on the page just changed: the student sees it before anything is submitted.
+      if (view.replaced !== replaced) return set({ locked: false });
       // Asked of the state after every save, so a refusal of a save already on its way counts too.
       if ([...pending.keys(), ...notSaved()].some((id) => !known.has(id)) && !ask('saveFailed')) return set({ locked: false });
       await post();

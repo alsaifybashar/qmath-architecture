@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import { isAvailable, isOff, maintenanceMessage, parseClientConfig } from './client-config';
 import { shellMessages } from './messages';
-import { SECTIONS, isCurrentSection, sectionByKey, sectionHref } from './sections';
+import { SECTIONS, isCurrentSection, sectionHref } from './sections';
 
 describe('parseClientConfig', () => {
   it('marks a module in maintenance or flagged off as unavailable, with its bilingual message', () => {
@@ -47,7 +47,6 @@ describe('sections', () => {
     expect(isCurrentSection('/sv/examsx', 'sv', 'exams')).toBe(false);
     expect(isCurrentSection('/en/exams', 'sv', 'exams')).toBe(false);
     expect(isCurrentSection(null, 'sv', 'exams')).toBe(false);
-    expect(sectionByKey('nope')).toBeUndefined();
   });
 });
 

@@ -17,9 +17,12 @@ let storage: ReturnType<typeof memoryStorage>;
 let answers: Record<string, unknown>;
 let status: ExamState['status'];
 let remainingSec: number;
-const save = vi.fn<(attemptId: string, questionId: string, answer: unknown) => Promise<ApiResult<undefined>>>();
+const save = vi.fn<(attemptId: string, questionId: string, answer: unknown, typedAgoMs: number) => Promise<ApiResult<undefined>>>();
 const submit = vi.fn(async () => ({ ok: true as const, status: 200, body: { attemptId: 'A', gradingStatus: 'COMPLETE' as const, items: [] } }));
-const unsent = () => loadLocal(unsentScope('A'), storage);
+const stored = () => loadLocal(unsentScope('A'), storage);
+/** The stored drafts without their times. */
+const unsent = () => Object.fromEntries(Object.entries(stored()).map(([id, { typedAt: _, ...draft }]) => [id, draft]));
+const newer = (answer: unknown): ApiResult<undefined> => ({ ok: false, problem: { status: 409, code: 'CONFLICT', extra: { answer } } });
 const yes = () => vi.fn<(question: Question) => boolean>(() => true);
 
 async function open() {
@@ -140,7 +143,7 @@ describe('drafts on this device', () => {
     expect(unsent()).toEqual({ Q1: { text: '6' } });
     save.mockClear();
     await open();
-    expect(save).toHaveBeenCalledWith('A', 'Q1', 6);
+    expect(save).toHaveBeenCalledWith('A', 'Q1', 6, expect.any(Number));
   });
 
   it('takes a draft of the previous version only where the server has no answer', async () => {
@@ -151,6 +154,167 @@ describe('drafts on this device', () => {
     expect(session.view().drafts).toEqual({ Q1: { text: '7' }, Q2: { text: 'x' } });
     expect(answers).toEqual({ Q1: 7, Q2: 'x' });
     expect(loadLocal('A', storage)).toEqual({});
+  });
+});
+
+describe('a newer answer from another device or tab', () => {
+  /** The server's rule (exams-repo.ts, saveAnswer), with `latency` ms to the server and nothing back while `lost`. */
+  function server() {
+    const net = { latency: 0, lost: false };
+    const answeredAt: Record<string, number> = {};
+    const put = (questionId: string, answer: unknown, typedAt: number) => {
+      if (answeredAt[questionId] !== undefined && answeredAt[questionId] > typedAt && answers[questionId] !== answer) return newer(answers[questionId]);
+      answers[questionId] = answer;
+      answeredAt[questionId] = Math.max(typedAt, answeredAt[questionId] ?? 0);
+      return saved;
+    };
+    save.mockImplementation(async (_, questionId, answer, typedAgoMs) => {
+      const { latency, lost } = net;
+      await new Promise((done) => setTimeout(done, latency));
+      const result = put(questionId, answer, Date.now() - typedAgoMs);
+      return lost ? fail(0) : result;
+    });
+    return { net, put };
+  }
+
+  it('sends how long ago the answer was typed, also after a reload', async () => {
+    save.mockResolvedValue(fail(0));
+    const { type } = await open();
+    type(Q1, '5');
+    await vi.advanceTimersByTimeAsync(800);
+    expect(save).toHaveBeenLastCalledWith('A', 'Q1', 5, 800);
+    await vi.advanceTimersByTimeAsync(59_200);
+    save.mockClear();
+    await open();
+    expect(save).toHaveBeenCalledWith('A', 'Q1', 5, 60_000);
+  });
+
+  it.each(['reconnects', 'reloads'])('wins over an unsent older one when this device %s: shown, said once, not sent again', async (how) => {
+    save.mockResolvedValue(fail(0));
+    const first = await open();
+    first.type(Q1, '5');
+    await vi.advanceTimersByTimeAsync(2_000);
+    server().put('Q1', 7, Date.now());
+    const { session, onClosed } = how === 'reloads' ? await open() : first;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(session.view()).toMatchObject({ drafts: { Q1: { text: '7' } }, sync: 'saved', locked: false });
+    expect([...session.view().replaced]).toEqual(['Q1']);
+    expect(session.notSaved()).toEqual([]);
+    expect(answers).toEqual({ Q1: 7 });
+    expect(unsent()).toEqual({});
+    expect(onClosed).not.toHaveBeenCalled();
+    save.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(save).not.toHaveBeenCalled();
+    session.change(Q1, { text: '8' });
+    expect(session.view().replaced.size).toBe(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(answers).toEqual({ Q1: 8 });
+  });
+
+  it('also wins over a draft stored without its time, which still fills an empty answer', async () => {
+    const { put } = server();
+    put('Q1', 7, Date.now());
+    saveLocal(unsentScope('A'), { Q1: { text: '5' }, Q2: { text: 'x' } }, storage);
+    const { session } = await open();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(answers).toEqual({ Q1: 7, Q2: 'x' });
+    expect(session.view().drafts).toMatchObject({ Q1: { text: '7' }, Q2: { text: 'x' } });
+    expect([...session.view().replaced]).toEqual(['Q1']);
+    expect(unsent()).toEqual({});
+  });
+
+  it.each([
+    ['is slow', false],
+    ['loses its response', true],
+  ])('does not mistake an edit typed during a save that %s for an old one', async (_, lost) => {
+    const { net } = server();
+    Object.assign(net, { latency: 5_000, lost });
+    const { session, type } = await open();
+    type(Q1, '5');
+    await vi.advanceTimersByTimeAsync(1_000);
+    type(Q1, '6');
+    Object.assign(net, { latency: 0, lost: false });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(answers).toEqual({ Q1: 6 });
+    expect(session.view()).toMatchObject({ drafts: { Q1: { text: '6' } }, sync: 'saved' });
+    expect(session.view().replaced.size).toBe(0);
+    expect(unsent()).toEqual({});
+  });
+
+  it('dates an edit no later than the save timeout when the device sleeps during a save', async () => {
+    let wake: (r: ApiResult<undefined>) => void = () => undefined;
+    save.mockImplementationOnce(() => new Promise((resolve) => (wake = resolve)));
+    const { type } = await open();
+    type(Q1, '5');
+    await vi.advanceTimersByTimeAsync(800);
+    type(Q1, '6');
+    const sentAt = Date.now();
+    vi.setSystemTime(sentAt + 3_600_000);
+    save.mockResolvedValue(fail(0));
+    wake(fail(0));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stored()['Q1']).toEqual({ text: '6', typedAt: sentAt + 10_000 });
+  });
+
+  it('says nothing when a lost save is sent again', async () => {
+    const { net } = server();
+    Object.assign(net, { latency: 5_000, lost: true });
+    const { session, type } = await open();
+    type(Q1, '5');
+    await vi.advanceTimersByTimeAsync(1_000);
+    Object.assign(net, { latency: 0, lost: false });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(session.view()).toMatchObject({ drafts: { Q1: { text: '5' } }, sync: 'saved' });
+    expect(session.view().replaced.size).toBe(0);
+  });
+
+  it.each([
+    ['6', { Q1: 6 }],
+    ['', { Q1: 7 }],
+  ])('keeps the field as edited (%j) when the older answer is refused meanwhile', async (text, after) => {
+    let answerFirst: (r: ApiResult<undefined>) => void = () => undefined;
+    save.mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)));
+    const { session, type } = await open();
+    type(Q1, '5');
+    await vi.advanceTimersByTimeAsync(1_000);
+    answers['Q1'] = 7;
+    type(Q1, text);
+    answerFirst(newer(7));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(session.view().drafts['Q1']).toEqual({ text });
+    expect(session.view().replaced.size).toBe(0);
+    expect(session.reasonFor('Q1')).toBe(text === '' ? 'empty' : undefined);
+    expect(answers).toEqual(after);
+  });
+
+  it("leaves another tab's newer draft on the device", async () => {
+    save.mockResolvedValue(fail(0));
+    const [one, two] = [await open(), await open()];
+    one.type(Q1, '5');
+    await vi.advanceTimersByTimeAsync(1_000);
+    two.type(Q1, '6');
+    save.mockImplementation(async (_, _q, answer) => (answer === 5 ? newer(7) : fail(0)));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(one.session.view().drafts['Q1']).toEqual({ text: '7' });
+    expect(unsent()).toEqual({ Q1: { text: '6' } });
+  });
+
+  it('stops a submit when it replaces an answer on the page, but not the submit at time-up', async () => {
+    save.mockResolvedValue(newer(7));
+    const { session, onClosed, type } = await open();
+    type(Q1, '5');
+    await session.submit(yes());
+    expect(session.view()).toMatchObject({ locked: false, drafts: { Q1: { text: '7' } } });
+    expect(submit).not.toHaveBeenCalled();
+    await session.submit(yes());
+    expect(onClosed).toHaveBeenCalledTimes(1);
+
+    const late = await open();
+    late.type(Q1, '5');
+    await late.session.timeUp();
+    expect(late.onClosed).toHaveBeenCalledTimes(1);
   });
 });
 

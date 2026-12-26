@@ -17,6 +17,11 @@
  *                                task with --pr, and wait for human merges; stops on budget, pause,
  *                                FAILED-only boards or --max attempts
  *
+ * The development loop (ADR-0056, skill factory-drive). State comes from GitHub, not from the store:
+ *   next [--lanes n] [--running id,...]   JSON: tasks to start, PRs in review, blocked tasks, answers
+ *   prompt <id>                           The full brief for the agent that builds the task
+ *   check <id> --dir <worktree>           Scope check, acceptance commands and secret scan on the task branch
+ *
  * Store: --store file:<path> (default file:.factory-state/state.json).
  */
 import { existsSync, writeFileSync } from "node:fs";
@@ -31,6 +36,10 @@ import type { TaskStatus } from "../types.js";
 import { mermaid } from "./graph.js";
 import { runLocal } from "./run-local.js";
 import { auto } from "./auto.js";
+import { checkBranch } from "./check.js";
+import { planNext, readGitHub } from "./next.js";
+import { git } from "../worker/exec.js";
+import { rolePrompt, taskPrompt } from "../worker/prompt.js";
 import { ghCli, syncFromGitHub } from "../github/sync.js";
 
 export const REPO_ROOT = resolve(import.meta.dirname, "../../..");
@@ -78,12 +87,44 @@ async function main(argv: string[]) {
       "max-cost": { type: "string" },
       poll: { type: "string" },
       "idle-hours": { type: "string" },
+      lanes: { type: "string", default: "3" },
+      running: { type: "string", default: "" },
+      dir: { type: "string" },
       once: { type: "boolean", default: false },
     },
   });
   const [cmd, id] = positionals;
 
+  const specOf = (taskId: string | undefined) => {
+    const spec = load().tasks.find((t) => t.id === taskId);
+    if (!spec) throw new Error(`${cmd} needs a task id from the backlog`);
+    return spec;
+  };
+
   switch (cmd) {
+    case "next": {
+      const lanes = Number(values.lanes);
+      if (!Number.isInteger(lanes) || lanes < 1) throw new Error("--lanes must be a whole number above 0");
+      const { tasks: specs } = load();
+      if (validateBacklog(specs, REPO_ROOT).errors.length) throw new Error("backlog is invalid; run `factory validate`");
+      const running = values.running!.split(",").filter(Boolean);
+      const unknown = running.filter((r) => !specs.some((s) => s.id === r));
+      if (unknown.length) throw new Error(`--running names unknown tasks: ${unknown.join(", ")}`);
+      git(REPO_ROOT, "fetch", "-q", "origin", "main");
+      const migrations = git(REPO_ROOT, "ls-tree", "--name-only", "origin/main", "supabase/migrations/").split("\n");
+      console.log(JSON.stringify(planNext({ specs, lanes, running, migrations, ...readGitHub(ghCli(REPO_ROOT)) }), null, 2));
+      return;
+    }
+    case "prompt": {
+      const spec = specOf(id);
+      console.log(`${rolePrompt(join(REPO_ROOT, "factory"), spec.role)}\n\n${taskPrompt(REPO_ROOT, spec, { attempt: 1 })}`);
+      return;
+    }
+    case "check": {
+      if (!values.dir) throw new Error("check needs --dir <worktree>");
+      if (!(await checkBranch(specOf(id), resolve(values.dir)))) process.exit(1);
+      return;
+    }
     case "validate": {
       const { tasks } = load();
       const r = validateBacklog(tasks, REPO_ROOT);
