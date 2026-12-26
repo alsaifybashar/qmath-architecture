@@ -28,10 +28,16 @@ const question = (section: string) => ({
 });
 type Question = ReturnType<typeof question>;
 
-const lesson = (file: string, lang: 'en' | 'sv') => ({ title: field(sections(file, 'Lesson')[0] ?? '', `Title (${lang})`), intro: sections(file, `Body (${lang})`)[0]?.split('\n')[0] ?? '' });
+const lesson = (file: string, lang: 'en' | 'sv') => {
+  const body = sections(file, `Body (${lang})`)[0] ?? '';
+  return { title: field(sections(file, 'Lesson')[0] ?? '', `Title (${lang})`), intro: body.split('\n')[0] ?? '', formula: /^:::formula (.+)$/m.exec(body)?.[1] ?? '' };
+};
 const EXERCISES = sections('lesson-1.txt', 'Exercise').map(question);
 const EXAM_QUESTIONS = sections('exam-questions.txt', 'Exam question').map(question);
 const EXAM_TITLE = field(sections('exam.txt', 'Exam')[0] ?? '', 'Title (en)');
+const LESSONS = ['lesson-1.txt', 'lesson-2.txt'];
+/** The topics a student can practise, in English. */
+const TOPICS = [...new Set(LESSONS.flatMap((file) => sections(file, 'Exercise')).flatMap((q) => field(q, 'Topics').split(';').map((t) => t.split(' / ')[1]?.trim() ?? '')))].sort();
 /** One per lesson and language, one per question, and the exam. */
 const VERSIONS = 2 * 2 + sections('lesson-1.txt', 'Exercise').length + sections('lesson-2.txt', 'Exercise').length + EXAM_QUESTIONS.length + 1;
 
@@ -249,5 +255,81 @@ test.describe('full chain: import → review → publish → lesson → exam →
     expect((await postInternal(stack, 'jobs', 'adaptive-reconcile')).status).toBe(200);
     await student.goto('/en/dashboard');
     await see(student.getByRole('region', { name: 'Progress over time' })).toContainText('% mastery');
+  });
+
+  // The steps below come last, so that nothing they do can change the points, streak and next lesson checked above.
+  test('student: with every API down, the formula sheet opens from the course page and prints, in both languages', async () => {
+    await student.route('**/api/**', (route) => route.abort());
+    try {
+      for (const [lang, sheet, print] of [
+        ['en', 'Formula sheet', 'Print'],
+        ['sv', 'Formelblad', 'Skriv ut'],
+      ] as const) {
+        await student.goto(`/${lang}/courses/${courseId}`);
+        await student.getByRole('link', { name: sheet, exact: true }).click();
+        await see(student.getByRole('heading', { level: 1, name: `${sheet}: ${COURSE[lang]}`, exact: true })).toBeVisible();
+        const lessons = LESSONS.map((file) => lesson(file, lang));
+        for (const { title, formula } of lessons) {
+          const box = student.getByRole('region', { name: title, exact: true }).getByRole('figure', { name: formula, exact: true });
+          await see(box).toBeVisible();
+          await expect(box.locator('.katex').first()).toBeVisible();
+          await expect(box.locator('.katex-error')).toHaveCount(0);
+        }
+
+        await student.evaluate(() => {
+          window.print = () => document.documentElement.setAttribute('data-printed', '');
+        });
+        await student.getByRole('button', { name: print, exact: true }).click();
+        await see(student.locator('html[data-printed]')).toHaveCount(1);
+
+        // The second lesson: a link that always led to the first would pass otherwise.
+        const title = lessons[1]?.title ?? '';
+        await student.getByRole('link', { name: title, exact: true }).click();
+        await see(student.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+      }
+    } finally {
+      await student.unroute('**/api/**');
+    }
+  });
+
+  test('student: the course chosen for an exam date reaches the dashboard, and stays when the title changes', async () => {
+    const due = new Date();
+    due.setDate(due.getDate() + 9);
+    due.setHours(12, 0, 0, 0);
+    /** Counted again for each look at the dashboard, so a run over midnight passes. Rounded for a change to summer or winter time. */
+    const daysLeft = () => Math.round((due.getTime() - new Date().setHours(12, 0, 0, 0)) / 86_400_000);
+    const seeReadiness = async (title: string) => {
+      const card = student.getByRole('region', { name: 'Exam readiness' });
+      await expect(async () => {
+        await student.goto('/en/dashboard');
+        await expect(card.getByText(`${daysLeft()} days left`, { exact: true })).toBeVisible({ timeout: 15_000 });
+      }).toPass(SETTLE);
+      await expect(card).toContainText(title);
+      const topics = card.locator(`a[href^="/en/practice/${courseId}/"]`);
+      await see(topics).toHaveCount(TOPICS.length);
+      expect((await topics.allTextContents()).sort()).toEqual(TOPICS);
+      // Folded under "Change course", so the card does not ask for it.
+      await expect(card.getByRole('combobox')).toHaveCount(0);
+    };
+
+    const [title, renamed] = ['Written exam', 'Resit in June'];
+    await student.goto('/en/planner');
+    const form = student.getByRole('region', { name: 'Add to planner' });
+    await form.getByLabel('Type').selectOption({ label: 'Exam date' });
+    await form.getByLabel('Title').fill(title);
+    await form.getByLabel('Date and time').fill(`${due.toLocaleDateString('sv-SE')}T12:00`);
+    await form.getByLabel('Course (optional)').selectOption({ label: COURSE.en });
+    await form.getByRole('button', { name: 'Add', exact: true }).click();
+    const items = student.getByRole('region', { name: 'Coming up' });
+    await see(items.getByRole('button', { name: `Edit: ${title}` })).toBeVisible();
+    await seeReadiness(title);
+
+    await student.goto('/en/planner');
+    await items.getByRole('button', { name: `Edit: ${title}` }).click();
+    await see(items.getByLabel('Course (optional)')).toHaveValue(courseId);
+    await items.getByLabel('Title').fill(renamed);
+    await items.getByRole('button', { name: 'Save', exact: true }).click();
+    await see(items.getByRole('button', { name: `Edit: ${renamed}` })).toBeVisible();
+    await seeReadiness(renamed);
   });
 });
