@@ -217,6 +217,8 @@ export interface components {
             title: string;
             /** @description The topics of the course that a published item uses (in either language), named in this locale, to show a topicId from adaptive by name. Absent in a file written before topics had names. */
             topics?: {
+                /** @description Whether a free exercise on the topic is live in this locale, in a free live lesson of the course, so every student can open it. Absent in a file written before the field existed: then it is not known. */
+                hasExercises?: boolean;
                 title: string;
                 topicId: components["schemas"]["Id"];
             }[];

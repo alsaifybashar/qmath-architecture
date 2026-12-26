@@ -84,7 +84,7 @@ describe.skipIf(url === undefined)('a CMS topic from the console to the dashboar
       // The topic's only exercise is attempted, so there is nothing left to recommend (ADR-0055).
       expect(dashboard.topRecommendation).toBeUndefined();
       const topics = () => (JSON.parse(files.get('sv/catalog.json') ?? '{}') as Catalog).courses.find((c) => c.courseId === courseId)?.topics;
-      expect(topics()).toEqual([{ topicId, title: 'Gränsvärden' }]);
+      expect(topics()).toEqual([{ topicId, title: 'Gränsvärden', hasExercises: true }]);
 
       await cms.unpublishItem(approver, exerciseId, { correlationId: 'corr-topic-names' });
       expect((await publish()).succeeded).toBe(1);
