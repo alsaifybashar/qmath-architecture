@@ -14,6 +14,8 @@ sed -e "s/^project_id = .*/project_id = \"$PROJECT_ID\"/" \
     supabase/config.toml > "$STACK/supabase/config.toml"
 printf '\n[studio]\nport = 55323\n\n[local_smtp]\nport = 55324\n' >> "$STACK/supabase/config.toml"
 ln -sfn "$PWD/supabase/migrations" "$STACK/supabase/migrations"
+# Copied: the CLI refuses a mail template outside its project folder.
+rm -rf "$STACK/supabase/templates" && cp -r supabase/templates "$STACK/supabase/templates"
 
 sb start
 # A stack that already ran keeps its database, so `start` alone would leave out newer migrations.
