@@ -298,7 +298,7 @@ describe.skipIf(url === undefined)('adaptive GDPR export and erasure against Pos
       expect((await consume()).body).toMatchObject({ read: 1, handled: 1 });
       expect(written.map((w) => w.key)).toEqual([`staging/${exportId}/adaptive.json`]);
       const part = JSON.parse(written[0]?.body as string) as Record<string, unknown>;
-      expect(part).toMatchObject({ module: 'adaptive', mastery: [{ topic_id: T1 }], attemptedExercises: [{ exercise_id: E1 }], topicReviews: [{ topic_id: T1, review_days: 1 }], tier: { tier: 'premium' }, dashboard: { current_streak: 2 } });
+      expect(part).toMatchObject({ module: 'adaptive', mastery: [{ topic_id: T1 }], attemptedExercises: [{ exercise_id: E1 }], practiceDays: [{ topic_id: T1, failed: true }], tier: { tier: 'premium' }, dashboard: { current_streak: 2 } });
       expect(written[0]?.body).not.toContain(B);
       const ready = await owner.query<{ envelope: unknown }>("select envelope from adaptive.outbox where detail_type = 'gdpr.export.part.ready'");
       expect(ready.rows.map((r) => assertPublishable('adaptive', r.envelope).data)).toEqual([
@@ -320,7 +320,7 @@ describe.skipIf(url === undefined)('adaptive GDPR export and erasure against Pos
               + (select count(*) from adaptive.recommendations where user_id = $1) + (select count(*) from adaptive.dashboard_summary where user_id = $1)
               + (select count(*) from adaptive.tier_projection where user_id = $1) + (select count(*) from adaptive.exam_summaries where user_id = $1)
               + (select count(*) from adaptive.idempotency_keys where user_id = $1) + (select count(*) from adaptive.attempted_exercises where user_id = $1)
-              + (select count(*) from adaptive.topic_reviews where user_id = $1) as n,
+              + (select count(*) from adaptive.practice_days where user_id = $1) as n,
                 (select count(*)::int from adaptive.tombstones where user_id = $1) as tombstone`,
         [A],
       );
@@ -331,7 +331,7 @@ describe.skipIf(url === undefined)('adaptive GDPR export and erasure against Pos
           erasureRequestId,
           userId: A,
           module: 'adaptive',
-          deletedCounts: expect.objectContaining({ mastery: 1, habits: 1, recommendations: 2, dashboard_summary: 1, tier_projection: 1, attempted_exercises: 1, topic_reviews: 1, idempotency_keys: 1 }),
+          deletedCounts: expect.objectContaining({ mastery: 1, habits: 1, recommendations: 2, dashboard_summary: 1, tier_projection: 1, attempted_exercises: 1, practice_days: 1, idempotency_keys: 1 }),
         },
       ]);
       expect(completed[0]?.meta).toMatchObject({ causationId: deleted.meta.eventId });

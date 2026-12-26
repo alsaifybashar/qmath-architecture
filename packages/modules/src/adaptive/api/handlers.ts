@@ -15,9 +15,9 @@ import {
   strengthsAndWeaknesses,
   studyHabits,
 } from '../domain/learner.js';
-import { reviewDate, stockholmDate } from '../engine/review.js';
+import { reviewDates, stockholmDate } from '../engine/review.js';
 import * as repo from '../repo/adaptive-repo.js';
-import type { MasteryRow, RecommendationRow, ReviewRow } from '../repo/adaptive-repo.js';
+import type { MasteryRow, RecommendationRow } from '../repo/adaptive-repo.js';
 
 const MODULE = 'adaptive';
 const HEADERS = { 'cache-control': 'private, no-store' };
@@ -105,16 +105,13 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
    * The practised topics that return today or were due earlier, longest due first, with exercises to practise them. Content
    * decides which of those the student can open, so the page checks them and shows the first few topics (ADR-0055).
    */
-  async function reviewToday(rows: ReviewRow[]) {
+  async function reviewToday(reviewOn: ReadonlyMap<string, string>) {
     const today = stockholmDate(now());
-    const due = rows
-      .map((r) => ({ topicId: r.topic_id, on: reviewDate(r.last_practice_at, r.review_days) }))
-      .filter((t) => t.on <= today)
-      .sort((a, b) => a.on.localeCompare(b.on));
+    const due = [...reviewOn].filter(([, on]) => on <= today).sort((a, b) => a[1].localeCompare(b[1])).map(([topicId]) => topicId);
     if (due.length === 0) return [];
-    const exercises = await deps.db.run(system, (tx) => repo.topicExercises(tx, due.map((t) => t.topicId)));
+    const exercises = await deps.db.run(system, (tx) => repo.topicExercises(tx, due));
     return due
-      .flatMap(({ topicId }) => {
+      .flatMap((topicId) => {
         const found = exercises.get(topicId);
         return found === undefined ? [] : [{ topicId, ...found }];
       })
@@ -123,19 +120,19 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
 
   const getDashboard: AdaptiveHandler = async (request) => {
     const c = await caller(request);
-    const { recommendations, snoozed, reviews, body: own } = await deps.db.run(c.student, async (tx) => {
-      const [summary, topics, habits, recommendations, snoozed, reviews] = [
+    const { recommendations, snoozed, reviewOn, body: own } = await deps.db.run(c.student, async (tx) => {
+      const [summary, topics, habits, recommendations, snoozed, practised] = [
         await repo.dashboardSummary(tx, c.uid),
         await repo.mastery(tx, c.uid, undefined),
         await repo.habitsLast30(tx, c.uid),
         await repo.recommendations(tx, c.uid, RECOMMENDATIONS),
         await repo.snoozedItems(tx, c.uid),
-        await repo.topicReviews(tx, c.uid),
+        await repo.practiceDays(tx, c.uid),
       ];
       return {
         recommendations,
         snoozed,
-        reviews,
+        reviewOn: reviewDates(practised, new Map(topics.map((t) => [t.topic_id, Number(t.mastery)]))),
         body: {
           progress: progressOf(summary?.summary),
           ...strengthsAndWeaknesses(topics.map(toMastery)),
@@ -144,7 +141,7 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
         },
       };
     });
-    const body = { ...own, reviewToday: await reviewToday(reviews) };
+    const body = { ...own, reviewToday: await reviewToday(reviewOn) };
     const [topRecommendation] = await published(recommendations);
     if (topRecommendation) return ok({ ...body, topRecommendation });
     const recommendationSnoozed = snoozed.length > 0 && (await deps.db.run(system, (tx) => repo.itemCourses(tx, snoozed))).size > 0;

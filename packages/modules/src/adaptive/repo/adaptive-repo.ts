@@ -42,16 +42,17 @@ export async function itemCourses(tx: Sql, itemIds: string[]): Promise<Map<strin
   return new Map(rows.map((r) => [r.item_id, r.course_id]));
 }
 
-export interface ReviewRow {
-  topic_id: string;
-  review_days: number;
-  last_practice_at: string | Date;
-}
-
-/** Every topic the student has practised, with its review interval. */
-export async function topicReviews(tx: Sql, userId: string): Promise<ReviewRow[]> {
-  const { rows } = await tx.query<ReviewRow>(
-    'select topic_id, review_days, last_practice_at from adaptive.topic_reviews where user_id = $1 and last_practice_at is not null order by topic_id',
+/**
+ * The dates the student practised each topic. A topic last practised before these rows existed has none: its last practice
+ * counts as failed, so it comes back the next day.
+ */
+export async function practiceDays(tx: Sql, userId: string): Promise<{ topic_id: string; day: string; failed: boolean }[]> {
+  const { rows } = await tx.query<{ topic_id: string; day: string; failed: boolean }>(
+    `select topic_id, day::text, failed from adaptive.practice_days where user_id = $1
+     union all
+     select topic_id, (source_event_at at time zone 'Europe/Stockholm')::date::text, true from adaptive.mastery m
+      where user_id = $1 and attempts > 0 and not exists (select 1 from adaptive.practice_days p where p.user_id = m.user_id and p.topic_id = m.topic_id)
+      order by topic_id`,
     [userId],
   );
   return rows;
@@ -60,6 +61,8 @@ export async function topicReviews(tx: Sql, userId: string): Promise<ReviewRow[]
 /**
  * For each topic with a published exercise: a course and its 10 newest exercises there. `topic_items` is readable to the
  * system actor only.
+ * shortcut: a topic whose 10 newest exercises are all offline with their lesson is not shown, although an older one may be
+ * open; send more once a topic has that many and content takes more than 50 IDs.
  */
 export async function topicExercises(tx: Sql, topicIds: string[]): Promise<Map<string, { courseId: string; exerciseIds: string[] }>> {
   const { rows } = await tx.query<{ topic_id: string; course_id: string; exercise_ids: string[] }>(

@@ -61,9 +61,6 @@ const graded = (over: Partial<EventData<'exam.graded'>> = {}): EventData<'exam.g
 describe('applyExerciseAttempt', () => {
   const known = (text: string) => {
     if (text.includes('from adaptive.topic_items')) return [{ course_id: COURSE }];
-    if (text.includes('from adaptive.topic_reviews')) {
-      return [{ topic_id: T1, review_days: 1, last_practice_at: null }, { topic_id: T2, review_days: 7, last_practice_at: new Date(NOW - 7 * 86_400_000) }];
-    }
     if (text.includes('for update')) return [{ topic_id: T1, mastery: '0.3000' }, { topic_id: T2, mastery: 0.8 }];
     return [];
   };
@@ -84,7 +81,7 @@ describe('applyExerciseAttempt', () => {
       ],
     });
     expect(find('update adaptive.mastery m')?.values).toEqual([USER, [T1, T2], [m1, m2], [1, 1], AT]);
-    expect(find('update adaptive.topic_reviews')?.values).toEqual([USER, [T1, T2], [5, 14], AT]);
+    expect(find('adaptive.practice_days')?.values).toEqual([USER, [T1, T2], [false, false], AT]);
   });
 
   it('counts a later attempt as activity but not as evidence: the solution was already shown', async () => {
@@ -98,12 +95,11 @@ describe('applyExerciseAttempt', () => {
     expect(mastery[0]?.text).toMatch(/set source_event_at = greatest\(source_event_at, \$3::timestamptz\) where/);
   });
 
-  it('moves the review of a topic on a repeat too, right or wrong, also without a mastery value', async () => {
-    for (const [score, days] of [[1, [1, 14]], [0, [1, 1]]] as const) {
+  it('records a repeat as practice too, right or wrong, without a mastery value', async () => {
+    for (const score of [1, 0]) {
       const { tx, find } = fakeTx(known);
-      await applyExerciseAttempt(tx, attempt({ attemptNo: 2, correct: score === 1, score }), AT);
-      expect(find('insert into adaptive.topic_reviews')?.values).toEqual([USER, [T1, T2]]);
-      expect(find('update adaptive.topic_reviews')?.values).toEqual([USER, [T1, T2], days, AT]);
+      await applyExerciseAttempt(tx, attempt({ attemptNo: 2, topicIds: [T1, 'algebra'], correct: score === 1, score }), AT);
+      expect(find('adaptive.practice_days')?.values).toEqual([USER, [T1], [score === 0], AT]);
       expect(find('insert into adaptive.mastery')).toBeUndefined();
     }
   });
@@ -168,7 +164,7 @@ describe('applyLessonCompleted', () => {
     expect(find('adaptive.habits')?.values).toEqual([USER, AT, 600]);
     expect(find('do nothing')?.values).toEqual([USER, [T1], COURSE, BKT.prior, AT]);
     // Reading is not practice, so the topic does not come back for review.
-    expect(find('adaptive.topic_reviews')).toBeUndefined();
+    expect(find('adaptive.practice_days')).toBeUndefined();
   });
 });
 

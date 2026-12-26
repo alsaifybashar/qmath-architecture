@@ -210,7 +210,7 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       await owner.query('update adaptive.topic_items set unpublished_at = now() where item_id = any($1)', [[E1, E3]]);
       expect(await dueIn(8)).toEqual([t2]);
 
-      // A right repeat a week later: the mastery stays, the interval doubles.
+      // A right repeat a week later: the mastery stays, and the topic returns 6 + 7 days after it.
       const { consume } = consumerFor(db, NOW_MS);
       const repeat = (student: SignedIn, days: number) =>
         event(
@@ -223,8 +223,8 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       await send(owner, repeat(a, 7));
       expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
       expect(await masteryOf(a)).toEqual(before);
-      expect((await owner.query('select review_days from adaptive.topic_reviews where user_id = $1 and topic_id = $2', [a.uid, T2])).rows).toEqual([{ review_days: 14 }]);
-      expect(await dueIn(8)).toEqual([]);
+      expect(await dueIn(19)).toEqual([]);
+      expect(await dueIn(20)).toEqual([t2]);
 
       // The first try was never graded, so the first event is attempt 2: a review, but no mastery. A lesson only read is no review.
       const b = await signIn(owner, NOW_MS, 'lrn03-ungraded');
@@ -233,30 +233,58 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       expect((await consume()).body).toMatchObject({ handled: 2, failed: 0 });
       expect(await masteryOf(b)).toEqual([]);
       expect(await dueIn(2, b)).toEqual([t2]);
-      expect((await owner.query('select topic_id from adaptive.topic_reviews where user_id = $1', [b.uid])).rows).toEqual([{ topic_id: T2 }]);
+      expect((await owner.query('select topic_id from adaptive.practice_days where user_id = $1', [b.uid])).rows).toEqual([{ topic_id: T2 }]);
     } finally {
       await rollback();
     }
   });
 
-  it('gives the same review when a repeat is delivered before the first attempt', async () => {
+  it('stores the same practice in any order of delivery, by Stockholm date', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
       const db = dbFor('adaptive');
-      const a = await signIn(owner, NOW_MS, 'lrn03-order');
-      await seed(owner, db, a);
       const { consume } = consumerFor(db, NOW_MS);
-      const at = (attemptNo: number, score: number, minutes: number) =>
-        event(
-          'exercise.attempted',
-          { userId: a.uid, exerciseId: L1, lessonId: L1, topicIds: [T3], attemptNo, score, maxScore: 1, correct: score === 1 },
-          { occurredAt: new Date(NOW_MS + minutes * 60_000) },
-        );
-      for (const e of [at(2, 0, 5), at(1, 1, 0)]) {
-        await send(owner, e);
-        expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
+      await emptyQueue(owner);
+      await send(owner, event('content.published', { itemId: E1, itemType: 'exercise', courseId: COURSE, topicIds: [T1], version: 1 }));
+      expect((await consume()).body).toMatchObject({ handled: 1 });
+      const practise = (userId: string, [attemptNo, score, at]: readonly [number, number, string]) =>
+        event('exercise.attempted', { userId, exerciseId: E1, lessonId: L1, topicIds: [T1], attemptNo, score, maxScore: 1, correct: score === 1 }, { occurredAt: new Date(at) });
+      const histories = [
+        [[[1, 1, '2026-01-10T10:00:00Z'], [2, 0, '2026-01-10T10:05:00Z']], [['2026-01-10', true]]],
+        [[[1, 0, '2026-01-10T10:00:00Z'], [2, 1, '2026-01-10T10:05:00Z']], [['2026-01-10', true]]],
+        [[[1, 0, '2026-01-10T22:30:00Z'], [2, 1, '2026-01-10T23:30:00Z']], [['2026-01-10', true], ['2026-01-11', false]]],
+      ] as const;
+      for (const [h, [events, expected]] of histories.entries()) {
+        for (const [o, order] of [events, events.toReversed()].entries()) {
+          const userId = id(400 + 2 * h + o);
+          for (const e of order) {
+            await send(owner, practise(userId, e));
+            expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
+          }
+          const { rows } = await owner.query<{ day: string; failed: boolean }>('select day::text, failed from adaptive.practice_days where user_id = $1 order by day', [userId]);
+          expect(rows.map((r) => [r.day, r.failed])).toEqual(expected);
+        }
       }
-      expect((await owner.query('select review_days from adaptive.topic_reviews where user_id = $1 and topic_id = $2', [a.uid, T3])).rows).toEqual([{ review_days: 1 }]);
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('returns a topic practised before its practice days were stored, a day after its last practice', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('adaptive');
+      const a = await signIn(owner, NOW_MS, 'lrn03-legacy');
+      await owner.query(`insert into adaptive.topic_items (item_id, item_type, course_id, topic_ids, version) values ($1, 'exercise', $2, $3, 1)`, [E1, COURSE, [T1, T2]]);
+      await owner.query(
+        `insert into adaptive.mastery (user_id, topic_id, course_id, mastery, attempts, source_event_at) values ($1, $2, $4, 0.9, 1, $5), ($1, $3, $4, 0.3, 0, $5)`,
+        [a.uid, T1, T2, COURSE, new Date(NOW_MS).toISOString()],
+      );
+      const due = async (days: number) =>
+        ((await call(adaptiveApi(db, NOW_MS + days * DAY).getDashboard, '/dashboard', { token: a.token() })).body as { reviewToday: unknown }).reviewToday;
+      expect(await due(0)).toEqual([]);
+      // T2 was only read about, never practised.
+      expect(await due(2)).toEqual([{ topicId: T1, courseId: COURSE, exerciseIds: [E1] }]);
     } finally {
       await rollback();
     }

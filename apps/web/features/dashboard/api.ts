@@ -1,6 +1,6 @@
 import type { AdaptiveComponents } from '@qmath/contracts/api';
 import { practiceHref, type Catalog } from '../lessons/bundles';
-import { practiceApi } from '../practice/practice-set';
+import { call as callApi, type Exercise } from '../exercises/api';
 
 type Schemas = AdaptiveComponents['schemas'];
 export type Dashboard = Schemas['Dashboard'];
@@ -38,21 +38,26 @@ export const dashboardApi = {
 const SHOWN_REVIEWS = 3;
 /** 5 topics of at most 10 exercises: content answers for 50 at a time. */
 const REVIEW_BATCH = 5;
+const REVIEWS_MS = 5_000;
+
+const readExercises = (ids: readonly string[], signal: AbortSignal) =>
+  callApi<{ items: Pick<Exercise, 'exerciseId'>[] }>(`/content/v1/exercises?ids=${ids.map(encodeURIComponent).join(',')}`, { signal });
 
 /**
- * The first due topics with an exercise the student can open. Only content knows that (ADR-0055): an exercise goes offline
- * with its lesson, and may not exist in the student's language. When content is down there is nothing to practise either.
+ * Shows the first due topics with an exercise the student can open, as they are found. Only content knows that (ADR-0055):
+ * an exercise goes offline with its lesson, and may not exist in the student's language. When content is down there is
+ * nothing to practise either. One time limit covers all the calls.
  */
-export async function openReviews(due: readonly Review[], read = practiceApi.exercises): Promise<Review[]> {
+export async function openReviews(due: readonly Review[], show: (found: Review[]) => void, read = readExercises, signal = AbortSignal.timeout(REVIEWS_MS)): Promise<void> {
   const found: Review[] = [];
   for (let i = 0; i < due.length && found.length < SHOWN_REVIEWS; i += REVIEW_BATCH) {
     const batch = due.slice(i, i + REVIEW_BATCH);
-    const exercises = await read(batch.flatMap((t) => t.exerciseIds));
-    if (!exercises.ok) break;
+    const exercises = await read(batch.flatMap((t) => t.exerciseIds), signal);
+    if (!exercises.ok) return;
     const open = new Set(exercises.body.items.map((e) => e.exerciseId));
     found.push(...batch.filter((t) => t.exerciseIds.some((id) => open.has(id))));
+    show(found.slice(0, SHOWN_REVIEWS));
   }
-  return found.slice(0, SHOWN_REVIEWS);
 }
 
 /** Where a "study next" item leads. An exercise has no page of its own, so it opens practice on its topic; without a course, the course list. */

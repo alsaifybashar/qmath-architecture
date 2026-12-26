@@ -2,7 +2,6 @@ import type { EventData } from '@qmath/contracts/events';
 import type { Sql } from '@qmath/events';
 import { ULID } from '../domain/learner.js';
 import { BKT, traceMastery } from './bkt.js';
-import { nextReviewDays } from './review.js';
 
 /** `profile.mastery.updated` data: the topics one event moved. */
 export type MasteryChange = EventData<'profile.mastery.updated'>;
@@ -23,33 +22,13 @@ export async function recordActivity(tx: Sql, userId: string, at: string, second
   );
 }
 
-/** Moves the next review of each practised topic (review.ts). Rows are created, then locked, as in `observe`. */
-async function scheduleReviews(
-  tx: Sql,
-  userId: string,
-  practised: readonly { topicId: string; correct: boolean; mastery?: number }[],
-  occurredAt: string,
-): Promise<void> {
-  const byTopic = new Map(practised.filter((p) => ULID.test(p.topicId)).map((p) => [p.topicId, p]));
-  if (byTopic.size === 0) return;
-  const ids = [...byTopic.keys()];
+/** Marks the Stockholm date of the answer as practised for each topic, failed when any answer that date was wrong (review.ts). */
+async function recordPractice(tx: Sql, userId: string, topicIds: readonly string[], failed: readonly boolean[], occurredAt: string): Promise<void> {
   await tx.query(
-    'insert into adaptive.topic_reviews (user_id, topic_id) select $1, t from unnest($2::text[]) t on conflict (user_id, topic_id) do nothing',
-    [userId, ids],
-  );
-  const { rows } = await tx.query<{ topic_id: string; review_days: number; last_practice_at: string | Date | null }>(
-    `select topic_id, review_days, last_practice_at from adaptive.topic_reviews
-      where user_id = $1 and topic_id = any($2::text[]) order by topic_id for update`,
-    [userId, ids],
-  );
-  const days = rows.flatMap((r) => {
-    const practice = byTopic.get(r.topic_id);
-    return practice ? [nextReviewDays(r.review_days, r.last_practice_at, { ...practice, at: occurredAt })] : [];
-  });
-  await tx.query(
-    `update adaptive.topic_reviews r set review_days = u.days, last_practice_at = greatest(r.last_practice_at, $4::timestamptz)
-       from unnest($2::text[], $3::int[]) as u(topic_id, days) where r.user_id = $1 and r.topic_id = u.topic_id`,
-    [userId, rows.map((r) => r.topic_id), days, occurredAt],
+    `insert into adaptive.practice_days as p (user_id, topic_id, day, failed)
+     select $1, t, ($4::timestamptz at time zone 'Europe/Stockholm')::date, bool_or(f) from unnest($2::text[], $3::boolean[]) as u(t, f) group by t order by t
+     on conflict (user_id, topic_id, day) do update set failed = p.failed or excluded.failed`,
+    [userId, topicIds, failed, occurredAt],
   );
 }
 
@@ -90,14 +69,14 @@ async function observe(
       where m.user_id = $1 and m.topic_id = u.topic_id`,
     [userId, topics.map((t) => t.topicId), topics.map((t) => t.mastery), topics.map((t) => t.correct), occurredAt],
   );
-  await scheduleReviews(tx, userId, topics.map((t) => ({ topicId: t.topicId, correct: t.correct === 1, mastery: t.mastery })), occurredAt);
+  await recordPractice(tx, userId, topics.map((t) => t.topicId), topics.map((t) => t.correct === 0), occurredAt);
   return { userId, courseId, topics: topics.map(({ topicId, mastery, delta }) => ({ topicId, mastery, delta })) };
 }
 
 /**
  * `exercise.attempted`: one observation per topic of the exercise, scored by its share of the points. Only the first attempt
  * is evidence: every answer returns the solution, so a later attempt can copy it (first-attempt BKT). A later attempt only
- * marks its topics as practised and moves their next review (ADR-0055).
+ * marks its topics as practised, which moves their next review (ADR-0055).
  */
 export async function applyExerciseAttempt(
   tx: Sql,
@@ -115,7 +94,8 @@ export async function applyExerciseAttempt(
       'update adaptive.mastery set source_event_at = greatest(source_event_at, $3::timestamptz) where user_id = $1 and topic_id = any($2::text[])',
       [data.userId, data.topicIds, occurredAt],
     );
-    await scheduleReviews(tx, data.userId, data.topicIds.map((topicId) => ({ topicId, correct: evidence >= 0.5 })), occurredAt);
+    const topicIds = data.topicIds.filter((t) => ULID.test(t));
+    await recordPractice(tx, data.userId, topicIds, topicIds.map(() => evidence < 0.5), occurredAt);
     return undefined;
   }
   // The event has no courseId; the topic graph from content.published has it.
@@ -132,8 +112,9 @@ export async function applyExerciseAttempt(
 /**
  * `exam.graded`: keeps the attempt summary (a final grade is never replaced) and traces the per-topic scores once,
  * when the attempt first turns final, so provisional grades never count and a redelivery never counts twice.
- * shortcut: the review counts from the grade, as `exam.graded` has no time of the answers. It is late only for an exam that
- * waits for AI grading (up to about 7 days, ADR-0047); add `submittedAt` to the event before AI grading launches.
+ * shortcut: the review counts from the grade, as `exam.graded` has no time of the answers. It is late when an answer waits for
+ * AI grading or, with the grader down, for symbolic grading (up to about 7 days each); add `submittedAt` to the event before
+ * AI grading launches.
  */
 export async function applyExamGraded(tx: Sql, data: EventData<'exam.graded'>, occurredAt: string): Promise<MasteryChange | undefined> {
   if (data.maxScore <= 0) return undefined;

@@ -85,19 +85,44 @@ describe('openReviews', () => {
   const content = (...open: string[]) =>
     vi.fn(async (ids: readonly string[]) => ({ ok: true as const, status: 200, body: { items: ids.filter((id) => open.includes(id)).map((exerciseId) => ({ exerciseId })) as never } }));
 
-  it('skips topics content does not serve, however many come first, and stops at 3', async () => {
-    const read = content('E6b', 'E8a', 'E11a', 'E12a');
-    expect((await openReviews(due(20), read)).map((t) => t.topicId)).toEqual(['T6', 'T8', 'T11']);
-    expect(read).toHaveBeenCalledTimes(3);
+  const shown = async (n: number, read: Parameters<typeof openReviews>[2], signal?: AbortSignal) => {
+    const show = vi.fn<Parameters<typeof openReviews>[1]>();
+    await openReviews(due(n), show, read, signal);
+    return show.mock.calls.map(([found]) => found.map((t) => t.topicId));
+  };
+
+  it('skips topics content does not serve, however many come first, shows each find at once and stops at 3', async () => {
+    const read = content('E1a', 'E6b', 'E8a', 'E9a', 'E12a');
+    expect(await shown(20, read)).toEqual([['T1'], ['T1', 'T6', 'T8']]);
+    expect(read).toHaveBeenCalledTimes(2);
     expect(read.mock.calls[0]?.[0]).toHaveLength(10);
+  });
+
+  it('ends at one time limit for all calls, and keeps what it has shown', async () => {
+    const limit = new AbortController();
+    const fetchImpl = vi.fn((_: unknown, init?: RequestInit) =>
+      fetchImpl.mock.calls.length === 1
+        ? Promise.resolve(new Response('{"items":[{"exerciseId":"E0a"}]}'))
+        : new Promise<Response>((_, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+            limit.abort();
+          }),
+    );
+    vi.stubGlobal('fetch', fetchImpl);
+    try {
+      expect(await shown(20, undefined, limit.signal)).toEqual([['T0']]);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('shows nothing when nothing is due, none can be opened or content is down', async () => {
     const read = content();
-    expect(await openReviews([], read)).toEqual([]);
+    expect(await shown(0, read)).toEqual([]);
     expect(read).not.toHaveBeenCalled();
-    expect(await openReviews(due(2), read)).toEqual([]);
-    expect(await openReviews(due(2), async () => ({ ok: false, problem: { status: 503 } }))).toEqual([]);
+    expect(await shown(2, read)).toEqual([[]]);
+    expect(await shown(2, async () => ({ ok: false, problem: { status: 503 } }))).toEqual([]);
   });
 });
 

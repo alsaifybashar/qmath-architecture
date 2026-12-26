@@ -1,14 +1,14 @@
 import type { PrivacyParticipant, Sql } from '@qmath/events';
 import { eraseIdempotencyKeys } from '../../idempotency.js';
 
-const TABLES = ['mastery', 'exam_summaries', 'habits', 'recommendations', 'dashboard_summary', 'tier_projection', 'attempted_exercises', 'topic_reviews'] as const;
+const TABLES = ['mastery', 'exam_summaries', 'habits', 'recommendations', 'dashboard_summary', 'tier_projection', 'attempted_exercises', 'practice_days'] as const;
 
 const gone = async (tx: Sql, table: string, userId: string) =>
   (await tx.query<{ n: number }>(`with gone as (delete from adaptive.${table} where user_id = $1 returning 1) select count(*)::int as n from gone`, [userId]))
     .rows[0]?.n ?? 0;
 
 /**
- * Adaptive's GDPR participation (events.md §6, README §11.4): the learner model, attempted exercises, topic reviews, recommendations, the dashboard read
+ * Adaptive's GDPR participation (events.md §6, README §11.4): the learner model, attempted exercises, practice days, recommendations, the dashboard read
  * model, the tier copy and stored idempotent responses. `topic_items` holds no user data. Runs as the system actor in the
  * consumer transaction, so `userId` comes from the event. Retention is the account's lifetime (README §11.5);
  * `adaptive.purge_retention` is the backstop for tombstoned users and `platform.purge_idempotency_keys` expires the keys.
@@ -41,9 +41,7 @@ export const adaptivePrivacy: PrivacyParticipant = {
       attemptedExercises: await q(
         'select exercise_id, created_at from adaptive.attempted_exercises where user_id = $1 order by exercise_id',
       ),
-      topicReviews: await q(
-        'select topic_id, review_days, last_practice_at, created_at, updated_at from adaptive.topic_reviews where user_id = $1 order by topic_id',
-      ),
+      practiceDays: await q('select topic_id, day, failed from adaptive.practice_days where user_id = $1 order by topic_id, day'),
       idempotencyKeys: await q(
         'select scoped_key, status, result, created_at, expires_at from adaptive.idempotency_keys where user_id = $1 order by created_at, scoped_key',
       ),

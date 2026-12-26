@@ -154,7 +154,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
       setDashboard(r.ok ? r.body : loadFailure(r.status));
       if (!r.ok) return;
       setNext(nextOf(r.body));
-      void openReviews(r.body.reviewToday ?? []).then(setReviews);
+      void openReviews(r.body.reviewToday ?? [], setReviews);
     });
   }, [settled]);
 
