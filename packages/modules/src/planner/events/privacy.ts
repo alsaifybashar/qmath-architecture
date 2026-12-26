@@ -6,7 +6,7 @@ const count = async (tx: Sql, sql: string, userId: string) =>
 
 /**
  * Planner's GDPR participation (events.md §6): items with their reminders, habit days, the streak, iCal feed tokens and
- * a reminder pause. The export leaves out the feed token hash: it is a credential, not the student's data.
+ * a reminder pause and erasure cancellations. The export leaves out the feed token hash: it is a credential, not the student's data.
  */
 export const plannerPrivacy: PrivacyParticipant = {
   module: 'planner',
@@ -41,6 +41,7 @@ export const plannerPrivacy: PrivacyParticipant = {
         streaks: await count(tx, 'delete from planner.streaks where user_id = $1', userId),
         ical_tokens: await count(tx, 'delete from planner.ical_tokens where user_id = $1', userId),
         reminder_pauses: await count(tx, 'delete from planner.reminder_pauses where user_id = $1', userId),
+        erasure_cancellations: await count(tx, 'delete from planner.erasure_cancellations where user_id = $1', userId),
         idempotency_keys: await eraseIdempotencyKeys(tx, 'planner', userId),
       },
     };

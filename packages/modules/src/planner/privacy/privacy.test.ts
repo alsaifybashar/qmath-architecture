@@ -32,7 +32,7 @@ describe('plannerPrivacy (unit)', () => {
   it('erases every planner store and reports per-store counts', async () => {
     const { deletedCounts } = await plannerPrivacy.erase(recorder(() => [{ n: 1 }]).tx, USER);
     expect(Object.keys(deletedCounts).sort()).toEqual(
-      ['habit_days', 'ical_tokens', 'idempotency_keys', 'items', 'reminder_pauses', 'reminders', 'streaks'],
+      ['erasure_cancellations', 'habit_days', 'ical_tokens', 'idempotency_keys', 'items', 'reminder_pauses', 'reminders', 'streaks'],
     );
   });
 
@@ -53,6 +53,7 @@ const url = process.env['QMATH_TEST_DATABASE_URL'];
 // Planner tables with user rows that the export leaves out, and why. A new user table must be exported or listed here.
 const NOT_EXPORTED: Record<string, string> = {
   reminder_pauses: 'operational flag that exists only during the erasure grace period',
+  erasure_cancellations: 'operational record of a cancelled erasure request, kept 35 days',
   idempotency_keys: 'replay cache of API responses, expires after 24 h',
 };
 const EXPORTED_AS: Record<string, string> = { items: 'items', reminders: 'items', habit_days: 'habitDays', streaks: 'streak', ical_tokens: 'icalFeeds' };
@@ -67,6 +68,7 @@ describe.skipIf(url === undefined)('plannerPrivacy against Postgres as qm_planne
     await client.query(`insert into planner.streaks (user_id, current_days, longest_days, last_active_day) values ($1, 1, 1, current_date)`, [user]);
     await client.query(`insert into planner.ical_tokens (token_id, user_id, token_sha256) values ($1, $2, sha256(convert_to($2, 'utf8')))`, [ulid(`K${n}`), user]);
     await client.query(`insert into planner.reminder_pauses (user_id, erasure_request_id) values ($1, 'req-' || $2)`, [user, n]);
+    await client.query(`insert into planner.erasure_cancellations (user_id, erasure_request_id, event_at) values ($1, 'req-0', now())`, [user]);
     await client.query(`insert into planner.idempotency_keys (scoped_key, user_id, status, body_hash, expires_at)
       values ($1 || '#k', $1, 'completed', repeat('a', 64), now() + interval '1 day')`, [user]);
   };
@@ -104,7 +106,7 @@ describe.skipIf(url === undefined)('plannerPrivacy against Postgres as qm_planne
 
       const first = await plannerPrivacy.erase(tx, USER);
       expect(first.deletedCounts).toEqual({
-        reminders: 1, items: 1, habit_days: 1, streaks: 1, ical_tokens: 1, reminder_pauses: 1, idempotency_keys: 1,
+        reminders: 1, items: 1, habit_days: 1, streaks: 1, ical_tokens: 1, reminder_pauses: 1, erasure_cancellations: 1, idempotency_keys: 1,
       });
       const second = await plannerPrivacy.erase(tx, USER);
       expect(Object.values(second.deletedCounts).every((n) => n === 0)).toBe(true);

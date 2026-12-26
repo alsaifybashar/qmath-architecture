@@ -1,5 +1,5 @@
 import { eraseEventTraces } from '@qmath/events';
-import type { EventHandlers } from '@qmath/events';
+import type { EventHandlers, Sql } from '@qmath/events';
 import { applyConfigDeployed } from '../../maintenance.js';
 import { recordActivity } from '../habits/index.js';
 import { plannerPrivacy } from './privacy.js';
@@ -9,6 +9,9 @@ import { emitErasureCompleted, emitExportPartReady } from './producers.js';
 export type WriteExportPart = (key: string, body: string) => Promise<void>;
 
 const cause = (meta: { correlationId: string; eventId: string }) => ({ correlationId: meta.correlationId, causationId: meta.eventId });
+
+/** A request and its cancellation write different tables, so two consumers that handle them at once must take turns. */
+const lockErasureState = (tx: Sql, userId: string) => tx.query(`select pg_advisory_xact_lock(hashtextextended('planner-erasure:' || $1, 0))`, [userId]);
 
 /**
  * The handlers for the detail-types planner consumes from `planner_events` (events.md §3). Each runs in the transaction
@@ -30,18 +33,31 @@ export function plannerEventHandlers(deps: { writeExportPart: WriteExportPart })
     // Suggested study sessions from mastery are not specified yet (README §5.7 lists the event only).
     'profile.mastery.updated': async () => undefined,
 
-    // events.md §6.1: pause reminders and digests for the erasure grace period. The newest request wins.
+    // events.md §6.1: pause reminders and digests for the erasure grace period. The two events arrive in any order, and a
+    // student has one open erasure at a time: a request counts unless its own or a newer cancellation is stored, and the
+    // newest request holds the pause. Request IDs do not give that order (an admin's request gets its ID days before the
+    // approval that opens it); they decide only against a pause without event_at.
     'user.deletion.requested': async (e, { tx }) => {
+      await lockErasureState(tx, e.data.userId);
       await tx.query(
-        `insert into planner.reminder_pauses (user_id, tenant_id, erasure_request_id) values ($1, $2, $3)
-         on conflict (user_id) do update set erasure_request_id = excluded.erasure_request_id`,
-        [e.data.userId, e.meta.tenantId, e.data.erasureRequestId],
+        `insert into planner.reminder_pauses as p (user_id, tenant_id, erasure_request_id, event_at)
+         select $1, $2, $3, $4::timestamptz
+          where not exists (select 1 from planner.erasure_cancellations c where c.user_id = $1 and (c.erasure_request_id = $3 or c.event_at > $4::timestamptz))
+         on conflict (user_id) do update set erasure_request_id = excluded.erasure_request_id, event_at = excluded.event_at
+          where coalesce(p.event_at <= excluded.event_at, p.erasure_request_id < excluded.erasure_request_id)`,
+        [e.data.userId, e.meta.tenantId, e.data.erasureRequestId, e.meta.occurredAt],
       );
     },
     // Only the cancellation of the request that paused the student resumes it, so a late cancel of an older request
     // cannot lift a newer pause.
     'user.deletion.cancelled': async (e, { tx }) => {
-      await tx.query('delete from planner.reminder_pauses where user_id = $1 and erasure_request_id = $2', [e.data.userId, e.data.erasureRequestId]);
+      const { userId, erasureRequestId } = e.data;
+      await lockErasureState(tx, userId);
+      await tx.query(
+        `insert into planner.erasure_cancellations (user_id, tenant_id, erasure_request_id, event_at) values ($1, $2, $3, $4) on conflict do nothing`,
+        [userId, e.meta.tenantId, erasureRequestId, e.meta.occurredAt],
+      );
+      await tx.query('delete from planner.reminder_pauses where user_id = $1 and erasure_request_id = $2', [userId, erasureRequestId]);
     },
 
     'user.deleted': async (e, { tx }) => {
