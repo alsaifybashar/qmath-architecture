@@ -5,7 +5,7 @@ import type { ModuleDb } from '../../db.js';
 import { enqueueAiGrading } from '../ai/drain.js';
 import { gradeRequestOf, settleVerdict } from '../domain/grading.js';
 import type { Checked, Question } from '../domain/grading.js';
-import { EXERCISE_OF, emitExerciseAttempted, finalizeAttempt } from '../repo/exams-repo.js';
+import { EXAM_ROW, EXERCISE_OF, emitExerciseAttempted, finalizeAttempt } from '../repo/exams-repo.js';
 import type { GradeVerdict, SymbolicGrader } from './grader.js';
 
 export const SYMBOLIC_QUEUE = 'exams_symbolic';
@@ -114,7 +114,7 @@ async function pendingItem(tx: Sql, m: SymbolicMessage): Promise<PendingItem | u
   const sql =
     m.kind === 'exam'
       ? `select i.answer, i.max_score::text as max_score, ${KEY}
-           from exams.attempt_items i join exams.question_bank q on q.question_id = i.question_id and q.item_type = 'examQuestion'
+           from exams.attempt_items i ${EXAM_ROW}
           where i.attempt_id = $1 and i.user_id = $2 and i.question_id = $3 and i.status = 'PENDING_SYMBOLIC'`
       : `select x.answer, x.max_score::text as max_score, ${KEY}
            from exams.exercise_attempts x join exams.question_bank q on q.item_id = x.exercise_id

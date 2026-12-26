@@ -1,5 +1,6 @@
 import type { Sql } from '@qmath/events';
 import type { EventData } from '@qmath/contracts/events';
+import type { Variable } from '../../content/exam-source/index.js';
 import type { Bilingual, QuestionType } from '../domain/grading.js';
 import { parseSelection } from './select.js';
 import type { Candidate } from './select.js';
@@ -24,6 +25,8 @@ export interface PublishedQuestion {
   solution?: Bilingual;
   /** Multiple-choice options, the same in every locale; each is its own option ID (F-08). */
   options?: string[];
+  /** Random numbers in the stem, key and solution, drawn per attempt (params.ts). Content checked the definition. */
+  variables?: Variable[];
   topicIds: string[];
   premium: boolean;
 }
@@ -67,19 +70,20 @@ export async function projectPublished(tx: Sql, data: EventData<'content.publish
     if (!q || q.itemId !== data.itemId || q.itemType !== data.itemType || q.version !== data.version) return;
     await tx.query(
       `insert into exams.question_bank as q (item_id, item_type, question_id, lesson_id, version, course_id, type, stem, answer_key,
-         tolerance, units, symbolic_form, rubric, topic_ids, premium, solution, options, published_at, unpublished_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, now(), null)
+         tolerance, units, symbolic_form, rubric, topic_ids, premium, solution, options, variables, published_at, unpublished_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, now(), null)
        on conflict (item_id) do update set question_id = excluded.question_id, lesson_id = excluded.lesson_id,
          version = excluded.version, course_id = excluded.course_id,
          type = excluded.type, stem = excluded.stem, answer_key = excluded.answer_key, tolerance = excluded.tolerance,
          units = excluded.units, symbolic_form = excluded.symbolic_form, rubric = excluded.rubric,
-         topic_ids = excluded.topic_ids, premium = excluded.premium, solution = excluded.solution, options = excluded.options, published_at = excluded.published_at,
+         topic_ids = excluded.topic_ids, premium = excluded.premium, solution = excluded.solution, options = excluded.options, variables = excluded.variables, published_at = excluded.published_at,
          unpublished_at = null
        where ${NEWER('q')}`,
       [
         q.itemId, q.itemType, q.questionId, q.lessonId ?? null, q.version, q.courseId, q.type, JSON.stringify(q.stem),
         JSON.stringify(q.answerKey), q.tolerance ?? null, q.units ?? null, q.symbolicForm ?? null, q.rubric ? JSON.stringify(q.rubric) : null,
         q.topicIds, q.premium, q.solution ? JSON.stringify(q.solution) : null, q.options ? JSON.stringify(q.options) : null,
+        q.variables ? JSON.stringify(q.variables) : null,
       ],
     );
   } else if (data.itemType === 'examTemplate') {

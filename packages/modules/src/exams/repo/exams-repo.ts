@@ -2,6 +2,7 @@ import { buildEnvelope, writeOutbox } from '@qmath/events';
 import type { EnvelopeContext, Sql } from '@qmath/events';
 import type { DetailType, EventData } from '@qmath/contracts/events';
 import type { CursorKey } from '@qmath/server';
+import type { Variable, VariableQuestion } from '../../content/exam-source/index.js';
 import { DEFAULT_PASS_RATIO, summarizeAttempt } from '../domain/exam.js';
 import { emitExams } from '../events/producers.js';
 import type { AttemptSummary, ExamItemRow, ExamMode, ExamRow, ItemGrade, ItemStatus } from '../domain/exam.js';
@@ -14,7 +15,9 @@ const ATTEMPTS = 'exams.exercise_attempts x left join exams.question_bank q on q
 /** Grading messages carry the question ID; an exercise attempt maps `$3` back to the items of that question (ADR-0049). */
 export const EXERCISE_OF = 'select item_id from exams.question_bank where question_id = $3';
 /** A question may also back an exercise (ADR-0049): exam items join only its exam question row. */
-const EXAM_ROW = "join exams.question_bank q on q.question_id = i.question_id and q.item_type = 'examQuestion'";
+const EXAM_BANK = "exams.question_bank b on b.question_id = i.question_id and b.item_type = 'examQuestion'";
+/** The question as this attempt has it: the columns in `params` (its drawn numbers) replace the projection's. */
+export const EXAM_ROW = `join ${EXAM_BANK} cross join lateral jsonb_populate_record(b, i.params) q`;
 
 export async function templates(tx: Sql, courseId: string | undefined): Promise<TemplateRow[]> {
   const { rows } = await tx.query<TemplateRow>(
@@ -180,10 +183,10 @@ export async function template(tx: Sql, templateId: string) {
   return rows[0];
 }
 
-/** The drawn questions' stems and rubrics, in the order of `questionIds`. */
+/** The drawn questions, answer data included, in the order of `questionIds`. */
 export async function questionsByIds(tx: Sql, questionIds: readonly string[]) {
-  const { rows } = await tx.query<Pick<ExamItemRow, 'question_id' | 'type' | 'stem' | 'options'> & Pick<Question, 'rubric'> & { version: number }>(
-    `select q.question_id, q.version, q.type, q.stem, q.options, q.rubric
+  const { rows } = await tx.query<Pick<ExamItemRow, 'question_id' | 'type' | 'stem' | 'options'> & Pick<Question, 'rubric' | 'units'> & VariableQuestion & { version: number; variables: Variable[] | null }>(
+    `select q.question_id, q.version, q.type, q.stem, q.options, q.rubric, q.answer_key, q.symbolic_form, q.solution, q.tolerance, q.units, q.variables
        from unnest($1::text[]) with ordinality d(id, ord)
        join exams.question_bank q on q.question_id = d.id and q.item_type = 'examQuestion' order by d.ord`,
     [questionIds],
@@ -199,7 +202,7 @@ export interface NewExam {
   mode: ExamMode;
   seed: string;
   deadline: string;
-  items: { questionId: string; version: number; maxScore: number }[];
+  items: { questionId: string; version: number; maxScore: number; params: object }[];
 }
 
 export async function insertExam(tx: Sql, e: NewExam): Promise<void> {
@@ -208,9 +211,13 @@ export async function insertExam(tx: Sql, e: NewExam): Promise<void> {
     [e.attemptId, e.userId, e.tenantId, e.templateId, e.mode, e.seed, e.deadline],
   );
   await tx.query(
-    `insert into exams.attempt_items (attempt_id, question_id, user_id, tenant_id, question_version, position, max_score)
-     select $1, q.id, $2, $3, q.version, q.ord - 1, q.max from unnest($4::text[], $5::int[], $6::numeric[]) with ordinality q(id, version, max, ord)`,
-    [e.attemptId, e.userId, e.tenantId, e.items.map((i) => i.questionId), e.items.map((i) => i.version), e.items.map((i) => i.maxScore)],
+    `insert into exams.attempt_items (attempt_id, question_id, user_id, tenant_id, question_version, position, max_score, params)
+     select $1, q.id, $2, $3, q.version, q.ord - 1, q.max, q.params
+       from unnest($4::text[], $5::int[], $6::numeric[], $7::jsonb[]) with ordinality q(id, version, max, params, ord)`,
+    [
+      e.attemptId, e.userId, e.tenantId, e.items.map((i) => i.questionId), e.items.map((i) => i.version), e.items.map((i) => i.maxScore),
+      e.items.map((i) => JSON.stringify(i.params)),
+    ],
   );
 }
 
@@ -340,8 +347,8 @@ export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string
   ).rows[0];
   if (attempt === undefined) return undefined;
   const { rows: items } = await tx.query<{ status: ItemStatus | null; score: string | null; max_score: string | null; topic_ids: string[] | null }>(
-    `select i.status, i.score, i.max_score, q.topic_ids from exams.attempt_items i
-       left ${EXAM_ROW} where i.user_id = $1 and i.attempt_id = $2`,
+    `select i.status, i.score, i.max_score, b.topic_ids from exams.attempt_items i
+       left join ${EXAM_BANK} where i.user_id = $1 and i.attempt_id = $2`,
     [userId, attemptId],
   );
   const summary = summarizeAttempt(
