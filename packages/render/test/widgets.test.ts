@@ -238,12 +238,56 @@ describe('plotPaths', () => {
     }
   });
 
+  // [formula, the one beside it, xMin, xMax, the height of the flattest curve, where the first formula starts and ends]
+  it.each([
+    ['ln(x)/x', 'ln(x)', -1, 10, 2.3, 'down', 'inside'],
+    ['1/sqrt(x-0.4)', '2', -5, 5, 1, 'up', 'inside'],
+    ['1/sqrt(0.4-x)', '2', -5, 5, 1, 'inside', 'up'],
+    ['1/(x-5)', '2', -5, 5, 1, 'inside', 'down'],
+    ['1/(5-x)', 'sin(x)', -5, 5, 2, 'inside', 'up'],
+    ['1/(x+5)', '2', -5, 5, 1, 'up', 'inside'],
+    ['1/(x+5)', 'sin(x)', -5, 5, 2, 'up', 'inside'],
+  ])('follows %s, with a pole that is open on one side, beside %s from %d to %d', (fn, other, xMin, xMax, height, start, end) => {
+    const { paths, ...box } = plot([fn, other], xMin, xMax);
+    expect(share(box, height)).toBeGreaterThan(0.15);
+    const pieces = ends(paths[0]);
+    expect(pieces).toHaveLength(1);
+    expect(pieces.flat().map((y) => (y < 0 ? 'up' : y > 361 ? 'down' : 'inside'))).toEqual([start, end]);
+  });
+
+  it.each([
+    ['(x-c)^-1.5', 'up'],
+    ['ln(x-c)', 'down'],
+    ['ln(x-c)/(x-c)', 'down'],
+    ['-1/sqrt(x-c)', 'down'],
+    ['exp(1/(x-c))', 'up'],
+  ])('keeps a sine readable beside %s wherever its pole lies', (fn, way) => {
+    for (const c of [-5, -4.99, -3.3, -1.0137, 0, 0.4, 1.1, 2.7183, 3.5069]) {
+      const { paths, ...box } = plot([fn.replaceAll('c)', `(${c}))`), 'sin(x)']);
+      expect(share(box, 2), `c = ${c}`).toBeGreaterThan(0.19);
+      const start = ends(paths[0]).at(-1)?.[0] ?? NaN;
+      expect(start < 0 ? 'up' : start > 360 ? 'down' : `starts at ${start}`, `c = ${c}`).toBe(way);
+    }
+  });
+
+  it('finds a pole close to the end of the gap between two samples', () => {
+    for (const c of [-2.1, -0.0037, 0.0296, 0.0329, 1.8471, 3.9999]) {
+      for (const [fn, end] of [[`1/sqrt(x-(${c}))`, 0], [`1/sqrt(${c}-x)`, 1]] as const) {
+        const y = ends(plot([fn, 'sin(x)']).paths[0])[0]?.[end];
+        expect(y, fn).toBeLessThan(0);
+      }
+    }
+  });
+
   it.each([
     ['exp(x)', 'x', Math.exp(5)],
     ['x^9', '9*x^8', 9 * 5 ** 8],
     ['exp(-1000*(x-1.1)^2)', '0.01*x', 1],
     ['1000000*exp(-1000000*(x-1.1)^2)', '10000*x', 1000000],
   ])('shows %s with %s up to its top', (fn, other, top) => expect(plot([fn, other]).yMax / top).toBeCloseTo(1, 6));
+
+  it('sees no pole where only the last value is infinite and the curve does not rise towards it', () =>
+    expect(plot(['exp(1/(x-5))+cos(3*x)', '0.2*sin(5*x)'], 0, 5).yMax).toBeCloseTo(Math.exp(-0.2) + 1, 6));
 
   it('keeps an ordinary narrow top in one piece', () => {
     for (const fn of ['exp(-(x-0.01)^2*1000)', 'cos(20*x)', '1/((x-0.25)^2+0.001)']) expect(plot([fn, '100*x']).paths[0]?.match(/M/g)).toHaveLength(1);
