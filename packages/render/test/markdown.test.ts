@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formulasOf, renderInline, renderMarkdown } from '../src/markdown.js';
+import { splitBody } from '../src/split-body.js';
 
 describe('renderMarkdown', () => {
   it('renders Markdown with inline and display KaTeX', () => {
@@ -68,12 +69,46 @@ describe('formula blocks', () => {
     ['no title', ':::formula\ntext\n:::'],
     ['no end', ':::formula Title\ntext'],
     ['its end outside the list item', '- :::formula Title\n  text\n\nsecret\n\n:::'],
+    ['no end before the next formula', ':::formula Title\ntext\n\nsecret\n\n:::formulas\n- :::formula'],
+    ['its end only in a code fence', ':::formula Title\ntext\n\n```\n:::\n```'],
+    ['a widget inside', ':::formula Title\ntext\n\n{{widget:0}}\n\n:::'],
     ['another name', ':::formulas Title\ntext\n:::'],
     ['a code fence around it', '```\n:::formula Title\ntext\n:::\n```'],
     ['code indentation', '    :::formula Title\n    text\n    :::'],
   ])('is no formula with %s, and stays visible as text', (_name, markdown) => {
     expect(formulasOf(markdown)).toBe('');
     expect(renderMarkdown(markdown)).toContain(':::formula');
+  });
+
+  it.each([
+    ['a list', '- a\n- b\n'],
+    ['a nested list', '- a\n  - b\n'],
+    ['a numbered list', '1. a\n'],
+    ['a quote', '> a\n'],
+    ['text', 'a\n'],
+  ])('starts right below %s without an empty line', (_name, before) => {
+    expect(formulasOf(before + block)).toBe(block);
+    expect(renderMarkdown(`${before}${block}`)).toBe(renderMarkdown(before) + renderMarkdown(block));
+  });
+
+  it.each([
+    ['the next line', ''],
+    ['a quote', '> '],
+    ['a list', '- '],
+  ])('does not hold another formula in %s: the outer one stays text and the inner one counts once', (_name, prefix) => {
+    const markdown = [':::formula Outer', 'prose', '', `${prefix}:::formula Inner`, ...['text', ':::'].map((l) => prefix.replace('-', ' ') + l), '', ':::'].join('\n');
+    expect(formulasOf(markdown)).toBe(':::formula Inner\ntext\n:::');
+    expect(renderMarkdown(markdown)).toContain('<p>:::formula Outer\nprose</p>');
+  });
+
+  it.each(['```', '~~~~'])('goes on after a code fence %s that holds `:::` and a marker', (fence) => {
+    const code = `:::formula Title\n${fence}text\n:::\n:::formula x\n{{widget:0}}\n${fence}\nend\n:::`;
+    expect(formulasOf(`${code}\n\nafter`)).toBe(code);
+  });
+
+  it('keeps a widget and its text whole when the author puts it in a formula', () => {
+    const parts = splitBody(renderMarkdown(':::formula Title\ntext\n\n{{widget:0}}\n\nmore\n:::'), 1);
+    expect(parts).toEqual([{ html: '<p>:::formula Title\ntext</p>\n' }, { widget: 0 }, { html: '<p>more\n:::</p>\n' }]);
   });
 
   it('escapes HTML in the title and the text', () => {

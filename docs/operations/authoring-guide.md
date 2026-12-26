@@ -79,9 +79,10 @@ $$(f(g(x)))' = f'(g(x)) \cdot g'(x)$$
 :::
 ```
 
-- The title is required and may contain maths. The last line is `:::` alone. If the preview shows `:::formula` as text, the title or the last line is missing.
+- The title is required and may contain maths. The last line is `:::` alone. If the preview shows `:::formula` as text, the title or the last line is missing, or the block holds another formula or a widget.
 - The lesson shows the formula in a box with its title. The sheet shows the same box under the lesson's title, in lesson order.
-- Write the formula so that it can be read without the rest of the lesson. Do not put a widget in it: the sheet leaves widgets out.
+- Write the formula so that it can be read without the rest of the lesson. It cannot hold a widget or another formula: put them before or after it.
+- In a formula, write a link in full, `[text](https://example.org)`. A short link such as `[text][1]` does not work on the sheet.
 - Mark it in both languages. Each language has its own sheet.
 - The sheet changes when a lesson in the course is published or unpublished. A course without marked formulas has no sheet. Formulas in premium lessons are not on it: the sheet only says that there are more.
 

@@ -1,4 +1,4 @@
-import { LessonBody, type RenderLocale } from '@qmath/render';
+import { LessonBody } from '@qmath/render';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ModuleStatusContext } from '../../components/shell/module-status';
@@ -7,13 +7,10 @@ import type { Loaded } from '../lessons/bundles';
 import { formulasHref, formulasPath, isFormulaSheet, type FormulaSheet } from './formulas';
 import { formulaMessages } from './messages';
 
-const bundle = vi.hoisted(() => ({ path: '', sheet: undefined as unknown, outline: undefined as unknown }));
-vi.mock('../lessons/use-bundle', () => ({
-  useBundle: (path: string) => (path.endsWith('outline.json') ? bundle.outline : ((bundle.path = path), bundle.sheet)),
-}));
+const bundle = vi.hoisted(() => ({ outline: undefined as unknown }));
+vi.mock('../lessons/use-bundle', () => ({ useBundle: () => bundle.outline }));
 vi.mock('../lessons/use-progress', () => ({ useProgress: () => [undefined, () => undefined] }));
-vi.mock('next/dynamic', () => ({ default: () => (props: { markdown: string; locale: RenderLocale }) => <LessonBody {...props} /> }));
-const { FormulaSheetView } = await import('./views');
+const { FormulaSheetPage, loadBody } = await import('./views');
 const { CourseOutlineView } = await import('../lessons/views');
 
 const sheet: FormulaSheet = {
@@ -24,19 +21,16 @@ const sheet: FormulaSheet = {
   ],
   premiumFormulas: false,
 };
-const page = (loaded: Loaded<FormulaSheet>, billing = false) => {
-  bundle.sheet = loaded;
-  return renderToStaticMarkup(
+const page = (loaded: Loaded<FormulaSheet>, billing = false, body: Loaded<typeof LessonBody> = { state: 'ok', data: LessonBody }) =>
+  renderToStaticMarkup(
     <ModuleStatusContext value={{ statuses: { billing: { available: billing } }, settled: true }}>
-      <FormulaSheetView locale="sv" courseId="C1" />
+      <FormulaSheetPage locale="sv" courseId="C1" sheet={loaded} body={body} />
     </ModuleStatusContext>,
   );
-};
 
 describe('the formula sheet page', () => {
   it('shows each formula under a link to its lesson, in the order of the file, with a print button', () => {
     const html = page({ state: 'ok', data: sheet });
-    expect(bundle.path).toBe('/content/v1/sv/courses/C1/formulas.json');
     expect(html).toMatch(
       /<h1>Formelblad: Analys<\/h1><button type="button">Skriv ut<\/button>.*href="\/sv\/courses\/C1\/lessons\/L2">Derivata<.*<figcaption>Kedjeregeln<.*class="katex".*lessons\/L1">Gränsvärden<.*<figcaption>Gränsvärde</s,
     );
@@ -61,6 +55,24 @@ describe('the formula sheet page', () => {
     const html = page(loaded);
     expect(html).toContain(text);
     expect(html).not.toContain('<button');
+  });
+
+  it.each<[string, Loaded<typeof LessonBody>, string]>([
+    ['is loading', { state: 'loading' }, 'Laddar…'],
+    ['cannot load', { state: 'error' }, 'kunde inte laddas'],
+  ])('offers no printing while the maths renderer %s', (_name, body, text) => {
+    const html = page({ state: 'ok', data: sheet }, false, body);
+    expect(html).toContain(text);
+    expect(html).not.toMatch(/<button|<h2/);
+  });
+
+  it('loads the maths renderer, and reports it when it cannot', async () => {
+    expect(await loadBody()).toEqual({ state: 'ok', data: LessonBody });
+    vi.doMock('@qmath/render', () => {
+      throw new Error('offline');
+    });
+    expect(await loadBody()).toEqual({ state: 'error' });
+    vi.doUnmock('@qmath/render');
   });
 
   it('refuses a malformed file', () => {
