@@ -48,7 +48,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget; local
           </g>
         ))}
         {labels.map(({ names, at: [x, y] }) => (
-          <text key={names[0]} x={x + (x < 0 ? -8 : 8)} y={y + (y > 0 ? 20 : -6)} textAnchor={x < 0 ? 'end' : 'start'} fontSize={20} fill="currentColor" className={names.some((n) => n.startsWith('e')) ? undefined : 'qm-widget-mark'}>
+          <text key={names[0]} x={x} y={y} textAnchor={x < 0 ? 'end' : 'start'} fontSize={20} fill="currentColor" className={names.some((n) => n.startsWith('e')) ? undefined : 'qm-widget-mark'}>
             {names.join(', ')}
           </text>
         ))}

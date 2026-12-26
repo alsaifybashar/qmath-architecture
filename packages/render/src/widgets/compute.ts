@@ -10,23 +10,29 @@ export interface Plotted {
   sy: (y: number) => number;
 }
 
-/** Whether f jumps between a and b: narrowing in on the steepest part shrinks a continuous rise, but not a jump. */
-function jumps(f: (x: number) => number, a: number, b: number): boolean {
+/**
+ * The two sides of a jump of f between a and b, or undefined when f is continuous there. Narrowing in on the steepest
+ * part keeps shrinking a continuous rise, however slowly, but not a jump. f is in SVG units: a rise below 1 is too small to see.
+ */
+function findJump(f: (x: number) => number, a: number, b: number): [number, number] | undefined {
   let [fa, fb] = [f(a), f(b)];
-  const start = Math.abs(fb - fa);
+  let halfway = Infinity;
   for (let i = 0; i < 40; i++) {
+    if (Math.abs(fb - fa) < 1) return undefined;
+    if (i === 20) halfway = Math.abs(fb - fa);
     const mid = (a + b) / 2;
     const fm = f(mid);
-    if (!Number.isFinite(fm)) return true;
+    if (!Number.isFinite(fm)) return [a, b];
     if (Math.abs(fm - fa) > Math.abs(fb - fm)) [b, fb] = [mid, fm];
     else [a, fa] = [mid, fm];
   }
-  return Math.abs(fb - fa) > start / 2;
+  return Math.abs(fb - fa) > 0.9 * halfway ? [a, b] : undefined;
 }
 
 /**
  * Samples y = f(x) and returns an SVG path in a PLOT-sized box, with the y range taken from the finite values and
- * the finite ones in `include`. The path breaks at gaps, jumps and asymptotes instead of drawing across them.
+ * the finite ones in `include`. The path breaks at gaps, jumps and asymptotes instead of drawing across them, and
+ * reaches both sides of a jump, so a step narrower than two samples still shows.
  */
 export function plotPath(f: Compiled, xMin: number, xMax: number, params: Record<string, number>, include: readonly number[] = []): Plotted {
   const xs = Array.from({ length: PLOT.samples + 1 }, (_, i) => xMin + ((xMax - xMin) * i) / PLOT.samples);
@@ -42,18 +48,26 @@ export function plotPath(f: Compiled, xMin: number, xMax: number, params: Record
   if (yMax - yMin < 1e-9) [yMin, yMax] = [yMin - 1, yMax + 1];
   const sx = (x: number) => ((x - xMin) / (xMax - xMin)) * PLOT.width;
   const sy = (y: number) => PLOT.height - ((y - yMin) / (yMax - yMin)) * PLOT.height;
+  const height = (x: number) => sy(f({ ...params, x }));
+  const visible = (py: number) => Number.isFinite(py) && Math.abs(py - PLOT.height / 2) < PLOT.height * 2;
+  const point = (command: 'M' | 'L', x: number, py: number) => `${command}${sx(x).toFixed(1)} ${py.toFixed(1)}`;
   let d = '';
   let previous: number | undefined;
   xs.forEach((x, i) => {
-    const y = ys[i] ?? NaN;
-    const py = sy(y);
-    const visible = Number.isFinite(py) && Math.abs(py - PLOT.height / 2) < PLOT.height * 2;
-    if (!visible) previous = undefined;
-    else {
-      const joined = previous !== undefined && (Math.abs(py - previous) < PLOT.height / 20 || !jumps((v) => f({ ...params, x: v }), xs[i - 1] ?? x, x));
-      d += `${joined ? 'L' : 'M'}${sx(x).toFixed(1)} ${py.toFixed(1)}`;
-      previous = py;
+    const py = sy(ys[i] ?? NaN);
+    if (!visible(py)) {
+      previous = undefined;
+      return;
     }
+    const jump = previous === undefined ? undefined : findJump(height, previous, x);
+    if (previous !== undefined && jump) {
+      const [before, after] = jump;
+      const [end, start] = [height(before), height(after)];
+      if (visible(end) && !findJump(height, previous, before)) d += point('L', before, end);
+      const reaches = visible(start) && !findJump(height, after, x);
+      d += reaches ? point('M', after, start) + point('L', x, py) : point('M', x, py);
+    } else d += point(previous === undefined ? 'M' : 'L', x, py);
+    previous = x;
   });
   return { d, yMin, yMax, sx, sy };
 }
@@ -87,12 +101,12 @@ function roundingNear(f: Compiled, x: number, h: number): number {
 
 /**
  * The slope of f at x, or undefined where f has no tangent with a slope (a gap, jump, corner or vertical tangent).
- * On a smooth curve the left and right slopes meet as the step shrinks; anywhere else the difference between them stays.
+ * On a smooth curve the left and right slopes meet as the step h shrinks; at a corner or jump the difference stays, and
+ * at a vertical tangent the slope itself keeps growing.
  */
-export function slopeAt(f: Compiled, x: number, span: number): number | undefined {
+export function slopeAt(f: Compiled, x: number, span: number, h = span * 1e-6): number | undefined {
   const at = f({ x });
   const sides = (h: number) => [(at - f({ x: x - h })) / h, (f({ x: x + h }) - at) / h] as const;
-  const h = span * 1e-6;
   const [left, right] = sides(h);
   const [farLeft, farRight] = sides(10 * h);
   const slope = (left + right) / 2;
@@ -101,6 +115,11 @@ export function slopeAt(f: Compiled, x: number, span: number): number | undefine
   const rounding = roundingNear(f, x, h) / h;
   const tolerance = rounding + 1e-4 * Math.max(Math.abs(left), Math.abs(right));
   if (gap > tolerance && gap > Math.abs(farRight - farLeft) / 2) return undefined;
+  // Still growing, by more than the rounding errors of a smaller step: that step either settles on a steep slope or grows on.
+  const growth = Math.abs(slope) - Math.abs(farLeft + farRight) / 2;
+  if (growth > 0.01 * Math.abs(slope) && growth * h > 10 * roundingNear(f, x, h / 10)) {
+    return h > span * 3e-10 ? slopeAt(f, x, span, h / 10) : undefined;
+  }
   // Zero when it is only rounding, or when it still falls towards zero with the step, as for x^3 at 0.
   return Math.abs(slope) < Math.max(rounding, Math.abs(farLeft + farRight) / 10) ? 0 : slope;
 }
@@ -137,17 +156,30 @@ export function arrowPath([x1, y1]: Pair, [x2, y2]: Pair): string {
 }
 
 /**
- * Where to write the vectors' names, joined when their tips are too close for separate ones, and the margin around a
- * picture of ±half that keeps every name whole.
+ * Where the text of the vectors' names starts, outwards from their tips, and the margin around a picture of ±half that
+ * keeps every name whole. Names are joined when their tips are too close to tell apart; a label that would run into
+ * another one moves away from the x-axis to a free row.
  */
 export function tipLabels(tips: readonly { name: string; at: Pair }[], half: number): { labels: { names: string[]; at: Pair }[]; margin: number } {
-  const labels: { names: string[]; at: Pair }[] = [];
+  const groups: { names: string[]; at: Pair }[] = [];
   for (const { name, at } of tips) {
-    const near = labels.find((l) => Math.hypot(l.at[0] - at[0], l.at[1] - at[1]) < 20);
+    const near = groups.find((g) => Math.hypot(g.at[0] - at[0], g.at[1] - at[1]) < 20);
     if (near) near.names.push(name);
-    else labels.push({ names: [name], at });
+    else groups.push({ names: [name], at });
   }
-  return { labels, margin: Math.max(28, ...labels.map(({ names, at }) => Math.abs(at[0]) + 8 + 32 * names.length - half)) };
+  // At font size 20 a name is less than 24 wide, a comma with its space 9, and a row less than 20 high.
+  const width = (names: string[]) => 33 * names.length - 9;
+  const left = ({ names, at: [x] }: { names: string[]; at: Pair }) => (x < 0 ? x - width(names) : x);
+  const labels: { names: string[]; at: Pair }[] = [];
+  for (const { names, at: [tipX, tipY] } of groups.sort((a, b) => Math.abs(a.at[1]) - Math.abs(b.at[1]))) {
+    const x = tipX + (tipX < 0 ? -8 : 8);
+    let y = tipY + (tipY > 0 ? 20 : -6);
+    const from = left({ names, at: [x, y] });
+    const inTheWay = () => labels.find((l) => Math.abs(l.at[1] - y) < 20 && left(l) < from + width(names) && from < left(l) + width(l.names));
+    for (let other = inTheWay(); other; other = inTheWay()) y = other.at[1] + (tipY > 0 ? 22 : -22);
+    labels.push({ names, at: [x, y] });
+  }
+  return { labels, margin: Math.max(28, ...labels.flatMap(({ names, at: [x, y] }) => [Math.abs(x) + width(names) - half, Math.abs(y) + (y > 0 ? 8 : 20) - half])) };
 }
 
 export const SURFACE = { size: 360, grid: 24 } as const;

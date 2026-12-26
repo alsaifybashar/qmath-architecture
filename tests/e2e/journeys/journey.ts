@@ -154,7 +154,18 @@ export const WIDGETS = [
   { type: 'graph', fn: 'a*x^2', sliders: [{ name: 'a', min: 1, max: 3 }], caption: 'A parabola $ax^2$' },
   { type: 'surface', fn: 'x*y' },
   { type: 'steps', steps: ['First $x$', 'Then $x^2$'] },
+  { type: 'tangent', fn: 'x^2', at: 1 },
+  { type: 'area', fn: 'x^2', from: 0, to: 2 },
+  { type: 'matrix', matrix: [[2, 1], [0, 1]] },
 ];
+
+/** Moves one slider of the widget that shows `before`, and checks that its text becomes `after`. */
+async function moveSlider(page: Page, slider: RegExp, value: string, before: RegExp, after: string): Promise<void> {
+  const values = page.getByRole('figure').getByRole('status');
+  const widget = page.getByRole('figure').filter({ has: page.getByRole('status').filter({ hasText: before }) });
+  await widget.getByLabel(slider).fill(value);
+  await see(values.filter({ hasText: after })).toBeVisible();
+}
 
 /** Uses each of `WIDGETS` once, in the student app or in the CMS preview. */
 export async function useWidgets(page: Page): Promise<void> {
@@ -165,6 +176,10 @@ export async function useWidgets(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Next step' }).click();
   await see(page.getByText('Step 2 of 2')).toBeVisible();
+  // The value is the slider's position: its 70th stop is x = 2, its 60th is a = 3.
+  await moveSlider(page, /^x =/, '70', /^Point \(1, 1\)/, 'Point (2, 4). Slope of the tangent: 4.');
+  await moveSlider(page, /^Rectangles n =/, '2', /4 rectangles/, 'Area between the curve and the x-axis from 0 to 2, 2 rectangles. Sum: 2.5.');
+  await moveSlider(page, /^a =/, '60', /Determinant: 2\.$/, 'e₁ = (1, 0) → (3, 0), e₂ = (0, 1) → (1, 1). Determinant: 3.');
 }
 
 /** The QR code drew: an image the CSP blocks has no size. */
