@@ -49,7 +49,8 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
   /** The cursor when the student last left, and the text then. */
   const left = useRef({ at: 0, value: '' });
   useEffect(() => {
-    const field = document.getElementById(id) as HTMLInputElement;
+    const field = document.getElementById(id) as HTMLInputElement | null;
+    if (!field) return;
     const listening = new AbortController();
     const { signal } = listening;
     field.addEventListener('compositionstart', () => (composing.current = true), { signal });
