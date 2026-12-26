@@ -189,17 +189,18 @@ describe('formula blocks', () => {
 });
 
 describe('question blocks', () => {
+  const shown = (markdown: string) => renderMarkdown(markdown, 'en');
   const block = ':::question What is $|x|$ at *zero*?\nIt is $0$:\n\n- a\n- b\n\n```\n:::\n# code {{widget:0}}\n```\n:::';
 
   it('shows the question, and the answer closed below it', () => {
-    const html = renderMarkdown(`Before\n${block}\nAfter`);
+    const html = shown(`Before\n${block}\nAfter`);
     expect(html).toMatch(/^<p>Before<\/p>\n<div class="qm-question">\s*<p class="qm-question-text">What is <span class="katex">.*<\/span> at <em>zero<\/em>\?<\/p>\s*<details>\s*<summary>Show the answer<\/summary>\s*<p>It is /s);
     expect(html).toMatch(/<li>b<\/li>\s*<\/ul>\s*<pre><code>:::\n# code \{\{widget:0\}\}\n<\/code><\/pre>\s*<\/details>\s*<\/div>\s*<p>After<\/p>\n$/);
     expect(splitBody(html, 1)).toEqual([{ html }, { widget: 0 }]);
   });
 
   it('says it in the language of the lesson', () => {
-    expect(renderMarkdown(block, 'sv')).toBe(renderMarkdown(block).replace('Show the answer', 'Visa svaret'));
+    expect(renderMarkdown(block, 'sv')).toBe(shown(block).replace('Show the answer', 'Visa svaret'));
     expect(renderLesson(block, 'sv')).toEqual({ html: renderMarkdown(block, 'sv'), headings: [] });
     expect(renderLesson(block, 'en').html).toBe(renderMarkdown(block, 'en'));
   });
@@ -213,7 +214,7 @@ describe('question blocks', () => {
     ]);
     for (const b of blocks) {
       expect(questionBlocks(b.markdown)).toEqual([b]);
-      expect(renderMarkdown(`before\n\n${b.markdown}`)).toBe(`<p>before</p>\n${renderMarkdown(b.markdown)}`);
+      expect(shown(`before\n\n${b.markdown}`)).toBe(`<p>before</p>\n${shown(b.markdown)}`);
     }
     expect(questionBlocks('no question')).toEqual([]);
   });
@@ -240,8 +241,8 @@ describe('question blocks', () => {
     ['code indentation', '    :::question Why?\n    text\n    :::'],
   ])('is no question with %s, and stays visible as text', (_name, markdown) => {
     expect(questionBlocks(markdown)).toEqual([]);
-    expect(renderMarkdown(markdown)).toContain(':::question');
-    expect(renderMarkdown(markdown)).not.toContain('<details');
+    expect(shown(markdown)).toContain(':::question');
+    expect(shown(markdown)).not.toContain('<details');
   });
 
   it('is no question when the search file would find a heading in its code', () => {
@@ -254,7 +255,7 @@ describe('question blocks', () => {
   it.each(['', '> ', '- '])('does not hold another question after %j: the outer one stays text and the inner one counts once', (prefix) => {
     const markdown = [':::question Outer', 'prose', '', `${prefix}:::question Inner`, ...['text', ':::'].map((l) => prefix.replace('-', ' ') + l), '', ':::'].join('\n');
     expect(questionBlocks(markdown)).toEqual([{ question: 'Inner', markdown: ':::question Inner\ntext\n:::' }]);
-    expect(renderMarkdown(markdown)).toContain('<p>:::question Outer\nprose</p>');
+    expect(shown(markdown)).toContain('<p>:::question Outer\nprose</p>');
   });
 
   it.each([
@@ -263,7 +264,7 @@ describe('question blocks', () => {
   ])('is not on the formula sheet when a formula holds it %s', (_name, markdown) => {
     expect(formulasOf(markdown)).toBe('');
     expect(questionBlocks(markdown)).toHaveLength(1);
-    expect(renderMarkdown(markdown)).toContain(':::formula Title');
+    expect(shown(markdown)).toContain(':::formula Title');
   });
 
   it.each([
@@ -272,17 +273,17 @@ describe('question blocks', () => {
     ['text', 'a\n'],
   ])('starts right below %s without an empty line', (_name, before) => {
     expect(questionBlocks(before + block)).toHaveLength(1);
-    expect(renderMarkdown(before + block)).toBe(renderMarkdown(before) + renderMarkdown(block));
+    expect(shown(before + block)).toBe(shown(before) + shown(block));
   });
 
   it('works in a quote and with Windows line ends', () => {
     expect(questionBlocks(`> ${block.replaceAll('\n', '\n> ')}`)).toEqual(questionBlocks(block));
-    expect(renderMarkdown(block.replaceAll('\n', '\r\n'))).toBe(renderMarkdown(block));
+    expect(shown(block.replaceAll('\n', '\r\n'))).toBe(shown(block));
   });
 
   it('escapes HTML, refuses unsafe links and maths, and stays whole', () => {
     const attack = '</p></summary></details><script>alert(1)</script> <img src=x> [x](javascript:alert(1)) $\\href{javascript:alert(1)}{x}$ $</details>$ [ok](/en/courses)';
-    const html = renderMarkdown(`:::question ${attack}\n${attack}\n:::`);
+    const html = shown(`:::question ${attack}\n${attack}\n:::`);
     expect(html).not.toMatch(/<script|<img|<a href="javascript/);
     for (const tag of ['details', 'summary', 'div']) expect([...html.matchAll(new RegExp(`</?${tag}\\b`, 'g'))].map(String)).toEqual([`<${tag}`, `</${tag}`]);
     expect(html).toContain('<summary>Show the answer</summary>');
@@ -294,4 +295,27 @@ describe('question blocks', () => {
     for (const lesson of lessons) questionBlocks(lesson);
     expect(performance.now() - start).toBeLessThan(15_000);
   }, 60_000);
+
+  it.each([
+    ['a quote', '> :::question Why?\n>\ttext\n>\n>\t- a\n> :::'],
+    ['a list', '- a\n\n  :::question Why?\n  \ttext\n\n  \t- a\n  :::'],
+  ])('lists text behind a tab in %s as text, not as code', (_name, markdown) => {
+    const [question] = questionBlocks(markdown);
+    expect(question?.markdown).toBe(':::question Why?\n  text\n\n  - a\n:::');
+    expect(shown(question?.markdown ?? '')).not.toContain('<pre>');
+    expect(shown(markdown)).not.toContain('<pre>');
+  });
+
+  it('leaves a tab alone that stands at the start of a line of code', () => {
+    const markdown = ':::question Why?\ntext\n\n```\n\tcode\n```\n\n\tcode\n:::';
+    expect(questionBlocks(markdown)).toEqual([{ question: 'Why?', markdown }]);
+  });
+
+  it('stays text where the caller gives no language: exercises, exams, the tutor and widgets', () => {
+    for (const markdown of [block, `:::formula Title\n${block}\n:::`]) {
+      expect(renderMarkdown(markdown)).toContain(':::question What is');
+      expect(renderMarkdown(markdown)).not.toMatch(/<details|<figure/);
+    }
+    expect(renderLesson(block).html).toBe(renderMarkdown(block));
+  });
 });
