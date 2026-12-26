@@ -11,7 +11,7 @@ const m = practiceMessages('en');
 let root: Root;
 const hrefs = async (catalog: () => Response) => {
   vi.stubGlobal('fetch', async (url: string) => (url.endsWith('catalog.json') ? catalog() : Response.json({ itemIds: [], unattemptedCount: 0 })));
-  await act(async () => root.render(<PracticeView locale="en" courseId="C" topicId="T" />));
+  await act(async () => root.render(<PracticeView locale="en" owner="U" courseId="C" topicId="T" />));
   await vi.waitFor(() => expect(document.body.textContent).toContain(m.nothingNew));
   return [...document.querySelectorAll('a')].map((a) => a.getAttribute('href'));
 };
