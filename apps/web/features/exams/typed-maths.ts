@@ -18,8 +18,9 @@ interface Drawn {
 }
 
 const FUNCTIONS: Record<string, string> = {
-  sin: '\\sin', cos: '\\cos', tan: '\\tan', asin: '\\arcsin', acos: '\\arccos', atan: '\\arctan', sinh: '\\sinh', cosh: '\\cosh', tanh: '\\tanh',
-  exp: 'e', ln: '\\ln', log: '\\ln', sqrt: '\\sqrt', abs: '|',
+  sin: '\\sin', cos: '\\cos', tan: '\\tan', cot: '\\cot', asin: '\\arcsin', acos: '\\arccos', atan: '\\arctan',
+  arcsin: '\\arcsin', arccos: '\\arccos', arctan: '\\arctan', sinh: '\\sinh', cosh: '\\cosh', tanh: '\\tanh',
+  exp: 'e', ln: '\\ln', log: '\\ln', lg: '\\lg', sqrt: '\\sqrt', abs: '|',
 };
 /** The grader's units of two letters or more; one letter reads the same as a variable. */
 export const UNITS = ['cm', 'mm', 'km', 'ms', 'min', 'kg', 'kJ', 'kW', 'Pa', 'kPa', 'Hz'];
@@ -158,9 +159,8 @@ export function readTyped(text: string): Reading {
     let left = factor();
     for (;;) {
       if (is('/') && !bare) {
-        take();
-        // SymPy joins the two of 1//2 to a division that rounds down.
-        if (is('/')) throw new Stop(undefined);
+        const slash = take();
+        if (is('/')) throw unreadable(slash, take());
         left = { tex: `\\frac{${left.tex}}{${factor().tex}}`, level: 3 };
       } else if (is('*')) {
         take();
@@ -200,8 +200,9 @@ export function readTyped(text: string): Reading {
 
   function application(name: Token): Drawn {
     if (is('(')) return applied(name.value, group(take(), name.value === 'log' || name.value === 'ln' ? 2 : 1));
-    // sin**2 x is read, sin^2 x is not. "exp exp" and exp(exp) are read too, as 1.
-    if (is('**', ')') || (bare && tokens[at]?.kind === 'operator' && !is('^'))) throw new Stop(undefined);
+    // sin**2 x is read, sin^2 x is not.
+    if (is(')')) throw unreadable(name, take());
+    if (is('**') || (bare && tokens[at]?.kind === 'operator' && !is('^'))) throw new Stop(undefined);
     if (tokens[at]?.kind === 'operator') {
       const operator = take();
       throw unreadable(name, operator.value === '^' ? take() : operator);

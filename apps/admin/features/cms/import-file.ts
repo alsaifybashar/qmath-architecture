@@ -65,6 +65,7 @@ const en = {
   symbolicKey: 'The grader cannot read "{part}" in this answer key. Use one-letter variables with * between them, ^ for powers, ( ) in pairs, a decimal point and these functions: {functions}.',
   spacedNumber: 'The grader reads "{part}" as two numbers to multiply. Write a number without spaces, such as 10000, or put * between two numbers.',
   ambiguousKey: 'The grader can misread "{part}" in this answer key. Add brackets or * to show what belongs together, for example e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 or sin(x)^2.',
+  unclearComma: 'The comma in "{part}" can be read in two ways. Write a decimal with a point, such as 2.5, and a large number without a comma, such as 10000. A logarithm with another base has a comma and a space: log(8, 2).',
   plainMaths: 'Students would see "{source}" as plain text. Write maths as $...$ or $$...$$, with no space just inside single dollar signs and no digit right after the closing one. Write a dollar sign as \\$.',
   maths: 'The formula "{source}" is not valid. Correct the LaTeX.',
   curlyQuotes: 'The widget list has curly quotes. Replace them with straight quotes ("), and write the file in a plain-text editor.',
@@ -113,6 +114,7 @@ const sv: Record<ImportErrorKey, string> = {
   symbolicKey: 'Rättaren kan inte läsa "{part}" i facit. Använd variabler med en bokstav och * mellan dem, ^ för potenser, ( ) i par, decimalpunkt och de här funktionerna: {functions}.',
   spacedNumber: 'Rättaren läser "{part}" som två tal som ska multipliceras. Skriv ett tal utan mellanslag, till exempel 10000, eller sätt * mellan två tal.',
   ambiguousKey: 'Rättaren kan missförstå "{part}" i facit. Lägg till parenteser eller * som visar vad som hör ihop, till exempel e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 eller sin(x)^2.',
+  unclearComma: 'Kommat i "{part}" kan läsas på två sätt. Skriv ett decimaltal med punkt, till exempel 2.5, och ett stort tal utan komma, till exempel 10000. En logaritm med en annan bas har ett komma och ett mellanslag: log(8, 2).',
   plainMaths: 'Elever skulle se "{source}" som vanlig text. Skriv matematik som $...$ eller $$...$$, utan mellanslag direkt innanför enkla dollartecken och utan siffra direkt efter det avslutande. Skriv ett dollartecken som \\$.',
   maths: 'Formeln "{source}" är inte giltig. Rätta LaTeX-koden.',
   curlyQuotes: 'Widgetlistan har typografiska citattecken. Byt dem mot raka citattecken ("), och skriv filen i en ren textredigerare.',
@@ -325,10 +327,10 @@ function numberOf(value: string, name: string, line: number, report: Report): nu
 
 // The rules of services/grader/api/grade.py: FUNCTIONS, SUPERSCRIPT, TYPED and TOKEN. import-file.test.ts compares the
 // functions with that file; the patterns must be changed in both by hand.
-export const GRADER_FUNCTIONS = ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'exp', 'log', 'sqrt', 'ln', 'abs', 'pi', 'e'];
+export const GRADER_FUNCTIONS = ['sin', 'cos', 'tan', 'cot', 'arcsin', 'arccos', 'arctan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'exp', 'ln', 'log', 'lg', 'sqrt', 'abs', 'pi', 'e'];
 const SUPERSCRIPT = /[²³]+(?!\s*(?:\^|\*\*))/g;
 const TYPED: Record<string, string> = { π: ' pi ', '·': ' * ', '×': ' * ', '−': '-' };
-const TOKEN = /\s*(?:(?:[0-9]+\.?[0-9]*(?:[eE][-+]?[0-9]+)?|\.[0-9]+)|([A-Za-z]+(?![0-9]))|(\*\*|[-+*/^(),]))/y;
+const TOKEN = /\s*(?:(?:[0-9]+(?:\.[0-9]*|,[0-9]+(?![.,]?[0-9]))?(?:[eE][-+]?[0-9]+)?|\.[0-9]+)|([A-Za-z]+(?![A-Za-z0-9]))|(\*\*|[-+*/^(),]))/y;
 
 /**
  * The first part of a symbolic key that the grader cannot read. It checks characters, names and brackets only: the
@@ -339,33 +341,49 @@ function unreadablePart(key: string): string | undefined {
     .replace(SUPERSCRIPT, (s) => `^${s.replaceAll('²', '2').replaceAll('³', '3')} `)
     .replace(/[π·×−]/g, (c) => TYPED[c] ?? c)
     .trim();
-  const doubled = /\*\s+\*/.exec(text)?.[0];
+  const doubled = /\*\s+\*|\/\s*\//.exec(text)?.[0];
   if (doubled !== undefined) return doubled;
-  let depth = 0;
+  // Per open bracket: how many commas can separate arguments there. Only log and ln take two: log(x, 2) has base 2.
+  const commas = [0];
+  let previous: string | undefined;
   for (TOKEN.lastIndex = 0; TOKEN.lastIndex < text.length; ) {
     const at = TOKEN.lastIndex;
     const token = TOKEN.exec(text);
     const [, name, sign] = token ?? [];
-    if (sign === '(') depth += 1;
-    if (sign === ')') depth -= 1;
-    // A comma separates a function's arguments, so outside brackets it is a decimal comma or a second answer.
-    const readable = token !== null && depth >= 0 && !(sign === ',' && depth === 0) && (name === undefined || name.length === 1 || GRADER_FUNCTIONS.includes(name));
+    if (sign === '(') commas.push(previous === 'log' || previous === 'ln' ? 1 : 0);
+    if (sign === ')') commas.pop();
+    if (sign === ',') commas.push((commas.pop() ?? 0) - 1);
+    previous = name;
+    const readable = token !== null && (commas.at(-1) ?? -1) >= 0 && (name === undefined || name.length === 1 || GRADER_FUNCTIONS.includes(name));
     if (!readable) return /^\s*([A-Za-z]+[0-9]*|.)/u.exec(text.slice(at))?.[1] ?? text;
   }
-  return depth > 0 ? '(' : undefined;
+  return commas.length > 1 ? '(' : undefined;
+}
+
+/** The first number whose comma is not surely a decimal comma: `10,000`, `log(8,2)`, which the grader reads as base 2, and `lg(8,2)`. */
+function unclearComma(key: string): string | undefined {
+  const inLog = [false];
+  for (const [token] of key.matchAll(/(?:(?:log|ln)\s*)?\(|\)|\d+(?:\.\d*|,\d+)?|\.\d+/g)) {
+    if (token.endsWith('(')) inLog.push(token !== '(');
+    else if (token === ')') inLog.pop();
+    else if (token.includes(',') && (inLog.at(-1) || /^[1-9]\d{0,2},\d{3}$/.test(token))) return token;
+  }
+  return /lg\s*\(\s*(\d+,\d+)\s*\)/.exec(key)?.[1];
 }
 
 /**
  * The first part of a readable symbolic key that people and the grader can read differently: `e^2x` is e²·x, `1/2x` is
- * x/2 and `x^1/2` is x/2. A superscript or a bracket shows where the power ends. `x^2/2` stays, as no one means x¹ by it.
+ * x/2 and `x^1/2` is x/2. A superscript or a bracket shows where the power ends, and so does the space in `x^2 y`, but not
+ * in `e^2 x`, `2^3 x` or `e^k t`. `x^2/2` stays, as no one means x¹ by it. `ln x` stays when nothing after the x can belong to the function too.
  */
 function ambiguousPart(key: string): string | undefined {
-  const typed = [...key.matchAll(/\d+\.?\d*(?:e[-+]?\d+)?|\.\d+|[a-z]+|\*\*|[²³]+|\S/gi)];
+  const typed = [...key.matchAll(/\d+(?:\.\d*|,\d+(?![.,]?\d))?(?:e[-+]?\d+)?|\.\d+|[a-z]+|\*\*|[²³]+|\S/gi)];
   const t = typed.map(([token]) => TYPED[token]?.trim() ?? token);
   /** Tokens `from` up to `end`, as the author typed them. */
   const quote = (from: number, end: number) => key.slice(typed[from]?.index, typed[end]?.index).trim();
   const isCall = (i: number) => (t[i]?.length ?? 0) > 1 && GRADER_FUNCTIONS.includes(t[i] ?? '') && t[i] !== 'pi';
   const isNumber = (i: number) => /^[\d.]/.test(t[i] ?? '');
+  const valueOf = (i: number) => Number(t[i]?.replace(',', '.'));
   const isPower = (i: number) => t[i] === '^' || t[i] === '**';
   const unsigned = (i: number) => (t[i] === '-' || t[i] === '+' ? i + 1 : i);
   const afterAtom = (i: number): number => {
@@ -374,9 +392,11 @@ function ambiguousPart(key: string): string | undefined {
     for (let depth = 1; depth > 0 && at < t.length; ) depth += t[++at] === '(' ? 1 : t[at] === ')' ? -1 : 0;
     return at + 1;
   };
+  const spaceAfter = (i: number) => /\s/.test(key[(typed[i]?.index ?? 0) + (typed[i]?.[0].length ?? 0)] ?? '');
   for (let i = 0; i < t.length; i++) {
     const part = (end: number) => quote(Math.max(i - 1, 0), end);
-    if (isCall(i) && t[i + 1] !== '(') return quote(i, i + 2);
+    const oneArgument = !isCall(i + 1) && /^[a-z\d.]/i.test(t[i + 1] ?? '') && /^[-+),]?$/.test(t[i + 2] ?? '');
+    if (isCall(i) && t[i + 1] !== '(' && !oneArgument) return quote(i, i + 2);
     if (t[i] === '/') {
       let end = afterAtom(unsigned(i + 1));
       while (isPower(end) || /^[²³]/.test(t[end] ?? '')) end = isPower(end) ? afterAtom(unsigned(end + 1)) : end + 1;
@@ -384,8 +404,9 @@ function ambiguousPart(key: string): string | undefined {
     }
     const from = unsigned(i + 1);
     if (isPower(i) && t[from] !== '(' && !isCall(from)) {
-      if (/^[a-z\d.]/i.test(t[from + 1] ?? '')) return part(from + 2);
-      const whole = from === i + 1 && Number(t[from]) % Number(t[from + 2]) === 0;
+      const powerEnds = spaceAfter(from) && isNumber(from) && /^(?:\)|[a-df-zA-Z])$/.test(t[i - 1] ?? '');
+      if (/^[a-z\d.]/i.test(t[from + 1] ?? '') && !powerEnds) return part(from + 2);
+      const whole = from === i + 1 && valueOf(from) % valueOf(from + 2) === 0;
       if (t[from + 1] === '/' && isNumber(from + 2) && !whole) return part(from + 3);
     }
   }
@@ -396,8 +417,10 @@ function ambiguousPart(key: string): string | undefined {
 export function symbolicKeyError(key: string): Pick<ImportError, 'key' | 'values'> | undefined {
   const unreadable = unreadablePart(key);
   if (unreadable !== undefined) return { key: 'symbolicKey', values: { part: unreadable, functions: GRADER_FUNCTIONS.join(', ') } };
-  const spaced = /[\d.]+\s+[\d.]+/.exec(key)?.[0];
+  const spaced = /[\d.]+(?:,\d+)?\s+[\d.]+/.exec(key)?.[0];
   if (spaced !== undefined) return { key: 'spacedNumber', values: { part: spaced } };
+  const comma = unclearComma(key);
+  if (comma !== undefined) return { key: 'unclearComma', values: { part: comma } };
   const twoWays = ambiguousPart(key);
   return twoWays === undefined ? undefined : { key: 'ambiguousKey', values: { part: twoWays } };
 }
