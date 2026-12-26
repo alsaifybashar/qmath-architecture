@@ -4,9 +4,11 @@ import type { ApiResult, Problem } from './api';
 export interface Draft {
   text: string;
   unit?: string;
-  /** When it was typed, on this device's clock. Set on the stored drafts of an exam (attempt-session.ts). */
+  /** When it was typed, on this device's clock. Set on the drafts that are stored. */
   typedAt?: number;
 }
+
+export const isEmpty = (d: Draft) => d.text === '' && !d.unit;
 
 const GROUPED = /^[-−+]?[1-9]\d{0,2}(?:\s\d{3})+(?:[.,]\d+)?$/;
 
@@ -129,6 +131,16 @@ export function clearAllLocal(): void {
   } catch {
     // Nothing to clear.
   }
+}
+
+/** When the exercise draft under `key` was typed. */
+export const draftTime = (key: string) => loadLocal(key.slice(PREFIX.length))['answer']?.typedAt ?? 0;
+
+/** Stores an exercise draft, or removes it once it is empty or `sent`, unless a newer one is there from another tab. */
+export function keepDraft(scope: string, draft: Draft, sent = false): void {
+  if ((loadLocal(scope)['answer']?.typedAt ?? 0) > (draft.typedAt ?? 0)) return;
+  if (sent || isEmpty(draft)) clearLocal(scope);
+  else saveLocal(scope, { answer: draft });
 }
 
 export type SaveOutcome = 'saved' | 'stale' | 'refused' | 'closed' | 'failed' | 'signedOut';

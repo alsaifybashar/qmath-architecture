@@ -19,7 +19,7 @@ interface Tab {
 }
 let tabs: Tab[];
 let requests: string[];
-/** Who /profile/v1/me names: at once, after some ms, or a status when it fails. */
+/** What /profile/v1/me answers: at once or after some ms, and the student who was signed in when the request left. */
 let me: { userId?: string; ms?: number; status?: number };
 let signedOut: boolean;
 let submitMs: number;
@@ -111,13 +111,17 @@ describe('a typed answer that was not sent', () => {
     expect(Object.keys(localStorage).sort()).toEqual(['qm:exam:X', 'qm:exam:unsent:X']);
   });
 
-  it('leaves the device when it is sent, and on sign-out', async () => {
+  it('leaves the device when it is sent or emptied, and on sign-out', async () => {
     const tab = await lesson();
     await type(tab, '7x');
     clearAllLocal();
     expect(localStorage).toHaveLength(0);
     await type(tab, '8x');
     await check(tab);
+    expect(localStorage).toHaveLength(0);
+    await type(tab, '9x');
+    expect(stored('A')).toBe('9x');
+    await type(tab, '');
     expect(localStorage).toHaveLength(0);
   });
 
@@ -126,12 +130,14 @@ describe('a typed answer that was not sent', () => {
     submitMs = 1_000;
     await type(here, '7x');
     await check(here);
+    await after(500);
     await type(here, '8x');
-    await after(1_000);
+    await after(500);
     expect(stored('A')).toBe('8x');
     await check(here);
+    await after(500);
     await type(there, '9x');
-    await after(1_000);
+    await after(500);
     expect(stored('A')).toBe('9x');
   });
 
@@ -182,6 +188,70 @@ describe('a lesson while the student is not known', () => {
     await after(6_000);
     expect(tab.at.textContent).toContain('Correct');
     expect(localStorage).toHaveLength(0);
+  });
+
+  it.each([
+    ['unsent', false, '9x'],
+    ['sent', true, '9x'],
+  ])('keeps the newer answer of another tab when the one typed here is %s', async (_, send, kept) => {
+    me = { userId: 'A', ms: 5_000 };
+    const here = await lesson();
+    await type(here, '7x');
+    if (send) await check(here);
+    await after(1_000);
+    await type(await practice('A'), '9x');
+    await after(4_000);
+    expect(stored('A')).toBe(kept);
+  });
+
+  it('does not store the text of A for B, who signs in before the next request', async () => {
+    me = { status: 503 };
+    const tab = await lesson();
+    await type(tab, 'a');
+    await after(1_000);
+    me = { userId: 'B' };
+    await after(3_000);
+    expect(meCalls()).toBe(3);
+    // B has worked in another tab, and A goes on in this one.
+    await act(async () => void window.dispatchEvent(new Event('storage')));
+    await type(tab, 'a+1');
+    expect(stored('B')).toBeUndefined();
+    await type(tab, '');
+    await type(tab, 'new');
+    expect(stored('B')).toBe('new');
+  });
+
+  it('leaves alone what B did after A was asked for', async () => {
+    me = { userId: 'A', ms: 5_000 };
+    await lesson();
+    await after(1_000);
+    const b = await practice('B');
+    await type(b, 'b');
+    await after(5_000);
+    expect(stored('B')).toBe('b');
+    expect(loadSaved('B', 'C', 'T')).toBeDefined();
+    expect(stored('A')).toBeUndefined();
+  });
+
+  it('asks again when the student types, one at a time and not at every key', async () => {
+    me = { status: 503 };
+    const tab = await lesson();
+    await after(10_000);
+    expect(meCalls()).toBe(3);
+    for (const text of ['o', 'on', 'one']) await type(tab, text);
+    expect(meCalls()).toBe(4);
+    await after(3_000);
+    me = { userId: 'A', ms: 5_000 };
+    for (const text of ['one ', 'one t', 'one tw']) await type(tab, text);
+    await after(4_000);
+    await type(tab, 'one two');
+    expect(meCalls()).toBe(5);
+    await after(1_000);
+    expect(stored('A')).toBe('one two');
+    await after(20_000);
+    await type(tab, 'one two three');
+    expect(meCalls()).toBe(5);
+    expect(stored('A')).toBe('one two three');
   });
 
   it('works and touches nothing when nobody can say who it is', async () => {

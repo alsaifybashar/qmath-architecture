@@ -1,7 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
+import { exerciseScope, keepDraft, saveLocal, unsentScope } from '../exams/answers';
+import { idempotencyKey } from '../exams/api';
 import { examMessages } from '../exams/messages';
+import { enqueue } from '../lessons/save-queue';
+import { save } from '../practice/practice-set';
+import { REVIEW } from '../practice/review-set';
+import { POLICY_VERSION, setConsent, syncConsent } from '../consent/consent';
 import { EFFECTIVE, LEGAL_KINDS, legalDocument } from './documents';
 import { legalPage } from './view';
 
@@ -35,11 +42,30 @@ describe('legal facts that must match the app', () => {
     for (const locale of LOCALES) expect(JSON.stringify(legalDocument(locale, 'cookies'))).toContain(consentMessages(locale).deviceSignalsHint);
   });
 
-  it('names on the cookie page each kind of answer and set on the device, and whose it is', () => {
+  it('names on the cookie page the keys that the app stores, with the account ID where they hold it', async () => {
+    const keys: string[] = [];
+    const store = { getItem: () => null, setItem: (key: string) => void keys.push(key), removeItem: () => {} };
+    vi.stubGlobal('localStorage', store);
+    vi.stubGlobal('fetch', async () => Response.json({ userId: 'U' }));
+    keepDraft(exerciseScope('U', 'E'), { text: '5' });
+    save('U', 'C', 'T', { exerciseIds: [], results: {}, repeats: false });
+    save('U', REVIEW, undefined, { exerciseIds: [], results: {}, repeats: false });
+    await enqueue('L', 1);
+    const withId = keys.length;
+    saveLocal(unsentScope('X'), {});
+    for (const scope of ['start:X', 'submit:X']) idempotencyKey(scope, store);
+    const consent = { analytics: false, deviceSignals: false, marketingEmail: false, policyVersion: POLICY_VERSION };
+    setConsent(consent, store);
+    await syncConsent(consent, 'h', async () => new Response(null, { status: 401 }), store);
+    vi.unstubAllGlobals();
+    const tracking = readFileSync(new URL('../../tracking/tracking.tsx', import.meta.url), 'utf8');
     for (const [locale, id] of [['en', 'account ID'], ['sv', 'konto-ID']] as const) {
       const items = legalDocument(locale, 'cookies').sections.flatMap((s) => s.blocks.flat());
-      for (const key of ['qm:exam:exercise', 'qm:exam:practice', 'qm:exam:practice:review', 'qm:progress']) expect(items.find((i) => i.includes(`(${key} `))).toContain(id);
-      expect(items.find((i) => i.includes('(qm:exam '))).toContain(examMessages(locale).unsentClear);
+      const named = items.flatMap((item) => (/\((qm:.+?) (?:in|i) /.exec(item)?.[1]?.split(/ and | och /) ?? []).map((key) => ({ key, item })));
+      const longest = (key: string) => named.filter((n) => key.startsWith(n.key)).sort((a, b) => b.key.length - a.key.length)[0];
+      expect(keys.map((key) => longest(key)?.item.includes(id))).toEqual(keys.map((_, i) => i < withId));
+      for (const { key } of named) expect(keys.some((k) => longest(k)?.key === key) || tracking.includes(`'${key}'`), key).toBe(true);
+      expect(longest('qm:exam:unsent:X')?.item).toContain(examMessages(locale).unsentClear);
     }
   });
 

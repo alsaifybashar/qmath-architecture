@@ -110,7 +110,7 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
             >
               {/* ExerciseItem is a list item itself. */}
               <ol role="none" className="qm-exercises">
-                <ExerciseItem owner={savedAs[0]} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest[id]} onShown={(shown) => onShown(id, shown)} />
+                <ExerciseItem student={savedAs[0] === undefined ? undefined : { id: savedAs[0], since: 0 }} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest[id]} onShown={(shown) => onShown(id, shown)} />
               </ol>
               {topics.length === 0 ? null : (
                 <p className="qm-actions">

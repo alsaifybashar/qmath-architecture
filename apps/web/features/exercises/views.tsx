@@ -1,11 +1,12 @@
 'use client';
 
-import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { clearLocal, exerciseScope, loadLocal, notSavedReason, saveLocal, toAnswer, type Draft } from '../exams/answers';
+import { exerciseScope, isEmpty, keepDraft, loadLocal, notSavedReason, toAnswer, type Draft } from '../exams/answers';
 import type { ApiResult, Problem } from '../exams/api';
+import { pollDelay } from '../exams/clock';
 import { AnswerInput } from '../exams/attempt';
 import { examMessages, unreadableText } from '../exams/messages';
 import { Markdown } from '../exams/stem';
@@ -24,11 +25,24 @@ interface Check {
   resumed?: boolean;
 }
 
-const sameDraft = (a: Draft | undefined, b: Draft) => a?.text === b.text && (a.unit ?? '') === (b.unit ?? '');
+/** A student, and when the request left that said so. What was typed before that could be another student's. */
+interface Student {
+  id: string;
+  since: number;
+}
+
+/** For a page that has to ask who the student is. */
+interface Asking {
+  /** When this page was last left, so that another student could sign in. */
+  left: RefObject<number>;
+  /** Asks again, unless the student is known. */
+  ask: RefObject<() => void>;
+}
 
 interface ItemProps {
   /** The student, whose unsent answer is kept on this device. Undefined while not known: nothing is read or stored yet. */
-  owner: string | undefined;
+  student: Student | undefined;
+  asking?: Asking;
   exercise: Exercise;
   n: number;
   locale: Locale;
@@ -37,15 +51,16 @@ interface ItemProps {
   onShown?: (shown: Shown) => void;
 }
 
-export function ExerciseItem({ owner, exercise, n, locale, m, latest, onShown }: ItemProps) {
+export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, onShown }: ItemProps) {
   const e = examMessages(locale);
   // The unsent answer is kept on this device, so a reload loses nothing (README §9).
-  const scope = owner === undefined ? undefined : exerciseScope(owner, exercise.exerciseId);
-  // For a submit that ends after the student became known.
-  const scopeNow = useRef(scope);
+  const { id: owner, since = 0 } = student ?? {};
   const [draft, setDraft] = useState<Draft>({ text: '' });
-  /** What the student left in the field on this page: undefined before the first key, `sent` once the server has it. */
-  const typed = useRef<Draft | 'sent'>(undefined);
+  const typed = useRef<Draft>(undefined);
+  const sent = useRef<Draft>(undefined);
+  // The last time at which all of the text was of the student who was signed in then: the last key, but no key after the page was left.
+  const wholeAt = useRef(0);
+  const keep = useRef<(d: Draft, sent: boolean) => void>(() => {});
   const [explain, setExplain] = useState(false);
   const [check, setCheck] = useState<Check>({});
   const polling = useRef<AbortController>(undefined);
@@ -53,12 +68,15 @@ export function ExerciseItem({ owner, exercise, n, locale, m, latest, onShown }:
   useEffect(() => () => polling.current?.abort(), []);
 
   useEffect(() => {
-    scopeNow.current = scope;
-    if (scope === undefined) return;
-    if (typed.current === 'sent') clearLocal(scope);
-    else if (typed.current) saveLocal(scope, { answer: typed.current });
-    else setDraft(loadLocal(scope).answer ?? { text: '' });
-  }, [scope]);
+    if (owner === undefined) return;
+    const scope = exerciseScope(owner, exercise.exerciseId);
+    keep.current = (d, done) => {
+      if (since <= wholeAt.current) keepDraft(scope, d, done);
+    };
+    if (typed.current && !isEmpty(typed.current)) return keep.current(typed.current, sent.current === typed.current);
+    wholeAt.current = Date.now();
+    setDraft(loadLocal(scope).answer ?? { text: '' });
+  }, [owner, since, exercise.exerciseId]);
 
   function follow(attemptId: string) {
     polling.current?.abort();
@@ -82,9 +100,13 @@ export function ExerciseItem({ owner, exercise, n, locale, m, latest, onShown }:
   const unreadable = (d: Draft) => notSavedReason(exercise.type, d, false, false) === 'unreadable';
 
   function change(d: Draft) {
-    setDraft(d);
-    typed.current = d;
-    if (scope !== undefined) saveLocal(scope, { answer: d });
+    asking?.ask.current();
+    const typedAt = Date.now();
+    const anew = isEmpty(draft) || exercise.type === 'mc' || exercise.type === 'tf';
+    if (anew || (asking?.left.current ?? 0) < wholeAt.current) wholeAt.current = typedAt;
+    typed.current = { ...d, typedAt };
+    setDraft(typed.current);
+    keep.current(typed.current, false);
     if (!unreadable(d)) setExplain(false);
   }
 
@@ -98,9 +120,8 @@ export function ExerciseItem({ owner, exercise, n, locale, m, latest, onShown }:
     const key = crypto.randomUUID();
     const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key));
     if (!submitted.ok) return setCheck({ problem: submitted.problem });
-    // Not an answer typed since, here or in another tab.
-    if (typed.current === draft) typed.current = 'sent';
-    if (scopeNow.current !== undefined && sameDraft(loadLocal(scopeNow.current).answer, draft)) clearLocal(scopeNow.current);
+    sent.current = draft;
+    keep.current(draft, true);
     const shown = shownOf(submitted);
     setCheck({ shown });
     onShown?.(shown);
@@ -190,6 +211,57 @@ class Contained extends Component<{ fallback: ReactNode; children: ReactNode }, 
   }
 }
 
+const ASK_AGAIN_MS = 3_000;
+
+/**
+ * Who the student is, for a static page, where only the browser can ask. Asks when `wanted`, twice more when that fails, and
+ * when the student types: one request at a time, and none once it is known.
+ */
+function useStudent(wanted: boolean): [Student | undefined, Asking] {
+  const [student, setStudent] = useState<Student>();
+  const left = useRef(0);
+  const ask = useRef(() => {});
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    let busy = false;
+    let failed = 0;
+    let typed = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const send = async () => {
+      clearTimeout(timer);
+      busy = true;
+      const since = Date.now();
+      const who = await me();
+      if (!live) return;
+      if (who.ok && typeof who.body.userId === 'string') {
+        // `busy` stays: it is known.
+        clearOthers(who.body.userId, since);
+        return setStudent({ id: who.body.userId, since });
+      }
+      busy = false;
+      if (failed < 2) timer = setTimeout(() => void send(), pollDelay(failed++));
+    };
+    ask.current = () => {
+      if (busy || Date.now() - typed < ASK_AGAIN_MS) return;
+      typed = Date.now();
+      void send();
+    };
+    const leave = () => void (left.current = Date.now());
+    // `storage`: another tab is in use.
+    for (const name of ['blur', 'storage']) window.addEventListener(name, leave);
+    document.addEventListener('visibilitychange', leave);
+    void send();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      for (const name of ['blur', 'storage']) window.removeEventListener(name, leave);
+      document.removeEventListener('visibilitychange', leave);
+    };
+  }, [wanted]);
+  return [student, { left, ask }];
+}
+
 /**
  * The lesson's exercises, loaded after hydration. The lesson renders without them (CLAUDE.md §2.10): any failure here
  * shows a short notice in this section only.
@@ -213,7 +285,7 @@ function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }
   const m = useSaleMessages(exerciseMessages(locale));
   const [list, setList] = useState<ApiResult<{ items: Exercise[] }>>();
   const [latest, setLatest] = useState<Map<string, Attempt>>();
-  const [owner, setOwner] = useState<string>();
+  const [student, asking] = useStudent(list?.ok === true && list.body.items.length > 0);
   useEffect(() => {
     let live = true;
     void withRetry(() => exercisesApi.list(lessonId)).then((loaded) => {
@@ -223,12 +295,6 @@ function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }
       if (!loaded.ok || loaded.body.items.length === 0) return;
       void latestAttempts(lessonId).then((found) => {
         if (live) setLatest(found);
-      });
-      // The page is static, so only the browser can ask who the student is. Nothing waits for it.
-      void withRetry(me).then((who) => {
-        if (!live || !who.ok || typeof who.body.userId !== 'string') return;
-        clearOthers(who.body.userId);
-        setOwner(who.body.userId);
       });
     });
     return () => {
@@ -252,7 +318,7 @@ function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }
       ) : (
         <ol className="qm-exercises">
           {list.body.items.map((exercise, i) => (
-            <ExerciseItem key={exercise.exerciseId} owner={owner} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest?.get(exercise.exerciseId)} />
+            <ExerciseItem key={exercise.exerciseId} student={student} asking={asking} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest?.get(exercise.exerciseId)} />
           ))}
         </ol>
       )}

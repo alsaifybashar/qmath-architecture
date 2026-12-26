@@ -63,15 +63,14 @@ export function reviewedIn(review: SavedReview | undefined): string[] {
   return [...review.done, ...review.due.filter((t) => t.exerciseIds.some(answered)).map((t) => t.topicId)];
 }
 
-/**
- * The topics the student reviewed today on this device, for the dashboard: an answer reaches the adaptive module some seconds
- * later. For the load of a page, as it removes what other students left.
- */
-export function reviewedToday(owner: string | undefined): string[] {
+/** For the load of a page: removes what other students left on this device, and the details of a review from an earlier day. */
+export function tidy(owner: string | undefined): void {
   clearOthers(owner);
   forgetEarlier();
-  return reviewedIn(ofToday(loadSaved(owner, REVIEW, undefined)));
 }
+
+/** The topics the student reviewed today on this device, for the dashboard: an answer reaches the adaptive module some seconds later. */
+export const reviewedToday = (owner: string | undefined): string[] => reviewedIn(ofToday(loadSaved(owner, REVIEW, undefined)));
 
 export const startReview = (owner: string | undefined) => update(owner, REVIEW, undefined, (set) => ({ ...set, asked: true }) as SavedReview);
 
@@ -119,7 +118,6 @@ export async function newReview(previous: SavedSet | undefined, api = reviewApi)
 
 /** Today's set, also when it is finished; else, or when `fresh`, a new one, which is kept on this device unless it is empty. */
 export async function openReview(owner: string | undefined, fresh: boolean, api = reviewApi): Promise<ApiResult<ReviewSet>> {
-  forgetEarlier();
   const previous = loadSaved(owner, REVIEW, undefined);
   const saved = fresh ? undefined : ofToday(previous);
   if (saved) {

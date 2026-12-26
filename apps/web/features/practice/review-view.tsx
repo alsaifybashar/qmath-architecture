@@ -9,9 +9,8 @@ import { exerciseMessages } from '../exercises/messages';
 import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { practiceMessages } from './messages';
-import { clearOthers } from './practice-set';
 import { SetProblem } from './practice-view';
-import { REVIEW, openReview, type ReviewSet } from './review-set';
+import { REVIEW, openReview, tidy, type ReviewSet } from './review-set';
 import { SetExercises } from './set-exercises';
 
 /** The topics due for review today, as one short mixed set (ADR-0055). */
@@ -26,7 +25,7 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
 
   // Before the set is read, and not again for a new one.
-  useEffect(() => clearOthers(owner), [owner]);
+  useEffect(() => tidy(owner), [owner]);
 
   useEffect(() => {
     let live = true;

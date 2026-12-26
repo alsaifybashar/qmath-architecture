@@ -96,7 +96,7 @@ describe('the saved set', () => {
     define('removeItem', (k: string) => Reflect.deleteProperty(storage, k));
     vi.stubGlobal('localStorage', storage);
     save('U', 'C', 'T', set);
-    expect(loadSaved('U', 'C', 'T')).toEqual({ ...set, owner: 'U' });
+    expect(loadSaved('U', 'C', 'T')).toEqual({ ...set, owner: 'U', at: expect.any(Number) });
     expect(loadSaved('U', 'C', undefined)).toBeUndefined();
     clearAllLocal();
     expect(loadSaved('U', 'C', 'T')).toBeUndefined();

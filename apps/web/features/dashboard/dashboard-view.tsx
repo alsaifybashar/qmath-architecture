@@ -7,7 +7,7 @@ import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt
 import type { Locale } from '../../i18n/config';
 import { catalogPath, isCatalog, loadBundle, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
-import { reviewedToday, reviewHref, startReview } from '../practice/review-set';
+import { reviewedToday, reviewHref, startReview, tidy } from '../practice/review-set';
 import { Readiness } from '../readiness/readiness';
 import { dashboardApi, firstOpen, openNext, openReviews, openTopics, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
@@ -119,6 +119,12 @@ export function Progress({ points, locale, m }: { points: Dashboard['progress'];
       </div>
     </>
   );
+}
+
+/** Outside ModuleGate, so that it works in maintenance too. */
+export function TidyDevice({ owner }: { owner: string | undefined }) {
+  useEffect(() => tidy(owner), [owner]);
+  return null;
 }
 
 /** `later`: the student put the recommendation off and there is no other, so no lesson is suggested in its place. */

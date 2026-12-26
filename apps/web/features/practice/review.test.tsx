@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Page, { generateMetadata } from '../../app/[locale]/(app)/practice/review/page';
+import Dashboard from '../../app/[locale]/(app)/dashboard/page';
 import { parseClientConfig } from '../../components/shell/client-config';
 import { shellMessages } from '../../components/shell/messages';
 import { ModuleStatusContext } from '../../components/shell/module-status';
@@ -14,10 +15,11 @@ import { exerciseMessages } from '../exercises/messages';
 import { practiceMessages } from './messages';
 import { loadSaved, save, withAnswer } from './practice-set';
 import { PracticeView } from './practice-view';
-import { REVIEW, reviewedToday, startReview, type SavedReview } from './review-set';
+import { REVIEW, reviewedToday, startReview, tidy, type SavedReview } from './review-set';
 import { ReviewView } from './review-view';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/practice/review' }));
+vi.mock('./student-id', () => ({ studentId: async () => 'V' }));
 vi.mock('../readiness/readiness', () => ({ Readiness: () => null }));
 
 const m = practiceMessages('en');
@@ -263,7 +265,7 @@ describe('the summary of a review', () => {
     expect(text()).toContain('Correct · ');
     vi.setSystemTime(new Date('2026-12-26T23:00:01Z'));
     // The dashboard in another tab removes what is from yesterday; this page keeps what it shows.
-    reviewedToday('U');
+    tidy('U');
     await act(async () => void window.dispatchEvent(new Event('storage')));
     await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
     expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 2)}${m.wrongIn(['Name 1'])} `);
@@ -335,6 +337,7 @@ describe('after a review', () => {
     expect(reviewedToday(undefined)).toEqual([]);
     expect(reviewedToday('U')).toEqual(['T1', 'T2']);
     expect(reviewedToday('V')).toEqual([]);
+    tidy('V');
     expect(localStorage.getItem('qm:exam:practice:review:')).toBeNull();
     await act(async () => root.unmount());
     root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -346,15 +349,25 @@ describe('after a review', () => {
     expect(text()).not.toContain('Correct · ');
   });
 
+  it('is removed by the dashboard of the next student, in maintenance too', async () => {
+    api.due = [topic(1, 'A')];
+    await open();
+    const maintenance = { statuses: parseClientConfig({ modules: { adaptive: { maintenance: true } } }), settled: true };
+    await open(<ModuleStatusContext value={maintenance}>{await Dashboard({ params: Promise.resolve({ locale: 'en' }) })}</ModuleStatusContext>);
+    expect(text()).toContain(shellMessages('en').maintenanceHeading);
+    expect(localStorage).toHaveLength(0);
+  });
+
   it('keeps only the exercises of an earlier day, from the next visit on', async () => {
     api.due = [topic(1, 'A')];
     await open();
     await answer('A');
     const kept = () => JSON.parse(localStorage.getItem('qm:exam:practice:review:') ?? 'null') as unknown;
-    const ids = { owner: 'U', exerciseIds: ['A'], results: {}, repeats: false };
+    const ids = { owner: 'U', at: expect.any(Number), exerciseIds: ['A'], results: {}, repeats: false };
     expect(kept()).toMatchObject({ results: { A: { solution: 'S' } } });
     vi.setSystemTime(new Date('2026-12-27T12:00:00Z'));
     const before = localStorage.getItem('qm:exam:practice:review:') ?? '';
+    tidy('U');
     expect(reviewedToday('U')).toEqual([]);
     expect(kept()).toEqual(ids);
     localStorage.setItem('qm:exam:practice:review:', before);
