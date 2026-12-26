@@ -2,7 +2,7 @@ import type { Locale } from './catalog.js';
 import { isReservedName, parseExpression, substitute, type Expression, type NumValues } from './expression.js';
 import { asGrader, decimal, fromNumber, toFloat, type Num } from './number.js';
 import type { QuestionPackRow } from './question.js';
-import { readText, writeText } from './texts.js';
+import { readText, textProblems, writeText } from './texts.js';
 
 /** One random number of a question: min, min + step, ... up to max, without the excluded values. */
 export interface Variable {
@@ -17,7 +17,7 @@ export interface Variable {
  * The parts of a numeric or symbolic question that use its variables. Texts hold `{{expression}}`, replaced by its value.
  * A numeric key is an expression in the variables; in a symbolic key or form, any other single letter is a free symbol.
  */
-export type VariableQuestion = Pick<QuestionPackRow, 'type' | 'stem' | 'answer_key' | 'symbolic_form' | 'solution' | 'tolerance' | 'units'>;
+export type VariableQuestion = Pick<QuestionPackRow, 'type' | 'stem' | 'answer_key' | 'symbolic_form' | 'solution' | 'tolerance' | 'units'> & Partial<Pick<QuestionPackRow, 'options' | 'rubric'>>;
 export type Values = ReadonlyMap<string, number>;
 export interface VariableError {
   path: string;
@@ -27,8 +27,12 @@ export interface VariableError {
 /** Every combination is checked, so there is a limit to how many a question may have. */
 const MAX_COMBINATIONS = 10_000;
 const MAX_VARIABLES = 10;
+const MAX_EXCLUDED = 1_000;
 /** Characters of expressions times combinations: keeps the check, which runs in the publish request, to a second or two. */
 const MAX_WORK = 30_000_000;
+/** Texts and numbers in them, which are read again for every student who starts the exam. */
+const MAX_TEXT = 10_000;
+const MAX_PLACEHOLDERS = 100;
 const MAX_ABS = 1_000_000;
 const LOCALES = ['en', 'sv'] as const;
 
@@ -53,7 +57,7 @@ function definitionErrors(input: unknown): VariableError[] {
     if (seen.has(name)) return refuse('Must be unique', '.name');
     seen.add(name);
     if (![min, max, step].every(isShort)) return refuse('min, max and step are numbers up to 1 000 000 with at most 6 decimals');
-    if (!Array.isArray(exclude) || !exclude.every(isShort)) return refuse('Must be a list of numbers', '.exclude');
+    if (!Array.isArray(exclude) || exclude.length > MAX_EXCLUDED || !exclude.every(isShort)) return refuse(`Must be a list of at most ${MAX_EXCLUDED} numbers`, '.exclude');
     const variable = { name, min, max, step, exclude } as Variable;
     if (variable.step <= 0 || variable.max < variable.min) return refuse('step must be above 0, and max at least min');
     if (countOf(variable) > MAX_COMBINATIONS) return refuse(`Has more than ${MAX_COMBINATIONS} values`);
@@ -100,6 +104,9 @@ const toleranceOf = (q: VariableQuestion) => (q.type === 'numeric' ? Number(q.to
 /** The key as the number that a student's typed answer is compared with. */
 const keyNumber = (key: Num): number => Number(decimal(key, 0) ?? toFloat(key).value);
 
+const stringsIn = (value: unknown): string[] =>
+  typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(stringsIn) : [];
+
 /** The fields that hold a key, as text. The grader reads a symbolic question's form before its key. */
 function keysOf(q: VariableQuestion): [path: string, key: unknown][] {
   const key: [string, unknown] = ['answerKey', typeof q.answer_key === 'number' ? String(q.answer_key) : q.answer_key];
@@ -139,12 +146,23 @@ export function variableErrors(input: unknown, q: VariableQuestion): VariableErr
   for (const [field, text] of [['stem', q.stem], ['solution', q.solution]] as const) {
     for (const locale of LOCALES) {
       const path = `${field}.${locale}`;
-      const { placeholders, problems } = readText(text?.[locale] ?? '', locale);
+      const source = text?.[locale] ?? '';
+      if (source.length > MAX_TEXT || source.split('{{').length > MAX_PLACEHOLDERS + 1) {
+        errors.push({ path, message: `Has more than ${MAX_TEXT} characters or ${MAX_PLACEHOLDERS} {{...}}` });
+        continue;
+      }
+      const { placeholders, problems } = readText(source, locale);
       for (const message of problems) errors.push({ path, message });
       for (const p of placeholders) if (p.problem) errors.push({ path, message: `{{${p.source}}}: ${p.problem}` });
       const expressions = [...new Set(placeholders.map((p) => p.source))].flatMap((source) => parse(path, source, isVariable) ?? []);
       // The stem is what the student calculates with, so it is never rounded.
       texts.push({ path, inStem: field === 'stem', tolerance: field === 'stem' ? 0 : toleranceOf(q), expressions });
+    }
+  }
+  for (const path of ['options', 'rubric'] as const) {
+    for (const text of stringsIn(q[path])) {
+      if (text.length > MAX_TEXT) errors.push({ path, message: `Has more than ${MAX_TEXT} characters` });
+      else for (const message of [...(text.includes('{{') ? ['Cannot hold {{...}}'] : []), ...textProblems(text)]) errors.push({ path, message });
     }
   }
   const keys = keysOf(q).flatMap(([path, key]) => {

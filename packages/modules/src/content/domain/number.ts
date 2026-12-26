@@ -109,10 +109,11 @@ const sin = wave(Math.sin);
 const cos = wave(Math.cos);
 
 export const FUNCTIONS: ReadonlyMap<string, (x: Num) => Result> = new Map<string, (x: Num) => Result>([
-  ['sin', sin], ['cos', cos], ['tan', (x) => divide(sin(x), cos(x))],
+  ['sin', sin], ['cos', cos], ['tan', (x) => divide(sin(x), cos(x))], ['cot', (x) => divide(cos(x), sin(x))],
   ['asin', through(Math.asin)], ['acos', through(Math.acos)], ['atan', through(Math.atan)],
+  ['arcsin', through(Math.asin)], ['arccos', through(Math.acos)], ['arctan', through(Math.atan)],
   ['sinh', through(Math.sinh)], ['cosh', through(Math.cosh)], ['tanh', through(Math.tanh)],
-  ['exp', through(Math.exp)], ['log', through(Math.log)], ['ln', through(Math.log)], ['sqrt', through(Math.sqrt)],
+  ['exp', through(Math.exp)], ['log', through(Math.log)], ['ln', through(Math.log)], ['lg', through(Math.log10)], ['sqrt', through(Math.sqrt)],
   ['abs', (x) => ('n' in x ? { n: x.n < 0n ? -x.n : x.n, d: x.d } : { value: Math.abs(x.value), error: x.error })],
 ]);
 export const CONSTANTS: ReadonlyMap<string, Num> = new Map([

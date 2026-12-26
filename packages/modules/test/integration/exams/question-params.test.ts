@@ -57,7 +57,7 @@ describe.skipIf(url === undefined)('random numbers in exam questions (LRN-04a)',
         await dbFor('exams').run(SYSTEM, (tx) => projectPublished(tx, published, createExamContentSource(dbFor('content'))));
         return questionId;
       };
-      const numeric = await live('numeric', 'Compute {{a}} * {{b}}', 'a*b', '{{a}} * {{b}} = {{a*b}}');
+      const numeric = await live('numeric', 'Compute {{a}} · {{b}}', 'a*b', '{{a}} · {{b}} = {{a*b}}');
       const symbolic = await live('symbolic', 'Expand {{a}}(x + {{b}})', 'a*x + a*b', '{{a}}x + {{a*b}}');
       const template = id(440);
       await owner.query(
@@ -77,6 +77,21 @@ describe.skipIf(url === undefined)('random numbers in exam questions (LRN-04a)',
         return started.body as { attemptId: string; questions: Shown };
       };
       const attempts = [await start(441), await start(442)];
+
+      // Before the submit, neither the student nor an event gets the definition, a key, a solution or the seed; no one else gets the question.
+      const { rows: secret } = await owner.query<{ seed: string; keys: string[] }>(
+        `select a.seed, array_agg(i.params ->> 'answer_key') as keys from exams.attempts a join exams.attempt_items i using (attempt_id) where a.attempt_id = $1 group by a.seed`,
+        [attempts[0]?.attemptId],
+      );
+      const stranger = (await signIn(owner, NOW_MS, 'lrn-04a-stranger')).token();
+      const params = { attemptId: attempts[0]?.attemptId as string };
+      const seen = [await call(api.getExam, '', { token: t, params }), await call(api.listExams, '', { token: t })];
+      for (const handler of [api.getExamReview, api.getExamResult]) await expect(call(handler, '', { token: t, params })).rejects.toMatchObject({ code: 'CONFLICT' });
+      for (const handler of [api.getExam, api.getExamReview, api.getExamResult]) await expect(call(handler, '', { token: stranger, params })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      const { rows: events } = await owner.query<{ envelope: string }>(`select o::text as envelope from exams.outbox o where o::text like '%' || $1 || '%'`, [params.attemptId]);
+      expect(events.length).toBeGreaterThan(0);
+      const sent = JSON.stringify([seen, events]);
+      for (const hidden of [secret[0]?.seed, ...(secret[0]?.keys ?? []).filter((k) => k.includes('x')), 'variables', 'solution"', 'answer_key', '{{']) expect(sent).not.toContain(hidden);
 
       // The question changes while both attempts run: they keep the text, key and solution they started with.
       await owner.query(`update exams.question_bank set version = 2, stem = '{"en": "New", "sv": "Ny"}', answer_key = '"a"', solution = '{"en": "New", "sv": "Ny"}' where course_id = $1`, [courseId]);
@@ -99,7 +114,7 @@ describe.skipIf(url === undefined)('random numbers in exam questions (LRN-04a)',
         expect(result.body).toMatchObject({ gradingStatus: 'COMPLETE', score: 1, maxScore: 2 });
         const review = await call(api.getExamReview, '', { token: t, params: { attemptId } });
         const solutions = Object.fromEntries((review.body as { items: { questionId: string; solution: string }[] }).items.map((i) => [i.questionId, i.solution]));
-        expect(solutions).toEqual({ [numeric]: `${a} * ${b} = ${a * b}`, [symbolic]: `${c}x + ${c * d}` });
+        expect(solutions).toEqual({ [numeric]: `${a} · ${b} = ${a * b}`, [symbolic]: `${c}x + ${c * d}` });
       }
     } finally {
       await rollback();

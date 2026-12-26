@@ -11,14 +11,14 @@ const NAMES = ['a', 'b', 'c'];
 const X = new Map([['x', fromNumber(1.7)]]);
 
 const MATHS_SQUARES = ['^2', '^{2}', '²', '\\,^2', '{}^2', '\\hspace{1pt}^2', '\\mkern1mu^2', '\\color{red}^2'];
-const PLAIN_SQUARES = ['^2', '²', ' ²', '\\^2', '&sup2;', '**²'];
+const PLAIN_SQUARES = ['^2', '²', ' ²'];
 
 /** The value of a shown stem, read as a student would: as typeset, with its brackets, commas and powers. */
 function readAsShown(stem: string): ReturnType<ReturnType<typeof parseExpression>['evaluate']> {
   let typed = (/^Compute: \$?(.*?)\$?\.$/.exec(stem)?.[1] ?? '')
-    .replace(/\\hspace\{1pt\}|\\mkern1mu|\\color\{red\}|\\,|\*\*/g, '')
+    .replace(/\\hspace\{1pt\}|\\mkern1mu|\\color\{red\}|\\,/g, '')
     .replaceAll('{,}', '.').replaceAll(',', '.').replaceAll('\\cdot', '*')
-    .replace(/²|&sup2;|\\\^2/g, '^2');
+    .replace(/²/g, '^2');
   for (let last = ''; last !== typed; ) {
     last = typed;
     typed = typed

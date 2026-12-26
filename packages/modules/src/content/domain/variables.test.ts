@@ -137,25 +137,57 @@ describe('variableErrors', () => {
   });
 
   it.each([
-    ['$\\frac{1}{x^{2}} + \\frac{{a}}{2} + \\frac{{{a}}}{2} + \\frac{1}{{a}} + x^{2}\\cdot {{a}}$'], ['\\$5 plus {{a}} kr. ${{a}}$, **{{a}}** and $$\\{{{a}}, 2\\}$$'],
-    ['`$5` and {{a}}'],
+    ['$\\frac{1}{x^{2}} + \\frac{{a}}{2} + \\frac{{{a}}}{2} + \\frac{1}{{a}} + x^{2}\\cdot {{a}}$'], ['\\$5 plus {{a}} kr. ${{a}}$, ({{a}}) and $$\\{{{a}}, 2\\}$$'],
+    ['Is {{a}} < 5 and 5 > {{a}}? A & B: 50 %, ~3 or 2^3 = 8!\n\nSecond part - with a dash + more.'], ['$20\\% \\cdot {{a}}$'],
   ])('accepts ordinary maths and text: %j', (stem) => {
     expect(variableErrors([a], question({ stem: both(stem), answer_key: 'a', solution: null }))).toEqual([]);
   });
 
   it.each([
-    ['[2 + 5]{{a}}'], ['Compute [{{a}} + 5]{{a}}'], ['[2 + 5]({{a}})'], ['[x]( {{a}} )'], ['[x](f(1){{a}})'], ['[a]: {{a}}'], ['Text\n\n> [a]:\n> {{a}}'], ['[{{a}}]: 5'],
-    ['{{a}}**x'], ['= {{a}}**x'], ['({{a}}**x)'], ['{{a}} + x**2 + y**2'], ['$x$**2 + y**2 = {{a}}'], ['2*x + 3*y = {{a}}'],
-  ])('refuses plain text of which Markdown hides a part: %j', (stem) => {
-    expect(paths([a], question({ stem: both(stem), answer_key: 'a', solution: null }))).toEqual(['stem.en', 'stem.sv']);
+    // The fault that ended the exceptions for *: two negative numbers lose both of them.
+    ['Compute {{a}}*-2 + {{a}}*-4'], ['x*y = {{a}}'], ['**{{a}}**'], ['5 **2 + {{a}}** 2'], ['2 \\* {{a}}'], ['2 &#42; {{a}}'], ['2 &ast; {{a}}'],
+    ['{{a}}_1 + b_2'], ['~~2~~ {{a}}'], ['`{{a}}`'], ['a\\_{{a}}'], ['[2 + 5]{{a}}'], ['[x](https://example.org) {{a}}'], ['![x](y) {{a}}'], ['[a]: {{a}}'],
+    ['<https://example.org/{{a}}>'], ['<a:$x$> {{a}}'], ['- {{a}}'], ['Compute\n- {{a}} + 5'], ['Compute $5\n- {{a}}$'], ['* {{a}}'], ['+ {{a}}'], ['{{a}}. {{a}}'], ['1) {{a}}'],
+    ['# {{a}}'], ['> {{a}}'], ['Compute {{a}}\n---'], ['$$x\n=\n{{a}}$$'], ['|x|{{a}}|\n|-|-|'], ['    {{a}}'], ['Text\n\n\t{{a}}'], [':::question {{a}}\n5\n:::'],
+    ['5\u00ad {{a}}'], ['\u202e{{a}} 5'], ['$ {{a}}$ and $5'], ['$5 % {{a}}$'], ['$5 \\phantom{+ {{a}}}$'], ['$\\def\\cdot{+} {{a}} \\cdot 2$'],
+  ])('refuses text of which Markdown may hide a part: %j', (stem) => {
+    const q = question({ stem: both('{{a}}'), answer_key: 'a', solution: null });
+    expect(new Set(paths([a], { ...q, stem: both(stem) }))).toEqual(new Set(['stem.en', 'stem.sv']));
+    expect(new Set(paths([a], { ...q, solution: both(stem) }))).toEqual(new Set(['solution.en', 'solution.sv']));
   });
 
-  it.each([
-    ['$[2 + 5]{{a}}$'], ['$[2 + 5]({{a}})$'], ['[2 + 5] + {{a}}'], ['[page](https://example.org) {{a}}'], ['Speed [m/s]: {{a}}'],
-    ['**{{a}}**'], ['**The number** is **{{a}}**, *not* {{a}}'], ['$x**2 + y**2$ {{a}}'], ['x**2 = {{a}}'], ['* {{a}}\n* {{a}}'],
-  ])('accepts brackets and emphasis that hide nothing: %j', (stem) => {
-    expect(variableErrors([a], question({ stem: both(stem), answer_key: 'a', solution: null }))).toEqual([]);
+  it('limits the list of excluded values', () => {
+    expect(paths([{ ...a, exclude: Array(1_001).fill(3) }])).toEqual(['variables.0.exclude']);
   });
+
+  it('says what to write instead of a *', () => {
+    const q = question({ stem: both('Compute {{a}}*-2.'), answer_key: 'a*-2', solution: null });
+    expect(variableErrors([a], q)[0]).toEqual({
+      path: 'stem.en',
+      message: 'Text outside maths cannot hold *; write maths between dollar signs, such as $2 \\cdot 3$, and leave out bold and italics',
+    });
+  });
+
+  it('checks options and rubric texts as well, which hold no numbers of their own', () => {
+    const q = question({ stem: both('{{a}}'), answer_key: 'a', solution: null });
+    expect(paths([a], { ...q, options: ['$2 * 3$', '5'], rubric: [{ step: 'Adds $2 + 3$', maxPoints: 1 }] })).toEqual([]);
+    expect(paths([a], { ...q, options: ['2*3'], rubric: [{ step: 'Finds 2*3', maxPoints: 1 }] })).toEqual(['options', 'rubric']);
+    expect(paths([a], { ...q, options: ['{{a}}'] })).toEqual(['options']);
+  });
+
+  it('refuses texts that would take long to read, before it reads them', () => {
+    const q = question({ stem: both('{{a}}'), answer_key: 'a', solution: null });
+    const from = process.cpuUsage();
+    for (const hostile of ['$a'.repeat(1_000_000), '{'.repeat(2_000_000), '{{a}} '.repeat(101)]) {
+      expect(paths([a], { ...q, stem: both(hostile), rubric: [hostile] })).toContain('stem.en');
+    }
+    // The longest that it does read.
+    for (const hostile of ['$a'.repeat(4_990), '{'.repeat(9_990), '$a$1'.repeat(2_400), '\n '.repeat(4_900), '<a'.repeat(4_900), '\\'.repeat(9_990), '{ '.repeat(4_900), `$x${'{ '.repeat(4_400)}`, `$x${' '.repeat(8_900)}`]) {
+      variableErrors([a], { ...q, stem: both(`${hostile}{{a}}`), rubric: [hostile] });
+      variableErrors([a], { ...q, stem: both(`${hostile.slice(0, 9_000)}${'{{a}} + '.repeat(99)}{{a}}$`) });
+    }
+    expect(process.cpuUsage(from).user / 1e6).toBeLessThan(5);
+  }, 60_000);
 
   it('refuses a Swedish decimal comma put together from two numbers', () => {
     const q = question({ stem: { en: '(1,{{a}})', sv: '(1,{{a}})' }, answer_key: 'a', solution: null });
@@ -170,8 +202,8 @@ describe('variableErrors', () => {
     expect(paths(wide, q)).toEqual([]);
     expect(paths(wide, { ...q, answer_key: 'sqrt(0-1-x^2)' })).toEqual(['answerKey']);
     expect(process.cpuUsage(from).user / 1e6).toBeLessThan(5);
-    const texts = both(Array.from({ length: 1500 }, (_, i) => `{{a+${i}}}`).join(' '));
-    expect(paths(wide, question({ stem: both('{{a}} {{c}}'), answer_key: 'a', solution: texts }))).toEqual(['variables']);
+    const texts = (Array.from({ length: 100 }, (_, i) => `{{a+c+a+c+a+c+a+c+a+c+${i}}}`).join(' '));
+    expect(paths(wide, question({ stem: both('{{a}} {{c}}'), answer_key: 'a', solution: both(texts) }))).toEqual(['variables']);
   }, 60_000);
 
   it('refuses unknown names, a number the stem does not show, and other question types', () => {
@@ -215,14 +247,13 @@ describe('a shown number', () => {
     ['${{a}}^2$', '${(-3)}^2$'], ['${{{a}}}^2$', '${{(-3)}}^2$'], ['$x + {{a}}$', '$x + {(-3)}$'], ['$x{{a}}$', '$x{(-3)}$'], ['$|x|{{a}}$', '$|x|{(-3)}$'],
     ['$y = {{a}}x$', '$y = {-3}x$'], ['$x^{{a}}$', '$x^{-3}$'], ['{{a}}^2', '(-3)^2'], ['5 - {{a}}', '5 - (-3)'], ['x{{a}}', 'x(-3)'], ['Is {{a}} odd?', 'Is (-3) odd?'],
     // A power in any notation, also one that no list would name.
-    ['{{a}}⁴', '(-3)⁴'], ['{{a}}\\^2', '(-3)\\^2'], ['{{a}}&sup2;', '(-3)&sup2;'], ['{{a}} squared', '(-3) squared'], ['**{{a}}**⁴', '**(-3)**⁴'],
-    ['${{a}}$⁴', '${(-3)}$⁴'], ['**${{a}}$**⁴', '**${(-3)}$**⁴'], ['${{a}}⁴$', '${(-3)}⁴$'], ['${{a}}\\hspace{1pt}^2$', '${(-3)}\\hspace{1pt}^2$'],
+    ['{{a}}⁴', '(-3)⁴'], ['{{a}}\\^2', '(-3)\\^2'], ['{{a}}&sup2;', '(-3)&sup2;'], ['{{a}} squared', '(-3) squared'],
+    ['${{a}}$⁴', '${(-3)}$⁴'], ['${{a}}⁴$', '${(-3)}⁴$'], ['${{a}}\\hspace{1pt}^2$', '${(-3)}\\hspace{1pt}^2$'],
     ['${{a}}\\mkern1mu^2$', '${(-3)}\\mkern1mu^2$'], ['${{a}}\\color{red}^2$', '${(-3)}\\color{red}^2$'], ['${{a}}{}^2$', '${(-3)}{}^2$'],
     // What stands before it can join it as well.
     ['x⁴{{a}}', 'x⁴(-3)'], ['x² {{a}}', 'x² (-3)'], ['x ${{a}}$', 'x ${(-3)}$'], ['$x\\hspace{1pt}{{a}}$', '$x\\hspace{1pt}{(-3)}$'],
     // Known to be safe.
-    ['a = {{a}}, b = 2', 'a = -3, b = 2'], ['({{a}}, {{a}})', '(-3, -3)'], ['$x = {{a}}$.', '$x = {-3}$.'], ['$({{a}})^2$', '$({-3})^2$'], ['**{{a}}**', '**-3**'],
-    ['{{a}}**-x', '(-3)**-x'], ['${{a}}$**-x', '${(-3)}$**-x'],
+    ['a = {{a}}, b = 2', 'a = -3, b = 2'], ['({{a}}, {{a}})', '(-3, -3)'], ['$x = {{a}}$.', '$x = {-3}$.'], ['$({{a}})^2$', '$({-3})^2$'],
     ['x${{a}}$', 'x${(-3)}$'], ['${{a}}$', '${-3}$'],
   ])('keeps its meaning in %s when negative', (stem, shown) => {
     expect(show(stem, -3)).toBe(shown);
@@ -233,7 +264,7 @@ describe('a shown number', () => {
     expect(show('$\\frac{{a}}{2}$', 12)).toBe('$\\frac{12}{2}$');
   });
 
-  it.each(['Pris $x^{{a}}$ och {{a}} kr', '\\$5 plus {{a}} kr', '`$` {{a}} `$`', '$$x = {{a}}$$ {{a}}', '$x \\$ {{a}}$ {{a}}'])('has braces around a Swedish comma exactly where the renderer sees maths: %s', (stem) => {
+  it.each(['Pris $x^{{a}}$ och {{a}} kr', '\\$5 plus {{a}} kr', '$$x = {{a}}$$ {{a}}', '$x \\$ {{a}}$ {{a}}'])('has braces around a Swedish comma exactly where the renderer sees maths: %s', (stem) => {
     const html = renderMarkdown(show(stem, 0.5, 'sv')).replace(/<annotation[\s\S]*?<\/annotation>/g, '');
     expect(html).not.toContain('{,}');
     expect(html.match(/katex-error/)).toBeNull();

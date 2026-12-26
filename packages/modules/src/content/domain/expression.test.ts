@@ -17,7 +17,7 @@ describe('parseExpression', () => {
     ['-(a - 1) * 2', 8],
     ['1.5e2', 150],
     ['log(8, 2)', 3],
-    ['ln(e) + cos(pi)', 0],
+    ['lg(1000) + arctan(1)*4/pi + arcsin(0) + arccos(1)', 4], ['cot(pi/4)', 1], ['ln(e) + cos(pi)', 0],
     ['sin(pi)', 0],
     ['sqrt(16) + abs(a)', 7],
   ])('reads %s as the SymPy grader does', (source, result) => {
@@ -39,7 +39,7 @@ describe('parseExpression', () => {
   it.each([
     ['1/0'], ['1/(1/0)'], ['0^-1'], ['(1/0)^0'], ['log(0)'], ['ln(a)'], ['sqrt(a)'], ['log(8, 1)'], ['asin(2)'], ['tan(pi/2)'],
     ['1/sin(pi)'], ['1/(0.1 + 0.2 - 0.3)'], ['a^b'], ['10^400'], ['1e400'], ['(-1)^1e9'],
-    ['log(8, z)'], ['1/sin(500*pi)'], ['1/(sqrt(2)^2 - 2)'], ['1/(exp(1) - e)'], ['ln(sin(pi))'], ['0^(sin(pi))'], ['z^-1'], ['tan(501*pi/2)'],
+    ['log(8, z)'], ['1/sin(500*pi)'], ['cot(0)'], ['cot(pi)'], ['arcsin(2)'], ['lg(z)'], ['1/(sqrt(2)^2 - 2)'], ['1/(exp(1) - e)'], ['ln(sin(pi))'], ['0^(sin(pi))'], ['z^-1'], ['tan(501*pi/2)'],
   ])('finds %s undefined', (source) => {
     expect(run(source)).toBeUndefined();
   });
