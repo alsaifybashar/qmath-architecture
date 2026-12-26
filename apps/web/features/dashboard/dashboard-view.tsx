@@ -1,15 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
 import { isAvailable } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { catalogPath, isCatalog, loadBundle, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
-import { loadLearner } from '../readiness/api';
 import { Readiness } from '../readiness/readiness';
-import { dashboardApi, firstOpen, openNext, openReviews, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
+import { dashboardApi, firstOpen, openNext, openReviews, openTopics, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
 import { COURSES, NextStep, StepView } from './next-step';
 
@@ -129,8 +128,9 @@ export async function putOff(rec: Recommendation, locale: Locale, catalog: Promi
   return (more.ok ? await open(more.body.items.filter((r) => r.recommendationId !== rec.recommendationId), locale, catalog) : undefined) ?? 'later';
 }
 
-// Long enough that a normal load goes straight to the recommendation, which takes the place of the next step only until that shows.
-const SLOW_MS = 1_500;
+// The config, the dashboard and the check of its recommendation take up to 1 s each, and a next step found before that would win.
+// With the limit of the next step, the card has something to press after 6 s at most when the dashboard hangs.
+const SLOW_MS = 3_500;
 
 /**
  * The smart dashboard (FR-ADP-03): progress over time, strengths and weaknesses, study habits and streak, and the
@@ -146,7 +146,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
   const [catalog, setCatalog] = useState<Loaded<Catalog>>({ state: 'loading' });
   const catalogLoad = useRef<Promise<Loaded<Catalog>>>(undefined);
   const [open, setOpen] = useState<readonly string[]>([]);
-  const stepShown = useRef(false);
+  const recommendations = useRef<ReturnType<typeof dashboardApi.recommendations>>(undefined);
   const settled = useConfigSettled();
 
   useEffect(() => {
@@ -170,13 +170,16 @@ export function DashboardView({ locale }: { locale: Locale }) {
   // Waits for the config, because in maintenance ModuleGate then unmounts this view before it calls the API.
   useEffect(() => {
     if (!settled) return;
+    // At the same time, so that another one is at hand when the first does not open.
+    const list = dashboardApi.recommendations();
+    recommendations.current = list;
     void dashboardApi.dashboard().then((r) => {
       setDashboard(r.ok ? r.body : loadFailure(r.status));
       if (!r.ok) return;
       // What the card offers changes only when the student asks for it.
-      const show = (found: Next) => setNext(stepShown.current ? null : found);
+      const show = (found: Next) => setNext((shown) => (shown === undefined ? found : shown));
       const first = nextOf(r.body);
-      if (first && typeof first === 'object' && catalogLoad.current) void openNext(first, locale, catalogLoad.current).then(show);
+      if (first && typeof first === 'object' && catalogLoad.current) void openNext(first, locale, catalogLoad.current, list).then(show);
       else show(first);
       void openReviews(r.body.reviewToday ?? [], setReviews);
     });
@@ -185,7 +188,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
   // The public catalogue counts only free exercises, so a premium student may still have one there.
   const unsure = typeof dashboard === 'object' && catalog.state === 'ok' && dashboard.weaknesses.some((t) => topicsById(catalog.data).get(t.topicId)?.hasExercises === false);
   useEffect(() => {
-    if (unsure) void loadLearner().then((learner) => learner !== 'failed' && setOpen(learner.open));
+    if (unsure && recommendations.current) void openTopics(recommendations.current).then(setOpen);
   }, [unsure]);
 
   async function later(rec: Recommendation) {
@@ -198,7 +201,8 @@ export function DashboardView({ locale }: { locale: Locale }) {
     nextHeading.current?.focus();
   }
 
-  return <DashboardPage {...{ locale, dashboard, next, reviews, open, slow, busy, catalog, nextHeading }} onStep={() => (stepShown.current = true)} onLater={(rec) => void later(rec)} />;
+  const onStep = useCallback(() => setNext((shown) => (shown === undefined ? null : shown)), []);
+  return <DashboardPage {...{ locale, dashboard, next, reviews, open, slow, busy, catalog, nextHeading }} onStep={onStep} onLater={(rec) => void later(rec)} />;
 }
 
 /** The "study next" card from static content, for below the maintenance notice of ModuleGate; it never calls the adaptive API. */
@@ -213,7 +217,7 @@ type DashboardState = Dashboard | 'maintenance' | 'signedOut' | 'failed' | undef
 interface PageProps {
   locale: Locale;
   dashboard: DashboardState;
-  /** Undefined while it is not known which recommendation opens. */
+  /** Undefined while the card has nothing to offer yet. `null` is the next step from the static content. */
   next: Next | undefined;
   reviews?: readonly Review[];
   open?: readonly string[];
@@ -238,7 +242,8 @@ export function DashboardPage({ locale, dashboard, next, reviews = [], open = []
         </p>
       )}
       {dashboard === undefined && !slow ? null : (
-      <section className="qm-card qm-dash-next" aria-labelledby="qm-next">
+      // Hidden, the card already looks for the next step; the page says that it is loading.
+      <section className="qm-card qm-dash-next" hidden={dashboard === undefined && next === undefined} aria-labelledby="qm-next">
         <div>
         <h2 id="qm-next" ref={nextHeading} tabIndex={-1}>
           {m.studyNext}
@@ -251,7 +256,7 @@ export function DashboardPage({ locale, dashboard, next, reviews = [], open = []
                 {m.start}
               </a>
               <button type="button" disabled={busy} onClick={() => onLater(next)}>
-                {m.later}
+                {busy ? m.findingNext : m.later}
               </button>
               <span role="status">{busy ? m.findingNext : null}</span>
             </p>

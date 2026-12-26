@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import type { Catalog, Loaded, Outline } from '../lessons/bundles';
-import { call, firstOpen, openNext, openReviews, progressLine, studyHref, topicsById, type Recommendation } from './api';
+import { call, firstOpen, openNext, openReviews, openTopics, progressLine, studyHref, topicsById, type Recommendation } from './api';
 import { Progress, ReviewToday, Topics } from './dashboard-view';
 import { dashboardMessages } from './messages';
 
@@ -168,7 +168,20 @@ describe('recommendations that open in the language of the student', () => {
     ['does not list the course', catalogOf(true, 'D'), false],
   ])('an exercise that content does not serve, when the catalogue %s', async (_, catalog, opens) => {
     expect(await first([rec('exercise', 'E1')], content([]), catalog)).toBe(opens ? 'E1' : undefined);
-    expect(await first([rec('exercise', 'E1')], content(['E1']), catalog)).toBe('E1');
+  });
+
+  it('drops an exercise of a course that the catalogue does not list, also when content is down', async () => {
+    const down = content(null);
+    expect(await first([rec('exercise', 'E1')], down, catalogOf(true, 'D'))).toBeUndefined();
+    expect(down.exercises).not.toHaveBeenCalled();
+  });
+
+  it('names the topics where a recommended exercise opens', async () => {
+    const list = Promise.resolve({ ok: true as const, body: { items: [rec('lesson', 'L1'), rec('exercise', 'E1')] } });
+    expect(await openTopics(list, content(['E1']).exercises)).toEqual(['T']);
+    expect(await openTopics(list, content([]).exercises)).toEqual([]);
+    expect(await openTopics(list, content(null).exercises)).toEqual([]);
+    expect(await openTopics(Promise.resolve({ ok: false, status: 0 }))).toEqual([]);
   });
 
   it('asks for each outline and for the exercises only once', async () => {
@@ -197,14 +210,13 @@ describe('recommendations that open in the language of the student', () => {
     }
   });
 
-  it('reads the other recommendations only when the top one does not open', async () => {
+  it('takes another recommendation when the top one does not open, and waits for the list only then', async () => {
     const read = content(['E2'], { C: course('L1') });
-    const list = vi.fn(async () => ({ ok: true as const, body: { items: [rec('exercise', 'E1'), rec('exercise', 'E2')] } }));
-    expect((await openNext(rec('lesson', 'L1'), 'en', none, list, read))?.id).toBe('L1');
-    expect(list).not.toHaveBeenCalled();
+    const list = Promise.resolve({ ok: true as const, body: { items: [rec('exercise', 'E1'), rec('exercise', 'E2')] } });
+    expect((await openNext(rec('lesson', 'L1'), 'en', none, new Promise(() => {}), read))?.id).toBe('L1');
     expect((await openNext(rec('exercise', 'E1'), 'en', none, list, read))?.id).toBe('E2');
     expect(await openNext(rec('exercise', 'E1'), 'en', none, list, content([]))).toBeNull();
-    expect(await openNext(rec('exercise', 'E1'), 'en', none, async () => ({ ok: false, status: 0 }), read)).toBeNull();
+    expect(await openNext(rec('exercise', 'E1'), 'en', none, Promise.resolve({ ok: false, status: 0 }), read)).toBeNull();
   });
 });
 

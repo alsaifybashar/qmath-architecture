@@ -27,9 +27,14 @@ describe('"Study next" on the loaded dashboard', () => {
   const text = () => card()?.textContent ?? '';
   const href = () => card()?.querySelector('a')?.getAttribute('href');
   const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-  const show = async (given: Record<string, Answer>) => {
+  const page = (settled: boolean) => <ModuleStatusContext value={{ statuses: parseClientConfig({}), settled }}><DashboardView locale="en" /></ModuleStatusContext>;
+  /** `config`: when client.json answers. */
+  const show = async (given: Record<string, Answer>, config = 0) => {
     answers = { 'catalog.json': { body: catalog(false) }, '/content/v1/progress': { body: { items: [] } }, '/progress/courses/C': { body: { lessons: [] } }, ...given };
-    await act(async () => root.render(<ModuleStatusContext value={{ statuses: parseClientConfig({}), settled: true }}><DashboardView locale="en" /></ModuleStatusContext>));
+    await act(async () => root.render(page(config === 0)));
+    if (config === 0) return;
+    await after(config);
+    await act(async () => root.render(page(true)));
   };
 
   beforeEach(() => {
@@ -66,7 +71,7 @@ describe('"Study next" on the loaded dashboard', () => {
     await after(0);
     expect(href()).toBe('/en/courses/C/lessons/EN');
     await act(async () => card()?.querySelector('button')?.click());
-    expect(card()?.querySelector('[role=status]')?.textContent).toBe(m.findingNext);
+    expect([...(card()?.querySelectorAll('[role=status], button') ?? [])].map((e) => e.textContent)).toEqual([m.findingNext, m.findingNext]);
     await after(300);
     expect(text()).toContain(m.noRecommendation);
     expect(href()).toBe('/en/courses');
@@ -86,47 +91,72 @@ describe('"Study next" on the loaded dashboard', () => {
     expect(text()).toContain(m.nextLesson('Title L1'));
   });
 
-  it('shows the recommendation after 1 s when content hangs, with the dashboard below it at once and nothing else before it', async () => {
-    await show({ '/dashboard': { body: { ...empty, topRecommendation: lesson('L1') }, ms: 800 }, 'outline.json': { hangs: true } });
-    await after(800);
-    expect(document.body.textContent).toContain(m.habitsHeading);
-    await after(900);
-    expect([text().includes(m.findingNext), href()]).toEqual([true, undefined]);
-    await after(100);
-    expect(href()).toBe('/en/courses/C/lessons/L1');
+  /** Every call takes `ms`, client.json too. */
+  const slowly = (ms: number, given: Record<string, Answer>) =>
+    show(Object.fromEntries(Object.entries({ 'catalog.json': { body: catalog(false) }, '/content/v1/progress': { body: { items: [] } }, '/progress/courses/C': { body: { lessons: [] } }, ...given }).map(([path, a]) => [path, { ...a, ms }])), ms);
+  /** What the card offered from now on, in order. */
+  const offers = async (ms: number) => {
+    const seen: string[] = [];
+    for (let t = 0; t < ms; t += 50) {
+      await after(50);
+      const at = card()?.hasAttribute('hidden') ? undefined : href();
+      if (at && at !== seen.at(-1)) seen.push(at);
+    }
+    return seen;
+  };
+
+  describe.each([200, 500, 700, 1_000])('with every call at %d ms', (ms) => {
+    it('gives a new student the first lesson of the only course', async () => {
+      await slowly(ms, { '/dashboard': { body: empty }, '/recommendations': { body: { items: [] } }, 'outline.json': { body: outline('L1') } });
+      expect(await offers(8_000)).toEqual(['/en/courses/C/lessons/L1']);
+    });
+
+    it('finds the lesson that opens behind an offline exercise and an offline lesson', async () => {
+      const given = { '/dashboard': { body: { ...empty, topRecommendation: exercise } }, '/v1/exercises': { body: { items: [] } }, '/recommendations': { body: { items: [exercise, lesson('SV'), lesson('EN')] } } };
+      await slowly(ms, { ...given, 'outline.json': { body: outline('L1', 'EN') } });
+      expect(await offers(8_000)).toEqual(['/en/courses/C/lessons/EN']);
+    });
+
+    it('gives the next step when every recommendation is offline', async () => {
+      const given = { '/dashboard': { body: { ...empty, topRecommendation: exercise } }, '/v1/exercises': { body: { items: [] } }, '/recommendations': { body: { items: [exercise, lesson('SV')] } } };
+      await slowly(ms, { ...given, 'outline.json': { body: outline('L1') } });
+      expect(await offers(8_000)).toEqual(['/en/courses/C/lessons/L1']);
+    });
   });
 
-  it('keeps the next step that is shown when a slow dashboard answers', async () => {
-    await show({ '/dashboard': { body: { ...empty, topRecommendation: lesson('L2') }, ms: 2_000 }, 'outline.json': { body: outline('L1', 'L2') } });
-    await after(1_500);
-    expect(href()).toBe('/en/courses/C/lessons/L1');
+  it.each([1_600, 2_000, 3_000])('keeps the recommendation of a dashboard that answers after %d ms', async (ms) => {
+    await show({ '/dashboard': { body: { ...empty, topRecommendation: lesson('L2') }, ms }, 'outline.json': { body: outline('L1', 'L2') } }, 200);
+    expect(await offers(6_000)).toEqual(['/en/courses/C/lessons/L2']);
+  });
+
+  it.each<[string, Record<string, Answer>, string]>([
+    ['the dashboard', { '/dashboard': { hangs: true }, 'outline.json': { body: outline('L1') } }, '/en/courses/C/lessons/L1'],
+    ['the dashboard and content', { '/dashboard': { hangs: true }, 'outline.json': { hangs: true } }, '/en/courses'],
+    ['the catalogue', { '/dashboard': { body: { ...empty, topRecommendation: exercise } }, 'catalog.json': { hangs: true } }, '/en/practice/C/T'],
+    ['the outline', { '/dashboard': { body: { ...empty, topRecommendation: lesson('L1') } }, 'outline.json': { hangs: true } }, '/en/courses/C/lessons/L1'],
+    ['the progress', { '/dashboard': { body: empty }, 'outline.json': { body: outline('L1') }, '/progress/courses/C': { hangs: true } }, '/en/courses'],
+  ])('has one thing to press within 6 s when %s never answers', async (_, given, expected) => {
+    await show(given);
+    await after(0);
+    if (!given['/dashboard']?.hangs) expect(document.body.textContent).toContain(m.habitsHeading);
+    expect(await offers(6_000)).toEqual([expected]);
+    expect(await offers(6_000)).toEqual([expected]);
+  });
+
+  it('keeps the next step that is shown when a very slow dashboard answers', async () => {
+    await show({ '/dashboard': { body: { ...empty, topRecommendation: lesson('L2') }, ms: 4_500 }, 'outline.json': { body: outline('L1', 'L2') } });
+    await after(3_400);
+    expect(card()).toBeNull();
+    await after(200);
     const link = card()?.querySelector('a');
-    await after(3_000);
+    expect(href()).toBe('/en/courses/C/lessons/L1');
+    await after(4_000);
     expect(document.body.textContent).toContain(m.habitsHeading);
     expect(card()?.querySelector('a')).toBe(link);
-    expect(href()).toBe('/en/courses/C/lessons/L1');
-  });
-
-  it('gives way to a slow recommendation while nothing is shown yet', async () => {
-    await show({ '/dashboard': { body: { ...empty, topRecommendation: exercise }, ms: 1_700 }, '/v1/exercises': { body: { items: [{ exerciseId: 'E1' }] } }, 'outline.json': { hangs: true } });
-    await after(1_700);
-    expect(href()).toBe('/en/practice/C/T');
-    await after(3_000);
-    expect(href()).toBe('/en/practice/C/T');
-  });
-
-  it('settles on the course list after 1 s when the next step is not found, and stays there', async () => {
-    await show({ '/dashboard': { body: empty }, 'outline.json': { body: outline('L1'), ms: 1_200 } });
-    await after(900);
-    expect(href()).toBeUndefined();
-    await after(100);
-    expect(href()).toBe('/en/courses');
-    await after(2_000);
-    expect(href()).toBe('/en/courses');
   });
 
   it('links a weak topic without a free exercise only when a recommendation names one that opens', async () => {
-    const weak = { '/dashboard': { body: { ...empty, weaknesses: [{ topicId: 'T', mastery: 0.2 }] } }, '/recommendations': { body: { items: [exercise] } }, '/mastery': { body: { items: [] } } };
+    const weak = { '/dashboard': { body: { ...empty, weaknesses: [{ topicId: 'T', mastery: 0.2 }] } }, '/recommendations': { body: { items: [exercise] } } };
     const link = () => document.querySelector('.qm-dash-half a')?.getAttribute('href');
     await show({ ...weak, '/v1/exercises': { body: { items: [] } } });
     await after(2_000);

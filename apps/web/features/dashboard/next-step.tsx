@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import type { Locale } from '../../i18n/config';
 import { isLesson, isOutline, loadBundle, outlinePath, type Catalog, type Loaded } from '../lessons/bundles';
-import { lessonsOf, loadCourseCounts, loadDoneLessons } from '../lessons/progress';
+import { lessonsOf, loadCourseCounts, loadDoneLessons, type Counts } from '../lessons/progress';
 import { studyHref } from './api';
 import type { DashboardMessages } from './messages';
 
@@ -19,9 +19,10 @@ export async function findNextStep(
   load = { counts: loadCourseCounts, done: loadDoneLessons, bundle: loadBundle },
 ): Promise<Step> {
   if (courses.length === 0) return { kind: 'noCourses' };
-  const counts = await load.counts(locale);
-  if (counts === undefined) return COURSES;
   const listed = courses.map((c) => c.courseId);
+  // The counts only choose between courses.
+  const counts = listed.length === 1 ? new Map<string, Counts>() : await load.counts(locale);
+  if (counts === undefined) return COURSES;
   let finished = 0;
   let premium: boolean | undefined;
   // The API lists the last used course first.
@@ -72,8 +73,8 @@ export function StepView({ step, locale, m }: { step: Step; locale: Locale; m: D
   );
 }
 
-/** After this long the card links to the course list, so that a student never waits for the static content or the progress. */
-const STEP_MS = 1_000;
+/** Two calls of up to 1 s after each other: the counts, then the outline with the done lessons. After this the card links to the course list. */
+const STEP_MS = 2_500;
 
 /** The next step, or the course list when it is not found in time. What it once shows stays, so nothing moves under a click. */
 export function NextStep({ catalog, locale, m, onShown }: { catalog: Loaded<Catalog>; locale: Locale; m: DashboardMessages; onShown?: (() => void) | undefined }) {

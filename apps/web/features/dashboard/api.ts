@@ -19,7 +19,7 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
     const response = await fetchImpl(`/api/adaptive/v1${path}`, {
       ...init,
       credentials: 'same-origin',
-      signal: init.signal ?? AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(10_000),
       headers: { accept: 'application/json', ...(init.body === undefined ? {} : { 'content-type': 'application/json' }) },
     });
     if (!response.ok) return { ok: false, status: response.status };
@@ -32,7 +32,7 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
 export const dashboardApi = {
   dashboard: () => call<Dashboard>('/dashboard'),
   mastery: () => call<Schemas['MasteryList']>('/mastery'),
-  recommendations: (signal?: AbortSignal) => call<{ items: Recommendation[] }>('/recommendations', { signal: signal ?? null }),
+  recommendations: () => call<{ items: Recommendation[] }>('/recommendations'),
   dismiss: (recommendationId: string, snoozeDays?: number) =>
     call<undefined>(`/recommendations/${encodeURIComponent(recommendationId)}/dismiss`, { method: 'POST', body: JSON.stringify(snoozeDays === undefined ? {} : { snoozeDays }) }),
 };
@@ -41,8 +41,8 @@ const SHOWN_REVIEWS = 3;
 /** 5 topics of at most 10 exercises: content answers for 50 at a time. */
 const REVIEW_BATCH = 5;
 const REVIEWS_MS = 5_000;
-/** Short, because the "study next" card offers nothing to press until the check ends. */
-const NEXT_MS = 1_000;
+/** Two calls of up to 1 s after each other, the list and then content. The "study next" card offers nothing to press until the check ends. */
+const NEXT_MS = 2_500;
 
 export const readExercises = (ids: readonly string[], signal: AbortSignal) =>
   callApi<{ items: Pick<Exercise, 'exerciseId'>[] }>(`/content/v1/exercises?ids=${ids.map(encodeURIComponent).join(',')}`, { signal });
@@ -70,46 +70,73 @@ const content = {
 };
 
 type Loading = Promise<Loaded<Catalog>>;
+type Listed = ApiResult<{ items: Recommendation[] }>;
 
-/** False when practice on the topic of an exercise that content does not serve would be empty too. True when the catalogue cannot tell. */
-function hasPractice({ courseId, topicId }: Recommendation, catalog: Loaded<Catalog> | undefined): boolean {
-  if (catalog?.state !== 'ok') return true;
-  // The catalogue lists every course with a lesson in this language, and an exercise is live only with its lesson.
-  if (!catalog.data.courses.some((c) => c.courseId === courseId)) return false;
-  return topicId === undefined || topicsById(catalog.data).get(topicId)?.hasExercises !== false;
+const itemsOf = (list: Listed | undefined) => (list?.ok && Array.isArray(list.body?.items) ? list.body.items : []);
+
+/** Undefined when `signal` aborts first. */
+const inTime = <T>(result: Promise<T>, signal: AbortSignal) =>
+  Promise.race([result, new Promise<undefined>((resolve) => (signal.aborted ? resolve(undefined) : signal.addEventListener('abort', () => resolve(undefined), { once: true })))]);
+
+/** The exercises among `ids` that the student can open; undefined when content did not say. */
+async function servedOf(ids: readonly string[], signal: AbortSignal, read: typeof readExercises): Promise<Set<string> | undefined> {
+  const got = await read(ids, signal);
+  return got.ok && Array.isArray(got.body?.items) ? new Set(got.body.items.map((e) => e.exerciseId)) : undefined;
+}
+
+/**
+ * Whether practice on the topic of a recommended exercise has something for this student. The catalogue lists every course with a
+ * lesson in this language, and counts only free exercises, so content is asked only where it counts none. True when it cannot tell.
+ */
+async function practiceCheck(items: readonly Recommendation[], catalog: Loading, signal: AbortSignal, read: typeof readExercises): Promise<(r: Recommendation) => boolean> {
+  const loaded = await inTime(catalog, signal);
+  if (loaded?.state !== 'ok') return () => true;
+  const { data } = loaded;
+  const topics = topicsById(data);
+  const listed = (r: Recommendation) => data.courses.some((c) => c.courseId === r.courseId);
+  const uncounted = (r: Recommendation) => r.topicId !== undefined && topics.get(r.topicId)?.hasExercises === false;
+  const ids = items.filter((r) => listed(r) && uncounted(r)).map((r) => r.id);
+  const served = ids.length === 0 ? undefined : await servedOf(ids, signal, read);
+  return (r) => listed(r) && (!uncounted(r) || served === undefined || served.has(r.id));
 }
 
 /**
  * The first recommendation that opens in the student's language, which adaptive does not know: a lesson is in the static outline of
- * its course. An exercise opens practice on its topic, so it counts when content serves it or the topic has another one. One that
- * could not be checked in time counts as open, so a failure hides nothing.
+ * its course, and an exercise opens practice on its topic. One that could not be checked in time counts as open, so a failure hides
+ * nothing.
  */
 export async function firstOpen(items: readonly Recommendation[], locale: Locale, catalog: Loading, signal = AbortSignal.timeout(NEXT_MS), read = content): Promise<Recommendation | undefined> {
-  const ids = items.filter((r) => r.type === 'exercise').map((r) => r.id);
+  const exercises = items.filter((r) => r.type === 'exercise');
   const courseIds = new Set(items.flatMap((r) => (r.type === 'lesson' && r.courseId ? [r.courseId] : [])));
-  const late = new Promise<undefined>((resolve) => (signal.aborted ? resolve(undefined) : signal.addEventListener('abort', () => resolve(undefined), { once: true })));
-  const [exercises, listed, outlines] = await Promise.all([
-    ids.length === 0 ? undefined : read.exercises(ids, signal),
-    ids.length === 0 ? undefined : Promise.race([catalog, late]),
+  const [practice, outlines] = await Promise.all([
+    exercises.length === 0 ? undefined : practiceCheck(exercises, catalog, signal, read.exercises),
     Promise.all([...courseIds].map(async (id) => [id, await read.outline(locale, id, signal)] as const)).then((loaded) => new Map(loaded)),
   ]);
-  const served = exercises?.ok && Array.isArray(exercises.body?.items) ? new Set(exercises.body.items.map((e) => e.exerciseId)) : undefined;
   return items.find((r) => {
-    if (r.type === 'exercise') return served === undefined || served.has(r.id) || hasPractice(r, listed);
+    if (r.type === 'exercise') return practice?.(r);
     const course = r.type === 'lesson' && r.courseId ? outlines.get(r.courseId) : undefined;
     if (course?.state === 'ok') return findLesson(course.data, r.id) !== undefined;
     return !(course?.state === 'error' && course.missing);
   });
 }
 
-/** `top` if it opens, else the best other recommendation that does; null when none does. One time limit covers all the calls. */
-export async function openNext(top: Recommendation, locale: Locale, catalog: Loading, list = dashboardApi.recommendations, read = content): Promise<Recommendation | null> {
+/**
+ * `top` if it opens, else the best other recommendation in `list` that does; null when none does. All are checked at the same time,
+ * within one time limit.
+ */
+export async function openNext(top: Recommendation, locale: Locale, catalog: Loading, list: Promise<Listed>, read = content): Promise<Recommendation | null> {
   const signal = AbortSignal.timeout(NEXT_MS);
-  const found = await firstOpen([top], locale, catalog, signal, read);
-  if (found) return found;
-  const more = await list(signal);
-  const others = more.ok && Array.isArray(more.body?.items) ? more.body.items.filter((r) => r.recommendationId !== top.recommendationId) : [];
-  return (await firstOpen(others, locale, catalog, signal, read)) ?? null;
+  const other = inTime(list, signal).then((listed) =>
+    firstOpen(itemsOf(listed).filter((r) => r.recommendationId !== top.recommendationId), locale, catalog, signal, read),
+  );
+  return (await firstOpen([top], locale, catalog, signal, read)) ?? (await other) ?? null;
+}
+
+/** The topics where a recommendation in `list` names an exercise that the student can open. */
+export async function openTopics(list: Promise<Listed>, read = readExercises): Promise<string[]> {
+  const named = itemsOf(await list).filter((r) => r.type === 'exercise');
+  const served = named.length === 0 ? undefined : await servedOf(named.map((r) => r.id), AbortSignal.timeout(REVIEWS_MS), read);
+  return named.flatMap((r) => (r.topicId !== undefined && served?.has(r.id) ? [r.topicId] : []));
 }
 
 /** Where a "study next" item leads. An exercise has no page of its own, so it opens practice on its topic; without a course, the course list. */

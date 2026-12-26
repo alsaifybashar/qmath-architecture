@@ -42,6 +42,13 @@ describe('the next step on the dashboard', () => {
     expect(bare).toContain('href="/en/practice/C/T1"');
   });
 
+  it('shows one loading text at a time while the dashboard is slow', () => {
+    const page = html({ dashboard: undefined, next: undefined, slow: true });
+    expect(page).toContain(m.loading);
+    expect(page).toContain('hidden=""');
+    expect(html({ dashboard: undefined, next: null, slow: true })).not.toContain('hidden=""');
+  });
+
   it('says that it is working after "Remind me tomorrow"', () => {
     expect(html({ next: rec('R1'), busy: true })).toContain(`<span role="status">${m.findingNext}</span>`);
     expect(html({ next: rec('R1') })).not.toContain(m.findingNext);
