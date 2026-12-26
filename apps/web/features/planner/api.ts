@@ -19,7 +19,7 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
       ...init,
       credentials: 'same-origin',
       signal: AbortSignal.timeout(10_000),
-      headers: { accept: 'application/json', ...(init.body === undefined ? {} : { 'content-type': 'application/json' }) },
+      headers: { accept: 'application/json', ...(init.body === undefined ? {} : { 'content-type': 'application/json' }), ...init.headers },
     });
     if (!response.ok) return { ok: false, status: response.status };
     return { ok: true, body: (await response.json().catch(() => undefined)) as T };
@@ -33,7 +33,7 @@ const item = (id: string) => `/items/${encodeURIComponent(id)}`;
 export const plannerApi = {
   // Unfiltered, so an old unfinished item never drops out of sight; the module caps the list at 500.
   items: () => call<{ items: PlannerItem[] }>('/items'),
-  create: (body: ItemCreate) => call<PlannerItem>('/items', { method: 'POST', body: JSON.stringify(body) }),
+  create: (body: ItemCreate, key?: string) => call<PlannerItem>('/items', { method: 'POST', body: JSON.stringify(body), ...(key === undefined ? {} : { headers: { 'idempotency-key': key } }) }),
   update: (id: string, body: ItemUpdate) => call<PlannerItem>(item(id), { method: 'PATCH', body: JSON.stringify(body) }),
   // Already gone (a second tab, a double click) is what the student wanted.
   remove: async (id: string): Promise<ApiResult<undefined>> => {
