@@ -175,6 +175,7 @@ components:
             properties:
               topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
               title: { type: string }
+              hasExercises: { type: boolean, description: 'Whether a free exercise on the topic is live in this locale, in a free live lesson of the course, so every student can open it. Absent in a file written before the field existed: then it is not known.' }
     Catalog:
       type: object
       required: [locale, courses]
