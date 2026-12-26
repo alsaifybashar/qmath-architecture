@@ -1,0 +1,221 @@
+// @vitest-environment happy-dom
+import { act, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Locale } from '../../i18n/config';
+import type { ExamQuestion } from './api';
+import { examMessages } from './messages';
+import { insertion } from './maths-keys';
+import { readTyped } from './typed-maths';
+
+let locale: Locale;
+vi.mock('next/navigation', () => ({ usePathname: () => `/${locale}/exams/A` }));
+const { AnswerInput } = await import('./attempt');
+
+/** As in a browser. The one of happy-dom writes through the setter of React, which then sees no change. */
+function setRangeText(this: HTMLInputElement, text: string, from = 0, to = 0) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(this, this.value.slice(0, from) + text + this.value.slice(to));
+  this.setSelectionRange(from + text.length, from + text.length);
+}
+
+/** The text with "|" at the cursor, or around what is selected. */
+const split = (marked: string) => marked.split('|') as [string, string, string?];
+
+describe('insertion', () => {
+  const press = (types: string, marked: string) => {
+    const [before, middle, end] = split(marked);
+    const [selected, after] = end === undefined ? ['', middle] : [middle, end];
+    const { text, behind } = insertion(types, before, selected, after);
+    const all = before + text + after;
+    const cursor = before.length + text.length - behind;
+    return `${all.slice(0, cursor)}|${all.slice(cursor)}`;
+  };
+
+  it.each([
+    ['^2', 'x|', 'x^2|', 'x^{2}'],
+    ['^', 'x|n', 'x^|n', 'x^{n}'],
+    ['sqrt()', '3*|2|', '3*sqrt(2)|', '3 \\sqrt{2}'],
+    ['/', '1|x+1', '1/|x+1', '\\frac{1}{x} + 1'],
+    ['*', 'x|y', 'x*|y', 'x \\cdot y'],
+    ['(', '1/|x+1|', '1/(x+1)|', '\\frac{1}{x + 1}'],
+    [')', '1/|x+1|', '1/(x+1)|', '\\frac{1}{x + 1}'],
+    ['pi', '2|', '2pi|', '2 \\pi'],
+    // Names and digits that would run together keep a space.
+    ['pi', 'x|', 'x pi|', 'x \\cdot \\pi'],
+    ['pi', 'sin|', 'sin pi|', '\\sin\\left(\\pi\\right)'],
+    ['pi', '|x', 'pi| x', '\\pi \\cdot x'],
+    ['pi', '|2', 'pi| 2', '\\pi \\cdot 2'],
+    ['pi', 'x|y|z', 'x pi| z', 'x \\cdot \\pi \\cdot z'],
+    ['^2', 'x|3', 'x^2| 3', 'x^{2} \\cdot 3'],
+    ['sqrt()', 'x|2|', 'x sqrt(2)|', 'x \\cdot \\sqrt{2}'],
+  ])('%s in %s gives %s, which is read', (types, from, to, latex) => {
+    expect(press(types, from)).toBe(to);
+    expect(readTyped(to.replace('|', ''))).toEqual({ latex });
+  });
+
+  it('stands between empty brackets after a root', () => {
+    expect(press('sqrt()', '2*|+1')).toBe('2*sqrt(|)+1');
+    expect(press('sqrt()', 'x|')).toBe('x sqrt(|)');
+    expect(press('(', '|x')).toBe('(|x');
+  });
+});
+
+describe('the buttons below a formula', () => {
+  let box: HTMLElement;
+  let root: Root;
+  let submits: number;
+  let blurs: number;
+  let draft: string;
+
+  function Host({ start, type }: { start: string; type: ExamQuestion['type'] }) {
+    const [typed, setTyped] = useState({ text: start });
+    draft = typed.text;
+    return (
+      <form onSubmit={() => (submits += 1)} onBlur={() => (blurs += 1)}>
+        <AnswerInput q={{ questionId: 'Q', type, stem: '', maxScore: 1 }} draft={typed} onChange={setTyped} rejected={false} m={examMessages(locale)} />
+        <button type="submit">Check</button>
+      </form>
+    );
+  }
+
+  const field = () => box.querySelector('#answer-Q') as HTMLInputElement;
+  const buttons = () => [...box.querySelectorAll<HTMLButtonElement>('[role=toolbar] button')];
+  const button = (name: string) => buttons().find((b) => b.getAttribute('aria-label') === name) as HTMLButtonElement;
+  /** As a browser does it: the press takes the focus unless the page prevents it. */
+  const press = (name: string) =>
+    act(async () => {
+      if (button(name).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))) button(name).focus();
+      button(name).click();
+    });
+  const key = (name: string, init: KeyboardEventInit = {}) =>
+    act(async () => void document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init })));
+  /** What the page holds, with "|" at the cursor. */
+  const shown = () => (expect(draft).toBe(field().value), `${field().value.slice(0, field().selectionStart ?? 0)}|${field().value.slice(field().selectionEnd ?? 0)}`);
+
+  async function open(marked: string, type: ExamQuestion['type'] = 'symbolic') {
+    const [before, middle = '', after] = split(marked);
+    await act(async () => root.render(<Host start={marked.replaceAll('|', '')} type={type} />));
+    if (type === 'mc' || type === 'tf') return;
+    field().focus();
+    field().setSelectionRange?.(before.length, before.length + (after === undefined ? 0 : middle.length));
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    locale = 'en';
+    submits = blurs = 0;
+    vi.spyOn(HTMLInputElement.prototype, 'setRangeText').mockImplementation(setRangeText);
+    box = document.body.appendChild(document.createElement('div'));
+    root = createRoot(box);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    box.remove();
+    Reflect.deleteProperty(document, 'execCommand');
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['|x+1', 'Left bracket', '(|x+1'],
+    ['3*x|+1', 'Squared', '3*x^2|+1'],
+    ['3*|x+1|/2', 'Square root', '3*sqrt(x+1)|/2'],
+    ['3|+|x', 'Divided by', '3/|x'],
+  ])('writes at the cursor of %s with %s', async (from, name, to) => {
+    await open(from);
+    await press(name);
+    expect(shown()).toBe(to);
+    expect(document.activeElement).toBe(field());
+    expect([submits, blurs]).toEqual([0, 0]);
+  });
+
+  it('writes twice for two presses, and shows how the formula is read', async () => {
+    await open('x|');
+    await press('Squared');
+    await press('Pi');
+    await press('Square root');
+    expect(shown()).toBe('x^2pi sqrt(|)');
+    await press('Left bracket');
+    await press('Left bracket');
+    expect(shown()).toBe('x^2pi sqrt(((|)');
+    await press('Pi');
+    for (let i = 0; i < 2; i++) await press('Right bracket');
+    expect(box.querySelector('.qm-exam-read annotation')?.textContent).toContain('x^{2} \\cdot \\pi \\cdot \\sqrt{\\pi}');
+  });
+
+  it('writes with the command that the browser can undo, over what is selected', async () => {
+    const commands: unknown[][] = [];
+    Object.assign(document, {
+      execCommand: (...command: unknown[]) => {
+        commands.push([document.activeElement?.id, ...command]);
+        setRangeText.call(field(), String(command[2]), field().selectionStart ?? 0, field().selectionEnd ?? 0);
+        return field().dispatchEvent(new Event('input', { bubbles: true }));
+      },
+    });
+    await open('1/|x+1|');
+    await press('Left bracket');
+    expect(commands).toEqual([['answer-Q', 'insertText', false, '(x+1)']]);
+    expect(shown()).toBe('1/(x+1)|');
+  });
+
+  it('does nothing when the insertion does not fit', async () => {
+    const full = 'x'.repeat(2047);
+    await open(`${full}|`);
+    await press('Squared');
+    expect(shown()).toBe(`${full}|`);
+    await press('To the power of');
+    expect(shown()).toBe(`${full}^|`);
+    await press('Times');
+    expect(field().value).toHaveLength(2048);
+  });
+
+  it('is one Tab stop with arrow keys, and keeps the focus on the button', async () => {
+    await open('x|');
+    const stops = () => buttons().filter((b) => b.tabIndex === 0).map((b) => b.getAttribute('aria-label'));
+    expect(stops()).toEqual(['Squared']);
+    await act(async () => buttons()[0]?.focus());
+    for (const [name, init, on] of [['ArrowRight', {}, 'To the power of'], ['ArrowLeft', {}, 'Squared'], ['ArrowLeft', {}, 'Pi'], ['ArrowRight', {}, 'Squared'], ['End', {}, 'Pi'], ['ArrowLeft', { altKey: true }, 'Pi'], ['Home', {}, 'Squared']] as const) {
+      await key(name, init);
+      expect(document.activeElement).toBe(button(on));
+      expect(stops()).toEqual([on]);
+    }
+    await act(async () => button('Squared').click());
+    expect(shown()).toBe('x^2|');
+    expect(document.activeElement).toBe(button('Squared'));
+    await key('Tab', { shiftKey: true });
+    expect([document.activeElement, shown()]).toEqual([field(), 'x^2|']);
+    await act(async () => button('Squared').focus());
+    // The form hears that the student left only now.
+    expect(blurs).toBe(0);
+    await act(async () => box.querySelector<HTMLButtonElement>('[type=submit]')?.focus());
+    expect(blurs).toBe(1);
+  });
+
+  it('ends a composition before it writes', async () => {
+    await open('x|');
+    const left = vi.fn();
+    field().addEventListener('blur', left);
+    field().dispatchEvent(new Event('compositionstart'));
+    await press('Squared');
+    expect(left).toHaveBeenCalledTimes(1);
+    expect([blurs, document.activeElement]).toEqual([0, field()]);
+    field().dispatchEvent(new Event('compositionend'));
+    await press('Squared');
+    expect(left).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['en', 'sv'] as const)('names each button in words (%s)', async (l) => {
+    locale = l;
+    await open('');
+    const names = buttons().map((b) => b.getAttribute('aria-label') ?? '');
+    expect(new Set(names).size).toBe(8);
+    for (const name of names) expect(name).toMatch(/^\p{Lu}[\p{L} ]+2?$/u);
+    expect(box.querySelector('[role=toolbar]')?.getAttribute('aria-label')).toBe({ en: 'Maths symbols', sv: 'Matematiska tecken' }[l]);
+    expect(buttons().every((b) => b.type === 'button')).toBe(true);
+  });
+
+  it.each(['numeric', 'mc', 'tf', 'aiGraded'])('are not there for %s', async (type) => {
+    await open('', type);
+    expect(buttons()).toEqual([]);
+  });
+});

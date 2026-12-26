@@ -1,0 +1,16 @@
+.qm-maths-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2);
+  /* Two quick presses are two presses, not a zoom. */
+  touch-action: manipulation;
+}
+
+.qm-maths-keys button {
+  /* Four in a row in an exercise on a phone of 320 px. */
+  min-width: 2.75rem;
+  padding-inline: var(--qm-space-2);
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
