@@ -59,6 +59,26 @@ One row per go-live gate for the free launch (tutor and billing off). Launch nee
 | 3.10 | Pen-test revisit trigger watched: before billing or the tutor launches, or at 1,000 registered students | ADR-0051 | user | A calendar or monitoring note with the trigger; the admin view's student count is checked monthly | **Open.** No calendar or monitoring note is recorded |
 | 3.11 | `prelaunch-review.md` closed out: each H row done, accepted, or pointing to a row above | §10, §12 | driver | No H row left without a status | **Met.** [`prelaunch-review.md` §13](../architecture/prelaunch-review.md#13-close-out-2026-12-22) |
 | 3.12 | After ADR-0051 merges: traceability gate G-2 and README §11.7 point to ADR-0051 (no pre-launch pen test; the per-boundary STRIDE pass with its module map counts as the per-module pass) | ADR-0051 Consequences | driver | Both texts on `main` cite ADR-0051 | **Met.** Both texts cite ADR-0051 |
+| 3.13 | No live formula question (`symbolic`) has a tolerance or units: the grader then reads no variables, and every student gets 0 points. New ones are refused, live ones stay live until they are corrected | LRN-19 | team (correct), user (query) | The query below this table returns no rows on prod | **Open.** Not run on prod yet |
+
+Query for 3.13. It only reads. Run it in the SQL editor of the project. Each row is one live item, and `live_en` and `live_sv` say in which languages the faulty version is live:
+
+```sql
+select i.id as item_id, i.item_type, q.question_id, q.version, q.answer_key, q.tolerance, q.units,
+       coalesce(q.version = i.published_version_en, false) as live_en,
+       coalesce(q.version = i.published_version_sv, false) as live_sv
+  from content.items i
+  join content.questions q
+    on q.question_id = coalesce(i.question_id, i.id)
+   and q.version in (i.published_version_en, i.published_version_sv)
+ where i.item_type in ('exercise', 'examQuestion')
+   and i.unpublished_at is null
+   and q.type = 'symbolic'
+   and (q.tolerance is not null or q.units <> '')
+ order by i.course_id, i.item_type, i.id, q.version;
+```
+
+To correct a row, open `/content/questions?edit=<question_id>` in the admin console, empty **Tolerance** and **Units** and save. Then review and publish the new version of every item that the question is used as. Results that students already have do not change.
 
 ## 4. Launch bugs
 
