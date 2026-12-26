@@ -23,19 +23,21 @@ const claimsOf = (token: string) => JSON.parse(Buffer.from(token.split('.')[1] a
  * right answers on T2, a streak, then the nightly reconciliation. Result: T1 weak, T2 strong, recommendations E3
  * (WEAK_TOPIC, the exercise on T1 not attempted yet) then L1 (NEXT_LESSON).
  */
-async function seed(owner: pg.Client, db: ModuleDb, student: SignedIn) {
+async function seed(owner: pg.Client, db: ModuleDb, student: SignedIn, atMs = NOW_MS) {
   const { consume } = consumerFor(db, NOW_MS);
   await emptyQueue(owner);
-  // Published at NOW_MS, not at the time of the send: the later event wins, and a test unpublishes at NOW_MS + 1 s.
+  // Every event happens at atMs, not at the time of the send: the later publish wins (a test unpublishes at NOW_MS + 1 s),
+  // and reviews count from the date of an attempt.
+  const at = { occurredAt: new Date(atMs) };
   const published = (itemId: string, itemType: 'exercise' | 'lesson', topicIds: string[]) =>
-    event('content.published', { itemId, itemType, courseId: COURSE, topicIds, version: 1 }, { occurredAt: new Date(NOW_MS) });
+    event('content.published', { itemId, itemType, courseId: COURSE, topicIds, version: 1 }, at);
   const attempt = (exerciseId: string, topicId: string, score: number) =>
-    event('exercise.attempted', { userId: student.uid, exerciseId, lessonId: L1, topicIds: [topicId], score, maxScore: 1, correct: score === 1, durationSec: 120 });
+    event('exercise.attempted', { userId: student.uid, exerciseId, lessonId: L1, topicIds: [topicId], score, maxScore: 1, correct: score === 1, durationSec: 120 }, at);
   for (const e of [published(E1, 'exercise', [T1]), published(E2, 'exercise', [T2]), published(E3, 'exercise', [T1]), published(L1, 'lesson', [T3])]) await send(owner, e);
   // A batch is read in no fixed order, so the content is drained before the attempts that need it.
   expect((await consume()).body).toMatchObject({ read: 4, handled: 4, failed: 0 });
   for (const e of [attempt(E1, T1, 0), attempt(E2, T2, 1), attempt(E2, T2, 1)]) await send(owner, e);
-  await send(owner, event('study.streak.updated', { userId: student.uid, currentDays: 3, longestDays: 9, date: '2026-12-15' }));
+  await send(owner, event('study.streak.updated', { userId: student.uid, currentDays: 3, longestDays: 9, date: '2026-12-15' }, at));
   expect((await consume()).body).toMatchObject({ read: 4, handled: 4, failed: 0 });
   const dbNow = (await owner.query<{ ms: number }>('select floor(extract(epoch from now()) * 1000)::float8 as ms')).rows[0]?.ms as number;
   expect(await reconcileDashboards(db, { now: dbNow })).toMatchObject({ rebuilt: 1, failed: 0 });
@@ -199,9 +201,11 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
     try {
       const db = dbFor('adaptive');
       const a = await signIn(owner, NOW_MS, 'lrn03-review');
-      await seed(owner, db, a);
+      // Noon, so that adding 24 h always gives the next Stockholm date, also when the clocks change.
+      const noon = Math.floor(NOW_MS / DAY) * DAY + DAY / 2;
+      await seed(owner, db, a, noon);
       const dueIn = async (days: number, student = a) => {
-        const { body } = await call(adaptiveApi(db, NOW_MS + days * DAY).getDashboard, '/dashboard', { token: student.token() });
+        const { body } = await call(adaptiveApi(db, noon + days * DAY).getDashboard, '/dashboard', { token: student.token() });
         expect(contractErrors('Dashboard', body)).toEqual([]);
         return (body as { reviewToday: unknown }).reviewToday;
       };
@@ -219,7 +223,7 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
         event(
           'exercise.attempted',
           { userId: student.uid, exerciseId: E2, lessonId: L1, topicIds: [T2], attemptNo: 2, score: 1, maxScore: 1, correct: true },
-          { occurredAt: new Date(NOW_MS + days * DAY) },
+          { occurredAt: new Date(noon + days * DAY) },
         );
       const masteryOf = async (student: SignedIn) => (await owner.query('select mastery from adaptive.mastery where user_id = $1 and topic_id = $2', [student.uid, T2])).rows;
       const before = await masteryOf(a);

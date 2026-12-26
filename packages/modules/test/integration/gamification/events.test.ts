@@ -33,7 +33,6 @@ describe.skipIf(url === undefined)('gamification consumer against Postgres', () 
         event('user.created', { userId: A }),
         first,
         first,
-        lesson(1),
         event('exercise.attempted', { userId: A, exerciseId: id(20), correct: false }),
         event('exercise.attempted', { userId: A, exerciseId: id(21), correct: true }),
         event('planner.item.completed', { userId: A, itemId: id(30) }),
@@ -44,7 +43,10 @@ describe.skipIf(url === undefined)('gamification consumer against Postgres', () 
       }
 
       await expect(consume('x'.repeat(40))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
-      expect((await consume()).body).toEqual({ read: 10, handled: 8, duplicate: 1, tombstoned: 1, ignored: 0, 'dead-lettered': 0, failed: 0 });
+      expect((await consume()).body).toEqual({ read: 9, handled: 7, duplicate: 1, tombstoned: 1, ignored: 0, 'dead-lettered': 0, failed: 0 });
+      // The same lesson again under a new eventId. A batch is read in no fixed order, so it is drained after the event that unlocks.
+      await send(owner, lesson(1));
+      expect((await consume()).body).toEqual({ read: 1, handled: 1, duplicate: 0, tombstoned: 0, ignored: 0, 'dead-lettered': 0, failed: 0 });
 
       // 10 (lesson, once per lessonId) + 3 (correct exercise only) + 2 (planner item, once per itemId) + 20 (first-lesson bonus).
       expect(await ledger(owner, A)).toEqual([
@@ -78,18 +80,11 @@ describe.skipIf(url === undefined)('gamification consumer against Postgres', () 
       await emptyQueue(owner);
       const graded = (attemptId: string, final: boolean, passed: boolean) => event('exam.graded', { userId: A, attemptId, final, passed });
       const streak = (currentDays: number) => event('study.streak.updated', { userId: A, currentDays, longestDays: currentDays });
-      for (const e of [
-        graded(id(40), false, true),
-        graded(id(40), true, true),
-        graded(id(40), true, false),
-        graded(id(41), true, false),
-        streak(7),
-        streak(3),
-        streak(7),
-      ]) {
-        await send(owner, e);
-      }
-      expect((await consume()).body).toMatchObject({ read: 7, handled: 7, failed: 0 });
+      for (const e of [graded(id(40), false, true), graded(id(40), true, true), graded(id(41), true, false), streak(7)]) await send(owner, e);
+      expect((await consume()).body).toMatchObject({ read: 4, handled: 4, failed: 0 });
+      // A batch is read in no fixed order, so the second final grade and the lower streak are drained after the first ones.
+      for (const e of [graded(id(40), true, false), streak(3), streak(7)]) await send(owner, e);
+      expect((await consume()).body).toMatchObject({ read: 3, handled: 3, failed: 0 });
 
       // 30 (passed) + 10 (taken) + 2 x 20 (first exam passed, 7-day streak).
       expect(await ledger(owner, A)).toEqual([
@@ -100,7 +95,7 @@ describe.skipIf(url === undefined)('gamification consumer against Postgres', () 
         { achievement_id: FIRST_EXAM, progress: 1 },
         { achievement_id: STREAK7, progress: 7 },
       ]);
-      expect((await outbox(owner, 'achievement.unlocked', A)).map((e) => (e.data as { category: string }).category)).toEqual(['EXAMS', 'STREAKS']);
+      expect((await outbox(owner, 'achievement.unlocked', A)).map((e) => (e.data as { category: string }).category).sort()).toEqual(['EXAMS', 'STREAKS']);
     } finally {
       await rollback();
     }
