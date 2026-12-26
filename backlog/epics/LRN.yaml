@@ -886,6 +886,8 @@ tasks:
       - packages/modules/src/notifications/privacy/**
       - packages/modules/test/integration/notifications/**
       - packages/modules/src/planner/habits/**
+      - packages/modules/src/planner/reminders/**
+      - packages/contracts/src/events/matrix.ts
       - packages/modules/test/integration/planner/**
       - supabase/migrations/*_notifications_*erasure*.sql
       - supabase/tests/notifications/**
