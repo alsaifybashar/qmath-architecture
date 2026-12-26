@@ -38,6 +38,16 @@ uri = "pg-functions://postgres/profile/access_token_hook"
 [auth.email]
 enable_confirmations = true
 
+# In the language of the sign-up page (user metadata `locale`). The hosted projects use the same subjects and files:
+# paste a change into the dashboard too (platform-setup §6.8).
+[auth.email.template.confirmation]
+subject = '{{ if eq .Data.locale "sv" }}Bekräfta din e-postadress för Formla{{ else }}Confirm your email address for Formla{{ end }}'
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = '{{ if eq .Data.locale "sv" }}Byt lösenord för Formla{{ else }}Change your Formla password{{ end }}'
+content_path = "./supabase/templates/recovery.html"
+
 [auth.mfa.totp]
 enroll_enabled = true
 verify_enabled = true
