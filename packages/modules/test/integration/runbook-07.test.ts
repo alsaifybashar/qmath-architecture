@@ -67,7 +67,9 @@ describe.skipIf(url === undefined)('RB-07 against Postgres', { timeout: 60_000 }
   /** Runs a block that writes. The session is in another time zone, because the times in a block are always UTC. */
   async function write(block: string, values: Record<string, string>) {
     await owner.query(`set local timezone = 'Asia/Tokyo'`);
-    await owner.query(fill(block, values));
+    // Several statements answer with a list; the editor shows the last result that has rows.
+    const results = [await owner.query<{ result: string }>(fill(block, values))].flat();
+    return results.at(-1)?.rows[0]?.result;
   }
   /** The error of a block that stops; the transaction goes on, as the next run in the editor would. */
   async function refused(block: string): Promise<string> {
@@ -128,12 +130,21 @@ describe.skipIf(url === undefined)('RB-07 against Postgres', { timeout: 60_000 }
     for (const e of [erased, created, consent, failed, open]) await send('notifications_events_dlq', e, { 'dlq-read-ct': 6 });
     const types = async (queue: string) => (await queued(queue)).map((m) => [m.message['detail-type'], ((m.message['data'] as Row)['userId'])]);
 
-    await write(putBack, { dead_letter_queue: 'notifications_events_dlq', types: ' user.deleted ,user.consent.changed' });
+    for (const wrong of ['All', ' all ', '', 'user.delete', 'user.deleted user.consent.changed']) {
+      expect(await refused(fill(putBack, { dead_letter_queue: 'notifications_events_dlq', types: wrong })), wrong).toMatch(/has no message of the types/);
+    }
+    expect(await write(putBack, { dead_letter_queue: 'notifications_events_dlq', types: ' user.deleted ,user.consent.changed' })).toBe('2 put back, 0 deleted');
     expect(await types('notifications_events')).toEqual([['user.deleted', id(1)], ['user.consent.changed', id(3)]]);
     expect(await types('notifications_events_dlq')).toHaveLength(3);
-    await write(putBack, { dead_letter_queue: 'notifications_events_dlq' });
+    expect(await write(putBack, { dead_letter_queue: 'notifications_events_dlq' })).toBe('2 put back, 1 deleted');
     expect((await types('notifications_events')).slice(2)).toEqual([['user.created', id(2)], ['user.export.requested', id(5)]]);
     expect(await queued('notifications_events_dlq')).toEqual([]);
+
+    // The mail queue names the type `detailType`.
+    for (const detailType of ['user.created', 'planner.reminder.due']) await send('notifications_email_dlq', { detailType, userId: id(1) }, { 'dlq-read-ct': 6 });
+    expect(await refused(fill(putBack, { dead_letter_queue: 'notifications_email_dlq', types: 'user.deleted' }))).toMatch(/has no message/);
+    expect(await write(putBack, { dead_letter_queue: 'notifications_email_dlq', types: 'user.created' })).toBe('1 put back, 0 deleted');
+    expect((await queued('notifications_email')).map((m) => m.message['detailType'])).toEqual(['user.created']);
   });
 
   it('replays to the tutor only the last suspension or reinstatement of a student, which repairs an old one that was put back', async () => {
@@ -159,7 +170,7 @@ describe.skipIf(url === undefined)('RB-07 against Postgres', { timeout: 60_000 }
     await tutor.consume();
     expect(await suspended()).toBe(true);
     await owner.query(`update tutor.processed_events set processed_at = now() - interval '1 minute' where event_id = any ($1)`, [[old.meta.eventId, newest.meta.eventId]]);
-    await write(replay, { ...values, to_time: typed(0), handled_before: typed(0) });
+    await write(replay, { ...values, to_time: typed(0), handled_before: typed(-5000) });
     expect(await sent()).toEqual([newest.meta.eventId, other.meta.eventId].sort());
     expect((await tutor.consume()).body).toMatchObject({ handled: 2 });
     expect(await suspended()).toBe(false);
@@ -207,7 +218,7 @@ describe.skipIf(url === undefined)('RB-07 against Postgres', { timeout: 60_000 }
     expect(back.map((m) => m.message['n'])).toEqual([1, 2, 3]);
     expect(back.map((m) => m.headers)).toEqual([{ 'replay-name': 'rb-03', trace: 't' }, {}, null]);
     expect(await read(deadLetters)).toHaveLength(6);
-    await write(putBack, { dead_letter_queue: 'planner_events_dlq' });
+    expect(await refused(fill(putBack, { dead_letter_queue: 'planner_events_dlq' }))).toMatch(/has no message/);
     expect(await queued('planner_events')).toHaveLength(3);
     await write(putBack, { dead_letter_queue: 'planner_later_dlq' });
     expect((await read(waiting)).map((r) => [r['queue'], r['replay'], r['messages'], r['reads']])).toEqual([
@@ -322,6 +333,17 @@ describe.skipIf(url === undefined)('RB-07 against Postgres', { timeout: 60_000 }
     expect((await c.consume()).body).toMatchObject({ read: 1, handled: 1 });
     await c.sendEmail();
     expect(c.sent.map((m) => m.key).sort()).toEqual(ids(waits, dead));
+  });
+
+  it('names the Stripe subscription of a student while billing still knows it', async () => {
+    await owner.query(`insert into billing.customers (customer_id, user_id, stripe_customer_id) values ($1, $1, 'cus_rb07')`, [id(1)]);
+    await owner.query(
+      `insert into billing.subscriptions (subscription_id, user_id, stripe_subscription_id, tier, status, current_period_end, stripe_event_created)
+       values ($1, $1, 'sub_rb07', 'premium', 'active', now(), now())`,
+      [id(1)],
+    );
+    const lookup = /`(select stripe_customer_id[^`]+)`/.exec(readFileSync(new URL('rb-07-dead-letters.md', runbooks), 'utf8'))?.[1] ?? '';
+    expect(await read(lookup.replace('<User ID>', id(1)))).toEqual([{ stripe_customer_id: 'cus_rb07', stripe_subscription_id: 'sub_rb07', stripe_created_at: null }]);
   });
 
   it('shows the outboxes that wait, the failed job and the answers of the app', async () => {
