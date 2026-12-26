@@ -10,6 +10,7 @@ export interface LessonMessages {
   /** premiumRequired while billing is off: nothing to upgrade to yet. */
   unavailable: string;
   notFound: string;
+  courseNotFound: string;
   backToCourses: string;
   backToCourse: string;
   chapters: string;
@@ -39,7 +40,8 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     loadFailed: 'This content could not be loaded. Check your connection and reload the page.',
     premiumRequired: 'This lesson is part of Premium. Upgrade your plan to read it.',
     unavailable: 'This lesson is not available yet.',
-    notFound: 'This lesson is not in the course.',
+    notFound: 'This lesson could not be found. It may not be available in English.',
+    courseNotFound: 'This course could not be found. It may not be available in English.',
     backToCourses: 'All courses',
     backToCourse: 'Back to the course',
     chapters: 'Chapters',
@@ -66,7 +68,8 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     loadFailed: 'Innehållet kunde inte laddas. Kontrollera anslutningen och ladda om sidan.',
     premiumRequired: 'Den här lektionen ingår i Premium. Uppgradera din plan för att läsa den.',
     unavailable: 'Den här lektionen är inte tillgänglig än.',
-    notFound: 'Lektionen finns inte i kursen.',
+    notFound: 'Lektionen kunde inte hittas. Den kanske inte finns på svenska.',
+    courseNotFound: 'Kursen kunde inte hittas. Den kanske inte finns på svenska.',
     backToCourses: 'Alla kurser',
     backToCourse: 'Tillbaka till kursen',
     chapters: 'Kapitel',

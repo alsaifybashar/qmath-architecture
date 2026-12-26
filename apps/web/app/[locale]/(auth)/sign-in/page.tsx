@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { pageMetadata } from '../../../../components/shell/page-metadata';
 import { isLocale } from '../../../../i18n/config';
 import { requestPasswordReset, resendConfirmation, signInWithPassword, signInWithProvider } from '../../../../features/account/actions';
 import { ActionForm } from '../../../../features/account/forms';
@@ -6,6 +7,8 @@ import { accountMessages } from '../../../../features/account/messages';
 import { enabledProviders } from '../../../../features/account/providers';
 
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ next?: string; reauth?: string; auth?: string }> };
+
+export const generateMetadata = pageMetadata((locale) => accountMessages(locale).signInHeading);
 
 export default async function SignInPage({ params, searchParams }: Props) {
   const [{ locale }, { next = '', reauth, auth }] = await Promise.all([params, searchParams]);
