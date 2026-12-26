@@ -61,10 +61,10 @@ export function LessonBody({
 }) {
   const withIds = contents !== undefined;
   const { parts, headings } = useMemo(() => {
-    const { html, headings } = withIds ? renderLesson(markdown) : { html: renderMarkdown(markdown), headings: [] };
-    // The React inside Next.js 15 writes the HTML again when this object is a new one, and the focused heading would be gone.
+    const { html, headings } = withIds ? renderLesson(markdown, locale) : { html: renderMarkdown(markdown, locale), headings: [] };
+    // The React inside Next.js 15 writes the HTML again when this object is a new one, and the focused heading and an opened answer would be gone.
     return { headings, parts: splitBody(html, widgets.length).map((part) => ('html' in part ? { __html: part.html } : part)) };
-  }, [markdown, widgets.length, withIds]);
+  }, [markdown, widgets.length, withIds, locale]);
   return (
     <>
       {contents?.(headings)}
