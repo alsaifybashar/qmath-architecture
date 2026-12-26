@@ -23,6 +23,9 @@ def verdict(answer, key, **extra):
     ("sqrt(4)", "2"),
     ("1/2", "0.5"),
     ("x*y", "y x"),
+    # A key with drawn numbers, as packages/modules/src/content/domain/expression.ts fills it in (LRN-04a).
+    ("0.5x - 3x^2", "(-3)*x^2 + (0.5)*x"),
+    ("-9", "-(-3)^(2)"),
 ])
 def test_equivalent(answer, key):
     assert verdict(answer, key) == {"verdict": "CORRECT", "reason": None}

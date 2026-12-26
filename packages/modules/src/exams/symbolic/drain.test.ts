@@ -38,7 +38,7 @@ function setup(opts: { messages?: unknown[]; item?: object | null; updated?: boo
     }
     if (text.includes('returning 1')) return opts.updated === false ? [] : [{}];
     if (text.includes('for update of a')) return [{ template_id: TEMPLATE, course_id: COURSE, pass_ratio: '0.5', created_at: new Date(0), submitted_at: new Date(0), graded_at: null }];
-    if (text.includes('q.topic_ids')) return [{ status: 'GRADED', score: '1', max_score: '1', topic_ids: [] }];
+    if (text.includes('topic_ids from exams.attempt_items')) return [{ status: 'GRADED', score: '1', max_score: '1', topic_ids: [] }];
     if (text.includes('count(*)::int')) return [{ n: 1 }];
     return [];
   });

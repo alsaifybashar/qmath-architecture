@@ -21,7 +21,7 @@ import type { Checked, Locale } from '../domain/grading.js';
 import * as repo from '../repo/exams-repo.js';
 import type { SymbolicGrader } from '../symbolic/grader.js';
 import { submitAttempt } from '../autosubmit/submit.js';
-import { candidates, drawExam, newSeed, parseSelection } from '../templates/index.js';
+import { candidates, drawExam, drawParams, newSeed, parseSelection } from '../templates/index.js';
 
 const MODULE = 'exams';
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -188,12 +188,12 @@ export function createExamsApi(deps: ExamsApiDeps) {
         const pool = await candidates(tx, template.course_id, template.premium);
         const drawn = drawExam(pool, parseSelection(template.selection), template.question_count, seed);
         const picked = await repo.questionsByIds(tx, drawn.map((d) => d.questionId));
-        const questions = picked.map((q) => ({ ...q, max_score: maxScoreOf(q) }));
+        const questions = drawParams(picked, seed).map((q) => ({ ...q, max_score: maxScoreOf(q) }));
         const attemptId = ulid(now());
         const deadline = iso(new Date(now() + template.duration_sec * 1000));
         await repo.insertExam(tx, {
           attemptId, userId, tenantId: identity.tenant, templateId: start.templateId, mode: start.mode, seed, deadline,
-          items: questions.map((q) => ({ questionId: q.question_id, version: q.version, maxScore: q.max_score })),
+          items: questions.map((q) => ({ questionId: q.question_id, version: q.version, maxScore: q.max_score, params: q.params })),
         });
         await repo.emit(tx, 'exam.started', {
           userId, attemptId, templateId: start.templateId, courseId: template.course_id, mode: start.mode, deadline, questionCount: questions.length,

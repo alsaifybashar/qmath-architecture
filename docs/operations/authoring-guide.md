@@ -92,7 +92,7 @@ Widgets are the only interactive or graphical content. In the lesson text, write
 
 | Type | What it shows | Fields |
 |---|---|---|
-| `graph` | The curve y = f(x) | `fn`; `xMin`, `xMax` (default -5 and 5); up to 4 `sliders`, each with `name`, `min`, `max` and optional `step`, `value`; `caption` |
+| `graph` | The curve y = f(x), alone or with up to 3 more curves, and a point that reads their values | `fn`; `xMin`, `xMax` (default -5 and 5); up to 4 `sliders`, each with `name`, `min`, `max` and optional `step`, `value`; up to 3 `curves`, each with `fn` and optional `label`; `at`, where the point starts (default no point); `caption` |
 | `surface` | The surface z = f(x, y), which can be turned | `fn`; `range` (default 3, at most 100); `caption` |
 | `tangent` | The curve y = f(x) with a point the student moves, its tangent and the slope | `fn`; `xMin`, `xMax` (default -5 and 5); `at`, where the point starts (default the middle); `caption` |
 | `area` | The area between y = f(x) and the x-axis, split into rectangles whose sum is shown | `fn`; `xMin`, `xMax` (default -5 and 5); `from` and `to`, where the limits start (default `xMin` and `xMax`); `rectangles`, 1 to 100 (default 4); `caption` |
@@ -100,7 +100,11 @@ Widgets are the only interactive or graphical content. In the lesson text, write
 | `steps` | A worked example, shown one step at a time | `steps`: 1 to 30 texts of at most 2,000 characters; `caption` |
 
 - `fn` is a formula, not LaTeX, of at most 200 characters. Write every `*`: `2*x`, not `2x`.
-- `fn` accepts `+ - * / ^ ( )`, `pi`, `e`, `sin cos tan asin acos atan sinh cosh tanh sqrt abs exp ln log floor ceil`. Here `log` is base 10 and `ln` is the natural logarithm.
+- `fn` accepts `+ - * / ^ ( )`, `pi`, `e`, `sin cos tan cot arcsin arccos arctan sinh cosh tanh sqrt abs exp ln lg log floor ceil`. `asin acos atan` mean the same as `arcsin arccos arctan`.
+- Write `lg(x)` for the logarithm with base 10 and `ln(x)` for the natural one. Avoid `log(x)`: it has base 10 here, but in an answer key it is the natural logarithm. A base of your own, `log(8, 2)`, works only in answer keys.
+- In `graph`, `curves` use the same `x` range and the same sliders as `fn`. Each curve has its own line pattern and colour, and a legend names it by its `label`, or by its formula without one. A `label` is plain text of at most 40 characters, without `$`. Two curves cannot have the same name.
+- With `at`, the student moves `x` with a slider and reads the value of each curve, or that a curve has no value there. It also says "no value" where rounding leaves less than three decimals, as in `(sin(x+h)-sin(x))/h` with an `h` as small as 0.000000000001.
+- All curves share one y range. A curve may be cut off at the top or bottom so that the flattest curve still shows: next to a pole, or when it is more than 1000 times as high. Any other curve is shown whole, also when the flattest one then looks like a straight line. An arrowhead at the edge then shows where the point is. Choose `xMin` and `xMax` so that the important part shows.
 - In `tangent` and `area`, `fn` uses only `x`.
 - In `tangent`, `area` and `matrix`, the student moves the point, the limits, the number of rectangles or the four matrix entries with sliders. They need no `sliders` field.
 - `tangent` says that the slope is not defined at a corner, a jump, a gap, or where the formula stops having values, such as `sqrt(x)` at 0.
@@ -111,10 +115,13 @@ Widgets are the only interactive or graphical content. In the lesson text, write
 - Give each language its own widget list, with translated captions and steps.
 - The live preview says what is wrong with a widget. The import checks widgets too, but saving by hand and publishing do not, so always look at the preview.
 
-An example of each of the three:
+An example of a function with its derivative, and one of each of the other three:
 
 ```json
 [
+  { "type": "graph", "fn": "x^3 - 3*x", "xMin": -2.5, "xMax": 2.5, "at": 1,
+    "curves": [{ "fn": "3*x^2 - 3", "label": "f'(x) = 3*x^2 - 3" }],
+    "caption": "Where is the derivative $0$, and what does the curve do there?" },
   { "type": "tangent", "fn": "x^3 - 3*x", "xMin": -3, "xMax": 3, "at": 2,
     "caption": "Where is the slope $0$?" },
   { "type": "area", "fn": "x^2", "xMin": 0, "xMax": 3, "from": 0, "to": 2, "rectangles": 4,

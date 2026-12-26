@@ -28,6 +28,13 @@ describe('createExamContentSource', () => {
     expect(calls[0]?.text).toContain('q.solution');
   });
 
+  it('carries the variables of a question that has them', async () => {
+    const variables = [{ name: 'a', min: 1, max: 5, step: 1 }];
+    const { db, calls } = fakeDb(() => [{ ...row, variables }]);
+    expect((await createExamContentSource(db).question(Q, 3))?.variables).toEqual(variables);
+    expect(calls[0]?.text).toContain('q.variables');
+  });
+
   it('returns undefined for a version that is not published now', async () => {
     const { db } = fakeDb(() => []);
     expect(await createExamContentSource(db).question(Q, 1)).toBeUndefined();
