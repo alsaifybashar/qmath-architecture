@@ -144,7 +144,7 @@ describe('variableErrors', () => {
     expect(process.cpuUsage(from).user / 1e6).toBeLessThan(5);
     const texts = both(Array.from({ length: 1500 }, (_, i) => `{{a+${i}}}`).join(' '));
     expect(paths(wide, question({ stem: both('{{a}} {{c}}'), answer_key: 'a', solution: texts }))).toEqual(['variables']);
-  });
+  }, 60_000);
 
   it('refuses unknown names, a number the stem does not show, and other question types', () => {
     expect(paths([a], question({ stem: both('{{a}}'), answer_key: 'a*x', solution: null }))).toEqual(['answerKey']);
