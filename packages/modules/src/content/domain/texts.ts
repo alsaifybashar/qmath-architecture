@@ -30,8 +30,16 @@ const SPACING = String.raw`\s|~|\\[,;:! ]`;
 const OPEN_END = new RegExp(`(?:${SPACING}|\\{)+$`);
 const CLOSE_START = new RegExp(`^(?:${SPACING}|\\})+`);
 /** Where a number stands alone although something comes before it: `x^{{a}}`, `\frac{{{a}}}{2}`. */
-const OWN_PLACE = /(?:\\[dt]?frac|\\sqrt|[\^_])\s*(?:\{\s*)?$/;
-const POSTFIX = /^\s*(?:\^|\*\*|[!'_²³])/;
+const OWN_PLACE = /(?:\\[dt]?frac|\\sqrt|(?<!\\)[\^_])\s*$/;
+const OWN_GROUP = /(?:\\[dt]?frac|\\sqrt|(?<!\\)[\^_])\s*\{\s*$/;
+/**
+ * The only neighbours between which a negative number keeps its meaning without brackets. Everything else gets them: a
+ * power has too many notations to list (`^2`, `⁴`, `&sup2;`, `\hspace{1pt}^2`, "squared"), and `x² -3` reads as a subtraction.
+ */
+const SAFE_BEFORE = /(?:^|[=([,;:])\s*$/;
+const SAFE_AFTER = /^(?:[A-Za-z]|\s*(?:$|[-+−·×÷=)\]]|[.,;:?]+(?:\s|$)))/;
+const SAFE_BEFORE_MATHS = /(?:[=([,;<>]|\\(?:leq?|geq?|neq?|lt|gt|approx|in|to))$/;
+const SAFE_AFTER_MATHS = /^(?:[A-Za-z\-+=<>/),;:\]]|\.\s*$|\\(?:cdot|times|leq?|geq?|neq?|lt|gt|approx)(?![A-Za-z]))/;
 
 /** The maths of a text, and a `$` that opens none. Placeholders are masked by digits, which is what students get there. */
 function mathsOf(masked: string): { ranges: [from: number, to: number][]; stray: boolean } {
@@ -78,7 +86,7 @@ export function readText(text: string, locale: Locale): { placeholders: Placehol
       const after = masked.slice(end).replace(/^[*_`~]+/, '');
       const emphasis = /[\p{L}\d)]\*$/u.test(masked.slice(0, start)) || /^\*[\p{L}\d(\\]/u.test(masked.slice(end));
       const problem = escaped ?? (touches(before, after) ? joined : emphasis ? 'Stands next to a *, which Markdown hides; use maths' : undefined);
-      const brackets = /[-+−*/·×÷^]\s*$|[\p{L})²³$]$/u.test(before) || POSTFIX.test(masked.slice(end)) || POSTFIX.test(after);
+      const brackets = !SAFE_BEFORE.test(before) || !SAFE_AFTER.test(after);
       return { ...place, brackets, ...(problem ? { problem } : {}) };
     }
 
@@ -87,15 +95,16 @@ export function readText(text: string, locale: Locale): { placeholders: Placehol
     const rawAfter = masked.slice(end, to);
     const inner = rawBefore.replace(OPEN_END, '');
     // Maths that begins here continues the text right before its dollar sign, and the same at its end.
-    const before = inner === '' ? masked.slice(0, from).replace(/\$+$/, '').replace(/[*_`~]+$/, '').slice(-2) : inner;
+    const before = inner === '' ? masked.slice(0, from).replace(/\$+$/, '').replace(/[*_`~]+$/, '') : inner;
     const rest = rawAfter.replace(CLOSE_START, '');
-    const after = rest === '' ? masked.slice(to).replace(/^\$+/, '') : rest;
+    const after = rest === '' ? masked.slice(to).replace(/^\$+/, '').replace(/^[*_`~]+/, '') : rest;
     const opensGroup = /^\s*\{/.test(rawAfter) || /\{\s*$/.test(rawBefore);
     const grouped = (GROUP_BEFORE.test(rawBefore.trimEnd()) && !ARGUMENT_BEFORE.test(rawBefore.trimEnd()))
       || (opensGroup && GROUP_AFTER.test(rest) && !/(?:\\[dt]?(?:frac|binom)|[}\]])$/.test(inner));
     const problem = escaped ?? (touches(before, after) || grouped ? joined : undefined);
-    const plainStart = OWN_PLACE.test(rawBefore) || (inner === '' ? /(?:^|[\s([=,;:])$/.test(before) : /(?:[=([,;<>]|\\(?:leq?|geq?|neq?|lt|gt|approx|in|to))$/.test(inner));
-    return { ...place, brackets: !plainStart || POSTFIX.test(after), ...(problem ? { problem } : {}) };
+    const alone = OWN_PLACE.test(rawBefore) || (OWN_GROUP.test(rawBefore) && /^\s*\}/.test(rawAfter));
+    const safe = (inner === '' ? SAFE_BEFORE : SAFE_BEFORE_MATHS).test(before) && (rest === '' ? SAFE_AFTER : SAFE_AFTER_MATHS).test(after);
+    return { ...place, brackets: !alone && !safe, ...(problem ? { problem } : {}) };
   });
   return { placeholders, problems };
 }

@@ -6,6 +6,8 @@
 export type Num = { n: bigint; d: bigint } | { value: number; error: number };
 type Result = Num | undefined;
 
+/** Below it a float loses its digits, down to 0. Part of every error, so that multiplying it up again does not hide that. */
+const SMALLEST = 2 ** -1022;
 const EPSILON = 4 * Number.EPSILON;
 /** Below the largest float, so both parts of a fraction convert to one. */
 const LIMIT = 2n ** 1000n;
@@ -16,7 +18,7 @@ const fraction = (n: bigint, d: bigint): Result => {
   if (d < 0n) return fraction(-n, -d);
   return n > LIMIT || n < -LIMIT || d > LIMIT ? undefined : { n, d };
 };
-const approximate = (value: number, error: number): Result => (Number.isFinite(value) && Number.isFinite(error) ? { value, error } : undefined);
+const approximate = (value: number, error: number): Result => (Number.isFinite(value) && Number.isFinite(error) ? { value, error: error + SMALLEST } : undefined);
 
 /** A number with at most six decimals, exactly. */
 export const fromNumber = (value: number): Num => (Number.isInteger(value) ? { n: BigInt(value), d: 1n } : { n: BigInt(Math.round(value * 1e6)), d: 1_000_000n });

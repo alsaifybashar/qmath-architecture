@@ -6,7 +6,7 @@ import { drawValues, fillQuestion, variableErrors, type VariableQuestion } from 
 const both = (text: string) => ({ en: text, sv: text });
 const question = (over: Partial<VariableQuestion> = {}): VariableQuestion => ({
   type: 'numeric', stem: both('Compute ${{a}} \\cdot {{b}}$.'), answer_key: 'a*b', symbolic_form: null,
-  solution: both('${{a}} \\cdot {{b}} = {{a*b}}$'), tolerance: null, ...over,
+  solution: both('${{a}} \\cdot {{b}} = {{a*b}}$'), tolerance: null, units: null, ...over,
 });
 const a = { name: 'a', min: 2, max: 9, step: 1 };
 const b = { name: 'b', min: 0.1, max: 0.5, step: 0.1 };
@@ -61,6 +61,20 @@ describe('variableErrors', () => {
     const q = question({ type: 'symbolic', stem: both('{{a}}'), answer_key, solution: null });
     expect(variableErrors([{ name: 'a', min: 0, max: 12, step: 12 }], q)).toEqual([{ path: 'answerKey', message: 'Undefined for a = 0' }]);
     expect(variableErrors([{ name: 'a', min: 0, max: 12, step: 12, exclude: [0] }], q)).toEqual([]);
+  });
+
+  it('refuses a tolerance or units on a symbolic question, which the grader would then read as a numeric one', () => {
+    const q = question({ type: 'symbolic', stem: both('{{a}}'), answer_key: 'a*x', solution: null });
+    expect(variableErrors([a], { ...q, tolerance: '0' })).toEqual([{ path: 'tolerance', message: 'A symbolic question with variables has no tolerance' }]);
+    expect(paths([a], { ...q, tolerance: '0.01', units: 'm' })).toEqual(['tolerance', 'units']);
+    expect(paths([a], { ...q, units: 'm' })).toEqual(['units']);
+    expect(paths([a], question({ stem: both('{{a}}'), answer_key: 'a', solution: null, tolerance: '0.01', units: 'm' }))).toEqual([]);
+  });
+
+  it('refuses a key that falls below what a float holds and is multiplied up again', () => {
+    const q = question({ stem: both('{{a}}'), answer_key: 'exp(-a)*exp(a/2)*exp(a/2)', solution: null, tolerance: '0.01' });
+    expect(paths([{ ...a, min: 2, max: 2 }], q)).toEqual([]);
+    expect(paths([{ ...a, min: 800, max: 800 }], q)).toEqual(['answerKey']);
   });
 
   it('refuses a symbolic key whose digits cancel in the floats of the SymPy grader', () => {
@@ -185,7 +199,15 @@ describe('a shown number', () => {
 
   it.each([
     ['${{a}}^2$', '${(-3)}^2$'], ['${{{a}}}^2$', '${{(-3)}}^2$'], ['$x + {{a}}$', '$x + {(-3)}$'], ['$x{{a}}$', '$x{(-3)}$'], ['$|x|{{a}}$', '$|x|{(-3)}$'],
-    ['$y = {{a}}x$', '$y = {-3}x$'], ['$x^{{a}}$', '$x^{-3}$'], ['{{a}}^2', '(-3)^2'], ['5 - {{a}}', '5 - (-3)'], ['x{{a}}', 'x(-3)'], ['Is {{a}} odd?', 'Is -3 odd?'],
+    ['$y = {{a}}x$', '$y = {-3}x$'], ['$x^{{a}}$', '$x^{-3}$'], ['{{a}}^2', '(-3)^2'], ['5 - {{a}}', '5 - (-3)'], ['x{{a}}', 'x(-3)'], ['Is {{a}} odd?', 'Is (-3) odd?'],
+    // A power in any notation, also one that no list would name.
+    ['{{a}}⁴', '(-3)⁴'], ['{{a}}\\^2', '(-3)\\^2'], ['{{a}}&sup2;', '(-3)&sup2;'], ['{{a}} squared', '(-3) squared'], ['**{{a}}**⁴', '**(-3)**⁴'],
+    ['${{a}}$⁴', '${(-3)}$⁴'], ['**${{a}}$**⁴', '**${(-3)}$**⁴'], ['${{a}}⁴$', '${(-3)}⁴$'], ['${{a}}\\hspace{1pt}^2$', '${(-3)}\\hspace{1pt}^2$'],
+    ['${{a}}\\mkern1mu^2$', '${(-3)}\\mkern1mu^2$'], ['${{a}}\\color{red}^2$', '${(-3)}\\color{red}^2$'], ['${{a}}{}^2$', '${(-3)}{}^2$'],
+    // What stands before it can join it as well.
+    ['x⁴{{a}}', 'x⁴(-3)'], ['x² {{a}}', 'x² (-3)'], ['x ${{a}}$', 'x ${(-3)}$'], ['$x\\hspace{1pt}{{a}}$', '$x\\hspace{1pt}{(-3)}$'],
+    // Known to be safe.
+    ['a = {{a}}, b = 2', 'a = -3, b = 2'], ['({{a}}, {{a}})', '(-3, -3)'], ['$x = {{a}}$.', '$x = {-3}$.'], ['$({{a}})^2$', '$({-3})^2$'], ['**{{a}}**', '**-3**'],
     ['x${{a}}$', 'x${(-3)}$'], ['${{a}}$', '${-3}$'],
   ])('keeps its meaning in %s when negative', (stem, shown) => {
     expect(show(stem, -3)).toBe(shown);

@@ -17,7 +17,7 @@ export interface Variable {
  * The parts of a numeric or symbolic question that use its variables. Texts hold `{{expression}}`, replaced by its value.
  * A numeric key is an expression in the variables; in a symbolic key or form, any other single letter is a free symbol.
  */
-export type VariableQuestion = Pick<QuestionPackRow, 'type' | 'stem' | 'answer_key' | 'symbolic_form' | 'solution' | 'tolerance'>;
+export type VariableQuestion = Pick<QuestionPackRow, 'type' | 'stem' | 'answer_key' | 'symbolic_form' | 'solution' | 'tolerance' | 'units'>;
 export type Values = ReadonlyMap<string, number>;
 export interface VariableError {
   path: string;
@@ -115,6 +115,12 @@ export function variableErrors(input: unknown, q: VariableQuestion): VariableErr
   const errors = definitionErrors(input);
   if (errors.length > 0) return errors;
   if (q.type !== 'numeric' && q.type !== 'symbolic') return [{ path: 'variables', message: 'Only a numeric or symbolic question has variables' }];
+  if (q.type === 'symbolic') {
+    // The grader reads a request with either of them as a numeric one, where the key's free symbols are a parse error.
+    if (q.tolerance !== null) errors.push({ path: 'tolerance', message: 'A symbolic question with variables has no tolerance' });
+    if (q.units !== null) errors.push({ path: 'units', message: 'A symbolic question with variables has no units' });
+    if (errors.length > 0) return errors;
+  }
   const variables = input as Variable[];
   const isVariable = (name: string) => variables.some((v) => v.name === name);
   let work = 0;
