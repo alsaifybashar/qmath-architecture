@@ -461,7 +461,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The latest version of one question */
+        /** The latest version of one question, or the one that version names */
         get: operations["getQuestion"];
         /** Versioned update of the question and of the versions of every item it backs (examQuestion, exercise) at the same number (ADR-0045, ADR-0049) */
         put: operations["updateQuestion"];
@@ -1309,6 +1309,7 @@ export interface components {
             topicIds: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
+            variables?: components["schemas"]["QuestionVariables"];
         };
         /** @description Which published questions of the course may be drawn. Empty means all of them. */
         ExamSelection: {
@@ -1481,6 +1482,7 @@ export interface components {
             type: components["schemas"]["QuestionType"];
             units?: string;
             updatedAt?: components["schemas"]["Timestamp"];
+            variables?: components["schemas"]["QuestionVariables"];
             version: number;
         };
         QuestionPage: {
@@ -1494,6 +1496,15 @@ export interface components {
         };
         /** @enum {string} */
         QuestionType: "mc" | "tf" | "numeric" | "symbolic" | "aiGraded";
+        /** @description The random numbers of a numeric or symbolic exam question (README §5.3): each is min, min + step, ... up to max, without the excluded values. Texts then hold {{expression}} and answerKey is an expression in the names, as text also for numeric. 1 to 10 numbers and at most 10,000 combinations; 400 for a definition that some numbers would break, for any other type and for a question that is an exercise. */
+        QuestionVariables: {
+            exclude?: number[];
+            max: number;
+            min: number;
+            /** @description 1 to 20 letters, not a function or constant. */
+            name: string;
+            step: number;
+        }[];
         QuestionWrite: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
@@ -1518,6 +1529,7 @@ export interface components {
             topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
             units?: string;
+            variables?: components["schemas"]["QuestionVariables"];
         };
         ReasonRequest: {
             /** @description Operator justification, recorded in the audit log. */
@@ -2719,7 +2731,9 @@ export interface operations {
     };
     getQuestion: {
         parameters: {
-            query?: never;
+            query?: {
+                version?: number;
+            };
             header?: never;
             path: {
                 questionId: components["parameters"]["QuestionId"];

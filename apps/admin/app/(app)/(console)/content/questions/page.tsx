@@ -6,6 +6,8 @@ import { GET as getQuestion } from '../../../../api/admin/v1/cms/question-bank/[
 import { attachItem } from '../../../../../features/cms/actions';
 import { QuestionEditor, type QuestionDraft } from '../../../../../features/cms/editor';
 import { cmsMessages, errorText, outcome, type CmsMessages } from '../../../../../features/cms/messages';
+import { savedExamples } from '../../../../../features/cms/saved-examples';
+import { writeVariables } from '../../../../../features/cms/variables-text';
 import { callAdmin, requireSection } from '../../../../../features/ops/admin-call';
 import { Notice } from '../../../../../features/ops/views';
 import '../../../../../features/ops/ops.css';
@@ -18,7 +20,7 @@ type Get = (request: Request, ...args: Args) => Promise<Response>;
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const BLANK: QuestionDraft = {
-  type: 'numeric', stemEn: '', stemSv: '', answerKey: '', options: '', tolerance: '', units: '', symbolicForm: '', rubric: '', solutionEn: '', solutionSv: '',
+  type: 'numeric', stemEn: '', stemSv: '', answerKey: '', variables: '', options: '', tolerance: '', units: '', symbolicForm: '', rubric: '', solutionEn: '', solutionSv: '',
 };
 
 const draftOf = (x: Question): QuestionDraft => ({
@@ -26,6 +28,7 @@ const draftOf = (x: Question): QuestionDraft => ({
   stemEn: x.stem.en,
   stemSv: x.stem.sv,
   answerKey: typeof x.answerKey === 'string' ? x.answerKey : JSON.stringify(x.answerKey),
+  variables: writeVariables(x.variables ?? []),
   options: (x.options ?? []).join('\n'),
   tolerance: x.tolerance === undefined ? '' : String(x.tolerance),
   units: x.units ?? '',
@@ -145,6 +148,7 @@ export default async function QuestionsPage({
             topics={topicsOf(editing.courseId)}
             topicIds={editing.topicIds}
             initial={draftOf(editing)}
+            saved={savedExamples(editing)}
             m={m}
           />
         </section>

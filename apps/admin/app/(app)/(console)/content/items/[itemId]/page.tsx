@@ -6,8 +6,11 @@ import { GET as getCourse } from '../../../../../api/admin/v1/cms/courses/[cours
 import { GET as getItem } from '../../../../../api/admin/v1/cms/items/[itemId]/route';
 import { GET as listVersions } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/route';
 import { GET as getVersion } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/route';
+import { GET as getQuestion } from '../../../../../api/admin/v1/cms/question-bank/[questionId]/route';
 import { GET as getPreview } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/preview/route';
 import { Editor, type Draft } from '../../../../../../features/cms/editor';
+import { Examples } from '../../../../../../features/cms/examples';
+import { savedExamples } from '../../../../../../features/cms/saved-examples';
 import { cmsMessages, missingText, outcome } from '../../../../../../features/cms/messages';
 import { EditLessonForm, PublishJob, SavedPreview, VersionHistory, WorkflowForm } from '../../../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../../../features/ops/admin-call';
@@ -63,6 +66,17 @@ export default async function ItemPage({
     editor && item.body.itemType === 'lesson' && item.body.courseId !== undefined
       ? await callAdmin<S['CmsCourse'], Args>(getCourse as Get, `/cms/courses/${item.body.courseId}`, {}, { params: Promise.resolve({ courseId: item.body.courseId }) })
       : undefined;
+  // The versions an approval is about: the one opened, else those in review, else the newest. Each needs its own draws.
+  const inReview = versions.ok ? versions.body.items.filter((x) => x.state === 'review').map((x) => x.version) : [];
+  const shown = preview !== undefined ? [Number(preview)] : inReview.length > 0 ? [...new Set(inReview)].slice(0, 3) : item.body.latestVersion === undefined ? [] : [item.body.latestVersion];
+  const bankId = item.body.questionId ?? itemId;
+  const questions =
+    item.body.itemType !== 'examQuestion' && item.body.itemType !== 'exercise'
+      ? []
+      : await Promise.all(
+          shown.map((n) => callAdmin<S['Question'], Args>(getQuestion as Get, `/cms/question-bank/${bankId}?version=${n}`, {}, { params: Promise.resolve({ questionId: bankId }) })),
+        );
+  const drawn = questions.flatMap((r) => (r.ok ? (savedExamples(r.body) ?? []) : []));
   const v = source?.ok === true ? source.body : undefined;
   const initial: Draft = {
     locale: v?.locale ?? 'en',
@@ -138,6 +152,21 @@ export default async function ItemPage({
         <p role="alert" className="qo-error">
           {m.loadFailed}
         </p>
+      )}
+
+      {questions.every((r) => r.ok) ? null : (
+        <p role="alert" className="qo-error">
+          {m.loadFailed}
+        </p>
+      )}
+      {drawn.map((d) =>
+        d.examples.length > 0 ? (
+          <Examples key={d.version} examples={d.examples} version={d.version} m={m} />
+        ) : (
+          <p key={d.version} role="alert" className="qo-error">
+            {m.version} {d.version}: {m.missingNames['variables']}
+          </p>
+        ),
       )}
 
       {editor && itemType === 'examTemplate' ? (

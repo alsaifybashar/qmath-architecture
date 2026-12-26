@@ -1,7 +1,7 @@
 /* Text as typed in a course file, line breaks included. */
 .qc-source { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* CMS editor: fields and live preview side by side on wide screens, stacked otherwise. */
-.qc-editor { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); align-items: start; }
+.qc-editor { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); align-items: start; }
 .qc-fields textarea { inline-size: 100%; font-family: ui-monospace, monospace; }
 .qc-preview { border: 1px solid var(--qa-border); padding: 1rem; overflow-wrap: anywhere; }
 .qc-preview .qm-question { margin-block: 1.5rem; padding: 0.75rem 1rem; border: 1px solid var(--qa-border); }
