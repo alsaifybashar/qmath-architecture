@@ -31,10 +31,23 @@ SPOT_CHECKS = 6
 DIGITS = 160
 # Anything smaller counts as 0: "1.1*3 - 3.3" gives about 1e-161, its square root 1e-80 (or an imaginary number) and its cube root 1e-54.
 ROUNDING_LEFTOVER = 1e-50
+# Symbols are drawn from [-r, r] for each r, so that also the keys arcsin(100x) and arcsin(x-20) have points inside their domain.
+REAL_RANGES = (3, 10, 30, 100, 0.3, 0.03)
+REAL_DRAWS = 1000
+REAL_POINTS = 12
+# SymPy needs milliseconds for a point.
+REAL_MAX_SLOW = 120
+# Far below the 1e-9 of the first comparison: near 0, x^12 is small too.
+REAL_LEFTOVER = 1e-100
+# shortcut: a formula with more operations, or functions deeper inside each other, keeps the result of the SPOT_CHECKS, to stay within TIME_LIMIT_S; raise them if real answers need it.
+REAL_MAX_OPS = 60
+REAL_MAX_NESTING = 3
 
 FUNCTIONS = {name: getattr(sp, name) for name in (
-    "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "exp", "log", "sqrt")}
-FUNCTIONS |= {"ln": sp.log, "abs": sp.Abs, "pi": sp.pi, "e": sp.E}
+    "sin", "cos", "tan", "cot", "asin", "acos", "atan", "sinh", "cosh", "tanh", "log", "sqrt")}
+FUNCTIONS |= {"arcsin": sp.asin, "arccos": sp.acos, "arctan": sp.atan}
+# The + refuses the name of a function: SymPy's exp(exp) is 1 and its log(abs) is infinite.
+FUNCTIONS |= {"exp": lambda x: sp.exp(+x), "lg": lambda x: sp.log(+x, 10), "ln": sp.log, "abs": sp.Abs, "pi": sp.pi, "e": sp.E}
 UNITS = {
     "m": u.meter, "cm": u.centimeter, "mm": u.millimeter, "km": u.kilometer,
     "s": u.second, "ms": u.millisecond, "min": u.minute, "h": u.hour,
@@ -61,8 +74,8 @@ class Undetermined(Exception):
 
 def normalise(text):
     text = SUPERSCRIPT.sub(lambda m: f"^{m[0].replace('²', '2').replace('³', '3')} ", text).translate(TYPED).strip()
-    # SymPy drops the space, so "2··3" would silently become 2**3.
-    if re.search(r"\*\s+\*", text):
+    # SymPy drops the space, so "2··3" would silently become 2**3, and "1//2" is a division that rounds down.
+    if re.search(r"\*\s+\*|/\s*/", text):
         raise Undetermined("PARSE_ERROR")
     return text
 
@@ -118,6 +131,103 @@ def as_complex(expr):
     return value if cmath.isfinite(value) else None
 
 
+def nesting(expr):
+    is_function = isinstance(expr, sp.Function) or (isinstance(expr, sp.Pow) and not expr.exp.is_number)
+    return is_function + max(map(nesting, expr.args), default=0)
+
+
+def in_floats(expr, symbols):
+    """The expression as a Python function of floats, about a hundred times faster than SymPy. Floats overflow instead of growing."""
+    if expr in symbols:
+        index = symbols.index(expr)
+        return lambda values: values[index]
+    if not expr.args:
+        number = complex(expr)
+        return lambda values: number
+    parts = [in_floats(part, symbols) for part in expr.args]
+    if expr.is_Add:
+        return lambda values: sum(part(values) for part in parts)
+    if expr.is_Mul:
+        return lambda values: math.prod(part(values) for part in parts)
+    if expr.is_Pow:
+        return lambda values: parts[0](values) ** parts[1](values)
+    # Every other function of FUNCTIONS has the same name in cmath. SymPy turns abs(e^x) into e^re(x).
+    function = {"Abs": abs, "re": lambda z: z.real, "cot": lambda z: 1 / cmath.tan(z)}.get(expr.func.__name__) or getattr(cmath, expr.func.__name__)
+    return lambda values: function(parts[0](values))
+
+
+def depends_on_branch(expr, point):
+    """Whether the value changes when each asin and acos moves a full turn. It does not in arcsin(x)+arccos(x) or sin(2arcsin(x))."""
+    def turn(argument):
+        value = as_complex(argument.xreplace(point))
+        if value is None:
+            raise ValueError
+        # The other way for -argument, so that arccos(x)+arccos(-x) does not change.
+        return math.copysign(2, value.real if abs(value.real) >= ROUNDING_LEFTOVER else value.imag) * sp.pi
+
+    moved = expr.replace(sp.asin, lambda g: sp.asin(g) + turn(g)).replace(sp.acos, lambda g: sp.acos(g) - turn(g))
+    change = as_complex(moved.xreplace(point) - expr.xreplace(point))
+    return change is None or abs(change) >= REAL_LEFTOVER
+
+
+def equal_where_key_is_real(a, k, point):
+    """
+    A second look at formulas with asin or acos that differ at the point: outside [-1, 1] these are complex, and equal
+    formulas can have different complex values there. The key alone decides where the two are compared, because an answer
+    could otherwise leave out the points where it is wrong: arcsin(x-2)+arccos(x-2)-pi/2 is 0 and real on [1, 3] only.
+    """
+    in_key = [f.args[0] for f in k.atoms(sp.asin, sp.acos)]
+    if not (in_key or a.has(sp.asin, sp.acos)) or a.count_ops() + k.count_ops() > REAL_MAX_OPS or max(nesting(a), nesting(k)) > REAL_MAX_NESTING:
+        return False
+    symbols = list(point)
+    try:
+        if not in_key and not depends_on_branch(a, {s: sp.Float(v, DIGITS) for s, v in point.items()}):
+            return False
+        rough_answer, rough_key, *rough_arguments = [in_floats(expr, symbols) for expr in (a, k, *in_key)]
+    except (TypeError, AttributeError, ValueError, ArithmeticError):
+        return False
+    rng = random.Random(0)
+    compared = slow = 0
+    for reach in REAL_RANGES:
+        found = 0
+        for _ in range(REAL_DRAWS):
+            values = [rng.uniform(-reach, reach) for _ in symbols]
+            # In floats, only to skip points where the key is clearly not real.
+            try:
+                value = rough_key(values)
+                if abs(value.imag) > 1e-6 * max(1, abs(value)) or any(abs(z.imag) > 1e-6 or abs(z.real) > 1 + 1e-6 for z in (g(values) for g in rough_arguments)):
+                    continue
+            except (ValueError, ArithmeticError):
+                continue
+            try:
+                rough_answer(values)
+            except OverflowError:
+                return False
+            except (ValueError, ArithmeticError):
+                pass
+            slow += 1
+            if slow > REAL_MAX_SLOW:
+                return False
+            exact = {s: sp.Float(v, DIGITS) for s, v in zip(symbols, values)}
+            try:
+                real = [as_complex(expr.xreplace(exact)) for expr in (k, *in_key)]
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if any(z is None or abs(z.imag) >= ROUNDING_LEFTOVER for z in real) or any(abs(z.real) > 1 for z in real[1:]):
+                continue
+            try:
+                gap = as_complex(a.xreplace(exact) - k.xreplace(exact))
+            except (TypeError, ValueError, OverflowError):
+                return False
+            if gap is None or abs(gap) >= REAL_LEFTOVER:
+                return False
+            found += 1
+            if found == REAL_POINTS:
+                break
+        compared += found
+    return compared >= REAL_POINTS
+
+
 def symbolic_verdict(answer, key):
     a = parse(answer, FUNCTIONS, True)
     k = parse(key, FUNCTIONS, True)
@@ -133,7 +243,7 @@ def symbolic_verdict(answer, key):
         if va is None or vk is None:
             continue
         if not cmath.isclose(va, vk, rel_tol=1e-9, abs_tol=1e-9):
-            return "INCORRECT", None
+            return ("CORRECT" if equal_where_key_is_real(a, k, point) else "INCORRECT"), None
         compared += 1
     if compared:
         return "CORRECT", None
