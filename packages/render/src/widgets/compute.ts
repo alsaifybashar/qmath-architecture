@@ -39,29 +39,45 @@ function curveRange(finite: readonly number[]): Pair {
 }
 
 /**
- * Where f rises above all bounds between a and b, or undefined. `side` is -1 for a fall, and `rise` the height of the ends
- * above the points beside them. The search closes in on the highest point and looks 1000 times closer to it, twice: at a
- * top the height settles, and at a pole, even that of a logarithm, the second step adds as much as the first.
+ * Whether `height` grows without end towards x, seen from three distances that shrink by 1000: at a top it settles, and at
+ * a pole, even that of a logarithm, the second step adds as much as the first. `low` is the height of the points around.
  */
-function findPole(f: (x: number) => number, a: number, b: number, side: 1 | -1, rise: number): number | undefined {
+function growsAt(height: (x: number) => number, x: number, width: number, low: number): boolean {
+  const [first, second, third] = [1e-2, 1e-5, 1e-8].map((part) => Math.max(height(x - part * width), height(x + part * width))) as [number, number, number];
+  const step = second - first;
+  return step > 0.1 * (first - low) && step > 1e-9 * Math.abs(second) && third - second > 0.9 * step;
+}
+
+/** Where f rises above all bounds between a and b, or undefined. `side` is -1 for a fall. */
+function findPole(f: (x: number) => number, a: number, b: number, side: 1 | -1): number | undefined {
   const height = (x: number) => {
     const y = side * f(x);
     return Number.isNaN(y) ? -Infinity : y;
   };
   if (height(a) === Infinity) return a;
   if (height(b) === Infinity) return b;
-  const width = b - a;
+  const [width, low] = [b - a, Math.min(height(a), height(b))];
   for (let i = 0; i < 60; i++) {
     const [left, right] = [a + (b - a) / 3, b - (b - a) / 3];
-    const [low, high] = [height(left), height(right)];
-    if (low === Infinity) return left;
-    if (high === Infinity) return right;
-    if (low < high) a = left;
+    const [atLeft, atRight] = [height(left), height(right)];
+    if (atLeft === Infinity) return left;
+    if (atRight === Infinity) return right;
+    if (atLeft < atRight) a = left;
     else b = right;
   }
-  const pole = (a + b) / 2;
-  const [first, second, third] = [1e-2, 1e-5, 1e-8].map((part) => Math.max(height(pole - part * width), height(pole + part * width))) as [number, number, number];
-  return second - first > 0.1 * rise && third - second > 0.9 * (second - first) ? pole : undefined;
+  return growsAt(height, (a + b) / 2, width, low) ? (a + b) / 2 : undefined;
+}
+
+/** The samples of f, infinite at a pole, where rounding can make 1/(x-1.1) at 1.1 a huge number instead. */
+function samplesOf(f: (x: number) => number, xs: readonly number[]): number[] {
+  const ys = xs.map(f);
+  return ys.map((y, i) => {
+    const beside = [ys[i - 1], ys[i + 1]].filter((other) => other !== undefined && Number.isFinite(other)) as number[];
+    const side = Math.sign(y - (beside[0] ?? NaN));
+    if (!Number.isFinite(y) || !beside.every((other) => side * (y - other) > 0)) return y;
+    const [x = NaN, next = NaN] = i > 0 ? [xs[i], xs[i - 1]] : [xs[0], xs[1]];
+    return growsAt((x) => side * f(x), x, Math.abs(x - next), Math.min(...beside.map((other) => side * other))) ? side * Infinity : y;
+  });
 }
 
 /** Where f has a pole between a and b with a rise on one side and a fall on the other, such as that of 1/x. */
@@ -82,9 +98,7 @@ function hasPole(f: (x: number) => number, xs: readonly number[], ys: readonly n
     const top = ys.reduce((best, y, i) => (Number.isFinite(y) && side * y > side * (ys[best] ?? NaN) ? i : best), ys.findIndex(Number.isFinite));
     const [a, x, b] = [xs[top - 1] ?? xs[top], xs[top], xs[top + 1] ?? xs[top]];
     if (a === undefined || x === undefined || b === undefined) return false;
-    const beside = [ys[top - 1], ys[top + 1]].filter((y) => y !== undefined && Number.isFinite(y)) as number[];
-    const rise = Math.max(0, ...beside.map((y) => Math.abs((ys[top] ?? NaN) - y)));
-    return rise > 0 && findPole(f, a, b, side, rise) !== undefined;
+    return findPole(f, a, b, side) !== undefined;
   });
 }
 
@@ -122,7 +136,7 @@ function sharedRange(fs: readonly ((x: number) => number)[], xs: readonly number
 export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, params: Record<string, number>, include: readonly number[] = []): Box & { paths: string[] } {
   const xs = Array.from({ length: PLOT.samples + 1 }, (_, i) => xMin + ((xMax - xMin) * i) / PLOT.samples);
   const ats = fs.map((f) => (x: number) => f({ ...params, x }));
-  const curves = ats.map((at) => xs.map(at));
+  const curves = ats.map((at) => (fs.length > 1 ? samplesOf(at, xs) : xs.map(at)));
   let [yMin, yMax] = sharedRange(ats, xs, curves);
   const wanted = include.filter(Number.isFinite);
   [yMin, yMax] = [Math.min(yMin, ...wanted), Math.max(yMax, ...wanted)];
@@ -148,7 +162,7 @@ export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, p
       const rises = [y1 - y0, y2 - y3].filter(Number.isFinite);
       const side = Math.sign(rises[0] ?? 0);
       const isTop = (side === 1 || side === -1) && rises.every((rise) => rise * side > 0);
-      const even = isTop ? findPole(at, a, b, side, Math.max(...rises.map(Math.abs))) : undefined;
+      const even = isTop ? findPole(at, a, b, side) : undefined;
       if (even !== undefined) return even;
       // Two branches such as those of 1/x are further apart than each of them moves beside the pole. A smooth curve is not.
       return Math.abs(y2 - y1) > rises.reduce((sum, rise) => sum + Math.abs(rise), 0) ? findOddPole(at, a, b) : undefined;

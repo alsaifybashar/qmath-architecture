@@ -217,6 +217,34 @@ describe('plotPaths', () => {
     expect(plot([fn, '100*x']).paths[0]?.match(/M/g)).toHaveLength(1),
   );
 
+  // Often a sample lies on the pole, and rounding can make its value a number such as 2e15.
+  it.each([
+    ['1/(x-c)+2', '2'],
+    ['1/(x-c)', '-1/(x-c)^2'],
+    ['1/(x-c)^2', '1'],
+    ['tan(x-c)', '1/cos(x-c)^2'],
+    ['ln(abs(x-c))', '1/(x-c)'],
+    ['1/(x-c)', '-1/(x-c)^2', '2/(x-c)^3'],
+  ])('gives %s with %s the same range wherever the pole falls between the samples', (...fns) => {
+    for (const [from, to] of [[-5, 5], [-2, 4]] as const) {
+      for (let c = -1.9; c < 3.95; c += 0.1) {
+        const at = (pole: number) => plot(fns.map((fn) => fn.replaceAll('c)', `(${pole.toFixed(4)}))`)), from, to);
+        const [on, beside] = [at(c), at(c + 0.0137)];
+        const ratio = (on.yMax - on.yMin) / (beside.yMax - beside.yMin);
+        expect(ratio, `c = ${c.toFixed(1)}`).toBeGreaterThan(1 / 3);
+        expect(ratio, `c = ${c.toFixed(1)}`).toBeLessThan(3);
+        for (const y of on.paths.flatMap((d) => ends(d).flat().slice(1, -1))) expect(Math.abs(y - 180), `c = ${c.toFixed(1)}`).toBeGreaterThan(180);
+      }
+    }
+  });
+
+  it.each([
+    ['exp(x)', 'x', Math.exp(5)],
+    ['x^9', '9*x^8', 9 * 5 ** 8],
+    ['exp(-1000*(x-1.1)^2)', '0.01*x', 1],
+    ['1000000*exp(-1000000*(x-1.1)^2)', '10000*x', 1000000],
+  ])('shows %s with %s up to its top', (fn, other, top) => expect(plot([fn, other]).yMax / top).toBeCloseTo(1, 6));
+
   it('keeps an ordinary narrow top in one piece', () => {
     for (const fn of ['exp(-(x-0.01)^2*1000)', 'cos(20*x)', '1/((x-0.25)^2+0.001)']) expect(plot([fn, '100*x']).paths[0]?.match(/M/g)).toHaveLength(1);
   });
