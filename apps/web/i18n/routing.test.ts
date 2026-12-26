@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { switchLocale } from './config';
 import { localeFromPath, localeRedirectPath, requestLocale } from './routing';
 
 describe('locale routing', () => {
@@ -28,5 +29,20 @@ describe('locale routing', () => {
   it('falls back to the default locale for the request header', () => {
     expect(requestLocale('/sv')).toBe('sv');
     expect(requestLocale('/api/exams/v1/x')).toBe('en');
+  });
+});
+
+describe('switchLocale', () => {
+  it.each([
+    ['/sv', '', '/en'],
+    ['/sv/courses/algebra/lessons/L1', '', '/en/courses/algebra/lessons/L1'],
+    ['/sv/exams/01J', '', '/en/exams/01J'],
+    ['/en/tutor', 'contextType=lesson&contextId=L1', '/en/tutor?contextType=lesson&contextId=L1'],
+    ['/sv/svenska/sv', '', '/en/svenska/sv'],
+    ['/sv/sign-in', 'next=%2Fsv%2Fexams%2F01J%3Fa%3D1&reauth=1', '/en/sign-in?next=%2Fen%2Fexams%2F01J%3Fa%3D1&reauth=1'],
+    ['/sv/sign-in', 'next=%2Fsvenska', '/en/sign-in?next=%2Fsvenska'],
+    ['/sv/account', 'saved=1', '/en/account'],
+  ])('keeps the page: %s?%s in English is %s', (pathname, search, expected) => {
+    expect(switchLocale(pathname, search, 'en')).toBe(expected);
   });
 });

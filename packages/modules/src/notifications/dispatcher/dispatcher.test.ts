@@ -4,7 +4,7 @@ import type { ConsumedEvent, Sql } from '@qmath/events';
 import type { Notification } from '../events/handlers.js';
 import { notificationsEventHandlers } from '../events/handlers.js';
 import { createDispatcher } from './dispatcher.js';
-import { templates } from './templates.js';
+import { render, templates } from './templates.js';
 import type { NotifiedType } from './templates.js';
 
 const USER = '01JF8Z3K5M7Q9R2T4V6X8Y0A1B';
@@ -53,6 +53,20 @@ describe('templates', () => {
         f.meta,
       );
       for (const text of [m.title['en'], m.title['sv'], m.body['en'], m.body['sv']]) expect(text?.length, type).toBeGreaterThan(0);
+    }
+  });
+
+  it('link a message that asks the student to do something to the page for it', () => {
+    const { data, meta } = eventFixtures['user.created'];
+    expect(templates['user.created'](data, meta).link).toBe('/courses');
+    const updated = eventFixtures['recommendation.updated'];
+    expect(templates['recommendation.updated'](updated.data, updated.meta).link).toBe('/dashboard');
+  });
+
+  it('never put a host in a link: the app adds the language', () => {
+    for (const type of Object.keys(templates) as NotifiedType[]) {
+      const f = eventFixtures[type];
+      expect(render(type, f.data, f.meta).link ?? '/', type).toMatch(/^\/(?!\/)/);
     }
   });
 });

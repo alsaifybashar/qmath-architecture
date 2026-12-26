@@ -5,7 +5,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { POST as postExport } from '../../app/api/profile/v1/me/exports/route';
 import { DELETE as deleteMe, PATCH as patchMe } from '../../app/api/profile/v1/me/route';
-import type { Locale } from '../../i18n/config';
+import { isLocale, type Locale } from '../../i18n/config';
 import type { ResultKey } from './messages';
 import { enabledProviders } from './providers';
 import { accountPath, callRoute, formLocale, homePath, mailLink, mfaPath, requireSignedIn, sessionClient, signInPath } from './session';
@@ -126,15 +126,19 @@ export async function removeTotp(_: ActionState, formData: FormData): Promise<Ac
 }
 
 export async function saveProfile(_: ActionState, formData: FormData): Promise<ActionState> {
-  await requireSignedIn(formLocale(formData));
+  const locale = formLocale(formData);
+  await requireSignedIn(locale);
   const displayName = text(formData, 'displayName');
+  const language = text(formData, 'language');
   const update = {
     ...(displayName === '' ? {} : { displayName }),
-    locale: text(formData, 'language'),
+    locale: language,
     timezone: text(formData, 'timezone'),
   };
   const { status } = await callRoute(patchMe, 'PATCH', '/api/profile/v1/me', update);
-  return status === 200 ? { result: 'saved' } : failure(status);
+  if (status !== 200) return failure(status);
+  if (isLocale(language) && language !== locale) redirect(`${accountPath(language)}?saved=1`);
+  return { result: 'saved' };
 }
 
 /**

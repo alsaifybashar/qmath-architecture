@@ -1,9 +1,12 @@
 import { notFound } from 'next/navigation';
+import { pageMetadata } from '../../../../components/shell/page-metadata';
 import { isLocale } from '../../../../i18n/config';
 import { getMessages } from '../../../../i18n/messages';
 import { signUp } from '../../../../features/account/actions';
 import { ActionForm } from '../../../../features/account/forms';
 import { accountMessages } from '../../../../features/account/messages';
+
+export const generateMetadata = pageMetadata((locale) => accountMessages(locale).signUpHeading);
 
 export default async function SignUpPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;

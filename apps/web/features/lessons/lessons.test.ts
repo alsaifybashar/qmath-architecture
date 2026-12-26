@@ -32,6 +32,10 @@ describe('loadBundle', () => {
     expect(await loadBundle('/content/v1/en/x.json', isLesson, fakeFetch(response))).toEqual({ state: 'error' });
   });
 
+  it('says so when the file does not exist', async () => {
+    expect(await loadBundle('/content/v1/en/x.json', isLesson, fakeFetch(json({}, 404)))).toEqual({ state: 'error', missing: true });
+  });
+
   it('refuses a path outside the static bundles without fetching', async () => {
     const fetchImpl = fakeFetch();
     expect(await loadBundle('https://evil.example/x.json', isLesson, fetchImpl)).toEqual({ state: 'error' });

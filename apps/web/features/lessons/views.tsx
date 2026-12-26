@@ -1,7 +1,8 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import type { CSSProperties } from 'react';
+import { useEffect, type CSSProperties } from 'react';
+import { pageTitle } from '../../components/shell/page-metadata';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { catalogPath, findLesson, isCatalog, isLesson, isOutline, outlinePath, tutorHref, type Loaded, type Outline } from './bundles';
@@ -25,12 +26,19 @@ const lessonHref = (locale: Locale, courseId: string, lessonId: string) => `${co
 /** With billing off (free launch) nothing is for sale: no Premium badge and no upgrade prompt. */
 const useBilling = () => useShown('billing');
 
-function Pending({ loaded, m }: { loaded: Exclude<Loaded<unknown>, { state: 'ok' }>; m: LessonMessages }) {
+/** The server knows only the ID; the name arrives with the static bundle. */
+function useTitle(name: string | undefined) {
+  useEffect(() => {
+    if (name !== undefined) document.title = pageTitle(name);
+  }, [name]);
+}
+
+function Pending({ loaded, missing, m }: { loaded: Exclude<Loaded<unknown>, { state: 'ok' }>; missing: string; m: LessonMessages }) {
   const { premiumRequired } = useSaleMessages(m);
   if (loaded.state === 'loading') return <p role="status">{m.loading}</p>;
   return (
     <div role="alert" className="qm-notice">
-      <p>{loaded.state === 'premium' ? premiumRequired : m.loadFailed}</p>
+      <p>{loaded.state === 'premium' ? premiumRequired : loaded.missing ? missing : m.loadFailed}</p>
     </div>
   );
 }
@@ -87,7 +95,7 @@ export function CourseCatalog({ locale }: { locale: Locale }) {
     <>
       <h1>{m.coursesHeading}</h1>
       {catalog.state !== 'ok' ? (
-        <Pending loaded={catalog} m={m} />
+        <Pending loaded={catalog} missing={m.noCourses} m={m} />
       ) : catalog.data.courses.length === 0 ? (
         <p className="qm-card">{m.noCourses}</p>
       ) : (
@@ -119,13 +127,14 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const [done] = useProgress(courseId, loadDoneLessons);
+  useTitle(outline.state === 'ok' ? outline.data.title : undefined);
   return (
     <>
       <p className="qm-back">
         <a href={coursesHref(locale)}>{m.backToCourses}</a>
       </p>
       {outline.state !== 'ok' ? (
-        <Pending loaded={outline} m={m} />
+        <Pending loaded={outline} missing={m.courseNotFound} m={m} />
       ) : (
         <div className="qm-course">
           <h1>{outline.data.title}</h1>
@@ -142,6 +151,7 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const entry = outline.state === 'ok' ? findLesson(outline.data, lessonId) : undefined;
   const lesson = useBundle(entry?.bundlePath, isLesson);
+  useTitle(entry?.title);
   // Progress is asked for only once the lesson itself has loaded or failed (CLAUDE.md §2.10).
   const [done, setDone] = useProgress(lesson.state === 'loading' ? undefined : courseId, loadDoneLessons);
   const tutor = useShown('tutor');
@@ -154,7 +164,7 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
     return (
       <>
         {back}
-        <Pending loaded={outline} m={m} />
+        <Pending loaded={outline} missing={m.courseNotFound} m={m} />
       </>
     );
   }
@@ -177,7 +187,7 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
         {lesson.state !== 'ok' ? (
           <>
             <h1>{entry.title}</h1>
-            <Pending loaded={lesson} m={m} />
+            <Pending loaded={lesson} missing={m.notFound} m={m} />
           </>
         ) : (
           <>

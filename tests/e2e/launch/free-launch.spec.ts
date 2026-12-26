@@ -9,7 +9,8 @@ test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev 
 const CLIENT_JSON = JSON.stringify({ modules: { tutor: { enabled: false }, billing: { enabled: false } } });
 const noUpsell = (page: Page) => [
   page.locator('a[href*="/tutor"]'),
-  page.locator('a[href*="/pricing"]'),
+  // The language switch links to the page itself, so on the pricing page it is no upsell.
+  page.locator('a[href*="/pricing"]:not([hreflang])'),
   page.locator('a[href*="/billing"]'),
   page.getByRole('button', { name: 'Upgrade' }),
   page.getByText('Premium', { exact: true }),

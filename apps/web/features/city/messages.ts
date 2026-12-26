@@ -24,6 +24,7 @@ export interface CityMessages {
   pointsTotal: string;
   buildings: Record<string, string>;
   sources: Record<string, string>;
+  otherSource: string;
 }
 
 const MESSAGES: Record<Locale, CityMessages> = {
@@ -50,7 +51,8 @@ const MESSAGES: Record<Locale, CityMessages> = {
     pointsHeading: 'Points earned',
     pointsTotal: 'points in total',
     buildings: { house: 'House', park: 'Park', school: 'School', library: 'Library' },
-    sources: { 'lesson.completed': 'Lessons', 'exercise.attempted': 'Exercises', 'exam.graded': 'Exams', 'planner.item.completed': 'Planner', 'study.streak.updated': 'Study streak' },
+    sources: { 'lesson.completed': 'Lessons', 'exercise.attempted': 'Exercises', 'exam.graded': 'Exams', 'planner.item.completed': 'Planner', 'study.streak.updated': 'Study streak', 'achievement.unlocked': 'Achievements' },
+    otherSource: 'Other',
   },
   sv: {
     heading: 'Din stad',
@@ -75,7 +77,8 @@ const MESSAGES: Record<Locale, CityMessages> = {
     pointsHeading: 'Intjänade poäng',
     pointsTotal: 'poäng totalt',
     buildings: { house: 'Hus', park: 'Park', school: 'Skola', library: 'Bibliotek' },
-    sources: { 'lesson.completed': 'Lektioner', 'exercise.attempted': 'Övningar', 'exam.graded': 'Prov', 'planner.item.completed': 'Planering', 'study.streak.updated': 'Studiesvit' },
+    sources: { 'lesson.completed': 'Lektioner', 'exercise.attempted': 'Övningar', 'exam.graded': 'Prov', 'planner.item.completed': 'Planering', 'study.streak.updated': 'Studiesvit', 'achievement.unlocked': 'Utmärkelser' },
+    otherSource: 'Övrigt',
   },
 };
 

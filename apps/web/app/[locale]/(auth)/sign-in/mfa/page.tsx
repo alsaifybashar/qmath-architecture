@@ -1,5 +1,6 @@
 import { safeNextPath } from '@qmath/authz';
 import { notFound, redirect } from 'next/navigation';
+import { pageMetadata } from '../../../../../components/shell/page-metadata';
 import { isLocale } from '../../../../../i18n/config';
 import { verifyTotp } from '../../../../../features/account/actions';
 import { ActionForm, CodeFields } from '../../../../../features/account/forms';
@@ -7,6 +8,8 @@ import { accountMessages } from '../../../../../features/account/messages';
 import { homePath, sessionClient, signInPath, totpStep } from '../../../../../features/account/session';
 
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ next?: string }> };
+
+export const generateMetadata = pageMetadata((locale) => accountMessages(locale).mfaHeading);
 
 /** Every sign-in lands here: an account with a verified TOTP factor verifies a code, every other one goes straight on. */
 export default async function SignInMfaPage({ params, searchParams }: Props) {
