@@ -57,6 +57,16 @@ export function parseAnswerSave(input: unknown): { answer: unknown; typedAgoMs: 
   return { answer: parseAnswerBody(rest), typedAgoMs: typedAgoMs as number };
 }
 
+/**
+ * Whether the answer is at most `tolerance` from the key, as written in decimals. Decimals are rounded in binary (0.4 - 0.3 > 0.1),
+ * at most 3 epsilon of the larger number in all, so 4 are allowed. numeric_verdict in services/grader/api/grade.py has the same rule,
+ * but also takes a difference below 1e-50 as 0, because it calculates expressions.
+ */
+function isWithinTolerance(value: number, key: number, tolerance: number): boolean {
+  const gap = Math.abs(value - key);
+  return Number.isFinite(gap) && gap - tolerance <= 4 * Number.EPSILON * Math.max(Math.abs(value), Math.abs(key));
+}
+
 /** Checks the answer fits the question type; MC, true/false and numeric answers are graded here, in process. */
 export function checkAnswer(question: Question, answer: unknown): Grade | 'symbolic' | 'ai' {
   switch (question.type) {
@@ -77,7 +87,7 @@ export function checkAnswer(question: Question, answer: unknown): Grade | 'symbo
       if (typeof value !== 'number' || !Number.isFinite(value) || (unit !== undefined && typeof unit !== 'string')) {
         throw invalid('Must be a number or {value, unit}');
       }
-      const close = Math.abs(value - Number(question.answerKey)) <= (question.tolerance ?? 0);
+      const close = isWithinTolerance(value, Number(question.answerKey), question.tolerance ?? 0);
       if (close && question.units && unit?.trim() !== question.units) return { ...grade(false), feedback: WRONG_UNIT };
       return grade(close);
     }

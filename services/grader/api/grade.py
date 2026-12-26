@@ -27,6 +27,10 @@ MAX_BODY_BYTES = 16 * 1024
 TIME_LIMIT_S = 2.0
 MEMORY_LIMIT_BYTES = 1 << 30
 SPOT_CHECKS = 6
+# "1000.1 - 1000" in 15 digits is not close enough to 0.1.
+DIGITS = 160
+# Anything smaller counts as 0: "1.1*3 - 3.3" gives about 1e-161, its square root 1e-80 (or an imaginary number) and its cube root 1e-54.
+ROUNDING_LEFTOVER = 1e-50
 
 FUNCTIONS = {name: getattr(sp, name) for name in (
     "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "exp", "log", "sqrt")}
@@ -46,7 +50,7 @@ TYPED = str.maketrans({"π": " pi ", "·": " * ", "×": " * ", "−": "-"})
 # "x²³" is x^23. The whitelist refuses "x²^3": ^ binds to the right, so it would silently become x^8.
 SUPERSCRIPT = re.compile(r"[²³]+(?!\s*(?:\^|\*\*))")
 TRANSFORMS = standard_transformations + (implicit_multiplication_application, convert_xor)
-SAFE_GLOBALS = {"__builtins__": {}, "Integer": sp.Integer, "Float": sp.Float, "Rational": sp.Rational}
+SAFE_GLOBALS = {"__builtins__": {}, "Integer": sp.Integer, "Float": lambda text: sp.Float(text, DIGITS), "Rational": sp.Rational}
 FIELDS = {"answer", "answerKey", "tolerance", "units"}
 DEFERRABLE = {"TIMEOUT", "TOO_COMPLEX", "ERROR"}
 
@@ -110,7 +114,7 @@ def parse(text, names, allow_symbols):
 
 
 def as_complex(expr):
-    value = complex(expr.evalf())
+    value = complex(expr.evalf(maxn=DIGITS))
     return value if cmath.isfinite(value) else None
 
 
@@ -151,12 +155,16 @@ def numeric_verdict(answer, key, tolerance, units):
             a = convert_to(a, expected) / expected
             if a.has(u.Quantity):
                 return "INCORRECT", "WRONG_UNIT"
-        va, vk = float(a.evalf()), float(k.evalf())
-    except (TypeError, OverflowError):
+        va, vk = as_complex(a), as_complex(k)
+    except (TypeError, ValueError, OverflowError):
         raise Undetermined("PARSE_ERROR") from None
-    if not (math.isfinite(va) and math.isfinite(vk)):
+    if va is None or vk is None or max(abs(va.imag), abs(vk.imag)) >= ROUNDING_LEFTOVER:
         raise Undetermined("PARSE_ERROR")
-    close = abs(va - vk) <= (tolerance or 0) + 1e-12 * max(1.0, abs(vk))
+    va, vk = va.real, vk.real
+    # Decimals are rounded in binary (0.4 - 0.3 > 0.1): the same rule as isWithinTolerance in packages/modules/src/exams/domain/grading.ts,
+    # which grades typed numbers only and so has no leftover of a calculation.
+    gap = abs(va - vk)
+    close = gap < ROUNDING_LEFTOVER or gap - (tolerance or 0) <= 4 * sys.float_info.epsilon * max(abs(va), abs(vk))
     return ("CORRECT" if close else "INCORRECT"), None
 
 
