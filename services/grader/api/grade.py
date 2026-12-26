@@ -46,7 +46,8 @@ TYPED = str.maketrans({"π": " pi ", "·": " * ", "×": " * ", "−": "-"})
 # "x²³" is x^23. The whitelist refuses "x²^3": ^ binds to the right, so it would silently become x^8.
 SUPERSCRIPT = re.compile(r"[²³]+(?!\s*(?:\^|\*\*))")
 TRANSFORMS = standard_transformations + (implicit_multiplication_application, convert_xor)
-SAFE_GLOBALS = {"__builtins__": {}, "Integer": sp.Integer, "Float": sp.Float, "Rational": sp.Rational}
+# 60 digits, because "1000.1 - 1000" in 15 digits is not close enough to 0.1.
+SAFE_GLOBALS = {"__builtins__": {}, "Integer": sp.Integer, "Float": lambda text: sp.Float(text, 60), "Rational": sp.Rational}
 FIELDS = {"answer", "answerKey", "tolerance", "units"}
 DEFERRABLE = {"TIMEOUT", "TOO_COMPLEX", "ERROR"}
 
@@ -156,7 +157,8 @@ def numeric_verdict(answer, key, tolerance, units):
         raise Undetermined("PARSE_ERROR") from None
     if not (math.isfinite(va) and math.isfinite(vk)):
         raise Undetermined("PARSE_ERROR")
-    close = abs(va - vk) <= (tolerance or 0) + 1e-12 * max(1.0, abs(vk))
+    # Decimals are rounded in binary (0.4 - 0.3 > 0.1): the same rule as isWithinTolerance in packages/modules/src/exams/domain/grading.ts.
+    close = abs(va - vk) - (tolerance or 0) <= 4 * sys.float_info.epsilon * max(abs(va), abs(vk))
     return ("CORRECT" if close else "INCORRECT"), None
 
 

@@ -13,6 +13,65 @@ const code = (fn: () => unknown) => {
   return 'NONE';
 };
 
+/** Key, tolerance, answer, correct. The same table is in services/grader/tests/test_tolerance.py. 1e-400 is 0 in a double. */
+const TOLERANCE_CASES: [string, string, string, boolean][] = [
+  ['0.3', '0.1', '0.4', true],
+  ['0.3', '0.1', '0.2', true],
+  ['0.3', '0.1', '0.401', false],
+  ['0.3', '0.1', '0.199', false],
+  ['0.3', '0.1', '0.40000000000001', false],
+  ['0.3', '0', '0.3', true],
+  ['0.30000000000000004', '0', '0.3', true],
+  ['0.3', '0', '0.30000000000001', false],
+  ['0.3', '0.3', '0', true],
+  ['0.1', '0.3', '-0.2', true],
+  ['0.1', '0.3', '-0.20000000000001', false],
+  ['-0.3', '0.1', '-0.4', true],
+  ['-0.3', '0.1', '-0.2', true],
+  ['-0.3', '0.1', '-0.401', false],
+  ['-0.3', '0.1', '0.3', false],
+  ['9.81', '0.05', '9.86', true],
+  ['9.81', '0.05', '9.87', false],
+  ['0', '0', '0', true],
+  ['0', '0', '-0', true],
+  ['0', '0', '1e-19', false],
+  ['0', '0', '1e-300', false],
+  ['0', '0.1', '-0.1', true],
+  ['0', '0.1', '0.10000000000001', false],
+  ['0', '1e-19', '1e-19', true],
+  ['0', '1e-19', '1.0001e-19', false],
+  ['1.6e-19', '1e-21', '1.61e-19', true],
+  ['1.6e-19', '1e-21', '1.59e-19', true],
+  ['1.6e-19', '1e-21', '1.611e-19', false],
+  ['1.6e-19', '1e-21', '0', false],
+  ['1.6e-19', '0', '1.6e-19', true],
+  ['1.6e-19', '0', '1.60000000000001e-19', false],
+  ['-1.6e-19', '1e-21', '1.6e-19', false],
+  ['1.6e-19', '1', '1', true],
+  ['1.6e-19', '1', '1.00000000000001', false],
+  ['1e12', '0', '1000000000000', true],
+  ['1e12', '0', '1000000000001', false],
+  ['1e12', '0.1', '1000000000000.1', true],
+  ['1e12', '0.1', '999999999999.9', true],
+  ['1e12', '0.1', '1000000000000.2', false],
+  ['1e12', '1e-19', '1e12', true],
+  ['1e12', '1e-19', '1000000000000.01', false],
+  ['-1e12', '1', '-1000000000001', true],
+  ['-1e12', '1', '-1000000000002', false],
+  ['1e12', '1e15', '-999000000000000', true],
+  ['1e12', '1e15', '-999000000000001', false],
+  ['999999999999999', '0', '999999999999998', false],
+  ['0.3333333333333333', '0', '0.33333333333333333333333333333333', true],
+  ['0.3', '0.1', '0.39999999999999999999999999999999', true],
+  ['3.14159265358979', '0', '3.14159265358978', false],
+  ['1e-320', '0', '1e-320', true],
+  ['1e-320', '0', '2e-320', false],
+  ['0', '0', '1e-400', true],
+  ['1.7e308', '1e307', '1.6e308', true],
+  ['1.7e308', '1.7e308', '-1.7e308', false],
+  ['-1.7e308', '0', '1.7e308', false],
+];
+
 describe('checkAnswer', () => {
   it('grades multiple choice as an exact set of option IDs', () => {
     const mc = q({ type: 'mc', answerKey: ['a', 'c'] });
@@ -39,6 +98,38 @@ describe('checkAnswer', () => {
     expect(checkAnswer(q({ type: 'numeric', answerKey: 4 }), 4.001)).toMatchObject({ correct: false });
     for (const bad of ['4', [4], { value: Number.NaN }, { value: 4, unit: 3 }]) {
       expect(code(() => checkAnswer(n, bad))).toBe('VALIDATION_FAILED');
+    }
+  });
+
+  it.each(TOLERANCE_CASES)('key %s, tolerance %s: %s is correct: %s', (key, tolerance, answer, correct) => {
+    const n = q({ type: 'numeric', answerKey: Number(key), tolerance: Number(tolerance) });
+    expect(checkAnswer(n, Number(answer))).toMatchObject({ correct, score: correct ? 1 : 0 });
+    expect(checkAnswer({ ...n, units: 'm' }, { value: Number(answer), unit: 'm' })).toMatchObject({ correct });
+    expect(checkAnswer({ ...n, units: 'm' }, { value: Number(answer), unit: 's' })).toMatchObject({ correct: false });
+  });
+
+  it('agrees with exact decimal arithmetic for numbers of up to 14 digits', () => {
+    let seed = 1;
+    const below = (n: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return Math.floor((seed / 2147483647) * n);
+    };
+    const digits = () => below(10 ** (1 + below(14)));
+    for (let i = 0; i < 20_000; i += 1) {
+      const key = digits() * (below(2) === 0 ? 1 : -1);
+      const tolerance = below(5) === 0 ? 0 : digits();
+      const answer = key + (below(2) === 0 ? 1 : -1) * (tolerance + (below(4) === 0 ? digits() : below(5) - 2));
+      // Whole numbers of this size are exact in a double; the power of ten makes them decimals that are not.
+      const power = below(40) - 30;
+      const [k, t, a] = [key, tolerance, answer].map((n) => Number(`${n}e${power}`)) as [number, number, number];
+      const { correct } = checkAnswer(q({ type: 'numeric', answerKey: k, tolerance: t }), a) as { correct: boolean };
+      if (correct !== Math.abs(answer - key) <= tolerance) expect.fail(`key ${k}, tolerance ${t}, answer ${a}: ${correct}`);
+    }
+  });
+
+  it('never accepts an answer for a key that is not a number', () => {
+    for (const answerKey of [Number.POSITIVE_INFINITY, Number.NaN]) {
+      expect(checkAnswer(q({ type: 'numeric', answerKey, tolerance: 1 }), 1)).toMatchObject({ correct: false });
     }
   });
 
