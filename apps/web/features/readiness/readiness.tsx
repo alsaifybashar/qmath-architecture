@@ -167,8 +167,8 @@ function TopicList({ course, learner, locale, m }: { course: Catalog['courses'][
     <ul className="qm-dash-topics">
       {items.map((t) => (
         <li key={t.topicId}>
-          <a href={practiceHref(locale, course.courseId, t.topicId)}>{t.title}</a>
-          <span>{m.status[t.status]}</span>
+          {t.practice ? <a href={practiceHref(locale, course.courseId, t.topicId)}>{t.title}</a> : <span>{t.title}</span>}
+          <span>{[t.practice || t.status !== 'new' ? m.status[t.status] : null, t.practice ? null : m.noExercises].filter(Boolean).join('. ')}</span>
         </li>
       ))}
     </ul>
@@ -177,7 +177,7 @@ function TopicList({ course, learner, locale, m }: { course: Catalog['courses'][
   return (
     <>
       <p>
-        {course.title}. {topics[0] && learner.open.includes(topics[0].topicId) ? m.startWith : null} {topics.some((t) => t.status === 'new') ? m.newMeans : null}
+        {course.title}. {topics[0] && learner.open.includes(topics[0].topicId) ? m.startWith : null} {topics.some((t) => t.practice && t.status === 'new') ? m.newMeans : null}
       </p>
       {list(topics.slice(0, SHOWN_TOPICS))}
       {rest.length === 0 ? null : (
@@ -190,7 +190,7 @@ function TopicList({ course, learner, locale, m }: { course: Catalog['courses'][
   );
 }
 
-/** The planner form does not ask for a course, so the student names it here once and the planner item keeps it. */
+/** The course is optional in the planner form, so the student can name or change it here, and the planner item keeps it. */
 function CourseForm({ courses, current, saving, onChoose, m }: { courses: Catalog['courses']; current: string | undefined; saving: CardProps['saving']; onChoose: (courseId: string) => void; m: ReadinessMessages }) {
   const [courseId, setCourseId] = useState((courses.find((c) => c.courseId === current) ?? courses[0])?.courseId ?? '');
   function submit(event: FormEvent) {
