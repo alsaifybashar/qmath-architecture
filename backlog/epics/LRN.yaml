@@ -105,75 +105,160 @@ tasks:
     deploys_dev: true
 
   - id: LRN-04b
-    title: "Random numbers in questions: write them in the CMS and in course files"
+    title: "Random numbers in exam questions: write them in the CMS form"
     wave: 10
     role: frontend
     depends_on: [LRN-04a]
     owns_paths:
       - apps/admin/features/cms/**
+      - "apps/admin/app/(app)/(console)/content/**"
       - packages/modules/src/content/admin/**
       - packages/modules/test/integration/content/**
       - packages/contracts/openapi/admin.yaml
       - packages/contracts/src/api/generated/admin.ts
-      - docs/operations/authoring-guide.md
-      - docs/operations/sample-course/**
-      - tests/e2e/admin/**
-      - tests/e2e/journeys/question-types.spec.ts
+      - docs/operations/authoring-random-numbers.md
+      - docs/operations/sample-course/README.md
       - docs/operations/runbooks/rb-03-deploy-rollback.md
-    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md, docs/operations/runbooks/rb-03-deploy-rollback.md]
+      - tests/e2e/admin/**
+      - tests/e2e/journeys/journey.ts
+      - tests/e2e/journeys/random-numbers.spec.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md, docs/operations/runbooks/rb-03-deploy-rollback.md]
+    srs: [FR-EXM-02, FR-ADM-07]
+    adrs: [ADR-0045, ADR-0047, ADR-0049]
+    description: >
+      LRN-04a draws the numbers of an exam question and grades against them, but no author can write one. Let an author do it in the question form. The course file follows in LRN-04e, exercises in LRN-04c and LRN-04d.
+      (1) The form of a numeric or symbolic exam question has one more field, "Random numbers" / "Slumptal", with one number on each line: "a = 2 to 9" or "b = -5 to 5 step 0.5 not 0, 1". The step is 1 when it is left out. Keep the function that reads this and the one that writes it back in one file, because LRN-04e uses them. A line that cannot be read is refused with its number and what to write.
+      In the question and the solution the author writes {{a}} or {{a*b}}, and the answer key is an expression in the same names. The other question types do not have the field.
+      (2) Contract, additive: QuestionWrite, ExamQuestionCreate and Question get the optional field variables, the list {name, min, max, step, exclude?} of LRN-04a. In content/admin, assertQuestion accepts text as the key of a numeric question only when it has variables (today only a number passes), and refuses a definition with the errors of variableErrors (content/domain/variables.ts): their path names the field.
+      insertQuestion writes the column and getQuestion returns it: today an edit would drop the numbers. The form shows the field in words in both languages; the reason stays in English, as for the other refusals of the route. For a question with random numbers saveQuestion does not use symbolicKeyError, because a name may have several letters and variableErrors is stricter.
+      (3) A button "Show examples" shows 3 different draws (fewer when there are not so many), each with the question, the answer and the solution in both languages, as a student sees them. It works before saving and draws others at the next press. When the definition is refused it shows the errors instead. Compute them on the server with variableErrors, drawValues and fillQuestion, exported from content/admin and called by a
+      Server Action that checks the section first; no new route. The page of the item shows 3 examples of the newest version of its question too, and which version that is, because the reviewer today sees only the raw {{a}} there.
+      (4) An exercise cannot have random numbers before LRN-04d. Refuse it when it is saved and not first at publish: a new exercise with variables, variables on a question that is also an exercise, and "Use as exercise" on a question with variables. Say in both languages that random numbers work only in exam questions for now. A refused publish can name variables and examOnly in extra.missing[]:
+      add both to MISSING in actions.ts and to missingNames in both languages, or the author sees no reason.
+      (5) The live preview of a solution (QuestionEditor in editor.tsx) gives LessonBody a language, so a ":::question" block looks like a question there, while students see it as text. Show it as students do: renderMarkdown without a language. This is for all questions.
+      (6) A page of its own for authors, docs/operations/authoring-random-numbers.md, linked from the README of the sample course (LRN-36 holds the guide and links it from there). It has one numeric and one symbolic example, and these rules, which are stricter than for other questions. Ordinary text: no bold, italics, lists, links, tables, code marks or line that starts with "{{a}}. "; maths stands between dollar signs.
+      The tip how to type an answer, which the guide and the sample course write with code marks, is refused: write $x^2*\cos(x)$. Keys: 2*x, x^2, pi and 0.5, not 2x, x², π or 0,5. A key such as a*pi in a numeric question needs a tolerance. Limits: 10 numbers, 10,000 combinations, 1,000 excluded values, 10,000 characters and 100 {{...}} in each text, 200 characters in an expression.
+      A negative number gets brackets and Swedish a decimal comma by themselves. Try each rule against the code before writing it.
+      (7) RB-03, before the rollback of the app, because code older than LRN-04a shows a raw {{a}} and grades against the key as text. When the rollback goes back past LRN-04a: how to see that from the commit; a read-only query for the running exams with such a question, because an answer in them would be graded wrong, so wait for them or repair forward; a read-only query that lists the live items whose
+      question has variables; unpublish them in the CMS, and publish them again after the fix. Do not save such a question in the CMS while a version older than this task is live: it drops the numbers.
+      The browser test publishes such a question as publishExam in journey.ts does for the others, reads the numbers on the page of the exam, answers and gets the point; a second attempt with the answer to other numbers does not.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules --filter=@qmath/contracts
+    done_when: "An author writes an exam question with random numbers in the form, sees 3 drawn examples before saving, and finds the numbers again when editing; the reviewer sees examples; a student gets the question with numbers and is graded against them; tests cover a numeric and a symbolic question, each line that cannot be read, a refused definition with its field in Swedish and English, an edit that keeps the numbers, one that removes them, a question without them, the three refusals for exercises and both reasons of a refused publish; RB-03 has the step, and an integration test runs its queries as written."
+    deploys_dev: true
+
+  - id: LRN-04e
+    title: "Random numbers in exam questions: write them in a course file"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-04b, LRN-36, LRN-43]
+    owns_paths:
+      - apps/admin/features/cms/**
+      - packages/contracts/openapi/admin.yaml
+      - packages/contracts/src/api/generated/admin.ts
+      - docs/operations/authoring-guide.md
+      - docs/operations/authoring-random-numbers.md
+      - docs/operations/sample-course/**
+      - tests/e2e/journeys/full-chain.spec.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md, docs/operations/sample-course/README.md]
     srs: [FR-EXM-02, FR-ADM-07]
     adrs: [ADR-0045, ADR-0049]
     description: >
-      Authors define the variables of LRN-04a in the question form and in the question file of the course import. The form shows the author at
-      least 3 drawn examples with text, answer and solution before saving, and a clear error for a definition that LRN-04a rejects.
-      Explain it with an example in the authoring guide and in the sample course.
-      Code older than LRN-04a shows such a question with a raw {{a}}. So add a step to RB-03, before the rollback of the app: when it goes back past LRN-04a, first
-      unpublish the live items whose question has variables (content.questions.variables is not null), with a read-only query that lists them, and publish them
-      again after the fix. This must be in place before the first author can write one.
+      Authors write the course as text files and import them. Let an "=== Exam question ===" section have the optional field "Random numbers:", with the lines of the form (LRN-04b) and the same function that reads them.
+      (1) The field may have several lines. It comes before the solutions, as Options, Tolerance and Units do. For the types mc and tf it is refused. In an "=== Exercise ===" section it is refused with the words that random numbers work only in exam questions for now (LRN-04d lifts this). With the field, the key of a numeric question is taken as text and not as a number, and a symbolic key is left to the check of the server,
+      because a name may have several letters. {{a}} is not reported as a misplaced widget.
+      (2) CmsImportQuestion gets the optional field variables, as in QuestionWrite. The server refuses a wrong definition with the path of the question and field, all or nothing, as for the other fields; the import page shows it at the file and the question. The list on the import page says for each question whether it has random numbers, so a misspelt field is seen.
+      (3) Checking one question can take 2 seconds and an admin route has 25. So one file holds at most 10 questions with random numbers. The import page and the guide say so.
+      (4) Change one of the five exam questions of the sample course to random numbers, and full-chain.spec.ts so that it reads the numbers on the page and answers with them. In the guide, add the field to section 3 and the question file, with a link to the page about random numbers, and add the file form to that page.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules --filter=@qmath/contracts
-    done_when: "An author writes a question with variables by hand and by file, sees drawn examples, and a browser test proves that a student gets such a question graded correctly."
+    done_when: "An author imports the sample exam questions, one of them with random numbers, and the browser test of the sample course publishes it and gets it graded right; tests cover several lines, a line that cannot be read with its number in the file, the field after a solution, in an exercise and in a multiple-choice question, a definition that the server refuses, 10 and 11 such questions, and a file without the field."
     deploys_dev: true
 
   - id: LRN-04c
-    title: "Random numbers in exercises and practice"
+    title: "An exercise attempt keeps its question, and can have drawn numbers"
     wave: 10
     role: ts-backend
-    depends_on: [LRN-04b, LRN-13, LRN-18]
+    depends_on: [LRN-04a]
     owns_paths:
-      - packages/modules/src/content/**
       - packages/modules/src/exams/**
-      - packages/modules/test/integration/content/**
+      - packages/modules/src/content/exam-source/**
       - packages/modules/test/integration/exams/**
-      - packages/contracts/openapi/content.yaml
       - packages/contracts/openapi/exams.yaml
-      - packages/contracts/src/api/generated/**
-      - apps/web/app/api/content/v1/**
+      - packages/contracts/src/api/generated/exams.ts
       - apps/web/app/api/exams/v1/**
-      - apps/web/features/exercises/**
-      - docs/operations/authoring-guide.md
-      - docs/operations/sample-course/**
       - supabase/migrations/*_exams_*param*.sql
       - supabase/tests/exams/**
-      - tests/e2e/journeys/question-types.spec.ts
-    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.2, docs/architecture/contracts/api.md#4.3]
-    srs: [FR-EXM-02, FR-ADP-02]
-    adrs: [ADR-0047, ADR-0049]
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/README.md#11.4, docs/architecture/contracts/api.md#2, docs/architecture/contracts/api.md#4.3, docs/architecture/security/dpia.md, docs/architecture/adr/ADR-0055-free-practice-sets.md]
+    srs: [FR-EXM-02, FR-ADP-02, PRV-05]
+    adrs: [ADR-0047, ADR-0049, ADR-0055]
     description: >
-      Today content serves an exercise's text before any attempt exists, and the student posts only the answer. Extend that flow so that an exercise
-      with variables shows drawn numbers and is graded against the same ones: the server chooses and verifies the draw, so a student cannot
-      pick or alter it. "Try again" gives new numbers. Practice sets (ADR-0055) use the same flow. No module reads another module's schema. The API change
-      is additive, and exercises without variables behave as today. Allow publishing such exercises and update the authoring guide.
+      The server half of random numbers in exercises; the page follows in LRN-04d, and until then no such exercise can be published. It also repairs a fault of today: an exercise attempt keeps only the version number of its question. Its solution, its feedback and a grade that comes late are read from the question as it is now, so after a new version they can belong to another question than the one answered.
+      (1) exams.exercise_attempts gets a column params, like attempt_items since LRN-04a: every new attempt stores the question as the student had it (KEPT_COLUMNS in templates/params.ts). The late symbolic check (pendingItem in symbolic/drain.ts), the attempt, the history and the latest attempts of a lesson read it from there. Topics, lesson and premium still come from question_bank. An attempt from before this change has an empty params and
+      reads question_bank as today; keepFixedQuestion in templates/projection.ts, which today covers only exams, also copies the fixed question to these attempts before the first version with variables arrives. params holds the key: only the module's role reads it, as for attempt_items, and no route returns it.
+      (2) New route GET /api/exams/v1/exercise-draws?ids= (1 to 50 IDs, student): for each exercise with variables that is published and open to the student it returns {exerciseId, draw, stem}, with the numbers of the student's next draw in the language of the request. Others are left out. Nothing is stored. The draw follows from the student, the exercise, the version of the question and the number of the draw, so a reload shows the same numbers
+      and nobody can ask for others. The number goes up by one after an attempt with the newest draw. When the new text is the same as in the attempt before, draw again a few times. draw is a short text that names version and number, not the values. It needs no secret, because it decides only which numbers are shown.
+      (3) POST /v1/exercises/{exerciseId}/attempts takes an optional draw. For an exercise with variables the server accepts the next draw, or one that this student already has an attempt with: that is graded against the question which that attempt stored, also after a new version, because after a wrong answer the student looks for the mistake in the same numbers (ADR-0058). No draw is 400. Any other, a changed one or one of a version that was replaced
+      before the first answer, is 409 CONFLICT with the present {draw, stem} in extra, and nothing is stored. The numbers come only from the server and never from the request. An exercise without variables works as today, without draw.
+      (4) An attempt with drawn numbers comes back with its stem and draw in every answer of the API, so that a result always stands beside its own question. The fields are optional, and definitions and key are never returned.
+      (5) What counts does not change: only the first attempt at an exercise moves the mastery (ADR-0055), whatever its numbers. The event stays as it is.
+      (6) The export of a student's data has the text of the question of each exercise attempt, as for exams, never the key or the solution. An older attempt may have none. Update README 5.3 and 11.4, api.md 4.3, and the row "Learning data" of the DPIA: the questions of each exam and exercise as shown.
+      The migration only adds columns and one index, so the running app keeps working. No new table, queue or dependency; exams reads content only through its exported interface.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
-    done_when: "An exercise with variables shows new numbers on each try and is graded against the shown ones, tests prove that a changed or replayed draw is refused, and a browser test covers it."
+    done_when: "A student who answers an exercise that is published again afterwards still sees the solution of the question that was answered, and a late grade is made against it; tests cover this for each question type that is graded in code, an attempt from before the change with a fixed and with a new random version, the same draw after a reload, another one after an attempt, a second try with the same draw, a second try after a new version, a changed, a skipped and a missing draw, a draw of another student, a new version before the first answer, two tabs at once, a retry with the same Idempotency-Key, a premium and an unpublished exercise, an exercise without variables, the export and the erasure."
+    deploys_dev: true
+
+  - id: LRN-04d
+    title: "Random numbers in exercises, practice and the review"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-04c, LRN-04e, LRN-18, LRN-38]
+    owns_paths:
+      - packages/modules/src/content/admin/**
+      - packages/modules/src/content/domain/**
+      - packages/modules/src/content/api/**
+      - packages/modules/src/content/repo/**
+      - packages/modules/test/integration/content/**
+      - packages/contracts/openapi/content.yaml
+      - packages/contracts/src/api/generated/content.ts
+      - apps/admin/features/cms/**
+      - apps/web/features/exercises/**
+      - apps/web/features/practice/**
+      - apps/web/features/exams/answers.ts
+      - apps/web/features/exams/answers.test.ts
+      - apps/web/features/legal/documents.ts
+      - apps/web/features/legal/legal.test.tsx
+      - docs/operations/authoring-guide.md
+      - docs/operations/authoring-random-numbers.md
+      - docs/operations/runbooks/rb-03-deploy-rollback.md
+      - tests/e2e/journeys/journey.ts
+      - tests/e2e/journeys/random-numbers.spec.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.3, docs/architecture/README.md#9, docs/architecture/contracts/api.md#4.2, docs/architecture/contracts/api.md#4.3, docs/operations/runbooks/rb-03-deploy-rollback.md]
+    srs: [FR-EXM-02, FR-ADP-02, FR-ADM-07]
+    adrs: [ADR-0047, ADR-0049, ADR-0055]
+    description: >
+      Let an author give an exercise random numbers, and let the student practise it again with new ones. The server draws and grades since LRN-04c.
+      (1) Author: lift the refusals of LRN-04b and LRN-04e for exercises, with examOnly in missingForPublish and its words. One question may again back an exercise and an exam question (ADR-0049). The form, the examples and the file work as for exam questions.
+      (2) Content serves the text of an exercise before any attempt, with a raw {{a}}. For an exercise with variables the version keeps a mark, and both exercise lists of content return randomNumbers: true and an empty stem. The definition and the text with {{a}} never leave content for a student.
+      (3) ExerciseItem, in lessons, practice and the review, gets the text of such an exercise from exams. When the student has an attempt, it shows the question of that attempt with its result; else it asks for the draw, in one request for all such exercises of the page. So wait for the latest attempts first, with a time limit, or the numbers would change under the student. Until then the exercise says that it is loading. When it fails,
+      this exercise says so with "Try again", and the lesson and the other exercises work. A page without such exercises sends no new request.
+      (4) After a wrong answer the numbers stay, with the hint and the closed solution of LRN-43, and checking again uses the same draw: the student looks for the mistake in them (ADR-0058). Beside the result stands a button "New numbers" / "Nya tal", also after a right answer but not while an answer is being graded. It gets the next draw, empties the field and takes the result and the solution away; the focus goes to the question. When that fails, everything stays
+      and the page says so. A result never stands beside other numbers, also when a grade arrives late, after a reload, in a saved set and in a second tab.
+      (5) A 409 with another draw means that the question was changed meanwhile: show the new one, say so, keep what was typed, and do not send it again by itself (withRetry repeats a CONFLICT today). A typed answer that was not sent is stored with its draw and never shown beside other numbers.
+      (6) What counts does not change: only the first attempt moves the mastery, and an exercise that went wrong counts as wrong in the summary of its set, also when it goes right with new numbers. The page says it in the present words.
+      A saved set now also keeps the text of a question with its numbers. The page on cookies names results, feedback and solutions of a set, but not the questions: add them in both languages and quote the text in the PR, because the maintainer should read a legal text.
+      Update the page about random numbers, the guide, README 5.2 and 5.3, api.md 4.2, and the step in RB-03: it now also counts for exercises, when the rollback goes back past this task.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "A student solves an exercise with random numbers in a lesson, in practice and in the review, tries again with the same numbers after a wrong answer, and gets new ones with one press, in Swedish and English, by keyboard and at 320 px; an author publishes one by form and by file; a browser test covers a wrong answer, a right one with the same numbers and one with new numbers; and tests cover a reload before and after an answer, a late grade, two tabs, a set saved before and after new numbers, an unsent answer to other numbers, a question changed meanwhile, exams being down, a press that fails, a question that is also an exam question, and an exercise without random numbers."
     deploys_dev: true
 
   - id: LRN-05
     title: "Hints written by the author, shown one at a time before the solution"
     wave: 10
     role: ts-backend
-    depends_on: [LRN-04c]
+    depends_on: [LRN-04d]
     owns_paths:
       - packages/modules/src/content/**
       - packages/modules/src/exams/**
@@ -183,6 +268,7 @@ tasks:
       - packages/contracts/openapi/admin.yaml
       - packages/contracts/src/api/generated/**
       - apps/admin/features/cms/**
+      - "apps/admin/app/(app)/(console)/content/**"
       - apps/web/features/exercises/**
       - docs/operations/authoring-guide.md
       - docs/operations/sample-course/**
@@ -194,7 +280,8 @@ tasks:
     description: >
       An exercise may have up to 3 hints per language, written in the CMS or the question file. A student opens them one at a time before
       answering. Hints never contain the key by accident: the reviewer's checklist in the authoring guide says so. Hints appear in exercises
-      and practice sets, never in a timed exam. Opening a hint costs no points; do not track it.
+      and practice sets, never in a timed exam. An exercise with random numbers may have hints too, but a hint has no {{...}} and is refused with one: content returns it before the numbers are drawn. A hint stays open when the student asks for new numbers. A question file has the hints as optional
+      fields before the solutions. The guide says today that there is no field for hints: correct it. Opening a hint costs no points; do not track it.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
     done_when: "A student can open hints one by one in an exercise, a timed exam never sends them to the browser, exercises without hints look as before, and tests prove it."
@@ -222,6 +309,7 @@ tasks:
     description: >
       A page lists the exercises whose newest attempt by the student was wrong, newest first, grouped by topic, with a retry in place. A
       correct retry removes the exercise. Read it from the exams module's existing attempts; add no copy of the data. Unpublished exercises are left out.
+      An exercise with random numbers shows the numbers of the wrong attempt first, and the student can ask for new ones (LRN-04d); a right answer to either removes it.
       The list uses cursor pagination. Link the page from the navigation or the dashboard, whichever adds least clutter.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
@@ -258,7 +346,7 @@ tasks:
     title: "Own notes and bookmarks in lessons"
     wave: 10
     role: ts-backend
-    depends_on: [LRN-05, LRN-07]
+    depends_on: [LRN-05, LRN-07, LRN-42]
     owns_paths:
       - packages/modules/src/content/**
       - packages/modules/test/integration/content/**
@@ -1041,16 +1129,18 @@ tasks:
     inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/operations/authoring-guide.md, SRS.md#2]
     srs: [FR-LRN-02]
     description: >
-      The tangent widget shows the finished tangent and its slope. The step that students find hard, that the derivative is the limit of the slope of a secant, cannot be shown: graph draws y = f(x) only and has no line through two points of the curve. Extend the type tangent with one optional field:
+      The tangent widget shows the finished tangent and its slope. The step that students find hard, that the derivative is the limit of the slope of a secant, cannot be shown: since LRN-30 a graph has several curves and a point that reads their values, but no widget draws a line through two points of a curve. Extend the type tangent with one optional field:
       h, a number other than 0, the distance from the point to a second point where the student starts. With it, the widget draws the second point on the curve and the secant through both, and adds a slider for h from -|h| to |h|, beside the present slider for x. The text states x, h, the slope of the secant (f(x+h) - f(x))/h and the slope
-      of the tangent. The secant differs from the tangent by line pattern as well as colour, with a legend; use the patterns and the legend of LRN-30.
-      At h = 0 there is no secant: draw none and say that two points are needed, never NaN or 0. When h is so small that the difference of the values is lost in rounding, use roundingNear of compute.ts, as slopeAt does, and never show a slope made of rounding errors. When f has no value at x+h or at x, or x+h lies outside xMin to
+      of the tangent. The secant differs from the tangent by line pattern as well as colour, with a legend; use CURVES and Legend of plot.tsx (LRN-30).
+      At h = 0 there is no secant: draw none and say that two points are needed, never NaN or 0. When h is so small that the difference of the values is lost in rounding, use compileExact of expr.ts for the values and roundingNear of compute.ts, as slopeAt does, and never show a slope made of rounding errors. When f has no value at x+h or at x, or x+h lies outside xMin to
       xMax, say so and draw no secant. A jump between the two points does not stop the secant, as it is still the line through both. At a corner, such as abs(x) at 0, the secants from the left and from the right have different slopes and the text says as today that the tangent has none: this is the example for the guide, beside x^2.
       The y range is that of the curve, so it does not change while h moves. A tangent without h looks and behaves exactly as today. The text alternative names both slopes, in Swedish and English. Works with mouse, touch and keyboard at 320 px. No eval, no new dependency, no animation that starts by itself.
-      Invalid h (0, not a number, or larger than the width of the graph) gives the author a message in the preview and in the import. Document the field with both examples in the authoring guide. Change no text of the sample course. In the guide, also link the page about questions in a lesson (LRN-41), when it exists.
+      Invalid h (0, not a number, or larger than the width of the graph) gives the author a message in the preview and in the import. Document the field with both examples in the authoring guide. Change no text of the sample course.
+      This task holds the authoring guide, so correct there what other tasks changed. (a) Section 1, row Exercise: the solution is no longer shown after every attempt; the student can open it after every attempt, and it opens by itself after a right answer (LRN-43). (b) Section 3, Symbolic: the page now has buttons for powers, roots, fractions, brackets and π (LRN-44). The sentence that it does not say how to write a formula, and the rows that
+      call √2 and x⁴ unreadable, stay true for what is typed on the keyboard, so say that the buttons write sqrt() and ^, and keep the advice to show the format in the question. (c) Link the pages about questions in a lesson (LRN-41) and, when it exists, about random numbers (LRN-04b).
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
-    done_when: "An author adds h to a tangent and sees it in the preview, a student moves h towards 0 from both sides and reads how the slope of the secant approaches that of the tangent, and tests cover x^2 at 1, h of 0 and close to 0, a corner, a jump, a point without a value, x+h outside the graph, an invalid h, and a tangent without the field."
+    done_when: "An author adds h to a tangent and sees it in the preview, a student moves h towards 0 from both sides and reads how the slope of the secant approaches that of the tangent, and tests cover x^2 at 1, h of 0 and close to 0, a corner, a jump, a point without a value, x+h outside the graph, an invalid h, and a tangent without the field; the guide has the corrections (a) to (c)."
     deploys_dev: true
 
   - id: LRN-37
@@ -1101,7 +1191,7 @@ tasks:
     srs: [FR-ADP-02, NFR-02]
     adrs: [ADR-0055]
     description: >
-      Three faults in the practice sets, found in the review of LRN-32.
+      Faults in the practice sets, found in the reviews of LRN-32, LRN-43 and LRN-45.
       (1) The review page stops waiting for a slow server and offers "Try again", but the practice page has no limit, neither for a new set (newSet) nor for a saved one (openSet): the student sees "loading" until the browser gives up. Use the limit of the review page, READ_MS with retryUntil in review-set.ts, for both. Share it, do not copy it.
       "Try again" keeps the saved set and its results.
       (2) Two tabs with the same set both ask for the grade of an answer. When the student has answered again in one tab, and that tab has already taken in the first grade, the same grade that arrives in the other tab replaces the newer answer (withAnswer in practice-set.ts). A grade that was asked for counts only when its attemptId is the
@@ -1110,6 +1200,7 @@ tasks:
       every answer without a grade. While they are asked for, there is no button. ExerciseItem keeps its own "Refresh" for its current answer. The two must not ask twice at the same time. The focus stays on a sensible element when the button goes away, and the line is not read aloud again at each poll.
       (4) Since LRN-43 the solution of a wrong answer opens only when the student asks. The texts at the top of the practice and the review page still say that it is shown after each answer: say in both languages that it can be opened. Correct the comments in practice-set.ts and practice-view.tsx that say the same.
       (5) drafts.test.tsx in features/exercises fails under heavy load, first at "waits longer after each failure, up to a minute". Find out why and make it independent of the speed of the machine, without longer waits.
+      (6) README 5.6 says that "New set" draws again when a set is short or empty. An empty set has no such button: a reload draws again. Correct the sentence; the page stays as it is, because it offers the lessons there.
       What counts as right, wrong or returning tomorrow does not change. No API change.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
@@ -1129,15 +1220,13 @@ tasks:
     srs: [FR-LRN-02, C-04]
     description: >
       formatNumber writes a number below 0.0001 or from a million as 1.389·10⁻¹¹. That is right to look at, but the same text goes to screen readers, in the label of the picture, the value and label of a slider and the values that are announced, and raised digits and a raised minus are read wrong or left out. A student who listens then hears another number.
-      (1) Give screen readers such a number in words: "1.389 times 10 to the power of minus 11" and "1,389 gånger 10 upphöjt till minus 11". Do it once beside formatNumber, for all widgets: graph, tangent with its secant, area and matrix. Other numbers, and everything that is seen on the page, stay as they are. Where text is both seen and announced
+      (1) Give screen readers such a number in words: "1.389 times 10 to the power of minus 11" and "1,389 gånger 10 upphöjt till minus 11". Do it once beside formatNumber, for all widgets: graph with its point and curves (describeValues in describe.ts), tangent with its secant, area and matrix. Other numbers, and everything that is seen on the page, stay as they are. Where text is both seen and announced
       (the output below a widget), hide the seen text from screen readers and announce the words, once per change and not twice. Formulas in the labels are not changed.
       (2) widgets.css prints a graph in dark colours only when it has a legend; every other widget prints the light lines of the dark page on white paper. Let the print rule count for all widgets, also the surface, the area, the matrix and the steps. The formula sheet prints as before.
-      (3) In a graph with one curve, a logarithmic pole between two samples, such as ln(abs(x-0.013)), is joined at the bottom as if the curve turned there. LRN-30 breaks the line there when a graph has several curves (poleBetween in plotPaths). Do it for one curve too, for tangent and area as well. The range of y and every graph without such a pole stay exactly
-      as they are; compare the paths before and after for the formulas in the tests and in the authoring guide.
       No new dependency, no change of the parameters of a widget.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
-    done_when: "A screen reader gets every number of a widget in words that say its size, in Swedish and English, while the page looks the same; each widget prints dark lines on white; ln(abs(x-0.013)) is drawn as two branches; and tests cover a small, a large, a negative and an ordinary number in both languages, a slider value, the label of a picture, the announced values, the matrix, the print rule for a widget without a legend, and unchanged paths for 1/x, tan(x), a jump and a sharp but ordinary minimum."
+    done_when: "A screen reader gets every number of a widget in words that say its size, in Swedish and English, while the page looks the same; each widget prints dark lines on white; and tests cover a small, a large, a negative and an ordinary number in both languages, a slider value, the label of a picture, the announced values, the matrix, a graph with three curves and a point, the print rule for a widget without a legend and a graph with a legend, which prints as before."
     deploys_dev: true
 
   - id: LRN-40
@@ -1210,6 +1299,8 @@ tasks:
       - apps/web/features/lessons/messages.ts
       - apps/web/features/lessons/lessons.css
       - apps/web/features/lessons/lessons.test.ts
+      - packages/render/src/markdown.ts
+      - packages/render/test/markdown.test.ts
       - docs/operations/authoring-questions-in-lessons.md
     inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/architecture/contracts/api.md#3, SRS.md#5]
     srs: [FR-LRN-01]
@@ -1220,10 +1311,12 @@ tasks:
       (2) Read the lessons from their static files (bundlePath in the outline, loadBundle), only after the lesson itself is on screen, and one after the other so that no more files are read than needed. No API is asked, and nothing is sent or stored: opening an answer is no result, gives no points and changes no mastery and no streak. Say in one line that this is only for the student.
       (3) The section is an extra. The first lesson of a course, no questions, a file that is missing, old, slow or broken, and a failure while it is drawn leave it out without a message, and the lesson, its exercises, "Mark as done" and "Next lesson" never wait for it. It must not push the button "Mark as done" away from a student who is about to press it: while the end of the lesson is in view, the section is not added any more.
       An arriving section does not move the focus and is not announced. The heading of the section is not in the contents list of the lesson, and none of its elements repeats an ID of the page. @qmath/render is loaded on its own on lesson pages (LessonBody); do not pull it into the first bundle.
+      (4) Three faults of LRN-41 in the same files. In a list that is indented with tabs and spaces mixed, a question that questionBlocks takes out of its lesson can look different than in the lesson, as a list level is lost (linesOf in markdown.ts measures a tab from another place): the section would show it so. The scrollbar of a wide table stands against the line below it. And a table that comes first in an answer
+      covers the lower edge of the button "Show the answer", so a press there does not open it. Texts without such tabs give the same HTML as before.
       Authors do nothing more than write questions; say in the page of LRN-41 that a question returns in the next lessons and must be clear without its lesson. Update README 5.2.
     acceptance:
-      - pnpm turbo run lint typecheck test --filter=@qmath/web
-    done_when: "A student at the end of a lesson is asked up to 3 questions from the lessons before it, in Swedish or English, by keyboard and at 320 px, with every API down, and can go to the lesson behind each; tests cover the first and the second lesson, a lesson without questions in between, six lessons without any, a premium lesson, a file that fails, one that never answers, one that arrives when the end of the lesson is in view, a question that stays the same when progress arrives, and the number of files read."
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin --filter=@qmath/modules
+    done_when: "A student at the end of a lesson is asked up to 3 questions from the lessons before it, in Swedish or English, by keyboard and at 320 px, with every API down, and can go to the lesson behind each; tests cover the first and the second lesson, a lesson without questions in between, six lessons without any, a premium lesson, a file that fails, one that never answers, one that arrives when the end of the lesson is in view, a question that stays the same when progress arrives, the number of files read, and a question in a list with tabs and spaces mixed, which is the same in its lesson and in the section."
     deploys_dev: true
 
   - id: LRN-43
@@ -1236,20 +1329,18 @@ tasks:
       - tests/e2e/journeys/question-types.spec.ts
       - tests/e2e/journeys/full-chain.spec.ts
       - apps/web/features/exams/stem.tsx
-      - docs/architecture/adr/ADR-0058-solution-on-request-after-a-wrong-answer.md
-      - docs/architecture/adr/README.md
     inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.3, docs/architecture/adr/ADR-0047-final-answer-first-ai-grading-no-human-review.md, docs/architecture/adr/ADR-0055-free-practice-sets.md, SRS.md#5]
     srs: [FR-LRN-01, FR-ADP-02]
     adrs: [ADR-0047, ADR-0055]
     description: >
       ExerciseItem puts the whole solution below a wrong answer at once. The student reads it before looking for the mistake, and a slip of the sign costs the exercise. Let the student look first. The answer of the server does not change: the solution comes with every attempt (ADR-0047) and is always one press away.
-      (1) After a wrong or unreadable answer, and while an answer is being graded, the solution is not in the page. The page says "Look for the mistake and try again, or open the solution", and has the button "Show the solution" / "Visa lösningen". The student's answer stays in the field, and checking again is a new attempt, as today. A checked answer closes the solution again, unless it is right.
+      (1) After a wrong or unreadable answer, and while an answer is being graded, the solution is not in the page. After a wrong or unreadable answer the page says "Look for the mistake and try again, or open the solution"; while an answer is being graded it has the words given below. Both have the button "Show the solution" / "Visa lösningen". The student's answer stays in the field, and checking again is a new attempt, as today. A checked answer closes the solution again, unless it is right.
       (2) The solution opens at once, as today, after a right answer, when the answer cannot be graded (NOT_GRADED), and for a question with only two choices (true/false, or multiple choice with two options), where a second try only takes the other one.
       (3) After a reload, a wrong answer from before shows its result with the solution closed. An answer that is graded late as right opens it then, and one that is graded late as wrong leaves it as the student has it: a solution that is open is never taken away while it is being read.
       Focus: the button goes away when it is pressed, and the focus moves to the heading "Solution". A double click or a held Enter does nothing more. Put the button outside the live region of the result: in a set, SetExercises takes any button in that region for "Refresh" and asks for the grade again. The hint is announced with the result, once, and not after a reload.
       The same component is used in lessons, practice and the review, so all three change; exams do not. What counts does not change either: only the first attempt moves the mastery, and an exercise with a wrong answer counts as wrong in the summary of a set and returns tomorrow. The texts of the practice page follow in LRN-38.
-      At 320 px, a long code line or a wide table in a question or a solution scrolls in its own box and not the page (exercises.css). question-types.spec.ts expects the solution after an unreadable and a wrong answer: change it to open the solution first. No API change, nothing is tracked. Update README 5.2 and 5.3. The guide for authors is right as it is: the solution can be read after every attempt.
-      The maintainer decided on 2026-12-26 that the solution may stay closed after a wrong answer until the student asks for it. Write ADR-0058 for it: it partly supersedes ADR-0047 (point 1, "after every exercise attempt") and ADR-0055 (point 2, "at once") for what the page shows, not for the API. Do not edit those two.
+      At 320 px, a long code line or a wide table in a question or a solution scrolls in its own box and not the page (exercises.css). question-types.spec.ts expects the solution after an unreadable and a wrong answer: change it to open the solution first. No API change, nothing is tracked. Update README 5.2 and 5.3. The guide for authors says that the solution is shown after every attempt: LRN-36, which holds the guide, corrects it.
+      The maintainer decided on 2026-12-26 that the solution may stay closed after a wrong answer until the student asks for it. ADR-0058 records it in a PR of its own: it partly supersedes ADR-0047 (point 1, "after every exercise attempt") and ADR-0055 (point 2, "at once") for what the page shows, not for the API. Do not edit those two.
       While an answer is being graded the page does not speak of a mistake, as the answer may be right: it says that the student can open the solution while waiting. Pressing the button or typing does not write the feedback again (memo on Markdown in stem.tsx), so that a screen reader does not repeat it.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
@@ -1342,3 +1433,68 @@ tasks:
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules
     done_when: "An operator who gets one of the three alerts finds the cause and puts the messages back with the blocks of RB-07 alone, and an integration test in CI runs every block as written: an empty and a full dead-letter queue, a queue other than the module events, headers that stay and go, a replay that a consumer handles without side effects and one that it skips, a stopped replay, a waiting outbox and a failed job; no runbook names one of the three routes."
+
+  - id: LRN-47
+    title: "Graphs with poles and roots: right branches, a readable range and marks that do not hide each other"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-39]
+    owns_paths:
+      - packages/render/src/widgets/**
+      - packages/render/src/expr.ts
+      - packages/render/test/expr.test.ts
+      - packages/render/test/widgets.test.ts
+      - packages/render/test/graph.test.tsx
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/operations/authoring-guide.md, SRS.md#2]
+    srs: [FR-LRN-02]
+    description: >
+      Faults in the drawing of curves, found in the reviews of LRN-30. A student reads the wrong idea of a function from them.
+      (1) In a graph with one curve, a logarithmic pole between two samples, such as ln(abs(x-0.013)), is joined at the bottom as if the curve turned there. With several curves the line breaks there (polesOf in compute.ts, which plotPaths leaves out for one curve). Use it for one curve too, also for tangent and area. The range of y and every graph without such a pole stay exactly as they are: compare the paths before and after for the formulas
+      in the tests and in the authoring guide.
+      (2) Beside other curves, a short and steep branch next to a pole flattens the rest: with sin(x) and ln(x-4.7)/(x-4.7) from -5 to 5, y goes from -102 to 1 and the sine is a straight line. The rule in sharedRange that keeps a curve whole when less than a quarter of it would show causes this. A curve with a pole that has values in only a small part of the picture must not take the room of the others. The ranges of the graphs in the tests stay the same.
+      (3) When the values of two curves lie beyond the same edge, their arrowheads stand on the same place and the student sees one. Put them side by side, in the order of the legend, also at the left and right end and at 320 px. The text already names every value.
+      (4) The point reads "no value" for (x-0.7)^(1/5) at x = 0.7, where the curve is 0; (x-0.7)^(1/3) is right. Find the cause in compileExact (expr.ts). A power whose base can be 0 or negative by rounding stays without a value when it cannot be decided.
+      (5) graph.tsx has no test that draws it. Add one that renders it: the paths, marks, legend, label and text of a graph with one curve, with three and with a point.
+      No new field, no new dependency, no eval.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+    done_when: "A student sees ln(abs(x-0.013)) as two branches, a sine that is still a wave beside ln(x-4.7)/(x-4.7), an arrowhead for each curve beyond the edge, and the value 0 of (x-0.7)^(1/5) at 0.7; and tests cover each of them, unchanged paths for 1/x, tan(x), a jump and a sharp but ordinary minimum, unchanged ranges for the graphs of LRN-30, and a graph that is drawn with one curve, with three and with a point."
+    deploys_dev: true
+
+  - id: LRN-48
+    title: "Small faults in the exam result, the answer field, the dashboard and the study plan"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-34, LRN-35, LRN-40, LRN-43, LRN-44]
+    owns_paths:
+      - apps/web/features/exams/exams.css
+      - apps/web/features/exams/messages.ts
+      - apps/web/features/exams/exams.test.ts
+      - apps/web/features/exams/review.tsx
+      - apps/web/features/exams/review.test.tsx
+      - apps/web/features/exams/wrong-answers.test.tsx
+      - apps/web/features/exams/attempt.tsx
+      - apps/web/features/exams/answer-input.test.tsx
+      - apps/web/features/exams/maths-keys.tsx
+      - apps/web/features/exams/maths-keys.test.tsx
+      - apps/web/features/dashboard/dashboard-view.tsx
+      - apps/web/features/dashboard/dashboard-view.test.tsx
+      - apps/web/features/dashboard/dashboard-page.test.tsx
+      - apps/web/features/dashboard/messages.ts
+      - apps/web/features/study-plan/api.ts
+      - apps/web/features/study-plan/study-plan.test.tsx
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/README.md#5.6, docs/architecture/README.md#5.7, docs/architecture/README.md#9, SRS.md#5]
+    srs: [FR-EXM-03, FR-PLN-01, C-04]
+    description: >
+      Points that the reviews of LRN-20, LRN-34, LRN-40, LRN-43 and LRN-44 left open. Each is small; none changes an API.
+      (1) Mistakes of an exam: a long option without spaces that the student chose scrolls in its line, while the same option in the list above wraps (exams.css). Let it wrap too; a formula that cannot be broken scrolls in its own box.
+      (2) Below "Show solutions", a long chosen option makes the whole page scroll sideways at 320 px. Same rule there.
+      (3) Points in Swedish have a decimal point, such as "16.5 av 19". Write a decimal comma in total and points of features/exams/messages.ts, which the exercises use too. English does not change.
+      (4) "Remind me tomorrow" after the session has ended shows only the prompt to sign in. Say in both languages that the reminder was not saved; SignInPrompt takes a message. The next press after signing in works as today.
+      (5) After √ the button ")" steps over the bracket that is already there, but a ")" typed on the keyboard adds one more, and the answer cannot be read. Let the key do what the button does, with the same function (insertion). Only for ")" without a selection and only where one more bracket would be too many; undo, writing by composition and other answer types stay as they are.
+      (6) Study plan: when the browser refuses the waiting for the other tab after it has said that the lock is taken, inTurn saves at once without it, and both tabs can add their sessions. End as after the waiting time instead. A browser without locks, or one that refuses the first request, saves as today.
+      (7) attempt.tsx wraps Markdown in memo a second time (FixedMarkdown), which LRN-43 made needless. Remove it.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student with a long chosen option reads all of it at 320 px on both views of an exam result, sees 16,5 in Swedish and 16.5 in English, learns that a reminder was not saved, and can type ) after the button √ and still has a formula that can be read; two tabs never save a study plan together when the lock is refused while waiting; and tests cover whole and decimal points in both languages, ) at the end, inside nested brackets and where a bracket is missing, the refused lock at the first and the second request, and the 401."
+    deploys_dev: true
