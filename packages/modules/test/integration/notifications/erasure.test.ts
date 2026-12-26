@@ -124,7 +124,7 @@ describe.skipIf(url === undefined)('erasure mails against Postgres', () => {
       const drainPlanner = async () => {
         while (((await planner.consume()).body as { read: number }).read > 0);
       };
-      await owner.query('delete from profile.outbox; delete from pgmq.q_planner_events; delete from pgmq.q_planner_events_dlq');
+      await owner.query('delete from profile.outbox; delete from planner.reminder_pauses; delete from pgmq.q_planner_events; delete from pgmq.q_planner_events_dlq');
 
       const student = async (n: number, length: number) => {
         const userId = id(n);
