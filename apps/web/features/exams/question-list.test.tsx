@@ -14,6 +14,7 @@ let remainingSec: number;
 let answers: Record<string, unknown>;
 let onSave: () => Response;
 let submits: number;
+let onSubmit: () => Response;
 let box: HTMLElement;
 let root: Root | undefined;
 
@@ -23,7 +24,7 @@ async function open(count: number, locale: Locale = 'en') {
   const questions: ExamQuestion[] = Array.from({ length: count }, (_, i) => ({ questionId: `Q${i + 1}`, type: 'numeric', stem: `Stem ${i + 1}`, maxScore: 1 }));
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.includes('/answers/')) return onSave();
-    if (url.endsWith('/submit')) return (submits++, Response.json({ attemptId: 'A', gradingStatus: 'COMPLETE', items: [] }));
+    if (url.endsWith('/submit')) return (submits++, onSubmit());
     if (url.endsWith('/exams/A') && !init?.method) return Response.json({ attemptId: 'A', status: 'ACTIVE', deadline: '2026-12-26T12:00:00Z', remainingSec, questions, answers });
     return new Response('{}', { status: 404 });
   });
@@ -70,6 +71,7 @@ beforeEach(() => {
   answers = {};
   onSave = NO_CONTENT;
   submits = 0;
+  onSubmit = () => Response.json({ attemptId: 'A', gradingStatus: 'COMPLETE', items: [] });
   box = document.body.appendChild(document.createElement('div'));
 });
 afterEach(async () => {
@@ -185,6 +187,81 @@ describe('a cancelled submit', () => {
     expect(await pressSubmit(false)).toEqual(['Submit your answers? You cannot change them afterwards.']);
     expect(document.activeElement).toBe(button);
     expect(submits).toBe(0);
+  });
+});
+
+describe('an answer that waits for the connection when the time runs out', () => {
+  const offline = () => {
+    throw new TypeError('offline');
+  };
+  const status = () => box.querySelector('.qm-exam-bar > [role=status]')?.textContent;
+  const waiting = 'Time is up. Your answers are being submitted.';
+  const onlyHere = 'Time is up. 1 answer is not saved. It is only on this device.';
+
+  /** Types 9 in question 1 without a connection, 5 s before the end, and lists every status from the end on. */
+  async function runOut() {
+    remainingSec = 5;
+    onSave = offline;
+    onSubmit = offline;
+    await open(3);
+    await type('Q1', '9');
+    await wait(4_000);
+    expect([status(), names()[0], summary()]).toEqual(['Saved on this device; will sync when the connection is back', 'Question 1, answered', '1 of 3 answered']);
+    const said: (string | null | undefined)[] = [];
+    new MutationObserver(() => said.push(status())).observe(box.querySelector('.qm-exam-bar > [role=status]') as Node, { childList: true, characterData: true, subtree: true });
+    await wait(1_250);
+    return said;
+  }
+
+  it('counts as answered during the retries, then as not saved, which is said once', async () => {
+    const said = await runOut();
+    await wait(8_500);
+    expect([names()[0], submits]).toEqual(['Question 1, answered', 0]);
+    await wait(2_000);
+    expect([names(), summary(), submits]).toEqual([['Question 1, answer not saved', 'Question 2, unanswered', 'Question 3, unanswered'], '0 of 3 answered', 1]);
+    await wait(60_000);
+    await pressSubmit();
+    await wait(2_000);
+    expect(submits).toBe(2);
+    expect(said).toEqual([waiting, onlyHere]);
+  });
+
+  it('is never called not saved when the connection is back in time', async () => {
+    const said = await runOut();
+    await wait(5_000);
+    onSave = NO_CONTENT;
+    await wait(2_000);
+    expect([names()[0], submits, said]).toEqual(['Question 1, answered', 1, [waiting]]);
+    await wait(30_000);
+    expect(said).toEqual([waiting]);
+  });
+
+  it('counts as answered again when a later retry still reaches the server', async () => {
+    await runOut();
+    await wait(10_500);
+    expect(status()).toBe(onlyHere);
+    onSave = NO_CONTENT;
+    await wait(6_000);
+    expect([names()[0], status()]).toEqual(['Question 1, answered', waiting]);
+  });
+
+  it('stays not saved when the connection comes back after the exam has closed', async () => {
+    const said = await runOut();
+    await wait(10_500);
+    onSave = () => Response.json({ status: 409, code: 'EXAM_CLOSED' }, { status: 409 });
+    await wait(10_000);
+    expect(names()[0]).toBe('Question 1, answer not saved');
+    expect(said).toEqual([waiting, onlyHere]);
+  });
+
+  it('is said also when only the submit is refused and the answer cannot be read', async () => {
+    remainingSec = 5;
+    onSubmit = () => new Response(null, { status: 503 });
+    await open(3);
+    await type('Q1', '1/3');
+    await type('Q2', '5');
+    await wait(6_000);
+    expect([submits, status(), summary()]).toEqual([1, onlyHere, '1 of 3 answered']);
   });
 });
 

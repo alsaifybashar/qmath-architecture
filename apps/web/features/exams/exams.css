@@ -121,7 +121,7 @@
 
 /* The clock stays on top: a question or field that the browser scrolls to stops below it. */
 :root:has(.qm-exam-bar) {
-  scroll-padding-top: 7rem;
+  scroll-padding-top: calc(var(--qm-exam-bar, 6rem) + var(--qm-space-6));
 }
 
 .qm-exam-attempt h2 {
@@ -130,10 +130,6 @@
 
 /* On a phone the status keeps its own line, so that the questions do not move when it or the notice changes. */
 @media (max-width: 39.99rem) {
-  :root:has(.qm-exam-bar) {
-    scroll-padding-top: 9rem;
-  }
-
   .qm-exam-clock {
     flex-basis: 100%;
   }

@@ -117,6 +117,18 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
   );
 }
 
+/** exams.css keeps this height free above a question or field that the browser scrolls to. */
+function measureBar(bar: HTMLElement | null) {
+  if (!bar) return;
+  const { style } = document.documentElement;
+  const observer = new ResizeObserver(() => style.setProperty('--qm-exam-bar', `${bar.offsetHeight}px`));
+  observer.observe(bar);
+  return () => {
+    observer.disconnect();
+    style.removeProperty('--qm-exam-bar');
+  };
+}
+
 /** Minutes left at which the student is told, the nearest first. */
 const NOTICES = [1, 5];
 
@@ -212,6 +224,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     return [reason === 'rejected' ? '' : reason === 'unreadable' ? unreadableText(m, type) : m.empty, onServer.has(questionId) ? m.earlierCounts : ''].join(' ').trim() || undefined;
   };
   const status = { saving: m.saving, unsaved: m.unsaved, signedOut: m.signedOut, saved: session.notSaved().length > 0 ? m.notAllSaved : m.saved }[sync];
+  const onlyHere = session.onlyHere();
   return (
     <form
       className="qm-exam-attempt"
@@ -229,9 +242,9 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
         });
       }}
     >
-      <div className="qm-exam-bar">
+      <div className="qm-exam-bar" ref={measureBar}>
         <ExamClock left={left ?? 0} opened={loaded.body.remainingSec} m={m} />
-        <p role="status">{left === 0 ? m.timeUp : status}</p>
+        <p role="status">{left !== 0 ? status : onlyHere > 0 ? m.timeUpOnlyHere(onlyHere) : m.timeUp}</p>
       </div>
       {submitProblem === undefined ? null : (
         <div role="alert" className="qm-notice">
