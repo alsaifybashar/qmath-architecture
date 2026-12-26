@@ -1,0 +1,274 @@
+# RB-07 Dead letters, replays and a waiting outbox
+
+Its catalogue entry is in [README.md](README.md). How events travel: README §4.4, [events.md §2](../../architecture/contracts/events.md) (ADR-0010, ADR-0040, ADR-0043).
+
+**Using the blocks.** Run them in the Supabase SQL editor of `qmath-prod` as the role `postgres`, one block at a time and with "No limit" set. Each block works alone and says in its first line whether it writes. A block that writes does all of its work or none, and a second run does no harm. Replace every `FILL IN` at the top of a block; a forgotten one stops the block and changes nothing. The editor shows no rows after a block that writes, so check with the block named after it. No block shows a message body or a user ID; do not add them, and do not paste them into an issue.
+
+## Trigger
+
+| Alert | What you see today | Start with |
+|---|---|---|
+| `dead-letter-depth` | Sentry message `RB-07: dead-letter queue not empty (dead-letter-depth, <module>)`, checked every 5 minutes | Block 1 |
+| `outbox-lag` | Nothing is sent yet ([alerts.md §1.1](../alerts.md)). An effect is missing in every module: no email, no change on the dashboard | Block 7 |
+| `stale-job` | Nothing is sent yet. The work of a scheduled job is missing | Block 8 |
+
+Start here too when a consumer bug is fixed and it handled events wrongly: go to [Replay events](#replay-events).
+
+## Dead letters
+
+A message goes to the dead-letter queue when it has failed 5 times, or at once when it breaks the contract. Nothing takes it out again on its own. Until somebody does, its effect is missing: an answer on a student's dashboard, a grade, an email or a part of an erasure.
+
+### Diagnosis
+
+1. **Block 1, only reads.** List the dead-letter queues that are not empty. `oldest` is when the oldest message became a dead letter. After `deleted_after`, the next nightly purge deletes it.
+
+   ```sql
+   -- Block 1 (only reads): the dead-letter queues that are not empty
+   select q.queue_name as dead_letter_queue, m.queue_length as messages, o.oldest,
+          o.oldest + case when q.queue_name in ('notifications_email_dlq', 'notifications_feedback_dlq') then interval '30 days' else interval '14 days' end as deleted_after
+     from pgmq.list_queues() q
+    cross join lateral pgmq.metrics(q.queue_name) m
+    cross join lateral (select now() - make_interval(secs => m.oldest_msg_age_sec) as oldest) o
+    where q.queue_name like '%\_dlq' and m.queue_length > 0
+    order by deleted_after;
+   ```
+
+2. **Block 2, only reads.** For each of these queues, list the types and the reasons.
+
+   ```sql
+   -- Block 2 (only reads): types and reasons of the dead letters
+   select q.queue_name as dead_letter_queue, x.type, x.reason, x.reads, x.replay, x.messages, x.oldest, x.newest
+     from pgmq.list_queues() q
+    cross join lateral xmltable('/table/row' passing query_to_xml(format($q$
+            select substring(coalesce(message ->> 'detail-type', message ->> 'detailType', message ->> 'kind') from '^[a-z.-]{1,60}$') as type,
+                   headers ->> 'dlq-reason' as reason, headers ->> 'dlq-read-ct' as reads, headers ->> 'replay-name' as replay,
+                   count(*) as messages, min(enqueued_at) as oldest, max(enqueued_at) as newest
+              from pgmq.%I group by 1, 2, 3, 4$q$, 'q_' || q.queue_name), false, false, '')
+          columns type text, reason text, reads int, replay text, messages bigint, oldest timestamptz, newest timestamptz) x
+    where q.queue_name like '%\_dlq'
+    order by q.queue_name, x.oldest;
+   ```
+
+   - `reads` has a number: the message was tried and failed each time. Find the error in step 3.
+   - `reason` has a text (`invalid-detail`, `invalid-envelope`, `invalid-message`, `invalid-job`, `invalid-feedback`): the message breaks the contract. Compare the last releases of the producer and the consumer.
+   - Both are empty: `content_publish` only. The publisher refused the version or could not read the message.
+   - `type` is empty where the messages have none: `billing_stripe`, `content_publish` and `notifications_feedback`.
+   - `replay` has a name: the message comes from a replay, so putting it back sends no email.
+
+3. Find the error in the Vercel logs of `qmath-web-prod`, a few minutes before `oldest`. Search for the text in the table below with `"outcome":"failed"`; `errorName` is the error, and `detailType` is the type where there is one. These failures are in the logs, not in Sentry. In `qmath-dev` the project is `qmath-web`.
+
+| Queue | Read by, every 30 s | Log text | What happens to a message that you put back |
+|---|---|---|---|
+| `<module>_events` | consumer `<module>` | `consumer message` | It is handled as if it came now, with its emails, inbox messages and Stripe calls, however old it is. A message from a replay stays a replay. An event of an erased student is dropped |
+| `tutor_ai_grading` | consumer `tutor` | `consumer message` | The answer is graded by AI, which costs money. While the breaker is open it waits (RB-08) |
+| `notifications_email` | consumer `notifications` | `email job` | **The email is really sent, however old it is.** The sender drops it only for an erased student, a kind of email that the student turned off, a blocked address, and an erasure email that is no longer true |
+| `notifications_feedback` | consumer `notifications` | `email feedback` | The address that bounced or complained is blocked. Right at any age |
+| `exams_symbolic` | job `exams-symbolic` | `symbolic grade` | The answer is graded. An exam submitted, or an exercise answered, more than 7 days ago is already `NOT_GRADED` and stays so; the message is dropped |
+| `exams_ai_requests` | job `exams-ai-requests` | `ai grading request` | The answers of the attempt that still wait for AI are sent to grading |
+| `billing_stripe` | job `billing-stripe` | `stripe event` | The event is read from Stripe again. One that was already processed changes nothing |
+| `content_publish` | job `content-publish` | `publish job` (`errorCode`) | The version is published only if its publish job is still open. A refused or failed publish has closed its job, so the message is dropped: publish the version again in the CMS |
+
+### Actions
+
+1. **Fix the cause first,** and release the fix. A message that breaks the contract comes back to the dead-letter queue at its next read, within about a minute. Any other message comes back after 5 more failures, in about 5 to 10 minutes.
+2. Look at `deleted_after` in block 1. If the fix takes longer, put the messages back before that time: those that fail again become new dead letters with a new time.
+3. Read the last column of the table above. For `notifications_email` and `notifications_events`, decide whether the students should still get these emails. If not, leave the messages; the purge deletes them. The alert stays until then.
+4. **Block 3, writes.** Put all messages of one queue back, in their order. The two headers `dlq-reason` and `dlq-read-ct` go; every other header stays.
+
+   ```sql
+   -- Block 3 (writes): put all messages of one dead-letter queue back
+   do $$
+   declare
+     dead_letter_queue text := 'FILL IN';  -- from block 1, for example adaptive_events_dlq
+     queue text := regexp_replace(dead_letter_queue, '_dlq$', '');
+   begin
+     if dead_letter_queue = 'FILL IN' then
+       raise exception 'RB-07: nothing was changed. Fill in the dead-letter queue at the top of the block.';
+     end if;
+     if queue = dead_letter_queue or (select count(*) from pgmq.list_queues() where queue_name in (queue, dead_letter_queue)) <> 2 then
+       raise exception 'RB-07: nothing was changed. % is not a dead-letter queue. Take the name from block 1.', dead_letter_queue;
+     end if;
+     execute format($q$
+       with back as (delete from pgmq.%I returning msg_id, message, headers)
+       select pgmq.send($1, message, headers - 'dlq-reason' - 'dlq-read-ct') from (select * from back order by msg_id) b$q$, 'q_' || dead_letter_queue)
+       using queue;
+   end
+   $$;
+   ```
+
+5. **Block 4, only reads.** After a minute, list what waits in the queues. Good: the queue has no row, or `messages` goes down each time. If `reads` goes up, the messages fail again: go back to the logs.
+
+   ```sql
+   -- Block 4 (only reads): what waits in the queues
+   select q.queue_name as queue, x.replay, x.messages, x.oldest, x.reads
+     from pgmq.list_queues() q
+    cross join lateral xmltable('/table/row' passing query_to_xml(format($q$
+            select headers ->> 'replay-name' as replay, count(*) as messages, min(enqueued_at) as oldest, max(read_ct) as reads
+              from pgmq.%I group by 1$q$, 'q_' || q.queue_name), false, false, '')
+          columns replay text, messages bigint, oldest timestamptz, reads int) x
+    where q.queue_name not like '%\_dlq'
+    order by q.queue_name, x.replay;
+   ```
+
+   If the messages wait and `reads` stays 0, nobody reads the queue: run blocks 8 and 9. The jobs of a module in maintenance (RB-02) also leave their queue alone.
+
+6. After 10 minutes, run block 1 again. Good: the queue is not in the list. The alert stops at the next check.
+
+## Replay events
+
+A replay sends events from a module's outbox to a consumer again. The outbox keeps an event for 30 days after it was sent. Use a replay when the consumer handled events wrongly or lost them, and the fix is live. **For dead letters use block 3, not a replay.**
+
+A replay changes only stored state. The consumer sends no email, writes no inbox message and does not call Stripe for it. (A new event that the consumer writes because of it is an ordinary event: a longer streak can unlock an achievement, and the student gets that email.) So a replay does not repair these:
+
+- **`tutor_ai_grading`:** a replay would mark the answer as handled without a grade. Block 5 refuses this queue.
+- **An export of a student's data** (`user.export.requested`): no part is written.
+- **An erasure in billing** (`user.deleted`, `user.deletion.requested`): the Stripe customer and subscription stay.
+
+Before you start:
+
+1. Choose the time so that only the events that you need are in it. A replay takes every event type that the producer sent to the queue in that time.
+2. A consumer skips an event that it handled in the last 7 days. That is right for an event that it handled well. If it handled the events wrongly, set `handled_before` to the time when the fixed version went live. The block then forgets every event in the replay that the consumer handled before that time, so it handles them once more.
+3. An event that the consumer handled more than 7 days ago is not skipped: it is handled again.
+4. `adaptive_events` and `analytics_events` count an event that is handled twice twice: practice time, topic mastery and the statistics. For these queues, replay only events that the consumer never handled, or whose effect the bug lost.
+5. An event that still waits in the queue or in its dead-letter queue is not replayed: the replay would take its place, and its email would be lost. Put dead letters back with block 3.
+6. After a restore, do RB-05 first.
+
+- **Block 5, writes.** Start the replay. Times are in UTC. It stops when the outbox has no such event for one of the queues.
+
+  ```sql
+  -- Block 5 (writes): start a replay
+  do $$
+  declare
+    producer       text := 'FILL IN';    -- the module that sent the events, for example content
+    queues         text := 'FILL IN';    -- the queues that get them, for example adaptive_events, exams_events
+    from_time      text := 'FILL IN';    -- the first moment, for example 2027-01-05 08:00
+    to_time        text := 'FILL IN';    -- the end, for example 2027-01-05 12:00
+    replay_name    text := 'FILL IN';    -- a new name for this replay, for example incident-12
+    handled_before text := '-infinity';  -- see point 2; '-infinity' repeats no handled event
+    queue text;
+  begin
+    if 'FILL IN' in (producer, queues, from_time, to_time, replay_name) then
+      raise exception 'RB-07: nothing was replayed. Fill in every value at the top of the block.';
+    end if;
+    perform set_config('timezone', 'UTC', true);
+    foreach queue in array regexp_split_to_array(trim(queues), '\s*,\s*') loop
+      if queue = 'tutor_ai_grading' then
+        raise exception 'RB-07: nothing was replayed. A replay to tutor_ai_grading loses the grades.';
+      end if;
+      if handled_before::timestamptz > now() then
+        raise exception 'RB-07: nothing was replayed. handled_before is in the future.';
+      end if;
+      if platform.replay_outbox(producer, array[queue], from_time::timestamptz, to_time::timestamptz, replay_name) = 0 then
+        raise exception 'RB-07: nothing was replayed. The outbox of % has no event for % in this time.', producer, queue;
+      end if;
+      -- An event that already waits keeps its own message.
+      execute format($q$
+        delete from pgmq.%1$I r using (select msg_id, message from pgmq.%1$I union all select 0, message from pgmq.%2$I) w
+         where r.headers ->> 'replay-name' = $1 and w.msg_id < r.msg_id and w.message -> 'meta' ->> 'eventId' = r.message -> 'meta' ->> 'eventId'$q$,
+        'q_' || queue, 'q_' || queue || '_dlq') using replay_name;
+      execute format($q$
+        delete from %I.processed_events p using pgmq.%I r
+         where r.headers ->> 'replay-name' = $1 and p.event_id = r.message -> 'meta' ->> 'eventId' and p.processed_at < $2$q$,
+        split_part(queue, '_', 1), 'q_' || queue) using replay_name, handled_before::timestamptz;
+    end loop;
+  end
+  $$;
+  ```
+
+  Then run block 4 each minute. `replay` shows the name. Good: its rows go. If they become dead letters, block 2 shows them with the name.
+
+- **Block 6, writes.** Stop a replay: this deletes its messages that still wait or are dead letters. The outbox keeps the events, so block 5 with the same values starts it again and skips what was already handled.
+
+  ```sql
+  -- Block 6 (writes): stop a replay
+  do $$
+  declare
+    replay_name text := 'FILL IN';  -- as in block 4 or block 2
+    queue text;
+  begin
+    if replay_name = 'FILL IN' then
+      raise exception 'RB-07: nothing was changed. Fill in the name of the replay at the top of the block.';
+    end if;
+    for queue in select queue_name from pgmq.list_queues() loop
+      execute format($q$delete from pgmq.%I where headers ->> 'replay-name' = $1$q$, 'q_' || queue) using replay_name;
+    end loop;
+  end
+  $$;
+  ```
+
+  Check with block 4: the name is gone.
+
+## A waiting outbox
+
+The job `outbox-dispatch` takes new events from every outbox each 10 seconds. It sends all modules' events in one transaction, so one error stops them all.
+
+- **Block 7, only reads.** List the outboxes with events that wait. Good: no rows, or rows a few seconds old.
+
+  ```sql
+  -- Block 7 (only reads): the outboxes with events that wait
+  select e.module, x.events, x.oldest, now() - x.oldest as age
+    from platform.event_modules e
+   cross join lateral xmltable('/table/row' passing query_to_xml(format(
+           'select count(*) as events, min(created_at) as oldest from %I.outbox where published_at is null having count(*) > 0', e.module), false, false, '')
+         columns events bigint, oldest timestamptz) x
+   order by x.oldest;
+  ```
+
+- **Actions:**
+  1. Run block 8 and read the row of `outbox-dispatch`: the error, or a `last_run` that is old.
+  2. Fix the cause. There is nothing to put back: events that wait are never deleted, and the next run sends them. A run sends about 45 events of each module, so 1,000 waiting events of one module take about 4 minutes.
+  3. Run block 7 again until it has no old rows.
+
+## A job that did not run
+
+- **Block 8, only reads.** List the `pg_cron` jobs with their last run, their last success and their last error, those with errors first. The log goes back 3 days. An error shows its first line only, because the next lines can hold user IDs.
+
+  ```sql
+  -- Block 8 (only reads): the last runs of the pg_cron jobs
+  select j.jobname, j.schedule, j.active, r.last_run, r.last_success, r.failed_runs, r.last_failure, r.last_error
+    from cron.job j
+    left join (
+      select jobid, max(start_time) as last_run, max(start_time) filter (where status = 'succeeded') as last_success,
+             count(*) filter (where status = 'failed') as failed_runs, max(start_time) filter (where status = 'failed') as last_failure,
+             (array_agg(split_part(return_message, E'\n', 1) order by runid desc) filter (where status = 'failed'))[1] as last_error
+        from cron.job_run_details group by jobid
+    ) r using (jobid)
+   order by coalesce(r.failed_runs, 0) desc, j.jobname;
+  ```
+
+  - `last_error` has a text and `last_failure` is later than `last_success`: the job fails in the database.
+  - `last_run` is old for every job: `pg_cron` has stopped. Check the Supabase status page, then restart the database in the project settings.
+  - `active` is false: somebody switched the job off.
+  - A job that calls the app (`platform.call_job`, and `consumer-drain`) counts as succeeded as soon as the request is queued. Run block 9 to see the answers.
+
+- **Block 9, only reads.** Count the answers of the app to `pg_cron` in the last 6 hours, the newest first. It does not show which job got which answer.
+
+  ```sql
+  -- Block 9 (only reads): the answers of the app in the last 6 hours
+  select status_code, split_part(error_msg, '.', 1) as error, count(*) as answers, min(created) as first, max(created) as last
+    from net._http_response
+   group by 1, 2
+   order by last desc;
+  ```
+
+  - `200`: the app ran the job, or skipped it because its module is in maintenance.
+  - `401`: the secret in the Vault (`qmath_consumer_secret`) is not `CONSUMER_SECRET` of `qmath-web-prod` (RB-04), or the live version does not know the job.
+  - `500`: the job or consumer failed. Find it in Sentry, or in the Vercel logs under `/api/internal/`.
+  - `Timeout of 5000 ms reached`: a consumer worked for longer than 5 seconds. This alone is no fault.
+  - Any other `error`, or `404`: the address in the Vault (`qmath_app_base_url`) is wrong or the app is down.
+  - No rows, or an old `last`: nothing is called. Check that both secrets are in the Vault ([platform-setup.md](../platform-setup.md)) and that block 8 shows recent runs.
+
+- **Other schedules:** `audit-export` and `cost-snapshot` run in Vercel (`qmath-admin-prod` → Cron Jobs), and the off-site backup runs in GitHub Actions (`db-backup`). They are not in block 8.
+- **Actions:** fix the cause. The job runs again at its next time in `schedule` (UTC). Good: `last_success` in block 8 is new, and block 9 shows a new `200`.
+
+## Rollback
+
+- **Block 3** cannot be undone. A message that fails again becomes a dead letter again, and an email that was sent stays sent.
+- **Block 5:** stop the replay with block 6. What the consumer has handled stays.
+- The other blocks change nothing.
+
+## Escalation
+
+- Owner → backup. A module whose events all fail is degraded: open an incident (PB-02, SEV2).
+- **An erasure:** `user.deleted` or `gdpr.erasure.completed` in block 2 means that an erasure is not finished. Handle it first, and tell the DPO if it cannot be finished before `deleted_after`.
+- Dead letters that the purge deleted: for a `<module>_events` queue the event is still in the outbox until 30 days after it was sent, so block 5 can apply its state, but not its email. For the other queues the message is lost.

@@ -520,7 +520,7 @@ The off-site copy is in eu-north-1, a different EU region from the database (`eu
 | Stripe down | Checkout, portal, refunds | Entitlements from Postgres, webhook retries, reconciliation |
 | Supabase (Postgres or Auth) down | All dynamic features | Lessons and premium lessons still render from the CDN; maintenance page for the rest; accepted under 99.5 % |
 | Analytics failure | Analytics gap | Fire-and-forget |
-| Poison event | One consumer queue | Dead-letter queue after 5 reads, alert, admin re-drive |
+| Poison event | One consumer queue | Dead-letter queue after 5 reads, alert, re-drive (RB-07) |
 | Exam-deadline burst | Symbolic grading delayed | `exams_symbolic` queue buffers; result `PARTIAL` |
 | AI reservation contention | Some tutor requests | Retries, then `503 TUTOR_BUSY` |
 | Vercel `fra1` incident | All functions | Accepted under 99.5 %; Enterprise failover is not used |
