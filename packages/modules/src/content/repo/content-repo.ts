@@ -65,6 +65,22 @@ export async function publishedExercises(
   return rows;
 }
 
+/**
+ * The exercises among `ids` that the student can open, in the order of `ids`. As in the lesson's own list, a free user gets
+ * only the free exercises of free lessons, and an exercise goes offline with its lesson.
+ */
+export async function publishedExercisesById(tx: Sql, ids: readonly string[], locale: Locale, includePremium: boolean): Promise<ExerciseRow[]> {
+  const { rows } = await tx.query<ExerciseRow>(
+    `with lessons as (select i.id, i.course_id ${PUBLISHED_LESSON} and ($3 or not i.premium))
+     select i.id as exercise_id, v.body ${LIVE}
+       and i.item_type = 'exercise' and i.id = any($2::text[]) and ($3 or not i.premium)
+       and exists (select 1 from lessons l where l.id = v.body ->> 'lessonId' and l.course_id = i.course_id)
+      order by array_position($2::text[], i.id)`,
+    [locale, ids, includePremium],
+  );
+  return rows;
+}
+
 export async function entitlementOf(tx: Sql, userId: string): Promise<{ tier: string; status: string } | undefined> {
   const { rows } = await tx.query<{ tier: string; status: string }>(
     'select tier, status from content.entitlements where user_id = $1',

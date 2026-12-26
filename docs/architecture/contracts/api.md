@@ -138,6 +138,7 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 | GET | `/v1/courses/{courseId}` | public, not cached | **Fallback.** Outline: chapters, lessons, free/premium flags. Primary path: static `/content/v1/{locale}/courses/{courseId}/outline.json` |
 | GET | `/v1/courses/{courseId}/lessons/{lessonId}` | student+tier | API fallback for the published lesson body (the primary path is the static bundle) |
 | GET | `/v1/lessons/{lessonId}/exercises` | student+tier | Exercise stems and metadata (no answers) |
+| GET | `/v1/exercises` | student+tier | `?ids=` (1–50 exercise IDs, separated by commas). The same shape, in the order of `ids`. Exercises that are not published, or that are premium (themselves or their lesson) for a caller without the entitlement, are left out (ADR-0055) |
 | GET | `/v1/access` | student | Issues the HMAC-signed entitlement cookie `__Host-qm_ent` for `/content/v1/premium/*`, scoped to the tier (24 h). `204` with `Set-Cookie` |
 | PUT | `/v1/progress/lessons/{lessonId}` | student | `{status: started\|completed, timeSpentSec, lastSection}`. The first `completed` emits `lesson.completed` |
 | GET | `/v1/progress` | student | Progress per course |
@@ -153,7 +154,7 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 | GET | `/v1/exercise-attempts/{attemptId}` | student | Poll an async attempt (`GRADING_DEFERRED` / `GRADING_AI` → `GRADED` or `NOT_GRADED`). Returns the step-by-step `solution` on every attempt and the AI step feedback (`steps[]`) when AI-graded. `NOT_GRADED` means the AI could not grade the answer within the retry window (ADR-0047 point 7), or the symbolic check did not finish within its expiry window (7 days). AI grades are final (ADR-0047). `solution` is omitted for a premium exercise when the caller has no premium entitlement (exams' own copy) |
 | GET | `/v1/lessons/{lessonId}/exercise-attempts/latest` | student+tier | The caller's latest attempt at each published exercise of the lesson, so a grade and its feedback survive a reload. A page per §2.4, ordered by `exerciseId`; each item is the attempt as `GET /v1/exercise-attempts/{attemptId}` returns it (status, score, feedback including the AI's, `steps[]`, `solution`, `submittedAt`). Exercises without an attempt are left out, and so are premium exercises without a premium entitlement (exams' own copy). An unknown lesson returns an empty list. The lesson page calls it after render; a lesson never needs it to render (README §2) |
 | GET | `/v1/exam-templates` | student | `?courseId=`. Duration, question count, pass ratio (ADR-0045), premium flag |
-| POST | `/v1/exams` | student+tier, Idempotency-Key | Start `{templateId \| practiceSet:{itemIds[]}, mode: timed\|adaptive}`. Returns `{attemptId, deadline, questions[]}` (randomised, no answers). Stores `deadline`; the `exam-autosubmit` job (every minute) submits it after `deadline + 15 s`. Emits `exam.started` |
+| POST | `/v1/exams` | student+tier, Idempotency-Key | Start `{templateId, mode: timed\|adaptive}`. The body field `practiceSet` is deprecated and always refused with `400` (ADR-0055). Returns `{attemptId, deadline, questions[]}` (randomised, no answers). Stores `deadline`; the `exam-autosubmit` job (every minute) submits it after `deadline + 15 s`. Emits `exam.started` |
 | GET | `/v1/exams` | student | Attempt history |
 | GET | `/v1/exams/{attemptId}` | student | Status, remaining seconds (server clock), saved answers. Lazily submits an expired attempt (same flow as submit: symbolic items queued, `PARTIAL`). `403 TIER_REQUIRED` when the attempt is no longer `ACTIVE`, has a premium question and the caller has no premium entitlement (exams' own copy); a running attempt is always served; `GET /v1/exams/{attemptId}/result` stays available |
 | PUT | `/v1/exams/{attemptId}/answers/{questionId}` | student | Autosave `{answer, typedAgoMs?}`. `typedAgoMs` (default 0) is how long before sending the answer was typed. Returns `409 EXAM_CLOSED` after deadline + 15 s, and `409 CONFLICT` with `extra.answer` when the server holds a different answer that was typed later; nothing is stored then |
@@ -188,10 +189,10 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/v1/dashboard` | student | Progress over time, strengths and weaknesses per topic, study habits, streak summary, top recommendation. Without a `topRecommendation`, `recommendationSnoozed: true` says that a still published one is snoozed |
-| GET | `/v1/recommendations` | student | Ranked "study next" items `{type, id, courseId?, reasonCode, reason{en,sv}}` |
+| GET | `/v1/recommendations` | student | Ranked "study next" items `{type, id, courseId?, topicId?, reasonCode, reason{en,sv}}`. `topicId` is the topic an exercise is recommended for |
 | POST | `/v1/recommendations/{recommendationId}/dismiss` | student | `{snoozeDays?}` |
 | GET | `/v1/mastery` | student | `?courseId=`. Mastery 0–1 per topic |
-| POST | `/v1/practice-sets` | student+tier | `{courseId, size, focus: weak\|mixed}` → `{itemIds[]}` for `POST /exams/v1/exams` |
+| POST | `/v1/practice-sets` | student | `{courseId, topicId?, size, focus: weak\|mixed}` → `{itemIds[], unattemptedCount}`: exercises to solve one by one with `POST /exams/v1/exercises/{exerciseId}/attempts`, the ones never attempted first. Free for every student. The list can hold premium exercises; `GET /content/v1/exercises` leaves out those the caller cannot open (ADR-0055) |
 | GET | `/v1/health` | public | Health |
 
 ### 4.7 planner

@@ -11,7 +11,7 @@ const url = process.env['QMATH_TEST_DATABASE_URL'];
 const NOW_MS = Date.now();
 const COURSE = id(101);
 const [T1, T2] = [id(111), id(112)];
-const [E1, L1] = [id(121), id(123)];
+const [E1, E2, L1] = [id(121), id(122), id(123)];
 const [A, B] = [id(131), id(132)];
 
 const published = (itemId: string, itemType: 'exercise' | 'lesson', topicIds: string[], version = 1, sec = 0) =>
@@ -40,6 +40,7 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
       for (const e of [
         event('user.created', { userId: A }),
         published(E1, 'exercise', [T1]),
+        published(E2, 'exercise', [T1]),
         published(L1, 'lesson', [T2]),
         first,
         first,
@@ -53,14 +54,15 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
       }
 
       await expect(consume('x'.repeat(40))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
-      expect((await consume()).body).toEqual({ read: 9, handled: 7, duplicate: 1, tombstoned: 1, ignored: 0, 'dead-lettered': 0, failed: 0 });
+      expect((await consume()).body).toEqual({ read: 10, handled: 8, duplicate: 1, tombstoned: 1, ignored: 0, 'dead-lettered': 0, failed: 0 });
 
       expect(await rows(owner, 'select user_id, topic_id, course_id, mastery::float8 as m, attempts, correct from adaptive.mastery where user_id = any($1)', [[A, B]])).toEqual([
         { user_id: A, topic_id: T1, course_id: COURSE, m: 0.1458, attempts: 1, correct: 0 },
       ]);
+      expect(await rows(owner, 'select user_id, exercise_id from adaptive.attempted_exercises where user_id = any($1)', [[A, B]])).toEqual([{ user_id: A, exercise_id: E1 }]);
       expect(await rows(owner, 'select sessions, active_seconds from adaptive.habits where user_id = $1', [A])).toEqual([{ sessions: 1, active_seconds: 60 }]);
       expect(await rows(owner, 'select item_id, reason_code, rank from adaptive.recommendations where user_id = $1 order by rank', [A])).toEqual([
-        { item_id: E1, reason_code: 'WEAK_TOPIC', rank: 0 },
+        { item_id: E2, reason_code: 'WEAK_TOPIC', rank: 0 },
         { item_id: L1, reason_code: 'NEXT_LESSON', rank: 1 },
       ]);
       expect(await rows(owner, 'select count(*)::int as n from adaptive.dashboard_summary where user_id = $1', [A])).toEqual([{ n: 1 }]);
@@ -70,7 +72,7 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
       expect(mastery[0]?.meta).toMatchObject({ causationId: first.meta.eventId, correlationId: first.meta.correlationId, producer: 'adaptive' });
       const recommendation = await outbox(owner, 'recommendation.updated', A);
       expect(recommendation.map((e) => e.data)).toEqual([
-        { userId: A, recommendationId: expect.any(String), nextItem: { type: 'exercise', id: E1 }, reasonCode: 'WEAK_TOPIC' },
+        { userId: A, recommendationId: expect.any(String), nextItem: { type: 'exercise', id: E2 }, reasonCode: 'WEAK_TOPIC' },
       ]);
       expect(await rows(owner, 'select count(*)::int as n from adaptive.outbox where envelope -> \'data\' ->> \'userId\' = $1', [B])).toEqual([{ n: 0 }]);
       expect((await owner.query('select count(*)::int as n from pgmq.q_adaptive_events')).rows[0]).toEqual({ n: 0 });
@@ -276,10 +278,10 @@ describe.skipIf(url === undefined)('adaptive GDPR export and erasure against Pos
       const db = dbFor('adaptive');
       const { consume, written } = consumerFor(db, NOW_MS);
       await emptyQueue(owner);
-      for (const e of [published(E1, 'exercise', [T1]), published(L1, 'lesson', [T2]), attempt(A, 0), attempt(B, 1)]) await send(owner, e);
+      for (const e of [published(E1, 'exercise', [T1]), published(E2, 'exercise', [T1]), published(L1, 'lesson', [T2]), attempt(A, 0), attempt(B, 1)]) await send(owner, e);
       await send(owner, event('study.streak.updated', { userId: A, currentDays: 2, longestDays: 2, date: '2026-12-15' }));
       await send(owner, event('subscription.changed', { userId: A }));
-      expect((await consume()).body).toMatchObject({ handled: 6, failed: 0 });
+      expect((await consume()).body).toMatchObject({ handled: 7, failed: 0 });
       await owner.query(
         `insert into adaptive.idempotency_keys (scoped_key, user_id, status, body_hash, expires_at) values ($1, $2, 'completed', repeat('a', 64), now() + interval '1 day')`,
         [`${A}:${id(171)}`, A],
@@ -296,7 +298,7 @@ describe.skipIf(url === undefined)('adaptive GDPR export and erasure against Pos
       expect((await consume()).body).toMatchObject({ read: 1, handled: 1 });
       expect(written.map((w) => w.key)).toEqual([`staging/${exportId}/adaptive.json`]);
       const part = JSON.parse(written[0]?.body as string) as Record<string, unknown>;
-      expect(part).toMatchObject({ module: 'adaptive', mastery: [{ topic_id: T1 }], tier: { tier: 'premium' }, dashboard: { current_streak: 2 } });
+      expect(part).toMatchObject({ module: 'adaptive', mastery: [{ topic_id: T1 }], attemptedExercises: [{ exercise_id: E1 }], tier: { tier: 'premium' }, dashboard: { current_streak: 2 } });
       expect(written[0]?.body).not.toContain(B);
       const ready = await owner.query<{ envelope: unknown }>("select envelope from adaptive.outbox where detail_type = 'gdpr.export.part.ready'");
       expect(ready.rows.map((r) => assertPublishable('adaptive', r.envelope).data)).toEqual([
@@ -317,7 +319,7 @@ describe.skipIf(url === undefined)('adaptive GDPR export and erasure against Pos
         `select (select count(*) from adaptive.mastery where user_id = $1) + (select count(*) from adaptive.habits where user_id = $1)
               + (select count(*) from adaptive.recommendations where user_id = $1) + (select count(*) from adaptive.dashboard_summary where user_id = $1)
               + (select count(*) from adaptive.tier_projection where user_id = $1) + (select count(*) from adaptive.exam_summaries where user_id = $1)
-              + (select count(*) from adaptive.idempotency_keys where user_id = $1) as n,
+              + (select count(*) from adaptive.idempotency_keys where user_id = $1) + (select count(*) from adaptive.attempted_exercises where user_id = $1) as n,
                 (select count(*)::int from adaptive.tombstones where user_id = $1) as tombstone`,
         [A],
       );
@@ -328,7 +330,7 @@ describe.skipIf(url === undefined)('adaptive GDPR export and erasure against Pos
           erasureRequestId,
           userId: A,
           module: 'adaptive',
-          deletedCounts: expect.objectContaining({ mastery: 1, habits: 1, recommendations: 2, dashboard_summary: 1, tier_projection: 1, idempotency_keys: 1 }),
+          deletedCounts: expect.objectContaining({ mastery: 1, habits: 1, recommendations: 2, dashboard_summary: 1, tier_projection: 1, attempted_exercises: 1, idempotency_keys: 1 }),
         },
       ]);
       expect(completed[0]?.meta).toMatchObject({ causationId: deleted.meta.eventId });

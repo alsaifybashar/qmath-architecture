@@ -5,7 +5,7 @@ import { useEffect, type CSSProperties } from 'react';
 import { pageTitle } from '../../components/shell/page-metadata';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
-import { catalogPath, findLesson, isCatalog, isLesson, isOutline, outlinePath, tutorHref, type Loaded, type Outline } from './bundles';
+import { catalogPath, findLesson, isCatalog, isLesson, isOutline, outlinePath, practiceHref, tutorHref, type Loaded, type Outline } from './bundles';
 import { TickIcon } from './icons';
 import { lessonMessages, type LessonMessages } from './messages';
 import { countDone, lessonsOf, loadCourseCounts, loadDoneLessons, type Counts, type DoneLessons } from './progress';
@@ -127,6 +127,7 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const [done] = useProgress(courseId, loadDoneLessons);
+  const practice = useShown('adaptive');
   useTitle(outline.state === 'ok' ? outline.data.title : undefined);
   return (
     <>
@@ -139,6 +140,13 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
         <div className="qm-course">
           <h1>{outline.data.title}</h1>
           <CourseMeter outline={outline.data} done={done} m={m} />
+          {practice ? (
+            <p>
+              <a className="qm-button qm-button-secondary" href={practiceHref(locale, courseId)}>
+                {m.practise}
+              </a>
+            </p>
+          ) : null}
           <Chapters outline={outline.data} locale={locale} courseId={courseId} done={done} />
         </div>
       )}

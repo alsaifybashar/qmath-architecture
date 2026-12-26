@@ -12,7 +12,7 @@ const COURSE = '01JF9A00000000000000000003';
 const ITEM = '01JF9A00000000000000000004';
 const TOPIC = '01JF9A00000000000000000005';
 const claims = { 'qm:uid': USER, 'qm:tenant': 'b2c', 'qm:tier': 'premium', role: 'authenticated' };
-const recRow = { recommendation_id: REC, item_type: 'lesson', item_id: ITEM, reason_code: 'WEAK_TOPIC' };
+const recRow = { recommendation_id: REC, item_type: 'lesson', item_id: ITEM, reason_code: 'WEAK_TOPIC', topic_id: TOPIC };
 
 type Responder = (text: string, values: readonly unknown[]) => unknown[] | Error | undefined;
 
@@ -85,7 +85,7 @@ describe('GET /v1/dashboard', () => {
       weaknesses: [{ topicId: ITEM, mastery: 0.2 }],
       studyHabits: { activeDaysLast30: 1, avgSessionMin: 10 },
       streak: { current: 3, longest: 9 },
-      topRecommendation: { recommendationId: REC, type: 'lesson', id: ITEM, courseId: COURSE, reasonCode: 'WEAK_TOPIC' },
+      topRecommendation: { recommendationId: REC, type: 'lesson', id: ITEM, courseId: COURSE, reasonCode: 'WEAK_TOPIC', topicId: TOPIC },
     });
     // Only the course of an item, which names no user, is read as the system actor.
     const items = calls.filter((q) => q.text.includes('topic_items'));
@@ -184,30 +184,38 @@ describe('GET /v1/mastery', () => {
 
 describe('POST /v1/practice-sets', () => {
   const body = { courseId: COURSE, size: 1, focus: 'weak' };
-  const premium: Responder = (text) => {
-    if (text.includes('tier_projection')) return [{ tier: 'premium', status: 'active' }];
+  const world = (attempted: string[] = []): Responder => (text) => {
     if (text.includes('topic_items')) return [{ item_id: ITEM, topic_ids: [TOPIC] }, { item_id: REC, topic_ids: [COURSE] }];
     if (text.includes('adaptive.mastery')) return [{ topic_id: TOPIC, mastery: '0.1000' }];
+    if (text.includes('attempted_exercises')) return attempted.map((exercise_id) => ({ exercise_id }));
     return undefined;
   };
 
-  it('selects the weakest exercises for a premium student', async () => {
-    const { api, calls } = setup(premium);
+  it('selects the weakest exercises for any student, without looking at the tier', async () => {
+    const { api, calls } = setup(world());
     const { result } = await call(api.createPracticeSet, undefined, { method: 'POST', body });
     expect(contractErrors('PracticeSet', result?.body)).toEqual([]);
-    expect(result?.body).toEqual({ itemIds: [ITEM] });
-    expect(calls.find((q) => q.text.includes('tier_projection'))).toMatchObject({ actor: { kind: 'system' }, values: [USER] });
-    expect(calls.find((q) => q.text.includes('topic_items'))).toMatchObject({ actor: { kind: 'system' }, values: [COURSE] });
+    expect(result?.body).toEqual({ itemIds: [ITEM], unattemptedCount: 1 });
+    expect(calls.some((q) => q.text.includes('tier_projection'))).toBe(false);
+    expect(calls.find((q) => q.text.includes('topic_items'))).toMatchObject({ actor: { kind: 'system' }, values: [COURSE, null] });
+    expect(calls.find((q) => q.text.includes('attempted_exercises'))).toMatchObject({ actor: { kind: 'student' }, values: [USER] });
   });
 
-  it('answers 403 TIER_REQUIRED from the module\'s own tier copy, whatever the token claims', async () => {
-    const { api } = setup((text, values) => (text.includes('tier_projection') ? [{ tier: 'premium', status: 'canceled' }] : premium(text, values)));
-    expect((await call(api.createPracticeSet, undefined, { method: 'POST', body })).error?.code).toBe('TIER_REQUIRED');
-    expect((await call(setup().api.createPracticeSet, undefined, { method: 'POST', body })).error?.code).toBe('TIER_REQUIRED');
+  it('puts exercises never attempted first and counts them', async () => {
+    const { api } = setup(world([ITEM]));
+    const { result } = await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, size: 5 } });
+    expect(result?.body).toEqual({ itemIds: [REC, ITEM], unattemptedCount: 1 });
+  });
+
+  it('narrows the set to one topic', async () => {
+    const { api, calls } = setup(world());
+    await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, topicId: TOPIC } });
+    expect(calls.find((q) => q.text.includes('topic_items'))?.values).toEqual([COURSE, TOPIC]);
+    expect((await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, topicId: 'x' } })).error?.code).toBe('VALIDATION_FAILED');
   });
 
   it('rejects unknown fields and out-of-range sizes', async () => {
-    const { api } = setup(premium);
+    const { api } = setup(world());
     expect((await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, userId: USER } })).error?.code).toBe('VALIDATION_FAILED');
     expect((await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, size: 51 } })).error?.code).toBe('VALIDATION_FAILED');
   });

@@ -364,7 +364,7 @@ export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string
   // A second final with the same result would make consumers count or notify twice; a changed result is a regrade.
   const unchanged = attempt.graded_at !== null && Number(attempt.score) === summary.score && attempt.passed === summary.passed;
   if (summary.final && unchanged) return summary;
-  // shortcut: practice-set attempts (no template) emit no exam.graded until EXM-02c gives them one.
+  // exam.graded needs a template. No attempt starts without one (ADR-0055).
   if (attempt.template_id === null || attempt.course_id === null) return summary;
   const { rows } = await tx.query<{ n: number }>(
     // Compared in SQL: a JS Date drops the microseconds and the attempt would not count itself.

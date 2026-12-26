@@ -2,6 +2,7 @@ import type { EventData } from '@qmath/contracts/events';
 import type { Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import { progressOf } from '../domain/learner.js';
+import { attemptedExercises } from '../repo/adaptive-repo.js';
 import { appendProgress, rankRecommendations } from './ranking.js';
 
 /** `recommendation.updated` data: the new top recommendation. */
@@ -35,6 +36,7 @@ export async function refreshRecommendations(tx: Sql, userId: string, now: numbe
     mastery.map((m) => ({ topicId: m.topic_id, mastery: Number(m.mastery), lastSeen: new Date(m.source_event_at).getTime() })),
     items.map((i) => ({ itemId: i.item_id, itemType: i.item_type, topicIds: i.topic_ids })),
     new Set(existing.filter((r) => r.hidden).map((r) => r.item_id)),
+    await attemptedExercises(tx, userId),
     now,
   ).map((r) => ({ ...r, recommendationId: active.find((a) => a.item_id === r.itemId)?.recommendation_id ?? ulid(now) }));
 
@@ -45,9 +47,10 @@ export async function refreshRecommendations(tx: Sql, userId: string, now: numbe
   }
   if (desired.length > 0) {
     await tx.query(
-      `insert into adaptive.recommendations as r (recommendation_id, user_id, item_type, item_id, reason_code, rank)
-       select id, $1, t, i, c, k from unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::int[]) as u(id, t, i, c, k)
-       on conflict (recommendation_id) do update set item_type = excluded.item_type, reason_code = excluded.reason_code, rank = excluded.rank`,
+      `insert into adaptive.recommendations as r (recommendation_id, user_id, item_type, item_id, reason_code, rank, topic_id)
+       select id, $1, t, i, c, k, tp from unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::int[], $7::text[]) as u(id, t, i, c, k, tp)
+       on conflict (recommendation_id) do update set item_type = excluded.item_type, reason_code = excluded.reason_code, rank = excluded.rank,
+         topic_id = excluded.topic_id`,
       [
         userId,
         desired.map((r) => r.recommendationId),
@@ -55,6 +58,7 @@ export async function refreshRecommendations(tx: Sql, userId: string, now: numbe
         desired.map((r) => r.itemId),
         desired.map((r) => r.reasonCode),
         desired.map((_, rank) => rank),
+        desired.map((r) => r.topicId ?? null),
       ],
     );
   }

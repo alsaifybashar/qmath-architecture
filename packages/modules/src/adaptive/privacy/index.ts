@@ -1,14 +1,14 @@
 import type { PrivacyParticipant, Sql } from '@qmath/events';
 import { eraseIdempotencyKeys } from '../../idempotency.js';
 
-const TABLES = ['mastery', 'exam_summaries', 'habits', 'recommendations', 'dashboard_summary', 'tier_projection'] as const;
+const TABLES = ['mastery', 'exam_summaries', 'habits', 'recommendations', 'dashboard_summary', 'tier_projection', 'attempted_exercises'] as const;
 
 const gone = async (tx: Sql, table: string, userId: string) =>
   (await tx.query<{ n: number }>(`with gone as (delete from adaptive.${table} where user_id = $1 returning 1) select count(*)::int as n from gone`, [userId]))
     .rows[0]?.n ?? 0;
 
 /**
- * Adaptive's GDPR participation (events.md §6, README §11.4): the learner model, recommendations, the dashboard read
+ * Adaptive's GDPR participation (events.md §6, README §11.4): the learner model, attempted exercises, recommendations, the dashboard read
  * model, the tier copy and stored idempotent responses. `topic_items` holds no user data. Runs as the system actor in the
  * consumer transaction, so `userId` comes from the event. Retention is the account's lifetime (README §11.5);
  * `adaptive.purge_retention` is the backstop for tombstoned users and `platform.purge_idempotency_keys` expires the keys.
@@ -31,13 +31,16 @@ export const adaptivePrivacy: PrivacyParticipant = {
       ),
       habits: await q('select day, sessions, active_seconds from adaptive.habits where user_id = $1 order by day'),
       recommendations: await q(
-        `select recommendation_id, item_type, item_id, reason_code, rank, dismissed_at, snoozed_until, created_at, updated_at
+        `select recommendation_id, item_type, item_id, reason_code, topic_id, rank, dismissed_at, snoozed_until, created_at, updated_at
            from adaptive.recommendations where user_id = $1 order by rank, recommendation_id`,
       ),
       dashboard:
         (await q('select summary, current_streak, longest_streak, streak_date, updated_at from adaptive.dashboard_summary where user_id = $1'))[0] ??
         null,
       tier: (await q('select tier, status, source_event_at from adaptive.tier_projection where user_id = $1'))[0] ?? null,
+      attemptedExercises: await q(
+        'select exercise_id, created_at from adaptive.attempted_exercises where user_id = $1 order by exercise_id',
+      ),
       idempotencyKeys: await q(
         'select scoped_key, status, result, created_at, expires_at from adaptive.idempotency_keys where user_id = $1 order by created_at, scoped_key',
       ),

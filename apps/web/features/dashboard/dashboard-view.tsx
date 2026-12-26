@@ -5,9 +5,9 @@ import { isAvailable } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { catalogPath, isCatalog, type Catalog, type Loaded } from '../lessons/bundles';
+import { catalogPath, isCatalog, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
-import { dashboardApi, progressLine, studyHref, topicNames, type Dashboard, type Recommendation } from './api';
+import { dashboardApi, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Topics as TopicMap } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
 import { COURSES, NextStep, StepView } from './next-step';
 
@@ -17,23 +17,25 @@ const percent = (x: number) => Math.round(x * 100);
 interface TopicsProps {
   heading: string;
   items: Dashboard['strengths'];
-  names: ReadonlyMap<string, string> | undefined;
+  topics: TopicMap | undefined;
+  locale: Locale;
   m: DashboardMessages;
   strong?: boolean;
 }
 
-/** A topic without a name (the catalogue failed, or its items were unpublished) is numbered instead. */
-export function Topics({ heading, items, names, m, strong = false }: TopicsProps) {
+/** A weak topic links to its practice. One the catalogue does not list (it failed, or the items were unpublished) is only numbered. */
+export function Topics({ heading, items, topics, locale, m, strong = false }: TopicsProps) {
   if (items.length === 0) return null;
   return (
     <section className="qm-card qm-dash-half" data-strong={strong}>
       <h2>{heading}</h2>
       <ul className="qm-dash-topics">
         {items.map((t, i) => {
-          const name = names?.get(t.topicId) ?? m.topic(i + 1);
+          const topic = topics?.get(t.topicId);
+          const name = topic?.title ?? m.topic(i + 1);
           return (
             <li key={t.topicId}>
-              <span>{name}</span>
+              {topic && !strong ? <a href={practiceHref(locale, topic.courseId, t.topicId)}>{name}</a> : <span>{name}</span>}
               <progress value={percent(t.mastery)} max={100} aria-label={name} />
               <span>{m.mastery(percent(t.mastery))}</span>
             </li>
@@ -169,6 +171,8 @@ interface PageProps {
 
 export function DashboardPage({ locale, dashboard, next, slow, busy, catalog, nextHeading, onLater }: PageProps) {
   const m = dashboardMessages(locale);
+  const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
+  const topic = typeof next === 'object' && next?.topicId ? topics?.get(next.topicId)?.title : undefined;
   if (dashboard === 'signedOut') return <SignInPrompt locale={locale} />;
   return (
     <div className="qm-dash">
@@ -185,7 +189,7 @@ export function DashboardPage({ locale, dashboard, next, slow, busy, catalog, ne
         </h2>
         {typeof next === 'object' && next !== null ? (
           <>
-            <p>{next.reason[locale]}</p>
+            <p>{topic === undefined ? next.reason[locale] : `${next.reason[locale]}: ${topic}`}</p>
             <p className="qm-actions">
               <a className="qm-button" href={studyHref(locale, next)}>
                 {m.start}
@@ -209,13 +213,12 @@ export function DashboardPage({ locale, dashboard, next, slow, busy, catalog, ne
         </svg>
       </section>
       )}
-      {typeof dashboard === 'object' ? <Insights dashboard={dashboard} catalog={catalog} locale={locale} m={m} /> : null}
+      {typeof dashboard === 'object' ? <Insights dashboard={dashboard} topics={topics} locale={locale} m={m} /> : null}
     </div>
   );
 }
 
-function Insights({ dashboard, catalog, locale, m }: { dashboard: Dashboard; catalog: Loaded<Catalog>; locale: Locale; m: DashboardMessages }) {
-  const names = catalog.state === 'ok' ? topicNames(catalog.data) : undefined;
+function Insights({ dashboard, topics, locale, m }: { dashboard: Dashboard; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
   const { progress, strengths, weaknesses, studyHabits, streak } = dashboard;
   return (
     <>
@@ -250,8 +253,8 @@ function Insights({ dashboard, catalog, locale, m }: { dashboard: Dashboard; cat
           </div>
         </dl>
       </section>
-      <Topics heading={m.strengths} items={strengths} names={names} m={m} strong />
-      <Topics heading={m.weaknesses} items={weaknesses} names={names} m={m} />
+      <Topics heading={m.strengths} items={strengths} topics={topics} locale={locale} m={m} strong />
+      <Topics heading={m.weaknesses} items={weaknesses} topics={topics} locale={locale} m={m} />
     </>
   );
 }

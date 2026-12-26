@@ -87,7 +87,11 @@ describe('applyExerciseAttempt', () => {
     const { tx, calls, find } = fakeTx(known);
     expect(await applyExerciseAttempt(tx, attempt({ attemptNo: 2 }), AT)).toBeUndefined();
     expect(find('adaptive.habits')?.values).toEqual([USER, AT, 90]);
-    expect(calls.filter((c) => c.text.includes('adaptive.mastery') || c.text.includes('adaptive.topic_items'))).toEqual([]);
+    expect(find('insert into adaptive.attempted_exercises')?.values).toEqual([USER, EX]);
+    // The only write to mastery is the time of the practice, for a due review; never the value.
+    const mastery = calls.filter((c) => c.text.includes('adaptive.mastery') || c.text.includes('adaptive.topic_items'));
+    expect(mastery.map((c) => c.values)).toEqual([[USER, [T1, T2], AT]]);
+    expect(mastery[0]?.text).toMatch(/set source_event_at = greatest\(source_event_at, \$3::timestamptz\) where/);
   });
 
   it('scores partial credit by the share of points', async () => {

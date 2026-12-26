@@ -22,7 +22,7 @@ interface Check {
   resumed?: boolean;
 }
 
-function ExerciseItem({ exercise, n, locale, m, latest }: { exercise: Exercise; n: number; locale: Locale; m: ExerciseMessages; latest: Attempt | undefined }) {
+export function ExerciseItem({ exercise, n, locale, m, latest, onShown }: { exercise: Exercise; n: number; locale: Locale; m: ExerciseMessages; latest: Attempt | undefined; onShown?: (shown: Shown) => void }) {
   const e = examMessages(locale);
   // The unsent answer is kept on this device, so a reload loses nothing (README §9).
   const scope = `exercise:${exercise.exerciseId}`;
@@ -73,6 +73,7 @@ function ExerciseItem({ exercise, n, locale, m, latest }: { exercise: Exercise; 
     clearLocal(scope);
     const shown = shownOf(submitted);
     setCheck({ shown });
+    onShown?.(shown);
     if (shown.attemptId !== undefined && isGrading(shown.status)) follow(shown.attemptId);
   }
 

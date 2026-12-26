@@ -13,14 +13,14 @@ const url = process.env['QMATH_TEST_DATABASE_URL'];
 const NOW_MS = Date.now();
 const COURSE = id(1);
 const [T1, T2, T3] = [id(11), id(12), id(13)];
-const [E1, E2, L1] = [id(21), id(22), id(23)];
+const [E1, E2, L1, E3] = [id(21), id(22), id(23), id(24)];
 
 const claimsOf = (token: string) => JSON.parse(Buffer.from(token.split('.')[1] as string, 'base64url').toString()) as Record<string, unknown>;
 
 /**
- * Drives the real engine through the consumer: a course with two exercises and a lesson, one wrong answer on T1 and two
- * right answers on T2, a streak, then the nightly reconciliation. Result: T1 weak, T2 strong, recommendations E1
- * (WEAK_TOPIC) then L1 (NEXT_LESSON).
+ * Drives the real engine through the consumer: a course with three exercises and a lesson, one wrong answer on T1 and two
+ * right answers on T2, a streak, then the nightly reconciliation. Result: T1 weak, T2 strong, recommendations E3
+ * (WEAK_TOPIC, the exercise on T1 not attempted yet) then L1 (NEXT_LESSON).
  */
 async function seed(owner: pg.Client, db: ModuleDb, student: SignedIn) {
   const { consume } = consumerFor(db, NOW_MS);
@@ -29,10 +29,10 @@ async function seed(owner: pg.Client, db: ModuleDb, student: SignedIn) {
     event('content.published', { itemId, itemType, courseId: COURSE, topicIds, version: 1 });
   const attempt = (exerciseId: string, topicId: string, score: number) =>
     event('exercise.attempted', { userId: student.uid, exerciseId, lessonId: L1, topicIds: [topicId], score, maxScore: 1, correct: score === 1, durationSec: 120 });
-  for (const e of [published(E1, 'exercise', [T1]), published(E2, 'exercise', [T2]), published(L1, 'lesson', [T3])]) await send(owner, e);
+  for (const e of [published(E1, 'exercise', [T1]), published(E2, 'exercise', [T2]), published(E3, 'exercise', [T1]), published(L1, 'lesson', [T3])]) await send(owner, e);
   for (const e of [attempt(E1, T1, 0), attempt(E2, T2, 1), attempt(E2, T2, 1)]) await send(owner, e);
   await send(owner, event('study.streak.updated', { userId: student.uid, currentDays: 3, longestDays: 9, date: '2026-12-15' }));
-  expect((await consume()).body).toMatchObject({ read: 7, handled: 7, failed: 0 });
+  expect((await consume()).body).toMatchObject({ read: 8, handled: 8, failed: 0 });
   const dbNow = (await owner.query<{ ms: number }>('select floor(extract(epoch from now()) * 1000)::float8 as ms')).rows[0]?.ms as number;
   expect(await reconcileDashboards(db, { now: dbNow })).toMatchObject({ rebuilt: 1, failed: 0 });
 }
@@ -82,14 +82,14 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
         weaknesses: [{ topicId: T1 }],
         studyHabits: { activeDaysLast30: 1, avgSessionMin: 2 },
         streak: { current: 3, longest: 9 },
-        topRecommendation: { type: 'exercise', id: E1, reasonCode: 'WEAK_TOPIC' },
+        topRecommendation: { type: 'exercise', id: E3, reasonCode: 'WEAK_TOPIC', topicId: T1 },
       });
 
       const recs = await call(api.listRecommendations, '/recommendations', { token: t });
       expect(contractErrors('RecommendationList', recs.body)).toEqual([]);
       const items = (recs.body as { items: { recommendationId: string; id: string; reasonCode: string; reason: object }[] }).items;
       expect(items.map((r) => [r.id, r.reasonCode])).toEqual([
-        [E1, 'WEAK_TOPIC'],
+        [E3, 'WEAK_TOPIC'],
         [L1, 'NEXT_LESSON'],
       ]);
       expect(items[0]?.reason).toEqual({ en: expect.any(String), sv: expect.any(String) });
@@ -103,26 +103,24 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       expect((await call(api.getMastery, `/mastery?courseId=${id(999)}`, { token: t })).body).toEqual({ courseId: id(999), items: [] });
       await expect(call(api.getMastery, '/mastery?courseId=nope', { token: t })).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
 
-      // Practice sets need premium from the module's own tier copy; a forged qm:tier claim does not count.
-      const set = { courseId: COURSE, size: 2, focus: 'weak' };
-      const premiumClaim = signToken({ ...claimsOf(t), 'qm:tier': 'premium' });
-      await expect(call(api.createPracticeSet, '/practice-sets', { token: premiumClaim, body: set })).rejects.toMatchObject({ status: 403, code: 'TIER_REQUIRED' });
+      // Practice sets are free (ADR-0055). E3 was never attempted, so it comes first.
+      const set = { courseId: COURSE, size: 3, focus: 'weak' };
       const { consume } = consumerFor(db, NOW_MS);
-      await send(owner, event('subscription.changed', { userId: a.uid, tier: 'premium', status: 'active' }));
-      expect((await consume()).body).toMatchObject({ handled: 1 });
       const practice = await call(api.createPracticeSet, '/practice-sets', { token: t, body: set, key: id(31) });
       expect(contractErrors('PracticeSet', practice.body)).toEqual([]);
-      expect(practice.body).toEqual({ itemIds: [E1, E2] });
+      expect(practice.body).toEqual({ itemIds: [E3, E1, E2], unattemptedCount: 1 });
+      const oneTopic = await call(api.createPracticeSet, '/practice-sets', { token: t, body: { ...set, topicId: T2 } });
+      expect(oneTopic.body).toEqual({ itemIds: [E2], unattemptedCount: 0 });
       expect(await call(api.createPracticeSet, '/practice-sets', { token: t, body: set, key: id(31) })).toEqual(practice);
       await expect(call(api.createPracticeSet, '/practice-sets', { token: t, body: { ...set, size: 1 }, key: id(31) })).rejects.toMatchObject({
         status: 409,
         code: 'IDEMPOTENCY_KEY_REUSED',
       });
-      for (const bad of [{ ...set, size: 0 }, { ...set, focus: 'all' }, { ...set, extra: 1 }, { size: 2, focus: 'weak' }]) {
+      for (const bad of [{ ...set, size: 0 }, { ...set, focus: 'all' }, { ...set, extra: 1 }, { ...set, topicId: 'x' }, { size: 2, focus: 'weak' }]) {
         await expect(call(api.createPracticeSet, '/practice-sets', { token: t, body: bad })).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
       }
 
-      // Dismiss for good, then snooze: both hide the item, and a later re-rank does not bring E1 back.
+      // Dismiss for good, then snooze: both hide the item, and a later re-rank does not bring E3 back.
       const [weak, lesson] = items as [(typeof items)[0], (typeof items)[0]];
       const dismiss = (recommendationId: string, body: object, key?: string) =>
         call(api.dismissRecommendation, `/recommendations/${recommendationId}/dismiss`, { token: t, body, params: { recommendationId }, ...(key ? { key } : {}) });
@@ -179,15 +177,14 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       await seed(owner, db, a);
       const token = a.token();
       const { consume } = consumerFor(db, NOW_MS);
-      await send(owner, event('subscription.changed', { userId: a.uid, tier: 'premium', status: 'active' }));
-      await send(owner, event('content.unpublished', { itemId: E1, itemType: 'exercise', version: 1 }, { occurredAt: new Date(NOW_MS + 1000) }));
-      expect((await consume()).body).toMatchObject({ handled: 2, failed: 0 });
+      await send(owner, event('content.unpublished', { itemId: E3, itemType: 'exercise', version: 1 }, { occurredAt: new Date(NOW_MS + 1000) }));
+      expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
 
-      expect((await owner.query('select 1 from adaptive.recommendations where user_id = $1 and item_id = $2', [a.uid, E1])).rows).toHaveLength(1);
+      expect((await owner.query('select 1 from adaptive.recommendations where user_id = $1 and item_id = $2', [a.uid, E3])).rows).toHaveLength(1);
       expect((await call(api.getDashboard, '/dashboard', { token })).body).toMatchObject({ topRecommendation: { id: L1, courseId: COURSE } });
       expect((await call(api.listRecommendations, '/recommendations', { token })).body).toMatchObject({ items: [{ id: L1 }] });
       const set = await call(api.createPracticeSet, '/practice-sets', { token, body: { courseId: COURSE, size: 2, focus: 'weak' } });
-      expect(set.body).toEqual({ itemIds: [E2] });
+      expect(set.body).toEqual({ itemIds: [E1, E2], unattemptedCount: 0 });
     } finally {
       await rollback();
     }

@@ -137,6 +137,15 @@
   gap: var(--qm-space-2);
 }
 
+.qm-dash-topics a {
+  justify-self: start;
+  padding-block: 0.625rem;
+}
+
+.qm-dash-topics li:has(a) {
+  align-items: center;
+}
+
 .qm-dash-topics span:last-child {
   color: var(--qm-muted);
 }

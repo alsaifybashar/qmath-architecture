@@ -25,6 +25,15 @@ describe('the next step on the dashboard', () => {
     expect(html({ next: rec('R1') })).not.toContain('NEXT STEP');
   });
 
+  it('names the topic of a recommendation and leads to its practice, also without the catalogue', () => {
+    const weak = { ...rec('R1'), type: 'exercise', topicId: 'T1' };
+    const catalog = { state: 'ok', data: { locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Limits' }] }] } } as const;
+    expect(html({ next: weak, catalog: catalog as never })).toContain('Because R1: Limits');
+    const bare = html({ next: weak });
+    expect(bare).toContain('<p>Because R1</p>');
+    expect(bare).toContain('href="/en/practice/C/T1"');
+  });
+
   it('is there with the adaptive module down', () => {
     const page = html({ dashboard: 'failed' });
     expect(page).toContain(m.hidden);

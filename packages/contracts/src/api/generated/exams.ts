@@ -28,7 +28,7 @@ export interface paths {
         /** Exam attempt history */
         get: operations["listExams"];
         put?: never;
-        /** Start an exam from a template or a practice set. Creates the auto-submit schedule and emits exam.started */
+        /** Start an exam from a template. Creates the auto-submit schedule and emits exam.started */
         post: operations["startExam"];
         delete?: never;
         options?: never;
@@ -310,6 +310,10 @@ export interface components {
         };
         ExamStart: {
             mode: components["schemas"]["ExamMode"];
+            /**
+             * @deprecated
+             * @description Always refused with 400 VALIDATION_FAILED. A practice set is solved as single exercises (ADR-0055).
+             */
             practiceSet?: {
                 itemIds: components["schemas"]["Id"][];
             };

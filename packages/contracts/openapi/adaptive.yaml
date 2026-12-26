@@ -63,8 +63,8 @@ paths:
   /v1/practice-sets:
     post:
       operationId: createPracticeSet
-      summary: Select exercise IDs to pass to POST /exams/v1/exams
-      x-qmath-auth: student+tier
+      summary: Select exercises to practise one by one with POST /exams/v1/exercises/{exerciseId}/attempts (ADR-0055)
+      x-qmath-auth: student
       parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
@@ -99,6 +99,7 @@ components:
         courseId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'The course of the item.' }
         reasonCode: { type: string }
         reason: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'The topic an exercise is recommended for. Absent for other items.' }
     RecommendationList:
       type: object
       required: [items]
@@ -154,10 +155,15 @@ components:
       additionalProperties: false
       properties:
         courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'Only exercises on this topic of the course.' }
         size: { type: integer, minimum: 1, maximum: 50 }
         focus: { type: string, enum: [weak, mixed] }
     PracticeSet:
       type: object
-      required: [itemIds]
+      required: [itemIds, unattemptedCount]
       properties:
-        itemIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' } }
+        itemIds:
+          type: array
+          description: 'Exercises the student has not attempted come first. The list can hold exercises the student cannot open (premium); GET /content/v1/exercises leaves those out.'
+          items: { $ref: 'shared.yaml#/components/schemas/Id' }
+        unattemptedCount: { type: integer, minimum: 0, description: 'How many of itemIds, from the first, the student has not attempted.' }

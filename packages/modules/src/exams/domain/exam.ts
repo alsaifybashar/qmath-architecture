@@ -22,8 +22,8 @@ export function parseExamStart(input: unknown): { mode: ExamMode; templateId: st
     .filter((name) => !['mode', 'templateId', 'practiceSet'].includes(name))
     .map((path) => ({ path, message: 'Unknown field' }));
   if (body['mode'] !== 'timed' && body['mode'] !== 'adaptive') errors.push({ path: 'mode', message: 'Must be timed or adaptive' });
-  // shortcut: practice-set exams need a duration rule and an exam.started without templateId; add them in EXM-02c.
-  if ('practiceSet' in body) errors.push({ path: 'practiceSet', message: 'Practice-set exams are not available yet' });
+  // Deprecated and never accepted: a practice set is solved as single exercises (ADR-0055).
+  if ('practiceSet' in body) errors.push({ path: 'practiceSet', message: 'Not accepted: solve a practice set as single exercises' });
   else if (typeof body['templateId'] !== 'string' || !ULID.test(body['templateId'])) errors.push({ path: 'templateId', message: 'Must be a ULID' });
   if (errors.length > 0) throw problems.validationFailed(errors);
   return { mode: body['mode'] as ExamMode, templateId: body['templateId'] as string };
@@ -57,7 +57,7 @@ export function gradingStatusOf(statuses: readonly (ItemStatus | null)[]): Gradi
 }
 
 /**
- * The pass mark of an attempt without a template (practice sets, EXM-02c). A template attempt uses the template's own
+ * The pass mark of an attempt without a template (none starts today, ADR-0055). A template attempt uses the template's own
  * `pass_ratio` (ADR-0045 §3), and an attempt cannot start from a template without one.
  */
 export const DEFAULT_PASS_RATIO = 0.5;

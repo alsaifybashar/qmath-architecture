@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import '../../../../features/dashboard/dashboard.css';
 import { ModuleGate } from '../../../../components/shell/module-gate';
@@ -5,7 +6,14 @@ import { shellMessages } from '../../../../components/shell/messages';
 import { DashboardView, MaintenanceNextStep } from '../../../../features/dashboard/dashboard-view';
 import { isLocale } from '../../../../i18n/config';
 
-export default async function DashboardPage({ params }: { params: Promise<{ locale: string }> }) {
+type Params = { params: Promise<{ locale: string }> };
+
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
+  const { locale } = await params;
+  return isLocale(locale) ? { title: { absolute: `${shellMessages(locale).sections.dashboard} · Qmath` } } : {};
+}
+
+export default async function DashboardPage({ params }: Params) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const { maintenanceHeading, maintenanceBody, sections } = shellMessages(locale);
