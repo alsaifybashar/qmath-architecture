@@ -10,7 +10,7 @@ The files do not hold the course title: create the course in the console with th
 
 | File | Holds |
 |---|---|
-| `lesson-1.txt` | Lesson 1.1 with a graph, a worked example and four exercises |
-| `lesson-2.txt` | Lesson 1.2 with a worked example and four exercises |
+| `lesson-1.txt` | Lesson 1.1 with a graph, a worked example, a formula for the formula sheet and four exercises |
+| `lesson-2.txt` | Lesson 1.2 with a worked example, a formula for the formula sheet and four exercises |
 | `exam-questions.txt` | Five exam questions |
 | `exam.txt` | The exam, which draws all five questions in random order |

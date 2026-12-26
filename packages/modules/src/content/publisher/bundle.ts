@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { formulasOf } from '@qmath/render';
 import MarkdownIt from 'markdown-it';
 import { toLesson, toOutline, type Locale, type OutlineCourse } from '../domain/catalog.js';
 import type { QuestionPackRow } from '../domain/question.js';
@@ -114,13 +115,39 @@ export interface OutlineLesson {
   content_hash: string;
 }
 
-/** The static outline also tells the client where each lesson bundle is, as `bundlePath` under `/content/v1/`. */
+const lessonFormulas = ({ body }: OutlineLesson) => {
+  const markdown = (body as { markdown?: unknown } | null)?.markdown;
+  return typeof markdown === 'string' ? formulasOf(markdown) : '';
+};
+
+/**
+ * The static outline also tells the client where each lesson bundle is, as `bundlePath` under `/content/v1/`, and with
+ * `formulas` that the course has a formula sheet.
+ */
 export function buildOutline(locale: Locale, course: OutlineCourse, rows: readonly OutlineLesson[]) {
   const outline = toOutline(locale, course, rows);
   const paths = new Map(rows.map((r) => [r.lesson_id, bundleUrlPath(r.premium, lessonBundlePath(locale, course.id, r.content_hash, r.lesson_id))]));
   return {
     ...outline,
+    ...(rows.some((r) => lessonFormulas(r) !== '') ? { formulas: true } : {}),
     chapters: outline.chapters.map((c) => ({ ...c, lessons: c.lessons.map((l) => ({ ...l, bundlePath: paths.get(l.lessonId) })) })),
+  };
+}
+
+/**
+ * The public formula sheet of a course: the marked formulas of its free lessons, in the outline's order. Of premium
+ * lessons it says only that they have some.
+ */
+export function buildFormulas(locale: Locale, course: OutlineCourse, rows: readonly OutlineLesson[]) {
+  const { courseId, title, chapters } = toOutline(locale, course, rows);
+  const formulas = new Map(rows.map((r) => [r.lesson_id, lessonFormulas(r)]));
+  const lessons = chapters.flatMap((c) => c.lessons).map((l) => ({ ...l, markdown: formulas.get(l.lessonId) ?? '' })).filter((l) => l.markdown !== '');
+  return {
+    locale,
+    courseId,
+    title,
+    lessons: lessons.filter((l) => !l.premium).map((l) => ({ lessonId: l.lessonId, title: l.title, markdown: l.markdown })),
+    premiumFormulas: lessons.some((l) => l.premium),
   };
 }
 

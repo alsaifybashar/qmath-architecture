@@ -19,12 +19,14 @@ Med deriveringsreglerna slipper vi gå tillbaka till definitionen varje gång.
 
 ## Räkneregler
 
+:::formula Deriveringsregler
 Låt $f$ och $g$ vara deriverbara och $c$ en konstant.
 
 - **Summa och konstant:** $(f+g)' = f'+g'$ och $(cf)' = cf'$
 - **Produktregeln:** $(fg)' = f'g+fg'$
 - **Kvotregeln:** $\left(\frac{f}{g}\right)' = \frac{f'g-fg'}{g^2}$, där $g \neq 0$
 - **Kedjeregeln:** derivatan av $f(g(x))$ är $f'(g(x)) \cdot g'(x)$
+:::
 
 Faktorn $g'(x)$ i kedjeregeln kallas *inre derivatan*. Den är lätt att glömma.
 
@@ -65,12 +67,14 @@ With the differentiation rules, we do not have to go back to the definition ever
 
 ## Rules
 
+:::formula Differentiation rules
 Let $f$ and $g$ be differentiable and $c$ a constant.
 
 - **Sum and constant:** $(f+g)' = f'+g'$ and $(cf)' = cf'$
 - **Product rule:** $(fg)' = f'g+fg'$
 - **Quotient rule:** $\left(\frac{f}{g}\right)' = \frac{f'g-fg'}{g^2}$, where $g \neq 0$
 - **Chain rule:** the derivative of $f(g(x))$ is $f'(g(x)) \cdot g'(x)$
+:::
 
 The factor $g'(x)$ in the chain rule is called the *inner derivative*. It is easy to forget.
 

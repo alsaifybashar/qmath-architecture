@@ -4,10 +4,10 @@ import type { Locale } from '../../i18n/config';
 type Schemas = ContentComponents['schemas'];
 export type Catalog = Schemas['Catalog'];
 export type Lesson = Schemas['Lesson'];
-// The publisher adds `bundlePath` to each outline lesson (packages/modules/src/content/publisher/bundle.ts); the
-// contract's LessonSummary does not list it yet.
+// The publisher adds `bundlePath` to each outline lesson, and `formulas` when the course has a formula sheet (packages/modules/src/content/publisher/bundle.ts); the
+// contract does not list them yet.
 export type OutlineLesson = Schemas['LessonSummary'] & { bundlePath?: string };
-export type Outline = Omit<Schemas['CourseOutline'], 'chapters'> & { chapters: (Omit<Schemas['Chapter'], 'lessons'> & { lessons: OutlineLesson[] })[] };
+export type Outline = Omit<Schemas['CourseOutline'], 'chapters'> & { chapters: (Omit<Schemas['Chapter'], 'lessons'> & { lessons: OutlineLesson[] })[]; formulas?: boolean };
 
 /** `missing`: there is no such file, so checking the connection does not help. */
 export type Loaded<T> = { state: 'loading' } | { state: 'ok'; data: T } | { state: 'premium' } | { state: 'error'; missing?: true };
