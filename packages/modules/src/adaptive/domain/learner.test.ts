@@ -105,6 +105,29 @@ describe('selectPracticeItems', () => {
     expect(selectPracticeItems(items, mastery, none, { ...course, topicId: 't1' }, fixed)).toEqual(['E2', 'E3', 'E1']);
   });
 
+  describe('with more new exercises than fit', () => {
+    const items = Array.from({ length: 200 }, (_, i) => item(`E${String(i).padStart(3, '0')}`, 't1'));
+    const ids = items.map((i) => i.item_id);
+    const attempted = new Map([['E000', past(true, 1)]]);
+
+    it.each([{}, { topicId: 't1' }])('ends with random ones from further on, and holds no repeat %o', (topic) => {
+      const pick = () => selectPracticeItems(items, new Map(), attempted, { ...course, ...topic }, Math.random);
+      const picked = pick();
+      expect(new Set(picked).size).toBe(50);
+      expect(picked).not.toContain('E000');
+      if ('topicId' in topic) return;
+      expect(picked.slice(0, 40)).toEqual(ids.slice(1, 41));
+      expect(picked.slice(40).every((id) => id > 'E040')).toBe(true);
+      expect(pick().slice(40)).not.toEqual(picked.slice(40));
+    });
+
+    it('keeps the order when they just fit, and in a set of fewer than ten', () => {
+      expect(selectPracticeItems(items.slice(0, 51), new Map(), attempted, course, Math.random)).toEqual(ids.slice(1, 51));
+      expect(selectPracticeItems(items, new Map(), attempted, { ...course, size: 9 }, Math.random)).toEqual(ids.slice(1, 10));
+      expect(selectPracticeItems(items, new Map(), attempted, { ...course, size: 10 }, Math.random).slice(0, 8)).toEqual(ids.slice(1, 9));
+    });
+  });
+
   it('never picks more than exist', () => {
     expect(selectPracticeItems([], new Map(), none, course, fixed)).toEqual([]);
     expect(selectPracticeItems([item('E1', 't1')], new Map(), none, course, fixed)).toEqual(['E1']);

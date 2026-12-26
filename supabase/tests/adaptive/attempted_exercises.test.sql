@@ -4,8 +4,9 @@ select plan(19);
 select has_table('adaptive', 'attempted_exercises', 'adaptive.attempted_exercises exists');
 select has_column('adaptive', 'attempted_exercises', c, format('it has %s', c))
 from unnest(array['tenant_id', 'class_id', 'created_at', 'updated_at']) as c;
-select col_type_is('adaptive', 'attempted_exercises', c, 'timestamp with time zone', format('%s is a time', c)),
-       col_is_null('adaptive', 'attempted_exercises', c, format('%s can be empty, as for answers from before it', c))
+select col_type_is('adaptive', 'attempted_exercises', c, 'timestamp with time zone', format('%s is a time', c))
+from unnest(array['last_wrong_at', 'last_right_at']) as c;
+select col_is_null('adaptive', 'attempted_exercises', c, format('%s can be empty, as for answers from before it', c))
 from unnest(array['last_wrong_at', 'last_right_at']) as c;
 select has_column('adaptive', 'recommendations', 'topic_id', 'a recommendation can name its topic');
 select policies_are('adaptive', 'attempted_exercises', array['attempted_exercises_system', 'attempted_exercises_own_read']);

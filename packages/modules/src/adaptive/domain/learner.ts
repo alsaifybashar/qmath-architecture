@@ -95,9 +95,17 @@ function inCourseOrder<T extends { id: string; topicIds: readonly string[] }>(fr
 const repeatGroup = ({ needsRepeat, lastAt }: PastAnswers) => (needsRepeat ? 0 : lastAt === null ? 1 : 2);
 
 /**
+ * The part of a set that is kept for new exercises from further on: content may leave out all of the first ones (premium, or not
+ * in this language), which this module does not know. A set of fewer than 10 has none, so its first ones stay as they are.
+ */
+const FURTHER_ON = 0.2;
+const MIN_SIZE_FURTHER_ON = 10;
+
+/**
  * Picks `size` exercises, those never attempted before all others (ADR-0055). `weak` takes the new ones by `inCourseOrder`, or
  * on one topic those whose weakest topic has the lowest mastery. After them come the repeats: what went wrong, then the
- * rest, each the longest ago first. `mixed` takes half by the lowest mastery and fills the rest at random. Ties and the
+ * rest, each the longest ago first. When more new ones exist than fit, the last places go to random ones from further on
+ * (`FURTHER_ON`). `mixed` takes half by the lowest mastery and fills the rest at random. Ties and the
  * random half use `random` (0 ≤ x < 1).
  */
 export function selectPracticeItems(
@@ -116,17 +124,22 @@ export function selectPracticeItems(
       tie: random(),
     }))
     .sort((a, b) => a.seen - b.seen || a.score - b.score || a.tie - b.tie);
+  const shuffled = (rest: typeof scored) => rest.map((s) => ({ ...s, tie: random() })).sort((a, b) => a.seen - b.seen || a.tie - b.tie);
   if (focus === 'mixed') {
     const half = Math.ceil(size / 2);
-    const rest = scored.slice(half).map((s) => ({ ...s, tie: random() })).sort((a, b) => a.seen - b.seen || a.tie - b.tie);
-    return [...scored.slice(0, half), ...rest].slice(0, size).map((s) => s.id);
+    return [...scored.slice(0, half), ...shuffled(scored.slice(half))].slice(0, size).map((s) => s.id);
   }
-  const fresh = scored.filter((s) => s.seen === 0);
+  const unseen = scored.filter((s) => s.seen === 0);
+  const fresh = topicId === undefined ? inCourseOrder(unseen, mastery) : unseen;
+  if (fresh.length > size && size >= MIN_SIZE_FURTHER_ON) {
+    const first = size - Math.floor(size * FURTHER_ON);
+    return [...fresh.slice(0, first), ...shuffled(fresh.slice(first))].slice(0, size).map((s) => s.id);
+  }
   const repeats = scored
     .flatMap(({ id }) => {
       const past = attempted.get(id);
       return past ? [{ id, group: repeatGroup(past), at: past.lastAt?.getTime() ?? 0 }] : [];
     })
     .sort((a, b) => a.group - b.group || a.at - b.at);
-  return [...(topicId === undefined ? inCourseOrder(fresh, mastery) : fresh), ...repeats].slice(0, size).map((s) => s.id);
+  return [...fresh, ...repeats].slice(0, size).map((s) => s.id);
 }
