@@ -4,6 +4,7 @@ export interface DashboardMessages {
   studyNext: string;
   start: string;
   later: string;
+  findingNext: string;
   noRecommendation: string;
   toCourses: string;
   nextLesson: (title: string) => string;
@@ -34,6 +35,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     studyNext: 'Study next',
     start: 'Start',
     later: 'Remind me tomorrow',
+    findingNext: 'Finding your next step…',
     noRecommendation: 'Choose a course to study next.',
     toCourses: 'See the courses',
     nextLesson: (title) => `Next lesson: ${title}`,
@@ -62,6 +64,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     studyNext: 'Plugga härnäst',
     start: 'Börja',
     later: 'Påminn mig i morgon',
+    findingNext: 'Letar upp ditt nästa steg…',
     noRecommendation: 'Välj en kurs att plugga härnäst.',
     toCourses: 'Se kurserna',
     nextLesson: (title) => `Nästa lektion: ${title}`,

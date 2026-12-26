@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import type { Locale } from '../../i18n/config';
 import { isLesson, isOutline, loadBundle, outlinePath, type Catalog, type Loaded } from '../lessons/bundles';
 import { lessonsOf, loadCourseCounts, loadDoneLessons } from '../lessons/progress';
@@ -72,19 +72,31 @@ export function StepView({ step, locale, m }: { step: Step; locale: Locale; m: D
   );
 }
 
-/** Links to the course list at once, and to something better when the static content and then the progress arrive. */
-export function NextStep({ catalog, locale, m }: { catalog: Loaded<Catalog>; locale: Locale; m: DashboardMessages }) {
-  const [step, setStep] = useState(COURSES);
+/** After this long the card links to the course list, so that a student never waits for the static content or the progress. */
+const STEP_MS = 1_000;
+
+/** The next step, or the course list when it is not found in time. What it once shows stays, so nothing moves under a click. */
+export function NextStep({ catalog, locale, m, onShown }: { catalog: Loaded<Catalog>; locale: Locale; m: DashboardMessages; onShown?: (() => void) | undefined }) {
+  const [step, setStep] = useState<Step>();
   const courses = catalog.state === 'ok' ? catalog.data.courses : undefined;
+  const failed = catalog.state !== 'ok' && catalog.state !== 'loading';
+  useEffect(() => {
+    const timer = setTimeout(() => setStep((shown) => shown ?? COURSES), failed ? 0 : STEP_MS);
+    return () => clearTimeout(timer);
+  }, [failed]);
   useEffect(() => {
     if (courses === undefined) return;
     let live = true;
     void findNextStep(locale, courses).then((found) => {
-      if (live) setStep(found);
+      if (live) setStep((shown) => shown ?? found);
     });
     return () => {
       live = false;
     };
   }, [courses, locale]);
-  return <StepView step={step} locale={locale} m={m} />;
+  const shown = step !== undefined;
+  useLayoutEffect(() => {
+    if (shown) onShown?.();
+  }, [shown, onShown]);
+  return step ? <StepView step={step} locale={locale} m={m} /> : <p role="status">{m.findingNext}</p>;
 }

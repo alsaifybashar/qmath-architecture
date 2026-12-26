@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import type { Loaded, Outline } from '../lessons/bundles';
+import type { Catalog, Loaded, Outline } from '../lessons/bundles';
 import { call, firstOpen, openNext, openReviews, progressLine, studyHref, topicsById, type Recommendation } from './api';
 import { Progress, ReviewToday, Topics } from './dashboard-view';
 import { dashboardMessages } from './messages';
@@ -71,6 +71,13 @@ describe('Topics', () => {
     expect(render(topics, true)).not.toContain('<a ');
   });
 
+  it('does not link a topic without an exercise in this language, unless a recommendation names one the student can open', () => {
+    const topics = topicsById({ courses: [{ courseId: 'B', title: 'B', premium: false, topics: [{ topicId: 'T1', title: 'Gränsvärden', hasExercises: false }] }] } as never);
+    expect(render(topics)).not.toContain('<a ');
+    expect(render(topics)).toContain('Gränsvärden');
+    expect(renderToStaticMarkup(<Topics heading="x" items={[{ topicId: 'T1', mastery: 0.1 }]} topics={topics} open={['T1']} locale="sv" m={m} />)).toContain('href="/sv/practice/B/T1"');
+  });
+
   it('skips malformed topics', () => {
     const topics = [null, { topicId: 'T1', title: { en: 'x' } }, { topicId: 'T2', title: 'Derivator' }];
     expect(topicsById({ courses: [{ courseId: 'C', topics }, { topics: 'x' }] } as never)).toEqual(new Map([['T2', { title: 'Derivator', courseId: 'C' }]]));
@@ -128,7 +135,7 @@ describe('openReviews', () => {
 });
 
 describe('recommendations that open in the language of the student', () => {
-  const rec = (type: string, id: string, courseId = 'C') => ({ recommendationId: `R-${id}`, type, id, courseId, reasonCode: 'X', reason: { en: 'x', sv: 'x' } }) as Recommendation;
+  const rec = (type: string, id: string, courseId = 'C') => ({ recommendationId: `R-${id}`, type, id, courseId, ...(type === 'exercise' ? { topicId: 'T' } : {}), reasonCode: 'X', reason: { en: 'x', sv: 'x' } }) as Recommendation;
   const course = (...lessonIds: string[]): Loaded<Outline> => ({ state: 'ok', data: { courseId: 'C', title: 'C', chapters: [{ chapterId: 'K', title: 'K', lessons: lessonIds.map((lessonId) => ({ lessonId, title: lessonId, premium: false })) }] } });
   const gone: Loaded<Outline> = { state: 'error', missing: true };
   const failed: Loaded<Outline> = { state: 'error' };
@@ -139,7 +146,10 @@ describe('recommendations that open in the language of the student', () => {
     ),
     outline: vi.fn(async (_locale: string, courseId: string) => outlines[courseId] ?? gone),
   });
-  const first = async (items: Recommendation[], read: ReturnType<typeof content>) => (await firstOpen(items, 'en', undefined, read))?.id;
+  const catalogOf = (hasExercises?: boolean, courseId = 'C') =>
+    Promise.resolve({ state: 'ok', data: { locale: 'en', courses: [{ courseId, title: 'C', premium: false, topics: [{ topicId: 'T', title: 'T', ...(hasExercises === undefined ? {} : { hasExercises }) }] }] } } as Loaded<Catalog>);
+  const none = catalogOf(false);
+  const first = async (items: Recommendation[], read: ReturnType<typeof content>, catalog = none) => (await firstOpen(items, 'en', catalog, undefined, read))?.id;
 
   it('passes offline lessons and exercises, and a course with no outline', async () => {
     const read = content(['E2'], { C: course('L2') });
@@ -147,6 +157,18 @@ describe('recommendations that open in the language of the student', () => {
     expect(await first([rec('exercise', 'E1'), rec('exercise', 'E2')], read)).toBe('E2');
     expect(await first([rec('exercise', 'E1'), rec('lesson', 'L1')], read)).toBeUndefined();
     expect(await first([rec('lesson', 'L1')], content([], { C: course() }))).toBeUndefined();
+  });
+
+  it.each<[string, Promise<Loaded<Catalog>>, boolean]>([
+    ['has another exercise in the topic', catalogOf(true), true],
+    ['is older than hasExercises', catalogOf(), true],
+    ['has no topics', Promise.resolve({ state: 'ok', data: { locale: 'en', courses: [{ courseId: 'C', title: 'C', premium: false }] } }), true],
+    ['failed', Promise.resolve({ state: 'error' }), true],
+    ['has no exercise in the topic', catalogOf(false), false],
+    ['does not list the course', catalogOf(true, 'D'), false],
+  ])('an exercise that content does not serve, when the catalogue %s', async (_, catalog, opens) => {
+    expect(await first([rec('exercise', 'E1')], content([]), catalog)).toBe(opens ? 'E1' : undefined);
+    expect(await first([rec('exercise', 'E1')], content(['E1']), catalog)).toBe('E1');
   });
 
   it('asks for each outline and for the exercises only once', async () => {
@@ -168,7 +190,8 @@ describe('recommendations that open in the language of the student', () => {
     const hang = (_: unknown, init?: RequestInit) => new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
     vi.stubGlobal('fetch', hang);
     try {
-      for (const item of [rec('lesson', 'L1'), rec('exercise', 'E1')]) expect(await firstOpen([item], 'en', AbortSignal.timeout(10))).toBe(item);
+      for (const item of [rec('lesson', 'L1'), rec('exercise', 'E1')]) expect(await firstOpen([item], 'en', none, AbortSignal.timeout(10))).toBe(item);
+      expect((await firstOpen([rec('exercise', 'E1')], 'en', new Promise(() => {}), AbortSignal.timeout(10), content([])))?.id).toBe('E1');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -177,11 +200,11 @@ describe('recommendations that open in the language of the student', () => {
   it('reads the other recommendations only when the top one does not open', async () => {
     const read = content(['E2'], { C: course('L1') });
     const list = vi.fn(async () => ({ ok: true as const, body: { items: [rec('exercise', 'E1'), rec('exercise', 'E2')] } }));
-    expect((await openNext(rec('lesson', 'L1'), 'en', list, read))?.id).toBe('L1');
+    expect((await openNext(rec('lesson', 'L1'), 'en', none, list, read))?.id).toBe('L1');
     expect(list).not.toHaveBeenCalled();
-    expect((await openNext(rec('exercise', 'E1'), 'en', list, read))?.id).toBe('E2');
-    expect(await openNext(rec('exercise', 'E1'), 'en', list, content([]))).toBeNull();
-    expect(await openNext(rec('exercise', 'E1'), 'en', async () => ({ ok: false, status: 0 }), read)).toBeNull();
+    expect((await openNext(rec('exercise', 'E1'), 'en', none, list, read))?.id).toBe('E2');
+    expect(await openNext(rec('exercise', 'E1'), 'en', none, list, content([]))).toBeNull();
+    expect(await openNext(rec('exercise', 'E1'), 'en', none, async () => ({ ok: false, status: 0 }), read)).toBeNull();
   });
 });
 

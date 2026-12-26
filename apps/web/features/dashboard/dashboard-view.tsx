@@ -5,8 +5,9 @@ import { isAvailable } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { catalogPath, isCatalog, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
+import { catalogPath, isCatalog, loadBundle, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
+import { loadLearner } from '../readiness/api';
 import { Readiness } from '../readiness/readiness';
 import { dashboardApi, firstOpen, openNext, openReviews, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
@@ -22,10 +23,12 @@ interface TopicsProps {
   locale: Locale;
   m: DashboardMessages;
   strong?: boolean;
+  /** Topics where a recommendation names an exercise that the student can open. */
+  open?: readonly string[];
 }
 
-/** A weak topic links to its practice. One the catalogue does not list (it failed, or the items were unpublished) is only numbered. */
-export function Topics({ heading, items, topics, locale, m, strong = false }: TopicsProps) {
+/** A weak topic links to its practice, but not when the catalogue knows no exercise there and it is not in `open`. One the catalogue does not list (it failed, or the items were unpublished) is only numbered. */
+export function Topics({ heading, items, topics, locale, m, strong = false, open = [] }: TopicsProps) {
   if (items.length === 0) return null;
   return (
     <section className="qm-card qm-dash-half" data-strong={strong}>
@@ -36,7 +39,7 @@ export function Topics({ heading, items, topics, locale, m, strong = false }: To
           const name = topic?.title ?? m.topic(i + 1);
           return (
             <li key={t.topicId}>
-              {topic && !strong ? <a href={practiceHref(locale, topic.courseId, t.topicId)}>{name}</a> : <span>{name}</span>}
+              {topic && !strong && (topic.hasExercises !== false || open.includes(t.topicId)) ? <a href={practiceHref(locale, topic.courseId, t.topicId)}>{name}</a> : <span>{name}</span>}
               <progress value={percent(t.mastery)} max={100} aria-label={name} />
               <span>{m.mastery(percent(t.mastery))}</span>
             </li>
@@ -119,14 +122,14 @@ export type Next = Recommendation | 'later' | null;
 export const nextOf = (d: Pick<Dashboard, 'topRecommendation' | 'recommendationSnoozed'>): Next => d.topRecommendation ?? (d.recommendationSnoozed ? 'later' : null);
 
 /** Puts `rec` off until tomorrow and gives what to show instead; undefined when that failed. */
-export async function putOff(rec: Recommendation, locale: Locale, api: Pick<typeof dashboardApi, 'dismiss' | 'recommendations'> = dashboardApi, open = firstOpen): Promise<Next | undefined> {
+export async function putOff(rec: Recommendation, locale: Locale, catalog: Promise<Loaded<Catalog>>, api: Pick<typeof dashboardApi, 'dismiss' | 'recommendations'> = dashboardApi, open = firstOpen): Promise<Next | undefined> {
   const dismissed = await api.dismiss(rec.recommendationId, 1);
   if (!dismissed.ok) return undefined;
   const more = await api.recommendations();
-  return (more.ok ? await open(more.body.items.filter((r) => r.recommendationId !== rec.recommendationId), locale) : undefined) ?? 'later';
+  return (more.ok ? await open(more.body.items.filter((r) => r.recommendationId !== rec.recommendationId), locale, catalog) : undefined) ?? 'later';
 }
 
-// Long enough that a normal load goes straight to the recommendation.
+// Long enough that a normal load goes straight to the recommendation, which takes the place of the next step only until that shows.
 const SLOW_MS = 1_500;
 
 /**
@@ -140,13 +143,29 @@ export function DashboardView({ locale }: { locale: Locale }) {
   const [slow, setSlow] = useState(false);
   const [busy, setBusy] = useState(false);
   const nextHeading = useRef<HTMLHeadingElement>(null);
-  const catalog = useBundle(catalogPath(locale), isCatalog);
+  const [catalog, setCatalog] = useState<Loaded<Catalog>>({ state: 'loading' });
+  const catalogLoad = useRef<Promise<Loaded<Catalog>>>(undefined);
+  const [open, setOpen] = useState<readonly string[]>([]);
+  const stepShown = useRef(false);
   const settled = useConfigSettled();
 
   useEffect(() => {
+    let live = true;
+    catalogLoad.current = loadBundle(catalogPath(locale), isCatalog);
+    void catalogLoad.current.then((loaded) => {
+      if (live) setCatalog(loaded);
+    });
+    return () => {
+      live = false;
+    };
+  }, [locale]);
+
+  const waiting = dashboard === undefined;
+  useEffect(() => {
+    if (!waiting) return;
     const timer = setTimeout(() => setSlow(true), SLOW_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [waiting]);
 
   // Waits for the config, because in maintenance ModuleGate then unmounts this view before it calls the API.
   useEffect(() => {
@@ -154,23 +173,32 @@ export function DashboardView({ locale }: { locale: Locale }) {
     void dashboardApi.dashboard().then((r) => {
       setDashboard(r.ok ? r.body : loadFailure(r.status));
       if (!r.ok) return;
+      // What the card offers changes only when the student asks for it.
+      const show = (found: Next) => setNext(stepShown.current ? null : found);
       const first = nextOf(r.body);
-      if (typeof first === 'object' && first !== null) void openNext(first, locale).then(setNext);
-      else setNext(first);
+      if (first && typeof first === 'object' && catalogLoad.current) void openNext(first, locale, catalogLoad.current).then(show);
+      else show(first);
       void openReviews(r.body.reviewToday ?? [], setReviews);
     });
   }, [settled, locale]);
 
+  // The public catalogue counts only free exercises, so a premium student may still have one there.
+  const unsure = typeof dashboard === 'object' && catalog.state === 'ok' && dashboard.weaknesses.some((t) => topicsById(catalog.data).get(t.topicId)?.hasExercises === false);
+  useEffect(() => {
+    if (unsure) void loadLearner().then((learner) => learner !== 'failed' && setOpen(learner.open));
+  }, [unsure]);
+
   async function later(rec: Recommendation) {
+    if (!catalogLoad.current) return;
     setBusy(true);
-    const instead = await putOff(rec, locale);
+    const instead = await putOff(rec, locale, catalogLoad.current);
     setBusy(false);
     if (instead === undefined) return;
     setNext(instead);
     nextHeading.current?.focus();
   }
 
-  return <DashboardPage {...{ locale, dashboard, next, reviews, slow, busy, catalog, nextHeading }} onLater={(rec) => void later(rec)} />;
+  return <DashboardPage {...{ locale, dashboard, next, reviews, open, slow, busy, catalog, nextHeading }} onStep={() => (stepShown.current = true)} onLater={(rec) => void later(rec)} />;
 }
 
 /** The "study next" card from static content, for below the maintenance notice of ModuleGate; it never calls the adaptive API. */
@@ -188,14 +216,16 @@ interface PageProps {
   /** Undefined while it is not known which recommendation opens. */
   next: Next | undefined;
   reviews?: readonly Review[];
+  open?: readonly string[];
   slow: boolean;
   busy: boolean;
   catalog: Loaded<Catalog>;
   nextHeading?: Ref<HTMLHeadingElement>;
+  onStep?: () => void;
   onLater: (rec: Recommendation) => void;
 }
 
-export function DashboardPage({ locale, dashboard, next, reviews = [], slow, busy, catalog, nextHeading, onLater }: PageProps) {
+export function DashboardPage({ locale, dashboard, next, reviews = [], open = [], slow, busy, catalog, nextHeading, onStep, onLater }: PageProps) {
   const m = dashboardMessages(locale);
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
   const topic = next && typeof next === 'object' && next.topicId ? topics?.get(next.topicId)?.title : undefined;
@@ -223,14 +253,15 @@ export function DashboardPage({ locale, dashboard, next, reviews = [], slow, bus
               <button type="button" disabled={busy} onClick={() => onLater(next)}>
                 {m.later}
               </button>
+              <span role="status">{busy ? m.findingNext : null}</span>
             </p>
           </>
         ) : next === 'later' ? (
           <StepView step={COURSES} locale={locale} m={m} />
         ) : next === undefined && typeof dashboard === 'object' && !slow ? (
-          <p>{m.loading}</p>
+          <p role="status">{m.findingNext}</p>
         ) : (
-          <NextStep catalog={catalog} locale={locale} m={m} />
+          <NextStep onShown={onStep} catalog={catalog} locale={locale} m={m} />
         )}
         </div>
         <svg aria-hidden="true" viewBox="0 0 300 220" fill="none">
@@ -242,12 +273,12 @@ export function DashboardPage({ locale, dashboard, next, reviews = [], slow, bus
       </section>
       )}
       <Readiness locale={locale} catalog={catalog} />
-      {typeof dashboard === 'object' ? <Insights dashboard={dashboard} reviews={reviews} topics={topics} locale={locale} m={m} /> : null}
+      {typeof dashboard === 'object' ? <Insights dashboard={dashboard} reviews={reviews} open={open} topics={topics} locale={locale} m={m} /> : null}
     </div>
   );
 }
 
-function Insights({ dashboard, reviews, topics, locale, m }: { dashboard: Dashboard; reviews: readonly Review[]; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
+function Insights({ dashboard, reviews, open, topics, locale, m }: { dashboard: Dashboard; reviews: readonly Review[]; open: readonly string[]; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
   const { progress, strengths, weaknesses, studyHabits, streak } = dashboard;
   return (
     <>
@@ -284,7 +315,7 @@ function Insights({ dashboard, reviews, topics, locale, m }: { dashboard: Dashbo
         </dl>
       </section>
       <Topics heading={m.strengths} items={strengths} topics={topics} locale={locale} m={m} strong />
-      <Topics heading={m.weaknesses} items={weaknesses} topics={topics} locale={locale} m={m} />
+      <Topics heading={m.weaknesses} items={weaknesses} open={open} topics={topics} locale={locale} m={m} />
     </>
   );
 }
