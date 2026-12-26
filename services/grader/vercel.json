@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "git": { "deploymentEnabled": { "agent/*": false, "loop/*": false } },
   "installCommand": "",
   "buildCommand": "",
   "regions": ["fra1"],
