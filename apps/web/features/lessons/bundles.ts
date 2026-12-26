@@ -14,6 +14,9 @@ export type Loaded<T> = { state: 'loading' } | { state: 'ok'; data: T } | { stat
 
 export const catalogPath = (locale: Locale) => `/content/v1/${locale}/catalog.json`;
 export const outlinePath = (locale: Locale, courseId: string) => `/content/v1/${locale}/courses/${encodeURIComponent(courseId)}/outline.json`;
+export const coursesHref = (locale: Locale) => `/${locale}/courses`;
+export const courseHref = (locale: Locale, courseId: string) => `${coursesHref(locale)}/${encodeURIComponent(courseId)}`;
+export const lessonHref = (locale: Locale, courseId: string, lessonId: string) => `${courseHref(locale, courseId)}/lessons/${encodeURIComponent(lessonId)}`;
 export const ACCESS_PATH = '/api/content/v1/access';
 /** A plain link: the lesson never calls the tutor (CLAUDE.md §2.10). */
 export const tutorHref = (locale: Locale, lessonId: string, version: number) =>
