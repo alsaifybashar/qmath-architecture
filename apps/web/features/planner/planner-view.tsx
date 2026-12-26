@@ -1,10 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { catalogPath, isCatalog } from '../lessons/bundles';
+import { catalogPath, courseHref, isCatalog, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
+import { isAhead } from '../readiness/api';
+import { studyPlanMessages } from '../study-plan/messages';
+import { StudyPlan, type Changes } from '../study-plan/study-plan';
 import { plannerApi, sortItems, type ApiResult, type Habits, type PlannerItem } from './api';
 import { CalendarFeed } from './calendar-feed';
 import { ItemForm } from './item-form';
@@ -41,6 +44,12 @@ function HabitChain({ habits, locale, m }: { habits: Habits; locale: Locale; m: 
   );
 }
 
+/** Its line is there before the catalogue is, so that the rows below do not move when the link arrives. */
+function CourseLink({ catalog, courseId, locale }: { catalog: Loaded<Catalog>; courseId: string; locale: Locale }) {
+  const course = catalog.state === 'ok' ? catalog.data.courses.find((c) => c.courseId === courseId) : undefined;
+  return <div className="qm-planner-course">{course ? <a href={courseHref(locale, courseId)}>{course.title}</a> : null}</div>;
+}
+
 /** The study planner (FR-PLN-01..04): habit chain and streak, and planner items with create, edit, done and delete. */
 export function PlannerView({ locale }: { locale: Locale }) {
   const m = plannerMessages(locale);
@@ -48,6 +57,10 @@ export function PlannerView({ locale }: { locale: Locale }) {
   const [items, setItems] = useState<PlannerItem[] | 'signedOut' | 'failed'>();
   const [habits, setHabits] = useState<Habits>();
   const [editing, setEditing] = useState<string>();
+  const [planning, setPlanning] = useState<string>();
+  // The exam date whose plan was closed without a change: its button gets the focus back.
+  const [planClosed, setPlanClosed] = useState<string>();
+  const heading = useRef<HTMLHeadingElement>(null);
   const [notice, setNotice] = useState<string>();
   const [pending, setPending] = useState<string>();
 
@@ -59,6 +72,17 @@ export function PlannerView({ locale }: { locale: Locale }) {
 
   function replace(next: PlannerItem) {
     setItems((list) => (Array.isArray(list) ? list.map((i) => (i.itemId === next.itemId ? next : i)) : list));
+  }
+
+  function closePlan(itemId: string, changes?: Changes) {
+    setPlanning(undefined);
+    if (changes === undefined) return setPlanClosed(itemId);
+    const saved = [...changes.saved.values()];
+    const gone = new Set([...changes.removed, ...saved.map((i) => i.itemId)]);
+    setItems((list) => (Array.isArray(list) ? [...list.filter((i) => !gone.has(i.itemId)), ...saved] : list));
+    heading.current?.focus();
+    // A request without an answer may have been saved.
+    if (!changes.complete) void plannerApi.items().then((r) => r.ok && Array.isArray(r.body?.items) && setItems(r.body.items));
   }
 
   async function act<T>(result: Promise<ApiResult<T>>, apply: (body: T) => void, id?: string): Promise<boolean> {
@@ -75,19 +99,30 @@ export function PlannerView({ locale }: { locale: Locale }) {
     return r.ok;
   }
 
+  // Rows move and give way to a form or a plan, so the second click of a double click could hit another button, such as Delete.
+  function ignoreSecondClick(event: MouseEvent) {
+    if (event.detail < 2 || !(event.target as Element).closest('button')) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   if (items === undefined) return <p role="status">{m.loading}</p>;
   if (items === 'signedOut') return <SignInPrompt locale={locale} />;
   if (items === 'failed') return <p className="qm-notice">{m.unavailable}</p>;
-  const now = new Date().toISOString();
+  const plan = studyPlanMessages(locale);
+  const today = new Date();
+  const now = today.toISOString();
   const when = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
   return (
     <div className="qm-planner">
       {habits ? <HabitChain habits={habits} locale={locale} m={m} /> : null}
       <section aria-labelledby="qm-items" className="qm-panel qm-planner-panel">
-        <h2 id="qm-items">{m.itemsHeading}</h2>
+        <h2 id="qm-items" ref={heading} tabIndex={-1}>
+          {m.itemsHeading}
+        </h2>
         <p role="status">{notice}</p>
         {items.length === 0 ? <p>{m.noItems}</p> : null}
-        <ul className="qm-planner-items">
+        <ul className="qm-planner-items" onClickCapture={ignoreSecondClick}>
           {sortItems(items).map((item) => (
             <li key={item.itemId} data-completed={item.completed}>
               {editing === item.itemId ? (
@@ -103,6 +138,8 @@ export function PlannerView({ locale }: { locale: Locale }) {
                     })
                   }
                 />
+              ) : planning === item.itemId && item.courseId !== undefined ? (
+                <StudyPlan locale={locale} exam={item} courseId={item.courseId} onClose={(changes) => closePlan(item.itemId, changes)} />
               ) : (
                 <>
                   <div className="qm-planner-what">
@@ -112,6 +149,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
                       <time dateTime={item.dueAt}>{when.format(new Date(item.dueAt))}</time>
                       {item.completed ? <span className="qm-planner-done">{m.completed}</span> : item.dueAt < now ? <span className="qm-planner-overdue">{m.overdue}</span> : null}
                     </div>
+                    {item.courseId === undefined ? null : <CourseLink catalog={catalog} courseId={item.courseId} locale={locale} />}
                   </div>
                   <span className="qm-planner-actions">
                     {item.completed ? null : (
@@ -127,6 +165,12 @@ export function PlannerView({ locale }: { locale: Locale }) {
                         <button type="button" aria-label={`${m.edit}: ${item.title}`} onClick={() => setEditing(item.itemId)}>
                           {m.edit}
                         </button>
+                        {item.type === 'examDate' && item.courseId !== undefined && isAhead(item, today) ? (
+                          // One plan at a time: two could save sessions for the same days.
+                          <button type="button" aria-label={`${plan.open}: ${item.title}`} autoFocus={planClosed === item.itemId} disabled={planning !== undefined} onClick={() => setPlanning(item.itemId)}>
+                            {plan.open}
+                          </button>
+                        ) : null}
                       </>
                     )}
                     <button
