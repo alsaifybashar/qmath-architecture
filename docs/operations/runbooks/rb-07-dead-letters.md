@@ -59,7 +59,7 @@ A message goes to the dead-letter queue when it has failed 5 times, or at once w
 
 | Queue | Read by, every 30 s | Log text | What happens to a message that you put back |
 |---|---|---|---|
-| `<module>_events` | consumer `<module>` | `consumer message` | It is handled as if it came now, with its emails, inbox messages and Stripe calls, however old it is. A message from a replay stays a replay. An event of an erased student is dropped. In `tutor_events`, an old `user.suspended` or `user.reinstated` overrules a newer one |
+| `<module>_events` | consumer `<module>` | `consumer message` | It is handled as if it came now, with its emails, inbox messages and Stripe calls, however old it is. A message from a replay stays a replay. An event of an erased student is dropped |
 | `tutor_ai_grading` | consumer `tutor` | `consumer message` | The answer is graded by AI, which costs money. While the breaker is open it waits (RB-08) |
 | `notifications_email` | consumer `notifications` | `email job` | **The email is really sent, however old it is.** The sender drops it only for an erased student, a kind of email that the student turned off, a blocked address, and an erasure email that is no longer true |
 | `notifications_feedback` | consumer `notifications` | `email feedback` | The address that bounced or complained is blocked. Right at any age |
@@ -70,16 +70,19 @@ A message goes to the dead-letter queue when it has failed 5 times, or at once w
 
 ### Actions
 
-1. **Fix the cause first,** and release the fix. A message that breaks the contract comes back to the dead-letter queue at its next read, within about a minute. Any other message comes back after 5 more failures, in about 5 to 10 minutes.
+1. **Fix the cause first,** and release the fix. A message that breaks the contract comes back to the dead-letter queue at its next read, within about a minute. Any other message comes back after 5 more failures: in about 5 to 10 minutes. `tutor_ai_grading` waits 4 minutes after each try, so allow 25 minutes there.
 2. Look at `deleted_after` in block 1. If the fix takes longer, put the messages back before that time: those that fail again become new dead letters with a new time.
-3. Read the last column of the table above. For `notifications_email` and `notifications_events`, decide whether the students should still get these emails. If not, leave the messages; the purge deletes them. The alert stays until then.
-4. **Block 3, writes.** Put all messages of one queue back, in their order. The two headers `dlq-reason` and `dlq-read-ct` go; every other header stays.
+3. Read the last column of the table above. For `notifications_email` and `notifications_events`, decide whether the students should still get these emails. If not:
+   - `notifications_email`: leave the messages. The purge deletes them, and the alert stays until then.
+   - `notifications_events`: some types change stored data, so put these back with `types` in block 3: `user.deleted, user.deletion.requested, user.deletion.cancelled, user.consent.changed, user.export.requested, config.deployed`. Of these, only the two `user.deletion` types send an email, and the student needs it. Leave the rest.
+4. **Block 3, writes.** Put the messages of one queue back, in their order. It deletes a `user.export.requested` older than 7 days instead: that export has failed, and the student must ask for a new one.
 
    ```sql
-   -- Block 3 (writes): put all messages of one dead-letter queue back
+   -- Block 3 (writes): put the messages of one dead-letter queue back
    do $$
    declare
      dead_letter_queue text := 'FILL IN';  -- from block 1, for example adaptive_events_dlq
+     types             text := 'all';      -- or only some types, for example user.deleted, user.consent.changed
      queue text := regexp_replace(dead_letter_queue, '_dlq$', '');
    begin
      if dead_letter_queue = 'FILL IN' then
@@ -89,9 +92,12 @@ A message goes to the dead-letter queue when it has failed 5 times, or at once w
        raise exception 'RB-07: nothing was changed. % is not a dead-letter queue. Take the name from block 1.', dead_letter_queue;
      end if;
      execute format($q$
-       with back as (delete from pgmq.%I returning msg_id, message, headers)
-       select pgmq.send($1, message, headers - 'dlq-reason' - 'dlq-read-ct') from (select * from back order by msg_id) b$q$, 'q_' || dead_letter_queue)
-       using queue;
+       with back as (
+         delete from pgmq.%I where $2 = 'all' or message ->> 'detail-type' = any (regexp_split_to_array(trim($2), '\s*,\s*'))
+         returning msg_id, message, headers)
+       select pgmq.send($1, message, headers - 'dlq-reason' - 'dlq-read-ct') from (select * from back order by msg_id) b
+        where (message ->> 'detail-type' = 'user.export.requested' and message -> 'meta' ->> 'occurredAt' < $3) is not true$q$, 'q_' || dead_letter_queue)
+       using queue, types, to_char(now() at time zone 'UTC' - interval '7 days', 'YYYY-MM-DD"T"HH24:MI:SS');
    end
    $$;
    ```
@@ -110,9 +116,10 @@ A message goes to the dead-letter queue when it has failed 5 times, or at once w
     order by q.queue_name, x.replay;
    ```
 
-   If the messages wait and `reads` stays 0, nobody reads the queue: run blocks 8 and 9. The jobs of a module in maintenance (RB-02) also leave their queue alone.
+   If the messages wait and `reads` stays 0, nobody reads the queue. Either the service behind it is down, and reading starts again when it answers (`exams_symbolic`: the grader; `exams_ai_requests`: Storage; `tutor_ai_grading`: Bedrock, RB-08). Or the module of the job is in maintenance (RB-02). If it is neither, run blocks 8 and 9.
 
-6. After 10 minutes, run block 1 again. Good: the queue is not in the list. The alert stops at the next check.
+6. If block 2 showed `user.suspended` or `user.reinstated` in `tutor_events_dlq`, an old one may now overrule a newer one. When block 4 shows `tutor_events` empty, run block 5 from `profile` to `tutor_events`, with `from_time` before the oldest and both `to_time` and `handled_before` now. It sends each student's last state again.
+7. After 10 minutes (25 for `tutor_ai_grading`), run block 1 again. Good: the queue is not in the list. The alert stops at the next check.
 
 ## Replay events
 
@@ -120,19 +127,27 @@ A replay sends events from a module's outbox to a consumer again. The outbox kee
 
 A replay changes only stored state. The consumer sends no email, writes no inbox message and does not call Stripe for it. (A new event that the consumer writes because of it is an ordinary event: a longer streak can unlock an achievement, and the student gets that email.) So a replay does not repair these:
 
-- **`tutor_ai_grading`:** a replay would mark the answer as handled without a grade. Block 5 refuses this queue.
-- **An export of a student's data** (`user.export.requested`): no part is written.
-- **An erasure in billing** (`user.deleted`, `user.deletion.requested`): the Stripe customer and subscription stay.
+| Lost event | What a replay does | Do this instead |
+|---|---|---|
+| Any event to `tutor_ai_grading` | Marks the answer as handled without a grade. Block 5 refuses it | Block 3, while it is a dead letter |
+| `user.deleted` to `billing_events` | Would report the erasure as done and delete the only link to the Stripe customer, who stays. Block 5 refuses it | [An erasure in billing](#an-erasure-in-billing) |
+| `user.deletion.requested` to `billing_events` | Marks it as handled. The Stripe subscription goes on until the erasure runs | Cancel the subscription in Stripe |
+| `user.export.requested` to any queue | Marks it as handled. No part is written, and the export fails after 7 days | The student asks for a new export |
 
 Before you start:
 
-1. Choose the time so that only the events that you need are in it. A replay takes every event type that the producer sent to the queue in that time.
-2. A consumer skips an event that it handled in the last 7 days. That is right for an event that it handled well. If it handled the events wrongly, set `handled_before` to the time when the fixed version went live. The block then forgets every event in the replay that the consumer handled before that time, so it handles them once more.
-3. An event that the consumer handled more than 7 days ago is not skipped: it is handled again.
-4. Two consumers count an event again each time they handle it: `adaptive_events` (practice time, topic mastery) and `analytics_events` (the statistics). For these queues, replay only events that the consumer never handled, or whose effect the bug lost.
-5. In `tutor_events`, the last `user.suspended` or `user.reinstated` that arrives wins. Do not repeat an old one when the student has a newer one.
-6. An event that still waits in the queue or in its dead-letter queue is not replayed: the replay would take its place, and its email would be lost. Put dead letters back with block 3.
-7. After a restore, do RB-05 first.
+1. **The time** is when the event was written to the outbox, not when it was sent. After a delay, enter the time when the students did the work. Choose it so that only the events that you need are in it: a replay takes every event type that the producer sent to the queue in that time.
+2. **Handled events.** A consumer skips an event that it handled in the last 7 days; an older one it handles again. If it handled the events wrongly, set `handled_before` to the time when the fixed version went live: the block then repeats every event in the replay that the consumer handled before that time.
+
+   | Consumer and event | With `handled_before` |
+   |---|---|
+   | `adaptive_events`: `exercise.attempted`, `lesson.completed`; `analytics_events`: the statistics | Repeated, and **counted again**. Use it only when the bug lost the effect |
+   | `tutor_events`: `user.suspended`, `user.reinstated` | Repeated. The block leaves out one that the same student has a newer one for |
+   | Every queue: `content.published`, `subscription.changed`, `user.consent.changed`, `config.deployed` | **Repairs nothing:** the consumer ignores a version or time that it already has. For wrong content, such as an answer key, publish it again in the CMS |
+   | `exam.graded` in `adaptive_events`, points in `gamification_events`, study days in `planner_events`, `ai.grading.completed` in `exams_events` | **Repairs nothing** that is already stored. The data needs a fix in a migration |
+
+3. An event that still waits in the queue or in its dead-letter queue is not replayed: the replay would take its place, and its email would be lost. Put dead letters back with block 3.
+4. After a restore, do RB-05 first.
 
 - **Block 5, writes.** Start the replay. Times are in UTC. It stops when the outbox has no such event for one of the queues.
 
@@ -164,9 +179,21 @@ Before you start:
       end if;
       -- An event that already waits keeps its own message.
       execute format($q$
-        delete from pgmq.%1$I r using (select msg_id, message from pgmq.%1$I union all select 0, message from pgmq.%2$I) w
-         where r.headers ->> 'replay-name' = $1 and w.msg_id < r.msg_id and w.message -> 'meta' ->> 'eventId' = r.message -> 'meta' ->> 'eventId'$q$,
+        delete from pgmq.%1$I r using (select msg_id, message, headers from pgmq.%1$I union all select 0, message, headers from pgmq.%2$I) w
+         where r.headers ->> 'replay-name' = $1 and (w.msg_id < r.msg_id or w.headers ->> 'replay-name' is distinct from $1)
+           and w.message -> 'meta' ->> 'eventId' = r.message -> 'meta' ->> 'eventId'$q$,
         'q_' || queue, 'q_' || queue || '_dlq') using replay_name;
+      if queue = 'billing_events' and exists (
+        select 1 from pgmq.q_billing_events where headers ->> 'replay-name' = replay_name and message ->> 'detail-type' = 'user.deleted') then
+        raise exception 'RB-07: nothing was replayed. This time holds a user.deleted, and a replay would leave the customer in Stripe. Re-drive the erasure: POST /api/admin/v1/gdpr/requests/{requestId}/redrive, see "An erasure in billing".';
+      end if;
+      -- The tutor keeps the state that arrives last, so one that has been replaced stays out.
+      if queue = 'tutor_events' then
+        delete from pgmq.q_tutor_events r using profile.outbox n
+         where r.headers ->> 'replay-name' = replay_name and r.message ->> 'detail-type' in ('user.suspended', 'user.reinstated')
+           and n.detail_type in ('user.suspended', 'user.reinstated') and n.envelope -> 'data' ->> 'userId' = r.message -> 'data' ->> 'userId'
+           and (n.envelope -> 'meta' ->> 'occurredAt')::timestamptz > (r.message -> 'meta' ->> 'occurredAt')::timestamptz;
+      end if;
       execute format($q$
         delete from %I.processed_events p using pgmq.%I r
          where r.headers ->> 'replay-name' = $1 and p.event_id = r.message -> 'meta' ->> 'eventId' and p.processed_at < $2$q$,
@@ -198,6 +225,17 @@ Before you start:
   ```
 
   Check with block 4: the name is gone.
+
+### An erasure in billing
+
+If the `user.deleted` is still in `billing_events_dlq`, use block 3: it deletes the Stripe customer. If it is lost, look at the erasure in the admin app under GDPR:
+
+| Status | Do this |
+|---|---|
+| Stuck (72 hours after it began), billing pending | As admin-super, press **Re-send to failed modules** (`POST /api/admin/v1/gdpr/requests/{requestId}/redrive`). It writes a new `user.deleted` that is not a replay, so the Stripe customer goes too |
+| Erasing in each module, billing pending | The route already works; the button comes when the status is Stuck |
+| Billing done, or completed | A re-drive does nothing in billing, and a completed erasure refuses it (409). If the customer is still in Stripe, delete it there by hand |
+| In the grace period, or cancelled | Nothing is lost: `user.deleted` is only sent when the grace period ends. A re-drive is refused (409) |
 
 ## A waiting outbox
 
@@ -254,8 +292,11 @@ The job `outbox-dispatch` takes new events from every outbox each 10 seconds. It
 
   - `200`: the app ran the job, or skipped it because its module is in maintenance.
   - `401`: the secret in the Vault (`qmath_consumer_secret`) is not `CONSUMER_SECRET` of `qmath-web-prod` (RB-04), or the live version does not know the job.
+  - `503`: the consumer of the admin module waits, because admin is in maintenance (RB-02). If it is not, check the Vercel status page.
+  - `504`: the function ran longer than Vercel allows (30 seconds for a consumer, 60 for a job, 300 for the tutor). Find it in the Vercel logs.
   - `500`: the job or consumer failed. Find it in Sentry, or in the Vercel logs under `/api/internal/`.
   - `Timeout of 5000 ms reached`: a consumer worked for longer than 5 seconds. This alone is no fault.
+  - `Timeout of 60000 ms reached`: a job worked for longer than 60 seconds. Find it in the Vercel logs under `/api/internal/jobs/`.
   - Any other `error`, or `404`: the address in the Vault (`qmath_app_base_url`) is wrong or the app is down.
   - No rows, or an old `last`: nothing is called. Check that both secrets are in the Vault ([platform-setup.md](../platform-setup.md)) and that block 8 shows recent runs.
 
@@ -271,5 +312,5 @@ The job `outbox-dispatch` takes new events from every outbox each 10 seconds. It
 ## Escalation
 
 - Owner → backup. A module whose events all fail is degraded: open an incident (PB-02, SEV2).
-- **An erasure:** `user.deleted` or `gdpr.erasure.completed` in block 2 means that an erasure is not finished. Handle it first, and tell the DPO if it cannot be finished before `deleted_after`.
-- Dead letters that the purge deleted: for a `<module>_events` queue the event is still in the outbox until 30 days after it was sent, so block 5 can apply its state, but not its email. For the other queues the message is lost.
+- **An erasure:** `user.deleted` or `gdpr.erasure.completed` in block 2 means that an erasure is not finished. Handle it first. The legal limit is 30 days after the student's request (**Requested** in the admin app under GDPR), whatever `deleted_after` says. Tell the DPO on day 20 at the latest if it is still open.
+- Dead letters that the purge deleted: for a `<module>_events` queue the event is still in the outbox until 30 days after it was sent, so block 5 can apply its state, but not its email, and not what the table under [Replay events](#replay-events) names. For the other queues the message is lost.

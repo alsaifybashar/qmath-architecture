@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { writeOutbox, type EventEnvelope } from '@qmath/events';
+import { eventFixtures } from '@qmath/contracts/events';
+import { buildEnvelope, writeOutbox, type EventEnvelope } from '@qmath/events';
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createContentPublisher } from '../../src/content/publisher/index.js';
@@ -9,6 +10,7 @@ import { X, call, examsApi, seedExam } from './exams/support.js';
 import { consumerFor, emptyQueues, event, id } from './notifications/support.js';
 import { consumerFor as plannerConsumer } from './planner/support.js';
 import { signIn } from './profile/support.js';
+import { consumerFor as tutorConsumer } from './tutor/support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -17,6 +19,8 @@ const blocks = [...readFileSync(new URL('rb-07-dead-letters.md', runbooks), 'utf
 const [deadLetters, reasons, putBack, waiting, replay, stop, outboxes, jobs, answers] = blocks as [string, string, string, string, string, string, string, string, string];
 const HOUR = 3_600_000;
 const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+/** A time as the operator types it: UTC, without a zone. */
+const typed = (ms: number) => at(ms).slice(0, 19).replace('T', ' ');
 
 type Row = Record<string, unknown>;
 
@@ -60,7 +64,11 @@ describe.skipIf(url === undefined)('RB-07 against Postgres', { timeout: 60_000 }
     expect(JSON.stringify(rows)).not.toMatch(/01JTEST/i);
     return rows;
   }
-  const write = (block: string, values: Record<string, string>) => owner.query(fill(block, values));
+  /** Runs a block that writes. The session is in another time zone, because the times in a block are always UTC. */
+  async function write(block: string, values: Record<string, string>) {
+    await owner.query(`set local timezone = 'Asia/Tokyo'`);
+    await owner.query(fill(block, values));
+  }
   /** The error of a block that stops; the transaction goes on, as the next run in the editor would. */
   async function refused(block: string): Promise<string> {
     await owner.query('savepoint w');
@@ -72,7 +80,7 @@ describe.skipIf(url === undefined)('RB-07 against Postgres', { timeout: 60_000 }
     owner.query('select pgmq.send($1, $2::jsonb, $3::jsonb)', [queue, JSON.stringify(message), headers === null ? null : JSON.stringify(headers)]);
   const queued = async (queue: string) => (await owner.query<{ message: Row; headers: Row | null }>(`select message, headers from pgmq."q_${queue}" order by msg_id`)).rows;
   /** An event in its producer's outbox, sent `ago` ms before now. */
-  async function published(producer: 'profile' | 'content', e: EventEnvelope, ago = 2 * HOUR) {
+  async function published(producer: 'profile', e: EventEnvelope, ago = 2 * HOUR) {
     await writeOutbox({ query: async (text, values) => owner.query(text, values as unknown[]) as never }, producer, e);
     await owner.query(`update ${producer}.outbox set created_at = $2, published_at = $2 where event_id = $1`, [e.meta.eventId, at(-ago)]);
     return e;
@@ -100,6 +108,61 @@ describe.skipIf(url === undefined)('RB-07 against Postgres', { timeout: 60_000 }
     for (const name of Object.keys(good)) expect(await refused(fill(replay, { ...good, [name]: 'FILL IN' }))).toMatch(/Fill in every value/);
     expect(await queued('notifications_events')).toEqual([]);
     expect(await queued('planner_events_dlq')).toHaveLength(1);
+
+    // A replayed erasure would delete the row that names the Stripe customer, and leave the customer in Stripe.
+    const billing = { ...good, queues: 'billing_events' };
+    await write(replay, billing);
+    await write(stop, { replay_name: 'it' });
+    await published('profile', event('user.deleted', { userId: id(1), erasureRequestId: id(2), requestedBy: 'self', requestedAt: '2026-12-01T08:00:00Z' }));
+    for (const queues of ['billing_events', 'planner_events, billing_events']) expect(await refused(fill(replay, { ...billing, queues }))).toMatch(/requests\/\{requestId\}\/redrive/);
+    expect([await queued('billing_events'), await queued('planner_events')]).toEqual([[], []]);
+    await write(replay, { ...good, queues: 'planner_events' });
+    expect(await queued('planner_events')).toHaveLength(2);
+  });
+
+  it('puts back only the types that were asked for, and no export request that has already failed', async () => {
+    const old = { occurredAt: new Date(Date.now() - 8 * 24 * HOUR) };
+    const [erased, created, consent] = [event('user.deleted', { userId: id(1) }, old), event('user.created', { userId: id(2) }, old), event('user.consent.changed', { userId: id(3) })];
+    const exportOf = (n: number, days: number) => event('user.export.requested', { userId: id(n), exportRequestId: id(100 + n) }, { occurredAt: new Date(Date.now() - days * 24 * HOUR) });
+    const [failed, open] = [exportOf(4, 7.01), exportOf(5, 6.99)];
+    for (const e of [erased, created, consent, failed, open]) await send('notifications_events_dlq', e, { 'dlq-read-ct': 6 });
+    const types = async (queue: string) => (await queued(queue)).map((m) => [m.message['detail-type'], ((m.message['data'] as Row)['userId'])]);
+
+    await write(putBack, { dead_letter_queue: 'notifications_events_dlq', types: ' user.deleted ,user.consent.changed' });
+    expect(await types('notifications_events')).toEqual([['user.deleted', id(1)], ['user.consent.changed', id(3)]]);
+    expect(await types('notifications_events_dlq')).toHaveLength(3);
+    await write(putBack, { dead_letter_queue: 'notifications_events_dlq' });
+    expect((await types('notifications_events')).slice(2)).toEqual([['user.created', id(2)], ['user.export.requested', id(5)]]);
+    expect(await queued('notifications_events_dlq')).toEqual([]);
+  });
+
+  it('replays to the tutor only the last suspension or reinstatement of a student, which repairs an old one that was put back', async () => {
+    await owner.query('delete from profile.outbox');
+    const state = (type: 'user.suspended' | 'user.reinstated', n: number, hours: number) =>
+      published('profile', buildEnvelope('profile', type, { ...eventFixtures[type].data, userId: id(n) }, { correlationId: id(9), occurredAt: new Date(Date.now() - hours * HOUR) }), hours * HOUR);
+    const old = await state('user.suspended', 1, 4);
+    const newest = await state('user.reinstated', 1, 2);
+    const other = await state('user.suspended', 2, 4);
+    const sent = async () => (await queued('tutor_events')).map((m) => (m.message['meta'] as Row)['eventId']).sort();
+    const values = { producer: 'profile', queues: 'tutor_events', from_time: typed(-5 * HOUR), to_time: typed(-3 * HOUR), replay_name: 'it' };
+    // The newer one is outside the time of the replay.
+    await write(replay, values);
+    expect(await sent()).toEqual([other.meta.eventId]);
+    await write(stop, { replay_name: 'it' });
+
+    const tutor = tutorConsumer(ctx.dbFor('tutor'));
+    const suspended = async () => (await owner.query('select suspended from tutor.tier_projection where user_id = $1', [id(1)])).rows[0]?.suspended as boolean;
+    await send('tutor_events', newest);
+    await tutor.consume();
+    await send('tutor_events_dlq', old, { 'dlq-read-ct': 6 });
+    await write(putBack, { dead_letter_queue: 'tutor_events_dlq' });
+    await tutor.consume();
+    expect(await suspended()).toBe(true);
+    await owner.query(`update tutor.processed_events set processed_at = now() - interval '1 minute' where event_id = any ($1)`, [[old.meta.eventId, newest.meta.eventId]]);
+    await write(replay, { ...values, to_time: typed(0), handled_before: typed(0) });
+    expect(await sent()).toEqual([newest.meta.eventId, other.meta.eventId].sort());
+    expect((await tutor.consume()).body).toMatchObject({ handled: 2 });
+    expect(await suspended()).toBe(false);
   });
 
   it('lists the dead letters of every queue, a new one too, and puts one queue back in order', async () => {
@@ -207,9 +270,13 @@ describe.skipIf(url === undefined)('RB-07 against Postgres', { timeout: 60_000 }
     for (const e of [missed, handled, waits, dead]) await published('profile', e);
     await published('profile', outside, 5 * HOUR);
     await owner.query(`insert into notifications.processed_events (event_id, processed_at) values ($1, now() - interval '2 hours')`, [handled.meta.eventId]);
-    await send('notifications_events', waits);
+    // Put back while the replay ran: it stands after the copies, and still keeps its place.
+    await owner.query(
+      `insert into pgmq.q_notifications_events (msg_id, vt, message) overriding system value values (9000000000000000, now(), $1)`,
+      [JSON.stringify(waits)],
+    );
     await send('notifications_events_dlq', dead, { 'dlq-read-ct': 6 });
-    const values = { producer: 'profile', queues: ' notifications_events ,planner_events', from_time: at(-3 * HOUR), to_time: at(-HOUR), replay_name: 'incident-12' };
+    const values = { producer: 'profile', queues: ' notifications_events ,planner_events', from_time: typed(-3 * HOUR), to_time: typed(-HOUR), replay_name: 'incident-12' };
     const replayed = async (queue: string) => (await queued(queue)).filter((m) => m.headers?.['replay-name'] === 'incident-12').map((m) => (m.message['meta'] as Row)['eventId']);
     const ids = (...events: EventEnvelope[]) => events.map((e) => e.meta.eventId).sort();
     const kept = async () => (await owner.query<{ u: string }>('select user_id as u from notifications.erasure_events order by 1')).rows.map((r) => r.u);
@@ -239,9 +306,13 @@ describe.skipIf(url === undefined)('RB-07 against Postgres', { timeout: 60_000 }
     expect(c.sent.map((m) => m.key)).toEqual(ids(waits));
 
     // handled_before repeats what the faulty version handled, and a second run repeats nothing.
-    const fixed = { ...values, handled_before: at(-HOUR) };
+    const fixed = { ...values, handled_before: typed(-HOUR) };
+    // A repeat that is not part of the replay stays a repeat.
+    const repeat = request(6);
+    await owner.query(`insert into notifications.processed_events (event_id, processed_at) values ($1, now() - interval '2 hours')`, [repeat.meta.eventId]);
+    await send('notifications_events', repeat);
     await write(replay, fixed);
-    expect((await c.consume()).body).toMatchObject({ handled: 1, duplicate: 2 });
+    expect((await c.consume()).body).toMatchObject({ handled: 1, duplicate: 3 });
     expect(await kept()).toEqual([id(1), id(2), id(3)]);
     await write(replay, fixed);
     expect((await c.consume()).body).toMatchObject({ handled: 0, duplicate: 3 });
