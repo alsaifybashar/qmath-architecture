@@ -1,8 +1,8 @@
 import Link from 'next/link';
 
 const SHELL = {
-  en: { heading: 'Qmath admin console', lead: 'Sign in with multi-factor authentication to continue.', signIn: 'Sign in' },
-  sv: { heading: 'Qmath administrationskonsol', lead: 'Logga in med flerfaktorsautentisering för att fortsätta.', signIn: 'Logga in' },
+  en: { heading: 'Formla admin console', lead: 'Sign in with multi-factor authentication to continue.', signIn: 'Sign in' },
+  sv: { heading: 'Formla administrationskonsol', lead: 'Logga in med flerfaktorsautentisering för att fortsätta.', signIn: 'Logga in' },
 } as const;
 
 export default function AdminHome() {

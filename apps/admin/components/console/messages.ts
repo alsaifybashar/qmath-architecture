@@ -30,7 +30,7 @@ export interface ConsoleMessages {
 
 const MESSAGES: Record<Locale, ConsoleMessages> = {
   en: {
-    consoleName: 'Qmath admin',
+    consoleName: 'Formla admin',
     mainNav: 'Console',
     sections: {
       overview: 'Overview',
@@ -64,7 +64,7 @@ const MESSAGES: Record<Locale, ConsoleMessages> = {
     noAccessBody: 'This account is not an admin. Sign out and use your admin account.',
   },
   sv: {
-    consoleName: 'Qmath admin',
+    consoleName: 'Formla admin',
     mainNav: 'Konsol',
     sections: {
       overview: 'Översikt',

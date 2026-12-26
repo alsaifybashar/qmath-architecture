@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Qmath Admin',
+  title: 'Formla Admin',
   robots: { index: false, follow: false },
 };
 

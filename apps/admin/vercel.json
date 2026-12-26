@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
+  "git": { "deploymentEnabled": { "agent/*": false, "loop/*": false } },
   "regions": ["fra1"],
   "crons": [
     { "path": "/api/internal/jobs/audit-export", "schedule": "45 2 * * *" },

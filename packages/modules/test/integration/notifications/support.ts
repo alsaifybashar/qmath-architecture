@@ -84,7 +84,7 @@ export function consumerFor(db: ModuleDb, opts: { status?: () => number; recipie
     if (status < 300) sent.push({ to: body.to, subject: body.subject, headers: body.headers, key: new Headers(init.headers).get('idempotency-key') ?? '' });
     return new Response('{}', { status });
   }) as typeof globalThis.fetch;
-  const send = resendSender({ apiKey: 're_test', from: 'Qmath <no-reply@qmath.test>', fetch, failureThreshold: 2, openMs: 60_000 });
+  const send = resendSender({ apiKey: 're_test', from: 'Formla <no-reply@qmath.test>', fetch, failureThreshold: 2, openMs: 60_000 });
   const consume = createNotificationsConsumer({ db, secrets: () => ({ current: SECRET }), writeExportPart: async (key, body) => void written.push({ key, body }), notify: createDispatcher() });
   const email = {
     db, send, opsAddress: 'ops@qmath.test', appBaseUrl: 'https://app.qmath.test', unsubscribeSecret: () => ({ current: SECRET }),

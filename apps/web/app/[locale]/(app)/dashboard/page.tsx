@@ -10,7 +10,7 @@ type Params = { params: Promise<{ locale: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { locale } = await params;
-  return isLocale(locale) ? { title: { absolute: `${shellMessages(locale).sections.dashboard} · Qmath` } } : {};
+  return isLocale(locale) ? { title: { absolute: `${shellMessages(locale).sections.dashboard} · Formla` } } : {};
 }
 
 export default async function DashboardPage({ params }: Params) {
