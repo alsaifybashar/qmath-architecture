@@ -22,7 +22,10 @@ export async function recordActivity(tx: Sql, userId: string, at: string, second
   );
 }
 
-/** Marks the Stockholm date of the answer as practised for each topic, failed when any answer that date was wrong (review.ts). */
+/**
+ * Marks the Stockholm date of the answer as practised for each topic. The date fails when an exercise, or the topic's part
+ * of an exam, gave less than half of its points; a right answer the same date does not undo that (review.ts).
+ */
 async function recordPractice(tx: Sql, userId: string, topicIds: readonly string[], failed: readonly boolean[], occurredAt: string): Promise<void> {
   await tx.query(
     `insert into adaptive.practice_days as p (user_id, topic_id, day, failed)
