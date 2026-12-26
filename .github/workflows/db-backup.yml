@@ -46,7 +46,7 @@ jobs:
       - name: Assume qmath-gh-offsite-backup
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_OFFSITE_BACKUP_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_OFFSITE_BACKUP_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: qmath-db-backup-prod
       - name: Dump, encrypt, verify and upload prod
@@ -87,7 +87,7 @@ jobs:
       - name: Assume qmath-gh-offsite-backup
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_OFFSITE_BACKUP_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_OFFSITE_BACKUP_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: qmath-db-backup-dev
       - name: Dump, encrypt, verify and upload dev
