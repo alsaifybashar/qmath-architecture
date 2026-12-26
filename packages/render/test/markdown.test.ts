@@ -73,6 +73,10 @@ describe('lesson headings', () => {
     expect(ids('# A\n\n# A 2\n\n## A\n\n# A~2\n\n> # A')).toEqual(['h-A', 'h-A-2', 'h-A~2', 'h-A_7e_2', 'h-A~3']);
   });
 
+  it('leaves the plain ID to the `#` heading that search lists, below an underlined one with the same text', () => {
+    expect(ids('Hej\n===\n\n## Hej\n\nHej\n---\n\n## Hej')).toEqual(['h-Hej~u', 'h-Hej', 'h-Hej~u~2', 'h-Hej~2']);
+  });
+
   it('never lets HTML or a space into an ID', () => {
     const texts = ['"><script>alert(1)</script>', "' onclick='x", '<img src=x onerror=alert(1)>', '&quot; &#34;', '\u202e\u200b\ud800'];
     for (const text of texts) expect(headingId(text)).toMatch(/^h-[\p{L}\p{N}_-]+$/u);
@@ -82,7 +86,7 @@ describe('lesson headings', () => {
   it('changes nothing in the HTML but the IDs, and finds headings where the page has them', () => {
     const markdown = ['# One $x$', 'text', '- ## In a list', '', 'Under', '===', '', '#', '', ':::formula Title', '### In a formula', ':::', '', '```', '# code', '```', '', '[one][1] {{widget:0}}', '', '[1]: /en/courses'].join('\n');
     const { html, headings } = renderLesson(markdown);
-    expect(headings.map((h) => h.id)).toEqual(['h-One-_24_x_24_', 'h-In-a-list', 'h-Under', 'h-In-a-formula']);
+    expect(headings.map((h) => h.id)).toEqual(['h-One-_24_x_24_', 'h-In-a-list', 'h-Under~u', 'h-In-a-formula']);
     expect(html.replace(/(<h\d) id="[^"]+"/g, '$1')).toBe(renderMarkdown(markdown));
     expect(renderMarkdown(markdown)).not.toContain(' id=');
   });

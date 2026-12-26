@@ -162,12 +162,44 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
   );
 }
 
-function partOfAddress(): string {
+function partOf(hash: string): string {
   try {
-    return decodeURIComponent(window.location.hash.slice(1));
+    return decodeURIComponent(hash.slice(1));
   } catch {
     return '';
   }
+}
+
+type Place = { top: number; bottom: number };
+
+const lessonBody = () => document.querySelector('.qm-lesson-body');
+/** The blocks of the text: paragraphs, headings and so on, and each widget or the loading text in its place. */
+const lessonBlocks = () => [...document.querySelectorAll('.qm-lesson-body > div:not([class]) > *, .qm-lesson-body > [class], .qm-lesson-body > [role]')];
+
+/** Where each block is, from the start of the text. The last place is all that follows the text. */
+function measure(): Place[] {
+  const text = lessonBody()?.getBoundingClientRect();
+  if (!text) return [];
+  const places = lessonBlocks().map((b) => b.getBoundingClientRect()).map((r) => ({ top: r.top - text.top, bottom: r.bottom - text.top }));
+  return [...places, { top: text.height, bottom: Infinity }];
+}
+
+/** Widgets load late and push the text down. Chrome and Firefox then keep what the student sees in its place, Safari does not. */
+const browserKeepsPlace = () => [document.documentElement, document.body].every((e) => window.getComputedStyle(e).getPropertyValue('overflow-anchor') === 'auto');
+
+/**
+ * Scrolls by as much as the text in view has moved: the focused heading if it was in view, or else the first block that was.
+ * It counts from the present scroll position, so a student who has moved on stays there.
+ */
+function keepPlace(before: Place[]): Place[] {
+  const now = measure();
+  const start = -(lessonBody()?.getBoundingClientRect().top ?? 0);
+  const focused = lessonBlocks().findIndex((b) => b.contains(document.activeElement));
+  const place = before[focused];
+  const seen = place && place.bottom > start && place.top < start + window.innerHeight ? focused : before.findIndex((p) => p.bottom > start);
+  const [from, to] = [before[seen], now[seen]];
+  if (from && to && to.top !== from.top) window.scrollBy(0, to.top - from.top);
+  return now;
 }
 
 /**
@@ -177,9 +209,11 @@ function partOfAddress(): string {
  */
 export function LessonContents({ headings, label }: { headings: readonly LessonHeading[]; label: string }) {
   const nav = useRef<HTMLElement>(null);
+  // How the text lay when the student left a part of the address: Back and Forward restore the old scroll position, in every browser.
+  const left = useRef(new Map<string, Place[]>());
   const [open] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 40rem)').matches);
   useEffect(() => {
-    const part = partOfAddress();
+    const part = partOf(window.location.hash);
     for (const { id } of headings) {
       const heading = document.getElementById(id);
       if (!heading) continue;
@@ -188,18 +222,37 @@ export function LessonContents({ headings, label }: { headings: readonly LessonH
       heading.scrollIntoView();
       heading.focus({ preventScroll: true });
     }
-  }, [headings]);
-  // Back and Forward restore the scroll position but not the focus: it would stay on the heading that the student left.
-  useEffect(() => {
-    const onHashChange = () => {
-      const part = partOfAddress();
+    const text = lessonBody();
+    if (!text) return;
+    let places = measure();
+    let width = text.clientWidth;
+    const observer = new window.ResizeObserver(() => {
+      // Another width breaks every line anew.
+      places = text.clientWidth !== width || browserKeepsPlace() ? measure() : keepPlace(places);
+      width = text.clientWidth;
+    });
+    observer.observe(text);
+    const onHashChange = (event: HashChangeEvent) => {
+      const part = partOf(window.location.hash);
+      left.current.set(partOf(new URL(event.oldURL).hash), places);
+      const before = left.current.get(part);
+      places = before ? keepPlace(before) : measure();
+      // Back and Forward do not restore the focus: it would stay on the heading that the student left.
       const { activeElement } = document;
       if (nav.current?.contains(activeElement)) document.getElementById(part)?.focus({ preventScroll: true });
-      else if (activeElement?.id && activeElement.id !== part) nav.current?.querySelector<HTMLElement>(`a[href="#${activeElement.id}"]`)?.focus({ preventScroll: true });
+      else if (activeElement?.id && activeElement.id !== part) {
+        const link = nav.current?.querySelector<HTMLElement>(`a[href="#${activeElement.id}"]`);
+        link?.focus({ preventScroll: true });
+        // In a folded list the link is hidden and does not take the focus.
+        if (link && document.activeElement !== link) nav.current?.querySelector('summary')?.focus({ preventScroll: true });
+      }
     };
     window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, [headings]);
   if (headings.length < 3) return null;
   return (
     <nav ref={nav} className="qm-contents" aria-label={label}>
@@ -208,7 +261,7 @@ export function LessonContents({ headings, label }: { headings: readonly LessonH
         <ul>
           {headings.map((h) => (
             <li key={h.id}>
-              <a href={`#${h.id}`}>
+              <a href={`#${h.id}`} onClick={() => left.current.delete(h.id)}>
                 <span dangerouslySetInnerHTML={{ __html: h.html }} />
               </a>
             </li>

@@ -1,5 +1,5 @@
 import { LessonBody } from '@qmath/render';
-import { Window } from 'happy-dom';
+import { Window, type HTMLElement as HappyElement } from 'happy-dom';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -243,7 +243,7 @@ describe('contents of a lesson', () => {
     let root: Root;
     let scrolled: string[];
     const show = () => act(async () => root.render(<LessonBody markdown={markdown} locale="en" contents={(headings) => <LessonContents headings={headings} label={m.contents} />} />));
-    const open = async (hash: string, width = 1280) => {
+    const open = async (hash: string, width = 1280, prepare: (w: Window) => void = () => undefined) => {
       window = new Window({ url: `https://app.example/en/courses/C/lessons/L1${hash}`, width });
       vi.stubGlobal('window', window);
       vi.stubGlobal('document', window.document);
@@ -252,6 +252,7 @@ describe('contents of a lesson', () => {
       window.HTMLElement.prototype.scrollIntoView = function () {
         scrolled.push(this.id);
       };
+      prepare(window);
       const container = window.document.createElement('div');
       window.document.body.appendChild(container);
       root = createRoot(container as unknown as HTMLElement);
@@ -294,13 +295,97 @@ describe('contents of a lesson', () => {
       await open('#h-Bevis~2');
       const heading = window.document.activeElement;
       const goTo = (hash: string) => {
+        const oldURL = window.location.href;
         window.happyDOM.setURL(`https://app.example/en/courses/C/lessons/L1${hash}`);
-        window.dispatchEvent(new window.Event('hashchange'));
+        window.dispatchEvent(new window.HashChangeEvent('hashchange', { oldURL }));
         return window.document.activeElement;
       };
       expect(goTo('')?.getAttribute('href')).toBe('#h-Bevis~2');
       expect(goTo('#h-Bevis~2')).toBe(heading);
       expect(goTo('#h-Bevis~2')).toBe(heading);
+    });
+
+    it('moves the focus to the folded list when the link in it is hidden', async () => {
+      await open('#h-Bevis', 360);
+      const link = window.document.querySelector('.qm-contents a[href="#h-Bevis"]') as HappyElement | null;
+      // happy-dom lets a hidden link take the focus, a browser does not.
+      if (link) link.focus = () => undefined;
+      window.happyDOM.setURL('https://app.example/en/courses/C/lessons/L1');
+      window.dispatchEvent(new window.HashChangeEvent('hashchange', { oldURL: 'https://app.example/en/courses/C/lessons/L1#h-Bevis' }));
+      expect(window.document.activeElement?.tagName).toBe('SUMMARY');
+    });
+
+    describe('when a widget above grows late', () => {
+      // The text starts 1000 px down the page. Its first block is 100 px high until it grows, each heading 100 px.
+      let y: number;
+      let first: number;
+      let grow: () => void;
+      const disconnect = vi.fn();
+      const load = async (hash: string, scrollY: number, anchoring = '') => {
+        y = scrollY;
+        first = 100;
+        disconnect.mockClear();
+        await open(hash, 1280, (w) => {
+          w.document.documentElement.style.setProperty('overflow-anchor', anchoring);
+          w.document.body.style.setProperty('overflow-anchor', anchoring);
+          w.scrollBy = ((_x: number, by: number) => void (y += by)) as typeof w.scrollBy;
+          class Observer {
+            constructor(callback: () => void) {
+              grow = () => {
+                first = 800;
+                callback();
+              };
+            }
+            observe() {}
+            disconnect = disconnect;
+          }
+          Object.assign(w, { ResizeObserver: Observer });
+          w.HTMLElement.prototype.getBoundingClientRect = function () {
+            const at = [...(this.parentElement?.children ?? [])].indexOf(this);
+            const [top, height] = this.className === 'qm-lesson-body' ? [0, first + 300] : at === 0 ? [0, first] : [first + (at - 1) * 100, 100];
+            return new w.DOMRect(0, 1000 + top - y, 100, height);
+          };
+        });
+      };
+
+      it.each<[string, string, number, string, number]>([
+        ['holds the heading that the student jumped to', '#h-Bevis', 1200, '', 1900],
+        ['holds what a student sees who has scrolled on, without going back to the heading', '#h-%C3%96versikt', 1350, '', 2050],
+        ['holds the end of the page', '', 1500, '', 2200],
+        ['leaves a student at the top there', '#h-Bevis', 0, '', 0],
+        ['leaves it to a browser that does this itself', '#h-Bevis', 1200, 'auto', 1200],
+      ])('%s', async (_name, hash, scrollY, anchoring, expected) => {
+        await load(hash, scrollY, anchoring);
+        const focus = window.document.activeElement;
+        grow();
+        grow();
+        expect(y).toBe(expected);
+        expect(window.document.activeElement).toBe(focus);
+      });
+
+      it.each(['', 'auto'])('corrects the old scroll position that Forward restores, but not a new jump from the list (anchoring %j)', async (anchoring) => {
+        await load('#h-Bevis', 1200, anchoring);
+        const go = (from: string, to: string, scrollY: number) => {
+          window.happyDOM.setURL(`https://app.example/en/courses/C/lessons/L1${to}`);
+          y = scrollY;
+          window.dispatchEvent(new window.HashChangeEvent('hashchange', { oldURL: `https://app.example/en/courses/C/lessons/L1${from}` }));
+        };
+        go('#h-Bevis', '', 0);
+        grow();
+        expect(y).toBe(0);
+        go('', '#h-Bevis', 1200);
+        expect(y).toBe(1900);
+        go('#h-Bevis', '', 0);
+        window.document.querySelector('.qm-contents a[href="#h-Bevis"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        go('', '#h-Bevis', 1900);
+        expect(y).toBe(1900);
+      });
+
+      it('stops when the student leaves the lesson', async () => {
+        await load('#h-Bevis', 1200);
+        await act(async () => root.render(null));
+        expect(disconnect).toHaveBeenCalledOnce();
+      });
     });
 
     it.each([[1280, true], [360, false]])('at %i px wide the contents are open: %s', async (width, expected) => {

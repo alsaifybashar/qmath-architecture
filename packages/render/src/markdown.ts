@@ -139,7 +139,8 @@ export function renderLesson(markdown: string): { html: string; headings: Lesson
   tokens.forEach((token, i) => {
     const text = tokens[i + 1];
     if (token.type !== 'heading_open' || !text?.content) return;
-    const first = headingId(text.content);
+    // The search lists only `#` headings, so an underlined one never takes the ID that a search hit opens.
+    const first = headingId(text.content) + (token.markup.startsWith('#') ? '' : '~u');
     const count = (seen.get(first) ?? 0) + 1;
     seen.set(first, count);
     // `headingId` never writes `~`, so a numbered ID cannot be another heading's.
