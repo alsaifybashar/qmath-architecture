@@ -720,6 +720,7 @@ tasks:
       - packages/modules/test/integration/planner/events.test.ts
       - supabase/migrations/*_planner_*.sql
       - supabase/tests/planner/reminder_pauses.test.sql
+      - packages/modules/src/planner/events/privacy.ts
     inputs: [docs/architecture/README.md#5.7, docs/architecture/README.md#11.5, docs/architecture/contracts/events.md#2, docs/architecture/contracts/events.md#3]
     srs: [FR-PLN-02, FR-AUTH-04]
     description: >
