@@ -23,6 +23,15 @@ export async function recommendations(tx: Sql, userId: string, limit: number): P
   return rows;
 }
 
+/** The items of the student's snoozed recommendations: put off, not dismissed for good, and not due again yet. */
+export async function snoozedItems(tx: Sql, userId: string): Promise<string[]> {
+  const { rows } = await tx.query<{ item_id: string }>(
+    'select item_id from adaptive.recommendations where user_id = $1 and dismissed_at is null and snoozed_until > now()',
+    [userId],
+  );
+  return rows.map((r) => r.item_id);
+}
+
 /** The course of each item that is still published; `topic_items` is readable to the system actor only. */
 export async function itemCourses(tx: Sql, itemIds: string[]): Promise<Map<string, string>> {
   const { rows } = await tx.query<{ item_id: string; course_id: string }>(

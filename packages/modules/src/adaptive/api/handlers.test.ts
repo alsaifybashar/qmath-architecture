@@ -98,6 +98,27 @@ describe('GET /v1/dashboard', () => {
     const { result } = await call(api.getDashboard, undefined);
     expect(contractErrors('Dashboard', result?.body)).toEqual([]);
     expect(result?.body).not.toHaveProperty('topRecommendation');
+    expect(result?.body).not.toHaveProperty('recommendationSnoozed');
+  });
+
+  it('says that a recommendation is snoozed only without a top one, and only while its item is published', async () => {
+    const dashboard = async (active: unknown[], published: unknown[]) => {
+      const { api } = setup((text) => {
+        if (text.includes('topic_items')) return published;
+        if (text.includes('snoozed_until > now()')) return [{ item_id: ITEM }];
+        return text.includes('adaptive.recommendations') ? active : undefined;
+      });
+      const { result } = await call(api.getDashboard, undefined);
+      expect(contractErrors('Dashboard', result?.body)).toEqual([]);
+      return result?.body;
+    };
+    const course = { item_id: ITEM, course_id: COURSE };
+    expect(await dashboard([], [course])).toMatchObject({ recommendationSnoozed: true });
+    expect(await dashboard([{ ...recRow, item_id: REC }], [course])).toMatchObject({ recommendationSnoozed: true });
+    expect(await dashboard([], [])).not.toHaveProperty('recommendationSnoozed');
+    const top = await dashboard([recRow], [course]);
+    expect(top).toHaveProperty('topRecommendation');
+    expect(top).not.toHaveProperty('recommendationSnoozed');
   });
 
   it('answers 401 without a token and 503 MAINTENANCE in maintenance', async () => {

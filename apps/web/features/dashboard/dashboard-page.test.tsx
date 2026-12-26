@@ -1,12 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { parseClientConfig } from '../../components/shell/client-config';
+import { shellMessages } from '../../components/shell/messages';
+import { ModuleStatusContext } from '../../components/shell/module-status';
+import Page from '../../app/[locale]/(app)/dashboard/page';
 import type { Dashboard, Recommendation } from './api';
 import { dashboardMessages } from './messages';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/dashboard' }));
 // A marker, because the real one starts as the same course link that 'later' shows.
 vi.mock('./next-step', async (importOriginal) => ({ ...(await importOriginal<object>()), NextStep: () => <p>NEXT STEP</p> }));
-const { DashboardPage, putOff } = await import('./dashboard-view');
+const { DashboardPage, nextOf, putOff } = await import('./dashboard-view');
 
 const m = dashboardMessages('en');
 const loaded: Dashboard = { progress: [], strengths: [], weaknesses: [], studyHabits: { avgSessionMin: 0, activeDaysLast30: 0 }, streak: { current: 0, longest: 0 } } as never;
@@ -42,6 +46,39 @@ describe('the next step on the dashboard', () => {
 
   it('asks a signed-out visitor to sign in', () => {
     expect(html({ dashboard: 'signedOut', slow: true })).not.toContain('NEXT STEP');
+  });
+});
+
+describe('the dashboard page', () => {
+  const page = async (modules: object, locale = 'en') =>
+    renderToStaticMarkup(
+      <ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled: true }}>{await Page({ params: Promise.resolve({ locale }) })}</ModuleStatusContext>,
+    );
+
+  it.each([['in maintenance', { maintenance: true }], ['flagged off', { enabled: false }]])('keeps the next step below the notice with adaptive %s', async (_, adaptive) => {
+    for (const locale of ['en', 'sv'] as const) {
+      const html = await page({ adaptive }, locale);
+      expect(html.indexOf(shellMessages(locale).maintenanceHeading)).toBeGreaterThan(-1);
+      expect(html.indexOf('NEXT STEP')).toBeGreaterThan(html.indexOf(shellMessages(locale).maintenanceHeading));
+      expect(html).not.toContain(dashboardMessages(locale).loading);
+      expect(html).not.toContain(dashboardMessages(locale).hidden);
+    }
+  });
+
+  it('shows only the dashboard while adaptive is available', async () => {
+    const html = await page({ planner: { maintenance: true } });
+    expect(html).toContain(m.loading);
+    expect(html).not.toContain('NEXT STEP');
+    expect(html).not.toContain(shellMessages('en').maintenanceHeading);
+  });
+});
+
+describe('nextOf', () => {
+  it('stays put off after a reload, unless there is another recommendation or nothing is snoozed', () => {
+    expect(nextOf({ recommendationSnoozed: true })).toBe('later');
+    expect(nextOf({ topRecommendation: rec('R2'), recommendationSnoozed: true })).toEqual(rec('R2'));
+    expect(nextOf({ recommendationSnoozed: false })).toBeNull();
+    expect(nextOf({})).toBeNull();
   });
 });
 

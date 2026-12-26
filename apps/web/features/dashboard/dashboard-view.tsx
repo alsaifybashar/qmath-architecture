@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type Ref } from 'react';
+import { isAvailable } from '../../components/shell/client-config';
+import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { catalogPath, isCatalog, type Catalog, type Loaded } from '../lessons/bundles';
@@ -92,6 +94,9 @@ export function Progress({ points, locale, m }: { points: Dashboard['progress'];
 /** `later`: the student put the recommendation off and there is no other, so no lesson is suggested in its place. */
 export type Next = Recommendation | 'later' | null;
 
+/** What to show first: a recommendation the student put off earlier, maybe on another device, is still put off. */
+export const nextOf = (d: Pick<Dashboard, 'topRecommendation' | 'recommendationSnoozed'>): Next => d.topRecommendation ?? (d.recommendationSnoozed ? 'later' : null);
+
 /** Puts `rec` off until tomorrow and gives what to show instead; undefined when that failed. */
 export async function putOff(rec: Recommendation, api: Pick<typeof dashboardApi, 'dismiss' | 'recommendations'> = dashboardApi): Promise<Next | undefined> {
   const dismissed = await api.dismiss(rec.recommendationId, 1);
@@ -114,15 +119,21 @@ export function DashboardView({ locale }: { locale: Locale }) {
   const [busy, setBusy] = useState(false);
   const nextHeading = useRef<HTMLHeadingElement>(null);
   const catalog = useBundle(catalogPath(locale), isCatalog);
+  const settled = useConfigSettled();
 
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), SLOW_MS);
-    void dashboardApi.dashboard().then((r) => {
-      setDashboard(r.ok ? r.body : loadFailure(r.status));
-      if (r.ok) setNext(r.body.topRecommendation ?? null);
-    });
     return () => clearTimeout(timer);
   }, []);
+
+  // Waits for the config, because in maintenance ModuleGate then unmounts this view before it calls the API.
+  useEffect(() => {
+    if (!settled) return;
+    void dashboardApi.dashboard().then((r) => {
+      setDashboard(r.ok ? r.body : loadFailure(r.status));
+      if (r.ok) setNext(nextOf(r.body));
+    });
+  }, [settled]);
 
   async function later(rec: Recommendation) {
     setBusy(true);
@@ -136,7 +147,15 @@ export function DashboardView({ locale }: { locale: Locale }) {
   return <DashboardPage {...{ locale, dashboard, next, slow, busy, catalog, nextHeading }} onLater={(rec) => void later(rec)} />;
 }
 
-type DashboardState = Dashboard | 'signedOut' | 'failed' | undefined;
+/** The "study next" card from static content, for below the maintenance notice of ModuleGate; it never calls the adaptive API. */
+export function MaintenanceNextStep({ locale }: { locale: Locale }) {
+  const available = isAvailable(useModuleStatuses(), 'adaptive');
+  const catalog = useBundle(available ? undefined : catalogPath(locale), isCatalog);
+  if (available) return null;
+  return <DashboardPage {...{ locale, catalog }} dashboard="maintenance" next={null} slow={false} busy={false} onLater={() => {}} />;
+}
+
+type DashboardState = Dashboard | 'maintenance' | 'signedOut' | 'failed' | undefined;
 interface PageProps {
   locale: Locale;
   dashboard: DashboardState;
@@ -153,7 +172,7 @@ export function DashboardPage({ locale, dashboard, next, slow, busy, catalog, ne
   if (dashboard === 'signedOut') return <SignInPrompt locale={locale} />;
   return (
     <div className="qm-dash">
-      {typeof dashboard === 'object' ? null : (
+      {typeof dashboard === 'object' || dashboard === 'maintenance' ? null : (
         <p role="status" className={dashboard === 'failed' ? 'qm-notice' : undefined}>
           {dashboard === 'failed' ? m.hidden : m.loading}
         </p>
