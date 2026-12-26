@@ -38,6 +38,7 @@ describe('adaptivePrivacy.export', () => {
       idempotencyKeys: [{ t: 'idempotency_keys' }],
     });
     expect(calls).toHaveLength(9);
+    expect(calls.find((c) => c.text.includes('attempted_exercises'))?.text).toContain('last_wrong_at, last_right_at');
     for (const c of calls) {
       expect(c.values).toEqual([USER]);
       expect(c.text).toMatch(/where user_id = \$1/);

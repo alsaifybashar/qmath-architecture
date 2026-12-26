@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { progressOf, reasonText, selectPracticeItems, strengthsAndWeaknesses, studyHabits } from './learner.js';
+import { progressOf, reasonText, selectPracticeItems, strengthsAndWeaknesses, studyHabits, type PastAnswers } from './learner.js';
 
 describe('strengthsAndWeaknesses', () => {
   it('splits at 0.7 and 0.4, best and weakest first, five at most', () => {
@@ -38,42 +38,104 @@ describe('reasonText', () => {
 });
 
 describe('selectPracticeItems', () => {
-  const items = [
-    { item_id: 'A', topic_ids: ['t1'] },
-    { item_id: 'B', topic_ids: ['t2'] },
-    { item_id: 'C', topic_ids: ['t3'] },
-    { item_id: 'D', topic_ids: ['t1', 't4'] },
-  ];
-  const mastery = new Map([
-    ['t1', 0.9],
-    ['t2', 0.1],
-    ['t3', 0.5],
-    ['t4', 0.2],
-  ]);
-  const none = new Set<string>();
+  const item = (item_id: string, ...topic_ids: string[]) => ({ item_id, topic_ids });
+  const course = { size: 50, focus: 'weak' } as const;
+  const none = new Map<string, PastAnswers>();
   const fixed = () => 0;
+  /** Attempted on `day` of December, or before the times were stored. */
+  const past = (needsRepeat: boolean, day?: number): PastAnswers => ({ needsRepeat, lastAt: day === undefined ? null : new Date(Date.UTC(2026, 11, day)) });
 
-  it('weak focus takes the lowest-mastery items, judging an item by its weakest topic', () => {
-    expect(selectPracticeItems(items, mastery, none, 2, 'weak', fixed)).toEqual(['B', 'D']);
+  describe('new exercises of a course', () => {
+    // As the topic graph may return them: in no order.
+    const items = [item('E9', 't3'), item('E2', 't1'), item('E5', 't2'), item('E1', 't1'), item('E4', 't2'), item('E3', 't1')];
+
+    it('follow the course when the student has met no topic', () => {
+      expect(selectPracticeItems(items, new Map(), none, course, fixed)).toEqual(['E1', 'E2', 'E3', 'E4', 'E5', 'E9']);
+    });
+
+    it('go on with the one met topic, then with the next topic of the course, not the last one', () => {
+      const picked = selectPracticeItems(items, new Map([['t1', 0.69]]), new Map([['E1', past(false, 1)]]), course, fixed);
+      expect(picked).toEqual(['E2', 'E3', 'E4', 'E5', 'E9', 'E1']);
+    });
+
+    it('take turns between two met topics, the weakest first, and go on with the longer one', () => {
+      const mastery = new Map([['t1', 0.9], ['t2', 0.2]]);
+      expect(selectPracticeItems(items, mastery, none, course, fixed)).toEqual(['E4', 'E1', 'E5', 'E2', 'E3', 'E9']);
+    });
+
+    it('cover five of seven met topics in a set of five, the weakest first', () => {
+      const topics = [0.7, 0.1, 0.6, 0.2, 0.5, 0.3, 0.4];
+      const mastery = new Map(topics.map((m, i) => [`t${i}`, m]));
+      const seven = topics.flatMap((_, i) => [item(`A${i}`, `t${i}`), item(`B${i}`, `t${i}`)]);
+      expect(selectPracticeItems(seven, mastery, none, { ...course, size: 5 }, fixed)).toEqual(['A1', 'A3', 'A5', 'A6', 'A4']);
+      expect(selectPracticeItems(seven, mastery, none, course, fixed).slice(6, 9)).toEqual(['A0', 'B1', 'B3']);
+    });
+
+    it('wait with an exercise that also needs a topic the student has not met, or that has no topic', () => {
+      const mixed = [item('E1', 't1', 'new'), item('E2'), item('E3', 't1')];
+      expect(selectPracticeItems(mixed, new Map([['t1', 0.1]]), none, course, fixed)).toEqual(['E3', 'E1', 'E2']);
+    });
+
+    it('count an exercise with two met topics as one on the weakest', () => {
+      const mastery = new Map([['t1', 0.9], ['t2', 0.2]]);
+      const two = [item('E1', 't1', 't2'), item('E2', 't2'), item('E3', 't1')];
+      expect(selectPracticeItems(two, mastery, none, course, fixed)).toEqual(['E1', 'E3', 'E2']);
+    });
   });
 
-  it('treats an unpractised topic as the prior', () => {
-    expect(selectPracticeItems([{ item_id: 'X', topic_ids: ['new'] }, ...items], mastery, none, 3, 'weak', fixed)).toEqual(['B', 'D', 'X']);
+  it('repeats what went wrong, then what has no time by the weakest topic, then the rest, the longest ago first', () => {
+    const items = [item('A', 't1'), item('B', 't1'), item('C', 't1'), item('D', 't1'), item('E', 't1'), item('F', 't2'), item('N', 'new')];
+    const mastery = new Map([['t1', 0.9], ['t2', 0.1]]);
+    const attempted = new Map([
+      ['A', past(false, 9)],
+      ['B', past(false, 2)],
+      ['C', past(true, 8)],
+      ['D', past(true, 3)],
+      ['E', past(false)],
+      ['F', past(false)],
+    ]);
+    const order = ['N', 'D', 'C', 'F', 'E', 'B', 'A'];
+    expect(selectPracticeItems(items, mastery, attempted, course, fixed)).toEqual(order);
+    expect(selectPracticeItems(items, mastery, attempted, { ...course, topicId: 't1' }, fixed)).toEqual(order);
   });
 
-  it('mixed focus takes half weakest and the rest at random, and never more than exist', () => {
-    let n = 0;
-    const seq = () => [0, 0, 0, 0, 0.9, 0.1][n++ % 6] ?? 0;
-    expect(selectPracticeItems(items, mastery, none, 3, 'mixed', seq)).toEqual(['B', 'D', 'A']);
-    expect(selectPracticeItems(items, mastery, none, 10, 'mixed', fixed)).toHaveLength(4);
-    expect(selectPracticeItems([], mastery, none, 5, 'weak', fixed)).toEqual([]);
+  it('on one topic takes the new exercises by their weakest topic, not in turns or by the course', () => {
+    const items = [item('E1', 't1'), item('E2', 't1', 't2'), item('E3', 't1', 'new')];
+    const mastery = new Map([['t1', 0.9], ['t2', 0.2]]);
+    expect(selectPracticeItems(items, mastery, none, { ...course, topicId: 't1' }, fixed)).toEqual(['E2', 'E3', 'E1']);
   });
 
-  it('puts items never attempted before all others, in both halves of a mixed set', () => {
-    expect(selectPracticeItems(items, mastery, new Set(['B', 'D']), 3, 'weak', fixed)).toEqual(['C', 'A', 'B']);
-    expect(selectPracticeItems(items, mastery, new Set(['A', 'B', 'D']), 4, 'mixed', fixed)).toEqual(['C', 'B', 'D', 'A']);
-    let n = 0;
-    const seq = () => [0, 0, 0, 0, 0.1, 0.9][n++ % 6] ?? 0;
-    expect(selectPracticeItems(items, mastery, new Set(['A']), 4, 'mixed', seq)).toEqual(['B', 'D', 'C', 'A']);
+  it('never picks more than exist', () => {
+    expect(selectPracticeItems([], new Map(), none, course, fixed)).toEqual([]);
+    expect(selectPracticeItems([item('E1', 't1')], new Map(), none, course, fixed)).toEqual(['E1']);
+  });
+
+  it('picks from 2000 attempted exercises the ones that went wrong', () => {
+    const items = Array.from({ length: 2000 }, (_, i) => item(String(i).padStart(4, '0'), `t${i % 40}`));
+    const attempted = new Map(items.map((i, n) => [i.item_id, past(n % 3 === 0, (n % 28) + 1)]));
+    const picked = selectPracticeItems(items, new Map([['t1', 0.5]]), attempted, course, Math.random);
+    expect(new Set(picked).size).toBe(50);
+    expect(picked.every((id) => attempted.get(id)?.needsRepeat)).toBe(true);
+  });
+
+  describe('mixed focus', () => {
+    const items = [item('A', 't1'), item('B', 't2'), item('C', 't3'), item('D', 't1', 't4')];
+    const mastery = new Map([['t1', 0.9], ['t2', 0.1], ['t3', 0.5], ['t4', 0.2]]);
+    const mixed = (size: number) => ({ size, focus: 'mixed' }) as const;
+
+    it('takes half weakest and the rest at random, and never more than exist', () => {
+      let n = 0;
+      const seq = () => [0, 0, 0, 0, 0.9, 0.1][n++ % 6] ?? 0;
+      expect(selectPracticeItems(items, mastery, none, mixed(3), seq)).toEqual(['B', 'D', 'A']);
+      expect(selectPracticeItems(items, mastery, none, mixed(10), fixed)).toHaveLength(4);
+    });
+
+    it('puts items never attempted before all others in both halves', () => {
+      const seen = (...ids: string[]) => new Map(ids.map((id) => [id, past(true, 1)]));
+      expect(selectPracticeItems(items, mastery, seen('A', 'B', 'D'), mixed(4), fixed)).toEqual(['C', 'B', 'D', 'A']);
+      let n = 0;
+      const seq = () => [0, 0, 0, 0, 0.1, 0.9][n++ % 6] ?? 0;
+      expect(selectPracticeItems(items, mastery, seen('A'), mixed(4), seq)).toEqual(['B', 'D', 'C', 'A']);
+    });
   });
 });

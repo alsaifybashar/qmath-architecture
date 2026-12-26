@@ -79,7 +79,8 @@ async function observe(
 /**
  * `exercise.attempted`: one observation per topic of the exercise, scored by its share of the points. Only the first attempt
  * is evidence: every answer returns the solution, so a later attempt can copy it (first-attempt BKT). A later attempt only
- * marks its topics as practised, which moves their next review (ADR-0055).
+ * marks its topics as practised, which moves their next review (ADR-0055). Every attempt sets when the exercise last went
+ * wrong or right, for the repeats in practice sets.
  */
 export async function applyExerciseAttempt(
   tx: Sql,
@@ -87,18 +88,22 @@ export async function applyExerciseAttempt(
   occurredAt: string,
 ): Promise<MasteryChange | undefined> {
   await recordActivity(tx, data.userId, occurredAt, data.durationSec);
-  await tx.query('insert into adaptive.attempted_exercises (user_id, exercise_id) values ($1, $2) on conflict (user_id, exercise_id) do nothing', [
-    data.userId,
-    data.exerciseId,
-  ]);
   const evidence = data.maxScore > 0 ? data.score / data.maxScore : data.correct ? 1 : 0;
+  const wrong = evidence < 0.5;
+  // greatest() skips nulls, so events in any order, twice or as a replay give the same times.
+  await tx.query(
+    `insert into adaptive.attempted_exercises as a (user_id, exercise_id, last_wrong_at, last_right_at) values ($1, $2, $3, $4)
+     on conflict (user_id, exercise_id) do update set last_wrong_at = greatest(a.last_wrong_at, excluded.last_wrong_at),
+       last_right_at = greatest(a.last_right_at, excluded.last_right_at)`,
+    [data.userId, data.exerciseId, wrong ? occurredAt : null, wrong ? null : occurredAt],
+  );
   if (data.attemptNo > 1) {
     await tx.query(
       'update adaptive.mastery set source_event_at = greatest(source_event_at, $3::timestamptz) where user_id = $1 and topic_id = any($2::text[])',
       [data.userId, data.topicIds, occurredAt],
     );
     const topicIds = data.topicIds.filter((t) => ULID.test(t));
-    await recordPractice(tx, data.userId, topicIds, topicIds.map(() => evidence < 0.5), occurredAt);
+    await recordPractice(tx, data.userId, topicIds, topicIds.map(() => wrong), occurredAt);
     return undefined;
   }
   // The event has no courseId; the topic graph from content.published has it.

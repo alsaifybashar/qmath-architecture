@@ -196,6 +196,62 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
     }
   });
 
+  it('repeats an exercise that went wrong until a right answer on a later date in Stockholm', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('adaptive');
+      const a = await signIn(owner, NOW_MS, 'lrn45-repeat');
+      const exercises = [31, 32, 33, 34, 35, 36, 37, 38].map(id);
+      for (const [i, e] of exercises.entries()) {
+        await owner.query("insert into adaptive.topic_items (item_id, item_type, course_id, topic_ids, version) values ($1, 'exercise', $2, $3, 1)", [e, COURSE, i === 7 ? [T1, T2] : [T1]]);
+      }
+      // Midnight in Stockholm is 23:00 UTC in winter and 22:00 UTC in summer.
+      const answers: [string | null, string | null][] = [
+        ['2026-12-10T22:30:00Z', '2026-12-10T23:30:00Z'], // right after midnight: done
+        ['2026-12-10T23:30:00Z', '2026-12-11T22:30:00Z'], // right the same date, on another date in UTC: repeat
+        ['2026-07-10T21:30:00Z', '2026-07-10T22:30:00Z'], // summer, right after midnight: done
+        ['2026-07-10T22:30:00Z', '2026-07-11T21:30:00Z'], // summer, the same date: repeat
+        ['2026-12-12T12:00:00Z', '2026-12-01T12:00:00Z'], // wrong after right: repeat
+        ['2026-12-01T12:00:00Z', null], // only wrong: repeat
+        [null, null], // from before the times
+      ];
+      for (const [i, [wrong, right]] of answers.entries()) {
+        await owner.query('insert into adaptive.attempted_exercises (user_id, exercise_id, last_wrong_at, last_right_at) values ($1, $2, $3, $4)', [a.uid, exercises[i], wrong, right]);
+      }
+      const [winterDone, winterRepeat, summerDone, summerRepeat, wrongLast, onlyWrong, untimed, fresh] = exercises;
+      const order = [fresh, summerRepeat, onlyWrong, winterRepeat, wrongLast, untimed, summerDone, winterDone];
+      const api = adaptiveApi(db, NOW_MS);
+      for (const topic of [{}, { topicId: T1 }]) {
+        const { body } = await call(api.createPracticeSet, '/practice-sets', { token: a.token(), body: { courseId: COURSE, size: 50, focus: 'weak', ...topic } });
+        expect(body).toEqual({ itemIds: order, unattemptedCount: 1 });
+      }
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('goes on with the topic the student has met and then with the next one of the course', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('adaptive');
+      const { consume } = consumerFor(db, NOW_MS);
+      await emptyQueue(owner);
+      const a = await signIn(owner, NOW_MS, 'lrn45-course');
+      const course: [string, string][] = [[id(41), T1], [id(42), T1], [id(43), T2], [id(44), T2], [id(45), T3]];
+      // The topic graph is filled from the last chapter on.
+      for (const [e, topic] of [...course].reverse()) await send(owner, event('content.published', { itemId: e, itemType: 'exercise', courseId: COURSE, topicIds: [topic], version: 1 }));
+      expect((await consume()).body).toMatchObject({ handled: 5, failed: 0 });
+      const set = async () =>
+        (await call(adaptiveApi(db, NOW_MS).createPracticeSet, '/practice-sets', { token: a.token(), body: { courseId: COURSE, size: 5, focus: 'weak' } })).body;
+      expect(await set()).toEqual({ itemIds: course.map(([e]) => e), unattemptedCount: 5 });
+      await send(owner, event('exercise.attempted', { userId: a.uid, exerciseId: id(41), lessonId: L1, topicIds: [T1], attemptNo: 1, score: 1, maxScore: 1, correct: true }));
+      expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
+      expect(await set()).toEqual({ itemIds: [42, 43, 44, 45, 41].map(id), unattemptedCount: 4 });
+    } finally {
+      await rollback();
+    }
+  });
+
   it('returns a failed topic the next day and a mastered one later, and leaves out a topic whose exercises are unpublished', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
