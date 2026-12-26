@@ -13,12 +13,14 @@ This page shows how each period in the README retention schedule ([README §11.5
 | Account and profile | Account lifetime; inactive 24 months → warning → erasure | Erasure ([README §11.4](../architecture/README.md#114-gdpr-rights-adr-0019-adr-0029-intent)). **No inactivity job** (gap 1) | `todo` in schedule.test.sql |
 | Learning profile, exam attempts and feedback, planner, city | Account lifetime | Erasure handlers. `adaptive-`, `exams-`, `planner-` and `gamification-retention` delete what is left for tombstoned users | schedule.test.sql (jobs scheduled); module tests |
 | Completed planner items | 12 months | `planner-retention` (04:30) | schedule.test.sql |
+| Planner: cancellation of an erasure request (`planner.erasure_cancellations`) | 35 days after the cancellation | `planner-retention` (04:30) | `planner/reminder_pauses.test.sql` |
 | Tutor Q&A text | 180 days | `tutor.messages.expires_at` (capped at +180 d by a check); `tutor-retention` (04:15) deletes messages, then emptied conversations | schedule.test.sql |
 | Raw analytics events and device signals | 30 days | `analytics-retention` (03:45) on `analytics.events_raw` | schedule.test.sql |
 | Curated analytics | 24 months | `analytics-retention` on `daily_activity`, `ux_funnel` and `tutor_topics` | schedule.test.sql |
 | Anonymous aggregates | Indefinite | Not purged (`analytics.daily_aggregates`) | schedule.test.sql |
 | In-app notifications | 90 days | `notifications.inbox.expires_at` (capped at +90 d); `notifications-retention` (04:45) | schedule.test.sql |
 | Billing invoice references | 7 years | `billing.invoices.expires_at` (default +7 y); `billing-retention` (04:30) | schedule.test.sql |
+| Billing: cancellation of an erasure request (`billing.erasure_cancellations`) | 35 days after the cancellation | `billing-retention` (04:30) | `billing/erasure_cancellations.test.sql` |
 | Outbox / processed events / tombstones | 30 / 7 / 35 days | `event-tables-purge` (03:15), which refuses shorter windows | `events/retention.test.sql`; schedule.test.sql |
 | Queue dead letters / archives (all queues except notifications' own) | 14 / 7 days | `event-queues-purge` (03:20) on the DLQ and archive of every pgmq queue, new ones included, except `notifications_email` and `notifications_feedback`. Notifications purges those itself: archives 7 days, `notifications_email_dlq` and `notifications_feedback_dlq` 30 days (D-08) | `events/queue_purge.test.sql`; schedule.test.sql |
 | pg_cron run log (`cron.job_run_details`, no personal data) | 3 days | `cron-log-purge` (03:25). Keeps dev under the Free plan's 500 MB (ADR-0053) | schedule.test.sql |

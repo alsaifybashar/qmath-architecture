@@ -3,7 +3,7 @@ import type { Plan } from '../domain/billing.js';
 import { changeReason, decide, stateOf, type StoredSubscription } from './apply.js';
 
 const plans: Plan[] = [{ priceId: 'price_Month', tier: 'premium', interval: 'month', amount: 9900, currency: 'SEK' }];
-const sub = { id: 'sub_A', customerId: 'cus_A', status: 'active', priceId: 'price_Month', currentPeriodEnd: 1796119200, cancelAtPeriodEnd: false };
+const sub = { id: 'sub_A', customerId: 'cus_A', status: 'active', priceId: 'price_Month', currentPeriodEnd: 1796119200, cancelAtPeriodEnd: false, created: 1796000000 };
 const stored: StoredSubscription = {
   subscription_id: '01JF9A00000000000000000021',
   tier: 'premium',
