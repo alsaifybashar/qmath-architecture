@@ -18,36 +18,24 @@ const lesson = (n: number, over = {}) => ({ lessonId: `l${n}`, title: `Lesson ${
 
 /** The parts of LockManager that the plan uses, shared by all tabs of a test. */
 function fakeLocks() {
-  type Held = { reject: (e: unknown) => void; clientId: number };
-  let clients = 0;
-  const held = new Map<string, Held>();
+  const held = new Set<string>();
   const queue: { name: string; start: () => void }[] = [];
-  const next = (name: string) => {
-    const at = queue.findIndex((q) => q.name === name);
-    if (at >= 0 && !held.has(name)) queue.splice(at, 1)[0]?.start();
-  };
   return {
     held,
     queue,
-    query: async () => ({ held: [...held].map(([name, { clientId }]) => ({ name, clientId })) }),
-    request: (name: string, { ifAvailable, steal, signal }: LockOptions, job: (lock: object | null) => unknown) =>
+    request: (name: string, { ifAvailable, signal }: LockOptions, job: (lock: object | null) => unknown) =>
       new Promise<unknown>((resolve, reject) => {
         const start = () => {
-          const mine = { reject, clientId: clients++ };
-          held.set(name, mine);
+          held.add(name);
           void Promise.resolve()
             .then(() => job({ name }))
             .then(resolve, reject)
             .finally(() => {
-              if (held.get(name) !== mine) return;
               held.delete(name);
-              next(name);
+              const at = queue.findIndex((q) => q.name === name);
+              if (at >= 0) queue.splice(at, 1)[0]?.start();
             });
         };
-        if (steal) {
-          held.get(name)?.reject(new DOMException('stolen', 'AbortError'));
-          return start();
-        }
         if (!held.has(name)) return start();
         if (ifAvailable) return void Promise.resolve(job(null)).then(resolve, reject);
         const entry = { name, start };
@@ -507,13 +495,13 @@ describe('the study plan of an exam date', () => {
       expect(partial()).toBe(true);
     });
 
-    it('keeps the list on the page when it can be read only in part after a plan', async () => {
+    it('keeps the whole list on the page, without the message, when it can be read only in part after a plan', async () => {
       items = [exam, ...old];
       await open();
       fails = true;
       await click(m.cancel);
       expect(shown()).toHaveLength(501);
-      expect(partial()).toBe(true);
+      expect(partial()).toBe(false);
     });
   });
 
@@ -602,12 +590,23 @@ describe('the study plan of an exam date', () => {
     expect(notes()).toEqual([]);
   });
 
+  it('does not take a session made by hand for one that the server refused', async () => {
+    fault = (method, nth) => (method === 'POST' && nth === 1 ? json({}, 503) : undefined);
+    await open();
+    await click(m.save);
+    await click(m.close);
+    items = [...items, session('hand', { title: 'Lesson 3', dueAt: new Date(2027, 0, 5, 17).toISOString() })];
+    await click(`${m.open}: Final`);
+    expect(text()).toContain(m.oldHeading(2));
+    expect(notes()).toEqual([['Lesson 2', `(${m.justSaved})`]]);
+  });
+
   describe('in two tabs', () => {
     let locks: ReturnType<typeof fakeLocks>;
     const NAME = 'qm-study-plan:C';
     /** The other tab holds the lock until `finish`. */
     let finish: () => void;
-    const otherTab = () => void locks.request(NAME, {}, () => new Promise<void>((resolve) => (finish = resolve))).catch(() => undefined);
+    const otherTab = () => void locks.request(NAME, {}, () => new Promise<void>((resolve) => (finish = resolve)));
     beforeEach(() => setLocks((locks = fakeLocks())));
     afterEach(() => {
       Reflect.deleteProperty(navigator, 'locks');
@@ -663,29 +662,6 @@ describe('the study plan of an exam date', () => {
       expect(status()).toBe(m.done(3));
     });
 
-    it('stops saving when another tab took the turn over', async () => {
-      await open();
-      fault = (method, nth) => {
-        if (method === 'POST' && nth === 0) void locks.request(NAME, { steal: true }, () => undefined);
-        return undefined;
-      };
-      await click(m.save);
-      expect(posts).toHaveLength(1);
-      expect(status()).toBe(`${m.changed} ${m.summary(3, 3)}`);
-      expect(notes()).toEqual([['Lesson 2', `(${m.justSaved})`]]);
-    });
-
-    it('saves nothing more in a tab that wakes up before it hears that it lost the turn', async () => {
-      await open();
-      fault = (method, nth) => {
-        if (method === 'POST' && nth === 0) locks.held.set(NAME, { reject: () => undefined, clientId: 99 });
-        return undefined;
-      };
-      await click(m.save);
-      expect(posts).toHaveLength(1);
-      expect(status()).toBe(`${m.changed} ${m.summary(3, 3)}`);
-    });
-
     it('does not wait for a tab that saves a plan of another course', async () => {
       void locks.request('qm-study-plan:D', {}, () => new Promise(() => {}));
       await open();
@@ -693,18 +669,90 @@ describe('the study plan of an exam date', () => {
       expect(status()).toBe(m.done(3));
     });
 
-    it('takes the turn over from a tab that sleeps, after a minute', async () => {
+    const MINUTE = 60_000;
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    /** Date runs too, so that the plan stays as it is. */
+    const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date(2027, 0, 1, 12) });
+
+    it('stops waiting after a minute, saves nothing, keeps the choices and can save when the other tab is closed', async () => {
+      items = [exam, session('A')];
+      await open();
+      await tick('Monday');
+      await tick(m.replace(1));
+      const plan = status();
+      fakeClock();
+      otherTab();
+      await click(m.save);
+      await pass(MINUTE - 1_000);
+      expect(status()).toBe(m.waiting);
+      await pass(2_000);
+      expect(status()).toBe(`${m.late} ${plan}`);
+      expect(locks.queue).toHaveLength(0);
+      const boxes = [...document.querySelectorAll<HTMLInputElement>('.qm-study-plan input[type=checkbox]')];
+      expect(boxes.map((b) => b.checked)).toEqual([false, true, true, true, true, false, false, true]);
+      expect(document.querySelectorAll('.qm-study-plan fieldset:disabled')).toHaveLength(0);
+      expect(button(m.save)?.getAttribute('aria-disabled')).toBe('false');
+      await click(m.save);
+      expect(status()).toBe(m.waiting);
+      await pass(MINUTE);
+      expect(status()).toBe(`${m.late} ${plan}`);
+      await act(async () => finish());
+      expect(posts).toEqual([]);
+      await click(m.save);
+      expect(status()).toBe(`${m.done(3)} ${m.removed(1)}`);
+      expect(deleted).toEqual(['A']);
+      expect(locks.held.size).toBe(0);
+    });
+
+    it('still says how much is saved when a retry stops waiting', async () => {
+      fault = (method, nth) => (method === 'POST' && nth === 1 ? json({}, 503) : undefined);
+      await open();
+      await click(m.save);
+      fakeClock();
+      otherTab();
+      await click(m.retry);
+      await pass(MINUTE);
+      expect(status()).toBe(`${m.late} ${m.savedSoFar(1, 3)} ${m.addRest}`);
+      await act(async () => finish());
+      fault = () => undefined;
+      await click(m.retry);
+      expect(status()).toBe(m.done(3));
+      expect(saved()).toHaveLength(3);
+    });
+
+    it('lets two tabs wait for one that sleeps, and none of them saves', async () => {
       otherTab();
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const job = vi.fn(async () => 'ok' as const);
-      const onTurn = vi.fn();
-      const result = inTurn('C', job, onTurn, new AbortController().signal);
-      await vi.advanceTimersByTimeAsync(59_000);
-      expect(onTurn.mock.calls).toEqual([['waiting']]);
+      const both = [1, 2].map(() => inTurn('C', job, () => undefined, new AbortController().signal));
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(await Promise.all(both)).toEqual(['late', 'late']);
       expect(job).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(2_000);
-      expect(await result).toBe('ok');
-      expect(onTurn.mock.calls).toEqual([['waiting'], ['busy']]);
+      expect([...locks.held]).toEqual([NAME]);
+    });
+
+    it.each(['left', 'late'])('neither saves nor keeps a lock that is granted in the moment in which the waiting ends (%s)', async (how) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const leave = new AbortController();
+      const given: unknown[] = [];
+      const grant = async (job: (lock: object) => unknown) => {
+        if (how === 'left') leave.abort();
+        else vi.advanceTimersByTime(MINUTE);
+        given.push(await job({}));
+        return given[0];
+      };
+      setLocks({ request: async (_: string, { ifAvailable }: LockOptions, job: (lock: object | null) => unknown) => (ifAvailable ? job(null) : grant(job)) });
+      const job = vi.fn(async () => 'ok' as const);
+      expect(await inTurn('C', job, () => undefined, leave.signal)).toBe(how);
+      expect(job).not.toHaveBeenCalled();
+      expect(given).toEqual([how]);
+    });
+
+    it('runs the job once when the lock is lost while it runs', async () => {
+      setLocks({ request: (_: string, __: LockOptions, job: (lock: object) => unknown) => (void job({}), Promise.reject(new DOMException('broken', 'AbortError'))) });
+      const job = vi.fn(async () => 'ok' as const);
+      expect(await inTurn('C', job, () => undefined, new AbortController().signal)).toBe('ok');
+      expect(job).toHaveBeenCalledTimes(1);
     });
 
     it.each([undefined, { request: () => Promise.reject(new DOMException('no', 'SecurityError')) }])('saves as before when the browser has no locks or refuses them', async (none) => {
@@ -740,6 +788,8 @@ describe('readPlanner', () => {
     expect(read.mock.calls).toEqual([[new Date(2027, 0, 1).toISOString()], [full[499]?.dueAt]]);
     let calls = 0;
     expect(await readPlanner(new Date(2027, 0, 1), async () => (calls++ === 0 ? { ok: true, body: { items: full } } : { ok: false, status: 503 }))).toBe(503);
+    // More items at one time than one answer holds: a part cannot be read.
+    expect(await readPlanner(new Date(2027, 0, 1), async (from) => ({ ok: true, body: { items: from !== undefined && from > String(full[0]?.dueAt) ? [] : full } }))).toBe(0);
   });
 });
 

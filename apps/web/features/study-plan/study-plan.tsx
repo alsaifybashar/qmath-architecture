@@ -21,7 +21,7 @@ export function StudyPlan({ locale, exam, made, onClose }: { locale: Locale; exa
   const [weekdays, setWeekdays] = useState<readonly number[]>([1, 2, 3, 4, 5]);
   const [time, setTime] = useState('17:00');
   const [replace, setReplace] = useState(false);
-  const [changed, setChanged] = useState(false);
+  const [notice, setNotice] = useState<'changed' | 'late'>();
   // Set by "Save plan". From then on the plan is fixed, because a request without an answer may have been saved.
   const [run, setRun] = useState<{ sessions: readonly Session[]; old: readonly PlannerItem[]; state: 'waiting' | 'busy' | 'failed' | 'signedOut' | 'done' }>();
   const [, setSteps] = useState(0);
@@ -67,24 +67,31 @@ export function StudyPlan({ locale, exam, made, onClose }: { locale: Locale; exa
     waiting.current = leave;
     const result = await inTurn(
       seen.exam.courseId,
-      (myTurn) => savePlan(next, seen, work, () => setSteps((n) => n + 1), undefined, undefined, myTurn),
+      () => savePlan(next, seen, work, () => setSteps((n) => n + 1)),
       (state) => {
         waiting.current = state === 'waiting' ? leave : undefined;
+        setNotice(undefined);
         setRun({ ...next, state });
       },
       leave.signal,
     );
     if (result === 'left') return;
     busy.current = false;
+    if (result === 'late') {
+      setNotice('late');
+      return setRun(run);
+    }
     if (result === 'changed') {
       setRun(undefined);
       setReplace(false);
-      setChanged(true);
+      setNotice('changed');
       return again();
     }
     setRun({ ...next, state: result === 'ok' ? 'done' : result === 401 ? 'signedOut' : 'failed' });
     status.current?.focus();
   }
+
+  const before = notice === undefined ? '' : `${m[notice]} `;
 
   function runMessage({ sessions, old, state }: NonNullable<typeof run>): string {
     const saved = sessions.filter((s) => work.saved.has(s.key)).length;
@@ -94,7 +101,7 @@ export function StudyPlan({ locale, exam, made, onClose }: { locale: Locale; exa
     if (state === 'busy') return allSaved && old.length > 0 ? m.removing(removed, old.length) : m.progress(saved, sessions.length);
     if (state === 'done') return `${m.done(saved)}${old.length > 0 ? ` ${m.removed(removed)}` : ''}`;
     const soFar = allSaved ? m.removedSoFar(removed, old.length) : m.savedSoFar(saved, sessions.length);
-    return `${soFar} ${state === 'signedOut' ? m.signIn : allSaved ? m.deleteRest : m.addRest}`;
+    return `${before}${soFar} ${state === 'signedOut' ? m.signIn : allSaved ? m.deleteRest : m.addRest}`;
   }
 
   function planMessage(): string {
@@ -107,7 +114,7 @@ export function StudyPlan({ locale, exam, made, onClose }: { locale: Locale; exa
     if (weekdays.length === 0) return m.chooseWeekday;
     if (time === '') return m.chooseTime;
     if (sessions.length === 0) return m.noChosenDay;
-    return `${changed ? `${m.changed} ` : ''}${m.summary(sessions.length, lessons.length)}`;
+    return `${before}${m.summary(sessions.length, lessons.length)}`;
   }
 
   function close() {
@@ -117,7 +124,7 @@ export function StudyPlan({ locale, exam, made, onClose }: { locale: Locale; exa
   }
 
   const choose = (set: () => void) => {
-    setChanged(false);
+    setNotice(undefined);
     set();
   };
   function again() {

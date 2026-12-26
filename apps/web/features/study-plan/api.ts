@@ -8,13 +8,13 @@ import type { Session } from './plan';
 const LIMIT_MS = 15_000;
 /** So long is a session "just saved". */
 const JUST_MS = 30 * 60_000;
-/** So long a tab waits for another one. A page that sleeps may never finish, so its turn is then taken over. */
+/** So long a tab waits for another one, whose page may sleep. */
 const TURN_MS = 60_000;
 
-/** Everything in the planner from the start of today, finished items too, or the status of the failure. */
+/** Everything in the planner from the start of today, finished items too, or the status of the failure: 0 also when a part cannot be read. */
 export async function readPlanner(now: Date, read = plannerApi.items): Promise<PlannerItem[] | number> {
-  const { items, status } = await readItems(new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString(), read);
-  return status ?? items;
+  const { items, whole, status = 0 } = await readItems(new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString(), read);
+  return whole ? items : status;
 }
 
 export type Exam = PlannerItem & { courseId: string };
@@ -76,8 +76,8 @@ export async function loadBasis(locale: Locale, examId: string, load = { bundle:
   };
 }
 
-/** The sessions that the study plans of this page saved, by Idempotency-Key. */
-export type Made = Map<string, { title: string; dueAt: string; at: number; before: ReadonlySet<string>; itemId?: string }>;
+/** The sessions that the study plans of this page saved, by Idempotency-Key. Without an ID when the answer was lost. */
+export type Made = Map<string, { title: string; dueAt: string; at: number; before: ReadonlySet<string>; itemId?: string | undefined }>;
 
 /** Saved by a study plan of this page a moment ago. One whose answer was lost is known as savePlan knows it: it is new, with that title and time. */
 export function isJustSaved(item: PlannerItem, made: Made, now: Date): boolean {
@@ -109,8 +109,7 @@ export type Result = 'ok' | 'changed' | number;
 /**
  * Saves the sessions one by one and then deletes the `old` ones. Stops at the first failure and gives its status, so
  * nothing is deleted before every new session is saved. `changed`: the exam or the sessions of the course are not as
- * `seen`, a session would be in the past, or another tab took the turn, so nothing more is saved until the student has
- * seen the new state.
+ * `seen`, or a session would be in the past, so nothing more is saved until the student has seen the new state.
  */
 export async function savePlan(
   { sessions, old }: Run,
@@ -119,7 +118,6 @@ export async function savePlan(
   onStep: () => void,
   api: Pick<typeof plannerApi, 'create' | 'remove'> = plannerApi,
   read = readPlanner,
-  myTurn = async () => true,
 ): Promise<Result> {
   const { itemId, courseId, dueAt } = seen.exam;
   const now = new Date();
@@ -142,15 +140,14 @@ export async function savePlan(
   const before = new Set(items.map((i) => i.itemId));
   for (const s of sessions) {
     if (work.saved.has(s.key)) continue;
-    if (!(await myTurn())) return 'changed';
     work.sent.add(s.key);
     const made = { title: s.title, dueAt: s.dueAt, at: Date.now(), before };
-    work.made.set(s.key, made);
     const r = await api.create({ type: 'studySession', title: s.title, dueAt: s.dueAt, courseId, reminders: [] }, s.key);
+    // 504: the server gave up waiting, so the session may be saved.
+    if (r.ok || r.status === 0 || r.status === 504) work.made.set(s.key, { ...made, itemId: r.ok ? r.body?.itemId : undefined });
     if (!r.ok) return r.status;
     if (typeof r.body?.itemId !== 'string') return 0;
     work.saved.set(s.key, r.body);
-    work.made.set(s.key, { ...made, itemId: r.body.itemId });
     onStep();
   }
   const at = new Date();
@@ -163,7 +160,6 @@ export async function savePlan(
     if (work.sent.has(o.itemId) && Date.parse(o.dueAt) > at.getTime() && !latest.some((i) => i.itemId === o.itemId)) work.removed.add(o.itemId);
     // One that was finished, moved or renamed after the student saw it stays.
     if (work.removed.has(o.itemId) || !open.some((i) => same(i, o))) continue;
-    if (!(await myTurn())) return 'changed';
     work.sent.add(o.itemId);
     const r = await api.remove(o.itemId);
     if (!r.ok) return r.status;
@@ -175,51 +171,35 @@ export async function savePlan(
 
 /**
  * Runs `job` while no other tab of this browser runs one for the same course, and at once in a browser without locks.
- * `onTurn` says whether this tab waits. `leave` ends the waiting, never a job that has begun. The browser frees the lock
- * when the job ends or its tab is closed.
+ * `onTurn` says whether this tab waits. The waiting ends without the job on `leave` ('left') and after TURN_MS ('late').
+ * The browser frees the lock when the job ends or its tab is closed.
  */
-export async function inTurn(courseId: string, job: (myTurn: () => Promise<boolean>) => Promise<Result>, onTurn: (state: 'waiting' | 'busy') => void, leave: AbortSignal): Promise<Result | 'left'> {
-  const start = (myTurn: () => Promise<boolean>) => {
+export async function inTurn(courseId: string, job: () => Promise<Result>, onTurn: (state: 'waiting' | 'busy') => void, leave: AbortSignal): Promise<Result | 'left' | 'late'> {
+  let running: Promise<Result> | undefined;
+  const start = () => {
     onTurn('busy');
-    return job(myTurn).catch(() => 0);
+    return (running = job().catch(() => 0));
   };
   const locks = (navigator as { locks?: LockManager }).locks;
-  if (locks === undefined) return start(async () => true);
+  if (locks === undefined) return start();
   const name = `qm-study-plan:${courseId}`;
-  // Asked of the browser: a page that wakes up goes on with its job before it hears that it lost the lock.
-  const owner = async () => (await locks.query()).held?.find((l) => l.name === name)?.clientId;
-  // Rejects only when there is no lock and the job has not begun.
-  const ask = (options: LockOptions) =>
-    new Promise<Result | 'left' | 'taken'>((resolve, reject) => {
-      let begun = false;
-      let mine = true;
-      locks
-        .request(name, options, async (lock) => {
-          if (lock === null) return resolve('taken');
-          const me = await owner();
-          if (leave.aborted) return resolve('left');
-          begun = true;
-          resolve(await start(async () => mine && (await owner()) === me));
-        })
-        .catch((error: unknown) => {
-          // Also when another tab took the lock over while the job runs.
-          mine = false;
-          if (!begun) reject(error);
-        });
-    });
+  const wait = new AbortController();
+  const stop = () => wait.abort();
+  leave.addEventListener('abort', stop);
+  const stopped = () => (leave.aborted ? 'left' : 'late');
+  // The lock can be granted in the moment in which the waiting ends.
+  const granted = () => (wait.signal.aborted ? stopped() : start());
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const first = await ask({ ifAvailable: true });
+    const first = await locks.request(name, { ifAvailable: true }, (lock) => (lock === null ? 'taken' : granted()));
     if (first !== 'taken') return first;
     onTurn('waiting');
-    const wait = new AbortController();
-    const stop = () => wait.abort();
-    leave.addEventListener('abort', stop);
-    const timer = setTimeout(stop, TURN_MS);
-    const next = await ask({ signal: wait.signal }).catch(() => (leave.aborted ? 'left' : ask({ steal: true })));
-    clearTimeout(timer);
-    return next === 'taken' ? 0 : next;
+    timer = setTimeout(stop, TURN_MS);
+    return await locks.request(name, { signal: wait.signal }, granted);
   } catch {
-    // The browser has locks but refuses them here.
-    return leave.aborted ? 'left' : start(async () => true);
+    // Else the browser has locks but refuses them here.
+    return running ?? (wait.signal.aborted ? stopped() : start());
+  } finally {
+    clearTimeout(timer);
   }
 }

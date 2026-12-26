@@ -71,15 +71,18 @@ export function PlannerView({ locale }: { locale: Locale }) {
 
   // Counts the changes made on this page: a list that was read before the last one is out of date.
   const edits = useRef(0);
+  const listed = useRef(false);
   const loadItems = useCallback(async () => {
     for (;;) {
       const at = edits.current;
       const { items: read, whole, status } = await readItems();
       if (at !== edits.current) continue;
       const next = status !== undefined && read.length === 0 ? loadFailure(status) : read;
-      if (Array.isArray(next)) setPartial(!whole);
       // A list on the page is kept when the new one could not be read, or only in part.
-      return setItems((list) => (Array.isArray(list) && (next === 'failed' || (Array.isArray(next) && status !== undefined)) ? list : next));
+      if (listed.current && status !== undefined && next !== 'signedOut') return;
+      listed.current = Array.isArray(next);
+      setPartial(!whole);
+      return setItems(next);
     }
   }, []);
   const load = useCallback(() => {
