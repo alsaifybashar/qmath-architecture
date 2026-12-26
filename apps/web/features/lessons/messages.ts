@@ -15,6 +15,8 @@ export interface LessonMessages {
   backToCourse: string;
   practise: string;
   chapters: string;
+  /** The list of a lesson's headings. */
+  contents: string;
   askTutor: string;
   nextLesson: (title: string) => string;
   lessonCount: (total: number) => string;
@@ -47,6 +49,7 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     backToCourse: 'Back to the course',
     practise: 'Practise',
     chapters: 'Chapters',
+    contents: 'In this lesson',
     askTutor: 'Ask the tutor about this lesson',
     nextLesson: (title) => `Next: ${title}`,
     lessonCount: (total) => (total === 1 ? '1 lesson' : `${total} lessons`),
@@ -76,6 +79,7 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     backToCourse: 'Tillbaka till kursen',
     practise: 'Öva',
     chapters: 'Kapitel',
+    contents: 'I den här lektionen',
     askTutor: 'Fråga handledaren om den här lektionen',
     nextLesson: (title) => `Nästa: ${title}`,
     lessonCount: (total) => (total === 1 ? '1 lektion' : `${total} lektioner`),
