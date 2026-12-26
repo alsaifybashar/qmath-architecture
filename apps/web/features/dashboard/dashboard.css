@@ -19,6 +19,19 @@
   gap: var(--qm-space-6);
 }
 
+.qm-dash-next[hidden] {
+  display: none;
+}
+
+/* For screen readers: the button shows the same text. */
+.qm-dash-next .qm-actions > [role='status'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .qm-dash-next p:not(.qm-actions) {
   max-width: 24ch;
   font-size: clamp(1.5rem, 2.6vw, 2.125rem);

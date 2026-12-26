@@ -128,7 +128,8 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const [done] = useProgress(courseId, loadDoneLessons);
-  const practice = useShown('adaptive');
+  const empty = outline.state === 'ok' && lessonsOf(outline.data).length === 0;
+  const practice = useShown('adaptive') && !empty;
   useTitle(outline.state === 'ok' ? outline.data.title : undefined);
   return (
     <>
@@ -155,7 +156,18 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
               ) : null}
             </p>
           ) : null}
-          <Chapters outline={outline.data} locale={locale} courseId={courseId} done={done} />
+          {empty ? (
+            <>
+              <p>{m.courseEmpty}</p>
+              <p className="qm-actions">
+                <a className="qm-button" href={coursesHref(locale)}>
+                  {m.otherCourses}
+                </a>
+              </p>
+            </>
+          ) : (
+            <Chapters outline={outline.data} locale={locale} courseId={courseId} done={done} />
+          )}
         </div>
       )}
     </>

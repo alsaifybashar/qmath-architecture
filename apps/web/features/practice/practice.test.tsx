@@ -110,8 +110,8 @@ describe('the saved set', () => {
 
 describe('PracticeBody', () => {
   const m = practiceMessages('en');
-  const html = (set: ApiResult<PracticeSet> | undefined, topicId: string | undefined = 'T') =>
-    renderToStaticMarkup(<PracticeBody locale="en" courseId="C" topicId={topicId} set={set} onShown={() => {}} onRetry={() => {}} onNew={() => {}} />);
+  const html = (set: ApiResult<PracticeSet> | undefined, topicId: string | undefined = 'T', unlisted = false) =>
+    renderToStaticMarkup(<PracticeBody locale="en" courseId="C" topicId={topicId} unlisted={unlisted} set={set} onShown={() => {}} onRetry={() => {}} onNew={() => {}} />);
   const loaded = (ids: string[], repeats: boolean) => ok({ exercises: ids.map(exercise), saved: { exerciseIds: ids, results: {}, repeats } });
 
   it('shows the exercises, then the button for a new set', () => {
@@ -128,6 +128,12 @@ describe('PracticeBody', () => {
     expect(empty).toContain('href="/en/practice/C"');
     expect(empty).not.toContain(m.newSet);
     expect(html(loaded(['A'], true))).toContain(m.onlyRepeats);
+  });
+
+  it('leads to the course list when the course has no lessons in this language', () => {
+    const page = html(loaded([], true), 'T', true);
+    expect(page).toContain(`href="/en/courses">${m.toCourse}</a>`);
+    expect(page).not.toContain(m.toWholeCourse);
   });
 
   it('shows loading, signed-out, failure and maintenance', () => {
