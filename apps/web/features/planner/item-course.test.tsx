@@ -57,7 +57,7 @@ describe('the course of an exam date', () => {
       if (url === '/content/v1/en/catalog.json') return catalog();
       if (url === '/api/planner/v1/habits' || url === '/api/planner/v1/ical-feed') return new Response(null, { status: 503 });
       if (init?.method === undefined) return Response.json({ items });
-      sent.push([init.method, JSON.parse(String(init.body))]);
+      sent.push([init.method, init.body === undefined ? undefined : JSON.parse(String(init.body))]);
       return save(init.method);
     });
     root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -118,7 +118,7 @@ describe('the course of an exam date', () => {
     expect(options(m.save)).toEqual(['Calculus', 'Algebra', 'No topics yet']);
   });
 
-  it('keeps a course that is no longer listed until the student changes it', async () => {
+  it('keeps a course that is not listed until the student changes it', async () => {
     await edit({ ...exam, courseId: 'GONE' });
     expect(options(m.save)).toEqual([m.unlistedCourse, 'Calculus', 'Algebra']);
     expect(field(m.save, m.course)?.value).toBe('GONE');
@@ -128,6 +128,26 @@ describe('the course of an exam date', () => {
     await set(m.save, m.course, 'D');
     await submit(m.save);
     expect(sent[1]).toHaveProperty('1.courseId', 'D');
+  });
+
+  it.each([
+    ['gets', undefined, 'C'],
+    ['changes', 'C', 'D'],
+  ])('is not overwritten when the item %s a course elsewhere while the form is open', async (_, before, after) => {
+    const other: PlannerItem = { ...exam, itemId: 'O', type: 'task', title: 'Other' };
+    const mine: PlannerItem = before === undefined ? exam : { ...exam, courseId: before };
+    items = [mine, other];
+    await show();
+    await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${m.edit}: Final"]`)?.click());
+    await set(m.save, m.title, 'Final exam');
+    // The other item is gone, so the list loads again under the open form.
+    items = [{ ...mine, courseId: after }];
+    save = () => new Response(null, { status: 404 });
+    await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${m.complete}: Other"]`)?.click());
+    expect(field(m.save, m.course)?.value).toBe(after);
+    sent = [];
+    await submit(m.save);
+    expect(sent).toEqual([['PATCH', { title: 'Final exam', dueAt: exam.dueAt, reminders: [] }]]);
   });
 
   it.each([

@@ -15,7 +15,8 @@ export function ItemForm({ m, catalog, item, onSubmit, onCancel }: { m: PlannerM
   const [type, setType] = useState<ItemType>(item?.type ?? 'task');
   const [title, setTitle] = useState(item?.title ?? '');
   const [due, setDue] = useState(item ? toLocalInput(item.dueAt) : '');
-  const [courseId, setCourseId] = useState(item?.courseId ?? '');
+  // Only the student's own choice: the item can get another course while the form is open, when the list loads again.
+  const [chosen, setChosen] = useState<string>();
   const known = first && (first.offsetMin === 60 || first.offsetMin === 1440);
   const [offset, setOffset] = useState<Offset>(known ? (String(first.offsetMin) as Offset) : 'none');
   const [email, setEmail] = useState(first?.channels.includes('email') ?? false);
@@ -25,6 +26,7 @@ export function ItemForm({ m, catalog, item, onSubmit, onCancel }: { m: PlannerM
   const [busy, setBusy] = useState(false);
 
   const saved = item?.courseId;
+  const courseId = chosen || saved || '';
   // The same courses as on the readiness card, and the saved one.
   const courses = type === 'examDate' && catalog.state === 'ok' ? catalog.data.courses.filter((c) => c.courseId === saved || hasTopics(c)) : [];
 
@@ -34,13 +36,13 @@ export function ItemForm({ m, catalog, item, onSubmit, onCancel }: { m: PlannerM
     if (title.trim() === '' || dueAt === undefined) return setError(m.invalid);
     const reminders = item && !touched ? item.reminders : offset === 'none' ? [] : [{ offsetMin: Number(offset), channels: email ? (['inapp', 'email'] as const).slice() : ['inapp' as const] }];
     setBusy(true);
-    const ok = await onSubmit({ type, title: title.trim(), dueAt, reminders, ...(type === 'examDate' && courseId !== (saved ?? '') ? { courseId } : {}) });
+    const ok = await onSubmit({ type, title: title.trim(), dueAt, reminders, ...(type === 'examDate' && courseId !== '' && courseId !== saved ? { courseId } : {}) });
     setBusy(false);
     setError(ok ? undefined : m.failed);
     if (ok && !item) {
       setTitle('');
       setDue('');
-      setCourseId('');
+      setChosen(undefined);
     }
   }
 
@@ -69,8 +71,8 @@ export function ItemForm({ m, catalog, item, onSubmit, onCancel }: { m: PlannerM
       {courses.length === 0 ? null : (
         <label>
           {m.course}
-          <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-            {/* The API cannot clear a saved course, and one that is no longer listed stays until the student changes it. */}
+          <select value={courseId} onChange={(e) => setChosen(e.target.value === saved ? undefined : e.target.value)}>
+            {/* The API cannot clear a saved course, and one that is not listed stays until the student changes it. */}
             {saved === undefined ? <option value="">{m.noCourse}</option> : courses.some((c) => c.courseId === saved) ? null : <option value={saved}>{m.unlistedCourse}</option>}
             {courses.map((c) => (
               <option key={c.courseId} value={c.courseId}>
