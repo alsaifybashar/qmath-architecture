@@ -9,7 +9,8 @@ const count = async (tx: Sql, sql: string, userId: string) =>
  * never card data, names or emails (PRV-06). Erasure deletes the customer and subscriptions and keeps invoice references
  * for 7 years under Bokföringslagen, with `user_id` nulled so only the opaque `customer_ref` remains. The Stripe customer
  * itself is deleted by the `user.deleted` handler; the outbox and tombstone are handled there through `eraseEventTraces`.
- * `billing.purge_retention()` is the nightly backstop for expired rows and tombstoned users.
+ * `billing.purge_retention()` is the nightly backstop for expired rows and tombstoned users. The export leaves out
+ * erasure cancellations: an operational record, kept 35 days.
  */
 export const billingPrivacy: PrivacyParticipant = {
   module: 'billing',
@@ -20,7 +21,7 @@ export const billingPrivacy: PrivacyParticipant = {
       module: 'billing',
       customer: (await q('select stripe_customer_id, created_at from billing.customers where user_id = $1'))[0] ?? null,
       subscriptions: await q(
-        `select stripe_subscription_id, tier, status, current_period_end, cancel_at_period_end, created_at, updated_at
+        `select stripe_subscription_id, tier, status, current_period_end, cancel_at_period_end, stripe_created_at, created_at, updated_at
            from billing.subscriptions where user_id = $1 order by created_at, subscription_id`,
       ),
       invoices: await q(
@@ -45,6 +46,7 @@ export const billingPrivacy: PrivacyParticipant = {
         customers: await count(tx, 'delete from billing.customers where user_id = $1', userId),
         invoices_minimised: await count(tx, 'update billing.invoices set user_id = null where user_id = $1', userId),
         complimentary_grants: await count(tx, 'delete from billing.complimentary_grants where user_id = $1', userId),
+        erasure_cancellations: await count(tx, 'delete from billing.erasure_cancellations where user_id = $1', userId),
         idempotency_keys: await eraseIdempotencyKeys(tx, 'billing', userId),
       },
     };

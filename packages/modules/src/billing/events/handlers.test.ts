@@ -53,23 +53,34 @@ describe('handles exactly the detail-types on billing_events (events.md §3)', (
     ]);
   });
 
-  it.each(['user.suspended', 'user.deletion.cancelled'] as const)('acknowledges %s without state or Stripe calls', async (type) => {
+  it('acknowledges user.suspended without state or Stripe calls', async () => {
     const { tx, calls } = recorder();
     const s = fakeStripe();
-    await run(type, tx, { stripe: s.stripe });
+    await run('user.suspended', tx, { stripe: s.stripe });
     expect(calls).toEqual([]);
     expect(s.calls).toEqual([]);
   });
 });
 
+it.each([{}, replay])('user.deletion.cancelled stores the request ID and never calls Stripe, also on a replay (%o)', async (over) => {
+  const { tx, calls } = recorder();
+  const s = fakeStripe();
+  await run('user.deletion.cancelled', tx, { stripe: s.stripe, over });
+  expect(calls.map((c) => c.values)).toEqual([[USER, 'b2c', eventFixtures['user.deletion.cancelled'].data.erasureRequestId]]);
+  expect(calls[0]?.text).toContain('insert into billing.erasure_cancellations');
+  expect(s.calls).toEqual([]);
+});
+
+// Which subscriptions a request cancels is decided in SQL: test/integration/billing/erasure.test.ts runs every order.
 describe('user.deletion.requested', () => {
   it('cancels every live Stripe subscription with a key derived from the event', async () => {
     const { tx, calls } = recorder(() => [{ stripe_subscription_id: 'sub_A' }, { stripe_subscription_id: 'sub_B' }]);
     const s = fakeStripe();
     await run('user.deletion.requested', tx, { stripe: s.stripe });
     expect(calls[0]?.text).toContain("status <> 'canceled'");
-    expect(calls[0]?.values).toEqual([USER]);
-    const id = eventFixtures['user.deletion.requested'].meta.eventId;
+    const { meta, data } = eventFixtures['user.deletion.requested'];
+    expect(calls[0]?.values).toEqual([USER, data.erasureRequestId, meta.occurredAt]);
+    const id = meta.eventId;
     expect(s.calls).toEqual([['cancel', 'sub_A', `gdpr-cancel:${id}:sub_A`], ['cancel', 'sub_B', `gdpr-cancel:${id}:sub_B`]]);
   });
 
@@ -101,16 +112,17 @@ describe('user.deleted', () => {
     expect(steps[2]).toContain('delete from billing.customers');
     expect(steps[3]).toContain('update billing.invoices set user_id = null');
     expect(steps[4]).toContain('delete from billing.complimentary_grants');
-    expect(steps[5]).toContain('"billing".idempotency_keys');
-    expect(steps[6]).toContain('erase_outbox');
-    expect(steps[7]).toContain('"billing".tombstones');
-    expect(steps[8]).toContain('insert into "billing".outbox');
-    const envelope = JSON.parse(String(calls[8]?.values[3])) as { data: unknown };
+    expect(steps[5]).toContain('delete from billing.erasure_cancellations');
+    expect(steps[6]).toContain('"billing".idempotency_keys');
+    expect(steps[7]).toContain('erase_outbox');
+    expect(steps[8]).toContain('"billing".tombstones');
+    expect(steps[9]).toContain('insert into "billing".outbox');
+    const envelope = JSON.parse(String(calls[9]?.values[3])) as { data: unknown };
     expect(envelope.data).toEqual({
       erasureRequestId: 'ers_01JF9A0001',
       userId: USER,
       module: 'billing',
-      deletedCounts: { subscriptions: 1, customers: 1, invoices_minimised: 1, complimentary_grants: 1, idempotency_keys: 1, outbox: 3 },
+      deletedCounts: { subscriptions: 1, customers: 1, invoices_minimised: 1, complimentary_grants: 1, erasure_cancellations: 1, idempotency_keys: 1, outbox: 3 },
     });
   });
 

@@ -170,7 +170,8 @@ Student DELETE /profile/v1/me (auth_time ≤ 5 min)    or    Admin DELETE /admin
   2. Insert profile.dsr {status: GRACE, participants: platform.privacy_participants, execute_at: now+7d}
      + outbox → user.deletion.requested            (same transaction)
   │
-  ├─► billing: cancel Stripe subscription immediately (no renewal during grace)
+  ├─► billing: cancel Stripe subscription immediately (no renewal during grace); one that Stripe created after the
+  │            request stays, and a request whose cancellation billing has kept (35 d) cancels nothing
   ├─► planner: pause reminders
   └─► notifications: confirmation email ("deletion scheduled; contact support to cancel")
   (Cancel within grace: admin POST /gdpr/requests/{id}/cancel → user.deletion.cancelled, unban;

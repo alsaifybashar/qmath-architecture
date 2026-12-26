@@ -293,7 +293,8 @@ Every module follows one pattern: a schema with its tables, route handlers under
 - **Responsibilities:** Stripe Checkout and Customer Portal (hosted, PCI scope SAQ-A, no card data reaches Qmath, PRV-06); entitlements; webhook processing; refunds through admin; reconciliation.
 - **Webhook:** `POST /api/billing/v1/webhooks/stripe` verifies `Stripe-Signature` on the raw body (300 s tolerance), inserts the event ID into `billing.stripe_events` (unique, dedup) and enqueues it on `billing_stripe`, then returns `200` within 1 s. The consumer re-fetches the subscription, applies a version guard on `stripeEventCreated`, writes the subscription and the outbox row, and emits `subscription.changed`, `payment.failed` or `refund.issued`.
 - **Jobs:** `stripe-reconcile` daily 04:00. Plans are published as `/config/plans.{locale}.json` on every price change.
-- **Tables:** `customers`, `subscriptions`, `stripe_events`, `invoices` (minimised, 7 years, `customer_ref` after erasure).
+- **Erasure:** the events may come in any order, so `user.deletion.requested` cancels in Stripe only what is older than the request (`subscriptions.stripe_created_at`, Stripe's own time; a row without it counts as older), and nothing when the request is in `erasure_cancellations`. `user.deletion.cancelled` is kept there for 35 days, also from a replay.
+- **Tables:** `customers`, `subscriptions`, `stripe_events`, `invoices` (minimised, 7 years, `customer_ref` after erasure), `erasure_cancellations`.
 - **Failure behaviour:** Stripe calls use 3 s × 2 attempts behind a breaker; on Stripe outage the API returns `503 BILLING_UNAVAILABLE` and entitlements keep working from Postgres; Stripe retries webhooks for 3 days and reconciliation catches the rest.
 - **SRS:** C-02, PRV-06, FR-ADM-03.
 
@@ -419,7 +420,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 
 - **Export:** `POST /profile/v1/me/exports` (recent re-authentication) or the admin route creates a tracker in `profile.dsr` and emits `user.export.requested`. Each module writes `gdpr-exports/staging/{id}/{module}.json` and emits `gdpr.export.part.ready`. The orchestrator zips the parts (JSON plus a sv/en README) and emits `user.export.ready`; the email contains no data and no link. The student downloads in-app through a 15-minute signed URL; files expire after 7 days.
 - **Erasure (7-day grace):**
-  1. `DELETE /profile/v1/me` (recent re-authentication) or the admin route (step-up plus a second approver, or the requester after 24 h while there is one admin, ADR-0048) bans the auth user (`banned_until`), revokes sessions, creates the tracker and emits `user.deletion.requested`. Billing cancels the subscription and planner pauses reminders. Support can cancel during the grace period (`user.deletion.cancelled`), and reminders start again. Planner keeps the cancellation for 35 days, so that a late or replayed request cannot stop them.
+  1. `DELETE /profile/v1/me` (recent re-authentication) or the admin route (step-up plus a second approver, or the requester after 24 h while there is one admin, ADR-0048) bans the auth user (`banned_until`), revokes sessions, creates the tracker and emits `user.deletion.requested`. Billing cancels the subscription and planner pauses reminders. Support can cancel during the grace period (`user.deletion.cancelled`), and reminders start again. Planner keeps the cancellation for 35 days, so that a late or replayed request cannot stop them. Billing keeps it for 35 days too, so that a late request cancels no subscription (§5.10).
   2. At T + 7 d the `erasure-execute` job emits `user.deleted` (outbox). Every module deletes its rows and files idempotently, writes a tombstone (35 d) and emits `gdpr.erasure.completed`. Analytics deletes curated rows by `pseudo_id`, then the mapping. Billing deletes the Stripe customer and minimises invoices. Notifications keeps the suppression hash.
   3. When all modules are done, the orchestrator writes the **erasure ledger record** `erasure-ledger/{qmathUserId}.json` to the Object Lock bucket in the Bedrock account (retention ≈ 100 days). This write is **fail-closed**: erasure does not finalise without it. The ledger lives outside the database so that a database restore cannot lose it.
   4. It deletes the profile and the auth user last, and emits `user.erasure.finalized`.
@@ -439,6 +440,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 | Anonymous aggregates (k ≥ 10) | Indefinite |
 | In-app notifications | 90 days |
 | Billing invoice references | 7 years (minimised) |
+| Billing: cancellation of an erasure request (IDs and times only) | 35 days |
 | Outbox rows / processed-event keys / tombstones | 30 / 7 / 35 days |
 | Dead-lettered notification emails (`notifications_email_dlq`) | 30 days, like the outbox (D-08) |
 | Dead-lettered email provider feedback (`notifications_feedback_dlq`) | 30 days, like the outbox (D-08) |

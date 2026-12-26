@@ -18,7 +18,7 @@ const checkout: StripeEventSnapshot = {
 };
 const updated: StripeEventSnapshot = { id: 'evt_2', type: 'customer.subscription.updated', created: CREATED, subscriptionId: 'sub_1', checkout: null };
 const active: StripeSubscriptionSnapshot = {
-  id: 'sub_1', customerId: 'cus_1', status: 'active', priceId: 'price_Month', currentPeriodEnd: 1798700000, cancelAtPeriodEnd: false,
+  id: 'sub_1', customerId: 'cus_1', status: 'active', priceId: 'price_Month', currentPeriodEnd: 1798700000, cancelAtPeriodEnd: false, created: CREATED - 90,
 };
 const storedPremium = {
   subscription_id: '01JF9A00000000000000000021',
@@ -85,7 +85,7 @@ describe('Stripe processor', () => {
     expect(w.sql('read_events')[0]?.values).toEqual([4, 60, 5, 'billing_stripe']);
     expect(w.sql('insert into billing.customers')[0]?.values.slice(1)).toEqual([USER, 'cus_1']);
     expect(w.sql('insert into billing.subscriptions')[0]?.values.slice(1)).toEqual([
-      'premium', 'active', new Date(1798700000 * 1000), false, new Date(CREATED * 1000), USER, 'sub_1',
+      'premium', 'active', new Date(1798700000 * 1000), false, new Date(CREATED * 1000), new Date((CREATED - 90) * 1000), USER, 'sub_1',
     ]);
     const [event] = w.outbox();
     expect(event?.['detail-type']).toBe('subscription.changed');
