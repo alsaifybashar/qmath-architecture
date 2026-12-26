@@ -27,6 +27,8 @@ MAX_BODY_BYTES = 16 * 1024
 TIME_LIMIT_S = 2.0
 MEMORY_LIMIT_BYTES = 1 << 30
 SPOT_CHECKS = 6
+# A smaller difference counts as 0: "1.1*3 - 3.3" gives about 1e-201 and "sin(1)^2 + cos(1)^2 - 1" about 1e-124, not 0.
+ROUNDING_LEFTOVER = 1e-100
 
 FUNCTIONS = {name: getattr(sp, name) for name in (
     "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "exp", "log", "sqrt")}
@@ -46,8 +48,8 @@ TYPED = str.maketrans({"π": " pi ", "·": " * ", "×": " * ", "−": "-"})
 # "x²³" is x^23. The whitelist refuses "x²^3": ^ binds to the right, so it would silently become x^8.
 SUPERSCRIPT = re.compile(r"[²³]+(?!\s*(?:\^|\*\*))")
 TRANSFORMS = standard_transformations + (implicit_multiplication_application, convert_xor)
-# 60 digits, because "1000.1 - 1000" in 15 digits is not close enough to 0.1.
-SAFE_GLOBALS = {"__builtins__": {}, "Integer": sp.Integer, "Float": lambda text: sp.Float(text, 60), "Rational": sp.Rational}
+# 200 digits, because "1000.1 - 1000" in 15 digits is not close enough to 0.1. See also ROUNDING_LEFTOVER.
+SAFE_GLOBALS = {"__builtins__": {}, "Integer": sp.Integer, "Float": lambda text: sp.Float(text, 200), "Rational": sp.Rational}
 FIELDS = {"answer", "answerKey", "tolerance", "units"}
 DEFERRABLE = {"TIMEOUT", "TOO_COMPLEX", "ERROR"}
 
@@ -157,8 +159,10 @@ def numeric_verdict(answer, key, tolerance, units):
         raise Undetermined("PARSE_ERROR") from None
     if not (math.isfinite(va) and math.isfinite(vk)):
         raise Undetermined("PARSE_ERROR")
-    # Decimals are rounded in binary (0.4 - 0.3 > 0.1): the same rule as isWithinTolerance in packages/modules/src/exams/domain/grading.ts.
-    close = abs(va - vk) - (tolerance or 0) <= 4 * sys.float_info.epsilon * max(abs(va), abs(vk))
+    # Decimals are rounded in binary (0.4 - 0.3 > 0.1): the same rule as isWithinTolerance in packages/modules/src/exams/domain/grading.ts,
+    # which grades typed numbers only and so has no leftover of a calculation.
+    gap = abs(va - vk)
+    close = gap < ROUNDING_LEFTOVER or gap - (tolerance or 0) <= 4 * sys.float_info.epsilon * max(abs(va), abs(vk))
     return ("CORRECT" if close else "INCORRECT"), None
 
 

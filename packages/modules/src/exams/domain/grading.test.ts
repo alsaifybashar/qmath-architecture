@@ -13,7 +13,8 @@ const code = (fn: () => unknown) => {
   return 'NONE';
 };
 
-/** Key, tolerance, answer, correct. The same table is in services/grader/tests/test_tolerance.py. 1e-400 is 0 in a double. */
+/** Key, tolerance, answer, correct. 1e-400 is 0 in a double.
+ * services/grader/tests/test_tolerance.py has the same table, but two rows differ: there a difference below 1e-100 is 0. */
 const TOLERANCE_CASES: [string, string, string, boolean][] = [
   ['0.3', '0.1', '0.4', true],
   ['0.3', '0.1', '0.2', true],
@@ -35,6 +36,7 @@ const TOLERANCE_CASES: [string, string, string, boolean][] = [
   ['0', '0', '0', true],
   ['0', '0', '-0', true],
   ['0', '0', '1e-19', false],
+  ['0', '0', '1e-99', false],
   ['0', '0', '1e-300', false],
   ['0', '0.1', '-0.1', true],
   ['0', '0.1', '0.10000000000001', false],

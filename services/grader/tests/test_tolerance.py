@@ -1,10 +1,12 @@
 import random
+from decimal import Decimal, localcontext
 
 import pytest
 
 from api.grade import grade, numeric_verdict
 
-# Key, tolerance, answer, correct. The same table is in packages/modules/src/exams/domain/grading.test.ts. 1e-400 is 0 in a double.
+# Key, tolerance, answer, correct. 1e-400 is 0 in a double.
+# packages/modules/src/exams/domain/grading.test.ts has the same table, but the two marked rows are wrong there (ROUNDING_LEFTOVER).
 TOLERANCE_CASES = [
     ("0.3", "0.1", "0.4", True),
     ("0.3", "0.1", "0.2", True),
@@ -26,7 +28,8 @@ TOLERANCE_CASES = [
     ("0", "0", "0", True),
     ("0", "0", "-0", True),
     ("0", "0", "1e-19", False),
-    ("0", "0", "1e-300", False),
+    ("0", "0", "1e-99", False),
+    ("0", "0", "1e-300", True),  # differs
     ("0", "0.1", "-0.1", True),
     ("0", "0.1", "0.10000000000001", False),
     ("0", "1e-19", "1e-19", True),
@@ -56,7 +59,7 @@ TOLERANCE_CASES = [
     ("0.3", "0.1", "0.39999999999999999999999999999999", True),
     ("3.14159265358979", "0", "3.14159265358978", False),
     ("1e-320", "0", "1e-320", True),
-    ("1e-320", "0", "2e-320", False),
+    ("1e-320", "0", "2e-320", True),  # differs
     ("0", "0", "1e-400", True),
     ("1.7e308", "1e307", "1.6e308", True),
     ("1.7e308", "1.7e308", "-1.7e308", False),
@@ -101,3 +104,42 @@ def test_random_cases_agree_with_exact_decimal_arithmetic():
 ])
 def test_an_expression_is_not_rounded_before_the_comparison(answer, key, tolerance, units):
     assert numeric_verdict(answer, str(key), tolerance, units) == ("CORRECT", None)
+
+
+@pytest.mark.parametrize("answer", [
+    "0.1+0.2-0.3", "0,1+0,2-0,3", "1.1*3-3.3", "1-0.9-0.1", "1.2*1.5-1.8", "2.1/0.7-3", "ln(2)+ln(3)-ln(6)", "sin(1)^2+cos(1)^2-1",
+    "(1+sqrt(2))^2-3-2*sqrt(2)", "1.1e80*3-3.3e80", "1e20*(ln(2)+ln(3)-ln(6))",
+])
+def test_an_expression_that_cancels_is_zero(answer):
+    assert numeric_verdict(answer, "0", 0, None) == ("CORRECT", None)
+    assert numeric_verdict("0", answer, 0, None) == ("CORRECT", None)
+    assert numeric_verdict(f"{answer}+1e-13", "0", 0, None) == ("INCORRECT", None)
+
+
+@pytest.mark.parametrize("tolerance", [None, 0])
+@pytest.mark.parametrize("answer,units", [("9.82*0.1 N-0.982 N", "N"), ("0.1 m+0.2 m-0.3 m", "m"), ("0.1 km+200 m-0.3 km", "m")])
+def test_an_expression_with_units_that_cancels_is_zero(answer, units, tolerance):
+    assert numeric_verdict(answer, "0", tolerance, units) == ("CORRECT", None)
+    assert numeric_verdict(f"{answer}+1e-13 {units}", "0", tolerance, units) == ("INCORRECT", None)
+
+
+@pytest.mark.parametrize("value,key,tolerance,expected", [
+    ("0", 0, 0, "CORRECT"),
+    ("1e-13", 0, 0, "INCORRECT"),
+    ("1.6e-19", 1.6e-19, 0, "CORRECT"),
+    ("1.61e-19", 1.6e-19, 1e-21, "CORRECT"),
+    ("1.7e-19", 1.6e-19, 1e-21, "INCORRECT"),
+    ("0", 1.6e-19, 1e-21, "INCORRECT"),
+])
+def test_random_expressions_that_cancel(value, key, tolerance, expected):
+    rng = random.Random(2)
+
+    def number():
+        return Decimal(rng.randint(-999, 999)).scaleb(rng.randint(-4, 2))
+
+    for _ in range(200):
+        pairs = [(number(), number()) for _ in range(rng.randint(1, 4))]
+        with localcontext(prec=60):
+            rest = sum(x * y for x, y in pairs) - Decimal(value)
+        answer = "+".join(f"({x})*({y})" for x, y in pairs) + f"-({rest})"
+        assert numeric_verdict(answer, str(key), tolerance, None) == (expected, None), answer

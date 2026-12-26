@@ -59,7 +59,8 @@ export function parseAnswerSave(input: unknown): { answer: unknown; typedAgoMs: 
 
 /**
  * Whether the answer is at most `tolerance` from the key, as written in decimals. Decimals are rounded in binary (0.4 - 0.3 > 0.1),
- * at most 3 epsilon of the larger number in all, so 4 are allowed. numeric_verdict in services/grader/api/grade.py has the same rule.
+ * at most 3 epsilon of the larger number in all, so 4 are allowed. numeric_verdict in services/grader/api/grade.py has the same rule,
+ * but also takes a difference below 1e-100 as 0, because it calculates expressions.
  */
 function isWithinTolerance(value: number, key: number, tolerance: number): boolean {
   const gap = Math.abs(value - key);
