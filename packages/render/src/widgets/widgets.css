@@ -1,4 +1,4 @@
-/* The lesson widgets, for the student app and the CMS preview. */
+/* The lesson widgets and formula boxes, for the student app and the CMS preview. */
 
 /* Defaults for an app without the student app's design tokens (the admin console). At zero specificity, so tokens.css always wins. */
 :where(:root) {
@@ -110,4 +110,19 @@
 
 .qm-widget-steps li + li {
   margin-top: var(--qm-space-3);
+}
+
+.qm-formula {
+  margin: var(--qm-space-6) 0;
+  padding: var(--qm-space-3) var(--qm-space-4);
+  border-left: 3px solid var(--qm-accent);
+  background: rgb(255 255 255 / 4%);
+}
+
+.qm-formula > figcaption {
+  font-weight: 500;
+}
+
+.qm-formula > :last-child {
+  margin-bottom: 0;
 }

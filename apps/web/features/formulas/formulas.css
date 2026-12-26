@@ -1,0 +1,72 @@
+/* Loaded by the formula sheet only, so the print rules may name the shell. */
+@page {
+  size: A4;
+  margin: 15mm;
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+    --qm-bg: #fff;
+    --qm-calm: #fff;
+    --qm-text: #000;
+    --qm-warning-bg: #fff;
+    --qm-warning-text: #000;
+  }
+
+  body::before,
+  .qm-site-header,
+  .qm-site-footer,
+  .qm-app-nav,
+  .qm-skip-link,
+  .qm-back,
+  .qm-formulas button {
+    display: none;
+  }
+
+  /* The space that the hidden consent banner keeps free would print an empty page. */
+  body:has(.qm-consent) {
+    padding-bottom: 0;
+  }
+
+  .qm-main,
+  .qm-formulas {
+    max-width: none;
+    padding: 0;
+    border: 0;
+  }
+
+  .qm-formulas h1 {
+    font-size: 18pt;
+    font-weight: 500;
+  }
+
+  .qm-formulas h2 {
+    margin-block: 6mm 2mm;
+    font-size: 13pt;
+    font-weight: 500;
+    break-after: avoid;
+  }
+
+  .qm-formulas h2 a {
+    text-decoration: none;
+  }
+
+  .qm-formulas .qm-lesson-body {
+    font-size: 10.5pt;
+    line-height: 1.45;
+  }
+
+  .qm-formulas .qm-lesson-body .katex-display {
+    margin-block: 2mm;
+    overflow: visible;
+  }
+
+  .qm-formula {
+    margin-block: 3mm;
+    padding-block: 1mm;
+    border-color: #666;
+    background: none;
+    break-inside: avoid;
+  }
+}

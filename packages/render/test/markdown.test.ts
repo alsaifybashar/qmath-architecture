@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderInline, renderMarkdown } from '../src/markdown.js';
+import { formulasOf, renderInline, renderMarkdown } from '../src/markdown.js';
 
 describe('renderMarkdown', () => {
   it('renders Markdown with inline and display KaTeX', () => {
@@ -44,5 +44,39 @@ describe('renderMarkdown', () => {
 
   it('renders inline Markdown without a paragraph', () => {
     expect(renderInline('a *b* $c$')).toMatch(/^a <em>b<\/em> <span class="katex">/);
+  });
+});
+
+describe('formula blocks', () => {
+  const block = ':::formula The *chain* rule for $x$\n\nIf $f$ is smooth:\n$$f(g(x))$$\n\n- a\n- b\n:::';
+
+  it('renders a titled figure, and the text around it as usual', () => {
+    const html = renderMarkdown(`Before\n${block}\nAfter`);
+    expect(html).toMatch(/^<p>Before<\/p>\n<figure class="qm-formula">\s*<figcaption>The <em>chain<\/em> rule for <span class="katex">/);
+    expect(html).toMatch(/katex-display.*<li>b<\/li>\s*<\/ul>\s*<\/figure>\s*<p>After<\/p>\n$/s);
+  });
+
+  it('collects only the blocks, in order, and they render the same again', () => {
+    const second = ':::formula Second\ntext\n:::';
+    const collected = formulasOf(`# Secret\n\n${block}\n\nsecret text\n\n- item\n\n  :::formula Second\n  text\n  :::\n\nsecret end`);
+    expect(collected).toBe(`${block}\n\n${second}`);
+    expect(renderMarkdown(collected)).toBe(renderMarkdown(block) + renderMarkdown(second));
+    expect(formulasOf('no formula')).toBe('');
+  });
+
+  it.each([
+    ['no title', ':::formula\ntext\n:::'],
+    ['no end', ':::formula Title\ntext'],
+    ['its end outside the list item', '- :::formula Title\n  text\n\nsecret\n\n:::'],
+    ['another name', ':::formulas Title\ntext\n:::'],
+    ['a code fence around it', '```\n:::formula Title\ntext\n:::\n```'],
+    ['code indentation', '    :::formula Title\n    text\n    :::'],
+  ])('is no formula with %s, and stays visible as text', (_name, markdown) => {
+    expect(formulasOf(markdown)).toBe('');
+    expect(renderMarkdown(markdown)).toContain(':::formula');
+  });
+
+  it('escapes HTML in the title and the text', () => {
+    expect(renderMarkdown(':::formula <b>x</b>\n<img src=x>\n:::')).not.toMatch(/<b>|<img/);
   });
 });

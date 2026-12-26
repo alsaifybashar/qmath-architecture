@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { S3Client } from '@aws-sdk/client-s3';
 import { fakeDb } from '../../fake-db.test-helper.js';
-import { buildArtifacts, buildOutline, buildSearch, estimateTokens, MAX_PACK_TOKENS, PublishRejected, type PublishItem } from './bundle.js';
+import { buildArtifacts, buildFormulas, buildOutline, buildSearch, estimateTokens, MAX_PACK_TOKENS, PublishRejected, type PublishItem } from './bundle.js';
 import { createContentPublisher, s3PublishStore, type PublishStore } from './index.js';
 
 const JOB = '01JTESTJ0B000000000000000A';
@@ -82,6 +82,41 @@ describe('buildSearch', () => {
   });
 });
 
+describe('buildFormulas', () => {
+  const [FREE, PREMIUM, PLAIN] = ['01JTEST1TEM00000000000000B', '01JTEST1TEM00000000000000C', '01JTEST1TEM00000000000000D'];
+  const chain = ':::formula Chain rule\n$f(g(x))$\n:::';
+  const lesson = (lesson_id: string, title: string, markdown: string, premium = false) => ({ lesson_id, premium, body: { title, markdown }, content_hash: 'a'.repeat(64) });
+  const rows = [
+    lesson(PLAIN, 'Intro', 'No formula'),
+    lesson(FREE, 'Limits', ':::formula Limit\nText\n:::'),
+    lesson(PREMIUM, 'Secret', `${chain.replace('Chain', 'Secret')}`, true),
+    lesson(ITEM, 'Derivatives', `Lesson text\n\n${chain}`),
+  ];
+  const course = { id: COURSE, slug: 'calculus-one', title: 'Calculus', chapters: [{ title: { en: 'First', sv: 'Först' }, lessonIds: [ITEM] }] };
+
+  it('holds the formulas of free lessons in outline order, and of premium lessons only that there are some', () => {
+    const sheet = buildFormulas('en', course, rows);
+    expect(sheet).toEqual({
+      locale: 'en',
+      courseId: COURSE,
+      title: 'Calculus',
+      lessons: [
+        { lessonId: ITEM, title: 'Derivatives', markdown: chain },
+        { lessonId: FREE, title: 'Limits', markdown: ':::formula Limit\nText\n:::' },
+      ],
+      premiumFormulas: true,
+    });
+    expect(JSON.stringify(sheet)).not.toContain('Secret');
+    expect(buildFormulas('en', course, rows.slice(0, 2)).premiumFormulas).toBe(false);
+  });
+
+  it('is announced in the outline only when a lesson has a formula', () => {
+    expect(buildOutline('en', course, rows)).toMatchObject({ formulas: true });
+    expect(buildOutline('en', course, [rows[2] as (typeof rows)[number]])).toMatchObject({ formulas: true });
+    expect(buildOutline('en', course, rows.slice(0, 1))).not.toHaveProperty('formulas');
+  });
+});
+
 interface Scenario {
   messages?: { msg_id: number; read_ct: number; message: unknown }[];
   lock?: boolean;
@@ -90,6 +125,8 @@ interface Scenario {
   question?: Record<string, unknown> | null;
   /** Whether the lesson is live when a search file is built; by default it is. */
   live?: () => boolean;
+  /** Its body, when it matters. */
+  liveBody?: Record<string, unknown>;
   /** Jobs whose fifth attempt died without a trace. */
   died?: { id: string }[];
 }
@@ -113,7 +150,8 @@ function setup(s: Scenario = {}, store: Partial<PublishStore> = {}, purge: (path
     if (text.startsWith('select locale, status, body')) return Array.isArray(version) ? version : version ? [version] : [];
     if (text.includes('from content.questions')) return s.question === null ? [] : [s.question ?? bankQuestion];
     if (text.startsWith('select slug')) return [{ slug: 'calculus-one', title: { en: 'Calculus', sv: 'Analys' }, chapters: [{ title: { en: 'Limits', sv: 'Gränser' }, lessonIds: [ITEM] }] }];
-    if (text.includes('v.content_hash')) return [{ lesson_id: ITEM, premium: false, body: lessonBody, content_hash: 'b'.repeat(64) }];
+    if (text.startsWith('select distinct i.course_id')) return (job?.['item_type'] ?? 'lesson') === 'lesson' ? [{ course_id: COURSE }] : [];
+    if (text.includes('v.content_hash')) return s.live?.() === false ? [] : [{ lesson_id: ITEM, premium: false, body: s.liveBody ?? lessonBody, content_hash: 'b'.repeat(64) }];
     if (text.includes('as markdown')) return s.live?.() === false ? [] : [{ lesson_id: ITEM, course_id: COURSE, premium: false, title: lessonBody.title, markdown: lessonBody.markdown, topics: ['Gränsvärden'] }];
     if (text.includes('bool_or(i.premium)')) return [{ course_id: COURSE, slug: 'calculus-one', title: 'Analys', premium: false, topics: [{ topicId: TOPIC, title: 'Gränsvärden' }] }];
     return [];
@@ -147,7 +185,7 @@ describe('content publisher', () => {
     expect(writes.filter((w) => w.key.endsWith(`/${ITEM}.json`)).map((w) => w.bucket)).toEqual(['premium']);
   });
 
-  it('publishes a lesson: bundle and pack first, outlines and search files, catalogues last, then the event and the archive', async () => {
+  it('publishes a lesson: bundle and pack first, outlines, search files and formula sheets, catalogues last, then the event and the archive', async () => {
     const { publish, writes, purged, sql, calls } = setup();
     expect(await publish()).toEqual({ read: 1, succeeded: 1, skipped: 0, retried: 0, failed: 0, busy: 0 });
     expect(writes.map((w) => `${w.bucket}:${w.key.replace(/[0-9a-f]{64}/, 'H')}`)).toEqual([
@@ -157,6 +195,8 @@ describe('content publisher', () => {
       `public:sv/courses/${COURSE}/outline.json`,
       'public:en/search.json',
       'public:sv/search.json',
+      `public:en/courses/${COURSE}/formulas.json`,
+      `public:sv/courses/${COURSE}/formulas.json`,
       'public:en/catalog.json',
       'public:sv/catalog.json',
     ]);
@@ -164,7 +204,7 @@ describe('content publisher', () => {
     expect(JSON.parse(writes[5]?.json ?? '')).toEqual({
       locale: 'sv', lessons: [{ lessonId: ITEM, courseId: COURSE, title: 'Gränsvärden', premium: false, topics: ['Gränsvärden'], headings: ['Gränsvärden'] }],
     });
-    expect(JSON.parse(writes[7]?.json ?? '')).toEqual({ locale: 'sv', courses: [{ courseId: COURSE, title: 'Analys', premium: false, topics: [{ topicId: TOPIC, title: 'Gränsvärden' }] }] });
+    expect(JSON.parse(writes[9]?.json ?? '')).toEqual({ locale: 'sv', courses: [{ courseId: COURSE, title: 'Analys', premium: false, topics: [{ topicId: TOPIC, title: 'Gränsvärden' }] }] });
     const published = sql("set status = 'published'")[0];
     expect(published?.values).toEqual([ITEM, 3, expect.stringMatching(/^[0-9a-f]{64}$/), `context-packs/${ITEM}/3.json`]);
     const outbox = sql('.outbox (')[0];
@@ -179,7 +219,8 @@ describe('content publisher', () => {
     expect(sql('pgmq.archive')[0]?.values).toEqual(['7']);
     expect(purged).toEqual([[
       `/content/v1/en/courses/${COURSE}/outline.json`, `/content/v1/sv/courses/${COURSE}/outline.json`,
-      '/content/v1/en/search.json', '/content/v1/sv/search.json', '/content/v1/en/catalog.json', '/content/v1/sv/catalog.json',
+      '/content/v1/en/search.json', '/content/v1/sv/search.json', `/content/v1/en/courses/${COURSE}/formulas.json`, `/content/v1/sv/courses/${COURSE}/formulas.json`,
+      '/content/v1/en/catalog.json', '/content/v1/sv/catalog.json',
     ]]);
     expect(calls.every((c) => c.actor.kind === 'system')).toBe(true);
   });
@@ -220,15 +261,22 @@ describe('content publisher', () => {
     expect(sql('pgmq.archive')).toHaveLength(0);
   });
 
-  it('puts the search files back to what is live when a job finally fails after writing them', async () => {
+  it('puts the search files and formula sheets back to what is live when a job finally fails after writing them', async () => {
     let failed = false;
+    const formulaBody = { title: 'x', markdown: ':::formula Never live\n$x$\n:::' };
     const files = new Map<string, string>();
     const { publish, purged } = setup(
-      { messages: [{ msg_id: 7, read_ct: 5, message: { jobId: JOB } }], live: () => !failed },
+      {
+        messages: [{ msg_id: 7, read_ct: 5, message: { jobId: JOB } }],
+        version: { locale: 'sv', status: 'approved', body: formulaBody },
+        live: () => !failed,
+        liveBody: formulaBody,
+      },
       {
         putPublic: async (key, json) => {
           if (key === 'en/catalog.json') {
             failed = true;
+            expect(files.get(`sv/courses/${COURSE}/formulas.json`)).toContain('Never live');
             throw new Error('storage down');
           }
           files.set(key, json);
@@ -237,7 +285,8 @@ describe('content publisher', () => {
     );
     expect((await publish()).failed).toBe(1);
     for (const locale of ['en', 'sv']) expect(JSON.parse(files.get(`${locale}/search.json`) ?? '')).toEqual({ locale, lessons: [] });
-    expect(purged).toEqual([['/content/v1/en/search.json', '/content/v1/sv/search.json']]);
+    for (const locale of ['en', 'sv']) expect(JSON.parse(files.get(`${locale}/courses/${COURSE}/formulas.json`) ?? '')).toMatchObject({ locale, lessons: [], premiumFormulas: false });
+    expect(purged).toEqual([['/content/v1/en/search.json', '/content/v1/sv/search.json', `/content/v1/en/courses/${COURSE}/formulas.json`, `/content/v1/sv/courses/${COURSE}/formulas.json`]]);
   });
 
   it('reports search files it cannot put back, still fails the job, and goes on with the next one', async () => {
@@ -262,16 +311,17 @@ describe('content publisher', () => {
     const { db } = fakeDb((text) => {
       if (text.includes('read_ct >= $1')) return [{ id: JOB }];
       if (text.includes('read_events')) return [{ msg_id: 7, read_ct: 1, message: { jobId: JOB } }];
-      return text.includes('as markdown') ? [] : [{ ok: true }];
+      if (text.startsWith('select distinct i.course_id')) return [{ course_id: COURSE }];
+      return text.includes('as ok') ? [{ ok: true }] : [];
     });
     const store: PublishStore = { putPublic: async () => void (time += 5_000), putPremium: async () => undefined, putPrivate: async () => undefined };
     expect(await createContentPublisher({ db, store, purge: async () => undefined, now: () => time })()).toMatchObject({ read: 0 });
   });
 
-  it('puts the search files back when the fifth attempt died without a trace', async () => {
+  it('puts the search files and formula sheets back when the fifth attempt died without a trace', async () => {
     const { publish, writes } = setup({ messages: [], died: [{ id: JOB }] });
     expect(await publish()).toMatchObject({ read: 0, failed: 0 });
-    expect(writes.map((w) => w.key)).toEqual(['en/search.json', 'sv/search.json']);
+    expect(writes.map((w) => w.key)).toEqual(['en/search.json', 'sv/search.json', `en/courses/${COURSE}/formulas.json`, `sv/courses/${COURSE}/formulas.json`]);
   });
 
   it('fails at once and dead-letters when the publish can never succeed', async () => {
@@ -372,7 +422,7 @@ describe('content publisher', () => {
     expect((await publish()).succeeded).toBe(1);
     expect(sql('published_version_en = null, published_version_sv = null')[0]?.values).toEqual([ITEM]);
     expect(sql("set status = 'superseded'")[0]?.values).toEqual([ITEM]);
-    expect(writes.map((w) => w.key)).toEqual([`en/courses/${COURSE}/outline.json`, `sv/courses/${COURSE}/outline.json`, 'en/search.json', 'sv/search.json', 'en/catalog.json', 'sv/catalog.json']);
+    expect(writes.map((w) => w.key)).toEqual([`en/courses/${COURSE}/outline.json`, `sv/courses/${COURSE}/outline.json`, 'en/search.json', 'sv/search.json', `en/courses/${COURSE}/formulas.json`, `sv/courses/${COURSE}/formulas.json`, 'en/catalog.json', 'sv/catalog.json']);
     expect(JSON.parse(writes[3]?.json ?? '')).toEqual({ locale: 'sv', lessons: [] });
     expect(sql('.outbox (')).toHaveLength(0);
   });
