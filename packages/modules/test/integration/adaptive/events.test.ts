@@ -155,6 +155,38 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
     }
   });
 
+  it('stores the last wrong and the last right answer, whatever the order, repetition or replay of the events', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const { consume } = consumerFor(dbFor('adaptive'), NOW_MS);
+      await emptyQueue(owner);
+      await send(owner, published(E1, 'exercise', [T1]));
+      expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
+      // A row from before the times: it gets them from the next answer.
+      await owner.query('insert into adaptive.attempted_exercises (user_id, exercise_id) values ($1, $2)', [B, E1]);
+      const answer = (userId: string, day: number, score: number, attemptNo: number) =>
+        event('exercise.attempted', { userId, exerciseId: E1, lessonId: L1, topicIds: [T1], attemptNo, score, maxScore: 4 }, { occurredAt: new Date(Date.UTC(2026, 11, day)) });
+      const history = (userId: string) => [answer(userId, 1, 1, 1), answer(userId, 2, 2, 2), answer(userId, 3, 0, 3), answer(userId, 4, 4, 4)];
+      const drain = async (e: object, headers?: Record<string, string>) => {
+        await send(owner, e, headers);
+        return (await consume()).body;
+      };
+      const inOrder = history(A);
+      for (const e of inOrder) expect(await drain(e)).toMatchObject({ handled: 1, failed: 0 });
+      for (const e of history(B).reverse()) expect(await drain(e)).toMatchObject({ handled: 1, failed: 0 });
+      const times = () => rows(owner, 'select user_id, last_wrong_at, last_right_at from adaptive.attempted_exercises where user_id = any($1) order by user_id', [[A, B]]);
+      const expected = [A, B].map((user_id) => ({ user_id, last_wrong_at: new Date(Date.UTC(2026, 11, 3)), last_right_at: new Date(Date.UTC(2026, 11, 4)) }));
+      expect(await times()).toEqual(expected);
+
+      expect(await drain(inOrder[0] as object)).toMatchObject({ duplicate: 1 });
+      await owner.query('delete from adaptive.processed_events where event_id = $1', [inOrder[1]?.meta.eventId]);
+      expect(await drain(inOrder[1] as object, { 'replay-name': 'it-replay' })).toMatchObject({ handled: 1 });
+      expect(await times()).toEqual(expected);
+    } finally {
+      await rollback();
+    }
+  });
+
   // ADR-0045 §4 (and events.md §4 exam.graded): a later final=true is a correction that replaces the stored grade and the
   // mastery evidence. Bug: applyExamGraded only updates `where not s.final`, so the first final grade is kept for good.
   it.fails('replaces the exam summary with a later corrected final grade', async () => {
@@ -302,7 +334,7 @@ describe.skipIf(url === undefined)('adaptive GDPR export and erasure against Pos
       expect((await consume()).body).toMatchObject({ read: 1, handled: 1 });
       expect(written.map((w) => w.key)).toEqual([`staging/${exportId}/adaptive.json`]);
       const part = JSON.parse(written[0]?.body as string) as Record<string, unknown>;
-      expect(part).toMatchObject({ module: 'adaptive', mastery: [{ topic_id: T1 }], attemptedExercises: [{ exercise_id: E1 }], practiceDays: [{ topic_id: T1, failed: true }], tier: { tier: 'premium' }, dashboard: { current_streak: 2 } });
+      expect(part).toMatchObject({ module: 'adaptive', mastery: [{ topic_id: T1 }], attemptedExercises: [{ exercise_id: E1, last_wrong_at: expect.any(String), last_right_at: null }], practiceDays: [{ topic_id: T1, failed: true }], tier: { tier: 'premium' }, dashboard: { current_streak: 2 } });
       expect(written[0]?.body).not.toContain(B);
       const ready = await owner.query<{ envelope: unknown }>("select envelope from adaptive.outbox where detail_type = 'gdpr.export.part.ready'");
       expect(ready.rows.map((r) => assertPublishable('adaptive', r.envelope).data)).toEqual([
@@ -346,6 +378,7 @@ describe.skipIf(url === undefined)('adaptive GDPR export and erasure against Pos
       await send(owner, attempt(A, 1));
       expect((await consume()).body).toMatchObject({ read: 1, tombstoned: 1 });
       expect(await rows(owner, 'select count(*)::int as n from adaptive.mastery where user_id = $1', [A])).toEqual([{ n: 0 }]);
+      expect(await rows(owner, 'select 1 from adaptive.attempted_exercises where user_id = $1', [A])).toEqual([]);
     } finally {
       await rollback();
     }

@@ -1037,7 +1037,7 @@ export function createContentAdmin(
       return {
         itemId: row.item_id,
         version: row.version,
-        html: renderMarkdown(row.body.markdown ?? ''),
+        html: renderMarkdown(row.body.markdown ?? '', row.locale),
         ...(row.body.widgets ? { widgets: row.body.widgets } : {}),
       };
     },

@@ -140,7 +140,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
 
   const { shown, problem } = check;
   const open = check.open || opensAtOnce(exercise, shown);
-  const closed = Boolean(shown?.solution) && !open;
+  const closed = !open && Boolean(shown?.solution);
   // The button has gone, also when a grade that arrived late opened the solution.
   useEffect(() => {
     if (open && onShow.current) solution.current?.focus();
@@ -205,7 +205,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
             </p>
           ) : null}
           {shown?.feedback ? <Markdown text={shown.feedback} /> : null}
-          {closed ? <p>{m.lookFirst}</p> : null}
+          {closed ? <p>{shown && isGrading(shown.status) ? m.whileGrading : m.lookFirst}</p> : null}
         </div>
         {shown?.steps && shown.steps.length > 0 ? (
           <table>

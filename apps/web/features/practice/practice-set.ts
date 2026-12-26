@@ -139,7 +139,10 @@ export function summarise(ids: readonly string[], set: SavedSet): Summary | unde
   };
 }
 
-/** A new set: exercises the student has not attempted first, and those of the `previous` set last. */
+/**
+ * A new set: exercises the student has not attempted first. Those of the `previous` set come last when they were answered, and
+ * else after the others of their group, so that a new set does not show the same ones again.
+ */
 export async function newSet(courseId: string, topicId: string | undefined, previous: SavedSet | undefined, api = practiceApi): Promise<ApiResult<PracticeSet>> {
   const picked = await withRetry(() => api.pick(courseId, topicId));
   if (!picked.ok) return picked;
@@ -147,7 +150,8 @@ export async function newSet(courseId: string, topicId: string | undefined, prev
   // An attempt reaches the adaptive module some seconds later; this device already knows its own.
   const done = new Set(Object.keys(previous?.results ?? {}));
   const fresh = new Set(itemIds.slice(0, unattemptedCount).filter((id) => !done.has(id)));
-  const rank = (id: string) => (fresh.has(id) ? 0 : done.has(id) ? 2 : 1);
+  const shown = new Set(previous?.exerciseIds);
+  const rank = (id: string) => (done.has(id) ? 4 : (fresh.has(id) ? 0 : 2) + Number(shown.has(id)));
   const read = itemIds.length === 0 ? undefined : await withRetry(() => api.exercises([...itemIds].sort((a, b) => rank(a) - rank(b))));
   if (read && !read.ok) return read;
   const exercises = read?.body.items.slice(0, SET_SIZE) ?? [];

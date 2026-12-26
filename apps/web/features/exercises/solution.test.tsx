@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import type * as Render from '@qmath/render';
+import { renderMarkdown } from '@qmath/render';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +13,10 @@ import { exerciseMessages } from './messages';
 import { LessonExercises } from './views';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/courses/C/lessons/L' }));
+vi.mock('@qmath/render', async (original) => {
+  const render = await original<typeof Render>();
+  return { ...render, renderMarkdown: vi.fn(render.renderMarkdown) };
+});
 
 const m = exerciseMessages('en');
 const show = examMessages('en').showSolution;
@@ -47,16 +53,17 @@ const click = async (target: Element | null | undefined, detail = 1) => {
   return event;
 };
 const field = () => section().querySelector<HTMLInputElement>('input:not([type=radio]), textarea');
+const type = (text: string) =>
+  act(async () => {
+    const input = field() as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')?.set?.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 /** Types an answer, or picks the first option, and checks it. */
 const check = async (reply = submit) => {
   submit = reply;
-  const input = field();
-  if (input) {
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')?.set?.call(input, '7');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  } else await act(async () => section().querySelector<HTMLInputElement>('input[type=radio]')?.click());
+  if (field()) await type('7');
+  else await act(async () => section().querySelector<HTMLInputElement>('input[type=radio]')?.click());
   await act(async () => section().querySelector<HTMLButtonElement>('button[type=submit]')?.click());
   await after(0);
 };
@@ -65,7 +72,9 @@ const isOpen = () => {
   const open = section().outerHTML.includes(SOLUTION);
   expect(section().querySelectorAll('h4')).toHaveLength(open ? 1 : 0);
   expect(button(show) !== undefined).toBe(!open && section().querySelector('.qm-exercise-result') !== null);
-  expect(section().textContent?.includes(m.lookFirst)).toBe(button(show) !== undefined);
+  const grading = section().textContent?.includes(m.grading) ?? false;
+  expect(section().textContent?.includes(m.lookFirst)).toBe(button(show) !== undefined && !grading);
+  expect(section().textContent?.includes(m.whileGrading)).toBe(button(show) !== undefined && grading);
   return open;
 };
 const region = () => section().querySelector('form + [aria-live]');
@@ -99,15 +108,15 @@ afterEach(async () => {
 });
 
 describe('the solution after a check', () => {
-  const type = (t: Exercise['type'], options?: string[]) => ({ exerciseId: 'E', type: t, stem: 'Stem', ...(options ? { options } : {}) });
+  const of = (t: Exercise['type'], options?: string[]) => ({ exerciseId: 'E', type: t, stem: 'Stem', ...(options ? { options } : {}) });
 
   it.each<[string, Exercise, boolean]>([
-    ['numeric', type('numeric'), false],
-    ['symbolic', type('symbolic'), false],
-    ['free text', type('freeText'), false],
-    ['three options', type('mc', ['1', '2', '3']), false],
-    ['two options', type('mc', ['1', '2']), true],
-    ['true/false', type('tf'), true],
+    ['numeric', of('numeric'), false],
+    ['symbolic', of('symbolic'), false],
+    ['free text', of('freeText'), false],
+    ['three options', of('mc', ['1', '2', '3']), false],
+    ['two options', of('mc', ['1', '2']), true],
+    ['true/false', of('tf'), true],
   ])('%s: a wrong answer, then a right one, then a wrong one', async (_, e, atOnce) => {
     exercise = e;
     await mount();
@@ -156,6 +165,8 @@ describe('the solution after a check', () => {
       await mount(<LessonExercises locale={locale} lessonId="L" />);
       await check(wrong);
       expect(section().textContent).toContain(exerciseMessages(locale).lookFirst);
+      await check(pending);
+      expect(section().textContent).toContain(exerciseMessages(locale).whileGrading);
       await click(button(examMessages(locale).showSolution));
       expect(section().querySelector('h4')?.textContent).toBe(exerciseMessages(locale).solution);
       await unmount();
@@ -174,6 +185,16 @@ describe('the button', () => {
     await click(button(show));
     expect(document.activeElement).toBe(section().querySelector('h4'));
     expect(region()?.textContent).not.toContain(m.lookFirst);
+  });
+
+  // By calls: the React of these tests leaves the same HTML alone, the one inside Next.js writes it again.
+  it('writes only the solution, and typing nothing', async () => {
+    await mount();
+    await check(wrong);
+    vi.mocked(renderMarkdown).mockClear();
+    await click(button(show));
+    await type('8');
+    expect(vi.mocked(renderMarkdown).mock.calls).toEqual([[SOLUTION]]);
   });
 
   it('takes the place of nothing that a double click still presses', async () => {
@@ -218,15 +239,16 @@ describe('a grade that arrives late', () => {
     expect(document.activeElement).toBe(section().querySelector('h4'));
   });
 
-  it('leaves the solution as the student has it when it is wrong, and the hint is not announced again', async () => {
+  it('leaves the solution as the student has it when it is wrong, and only then speaks of a mistake', async () => {
     late = { correct: false, score: 0, maxScore: 1 };
     await mount();
     await check(pending);
-    const hint = [...section().querySelectorAll('p')].find((p) => p.textContent === m.lookFirst);
+    expect(isOpen()).toBe(false);
+    expect(region()?.textContent).toContain(m.whileGrading);
     await after(2_000);
+    expect(region()?.textContent).toContain(m.lookFirst);
     expect(section().textContent).toContain(m.incorrect);
     expect(isOpen()).toBe(false);
-    expect(hint?.isConnected).toBe(true);
     await check(pending);
     await click(button(show));
     const heading = section().querySelector('h4');

@@ -298,6 +298,69 @@ span.qm-mark-open::before {
   overflow: auto hidden;
 }
 
+/* What cannot be broken scrolls inside its own box, not with the page. The formula sheet prints as before. */
+@media screen {
+  .qm-lesson-body {
+    overflow-wrap: break-word;
+  }
+
+  .qm-lesson-body :is(pre, table) {
+    overflow-x: auto;
+  }
+
+  .qm-lesson-body table {
+    display: block;
+  }
+
+  /*
+   * A part of a formula in a line of text. `baseline-source` keeps it on its line, which a box that scrolls would leave. The
+   * room around it keeps the edges of the signs, and the margins take it back, so no line changes. A table scrolls as a whole.
+   */
+  @supports (baseline-source: first) {
+    .qm-lesson-body .katex-base:not(.katex-display *, table *) {
+      max-width: 100%;
+      margin: -0.25em;
+      padding: 0.25em;
+      overflow: auto hidden;
+      baseline-source: first;
+    }
+  }
+
+  /*
+   * Safari: the whole paragraph, title or list. shortcut: not one with a block inside, such as `$$…$$`, whose margins would
+   * then add up, so a wide formula beside one still scrolls the page. Goes away when Safari has `baseline-source`.
+   */
+  @supports not (baseline-source: first) {
+    .qm-lesson-body :is(p, figcaption, h1, h2, h3, h4, h5, h6, ul, ol):has(.katex):not(:has(.katex-display, p, pre, blockquote, figure, div)) {
+      overflow: auto hidden;
+    }
+  }
+}
+
+.qm-question {
+  margin: var(--qm-space-6) 0;
+  padding: var(--qm-space-3) var(--qm-space-4);
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius);
+}
+
+.qm-question-text {
+  margin-top: 0;
+  margin-bottom: 0;
+  font-weight: 500;
+}
+
+.qm-question summary {
+  width: fit-content;
+  padding-block: 0.625rem;
+  color: var(--qm-accent);
+  cursor: pointer;
+}
+
+.qm-question details > :last-child {
+  margin-bottom: 0;
+}
+
 .qm-math-error {
   color: var(--qm-warning-text);
   background: var(--qm-warning-bg);
