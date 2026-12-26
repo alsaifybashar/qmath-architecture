@@ -303,3 +303,84 @@ tasks:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
     done_when: "A student with an exam date sees days left and topics to practise first, a student without one sees how to add it, and tests cover a passed date and each API being down."
     deploys_dev: true
+
+  - id: LRN-10
+    title: "Unreliable adaptive route test: find the cause and show the error when it fails"
+    wave: 10
+    role: ts-backend
+    owns_paths:
+      - packages/modules/test/integration/adaptive/routes.test.ts
+      - packages/modules/test/integration/adaptive/events.test.ts
+      - packages/modules/test/integration/adaptive/topic-names.test.ts
+      - packages/modules/test/integration/adaptive/support.ts
+    inputs: [docs/architecture/README.md#4.4, docs/architecture/README.md#5.6, docs/architecture/contracts/events.md#2]
+    srs: [FR-ADP-03]
+    description: >
+      seed in routes.test.ts failed once in CI (run 51882664065, attempt 1, job "database migrations") with read 7, handled 6, failed 1, and
+      passed on a rerun of the same commit. The cause is not proven. Suspicion: seed sends content.published and exercise.attempted in one batch
+      and expects one pass to handle all. An attempt read before its content.published fails on purpose, to be retried (applyExerciseAttempt in
+      adaptive/engine/mastery.ts), and pgmq.read returns rows from UPDATE ... RETURNING without a guaranteed order. Another order could not be
+      reproduced in a throwaway Postgres, so look for other causes too.
+      First make a failed message visible: the test output must show its detail-type and error message. The drain log has only the error's name,
+      on purpose, so capture the message in the test support and leave the product log as it is. Then make every test here that sends an attempt
+      together with its content independent of the read order, for example by draining the content first; events.test.ts and topic-names.test.ts
+      do this too. Keep the test that proves the retry of an early attempt. No blind retry, no weaker counts. If the cause is in product code,
+      stop and report it. If it stays unproven, say so in the PR with what was ruled out.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "The adaptive integration tests pass in CI whatever order a batch is read in, a failed message shows its detail-type and error message in the test output, and the PR states the cause or what was ruled out."
+
+  - id: LRN-11
+    title: "Widget faults: jumps drawn as lines, touching labels, a slope at a vertical tangent"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - packages/render/src/widgets/compute.ts
+      - packages/render/src/widgets/matrix.tsx
+      - packages/render/test/widgets.test.ts
+      - tests/e2e/journeys/journey.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/operations/authoring-guide.md]
+    srs: [FR-LRN-02]
+    description: >
+      Fix three faults of the LRN-01 widgets.
+      (1) plotPath joins points less than PLOT.height / 20 apart without checking for a jump. floor(x) on [-10, 10] has steps of exactly that
+      height, so rounding draws 2 of its 20 jumps as vertical lines; on a wider range all steps are below it. Steep continuous curves must stay joined.
+      (2) tipLabels joins names whose tips are close, but a joined label can run into its neighbour: matrix [[1,1],[0,0]] with vector [1, 0.5]
+      puts "e₁, e₂" at x = 90 and "v₁" at x = 135 on the same line. No two labels may overlap, and every name stays inside the picture.
+      (3) slopeAt compares only the left and right slopes, so a symmetric vertical tangent passes: (x+abs(x))^(1/3)-(abs(x)-x)^(1/3) at 0 on a span
+      of 10 gives 2714.418 instead of undefined. A steep but finite slope, such as 1000*x, must keep its value.
+      Also add tangent, area and matrix to WIDGETS and useWidgets in tests/e2e/journeys/journey.ts: move one slider of each and check that its text
+      changes. The student launch suite and the CMS preview test both use this list, so keep its present checks working in both.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "A student sees gaps at every jump of floor(x), readable matrix labels and 'not defined' at a vertical tangent, unit tests cover each example above, and the browser suites use all six widget types."
+    deploys_dev: true
+
+  - id: LRN-12
+    title: "CMS preview shows lesson widgets with their styles"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - packages/render/package.json
+      - packages/render/src/widgets/widgets.css
+      - packages/render/src/widgets/plot.tsx
+      - apps/web/features/lessons/lessons.css
+      - "apps/web/app/[locale]/(app)/courses/layout.tsx"
+      - "apps/admin/app/(app)/(console)/content/items/[itemId]/page.tsx"
+      - tests/e2e/admin/console.spec.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9]
+    srs: [FR-ADM-07, FR-LRN-02]
+    description: >
+      The .qm-widget rules live in apps/web/features/lessons/lessons.css, which only the student app loads, so the lesson preview in apps/admin
+      shows widgets with only the fallback attributes in plot.tsx. Move these rules to one stylesheet in packages/render that both apps load; do not
+      copy them. @qmath/render builds with tsc, which copies no CSS, and declares sideEffects false, so export the file and make sure a production
+      build keeps it. The rules use the --qm-* tokens of the student app, which the admin console does not have: give them values there that are
+      readable in its light and dark schemes, without changing the rest of the console. The student app must look as before. Leave
+      apps/admin/features/cms alone; another session may be working there. Correct the comment in plot.tsx that says the preview has no styles.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+      - pnpm turbo run build --filter=@qmath/web --filter=@qmath/admin
+    done_when: "An author sees widgets in the lesson preview laid out as the student sees them and readable in light and dark mode, the student's lesson page is unchanged, and the browser test of the CMS preview checks a widget style."
+    deploys_dev: true
