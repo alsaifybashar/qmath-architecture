@@ -734,3 +734,139 @@ tasks:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules
     done_when: "A student who cancels an erasure gets reminders again whatever the order of the events, reminders stay off while a newer erasure is open, and integration tests prove every order of two requests and their cancellations."
     deploys_dev: true
+
+  - id: LRN-26
+    title: "A late erasure request never cancels a subscription bought after the erasure was cancelled"
+    wave: 10
+    role: ts-backend
+    owns_paths:
+      - packages/modules/src/billing/events/**
+      - packages/modules/src/billing/privacy/**
+      - packages/modules/src/billing/stripe/**
+      - packages/modules/src/billing/stripe-processor/**
+      - packages/modules/test/integration/billing/**
+      - supabase/migrations/*_billing_*erasure*.sql
+      - supabase/tests/billing/**
+      - docs/operations/retention.md
+    inputs: [docs/architecture/README.md#5.10, docs/architecture/README.md#11.4, docs/architecture/README.md#11.5, docs/architecture/contracts/events.md#2, docs/architecture/contracts/events.md#6]
+    srs: [C-02, FR-AUTH-04, PRV-05]
+    adrs: [ADR-0019, ADR-0044]
+    description: >
+      Billing is switched off and stays off: this task switches nothing on, but the fix must be in before anyone does. LRN-25 repairs the same two events in the planner and only
+      reports on billing, so the billing change is made here. A queue gives events in no fixed order. user.deletion.requested cancels every live Stripe subscription of the
+      student, and user.deletion.cancelled does nothing. When the request arrives after its cancellation and the student has bought a new subscription, the new one is cancelled.
+      A reviewer reproduced this with a fake Stripe client. Two guards are needed, because either event can be the late one.
+      (1) Remember each cancelled request ID in a small table of billing (system actor only, RLS on). A request whose ID is there calls Stripe for nothing. A replay stores the ID too, because it is state and
+      not a side effect. Erasure deletes the rows, billing.purge_retention deletes them after 35 days, and the retention schedule (README 11.5, retention.md) names them.
+      (2) When both events wait in the queue, the request can be handled first. So it also leaves alone a subscription that Stripe created after the request's meta.occurredAt. Use Stripe's own
+      creation time, stored in a new nullable column by the Stripe processor: billing.subscriptions.created_at is the time our webhook ran, which can be later than the purchase. A row without that time is cancelled as today.
+      The migration only adds. Unchanged: a request in the normal order cancels at once, a failed Stripe call is retried, a replay never calls Stripe, and user.deleted deletes the Stripe customer.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "With a fake Stripe client, integration tests drain the request, its cancellation and a new purchase in every order and the new subscription is never cancelled; a subscription older than an open request is still cancelled, also when its webhook was handled after the request was made; a second erasure request still works; and no flag, maintenance setting or key changed."
+    deploys_dev: true
+
+  - id: LRN-27
+    title: "Answers may use arctan, arcsin, arccos, cot and lg"
+    wave: 10
+    role: python-backend
+    depends_on: [LRN-19, LRN-23]
+    owns_paths:
+      - services/grader/api/grade.py
+      - services/grader/tests/test_functions.py
+      - services/grader/README.md
+      - apps/admin/features/cms/import-file.ts
+      - apps/admin/features/cms/import-file.test.ts
+      - apps/web/features/exams/typed-maths.ts
+      - apps/web/features/exams/typed-maths.test.ts
+      - docs/operations/authoring-guide.md
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.3, docs/operations/authoring-guide.md, SRS.md#2]
+    srs: [FR-EXM-03, FR-ADM-07]
+    adrs: [ADR-0047]
+    description: >
+      The grader reads atan(x) but not arctan(x), which is how Swedish and most other textbooks write it. A right answer with arctan, arcsin, arccos, cot or lg "could not be read" and gives 0 points,
+      in exercises and in exams. Add these five names to FUNCTIONS in grade.py: arcsin, arccos and arctan mean the same as asin, acos and atan, cot(x) is cos(x)/sin(x), and lg is the logarithm with base 10 and
+      takes one argument. log stays the natural logarithm, as the guide says. One fault is repaired with it: 1//2 is read as division rounded down and equals 0, so it must be refused as unreadable. No other rule of the parser changes: sin^2(x), tan^-1(x) and names run together, such as sinx, are still refused.
+      Two places copy the list and must follow in the same PR: GRADER_FUNCTIONS in import-file.ts, whose test reads the list from grade.py, and the preview of typed formulas from LRN-23, which draws the new names as maths.
+      Keys may use the names as well. Answers that were read before get the same result, and results that students already have do not change. Update the guide's table and its list of functions, and the README of the grader. The guide also says that 0,5 and x^2 e^x do not work and that the page gives no help with typing; check both against the grader and LRN-23 and correct them.
+      Put the Python tests in the new file test_functions.py, because the open PR of LRN-04a changes test_grade.py.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/web
+    done_when: "A student who answers arctan(x) to the key atan(x), cot(x) to 1/tan(x) or lg(x) to ln(x)/ln(10) is marked correct and sees the formula drawn before answering, lg(x) to the key ln(x) is wrong, 1//2 cannot be read, an author can use the names in a key by form and by file, and tests cover each name as answer and as key, lg with two arguments, and a value outside the domain."
+    deploys_dev: true
+
+  - id: LRN-28
+    title: "Study plan: spread the lessons left over the days before an exam"
+    wave: 10
+    role: frontend
+    owns_paths:
+      - apps/web/features/planner/**
+      - apps/web/features/study-plan/**
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.7, docs/architecture/contracts/api.md#4.2, docs/architecture/contracts/api.md#4.7, SRS.md#5]
+    srs: [FR-PLN-01, FR-ADP-02]
+    description: >
+      A student can enter an exam date with its course, but must work out alone what to study on which day. In the planner, an open exam date ahead that has a course gets the button "Make a study plan".
+      (1) Read the lessons from the static outline of the course and the finished ones with loadDoneLessons. The student chooses weekdays and a time. A small pure function spreads the lessons left, in course order, evenly over the
+      chosen days from tomorrow to the day before the exam, and keeps the last study day free for practice when there are at least three. One session per day, at most 30 sessions; with more lessons than days a day gets several.
+      (2) Show the plan first, with date and lessons, and store nothing until the student confirms. Then create one planner item per session: type studySession, the course, and a title that names the lessons, within the
+      limit of 200 characters. Each request has its own Idempotency-Key. When some fail, say how many are saved; trying again adds only the missing ones. The daily digest, the calendar feed and the habit chain work as for other items.
+      (3) A planner item with a course that the catalogue lists links to that course. When the course already has open study sessions ahead, say so and offer to replace them: create the new ones first, then delete the old, and only after the student agrees.
+      Explain instead of planning when no day is left, every lesson is finished, the course has no lessons in this language, or progress cannot be read (then offer a plan of all lessons). Local days, also over a change to summer time. No new route, no change in the
+      planner module, no reminder that the student did not choose, and no promise about the result of the exam.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student with an exam date and a course gets a plan of the unfinished lessons in the planner after seeing and confirming it, in Swedish and English and by keyboard, and tests cover more and fewer lessons than days, an exam tomorrow, no weekday chosen, a finished course, a failure half way with a retry that makes no duplicates, and replacing an earlier plan."
+    deploys_dev: true
+
+  - id: LRN-29
+    title: "Exam overview: see which questions are left, jump to them, and hear when time runs short"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-23]
+    owns_paths:
+      - apps/web/features/exams/attempt.tsx
+      - apps/web/features/exams/attempt-session.ts
+      - apps/web/features/exams/attempt-session.test.ts
+      - apps/web/features/exams/question-list.tsx
+      - apps/web/features/exams/question-list.test.tsx
+      - apps/web/features/exams/messages.ts
+      - apps/web/features/exams/exams.css
+      - apps/web/features/exams/exams.test.ts
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/README.md#9, docs/architecture/contracts/api.md#4.3, SRS.md#5]
+    srs: [FR-EXM-01]
+    description: >
+      An exam shows all its questions, up to 100, on one long page. The student learns only from the question before submitting that "2 questions are unanswered", not which ones, and must scroll to find them. The clock is silent for a
+      screen reader and gives no sign before the time is up.
+      (1) Below the clock, show a list of the question numbers. Each number is a link that moves the view and the keyboard focus to the heading of its question. It says in words and with a sign, not with colour alone, whether the question is answered, unanswered or
+      has an answer that is not saved. Use the rules of attempt-session.ts (unanswered and reasonFor), so that the list and the question before submitting never disagree. On a phone the list is folded and shows "3 of 10 answered".
+      (2) When the student cancels the submit while questions are unanswered or not saved, move to the first of them.
+      (3) At 5 minutes and at 1 minute left, show a short calm notice and announce it once to screen readers. An exam that starts or is reopened below a limit does not announce that limit. After a new sync of the clock nothing is announced twice.
+      The names of the question regions stay as they are, because the browser tests use them. Saving, submitting and the auto-submit do not change, the list never covers a question or the focused field, and reduced motion is respected. No API change and nothing is stored.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "In an exam with 20 questions a student sees which are unanswered or not saved and reaches each by mouse, touch and keyboard in both languages, hears each time notice once, and tests cover an answer that is cleared, refused or replaced from another device, a cancelled submit, a reload with less than a minute left, and an exam with one question."
+    deploys_dev: true
+
+  - id: LRN-30
+    title: "Several curves in one graph, with a point that reads their values"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-24, LRN-27]
+    owns_paths:
+      - packages/render/src/widgets/**
+      - packages/render/src/messages.ts
+      - packages/render/test/widgets.test.ts
+      - docs/operations/authoring-guide.md
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#9, docs/operations/authoring-guide.md, SRS.md#2]
+    srs: [FR-LRN-02]
+    description: >
+      The graph widget draws one curve and shows no values. So a lesson cannot put a function beside its derivative, its Taylor polynomial or its inverse, and a student cannot read a point off a curve. Extend the type graph with two optional fields:
+      (1) curves: up to 3 more formulas, each with fn and an optional short label. They use the same x range and the same sliders as fn. All curves share one y range. They differ by line pattern as well as colour, and a legend names each
+      with its pattern; without a label it shows the formula.
+      (2) at: the x where a movable point starts. With it, the student moves x with a slider, a mark shows on each curve, and the text below states x and the value of each curve, or that a curve has no value there. Without it there is no point.
+      A graph without the new fields looks and behaves exactly as today. Jumps, gaps and asymptotes are drawn per curve by plotPath, and one curve with an asymptote must not flatten the others. The text alternative names every curve and the current values, in Swedish and English.
+      Works with mouse, touch and keyboard at 320 px. No eval and no new dependency. Invalid parameters give the author a message that names the curve. Document both fields with an example, f and its derivative, in the authoring guide.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web --filter=@qmath/admin
+    done_when: "An author can show a function with its derivative in one graph and see it in the preview, a student moves the point and reads both values, the curves can be told apart without colour, and tests cover sliders shared by all curves, a curve without a value at x, an asymptote beside a bounded curve, too many curves, an invalid formula and a graph without the new fields."
+    deploys_dev: true

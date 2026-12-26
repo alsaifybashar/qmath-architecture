@@ -201,14 +201,14 @@ Production has its own Supabase project and its own three Vercel projects. The p
 | 6 | Agent | Database → Backups | A daily backup is listed within 24 h; Pro keeps 7 days. Backups don't store the passwords of custom roles: after a restore, set the `qm_*_login` passwords again | — |
 | 7 | Agent | `curl -s https://<prod-ref>.supabase.co/auth/v1/.well-known/jwks.json` | `keys` has at least one `ES256` or `RS256` key. If it is empty, move the project to asymmetric signing keys (Project settings → JWT Keys) before anyone signs up | — |
 
-Step 5 matches `supabase/config.toml` and adds leaked-password protection (Pro only). Don't use `supabase config push`: the file's site URL is `127.0.0.1`. Until the domains exist (6.7), use the `vercel.app` origins shown (check them in 6.2).
+Step 5 matches `supabase/config.toml` and adds leaked-password protection (Pro only). Don't use `supabase config push`: the file's site URL is `127.0.0.1`. The command shows the live origins (6.7).
 
 ```sh
 read -rs SUPABASE_ACCESS_TOKEN; PROD_REF=<prod-ref>
 curl -fsS -X PATCH "https://api.supabase.com/v1/projects/$PROD_REF/config/auth" \
   -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{
-  "site_url": "https://qmath-web-prod.vercel.app",
-  "uri_allow_list": "https://qmath-web-prod.vercel.app/**,https://qmath-admin-prod.vercel.app/**",
+  "site_url": "https://app.formla.se",
+  "uri_allow_list": "https://app.formla.se/**,https://admin.formla.se/**",
   "jwt_exp": 3600, "disable_signup": false, "external_anonymous_users_enabled": false,
   "external_email_enabled": true, "mailer_autoconfirm": false,
   "password_min_length": 12, "password_hibp_enabled": true,
@@ -266,9 +266,9 @@ Then set the rest of the step 2.6 table by hand, on Production of the `-prod` pr
 |---|---|---|
 | web, admin | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_ANON_KEY` | `qmath-prod` |
 | web, admin | `SUPABASE_S3_*` | a new S3 key of `qmath-prod` |
-| web | `APP_BASE_URL` | `https://qmath-web-prod.vercel.app` until 6.7 |
+| web | `APP_BASE_URL` | `https://app.formla.se` |
 | web | `GRADER_URL` | `https://qmath-grader-prod.vercel.app` |
-| admin | `ADMIN_APP_ORIGINS` | `https://qmath-admin-prod.vercel.app` until 6.7 |
+| admin | `ADMIN_APP_ORIGINS` | `https://admin.formla.se` |
 | web | `CONSUMER_SECRET` | 32 random bytes in hex; keep it for Vault in 6.6 |
 | web | `CONTENT_ENTITLEMENT_KEYS`, `NOTIFICATIONS_UNSUBSCRIBE_SECRET` | new random values |
 | web | `CONTENT_PREMIUM_READ_TOKEN` | step 1.10, done on `qmath-prod`. Content health answers 503 without it, and the smoke suite checks content health |
@@ -292,7 +292,7 @@ Environment secrets and branch rules on a private repository need GitHub **Pro**
    ```
 
    Good: each prints `main`, and the next push still deploys dev. If GitHub refuses the rule, the plan is too low: stop and upgrade. Undo: `PUT` with `{"deployment_branch_policy":null}`; delete `prod`.
-2. **Agent:** variables of `prod`: `SUPABASE_PROJECT_REF`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_WEB`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_PROJECT_ID_GRADER` (the `-prod` projects) and `PROD_WEB_URL` (`https://qmath-web-prod.vercel.app` until 6.7).
+2. **Agent:** variables of `prod`: `SUPABASE_PROJECT_REF`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_WEB`, `VERCEL_PROJECT_ID_ADMIN`, `VERCEL_PROJECT_ID_GRADER` (the `-prod` projects) and `PROD_WEB_URL` (`https://app.formla.se`).
 3. **You:** secrets of `prod`: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` (of `qmath-prod`), `VERCEL_TOKEN` (new tokens, not the dev ones). For `ops-run`, also the setup in the [runbook catalogue](runbooks/README.md#automation-ops-run).
 
 ### 6.5 Firewall
@@ -325,17 +325,17 @@ for p in qmath-web-prod qmath-admin-prod; do vercel firewall publish --project $
 
 1. **You: first release.** `gh variable set PROD_DEPLOY_ENABLED --body true`, then `gh workflow run deploy.yml --ref main -f confirm_prod='release to prod'`.
    - **The prod job ends red this once.** Its smoke suite needs a published lesson, which does not exist yet. There is no earlier deployment to roll back to, so the release stays up.
-   - Good: migrations, build and promote are green. `https://qmath-web-prod.vercel.app/api/profile/v1/health` answers 200 and its `version` is the commit; if it says `dev`, Vercel does not pass the commit to CLI builds (**unverified**) and Sentry releases lack it too. Signing in with a dev account fails.
+   - Good: migrations, build and promote are green. `https://app.formla.se/api/profile/v1/health` answers 200 and its `version` is the commit; if it says `dev`, Vercel does not pass the commit to CLI builds (**unverified**) and Sentry releases lack it too. Signing in with a dev account fails.
    - Undo: `gh variable delete PROD_DEPLOY_ENABLED`, then pause the projects (`vercel project pause <name>`).
 2. **You: Vault**, in the SQL editor of `qmath-prod`. From now on `pg_cron` calls the web app.
 
    ```sql
-   select vault.create_secret('https://qmath-web-prod.vercel.app', 'qmath_app_base_url');
+   select vault.create_secret('https://app.formla.se', 'qmath_app_base_url');
    select vault.create_secret('<CONSUMER_SECRET of qmath-web-prod>', 'qmath_consumer_secret');
    ```
 
    Good: the logs of `qmath-web-prod` show 2xx, not 401, from `/api/internal/*`. Undo: `delete from vault.secrets where name in ('qmath_app_base_url', 'qmath_consumer_secret');`
-3. **You: first admin.** Sign up at `https://qmath-web-prod.vercel.app/en/sign-up` with an address that is a member of the Supabase organization, and confirm the mail. Then add yourself as admin in the `qmath-prod` SQL editor:
+3. **You: first admin.** Sign up at `https://app.formla.se/en/sign-up` with an address that is a member of the Supabase organization, and confirm the mail. Then add yourself as admin in the `qmath-prod` SQL editor:
 
    ```sql
    -- must return exactly one row: you
@@ -351,11 +351,24 @@ for p in qmath-web-prod qmath-admin-prod; do vercel firewall publish --project $
 
 ### 6.7 Domains
 
-1. **You:** buy the domain (payment).
-2. **Agent:** add `app.qmath.<tld>` to `qmath-web-prod` and `admin.qmath.<tld>` to `qmath-admin-prod` (Settings → Domains), and the DNS records Vercel shows. Good: both load over HTTPS. Undo: remove the domain from the project.
-3. Change these together, then release: `APP_BASE_URL`, `ADMIN_APP_ORIGINS` (Vercel); site URL and redirect URLs (Supabase Auth, `qmath-prod`); Vault `qmath_app_base_url`; `PROD_WEB_URL` (GitHub `prod`). Student writes answer 403 while `APP_BASE_URL` differs from the address in the browser.
+Done on 2026-12-26: `formla.se`, registered and with its DNS at Strato.
 
-If the domain exists before 6.1, use it from the start and skip step 3.
+| Name | DNS record | Goes to |
+|---|---|---|
+| `app.formla.se` | CNAME from Vercel | `qmath-web-prod` |
+| `admin.formla.se` | CNAME from Vercel | `qmath-admin-prod` |
+| `formla.se`, `www.formla.se` | A record from Vercel; `www` follows it | redirect to `app.formla.se` |
+| `mail.formla.se` | DKIM and return-path records from Resend | email (6.8) |
+
+To change the domain, add the new names in Vercel (Settings → Domains) and their DNS records. Then change these together and release: `APP_BASE_URL`, `ADMIN_APP_ORIGINS` (Vercel); site URL and redirect URLs (Supabase Auth, `qmath-prod`); Vault `qmath_app_base_url`; `PROD_WEB_URL` (GitHub `prod`). Student writes answer 403 while `APP_BASE_URL` differs from the address in the browser.
+
+### 6.8 Email
+
+1. **You:** in Resend, add `mail.formla.se` in the region Ireland (`eu-west-1`) and put its DNS records at Strato. `formla.se` has the DMARC policy `p=reject`, so mail that fails DKIM and SPF alignment is refused.
+2. **You (secret):** create a Resend key with sending access to `mail.formla.se` only. In `qmath-prod`: Authentication → Email → SMTP Settings: sender `Formla <no-reply@mail.formla.se>`, host `smtp.resend.com`, port 465, user `resend`, password: the key.
+3. **You:** Authentication → Email → Templates: paste the subjects from `supabase/config.toml` (`[auth.email.template.*]`) and the bodies from `supabase/templates/` for "Confirm sign up" and "Reset password". Repeat this when they change; nothing syncs them.
+4. **You:** Authentication → Rate Limits: raise the emails per hour before a class signs up.
+5. Good: a sign-up on `/sv/sign-up` with an address outside the team gets the Swedish mail, and its link opens `app.formla.se`.
 
 ## Monthly cost for Milestone 1
 
