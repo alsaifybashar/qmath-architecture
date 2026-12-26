@@ -39,27 +39,41 @@ function curveRange(finite: readonly number[]): Pair {
 }
 
 /**
- * Where f rises above all bounds between a and b, whose ends lie `rise` apart from the points beside them, or undefined.
- * `side` is -1 for a fall. The search closes in on the highest point; at a pole that has no end.
+ * Where f rises above all bounds between a and b, or undefined. `side` is -1 for a fall, and `rise` the height of the ends
+ * above the points beside them. The search closes in on the highest point and looks 1000 times closer to it, twice: at a
+ * top the height settles, and at a pole, even that of a logarithm, the second step adds as much as the first.
  */
 function findPole(f: (x: number) => number, a: number, b: number, side: 1 | -1, rise: number): number | undefined {
   const height = (x: number) => {
     const y = side * f(x);
     return Number.isNaN(y) ? -Infinity : y;
   };
-  const start = Math.max(height(a), height(b));
-  if (start === Infinity) return height(a) === Infinity ? a : b;
-  for (let i = 1; i <= 80; i++) {
+  if (height(a) === Infinity) return a;
+  if (height(b) === Infinity) return b;
+  const width = b - a;
+  for (let i = 0; i < 60; i++) {
     const [left, right] = [a + (b - a) / 3, b - (b - a) / 3];
     const [low, high] = [height(left), height(right)];
-    const top = Math.max(low, high);
-    if (top - start > 1e4 * rise) return low > high ? left : right;
-    // Most curves have an ordinary top here, and this is enough to tell.
-    if (i === 12 && top - start <= rise) return undefined;
+    if (low === Infinity) return left;
+    if (high === Infinity) return right;
     if (low < high) a = left;
     else b = right;
   }
-  return undefined;
+  const pole = (a + b) / 2;
+  const [first, second, third] = [1e-2, 1e-5, 1e-8].map((part) => Math.max(height(pole - part * width), height(pole + part * width))) as [number, number, number];
+  return second - first > 0.1 * rise && third - second > 0.9 * (second - first) ? pole : undefined;
+}
+
+/** Where f has a pole between a and b with a rise on one side and a fall on the other, such as that of 1/x. */
+function findOddPole(f: (x: number) => number, a: number, b: number): number | undefined {
+  const step = Math.abs(f(b) - f(a));
+  if (!(step > 0)) return undefined;
+  const jump = findJump((x) => (f(x) / step) * 1000, a, b);
+  if (!jump) return undefined;
+  const [before, after] = jump;
+  const middle = (before + after) / 2;
+  if (Math.abs(f(middle)) === Infinity) return middle;
+  return Math.abs(f(after) - f(before)) > 1000 * step ? before : undefined;
 }
 
 /** Whether the highest or lowest of the samples lies at a pole. */
@@ -130,10 +144,14 @@ export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, p
     };
     const poleBetween = (i: number) => {
       const [y0 = NaN, y1 = NaN, y2 = NaN, y3 = NaN] = [i - 2, i - 1, i, i + 1].map((k) => curves[curve]?.[k]);
+      const [a, b] = [xs[i - 1] ?? NaN, xs[i] ?? NaN];
       const rises = [y1 - y0, y2 - y3].filter(Number.isFinite);
       const side = Math.sign(rises[0] ?? 0);
-      if ((side !== 1 && side !== -1) || rises.some((rise) => rise * side <= 0)) return undefined;
-      return findPole(at, xs[i - 1] ?? NaN, xs[i] ?? NaN, side, Math.max(...rises.map(Math.abs)));
+      const isTop = (side === 1 || side === -1) && rises.every((rise) => rise * side > 0);
+      const even = isTop ? findPole(at, a, b, side, Math.max(...rises.map(Math.abs))) : undefined;
+      if (even !== undefined) return even;
+      // Two branches such as those of 1/x are further apart than each of them moves beside the pole. A smooth curve is not.
+      return Math.abs(y2 - y1) > rises.reduce((sum, rise) => sum + Math.abs(rise), 0) ? findOddPole(at, a, b) : undefined;
     };
     let d = '';
     let previous: number | undefined;

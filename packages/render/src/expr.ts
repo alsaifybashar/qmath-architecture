@@ -9,12 +9,14 @@ export class ExprError extends Error {
   override readonly name = 'ExprError';
 }
 
-const FUNCTIONS: Record<string, (x: number) => number> = {
-  sin: Math.sin, cos: Math.cos, tan: Math.tan, cot: (x) => Math.cos(x) / Math.sin(x),
+const FUNCTIONS = {
+  sin: Math.sin, cos: Math.cos, tan: Math.tan, cot: (x: number) => Math.cos(x) / Math.sin(x),
   asin: Math.asin, acos: Math.acos, atan: Math.atan, arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan,
   sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
   sqrt: Math.sqrt, abs: Math.abs, exp: Math.exp, ln: Math.log, log: Math.log10, lg: Math.log10, floor: Math.floor, ceil: Math.ceil,
-};
+} satisfies Record<string, (x: number) => number>;
+type FunctionName = keyof typeof FUNCTIONS;
+const isFunction = (name: string): name is FunctionName => Object.hasOwn(FUNCTIONS, name);
 const CONSTANTS: Record<string, number> = { pi: Math.PI, e: Math.E };
 const TOKEN = /\s*(?:(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+)|([A-Za-z_]\w*)|(.))/gy;
 const MAX_LENGTH = 200;
@@ -25,7 +27,7 @@ interface Algebra<F> {
   variable: (name: string) => F;
   negate: (a: F) => F;
   operators: Record<'+' | '-' | '*' | '/' | '^', (a: F, b: F) => F>;
-  call: (name: string, a: F) => F;
+  call: (name: FunctionName, a: F) => F;
 }
 
 const NUMBERS: Algebra<Compiled> = {
@@ -40,7 +42,7 @@ const NUMBERS: Algebra<Compiled> = {
     '^': (a, b) => (v) => a(v) ** b(v),
   },
   call: (name, a) => {
-    const fn = FUNCTIONS[name] ?? (() => NaN);
+    const fn = FUNCTIONS[name];
     return (v) => fn(a(v));
   },
 };
@@ -97,7 +99,7 @@ function parse<F>(source: string, variables: readonly string[], { number, variab
       return inner;
     }
     if (/^[\d.]/.test(t)) return number(Number(t));
-    if (Object.hasOwn(FUNCTIONS, t)) {
+    if (isFunction(t)) {
       take('(');
       const arg = sum();
       take(')');
@@ -130,14 +132,21 @@ const rounded = (value: number, error: number): Bounded | undefined => {
 const exact = (value: number): Bounded => ({ value, error: 0 });
 const isWhole = (a: Bounded) => a.error === 0 && Number.isSafeInteger(a.value);
 const wholeOr = (value: number, error: number, a: Bounded, b: Bounded) => (isWhole(a) && isWhole(b) && Number.isSafeInteger(value) ? exact(value) : rounded(value, error));
+const furthest = (a: Bounded) => Math.abs(a.value) + a.error;
 const isZero = (a: Bounded) => Math.abs(a.value) <= a.error;
 
 /** A decimal as the author or the slider gives it: 0.5 is exact and 0.1 is not. */
 const decimal = (n: number) => (Number.isSafeInteger(n * 2 ** 20) ? exact(n) : rounded(n, 0));
 
+/** Values are shown with three decimals, so a larger error leaves nothing to state. */
+const SHOWN = 5e-4;
+
 /** The whole number that `a` is within its error, if there is one. */
-const wholeNumber = (a: Bounded) => (a.error < 0.5 && Math.abs(a.value - Math.round(a.value)) <= a.error ? Math.round(a.value) : undefined);
-const stepped = (step: (x: number) => number) => (a: Bounded) => (a.error < 0.5 ? exact(wholeNumber(a) ?? step(a.value)) : undefined);
+const wholeNumber = (a: Bounded) => (a.error < SHOWN && Math.abs(a.value - Math.round(a.value)) <= a.error ? Math.round(a.value) : undefined);
+const stepped = (step: (x: number) => number) => (a: Bounded) => {
+  const value = wholeNumber(a) ?? (step(a.value - a.error) === step(a.value + a.error) ? step(a.value) : undefined);
+  return value === undefined ? undefined : exact(value);
+};
 
 function divide(a: Bounded, b: Bounded): Bounded | undefined {
   if (isZero(b)) return undefined;
@@ -154,15 +163,15 @@ function power(a: Bounded, b: Bounded): Bounded | undefined {
     // The mean value theorem: |n| times the largest |a|^(n-1) within the error of a.
     return wholeOr(a.value ** n, a.error === 0 ? 0 : Math.abs(n) * a.error * (n < 0 ? size - a.error : size + a.error) ** (n - 1), a, n < 0 ? { value: n, error: 1 } : exact(n));
   }
-  if (isZero(a)) return b.value > 0 ? exact(0) : undefined;
+  if (isZero(a)) return b.value > 0 ? { value: 0, error: furthest(a) ** b.value } : undefined;
   if (a.value < 0) return undefined;
   const value = a.value ** b.value;
   return rounded(value, value * (Math.abs(b.value) * (a.error / (size - a.error)) + Math.abs(Math.log(size)) * b.error));
 }
 
-/** A root at the end of its domain: x^2-0.49 is 0 at 0.7, although the double nearest to 0.7 gives a little less. */
+/** x^2-0.49 is 0 at 0.7, although the double nearest to 0.7 gives a little less. The root of what is lost there is the error. */
 function root(a: Bounded): Bounded | undefined {
-  if (isZero(a)) return exact(0);
+  if (isZero(a)) return { value: 0, error: Math.sqrt(furthest(a)) };
   if (a.value < 0) return undefined;
   const value = Math.sqrt(a.value);
   return isWhole(a) && Number.isInteger(value) ? exact(value) : rounded(value, a.error / Math.sqrt(a.value - a.error));
@@ -173,7 +182,7 @@ const logarithm = (log: (x: number) => number, base: number) => (a: Bounded) =>
 
 const arc = (f: (x: number) => number) => (a: Bounded) => {
   const inside = 1 - Math.abs(a.value);
-  if (Math.abs(inside) <= a.error) return rounded(f(Math.sign(a.value)), 0);
+  if (Math.abs(inside) <= a.error) return rounded(f(Math.sign(a.value)), a.error === 0 ? 0 : Math.acos(Math.max(-1, 1 - Math.abs(inside) - a.error)));
   return inside < 0 ? undefined : rounded(f(a.value), a.error / Math.sqrt(inside - a.error));
 };
 
@@ -184,11 +193,11 @@ const quotient = (f: (x: number) => number, under: (x: number) => number) => (a:
 };
 
 const smooth = (f: (x: number) => number, steepest: (a: Bounded) => number) => (a: Bounded) => rounded(f(a.value), a.error === 0 ? 0 : a.error * steepest(a));
-const furthest = (a: Bounded) => Math.abs(a.value) + a.error;
-const arctan = smooth(Math.atan, () => 1);
+const nearest = (a: Bounded) => Math.max(0, Math.abs(a.value) - a.error);
+const arctan = smooth(Math.atan, (a) => 1 / (1 + nearest(a) ** 2));
 const lg = logarithm(Math.log10, 10);
 
-const BOUNDED_FUNCTIONS: Record<keyof typeof FUNCTIONS, (a: Bounded) => Bounded | undefined> = {
+const BOUNDED_FUNCTIONS: Record<FunctionName, (a: Bounded) => Bounded | undefined> = {
   sin: smooth(Math.sin, (a) => Math.abs(Math.cos(a.value)) + a.error),
   cos: smooth(Math.cos, (a) => Math.abs(Math.sin(a.value)) + a.error),
   tan: quotient(Math.tan, Math.cos),
@@ -196,7 +205,7 @@ const BOUNDED_FUNCTIONS: Record<keyof typeof FUNCTIONS, (a: Bounded) => Bounded 
   asin: arc(Math.asin), acos: arc(Math.acos), atan: arctan, arcsin: arc(Math.asin), arccos: arc(Math.acos), arctan,
   sinh: smooth(Math.sinh, (a) => Math.cosh(furthest(a))),
   cosh: smooth(Math.cosh, (a) => Math.sinh(furthest(a))),
-  tanh: smooth(Math.tanh, () => 1),
+  tanh: smooth(Math.tanh, (a) => 1 / Math.cosh(nearest(a)) ** 2),
   sqrt: root,
   abs: (a) => ({ value: Math.abs(a.value), error: a.error }),
   exp: smooth(Math.exp, (a) => Math.exp(a.value + a.error)),
@@ -224,7 +233,7 @@ const BOUNDS: Algebra<Bounds> = {
   },
   call: (name, inner) => (v) => {
     const a = inner(v);
-    return a && BOUNDED_FUNCTIONS[name]?.(a);
+    return a && BOUNDED_FUNCTIONS[name](a);
   },
 };
 
@@ -237,7 +246,7 @@ export function compileExact(source: string, variables: readonly string[]): (var
   const bounds = parse(source, variables, BOUNDS);
   return (vars) => {
     const result = bounds(vars);
-    if (result === undefined || result.error >= 5e-4 * Math.max(1, Math.abs(result.value))) return undefined;
+    if (result === undefined || result.error >= SHOWN * Math.max(1, Math.abs(result.value))) return undefined;
     if (result.error === 0) return result.value;
     if (isZero(result)) return 0;
     return Number(result.value.toPrecision(Math.min(17, Math.max(1, Math.floor(Math.log10(Math.abs(result.value) / result.error))))));

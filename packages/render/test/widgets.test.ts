@@ -176,19 +176,46 @@ describe('plotPaths', () => {
     [['exp(-x^2)', 'exp(-(x/0.03)^2)'], 5, 1],
   ])('never cuts off the top of a bounded curve: %j', (fns, end, top) => expect(plot(fns, -end, end).yMax).toBeGreaterThan(0.99 * top));
 
+  /** The y of the first and last point of each piece, in SVG units: the picture goes from 0 to 360. */
+  const ends = (d = '') => d.split('M').slice(1).map((piece) => piece.split('L').map((p) => Number(p.split(' ')[1]))).map((ys) => [ys[0] ?? NaN, ys.at(-1) ?? NaN]);
+
   it.each([
-    ['1/(x-0.25)^2', '1000*x', 1],
-    ['-1/(x-0.25)^2', '1000*x', -1],
-    ['1/abs(x-0.25)', '100*x', 1],
-    ['1/x^2', '1000*x', 1],
-    ['1/(x-0.25)', '100*x', 0],
-  ])('follows %s out of the picture on both sides of its pole beside %s', (fn, other, side) => {
-    const pieces = (plot([fn, other]).paths[0] ?? '').split('M').slice(1).map((piece) => piece.split('L').map((p) => Number(p.split(' ')[1])));
-    expect(pieces).toHaveLength(2);
-    const ends = [pieces[0]?.at(-1) ?? NaN, pieces[1]?.[0] ?? NaN];
-    if (side === 0) return;
-    for (const y of ends) expect(-side * (y - 180)).toBeGreaterThan(180);
+    ['1/(x-0.25)^2', '1000*x', ['up', 'up']],
+    ['-1/(x-0.25)^2', '1000*x', ['down', 'down']],
+    ['1/abs(x-0.25)', '100*x', ['up', 'up']],
+    ['1/x^2', '1000*x', ['up', 'up']],
+    ['1/(x-0.25)', '100*x', ['down', 'up']],
+    ['1/(x-0.25)', '100000*x', ['down', 'up']],
+    ['1/(x-0.26)', '100*x', ['down', 'up']],
+    ['-1/x', '100*x', ['up', 'down']],
+    ['1/(x-0.26)^3', '1000*x', ['down', 'up']],
+    ['tan(x)', '1/cos(x)^2', ['up', 'down', 'up', 'down', 'up', 'down', 'up', 'down']],
+    ['1/cos(x)^2', 'tan(x)', ['up', 'up', 'up', 'up', 'up', 'up', 'up', 'up']],
+    ['tan(x)', '100*x', ['up', 'down', 'up', 'down', 'up', 'down', 'up', 'down']],
+    ['ln(abs(x^2-2))', 'x', ['down', 'down', 'down', 'down']],
+    ['ln(abs(cos(x)))', '-tan(x)', ['down', 'down', 'down', 'down', 'down', 'down', 'down', 'down']],
+  ])('follows %s out of the picture on both sides of each pole beside %s', (fn, other, ways) => {
+    const pieces = ends(plot([fn, other]).paths[0]);
+    // All ends but the first and the last, which lie at the ends of the graph.
+    const atPoles = pieces.flat().slice(1, -1);
+    expect(atPoles.map((y) => (y < 0 ? 'up' : y > 360 ? 'down' : `ends at ${y}`))).toEqual(ways);
   });
+
+  it.each([
+    ['floor(x/5)', 3],
+    ['atan(1/x)', 2],
+    ['atan(1/(x-0.01))', 2],
+    ['abs(x)/x', 2],
+    ['x+abs(x-0.01)/(x-0.01)', 2],
+  ])('ends %s at its jumps, inside the picture', (fn, count) => {
+    const pieces = ends(plot([fn, '10*x']).paths[0]);
+    expect(pieces).toHaveLength(count);
+    for (const y of pieces.flat()) expect(Math.abs(y - 180)).toBeLessThan(25);
+  });
+
+  it.each(['tanh(1000*(x-0.01))', 'sin(50*x)', '(x+abs(x))^0.04', 'abs(x-0.01)', 'abs(x-0.01)^0.04', 'exp(3*x)', '1/((x-0.25)^2+0.000001)', 'x^3'])('draws %s without a gap beside another curve', (fn) =>
+    expect(plot([fn, '100*x']).paths[0]?.match(/M/g)).toHaveLength(1),
+  );
 
   it('keeps an ordinary narrow top in one piece', () => {
     for (const fn of ['exp(-(x-0.01)^2*1000)', 'cos(20*x)', '1/((x-0.25)^2+0.001)']) expect(plot([fn, '100*x']).paths[0]?.match(/M/g)).toHaveLength(1);
