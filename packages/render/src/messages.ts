@@ -5,8 +5,11 @@ const MESSAGES = {
     loading: 'Loading the visualization…',
     unavailable: 'This visualization could not be shown.',
     graphOf: (fn: string) => `Graph of y = ${fn}`,
+    graphsOf: (names: string) => `Graphs of ${names}`,
     surfaceOf: (fn: string) => `Surface z = ${fn}`,
     noValue: (x: string) => `The curve has no value at x = ${x}.`,
+    missing: 'no value',
+    outside: (value: string) => `${value} (outside the picture)`,
     slope: (point: string, slope: string) => `Point ${point}. Slope of the tangent: ${slope}.`,
     noSlope: (point: string) => `Point ${point}. The slope is not defined here.`,
     from: 'From a',
@@ -29,8 +32,11 @@ const MESSAGES = {
     loading: 'Laddar visualiseringen…',
     unavailable: 'Visualiseringen kunde inte visas.',
     graphOf: (fn: string) => `Graf för y = ${fn}`,
+    graphsOf: (names: string) => `Grafer för ${names}`,
     surfaceOf: (fn: string) => `Yta z = ${fn}`,
     noValue: (x: string) => `Kurvan har inget värde i x = ${x}.`,
+    missing: 'saknar värde',
+    outside: (value: string) => `${value} (utanför bilden)`,
     slope: (point: string, slope: string) => `Punkt ${point}. Tangentens lutning: ${slope}.`,
     noSlope: (point: string) => `Punkt ${point}. Lutningen är inte definierad här.`,
     from: 'Från a',
@@ -57,10 +63,13 @@ export function renderMessages(locale: RenderLocale): RenderMessages {
   return MESSAGES[locale];
 }
 
-/** Up to three decimals with the locale's decimal sign; very large and very small numbers as 1.235·10⁶. */
-export function formatNumber(n: number, locale: RenderLocale): string {
+/**
+ * Up to three decimals with the locale's decimal sign; very large and very small numbers as 1.235·10⁶. Anything below
+ * `noise` counts as a rounding error and becomes 0.
+ */
+export function formatNumber(n: number, locale: RenderLocale, noise = 1e-10): string {
   const size = Math.abs(n);
-  if (size < 1e-10) return '0';
+  if (size === 0 || size < noise) return '0';
   if (size >= 1e-4 && size < 1e6) {
     return n.toLocaleString(locale, { maximumFractionDigits: 3, maximumSignificantDigits: 3, roundingPriority: 'morePrecision', useGrouping: false });
   }

@@ -59,6 +59,58 @@
   stroke-width: 1;
 }
 
+/* `color` and not `stroke`, so a mark takes the colour of its curve. */
+.qm-widget-curve-2 {
+  color: var(--qm-accent);
+}
+
+.qm-widget-curve-3 {
+  color: var(--qm-good);
+}
+
+.qm-widget-curve-4 {
+  color: var(--qm-muted);
+  color: light-dark(#1d4ed8, #8cb8ff);
+}
+
+/* A browser leaves out the dark background when it prints, and light lines would vanish on white paper. */
+@media print {
+  .qm-widget:has(.qm-widget-legend) {
+    --qm-text: #000;
+    --qm-muted: #4b5563;
+    --qm-border: #6b7280;
+    --qm-accent: #b45309;
+    --qm-good: #15803d;
+    color-scheme: light;
+    background: #fff;
+    color: #000;
+  }
+}
+
+.qm-widget-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2) var(--qm-space-6);
+  margin: var(--qm-space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-widget-legend li {
+  display: flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.qm-widget .qm-widget-key {
+  flex: none;
+  width: 3rem;
+  height: 0.75rem;
+  margin: 0;
+}
+
 .qm-widget-axis {
   stroke: var(--qm-border);
   vector-effect: non-scaling-stroke;
@@ -75,6 +127,8 @@
 .qm-widget-values {
   display: block;
   margin-top: var(--qm-space-3);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
   font-variant-numeric: tabular-nums;
 }
 

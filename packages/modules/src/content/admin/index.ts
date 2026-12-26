@@ -822,13 +822,13 @@ export function createContentAdmin(
 ): ContentAdminPort {
   const system = <T>(fn: (tx: Sql) => Promise<T>) => db.run({ kind: 'system' }, fn);
 
-  const readVersion = async (admin: AdminIdentity, itemId: string, version: number): Promise<VersionRow> => {
+  const readVersion = async (admin: AdminIdentity, itemId: string, version: number): Promise<VersionRow & { item_type: CmsItem['itemType'] }> => {
     assertEditor(admin);
     assertId(itemId);
     if (!Number.isInteger(version) || version < 1) throw problems.notFound();
     const { rows } = await system((tx) =>
       // An exam question version has a row per locale; read the same one every time.
-      tx.query<VersionRow>(`select ${VERSION_COLUMNS} from content.item_versions where item_id = $1 and version = $2 order by locale limit 1`, [itemId, version]),
+      tx.query<VersionRow & { item_type: CmsItem['itemType'] }>(`select ${VERSION_COLUMNS}, (select i.item_type from content.items i where i.id = item_id) as item_type from content.item_versions where item_id = $1 and version = $2 order by locale limit 1`, [itemId, version]),
     );
     if (!rows[0]) throw problems.notFound();
     return rows[0];
@@ -1037,7 +1037,8 @@ export function createContentAdmin(
       return {
         itemId: row.item_id,
         version: row.version,
-        html: renderMarkdown(row.body.markdown ?? '', row.locale),
+        // As students see it: only a lesson has questions with an answer to open.
+        html: renderMarkdown(row.body.markdown ?? '', row.item_type === 'lesson' ? row.locale : undefined),
         ...(row.body.widgets ? { widgets: row.body.widgets } : {}),
       };
     },
