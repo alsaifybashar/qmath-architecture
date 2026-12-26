@@ -7,8 +7,8 @@ describe('pageMetadata', () => {
   const title = (locale: string) => metadata({ params: Promise.resolve({ locale }) });
 
   it('names the page in its own language, and leaves an unknown locale to the 404', async () => {
-    expect(await title('sv')).toEqual({ title: 'Planering · Qmath' });
-    expect(await title('en')).toEqual({ title: 'Planner · Qmath' });
+    expect(await title('sv')).toEqual({ title: 'Planering · Formla' });
+    expect(await title('en')).toEqual({ title: 'Planner · Formla' });
     expect(await title('fr')).toEqual({});
   });
 });

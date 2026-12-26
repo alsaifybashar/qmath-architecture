@@ -14,7 +14,7 @@ function failure(status: number, m: BillingMessages): string {
   return status === 503 || status === 0 ? m.unavailable : m.failed;
 }
 
-/** Leaves for the Stripe-hosted page, or returns the notice to show. No card field ever renders in Qmath (PRV-06). */
+/** Leaves for the Stripe-hosted page, or returns the notice to show. No card field ever renders in Formla (PRV-06). */
 function useHostedRedirect(m: BillingMessages) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<ReactNode>();

@@ -23,7 +23,7 @@ describe('legal documents', () => {
     const html = renderToStaticMarkup(await LegalPage({ params: Promise.resolve({ locale: 'sv' }) }));
     expect(html).not.toMatch(/draft/i);
     expect(html).toContain('<h1>Integritetspolicy</h1>');
-    expect(await generateMetadata({ params: Promise.resolve({ locale: 'en' }) })).toEqual({ title: 'Privacy policy · Qmath' });
+    expect(await generateMetadata({ params: Promise.resolve({ locale: 'en' }) })).toEqual({ title: 'Privacy policy · Formla' });
     await expect(LegalPage({ params: Promise.resolve({ locale: 'de' }) })).rejects.toThrow();
   });
 });
