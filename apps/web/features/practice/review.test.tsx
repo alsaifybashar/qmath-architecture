@@ -29,7 +29,7 @@ const topic = (n: number, ...exerciseIds: string[]) => ({ topicId: `T${n}`, cour
 
 let root: Root;
 /** What the APIs answer now; an exercise is right unless `answers` says otherwise. */
-let api: { due: ReturnType<typeof topic>[]; closed: string[]; answers: Record<string, { status: number; body: object }>; graded?: object; down: Record<string, number>; hangs: string[]; me: string };
+let api: { due: ReturnType<typeof topic>[]; closed: string[]; answers: Record<string, { status: number; body: object }>; graded?: object; down: Record<string, number>; hangs: string[] };
 
 const flush = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
 const text = () => document.body.textContent ?? '';
@@ -65,7 +65,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-26T12:00:00Z') });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   localStorage.clear();
-  api = { due: [], closed: [], answers: {}, down: {}, hangs: [], me: 'U' };
+  api = { due: [], closed: [], answers: {}, down: {}, hangs: [] };
   // happy-dom and Node time a signal with their own clocks.
   vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
     const limit = new AbortController();
@@ -81,7 +81,6 @@ beforeEach(() => {
       });
     const down = Object.entries(api.down).find(([path]) => url.includes(path));
     if (down) return Response.json({}, { status: down[1] });
-    if (url.endsWith('/profile/v1/me')) return Response.json({ userId: api.me });
     if (url.endsWith('catalog.json')) return Response.json({ courses: [{ courseId: 'C', title: 'Calculus', topics: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ topicId: `T${n}`, title: `Name ${n}` })) }] });
     if (url.endsWith('/adaptive/v1/dashboard')) return Response.json({ progress: [], strengths: [], weaknesses: [], studyHabits: { avgSessionMin: 0, activeDaysLast30: 0 }, streak: { current: 0, longest: 0 }, reviewToday: api.due });
     if (url.includes('/practice-sets')) return Response.json({ itemIds: ['A', 'B'], unattemptedCount: 0 });
@@ -228,7 +227,7 @@ describe('the summary of a review', () => {
     await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
     expect(result()?.textContent).toBe(`${m.resultHeading}${m.notGraded(1)}`);
     // Nothing reached the adaptive module, so the topic is still due.
-    expect(await reviewedToday()).toEqual([]);
+    expect(reviewedToday('U')).toEqual([]);
   });
 
   it('waits for the grade of a first answer that a right one replaced, also after a reload', async () => {
@@ -264,7 +263,7 @@ describe('the summary of a review', () => {
     expect(text()).toContain('Correct · ');
     vi.setSystemTime(new Date('2026-12-26T23:00:01Z'));
     // The dashboard in another tab removes what is from yesterday; this page keeps what it shows.
-    await reviewedToday();
+    reviewedToday('U');
     await act(async () => void window.dispatchEvent(new Event('storage')));
     await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
     expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(1, 2)}${m.wrongIn(['Name 1'])} `);
@@ -301,11 +300,11 @@ describe('after a review', () => {
     api.due = [1, 2, 3, 4, 5, 6, 7].map((n) => topic(n, `E${n}`));
     await open();
     await answer('E1');
-    startReview();
+    startReview('U');
     await reload();
     expect(shown()).toEqual(['E1', 'E2', 'E3', 'E4', 'E5']);
     await answerAll();
-    startReview();
+    startReview('U');
     await reload();
     expect(shown()).toEqual(['E6', 'E7']);
   });
@@ -318,7 +317,7 @@ describe('after a review', () => {
     await reload();
     expect(result()?.textContent).toContain(m.right(1, 1));
     api.due = [...api.due, topic(3, 'C')];
-    startReview();
+    startReview('U');
     await reload();
     expect(shown()).toEqual(['C']);
     await answer('C');
@@ -333,16 +332,12 @@ describe('after a review', () => {
     // Signed out by the end of the session: nobody is told, and nothing is lost.
     await open(<ReviewView locale="en" owner={undefined} />);
     expect(result()).toBeNull();
-    expect(await reviewedToday()).toEqual(['T1', 'T2']);
-    api.down = { '/profile/v1/me': 503 };
-    expect(await reviewedToday()).toEqual([]);
-    api.down = {};
-    api.me = 'V';
-    expect(await reviewedToday()).toEqual([]);
+    expect(reviewedToday(undefined)).toEqual([]);
+    expect(reviewedToday('U')).toEqual(['T1', 'T2']);
+    expect(reviewedToday('V')).toEqual([]);
     expect(localStorage.getItem('qm:exam:practice:review:')).toBeNull();
     await act(async () => root.unmount());
     root = createRoot(document.body.appendChild(document.createElement('div')));
-    api.me = 'U';
     await open();
     await answerAll();
     await open(<ReviewView locale="en" owner="V" />);
@@ -360,7 +355,7 @@ describe('after a review', () => {
     expect(kept()).toMatchObject({ results: { A: { solution: 'S' } } });
     vi.setSystemTime(new Date('2026-12-27T12:00:00Z'));
     const before = localStorage.getItem('qm:exam:practice:review:') ?? '';
-    expect(await reviewedToday()).toEqual([]);
+    expect(reviewedToday('U')).toEqual([]);
     expect(kept()).toEqual(ids);
     localStorage.setItem('qm:exam:practice:review:', before);
     api.due = [];
@@ -385,12 +380,14 @@ describe('after a review', () => {
   it('leaves the done topics off the dashboard, until sign-out', async () => {
     api.due = [topic(1, 'A'), topic(2, 'B')];
     api.answers = { B: { status: 500, body: {} } };
+    // The page hands over the ID, as it does for the review.
+    api.down = { '/profile/v1/me': 503 };
     await open();
     await answer('A');
     const links = async () => {
       await act(async () => root.unmount());
       root = createRoot(document.body.appendChild(document.createElement('div')));
-      await open(<ModuleStatusContext value={{ statuses: parseClientConfig({}), settled: true }}><DashboardView locale="en" /></ModuleStatusContext>);
+      await open(<ModuleStatusContext value={{ statuses: parseClientConfig({}), settled: true }}><DashboardView locale="en" owner="U" /></ModuleStatusContext>);
       return [...document.querySelectorAll('[aria-labelledby=qm-review] a')].map((a) => a.getAttribute('href'));
     };
     expect(await links()).toEqual(['/en/practice/review', '/en/practice/C/T2']);

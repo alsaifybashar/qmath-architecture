@@ -51,7 +51,7 @@ export function Topics({ heading, items, topics, locale, m, strong = false, open
 }
 
 /** The topics whose review is due today: one mixed set on all of them, and a link to the practice of each; nothing when none is. */
-export function ReviewToday({ items, topics, locale, m }: { items: readonly Review[]; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
+export function ReviewToday({ owner, items, topics, locale, m }: { owner: string | undefined; items: readonly Review[]; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
   if (items.length === 0) return null;
   return (
     <section className="qm-card qm-dash-wide" aria-labelledby="qm-review">
@@ -59,7 +59,7 @@ export function ReviewToday({ items, topics, locale, m }: { items: readonly Revi
       <p>{m.reviewIntro}</p>
       {/* Above the list, which can still grow. */}
       <p className="qm-actions">
-        <a className="qm-button" href={reviewHref(locale)} onClick={startReview}>
+        <a className="qm-button" href={reviewHref(locale)} onClick={() => startReview(owner)}>
           {m.startReview}
         </a>
       </p>
@@ -143,7 +143,7 @@ const SLOW_MS = 3_500;
  * The smart dashboard (FR-ADP-03): progress over time, strengths and weaknesses, study habits and streak, and the
  * "study next" action. If the adaptive module is down or slow, the next step comes from the static content instead.
  */
-export function DashboardView({ locale }: { locale: Locale }) {
+export function DashboardView({ locale, owner }: { locale: Locale; owner: string | undefined }) {
   const [dashboard, setDashboard] = useState<DashboardState>();
   const [next, setNext] = useState<Next>();
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -180,7 +180,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
     // At the same time, so that another one is at hand when the first does not open.
     const list = dashboardApi.recommendations();
     recommendations.current = list;
-    const reviewed = reviewedToday();
+    const done = reviewedToday(owner);
     void dashboardApi.dashboard().then((r) => {
       setDashboard(r.ok ? r.body : loadFailure(r.status));
       if (!r.ok) return;
@@ -189,9 +189,9 @@ export function DashboardView({ locale }: { locale: Locale }) {
       const first = nextOf(r.body);
       if (first && typeof first === 'object' && catalogLoad.current) void openNext(first, locale, catalogLoad.current, list).then(show);
       else show(first);
-      void reviewed.then((done) => openReviews((r.body.reviewToday ?? []).filter((t) => !done.includes(t.topicId)), setReviews));
+      void openReviews((r.body.reviewToday ?? []).filter((t) => !done.includes(t.topicId)), setReviews);
     });
-  }, [settled, locale]);
+  }, [settled, locale, owner]);
 
   // The public catalogue counts only free exercises, so a premium student may still have one there.
   const unsure = typeof dashboard === 'object' && catalog.state === 'ok' && dashboard.weaknesses.some((t) => topicsById(catalog.data).get(t.topicId)?.hasExercises === false);
@@ -210,7 +210,7 @@ export function DashboardView({ locale }: { locale: Locale }) {
   }
 
   const onStep = useCallback(() => setNext((shown) => (shown === undefined ? null : shown)), []);
-  return <DashboardPage {...{ locale, dashboard, next, reviews, open, slow, busy, catalog, nextHeading }} onStep={onStep} onLater={(rec) => void later(rec)} />;
+  return <DashboardPage {...{ locale, owner, dashboard, next, reviews, open, slow, busy, catalog, nextHeading }} onStep={onStep} onLater={(rec) => void later(rec)} />;
 }
 
 /** The "study next" card from static content, for below the maintenance notice of ModuleGate; it never calls the adaptive API. */
@@ -224,6 +224,8 @@ export function MaintenanceNextStep({ locale }: { locale: Locale }) {
 type DashboardState = Dashboard | 'maintenance' | 'signedOut' | 'failed' | undefined;
 interface PageProps {
   locale: Locale;
+  /** The signed-in student (student-id.ts). */
+  owner?: string | undefined;
   dashboard: DashboardState;
   /** Undefined while the card has nothing to offer yet. `null` is the next step from the static content. */
   next: Next | undefined;
@@ -237,7 +239,7 @@ interface PageProps {
   onLater: (rec: Recommendation) => void;
 }
 
-export function DashboardPage({ locale, dashboard, next, reviews = [], open = [], slow, busy, catalog, nextHeading, onStep, onLater }: PageProps) {
+export function DashboardPage({ locale, owner, dashboard, next, reviews = [], open = [], slow, busy, catalog, nextHeading, onStep, onLater }: PageProps) {
   const m = dashboardMessages(locale);
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
   const topic = next && typeof next === 'object' && next.topicId ? topics?.get(next.topicId)?.title : undefined;
@@ -286,12 +288,12 @@ export function DashboardPage({ locale, dashboard, next, reviews = [], open = []
       </section>
       )}
       <Readiness locale={locale} catalog={catalog} />
-      {typeof dashboard === 'object' ? <Insights dashboard={dashboard} reviews={reviews} open={open} topics={topics} locale={locale} m={m} /> : null}
+      {typeof dashboard === 'object' ? <Insights owner={owner} dashboard={dashboard} reviews={reviews} open={open} topics={topics} locale={locale} m={m} /> : null}
     </div>
   );
 }
 
-function Insights({ dashboard, reviews, open, topics, locale, m }: { dashboard: Dashboard; reviews: readonly Review[]; open: readonly string[]; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
+function Insights({ owner, dashboard, reviews, open, topics, locale, m }: { owner: string | undefined; dashboard: Dashboard; reviews: readonly Review[]; open: readonly string[]; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
   const { progress, strengths, weaknesses, studyHabits, streak } = dashboard;
   return (
     <>
@@ -299,7 +301,7 @@ function Insights({ dashboard, reviews, open, topics, locale, m }: { dashboard: 
         <h2 id="qm-progress">{m.progressHeading}</h2>
         <Progress points={progress} locale={locale} m={m} />
       </section>
-      <ReviewToday items={reviews} topics={topics} locale={locale} m={m} />
+      <ReviewToday owner={owner} items={reviews} topics={topics} locale={locale} m={m} />
       <section className="qm-card qm-dash-wide" aria-labelledby="qm-habits">
         <h2 id="qm-habits">{m.habitsHeading}</h2>
         <dl className="qm-dash-habits">

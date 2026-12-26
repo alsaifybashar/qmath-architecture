@@ -4,12 +4,14 @@ import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode 
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { clearLocal, loadLocal, notSavedReason, saveLocal, toAnswer, type Draft } from '../exams/answers';
+import { clearLocal, exerciseScope, loadLocal, notSavedReason, saveLocal, toAnswer, type Draft } from '../exams/answers';
 import type { ApiResult, Problem } from '../exams/api';
 import { AnswerInput } from '../exams/attempt';
 import { examMessages, unreadableText } from '../exams/messages';
 import { Markdown } from '../exams/stem';
 import { CrossIcon, TickIcon } from '../lessons/icons';
+import { me } from '../lessons/save-queue';
+import { clearOthers } from '../practice/practice-set';
 import { exercisesApi, isGrading, latestAttempts, pollAttempt, resume, shownOf, withRetry, type Attempt, type Exercise, type Shown } from './api';
 import { exerciseMessages, problemText, resultLine, type ExerciseMessages } from './messages';
 
@@ -22,16 +24,41 @@ interface Check {
   resumed?: boolean;
 }
 
-export function ExerciseItem({ exercise, n, locale, m, latest, onShown }: { exercise: Exercise; n: number; locale: Locale; m: ExerciseMessages; latest: Attempt | undefined; onShown?: (shown: Shown) => void }) {
+const sameDraft = (a: Draft | undefined, b: Draft) => a?.text === b.text && (a.unit ?? '') === (b.unit ?? '');
+
+interface ItemProps {
+  /** The student, whose unsent answer is kept on this device. Undefined while not known: nothing is read or stored yet. */
+  owner: string | undefined;
+  exercise: Exercise;
+  n: number;
+  locale: Locale;
+  m: ExerciseMessages;
+  latest: Attempt | undefined;
+  onShown?: (shown: Shown) => void;
+}
+
+export function ExerciseItem({ owner, exercise, n, locale, m, latest, onShown }: ItemProps) {
   const e = examMessages(locale);
   // The unsent answer is kept on this device, so a reload loses nothing (README §9).
-  const scope = `exercise:${exercise.exerciseId}`;
-  const [draft, setDraft] = useState<Draft>(() => loadLocal(scope).answer ?? { text: '' });
+  const scope = owner === undefined ? undefined : exerciseScope(owner, exercise.exerciseId);
+  // For a submit that ends after the student became known.
+  const scopeNow = useRef(scope);
+  const [draft, setDraft] = useState<Draft>({ text: '' });
+  /** What the student left in the field on this page: undefined before the first key, `sent` once the server has it. */
+  const typed = useRef<Draft | 'sent'>(undefined);
   const [explain, setExplain] = useState(false);
   const [check, setCheck] = useState<Check>({});
   const polling = useRef<AbortController>(undefined);
   const answered = useRef(false);
   useEffect(() => () => polling.current?.abort(), []);
+
+  useEffect(() => {
+    scopeNow.current = scope;
+    if (scope === undefined) return;
+    if (typed.current === 'sent') clearLocal(scope);
+    else if (typed.current) saveLocal(scope, { answer: typed.current });
+    else setDraft(loadLocal(scope).answer ?? { text: '' });
+  }, [scope]);
 
   function follow(attemptId: string) {
     polling.current?.abort();
@@ -56,7 +83,8 @@ export function ExerciseItem({ exercise, n, locale, m, latest, onShown }: { exer
 
   function change(d: Draft) {
     setDraft(d);
-    saveLocal(scope, { answer: d });
+    typed.current = d;
+    if (scope !== undefined) saveLocal(scope, { answer: d });
     if (!unreadable(d)) setExplain(false);
   }
 
@@ -70,7 +98,9 @@ export function ExerciseItem({ exercise, n, locale, m, latest, onShown }: { exer
     const key = crypto.randomUUID();
     const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key));
     if (!submitted.ok) return setCheck({ problem: submitted.problem });
-    clearLocal(scope);
+    // Not an answer typed since, here or in another tab.
+    if (typed.current === draft) typed.current = 'sent';
+    if (scopeNow.current !== undefined && sameDraft(loadLocal(scopeNow.current).answer, draft)) clearLocal(scopeNow.current);
     const shown = shownOf(submitted);
     setCheck({ shown });
     onShown?.(shown);
@@ -183,6 +213,7 @@ function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }
   const m = useSaleMessages(exerciseMessages(locale));
   const [list, setList] = useState<ApiResult<{ items: Exercise[] }>>();
   const [latest, setLatest] = useState<Map<string, Attempt>>();
+  const [owner, setOwner] = useState<string>();
   useEffect(() => {
     let live = true;
     void withRetry(() => exercisesApi.list(lessonId)).then((loaded) => {
@@ -192,6 +223,12 @@ function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }
       if (!loaded.ok || loaded.body.items.length === 0) return;
       void latestAttempts(lessonId).then((found) => {
         if (live) setLatest(found);
+      });
+      // The page is static, so only the browser can ask who the student is. Nothing waits for it.
+      void withRetry(me).then((who) => {
+        if (!live || !who.ok || typeof who.body.userId !== 'string') return;
+        clearOthers(who.body.userId);
+        setOwner(who.body.userId);
       });
     });
     return () => {
@@ -215,7 +252,7 @@ function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }
       ) : (
         <ol className="qm-exercises">
           {list.body.items.map((exercise, i) => (
-            <ExerciseItem key={exercise.exerciseId} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest?.get(exercise.exerciseId)} />
+            <ExerciseItem key={exercise.exerciseId} owner={owner} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest?.get(exercise.exerciseId)} />
           ))}
         </ol>
       )}

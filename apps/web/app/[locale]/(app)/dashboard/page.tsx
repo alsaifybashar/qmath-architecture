@@ -4,6 +4,7 @@ import '../../../../features/dashboard/dashboard.css';
 import { ModuleGate } from '../../../../components/shell/module-gate';
 import { shellMessages } from '../../../../components/shell/messages';
 import { DashboardView, MaintenanceNextStep } from '../../../../features/dashboard/dashboard-view';
+import { studentId } from '../../../../features/practice/student-id';
 import { isLocale } from '../../../../i18n/config';
 
 type Params = { params: Promise<{ locale: string }> };
@@ -21,7 +22,7 @@ export default async function DashboardPage({ params }: Params) {
     <>
       <h1>{sections.dashboard}</h1>
       <ModuleGate module="adaptive" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>
-        <DashboardView locale={locale} />
+        <DashboardView locale={locale} owner={await studentId()} />
       </ModuleGate>
       <MaintenanceNextStep locale={locale} />
     </>

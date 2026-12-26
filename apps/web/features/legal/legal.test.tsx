@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { LOCALES } from '../../i18n/config';
+import { examMessages } from '../exams/messages';
 import { EFFECTIVE, LEGAL_KINDS, legalDocument } from './documents';
 import { legalPage } from './view';
 
@@ -32,6 +33,14 @@ describe('legal facts that must match the app', () => {
   it('lists on the cookie page exactly the device information the consent banner asks for', async () => {
     const { consentMessages } = await import('../consent/messages');
     for (const locale of LOCALES) expect(JSON.stringify(legalDocument(locale, 'cookies'))).toContain(consentMessages(locale).deviceSignalsHint);
+  });
+
+  it('names on the cookie page each kind of answer and set on the device, and whose it is', () => {
+    for (const [locale, id] of [['en', 'account ID'], ['sv', 'konto-ID']] as const) {
+      const items = legalDocument(locale, 'cookies').sections.flatMap((s) => s.blocks.flat());
+      for (const key of ['qm:exam:exercise', 'qm:exam:practice', 'qm:exam:practice:review', 'qm:progress']) expect(items.find((i) => i.includes(`(${key} `))).toContain(id);
+      expect(items.find((i) => i.includes('(qm:exam '))).toContain(examMessages(locale).unsentClear);
+    }
   });
 
   it('promises no inactivity schedule and names no processor the app does not use', () => {

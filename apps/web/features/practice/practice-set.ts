@@ -1,4 +1,5 @@
 import type { AdaptiveComponents, ContentComponents } from '@qmath/contracts/api';
+import { isOthersDraft } from '../exams/answers';
 import type { ApiResult } from '../exams/api';
 import { call, isGrading, withRetry, type Attempt, type Exercise } from '../exercises/api';
 
@@ -54,18 +55,22 @@ export function loadSaved(owner: string | undefined, courseId: string, topicId: 
   return owner !== undefined && saved?.owner === owner ? saved : undefined;
 }
 
-/** Removes the sets of other students, and those from before a set had an owner. */
+/**
+ * Removes the sets and exercise drafts of other students, and those from before they had an owner. Only when a page is loaded:
+ * later, another student may have signed in in another tab, and these would be theirs.
+ */
 export function clearOthers(owner: string | undefined): void {
   if (owner === undefined) return;
   try {
-    for (const key of Object.keys(globalThis.localStorage)) if (key.startsWith(PREFIX) && read(key)?.owner !== owner) globalThis.localStorage.removeItem(key);
+    for (const key of Object.keys(globalThis.localStorage)) if (key.startsWith(PREFIX) ? read(key)?.owner !== owner : isOthersDraft(key, owner)) globalThis.localStorage.removeItem(key);
   } catch {
     // Blocked: nothing is stored.
   }
 }
 
+/** Not over the set of another student, who has signed in since this page was loaded. */
 export function save(owner: string | undefined, courseId: string, topicId: string | undefined, set: SavedSet): void {
-  if (owner === undefined) return;
+  if (owner === undefined || (loadAnyones(courseId, topicId)?.owner ?? owner) !== owner) return;
   try {
     globalThis.localStorage.setItem(storageKey(courseId, topicId), JSON.stringify({ ...set, owner }));
   } catch {

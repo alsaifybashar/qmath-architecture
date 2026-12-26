@@ -1,4 +1,3 @@
-import type { ProfileComponents } from '@qmath/contracts/api';
 import type { ApiResult, Problem } from '../exams/api';
 import { call, withRetry, type Exercise } from '../exercises/api';
 import { openReviews, type Dashboard, type Review } from '../dashboard/api';
@@ -24,10 +23,7 @@ export interface ReviewSet {
   saved: SavedReview;
 }
 
-type Me = ProfileComponents['schemas']['Profile'];
-
 const READ_MS = 10_000;
-const ME_MS = 2_500;
 
 export const reviewApi = {
   dashboard: (init: RequestInit) => call<Pick<Dashboard, 'reviewToday'>>('/adaptive/v1/dashboard', init),
@@ -69,18 +65,15 @@ export function reviewedIn(review: SavedReview | undefined): string[] {
 
 /**
  * The topics the student reviewed today on this device, for the dashboard: an answer reaches the adaptive module some seconds
- * later. It asks who is signed in only when a review of today is stored, and gives none when it cannot tell.
+ * later. For the load of a page, as it removes what other students left.
  */
-export async function reviewedToday(me = () => call<Me>('/profile/v1/me', { signal: AbortSignal.timeout(ME_MS) })): Promise<string[]> {
+export function reviewedToday(owner: string | undefined): string[] {
+  clearOthers(owner);
   forgetEarlier();
-  if (!ofToday(loadAnyones(REVIEW, undefined))) return [];
-  const who = await me();
-  if (!who.ok) return [];
-  clearOthers(who.body.userId);
-  return reviewedIn(ofToday(loadSaved(who.body.userId, REVIEW, undefined)));
+  return reviewedIn(ofToday(loadSaved(owner, REVIEW, undefined)));
 }
 
-export const startReview = () => update(loadAnyones(REVIEW, undefined)?.owner, REVIEW, undefined, (set) => ({ ...set, asked: true }) as SavedReview);
+export const startReview = (owner: string | undefined) => update(owner, REVIEW, undefined, (set) => ({ ...set, asked: true }) as SavedReview);
 
 const shuffled = <T>(items: readonly T[]): T[] => items.map((item) => ({ item, at: Math.random() })).sort((a, b) => a.at - b.at).map(({ item }) => item);
 
@@ -126,7 +119,6 @@ export async function newReview(previous: SavedSet | undefined, api = reviewApi)
 
 /** Today's set, also when it is finished; else, or when `fresh`, a new one, which is kept on this device unless it is empty. */
 export async function openReview(owner: string | undefined, fresh: boolean, api = reviewApi): Promise<ApiResult<ReviewSet>> {
-  clearOthers(owner);
   forgetEarlier();
   const previous = loadSaved(owner, REVIEW, undefined);
   const saved = fresh ? undefined : ofToday(previous);

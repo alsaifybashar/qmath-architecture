@@ -86,6 +86,12 @@ export const unsentScope = (attemptId: string) => `unsent:${attemptId}`;
 const PREFIX = 'qm:exam:';
 const storageKey = (attemptId: string) => `${PREFIX}${attemptId}`;
 
+/** The draft of an exercise that was not sent. The student is part of the key, so two students in two tabs never write over each other. */
+export const exerciseScope = (owner: string, exerciseId: string) => `exercise:${owner}:${exerciseId}`;
+
+/** An exercise draft of another student, or one from before drafts had an owner. An exam draft (an attempt ID or `unsent:`) never is. */
+export const isOthersDraft = (key: string, owner: string) => key.startsWith(storageKey('exercise:')) && !key.startsWith(storageKey(exerciseScope(owner, '')));
+
 /**
  * Drafts kept on this device, so a reload or a lost connection loses nothing (README §5.3). Reading
  * `globalThis.localStorage` itself throws when the browser blocks storage, so each helper does it inside its `try`.
