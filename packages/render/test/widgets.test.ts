@@ -3,8 +3,8 @@ import { compile } from '../src/expr.js';
 import { splitBody } from '../src/split-body.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { formatNumber } from '../src/messages.js';
-import { applyMatrix, arrowPath, axisAt, determinant, matrixView, midpointSum, plotPath, plotPaths, sliderStops, slopeAt, surfaceLines, tipLabels } from '../src/widgets/compute.js';
-import { describeArea, describeMatrix, describeTangent, describeValues } from '../src/widgets/describe.js';
+import { applyMatrix, arrowPath, axisAt, compileSecant, determinant, matrixView, midpointSum, plotPath, plotPaths, sliderStops, slopeAt, surfaceLines, tipLabels } from '../src/widgets/compute.js';
+import { describeArea, describeMatrix, describeSecant, describeTangent, describeValues } from '../src/widgets/describe.js';
 import { curveNames, parseWidget, widgetKey } from '../src/widgets/registry.js';
 
 describe('parseWidget', () => {
@@ -17,8 +17,27 @@ describe('parseWidget', () => {
     expect(parseWidget({ type: 'steps', steps: ['$a$', '$b$'] }).ok).toBe(true);
   });
 
+  it('takes a tangent with h on either side, up to the width of the graph, and leaves one without h alone', () => {
+    for (const h of [0.5, -10, 10]) expect(parseWidget({ type: 'tangent', fn: 'x', h })).toMatchObject({ ok: true, widget: { h } });
+    expect(parseWidget({ type: 'tangent', fn: 'x', xMin: 0.1, xMax: 0.3, h: 0.2 }).ok).toBe(true);
+    expect(parseWidget({ type: 'tangent', fn: 'x' })).toEqual({ ok: true, widget: { type: 'tangent', fn: 'x', xMin: -5, xMax: 5 } });
+  });
+
+  it('takes h only with a formula that the secant can be worked out for', () => {
+    const longest = ` x${'+1'.repeat(95)}`;
+    expect(parseWidget({ type: 'tangent', fn: longest, h: 1 }).ok).toBe(true);
+    expect(compileSecant(longest)(0, 1, -5, 5)).toMatchObject({ slope: 1 });
+    expect(parseWidget({ type: 'tangent', fn: ` ${longest}`, h: 1 })).toEqual({ ok: false, errors: ['fn: at most 192 characters together with h'] });
+    expect(parseWidget({ type: 'tangent', fn: ` ${longest}` }).ok).toBe(true);
+  });
+
   it.each([
     [{ type: 'script', src: 'x.js' }, 'type'],
+    [{ type: 'tangent', fn: 'x', h: 0 }, 'h: h must be a number other than 0'],
+    [{ type: 'tangent', fn: 'x', h: '1' }, 'h: '],
+    [{ type: 'tangent', fn: 'x', h: null }, 'h: '],
+    [{ type: 'tangent', fn: 'x', h: 10.1 }, 'h: h must be a number other than 0, no larger than the width'],
+    [{ type: 'tangent', fn: 'x', h: -10.1 }, 'h: h must be'],
     [{ type: 'graph', fn: 'y*x' }, 'fn: unknown name y'],
     [{ type: 'graph', fn: 'b*x', sliders: [{ name: 'a', min: 0, max: 1 }] }, 'fn: unknown name b'],
     [{ type: 'graph', fn: 'x', xMin: 2, xMax: 1 }, 'xMax'],
@@ -346,6 +365,60 @@ describe('slopeAt', () => {
   ])('%s at %d has none, though both sides are equally steep', (fn, x) => expect(slopeAt(compile(fn, ['x']), x, 10)).toBeUndefined());
 });
 
+describe('compileSecant', () => {
+  const secant = (fn: string, x: number, h: number, xMin = -5, xMax = 5) => compileSecant(fn)(x, h, xMin, xMax);
+
+  it.each([
+    ['x^2', 1, 1, 3],
+    ['x^2', 1, 0.01, 2.01],
+    ['x^2', 1, -0.01, 1.99],
+    ['x^2', 1, -2, 0],
+    ['x^2', 1, 0.00001, 2.00001],
+    ['abs(x)', 0, 0.5, 1],
+    ['abs(x)', 0, -0.5, -1],
+    ['sqrt(x)', 0, 0.01, 10],
+    ['floor(x)', 0.5, 1, 1],
+    ['floor(10*x)', 0.5, 0.2, 10],
+    ['1/x', -1, 2, 1],
+    ['0.000001*x', 0, 0.1, 1e-6],
+    ['3', 1, 0.5, 0],
+  ])('of %s from %d with h = %d has the slope %d', (fn, x, h, slope) => expect(secant(fn, x, h)).toEqual({ y: expect.any(Number), slope: expect.closeTo(slope, 9) }));
+
+  it('approaches the slope of the tangent from both sides', () => {
+    for (const side of [1, -1]) {
+      const gaps = [1, 0.1, 0.01, 0.001].map((h) => {
+        const line = secant('sin(x)', 1, side * h);
+        return typeof line === 'string' ? NaN : Math.abs(line.slope - Math.cos(1));
+      });
+      gaps.slice(1).forEach((gap, i) => expect(gap).toBeLessThan((gaps[i] ?? NaN) / 5));
+    }
+  });
+
+  it('gives no slope that is made of rounding errors, however small h is', () => {
+    for (const [fn, x, slope] of [['x^2', 1, 2], ['sin(x)', 1, Math.cos(1)], ['exp(x)', 4, Math.exp(4)], ['x^3-9*x^2+27*x-27', 3, 0], ['100000000+x', 0, 1], ['(x+10000000000)-10000000000', 0.0014, 1]] as const) {
+      const results = Array.from({ length: 17 }, (_, i) => secant(fn, x, 10 ** -i, -10, 10));
+      for (const [i, line] of results.entries()) if (typeof line === 'object' && i > 4) expect(Math.abs(line.slope - slope) / Math.max(1, slope), `${fn}, h = 1e-${i}`).toBeLessThan(2e-3);
+      expect(results.at(-1), fn).toBe('inexact');
+    }
+  });
+
+  it.each([
+    ['x^2', 1, 0, 'samePoint'],
+    ['1/x', 0, 1, 'noStart'],
+    ['1/x', -1, 1, 'noEnd'],
+    ['1/(x-0.7)', 0.4, 0.3, 'noEnd'],
+    ['atan(1/x)', -1, 1, 'noEnd'],
+    ['sqrt(x)', 1, -2, 'noEnd'],
+    ['x^2', 4, 1.5, 'outside'],
+    ['x^2', -4, -1.5, 'outside'],
+  ])('of %s from %d with h = %d is %s', (fn, x, h, why) => expect(secant(fn, x, h)).toBe(why));
+
+  it('reaches the end of the graph, also when the sum rounds to just beyond it', () => {
+    expect(secant('x', 0.1, 0.2, 0, 0.3)).toMatchObject({ slope: expect.closeTo(1, 9) });
+    expect(secant('x', 4, 1)).toMatchObject({ y: 5 });
+  });
+});
+
 describe('midpointSum', () => {
   it('adds the rectangles, below the axis as negative, and closes in on the integral', () => {
     const square = compile('x^2', ['x']);
@@ -422,6 +495,17 @@ describe('text alternatives', () => {
     expect(describeTangent([1.5, 2.25], 3, 'sv')).toBe('Punkt (1,5; 2,25). Tangentens lutning: 3.');
     expect(describeTangent([0, 0], undefined, 'en')).toBe('Point (0, 0). The slope is not defined here.');
     expect(describeTangent([0, Infinity], undefined, 'sv')).toBe('Kurvan har inget värde i x = 0.');
+  });
+
+  it('states h and the slope of the secant, or why there is none', () => {
+    expect(describeSecant(1, 0.5, { y: 2.25, slope: 2.5 }, 'en')).toBe('h = 0.5. Second point (1.5, 2.25). Slope of the secant: 2.5.');
+    expect(describeSecant(1, 0.5, { y: 2.25, slope: 2.5 }, 'sv')).toBe('h = 0,5. Andra punkten (1,5; 2,25). Sekantens lutning: 2,5.');
+    expect(describeSecant(1, 0, 'samePoint', 'en')).toBe('h = 0. No secant: it needs two points.');
+    expect(describeSecant(1, 0, 'samePoint', 'sv')).toBe('h = 0. Ingen sekant: den behöver två punkter.');
+    expect(describeSecant(0, 1, 'noStart', 'en')).toBe('h = 1. No secant: the curve has no value at x.');
+    expect(describeSecant(4, 1.5, 'outside', 'sv')).toBe('h = 1,5. Ingen sekant: x + h = 5,5 ligger utanför grafen.');
+    expect(describeSecant(-1, 1, 'noEnd', 'en')).toBe('h = 1. No secant: the curve has no value at x + h = 0.');
+    expect(describeSecant(1, 1e-12, 'inexact', 'en')).toBe('h = 1·10⁻¹². No secant: its slope cannot be calculated accurately with this h.');
   });
 
   it('states x and the value of each curve, or that it has none or lies outside the picture', () => {

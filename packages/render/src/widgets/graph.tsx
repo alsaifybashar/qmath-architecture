@@ -4,9 +4,9 @@ import { useMemo, useState } from 'react';
 import { compile, compileExact } from '../expr.js';
 import { formatNumber, renderMessages, type RenderLocale } from '../messages.js';
 import { curveNames, type GraphWidget } from './registry.js';
-import { PLOT, plotPaths } from './compute.js';
+import { isInside, plotPaths } from './compute.js';
 import { describeValues } from './describe.js';
-import { CURVES, Legend, LINE, Plot, Slider, StepSlider } from './plot.js';
+import { CURVES, Legend, LINE, Mark, Plot, Slider, StepSlider } from './plot.js';
 import { Caption } from './caption.js';
 
 /**
@@ -29,7 +29,7 @@ export default function Graph({ widget, locale }: { widget: GraphWidget; locale:
   const isPlain = names.length === 1 && x === undefined;
   const title = names.length === 1 ? m.graphOf(widget.fn) : m.graphsOf(names.join('; '));
   const values = x === undefined ? [] : exact.map((f) => f({ ...params, x }));
-  const inside = (y: number) => Math.abs(box.sy(y) - PLOT.height / 2) < PLOT.height / 2 + 1;
+  const inside = (y: number) => isInside(box.sy(y));
   const text = x === undefined ? undefined : describeValues(x, names.map((name, i) => ({ name, y: values[i] })), inside, locale);
   return (
     <figure className="qm-widget">
@@ -37,7 +37,7 @@ export default function Graph({ widget, locale }: { widget: GraphWidget; locale:
         {more.map((path, i) => (
           <path key={i} d={path} strokeWidth={2} {...LINE} {...CURVES[i + 1]} />
         ))}
-        {values.map((y, i) => (x === undefined || y === undefined ? null : <Mark key={i} x={box.sx(x)} y={box.sy(y)} inside={inside(y)} className={CURVES[i]?.className} />))}
+        {values.map((y, i) => (x === undefined || y === undefined ? null : <Mark key={i} x={box.sx(x)} y={box.sy(y)} className={CURVES[i]?.className} />))}
       </Plot>
       {more.length > 0 ? <Legend names={names} /> : null}
       {sliders.map((s) => (
@@ -57,11 +57,4 @@ export default function Graph({ widget, locale }: { widget: GraphWidget; locale:
       <Caption text={widget.caption} />
     </figure>
   );
-}
-
-/** A dot on the curve, or an arrowhead at the edge that the value lies beyond. */
-function Mark({ x, y, inside, className }: { x: number; y: number; inside: boolean; className: string | undefined }) {
-  if (inside) return <circle cx={x} cy={y} r={8} fill="currentColor" className={className} />;
-  const [tip, base] = y < 0 ? [-8, 8] : [PLOT.height + 8, PLOT.height - 8];
-  return <path d={`M${x} ${tip}L${x - 9} ${base}H${x + 9}Z`} fill="currentColor" className={className} />;
 }

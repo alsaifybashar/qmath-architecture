@@ -1,4 +1,4 @@
-import type { Compiled } from '../expr.js';
+import { compileExact, type Compiled } from '../expr.js';
 
 export const PLOT = { width: 600, height: 360, samples: 300 } as const;
 
@@ -9,6 +9,9 @@ interface Box {
   sy: (y: number) => number;
 }
 export type Plotted = Box & { d: string };
+
+/** Whether a height in SVG units lies in the picture. */
+export const isInside = (py: number) => Math.abs(py - PLOT.height / 2) < PLOT.height / 2 + 1;
 
 /**
  * The two sides of a jump of f between a and b, or undefined when f is continuous there. Narrowing in on the steepest
@@ -268,6 +271,37 @@ export function slopeAt(f: Compiled, x: number, span: number, h = span * 1e-6): 
   }
   // Zero when it is only rounding, or when it still falls towards zero with the step, as for x^3 at 0.
   return Math.abs(slope) < Math.max(rounding, Math.abs(farLeft + farRight) / 10) ? 0 : slope;
+}
+
+/** The second point's height and the slope of the line through both points, or why there is no such line. */
+export type Secant = { y: number; slope: number } | 'samePoint' | 'noStart' | 'outside' | 'noEnd' | 'inexact';
+
+/** The longest formula that still fits in the difference quotient of `compileSecant`: `compile` takes 200 characters. */
+export const SECANT_FN_MAX = 192;
+
+/**
+ * The secant of y = fn from x to x + h. `compileExact` works out the whole difference quotient, so it knows what rounding
+ * leaves of a small difference. Each point has a turn as the known value c, to count the rounding of both.
+ */
+export function compileSecant(fn: string): (x: number, h: number, xMin: number, xMax: number) => Secant {
+  const value = compileExact(fn, ['x']);
+  const quotient = compileExact(`((${fn})-c)/h`, ['x', 'c', 'h']);
+  return (x, h, xMin, xMax) => {
+    if (h === 0) return 'samePoint';
+    const start = value({ x });
+    if (start === undefined) return 'noStart';
+    const end = x + h;
+    // 0.1 + 0.2 is not outside a graph that ends at 0.3.
+    if (Math.max(xMin - end, end - xMax) > 4 * Number.EPSILON * Math.abs(end)) return 'outside';
+    const y = value({ x: end });
+    if (y === undefined) return 'noEnd';
+    // x + h is rounded too: with a tiny h the second point is not where h says, and may even be the first.
+    if (Math.abs(end - x - h) >= 5e-4 * Math.abs(h)) return 'inexact';
+    const slope = quotient({ x: end, c: start, h });
+    const back = quotient({ x, c: y, h: -h });
+    if (slope === undefined || back === undefined || Math.abs(slope - back) >= 5e-4 * Math.max(1, Math.abs(slope))) return 'inexact';
+    return { y, slope: back === 0 ? 0 : slope };
+  };
 }
 
 /** The midpoint sum of n rectangles under f from a to b; NaN when f has no value at a midpoint. */
