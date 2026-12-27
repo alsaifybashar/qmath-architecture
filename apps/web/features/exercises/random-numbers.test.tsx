@@ -72,7 +72,7 @@ const says = (i = 0) => section(i).textContent ?? '';
 const result = (i = 0) => section(i).querySelector('.qm-exercise-result')?.textContent;
 const button = (name: string, i = 0) => [...section(i).querySelectorAll('button')].find((b) => b.textContent === name);
 const press = async (name: string, i = 0) => {
-  await act(async () => button(name, i)?.click());
+  await act(async () => (button(name, i)?.focus(), button(name, i)?.click()));
   await after(0);
 };
 const field = (i = 0) => section(i).querySelector<HTMLInputElement>('input') as HTMLInputElement;
@@ -279,6 +279,29 @@ describe('an exercise with random numbers', () => {
     await after(2_000);
     expect(says()).toContain(stem('E', 1));
     expect(result()).toContain(m.correct);
+  });
+
+  it('leaves the focus with a student who works on another exercise when the numbers arrive', async () => {
+    exercises = [...exercises, { exerciseId: 'X', type: 'numeric', stem: 'Fixed' }];
+    down = new Set(['draws']);
+    await mount();
+    await after(10_000);
+    down.clear();
+    slow = { draws: 3_000 };
+    button(e.retry)?.focus();
+    await press(e.retry);
+    field(1).focus();
+    await after(3_000);
+    expect(says()).toContain(stem('E', 1));
+    expect(document.activeElement).toBe(field(1));
+
+    await answer('5');
+    button(m.newNumbers)?.focus();
+    await press(m.newNumbers);
+    field(1).focus();
+    await after(3_000);
+    expect(says()).toContain(stem('E', 2));
+    expect(document.activeElement).toBe(field(1));
   });
 
   it('offers no new numbers while an answer is graded, and shows a late grade beside its own question', async () => {

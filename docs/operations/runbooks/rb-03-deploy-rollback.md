@@ -60,11 +60,11 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
   ```
 
   - **Both lines give output:** skip this step and roll back.
-  - **Only the second gives output:** do steps 1, 2 and 4 for the rows with `exercise`, wait two minutes after step 2, and roll back.
+  - **Only the second gives output:** do steps 1, 2, 3 and 5 for the rows with `exercise`.
   - **None gives output:** do every step, for all rows.
 
 - **Why:** a version without random numbers in exercises shows such an exercise without its question, and refuses every answer. A version without them in exam questions shows `{{a}}` instead of a number, and grades every answer to such a question as wrong, also in an exam that started before the rollback.
-- **Actions:** both queries only read, and show no personal data. Run each as it is in the Supabase SQL editor of `qmath-prod`.
+- **Actions:** the queries only read, and show no personal data. Run each as it is in the Supabase SQL editor of `qmath-prod`.
 
 1. List the live questions with random numbers.
 
@@ -77,7 +77,18 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
    ~~~
 
 2. Unpublish each of them in the admin app: open its `admin_page` and press **Unpublish**. Keep the list for later. New exams stop using a question about a minute after that. An exam without enough other questions cannot be started until they are back. An unpublished exercise is gone from its lesson, and the students keep their results.
-3. After two minutes, count the exams that still depend on the newer code: running, or handed in and not graded yet.
+3. After two minutes, count the exercise answers with random numbers that still wait for a grade.
+
+   ~~~sql
+   select count(*) as answers, min(created_at) as oldest
+     from exams.exercise_attempts
+    where status = 'GRADING_DEFERRED' and draw is not null
+   having count(*) > 0;
+   ~~~
+
+   - **No rows:** go on. If the second line above gave output, roll back now.
+   - **A row:** wait until the query gives no rows. A version before LRN-04c would compare these answers with a key that has no numbers in it, and mark right ones as wrong. They wait for the SymPy grader: check `qmath-grader-prod`. If you cannot wait, repair forward instead.
+4. Count the exams that still depend on the newer code: running, or handed in and not graded yet.
 
    ~~~sql
    select a.status, count(distinct a.attempt_id) as exams, max(a.deadline) as last_deadline
@@ -91,7 +102,7 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
 
    - **No rows:** roll back now.
    - **Rows:** wait until the query gives no rows. That is a minute or two after `last_deadline`, at most 4 hours from now. A `SUBMITTED` row that stays longer waits for the SymPy grader: check `qmath-grader-prod`. If you cannot wait, repair forward instead: a rollback now marks right answers in these exams as wrong.
-4. After the fix is live, publish the questions of step 1 again. For each: **Edit question**, save it unchanged (this makes a new version), then submit, approve and publish it.
+5. After the fix is live, publish the questions of step 1 again. For each: **Edit question**, save it unchanged (this makes a new version), then submit, approve and publish it.
 
 - **Do not save a question with random numbers** in the admin app while `qmath-admin-prod` runs a version older than LRN-04b: the save drops the numbers. No output and no error from this line means that the version is older:
 
