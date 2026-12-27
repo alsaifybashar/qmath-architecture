@@ -293,8 +293,8 @@ describe('random numbers', () => {
     ['a misspelt field', question('numeric', 'Random number: a = 2 to 9', 'Answer key: 2'), ['6 misspeltField']],
     ['a multiple-choice question', question('mc', 'Options:', '$1$', '$2$', 'Random numbers: a = 2 to 9', 'Answer key: $1$'), ['9 notForType']],
     ['a true or false question', question('tf', 'Random numbers: a = 2 to 9', 'Answer key: true'), ['6 notForType']],
-    ['an exercise', `${lesson()}\n${random('numeric', 'a = 2 to 9').replace('Exam question', 'Exercise')}`, ['15 randomExercise']],
     ['a symbolic key that can be read in two ways', question('symbolic', 'Random numbers: a = 2 to 9', 'Answer key: a*x^1/2'), ['7 ambiguousKey']],
+    ['a power over a random number', question('symbolic', 'Random numbers:', 'm = 2 to 9', 'n = 2 to 9', 'Answer key: a*x^m/n'), ['9 ambiguousKey']],
     ['a numeric key that can be read in two ways', question('numeric', 'Random numbers: speed = 2 to 9', 'Answer key: speed^1/2', 'Tolerance: 0.1'), ['7 ambiguousKey']],
     ['a decimal comma after "not"', random('numeric', 'a = 0 to 3 step 0.5 not 0,5'), ['7 randomLine']],
     ['broken maths after a number', random('numeric', 'a = 2 to 9').replace('Så här.', 'Ok ${{a}}$.\n\n$\\frac{{{a}}$'), ['11 maths']],
@@ -310,6 +310,11 @@ describe('random numbers', () => {
     const file = (n: number) => [...Array.from({ length: n }, () => random('numeric', 'a = 2 to 9')), question('tf', 'Answer key: true')].join('\n');
     expect(parsed(file(10)).examQuestions).toHaveLength(11);
     expect(errors(file(11))).toEqual(['106 randomCount']);
+    // Exercises count too.
+    const exercise = random('numeric', 'a = 2 to 9').replace('Exam question', 'Exercise');
+    expect(parsed(`${lesson()}\n${exercise}\n${file(9)}`).exercises?.[0]?.variables).toEqual([{ name: 'a', min: 2, max: 9, step: 1 }]);
+    expect(errors(`${lesson()}\n${exercise}\n${file(10)}`)).toEqual([expect.stringMatching(/ randomCount$/)]);
+    for (const key of ['x^2/2', '(x^m)/n', 'x^(m/n)', 'm*x/n', 'x^m/2']) expect(errors(question('symbolic', 'Random numbers:', 'm = 2 to 9', 'n = 2 to 9', `Answer key: ${key}`)), key).toEqual(key === 'x^m/2' ? ['9 ambiguousKey'] : []);
   });
 });
 

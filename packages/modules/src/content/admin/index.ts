@@ -575,12 +575,6 @@ export function questionExamples(input: QuestionContent, random: () => number = 
   return [...examples.values()];
 }
 
-const EXAM_ONLY = 'Random numbers work only in exam questions for now';
-/** An exercise draws no numbers yet (LRN-04d), so its students would see `{{a}}`. `examOnly` lets the console say it in its own language. */
-const assertNoVariables = (input: QuestionInput): void => {
-  if (input.variables !== undefined) throw problems.validationFailed([{ path: 'variables', message: EXAM_ONLY }], { extra: { examOnly: true } });
-};
-
 /** An exam question saved by the release before ADR-0049 has no question_id; its ID is the question's. */
 const ITEM_OF_QUESTION = 'coalesce(i.question_id, i.id)';
 const NEWEST_VERSION = '(select version, body from content.item_versions where item_id = i.id order by version desc limit 1)';
@@ -603,7 +597,8 @@ function assertNoItemFields(input: QuestionInput, fields: readonly (typeof ITEM_
 /**
  * Draft item versions N in both locales; the body is the stem, so the item preview shows the question. A question's
  * version also carries its topics, which wait for this version's publish. An exercise version carries its type, stem and
- * lesson too, for the student list (content-repo.ts), and a position that waits likewise.
+ * lesson too, for the student list (content-repo.ts), and a position that waits likewise. With random numbers it says so
+ * instead of the stem: students get that from exams, with their numbers (LRN-04d).
  */
 async function insertItemVersions(
   tx: Sql,
@@ -611,13 +606,13 @@ async function insertItemVersions(
   version: number,
   stem: QuestionInput['stem'],
   authorId: string,
-  question?: { topicIds: readonly string[] } & ({ lessonId?: never } | { type: Question['type']; lessonId: string; position?: number; options?: string[] }),
+  question?: { topicIds: readonly string[] } & ({ lessonId?: never } | { type: Question['type']; lessonId: string; position?: number; options?: string[]; randomNumbers?: true }),
 ): Promise<void> {
   await tx.query(
     `insert into content.item_versions (item_id, version, locale, status, body, author_id)
      select $1, $2, l.locale, 'draft',
        jsonb_build_object('markdown', $3::jsonb ->> l.locale) || coalesce($5::jsonb, '{}')
-         || case when $5::jsonb ? 'lessonId' then jsonb_build_object('stem', $3::jsonb ->> l.locale) else '{}' end, $4
+         || case when $5::jsonb ? 'lessonId' then jsonb_build_object('stem', case when $5::jsonb ? 'randomNumbers' then '' else $3::jsonb ->> l.locale end) else '{}' end, $4
      from unnest(array['en', 'sv']) as l(locale)`,
     [itemId, version, JSON.stringify(stem), authorId, question ? JSON.stringify(question) : null],
   );
@@ -636,6 +631,7 @@ interface NewItem {
 
 /** The student exercise list reads an mc exercise's options from its item version (content-repo.ts). */
 const mcOptions = (options: string[] | undefined) => (options ? { options } : {});
+const randomMark = (variables: unknown) => (variables ? { randomNumbers: true as const } : {});
 
 /** An exercise without a position goes after the last exercise of its lesson (ADR-0049). */
 async function insertItem(tx: Sql, i: NewItem, createdBy: string): Promise<void> {
@@ -868,7 +864,7 @@ async function addExamQuestion(tx: Sql, admin: AdminIdentity, courseId: string, 
   return insertQuestion(tx, questionId, 1, input, admin.adminId);
 }
 
-/** As `addExamQuestion`, and `assertNoVariables`. */
+/** As `addExamQuestion`. */
 async function addExercise(tx: Sql, admin: AdminIdentity, courseId: string, input: ExerciseInput): Promise<Question> {
   await findCourse(tx, courseId);
   const fromLesson = await lessonTopics(tx, courseId, input.lessonId);
@@ -882,7 +878,7 @@ async function addExercise(tx: Sql, admin: AdminIdentity, courseId: string, inpu
     { id: questionId, courseId, itemType: 'exercise', questionId, premium: input.premium ?? false, topicIds, lessonId, ...(position === undefined ? {} : { position }) },
     admin.adminId,
   );
-  await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId, { topicIds, type: input.type, lessonId, ...mcOptions(input.options) });
+  await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId, { topicIds, type: input.type, lessonId, ...mcOptions(input.options), ...randomMark(input.variables) });
   return insertQuestion(tx, questionId, 1, input, admin.adminId);
 }
 
@@ -1008,10 +1004,7 @@ export function createContentAdmin(
       // Before the course is locked: ten questions with random numbers can take longer than another save waits.
       for (const kind of ['exercises', 'examQuestions'] as const) {
         for (const [i, question] of (file[kind] ?? []).entries()) {
-          await inPart(`${kind}.${i}`, async () => {
-            if (kind === 'exercises') assertNoVariables(question);
-            assertQuestion(question);
-          });
+          await inPart(`${kind}.${i}`, async () => assertQuestion(question));
         }
       }
       return system(async (tx) => {
@@ -1419,7 +1412,6 @@ export function createContentAdmin(
         if (latest.type !== input.type) throw problems.conflict({ detail: 'A question keeps its type; create a new question instead.' });
         const items = await questionItems(tx, questionId);
         const exercise = items.find((i) => i.item_type === 'exercise');
-        if (exercise) assertNoVariables(input);
         if (!exercise) assertNoItemFields(input, items.length === 0 ? ITEM_FIELDS : ['lessonId', 'position']);
         else if (input.lessonId !== undefined) await lessonTopics(tx, exercise.course_id, input.lessonId);
         if (items[0]) await assertCourseTopics(tx, items[0].course_id, input.topicIds);
@@ -1440,7 +1432,7 @@ export function createContentAdmin(
           const lessonId = input.lessonId ?? item.lesson_id;
           const topicIds = input.topicIds ?? item.topic_ids;
           const body = item.item_type === 'exercise' && lessonId !== null
-            ? { topicIds, type: input.type, lessonId, ...mcOptions(input.options), ...(moving && input.position !== undefined ? { position: input.position } : {}) }
+            ? { topicIds, type: input.type, lessonId, ...mcOptions(input.options), ...randomMark(input.variables), ...(moving && input.position !== undefined ? { position: input.position } : {}) }
             : { topicIds };
           await insertItemVersions(tx, item.id, version, input.stem, admin.adminId, body);
         }
@@ -1458,7 +1450,6 @@ export function createContentAdmin(
     async createExercise(admin, courseId, input) {
       assertEditor(admin);
       assertId(courseId);
-      assertNoVariables(input);
       assertQuestion(input);
       return system((tx) => addExercise(tx, admin, courseId, input));
     },
@@ -1472,12 +1463,11 @@ export function createContentAdmin(
         const source = items[0];
         if (!source) throw problems.conflict({ detail: 'The question has no item, so it has no course; create it under a course instead.' });
         if (items.some((i) => i.item_type === target.itemType)) throw problems.conflict({ detail: `The question already has an ${target.itemType} item.` });
-        if (target.itemType === 'exercise' && latest.variables) throw problems.conflict({ detail: `${EXAM_ONLY}.`, extra: { examOnly: true } });
         if (target.itemType === 'exercise') await lessonTopics(tx, source.course_id, target.lessonId);
         const id = ulid();
         const topicIds = source.topic_ids;
         await insertItem(tx, { ...target, id, courseId: source.course_id, questionId, premium: source.premium, topicIds }, admin.adminId);
-        const body = target.itemType === 'exercise' ? { topicIds, type: latest.type, lessonId: target.lessonId, ...mcOptions(latest.options ?? undefined) } : { topicIds };
+        const body = target.itemType === 'exercise' ? { topicIds, type: latest.type, lessonId: target.lessonId, ...mcOptions(latest.options ?? undefined), ...randomMark(latest.variables) } : { topicIds };
         await insertItemVersions(tx, id, latest.version, latest.stem, admin.adminId, body);
         return toItem(await findItem(tx, id));
       });

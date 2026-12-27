@@ -22,6 +22,14 @@ export interface ExerciseMessages {
   /** The same while the answer is being graded: it can be right. */
   whileGrading: string;
   solution: string;
+  /** While the numbers of an exercise with random numbers are on their way. */
+  loadingOne: string;
+  loadOneFailed: string;
+  /** The question with other random numbers. */
+  newNumbers: string;
+  newNumbersFailed: string;
+  /** The author changed the question after the page showed it. */
+  changed: string;
   signedOut: string;
   premiumRequired: string;
   /** premiumRequired while billing is off: nothing to upgrade to yet. */
@@ -48,6 +56,11 @@ const MESSAGES: Record<Locale, ExerciseMessages> = {
     lookFirst: 'Look for the mistake and try again, or open the solution.',
     whileGrading: 'You can open the solution while you wait.',
     solution: 'Solution',
+    loadingOne: 'Loading the exercise…',
+    loadOneFailed: 'This exercise could not be loaded. The rest of the page works.',
+    newNumbers: 'New numbers',
+    newNumbersFailed: 'New numbers could not be loaded. Try again in a moment.',
+    changed: 'The question has changed, so your answer was not checked. It is still in the field: read the new question before you send it.',
     signedOut: 'Sign in to check your answers.',
     premiumRequired: 'These exercises are part of Premium.',
     unavailable: 'These exercises are not available yet.',
@@ -71,6 +84,11 @@ const MESSAGES: Record<Locale, ExerciseMessages> = {
     lookFirst: 'Leta efter felet och försök igen, eller öppna lösningen.',
     whileGrading: 'Du kan öppna lösningen medan du väntar.',
     solution: 'Lösning',
+    loadingOne: 'Laddar övningen…',
+    loadOneFailed: 'Övningen kunde inte laddas. Resten av sidan fungerar.',
+    newNumbers: 'Nya tal',
+    newNumbersFailed: 'Nya tal kunde inte laddas. Försök igen om en stund.',
+    changed: 'Frågan har ändrats, så ditt svar kontrollerades inte. Det finns kvar i fältet: läs den nya frågan innan du skickar det.',
     signedOut: 'Logga in för att kontrollera dina svar.',
     premiumRequired: 'Övningarna ingår i Premium.',
     unavailable: 'Övningarna är inte tillgängliga än.',

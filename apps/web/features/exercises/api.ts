@@ -25,8 +25,8 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
       body = undefined;
     }
     if (response.ok) return body === undefined ? { ok: false, problem: { status: 0 } } : { ok: true, status: response.status, body: body as T };
-    const p = (typeof body === 'object' && body !== null ? body : {}) as { code?: unknown; message?: Record<'en' | 'sv', string> };
-    return { ok: false, problem: { status: response.status, ...(typeof p.code === 'string' ? { code: p.code } : {}), ...(p.message ? { message: p.message } : {}) } };
+    const p = (typeof body === 'object' && body !== null ? body : {}) as { code?: unknown; message?: Record<'en' | 'sv', string>; extra?: Record<string, unknown> };
+    return { ok: false, problem: { status: response.status, ...(typeof p.code === 'string' ? { code: p.code } : {}), ...(p.message ? { message: p.message } : {}), ...(p.extra ? { extra: p.extra } : {}) } };
   } catch {
     return { ok: false, problem: { status: 0 } };
   }
@@ -34,11 +34,11 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
 
 export const exercisesApi = {
   list: (lessonId: string) => call<ContentComponents['schemas']['ExerciseList']>(`/content/v1/lessons/${encodeURIComponent(lessonId)}/exercises`),
-  submit: (exerciseId: string, answer: unknown, key: string) =>
+  submit: (exerciseId: string, answer: unknown, key: string, draw?: string) =>
     call<Exams['AttemptGraded'] | Exams['AttemptPending']>(`/exams/v1/exercises/${encodeURIComponent(exerciseId)}/attempts`, {
       method: 'POST',
       headers: { 'idempotency-key': key },
-      body: JSON.stringify({ answer }),
+      body: JSON.stringify({ answer, draw }),
     }),
   // The limit keeps a request that never answers from ending the polling without a word.
   attempt: (attemptId: string) => call<Attempt>(`/exams/v1/exercise-attempts/${encodeURIComponent(attemptId)}`, { signal: AbortSignal.timeout(10_000) }),
@@ -96,9 +96,29 @@ export function opensAtOnce(exercise: Pick<Exercise, 'type' | 'options'>, shown:
   return shown.correct === true || shown.status === 'NOT_GRADED' || exercise.type === 'tf' || (exercise.type === 'mc' && exercise.options?.length === 2);
 }
 
+/** The question of an exercise with random numbers, with the numbers of one draw. */
+export interface Drawn {
+  draw: string;
+  stem: string;
+}
+
+/** The question of an attempt with random numbers. One from when the question had none has no text of its own. */
+export const drawnOf = (a: { draw?: string; stem?: string } | undefined): Drawn | undefined =>
+  a?.draw === undefined || a.stem === undefined ? undefined : { draw: a.draw, stem: a.stem };
+
+/**
+ * The question changed after the page showed it, so the answer was not graded: the one to show now, without a `draw` when it has no
+ * random numbers any more. `'ask'` when it has got random numbers, which the refusal does not hold.
+ */
+export function changedQuestion(p: Problem): { draw?: string; stem: string } | 'ask' | undefined {
+  const { draw, stem, errors } = p.extra ?? {};
+  if (p.code === 'CONFLICT' && typeof stem === 'string') return { stem, ...(typeof draw === 'string' ? { draw } : {}) };
+  return p.status === 400 && Array.isArray(errors) && errors.some((e: { path?: unknown }) => e.path === 'draw') ? 'ask' : undefined;
+}
+
 const RETRIES = 2;
 // A network error, a 5xx other than maintenance, or a duplicate still in progress (409 CONFLICT) may pass on its own.
-const transient = (p: Problem) => ((p.status === 0 || p.status >= 500) && p.code !== 'MAINTENANCE') || p.code === 'CONFLICT';
+const transient = (p: Problem) => ((p.status === 0 || p.status >= 500) && p.code !== 'MAINTENANCE') || (p.code === 'CONFLICT' && changedQuestion(p) === undefined);
 
 /**
  * Sends `request` again after a transient failure, waiting 2 then 4 s (README §9: the exercise checker retries with
