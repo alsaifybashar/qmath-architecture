@@ -698,6 +698,33 @@ describe('content admin port', () => {
         expect(await code(bank({ version: 1 }, [examItem]).port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: '4' }))).toBe('VALIDATION_FAILED');
       });
 
+      it.each([
+        ['an emptied field, with the key left as an expression', { ...random, variables: undefined }, ['stem.en', 'stem.sv'], '{{a}}'],
+        ['a field that was never filled in', { type: 'symbolic' as const, stem: { en: 'Expand ${{ab}}x$', sv: 'Utveckla ${{ab}}x$' }, answerKey: '2*x' }, ['stem.en', 'stem.sv'], '{{ab}}'],
+        ['only the solution', { type: 'numeric' as const, stem, answerKey: 4, solution: { en: 'It is {{ a }}.', sv: 'Det är {{ a }}.' } }, ['solution.en', 'solution.sv'], '{{ a }}'],
+        ['only one language', { type: 'numeric' as const, stem: { en: 'Compute 4.', sv: 'Beräkna {{a}}.' }, answerKey: 4 }, ['stem.sv'], '{{a}}'],
+        ['LaTeX in double braces', { type: 'numeric' as const, stem: { en: '$\\frac{{x}}{2}$', sv: '$1$' }, answerKey: 4 }, ['stem.en'], '{{x}}'],
+      ])('refuses a placeholder without random numbers on every way in: %s', async (_case, given, paths, placeholder) => {
+        const input = JSON.parse(JSON.stringify(given)) as Omit<Parameters<ReturnType<typeof bank>['port']['createExamQuestion']>[2], 'topicIds'>;
+        const errors = paths.map((path) => ({ path, placeholder, message: expect.stringContaining(`or write ${placeholder.slice(1, -1)}`) as string }));
+        const { port, calls } = bank({ version: 1, type: input.type }, [examItem]);
+        const refused = { code: 'VALIDATION_FAILED', extra: { errors } };
+        await expect(port.updateQuestion(EDITOR, QID, input)).rejects.toMatchObject(refused);
+        await expect(port.createQuestion(EDITOR, input)).rejects.toMatchObject(refused);
+        await expect(port.createExamQuestion(EDITOR, COURSE, { ...input, topicIds: ['t1'] })).rejects.toMatchObject(refused);
+        await expect(port.createExercise(EDITOR, COURSE, { ...input, lessonId: LESSON })).rejects.toMatchObject(refused);
+        expect(() => questionExamples(input)).toThrow(ProblemError);
+        expect(calls.some((c) => c.text.includes('insert into'))).toBe(false);
+      });
+
+      it('saves ordinary LaTeX with nested braces, and a {{name}} in a type that never has random numbers', async () => {
+        for (const [type, answerKey, text] of [['numeric', 4, '$\\frac{x^{2}}{{2}}$ and $\\sqrt{x^{a}}$'], ['tf', true, 'Is ${{x}} > 0$?']] as const) {
+          const { port, calls } = bank({ version: 1, type }, [examItem]);
+          await port.updateQuestion(EDITOR, QID, { type, stem: { en: text, sv: text }, answerKey });
+          expect(calls.some((c) => c.text.includes('insert into content.questions'))).toBe(true);
+        }
+      });
+
       it('draws up to three different examples as a student sees them, all of them when there are few', () => {
         const all = questionExamples(random).sort((x, y) => x.answer.en.localeCompare(y.answer.en));
         expect(all).toEqual([

@@ -88,6 +88,21 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
     }
   });
 
+  it('refuses a {{a}} without random numbers in a course file, at its place, and imports nothing', async () => {
+    const { owner, rollback, author, cms, courseId } = await setup();
+    try {
+      const question = { type: 'numeric' as const, stem: both('Compute 2 + 2.'), answerKey: 4, topics: [both('Sums')] };
+      const file = { examQuestions: [question, { ...question, stem: both('Compute 3 + 3.'), solution: { en: '6', sv: '{{a}}' } }] };
+      await expect(cms.importFile(author, courseId, file)).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+        extra: { errors: [{ path: 'examQuestions.1.solution.sv', placeholder: '{{a}}' }] },
+      });
+      expect((await owner.query('select 1 from content.items where course_id = $1', [courseId])).rows).toEqual([]);
+    } finally {
+      await rollback();
+    }
+  });
+
   it('RB-03: its queries, run as written, list the live questions and count the exams that depend on them', async () => {
     const { owner, rollback, publish, create } = await setup();
     try {

@@ -14,6 +14,9 @@ export function fieldName(m: CmsMessages, path: string): string {
   return key === undefined ? path : (m.fieldNames[key] as string);
 }
 
+/** Why a `{{a}}` without random numbers is refused, and both ways out. */
+export const placeholderText = (m: CmsMessages, placeholder: string): string => `${placeholder} ${m.placeholderUnfilled} ${placeholder.slice(1, -1)}`;
+
 const FORM_FIELDS: Record<string, string> = { 'stem.en': 'stemEn', 'stem.sv': 'stemSv', 'solution.en': 'solutionEn', 'solution.sv': 'solutionSv' };
 
 /** The form field that a refusal belongs to: named by the action, else read from the contract path. */

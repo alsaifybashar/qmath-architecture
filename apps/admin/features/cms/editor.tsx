@@ -6,7 +6,7 @@ import type { QuestionExample } from '@qmath/modules/content/admin';
 import Link from 'next/link';
 import { startTransition, useActionState, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { saveDraft, saveQuestion, saveTemplate, type QuestionState, type SaveState } from './actions';
-import { errorText, fieldName, formField } from './error-text';
+import { errorText, fieldName, formField, placeholderText } from './error-text';
 import { Examples, StudentText } from './examples';
 import type { CmsMessages } from './messages';
 import { QUESTION_TYPES as TEMPLATE_TYPES, TEMPLATE_MAX_MINUTES, type TemplateDraft } from './template';
@@ -53,7 +53,7 @@ export function SaveError({ state, m, id }: { state: SaveState; m: CmsMessages; 
           {state.errors.map((e, i) => (
             <li key={i} id={id === undefined ? undefined : `${id}-${i}`}>
               {fieldName(m, e.path)}
-              {e.message === undefined ? null : <span lang="en">: {e.message}</span>}
+              {e.placeholder !== undefined ? `: ${placeholderText(m, e.placeholder)}` : e.message === undefined ? null : <span lang="en">: {e.message}</span>}
             </li>
           ))}
         </ul>

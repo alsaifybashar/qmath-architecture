@@ -2,7 +2,7 @@
 
 import type { AdminComponents } from '@qmath/contracts/api';
 import { createSessionClient } from '@qmath/authz';
-import { parseQuestion, questionExamples, type QuestionExample } from '@qmath/modules/content/admin';
+import { parseQuestion, questionExamples, unfilledPlaceholders, type QuestionExample } from '@qmath/modules/content/admin';
 import { ProblemError } from '@qmath/server';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -260,7 +260,7 @@ export interface SaveState {
    * The refused fields, by contract path; the route's own refusals say why, in English. A `path` can also be a whole sentence in the
    * console's language, because `fieldName` shows a path that it does not know as it is; `field` then names the form field.
    */
-  errors?: { path: string; message?: string; field?: string }[];
+  errors?: { path: string; message?: string; field?: string; placeholder?: string }[];
   /** Characters a lesson is over the publishable length. */
   tooLongBy?: number;
 }
@@ -412,13 +412,18 @@ export async function saveQuestion(_previous: QuestionState, formData: FormData)
   for (const e of unreadable.slice(0, MAX_REFUSALS)) {
     errors.push({ path: `${m.fieldNames['variables']}: ${m.variablesLine} ${e.line}, "${e.text.slice(0, 60)}", ${m.variablesUnreadable}`, field: 'variables' });
   }
-  if (showing && !random && unreadable.length === 0) errors.push({ path: `${m.fieldNames['variables']}: ${m.variablesEmpty}`, field: 'variables' });
+  const texts = {
+    stem: { en: field(formData, 'stemEn').trim(), sv: field(formData, 'stemSv').trim() },
+    solution: { en: field(formData, 'solutionEn'), sv: field(formData, 'solutionSv') },
+  };
+  if (showing && !random && unreadable.length === 0) {
+    errors.push({ path: `${m.fieldNames['variables']}: ${m.variablesEmpty}`, field: 'variables' }, ...unfilledPlaceholders({ type: type as 'numeric', ...texts }));
+  }
   if (errors.length > 0 || !rubric.ok) return { error: showing ? 'EXAMPLES_REFUSED' : 'VALIDATION_FAILED', errors };
   const question = {
     type,
-    stem: { en: field(formData, 'stemEn').trim(), sv: field(formData, 'stemSv').trim() },
+    ...texts,
     answerKey: key.ok && type !== 'symbolic' && !random ? key.value : keyText,
-    solution: { en: field(formData, 'solutionEn'), sv: field(formData, 'solutionSv') },
     ...(tolerance === '' ? {} : { tolerance: Number(tolerance) }),
     ...optional('units'),
     ...optional('symbolicForm'),

@@ -454,6 +454,9 @@ const toQuestion = (r: QuestionRow): Question => ({
  * With random numbers a numeric key is an expression, and the publish check runs here, so the author sees each field.
  */
 function assertQuestion(input: QuestionContent): void {
+  // First: an emptied field often leaves a key such as a*b too, and this says why.
+  const unfilled = unfilledPlaceholders(input);
+  if (unfilled.length > 0) throw problems.validationFailed(unfilled);
   const key = input.answerKey;
   const options = input.options;
   if (input.type !== 'mc' && options !== undefined) throw problems.validationFailed([{ path: 'options', message: 'Only for an mc question' }]);
@@ -474,6 +477,21 @@ function assertQuestion(input: QuestionContent): void {
   const broken = input.variables === undefined ? [] : variableErrors(input.variables, toVariableQuestion(input));
   if (broken.length > 0) throw problems.validationFailed(broken);
   assertSafeContent({ stem: input.stem, solution: input.solution, rubric: input.rubric, options: input.options });
+}
+
+/**
+ * The first `{{name}}` in each text of a numeric or symbolic question without random numbers. KaTeX shows it as a plain
+ * "a", so the author would not see that no number comes. `placeholder` lets the console say it in its own language.
+ */
+export function unfilledPlaceholders(q: Pick<QuestionContent, 'type' | 'stem' | 'solution' | 'variables'>): (ValidationIssue & { placeholder: string })[] {
+  if (q.variables !== undefined || (q.type !== 'numeric' && q.type !== 'symbolic')) return [];
+  return (['stem', 'solution'] as const).flatMap((part) =>
+    (['en', 'sv'] as const).flatMap((locale) => {
+      const placeholder = /\{\{\s*[A-Za-z]{1,20}\s*\}\}/.exec(q[part]?.[locale] ?? '')?.[0];
+      if (placeholder === undefined) return [];
+      return [{ path: `${part}.${locale}`, message: `${placeholder} needs random numbers (variables), which only an exam question can have; add them, or write ${placeholder.slice(1, -1)}`, placeholder }];
+    }),
+  );
 }
 
 /** What a student sees and is graded on; the item fields and the version are left out. */

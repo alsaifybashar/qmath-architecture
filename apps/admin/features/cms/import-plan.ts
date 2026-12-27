@@ -1,4 +1,5 @@
 import type { ImportState } from './actions';
+import { placeholderText } from './error-text';
 import { importErrorText, parseImportFile, type ImportFile, type Names } from './import-file';
 import type { CmsMessages } from './messages';
 
@@ -110,6 +111,11 @@ function placeOf(text: string, path: string): Pick<Problem, 'line' | 'where'> {
 export function refusalProblems(text: string, state: ImportState, m: CmsMessages): Problem[] {
   if (state.existing) return state.existing.map((e) => ({ ...placeOf(text, e.path), text: `${m.imports.existing} ${e.name}` }));
   if (state.tooLongBy !== undefined) return (state.errors ?? []).map((e) => ({ ...placeOf(text, e.path), text: `${m.lessonTooLong} ${state.tooLongBy}` }));
-  if (state.errors) return state.errors.map((e) => ({ ...placeOf(text, e.path), text: m.imports.refused, ...(e.message === undefined ? {} : { reason: e.message }) }));
+  if (state.errors) {
+    return state.errors.map((e) => ({
+      ...placeOf(text, e.path),
+      ...(e.placeholder !== undefined ? { text: placeholderText(m, e.placeholder) } : { text: m.imports.refused, ...(e.message === undefined ? {} : { reason: e.message }) }),
+    }));
+  }
   return [{ text: state.error === 'CONFLICT' ? m.imports.existing : state.error === 'INTERNAL' ? m.imports.noAnswer : Object.hasOwn(m.errors, state.error ?? '') ? (m.errors[state.error ?? ''] as string) : m.failed }];
 }

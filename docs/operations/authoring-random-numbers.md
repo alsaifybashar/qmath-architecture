@@ -88,6 +88,6 @@ Many combinations together with many long expressions can also be too much. The 
 
 ## When you change or publish it
 
-- **Editing** shows the lines in **Random numbers** again. If you empty the field, the question becomes an ordinary one: remove every `{{ }}` and write a fixed answer key.
+- **Editing** shows the lines in **Random numbers** again. If you empty the field, the question becomes an ordinary one: remove every `{{ }}` and write a fixed answer key. The console checks this: without random numbers, a numeric or symbolic question with a name in double braces, such as `{{a}}`, is not saved, and the page names it. This also stops LaTeX such as `\frac{{x}}{2}`: write `\frac{x}{2}`. An expression such as `{{a*b}}` is not found, so remove those yourself.
 - **An exercise cannot have random numbers for now**, and **Use as exercise** is refused for a question that has them.
 - **A student who has started an exam keeps the numbers** and the question as they were at the start, also when you publish a new version.

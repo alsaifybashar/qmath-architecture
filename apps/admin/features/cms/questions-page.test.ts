@@ -97,6 +97,17 @@ describe('SaveError', () => {
     expect(html).toContain('<li>Lösning (svenska)<span lang="en">: No HTML</span></li><li>Svarsalternativ</li><li>AI-bedömningsmall</li><li>newField</li>');
   });
 
+  it.each([
+    ['en', 'Solution (Swedish): {{a}} gets a number only from the field &quot;Random numbers&quot;', 'Fill in the field, or write single braces: {a}'],
+    ['sv', 'Lösning (svenska): {{a}} får ett tal bara från fältet ”Slumptal”', 'Fyll i fältet, eller skriv enkla klamrar: {a}'],
+  ])('names a {{a}} without random numbers and both ways out (%s)', async (lang, start, end) => {
+    locale = lang;
+    const html = await show({ error: 'VALIDATION_FAILED', errors: [{ path: 'solution.sv', message: 'english', placeholder: '{{a}}' }] });
+    expect(html).toContain(`<li>${start}`);
+    expect(html).toContain(`${end}</li>`);
+    expect(html).not.toContain('english');
+  });
+
   it('says how much to cut from a lesson that is too long, and nothing without an error', async () => {
     expect(await show({ error: 'VALIDATION_FAILED', errors: [{ path: 'body', message: 'x' }], tooLongBy: 312 })).toContain('Characters to cut: 312');
     expect(await show({})).toBe('');

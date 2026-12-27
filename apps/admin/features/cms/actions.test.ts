@@ -525,7 +525,11 @@ describe('saveQuestion', () => {
       expect(await show({ solutionSv: 'Det är {{c}}.' })).toEqual([{ path: 'solution.sv', message: 'Unknown name "c"' }]);
       expect(await show({ variables: 'a = 2 to 9\nb = 5 to 1' })).toContainEqual({ path: 'Random numbers (b)', field: 'variables', message: expect.stringContaining('max at least min') as string });
       expect(await show({ answerKey: '2a' })).toContainEqual({ path: 'answerKey', message: 'Expected an operator before "a"' });
-      expect(await show({ variables: '' })).toEqual([{ path: 'Random numbers: Write at least one random number, such as "a = 2 to 9".', field: 'variables' }]);
+      const none = { path: 'Random numbers: Write at least one random number, such as "a = 2 to 9".', field: 'variables' };
+      expect(await show({ variables: '', stemEn: 'Compute 4.', stemSv: 'Beräkna 4.' })).toEqual([none]);
+      const left = await show({ variables: '' });
+      expect(left).toMatchObject([none, { path: 'stem.en', placeholder: '{{a}}' }, { path: 'stem.sv', placeholder: '{{a}}' }]);
+      expect(left.map(formField)).toEqual(['variables', 'stemEn', 'stemSv']);
       expect((await show({ variables: 'a = 1 to 2\n'.repeat(500) })).length).toBeLessThanOrEqual(20);
       expect(calls).toEqual([]);
     });
