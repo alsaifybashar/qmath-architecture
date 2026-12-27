@@ -20,6 +20,10 @@ export interface LessonMessages {
   /** The list of a lesson's headings. */
   contents: string;
   askTutor: string;
+  /** The section with questions from the lessons before this one. */
+  earlier: string;
+  earlierNote: string;
+  fromLesson: (title: string) => string;
   nextLesson: (title: string) => string;
   lessonCount: (total: number) => string;
   lessonsDone: (done: number, total: number) => string;
@@ -55,6 +59,9 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     chapters: 'Chapters',
     contents: 'In this lesson',
     askTutor: 'Ask the tutor about this lesson',
+    earlier: 'Do you still remember?',
+    earlierNote: 'Questions from the lessons before this one. They are only for you: nothing is saved or counted.',
+    fromLesson: (title) => `From the lesson ${title}`,
     nextLesson: (title) => `Next: ${title}`,
     lessonCount: (total) => (total === 1 ? '1 lesson' : `${total} lessons`),
     lessonsDone: (done, total) => `${done} of ${total} ${total === 1 ? 'lesson' : 'lessons'} done`,
@@ -87,6 +94,9 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     chapters: 'Kapitel',
     contents: 'I den här lektionen',
     askTutor: 'Fråga handledaren om den här lektionen',
+    earlier: 'Kommer du fortfarande ihåg?',
+    earlierNote: 'Frågor från lektionerna före den här. De är bara till för dig: inget sparas eller räknas.',
+    fromLesson: (title) => `Från lektionen ${title}`,
     nextLesson: (title) => `Nästa: ${title}`,
     lessonCount: (total) => (total === 1 ? '1 lektion' : `${total} lektioner`),
     lessonsDone: (done, total) => `${done} av ${total} ${total === 1 ? 'lektion klar' : 'lektioner klara'}`,
