@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(13);
 
 create function pg_temp.credit(p_entry text, p_user text, p_day date, p_points integer) returns void language sql as $$
   insert into gamification.ledger (entry_id, user_id, source_event_id, source, points, earned_on)
@@ -37,6 +37,9 @@ values ('01J7GM0S00000000000000000C', '2027-01-04', 'winter', 50, 70);
 select pg_temp.credit('01J7GM0R0000000000000000D1', '01J7GM0S00000000000000000D', '2027-01-04', 10);
 insert into gamification.islands (user_id, week_start, biome, xp, xp_per_level)
 values ('01J7GM0S00000000000000000D', '2027-01-04', 'winter', 280, 40);
+-- E: has a goal, and older code wrote the first row of the week.
+select pg_temp.credit('01J7GM0R0000000000000000E1', '01J7GM0S00000000000000000E', '2027-01-04', 10);
+insert into gamification.goals (user_id, daily_xp) values ('01J7GM0S00000000000000000E', 70);
 
 -- `updated_at` tells which islands the rebuild writes.
 alter table gamification.islands disable trigger islands_updated_at;
@@ -47,6 +50,8 @@ select lives_ok($$select gamification.rebuild_islands()$$, 'the rebuild runs');
 -- The biomes are what biomeOf gives for this student and week (packages/modules/src/gamification/domain/island.ts).
 select is(pg_temp.islands('01J7GM0S00000000000000000A'), '2026-12-28 crystal 30/40, 2027-01-04 mountain 3/40',
   'rows without an island get one for each week with XP, with the goal 40');
+select is(
+  (select xp_per_level::integer from gamification.islands where user_id = '01J7GM0S00000000000000000E'), 70, 'or with the goal of the student');
 select is(pg_temp.islands('01J7GM0S00000000000000000B'), '2027-01-04 autumn 60/20', 'an island that was right is not counted twice');
 select is((select reviewed_at from gamification.islands where user_id = '01J7GM0S00000000000000000B'), '2027-01-11T08:00:00Z'::timestamptz, 'and stays reviewed');
 select is(pg_temp.islands('01J7GM0S00000000000000000C'), '2027-01-04 winter 80/70', 'a half island gets its missing XP and keeps its goal and biome');

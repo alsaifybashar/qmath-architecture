@@ -61,7 +61,7 @@ export async function growIsland(tx: Sql, study: Study, points: number): Promise
 }
 
 /** Closes an open focus session at `now` or at its end, whichever is first, and pays for it. Call under `repo.lock`. */
-export async function settleFocus(tx: Sql, userId: string, session: FocusRow, now: number): Promise<{ minutes: number; xp: number }> {
+export async function settleFocus(tx: Sql, userId: string, session: FocusRow, now: number, correlationId: string): Promise<{ minutes: number; xp: number }> {
   const end = Math.min(now, session.ends_at.getTime());
   const minutes = Math.max(0, Math.floor((end - session.started_at.getTime()) / 60_000));
   const study: Study = { userId, day: stockholmDate(end), now };
@@ -76,7 +76,6 @@ export async function settleFocus(tx: Sql, userId: string, session: FocusRow, no
     ...(session.topic_id === null ? {} : { topics: [session.topic_id] }),
   });
   const levelChanged = await growIsland(tx, study, paid?.points ?? 0);
-  // The routes that settle a session do not pass their correlation ID, so the event starts a new one.
-  if (levelChanged) await emitCityLevelChanged(tx, levelChanged, { correlationId: ulid(now) });
+  if (levelChanged) await emitCityLevelChanged(tx, levelChanged, { correlationId });
   return { minutes, xp: paid?.points ?? 0 };
 }

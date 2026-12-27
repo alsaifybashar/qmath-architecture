@@ -377,7 +377,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 | Supabase compute | Small (2 GB) at launch; Medium or Large near 10k students | Platform owner |
 | Postgres connections | Supavisor transaction pooling for serverless functions | Platform owner |
 | Vercel function concurrency | Fluid compute, Pro limits; spend limit set in Vercel Spend Management | Platform owner |
-| Vercel Firewall | Rate limits per route: `/api/profile/*` 600 (a class of 30 behind one address, where each return to a tab asks `/me`), `/api/tutor/*` 150, `/api/exams/*/submit*` 100, `/api/analytics/*` 600, iCal 600 per 5 min per IP | Platform owner |
+| Vercel Firewall | Rate limits per route: `/api/profile/*` 100, `/api/tutor/*` 150, `/api/exams/*/submit*` 100, `/api/analytics/*` 600, iCal 600 per 5 min per IP | Platform owner |
 | Bedrock TPM/RPM per `eu.` profile | Sized per route before launch (ADR-0035 method) | Tutor owner |
 | Resend sending quota | Plan sized to reminders and digests | Notifications owner |
 

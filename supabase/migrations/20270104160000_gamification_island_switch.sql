@@ -18,7 +18,7 @@ begin
          -- As `biomeOf` in packages/modules/src/gamification/domain/island.ts.
          (array['tropical', 'winter', 'volcano', 'crystal', 'mountain', 'autumn'])[
            1 + ((w.week - date '1970-01-01') / 7 + (select sum(ascii(c)) from regexp_split_to_table(w.user_id, '') as c)) % 6],
-         40, w.xp
+         coalesce((select g.daily_xp from gamification.goals as g where g.user_id = w.user_id), 40), w.xp
   from (
     select user_id, earned_on - (extract(isodow from earned_on)::integer - 1) as week, sum(points)::integer as xp
     from gamification.ledger group by 1, 2 having sum(points) > 0

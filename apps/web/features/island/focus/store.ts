@@ -24,6 +24,8 @@ interface State {
   result?: (FocusResult & { sessionId: string }) | undefined;
   /** After a right answer: XP is on its way, the island got that many, or none came. */
   xp?: 'coming' | 'none' | number | undefined;
+  /** Goes up when the student comes back and may be another one: what else the page shows must be read again. */
+  returns?: number | undefined;
 }
 
 const PATH = '/gamification/v1';
@@ -122,7 +124,7 @@ export function knowStudent(id: string | undefined) {
 /**
  * Back in the tab: a session can have started or ended elsewhere, and another student can have signed in. Only the server
  * knows who it is. `/me` is not asked on every page load, because a class can share its rate limit (README §8). An
- * unknown student is no proof of another: then the report below replaces what is shown.
+ * unknown student is no proof of another: then what is read again replaces what is shown.
  */
 export async function reopenStudy() {
   const who = await me();
@@ -132,6 +134,7 @@ export async function reopenStudy() {
     const mine = await ask(`/focus-sessions/${encodeURIComponent(state.result.sessionId)}/end`, { method: 'POST' });
     if (!mine.ok && mine.problem.status === 404) set({ result: undefined });
   }
+  if (student === undefined) set({ returns: (state.returns ?? 0) + 1 });
   if (who.ok) {
     if (student !== undefined && student !== who.body.userId) clear();
     student = who.body.userId;

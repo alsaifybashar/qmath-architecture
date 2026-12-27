@@ -65,7 +65,7 @@ function WeekProgress({ island, m }: { island: Island; m: IslandMessages }) {
 export function IslandPage({ locale }: { locale: Locale }) {
   const m = islandMessages(locale);
   const d = dashboardMessages(locale);
-  const { island, failure } = useStudy();
+  const { island, failure, returns = 0 } = useStudy();
   const { biome, weekStart: week, topics: studied } = island ?? {};
   const [shownLevel, setShownLevel] = useState<number>();
   const [chosen, setChosen] = useState<string>();
@@ -75,8 +75,8 @@ export function IslandPage({ locale }: { locale: Locale }) {
 
   const statuses = useModuleStatuses();
   const settled = useConfigSettled();
-  // New XP or focus time changes the numbers of the cards too.
-  const version = island && `${island.today.date} ${island.today.xp} ${island.today.focusMin}`;
+  // New XP or focus time changes the numbers of the cards too, and so can another student.
+  const version = island && `${returns} ${island.today.date} ${island.today.xp} ${island.today.focusMin}`;
   const { answer: progress } = useAnswer<Progress>('/gamification/v1/progress', island !== undefined, version);
   const { answer: habits } = useAnswer<Habits>('/planner/v1/habits', island !== undefined && settled && isAvailable(statuses, 'planner'), version);
 

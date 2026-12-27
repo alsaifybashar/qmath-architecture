@@ -43,6 +43,10 @@ let date: number | undefined;
 let asked: string[];
 let user: string | undefined;
 let noMe: boolean;
+/** The answers behind the cards of the days; none is a 500. */
+let days: { date: string; xp: number; focusMin: number }[] | undefined;
+let streak: number | undefined;
+let slowCards: boolean;
 const ME = 'GET /api/profile/v1/me';
 const count = (request: string) => asked.filter((a) => a === request).length;
 const ISLAND = 'GET /api/gamification/v1/island';
@@ -91,6 +95,8 @@ beforeEach(() => {
   asked = [];
   user = 'U1';
   noMe = false;
+  days = streak = undefined;
+  slowCards = false;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const request = `${init.method ?? 'GET'} ${url}`;
     asked.push(request);
@@ -105,6 +111,9 @@ beforeEach(() => {
     if (url.endsWith('/catalog.json')) return Response.json({ locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Derivatives' }] }] });
     if (url.endsWith('/lessons/L/exercises')) return Response.json({ items: [{ exerciseId: 'E', type: 'numeric', stem: 'Stem' }, { exerciseId: 'E2', type: 'numeric', stem: 'Stem' }] });
     if (url.endsWith('/attempts')) return Response.json({ correct: !String(init.body).includes('9'), score: 1, maxScore: 1, solution: 'S' });
+    if (slowCards && /progress$|habits$/.test(url)) return new Promise<Response>(() => undefined);
+    if (url.endsWith('/gamification/v1/progress')) return days ? Response.json({ days, topics: [] }) : new Response(null, { status: 500 });
+    if (url.endsWith('/habits')) return streak ? Response.json({ days: [], currentStreak: streak, longestStreak: streak }) : new Response(null, { status: 500 });
     return new Response(null, { status: 404 });
   }));
 });
@@ -307,6 +316,45 @@ describe('the focus timer', () => {
     user = 'U3';
     await back();
     expect(document.querySelector('.qm-island-card')).not.toBeNull();
+  });
+
+  const cards = () => document.querySelector('.qm-island-days')?.textContent ?? '';
+  const SHOWN = /61 XP.*9 study days/;
+  const showCards = async () => {
+    [days, streak] = [[{ date: '2027-01-05', xp: 61, focusMin: 17 }], 9];
+    await show(<IslandPage locale="en" />);
+    expect(cards()).toMatch(SHOWN);
+  };
+
+  it('takes the cards of the days away at once when a known student is followed by another', async () => {
+    await showCards();
+    await back();
+    expect(cards()).toMatch(SHOWN);
+    user = 'U2';
+    slowCards = true;
+    await back();
+    expect(text()).toContain(m.focusHeading);
+    expect(cards()).toBe('');
+  });
+
+  it('reads the cards again when an unknown student comes back, also when the island has the same numbers', async () => {
+    island = { ...week, xp: 0, level: 1, topics: [], today: { ...week.today, xp: 0, focusMin: 0 } };
+    await showCards();
+    user = 'U2';
+    [days, streak] = [[], 2];
+    await back();
+    expect(cards()).toContain('2 study days');
+    expect(cards()).not.toMatch(/61 XP|9 study days/);
+  });
+
+  it('keeps the cards of a student when they cannot be read again', async () => {
+    await showCards();
+    days = streak = undefined;
+    noMe = true;
+    await back();
+    island = { ...week, xp: 103, today: { ...week.today, xp: 25 } };
+    await back();
+    expect(cards()).toMatch(SHOWN);
   });
 
   it('keeps what a student has when it is not known who it is', async () => {

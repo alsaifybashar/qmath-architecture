@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { signIn } from '../profile/support.js';
-import { call, consumerFor, contractErrors, emptyQueue, event, gamificationApi, id, outbox, send } from './support.js';
+import { call, consumerFor, contractErrors, corr, emptyQueue, event, gamificationApi, id, outbox, send } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -128,7 +128,9 @@ describe.skipIf(url === undefined)('islands against Postgres', () => {
       const session = await call(w.at(-3 * MIN).startFocusSession, '/focus-sessions', { token: t, body: { minutes: 15 } });
       const params = { sessionId: (session.body as { sessionId: string }).sessionId };
       for (let i = 0; i < 2; i++) await call(w.at(0).endFocusSession, '/x', { method: 'POST', token: t, params });
-      expect((await outbox(w.owner, 'city.level.changed', w.a.uid)).map((e) => e.data)).toEqual([{ userId: w.a.uid, previousLevel: 6, level: 7 }]);
+      const told = await outbox(w.owner, 'city.level.changed', w.a.uid);
+      expect(told.map((e) => e.data)).toEqual([{ userId: w.a.uid, previousLevel: 6, level: 7 }]);
+      expect(told[0]?.meta.correlationId).toBe(corr.correlationId);
     } finally {
       await w.rollback();
     }
