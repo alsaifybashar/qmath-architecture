@@ -52,6 +52,12 @@ const reads = async (api: ExamsApi, token: string, exerciseId = EXERCISE) => {
   const attemptId = history.items[0]?.attemptId as string;
   return [history.items[0], latest.items.find((i) => i.exerciseId === exerciseId), (await call(api.getExerciseAttempt, '', { token, params: { attemptId } })).body];
 };
+/** A promise that the test resolves. */
+const signal = () => {
+  let resolve = (): void => undefined;
+  const promise = new Promise<undefined>((done) => (resolve = () => done(undefined)));
+  return { promise, resolve: () => resolve() };
+};
 const recordingGrader = () => {
   const asked: GradeRequest[] = [];
   const grader: SymbolicGrader = { available: () => true, grade: async (r) => (asked.push(r), { verdict: 'CORRECT', reason: null }) };
@@ -225,13 +231,10 @@ describe.skipIf(url === undefined)('an exercise with random numbers (LRN-04c)', 
       const few = { ...RANDOM_SYMBOLIC, variables: [{ name: 'a', min: 2, max: 3, step: 1 }, { name: 'b', min: 2, max: 2, step: 1 }] };
       /** A tab whose answer is stored only after `finish`, because it waits for the grader. */
       const waitingTab = (exerciseId: string, draw: string) => {
-        let finish = () => undefined as void;
-        const gate = new Promise<void>((resolve) => (finish = resolve));
-        let reached = () => undefined as void;
-        const waiting = new Promise<void>((resolve) => (reached = resolve));
-        const grader: SymbolicGrader = { available: () => true, grade: async () => (reached(), await gate, { verdict: 'CORRECT', reason: null }) };
+        const [gate, waiting] = [signal(), signal()];
+        const grader: SymbolicGrader = { available: () => true, grade: async () => (waiting.resolve(), await gate.promise, { verdict: 'CORRECT', reason: null }) };
         const done = submit(examsApi(db, NOW_MS, true, grader), t, { answer: 'x', draw }, exerciseId);
-        return { waiting: Promise.race([waiting, done]), finish: () => (finish(), done) };
+        return { waiting: Promise.race([waiting.promise, done]), finish: () => (gate.resolve(), done) };
       };
       // With two possible texts, half of the exercises would change numbers if a draw depended on the newest attempt.
       for (let n = 0; n < 16; n++) {
