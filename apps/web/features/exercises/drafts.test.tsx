@@ -308,14 +308,18 @@ describe('a lesson while the student is not known', () => {
     me = { status: 503 };
     const tab = await lesson();
     await after(10_000);
-    const asked: number[] = [];
-    for (let s = 0; s < 240; s++) {
-      const before = meCalls();
-      await type(tab, `x+${s}`);
-      if (meCalls() > before) asked.push(s);
-      await after(1_000);
+    expect(meCalls()).toBe(3);
+    await type(tab, 'x');
+    expect(meCalls()).toBe(4);
+    // Typing just before the end of each wait asks nothing and does not make the wait longer.
+    for (const [i, seconds] of [3, 6, 12, 24, 48, 60, 60].entries()) {
+      await after(seconds * 1_000 - 1);
+      await type(tab, `x+${i}`);
+      expect(meCalls()).toBe(4 + i);
+      await after(1);
+      await type(tab, `x+${i}+1`);
+      expect(meCalls()).toBe(5 + i);
     }
-    expect(asked).toEqual([0, 3, 9, 21, 45, 93, 153, 213]);
   });
 
   it('works and touches nothing when nobody can say who it is', async () => {
