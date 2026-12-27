@@ -215,6 +215,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
 
     let locales: Locale[] = [];
     let contextPackKey: string | undefined;
+    let topicIds = job.topic_ids;
     if (job.action === 'publish') {
       // An exam question has both locales at one version (ADR-0045); a lesson version has one.
       const { rows: versions } = await tx.query<{ locale: Locale; status: string; body: Record<string, unknown> }>(
@@ -223,6 +224,8 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       );
       if (versions.length === 0 || versions.some((v) => v.status !== 'approved')) throw new PublishRejected('VERSION_NOT_APPROVED');
       locales = versions.map((v) => v.locale);
+      // A lesson version has no topics of its own, and neither has a question's version saved before LRN-18: the item keeps its topics.
+      topicIds = (versions[0]?.body['topicIds'] as string[] | undefined) ?? job.topic_ids;
       let question: QuestionPackRow | undefined;
       if (GRADED_ITEM_TYPES.includes(job.item_type)) {
         const { rows: questions } = await tx.query<QuestionPackRow>(
@@ -244,7 +247,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
         questionId: job.question_id,
         courseId: job.course_id,
         premium: job.premium,
-        topicIds: job.topic_ids,
+        topicIds,
         version: job.version,
         bodies: Object.fromEntries(versions.map((v) => [v.locale, v.body])),
         ...(question ? { question } : {}),
@@ -261,14 +264,15 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
         [job.item_id, job.version, artifacts.contentHash, contextPackKey ?? null],
       );
       // `published_version` stays in step until the contract migration drops it. An exercise moved to another lesson takes
-      // the position saved with that version now (ADR-0049).
+      // the position saved with that version now (ADR-0049), and a question's item its topics.
       await tx.query(
         `update content.items set published_version = $2, unpublished_at = null,
            published_version_en = case when 'en' = any($3) then $2 else published_version_en end,
            published_version_sv = case when 'sv' = any($3) then $2 else published_version_sv end,
-           position = coalesce((select (body ->> 'position')::int from content.item_versions where item_id = $1 and version = $2 limit 1), position)
+           position = coalesce((select (body ->> 'position')::int from content.item_versions where item_id = $1 and version = $2 limit 1), position),
+           topic_ids = $4
          where id = $1`,
-        [job.item_id, job.version, locales],
+        [job.item_id, job.version, locales, topicIds],
       );
     } else {
       // The admin port already set `unpublished_at` and emitted content.unpublished. Both locales go offline, so
@@ -294,7 +298,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
           itemId: job.item_id,
           version: job.version,
           courseId: job.course_id,
-          topicIds: job.topic_ids,
+          topicIds,
           locales,
           ...(contextPackKey ? { contextPackKey } : {}),
           publishJobId: jobId,
