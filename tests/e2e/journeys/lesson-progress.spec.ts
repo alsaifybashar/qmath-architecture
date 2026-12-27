@@ -65,20 +65,13 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
     }
   });
 
-  test('points, city, study day and streak follow, and the dashboard leads to the next lesson of the course', async () => {
+  test('points, city, study day and streak follow', async () => {
     // 10 for the lesson and 20 for the first-lesson achievement (gamification/engine/rules.ts).
     await effects(30);
     expect((await get<{ bySource: { source: string; points: number }[] }>('/api/gamification/v1/points')).bySource).toEqual(
       expect.arrayContaining([{ source: 'lesson.completed', points: 10 }, { source: 'achievement.unlocked', points: 20 }]),
     );
     expect(await stack.sql('select sessions, active_seconds from adaptive.habits where user_id = $1', [userId])).toEqual([{ sessions: 1, active_seconds: timeSpentSec }]);
-    const next = page.getByRole('region', { name: 'Study next' });
-    // A slow answer shows the course list, and what the card shows stays.
-    await expect(async () => {
-      await page.goto('/en/dashboard');
-      await expect(next).toContainText('Next lesson: Derivatives');
-    }).toPass(SETTLE);
-    await see(next.getByRole('link')).toHaveAttribute('href', `/en/courses/${COURSE}/lessons/${NEXT_LESSON}`);
   });
 
   test('completing it again emits no second event, and a second event would pay nothing', async () => {

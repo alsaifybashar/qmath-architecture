@@ -1,6 +1,6 @@
 import { MaintenanceChecker, createIdempotencyRunner, problems } from '@qmath/server';
 import type { HttpResult, IdempotencyRecord, IdempotencyStore } from '@qmath/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeDb } from '../../fake-db.test-helper.js';
 import { contractErrors } from './contract.test-helper.js';
 import { createAdaptiveApi } from './handlers.js';
@@ -16,7 +16,7 @@ const recRow = { recommendation_id: REC, item_type: 'lesson', item_id: ITEM, rea
 
 type Responder = (text: string, values: readonly unknown[]) => unknown[] | Error | undefined;
 
-function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined; order?: readonly string[] | Error } = {}) {
+function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined; order?: readonly string[] | Error | Promise<string[]> } = {}) {
   const { db, calls } = fakeDb((text, values) => respond(text, values) ?? []);
   const orderReads: string[] = [];
   const errors: unknown[][] = [];
@@ -246,6 +246,33 @@ describe('POST /v1/practice-sets', () => {
     expect(await pick([ITEM, REC])).toEqual({ itemIds: [ITEM, REC], errors: [] });
     const down = new Error('content is down');
     expect(await pick(down)).toEqual({ itemIds: [REC, ITEM], errors: [[down, 'corr-0001-test']] });
+  });
+
+  it('goes on by ID after 1.5 s without the order of the course, also when that read fails later', async () => {
+    vi.useFakeTimers();
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      let fail: (error: Error) => void = () => undefined;
+      const failsLate = new Promise<string[]>((_, reject) => (fail = reject));
+      for (const order of [new Promise<string[]>(() => undefined), failsLate]) {
+        const { api, errors } = setup((text, values) => (text.includes('adaptive.mastery') ? [] : world()(text, values)), { order });
+        let settled = false;
+        const answer = call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, size: 5 } }).finally(() => (settled = true));
+        await vi.advanceTimersByTimeAsync(1_400);
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(200);
+        expect((await answer).result?.body).toEqual({ itemIds: [REC, ITEM], unattemptedCount: 2 });
+        expect(errors).toEqual([[expect.objectContaining({ message: 'the course order took longer than 1500 ms' }), 'corr-0001-test']]);
+      }
+      vi.useRealTimers();
+      fail(new Error('content is down'));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+      vi.useRealTimers();
+    }
   });
 
   it.each([{ topicId: TOPIC }, { focus: 'mixed' }])('does not read the order of the course for %o', async (choice) => {
