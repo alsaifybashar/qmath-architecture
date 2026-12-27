@@ -91,7 +91,7 @@ const templateSchema = z.strictObject({
 const importVersion = versionSchema.pick({ body: true, widgets: true });
 const importStem = z.string().trim().min(1);
 const importQuestionSchema = questionSchema
-  .pick({ answerKey: true, solution: true, tolerance: true, units: true, options: true })
+  .pick({ answerKey: true, solution: true, variables: true, tolerance: true, units: true, options: true })
   .extend({ type: questionType.exclude(['aiGraded']), stem: z.strictObject({ en: importStem, sv: importStem }), topics: z.array(names).min(1).max(20) });
 const importSchema = z
   .strictObject({

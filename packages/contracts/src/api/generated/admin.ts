@@ -1111,7 +1111,7 @@ export interface components {
             en: string;
             sv: string;
         };
-        /** @description As QuestionWrite, with topic names for `topicIds`. aiGraded is refused. */
+        /** @description As QuestionWrite, with topic names for `topicIds`. aiGraded is refused, and so are `variables` in an exercise. */
         CmsImportQuestion: {
             /** @description As QuestionWrite.answerKey. */
             answerKey: unknown;
@@ -1124,6 +1124,7 @@ export interface components {
             /** @enum {string} */
             type: "mc" | "tf" | "numeric" | "symbolic";
             units?: string;
+            variables?: components["schemas"]["QuestionVariables"];
         };
         /** @description What one import created. */
         CmsImportResult: {

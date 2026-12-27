@@ -282,7 +282,7 @@ describe('CMS routes', () => {
     const imported = { type: 'tf', stem: name, answerKey: true, topics: [name] };
     const lesson = { title: name, chapter: name, versions: { en: { body: 'x' }, sv: { body: 'x', widgets: [{ type: 'steps' }] } } };
     const send = async (body: object) => (await invoke(api.importCmsFile, req(`/courses/${COURSE}/import`, 'POST', body), args({ courseId: COURSE }))).status;
-    const file = { lesson, exercises: [imported], examQuestions: [imported], examTemplate: { title: name, durationSec: 60, questionCount: 1, passRatio: 0.5 } };
+    const file = { lesson, exercises: [imported], examQuestions: [imported, { ...imported, type: 'numeric', answerKey: 'a+1', variables: [{ name: 'a', min: 2, max: 9, step: 1, exclude: [5] }] }], examTemplate: { title: name, durationSec: 60, questionCount: 1, passRatio: 0.5 } };
     expect(await send({ ...file, lesson: { ...lesson, title: { en: ' Limits ', sv: 'Gränsvärden' } } })).toBe(201);
     expect(portCalls).toEqual([['importFile', COURSE, file]]);
     expect(audits.some((a) => a.action === 'cms.course.import' && a.targetType === 'course' && a.targetId === COURSE)).toBe(true);
@@ -293,6 +293,7 @@ describe('CMS routes', () => {
       { examQuestions: [{ ...imported, topics: [] }] },
       { examQuestions: [0, 1, 2].map((q) => ({ ...imported, topics: Array.from({ length: 17 }, (_, i) => ({ en: `T${q}-${i}`, sv: `Ä${q}-${i}` })) })) },
       { examQuestions: [{ ...imported, topicIds: [QID] }] },
+      { examQuestions: [{ ...imported, variables: [{ name: 'a', min: 2 }] }] },
       { examQuestions: [{ ...imported, stem: { en: ' ', sv: 'x' } }] },
       { lesson: { ...lesson, versions: { en: { body: 'x' } } } },
     ]) expect(await send(bad)).toBe(400);

@@ -4,7 +4,7 @@ For the maths teachers who write the course. A numeric or symbolic exam question
 
 The [authoring guide](authoring-guide.md) holds the rules for all questions. This page adds the rules that apply **only to questions with random numbers**. They are stricter, because a formatting sign could hide a number or a minus sign.
 
-For now it works only in exam questions that you write in the form of the admin console. It does not work in exercises or in course files.
+For now it works only in exam questions, written in the form of the admin console or in a [course file](#in-a-course-file). It does not work in exercises.
 
 ## How to do it
 
@@ -23,6 +23,29 @@ For now it works only in exam questions that you write in the form of the admin 
 6. Press **Save question**. The page of the question shows examples to the reviewer too.
 
 The console tries **every** combination of the numbers, not only the three it shows. If one of them does not work, it names the numbers, for example "Undefined for a = 5".
+
+## In a course file
+
+Add the field `Random numbers` to an `=== Exam question ===` section, before the solutions. It has the same lines as the form:
+
+````text
+=== Exam question ===
+Type: numeric
+Topics: Deriveringsregler / Differentiation rules
+Question (sv): Låt $f(x) = x^3 + {{b}}x$. Beräkna $f'({{a}})$.
+Question (en): Let $f(x) = x^3 + {{b}}x$. Calculate $f'({{a}})$.
+Random numbers:
+a = 2 to 5
+b = -4 to 6 not 0
+Answer key: 3*a^2 + b
+Solution (sv): Derivatan är $f'(x) = 3x^2 + {{b}}$, så $f'({{a}}) = {{3*a^2 + b}}$.
+Solution (en): The derivative is $f'(x) = 3x^2 + {{b}}$, so $f'({{a}}) = {{3*a^2 + b}}$.
+````
+
+- A file can have at most 10 questions with random numbers. Put more in another file.
+- Before you import, the page shows the random numbers of each question in its list. A dash means that it has none.
+- The import tries every combination, as the form does. If one question is refused, nothing in the file is imported, and the page names the line, the question and the field.
+- To see examples after the import, open the question in the question bank and press **Show examples**.
 
 ## A numeric example
 

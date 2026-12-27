@@ -87,7 +87,10 @@ describe('the sample course', () => {
       { type: 'tf', topics: [APPLICATIONS], answerKey: true },
       { type: 'numeric', topics: [RULES], answerKey: 1.359, tolerance: 0.01 },
       { type: 'symbolic', topics: [RULES], answerKey: 'sin(x)+x*cos(x)' },
-      { type: 'numeric', topics: [RULES, APPLICATIONS], answerKey: 9, units: 'm/s' },
+      {
+        type: 'numeric', topics: [RULES, APPLICATIONS], answerKey: '3*c^2-2*a*c+b', units: 'm/s',
+        variables: [{ name: 'a', min: 2, max: 6, step: 1 }, { name: 'b', min: 2, max: 9, step: 1 }, { name: 'c', min: 2, max: 5, step: 1 }],
+      },
     ]);
   });
 
@@ -260,6 +263,44 @@ describe('questions', () => {
     const source = repo('services/grader/api/grade.py');
     const names = [...source.matchAll(/^FUNCTIONS (?:= \{.*?in \(([^)]*)\)|\|= \{(.*?)\}$)/gms)].flatMap(([, a, b]) => [...(a ?? b ?? '').matchAll(/"(\w+)"/g)].map(([, name]) => name));
     expect(names.sort()).toEqual([...GRADER_FUNCTIONS].sort());
+  });
+});
+
+describe('random numbers', () => {
+  const A = { name: 'a', min: 2, max: 9, step: 1 };
+  const random = (type: string, ...lines: string[]) => question(type, 'Random numbers:', ...lines, 'Answer key: 3*a').replace('Fråga?', 'Vad är $3 \\cdot {{a}}$?');
+
+  it('reads several lines, with a key as text and names of several letters', () => {
+    const text = question('numeric', 'random numbers: a = 2 to 9', '', 'unit = -5 to 5 step 0.5 not 0, 1', 'Answer key: a*unit', 'Tolerance: 0.1');
+    expect(parsed(text).examQuestions?.[0]).toMatchObject({ answerKey: 'a*unit', tolerance: 0.1, variables: [A, { name: 'unit', min: -5, max: 5, step: 0.5, exclude: [0, 1] }] });
+    expect(parsed(random('numeric', 'a = 2 to 9')).examQuestions?.[0]?.stem.sv).toBe('Vad är $3 \\cdot {{a}}$?');
+    expect(parsed(question('numeric', 'Random numbers: a = 2 to 9', 'Answer key: 5')).examQuestions?.[0]?.answerKey).toBe('5');
+    expect(parsed(question('symbolic', 'Random numbers: ab = 2 to 9', 'Answer key: ab*x')).examQuestions?.[0]?.answerKey).toBe('ab*x');
+  });
+
+  it('a file without the field, or with an empty one, has none', () => {
+    for (const fields of [['Answer key: 2'], ['Random numbers:', '', 'Answer key: 2']]) {
+      const [q] = parsed(question('numeric', ...fields)).examQuestions ?? [];
+      expect(q?.answerKey).toBe(2);
+      expect(q).not.toHaveProperty('variables');
+    }
+  });
+
+  it.each([
+    ['lines that cannot be read', random('numeric', 'a = 2 to 9', '', 'b = 2 till 9', 'c = −5 to 5'), ['9 randomLine', '10 randomLine']],
+    ['a line on the field itself', question('numeric', 'Random numbers: 2 to 9', 'Answer key: a'), ['6 randomLine']],
+    ['the field after a solution', `${question('numeric', 'Answer key: 2')}\nRandom numbers: a = 2 to 9`, ['9 afterSolution']],
+    ['a misspelt field', question('numeric', 'Random number: a = 2 to 9', 'Answer key: 2'), ['6 misspeltField']],
+    ['a multiple-choice question', question('mc', 'Options:', '$1$', '$2$', 'Random numbers: a = 2 to 9', 'Answer key: $1$'), ['9 notForType']],
+    ['a true or false question', question('tf', 'Random numbers: a = 2 to 9', 'Answer key: true'), ['6 notForType']],
+    ['an exercise', `${lesson()}\n${random('numeric', 'a = 2 to 9').replace('Exam question', 'Exercise')}`, ['15 randomExercise']],
+    ['a widget beside a number', random('numeric', 'a = 2 to 9').replace('Question?', '{{a}} {{widget:0}}'), ['5 widgetPlace']],
+  ])('%s', (_name, text, expected) => expect(errors(text)).toEqual(expected));
+
+  it('takes 10 such questions in a file, and names the eleventh', () => {
+    const file = (n: number) => [...Array.from({ length: n }, () => random('numeric', 'a = 2 to 9')), question('tf', 'Answer key: true')].join('\n');
+    expect(parsed(file(10)).examQuestions).toHaveLength(11);
+    expect(errors(file(11))).toEqual(['106 randomCount']);
   });
 });
 

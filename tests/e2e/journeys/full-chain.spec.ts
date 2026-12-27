@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { freshTotp, signInAdmin, takeOffline } from '../support/admin.js';
 import { ADMIN_URL, SETTLE, WEB_URL, adminIsUp, hasLocalStack, localStack, postInternal, pump, webIsUp, type Stack } from '../support/stack.js';
@@ -23,6 +24,8 @@ const question = (section: string) => ({
   options: /\nOptions:\n([\s\S]*?)\nAnswer key: /.exec(section)?.[1]?.split('\n') ?? [],
   key: field(section, 'Answer key'),
   units: field(section, 'Units'),
+  random: /\nRandom numbers:\n([\s\S]*?)\nAnswer key: /.exec(section)?.[1] ?? '',
+  formulas: [...field(section, 'Question (en)').matchAll(/\$([^$]*)\$/g)].map((f) => f[1] ?? ''),
   stem: plain(field(section, 'Question (en)')),
   solution: plain(field(section, 'Solution (en)')),
 });
@@ -40,6 +43,22 @@ const LESSONS = ['lesson-1.txt', 'lesson-2.txt'];
 const TOPICS = [...new Set(LESSONS.flatMap((file) => sections(file, 'Exercise')).flatMap((q) => field(q, 'Topics').split(';').map((t) => t.split(' / ')[1]?.trim() ?? '')))].sort();
 /** One per lesson and language, one per question, and the exam. */
 const VERSIONS = 2 * 2 + sections('lesson-1.txt', 'Exercise').length + sections('lesson-2.txt', 'Exercise').length + EXAM_QUESTIONS.length + 1;
+
+/** The key for the numbers that this student got, read from the formulas on the page. */
+async function keyOf(scope: Locator, q: Question): Promise<string> {
+  if (!q.random) return q.key;
+  await see(scope.locator('annotation').first()).toBeAttached();
+  const shown = await scope.locator('annotation').allTextContents();
+  const numbers: Record<string, number> = {};
+  for (const formula of q.formulas) {
+    const names = [...formula.matchAll(/\{\{(\w+)\}\}/g)].map((n) => n[1] ?? '');
+    const written = new RegExp(`^${formula.split(/\{\{\w+\}\}/).map((t) => t.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('\\{(\\d+)\\}')}$`);
+    const values = shown.map((tex) => written.exec(tex)).find((found) => found !== null);
+    expect(values, `${formula} among ${shown.join(' ; ')}`).toBeDefined();
+    names.forEach((name, i) => (numbers[name] = Number(values?.[i + 1])));
+  }
+  return String(runInNewContext(q.key.replaceAll('^', '**'), numbers));
+}
 
 async function answer(scope: Locator, q: Question, value = q.key): Promise<void> {
   if (q.type === 'mc') return scope.locator(`input[type="radio"][value=${JSON.stringify(value)}]`).check();
@@ -121,6 +140,9 @@ test.describe('full chain: import → review → publish → lesson → exam →
       await expect(run).toBeVisible({ timeout: 2_000 });
     }).toPass(SETTLE);
     for (const name of FILES) await expect(author.getByRole('region', { name, exact: true })).toBeVisible();
+    const random = EXAM_QUESTIONS.filter((q) => q.random);
+    expect(random).toHaveLength(1);
+    await expect(author.getByRole('region', { name: 'exam-questions.txt', exact: true }).getByRole('row').filter({ hasText: random[0]?.stem ?? '' })).toContainText(random[0]?.random.split('\n')[0] ?? '');
     await run.click();
     await see(author.getByRole('status')).toHaveText(`Imported: ${FILES.length}.`);
   });
@@ -217,7 +239,10 @@ test.describe('full chain: import → review → publish → lesson → exam →
     await see(student).toHaveURL(/\/en\/exams\/[0-9A-Z]{26}$/);
     await see(student.getByRole('region', { name: all })).toHaveCount(EXAM_QUESTIONS.length);
     // The order is random per attempt, so each question is found by its text.
-    for (const q of EXAM_QUESTIONS) await answer(student.getByRole('region', { name: all }).filter({ hasText: q.stem }), q);
+    for (const q of EXAM_QUESTIONS) {
+      const shown = student.getByRole('region', { name: all }).filter({ hasText: q.stem });
+      await answer(shown, q, await keyOf(shown, q));
+    }
     await see(student.getByText('All answers saved')).toBeVisible();
     await student.getByRole('button', { name: 'Submit exam' }).click();
     await see(student).toHaveURL(/\/en\/exams\/[0-9A-Z]{26}\/result$/);

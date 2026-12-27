@@ -154,6 +154,8 @@ describe('importFile', () => {
     expect(await importFile(ID, file)).toEqual({ error: 'VALIDATION_FAILED', errors: [{ path: 'x', message: 'y' }], ref: 'corr-1' });
     expect(await importFile('../x', file)).toEqual({ error: 'VALIDATION_FAILED' });
     expect(calls).toHaveLength(3);
+    replies = [{ ok: false, status: 400, code: 'VALIDATION_FAILED', extra: { errors: Array.from({ length: 21 }, () => ({ path: 'x', message: 'y' })) } }];
+    expect((await importFile(ID, file)).errors).toHaveLength(20);
   });
 });
 

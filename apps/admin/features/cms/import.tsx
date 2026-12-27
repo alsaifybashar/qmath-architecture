@@ -8,6 +8,7 @@ import { fieldName } from './error-text';
 import type { ImportQuestion } from './import-file';
 import { bothNames, planImport, refusalProblems, type ChosenFile, type CourseNames, type Problem } from './import-plan';
 import type { CmsMessages } from './messages';
+import { writeVariables } from './variables-text';
 
 /** A server action takes at most 1 MB, and a lesson that can be published is far smaller. */
 const MAX_BYTES = 500_000;
@@ -42,7 +43,7 @@ function Questions({ title, questions, m }: { title: string; questions: ImportQu
       <thead>
         <tr>
           <th scope="col">{m.imports.number}</th>
-          {['stem.sv', 'stem.en', 'type', 'options', 'answerKey', 'tolerance', 'units'].map((f) => (
+          {['stem.sv', 'stem.en', 'type', 'variables', 'options', 'answerKey', 'tolerance', 'units'].map((f) => (
             <th key={f} scope="col">
               {fieldName(m, f)}
             </th>
@@ -56,6 +57,7 @@ function Questions({ title, questions, m }: { title: string; questions: ImportQu
             <td lang="sv" className="qc-source">{q.stem.sv}</td>
             <td lang="en" className="qc-source">{q.stem.en}</td>
             <td>{m.typeNames[q.type] ?? q.type}</td>
+            <td className="qc-source">{q.variables === undefined ? '–' : writeVariables(q.variables)}</td>
             <td className="qc-source">{q.options?.join('\n') ?? '–'}</td>
             <td className="qc-source">{String(q.answerKey)}</td>
             <td>{q.tolerance ?? '–'}</td>

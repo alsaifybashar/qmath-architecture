@@ -43,9 +43,13 @@ Solution (en): The product rule gives $f'(x) = 1 \cdot \sin x+x \cdot \cos x = \
 === Exam question ===
 Type: numeric
 Topics: Deriveringsregler / Differentiation rules; Tillämpningar av derivata / Applications of derivatives
-Question (sv): Ett föremål rör sig längs en rät linje och har läget $s(t) = t^3-6t^2+9t$ meter efter $t$ sekunder. Vilken hastighet har det efter $4$ sekunder? Svara med ett heltal och enheten m/s.
-Question (en): An object moves along a straight line and has the position $s(t) = t^3-6t^2+9t$ metres after $t$ seconds. What is its velocity after $4$ seconds? Answer with an integer and the unit m/s.
-Answer key: 9
+Question (sv): Ett föremål rör sig längs en rät linje och har läget $s(t) = t^3-{{a}}t^2+{{b}}t$ meter efter $t$ sekunder. Vilken hastighet har det efter ${{c}}$ sekunder? Svara med ett heltal och enheten m/s.
+Question (en): An object moves along a straight line and has the position $s(t) = t^3-{{a}}t^2+{{b}}t$ metres after $t$ seconds. What is its velocity after ${{c}}$ seconds? Answer with an integer and the unit m/s.
+Random numbers:
+a = 2 to 6
+b = 2 to 9
+c = 2 to 5
+Answer key: 3*c^2-2*a*c+b
 Units: m/s
-Solution (sv): Hastigheten är $s'(t) = 3t^2-12t+9$. Efter $4$ sekunder är den $3 \cdot 16-12 \cdot 4+9 = 48-48+9 = 9$ m/s.
-Solution (en): The velocity is $s'(t) = 3t^2-12t+9$. After $4$ seconds it is $3 \cdot 16-12 \cdot 4+9 = 48-48+9 = 9$ m/s.
+Solution (sv): Hastigheten är $s'(t) = 3t^2-{{2*a}}t+{{b}}$. Efter ${{c}}$ sekunder är den $3 \cdot {{c^2}}-{{2*a}} \cdot {{c}}+{{b}} = {{3*c^2-2*a*c+b}}$ m/s.
+Solution (en): The velocity is $s'(t) = 3t^2-{{2*a}}t+{{b}}$. After ${{c}}$ seconds it is $3 \cdot {{c^2}}-{{2*a}} \cdot {{c}}+{{b}} = {{3*c^2-2*a*c+b}}$ m/s.

@@ -1372,7 +1372,7 @@ components:
         widgets: { type: array, maxItems: 50, items: { type: object, additionalProperties: true } }
     CmsImportQuestion:
       type: object
-      description: As QuestionWrite, with topic names for `topicIds`. aiGraded is refused.
+      description: As QuestionWrite, with topic names for `topicIds`. aiGraded is refused, and so are `variables` in an exercise.
       required: [type, stem, answerKey, topics]
       additionalProperties: false
       properties:
@@ -1380,6 +1380,7 @@ components:
         stem: { $ref: 'shared.yaml#/components/schemas/BilingualText', description: Not blank. }
         answerKey: { description: 'As QuestionWrite.answerKey.' }
         solution: { $ref: '#/components/schemas/QuestionSolution' }
+        variables: { $ref: '#/components/schemas/QuestionVariables' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 } }

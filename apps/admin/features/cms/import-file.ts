@@ -1,6 +1,7 @@
 import type { ExamQuestionInput } from '@qmath/modules/content/admin';
 import { parseWidget, renderInline, renderMarkdown } from '@qmath/render';
 import { TEMPLATE_MAX_MINUTES } from './template';
+import { readVariables } from './variables-text';
 import { parseWidgets } from './widgets';
 
 /** Course files as authors write them (docs/operations/authoring-guide.md, docs/operations/sample-course/). */
@@ -12,7 +13,7 @@ export interface ImportVersion {
   widgets?: Record<string, unknown>[];
 }
 /** `questionSchema` of content's CMS routes, with topic names for `topicIds`. */
-export type ImportQuestion = Pick<ExamQuestionInput, 'type' | 'stem' | 'answerKey' | 'tolerance' | 'units' | 'options'> & { solution: Names; topics: Names[] };
+export type ImportQuestion = Pick<ExamQuestionInput, 'type' | 'stem' | 'answerKey' | 'tolerance' | 'units' | 'options' | 'variables'> & { solution: Names; topics: Names[] };
 /** `CmsExamTemplateInput`, with topic names for `selection`. */
 export interface ImportExamTemplate {
   title: Names;
@@ -52,6 +53,9 @@ const en = {
   notForType: '"{name}" does not apply to a question of type {type}. Leave it empty.',
   topicName: 'Write the topic "{value}" as "Swedish name / English name", with ";" between topics. A name cannot contain " / " or ";".',
   topicCount: 'Give at most {max} topics.',
+  randomExercise: 'Random numbers work only in exam questions for now. Remove the field, or move the question to an "=== Exam question ===" section.',
+  randomLine: '"{value}" cannot be read. Write one random number on each line, such as "a = 2 to 9" or "b = -5 to 5 step 0.5 not 0, 1": a name of letters, an ordinary minus sign, and decimals with a point.',
+  randomCount: 'A file can have at most {max} questions with random numbers. Move this one and those after it to another file.',
   optionCount: 'Give 2 to 10 options, one per line. There are {count}.',
   optionTwice: 'The option "{value}" is there twice. Change or remove one.',
   optionTooLong: 'The option is longer than 64 characters. Shorten it, or move the text to the question and use A, B, C as options.',
@@ -101,6 +105,9 @@ const sv: Record<ImportErrorKey, string> = {
   notForType: '"{name}" gäller inte för en fråga av typen {type}. Lämna fältet tomt.',
   topicName: 'Skriv ämnet "{value}" som "svenskt namn / engelskt namn", med ";" mellan ämnena. Ett namn får inte innehålla " / " eller ";".',
   topicCount: 'Ange högst {max} ämnen.',
+  randomExercise: 'Slumptal fungerar än så länge bara i tentafrågor. Ta bort fältet, eller flytta frågan till en sektion "=== Exam question ===".',
+  randomLine: '"{value}" går inte att läsa. Skriv ett slumptal per rad, till exempel "a = 2 to 9" eller "b = -5 to 5 step 0.5 not 0, 1": ett namn av bokstäver, ett vanligt minustecken och decimaler med punkt.',
+  randomCount: 'En fil kan ha högst {max} frågor med slumptal. Flytta den här och de som följer till en annan fil.',
   optionCount: 'Ange 2 till 10 svarsalternativ, ett per rad. Nu är de {count}.',
   optionTwice: 'Svarsalternativet "{value}" finns två gånger. Ändra eller ta bort det ena.',
   optionTooLong: 'Svarsalternativet är längre än 64 tecken. Korta det, eller flytta texten till frågan och använd A, B, C som alternativ.',
@@ -142,7 +149,8 @@ const SECTIONS: Record<string, Kind> = {
   Lesson: 'lesson', 'Body (sv)': 'body', 'Body (en)': 'body', 'Widgets (sv)': 'widgets', 'Widgets (en)': 'widgets',
   Exercise: 'exercise', 'Exam question': 'examQuestion', Exam: 'exam',
 };
-const QUESTION = ['Type', 'Topics', 'Question (sv)', 'Question (en)', 'Options', 'Answer key', 'Tolerance', 'Units', 'Solution (sv)', 'Solution (en)'];
+const RANDOM = 'Random numbers';
+const QUESTION = ['Type', 'Topics', 'Question (sv)', 'Question (en)', RANDOM, 'Options', 'Answer key', 'Tolerance', 'Units', 'Solution (sv)', 'Solution (en)'];
 const FIELDS: Record<Kind, readonly string[]> = {
   lesson: ['Title (sv)', 'Title (en)', 'Chapter (sv)', 'Chapter (en)'],
   body: [],
@@ -192,7 +200,7 @@ function distance(a: string, b: string): number {
 }
 
 /** Optional, so a file without them is complete, and a line that is wrongly read as one or not read as one goes unseen. */
-const OPTIONAL = ['Options', 'Tolerance', 'Units'];
+const OPTIONAL = [RANDOM, 'Options', 'Tolerance', 'Units'];
 
 /** The optional field that a line such as `Tolerence: 0.1`, `**Unit:** m` or `Tolerance = 0.1` probably means. */
 function almostField(line: string): string | undefined {
@@ -261,7 +269,8 @@ function split(text: string, report: Report): Section[] {
     } else if (label !== undefined && (field === undefined || label.endsWith(')'))) {
       report(line, 'unknownField', { name: label });
       field = { line, lines: [] };
-    } else if (isQuestion && almostField(visible(raw)) !== undefined) {
+    // A random number may be called `unit`.
+    } else if (isQuestion && almostField(visible(raw)) !== undefined && !(field !== undefined && field === section.fields.get(RANDOM) && readVariables(raw).errors.length === 0)) {
       report(line, 'misspeltField', { name: almostField(visible(raw)) ?? '' });
       field = { line, lines: [] };
     } else if (field !== undefined) field.lines.push(raw);
@@ -572,6 +581,17 @@ function lessonOf(section: Section, sections: readonly Section[], report: Report
 
 const TYPES = ['mc', 'tf', 'numeric', 'symbolic'] as const;
 
+/** Checking one such question can take the server 2 seconds, and an admin route has 25. */
+const MAX_RANDOM = 10;
+const isRandom = (section: Section) => section.fields.get(RANDOM)?.lines.some((l) => !isBlank(l)) === true;
+
+function variablesOf(section: Section, report: Report): ImportQuestion['variables'] {
+  const { line, lines } = section.fields.get(RANDOM) ?? { line: 0, lines: [] };
+  const { variables, errors } = readVariables(lines.join('\n'));
+  for (const e of errors) report(line + e.line - 1, 'randomLine', { value: e.text.slice(0, 60) });
+  return variables;
+}
+
 function questionOf(section: Section, report: Report): ImportQuestion {
   const { one, markdown, both, topics, lineOf } = reader(section, report);
   const typed = one('Type');
@@ -580,8 +600,8 @@ function questionOf(section: Section, report: Report): ImportQuestion {
     if (same(typed, 'aiGraded')) report(lineOf('Type'), 'aiGraded');
     else report(lineOf('Type'), 'type', { value: typed });
   }
-  const only = (name: string, allowed: (typeof TYPES)[number]) => {
-    if (type === undefined || type === allowed) return true;
+  const only = (name: string, ...allowed: (typeof TYPES)[number][]) => {
+    if (type === undefined || allowed.includes(type)) return true;
     if (section.fields.get(name)?.lines.some((l) => !isBlank(l))) report(lineOf(name), 'notForType', { name, type });
     return false;
   };
@@ -594,6 +614,10 @@ function questionOf(section: Section, report: Report): ImportQuestion {
   const options = only('Options', 'mc') ? optionsOf(section, type === 'mc', report) : undefined;
   const tolerance = only('Tolerance', 'numeric') ? one('Tolerance', false) : undefined;
   const units = only('Units', 'numeric') ? one('Units', false, 32) : undefined;
+  const random = isRandom(section);
+  const inExercise = random && section.kind === 'exercise';
+  if (inExercise) report(lineOf(RANDOM), 'randomExercise');
+  const variables = !inExercise && only(RANDOM, 'numeric', 'symbolic') && random ? variablesOf(section, report) : undefined;
   const value = one('Answer key') ?? '';
   const line = lineOf('Answer key');
   const allowed = tolerance === undefined ? undefined : numberOf(tolerance, 'Tolerance', lineOf('Tolerance'), report);
@@ -606,11 +630,12 @@ function questionOf(section: Section, report: Report): ImportQuestion {
   } else if (value !== '' && type === 'tf') {
     if (!same(value, 'true') && !same(value, 'false')) report(line, 'tfKey', { value });
     answerKey = same(value, 'true');
-  } else if (value !== '' && type === 'numeric') {
+  } else if (value !== '' && type === 'numeric' && !random) {
     answerKey = numberOf(value, 'Answer key', line, report);
   } else if (value !== '' && type === 'symbolic') {
     if (value.length > 500) report(line, 'tooLong', { name: 'Answer key', max: 500 });
-    const error = symbolicKeyError(value);
+    // With random numbers a name may have several letters, so only the server can check the key.
+    const error = random ? undefined : symbolicKeyError(value);
     if (error !== undefined) report(line, error.key, error.values);
   }
   return {
@@ -620,6 +645,7 @@ function questionOf(section: Section, report: Report): ImportQuestion {
     ...(type === 'mc' && options ? { options } : {}),
     ...(allowed === undefined ? {} : { tolerance: allowed }),
     ...(units === undefined ? {} : { units }),
+    ...(variables === undefined ? {} : { variables }),
   };
 }
 
@@ -676,6 +702,8 @@ export function parseImportFile(text: string): ImportResult {
   const exam = sections.find((s) => s.kind === 'exam');
   const exercises = questions('exercise');
   const examQuestions = questions('examQuestion');
+  const tooMany = sections.filter((s) => s.kind === 'examQuestion' && isRandom(s))[MAX_RANDOM];
+  if (tooMany) report(tooMany.fields.get(RANDOM)?.line ?? tooMany.line, 'randomCount', { max: MAX_RANDOM });
   const file: ImportFile = {
     ...(lesson ? { lesson: lessonOf(lesson, sections, report) } : {}),
     ...(exercises.length > 0 ? { exercises } : {}),

@@ -327,7 +327,8 @@ export async function importFile(courseId: string, file: ImportFile): Promise<Im
   const ref = r.correlationId === undefined ? {} : { ref: r.correlationId };
   if (r.ok) return { created: r.body, ...ref };
   const existing = r.extra?.['existing'];
-  return { ...routeError(r), ...(Array.isArray(existing) ? { existing: existing as { path: string; name: string }[] } : {}) };
+  const refused = routeError(r);
+  return { ...refused, ...(refused.errors ? { errors: refused.errors.slice(0, MAX_REFUSALS) } : {}), ...(Array.isArray(existing) ? { existing: existing as { path: string; name: string }[] } : {}) };
 }
 
 /** Why the grader could not grade a symbolic question, as the course import says it; it reads the symbolic form when there is one. */
