@@ -5,6 +5,7 @@ import { isAvailable } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
+import { IslandCard } from '../island/focus/island-card';
 import { catalogPath, isCatalog, loadBundle, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { reviewedToday, reviewHref, startReview, tidy } from '../practice/review-set';
@@ -269,6 +270,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
   const lessonsOf = useTopicLessons(locale, dashboard !== undefined && next !== undefined && (examWants || weakWants));
   if (dashboard === 'signedOut') return <SignInPrompt locale={locale} />;
   return (
+    <>
     <div className="qm-dash">
       {typeof dashboard === 'object' || dashboard === 'maintenance' ? null : (
         <p role="status" className={dashboard === 'failed' ? 'qm-notice' : undefined}>
@@ -328,6 +330,9 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
       <Readiness locale={locale} catalog={catalog} lessonsOf={lessonsOf} onNoExercise={onNoExercise} />
       {typeof dashboard === 'object' ? <Insights owner={owner} dashboard={dashboard} reviews={reviews} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} /> : null}
     </div>
+    {/* Below the rest, which it would move when it comes late. */}
+    <IslandCard locale={locale} owner={owner} />
+    </>
   );
 }
 

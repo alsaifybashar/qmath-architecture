@@ -220,7 +220,7 @@ it('three is loaded only by the scene, and the scene only on demand by the stage
     .filter((f) => f.isFile() && /\.tsx?$/.test(f.name) && !/\.test\./.test(f.name))
     .map((f) => [relative(root, join(f.parentPath, f.name)), readFileSync(join(f.parentPath, f.name), 'utf8')] as const);
   const using = (pattern: RegExp) => sources.filter(([, text]) => pattern.test(text)).map(([name]) => name).sort();
-  expect(using(/from 'three['/]/)).toEqual(['features/island/pixel-art.ts', 'features/island/scene.ts', 'features/island/shapes.ts']);
-  expect(using(/^import (?!type).* from '[^']*\/(scene|shapes|pixel-art)'/m)).toEqual(['features/island/scene.ts', 'features/island/shapes.ts']);
-  expect(using(/import\('[^']*\/scene'\)/)).toEqual(['features/island/stage.tsx']);
+  expect(using(/from 'three['/]/)).toEqual(['features/island/archive/map-scene.ts', 'features/island/pixel-art.ts', 'features/island/scene.ts', 'features/island/shapes.ts']);
+  expect(using(/^import (?!type).* from '[^']*\/(scene|map-scene|shapes|pixel-art)'/m)).toEqual(['features/island/archive/map-scene.ts', 'features/island/scene.ts', 'features/island/shapes.ts']);
+  expect(using(/import\('[^']*\/(map-)?scene'\)/)).toEqual(['features/island/archive/map-stage.tsx', 'features/island/stage.tsx']);
 });

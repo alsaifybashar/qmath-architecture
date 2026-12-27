@@ -1,7 +1,19 @@
 import { renderMarkdown } from '@qmath/render';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type * as Expressions from './expression.js';
 import { missingForPublish, type QuestionPackRow } from './question.js';
 import { drawValues, fillQuestion, variableErrors, type VariableQuestion } from './variables.js';
+
+/** Characters of expressions that were evaluated: the work that `variableErrors` limits. */
+let work = 0;
+vi.mock('./expression.js', async (importOriginal) => {
+  const original = await importOriginal<typeof Expressions>();
+  const parseExpression: typeof original.parseExpression = (source, ...rest) => {
+    const { names, evaluate } = original.parseExpression(source, ...rest);
+    return { names, evaluate: (values) => ((work += source.length), evaluate(values)) };
+  };
+  return { ...original, parseExpression };
+});
 
 const both = (text: string) => ({ en: text, sv: text });
 const question = (over: Partial<VariableQuestion> = {}): VariableQuestion => ({
@@ -194,16 +206,22 @@ describe('variableErrors', () => {
     expect(paths([a], q)).toEqual(['stem.sv']);
   });
 
-  it('checks the most work it accepts well under 5 seconds, and refuses more', () => {
+  it('evaluates each expression once per combination and point, and refuses too much work before it starts', () => {
     const wide = [{ ...a, min: 0, max: 99 }, { name: 'c', min: 0, max: 99, step: 1 }];
     const q = question({ type: 'symbolic', stem: both('{{a}} {{c}}'), answer_key: Array(16).fill('sqrt(1+x^2)').join('+'), solution: null });
-    // Processor time, so that a busy machine does not fail it.
-    const from = process.cpuUsage();
+    // Counted, not timed: a busy machine must not fail it. The time limit below is only a safety net.
+    work = 0;
     expect(paths(wide, q)).toEqual([]);
+    // 100 * 100 combinations: a key of 191 characters at 12 points, and {{a}} and {{c}} in two languages.
+    expect(work).toBe(10_000 * (191 * 12 + 4));
+    work = 0;
     expect(paths(wide, { ...q, answer_key: 'sqrt(0-1-x^2)' })).toEqual(['answerKey']);
-    expect(process.cpuUsage(from).user / 1e6).toBeLessThan(5);
+    // The first faulty combination ends the check.
+    expect(work).toBe(13 * 12 + 4);
+    work = 0;
     const texts = (Array.from({ length: 100 }, (_, i) => `{{a+c+a+c+a+c+a+c+a+c+${i}}}`).join(' '));
     expect(paths(wide, question({ stem: both('{{a}} {{c}}'), answer_key: 'a', solution: both(texts) }))).toEqual(['variables']);
+    expect(work).toBe(0);
   }, 60_000);
 
   it('refuses unknown names, a number the stem does not show, and other question types', () => {
