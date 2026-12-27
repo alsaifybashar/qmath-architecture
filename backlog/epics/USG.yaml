@@ -25,11 +25,97 @@ tasks:
       Write ADR-0060: PostHog EU Cloud (Frankfurt) is approved for consented usage analytics and session recordings, and replaces nothing else; Microsoft Clarity and every other tracker stay out (Clarity names no EU storage, deletes only a whole project, and is not for sites aimed at under-18s).
       The ADR settles, from PostHog's own documents (cite the URLs): (1) the retention of events (the free plan keeps them a year; the documents say 30 days for PostHog) and of recordings (free plan: 30 days), and which one the documents get; (2) heatmaps are kept 90 days and are not removed when one person is deleted, so they carry no student ID;
       (3) per-student deletion by the API (`DELETE persons/<id>?delete_events=true&delete_recordings=true`, events deleted in off-peak runs, recordings by crypto-shredding) and the processor role and DPA; (4) PostHog's terms for students aged 13 to 17: read the terms page, which nobody has read yet, and write what they say, or write that the question is open for the DPO;
-      (5) recording needs its own consent: today's consent covers only "pages and features" and device signals, so the consent banner and the account page get a third choice, off by default, and students are asked again;
+      (5) recording needs its own consent: today's consent covers only "pages and features" and device signals, so the banner and the account page get a third choice (USG-02 builds it), off by default, and students are asked again;
       (6) typed text is always hidden, and account, sign-in, notes and a running exam are never recorded; (7) the library is bundled from npm and starts only after consent; a billing limit is set.
       Update the DPIA (§3, §4, §7 and the open questions), README §5.5 and §11, docs/operations/retention.md, the privacy policy and the page on cookies, in both languages, and the consent texts. Open the question as an issue with the full text in both languages: the maintainer approves it first, and nothing is merged before the answer.
       No code that talks to PostHog is part of this task. The DPO signs the DPIA later with the rest.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
-    done_when: "ADR-0060 exists and answers the seven points with sources, the DPIA, README, retention table, privacy policy, cookie page and consent text name PostHog EU and recordings in both languages with the text the maintainer approved, and a test proves the new consent choice is off by default."
+    done_when: "ADR-0060 exists and answers the seven points with sources, the DPIA, README, retention table, privacy policy, cookie page and consent text name PostHog EU and recordings in both languages with the text the maintainer approved, and a test proves that the texts exist in both languages."
     deploys_dev: true
+
+  - id: USG-02
+    title: "A separate consent choice for recordings, off by default, stored and withdrawable"
+    wave: 13
+    role: security
+    depends_on: [USG-01]
+    owns_paths:
+      - packages/modules/src/profile/**
+      - packages/modules/src/analytics/**
+      - packages/modules/test/integration/profile/**
+      - packages/modules/test/integration/analytics/**
+      - packages/contracts/openapi/profile.yaml
+      - packages/contracts/openapi/analytics.yaml
+      - packages/contracts/src/api/generated/**
+      - packages/contracts/src/events/**
+      - docs/architecture/contracts/events.md
+      - supabase/migrations/*_profile_*recordings*.sql
+      - supabase/migrations/*_analytics_*recordings*.sql
+      - supabase/tests/profile/**
+      - supabase/tests/analytics/**
+      - apps/web/features/consent/**
+      - apps/web/features/account/**
+      - tests/e2e/gdpr/**
+    inputs: [docs/plans/next-features.md, docs/architecture/README.md#5.5, docs/architecture/README.md#11.3, docs/architecture/contracts/events.md#3, apps/web/features/consent/consent.ts]
+    srs: [PRV-01, PRV-02, FR-ANL-02]
+    description: >
+      Consent today has `analytics`, `deviceSignals` and `marketingEmail` (profile, `user.consent.changed`, the analytics consent cache, the browser store in features/consent/consent.ts). Add `recordings`: false for everyone until the student chooses.
+      Expand only: a nullable or default-false column in profile and in the analytics cache, the optional field in the event (a consumer that does not know it treats it as false), the profile route and its OpenAPI, the browser `Category` and store, one more choice in the banner and on the account page with the texts of USG-01.
+      A student who accepted before this release is asked again about recordings only; the other two choices stay. Withdrawing sets `recordings` to false in the browser at once and in the event. The export and the erasure of profile and analytics cover the new field.
+      Nothing is sent to PostHog in this task.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "A student can accept or withdraw recordings separately, the default is off, an old consent record reads as off, the event, cache, export and erasure carry the field, and tests (unit, integration, pgTAP and the GDPR journey) prove each."
+    deploys_dev: true
+
+  - id: USG-03
+    title: "Erasing a student also deletes the person and recordings at PostHog"
+    wave: 13
+    role: security
+    depends_on: [USG-02]
+    owns_paths:
+      - packages/modules/src/analytics/**
+      - packages/modules/test/integration/analytics/**
+      - supabase/migrations/*_analytics_*posthog*.sql
+      - supabase/tests/analytics/**
+      - docs/operations/retention.md
+      - docs/operations/runbooks/**
+    inputs: [docs/plans/next-features.md, docs/architecture/contracts/events.md#6, docs/architecture/README.md#11.4, docs/architecture/README.md#12.4]
+    srs: [PRV-04, PRV-05, FR-ANL-02]
+    description: >
+      The browser identifies a student to PostHog only by the analytics pseudonym (never the account ID, name or email). On `user.deleted` the analytics consumer, after its database transaction, calls
+      `DELETE persons/<id>?delete_events=true&delete_recordings=true` for that pseudonym. The call has a timeout, a circuit breaker and retries through a table of pending deletions (`analytics.posthog_deletions`: pseudonym hash, status, attempts; RLS on, erased with the rest and purged after 35 days);
+      a pending one is retried by a job until it succeeds, and the erasure-completed event waits for it or says it is pending (follow events.md §6). `replay-name` events make no call. Without the project settings (env vars, never committed) the step is skipped and says so in the log.
+      The personal API key is only an environment variable. Add the runbook steps for a stuck deletion. The tests use a fake PostHog; no test calls the real one.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "Erasing a student deletes the PostHog person and recordings, a failing or slow PostHog is retried and never blocks the erasure, a replay makes no call, the pending table is purged, and tests cover success, failure, an open breaker and replay."
+    deploys_dev: true
+
+  - id: USG-04
+    title: "Clicks, heatmaps and session recordings with PostHog, only with consent, typed text hidden"
+    wave: 13
+    role: frontend
+    depends_on: [USG-02, USG-03]
+    owns_paths:
+      - apps/web/tracking/**
+      - apps/web/features/consent/**
+      - apps/web/app/layout.tsx
+      - apps/web/next.config.*
+      - apps/web/middleware.ts
+      - apps/web/package.json
+      - packages/modules/src/admin/client-config/**
+      - tests/e2e/launch/**
+    inputs: [docs/plans/next-features.md, docs/architecture/README.md#5.5, apps/web/tracking/tracking.tsx, factory/agents/frontend.md]
+    srs: [FR-ANL-01, FR-ANL-02, FR-ANL-03, PRV-01]
+    description: >
+      The rules are in ADR-0060 (written by USG-01); read it first. Add `posthog-js` bundled from npm (no snippet, no CDN). It loads only after the student has accepted recordings (USG-02), starts with capturing opted out and no storage, and calls `opt_out_capturing` and stops the recording at once on withdrawal.
+      It identifies the student only by the analytics pseudonym; use the pseudonym the analytics route already knows or add a route that returns it. Typed text is always hidden: `maskAllInputs: true` and `maskTextSelector: "*"` on the answer fields, formula fields and anything the student writes (notes, search, account);
+      the account, sign-in, notes and a running exam page get the class `ph-no-capture` and no recording. The CSP allows only `eu.i.posthog.com` and `eu-assets.i.posthog.com` for connect and script, nothing else. A flag in `admin.flags` (off by default) switches it on and off without a release
+      and the web shell reads it through the client config like the module flags. If PostHog or the flag fails, the site works as before and nothing is thrown into the page. Lessons keep rendering with every backend down.
+      Add an e2e test that fails when the browser contacts a PostHog address without consent or with the flag off, and one that checks a typed answer is not in what is sent.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/modules
+    done_when: "With the flag off or no consent the browser makes no PostHog request, with consent and the flag on it records the page with every typed text hidden and no recording on the account, sign-in, notes or an exam, withdrawal stops it at once, and tests prove each."
+    deploys_dev: true
+

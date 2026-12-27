@@ -110,4 +110,4 @@ Written to `backlog/epics/` with new IDs (LRN-57 and up, USG-01 and up), at most
 4. After both are merged, you start `/loop /factory-drive` in one session.
 
 ## Task IDs (written 2026-12-27)
-Task 1 = LRN-57, 2 = LRN-58, 3 = LRN-59, 4 = LRN-60, 5 = LRN-61, 6 = LRN-62, 7 = USG-01, 12 = LRN-63. Tasks 8 and 9 (USG-02, USG-03) and 10 and 11 are written by the planner after USG-01 and LRN-61 are merged.
+Task 1 = LRN-57, 2 = LRN-58, 3 = LRN-59, 4 = LRN-60, 5 = LRN-61, 6 = LRN-62, 7 = USG-01, 8 = USG-03 (USG-02 is its consent choice, added because the stored consent had no field for recordings), 9 = USG-04, 12 = LRN-63. Tasks 10 and 11 wait for the dashboard mockup and for LRN-61.
