@@ -1,21 +1,21 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
+import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { topicsById } from '../dashboard/api';
 import { dashboardMessages } from '../dashboard/messages';
 import { NextStep } from '../dashboard/next-step';
 import { useReloadOnRestore } from '../exams/use-reload-on-restore';
-import { call } from '../exercises/api';
 import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { useTopicLessons } from '../search/topic-lessons';
+import { DailyGoal } from './focus/goal';
+import { loadIsland, useStudy } from './focus/store';
+import { FocusTimer } from './focus/timer';
 import { MAX_LEVEL, daysLeft, lastDay, layoutOf, weekNumber, type Island } from './layout';
 import { islandMessages, type IslandMessages } from './messages';
 import { Stage } from './stage';
-
-const LOAD_MS = 10_000;
 
 /** Where the student works on a topic: its practice, or its first lesson when it has no exercises. */
 interface Work {
@@ -54,33 +54,30 @@ function Progress({ island, m }: { island: Island; m: IslandMessages }) {
 export function IslandPage({ locale }: { locale: Locale }) {
   const m = islandMessages(locale);
   const d = dashboardMessages(locale);
-  const [island, setIsland] = useState<Island | 'signedOut' | 'failed'>();
+  const { island, failure } = useStudy();
+  const { biome, weekStart: week, topics: studied } = island ?? {};
   const [shownLevel, setShownLevel] = useState<number>();
   const [chosen, setChosen] = useState<string>();
   const [broken, setBroken] = useState(false);
   const onBroken = useCallback(() => setBroken(true), []);
   const catalog = useBundle(catalogPath(locale), isCatalog);
 
-  const load = useCallback(() => {
-    void call<Island>('/gamification/v1/island', { signal: AbortSignal.timeout(LOAD_MS) }).then((r) => setIsland(r.ok ? r.body : loadFailure(r.problem.status)));
-  }, []);
-  useEffect(load, [load]);
+  useEffect(() => void loadIsland(), []);
   // Back from practice shows the new XP.
   useReloadOnRestore();
 
-  const loaded = typeof island === 'object' ? island : undefined;
-  const level = loaded && Math.min(shownLevel ?? loaded.level, loaded.level);
-  const layout = useMemo(() => (loaded && level !== undefined ? layoutOf(loaded, level) : undefined), [loaded, level]);
+  const level = island && Math.min(shownLevel ?? island.level, island.level);
+  const layout = useMemo(() => (biome && week && studied && level !== undefined ? layoutOf({ biome, weekStart: week, topics: studied }, level) : undefined), [biome, week, studied, level]);
   const listed = useMemo(() => (catalog.state === 'ok' ? topicsById(catalog.data) : undefined), [catalog]);
-  const lessonsOf = useTopicLessons(locale, loaded?.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false) ?? false);
+  const lessonsOf = useTopicLessons(locale, island?.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false) ?? false);
 
-  if (island === undefined) return <p role="status">{m.loading}</p>;
-  if (island === 'signedOut') return <SignInPrompt locale={locale} />;
-  if (island === 'failed' || !layout) {
+  if (failure === 'signedOut') return <SignInPrompt locale={locale} />;
+  if (!island || !layout) {
+    if (!failure) return <p role="status">{m.loading}</p>;
     return (
       <div className="qm-notice">
         <p role="status">{m.failed}</p>
-        <button type="button" onClick={load}>
+        <button type="button" onClick={() => void loadIsland()}>
           {m.retry}
         </button>
       </div>
@@ -167,6 +164,8 @@ export function IslandPage({ locale }: { locale: Locale }) {
           <p>{m.todayXp(today.xp, xpPerLevel)}</p>
           <progress value={Math.min(today.xp, xpPerLevel)} max={xpPerLevel} aria-label={m.today} />
         </section>
+        <FocusTimer island={island} courses={catalog.state === 'ok' ? catalog.data.courses : []} locale={locale} m={m} />
+        <DailyGoal island={island} m={m} />
         <section className="qm-card">
           <h2>{m.howHeading}</h2>
           <ul className="qm-island-how">

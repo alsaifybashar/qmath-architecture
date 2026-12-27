@@ -33,6 +33,7 @@ describe('progressOf', () => {
 describe('reasonText', () => {
   it('falls back to a generic bilingual reason', () => {
     expect(reasonText('WEAK_TOPIC').sv).toContain('Öva');
+    expect(reasonText('EARLIER_TOPIC')).toEqual({ en: 'Start here. Another topic you find hard builds on this one', sv: 'Börja här. Ett annat område som du har svårt för bygger på det här' });
     expect(reasonText('SOMETHING_NEW')).toEqual({ en: 'Recommended for you', sv: 'Rekommenderat för dig' });
   });
 });
@@ -56,6 +57,12 @@ describe('selectPracticeItems', () => {
     it('go on with the one met topic, then with the next topic of the course, not the last one', () => {
       const picked = selectPracticeItems(items, new Map([['t1', 0.69]]), new Map([['E1', past(false, 1)]]), course, fixed);
       expect(picked).toEqual(['E2', 'E3', 'E4', 'E5', 'E9', 'E1']);
+    });
+
+    it('follow the order of the course and not the IDs, for met and unmet topics, with exercises it does not name last by ID', () => {
+      const order = ['E3', 'E9', 'E2', 'E4', 'GONE'];
+      expect(selectPracticeItems(items, new Map(), none, course, fixed, order)).toEqual(['E3', 'E9', 'E2', 'E4', 'E1', 'E5']);
+      expect(selectPracticeItems(items, new Map([['t1', 0.9], ['t2', 0.2]]), none, course, fixed, order)).toEqual(['E4', 'E3', 'E5', 'E2', 'E1', 'E9']);
     });
 
     it('take turns between two met topics, the weakest first, and go on with the longer one', () => {
@@ -99,10 +106,20 @@ describe('selectPracticeItems', () => {
     expect(selectPracticeItems(items, mastery, attempted, { ...course, topicId: 't1' }, fixed)).toEqual(order);
   });
 
-  it('on one topic takes the new exercises by their weakest topic, not in turns or by the course', () => {
-    const items = [item('E1', 't1'), item('E2', 't1', 't2'), item('E3', 't1', 'new')];
-    const mastery = new Map([['t1', 0.9], ['t2', 0.2]]);
-    expect(selectPracticeItems(items, mastery, none, { ...course, topicId: 't1' }, fixed)).toEqual(['E2', 'E3', 'E1']);
+  describe('on one topic', () => {
+    const on = (topicId: string, mastery: [string, number][], focus: 'weak' | 'mixed' = 'weak') =>
+      selectPracticeItems([item('I1', 'algebra', 'integrals'), item('A1', 'algebra'), item('N1', 'algebra', 'new'), item('A2', 'algebra', 'sets')], new Map(mastery), none, { ...course, topicId, focus }, fixed);
+
+    it('takes the new exercises that also cover a weaker topic last', () => {
+      expect(on('algebra', [['integrals', 0.1], ['algebra', 0.3], ['sets', 0.9]])).toEqual(['A1', 'N1', 'A2', 'I1']);
+      // A topic never practised counts with the mastery that a first answer starts from.
+      expect(on('algebra', [['integrals', 0.1], ['algebra', 0.35], ['sets', 0.9]])).toEqual(['A1', 'A2', 'I1', 'N1']);
+      expect(on('algebra', [['integrals', 0.1], ['sets', 0.2]])).toEqual(['A1', 'N1', 'I1', 'A2']);
+    });
+
+    it('leaves a mixed set as it was', () => {
+      expect(on('algebra', [['integrals', 0.1], ['algebra', 0.3], ['sets', 0.9]], 'mixed')[0]).toBe('I1');
+    });
   });
 
   describe('with more new exercises than fit', () => {

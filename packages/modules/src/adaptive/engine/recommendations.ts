@@ -5,6 +5,7 @@ import { progressOf } from '../domain/learner.js';
 import { attemptedExercises, practiceDays } from '../repo/adaptive-repo.js';
 import { appendProgress, rankRecommendations } from './ranking.js';
 import { reviewDates, stockholmDate } from './review.js';
+import type { TopicLinks } from './topic-links.js';
 
 /** `recommendation.updated` data: the new top recommendation. */
 export type TopRecommendation = EventData<'recommendation.updated'>;
@@ -14,7 +15,7 @@ export type TopRecommendation = EventData<'recommendation.updated'>;
  * dismissed and snoozed ones are left alone and their items are not offered again. Returns the top recommendation when
  * it changed (for `recommendation.updated`), else undefined.
  */
-export async function refreshRecommendations(tx: Sql, userId: string, now: number): Promise<TopRecommendation | undefined> {
+export async function refreshRecommendations(tx: Sql, userId: string, now: number, links: TopicLinks): Promise<TopRecommendation | undefined> {
   // The nightly job and the consumer may refresh one student at once; without rows to lock both would insert.
   await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`adaptive.recommendations:${userId}`]);
   const { rows: mastery } = await tx.query<{ topic_id: string; course_id: string; mastery: string | number }>(
@@ -23,9 +24,9 @@ export async function refreshRecommendations(tx: Sql, userId: string, now: numbe
   );
   const reviewOn = reviewDates(await practiceDays(tx, userId), new Map(mastery.map((m) => [m.topic_id, Number(m.mastery)])));
   const courses = [...new Set(mastery.map((m) => m.course_id))];
-  const { rows: items } = await tx.query<{ item_id: string; item_type: string; topic_ids: string[] }>(
-    `select item_id, item_type, topic_ids from adaptive.topic_items
-      where course_id = any($1::text[]) and item_type in ('exercise', 'lesson') and unpublished_at is null`,
+  const { rows: items } = await tx.query<{ item_id: string; topic_ids: string[] }>(
+    `select item_id, topic_ids from adaptive.topic_items
+      where course_id = any($1::text[]) and item_type = 'exercise' and unpublished_at is null`,
     [courses],
   );
   const { rows: existing } = await tx.query<{ recommendation_id: string; item_id: string; reason_code: string; hidden: boolean }>(
@@ -36,10 +37,11 @@ export async function refreshRecommendations(tx: Sql, userId: string, now: numbe
   const active = existing.filter((r) => !r.hidden);
   const desired = rankRecommendations(
     mastery.map((m) => ({ topicId: m.topic_id, mastery: Number(m.mastery), reviewOn: reviewOn.get(m.topic_id) })),
-    items.map((i) => ({ itemId: i.item_id, itemType: i.item_type, topicIds: i.topic_ids })),
+    items.map((i) => ({ itemId: i.item_id, topicIds: i.topic_ids })),
     new Set(existing.filter((r) => r.hidden).map((r) => r.item_id)),
     await attemptedExercises(tx, userId),
     stockholmDate(now),
+    links,
   ).map((r) => ({ ...r, recommendationId: active.find((a) => a.item_id === r.itemId)?.recommendation_id ?? ulid(now) }));
 
   const kept = new Set(desired.map((r) => r.recommendationId));
@@ -60,7 +62,7 @@ export async function refreshRecommendations(tx: Sql, userId: string, now: numbe
         desired.map((r) => r.itemId),
         desired.map((r) => r.reasonCode),
         desired.map((_, rank) => rank),
-        desired.map((r) => r.topicId ?? null),
+        desired.map((r) => r.topicId),
       ],
     );
   }

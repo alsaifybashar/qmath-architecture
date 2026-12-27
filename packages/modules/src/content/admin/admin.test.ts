@@ -546,9 +546,10 @@ describe('content admin port', () => {
       await port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 5, topicIds });
       const items = calls.find((c) => c.text.includes('insert into content.item_versions'));
       expect(items?.text).toContain("unnest(array['en', 'sv'])");
-      expect(items?.values).toEqual([QID, 6, JSON.stringify(stem), EDITOR.adminId, null]);
+      expect(items?.values).toEqual([QID, 6, JSON.stringify(stem), EDITOR.adminId, JSON.stringify({ topicIds })]);
       expect(calls.find((c) => c.text.includes('insert into content.questions'))?.values[1]).toBe(6);
-      expect(calls.find((c) => c.text.includes('update content.items i set topic_ids'))?.values).toEqual([QID, topicIds, null]);
+      // The live item keeps its topics until version 6 is published.
+      expect(calls.filter((c) => c.text.includes('update content.items')).map((c) => [c.text.includes('topic_ids'), c.values])).toEqual([[false, [QID, null]]]);
     });
 
     describe('exercises (ADR-0049)', () => {
@@ -558,8 +559,8 @@ describe('content admin port', () => {
       it('writes version N of every item the question backs; the exercise keeps its lesson', async () => {
         const { port, calls } = bank({ version: 2 }, [examItem, exerciseItem]);
         await port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 4, premium: false });
-        expect(versions(calls)).toEqual([[QID, 3, null], [ITEM, 3, JSON.stringify({ type: 'numeric', lessonId: LESSON })]]);
-        expect(calls.find((c) => c.text.includes('update content.items i set topic_ids'))?.text).toContain('where coalesce(i.question_id, i.id) = $1');
+        expect(versions(calls)).toEqual([[QID, 3, JSON.stringify({ topicIds: ['t1'] })], [ITEM, 3, JSON.stringify({ topicIds: ['t1'], type: 'numeric', lessonId: LESSON })]]);
+        expect(calls.find((c) => c.text.includes('update content.items i set premium'))?.text).toContain('where coalesce(i.question_id, i.id) = $1');
         expect(calls.some((c) => c.text.includes('set position'))).toBe(false);
       });
 
@@ -571,7 +572,7 @@ describe('content admin port', () => {
         const moved = bank({ version: 2 }, [exerciseItem], [{ topic_ids: [] }]);
         await moved.port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 4, lessonId: OTHER, position: 0 });
         expect(moved.calls.some((c) => c.text.includes('set position'))).toBe(false);
-        expect(versions(moved.calls)).toEqual([[ITEM, 3, JSON.stringify({ type: 'numeric', lessonId: OTHER, position: 0 })]]);
+        expect(versions(moved.calls)).toEqual([[ITEM, 3, JSON.stringify({ topicIds: ['t1'], type: 'numeric', lessonId: OTHER, position: 0 })]]);
         const elsewhere = bank({ version: 2 }, [exerciseItem], []);
         expect(await code(elsewhere.port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 4, lessonId: OTHER }))).toBe('VALIDATION_FAILED');
         expect(elsewhere.calls.some((c) => c.text.includes('insert into'))).toBe(false);
@@ -585,7 +586,7 @@ describe('content admin port', () => {
         const item = calls.find((c) => c.text.includes('insert into content.items'));
         const id = item?.values[0];
         expect(item?.values).toEqual([id, COURSE, 'exercise', id, false, ['t1'], EDITOR.adminId, null, LESSON]);
-        expect(versions(calls)).toEqual([[id, 1, JSON.stringify({ type: 'numeric', lessonId: LESSON })]]);
+        expect(versions(calls)).toEqual([[id, 1, JSON.stringify({ topicIds: ['t1'], type: 'numeric', lessonId: LESSON })]]);
         expect(calls.find((c) => c.text.includes('insert into content.questions'))?.values.slice(0, 2)).toEqual([id, 1]);
       });
 
@@ -597,13 +598,13 @@ describe('content admin port', () => {
         );
         expect((await created.port.createExercise(EDITOR, COURSE, { ...mc, lessonId: LESSON })).options).toEqual(options);
         expect(created.calls.find((c) => c.text.includes('insert into content.questions'))?.values[11]).toBe(JSON.stringify(options));
-        expect(versions(created.calls)[0]?.[2]).toBe(JSON.stringify({ type: 'mc', lessonId: LESSON, options }));
+        expect(versions(created.calls)[0]?.[2]).toBe(JSON.stringify({ topicIds: ['t1'], type: 'mc', lessonId: LESSON, options }));
         const saved = bank({ version: 2, type: 'mc' }, [examItem, exerciseItem]);
         await saved.port.updateQuestion(EDITOR, QID, mc);
-        expect(versions(saved.calls).map((v) => v[2])).toEqual([null, JSON.stringify({ type: 'mc', lessonId: LESSON, options })]);
+        expect(versions(saved.calls).map((v) => v[2])).toEqual([JSON.stringify({ topicIds: ['t1'] }), JSON.stringify({ topicIds: ['t1'], type: 'mc', lessonId: LESSON, options })]);
         const attached = bank({ version: 4, type: 'mc', options }, [examItem], [{ topic_ids: [] }]);
         await attached.port.attachItem(EDITOR, QID, { itemType: 'exercise', lessonId: LESSON });
-        expect(versions(attached.calls)[0]?.[2]).toBe(JSON.stringify({ type: 'mc', lessonId: LESSON, options }));
+        expect(versions(attached.calls)[0]?.[2]).toBe(JSON.stringify({ topicIds: ['t1'], type: 'mc', lessonId: LESSON, options }));
       });
 
       it('refuses a lesson of another course, and no topics anywhere, writing nothing', async () => {
@@ -624,11 +625,11 @@ describe('content admin port', () => {
         const id = item?.values[0];
         expect(id).not.toBe(QID);
         expect(item?.values.slice(1)).toEqual([COURSE, 'exercise', QID, true, ['t1'], EDITOR.adminId, 2, LESSON]);
-        expect(versions(asExercise.calls)).toEqual([[id, 4, JSON.stringify({ type: 'numeric', lessonId: LESSON })]]);
+        expect(versions(asExercise.calls)).toEqual([[id, 4, JSON.stringify({ topicIds: ['t1'], type: 'numeric', lessonId: LESSON })]]);
         const asExam = bank({ version: 4 }, [exerciseItem]);
         await asExam.port.attachItem(EDITOR, QID, { itemType: 'examQuestion' });
         expect(asExam.calls.find((c) => c.text.includes('insert into content.items'))?.values.slice(1, 6)).toEqual([COURSE, 'examQuestion', QID, false, ['t1']]);
-        expect(versions(asExam.calls)[0]?.slice(1)).toEqual([4, null]);
+        expect(versions(asExam.calls)[0]?.slice(1)).toEqual([4, JSON.stringify({ topicIds: ['t1'] })]);
       });
 
       it('409s a second item of a type and a question without items, 400s a lesson of another course, 404s an unknown question', async () => {
@@ -715,6 +716,19 @@ describe('content admin port', () => {
         await expect(port.createExercise(EDITOR, COURSE, { ...input, lessonId: LESSON })).rejects.toMatchObject(refused);
         expect(() => questionExamples(input)).toThrow(ProblemError);
         expect(calls.some((c) => c.text.includes('insert into'))).toBe(false);
+      });
+
+      it('checks the questions of a course file before it opens a transaction, so that no other save waits', async () => {
+        const topics = [{ en: 'Halves', sv: 'Halvor' }];
+        const lesson = { title: stem, versions: { en: { body: 'x' }, sv: { body: 'x' } } };
+        for (const [file, path] of [
+          [{ examQuestions: [{ ...random, topics }, { ...random, answerKey: 'a/3', topics }] }, 'examQuestions.1.answerKey'],
+          [{ lesson, exercises: [{ ...random, topics }] }, 'exercises.0.variables'],
+        ] as const) {
+          const { port, calls } = setup();
+          await expect(port.importFile(EDITOR, COURSE, file as unknown as Parameters<typeof port.importFile>[2])).rejects.toMatchObject({ code: 'VALIDATION_FAILED', extra: { errors: [{ path }] } });
+          expect(calls).toEqual([]);
+        }
       });
 
       it('saves ordinary LaTeX with nested braces, and a {{name}} in a type that never has random numbers', async () => {

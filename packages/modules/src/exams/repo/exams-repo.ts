@@ -8,10 +8,15 @@ import { emitExams } from '../events/producers.js';
 import type { AttemptSummary, ExamItemRow, ExamMode, ExamRow, ItemGrade, ItemStatus } from '../domain/exam.js';
 import type { AiFeedback, AttemptRow, Bilingual, Grade, Question, SolutionSource, TemplateRow } from '../domain/grading.js';
 
-/** An exercise attempt with its question's solution (the projection's current version). */
+/** An attempt's draw as the API names it: the version of its question and the number of the draw; null without random numbers. */
+const DRAW = "x.question_version || '.' || x.draw";
+/** An exercise attempt with the solution of its question, and the text when that has random numbers. */
 const ATTEMPT_COLUMNS = `x.attempt_id, x.exercise_id, x.status, x.correct, x.score, x.max_score, x.feedback, x.ai_feedback, x.created_at,
-  q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units, q.premium`;
-const ATTEMPTS = 'exams.exercise_attempts x left join exams.question_bank q on q.item_id = x.exercise_id';
+  q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units, b.premium,
+  ${DRAW} as draw, q.stem`;
+/** The question as this attempt has it, like EXAM_ROW; topics, lesson and premium come from `b`. */
+export const EXERCISE_ROW = 'exams.question_bank b on b.item_id = x.exercise_id cross join lateral jsonb_populate_record(b, x.params) q';
+const ATTEMPTS = `exams.exercise_attempts x left join ${EXERCISE_ROW}`;
 /** Grading messages carry the question ID; an exercise attempt maps `$3` back to the items of that question (ADR-0049). */
 export const EXERCISE_OF = 'select item_id from exams.question_bank where question_id = $3';
 /** A question may also back an exercise (ADR-0049): exam items join only its exam question row. */
@@ -28,19 +33,45 @@ export async function templates(tx: Sql, courseId: string | undefined): Promise<
   return rows;
 }
 
-export type PublishedExercise = Question & SolutionSource & { questionId: string; version: number; premium: boolean };
+type BankQuestion = Pick<ExamItemRow, 'question_id' | 'type' | 'stem' | 'options'> & Pick<Question, 'rubric' | 'units'> & VariableQuestion & { version: number; variables: Variable[] | null };
+export type PublishedExercise = BankQuestion & { item_id: string; premium: boolean; lastDraw: number | null; lastStem: Bilingual | null };
 
-/** A published exercise item; an exam question is never practised as one (ADR-0049). */
-export async function publishedQuestion(tx: Sql, exerciseId: string): Promise<PublishedExercise | undefined> {
-  const { rows } = await tx.query<PublishedExercise & { tolerance: string | null }>(
-    `select question_id as "questionId", type, answer_key as "answerKey", tolerance, units, symbolic_form as "symbolicForm", rubric,
-            solution, version, premium
-       from exams.question_bank
-      where item_id = $1 and item_type = 'exercise' and unpublished_at is null`,
-    [exerciseId],
+/** The published exercise items, in the order of `ids`, with the student's newest draw of each. An exam question is never practised as one (ADR-0049). */
+export async function publishedExercises(tx: Sql, userId: string, ids: readonly string[]): Promise<PublishedExercise[]> {
+  const { rows } = await tx.query<PublishedExercise>(
+    `select q.item_id, q.premium, ${BANK_COLUMNS}, l.draw as "lastDraw", l.stem as "lastStem"
+       from exams.question_bank q
+       left join lateral (select x.draw, x.params -> 'stem' as stem from exams.exercise_attempts x
+                           where x.user_id = $1 and x.exercise_id = q.item_id and x.draw is not null
+                           order by x.draw desc, x.question_version desc limit 1) l on true
+      where q.item_id = any($2::text[]) and q.item_type = 'exercise' and q.unpublished_at is null
+      order by array_position($2::text[], q.item_id)`,
+    [userId, ids],
   );
-  const row = rows[0];
-  return row && numericTolerance(row);
+  return rows;
+}
+
+/** What an attempt answers: the question as `params`, its version, and the number of the draw when it has random numbers. */
+export interface AskedQuestion {
+  version: number;
+  draw: number | null;
+  params: { stem: Bilingual };
+}
+
+/** The question of an earlier attempt of this student with this draw. */
+export async function drawnBefore(tx: Sql, userId: string, exerciseId: string, draw: string): Promise<AskedQuestion | undefined> {
+  const { rows } = await tx.query<AskedQuestion>(
+    `select x.question_version as version, x.draw, x.params from exams.exercise_attempts x
+      where x.user_id = $1 and x.exercise_id = $2 and ${DRAW} = $3 order by x.attempt_id limit 1`,
+    [userId, exerciseId, draw],
+  );
+  return rows[0];
+}
+
+/** The columns kept in `params`, in the names that grading uses. A question never changes its type. */
+export function questionOf(type: Question['type'], params: object): Question & SolutionSource {
+  const { answer_key: answerKey, symbolic_form: symbolicForm, ...q } = params as BankQuestion;
+  return { ...q, type, answerKey, symbolicForm, tolerance: q.tolerance === null ? null : Number(q.tolerance) };
 }
 
 /** Premium from exams' own copy of `subscription.changed`, never `qm:tier` (CLAUDE.md §2.6). */
@@ -52,6 +83,8 @@ export async function hasPremium(tx: Sql, userId: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/** What `drawParams` reads of `exams.question_bank q`. */
+const BANK_COLUMNS = 'q.question_id, q.version, q.type, q.stem, q.options, q.rubric, q.answer_key, q.symbolic_form, q.solution, q.tolerance, q.units, q.variables';
 const numericTolerance = <T extends { tolerance: string | null }>(row: T) => ({ ...row, tolerance: row.tolerance === null ? null : Number(row.tolerance) });
 const QUESTION_KEY = 'q.type, q.answer_key as "answerKey", q.tolerance, q.units, q.symbolic_form as "symbolicForm", q.rubric';
 
@@ -65,13 +98,15 @@ export interface NewAttempt {
   status: 'GRADED' | 'UNDETERMINED' | 'GRADING_DEFERRED' | 'GRADING_AI';
   maxScore: number;
   grade?: Grade;
+  draw: number | null;
+  params: object;
 }
 
 export async function insertAttempt(tx: Sql, a: NewAttempt): Promise<void> {
   await tx.query(
     `insert into exams.exercise_attempts
-       (attempt_id, user_id, tenant_id, exercise_id, question_version, answer, status, correct, score, max_score, feedback, graded_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, case when $7 in ('GRADED', 'UNDETERMINED') then now() end)`,
+       (attempt_id, user_id, tenant_id, exercise_id, question_version, answer, status, correct, score, max_score, feedback, draw, params, graded_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, case when $7 in ('GRADED', 'UNDETERMINED') then now() end)`,
     [
       a.attemptId,
       a.userId,
@@ -84,6 +119,8 @@ export async function insertAttempt(tx: Sql, a: NewAttempt): Promise<void> {
       a.grade?.score ?? null,
       a.maxScore,
       a.grade ? JSON.stringify(a.grade.feedback) : null,
+      a.draw,
+      JSON.stringify(a.params),
     ],
   );
 }
@@ -154,11 +191,12 @@ export async function latestLessonAttempts(
   tx: Sql, userId: string, lessonId: string, premium: boolean, cursor: CursorKey | undefined, limit: number,
 ): Promise<AttemptRow[]> {
   const { rows } = await tx.query<AttemptRow>(
-    `select ${ATTEMPT_COLUMNS} from exams.question_bank q
-      cross join lateral (select * from exams.exercise_attempts a where a.user_id = $1 and a.exercise_id = q.item_id
+    `select ${ATTEMPT_COLUMNS} from exams.question_bank b
+      cross join lateral (select * from exams.exercise_attempts a where a.user_id = $1 and a.exercise_id = b.item_id
                            order by a.attempt_id desc limit 1) x
-      where q.lesson_id = $2 and q.item_type = 'exercise' and q.unpublished_at is null and ($3::boolean or not q.premium)
-        and ($4::text is null or q.item_id > $4) order by q.item_id limit $5`,
+      cross join lateral jsonb_populate_record(b, x.params) q
+      where b.lesson_id = $2 and b.item_type = 'exercise' and b.unpublished_at is null and ($3::boolean or not b.premium)
+        and ($4::text is null or b.item_id > $4) order by b.item_id limit $5`,
     [userId, lessonId, premium, typeof cursor?.['id'] === 'string' ? cursor['id'] : null, limit + 1],
   );
   return rows;
@@ -185,8 +223,8 @@ export async function template(tx: Sql, templateId: string) {
 
 /** The drawn questions, answer data included, in the order of `questionIds`. */
 export async function questionsByIds(tx: Sql, questionIds: readonly string[]) {
-  const { rows } = await tx.query<Pick<ExamItemRow, 'question_id' | 'type' | 'stem' | 'options'> & Pick<Question, 'rubric' | 'units'> & VariableQuestion & { version: number; variables: Variable[] | null }>(
-    `select q.question_id, q.version, q.type, q.stem, q.options, q.rubric, q.answer_key, q.symbolic_form, q.solution, q.tolerance, q.units, q.variables
+  const { rows } = await tx.query<BankQuestion>(
+    `select ${BANK_COLUMNS}
        from unnest($1::text[]) with ordinality d(id, ord)
        join exams.question_bank q on q.question_id = d.id and q.item_type = 'examQuestion' order by d.ord`,
     [questionIds],

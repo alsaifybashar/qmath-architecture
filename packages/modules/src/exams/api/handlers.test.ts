@@ -79,7 +79,8 @@ async function call<P>(handler: ExamsHandler<P>, params: P, init: { path?: strin
 
 const SOLUTION = { en: '$2 + 2 = 4$', sv: '$2 + 2 = 4$ (sv)' };
 const question = (over: Record<string, unknown> = {}) => ({
-  questionId: QUESTION, type: 'numeric', answerKey: 4, tolerance: '0.01', units: null, symbolicForm: null, rubric: null, solution: SOLUTION, version: 2, premium: false, ...over,
+  item_id: EXERCISE, question_id: QUESTION, type: 'numeric', answer_key: 4, tolerance: '0.01', units: null, symbolic_form: null, rubric: null, solution: SOLUTION, version: 2, premium: false,
+  stem: { en: 'Compute $2 + 2$', sv: 'Beräkna $2 + 2$' }, options: null, variables: null, lastDraw: null, lastStem: null, ...over,
 });
 const withQuestion =
   (q: unknown): Responder =>
@@ -115,7 +116,7 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
   });
 
   it('grades a symbolic answer with one synchronous SymPy call, outside any transaction', async () => {
-    const { api, calls, graded: sent } = setup(graded(question({ type: 'symbolic', answerKey: 'x^2', tolerance: null })), { grader: { verdict: 'INCORRECT', reason: null } });
+    const { api, calls, graded: sent } = setup(graded(question({ type: 'symbolic', answer_key: 'x^2', tolerance: null })), { grader: { verdict: 'INCORRECT', reason: null } });
     const { result } = await submit(api, { answer: 'x*x*x' });
     expect(result).toMatchObject({ status: 200, body: { status: 'GRADED', correct: false, score: 0, maxScore: 1, feedback: 'Not correct.', solution: SOLUTION.en } });
     expect(contractErrors('AttemptGraded', result?.body)).toEqual([]);
@@ -126,7 +127,7 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
   });
 
   it('scores an unreadable symbolic answer 0 as UNDETERMINED, with the solution', async () => {
-    const { api, calls } = setup(withQuestion(question({ type: 'symbolic', answerKey: 'x^2' })), { grader: { verdict: 'UNDETERMINED', reason: 'PARSE_ERROR' } });
+    const { api, calls } = setup(withQuestion(question({ type: 'symbolic', answer_key: 'x^2' })), { grader: { verdict: 'UNDETERMINED', reason: 'PARSE_ERROR' } });
     const { result } = await submit(api, { answer: 'x**' });
     expect(result).toMatchObject({
       status: 200, body: { status: 'UNDETERMINED', correct: false, score: 0, maxScore: 1, feedback: 'The answer could not be read.', solution: SOLUTION.en },
@@ -140,7 +141,7 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
     ['a 503', new GraderUnavailableError('status 503')],
     ['an open breaker', 'open'],
   ] as const)('defers a symbolic check to the exams_symbolic queue on %s, with the solution', async (_name, outcome) => {
-    const { api, calls, graded } = setup(withQuestion(question({ type: 'symbolic', answerKey: 'x^2' })), { grader: outcome });
+    const { api, calls, graded } = setup(withQuestion(question({ type: 'symbolic', answer_key: 'x^2' })), { grader: outcome });
     const { result } = await submit(api, { answer: 'x*x' });
     expect(result).toMatchObject({ status: 202, body: { status: 'GRADING_DEFERRED', solution: SOLUTION.en } });
     expect(contractErrors('AttemptPending', result?.body)).toEqual([]);
@@ -151,7 +152,7 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
   });
 
   it('gives a step-by-step answer with a correct final answer full marks, with no AI (ADR-0047)', async () => {
-    const q = question({ type: 'aiGraded', answerKey: 'Differentiate.', symbolicForm: '2*x', tolerance: null, rubric: [{ maxPoints: 1 }, { maxPoints: 2 }] });
+    const q = question({ type: 'aiGraded', answer_key: 'Differentiate.', symbolic_form: '2*x', tolerance: null, rubric: [{ maxPoints: 1 }, { maxPoints: 2 }] });
     const { api, calls, graded: sent } = setup(graded(q));
     const { result } = await submit(api, { answer: "f'(x) = 2x" });
     expect(result).toMatchObject({ status: 200, body: { correct: true, score: 3, maxScore: 3, solution: SOLUTION.en } });
@@ -161,7 +162,7 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
   });
 
   it('sends a step-by-step answer with a wrong final answer to AI, saying what the code found', async () => {
-    const q = question({ type: 'aiGraded', answerKey: 'Differentiate.', symbolicForm: '2*x', tolerance: null, rubric: [{ maxPoints: 3 }] });
+    const q = question({ type: 'aiGraded', answer_key: 'Differentiate.', symbolic_form: '2*x', tolerance: null, rubric: [{ maxPoints: 3 }] });
     const { api, calls } = setup(withQuestion(q), { grader: { verdict: 'INCORRECT', reason: null } });
     const { result } = await submit(api, { answer: "f'(x) = 3x" });
     expect(result).toMatchObject({ status: 202, body: { status: 'GRADING_AI', solution: SOLUTION.en } });
@@ -170,7 +171,7 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
   });
 
   it('marks an AI-graded answer GRADING_AI and queues it for the AI request job in the same transaction', async () => {
-    const { api, calls, graded } = setup(withQuestion(question({ type: 'aiGraded', answerKey: 'A model answer.', rubric: [{ maxPoints: 3 }] })));
+    const { api, calls, graded } = setup(withQuestion(question({ type: 'aiGraded', answer_key: 'A model answer.', rubric: [{ maxPoints: 3 }] })));
     const { result } = await submit(api, { answer: 'Because the derivative is zero.' });
     expect(result?.body).toMatchObject({ status: 'GRADING_AI', solution: SOLUTION.en });
     expect(contractErrors('AttemptPending', result?.body)).toEqual([]);
@@ -198,7 +199,7 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
       text.includes('from exams.entitlements') ? (values[0] === USER ? [{}] : []) : withQuestion(question({ premium: true }))(text, values),
     );
     expect((await submit(api, { answer: 4 })).result?.status).toBe(200);
-    expect(calls.find((c) => c.text.includes('from exams.question_bank'))?.text).toContain("item_id = $1 and item_type = 'exercise'");
+    expect(calls.find((c) => c.text.includes('from exams.question_bank'))?.text).toContain("q.item_id = any($2::text[]) and q.item_type = 'exercise' and q.unpublished_at is null");
   });
 
   it('replays the first response for the same Idempotency-Key and refuses another body', async () => {
@@ -214,6 +215,57 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
   it('needs a token and answers 503 MAINTENANCE when the module is in maintenance', async () => {
     expect((await submit(setup(withQuestion(question()), { token: undefined }).api, { answer: 4 })).error?.code).toBe('UNAUTHENTICATED');
     expect((await submit(setup(withQuestion(question()), { maintenance: true }).api, { answer: 4 })).error?.code).toBe('MAINTENANCE');
+  });
+});
+
+describe('an exercise with random numbers (LRN-04c)', () => {
+  const variables = [{ name: 'a', min: 2, max: 99, step: 1 }];
+  const drawn = (over: Record<string, unknown> = {}) =>
+    question({ stem: { en: 'Double {{a}}', sv: 'Dubbla {{a}}' }, answer_key: '2*a', solution: { en: '{{2*a}}', sv: '{{2*a}}' }, variables, ...over });
+  const list = (api: ReturnType<typeof setup>['api'], query = `ids=${EXERCISE}`, headers: Record<string, string> = {}) =>
+    call(api.listExerciseDraws, undefined, { path: `/exercise-draws?${query}`, headers });
+  type Draws = { items: { draw: string; stem: string }[] };
+
+  it('shows the next draw as the student, and grades that draw with its own key, stem and solution', async () => {
+    const { api, calls } = setup(graded(drawn()));
+    const shown = await list(api, undefined, { 'Accept-Language': 'sv' });
+    expect(contractErrors('ExerciseDrawList', shown.result?.body)).toEqual([]);
+    expect(calls.every((c) => c.actor.kind === 'student' && c.text.startsWith('select'))).toBe(true);
+    const { draw, stem } = (shown.result?.body as Draws).items[0] as Draws['items'][number];
+    expect(draw).toBe('2.1');
+    const a = Number(/^Dubbla (\d+)$/.exec(stem)?.[1]);
+    const { result } = await submit(api, { answer: 2 * a, draw }, { 'Accept-Language': 'sv' });
+    expect(result?.body).toEqual({ status: 'GRADED', correct: true, score: 1, maxScore: 1, feedback: 'Rätt.', solution: String(2 * a), draw, stem });
+    expect(contractErrors('AttemptGraded', result?.body)).toEqual([]);
+    const stored = calls.find((c) => c.text.includes('insert into exams.exercise_attempts'))?.values;
+    expect(stored?.[11]).toBe(1);
+    expect(JSON.parse(stored?.[12] as string)).toMatchObject({ stem: { sv: stem }, answer_key: 2 * a, tolerance: '0.01' });
+  });
+
+  it('needs a draw, and answers any other with the present question, storing nothing', async () => {
+    const { api, calls } = setup(withQuestion(drawn({ version: 3 })));
+    const { items: [now] } = (await list(api)).result?.body as Draws;
+    expect((await submit(api, { answer: 4 })).error).toMatchObject({ code: 'VALIDATION_FAILED', extra: { errors: [{ path: 'draw' }] } });
+    expect((await submit(api, { answer: 4, draw: 3 })).error?.code).toBe('VALIDATION_FAILED');
+    for (const draw of ['2.1', '3.2', '3.1 ', '', '\u0000']) {
+      expect((await submit(api, { answer: 4, draw })).error).toMatchObject({ code: 'CONFLICT', extra: { draw: '3.1', stem: now?.stem } });
+    }
+    expect(calls.some((c) => c.text.includes('insert into'))).toBe(false);
+  });
+
+  it('never grades an answer to earlier numbers against an exercise that has none now', async () => {
+    const { error } = await submit(setup(withQuestion(question())).api, { answer: 4, draw: '1.1' });
+    expect(error).toMatchObject({ code: 'CONFLICT', extra: { stem: 'Compute $2 + 2$' } });
+    expect((error as { extra?: { draw?: string } }).extra?.draw).toBeUndefined();
+  });
+
+  it('leaves out premium exercises without an entitlement and those without random numbers, and refuses malformed IDs', async () => {
+    expect((await list(setup(withQuestion(drawn({ premium: true }))).api)).result?.body).toEqual({ items: [] });
+    expect((await list(setup(withQuestion(question())).api)).result?.body).toEqual({ items: [] });
+    const { api } = setup();
+    for (const query of ['', 'ids=', 'ids=x', `ids=${Array(51).fill(EXERCISE).join(',')}`]) expect((await list(api, query)).error?.code).toBe('VALIDATION_FAILED');
+    expect((await list(setup(undefined, { token: undefined }).api)).error?.code).toBe('UNAUTHENTICATED');
+    expect((await list(setup(undefined, { maintenance: true }).api)).error?.code).toBe('MAINTENANCE');
   });
 });
 
