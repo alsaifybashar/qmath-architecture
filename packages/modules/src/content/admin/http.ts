@@ -44,7 +44,7 @@ const position = z.number().int().min(0).max(2_147_483_647).optional();
 const lessonUpdateSchema = z.strictObject({ title: bilingual, position });
 const topicName = z.string().trim().min(1).max(200);
 const names = z.strictObject({ en: topicName, sv: topicName });
-const topicSchema = z.strictObject({ title: names });
+const topicSchema = z.strictObject({ title: names, buildsOn: z.array(opaqueId).max(10).optional() });
 const versionSchema = z.strictObject({
   locale: z.enum(['en', 'sv']),
   body: z.string().max(200_000),
@@ -97,6 +97,7 @@ const importQuestionSchema = questionSchema
 const MAX_RANDOM_QUESTIONS = 10;
 const importSchema = z
   .strictObject({
+    topics: z.array(z.strictObject({ title: names, buildsOn: z.array(names).max(10).optional() })).min(1).max(50).optional(),
     lesson: z.strictObject({ title: names, chapter: names.optional(), versions: z.strictObject({ en: importVersion, sv: importVersion }) }).optional(),
     exercises: z.array(importQuestionSchema).min(1).max(100).optional(),
     examQuestions: z.array(importQuestionSchema).min(1).max(100).optional(),
@@ -104,7 +105,11 @@ const importSchema = z
   })
   .refine((f) => Object.keys(f).length > 0, 'The file holds nothing to import')
   .refine(
-    (f) => new Set([...(f.exercises ?? []), ...(f.examQuestions ?? []), ...(f.examTemplate ? [f.examTemplate] : [])].flatMap((x) => (x.topics ?? []).map((t) => `${t.sv} / ${t.en}`))).size <= 50,
+    (f) => {
+      const used = [...(f.exercises ?? []), ...(f.examQuestions ?? []), ...(f.examTemplate ? [f.examTemplate] : [])].flatMap((x) => x.topics ?? []);
+      const listed = (f.topics ?? []).flatMap((t) => [t.title, ...(t.buildsOn ?? [])]);
+      return new Set([...used, ...listed].map((t) => `${t.sv} / ${t.en}`)).size <= 50;
+    },
     'The file names more than 50 different topics',
   )
   .refine((f) => (f.examQuestions ?? []).filter((q) => q.variables !== undefined).length <= MAX_RANDOM_QUESTIONS, {
@@ -224,7 +229,7 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
     createCmsTopic: write(EDITOR, 'cms.topic.create', course, async (ctx, raw, args) =>
       ok(await port.createTopic(ctx.admin, await idOf(args, 'courseId'), parse<CmsTopicInput>(topicSchema, raw)), 201),
     ),
-    /** `PUT /v1/cms/courses/{courseId}/topics/{topicId}`: a new name. */
+    /** `PUT /v1/cms/courses/{courseId}/topics/{topicId}`: a new name, and the earlier topics it builds on. */
     updateCmsTopic: write(EDITOR, 'cms.topic.update', topic, async (ctx, raw, args) =>
       ok(await port.renameTopic(ctx.admin, await idOf(args, 'courseId'), await idOf(args, 'topicId'), parse<CmsTopicInput>(topicSchema, raw))),
     ),
