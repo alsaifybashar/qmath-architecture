@@ -195,6 +195,7 @@ export function createGamificationApi(deps: GamificationApiDeps) {
 
   const endFocusSession: GamificationHandler<{ sessionId: string }> = async (request, _ctx, params) => {
     const { identity } = await authenticate(request);
+    if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(params.sessionId)) throw problems.notFound();
     const userId = identity.qmathUserId;
     const result = await deps.db.run(system, async (tx) => {
       await islands.lock(tx, userId);

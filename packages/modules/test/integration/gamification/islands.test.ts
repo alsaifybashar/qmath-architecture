@@ -106,6 +106,8 @@ describe.skipIf(url === undefined)('islands against Postgres', () => {
       const params = { sessionId: (first.body as { sessionId: string }).sessionId };
       await expect(call(w.at(MIN).endFocusSession, '/x', { method: 'POST', token: w.b.token(), params })).rejects.toMatchObject({ code: 'NOT_FOUND' });
 
+      await expect(call(w.at(MIN).endFocusSession, '/x', { method: 'POST', token: t, params: { sessionId: 'x\0' } })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+
       // The student comes back much later on: 90 minutes count, not more, and the day gives at most 20 XP.
       await call(w.at(300 * MIN).getIsland, '/island', { token: t });
       const ended = await call(w.at(301 * MIN).endFocusSession, '/x', { method: 'POST', token: t, params });

@@ -303,7 +303,7 @@ export interface components {
             level: number;
             /**
              * Format: date
-             * @description The newest finished island that is not reviewed.
+             * @description The newest finished island, when it is not reviewed.
              */
             reviewWeek?: string;
             today: {

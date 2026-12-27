@@ -135,6 +135,7 @@ tasks:
       folder, but keep a place for achievements on the progress page or beside it.
       (2) The engine sends city.level.changed for the level of the island (previousLevel and level, once per level, only for the current week) and no longer for the city. Until the contract step the engine
       still fills the city tables. A migration sets the filter of its subscription to notifications_events to level 7, and the notification text and link speak of the finished island.
+      The same migration rebuilds islands.xp from the ledger for each student and week (biome as biomeOf, goal 40 where there is no island): rows that older code wrote have a day but no island.
       (3) Legal text, DPIA and the retention list name focus sessions (when a student studied), islands and the goal instead of the city layout. The maintainer approves the legal text first: open the question as an
       issue with the full text in both languages, and do not merge before the answer.
       (4) End to end: replace the city checks in the journeys and in free-launch with: a correct answer makes the island grow; a timer survives a reload; a review of last week puts the island on the map;

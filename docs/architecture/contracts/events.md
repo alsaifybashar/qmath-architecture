@@ -187,7 +187,7 @@ T+7d  erasure-execute job (hourly): dsr status IN_PROGRESS, outbox → user.dele
   ├─► tutor         delete conversations, Q&A, counters, projections       │ each module, in one transaction,
   ├─► adaptive      delete all rows for userId                             │ deletes rows (incl. its outbox rows
   ├─► planner       delete items, reminders, iCal token, erasure pause     │ for userId), writes a tombstone
-  ├─► gamification  delete city, achievements, ledger                      │ (35 d) and an outbox row
+  ├─► gamification  delete city, islands, focus time, goal, awards, ledger │ (35 d) and an outbox row
   ├─► notifications delete inbox, prefs, erasure events; keep suppression  │ gdpr.erasure.completed
   ├─► billing       delete Stripe customer; subscription deleted;          │ {module, deletedCounts}
   │                 invoice refs kept 7 y with userId → customerRef        │

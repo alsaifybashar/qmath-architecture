@@ -44,6 +44,7 @@ export function createCityEngine(deps: { now?: () => number } = {}): CityEngine 
       const at = now();
       const unlockedAt = new Date(at).toISOString();
 
+      // shortcut: exam.graded has no submission time, so an exam graded days later counts for the grading day; add the time to the event if that happens often.
       const study = { userId, day: stockholmDate(Date.parse(event.meta.occurredAt)), now: at };
       await lock(tx, userId);
 

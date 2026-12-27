@@ -227,7 +227,7 @@ components:
             selfReportedMax: { type: integer, minimum: 0 }
         dailyGoal: { type: integer, enum: [20, 40, 70], description: The goal of the next island. This one has xpPerLevel. }
         focus: { $ref: '#/components/schemas/FocusSession' }
-        reviewWeek: { type: string, format: date, description: The newest finished island that is not reviewed. }
+        reviewWeek: { type: string, format: date, description: 'The newest finished island, when it is not reviewed.' }
     IslandSummary:
       type: object
       required: [weekStart, biome, xp, xpPerLevel, level, focusMin]

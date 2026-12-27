@@ -53,7 +53,7 @@ export const parseGoal = (input: unknown) => parse(goalSchema, input);
 export const parseFocus = (input: unknown) => parse(focusSchema, input);
 
 export function parseWeek(value: string): string {
-  const real = /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(utc(value)) && iso(utc(value)) === value;
+  const real = /^[12]\d{3}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(utc(value)) && iso(utc(value)) === value;
   if (!real || weekStart(value) !== value) throw problems.validationFailed([{ path: 'weekStart', message: 'Must be the date of a Monday' }]);
   return value;
 }

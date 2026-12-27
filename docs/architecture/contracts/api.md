@@ -229,7 +229,7 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/v1/island` | student | The island of this week (ADR-0059): `{weekStart, biome, xp, xpPerLevel, level, topics[{topicId, xp, strong}], today{date, xp, focusMin, selfReportedXp, selfReportedMax}, dailyGoal, focus?, reviewWeek?}`. Before the first XP of the week it is an empty level-1 island. Settles a focus session whose time is up. `reviewWeek` is the newest finished island that the student has not reviewed |
+| GET | `/v1/island` | student | The island of this week (ADR-0059): `{weekStart, biome, xp, xpPerLevel, level, topics[{topicId, xp, strong}], today{date, xp, focusMin, selfReportedXp, selfReportedMax}, dailyGoal, focus?, reviewWeek?}`. Before the first XP of the week it is an empty level-1 island. Settles a focus session whose time is up. `reviewWeek` is the newest finished island, when the student has not reviewed it |
 | GET | `/v1/islands` | student | Finished islands, newest first, paginated |
 | GET | `/v1/islands/{weekStart}` | student | Week in review: the island, its topics, and XP and number by source. `404` when that week has no island |
 | POST | `/v1/islands/{weekStart}/review` | student | Mark a finished island as reviewed. Repeating it changes nothing. `404` for this week or a week without an island |

@@ -92,6 +92,9 @@ $$;
 select ok(
   bool_and(pg_temp.denied(r, 'select 1 from gamification.cities limit 1'))
     and bool_and(pg_temp.denied(r, 'select 1 from gamification.ledger limit 1'))
+    and bool_and(pg_temp.denied(r, 'select 1 from gamification.focus_sessions limit 1'))
+    and bool_and(pg_temp.denied(r, 'select 1 from gamification.islands limit 1'))
+    and bool_and(pg_temp.denied(r, 'select 1 from gamification.goals limit 1'))
     and bool_and(pg_temp.denied(r, $$insert into gamification.cities (user_id) values ('01J7GM0S00000000000000000C')$$))
     and bool_and(pg_temp.denied(r, 'delete from gamification.achievements')),
   'no other module role can read or write gamification tables'

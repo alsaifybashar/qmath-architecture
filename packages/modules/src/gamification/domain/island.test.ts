@@ -17,7 +17,7 @@ describe('weeks', () => {
 
   it('refuse a day that is not a Monday or not a date', () => {
     expect(parseWeek('2027-01-04')).toBe('2027-01-04');
-    for (const bad of ['2027-01-05', '2027-02-30', 'x', '']) expect(() => parseWeek(bad)).toThrow();
+    for (const bad of ['2027-01-05', '2027-02-30', '0000-01-03', 'x', '']) expect(() => parseWeek(bad)).toThrow();
   });
 });
 
