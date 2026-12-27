@@ -5,7 +5,7 @@ import type { ModuleDb } from '../../db.js';
 import { enqueueAiGrading } from '../ai/drain.js';
 import { gradeRequestOf, settleVerdict } from '../domain/grading.js';
 import type { Checked, Question } from '../domain/grading.js';
-import { EXAM_ROW, EXERCISE_OF, emitExerciseAttempted, finalizeAttempt } from '../repo/exams-repo.js';
+import { EXAM_ROW, EXERCISE_OF, EXERCISE_ROW, emitExerciseAttempted, finalizeAttempt } from '../repo/exams-repo.js';
 import type { GradeVerdict, SymbolicGrader } from './grader.js';
 
 export const SYMBOLIC_QUEUE = 'exams_symbolic';
@@ -117,8 +117,8 @@ async function pendingItem(tx: Sql, m: SymbolicMessage): Promise<PendingItem | u
            from exams.attempt_items i ${EXAM_ROW}
           where i.attempt_id = $1 and i.user_id = $2 and i.question_id = $3 and i.status = 'PENDING_SYMBOLIC'`
       : `select x.answer, x.max_score::text as max_score, ${KEY}
-           from exams.exercise_attempts x join exams.question_bank q on q.item_id = x.exercise_id
-          where x.attempt_id = $1 and x.user_id = $2 and q.question_id = $3 and x.status = 'GRADING_DEFERRED'`;
+           from exams.exercise_attempts x join ${EXERCISE_ROW}
+          where x.attempt_id = $1 and x.user_id = $2 and b.question_id = $3 and x.status = 'GRADING_DEFERRED'`;
   const { rows } = await tx.query<PendingItem>(
     `${sql} and not exists (select 1 from exams.tombstones t where t.user_id = $2)`,
     [m.attemptId, m.userId, m.questionId],

@@ -74,9 +74,18 @@ describe('projectPublished', () => {
     await projectPublished(tx, published('examQuestion', QID, 3), source());
     // First, attempts that still read the projection keep the fixed question it held.
     expect(calls[0]?.text).toContain("where i.question_id = $1 and i.params = '{}'");
-    expect(calls[0]?.values).toEqual([QID]);
+    expect(calls[0]?.values).toEqual([QID, QID]);
     expect(calls[1]?.text).toContain('variables = excluded.variables');
     expect(calls.slice(1).map((c) => c.values[17])).toEqual([JSON.stringify(variables), null]);
+  });
+
+  it('keeps the fixed question for the attempts at an exercise by its item, not by its question', async () => {
+    const { tx, calls } = recorder();
+    const exercise = { ...question, itemId: TID, itemType: 'exercise' as const, variables: [{ name: 'a', min: 1, max: 5, step: 1 }] };
+    await projectPublished(tx, published('exercise', TID, 3), source({ question: async () => exercise }));
+    expect(calls[0]?.text).toContain('update exams.exercise_attempts i set params = ');
+    expect(calls[0]?.text).toContain("where i.exercise_id = $1 and i.params = '{}' and b.item_id = $2 and b.variables is null");
+    expect(calls[0]?.values).toEqual([TID, TID]);
   });
 
   it('upserts a template with a validated selection', async () => {
