@@ -93,9 +93,9 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const right = useRef<() => void>(undefined);
   const answered = useRef(false);
   // A result and a typed answer belong to one question. They change only together with it, and none is shown beside another.
-  const [question, setQuestion] = useState<Question>();
-  const onScreen = useRef<Question>(undefined);
   const random = exercise.randomNumbers === true;
+  const [question, setQuestion] = useState<Question | undefined>(random ? first : undefined);
+  const onScreen = useRef(question);
   const waiting = random && question === undefined;
   const draw = question?.draw;
   const [drawing, setDrawing] = useState<{ busy: boolean; problem?: Problem }>({ busy: false });
@@ -104,7 +104,8 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const asks = useRef(0);
   const text = useRef<HTMLDivElement>(null);
   const [focusText, setFocusText] = useState(0);
-  const [hints, setHints] = useState(exercise.hints ?? []);
+  // shortcut: none with the numbers of an earlier attempt, as those can be of an older version than the hints; until attempts name the version of the hints.
+  const [hints, setHints] = useState(first ? [] : (exercise.hints ?? []));
   // New numbers leave them open: a hint is the same for all numbers.
   const [opened, setOpened] = useState(0);
   const newest = useRef<HTMLDivElement>(null);
@@ -133,7 +134,8 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
 
   /** Puts `next` in the place of the question on screen. A new version of the question can have other hints. */
   function replaceQuestion(next: Question) {
-    if (next.draw === undefined || versionOf(next.draw) !== versionOf(onScreen.current?.draw)) {
+    const from = onScreen.current?.draw;
+    if (next.draw === undefined || versionOf(next.draw) !== versionOf(from) || from === first?.draw) {
       // The hints and their button go away, and the focus with them.
       const at = document.activeElement;
       if (at?.closest('section') === text.current?.closest('section') && !at?.closest('form')) setFocusText((n) => n + 1);
@@ -225,9 +227,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   }, [latest]);
 
   useEffect(() => {
-    if (!random || !ready || onScreen.current) return;
-    if (first) showQuestion(first);
-    else void load();
+    if (random && ready && !onScreen.current) void load();
   }, [random, ready]);
 
   useEffect(() => {

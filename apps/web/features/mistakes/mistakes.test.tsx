@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Page from '../../app/[locale]/(app)/mistakes/page';
@@ -62,7 +62,7 @@ beforeEach(() => {
     }
     if (pathname.endsWith('/content/v1/exercises')) {
       const ids = (searchParams.get('ids') ?? '').split(',').filter((id) => !offline.includes(id));
-      return Response.json({ items: ids.map((id) => (random.includes(id) ? { exerciseId: id, type: 'numeric', stem: '', randomNumbers: true } : { exerciseId: id, type: 'tf', stem: `Stem ${id}` })) });
+      return Response.json({ items: ids.map((id) => (random.includes(id) ? { exerciseId: id, type: 'numeric', stem: '', randomNumbers: true, hints: [`Hint ${id}`] } : { exerciseId: id, type: 'tf', stem: `Stem ${id}` })) });
     }
     if (pathname.endsWith('/exercise-draws')) return Response.json({ items: [{ exerciseId: 'R', draw: '1.2', stem: 'Fresh stem' }] });
     if (init?.method === 'POST') {
@@ -101,8 +101,11 @@ describe('My mistakes (LRN-06)', () => {
     pages = [[mistake('R', 'T1', { draw: '1.1', stem: 'Old numbers' })]];
     await open();
     expect(stems()).toEqual(['Old numbers']);
+    // The numbers can be of an older version than the hints.
+    expect(text()).not.toContain(e.showHint(1, 1));
     await press(e.newNumbers);
     expect(stems()).toEqual(['Fresh stem']);
+    expect(text()).toContain(e.showHint(1, 1));
     expect(text()).not.toContain(e.newNumbers);
     expect(document.activeElement?.className).toBe('qm-exercise-text');
   });
@@ -131,6 +134,24 @@ describe('My mistakes (LRN-06)', () => {
     await press(m.more);
     expect(document.activeElement?.textContent).toBe(m.end);
     expect(text()).not.toContain(m.more);
+  });
+
+  it('says so when a press finds only exercises that are offline, and there is more', async () => {
+    pages = [[mistake('A', 'T1')], ...Array.from({ length: 7 }, (_, i) => [mistake(`X${i}`, 'T1')])];
+    offline = pages.slice(1).flat().map((x) => x.exerciseId);
+    await open();
+    expect(text()).not.toContain(m.notHere);
+    await press(m.more);
+    expect(document.activeElement?.textContent).toContain(m.notHere);
+    expect(stems()).toEqual(['Stem A']);
+    await press(m.more);
+    expect(document.activeElement?.textContent).toBe(m.end);
+  });
+
+  it('lists each mistake once in Strict Mode', async () => {
+    pages = [[mistake('A', 'T1'), mistake('B', 'T1')]];
+    await open(<StrictMode><MistakesView locale="en" owner="U" /></StrictMode>);
+    expect(stems()).toEqual(['Stem A', 'Stem B']);
   });
 
   it('reads on past exercises that are offline, and says "no mistakes" only at the end of the list', async () => {

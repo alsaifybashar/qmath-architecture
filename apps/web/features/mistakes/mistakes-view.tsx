@@ -21,28 +21,30 @@ export function MistakesView({ locale, owner }: { locale: Locale; owner: string 
   const e = useSaleMessages(exerciseMessages(locale));
   const [read, setRead] = useState<Read>();
   const [busy, setBusy] = useState(true);
+  // A new object reads on; `from` is where.
+  const [request, setRequest] = useState<{ from?: Read['next']; pressed: boolean }>({ pressed: false });
   // What the student's last "Show older mistakes" or "Try again" brought: its first exercise, or nothing.
   const [brought, setBrought] = useState<{ exerciseId: string | undefined }>();
   const status = useRef<HTMLDivElement>(null);
-  const live = useRef(true);
   const catalog = useBundle(catalogPath(locale), isCatalog);
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
 
-  async function load(pressed: boolean) {
-    setBusy(true);
-    const got = await readMistakes(read?.next);
-    if (!live.current) return;
-    setRead((r) => ({ ...got, entries: [...(r?.entries ?? []), ...got.entries] }));
-    setBusy(false);
-    if (pressed) setBrought({ exerciseId: got.entries[0]?.exercise.exerciseId });
-  }
+  // Before the exercises, which read their drafts.
+  useEffect(() => clearOthers(owner), [owner]);
 
   useEffect(() => {
-    live.current = true;
-    clearOthers(owner);
-    void load(false);
-    return () => void (live.current = false);
-  }, []);
+    let live = true;
+    setBusy(true);
+    void readMistakes(request.from).then((got) => {
+      if (!live) return;
+      setRead((r) => ({ ...got, entries: [...(r?.entries ?? []), ...got.entries] }));
+      setBusy(false);
+      if (request.pressed) setBrought({ exerciseId: got.entries[0]?.exercise.exerciseId });
+    });
+    return () => {
+      live = false;
+    };
+  }, [request]);
 
   useEffect(() => {
     if (!brought) return;
@@ -53,6 +55,8 @@ export function MistakesView({ locale, owner }: { locale: Locale; owner: string 
 
   if (read === undefined) return <p role="status">{e.loading}</p>;
   const { entries, next, problem } = read;
+  const more = () => void (busy || setRequest({ from: next, pressed: true }));
+  const nothing = entries.length === 0 || (brought !== undefined && brought.exerciseId === undefined);
   return (
     <div className="qm-panel">
       {entries.length > 0 ? <p>{m.intro}</p> : null}
@@ -69,12 +73,12 @@ export function MistakesView({ locale, owner }: { locale: Locale; owner: string 
       ))}
       <div ref={status} tabIndex={-1}>
         {problem ? (
-          <SetProblem locale={locale} problem={problem} onRetry={() => void (busy || load(true))} />
+          <SetProblem locale={locale} problem={problem} onRetry={more} />
         ) : (
           <>
-            <p role="status">{next !== null ? (entries.length === 0 ? m.notHere : null) : entries.length === 0 ? m.none : brought ? m.end : null}</p>
+            <p role="status">{next !== null ? (nothing ? m.notHere : null) : entries.length === 0 ? m.none : brought ? m.end : null}</p>
             {next === null ? null : (
-              <button type="button" aria-disabled={busy} onClick={() => void (busy || load(true))}>
+              <button type="button" aria-disabled={busy} onClick={more}>
                 {m.more}
               </button>
             )}
