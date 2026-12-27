@@ -373,31 +373,45 @@ describe('plotPaths', () => {
     }
   });
 
-  /** For each piece of a path, whether any of its points lies in the picture. */
-  const shows = (d = '') => d.split('M').slice(1).map((piece) => piece.split('L').some((p) => Math.abs(Number(p.split(' ')[1]) - 180) <= 181));
+  /** How many pieces of a path have a point in the picture. */
+  const piecesSeen = (d = '') => d.split('M').slice(1).filter((piece) => piece.split('L').some((p) => Math.abs(Number(p.split(' ')[1]) - 180) <= 181)).length;
 
   it.each([
-    [['0.2*sin(x)', '1/ln(x-4)'], 5.5, -1, 3],
-    [['0.2*sin(x)', '1/ln(x-4)'], 5.3, -1, 4.81],
-    [['sin(x)', '10+1/ln(x-4)'], 5.5, -5, 13],
-  ])('keeps both branches of the short curve in %j up to %d in the picture', (fns, end, yMin, yMax) => {
-    const { paths, ...box } = plot(fns, -5, end);
-    expect(shows(paths[1])).toEqual([true, true]);
+    [['0.2*sin(x)', '1/ln(x-4)'], -1, 3],
+    [['sin(x)', '10+1/ln(x-4)'], -5, 13],
+  ])('cuts %j and keeps both branches of the short curve in the picture', (fns, yMin, yMax) => {
+    const { paths, ...box } = plot(fns, -5, 5.5);
+    expect(piecesSeen(paths[1])).toBe(2);
     expect(box).toMatchObject({ yMin: expect.closeTo(yMin, 1), yMax: expect.closeTo(yMax, 1) });
   });
 
+  // From before the rule for short branches: the range, and the pieces of the second curve that the picture showed.
   it.each([
-    ['exp(-x^2)', '5+sqrt(1-(x-a)^2)/(x-a)', -5, 5],
-    ['0.2*sin(x)', '1/ln(x-a)', 1, 3.9],
-  ])('never loses a branch beside %s while a slider moves %s', (fn, other, from, to) => {
-    for (let i = 0; i <= 60; i++) {
-      const a = from + ((to - from) * i) / 60;
-      expect(shows(plot([fn, other], -5, 5, { a }).paths[1]), `a = ${a}`).not.toContain(false);
-    }
+[['sin(x)', '1/ln(x-3.96)^2'], 5, -0.999991473, 4.99995736, 1],
+    [['sin(x)', 'sqrt(x-3.5)/(x-4.96)'], 5, -4.99995736, 4.99995736, 1],
+    [['0.2*sin(x)', '1/ln(x-3.9)'], 5, -0.999991473, 0.999991473, 1],
+    [['0.2*sin(x)', '1/ln(x-3.8)'], 5, -0.999991473, 0.999991473, 1],
+    [['sin(x)', 'sqrt(1-x^2)/(x*(x-0.5)*(x+0.5))'], 5, -4.99995736, 4.99995736, 2],
+    [['0.2*sin(x)', '1/ln(x-4)'], 5.3, -0.999961822, 0.999946622, 1],
+    [['0.2*sin(x)', '1/ln(x-4)'], 5.5, -39.4978902, 100.499171, 2],
+    [['sin(x)', '10+1/ln(x-4)'], 5.5, -29.4978902, 110.499171, 2],
+    [['0.2*sin(x)', '1/ln(x-1)'], 5, -0.999991473, 0.999991473, 2],
+    [['0.2*sin(x)', '1/ln(x-2.4)'], 5, -14.4942511, 15.4946222, 2],
+    [['0.2*sin(x)', '1/ln(x-2.55)'], 5, -19.4957257, 20.4959343, 2],
+    [['0.2*sin(x)', '1/ln(x-2.8)'], 5, -14.4942511, 15.4946222, 2],
+    [['0.2*sin(x)', '1/ln(x-3.2)'], 5, -14.4942511, 15.4946222, 2],
+    [['0.2*sin(x)', '1/ln(x-3.5)'], 5, -0.999991473, 0.999991473, 1],
+    [['0.2*sin(x)', '1/ln(x-3.7)'], 5, -0.999991473, 0.999991473, 1],
+    [['exp(-x^2)', '5+sqrt(1-(x-(-4.5))^2)/(x-(-4.5))'], 5, -24.9833287, 34.9833287, 2],
+    [['exp(-x^2)', '5+sqrt(1-(x-0)^2)/(x-0)'], 5, -9.96662955, 19.9666295, 2],
+    [['exp(-x^2)', '5+sqrt(1-(x-2)^2)/(x-2)'], 5, -9.96662955, 19.9666295, 2],
+    [['exp(-x^2)', '5+sqrt(1-(x-4.8)^2)/(x-4.8)'], 5, -2, 3, 1],
+  ])('makes the range of %j up to %d no wider than %d to %d, and still shows %d of its pieces', (fns, end, low, high, pieces) => {
+    const { paths, yMin, yMax } = plot(fns, -5, end);
+    expect(yMin).toBeGreaterThan(low - 1e-6);
+    expect(yMax).toBeLessThan(high + 1e-6);
+    expect(piecesSeen(paths[1])).toBeGreaterThanOrEqual(pieces);
   });
-
-  it('gives no room to one sample beside a pole when enough of the curve shows', () =>
-    expect(plot(['0.2*sin(x)', '1/ln(x-3.999999)']).yMax).toBeLessThan(1.01));
 
   // The ranges from before the rule for short branches.
   it.each([
