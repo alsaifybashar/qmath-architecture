@@ -275,7 +275,7 @@ describe('content publisher', () => {
     expect(sql("set status = 'superseded'").map((c) => [c.text.includes('locale = any($2)'), c.values])).toEqual([[true, [ITEM, ['sv']]]]);
     const live = sql('published_version_sv = case')[0];
     expect(live?.text).toContain("published_version_en = case when 'en' = any($3) then $2 else published_version_en end");
-    expect(live?.values).toEqual([ITEM, 3, ['sv']]);
+    expect(live?.values).toEqual([ITEM, 3, ['sv'], [TOPIC]]);
   });
 
   it('skips a job that already finished, so a redelivered message is harmless', async () => {
@@ -476,10 +476,20 @@ describe('content publisher', () => {
     expect(pack.bodies).toEqual({ en: { markdown: 'What is 2+2?' }, sv: { markdown: 'Vad är 2+2?' } });
     expect(pack.question).toEqual({ type: 'numeric', stem: bankQuestion.stem, answerKey: 4, solution: bankQuestion.solution, tolerance: 0.5 });
     expect(sql("set status = 'superseded'")[0]?.values).toEqual([ITEM, ['en', 'sv']]);
-    expect(sql('published_version_en = case')[0]?.values).toEqual([ITEM, 2, ['en', 'sv']]);
+    expect(sql('published_version_en = case')[0]?.values).toEqual([ITEM, 2, ['en', 'sv'], []]);
     const envelope = JSON.parse(String(sql('.outbox (')[0]?.values[3]));
     expect(envelope.data.locales).toEqual(['en', 'sv']);
     expect(envelope.data).not.toHaveProperty('contextPackKey');
+  });
+
+  it('takes the topics of the version it publishes, and keeps those of the item for a version without', async () => {
+    for (const [own, expected] of [[{ topicIds: ['new'] }, ['new']], [{}, ['live']]] as const) {
+      const { publish, writes, sql } = setup({ job: { ...examJob, topic_ids: ['live'] }, version: both.map((v) => ({ ...v, body: { ...v.body, ...own } })) });
+      expect((await publish()).succeeded).toBe(1);
+      expect(JSON.parse(writes[0]?.json ?? '').topicIds).toEqual(expected);
+      expect(sql('topic_ids = $4')[0]?.values[3]).toEqual(expected);
+      expect(JSON.parse(String(sql('.outbox (')[0]?.values[3])).data.topicIds).toEqual(expected);
+    }
   });
 
   it('rewrites the search files for an exercise, which gives its lesson its topics', async () => {
