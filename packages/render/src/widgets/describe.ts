@@ -2,35 +2,35 @@ import type { Compiled } from '../expr.js';
 import { formatNumber, formatPoint, renderMessages, type RenderLocale } from '../messages.js';
 import { applyMatrix, determinant, midpointSum, type Matrix, type Pair, type Secant } from './compute.js';
 
-/** The current values in words: shown under each widget and part of the picture's text alternative. */
+/** The current values in words: shown under each widget and, with `sayNumber`, part of the picture's text alternative. */
 
-export function describeTangent(point: Pair, slope: number | undefined, locale: RenderLocale): string {
+export function describeTangent(point: Pair, slope: number | undefined, locale: RenderLocale, format = formatNumber): string {
   const m = renderMessages(locale);
-  if (!Number.isFinite(point[1])) return m.noValue(formatNumber(point[0], locale));
-  return slope === undefined ? m.noSlope(formatPoint(point, locale)) : m.slope(formatPoint(point, locale), formatNumber(slope, locale));
+  if (!Number.isFinite(point[1])) return m.noValue(format(point[0], locale));
+  return slope === undefined ? m.noSlope(formatPoint(point, locale, format)) : m.slope(formatPoint(point, locale, format), format(slope, locale));
 }
 
-export function describeSecant(h: number, secant: Secant, locale: RenderLocale): string {
+export function describeSecant(h: number, secant: Secant, locale: RenderLocale, format = formatNumber): string {
   const m = renderMessages(locale);
-  const text = 'why' in secant ? m.noSecant[secant.why](formatNumber(secant.x, locale)) : m.secantSlope(formatPoint([secant.x, secant.y], locale), formatNumber(secant.slope, locale));
-  return `h = ${formatNumber(h, locale, 0)}. ${text}`;
+  const text = 'why' in secant ? m.noSecant[secant.why](format(secant.x, locale)) : m.secantSlope(formatPoint([secant.x, secant.y], locale, format), format(secant.slope, locale));
+  return `h = ${format(h, locale, 0)}. ${text}`;
 }
 
 /** One line for x and one for each curve; `inside` says whether a value lies in the picture. */
-export function describeValues(x: number, curves: readonly { name: string; y: number | undefined }[], inside: (y: number) => boolean, locale: RenderLocale): string {
+export function describeValues(x: number, curves: readonly { name: string; y: number | undefined }[], inside: (y: number) => boolean, locale: RenderLocale, format = formatNumber): string {
   const m = renderMessages(locale);
   const value = (y: number | undefined) => {
     if (y === undefined) return m.missing;
-    const text = formatNumber(y, locale, 0);
+    const text = format(y, locale, 0);
     return inside(y) ? text : m.outside(text);
   };
-  return [`x = ${formatNumber(x, locale, 0)}.`, ...curves.map(({ name, y }) => `${name}: ${value(y)}.`)].join('\n');
+  return [`x = ${format(x, locale, 0)}.`, ...curves.map(({ name, y }) => `${name}: ${value(y)}.`)].join('\n');
 }
 
-export function describeArea(f: Compiled, from: number, to: number, n: number, locale: RenderLocale): string {
+export function describeArea(f: Compiled, from: number, to: number, n: number, locale: RenderLocale, format = formatNumber): string {
   const m = renderMessages(locale);
   const { sum } = midpointSum(f, from, to, n);
-  return `${m.area(formatNumber(from, locale), formatNumber(to, locale), n)} ${Number.isNaN(sum) ? m.noSum : m.sum(formatNumber(sum, locale))}`;
+  return `${m.area(format(from, locale), format(to, locale), n)} ${Number.isNaN(sum) ? m.noSum : m.sum(format(sum, locale))}`;
 }
 
 /** e₁, e₂, then the author's vectors v₁, v₂, …, each with where the matrix sends it. */
@@ -43,7 +43,7 @@ export function movedVectors(matrix: Matrix, vectors: readonly Pair[]): { name: 
   }));
 }
 
-export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale: RenderLocale): string {
-  const moved = movedVectors(matrix, vectors).map(({ name, from, to }) => `${name} = ${formatPoint(from, locale)} → ${formatPoint(to, locale)}`);
-  return `${moved.join(', ')}. ${renderMessages(locale).determinant(formatNumber(determinant(matrix), locale))}`;
+export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale: RenderLocale, format = formatNumber): string {
+  const moved = movedVectors(matrix, vectors).map(({ name, from, to }) => `${name} = ${formatPoint(from, locale, format)} → ${formatPoint(to, locale, format)}`);
+  return `${moved.join(', ')}. ${renderMessages(locale).determinant(format(determinant(matrix), locale))}`;
 }

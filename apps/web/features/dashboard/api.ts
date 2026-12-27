@@ -86,7 +86,9 @@ async function servedOf(ids: readonly string[], signal: AbortSignal, read: typeo
 
 /**
  * Whether practice on the topic of a recommended exercise has something for this student. The catalogue lists every course with a
- * lesson in this language, and counts only free exercises, so content is asked only where it counts none. True when it cannot tell.
+ * lesson in this language, and counts only free exercises, so content is asked only where it counts none. It is also asked about
+ * an earlier topic, which goes before a weaker one: with only repeats left to open, mastery does not change and the card would stay
+ * on it (ADR-0055). True when it cannot tell.
  */
 async function practiceCheck(items: readonly Recommendation[], catalog: Loading, signal: AbortSignal, read: typeof readExercises): Promise<(r: Recommendation) => boolean> {
   const loaded = await inTime(catalog, signal);
@@ -94,10 +96,10 @@ async function practiceCheck(items: readonly Recommendation[], catalog: Loading,
   const { data } = loaded;
   const topics = topicsById(data);
   const listed = (r: Recommendation) => data.courses.some((c) => c.courseId === r.courseId);
-  const uncounted = (r: Recommendation) => r.topicId !== undefined && topics.get(r.topicId)?.hasExercises === false;
-  const ids = items.filter((r) => listed(r) && uncounted(r)).map((r) => r.id);
+  const unsure = (r: Recommendation) => r.reasonCode === 'EARLIER_TOPIC' || (r.topicId !== undefined && topics.get(r.topicId)?.hasExercises === false);
+  const ids = items.filter((r) => listed(r) && unsure(r)).map((r) => r.id);
   const served = ids.length === 0 ? undefined : await servedOf(ids, signal, read);
-  return (r) => listed(r) && (!uncounted(r) || served === undefined || served.has(r.id));
+  return (r) => listed(r) && (!unsure(r) || served === undefined || served.has(r.id));
 }
 
 /**

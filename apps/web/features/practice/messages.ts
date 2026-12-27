@@ -32,7 +32,7 @@ export interface PracticeMessages {
 const MESSAGES: Record<Locale, PracticeMessages> = {
   en: {
     title: 'Practise',
-    intro: 'You see the solution after each answer. Only your first answer to an exercise counts towards your mastery.',
+    intro: 'After each answer you can open the solution. Only your first answer to an exercise counts towards your mastery.',
     wholeCourse: 'The whole course',
     loadFailed: 'The exercises could not be loaded. Check your connection and try again.',
     retry: 'Try again',
@@ -45,7 +45,7 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     toWholeCourse: 'Practise the whole course',
     newSet: 'New set',
     reviewTitle: 'Your review for today',
-    reviewIntro: 'Mixed exercises on the topics that are due for review. You see the solution after each answer. Repeating an exercise does not change your mastery, but it counts as review of its topic.',
+    reviewIntro: 'Mixed exercises on the topics that are due for review. After each answer you can open the solution. Repeating an exercise does not change your mastery, but it counts as review of its topic.',
     nothingDue: 'There is nothing to review right now.',
     toDashboard: 'Go to the dashboard',
     moreReview: 'Look for more to review',
@@ -60,7 +60,7 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
   },
   sv: {
     title: 'Öva',
-    intro: 'Du ser lösningen efter varje svar. Bara ditt första svar på en övning räknas i hur mycket du behärskar.',
+    intro: 'Efter varje svar kan du öppna lösningen. Bara ditt första svar på en övning räknas i hur mycket du behärskar.',
     wholeCourse: 'Hela kursen',
     loadFailed: 'Övningarna kunde inte laddas. Kontrollera anslutningen och försök igen.',
     retry: 'Försök igen',
@@ -73,7 +73,7 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     toWholeCourse: 'Öva på hela kursen',
     newSet: 'Nya övningar',
     reviewTitle: 'Dagens repetition',
-    reviewIntro: 'Blandade övningar på de ämnen som det är dags att repetera. Du ser lösningen efter varje svar. Att göra om en övning ändrar inte hur mycket du behärskar, men det räknas som repetition av ämnet.',
+    reviewIntro: 'Blandade övningar på de ämnen som det är dags att repetera. Efter varje svar kan du öppna lösningen. Att göra om en övning ändrar inte hur mycket du behärskar, men det räknas som repetition av ämnet.',
     nothingDue: 'Det finns inget att repetera just nu.',
     toDashboard: 'Till översikten',
     moreReview: 'Leta efter mer att repetera',

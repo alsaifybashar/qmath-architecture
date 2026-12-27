@@ -75,7 +75,7 @@
 
 /* A browser leaves out the dark background when it prints, and light lines would vanish on white paper. */
 @media print {
-  .qm-widget:has(.qm-widget-legend) {
+  .qm-widget {
     --qm-text: #000;
     --qm-muted: #4b5563;
     --qm-border: #6b7280;
@@ -130,6 +130,15 @@
   overflow-wrap: anywhere;
   white-space: pre-line;
   font-variant-numeric: tabular-nums;
+}
+
+.qm-widget-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .qm-widget-range,
