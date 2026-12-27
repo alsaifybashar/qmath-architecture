@@ -127,6 +127,11 @@ describe('the note of a lesson', () => {
     await press(m.save);
     expect(server.text).toBe('Other');
     expect(at.textContent).toContain(m.conflict);
+    // The API answers again, so the saved note is known now.
+    await press(m.useOther);
+    expect([field().value, draft(), leaves()]).toEqual(['Other', null, true]);
+    expect(status()).not.toContain(m.unsaved);
+    expect(button(m.bookmark)).toBeDefined();
   });
 
   it('offers to try again when nothing could be loaded, and keeps the focus', async () => {

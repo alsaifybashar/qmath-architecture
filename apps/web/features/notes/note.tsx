@@ -148,7 +148,7 @@ export function NoteEditor({ locale, owner, note, setNote, mayRemoveLast = () =>
     if (mine) return void save();
     newest.current = seen.text;
     setText(seen.text);
-    setNote((n) => ({ ...n, text: seen.text, version: seen.version }));
+    setNote((n) => ({ ...n, text: seen.text, version: seen.version, bookmarked: n.bookmarked ?? seen.bookmarked }));
     dropDraft(owner, lessonId);
   };
 
