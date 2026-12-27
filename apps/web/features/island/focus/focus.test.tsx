@@ -459,6 +459,32 @@ describe('the focus timer', () => {
     expect(dock()).toBe('');
   });
 
+  it.each([
+    ['removes the result of another student', 404, false],
+    ['keeps the result of the student', 200, true],
+  ])('asks again on the next return after a failed question, and then %s', async (_, status, kept) => {
+    pathname = '/en/planner';
+    await show(null);
+    await back();
+    user = 'U2';
+    noMe = true;
+    island = { ...week, focus: running(1) };
+    await back();
+    island = week;
+    await after(61_000);
+    expect(dock()).toContain(m.focusResult(25, 8));
+    user = 'U1';
+    noMe = false;
+    end = 500;
+    await back();
+    expect(dock()).toContain(m.focusResult(25, 8));
+    end = status === 200 ? { minutes: 25, xp: 8 } : status;
+    const before = count('POST /api/gamification/v1/focus-sessions/' + asked.find((a) => a.endsWith('/end'))?.split('/').at(-2) + '/end');
+    await back();
+    expect(count('POST /api/gamification/v1/focus-sessions/' + asked.find((a) => a.endsWith('/end'))?.split('/').at(-2) + '/end')).toBe(before + 1);
+    expect(dock() !== '').toBe(kept);
+  });
+
   it('keeps the chosen numbers of the heatmap when the days are read again', async () => {
     const { focus } = progressMessages('en');
     days = [{ date: '2027-01-05', xp: 61, focusMin: 17 }];
