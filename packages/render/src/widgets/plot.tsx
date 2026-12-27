@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type ReactNode, type SVGAttributes } from 'react';
 import { formatList, type RenderLocale } from '../messages.js';
-import { axisAt, PLOT, sliderStops, type Plotted } from './compute.js';
+import { axisAt, isInside, PLOT, sliderStops, type Plotted } from './compute.js';
 
 // Shapes carry their own fill and stroke, for the lines that widgets.css gives no colour; CSS overrides these attributes.
 export const LINE = { fill: 'none', stroke: 'currentColor', vectorEffect: 'non-scaling-stroke' } as const;
@@ -46,6 +46,13 @@ export function Plot({ plot, xMin, xMax, label, locale, children }: { plot: Plot
       </p>
     </>
   );
+}
+
+/** A dot on the curve, or an arrowhead at the edge that the value lies beyond. */
+export function Mark({ x, y, className, hollow = false }: { x: number; y: number; className: string | undefined; hollow?: boolean }) {
+  if (isInside(y)) return <circle cx={x} cy={y} r={8} {...(hollow ? { ...LINE, strokeWidth: 3 } : { fill: 'currentColor' })} className={className} />;
+  const [tip, base] = y < 0 ? [-8, 8] : [PLOT.height + 8, PLOT.height - 8];
+  return <path d={`M${x} ${tip}L${x - 9} ${base}H${x + 9}Z`} fill="currentColor" className={className} />;
 }
 
 interface SliderProps {

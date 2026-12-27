@@ -21,7 +21,7 @@ The console follows your browser's language. This guide uses the English button 
 | Course | A title in both languages. The description is optional, and students do not see it today | One |
 | Chapter | A title in both languages and the lessons it holds. A lesson sits in one chapter. Students see lessons outside the chapters last, under the course title | Optional |
 | Lesson | A title and a text in each language. Students see only the languages that are published | Every lesson published in both languages |
-| Exercise | A practice question that belongs to one lesson. The solution is shown after every attempt, right or wrong | The CMS sets no minimum |
+| Exercise | A practice question that belongs to one lesson. The solution opens by itself after a right answer. After a wrong one the student can open it. With only two options, such as true/false, it always opens | The CMS sets no minimum |
 | Exam question | A question that an exam can draw. Students see its solution after they submit the exam | At least as many as the exam's number of questions |
 | Exam template | The exam: title, time, number of questions, pass mark | One, if the course has an exam |
 
@@ -55,6 +55,7 @@ A lesson is Markdown with LaTeX maths. The lesson title is already the page head
 | Swedish decimal comma | `$2{,}5$` |
 | A dollar sign | `\$5` |
 | A formula for the formula sheet | See [below](#formula-sheet) |
+| A question whose answer the student opens | See [Questions inside a lesson](authoring-questions-in-lessons.md) |
 
 The maths is LaTeX as [KaTeX](https://katex.org/docs/supported.html) supports it. TikZ does not work.
 
@@ -94,7 +95,7 @@ Widgets are the only interactive or graphical content. In the lesson text, write
 |---|---|---|
 | `graph` | The curve y = f(x), alone or with up to 3 more curves, and a point that reads their values | `fn`; `xMin`, `xMax` (default -5 and 5); up to 4 `sliders`, each with `name`, `min`, `max` and optional `step`, `value`; up to 3 `curves`, each with `fn` and optional `label`; `at`, where the point starts (default no point); `caption` |
 | `surface` | The surface z = f(x, y), which can be turned | `fn`; `range` (default 3, at most 100); `caption` |
-| `tangent` | The curve y = f(x) with a point the student moves, its tangent and the slope | `fn`; `xMin`, `xMax` (default -5 and 5); `at`, where the point starts (default the middle); `caption` |
+| `tangent` | The curve y = f(x) with a point the student moves, its tangent and the slope | `fn`; `xMin`, `xMax` (default -5 and 5); `at`, where the point starts (default the middle); `h`, the distance to a second point (default no second point); `caption` |
 | `area` | The area between y = f(x) and the x-axis, split into rectangles whose sum is shown | `fn`; `xMin`, `xMax` (default -5 and 5); `from` and `to`, where the limits start (default `xMin` and `xMax`); `rectangles`, 1 to 100 (default 4); `caption` |
 | `matrix` | What a 2×2 matrix does to the unit square, the base vectors and your own vectors, with the determinant | `matrix`: the two rows; `vectors`: up to 4 pairs; all numbers from -10 to 10; `caption` |
 | `steps` | A worked example, shown one step at a time | `steps`: 1 to 30 texts of at most 2,000 characters; `caption` |
@@ -108,6 +109,8 @@ Widgets are the only interactive or graphical content. In the lesson text, write
 - In `tangent` and `area`, `fn` uses only `x`.
 - In `tangent`, `area` and `matrix`, the student moves the point, the limits, the number of rectangles or the four matrix entries with sliders. They need no `sliders` field.
 - `tangent` says that the slope is not defined at a corner, a jump, a gap, or where the formula stops having values, such as `sqrt(x)` at 0.
+- With `h`, `tangent` also draws a second point on the curve at `x + h` and the secant, the line through both points. The student moves `h` with a slider from `-|h|` to `|h|`, starting at your `h`, and reads the slope of the secant beside that of the tangent. `h` is a number other than 0, at most the width of the graph, `xMax - xMin`. It may be negative. With `h`, `fn` has at most 192 characters.
+- There is no secant at `h` = 0, where the curve has no value at one of the points, when `x + h` is outside the graph, or when rounding would spoil the slope. The text then says why. A jump between the points does not stop the secant.
 - In `area`, each rectangle is as high as the curve at its middle. Area below the x-axis counts as negative. The limits must lie between `xMin` and `xMax`.
 - A slider name is one lowercase letter, not `e`, `x` or `y`.
 - A `caption` has at most 300 characters. Captions and steps may contain Markdown and maths.
@@ -128,6 +131,17 @@ An example of a function with its derivative, and one of each of the other three
     "caption": "More rectangles bring the sum closer to $\\frac{8}{3}$." },
   { "type": "matrix", "matrix": [[2, 1], [0, 1]], "vectors": [[1, 2]],
     "caption": "The determinant is the area of the moved square, negative when the square is flipped." }
+]
+```
+
+Two tangents with a secant. In the first, the slope of the secant approaches 2 from both sides. In the second, it is 1 for every `h` above 0 and -1 for every `h` below 0, so there is no tangent at the corner:
+
+```json
+[
+  { "type": "tangent", "fn": "x^2", "xMin": -1, "xMax": 3, "at": 1, "h": 1,
+    "caption": "Move $h$ towards $0$ from both sides. Which number does the slope of the secant approach?" },
+  { "type": "tangent", "fn": "abs(x)", "xMin": -2, "xMax": 2, "at": 0, "h": 1,
+    "caption": "Compare the slope of the secant for $h > 0$ and for $h < 0$." }
 ]
 ```
 
@@ -245,7 +259,7 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 - Avoid keys with `ln` of a square, another power or a product of variables: the grader also tests negative $x$, so `ln(x^2)` and `2*ln(x)` do not count as equal.
 - Leave out **Tolerance** and **Units**: with either of them, also a tolerance of 0, the grader cannot read any variable. The import and the form refuse them. An older question that still has them cannot be published again: open it in the question bank, empty both fields, save, and publish the new version.
 - Leave **Symbolic form** empty in the form. If you fill it in, the grader compares with it instead of the answer key.
-- While the student types, the page draws the formula as the grader reads it, or names the part that cannot be read. It does not say how to write it, so show the format in the question: "Write for example `3*x^2`".
+- While the student types, the page draws the formula as the grader reads it, or names the part that cannot be read. Buttons under the field write powers, roots, fractions, brackets and π. They write `^`, `sqrt()`, `/` and `pi`, as in the left column above; what the student types on the keyboard must follow the table too. The page does not say how to write a formula, so show the format in the question: "Write for example `3*x^2`".
 
 ### Question file
 
