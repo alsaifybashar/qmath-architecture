@@ -54,7 +54,7 @@ The loop may not change its own rules, so this session writes this PR.
 No other plugins are needed. The AWS, Stripe and Figma plugins are not used in this plan. At most 3 builders run at a time.
 
 ## Step 2: the tasks
-Written to `backlog/epics/` with new IDs (LRN-57 and up, ANL-01 and up), at most 6 per round. Each is one PR; a task that grows too large is split.
+Written to `backlog/epics/` with new IDs (LRN-57 and up, USG-01 and up), at most 6 per round. Each is one PR; a task that grows too large is split.
 
 ### Round A: adapts to the student
 1. **Difficulty on exercises (first, because the team is about to write the course).** Authors choose easy, medium or hard in the CMS and in the course file. Exercises without a level count as medium. It travels in `content.published` as an optional field. Paths: `packages/modules/src/content/`, `apps/admin/features/cms/`, `packages/contracts/`, `docs/operations/authoring-guide.md`.
@@ -108,3 +108,6 @@ Written to `backlog/epics/` with new IDs (LRN-57 and up, ANL-01 and up), at most
 2. Write the PR of step 1.
 3. Write the tasks of Round A, 7 and 12 to the backlog in a separate PR.
 4. After both are merged, you start `/loop /factory-drive` in one session.
+
+## Task IDs (written 2026-12-27)
+Task 1 = LRN-57, 2 = LRN-58, 3 = LRN-59, 4 = LRN-60, 5 = LRN-61, 6 = LRN-62, 7 = USG-01, 8 = USG-03 (USG-02 is its consent choice, added because the stored consent had no field for recordings), 9 = USG-04, 12 = LRN-63. Tasks 10 and 11 wait for the dashboard mockup and for LRN-61.
