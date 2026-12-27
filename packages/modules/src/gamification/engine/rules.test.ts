@@ -25,25 +25,35 @@ describe('CATEGORY', () => {
 
 describe('award', () => {
   it('credits a lesson once per lesson, not per event', () => {
-    expect(award(study('lesson.completed'))?.key).toEqual({ id: `lesson:${USER}:les_01JF9A0003`, source: 'lesson.completed', points: POINTS.lesson });
+    expect(award(study('lesson.completed'))?.credits).toEqual([
+      { id: `lesson:${USER}:les_01JF9A0003`, source: 'lesson.completed', points: POINTS.lesson, topics: eventFixtures['lesson.completed'].data.topicIds },
+    ]);
   });
 
   it('credits only correct exercises, once per exercise', () => {
     expect(award(study('exercise.attempted', { correct: false }))).toBeUndefined();
-    expect(award(study('exercise.attempted'))?.key?.id).toBe(`exercise:${USER}:exe_01JF9A0005`);
+    expect(award(study('exercise.attempted'))?.credits[0]?.id).toBe(`exercise:${USER}:exe_01JF9A0005`);
   });
 
   it('credits an exam attempt on its final grade only, keyed on the attempt (ADR-0045)', () => {
     expect(award(study('exam.graded', { final: false }))).toBeUndefined();
-    expect(award(study('exam.graded'))).toMatchObject({ key: { id: `exam:${USER}:att_01JF9A0006`, points: POINTS.examPassed }, progress: [{ mode: 'add' }] });
-    expect(award(study('exam.graded', { passed: false }))).toMatchObject({ key: { points: POINTS.examTaken }, progress: [] });
+    expect(award(study('exam.graded'))).toMatchObject({ credits: [{ id: `exam:${USER}:att_01JF9A0006`, points: POINTS.examPassed }], progress: [{ mode: 'add' }] });
+    expect(award(study('exam.graded', { passed: false }))).toMatchObject({ credits: [{ points: POINTS.examTaken }], progress: [] });
   });
 
   it('a streak earns no points and keeps its highest value', () => {
-    expect(award(study('study.streak.updated'))).toEqual({ progress: [{ achievementId: '01JG0A0000000000000000ACH4', mode: 'max', value: 6 }] });
+    expect(award(study('study.streak.updated'))).toEqual({ credits: [], progress: [{ achievementId: '01JG0A0000000000000000ACH4', mode: 'max', value: 6 }] });
   });
 
   it('credits a planner item once per item', () => {
-    expect(award(study('planner.item.completed'))?.key).toMatchObject({ id: `planner:${USER}:itm_01JF9A000D`, points: POINTS.plannerItem });
+    expect(award(study('planner.item.completed'))?.credits).toMatchObject([{ id: `planner:${USER}:itm_01JF9A000D`, points: POINTS.plannerItem, selfReported: true }]);
+  });
+
+  it('credits each strong topic once, and nothing below mastery 0.7', () => {
+    const topics = [{ topicId: 'top_a', mastery: 0.7, delta: 0.1 }, { topicId: 'top_b', mastery: 0.69, delta: 0.1 }];
+    expect(award(study('profile.mastery.updated', { topics }))?.credits).toEqual([
+      { id: `mastery:${USER}:top_a`, source: 'profile.mastery.updated', points: POINTS.strongTopic, topics: ['top_a'] },
+    ]);
+    expect(award(study('profile.mastery.updated', { topics: topics.slice(1) }))).toBeUndefined();
   });
 });

@@ -22,7 +22,7 @@ export const ACHIEVEMENTS: readonly { achievementId: string; title: Bilingual; t
   { achievementId: '01JG0A0000000000000000ACH1', title: { en: 'First lesson', sv: 'Första lektionen' }, target: 1 },
   { achievementId: '01JG0A0000000000000000ACH2', title: { en: '50 exercises', sv: '50 övningar' }, target: 50 },
   { achievementId: '01JG0A0000000000000000ACH3', title: { en: 'First exam passed', sv: 'Första godkända tentan' }, target: 1 },
-  { achievementId: '01JG0A0000000000000000ACH4', title: { en: '7-day streak', sv: '7 dagar i rad' }, target: 7 },
+  { achievementId: '01JG0A0000000000000000ACH4', title: { en: '7-day streak', sv: 'Svit på 7 dagar' }, target: 7 },
 ];
 
 const placementSchema = z.strictObject({

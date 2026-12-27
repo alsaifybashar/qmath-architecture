@@ -176,6 +176,7 @@ export const MODULE_EVENT_MATRIX = {
       'exam.graded',
       'planner.item.completed',
       'study.streak.updated',
+      'profile.mastery.updated',
       'user.deleted',
       'user.export.requested',
       'config.deployed',
