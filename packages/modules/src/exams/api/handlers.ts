@@ -214,6 +214,16 @@ export function createExamsApi(deps: ExamsApiDeps) {
     return ok(200, buildPage(rows.map((row) => toAttempt(row, localeOf(ctx), premium)), page.limit, (a) => ({ id: a.exerciseId })));
   };
 
+  const listMistakes: ExamsHandler = async (request, ctx) => {
+    const { identity, actor } = await authenticate(request);
+    const page = parsePageParams(new URL(request.url).searchParams);
+    const { rows, premium } = await deps.db.run(actor, async (tx) => {
+      const premium = await repo.hasPremium(tx, identity.qmathUserId);
+      return { premium, rows: await repo.mistakes(tx, identity.qmathUserId, premium, page.cursor, page.limit) };
+    });
+    return ok(200, buildPage(rows.map((row) => ({ ...toAttempt(row, localeOf(ctx), premium), topicIds: row.topic_ids })), page.limit, (a) => ({ id: a.attemptId })));
+  };
+
   const startExam: ExamsHandler = async (request, ctx) => {
     const { identity } = await authenticate(request);
     const key = readIdempotencyKey(ctx.headers, true) as string;
@@ -376,7 +386,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
   };
 
   return {
-    listTemplates, listExerciseDraws, submitExerciseAttempt, listExerciseAttempts, getExerciseAttempt, listLatestLessonExerciseAttempts,
+    listTemplates, listExerciseDraws, submitExerciseAttempt, listExerciseAttempts, getExerciseAttempt, listLatestLessonExerciseAttempts, listMistakes,
     startExam, listExams, getExam, saveExamAnswer, submitExam, getExamResult, getExamReview, getHealth,
   };
 }

@@ -69,12 +69,14 @@ interface ItemProps {
   latest: Attempt | undefined;
   /** False while `latest` can still come: an exercise with random numbers waits for it, or its numbers would change under the student. */
   ready?: boolean;
+  /** The numbers to start with, of an earlier attempt whose result is not shown. */
+  first?: Drawn | undefined;
   /** Asks again for the grade each time it changes, when the answer has none. */
   askAgain?: number;
   onShown?: (shown: Shown) => void;
 }
 
-export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, ready = true, askAgain = 0, onShown }: ItemProps) {
+export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, ready = true, first, askAgain = 0, onShown }: ItemProps) {
   const e = examMessages(locale);
   // The unsent answer is kept on this device, so a reload loses nothing (README §9).
   const { id: owner, since = 0 } = student ?? {};
@@ -220,7 +222,9 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   }, [latest]);
 
   useEffect(() => {
-    if (random && ready && !onScreen.current) void load();
+    if (!random || !ready || onScreen.current) return;
+    if (first) showQuestion(first);
+    else void load();
   }, [random, ready]);
 
   useEffect(() => {
@@ -357,7 +361,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
           {shown?.feedback ? <Markdown text={shown.feedback} /> : null}
           {closed ? <p>{shown && isGrading(shown.status) ? m.whileGrading : m.lookFirst}</p> : null}
         </div>
-        {shown && draw !== undefined && !isGrading(shown.status) ? (
+        {draw !== undefined && !check.busy && (shown ? !isGrading(shown.status) : draw === first?.draw) ? (
           <div className="qm-new-numbers">
             <button type="button" aria-disabled={drawing.busy} onClick={() => void (drawing.busy || newNumbers())}>
               {m.newNumbers}

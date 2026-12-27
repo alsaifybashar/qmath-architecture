@@ -8,6 +8,7 @@ import type { Locale } from '../../i18n/config';
 import { IslandCard } from '../island/focus/island-card';
 import { catalogPath, isCatalog, loadBundle, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
+import { mistakesHref } from '../mistakes/api';
 import { reviewedToday, reviewHref, startReview, tidy } from '../practice/review-set';
 import { Readiness } from '../readiness/readiness';
 import { useTopicLessons, type TopicLessons } from '../search/topic-lessons';
@@ -372,6 +373,9 @@ function Insights({ owner, dashboard, reviews, open, lessonsOf, topics, locale, 
           </div>
         </dl>
       </section>
+      <p className="qm-dash-wide">
+        <a href={mistakesHref(locale)}>{m.toMistakes}</a>
+      </p>
       <Topics heading={m.strengths} items={strengths} topics={topics} locale={locale} m={m} strong />
       <Topics heading={m.weaknesses} items={weaknesses} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} />
     </>
