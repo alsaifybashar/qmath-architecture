@@ -103,6 +103,27 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
     }
   });
 
+  it('imports them from a course file, and refuses the whole file for a wrong definition or an exercise, at its place', async () => {
+    const { owner, rollback, author, cms, courseId } = await setup();
+    try {
+      const topics = [both('Sums')];
+      const lesson = { title: both('Lesson'), versions: { en: { body: 'Text' }, sv: { body: 'Text' } } };
+      const refused = (path: string) => ({ code: 'VALIDATION_FAILED', extra: { errors: [expect.objectContaining({ path })] } });
+      const other = { ...symbolic, topics };
+      const wrong = { ...numeric, topics, variables: [{ name: 'a', min: 2, max: 9, step: 1 }, { name: 'b', min: -5, max: 5, step: 0 }] };
+      await expect(cms.importFile(author, courseId, { examQuestions: [other, wrong] })).rejects.toMatchObject(refused('examQuestions.1.variables.1'));
+      await expect(cms.importFile(author, courseId, { examQuestions: [other, { ...numeric, topics, answerKey: '1/(a-5)', tolerance: 0.1 }] })).rejects.toMatchObject(refused('examQuestions.1.answerKey'));
+      const exercise = { code: 'VALIDATION_FAILED', extra: { examOnly: true, errors: [{ path: 'exercises.0.variables', message: 'Random numbers work only in exam questions for now' }] } };
+      await expect(cms.importFile(author, courseId, { lesson, exercises: [{ ...numeric, topics }] })).rejects.toMatchObject(exercise);
+      expect((await owner.query('select 1 from content.items where course_id = $1', [courseId])).rows).toEqual([]);
+
+      await expect(cms.importFile(author, courseId, { examQuestions: [other, { ...numeric, topics }] })).resolves.toMatchObject({ examQuestions: 2 });
+      expect((await cms.listQuestions(author, { cursor: undefined, limit: 2 })).items).toEqual([expect.objectContaining({ answerKey: 'a*b', variables }), expect.objectContaining({ answerKey: 'a*x + a*b', variables })]);
+    } finally {
+      await rollback();
+    }
+  });
+
   it('RB-03: its queries, run as written, list the live questions and count the exams that depend on them', async () => {
     const { owner, rollback, publish, create } = await setup();
     try {
