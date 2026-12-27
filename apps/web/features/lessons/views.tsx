@@ -9,6 +9,7 @@ import type { Locale } from '../../i18n/config';
 import { formulasHref } from '../formulas/formulas';
 import { formulaMessages } from '../formulas/messages';
 import { LessonSearch } from '../search/views';
+import { EarlierQuestions } from './earlier';
 import { catalogPath, courseHref, coursesHref, findLesson, isCatalog, isLesson, isOutline, lessonHref, outlinePath, practiceHref, tutorHref, type Loaded, type Outline } from './bundles';
 import { TickIcon } from './icons';
 import { lessonMessages, type LessonMessages } from './messages';
@@ -187,9 +188,10 @@ type Place = { top: number; bottom: number };
 const lessonBody = () => document.querySelector('.qm-lesson-body');
 /** Where each paragraph, heading and widget (or its loading text) is, from the start of the text. The last place is all that follows the text. */
 function measure(): Place[] {
-  const text = lessonBody()?.getBoundingClientRect();
-  if (!text) return [];
-  const blocks = document.querySelectorAll('.qm-lesson-body > div:not([class]) > *, .qm-lesson-body > [class], .qm-lesson-body > [role]');
+  const body = lessonBody();
+  if (!body) return [];
+  const text = body.getBoundingClientRect();
+  const blocks = body.querySelectorAll('.qm-lesson-body > div:not([class]) > *, .qm-lesson-body > [class], .qm-lesson-body > [role]');
   const places = [...blocks].map((b) => b.getBoundingClientRect()).map((r) => ({ top: r.top - text.top, bottom: r.bottom - text.top }));
   return [...places, { top: Math.round(text.height), bottom: Infinity }];
 }
@@ -214,12 +216,14 @@ function keepPlace(before: Place[]): Place[] {
  * Links to the headings of a longer lesson, open where there is room. It mounts together with the text, long after the browser
  * looked for the part of the address after `#`, so it goes there itself. After that the browser does it: a heading that can
  * hold the focus gets it on a jump. There is no smooth scrolling, so nothing moves for reduced motion.
+ * `onShown` hears `true` once the text is on the page, also for a lesson without a list.
  */
-export function LessonContents({ headings, label }: { headings: readonly LessonHeading[]; label: string }) {
+export function LessonContents({ headings, label, onShown }: { headings: readonly LessonHeading[]; label: string; onShown?: (shown: true) => void }) {
   const nav = useRef<HTMLElement>(null);
   // The height of the text when the student left a part of the address.
   const left = useRef(new Map<string, number | undefined>());
   const [open] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 40rem)').matches);
+  useEffect(() => onShown?.(true), [onShown]);
   useEffect(() => {
     const part = partOf(window.location.hash);
     for (const { id } of headings) {
@@ -290,6 +294,7 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
   // Progress is asked for only once the lesson itself has loaded or failed (CLAUDE.md §2.10).
   const [done, setDone] = useProgress(lesson.state === 'loading' ? undefined : courseId, loadDoneLessons);
   const tutor = useShown('tutor');
+  const [shown, setShown] = useState(false);
   const back = (
     <p className="qm-back">
       <a href={courseHref(locale, courseId)}>{m.backToCourse}</a>
@@ -327,13 +332,14 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
         ) : (
           <>
             <h1>{lesson.data.title}</h1>
-            <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} contents={(headings) => <LessonContents headings={headings} label={m.contents} />} />
+            <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} contents={(headings) => <LessonContents headings={headings} label={m.contents} onShown={setShown} />} />
             <LessonExercises locale={locale} lessonId={lesson.data.lessonId} />
             {tutor ? (
               <p>
                 <a href={tutorHref(locale, lesson.data.lessonId, lesson.data.version)}>{m.askTutor}</a>
               </p>
             ) : null}
+            {shown ? <EarlierQuestions locale={locale} outline={outline.data} lessonId={lessonId} /> : null}
           </>
         )}
         <div className="qm-lesson-end">
