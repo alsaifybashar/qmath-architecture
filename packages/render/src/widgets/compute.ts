@@ -278,12 +278,13 @@ export type Secant = { x: number } & ({ y: number; slope: number } | { why: 'sam
 
 /**
  * x + h as the decimal it stands for: 1.2 - 1.1 is 0.09999999999999987 in doubles. The rounding error is that of the
- * larger of the two, so its 15 digits decide. An end of the graph that is this close is meant, also one such as pi.
+ * larger of the two, so its 15 digits decide. When x or h has more digits, as pi/2 does, the sum stays as it is: rounding
+ * could move it past a root or a jump. An end of the graph that is this close is meant, also one such as pi.
  */
 function secondPoint(x: number, h: number, xMin: number, xMax: number): number {
-  if (x === 0) return h;
   const places = Math.min(100, Math.max(0, 14 - Math.floor(Math.log10(Math.max(Math.abs(x), Math.abs(h))))));
-  const end = Number((x + h).toFixed(places));
+  const toDecimal = (n: number) => Number(n.toFixed(places));
+  const end = toDecimal(x) === x && toDecimal(h) === h ? toDecimal(x + h) : x + h;
   return [xMin, xMax].find((edge) => Math.abs(end - edge) <= 10 ** -places) ?? end;
 }
 

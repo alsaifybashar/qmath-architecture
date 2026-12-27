@@ -425,6 +425,7 @@ describe('compileSecant', () => {
     ['x', 1.141592653589793, 2, -Math.PI, Math.PI, Math.PI],
     ['x', 1.718281828459045, 1, 0, Math.E, Math.E],
     ['sqrt(2.718281828459045-x)', 0, Math.E, 0, 5, Math.E],
+    ['x', 0, 0.30000000000000004, 0, 0.3, 0.3],
   ])('of %s from %d with h = %d on [%d, %d] ends at exactly %d', (fn, x, h, xMin, xMax, end) => {
     const line = secant(fn, x, h, xMin, xMax);
     expect(line).toMatchObject({ x: end });
@@ -435,6 +436,12 @@ describe('compileSecant', () => {
   it('takes the value at the decimal that x + h stands for', () => {
     expect(secant('floor(10*x)', 2.3, -2.2)).toEqual({ x: 0.1, y: 1, slope: expect.closeTo(10, 12) });
     expect(secant('sqrt(x-0.1)', 2.3, -2.2)).toEqual({ x: 0.1, y: 0, slope: expect.closeTo(Math.sqrt(2.2) / 2.2, 6) });
+  });
+
+  it('does not round a sum of numbers with more digits, which could move it past a root or a jump', () => {
+    expect(secant('sqrt(2-x^2)', 1, 0.41421356237309515, -10, 10)).toMatchObject({ y: 0, slope: expect.closeTo(-1 - Math.SQRT2, 6) });
+    expect(secant('floor(3*x)', 1.3333333333333333, -1)).toMatchObject({ y: 1, slope: expect.closeTo(3, 9) });
+    expect(secant('sqrt(cos(x))', -4 * Math.PI, 3.5 * Math.PI, -4 * Math.PI, 4 * Math.PI)).toMatchObject({ y: 0, slope: expect.closeTo(-1 / (3.5 * Math.PI), 6) });
   });
 
   it('meets the sum of any two decimals, and still sees a point just outside', () => {
