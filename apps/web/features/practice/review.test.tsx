@@ -358,6 +358,58 @@ describe('the summary of a review', () => {
       expect(requests('/exercise-attempts/')).toBe(asked);
     });
 
+    /** The student answers A again in another tab, and is right at once. */
+    const answerElsewhere = async () => {
+      const stored = loadSaved('U', REVIEW, undefined) as SavedReview;
+      save('U', REVIEW, undefined, withAnswer(stored, { attemptId: '', exerciseId: 'A', submittedAt: '2026-12-26T12:00:01Z', status: 'GRADED', correct: true, score: 1, maxScore: 1 }));
+      await act(async () => void window.dispatchEvent(new Event('storage')));
+    };
+
+    it('leaves the newer answer of another tab on the card, and counts in the summary', async () => {
+      api.due = [topic(1, 'A')];
+      api.answers = { A: pending };
+      await open();
+      await answer('A');
+      await reload();
+      await answerElsewhere();
+      expect(text()).toContain('Correct · ');
+      api.graded = { exerciseId: 'A', status: 'GRADED', ...wrong.body };
+      await later(2_000);
+      expect(text()).toContain('Correct · ');
+      expect(text()).not.toContain('Not correct · ');
+      expect(result()?.textContent).toContain(`${m.right(0, 1)}${m.retried}`);
+    });
+
+    it('goes on with "Refresh" when another tab changes a different exercise', async () => {
+      api.due = [topic(1, 'A'), topic(2, 'B')];
+      api.answers = { A: pending };
+      await open();
+      await answer('A');
+      await reload();
+      await later(301_000);
+      api.graded = { exerciseId: 'A', status: 'GRADED', ...wrong.body };
+      await press('Refresh');
+      const stored = loadSaved('U', REVIEW, undefined) as SavedReview;
+      save('U', REVIEW, undefined, withAnswer(stored, { attemptId: '', exerciseId: 'B', submittedAt: '2026-12-26T12:05:02Z', status: 'GRADED', correct: true, score: 1, maxScore: 1 }));
+      await act(async () => void window.dispatchEvent(new Event('storage')));
+      await later(2_000);
+      expect(text()).toContain('Not correct · ');
+    });
+
+    it('reaches the summary too when "Refresh" is pressed on a card that another tab has overtaken', async () => {
+      api.due = [topic(1, 'A')];
+      api.answers = { A: pending };
+      await open();
+      await answer('A');
+      await later(301_000);
+      await answerElsewhere();
+      api.graded = { exerciseId: 'A', status: 'GRADED', ...wrong.body };
+      await act(async () => [...(items()[0]?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Refresh')?.click());
+      await later(2_000);
+      expect(text()).toContain('Not correct · ');
+      expect(result()?.textContent).toBe(`${m.resultHeading}${m.right(0, 1)}${m.retried}${wrongIn('Name 1')} ${m.tomorrow(1)}`);
+    });
+
     it('does not touch a newer answer when another tab took it in first', async () => {
       api.due = [topic(1, 'A')];
       api.answers = { A: pending };

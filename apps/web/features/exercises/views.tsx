@@ -71,6 +71,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const [explain, setExplain] = useState(false);
   const [check, setCheck] = useState<Check>({});
   const polling = useRef<AbortController>(undefined);
+  const polled = useRef<string>(undefined);
   const answered = useRef(false);
   const solution = useRef<HTMLHeadingElement>(null);
   // The focus is on "Show the solution", or that was pressed: Safari gives a pressed button no focus.
@@ -91,6 +92,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
 
   function follow(attemptId: string) {
     polling.current?.abort();
+    polled.current = attemptId;
     const controller = (polling.current = new AbortController());
     setCheck((c) => ({ ...c, stillGrading: false, problem: undefined }));
     void pollAttempt(attemptId, controller.signal).then((polled) => {
@@ -104,6 +106,8 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   useEffect(() => {
     const resumed = resume(latest, answered.current);
     if (resumed === undefined) return;
+    // The student answered again in another tab: the grade of the answer before is not for this one.
+    if (latest?.attemptId !== polled.current) polling.current?.abort();
     // Again after a change in another tab, while the student can be reading the solution.
     setCheck((c) => ({ shown: resumed.shown, stillGrading: resumed.stillGrading, resumed: true, open: c.open || opensAtOnce(exercise, c.shown) }));
     if (resumed.poll !== undefined) follow(resumed.poll);

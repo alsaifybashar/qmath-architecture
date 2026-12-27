@@ -90,8 +90,12 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
     }
   }
 
+  function followEnded(attempts: readonly Attempt[]) {
+    for (const attempt of attempts) if (state.ended.has(attempt.attemptId)) follow(attempt);
+  }
+
   function askAgain() {
-    for (const attempt of ungraded(state.saved)) if (state.ended.has(attempt.attemptId)) follow(attempt);
+    followEnded(ungraded(state.saved));
     setState((s) => ({ ...s, asked: s.asked + 1 }));
   }
 
@@ -142,8 +146,8 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
             <li
               key={id}
               onClick={(event) => {
-                // "Refresh" in ExerciseItem, after it gave up on the grade.
-                if (answer && isGrading(answer.status) && (event.target as Element).closest('[aria-live] button')) follow(answer);
+                // "Refresh" in ExerciseItem, after it gave up on the grade. It can show an answer that another tab has replaced.
+                if ((event.target as Element).closest('[aria-live] button')) followEnded(ungraded(saved).filter((a) => a.exerciseId === id));
               }}
             >
               {/* ExerciseItem is a list item itself. */}
