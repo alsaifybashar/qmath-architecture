@@ -147,6 +147,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/exercise-draws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's next random numbers in exercises, as the question with its numbers
+         * @description In the order of `ids`. An exercise is left out when it has no random numbers, is not published, or is premium while
+         *     the caller has no premium entitlement (exams' own copy). Nothing is stored: the same draw comes back until the
+         *     caller has another attempt with random numbers or the question gets a new version.
+         */
+        get: operations["listExerciseDraws"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/exercises/{exerciseId}/attempts": {
         parameters: {
             query?: never;
@@ -157,7 +179,13 @@ export interface paths {
         /** Attempt history */
         get: operations["listExerciseAttempts"];
         put?: never;
-        /** Submit an answer. 200 when graded synchronously, 202 when grading is AI or deferred */
+        /**
+         * Submit an answer. 200 when graded synchronously, 202 when grading is AI or deferred
+         * @description An exercise with random numbers needs `draw`: the one of listExerciseDraws, or one the caller already has an attempt
+         *     with, which is graded against the question of that attempt. Without it the answer is 400. Any other draw is
+         *     409 CONFLICT with the present question in `extra`: `{draw, stem}`, or only `{stem}` when the exercise has no random
+         *     numbers any more. Nothing is stored then.
+         */
         post: operations["submitExerciseAttempt"];
         delete?: never;
         options?: never;
@@ -216,6 +244,7 @@ export interface components {
         Attempt: {
             attemptId: components["schemas"]["Id"];
             correct?: boolean;
+            draw?: components["schemas"]["Draw"];
             exerciseId: components["schemas"]["Id"];
             feedback?: string;
             maxScore?: number;
@@ -223,11 +252,13 @@ export interface components {
             /** @description Step-by-step solution in Markdown with LaTeX, returned on every attempt, right or wrong (ADR-0047). Omitted for a premium exercise when the caller has no premium entitlement (exams' own copy). */
             solution?: string;
             status: components["schemas"]["AttemptStatus"];
+            stem?: components["schemas"]["DrawnStem"];
             steps?: components["schemas"]["StepFeedback"][];
             submittedAt: components["schemas"]["Timestamp"];
         };
         AttemptGraded: {
             correct: boolean;
+            draw?: components["schemas"]["Draw"];
             feedback: string;
             maxScore: number;
             score: number;
@@ -238,6 +269,7 @@ export interface components {
              * @enum {string}
              */
             status?: "GRADED" | "UNDETERMINED";
+            stem?: components["schemas"]["DrawnStem"];
         };
         AttemptPage: {
             items: components["schemas"]["Attempt"][];
@@ -245,10 +277,12 @@ export interface components {
         };
         AttemptPending: {
             attemptId: components["schemas"]["Id"];
+            draw?: components["schemas"]["Draw"];
             /** @description Step-by-step solution in Markdown with LaTeX; it does not wait for grading (ADR-0047). */
             solution?: string;
             /** @enum {string} */
             status: "GRADING_AI" | "GRADING_DEFERRED";
+            stem?: components["schemas"]["DrawnStem"];
         };
         /**
          * @description NOT_GRADED means the AI could not grade the answer (ADR-0047), or the symbolic check did not finish within its expiry window (7 days).
@@ -257,11 +291,16 @@ export interface components {
         AttemptStatus: "GRADED" | "GRADING_AI" | "GRADING_DEFERRED" | "NOT_GRADED" | "UNDETERMINED";
         AttemptSubmission: {
             answer: components["schemas"]["Answer"];
+            draw?: components["schemas"]["Draw"];
         };
         BilingualText: {
             en: string;
             sv: string;
         };
+        /** @description Names the version of the question and the number of the caller's draw, not the numbers drawn. For one caller and exercise, the same draw always means the same numbers. Opaque to clients. */
+        Draw: string;
+        /** @description The question with its random numbers. Only for an attempt with random numbers, together with draw. */
+        DrawnStem: string;
         ExamItemStatus: {
             questionId: components["schemas"]["Id"];
             status: components["schemas"]["ItemStatus"];
@@ -365,6 +404,15 @@ export interface components {
         ExamTemplateList: {
             items: components["schemas"]["ExamTemplate"][];
         };
+        ExerciseDraw: {
+            draw: components["schemas"]["Draw"];
+            exerciseId: components["schemas"]["Id"];
+            /** @description The question with the numbers of this draw. */
+            stem: string;
+        };
+        ExerciseDrawList: {
+            items: components["schemas"]["ExerciseDraw"][];
+        };
         /** @enum {string} */
         GradingStatus: "COMPLETE" | "PARTIAL" | "GRADING_AI" | "PENDING_AI";
         Health: {
@@ -381,6 +429,8 @@ export interface components {
          * @enum {string}
          */
         ItemStatus: "GRADED" | "PENDING_SYMBOLIC" | "GRADING_AI" | "PENDING_AI" | "NOT_GRADED" | "UNDETERMINED";
+        /** @enum {string} */
+        Locale: "en" | "sv";
         /** @description Opaque cursor, or null on the last page. */
         NextCursor: string | null;
         /** @description RFC 9457 problem details, served as application/problem+json. */
@@ -515,6 +565,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description en or sv. The profile locale is the fallback. */
+        AcceptLanguage: components["schemas"]["Locale"];
         AttemptId: components["schemas"]["Id"];
         /** @description Opaque cursor from a previous nextCursor. */
         Cursor: string;
@@ -777,6 +829,35 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    listExerciseDraws: {
+        parameters: {
+            query: {
+                /** @description 1 to 50 exercise IDs, separated by commas. */
+                ids: components["schemas"]["Id"][];
+            };
+            header?: {
+                /** @description en or sv. The profile locale is the fallback. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Draws */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExerciseDrawList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
             default: components["responses"]["ProblemDefault"];
         };
     };
