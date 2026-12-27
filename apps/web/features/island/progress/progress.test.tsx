@@ -156,12 +156,14 @@ describe('the progress page', () => {
     const waiting: ((response: Response) => void)[] = [];
     vi.mocked(fetch).mockImplementation(() => new Promise((resolve) => waiting.push(resolve)));
     const again = all('button').find((b) => b.textContent === islandMessages('en').retry);
+    again?.focus();
     await act(async () => {
       again?.click();
       again?.click();
     });
     expect(text()).toContain(m.loading);
     expect(text()).not.toContain(m.strengthFailed);
+    expect(document.activeElement).toBe(again);
     expect(waiting).toHaveLength(2);
     await act(async () => waiting[1]?.(good?.() as Response));
     await act(async () => waiting[0]?.(new Response(null, { status: 500 })));

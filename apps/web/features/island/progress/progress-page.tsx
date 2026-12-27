@@ -26,27 +26,31 @@ type Answer<T> = T | 'signedOut' | 'failed' | undefined;
 type NameOf = (topicId: string) => string;
 
 /** One read that can fail on its own. Not sent while the module is in maintenance. */
-function useAnswer<T extends object>(path: string, on: boolean): [Answer<T>, () => void] {
+function useAnswer<T extends object>(path: string, on: boolean): { answer: Answer<T>; busy: boolean; again: () => void } {
   const [answer, setAnswer] = useState<Answer<T>>();
+  const [busy, setBusy] = useState(false);
   const newest = useRef(0);
   const load = useCallback(() => {
     if (!on) return;
     const request = ++newest.current;
-    setAnswer(undefined);
+    setBusy(true);
     void call<T>(path, { signal: AbortSignal.timeout(LOAD_MS) }).then((r) => {
-      if (request === newest.current) setAnswer(r.ok ? r.body : loadFailure(r.problem.status));
+      if (request !== newest.current) return;
+      setAnswer(r.ok ? r.body : loadFailure(r.problem.status));
+      setBusy(false);
     });
   }, [path, on]);
   useEffect(load, [load]);
-  return [answer, load];
+  return { answer, busy, again: load };
 }
 
-function Loaded<T extends object>({ answer, failed, again, locale, m, children }: { answer: Answer<T>; failed: string; again: () => void; locale: Locale; m: ProgressMessages; children: (body: T) => ReactNode }) {
+function Loaded<T extends object>({ answer, busy, failed, again, locale, m, children }: { answer: Answer<T>; busy: boolean; failed: string; again: () => void; locale: Locale; m: ProgressMessages; children: (body: T) => ReactNode }) {
   if (typeof answer === 'object') return children(answer);
   if (answer === undefined) return <p role="status">{m.loading}</p>;
   return (
     <div className="qm-notice">
-      <p role="status">{failed}</p>
+      {/* The button stays while it loads, and keeps the keyboard focus. */}
+      <p role="status">{busy ? m.loading : failed}</p>
       <button type="button" onClick={again}>
         {islandMessages(locale).retry}
       </button>
@@ -160,9 +164,10 @@ export function ProgressPage({ locale }: { locale: Locale }) {
   const m = progressMessages(locale);
   const statuses = useModuleStatuses();
   const settled = useConfigSettled();
-  const [progress, loadProgress] = useAnswer<Progress>('/gamification/v1/progress', settled && isAvailable(statuses, 'gamification'));
-  const [mastery, loadMastery] = useAnswer<MasteryList>('/adaptive/v1/mastery', settled && isAvailable(statuses, 'adaptive'));
+  const days = useAnswer<Progress>('/gamification/v1/progress', settled && isAvailable(statuses, 'gamification'));
+  const strength = useAnswer<MasteryList>('/adaptive/v1/mastery', settled && isAvailable(statuses, 'adaptive'));
   const catalog = useBundle(catalogPath(locale), isCatalog);
+  const [progress, mastery] = [days.answer, strength.answer];
   if (progress === 'signedOut' || mastery === 'signedOut') return <SignInPrompt locale={locale} />;
 
   const titles = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
@@ -174,7 +179,7 @@ export function ProgressPage({ locale }: { locale: Locale }) {
   return (
     <div className="qm-progress">
       <ModuleGate module="gamification" {...gate}>
-        <Loaded answer={progress} failed={m.daysFailed} again={loadProgress} locale={locale} m={m}>
+        <Loaded {...days} failed={m.daysFailed} locale={locale} m={m}>
           {(body) => (
             <>
               <StudyDays progress={body} locale={locale} m={m} />
@@ -184,7 +189,7 @@ export function ProgressPage({ locale }: { locale: Locale }) {
         </Loaded>
       </ModuleGate>
       <ModuleGate module="adaptive" {...gate}>
-        <Loaded answer={mastery} failed={m.strengthFailed} again={loadMastery} locale={locale} m={m}>
+        <Loaded {...strength} failed={m.strengthFailed} locale={locale} m={m}>
           {(body) => <Strength items={body.items} nameOf={nameOf} locale={locale} m={m} />}
         </Loaded>
       </ModuleGate>
