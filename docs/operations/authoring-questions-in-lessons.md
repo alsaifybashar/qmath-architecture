@@ -31,6 +31,13 @@ Look at the preview. If it shows `:::question` as text, one of these is usually 
 
 In the live preview, an open answer closes when you change the text. For students it stays open.
 
+## It comes back in the next lessons
+
+At the end of a lesson, the section **Do you still remember?** (**Kommer du fortfarande ihåg?**) shows up to three questions, one from each of the nearest lessons before it, at most five lessons back. The page picks one question of each lesson at random. Premium lessons are left out. You do nothing for this, but the student then reads the question without its lesson:
+
+- Name what you ask about. Write "What does the derivative of $f$ at $a$ tell you?", not "What does this tell us?" or "What happens in the graph above?".
+- The answer must be clear without the lesson too.
+
 ## What makes a good question
 
 - It asks about the idea that the lesson has just explained, or lets the student guess what comes next.

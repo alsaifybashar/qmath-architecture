@@ -54,7 +54,7 @@ function searchHeadings(markdown: string): number[] {
 
 /**
  * The lines of a block as Markdown of their own. `getLines` leaves a tab where it stood behind a list or quote marker; at the
- * start of a line it is wider, and would turn the text into code.
+ * start of a line it has another width, and would turn the text into code or lose a level of a list.
  */
 function linesOf(state: StateBlock, from: number, to: number, indent: number): string {
   return Array.from({ length: to - from }, (_, i) => {
@@ -62,7 +62,7 @@ function linesOf(state: StateBlock, from: number, to: number, indent: number): s
     const space = /^[ \t]*/.exec(line)?.[0] ?? '';
     const width = [...space].reduce((w, c) => (c === '\t' ? w + 4 - (w % 4) : w + 1), 0);
     const inPlace = Math.max((state.sCount[from + i] ?? 0) - indent, 0);
-    return width > inPlace ? ' '.repeat(inPlace) + line.slice(space.length) : line;
+    return width !== inPlace ? ' '.repeat(inPlace) + line.slice(space.length) : line;
   }).join('\n');
 }
 
@@ -178,13 +178,23 @@ export function formulasOf(markdown: string): string {
 export interface QuestionBlock {
   /** Inline Markdown. */
   question: string;
-  /** The whole block, with its question and markers: `renderMarkdown` shows it as in its lesson. */
-  markdown: string;
+  /** The whole block as its lesson shows it, safe to insert. */
+  html: string;
 }
 
-/** The questions with an answer to open of a lesson, in order. */
-export function questionBlocks(markdown: string): QuestionBlock[] {
-  return md.parse(markdown, { locale: 'en' }).flatMap((t, i, tokens) => (t.type === 'question_open' ? [{ question: tokens[i + 2]?.content ?? '', markdown: t.content }] : []));
+/**
+ * The questions with an answer to open of a lesson, in order. The HTML comes from the lesson as a whole: taken out of a list,
+ * the Markdown of a block with tabs can mean something else.
+ */
+export function questionBlocks(markdown: string, locale: RenderLocale = 'en'): QuestionBlock[] {
+  const env = { locale };
+  const tokens = md.parse(markdown, env);
+  let start = 0;
+  return tokens.flatMap((t, i) => {
+    if (t.type === 'question_open') start = i;
+    if (t.type !== 'question_close') return [];
+    return [{ question: tokens[start + 2]?.content ?? '', html: md.renderer.render(tokens.slice(start, i + 1), md.options, env) }];
+  });
 }
 
 /**

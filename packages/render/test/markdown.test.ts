@@ -205,17 +205,14 @@ describe('question blocks', () => {
     expect(renderLesson(block, 'en').html).toBe(renderMarkdown(block, 'en'));
   });
 
-  it('lists the question and the whole block, in order, and each looks the same on its own', () => {
+  it('lists the question and the HTML of the whole block, in order and in the language of the lesson', () => {
     const blocks = questionBlocks(`# Secret\n\n${block}\nsecret\n\n- item\n\n  :::question   Second?  \n  text\n  :::\n\n${block}`);
     expect(blocks).toEqual([
-      { question: 'What is $|x|$ at *zero*?', markdown: block },
-      { question: 'Second?', markdown: ':::question   Second?  \ntext\n:::' },
-      { question: 'What is $|x|$ at *zero*?', markdown: block },
+      { question: 'What is $|x|$ at *zero*?', html: shown(block) },
+      { question: 'Second?', html: shown(':::question Second?\ntext\n:::') },
+      { question: 'What is $|x|$ at *zero*?', html: shown(block) },
     ]);
-    for (const b of blocks) {
-      expect(questionBlocks(b.markdown)).toEqual([b]);
-      expect(shown(`before\n\n${b.markdown}`)).toBe(`<p>before</p>\n${shown(b.markdown)}`);
-    }
+    expect(questionBlocks(block, 'sv')[0]?.html).toBe(renderMarkdown(block, 'sv'));
     expect(questionBlocks('no question')).toEqual([]);
   });
 
@@ -254,7 +251,7 @@ describe('question blocks', () => {
 
   it.each(['', '> ', '- '])('does not hold another question after %j: the outer one stays text and the inner one counts once', (prefix) => {
     const markdown = [':::question Outer', 'prose', '', `${prefix}:::question Inner`, ...['text', ':::'].map((l) => prefix.replace('-', ' ') + l), '', ':::'].join('\n');
-    expect(questionBlocks(markdown)).toEqual([{ question: 'Inner', markdown: ':::question Inner\ntext\n:::' }]);
+    expect(questionBlocks(markdown)).toEqual([{ question: 'Inner', html: shown(':::question Inner\ntext\n:::') }]);
     expect(shown(markdown)).toContain('<p>:::question Outer\nprose</p>');
   });
 
@@ -301,14 +298,31 @@ describe('question blocks', () => {
     ['a list', '- a\n\n  :::question Why?\n  \ttext\n\n  \t- a\n  :::'],
   ])('lists text behind a tab in %s as text, not as code', (_name, markdown) => {
     const [question] = questionBlocks(markdown);
-    expect(question?.markdown).toBe(':::question Why?\n  text\n\n  - a\n:::');
-    expect(shown(question?.markdown ?? '')).not.toContain('<pre>');
-    expect(shown(markdown)).not.toContain('<pre>');
+    expect(question?.html).toBe(shown(':::question Why?\ntext\n\n- a\n:::'));
+    expect(shown(markdown)).toContain(question?.html);
+  });
+
+  it.each([
+    ['tabs before a point', '- a\n\n  :::question Why?\n  - x\n    1. y\n    \t- z\n  :::'],
+    ['a tab behind a point', '- a\n\n  :::question Why?\n  -\tx\n    - y\n  :::'],
+    ['a tab in code', '- a\n\n  :::question Why?\n  ```\n  \tcode\n  ```\n  :::'],
+    ['a short link', '- a\n\n  :::question Why?\n  [x][1]\n  :::\n\n[1]: /en/courses'],
+  ])('looks the same outside its lesson with %s in a list', (_name, markdown) => {
+    const [question] = questionBlocks(markdown);
+    expect(question?.html).toContain('<details>');
+    expect(shown(markdown)).toContain(question?.html);
+  });
+
+  it('keeps the levels of a list with tabs and spaces mixed on the formula sheet', () => {
+    const markdown = '- a\n\n  :::formula Title\n  - x\n    1. y\n    \t- z\n  :::';
+    expect(formulasOf(markdown)).toBe(':::formula Title\n- x\n  1. y\n      - z\n:::');
+    expect(shown(markdown)).toContain(shown(formulasOf(markdown)).trim());
   });
 
   it('leaves a tab alone that stands at the start of a line of code', () => {
     const markdown = ':::question Why?\ntext\n\n```\n\tcode\n```\n\n\tcode\n:::';
-    expect(questionBlocks(markdown)).toEqual([{ question: 'Why?', markdown }]);
+    expect(questionBlocks(markdown)).toEqual([{ question: 'Why?', html: shown(markdown) }]);
+    expect(shown(markdown)).toContain('<code>\tcode\n</code>');
   });
 
   it('stays text where the caller gives no language: exercises, exams, the tutor and widgets', () => {
