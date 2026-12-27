@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type ReactNode, type SVGAttributes } from 'react';
-import { formatList, type RenderLocale } from '../messages.js';
+import { formatList, formatNumber, sayNumber, type RenderLocale } from '../messages.js';
 import { axisAt, isInside, PLOT, sliderStops, type Plotted } from './compute.js';
 
 // Shapes carry their own fill and stroke, for the lines that widgets.css gives no colour; CSS overrides these attributes.
@@ -29,6 +29,34 @@ export function Legend({ names }: { names: readonly string[] }) {
   );
 }
 
+/** `seen` on the page and `said` by a screen reader, in one element: each change of a live region is announced once. */
+export function Said({ seen, said }: { seen: string; said: string }) {
+  if (seen === said) return seen;
+  return (
+    <>
+      <span aria-hidden="true">{seen}</span>
+      <span className="qm-widget-said">{said}</span>
+    </>
+  );
+}
+
+/** The values under a widget, announced when they change. */
+export const Values = (texts: { seen: string; said: string }) => (
+  <output className="qm-widget-values">
+    <Said {...texts} />
+  </output>
+);
+
+/** The part of the plane that the picture shows. */
+export function Range({ x, y, locale }: { x: readonly number[]; y: readonly number[]; locale: RenderLocale }) {
+  const text = (format: typeof formatNumber) => `x ∈ [${formatList(x, locale, format)}], y ∈ [${formatList(y, locale, format)}]`;
+  return (
+    <p className="qm-widget-range">
+      <Said seen={text(formatNumber)} said={text(sayNumber)} />
+    </p>
+  );
+}
+
 /** The axes and curve of y = f(x), with a small margin so marks at the ends stay whole; `children` draws on top. */
 export function Plot({ plot, xMin, xMax, label, locale, children }: { plot: Plotted; xMin: number; xMax: number; label: string; locale: RenderLocale; children?: ReactNode }) {
   const xAxis = axisAt(plot.yMin, plot.yMax, PLOT.height, true);
@@ -41,9 +69,7 @@ export function Plot({ plot, xMin, xMax, label, locale, children }: { plot: Plot
         <path d={plot.d} {...LINE} className="qm-widget-curve" />
         {children}
       </svg>
-      <p className="qm-widget-range">
-        x ∈ [{formatList([xMin, xMax], locale)}], y ∈ [{formatList([plot.yMin, plot.yMax], locale)}]
-      </p>
+      <Range x={[xMin, xMax]} y={[plot.yMin, plot.yMax]} locale={locale} />
     </>
   );
 }
@@ -57,7 +83,6 @@ export function Mark({ x, y, className, hollow = false }: { x: number; y: number
 
 interface SliderProps {
   name: string;
-  text: string;
   min: number;
   max: number;
   value: number;
@@ -65,25 +90,25 @@ interface SliderProps {
 }
 
 /** A labelled range input: the browser gives it mouse, touch and keyboard control. */
-export function StepSlider({ name, text, onChange, ...input }: SliderProps & { step: number }) {
+export function StepSlider({ name, text, said = text, onChange, ...input }: SliderProps & { step: number; text: string; said?: string }) {
   const id = useId();
   return (
     <p className="qm-widget-control">
       <label htmlFor={id}>
-        {name} = {text}
+        {name} = <Said seen={text} said={said} />
       </label>
-      <input id={id} type="range" {...input} aria-valuetext={text} onChange={(e) => onChange(Number(e.target.value))} />
+      <input id={id} type="range" {...input} aria-valuetext={said} onChange={(e) => onChange(Number(e.target.value))} />
     </p>
   );
 }
 
 /**
  * A slider over the round values between its ends. A native `step` counts from `min`, so from -3.14 it would miss 0 and
- * 3.14; this one moves through a list of values instead.
+ * 3.14; this one moves through a list of values instead. A value below `noise` shows as 0.
  */
-export function Slider({ min, max, value, onChange, ...rest }: SliderProps) {
+export function Slider({ name, min, max, value, onChange, locale, noise }: SliderProps & { locale: RenderLocale; noise?: number }) {
   const [start] = useState(value);
   const stops = useMemo(() => sliderStops(min, max, start), [min, max, start]);
   const index = Math.max(0, stops.findIndex((stop) => stop >= value));
-  return <StepSlider {...rest} min={0} max={stops.length - 1} step={1} value={index} onChange={(i) => onChange(stops[i] ?? value)} />;
+  return <StepSlider name={name} text={formatNumber(value, locale, noise)} said={sayNumber(value, locale, noise)} min={0} max={stops.length - 1} step={1} value={index} onChange={(i) => onChange(stops[i] ?? value)} />;
 }
