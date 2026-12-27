@@ -19,6 +19,9 @@ vi.mock('next/dynamic', () => ({
   },
 }));
 const { LessonView } = await import('./views');
+// The page loads these later; reading them here keeps that time out of the tests.
+await Promise.all([import('../exercises/views'), import('./lesson-done')]);
+const realTimeout = setTimeout;
 
 const path = (n: number, locale: Locale = 'en') => `/content/v1/${locale}/courses/C/h/L${n}.json`;
 const ask = (n: number) => `Intro\n\n:::question Question ${n}?\nAnswer ${n}\n:::`;
@@ -43,7 +46,7 @@ const section = () => window.document.querySelector('.qm-earlier');
 const asked = () => [...(section()?.querySelectorAll('.qm-question-text') ?? [])].map((q) => q.textContent);
 /** The lesson files read, without the lesson itself. */
 const read = (current: number) => requests.filter((r) => /\/L\d+\.json$/.test(r) && r !== path(current)).map((r) => Number(/L(\d+)/.exec(r)?.[1]));
-const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 10))));
+const settle = () => act(async () => void (await new Promise((done) => realTimeout(done, 10))));
 /** Waits as long as a busy computer needs. */
 const until = (check: () => void) =>
   vi.waitFor(
@@ -76,6 +79,8 @@ async function open(bodies: Reply[], current: number, { locale = 'en' as Locale,
 }
 
 beforeEach(() => {
+  // A request that failed is sent again after 2 and 4 s: on a slow computer that would be in a later test. `vi.waitFor` moves this clock.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   window = new Window({ url: 'https://app.example/en/courses/C/lessons/L1', width: 320, height: 800 });
   requests = [];
   top = 2000;
@@ -100,6 +105,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   await window.happyDOM.close();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });

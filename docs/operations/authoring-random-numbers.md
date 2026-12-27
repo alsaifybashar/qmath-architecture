@@ -4,7 +4,7 @@ For the maths teachers who write the course. A numeric or symbolic exam question
 
 The [authoring guide](authoring-guide.md) holds the rules for all questions. This page adds the rules that apply **only to questions with random numbers**. They are stricter, because a formatting sign could hide a number or a minus sign.
 
-For now it works only in exam questions that you write in the form of the admin console. It does not work in exercises or in course files.
+For now it works only in exam questions, written in the form of the admin console or in a [course file](#in-a-course-file). It does not work in exercises.
 
 ## How to do it
 
@@ -16,13 +16,36 @@ For now it works only in exam questions that you write in the form of the admin 
    | `a = 2 to 9` | 2, 3, 4, 5, 6, 7, 8 or 9 |
    | `b = -5 to 5 step 0.5 not 0, 1` | -5, -4.5, -4 and so on up to 5, but never 0 or 1 |
 
-   The words `to`, `step` and `not` are always in English. Without `step`, the numbers are 1 apart. A name is 1 to 20 letters. Capitals matter: `A` is not `a`. `e`, `pi` and the names of functions, such as `sin`, cannot be used.
+   Put a space after each comma: `not 0,5` is refused, because it could mean 0.5. The words `to`, `step` and `not` are always in English. Without `step`, the numbers are 1 apart. A name is 1 to 20 letters. Capitals matter: `A` is not `a`. `e`, `pi` and the names of functions, such as `sin`, cannot be used.
 3. In the question and the solution, write `{{a}}` where the number belongs. You can also calculate: `{{a*b}}`, `{{a+1}}`.
 4. In **Answer key**, write an expression in the same names, such as `a*b`, without `{{ }}`.
 5. Press **Show examples**. You see up to three draws in both languages, as students get them. Press again for others. Nothing is saved. If something is wrong, the page says in which field and why; the reason is in English.
 6. Press **Save question**. The page of the question shows examples to the reviewer too.
 
 The console tries **every** combination of the numbers, not only the three it shows. If one of them does not work, it names the numbers, for example "Undefined for a = 5".
+
+## In a course file
+
+Add the field `Random numbers` to an `=== Exam question ===` section, before the solutions. It has the same lines as the form:
+
+````text
+=== Exam question ===
+Type: numeric
+Topics: Deriveringsregler / Differentiation rules
+Question (sv): Låt $f(x) = x^3 + {{b}}x$. Beräkna $f'({{a}})$.
+Question (en): Let $f(x) = x^3 + {{b}}x$. Calculate $f'({{a}})$.
+Random numbers:
+a = 2 to 5
+b = -4 to 6 not 0
+Answer key: 3*a^2 + b
+Solution (sv): Derivatan är $f'(x) = 3x^2 + {{b}}$, så $f'({{a}}) = {{3*a^2 + b}}$.
+Solution (en): The derivative is $f'(x) = 3x^2 + {{b}}$, so $f'({{a}}) = {{3*a^2 + b}}$.
+````
+
+- A file can have at most 10 questions with random numbers. Put more in another file.
+- Before you import, the page shows the random numbers of each question in its list. A dash means that it has none.
+- The import tries every combination, as the form does. If one question is refused, nothing in the file is imported, and the page names the line, the question and the field.
+- To see examples after the import, open the question in the question bank and press **Show examples**.
 
 ## A numeric example
 
@@ -71,6 +94,7 @@ In a symbolic key, a letter that is not one of your random numbers, here `x`, is
 | `a*x` | `ax` |
 
 - **A numeric key that is not a short decimal number needs a tolerance.** `a*pi`, `a/3` and `sqrt(a)` are refused without one. Set **Tolerance**, for example to 0.01, and say in the question how many decimals you want.
+- **A key that can be read in two ways is refused.** `a*x^1/2` means a·x/2, not a times the root of x. Write `a*x^(1/2)` or `(a*x)/2`.
 - **Every draw must have an answer.** `1/(a-5)` is refused if a can be 5. Take the number out: `a = 2 to 9 not 5`.
 
 ## Limits

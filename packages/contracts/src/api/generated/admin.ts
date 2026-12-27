@@ -1085,6 +1085,7 @@ export interface components {
         CmsExpectedUpdatedAt: string;
         /** @description One course file by names instead of IDs. It holds a lesson, exam questions or an exam template, or several of these; exercises need the lesson. */
         CmsImport: {
+            /** @description At most 10 of them with `variables`. */
             examQuestions?: components["schemas"]["CmsImportQuestion"][];
             /** @description Draws every question type except aiGraded. */
             examTemplate?: {
@@ -1111,7 +1112,7 @@ export interface components {
             en: string;
             sv: string;
         };
-        /** @description As QuestionWrite, with topic names for `topicIds`. aiGraded is refused. */
+        /** @description As QuestionWrite, with topic names for `topicIds`. aiGraded is refused, and so are `variables` in an exercise. */
         CmsImportQuestion: {
             /** @description As QuestionWrite.answerKey. */
             answerKey: unknown;
@@ -1124,6 +1125,7 @@ export interface components {
             /** @enum {string} */
             type: "mc" | "tf" | "numeric" | "symbolic";
             units?: string;
+            variables?: components["schemas"]["QuestionVariables"];
         };
         /** @description What one import created. */
         CmsImportResult: {

@@ -1,0 +1,198 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { isAvailable } from '../../../components/shell/client-config';
+import { ModuleGate } from '../../../components/shell/module-gate';
+import { shellMessages } from '../../../components/shell/messages';
+import { useConfigSettled, useModuleStatuses } from '../../../components/shell/module-status';
+import { SignInPrompt, loadFailure } from '../../../components/shell/sign-in-prompt';
+import type { Locale } from '../../../i18n/config';
+import { topicsById } from '../../dashboard/api';
+import { dashboardMessages } from '../../dashboard/messages';
+import { call } from '../../exercises/api';
+import { catalogPath, isCatalog } from '../../lessons/bundles';
+import { useBundle } from '../../lessons/use-bundle';
+import { stockholmDate } from '../../practice/review-set';
+import { islandMessages } from '../messages';
+import { dayFormat, firstShown, minutes, total, type MasteryList, type Metric, type Progress } from './days';
+import { Heatmap, MetricSwitch } from './heatmap';
+import { progressMessages, type ProgressMessages } from './messages';
+
+const LOAD_MS = 10_000;
+/** From this mastery on a topic is strong (ADR-0059 point 3). */
+const STRONG = 0.7;
+
+type Answer<T> = T | 'signedOut' | 'failed' | undefined;
+type NameOf = (topicId: string) => string;
+
+/** One read that can fail on its own. Not sent while the module is in maintenance. */
+function useAnswer<T extends object>(path: string, on: boolean): { answer: Answer<T>; busy: boolean; again: () => void } {
+  const [answer, setAnswer] = useState<Answer<T>>();
+  const [busy, setBusy] = useState(false);
+  const newest = useRef(0);
+  const load = useCallback(() => {
+    if (!on) return;
+    const request = ++newest.current;
+    setBusy(true);
+    void call<T>(path, { signal: AbortSignal.timeout(LOAD_MS) }).then((r) => {
+      if (request !== newest.current) return;
+      setAnswer(r.ok ? r.body : loadFailure(r.problem.status));
+      setBusy(false);
+    });
+  }, [path, on]);
+  useEffect(load, [load]);
+  return { answer, busy, again: load };
+}
+
+function Loaded<T extends object>({ answer, busy, failed, again, locale, m, children }: { answer: Answer<T>; busy: boolean; failed: string; again: () => void; locale: Locale; m: ProgressMessages; children: (body: T) => ReactNode }) {
+  if (typeof answer === 'object') return children(answer);
+  if (answer === undefined) return <p role="status">{m.loading}</p>;
+  return (
+    <div className="qm-notice">
+      {/* The button stays while it loads, and keeps the keyboard focus. */}
+      <p role="status">{busy ? m.loading : failed}</p>
+      <button type="button" onClick={again}>
+        {islandMessages(locale).retry}
+      </button>
+    </div>
+  );
+}
+
+function StudyDays({ progress, locale, m }: { progress: Progress; locale: Locale; m: ProgressMessages }) {
+  const [metric, setMetric] = useState<Metric>('xp');
+  // A device clock that is behind must not hide the newest day.
+  const today = [stockholmDate(), ...progress.days.map((d) => d.date)].reduce((a, b) => (a > b ? a : b));
+  const days = progress.days.filter((d) => d.date >= firstShown(today));
+  const date = dayFormat(locale, { dateStyle: 'medium' });
+  return (
+    <section className="qm-panel qm-progress-year" aria-labelledby="qm-progress-year">
+      <h2 id="qm-progress-year">{m.yearHeading}</h2>
+      <dl className="qm-progress-totals">
+        <div>
+          <dt>{m.totalXp}</dt>
+          <dd className="qm-number">{total(days, 'xp').toLocaleString(locale)}</dd>
+        </div>
+        <div>
+          <dt>{m.totalFocus}</dt>
+          <dd className="qm-number">{minutes(total(days, 'focusMin'))}</dd>
+        </div>
+        <div>
+          <dt>{m.totalDays}</dt>
+          <dd className="qm-number">{days.length}</dd>
+        </div>
+      </dl>
+      {days.length === 0 ? <p>{m.noStudy}</p> : <MetricSwitch metric={metric} onMetric={setMetric} m={m} />}
+      <Heatmap days={days} today={today} metric={metric} locale={locale} m={m} />
+      {days.length === 0 ? null : (
+        <details>
+          <summary>{m.showTable}</summary>
+          <table>
+            <caption>{m.tableCaption}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{m.date}</th>
+                <th scope="col">XP</th>
+                <th scope="col">{m.focus}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {days
+                .map((d) => (
+                  <tr key={d.date}>
+                    <th scope="row">{date(d.date)}</th>
+                    <td>{d.xp}</td>
+                    <td>{minutes(d.focusMin)}</td>
+                  </tr>
+                ))
+                .reverse()}
+            </tbody>
+          </table>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function Topics({ topics, nameOf, m }: { topics: Progress['topics']; nameOf: NameOf; m: ProgressMessages }) {
+  const max = (metric: Metric) => Math.max(1, ...topics.map((t) => t[metric]));
+  const [maxXp, maxFocus] = [max('xp'), max('focusMin')];
+  return (
+    <section className="qm-panel" aria-labelledby="qm-progress-topics">
+      <h2 id="qm-progress-topics">{m.topicsHeading}</h2>
+      <p>{topics.length === 0 ? m.noTopics : m.topicsHint}</p>
+      <ul className="qm-progress-topics">
+        {topics.map((t) => (
+          <li key={t.topicId}>
+            <strong>{nameOf(t.topicId)}</strong>
+            <span>XP</span>
+            <progress aria-hidden="true" value={t.xp} max={maxXp} />
+            <span>{t.xp}</span>
+            <span>{m.focus}</span>
+            <progress aria-hidden="true" value={t.focusMin} max={maxFocus} />
+            <span>{minutes(t.focusMin)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Strength({ items, nameOf, locale, m }: { items: MasteryList['items']; nameOf: NameOf; locale: Locale; m: ProgressMessages }) {
+  return (
+    <section className="qm-panel" aria-labelledby="qm-progress-strength">
+      <h2 id="qm-progress-strength">{m.strengthHeading}</h2>
+      <p>{items.length === 0 ? m.noStrength : m.strengthHint}</p>
+      <ul className="qm-progress-topics">
+        {[...items]
+          .sort((a, b) => b.mastery - a.mastery)
+          .map(({ topicId, mastery }) => (
+            <li key={topicId} data-strong={mastery >= STRONG}>
+              <strong>{nameOf(topicId)}</strong>
+              <span>{mastery >= STRONG ? islandMessages(locale).strong : null}</span>
+              <progress aria-hidden="true" value={mastery} max={1} />
+              {/* Rounded down: 70 % always says "strong". */}
+              <span>{Math.floor(mastery * 100 + 1e-9)} %</span>
+            </li>
+          ))}
+      </ul>
+    </section>
+  );
+}
+
+/** A year of study days and topics from gamification, and the strength of each topic from adaptive. Each shows without the other. */
+export function ProgressPage({ locale }: { locale: Locale }) {
+  const m = progressMessages(locale);
+  const statuses = useModuleStatuses();
+  const settled = useConfigSettled();
+  const days = useAnswer<Progress>('/gamification/v1/progress', settled && isAvailable(statuses, 'gamification'));
+  const strength = useAnswer<MasteryList>('/adaptive/v1/mastery', settled && isAvailable(statuses, 'adaptive'));
+  const catalog = useBundle(catalogPath(locale), isCatalog);
+  const [progress, mastery] = [days.answer, strength.answer];
+  if (progress === 'signedOut' || mastery === 'signedOut') return <SignInPrompt locale={locale} />;
+
+  const titles = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
+  // Topics without a title are numbered over both lists, so that a number means the same topic in each.
+  const listed = [...(typeof progress === 'object' ? progress.topics : []), ...(typeof mastery === 'object' ? mastery.items : [])];
+  const untitled = [...new Set(listed.map((t) => t.topicId))].filter((id) => !titles?.has(id));
+  const nameOf: NameOf = (id) => titles?.get(id)?.title ?? dashboardMessages(locale).topic(untitled.indexOf(id) + 1);
+  const gate = { locale, messages: shellMessages(locale) };
+  return (
+    <div className="qm-progress">
+      <ModuleGate module="gamification" {...gate}>
+        <Loaded {...days} failed={m.daysFailed} locale={locale} m={m}>
+          {(body) => (
+            <>
+              <StudyDays progress={body} locale={locale} m={m} />
+              <Topics topics={body.topics} nameOf={nameOf} m={m} />
+            </>
+          )}
+        </Loaded>
+      </ModuleGate>
+      <ModuleGate module="adaptive" {...gate}>
+        <Loaded {...strength} failed={m.strengthFailed} locale={locale} m={m}>
+          {(body) => <Strength items={body.items} nameOf={nameOf} locale={locale} m={m} />}
+        </Loaded>
+      </ModuleGate>
+    </div>
+  );
+}

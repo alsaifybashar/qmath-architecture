@@ -816,8 +816,8 @@ async function addExamTemplate(tx: Sql, admin: AdminIdentity, courseId: string, 
   return insertTemplate(tx, id, 1, courseId, input, admin.adminId);
 }
 
+/** The caller has run `assertQuestion`, which can take seconds, before it opened the transaction. */
 async function addExamQuestion(tx: Sql, admin: AdminIdentity, courseId: string, input: ExamQuestionInput): Promise<Question> {
-  assertQuestion(input);
   await findCourse(tx, courseId);
   await assertCourseTopics(tx, courseId, input.topicIds);
   const questionId = ulid();
@@ -827,9 +827,8 @@ async function addExamQuestion(tx: Sql, admin: AdminIdentity, courseId: string, 
   return insertQuestion(tx, questionId, 1, input, admin.adminId);
 }
 
+/** As `addExamQuestion`, and `assertNoVariables`. */
 async function addExercise(tx: Sql, admin: AdminIdentity, courseId: string, input: ExerciseInput): Promise<Question> {
-  assertNoVariables(input);
-  assertQuestion(input);
   await findCourse(tx, courseId);
   const fromLesson = await lessonTopics(tx, courseId, input.lessonId);
   const topicIds = input.topicIds ?? fromLesson;
@@ -965,6 +964,15 @@ export function createContentAdmin(
     async importFile(admin, courseId, file) {
       assertEditor(admin);
       assertId(courseId);
+      // Before the course is locked: ten questions with random numbers can take longer than another save waits.
+      for (const kind of ['exercises', 'examQuestions'] as const) {
+        for (const [i, question] of (file[kind] ?? []).entries()) {
+          await inPart(`${kind}.${i}`, async () => {
+            if (kind === 'exercises') assertNoVariables(question);
+            assertQuestion(question);
+          });
+        }
+      }
       return system(async (tx) => {
         // Two imports into one course run one after the other, so the second sees the names and questions of the first.
         const chapters = await lockCourse(tx, courseId);
@@ -1369,12 +1377,15 @@ export function createContentAdmin(
     async createExamQuestion(admin, courseId, input) {
       assertEditor(admin);
       assertId(courseId);
+      assertQuestion(input);
       return system((tx) => addExamQuestion(tx, admin, courseId, input));
     },
 
     async createExercise(admin, courseId, input) {
       assertEditor(admin);
       assertId(courseId);
+      assertNoVariables(input);
+      assertQuestion(input);
       return system((tx) => addExercise(tx, admin, courseId, input));
     },
 
