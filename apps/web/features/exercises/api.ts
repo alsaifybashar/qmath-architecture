@@ -40,7 +40,8 @@ export const exercisesApi = {
       headers: { 'idempotency-key': key },
       body: JSON.stringify({ answer }),
     }),
-  attempt: (attemptId: string) => call<Attempt>(`/exams/v1/exercise-attempts/${encodeURIComponent(attemptId)}`),
+  // The limit keeps a request that never answers from ending the polling without a word.
+  attempt: (attemptId: string) => call<Attempt>(`/exams/v1/exercise-attempts/${encodeURIComponent(attemptId)}`, { signal: AbortSignal.timeout(10_000) }),
   latest: (lessonId: string, cursor?: string) =>
     call<Exams['AttemptPage']>(
       `/exams/v1/lessons/${encodeURIComponent(lessonId)}/exercise-attempts/latest?limit=50${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`,
@@ -122,7 +123,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
  * errors and 5xx keep polling; a finished attempt or a definite refusal (4xx) ends it. Undefined when it is still
  * grading at the limit, or when `signal` aborts.
  */
-export async function pollAttempt(
+export async function pollUntilGraded(
   attemptId: string,
   signal: AbortSignal,
   get: (attemptId: string) => Promise<ApiResult<Attempt>> = exercisesApi.attempt,
@@ -138,4 +139,27 @@ export async function pollAttempt(
     if (polled.ok ? !isGrading(polled.body.status) : polled.problem.status > 0 && polled.problem.status < 500) return polled;
   }
   return undefined;
+}
+
+const polls = new Map<string, { result: Promise<ApiResult<Attempt> | undefined>; stop: AbortController; asking: number }>();
+
+/**
+ * `pollUntilGraded`, once for each attempt however many parts of the page ask: an exercise and the summary of its set wait for
+ * the same grade. It stops when `signal` has aborted for each of them; one that aborted ignores what comes.
+ */
+export function pollAttempt(attemptId: string, signal: AbortSignal): Promise<ApiResult<Attempt> | undefined> {
+  let poll = polls.get(attemptId);
+  if (!poll) {
+    const stop = new AbortController();
+    const started = { result: pollUntilGraded(attemptId, stop.signal), stop, asking: 0 };
+    const forget = () => void (polls.get(attemptId) === started && polls.delete(attemptId));
+    stop.signal.addEventListener('abort', forget);
+    void started.result.then(forget);
+    polls.set(attemptId, (poll = started));
+  }
+  const { stop, result } = poll;
+  const asked = poll;
+  asked.asking++;
+  signal.addEventListener('abort', () => void (--asked.asking === 0 && stop.abort()), { once: true });
+  return result;
 }

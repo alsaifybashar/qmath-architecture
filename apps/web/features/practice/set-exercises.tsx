@@ -1,14 +1,15 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
+import { examMessages } from '../exams/messages';
 import { isGrading, pollAttempt, resume, type Attempt, type Shown } from '../exercises/api';
 import { exerciseMessages } from '../exercises/messages';
 import { ExerciseItem } from '../exercises/views';
 import { useTopicLessons, type TopicLessons } from '../search/topic-lessons';
 import { practiceMessages } from './messages';
-import { loadSaved, summarise, update, withAnswer, type PracticeSet, type SavedSet, type Summary } from './practice-set';
+import { loadSaved, summarise, ungraded, update, withAnswer, withGrade, type PracticeSet, type SavedSet, type Summary } from './practice-set';
 import { stockholmDate } from './review-set';
 
 /** A topic due for review, with its exercises in the set. */
@@ -38,36 +39,71 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
   const ids = set.exercises.map((e) => e.exerciseId);
   // `announced`: the summary was there before the last change, so a reload or a late grade does not read it aloud again.
   // `latest`: results from an earlier visit or another tab. ExerciseItem knows its own, and would show them here without a word.
-  const [state, setState] = useState(() => ({ saved: set.saved, latest: set.saved.results, announced: summarise(ids, set.saved) !== undefined, today: stockholmDate() }));
+  // `ended`: answers without a grade that nobody asks about any more. `asked` counts how often the student asked again for those.
+  const [state, setState] = useState(() => ({
+    saved: set.saved,
+    latest: set.saved.results,
+    announced: summarise(ids, set.saved) !== undefined,
+    today: stockholmDate(),
+    ended: new Set<string>(),
+    asked: 0,
+  }));
   const polls = useRef(new Map<string, AbortController>());
   const live = useRef(true);
 
-  function record(attempt: Attempt) {
-    const change = (saved: SavedSet) => withAnswer(saved, attempt);
+  function record(change: (saved: SavedSet) => SavedSet) {
     update(...savedAs, change);
     setState((s) => ({ ...s, saved: change(s.saved), announced: summarise(ids, s.saved) !== undefined, today: stockholmDate() }));
   }
 
-  // shortcut: the same polling as in ExerciseItem, which reports only what the submit returned; drop it once ExerciseItem reports the grade too.
-  function follow(attempt: Attempt) {
-    const controller = new AbortController();
-    polls.current.get(attempt.attemptId)?.abort();
-    polls.current.set(attempt.attemptId, controller);
-    void pollAttempt(attempt.attemptId, controller.signal).then((polled) => {
-      if (polled?.ok && !controller.signal.aborted) record({ ...attempt, ...polled.body });
+  /** Not a word to a screen reader: only the button in the summary comes or goes. */
+  function setEnded(attemptId: string, ended: boolean) {
+    setState((s) => {
+      if (s.ended.has(attemptId) === ended) return s;
+      const next = new Set(s.ended);
+      if (ended) next.add(attemptId);
+      else next.delete(attemptId);
+      return { ...s, ended: next, announced: summarise(ids, s.saved) !== undefined };
     });
   }
 
-  /** Every answer without a grade, a replaced one too: the review counts each. ExerciseItem asks about its own only while that is recent. */
-  function followAll({ results, waiting = [] }: SavedSet) {
-    for (const attempt of [...waiting, ...Object.values(results).filter((a) => resume(a, false)?.poll)]) if (!polls.current.has(attempt.attemptId)) follow(attempt);
+  // ExerciseItem waits for the grade of its own answer too, in the same poll (`pollAttempt`).
+  function follow(attempt: Attempt) {
+    const { attemptId } = attempt;
+    const controller = new AbortController();
+    polls.current.get(attemptId)?.abort();
+    polls.current.set(attemptId, controller);
+    setEnded(attemptId, false);
+    void pollAttempt(attemptId, controller.signal).then((polled) => {
+      if (controller.signal.aborted) return;
+      if (polled?.ok) record((saved) => withGrade(saved, { ...attempt, ...polled.body }));
+      else setEnded(attemptId, true);
+    });
+  }
+
+  /** ExerciseItem asks about its own answer only while that is recent. */
+  function followAll(saved: SavedSet) {
+    for (const attempt of ungraded(saved)) {
+      if (polls.current.has(attempt.attemptId)) continue;
+      if (saved.waiting?.includes(attempt) || resume(attempt, false)?.poll) follow(attempt);
+      else setEnded(attempt.attemptId, true);
+    }
+  }
+
+  function followEnded(attempts: readonly Attempt[]) {
+    for (const attempt of attempts) if (state.ended.has(attempt.attemptId)) follow(attempt);
+  }
+
+  function askAgain() {
+    followEnded(ungraded(state.saved));
+    setState((s) => ({ ...s, asked: s.asked + 1 }));
   }
 
   function onShown(exerciseId: string, shown: Shown) {
     // The set is gone, and the next one can hold the same exercise.
     if (!live.current) return;
     const attempt = { attemptId: '', ...shown, exerciseId, submittedAt: new Date().toISOString() };
-    record(attempt);
+    record((saved) => withAnswer(saved, attempt));
     if (isGrading(attempt.status) && attempt.attemptId) follow(attempt);
   }
 
@@ -95,7 +131,7 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
     };
   }, []);
 
-  const { saved, latest, announced, today } = state;
+  const { saved, latest, announced, today, ended, asked } = state;
   const summary = summarise(ids, saved);
   // From the first wrong answer on, so that the links are there before the summary is.
   const lessonsOf = useTopicLessons(locale, due?.some((t) => t.title !== undefined && t.exerciseIds.some((id) => saved.wrong?.[id] !== undefined)) ?? false);
@@ -110,13 +146,13 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
             <li
               key={id}
               onClick={(event) => {
-                // "Refresh" in ExerciseItem, after it gave up on the grade.
-                if (answer && isGrading(answer.status) && (event.target as Element).closest('[aria-live] button')) follow(answer);
+                // "Refresh" in ExerciseItem, after it gave up on the grade. It can show an answer that another tab has replaced.
+                if ((event.target as Element).closest('[aria-live] button')) followEnded(ungraded(saved).filter((a) => a.exerciseId === id));
               }}
             >
               {/* ExerciseItem is a list item itself. */}
               <ol role="none" className="qm-exercises">
-                <ExerciseItem student={savedAs[0] === undefined ? undefined : { id: savedAs[0], since: 0 }} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest[id]} onShown={(shown) => onShown(id, shown)} />
+                <ExerciseItem student={savedAs[0] === undefined ? undefined : { id: savedAs[0], since: 0 }} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest[id]} askAgain={asked} onShown={(shown) => onShown(id, shown)} />
               </ol>
               {topics.length === 0 ? null : (
                 <p className="qm-actions">
@@ -132,14 +168,34 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
           );
         })}
       </ol>
-      <div aria-live={announced ? 'off' : 'polite'}>{summary ? <Result {...{ locale, summary, due, lessonsOf, today }} /> : null}</div>
+      <div aria-live={announced ? 'off' : 'polite'}>{summary ? <Result {...{ locale, summary, due, lessonsOf, today }} onRefresh={ungraded(saved).some((a) => ended.has(a.attemptId)) ? askAgain : undefined} /> : null}</div>
       {summary ? children : null}
     </>
   );
 }
 
-function Result({ locale, summary, due = [], lessonsOf, today }: { locale: Locale; summary: Summary; due: readonly DueTopic[] | undefined; lessonsOf: TopicLessons; today: string }) {
+interface ResultProps {
+  locale: Locale;
+  summary: Summary;
+  due: readonly DueTopic[] | undefined;
+  lessonsOf: TopicLessons;
+  today: string;
+  /** Asks again for the grades that nobody asks for any more. */
+  onRefresh: (() => void) | undefined;
+}
+
+function Result({ locale, summary, due = [], lessonsOf, today, onRefresh }: ResultProps) {
   const m = practiceMessages(locale);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // The focus is on "Refresh", or that was pressed: Safari gives a pressed button no focus.
+  const onButton = useRef(false);
+  // Another window or tab takes the focus only for a while: the button stays the active element.
+  const track = (event: FocusEvent) => void (onButton.current = document.activeElement === event.currentTarget);
+  const refreshes = onRefresh !== undefined && summary.grading > 0;
+  useEffect(() => {
+    if (!refreshes && onButton.current) heading.current?.focus();
+    onButton.current = false;
+  }, [refreshes]);
   const { right, graded, grading, notGraded, wrong, retried } = summary;
   // `wrong` leaves out an exercise that is no longer shown, for example one unpublished since.
   const topics = due.filter((t) => t.exerciseIds.some((id) => wrong.has(id))).map((t) => ({ name: t.name, lesson: lessonsOf(t.courseId, t.title)[0] }));
@@ -147,9 +203,31 @@ function Result({ locale, summary, due = [], lessonsOf, today }: { locale: Local
   const tomorrow = topics.length > 0 && [...wrong.values()].every((at) => stockholmDate(at) === today);
   return (
     <section aria-labelledby="qm-set-result">
-      <h3 id="qm-set-result">{m.resultHeading}</h3>
+      <h3 id="qm-set-result" ref={heading} tabIndex={-1}>
+        {m.resultHeading}
+      </h3>
       {graded > 0 ? <p>{m.right(right, graded)}</p> : null}
-      {grading > 0 ? <p>{m.grading(grading)}</p> : null}
+      {grading > 0 ? (
+        <p>
+          {m.grading(grading)}
+          {refreshes ? (
+            <>
+              {' '}
+              <button
+                type="button"
+                onFocus={track}
+                onBlur={track}
+                onClick={() => {
+                  onButton.current = true;
+                  onRefresh();
+                }}
+              >
+                {examMessages(locale).refresh}
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {notGraded > 0 ? <p>{m.notGraded(notGraded)}</p> : null}
       {retried ? <p>{m.retried}</p> : null}
       {topics.length > 0 ? (
