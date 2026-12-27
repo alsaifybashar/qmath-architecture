@@ -69,6 +69,7 @@ tasks:
     depends_on: [ISL-01]
     owns_paths:
       - apps/web/features/island/archive/**
+      - apps/web/features/island/scene.test.ts
       - "apps/web/app/[locale]/(app)/island/map/**"
       - "apps/web/app/[locale]/(app)/island/review/**"
     inputs: [docs/architecture/README.md#5.9, docs/architecture/adr/ADR-0059-weekly-study-islands.md, docs/architecture/contracts/api.md#4.9, docs/plans/study-islands/prototype.html, SRS.md#5]
