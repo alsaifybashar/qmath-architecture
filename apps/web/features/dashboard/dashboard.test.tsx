@@ -170,6 +170,44 @@ describe('recommendations that open in the language of the student', () => {
     expect(await first([rec('exercise', 'E1')], content([]), catalog)).toBe(opens ? 'E1' : undefined);
   });
 
+  describe('an earlier topic that a weaker one builds on', () => {
+    const algebra = { ...rec('exercise', 'A'), topicId: 'ALGEBRA', reasonCode: 'EARLIER_TOPIC' };
+    const integrals = { ...rec('exercise', 'I'), topicId: 'INTEGRALS', reasonCode: 'WEAK_TOPIC' };
+    const free = Promise.resolve({ state: 'ok', data: { locale: 'en', courses: [{ courseId: 'C', title: 'C', premium: false, topics: ['ALGEBRA', 'INTEGRALS'].map((topicId) => ({ topicId, title: topicId, hasExercises: true })) }] } } as Loaded<Catalog>);
+
+    it('leads when its new exercise opens, and is the only one that content is asked about', async () => {
+      const read = content(['A', 'I']);
+      expect(await first([algebra, integrals], read, free)).toBe('A');
+      expect(read.exercises.mock.calls.map(([ids]) => ids)).toEqual([['A']]);
+    });
+
+    it('gives way when content does not serve its new exercise, though the topic has a free one', async () => {
+      const read = content(['I']);
+      expect(await first([algebra, integrals], read, free)).toBe('I');
+      expect((await openNext(algebra, 'en', free, Promise.resolve({ ok: true, body: { items: [algebra, integrals] } }), read))?.id).toBe('I');
+      expect(await first([algebra], read, free)).toBeUndefined();
+    });
+
+    it('shares one request with the topics without a free exercise', async () => {
+      const read = content(['E1']);
+      const mixed = free.then((c) => (c.state === 'ok' ? { ...c, data: { ...c.data, courses: c.data.courses.map((k) => ({ ...k, topics: [...(k.topics ?? []), { topicId: 'T', title: 'T', hasExercises: false }] })) } } : c));
+      expect(await first([algebra, rec('exercise', 'E1'), integrals], read, mixed)).toBe('E1');
+      expect(read.exercises.mock.calls.map(([ids]) => ids)).toEqual([['A', 'E1']]);
+    });
+
+    it('leads when content is down or too slow', async () => {
+      expect(await first([algebra, integrals], content(null), free)).toBe('A');
+      const slow = { ...content([]), exercises: (_: readonly string[], signal: AbortSignal) => new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))).catch(() => ({ ok: false as const, problem: { status: 0 } })) };
+      expect((await firstOpen([algebra, integrals], 'en', free, AbortSignal.timeout(10), slow))?.id).toBe('A');
+    });
+
+    it('makes no request for other reasons', async () => {
+      const read = content([]);
+      expect(await first([integrals, { ...algebra, reasonCode: 'WEAK_TOPIC' }, { ...algebra, reasonCode: 'REVIEW_DUE' }], read, free)).toBe('I');
+      expect(read.exercises).not.toHaveBeenCalled();
+    });
+  });
+
   it('drops an exercise of a course that the catalogue does not list, also when content is down', async () => {
     const down = content(null);
     expect(await first([rec('exercise', 'E1')], down, catalogOf(true, 'D'))).toBeUndefined();
