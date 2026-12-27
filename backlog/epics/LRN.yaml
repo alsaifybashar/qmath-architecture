@@ -157,6 +157,9 @@ tasks:
       - apps/admin/features/cms/**
       - packages/modules/src/content/admin/http.ts
       - packages/modules/src/content/admin/http.test.ts
+      - packages/modules/src/content/admin/index.ts
+      - packages/modules/src/content/admin/admin.test.ts
+      - packages/modules/test/integration/content/random-numbers.test.ts
       - packages/contracts/openapi/admin.yaml
       - packages/contracts/src/api/generated/admin.ts
       - docs/operations/authoring-guide.md
@@ -1503,7 +1506,7 @@ tasks:
     done_when: "A student with a long chosen option reads all of it at 320 px on both views of an exam result, sees 16,5 in Swedish and 16.5 in English, learns that a reminder was not saved, and can type ) after the button √ and still has a formula that can be read; two tabs never save a study plan together when the lock is refused while waiting; and tests cover whole and decimal points in both languages, ) at the end, inside nested brackets and where a bracket is missing, the refused lock at the first and the second request, and the 401."
     deploys_dev: true
   - id: LRN-49
-    title: "Two tests that hit the 5-second limit on a busy computer become fast"
+    title: "Tests that fail on a busy computer no longer depend on its speed"
     wave: 10
     role: qa
     depends_on: [LRN-04b]
@@ -1511,6 +1514,7 @@ tasks:
       - packages/modules/src/content/domain/variables.test.ts
       - packages/modules/src/content/domain/variables.ts
       - apps/web/features/exercises/drafts.test.tsx
+      - apps/web/features/lessons/earlier.test.tsx
     inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#14]
     srs: [NFR-01]
     description: >
@@ -1518,10 +1522,11 @@ tasks:
       (1) variables.test.ts, "checks the most work it accepts well under 5 seconds": about 1.6 to 3.6 s alone and more than 5 s under load. Find out what takes the time. When the check itself can do the same
       work faster, do that; otherwise assert on a count of the work (draws, evaluations) that the limits allow, and keep one generous time limit as a safety net. What is accepted and refused does not change.
       (2) drafts.test.tsx, "waits longer after each failure, up to a minute", and the tests after it that fail with it: look for what is slow (steps of the fake clock, drawing again) and make it fast.
+      (3) features/lessons/earlier.test.tsx (LRN-42) fails under load too, in waitFor.
       Test the same behaviour as before. Do not only raise a limit.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/modules
-    done_when: "Both files pass ten times in a row while other work keeps every core busy, each test takes under a second alone or no longer depends on time, and the same inputs are accepted and refused as before."
+    done_when: "All three files pass ten times in a row while other work keeps every core busy, each test takes under a second alone or no longer depends on time, and the same inputs are accepted and refused as before."
 
   - id: LRN-50
     title: "The next lesson and the practice set follow the order of the course"
