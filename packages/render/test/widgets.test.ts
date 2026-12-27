@@ -382,13 +382,13 @@ describe('compileSecant', () => {
     ['1/x', -1, 2, 1],
     ['0.000001*x', 0, 0.1, 1e-6],
     ['3', 1, 0.5, 0],
-  ])('of %s from %d with h = %d has the slope %d', (fn, x, h, slope) => expect(secant(fn, x, h)).toEqual({ y: expect.any(Number), slope: expect.closeTo(slope, 9) }));
+  ])('of %s from %d with h = %d has the slope %d', (fn, x, h, slope) => expect(secant(fn, x, h)).toEqual({ x: expect.closeTo(x + h, 12), y: expect.any(Number), slope: expect.closeTo(slope, 9) }));
 
   it('approaches the slope of the tangent from both sides', () => {
     for (const side of [1, -1]) {
       const gaps = [1, 0.1, 0.01, 0.001].map((h) => {
         const line = secant('sin(x)', 1, side * h);
-        return typeof line === 'string' ? NaN : Math.abs(line.slope - Math.cos(1));
+        return 'why' in line ? NaN : Math.abs(line.slope - Math.cos(1));
       });
       gaps.slice(1).forEach((gap, i) => expect(gap).toBeLessThan((gaps[i] ?? NaN) / 5));
     }
@@ -397,8 +397,8 @@ describe('compileSecant', () => {
   it('gives no slope that is made of rounding errors, however small h is', () => {
     for (const [fn, x, slope] of [['x^2', 1, 2], ['sin(x)', 1, Math.cos(1)], ['exp(x)', 4, Math.exp(4)], ['x^3-9*x^2+27*x-27', 3, 0], ['100000000+x', 0, 1], ['(x+10000000000)-10000000000', 0.0014, 1]] as const) {
       const results = Array.from({ length: 17 }, (_, i) => secant(fn, x, 10 ** -i, -10, 10));
-      for (const [i, line] of results.entries()) if (typeof line === 'object' && i > 4) expect(Math.abs(line.slope - slope) / Math.max(1, slope), `${fn}, h = 1e-${i}`).toBeLessThan(2e-3);
-      expect(results.at(-1), fn).toBe('inexact');
+      for (const [i, line] of results.entries()) if ('slope' in line && i > 4) expect(Math.abs(line.slope - slope) / Math.max(1, slope), `${fn}, h = 1e-${i}`).toBeLessThan(2e-3);
+      expect(results.at(-1), fn).toMatchObject({ why: 'inexact' });
     }
   });
 
@@ -411,11 +411,38 @@ describe('compileSecant', () => {
     ['sqrt(x)', 1, -2, 'noEnd'],
     ['x^2', 4, 1.5, 'outside'],
     ['x^2', -4, -1.5, 'outside'],
-  ])('of %s from %d with h = %d is %s', (fn, x, h, why) => expect(secant(fn, x, h)).toBe(why));
+  ])('of %s from %d with h = %d is %s', (fn, x, h, why) => expect(secant(fn, x, h)).toMatchObject({ why }));
 
   it('reaches the end of the graph, also when the sum rounds to just beyond it', () => {
     expect(secant('x', 0.1, 0.2, 0, 0.3)).toMatchObject({ slope: expect.closeTo(1, 9) });
     expect(secant('x', 4, 1)).toMatchObject({ y: 5 });
+  });
+
+  it.each([
+    ['ln(x)', 1.2, -1.1, 0.1, 5, 0.1],
+    ['ln(x)', 4.1, -4, 0.1, 5, 0.1],
+    ['ln(x)', 0.15, -0.14, 0.01, 5, 0.01],
+    ['x', 1.141592653589793, 2, -Math.PI, Math.PI, Math.PI],
+    ['x', 1.718281828459045, 1, 0, Math.E, Math.E],
+    ['sqrt(2.718281828459045-x)', 0, Math.E, 0, 5, Math.E],
+  ])('of %s from %d with h = %d on [%d, %d] ends at exactly %d', (fn, x, h, xMin, xMax, end) => {
+    const line = secant(fn, x, h, xMin, xMax);
+    expect(line).toMatchObject({ x: end });
+    const f = compile(fn, ['x']);
+    expect('slope' in line ? line.slope : line.why).toBeCloseTo((f({ x: end }) - f({ x })) / h, 6);
+  });
+
+  it('takes the value at the decimal that x + h stands for', () => {
+    expect(secant('floor(10*x)', 2.3, -2.2)).toEqual({ x: 0.1, y: 1, slope: expect.closeTo(10, 12) });
+    expect(secant('sqrt(x-0.1)', 2.3, -2.2)).toEqual({ x: 0.1, y: 0, slope: expect.closeTo(Math.sqrt(2.2) / 2.2, 6) });
+  });
+
+  it('meets the sum of any two decimals, and still sees a point just outside', () => {
+    for (let i = 1; i < 1000; i += 7) {
+      for (let j = 1; j < 1000; j += 11) expect(secant('x', i / 100, -j / 100, -20, 20).x, `${i} - ${j}`).toBeCloseTo((i - j) / 100, 20);
+    }
+    expect(secant('x', 1.2, -1.1001, 0.1, 5)).toMatchObject({ x: 0.0999, why: 'outside' });
+    expect(secant('x', 4, 1.000001)).toMatchObject({ why: 'outside' });
   });
 });
 
@@ -498,14 +525,14 @@ describe('text alternatives', () => {
   });
 
   it('states h and the slope of the secant, or why there is none', () => {
-    expect(describeSecant(1, 0.5, { y: 2.25, slope: 2.5 }, 'en')).toBe('h = 0.5. Second point (1.5, 2.25). Slope of the secant: 2.5.');
-    expect(describeSecant(1, 0.5, { y: 2.25, slope: 2.5 }, 'sv')).toBe('h = 0,5. Andra punkten (1,5; 2,25). Sekantens lutning: 2,5.');
-    expect(describeSecant(1, 0, 'samePoint', 'en')).toBe('h = 0. No secant: it needs two points.');
-    expect(describeSecant(1, 0, 'samePoint', 'sv')).toBe('h = 0. Ingen sekant: den behöver två punkter.');
-    expect(describeSecant(0, 1, 'noStart', 'en')).toBe('h = 1. No secant: the curve has no value at x.');
-    expect(describeSecant(4, 1.5, 'outside', 'sv')).toBe('h = 1,5. Ingen sekant: x + h = 5,5 ligger utanför grafen.');
-    expect(describeSecant(-1, 1, 'noEnd', 'en')).toBe('h = 1. No secant: the curve has no value at x + h = 0.');
-    expect(describeSecant(1, 1e-12, 'inexact', 'en')).toBe('h = 1·10⁻¹². No secant: its slope cannot be calculated accurately with this h.');
+    expect(describeSecant(0.5, { x: 1.5, y: 2.25, slope: 2.5 }, 'en')).toBe('h = 0.5. Second point (1.5, 2.25). Slope of the secant: 2.5.');
+    expect(describeSecant(0.5, { x: 1.5, y: 2.25, slope: 2.5 }, 'sv')).toBe('h = 0,5. Andra punkten (1,5; 2,25). Sekantens lutning: 2,5.');
+    expect(describeSecant(0, { x: 1, why: 'samePoint' }, 'en')).toBe('h = 0. No secant: it needs two points.');
+    expect(describeSecant(0, { x: 1, why: 'samePoint' }, 'sv')).toBe('h = 0. Ingen sekant: den behöver två punkter.');
+    expect(describeSecant(1, { x: 1, why: 'noStart' }, 'en')).toBe('h = 1. No secant: the curve has no value at x.');
+    expect(describeSecant(1.5, { x: 5.5, why: 'outside' }, 'sv')).toBe('h = 1,5. Ingen sekant: x + h = 5,5 ligger utanför grafen.');
+    expect(describeSecant(1, { x: 0, why: 'noEnd' }, 'en')).toBe('h = 1. No secant: the curve has no value at x + h = 0.');
+    expect(describeSecant(1e-12, { x: 1, why: 'inexact' }, 'en')).toBe('h = 1·10⁻¹². No secant: its slope cannot be calculated accurately with this h.');
   });
 
   it('states x and the value of each curve, or that it has none or lies outside the picture', () => {

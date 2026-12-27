@@ -25,7 +25,7 @@ export default function Tangent({ widget, locale }: { widget: TangentWidget; loc
   const slope = Number.isFinite(y) ? slopeAt(f, x, xMax - xMin) : undefined;
   const secant = withSecant?.at(x, h, xMin, xMax);
   const m = renderMessages(locale);
-  const text = [describeTangent([x, y], slope, locale), ...(secant ? [describeSecant(x, h, secant, locale)] : [])].join('\n');
+  const text = [describeTangent([x, y], slope, locale), ...(secant ? [describeSecant(h, secant, locale)] : [])].join('\n');
   const [px, py] = [plot.sx(x), plot.sy(y)];
   /** The line through the point with this slope, long enough to cross the whole box. */
   const line = (slope: number) => {
@@ -38,10 +38,10 @@ export default function Tangent({ widget, locale }: { widget: TangentWidget; loc
     <figure className="qm-widget">
       <Plot plot={plot} xMin={xMin} xMax={xMax} label={`${m.graphOf(fn)}. ${text}`} locale={locale}>
         {slope === undefined ? null : <line {...line(slope)} {...(secant ? CURVES[1] : { className: 'qm-widget-mark' })} />}
-        {typeof secant === 'object' ? (
+        {secant && 'slope' in secant ? (
           <>
             <line {...line(secant.slope)} {...CURVES[2]} />
-            <Mark x={plot.sx(x + h)} y={plot.sy(secant.y)} className={CURVES[2]?.className} hollow />
+            <Mark x={plot.sx(secant.x)} y={plot.sy(secant.y)} className={CURVES[2]?.className} hollow />
           </>
         ) : null}
         {Number.isFinite(py) ? <circle cx={px} cy={py} r={8} fill="currentColor" /> : null}

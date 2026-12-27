@@ -10,9 +10,9 @@ export function describeTangent(point: Pair, slope: number | undefined, locale: 
   return slope === undefined ? m.noSlope(formatPoint(point, locale)) : m.slope(formatPoint(point, locale), formatNumber(slope, locale));
 }
 
-export function describeSecant(x: number, h: number, secant: Secant, locale: RenderLocale): string {
+export function describeSecant(h: number, secant: Secant, locale: RenderLocale): string {
   const m = renderMessages(locale);
-  const text = typeof secant === 'string' ? m.noSecant[secant](formatNumber(x + h, locale)) : m.secantSlope(formatPoint([x + h, secant.y], locale), formatNumber(secant.slope, locale));
+  const text = 'why' in secant ? m.noSecant[secant.why](formatNumber(secant.x, locale)) : m.secantSlope(formatPoint([secant.x, secant.y], locale), formatNumber(secant.slope, locale));
   return `h = ${formatNumber(h, locale, 0)}. ${text}`;
 }
 

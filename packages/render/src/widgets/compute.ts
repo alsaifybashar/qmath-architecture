@@ -273,8 +273,19 @@ export function slopeAt(f: Compiled, x: number, span: number, h = span * 1e-6): 
   return Math.abs(slope) < Math.max(rounding, Math.abs(farLeft + farRight) / 10) ? 0 : slope;
 }
 
-/** The second point's height and the slope of the line through both points, or why there is no such line. */
-export type Secant = { y: number; slope: number } | 'samePoint' | 'noStart' | 'outside' | 'noEnd' | 'inexact';
+/** The second point (x + h, y) and the slope of the line through both points, or why there is no such line. */
+export type Secant = { x: number } & ({ y: number; slope: number } | { why: 'samePoint' | 'noStart' | 'outside' | 'noEnd' | 'inexact' });
+
+/**
+ * x + h as the decimal it stands for: 1.2 - 1.1 is 0.09999999999999987 in doubles. The rounding error is that of the
+ * larger of the two, so its 15 digits decide. An end of the graph that is this close is meant, also one such as pi.
+ */
+function secondPoint(x: number, h: number, xMin: number, xMax: number): number {
+  if (x === 0) return h;
+  const places = Math.min(100, Math.max(0, 14 - Math.floor(Math.log10(Math.max(Math.abs(x), Math.abs(h))))));
+  const end = Number((x + h).toFixed(places));
+  return [xMin, xMax].find((edge) => Math.abs(end - edge) <= 10 ** -places) ?? end;
+}
 
 /** The longest formula that still fits in the difference quotient of `compileSecant`: `compile` takes 200 characters. */
 export const SECANT_FN_MAX = 192;
@@ -287,20 +298,19 @@ export function compileSecant(fn: string): (x: number, h: number, xMin: number, 
   const value = compileExact(fn, ['x']);
   const quotient = compileExact(`((${fn})-c)/h`, ['x', 'c', 'h']);
   return (x, h, xMin, xMax) => {
-    if (h === 0) return 'samePoint';
+    if (h === 0) return { x, why: 'samePoint' };
+    const end = secondPoint(x, h, xMin, xMax);
     const start = value({ x });
-    if (start === undefined) return 'noStart';
-    const end = x + h;
-    // 0.1 + 0.2 is not outside a graph that ends at 0.3.
-    if (Math.max(xMin - end, end - xMax) > 4 * Number.EPSILON * Math.abs(end)) return 'outside';
+    if (start === undefined) return { x: end, why: 'noStart' };
+    if (end < xMin || end > xMax) return { x: end, why: 'outside' };
     const y = value({ x: end });
-    if (y === undefined) return 'noEnd';
-    // x + h is rounded too: with a tiny h the second point is not where h says, and may even be the first.
-    if (Math.abs(end - x - h) >= 5e-4 * Math.abs(h)) return 'inexact';
+    if (y === undefined) return { x: end, why: 'noEnd' };
+    // With a tiny h a double cannot say where the second point is, and it may even be the first.
+    if (Math.abs(end - x - h) >= 5e-4 * Math.abs(h)) return { x: end, why: 'inexact' };
     const slope = quotient({ x: end, c: start, h });
     const back = quotient({ x, c: y, h: -h });
-    if (slope === undefined || back === undefined || Math.abs(slope - back) >= 5e-4 * Math.max(1, Math.abs(slope))) return 'inexact';
-    return { y, slope: back === 0 ? 0 : slope };
+    if (slope === undefined || back === undefined || Math.abs(slope - back) >= 5e-4 * Math.max(1, Math.abs(slope))) return { x: end, why: 'inexact' };
+    return { x: end, y, slope: back === 0 ? 0 : slope };
   };
 }
 
