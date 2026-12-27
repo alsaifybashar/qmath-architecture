@@ -24,8 +24,8 @@ function fakeTx(respond: (text: string, values: readonly unknown[]) => unknown[]
 
 describe('refreshRecommendations', () => {
   const ITEMS = [
-    { item_id: '01JF9A000000000000000000E1', item_type: 'exercise', topic_ids: [T1] },
-    { item_id: '01JF9A000000000000000000E2', item_type: 'exercise', topic_ids: [T2] },
+    { item_id: '01JF9A000000000000000000E1', topic_ids: [T1] },
+    { item_id: '01JF9A000000000000000000E2', topic_ids: [T2] },
   ];
   const world = (existing: unknown[]) => (text: string) => {
     if (text.includes('adaptive.practice_days')) return [];
