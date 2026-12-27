@@ -1,30 +1,50 @@
 import { CORRELATION_HEADER } from '../correlation-header.js';
 import { moduleFromApiPath } from '../next/modules.js';
-import { redact, scrubString } from './redact.js';
+import { scrubString } from './redact.js';
 
 /** EU data region only: Sentry's EU ingest hosts end in `.ingest.de.sentry.io` (README §13, platform-setup.md §4). */
 const EU_DSN_HOST = /\.ingest\.de\.sentry\.io$/;
 const DEFAULT_TRACES_SAMPLE_RATE = 0.1;
 
-/** The parts of a Sentry event this package touches. Structural, so `@qmath/server` needs no Sentry dependency. */
+/** What the SDK may gather by itself. Its defaults are all on, whatever `sendDefaultPii` says. */
+const NO_COLLECTION = {
+  userInfo: false,
+  cookies: false,
+  httpHeaders: { request: { allow: [CORRELATION_HEADER] }, response: false },
+  httpBodies: [],
+  urlQueryParams: false,
+  graphQL: { document: false, variables: false },
+  genAI: { inputs: false, outputs: false },
+  mcp: { inputs: false, outputs: false },
+  databaseQueryData: false,
+  queues: false,
+  stackFrameVariables: false,
+};
+
+/** Everything not named in these lists is left out, so a field that a new SDK version adds does not leave the process. */
+const EVENT_FIELDS = ['event_id', 'type', 'timestamp', 'start_timestamp', 'level', 'platform', 'release', 'dist', 'environment', 'sdk', 'debug_meta', 'transaction_info'];
+const TAGS = ['app', 'module', 'method', 'correlationId', 'alert', 'pseudo_uid'];
+const SPAN_FIELDS = ['span_id', 'parent_span_id', 'trace_id', 'start_timestamp', 'timestamp', 'op', 'origin'];
+const SPAN_DATA = ['http.request.method', 'http.method', 'http.response.status_code', 'http.status_code', 'http.route', 'next.route', 'next.span_type', 'sentry.op', 'sentry.origin', 'sentry.kind', 'sentry.sample_rate', 'sentry.segment.name.source', 'db.system', 'db.system.name'];
+const TRACE_HEADER = ['trace_id', 'public_key', 'org_id', 'environment', 'release', 'sample_rate', 'sample_rand', 'sampled'];
+const MECHANISM = ['type', 'handled', 'source', 'exception_id', 'parent_id', 'is_exception_group'];
+
+type Fields = Record<string, unknown>;
+
+/** The parts of a Sentry event this package reads. Structural, so `@qmath/server` needs no Sentry dependency. */
 export interface SentryEventLike {
+  type?: string | undefined;
   message?: string;
-  user?: unknown;
-  server_name?: string;
-  request?: {
-    url?: string;
-    cookies?: unknown;
-    headers?: Record<string, string>;
-    data?: unknown;
-    query_string?: unknown;
-  };
-  exception?: { values?: { value?: string }[] };
-  extra?: Record<string, unknown>;
-  contexts?: Record<string, unknown>;
-  breadcrumbs?: { message?: string; data?: unknown }[];
-  tags?: Record<string, unknown>;
-  spans?: { description?: string; data?: unknown }[];
+  logentry?: { message?: string };
   transaction?: string;
+  request?: { method?: string; url?: string; headers?: Record<string, string> };
+  exception?: { values?: { type?: string; value?: string; mechanism?: object; stacktrace?: { frames?: object[] } }[] };
+  contexts?: Record<string, unknown>;
+  breadcrumbs?: { type?: string; category?: string; level?: string; timestamp?: number; message?: string; data?: Fields }[];
+  tags?: Record<string, unknown>;
+  spans?: object[];
+  fingerprint?: string[];
+  sdkProcessingMetadata?: object;
 }
 
 export interface SentryOptionsLike {
@@ -32,6 +52,9 @@ export interface SentryOptionsLike {
   environment: string;
   release?: string | undefined;
   sendDefaultPii: false;
+  traceLifecycle: 'static';
+  tracePropagationTargets: string[];
+  dataCollection: typeof NO_COLLECTION;
   tracesSampleRate: number;
   initialScope: { tags: Record<string, string> };
   beforeSend: <T extends SentryEventLike>(event: T) => T | null;
@@ -67,44 +90,99 @@ function stripQuery(url: string): string {
   return cut === -1 ? url : url.slice(0, cut);
 }
 
+const CORRELATION_ID = /^[\w.-]{8,64}$/;
+/** A fixed word, a version, or a route parameter such as `[courseId]` or `(app)`. Any other segment can be an ID or a secret. */
+const FIXED_SEGMENT = /^(?:[a-z][a-z-]{0,39}|v\d|\[{1,2}[\w.-]+\]{1,2}|\([\w-]+\))?$/;
+const URL_OR_PATH = /(?:\b[a-z][a-z0-9+.-]*:\/\/|(?<!\w)\/)[^\s"'<>]*/gi;
+const ULID_OR_UUID = /\b(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\b/gi;
+const IP = /\b\d{1,3}(?:\.\d{1,3}){3}\b|(?<![\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{0,4}(?![\w:])/gi;
+
+/** `https://user:pass@host/v1/customers/cus_1?email=x` becomes `https://host/v1/customers/[id]`. */
+function safeUrl(url: string): string {
+  const [, scheme = '', rest = ''] = /^([a-z][a-z0-9+.-]*:\/\/)?(.*)$/is.exec(stripQuery(url)) ?? [];
+  const segments = rest.split('/');
+  const host = scheme === '' ? '' : (segments.shift() ?? '').replace(/^.*@/, '');
+  const path = segments.map((segment) => (FIXED_SEGMENT.test(segment) ? segment : '[id]')).join('/');
+  return `${scheme}${host}${scheme !== '' && segments.length > 0 ? '/' : ''}${path}`;
+}
+
+/** Free text and names: URLs and paths lose their query and IDs; e-mail and IP addresses, tokens and IDs are masked. */
+function safeText(value: string): string {
+  return scrubString(value.replace(URL_OR_PATH, safeUrl)).replace(ULID_OR_UUID, '[id]').replace(IP, '[ip]');
+}
+
+const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null;
+
+function pick(source: unknown, keys: readonly string[]): Fields {
+  const from = isObject(source) ? source : {};
+  return Object.fromEntries(keys.filter((key) => from[key] !== undefined).map((key) => [key, from[key]]));
+}
+
+const textFields = (source: unknown, keys: readonly string[]): Fields =>
+  Object.fromEntries(Object.entries(pick(source, keys)).map(([key, value]) => [key, typeof value === 'string' ? safeText(value) : value]));
+
+function safeSpan(span: unknown): Fields {
+  const { description, status, op, data } = isObject(span) ? span : {};
+  return {
+    ...pick(span, SPAN_FIELDS),
+    // A database span is named after its statement, which can hold values.
+    ...(typeof description === 'string' ? { description: String(op).startsWith('db') ? (/^\w+/.exec(description)?.[0] ?? 'db') : safeText(description) } : {}),
+    // The SDK takes any text as the status, such as an error message.
+    ...(typeof status === 'string' ? { status: /^[a-z_]+$/.test(status) ? status : 'internal_error' } : {}),
+    data: textFields(data, SPAN_DATA),
+  };
+}
+
 /**
- * Removes personal data from an event before it leaves the process: no user, cookies, body, query string or headers
- * other than the correlation id, and e-mail addresses and tokens masked inside messages (README §13).
+ * Builds the event that leaves the process from the few fields we need, so no user, address, header, cookie, body, query
+ * or path parameter is in it, whatever the SDK collected (README §13). Errors and traces both go through here.
  */
 export function scrubSentryEvent<T extends SentryEventLike>(event: T): T {
-  const out: SentryEventLike = { ...event };
-  delete out.user;
-  delete out.server_name;
-  if (typeof out.message === 'string') out.message = scrubString(out.message);
-  if (out.exception?.values) {
-    out.exception = {
-      ...out.exception,
-      values: out.exception.values.map((v) => (typeof v.value === 'string' ? { ...v, value: scrubString(v.value) } : v)),
+  const { contexts, sdkProcessingMetadata: metadata } = event;
+  const correlationId = event.request?.headers?.[CORRELATION_HEADER];
+  const module = moduleFromApiPath(/\/\S*/.exec(event.transaction ?? '')?.[0] ?? '');
+  const tags = {
+    ...(module === undefined ? {} : { module }),
+    ...(correlationId !== undefined && CORRELATION_ID.test(correlationId) ? { correlationId } : {}),
+    ...pick(event.tags, TAGS),
+  };
+  const message = event.message ?? event.logentry?.message;
+  const out: Fields = {
+    ...pick(event, EVENT_FIELDS),
+    tags,
+    contexts: {
+      ...(contexts?.['trace'] === undefined ? {} : { trace: safeSpan(contexts['trace']) }),
+      ...(contexts?.['runtime'] === undefined ? {} : { runtime: pick(contexts['runtime'], ['name', 'version']) }),
+      ...(contexts?.['nextjs'] === undefined ? {} : { nextjs: textFields(contexts['nextjs'], ['router_kind', 'router_path', 'route_type']) }),
+    },
+  };
+  if (message !== undefined) out['message'] = safeText(message);
+  if (event.transaction !== undefined) out['transaction'] = safeText(event.transaction);
+  if (event.request) out['request'] = textFields(event.request, ['method', 'url']);
+  if (event.fingerprint) out['fingerprint'] = event.fingerprint.map(safeText);
+  if (event.spans) out['spans'] = event.spans.map(safeSpan);
+  if (event.exception?.values) {
+    out['exception'] = {
+      values: event.exception.values.map((v) => ({
+        ...textFields(v, ['type', 'value']),
+        ...(v.mechanism === undefined ? {} : { mechanism: pick(v.mechanism, MECHANISM) }),
+        ...(v.stacktrace?.frames === undefined ? {} : { stacktrace: { frames: v.stacktrace.frames.map((frame) => ({ ...frame, vars: undefined })) } }),
+      })),
     };
   }
-  if (out.request) {
-    const correlation = out.request.headers?.[CORRELATION_HEADER];
-    out.request = {
-      ...(out.request.url === undefined ? {} : { url: scrubString(stripQuery(out.request.url)) }),
-      ...(correlation === undefined ? {} : { headers: { [CORRELATION_HEADER]: correlation } }),
-    };
-  }
-  if (typeof out.transaction === 'string') out.transaction = scrubString(stripQuery(out.transaction));
-  if (out.spans) {
-    out.spans = out.spans.map((span) => ({
-      ...span,
-      ...(typeof span.description === 'string' ? { description: scrubString(stripQuery(span.description)) } : {}),
-      ...(span.data === undefined ? {} : { data: redact(span.data) }),
+  // Console lines stay in the logs, where the correlation id finds them.
+  const breadcrumbs = event.breadcrumbs?.filter((b) => b.category !== 'console');
+  if (breadcrumbs) {
+    out['breadcrumbs'] = breadcrumbs.map((b) => ({
+      ...pick(b, ['type', 'category', 'level', 'timestamp']),
+      ...textFields(b, ['message']),
+      data: textFields(b.data, ['method', 'http.request.method', 'url', 'status_code']),
     }));
   }
-  if (out.extra) out.extra = redact(out.extra) as Record<string, unknown>;
-  if (out.contexts) out.contexts = redact(out.contexts) as Record<string, unknown>;
-  if (out.breadcrumbs) {
-    out.breadcrumbs = out.breadcrumbs.map((b) => ({
-      ...b,
-      ...(typeof b.message === 'string' ? { message: scrubString(b.message) } : {}),
-      ...(b.data === undefined ? {} : { data: redact(b.data) }),
-    }));
+  if (metadata) {
+    // The SDK writes this one into the header of the envelope, after `beforeSend`, with the name of the trace in it.
+    const header = (metadata as Fields)['dynamicSamplingContext'];
+    out['sdkProcessingMetadata'] = { ...metadata, ...(header === undefined ? {} : { dynamicSamplingContext: pick(header, TRACE_HEADER) }) };
   }
   return out as T;
 }
@@ -125,6 +203,11 @@ export function buildSentryOptions({ app, env }: SentryOptionsInput): SentryOpti
       environment: env['VERCEL_ENV'] ?? env['NODE_ENV'] ?? 'development',
       release,
       sendDefaultPii: false,
+      // Streamed traces, the default, never reach `beforeSendTransaction`.
+      traceLifecycle: 'static',
+      // No trace headers to Supabase, Stripe or Bedrock: they would carry the name of the trace.
+      tracePropagationTargets: [],
+      dataCollection: NO_COLLECTION,
       tracesSampleRate: parseSampleRate(env['SENTRY_TRACES_SAMPLE_RATE']),
       initialScope: { tags: { app } },
       beforeSend: (event) => scrubSentryEvent(event),

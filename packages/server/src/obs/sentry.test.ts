@@ -50,7 +50,7 @@ describe('buildSentryOptions', () => {
 });
 
 describe('scrubSentryEvent', () => {
-  it('drops user, cookies, body and query string and keeps only the correlation id header', () => {
+  it('drops user, cookies, headers, body, query string and extra, and keeps the correlation id as a tag', () => {
     const out = scrubSentryEvent({
       user: { id: 'u1', email: 'eva@example.se', ip_address: '1.2.3.4' },
       server_name: 'host',
@@ -69,11 +69,11 @@ describe('scrubSentryEvent', () => {
     });
     expect(out).toEqual({
       message: 'failed for [email]',
-      request: { url: 'https://qmath.example/api/exams/v1/exams', headers: { 'x-correlation-id': 'corr-12345678' } },
+      request: { url: 'https://qmath.example/api/exams/v1/exams' },
       exception: { values: [{ value: 'cannot send to [email]' }] },
-      extra: { prompt: '[redacted]', examId: 'E1' },
-      breadcrumbs: [{ message: 'mail [email]', data: { email: '[redacted]', url: '/x' } }],
-      tags: { module: 'exams' },
+      contexts: {},
+      breadcrumbs: [{ message: 'mail [email]', data: { url: '/x' } }],
+      tags: { module: 'exams', correlationId: 'corr-12345678' },
     });
     expect(JSON.stringify(out)).not.toContain('eva@example.se');
   });
@@ -88,6 +88,36 @@ describe('scrubSentryEvent spans', () => {
     expect(out.transaction).toBe('GET /api/profile/v1/me');
     expect(out.spans?.[0]?.description).toBe('GET https://x.example/a');
     expect(JSON.stringify(out)).not.toContain('eva@example.se');
+  });
+});
+
+describe('scrubSentryEvent text and paths', () => {
+  const text = (message: string) => scrubSentryEvent({ message }).message;
+
+  it.each([
+    ['GET /en/courses/01JDEVSEED0C0VRSE000000000/lessons?x=1#y', 'GET /en/courses/[id]/lessons'],
+    ['render route (app) /[locale]/(app)/courses/[courseId]', 'render route (app) /[locale]/(app)/courses/[courseId]'],
+    ['POST https://user:pass@api.stripe.com/v1/customers/cus_1', 'POST https://api.stripe.com/v1/customers/[id]'],
+    ['GET /eva@example.se', 'GET /[id]'],
+    ['GET https://x.example', 'GET https://x.example'],
+    ['user 0b0f7c1e-1111-4222-8333-444455556666 from 2001:db8:0:0:0:0:0:1 and 10.0.0.7', 'user [id] from [ip] and [ip]'],
+    ['at 12:30:45, 3 and/or 4', 'at 12:30:45, 3 and/or 4'],
+  ])('%s', (from, to) => expect(text(from)).toBe(to));
+
+  it('leaves out local variables, console lines, unknown fields and the name in the header of the envelope', () => {
+    const out = scrubSentryEvent({
+      exception: { values: [{ type: 'Error', stacktrace: { frames: [{ lineno: 3, vars: { answer: 'SECRET' } }] } }] },
+      breadcrumbs: [{ category: 'console', message: 'SECRET' }, { category: 'http', data: { method: 'GET', 'url.query': 'SECRET' } }],
+      contexts: { nextjs: { request_path: '/SECRET', router_path: '/[locale]' }, other: 'SECRET' },
+      sdkProcessingMetadata: { dynamicSamplingContext: { trace_id: 't1', transaction: 'GET /SECRET' } },
+      ...{ added_later: 'SECRET' },
+    });
+    expect(JSON.stringify(out)).not.toContain('SECRET');
+    expect(out).toMatchObject({
+      exception: { values: [{ stacktrace: { frames: [{ lineno: 3 }] } }] },
+      contexts: { nextjs: { router_path: '/[locale]' } },
+      sdkProcessingMetadata: { dynamicSamplingContext: { trace_id: 't1' } },
+    });
   });
 });
 
