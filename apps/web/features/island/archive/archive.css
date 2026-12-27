@@ -1,0 +1,86 @@
+.qm-map,
+.qm-map-sea {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.qm-map-labels span {
+  padding: 0 var(--qm-space-2);
+  background: var(--qm-calm);
+  color: var(--qm-text);
+}
+
+.qm-map .qm-island-list li {
+  flex-direction: column;
+  align-items: start;
+  padding-block: var(--qm-space-1) var(--qm-space-3);
+}
+
+.qm-map .qm-island-list li > :first-child {
+  flex: none;
+}
+
+.qm-map .qm-island-view {
+  cursor: pointer;
+}
+
+.qm-map .qm-island-stage {
+  border-radius: var(--qm-radius-lg);
+}
+
+/* Below the newest island, where the sea ends. */
+.qm-map .qm-island-tools {
+  top: auto;
+  bottom: var(--qm-space-4);
+}
+
+.qm-review {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 48rem;
+  margin-inline: auto;
+}
+
+.qm-review .qm-card,
+.qm-review nav {
+  min-width: 0;
+}
+
+.qm-review ol {
+  display: flex;
+  gap: var(--qm-space-3);
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-review nav button {
+  width: 2.875rem;
+  padding: 0;
+}
+
+.qm-review nav button[aria-current='step'] {
+  border-color: var(--qm-primary);
+  background: var(--qm-primary);
+  color: var(--qm-primary-text);
+}
+
+.qm-review h2:focus {
+  outline: none;
+}
+
+@media (min-width: 60rem) {
+  .qm-map {
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+
+  .qm-map-sea {
+    position: sticky;
+    top: var(--qm-space-4);
+    align-self: start;
+  }
+}
