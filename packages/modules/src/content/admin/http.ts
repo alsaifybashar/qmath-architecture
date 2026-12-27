@@ -93,6 +93,8 @@ const importStem = z.string().trim().min(1);
 const importQuestionSchema = questionSchema
   .pick({ answerKey: true, solution: true, variables: true, tolerance: true, units: true, options: true })
   .extend({ type: questionType.exclude(['aiGraded']), stem: z.strictObject({ en: importStem, sv: importStem }), topics: z.array(names).min(1).max(20) });
+/** Checking one can take 2 s, and an admin route has 25 s. The console says it first (import-file.ts). */
+const MAX_RANDOM_QUESTIONS = 10;
 const importSchema = z
   .strictObject({
     lesson: z.strictObject({ title: names, chapter: names.optional(), versions: z.strictObject({ en: importVersion, sv: importVersion }) }).optional(),
@@ -105,6 +107,10 @@ const importSchema = z
     (f) => new Set([...(f.exercises ?? []), ...(f.examQuestions ?? []), ...(f.examTemplate ? [f.examTemplate] : [])].flatMap((x) => (x.topics ?? []).map((t) => `${t.sv} / ${t.en}`))).size <= 50,
     'The file names more than 50 different topics',
   )
+  .refine((f) => (f.examQuestions ?? []).filter((q) => q.variables !== undefined).length <= MAX_RANDOM_QUESTIONS, {
+    path: ['examQuestions'],
+    message: `At most ${MAX_RANDOM_QUESTIONS} questions of a file can have random numbers`,
+  })
   .refine((f) => f.exercises === undefined || f.lesson !== undefined, { path: ['exercises'], message: 'Exercises need their lesson' });
 
 const EDITOR: readonly AdminGroup[] = ['cms-editor'];

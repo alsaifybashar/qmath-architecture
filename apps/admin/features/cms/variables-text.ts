@@ -4,7 +4,9 @@ import type { AdminComponents } from '@qmath/contracts/api';
 export type Variables = NonNullable<AdminComponents['schemas']['Question']['variables']>;
 
 const NUMBER = String.raw`-?\d{1,15}(?:\.\d{1,15})?`;
-const LINE = new RegExp(String.raw`^([a-z]+)\s*=\s*(${NUMBER})\s+to\s+(${NUMBER})(?:\s+step\s+(${NUMBER}))?(?:\s+not\s+(${NUMBER}(?:\s*,\s*${NUMBER})*))?$`, 'i');
+// Not between two digits: `not 0,5` would take out 0 and 5, and leave 0.5.
+const COMMA = String.raw`\s*(?:(?<!\d),|,(?!\d))\s*`;
+const LINE = new RegExp(String.raw`^([a-z]+)\s*=\s*(${NUMBER})\s+to\s+(${NUMBER})(?:\s+step\s+(${NUMBER}))?(?:\s+not\s+(${NUMBER}(?:${COMMA}${NUMBER})*))?$`, 'i');
 
 /**
  * One random number on each line: `a = 2 to 9`, `b = -5 to 5 step 0.5 not 0, 1`. The step is 1 when it is left out. Blank

@@ -29,7 +29,7 @@ import { POST as submitRoute } from '../../app/api/admin/v1/cms/items/[itemId]/v
 import { callAdmin, requireSection } from '../ops/admin-call';
 import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
 import { BATCH_BUDGET_MS, BATCH_MAX } from './batch-limits';
-import { importErrorText, symbolicKeyError, type ImportFile } from './import-file';
+import { ambiguousKeyError, importErrorText, symbolicKeyError, type ImportFile } from './import-file';
 import { cmsMessages, type CmsMessages } from './messages';
 import { readVariables, type Variables } from './variables-text';
 import { parseWidgets } from './widgets';
@@ -332,14 +332,14 @@ export async function importFile(courseId: string, file: ImportFile): Promise<Im
 }
 
 /** Why the grader could not grade a symbolic question, as the course import says it; it reads the symbolic form when there is one. */
-function symbolicErrors(formData: FormData, m: CmsMessages, checkKey: boolean): { path: string; field: string }[] {
+function symbolicErrors(formData: FormData, m: CmsMessages, random: boolean): { path: string; field: string }[] {
   const filled = (name: string) => field(formData, name).trim() !== '';
   const numericOnly = ['tolerance', 'units'].filter(filled).map((name) => ({
     path: importErrorText(m.imports.lang, { key: 'notForType', values: { name: m.fieldNames[name] ?? name, type: 'symbolic' } }),
     field: name,
   }));
   const keyField = filled('symbolicForm') ? 'symbolicForm' : 'answerKey';
-  const error = checkKey ? symbolicKeyError(field(formData, keyField).trim()) : undefined;
+  const error = (random ? ambiguousKeyError : symbolicKeyError)(field(formData, keyField).trim());
   return error === undefined ? numericOnly : [{ path: `${m.fieldNames[keyField]}: ${importErrorText(m.imports.lang, error)}`, field: keyField }, ...numericOnly];
 }
 
@@ -409,7 +409,9 @@ export async function saveQuestion(_previous: QuestionState, formData: FormData)
     [position !== '' && !POSITION.test(position), 'position'],
     [!topicIds.every((id) => ULID.test(id)), 'topicIds'],
   ]);
-  if (type === 'symbolic') errors.push(...symbolicErrors(formData, m, !random));
+  if (type === 'symbolic') errors.push(...symbolicErrors(formData, m, random));
+  const ambiguous = type === 'numeric' && random ? ambiguousKeyError(keyText) : undefined;
+  if (ambiguous) errors.push({ path: `${m.fieldNames['answerKey']}: ${importErrorText(m.imports.lang, ambiguous)}`, field: 'answerKey' });
   for (const e of unreadable.slice(0, MAX_REFUSALS)) {
     errors.push({ path: `${m.fieldNames['variables']}: ${m.variablesLine} ${e.line}, "${e.text.slice(0, 60)}", ${m.variablesUnreadable}`, field: 'variables' });
   }

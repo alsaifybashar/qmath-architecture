@@ -54,7 +54,7 @@ const en = {
   topicName: 'Write the topic "{value}" as "Swedish name / English name", with ";" between topics. A name cannot contain " / " or ";".',
   topicCount: 'Give at most {max} topics.',
   randomExercise: 'Random numbers work only in exam questions for now. Remove the field, or move the question to an "=== Exam question ===" section.',
-  randomLine: '"{value}" cannot be read. Write one random number on each line, such as "a = 2 to 9" or "b = -5 to 5 step 0.5 not 0, 1": a name of letters, an ordinary minus sign, and decimals with a point.',
+  randomLine: '"{value}" cannot be read. Write one random number on each line, such as "a = 2 to 9" or "b = -5 to 5 step 0.5 not 0, 1": a name of letters, an ordinary minus sign, decimals with a point, and a space after each comma.',
   randomCount: 'A file can have at most {max} questions with random numbers. Move this one and those after it to another file.',
   optionCount: 'Give 2 to 10 options, one per line. There are {count}.',
   optionTwice: 'The option "{value}" is there twice. Change or remove one.',
@@ -106,7 +106,7 @@ const sv: Record<ImportErrorKey, string> = {
   topicName: 'Skriv ämnet "{value}" som "svenskt namn / engelskt namn", med ";" mellan ämnena. Ett namn får inte innehålla " / " eller ";".',
   topicCount: 'Ange högst {max} ämnen.',
   randomExercise: 'Slumptal fungerar än så länge bara i tentafrågor. Ta bort fältet, eller flytta frågan till en sektion "=== Exam question ===".',
-  randomLine: '"{value}" går inte att läsa. Skriv ett slumptal per rad, till exempel "a = 2 to 9" eller "b = -5 to 5 step 0.5 not 0, 1": ett namn av bokstäver, ett vanligt minustecken och decimaler med punkt.',
+  randomLine: '"{value}" går inte att läsa. Skriv ett slumptal per rad, till exempel "a = 2 to 9" eller "b = -5 to 5 step 0.5 not 0, 1": ett namn av bokstäver, ett vanligt minustecken, decimaler med punkt och ett mellanslag efter varje komma.',
   randomCount: 'En fil kan ha högst {max} frågor med slumptal. Flytta den här och de som följer till en annan fil.',
   optionCount: 'Ange 2 till 10 svarsalternativ, ett per rad. Nu är de {count}.',
   optionTwice: 'Svarsalternativet "{value}" finns två gånger. Ändra eller ta bort det ena.',
@@ -304,7 +304,9 @@ function reader(section: Section, report: Report) {
     const value = text.lines.join('\n').trim();
     if (value === '') missing(name, true);
     if (value.length > max) report(text.line, 'tooLong', { name, max });
-    checkMaths(renderMarkdown, value, text, report);
+    // A digit stands where a student sees a number; KaTeX would read {{a^b^2}} as LaTeX.
+    const filled = (s: string) => (isRandom(section) ? s.replace(/\{\{[^{}\n]*\}\}/g, '1') : s);
+    checkMaths(renderMarkdown, filled(value), { line: text.line, lines: text.lines.map(filled) }, report);
     return value;
   }
 
@@ -430,8 +432,13 @@ export function symbolicKeyError(key: string): Pick<ImportError, 'key' | 'values
   if (spaced !== undefined) return { key: 'spacedNumber', values: { part: spaced } };
   const comma = unclearComma(key);
   if (comma !== undefined) return { key: 'unclearComma', values: { part: comma } };
-  const twoWays = ambiguousPart(key);
-  return twoWays === undefined ? undefined : { key: 'ambiguousKey', values: { part: twoWays } };
+  return ambiguousKeyError(key);
+}
+
+/** The check for a key with random numbers: their names may have several letters, and the server refuses what it cannot read. */
+export function ambiguousKeyError(key: string): Pick<ImportError, 'key' | 'values'> | undefined {
+  const part = ambiguousPart(key);
+  return part === undefined ? undefined : { key: 'ambiguousKey', values: { part } };
 }
 
 const ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'", '&#39;': "'", '&amp;': '&' };
@@ -632,10 +639,9 @@ function questionOf(section: Section, report: Report): ImportQuestion {
     answerKey = same(value, 'true');
   } else if (value !== '' && type === 'numeric' && !random) {
     answerKey = numberOf(value, 'Answer key', line, report);
-  } else if (value !== '' && type === 'symbolic') {
+  } else if (value !== '' && (type === 'symbolic' || type === 'numeric')) {
     if (value.length > 500) report(line, 'tooLong', { name: 'Answer key', max: 500 });
-    // With random numbers a name may have several letters, so only the server can check the key.
-    const error = random ? undefined : symbolicKeyError(value);
+    const error = random ? ambiguousKeyError(value) : symbolicKeyError(value);
     if (error !== undefined) report(line, error.key, error.values);
   }
   return {

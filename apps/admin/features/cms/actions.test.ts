@@ -465,6 +465,16 @@ describe('saveQuestion', () => {
       expect(await sent(symbolic)).toMatchObject({ type: 'symbolic', answerKey: 'a*x + b', variables });
     });
 
+    it('refuses a key that can be read in two ways, for both types, and in the symbolic form', async () => {
+      for (const over of [{ answerKey: 'a*b^1/2', symbolicForm: '' }, { ...symbolic, answerKey: 'a*x^1/2' }, { ...symbolic, symbolicForm: 'a*x^1/2' }]) {
+        const { error, errors } = await saveQuestion({}, form({ ...random, ...over }));
+        expect(error).toBe('VALIDATION_FAILED');
+        expect(errors).toEqual([{ path: expect.stringMatching(/: The grader can misread "[bx]\^1\/2"/) as string, field: over.symbolicForm ? 'symbolicForm' : 'answerKey' }]);
+      }
+      expect(calls).toEqual([]);
+      expect(await sent({ answerKey: 'speed*2', variables: 'speed = 2 to 9' })).toMatchObject({ answerKey: 'speed*2' });
+    });
+
     it('sends none when the field is emptied, and none for a type without the field', async () => {
       const plain = await sent({ variables: ' \n', answerKey: '4' });
       expect(plain).not.toHaveProperty('variables');

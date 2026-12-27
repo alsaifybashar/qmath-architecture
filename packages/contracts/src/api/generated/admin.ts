@@ -1085,6 +1085,7 @@ export interface components {
         CmsExpectedUpdatedAt: string;
         /** @description One course file by names instead of IDs. It holds a lesson, exam questions or an exam template, or several of these; exercises need the lesson. */
         CmsImport: {
+            /** @description At most 10 of them with `variables`. */
             examQuestions?: components["schemas"]["CmsImportQuestion"][];
             /** @description Draws every question type except aiGraded. */
             examTemplate?: {

@@ -294,8 +294,17 @@ describe('random numbers', () => {
     ['a multiple-choice question', question('mc', 'Options:', '$1$', '$2$', 'Random numbers: a = 2 to 9', 'Answer key: $1$'), ['9 notForType']],
     ['a true or false question', question('tf', 'Random numbers: a = 2 to 9', 'Answer key: true'), ['6 notForType']],
     ['an exercise', `${lesson()}\n${random('numeric', 'a = 2 to 9').replace('Exam question', 'Exercise')}`, ['15 randomExercise']],
+    ['a symbolic key that can be read in two ways', question('symbolic', 'Random numbers: a = 2 to 9', 'Answer key: a*x^1/2'), ['7 ambiguousKey']],
+    ['a numeric key that can be read in two ways', question('numeric', 'Random numbers: speed = 2 to 9', 'Answer key: speed^1/2', 'Tolerance: 0.1'), ['7 ambiguousKey']],
+    ['a decimal comma after "not"', random('numeric', 'a = 0 to 3 step 0.5 not 0,5'), ['7 randomLine']],
+    ['broken maths after a number', random('numeric', 'a = 2 to 9').replace('Så här.', 'Ok ${{a}}$.\n\n$\\frac{{{a}}$'), ['11 maths']],
     ['a widget beside a number', random('numeric', 'a = 2 to 9').replace('Question?', '{{a}} {{widget:0}}'), ['5 widgetPlace']],
   ])('%s', (_name, text, expected) => expect(errors(text)).toEqual(expected));
+
+  it('leaves the expressions in the texts to the server', () => {
+    const maths = '$\\frac{{{a^b^2}}}{2}$, $x^{{a*b}}$, $\\sqrt{{a}}$ och {{a^2^2}}';
+    expect(errors(random('numeric', 'a = 2 to 9').replace('Så här.', maths))).toEqual([]);
+  });
 
   it('takes 10 such questions in a file, and names the eleventh', () => {
     const file = (n: number) => [...Array.from({ length: n }, () => random('numeric', 'a = 2 to 9')), question('tf', 'Answer key: true')].join('\n');
