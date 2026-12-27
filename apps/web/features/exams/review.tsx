@@ -116,7 +116,7 @@ export function StudentAnswer({ reviewed, m }: { reviewed: ReviewedQuestion; m: 
         <p>{answer ? m.trueLabel : m.falseLabel}</p>
       ) : options.length > 0 ? (
         options.map((option) => (
-          <p key={option}>
+          <p key={option} className="qm-exam-chosen">
             <Markdown text={option} inline />
           </p>
         ))

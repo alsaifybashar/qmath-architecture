@@ -146,13 +146,12 @@
   padding: var(--qm-space-2) var(--qm-space-4);
   border: 1px solid var(--qm-hairline);
   border-radius: var(--qm-radius);
-  overflow: auto hidden;
-  overflow-wrap: anywhere;
 }
 
-/* The option that the student chose. */
-.qm-exam-choices ~ h3 + p {
+.qm-exam-choices > li,
+.qm-exam-chosen {
   overflow: auto hidden;
+  overflow-wrap: anywhere;
 }
 
 /* On a phone the status keeps its own line, so that the questions do not move when it or the notice changes. */

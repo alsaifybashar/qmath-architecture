@@ -308,7 +308,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
             </p>
           </>
         ) : next === 'signedOut' ? (
-          <SignInPrompt locale={locale} />
+          <SignInPrompt locale={locale} message={m.laterSignedOut} />
         ) : next === 'later' ? (
           <StepView step={COURSES} locale={locale} m={m} />
         ) : next === undefined && typeof dashboard === 'object' && !slow ? (

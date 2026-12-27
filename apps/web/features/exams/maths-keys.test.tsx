@@ -175,6 +175,48 @@ describe('the buttons below a formula', () => {
     expect(shown()).toBe('3*x^2*sqrt(x+1)/pi|');
   });
 
+  /** As a browser does it: the key asks first, and writes when nobody objects. */
+  const typeBracket = (init: InputEventInit = {}) =>
+    act(async () => {
+      const event = new InputEvent('beforeinput', { data: ')', inputType: 'insertText', bubbles: true, cancelable: true, ...init });
+      if (!field().dispatchEvent(event)) return;
+      setRangeText.call(field(), ')', field().selectionStart ?? 0, field().selectionEnd ?? 0);
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+  it.each([
+    ['at the end', 'sqrt(x+1|)', 'sqrt(x+1)|'],
+    ['before a space', 'sqrt(x| )', 'sqrt(x )|'],
+    ['inside nested brackets', '((x+1|)/2)', '((x+1)|/2)'],
+    ['where a bracket is missing', '((x+1|)', '((x+1)|)'],
+    ['without a bracket after it', '(x+1|', '(x+1)|'],
+    ['over a selection', '(|x+1|)', '()|)'],
+  ])('a typed ) %s: %s gives %s', async (_, from, to) => {
+    await open(from);
+    await typeBracket();
+    expect(shown()).toBe(to);
+  });
+
+  it('a ) typed after the button for the root leaves a formula that is read', async () => {
+    await open('');
+    await press('Square root');
+    await press('Pi');
+    await typeBracket();
+    await press('Squared');
+    expect(shown()).toBe('sqrt(pi)^2|');
+    expect(readTyped(draft)).toEqual({ latex: '\\left(\\sqrt{\\pi}\\right)^{2}' });
+  });
+
+  it.each<[string, InputEventInit, ExamQuestion['type']]>([
+    ['written by composition', { inputType: 'insertCompositionText', isComposing: true }, 'symbolic'],
+    ['pasted', { inputType: 'insertFromPaste' }, 'symbolic'],
+    ['typed in a number', {}, 'numeric'],
+  ])('leaves a ) alone that is %s', async (_, init, type) => {
+    await open('(2|)', type);
+    await typeBracket(init);
+    expect(shown()).toBe('(2)|)');
+  });
+
   it('keeps an answer that the browser selected when Tab entered the field', async () => {
     const leave = () => act(async () => box.querySelector<HTMLButtonElement>('[type=submit]')?.focus());
     await open('3*x|+1');
