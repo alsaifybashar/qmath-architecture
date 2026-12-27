@@ -124,18 +124,22 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
 
 - **Why:** in such a version, saving a question that has hints makes a new version without them, and nothing says so.
 
-1. Tell the authors not to save a question that has hints until the fix is live.
+1. Tell the authors not to save a question that has hints until the fix is live, and not to attach one to a lesson: the new exercise gets no hints, and the query below does not find it.
 2. After the fix is live, list the questions whose newest version has no hints while an earlier one has, with the newest hints of each. The query only reads, and shows no personal data. Run it in the Supabase SQL editor of `qmath-prod`.
 
    ~~~sql
-   select distinct on (o.question_id) o.question_id, '/content/questions?edit=' || o.question_id as admin_page, o.version, n.created_at as last_saved_at, o.hints
+   select distinct on (o.question_id) o.question_id, '/content/questions?edit=' || o.question_id as admin_page, o.version, n.created_at as last_saved_at,
+          o.hints #>> '{0,sv}' as hint_1_sv, o.hints #>> '{0,en}' as hint_1_en,
+          o.hints #>> '{1,sv}' as hint_2_sv, o.hints #>> '{1,en}' as hint_2_en,
+          o.hints #>> '{2,sv}' as hint_3_sv, o.hints #>> '{2,en}' as hint_3_en
      from content.questions o
      join (select distinct on (question_id) question_id, created_at, hints from content.questions order by question_id, version desc) n on n.question_id = o.question_id
     where o.hints is not null and n.hints is null
     order by o.question_id, o.version desc;
    ~~~
 
-3. Write the hints of each row in again: open its `admin_page` and copy them from `hints`. Leave out a question whose author removed them on purpose: a `last_saved_at` from before the rollback is one, and ask the author about the others.
+3. Write the hints of each row in again: open its `admin_page`, copy each from its column, and save. The save only makes a draft: submit, approve and publish it, or students still get the question without hints. Leave out a question whose author removed them on purpose: a `last_saved_at` from before the rollback is one, and ask the author about the others.
+4. Ask the authors whether they attached a question with hints to a lesson during the rollback all the same. Save each such question unchanged, then submit, approve and publish it: the new version brings the hints to the exercise.
 
 ### Erasure events after a rollback to a version before LRN-31
 
