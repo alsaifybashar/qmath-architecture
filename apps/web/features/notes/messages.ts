@@ -13,6 +13,8 @@ export interface NoteMessages {
   noLesson: string;
   bookmark: string;
   bookmarkFailed: string;
+  bookmarkNoLesson: string;
+  confirmLast: string;
   label: string;
   hint: string;
   edit: string;
@@ -28,6 +30,7 @@ export interface NoteMessages {
   signedOut: string;
   /** Only when this tab does keep the text. */
   kept: string;
+  notKept: string;
   conflict: string;
   conflictRemoved: string;
   keepMine: string;
@@ -47,6 +50,8 @@ const MESSAGES: Record<Locale, NoteMessages> = {
     noLesson: 'A lesson that is not published in English now',
     bookmark: 'Bookmark',
     bookmarkFailed: 'The bookmark could not be changed. Try again.',
+    bookmarkNoLesson: 'The lesson is no longer published, so a new bookmark cannot be saved.',
+    confirmLast: 'This lesson is not published in English now. If it is not published at all, you cannot add a note or a bookmark to it again. Remove anyway?',
     label: 'Your note',
     hint: 'Other students cannot see your note. Plain text, at most 4,000 characters.',
     edit: 'Edit the note',
@@ -61,6 +66,7 @@ const MESSAGES: Record<Locale, NoteMessages> = {
     saveNoLesson: 'The lesson is no longer published, so a new note cannot be saved.',
     signedOut: 'You are signed out. Sign in again to save your note.',
     kept: 'Your text is kept in this tab.',
+    notKept: 'This browser cannot keep your text. It is lost if you leave this page before it is saved, so copy it first.',
     conflict: 'The note was changed in another tab or on another device, so your text is not saved. The other text:',
     conflictRemoved: 'The note was removed in another tab or on another device, so your text is not saved.',
     keepMine: 'Save my text instead',
@@ -78,6 +84,8 @@ const MESSAGES: Record<Locale, NoteMessages> = {
     noLesson: 'En lektion som inte är publicerad på svenska just nu',
     bookmark: 'Bokmärke',
     bookmarkFailed: 'Bokmärket kunde inte ändras. Försök igen.',
+    bookmarkNoLesson: 'Lektionen är inte längre publicerad, så ett nytt bokmärke kan inte sparas.',
+    confirmLast: 'Den här lektionen är inte publicerad på svenska just nu. Om den inte är publicerad alls kan du inte lägga till en anteckning eller ett bokmärke i den igen. Ta bort ändå?',
     label: 'Din anteckning',
     hint: 'Andra studenter kan inte se din anteckning. Vanlig text, högst 4 000 tecken.',
     edit: 'Ändra anteckningen',
@@ -92,6 +100,7 @@ const MESSAGES: Record<Locale, NoteMessages> = {
     saveNoLesson: 'Lektionen är inte längre publicerad, så en ny anteckning kan inte sparas.',
     signedOut: 'Du är utloggad. Logga in igen för att spara din anteckning.',
     kept: 'Din text finns kvar i den här fliken.',
+    notKept: 'Webbläsaren kan inte behålla din text. Den försvinner om du lämnar sidan innan den är sparad, så kopiera den först.',
     conflict: 'Anteckningen har ändrats i en annan flik eller på en annan enhet, så din text är inte sparad. Den andra texten:',
     conflictRemoved: 'Anteckningen har tagits bort i en annan flik eller på en annan enhet, så din text är inte sparad.',
     keepMine: 'Spara min text i stället',

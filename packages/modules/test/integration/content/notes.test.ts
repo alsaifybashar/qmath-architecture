@@ -27,14 +27,14 @@ const api = (db: ModuleDb) =>
     version: 'it',
   });
 
-async function call<P>(handler: ContentHandler<P>, student: string, params: P, body?: object, query = '', locale = 'en'): Promise<HttpResult & { code?: string }> {
+async function call<P>(handler: ContentHandler<P>, student: string, params: P, body?: object, query = '', locale = 'en', pageOwner = student): Promise<HttpResult & { code?: string }> {
   const request = new Request(`https://qmath.invalid/api/content/v1/notes${query}`, {
     method: body ? 'PUT' : 'GET',
     headers: { authorization: student },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   try {
-    return await handler(request, { correlationId: 'corr-notes-it-0001', headers: { 'accept-language': locale } }, params);
+    return await handler(request, { correlationId: 'corr-notes-it-0001', headers: { 'accept-language': locale, 'x-qmath-page-owner': pageOwner } }, params);
   } catch (error) {
     const { code, status } = error as { code?: string; status?: number };
     if (code === undefined || status === undefined) throw error;
@@ -87,6 +87,22 @@ describe.skipIf(url === undefined)('notes and bookmarks against Postgres', () =>
     expect((await call(getLessonNote, A, { lessonId })).body).toEqual(read.body);
   });
 
+  it.each([undefined, "B's own"])("a page of A neither reads nor changes anything on B's account (B has %s)", async (own) => {
+    const lessonId = ulid();
+    await course(ctx.owner, [{ id: lessonId }]);
+    const { putLessonNote, putLessonBookmark, getLessonNote, listNotes } = api(ctx.db);
+    if (own !== undefined) await call(putLessonNote, B, { lessonId }, { text: own, version: null });
+    const before = (await call(getLessonNote, B, { lessonId })).body as Note;
+    const answers = [
+      await call(putLessonNote, B, { lessonId }, { text: "A's", version: before.version }, '', 'en', A),
+      await call(putLessonBookmark, B, { lessonId }, { bookmarked: true }, '', 'en', A),
+      await call(getLessonNote, B, { lessonId }, undefined, '', 'en', A),
+      await call(listNotes, B, undefined, undefined, '', 'en', A),
+    ];
+    expect(answers).toEqual(Array(4).fill({ status: 401, code: 'UNAUTHENTICATED' }));
+    expect((await call(getLessonNote, B, { lessonId })).body).toEqual(before);
+  });
+
   it('never overwrites a text that the student has not seen, also when the note was removed and written again', async () => {
     const lessonId = ulid();
     await course(ctx.owner, [{ id: lessonId }]);
@@ -105,7 +121,7 @@ describe.skipIf(url === undefined)('notes and bookmarks against Postgres', () =>
   it('lists everything in pages, last changed first, and keeps the notes of lessons that are gone or premium', async () => {
     const lessons = [ulid(), ulid(), ulid()] as [string, string, string];
     await course(ctx.owner, [{ id: lessons[0] }, { id: lessons[1], premium: true }, { id: lessons[2] }]);
-    const { putLessonNote, listNotes } = api(ctx.db);
+    const { putLessonNote, getLessonNote, listNotes } = api(ctx.db);
     for (const lessonId of lessons) await call(putLessonNote, A, { lessonId }, { text: `Note ${lessonId}`, version: null });
     // One transaction has one now(); microseconds apart, which a JavaScript date does not hold.
     await ctx.owner.query('alter table content.lesson_notes disable trigger lesson_notes_updated_at');
@@ -134,6 +150,9 @@ describe.skipIf(url === undefined)('notes and bookmarks against Postgres', () =>
     expect(part.notes).toHaveLength(3);
     expect(part.notes.find((n) => n.lesson_id === old.lessonId)?.note).toBe('Changed');
     expect(await call(putLessonNote, B, { lessonId: old.lessonId }, { text: 'New', version: null })).toMatchObject({ code: 'NOT_FOUND' });
+    // A removal can be repeated, though there is no row and no published lesson any more.
+    const { version } = (await call(getLessonNote, A, { lessonId: old.lessonId })).body as Note;
+    for (let i = 0; i < 2; i++) expect(await call(putLessonNote, A, { lessonId: old.lessonId }, { text: '', version })).toMatchObject({ status: 200, body: { text: '', version: null } });
   });
 
   // Two connections, so these rows are committed. The IDs are new each time, and everything is deleted again.

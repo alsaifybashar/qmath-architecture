@@ -12,12 +12,16 @@ import { BookmarkButton, NoteEditor, type KnownNote } from './note';
 
 const headingId = (lessonId: string) => `qm-note-lesson-${lessonId}`;
 
-/** A removed note or bookmark stays in the list until the page loads again, so the student can take it back. */
+/**
+ * A removed note or bookmark stays in the list until the page loads again, so the student can take it back. Not when it was
+ * the last one in a lesson that is not published: the server takes no new one there, so the page asks first.
+ */
 function Item({ locale, owner, item }: { locale: Locale; owner: string; item: ListedNote }) {
   const m = noteMessages(locale);
   const [note, setNote] = useState<KnownNote>(item);
   const [open] = useState(() => loadDraft(owner, item.lessonId) !== undefined);
   const heading = headingId(item.lessonId);
+  const mayRemoveLast = () => item.lessonTitle !== null || window.confirm(m.confirmLast);
   return (
     <li className="qm-card">
       <h2 id={heading} tabIndex={-1}>
@@ -25,10 +29,10 @@ function Item({ locale, owner, item }: { locale: Locale; owner: string; item: Li
       </h2>
       {item.courseTitle === null ? null : <p>{item.courseTitle}</p>}
       {note.text === '' ? null : <p className="qm-note-text">{note.text}</p>}
-      <BookmarkButton locale={locale} note={note} setNote={setNote} describedBy={heading} />
+      <BookmarkButton locale={locale} owner={owner} note={note} setNote={setNote} mayRemoveLast={mayRemoveLast} describedBy={heading} />
       <details open={open}>
         <summary aria-describedby={heading}>{note.text === '' ? m.write : m.edit}</summary>
-        <NoteEditor locale={locale} owner={owner} note={note} setNote={setNote} />
+        <NoteEditor locale={locale} owner={owner} note={note} setNote={setNote} mayRemoveLast={mayRemoveLast} />
       </details>
     </li>
   );
@@ -43,7 +47,7 @@ function List({ locale, owner }: { locale: Locale; owner: string }) {
   const [focus, setFocus] = useState<string>();
 
   const load = async (from: string | undefined, live: () => boolean = () => true) => {
-    const got = await notesApi.list(from);
+    const got = await notesApi.list(owner, from);
     if (!live()) return;
     if (!got.ok) return setState(got.problem);
     // A note that changed meanwhile has moved to the front, so a later page can hold one that is shown already.
@@ -72,7 +76,8 @@ function List({ locale, owner }: { locale: Locale; owner: string }) {
     setState('loading');
     void load(cursor ?? undefined);
   };
-  if (typeof state === 'object' && state.status === 401) return <SignInPrompt locale={locale} />;
+  // Below the list, so that a text that is not saved stays on the screen.
+  const signedOut = typeof state === 'object' && state.status === 401;
   return (
     <>
       <ul className="qm-note-list">
@@ -90,13 +95,14 @@ function List({ locale, owner }: { locale: Locale; owner: string }) {
           </p>
         </div>
       ) : null}
-      {typeof state === 'object' ? (
+      {signedOut ? <SignInPrompt locale={locale} /> : null}
+      {typeof state === 'object' && !signedOut ? (
         <div role="alert" className="qm-notice">
           <p>{(state.code === 'MAINTENANCE' ? state.message?.[locale] : undefined) ?? m.loadFailed}</p>
         </div>
       ) : null}
       <p role="status">{state === 'loading' ? m.loading : null}</p>
-      {typeof state === 'object' || typeof cursor === 'string' ? (
+      {!signedOut && (typeof state === 'object' || typeof cursor === 'string') ? (
         <button type="button" aria-disabled={state === 'loading'} onClick={loadAgain}>
           {typeof state === 'object' ? m.retry : m.more}
         </button>

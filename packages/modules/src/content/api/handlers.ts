@@ -26,6 +26,7 @@ import * as notes from '../repo/notes-repo.js';
 const MODULE = 'content';
 const MAX_EXERCISE_IDS = 50;
 const MAX_BODY_BYTES = 16 * 1024;
+const PAGE_OWNER_HEADER = 'x-qmath-page-owner';
 const PUBLIC_HEADERS = { 'cache-control': 'no-store' };
 const PRIVATE_HEADERS = { 'cache-control': 'private, no-store' };
 
@@ -64,9 +65,11 @@ export function createContentApi(deps: ContentApiDeps) {
     if (problem) throw problem;
   }
 
-  async function authenticate(request: Request) {
+  /** `pageOwner` is the student that the page was made for. It only refuses a tab left open from another account; the identity is the token's. */
+  async function authenticate(request: Request, pageOwner?: string) {
     const claims = await deps.verifyToken(await deps.accessToken(request));
     const identity: StudentIdentity = studentFromClaims(claims);
+    if (pageOwner !== undefined && pageOwner !== identity.qmathUserId) throw problems.unauthenticated();
     return { identity, actor: { kind: 'student', claims } as const };
   }
 
@@ -243,7 +246,7 @@ export function createContentApi(deps: ContentApiDeps) {
 
   const listNotes: ContentHandler = async (request, ctx) => {
     await guard(request);
-    const { identity, actor } = await authenticate(request);
+    const { identity, actor } = await authenticate(request, ctx.headers[PAGE_OWNER_HEADER]);
     const { cursor, limit } = parsePageParams(new URL(request.url).searchParams);
     if (cursor && !(typeof cursor['at'] === 'string' && /^\d{1,16}$/.test(cursor['at']) && typeof cursor['id'] === 'string' && isId(cursor['id']))) {
       throw problems.validationFailed([{ path: 'cursor', message: 'Invalid cursor' }]);
@@ -255,9 +258,9 @@ export function createContentApi(deps: ContentApiDeps) {
     return ok({ items, nextCursor: page.nextCursor }, { ...PRIVATE_HEADERS, 'content-language': locale });
   };
 
-  const getLessonNote: ContentHandler<{ lessonId: string }> = async (request, _ctx, { lessonId }) => {
+  const getLessonNote: ContentHandler<{ lessonId: string }> = async (request, ctx, { lessonId }) => {
     await guard(request);
-    const { identity, actor } = await authenticate(request);
+    const { identity, actor } = await authenticate(request, ctx.headers[PAGE_OWNER_HEADER]);
     requireIds(lessonId);
     return ok(toNote(lessonId, await deps.db.run(actor, (tx) => notes.noteOf(tx, identity.qmathUserId, lessonId))), PRIVATE_HEADERS);
   };
@@ -268,17 +271,18 @@ export function createContentApi(deps: ContentApiDeps) {
    */
   async function changeNote(request: Request, ctx: ApiContext, lessonId: string, change: (body: unknown) => (row: notes.NoteRow) => notes.NoteRow): Promise<HttpResult> {
     await guard(request);
-    const { identity, actor } = await authenticate(request);
+    const { identity, actor } = await authenticate(request, ctx.headers[PAGE_OWNER_HEADER]);
     requireIds(lessonId);
     const next = change(parseJsonBody(await readBody(request, ctx)));
     const userId = identity.qmathUserId;
     const saved = await deps.db.run(actor, async (tx) => {
       if (await notes.lockNotes(tx, userId)) throw problems.unauthenticated();
       const before = await notes.noteOf(tx, userId, lessonId);
-      if (!before && !(await repo.lessonForProgress(tx, lessonId))) throw problems.notFound();
       const row = before ?? { note: '', note_version: null, bookmarked: false };
       const after = next(row);
-      if (after !== row) await notes.saveNote(tx, { userId, tenantId: identity.tenant, lessonId, ...after });
+      if (after === row) return row;
+      if (!before && !(await repo.lessonForProgress(tx, lessonId))) throw problems.notFound();
+      await notes.saveNote(tx, { userId, tenantId: identity.tenant, lessonId, ...after });
       return after;
     });
     return ok(toNote(lessonId, saved), PRIVATE_HEADERS);

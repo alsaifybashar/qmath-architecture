@@ -156,8 +156,8 @@ export interface paths {
         /**
          * Save the caller's note in a lesson. An empty text removes it
          * @description `version` is the version the text was written on. `409 CONFLICT` when the stored note has another version and another text; the
-         *     response never holds a note, so the client reads it again. A repeat of the same text changes nothing, so there is no `Idempotency-Key`.
-         *     `404` when the caller has nothing in the lesson yet and the lesson is not published.
+         *     response never holds a note, so the client reads it again. A repeat of the same text changes nothing, so an `Idempotency-Key` is ignored.
+         *     `404` when this would be the caller's first note or bookmark in the lesson and the lesson is not published.
          */
         put: operations["putLessonNote"];
         post?: never;
@@ -175,7 +175,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set or remove the caller's bookmark in a lesson */
+        /**
+         * Set or remove the caller's bookmark in a lesson
+         * @description A repeat changes nothing, so an `Idempotency-Key` is ignored.
+         *     `404` when this would be the caller's first note or bookmark in the lesson and the lesson is not published.
+         */
         put: operations["putLessonBookmark"];
         post?: never;
         delete?: never;
@@ -478,6 +482,8 @@ export interface components {
         IdempotencyKey: string;
         LessonId: components["schemas"]["Id"];
         Limit: number;
+        /** @description The `qmathUserId` that the page was made for. A check, never the identity. When it differs from `qm:uid` the answer is 401, so a tab left open from another account neither reads nor changes anything. */
+        PageOwner: components["schemas"]["Id"];
     };
     requestBodies: never;
     headers: {
@@ -676,6 +682,8 @@ export interface operations {
             header?: {
                 /** @description en or sv. The profile locale is the fallback. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The `qmathUserId` that the page was made for. A check, never the identity. When it differs from `qm:uid` the answer is 401, so a tab left open from another account neither reads nor changes anything. */
+                "x-qmath-page-owner"?: components["parameters"]["PageOwner"];
             };
             path?: never;
             cookie?: never;
@@ -699,7 +707,10 @@ export interface operations {
     getLessonNote: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The `qmathUserId` that the page was made for. A check, never the identity. When it differs from `qm:uid` the answer is 401, so a tab left open from another account neither reads nor changes anything. */
+                "x-qmath-page-owner"?: components["parameters"]["PageOwner"];
+            };
             path: {
                 lessonId: components["parameters"]["LessonId"];
             };
@@ -724,7 +735,10 @@ export interface operations {
     putLessonNote: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The `qmathUserId` that the page was made for. A check, never the identity. When it differs from `qm:uid` the answer is 401, so a tab left open from another account neither reads nor changes anything. */
+                "x-qmath-page-owner"?: components["parameters"]["PageOwner"];
+            };
             path: {
                 lessonId: components["parameters"]["LessonId"];
             };
@@ -755,7 +769,10 @@ export interface operations {
     putLessonBookmark: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The `qmathUserId` that the page was made for. A check, never the identity. When it differs from `qm:uid` the answer is 401, so a tab left open from another account neither reads nor changes anything. */
+                "x-qmath-page-owner"?: components["parameters"]["PageOwner"];
+            };
             path: {
                 lessonId: components["parameters"]["LessonId"];
             };

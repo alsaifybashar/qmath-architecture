@@ -44,7 +44,7 @@ AI grading needs the tutor module, so it is off too: exam questions that need AI
 | Admin data | Admin roles; audit rows with truncated IP, action, target | `admin`; S3 Object Lock copy | No |
 | Technical data | IP addresses and user agents in platform logs; error reports | Vercel, Supabase, Sentry | No |
 
-No special-category data (Art. 9) is asked for. Free-text answers and lesson notes could contain any text a student types. A note is only for its student: Row-Level Security limits it to them, no page or tool shows it to other students or admins, and it never enters events, logs, error reports or analytics (README §5.2). The form asks for no personal data. Text that is not saved stays in the browser tab (README §11.5).
+No special-category data (Art. 9) is asked for. Free-text answers and lesson notes could contain any text a student types. A note is only for its student: Row-Level Security limits it to them, no page or tool shows it to other students or admins, and it never enters events, logs, error reports or analytics (README §5.2). The form asks for no personal data. Text that is not saved stays in the browser tab, and the browser can bring it back when it opens a closed tab or its last session again; signing out or another student's lesson page in that tab removes it (README §11.5).
 
 Events between modules carry IDs only (README §2). PostHog has no code yet, so no data goes there at launch (prelaunch EU-08).
 

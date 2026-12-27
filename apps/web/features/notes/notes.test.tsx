@@ -19,6 +19,8 @@ let at: HTMLElement;
 let server: Note;
 let failures: Response[];
 let requests: { path: string; method: string; body: Record<string, unknown> | undefined }[];
+/** Who is signed in now, perhaps in another tab. */
+let session: string;
 let hold: Promise<void> | undefined;
 
 const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(7_000)));
@@ -30,7 +32,10 @@ const open = async (view: ReactNode) => {
   await act(async () => root.render(view));
   await settle();
 };
-const lesson = (owner = 'A') => open(<LessonNote locale="en" owner={owner} lessonId="L" />);
+const lesson = (owner = 'A') => {
+  session = owner;
+  return open(<LessonNote locale="en" owner={owner} lessonId="L" />);
+};
 const field = () => at.querySelector('textarea') as HTMLTextAreaElement;
 const type = (text: string) =>
   act(async () => {
@@ -44,6 +49,8 @@ const press = async (name: string) => {
 };
 const status = () => [...at.querySelectorAll('[role=status]')].map((s) => s.textContent).join('|');
 const draft = () => JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as { text: string } | null;
+/** False when the browser would ask before it leaves the page. */
+const leaves = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 const down = (n = 3) => Array.from({ length: n }, () => Response.json({}, { status: 502 }));
 
 beforeEach(() => {
@@ -55,10 +62,12 @@ beforeEach(() => {
   failures = [];
   requests = [];
   hold = undefined;
+  session = 'A';
   let n = 1;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const body = init.body === undefined ? undefined : (JSON.parse(String(init.body)) as Record<string, unknown>);
     requests.push({ path: url, method: init.method ?? 'GET', body });
+    if (new Headers(init.headers).get('x-qmath-page-owner') !== session) return Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 });
     const failure = failures.shift();
     if (failure) return failure;
     if (body && 'text' in body) {
@@ -205,6 +214,105 @@ describe('the note of a lesson', () => {
     expect(field().value).toBe('Mine');
     expect(status()).toContain(m.saveFailed);
     expect(status()).not.toContain(m.kept);
+    expect(status()).toContain(m.notKept);
+    // Signing in leaves the page, so the browser asks first.
+    session = '';
+    await press(m.save);
+    expect(at.textContent).toContain(`${m.signedOut} ${m.notKept}`);
+    expect(leaves()).toBe(false);
+    session = 'A';
+    await press(m.save);
+    expect(leaves()).toBe(true);
+  });
+
+  it('does not say that a text is kept when only an older one is', async () => {
+    await lesson();
+    await type('Mine');
+    expect(leaves()).toBe(true);
+    const real = sessionStorage;
+    const full = () => {
+      throw new Error('full');
+    };
+    vi.stubGlobal('sessionStorage', { getItem: (k: string) => real.getItem(k), removeItem: (k: string) => real.removeItem(k), setItem: full });
+    await type('Mine, longer');
+    expect(draft()?.text).toBe('Mine');
+    expect(status()).toContain(m.notKept);
+    expect(leaves()).toBe(false);
+    failures = down();
+    await press(m.save);
+    expect(status()).toContain(`${m.saveFailed} ${m.notKept}`);
+    await press(m.save);
+    expect([server.text, draft(), leaves()]).toEqual(['Mine, longer', null, true]);
+  });
+
+  it('keeps newer text of the form that came after "Try again" when an older save is answered', async () => {
+    for (const typedOn of [false, true]) {
+      server = { lessonId: 'L', text: 'Old', version: 'v1', bookmarked: false };
+      await lesson();
+      await type('One');
+      failures = down();
+      await lesson();
+      let release = () => {};
+      hold = new Promise((resolve) => (release = resolve));
+      await act(async () => button(m.save)?.click());
+      if (typedOn) await type('One, first form');
+      await press(m.retry);
+      await type('One two');
+      release();
+      await settle();
+      hold = undefined;
+      expect([server.text, field().value, draft()?.text]).toEqual(['One', 'One two', 'One two']);
+      sessionStorage.clear();
+    }
+  });
+
+  it('keeps the removal of a note that waits while the saved note cannot be loaded', async () => {
+    await lesson();
+    await type('');
+    failures = down();
+    await lesson();
+    expect(field().value).toBe('');
+    expect(status()).toContain(m.unsaved);
+    await type('x');
+    await type('');
+    expect(draft()).toEqual({ text: '', version: 'v1' });
+    await press(m.save);
+    expect([server.text, draft()]).toEqual(['', null]);
+    expect(status()).toContain(m.removed);
+  });
+
+  it.each([null, 'Private of B'])('does nothing on the account of a student who signed in in another tab (their note: %s)', async (theirs) => {
+    await lesson();
+    await type('Mine');
+    const other: Note = { lessonId: 'L', text: theirs ?? '', version: theirs && 'v1', bookmarked: false };
+    server = other;
+    session = 'B';
+    await press(m.save);
+    await press(m.bookmark);
+    expect(server).toBe(other);
+    expect(at.textContent).not.toContain('Private of B');
+    expect(button(m.keepMine)).toBeUndefined();
+    expect(field().value).toBe('Mine');
+    expect(at.querySelector('a[href^="/en/sign-in?next="]')).not.toBeNull();
+    // The sign-in leads back to the lesson: as B without a trace of the text, else with it.
+    if (theirs === null) {
+      await lesson('A');
+      expect(field().value).toBe('Mine');
+    }
+    await lesson('B');
+    expect(field().value).toBe(theirs ?? '');
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('shows nothing of the other student when the note had to be loaded again', async () => {
+    failures = down();
+    await lesson();
+    server = { ...server, text: 'Private of B' };
+    session = 'B';
+    await press(m.retry);
+    expect(at.textContent).not.toContain('Private of B');
+    expect(at.querySelector('textarea')).toBeNull();
+    expect(at.querySelector('a[href^="/en/sign-in"]')).not.toBeNull();
   });
 
   it('sets the bookmark without touching the text that is not saved', async () => {
@@ -223,7 +331,10 @@ describe('the note of a lesson', () => {
 describe('the page with all notes', () => {
   const item = (n: number, over = {}) => ({ lessonId: `L${n}`, text: `Note ${n}`, version: 'v1', bookmarked: n % 2 === 0, courseId: 'C', courseTitle: 'Algebra', lessonTitle: `Lesson ${n}`, ...over });
   const page = (items: object[], nextCursor: string | null = null) => Response.json({ items, nextCursor });
-  const show = (owner?: string) => open(<NotesView locale="en" owner={owner} />);
+  const show = (owner?: string) => {
+    session = owner ?? '';
+    return open(<NotesView locale="en" owner={owner} />);
+  };
   const titles = () => [...at.querySelectorAll('h2')].map((h) => h.textContent);
 
   it('asks for nothing without a session', async () => {
@@ -258,6 +369,7 @@ describe('the page with all notes', () => {
   it('shows the note as text, without a link when the lesson is gone, and lets the student change it', async () => {
     failures = [page([item(1, { lessonId: 'L', text: '<img src=x> # a\nb', lessonTitle: null })])];
     server = { ...server, text: '<img src=x> # a\nb' };
+    vi.stubGlobal('confirm', () => true);
     await show('A');
     expect(at.querySelector('h2')?.textContent).toBe(m.noLesson);
     expect(at.querySelector('h2 a, img')).toBeNull();
@@ -267,6 +379,43 @@ describe('the page with all notes', () => {
     expect(server.text).toBe('');
     expect(at.querySelector('.qm-note-text')).toBeNull();
     expect(status()).toContain(m.removed);
+  });
+
+  it('shows no notes of a student who signed in in another tab, and keeps the text on the screen', async () => {
+    failures = [page([item(1, { lessonId: 'L' })], 'next')];
+    await show('A');
+    await type('Mine');
+    session = 'B';
+    failures = [page([item(2, { text: 'Private of B' })])];
+    await press(m.more);
+    expect(titles()).toEqual(['Lesson 1']);
+    expect(field().value).toBe('Mine');
+    expect(at.querySelector('a[href^="/en/sign-in"]')).not.toBeNull();
+    expect(button(m.more)).toBeUndefined();
+  });
+
+  it('asks before the last thing in a lesson that is not published is removed', async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    const removal = async (over: object, name: string, clear = false) => {
+      server = { ...server, text: 'Old', version: 'v1', bookmarked: true, ...over };
+      failures = [page([{ ...item(1), ...server, lessonTitle: null }])];
+      await show('A');
+      if (clear) await type('');
+      requests = [];
+      confirm.mockClear();
+      await press(name);
+      return [confirm.mock.calls.length, requests.length];
+    };
+    expect(await removal({ text: '', version: null }, m.bookmark)).toEqual([1, 0]);
+    expect(button(m.bookmark)?.getAttribute('aria-pressed')).toBe('true');
+    expect(await removal({ bookmarked: false }, m.save, true)).toEqual([1, 0]);
+    // Something is left, so the student can take it back.
+    expect(await removal({}, m.bookmark)).toEqual([0, 1]);
+    expect(await removal({}, m.save, true)).toEqual([0, 1]);
+    confirm.mockReturnValue(true);
+    expect(await removal({ text: '', version: null }, m.bookmark)).toEqual([1, 1]);
+    expect(server.bookmarked).toBe(false);
   });
 
   it('says that there is nothing yet, and what failed', async () => {

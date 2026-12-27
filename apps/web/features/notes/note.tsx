@@ -17,14 +17,24 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'removed' | 'tooLong' | Problem;
 /** The text of a maintenance answer, else `fallback`. */
 const problemText = (p: Problem, locale: Locale, fallback: string) => (p.code === 'MAINTENANCE' ? p.message?.[locale] : undefined) ?? fallback;
 
-export function BookmarkButton({ locale, note, setNote, describedBy }: { locale: Locale; note: KnownNote; setNote: SetNote; describedBy: string }) {
+interface NoteProps {
+  locale: Locale;
+  owner: string;
+  note: KnownNote;
+  setNote: SetNote;
+  /** Asked before the last thing that the student has in the lesson is removed. */
+  mayRemoveLast?: () => boolean;
+}
+
+export function BookmarkButton({ locale, owner, note, setNote, mayRemoveLast = () => true, describedBy }: NoteProps & { describedBy: string }) {
   const m = noteMessages(locale);
   const [state, setState] = useState<'idle' | 'saving' | Problem>('idle');
   const { lessonId, bookmarked } = note;
   if (bookmarked === undefined) return null;
   const toggle = async () => {
+    if (bookmarked && note.text === '' && !mayRemoveLast()) return;
     setState('saving');
-    const got = await notesApi.bookmark(lessonId, !bookmarked);
+    const got = await notesApi.bookmark(owner, lessonId, !bookmarked);
     if (got.ok) setNote((n) => ({ ...n, bookmarked: got.body.bookmarked }));
     setState(got.ok ? 'idle' : got.problem);
   };
@@ -36,29 +46,33 @@ export function BookmarkButton({ locale, note, setNote, describedBy }: { locale:
         </svg>
         {m.bookmark}
       </button>
-      <span role="status">{typeof state === 'object' ? problemText(state, locale, state.status === 401 ? m.signedOut : m.bookmarkFailed) : null}</span>
+      <span role="status">{typeof state === 'object' ? problemText(state, locale, state.status === 401 ? m.signedOut : state.status === 404 ? m.bookmarkNoLesson : m.bookmarkFailed) : null}</span>
     </div>
   );
 }
 
-function saveMessage(state: SaveState, text: string, unsaved: boolean, kept: boolean, locale: Locale, m: NoteMessages): string | null {
+/** `kept` is undefined when there is nothing to keep. */
+function saveMessage(state: SaveState, text: string, kept: boolean | undefined, locale: Locale, m: NoteMessages): string | null {
   if (state === 'saving') return m.saving;
-  if (state === 'tooLong') return m.tooLong([...text].length.toLocaleString(locale), MAX_NOTE_CHARS.toLocaleString(locale));
+  const warned = (message: string) => (kept === false ? `${message} ${m.notKept}` : message);
+  if (state === 'tooLong') return warned(m.tooLong([...text].length.toLocaleString(locale), MAX_NOTE_CHARS.toLocaleString(locale)));
   if (typeof state === 'object') {
     if (state.status === 401) return null;
     const why = state.status === 404 ? m.saveNoLesson : problemText(state, locale, m.saveFailed);
-    return kept ? `${why} ${m.kept}` : why;
+    return kept ? `${why} ${m.kept}` : warned(why);
   }
-  return unsaved ? m.unsaved : state === 'idle' ? null : m[state];
+  return kept !== undefined ? warned(m.unsaved) : state === 'idle' ? null : m[state];
 }
 
 /** The form for one note. What is typed is kept in this tab until it is saved. */
-export function NoteEditor({ locale, owner, note, setNote }: { locale: Locale; owner: string; note: KnownNote; setNote: SetNote }) {
+export function NoteEditor({ locale, owner, note, setNote, mayRemoveLast = () => true }: NoteProps) {
   const m = noteMessages(locale);
   const { lessonId } = note;
+  // Without the saved note nothing shows that a text is saved, not even an empty one, which removes the note.
+  const isSaved = (value: string) => note.bookmarked !== undefined && value === note.text;
   const [start] = useState(() => {
     const draft = loadDraft(owner, lessonId);
-    if (draft?.text !== note.text) return draft ?? note;
+    if (!draft || !isSaved(draft.text)) return draft ?? note;
     dropDraft(owner, lessonId);
     return note;
   });
@@ -69,13 +83,27 @@ export function NoteEditor({ locale, owner, note, setNote }: { locale: Locale; o
   const version = useRef(start.version);
   const newest = useRef(text);
   const field = useRef<HTMLTextAreaElement>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
+  const unsaved = !isSaved(text);
+  // The stored draft can be an older text: the storage may be full or blocked.
+  const kept = unsaved ? loadDraft(owner, lessonId)?.text === text : undefined;
+  useEffect(() => {
+    if (kept !== false) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [kept]);
   const id = `qm-note-${lessonId}`;
 
   const write = (value: string) => {
     newest.current = value;
     setText(value);
     setState((s) => (s === 'saving' ? s : 'idle'));
-    if (value === note.text && version.current === note.version) dropDraft(owner, lessonId);
+    if (isSaved(value) && version.current === note.version) dropDraft(owner, lessonId);
     else keepDraft(owner, lessonId, { text: value, version: version.current });
   };
 
@@ -85,23 +113,26 @@ export function NoteEditor({ locale, owner, note, setNote }: { locale: Locale; o
       setState('tooLong');
       return;
     }
+    if (sent.trim() === '' && note.text !== '' && !note.bookmarked && !mayRemoveLast()) return;
     setState('saving');
-    const got = await notesApi.save(lessonId, sent, version.current);
+    const got = await notesApi.save(owner, lessonId, sent, version.current);
     if (got.ok) {
       const { text: stored, version: next, bookmarked } = got.body;
       version.current = next;
       setNote((n) => ({ ...n, text: stored, version: next, bookmarked: n.bookmarked ?? bookmarked }));
+      // After "Try again" another form has the draft, and perhaps a newer text in it.
+      const mine = mounted.current || loadDraft(owner, lessonId)?.text === newest.current;
       // The student may have typed on while the note was being saved.
       if (newest.current === sent) {
         newest.current = stored;
         setText(stored);
-        dropDraft(owner, lessonId);
-      } else keepDraft(owner, lessonId, { text: newest.current, version: next });
+        if (mine) dropDraft(owner, lessonId);
+      } else if (mine) keepDraft(owner, lessonId, { text: newest.current, version: next });
       setState(stored === '' ? 'removed' : 'saved');
       return;
     }
     if (got.problem.status === 409) {
-      const now = await notesApi.get(lessonId);
+      const now = await notesApi.get(owner, lessonId);
       if (now.ok) setOther(now.body);
       setState(now.ok ? 'idle' : now.problem);
       return;
@@ -122,7 +153,6 @@ export function NoteEditor({ locale, owner, note, setNote }: { locale: Locale; o
   };
 
   const signedOut = typeof state === 'object' && state.status === 401;
-  const kept = typeof state === 'object' && loadDraft(owner, lessonId) !== undefined;
   const inert = state === 'saving' || other !== undefined;
   return (
     <form
@@ -155,10 +185,10 @@ export function NoteEditor({ locale, owner, note, setNote }: { locale: Locale; o
           {m.save}
         </button>
         <span role="status" id={`${id}-state`}>
-          {saveMessage(state, text, text !== note.text, kept, locale, m)}
+          {saveMessage(state, text, kept, locale, m)}
         </span>
       </div>
-      {signedOut ? <SignInPrompt locale={locale} message={kept ? `${m.signedOut} ${m.kept}` : m.signedOut} /> : null}
+      {signedOut ? <SignInPrompt locale={locale} message={kept === undefined ? m.signedOut : `${m.signedOut} ${kept ? m.kept : m.notKept}`} /> : null}
     </form>
   );
 }
@@ -167,7 +197,7 @@ function LoadedNote({ locale, owner, loaded }: { locale: Locale; owner: string; 
   const [note, setNote] = useState(loaded);
   return (
     <>
-      <BookmarkButton locale={locale} note={note} setNote={setNote} describedBy="qm-lesson-note" />
+      <BookmarkButton locale={locale} owner={owner} note={note} setNote={setNote} describedBy="qm-lesson-note" />
       <NoteEditor locale={locale} owner={owner} note={note} setNote={setNote} />
     </>
   );
@@ -183,7 +213,7 @@ export function LessonNote({ locale, owner, lessonId }: { locale: Locale; owner:
   useEffect(() => {
     let live = true;
     clearDrafts(owner);
-    void notesApi.get(lessonId).then((got) => {
+    void notesApi.get(owner, lessonId).then((got) => {
       if (!live) return;
       setProblem(got.ok ? undefined : got.problem);
       if (got.ok) return setLoaded(got.body);

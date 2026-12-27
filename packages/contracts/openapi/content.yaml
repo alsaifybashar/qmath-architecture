@@ -151,6 +151,7 @@ paths:
         - { $ref: 'shared.yaml#/components/parameters/Cursor' }
         - { $ref: 'shared.yaml#/components/parameters/Limit' }
         - { $ref: 'shared.yaml#/components/parameters/AcceptLanguage' }
+        - { $ref: '#/components/parameters/PageOwner' }
       responses:
         '200': { description: Notes and bookmarks, content: { application/json: { schema: { $ref: '#/components/schemas/LessonNotePage' } } } }
         '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
@@ -161,7 +162,7 @@ paths:
       operationId: getLessonNote
       summary: The caller's note and bookmark in a lesson. Empty when there is none
       x-qmath-auth: student
-      parameters: [{ $ref: '#/components/parameters/LessonId' }]
+      parameters: [{ $ref: '#/components/parameters/LessonId' }, { $ref: '#/components/parameters/PageOwner' }]
       responses:
         '200': { description: Note and bookmark, content: { application/json: { schema: { $ref: '#/components/schemas/LessonNote' } } } }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
@@ -172,10 +173,10 @@ paths:
       summary: Save the caller's note in a lesson. An empty text removes it
       description: |
         `version` is the version the text was written on. `409 CONFLICT` when the stored note has another version and another text; the
-        response never holds a note, so the client reads it again. A repeat of the same text changes nothing, so there is no `Idempotency-Key`.
-        `404` when the caller has nothing in the lesson yet and the lesson is not published.
+        response never holds a note, so the client reads it again. A repeat of the same text changes nothing, so an `Idempotency-Key` is ignored.
+        `404` when this would be the caller's first note or bookmark in the lesson and the lesson is not published.
       x-qmath-auth: student
-      parameters: [{ $ref: '#/components/parameters/LessonId' }]
+      parameters: [{ $ref: '#/components/parameters/LessonId' }, { $ref: '#/components/parameters/PageOwner' }]
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/LessonNoteUpdate' } } }
@@ -190,8 +191,11 @@ paths:
     put:
       operationId: putLessonBookmark
       summary: Set or remove the caller's bookmark in a lesson
+      description: |
+        A repeat changes nothing, so an `Idempotency-Key` is ignored.
+        `404` when this would be the caller's first note or bookmark in the lesson and the lesson is not published.
       x-qmath-auth: student
-      parameters: [{ $ref: '#/components/parameters/LessonId' }]
+      parameters: [{ $ref: '#/components/parameters/LessonId' }, { $ref: '#/components/parameters/PageOwner' }]
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/LessonBookmarkUpdate' } } }
@@ -217,6 +221,11 @@ components:
   parameters:
     CourseId: { name: courseId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     LessonId: { name: lessonId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    PageOwner:
+      name: x-qmath-page-owner
+      in: header
+      description: The `qmathUserId` that the page was made for. A check, never the identity. When it differs from `qm:uid` the answer is 401, so a tab left open from another account neither reads nor changes anything.
+      schema: { $ref: 'shared.yaml#/components/schemas/Id' }
   schemas:
     CourseSummary:
       type: object

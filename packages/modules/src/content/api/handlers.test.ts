@@ -457,6 +457,36 @@ describe('notes and bookmarks', () => {
     expect((await mark(own.api, false)).result?.body).toEqual({ lessonId: LESSON, text: 'Old', version: V1, bookmarked: false });
   });
 
+  it('answers a repeated removal in a lesson that is not published, and writes nothing', async () => {
+    const { api, calls } = server(undefined, { live: false });
+    expect((await save(api, { text: '', version: V1 })).result?.body).toEqual({ lessonId: LESSON, text: '', version: null, bookmarked: false });
+    expect((await call(api.putLessonBookmark, params, { method: 'PUT', body: '{"bookmarked":false}' })).result?.status).toBe(200);
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it('refuses the page of another student on every route, before the database, and never takes the header for the identity', async () => {
+    const all = async (api: ReturnType<typeof setup>['api'], owner: string) => {
+      const headers = { 'X-Qmath-Page-Owner': owner };
+      return [
+        await call(api.listNotes, undefined, { headers }),
+        await call(api.getLessonNote, params, { headers }),
+        await save(api, { text: 'Old', version: V1 }, headers),
+        await call(api.putLessonBookmark, params, { method: 'PUT', body: '{"bookmarked":true}', headers }),
+      ];
+    };
+    for (const row of [undefined, stored]) {
+      const { api, calls } = server(row);
+      for (const other of ['01JF9A00000000000000000THR', '']) {
+        const answers = await all(api, other);
+        expect(answers.map((a) => a.error?.status)).toEqual(Array(4).fill(401));
+        expect(JSON.stringify(answers.map((a) => ({ ...a.error, message: String(a.error) })))).not.toContain('THR');
+      }
+      expect(calls).toEqual([]);
+    }
+    const own = server(stored);
+    expect((await all(own.api, USER)).map((a) => a.result?.status)).toEqual(Array(4).fill(200));
+  });
+
   it('writes nothing for an erased student whose token still works', async () => {
     const { api, calls } = server(undefined, { erased: true });
     expect((await save(api, { text: 'Late', version: null })).error?.code).toBe('UNAUTHENTICATED');
