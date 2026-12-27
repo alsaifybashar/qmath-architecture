@@ -118,8 +118,8 @@ export interface ContentAdminPort {
   createQuestion(admin: AdminIdentity, input: QuestionInput): Promise<Question>;
   /**
    * Saves the next version N. A question keeps its type: changing it is 409. Every item the question backs gets draft
-   * versions N in both locales in the same transaction, and `topicIds`/`premium` apply to all of them (ADR-0045,
-   * ADR-0049). `lessonId` goes into the exercise's version N; `position` alone reorders it at once, with `lessonId` it
+   * versions N in both locales in the same transaction, and `topicIds`/`premium` apply to all of them: `premium`
+   * at once, `topicIds` when N is published (ADR-0045, ADR-0049). `lessonId` goes into the exercise's version N; `position` alone reorders it at once, with `lessonId` it
    * waits for that version's publish. Item fields the question has no item for are 400.
    */
   updateQuestion(admin: AdminIdentity, questionId: string, input: QuestionInput): Promise<Question>;
@@ -545,11 +545,15 @@ const assertNoVariables = (input: QuestionInput): void => {
 
 /** An exam question saved by the release before ADR-0049 has no question_id; its ID is the question's. */
 const ITEM_OF_QUESTION = 'coalesce(i.question_id, i.id)';
-/** `Question.items`, `courseId` and `topicIds` of the question `q`; its items share a course and their topics. */
+const NEWEST_VERSION = '(select version, body from content.item_versions where item_id = i.id order by version desc limit 1)';
+/** The topics of the newest version `v`. The item `i` has those of the live one, and a version saved before LRN-18 has none of its own. */
+const NEWEST_TOPICS = `case when v.body ? 'topicIds' then array(select jsonb_array_elements_text(v.body -> 'topicIds')) else i.topic_ids end`;
+/** `Question.items`, `courseId` and `topicIds` of the question `q`; its items share a course and their newest topics. */
 const QUESTION_ITEMS = `(select coalesce(jsonb_agg(jsonb_build_object('itemId', i.id, 'itemType', i.item_type) order by i.item_type), '[]')
              from content.items i where ${ITEM_OF_QUESTION} = q.question_id) as items,
   (select i.course_id from content.items i where ${ITEM_OF_QUESTION} = q.question_id order by i.item_type limit 1) as course_id,
-  (select i.topic_ids from content.items i where ${ITEM_OF_QUESTION} = q.question_id order by i.item_type limit 1) as topic_ids`;
+  (select ${NEWEST_TOPICS} from content.items i left join lateral ${NEWEST_VERSION} v on true
+    where ${ITEM_OF_QUESTION} = q.question_id order by i.item_type limit 1) as topic_ids`;
 const ITEM_FIELDS = ['topicIds', 'premium', 'lessonId', 'position'] as const;
 
 /** ADR-0045, ADR-0049: item fields belong to an item, so a question without that item refuses them. */
@@ -559,9 +563,9 @@ function assertNoItemFields(input: QuestionInput, fields: readonly (typeof ITEM_
 }
 
 /**
- * Draft item versions N in both locales; the body is the stem, so the item preview shows the question. An exercise
- * version also carries its type, stem and lesson for the student list (content-repo.ts), and a position that waits for
- * this version's publish.
+ * Draft item versions N in both locales; the body is the stem, so the item preview shows the question. A question's
+ * version also carries its topics, which wait for this version's publish. An exercise version carries its type, stem and
+ * lesson too, for the student list (content-repo.ts), and a position that waits likewise.
  */
 async function insertItemVersions(
   tx: Sql,
@@ -569,14 +573,15 @@ async function insertItemVersions(
   version: number,
   stem: QuestionInput['stem'],
   authorId: string,
-  exercise?: { type: Question['type']; lessonId: string; position?: number; options?: string[] },
+  question?: { topicIds: readonly string[] } & ({ lessonId?: never } | { type: Question['type']; lessonId: string; position?: number; options?: string[] }),
 ): Promise<void> {
   await tx.query(
     `insert into content.item_versions (item_id, version, locale, status, body, author_id)
      select $1, $2, l.locale, 'draft',
-       jsonb_build_object('markdown', $3::jsonb ->> l.locale) || coalesce($5::jsonb || jsonb_build_object('stem', $3::jsonb ->> l.locale), '{}'), $4
+       jsonb_build_object('markdown', $3::jsonb ->> l.locale) || coalesce($5::jsonb, '{}')
+         || case when $5::jsonb ? 'lessonId' then jsonb_build_object('stem', $3::jsonb ->> l.locale) else '{}' end, $4
      from unnest(array['en', 'sv']) as l(locale)`,
-    [itemId, version, JSON.stringify(stem), authorId, exercise ? JSON.stringify(exercise) : null],
+    [itemId, version, JSON.stringify(stem), authorId, question ? JSON.stringify(question) : null],
   );
 }
 
@@ -636,12 +641,12 @@ interface QuestionItemRow {
   lesson_id: string | null;
 }
 
-/** The items a question backs (at most one per type), locked, with their latest version and its lesson. */
+/** The items a question backs (at most one per type), locked, with their latest version, its topics and its lesson. */
 async function questionItems(tx: Sql, questionId: string): Promise<QuestionItemRow[]> {
   const { rows } = await tx.query<QuestionItemRow>(
-    `select i.id, i.item_type, i.course_id, i.premium, i.topic_ids, v.version as latest, v.body ->> 'lessonId' as lesson_id
+    `select i.id, i.item_type, i.course_id, i.premium, ${NEWEST_TOPICS} as topic_ids, v.version as latest, v.body ->> 'lessonId' as lesson_id
        from content.items i
-       left join lateral (select version, body from content.item_versions where item_id = i.id order by version desc limit 1) v on true
+       left join lateral ${NEWEST_VERSION} v on true
       where ${ITEM_OF_QUESTION} = $1 order by i.item_type for update of i`,
     [questionId],
   );
@@ -818,7 +823,7 @@ async function addExamQuestion(tx: Sql, admin: AdminIdentity, courseId: string, 
   const questionId = ulid();
   const item = { id: questionId, courseId, itemType: 'examQuestion', questionId, premium: input.premium ?? false, topicIds: input.topicIds } as const;
   await insertItem(tx, item, admin.adminId);
-  await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId);
+  await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId, { topicIds: input.topicIds });
   return insertQuestion(tx, questionId, 1, input, admin.adminId);
 }
 
@@ -837,7 +842,7 @@ async function addExercise(tx: Sql, admin: AdminIdentity, courseId: string, inpu
     { id: questionId, courseId, itemType: 'exercise', questionId, premium: input.premium ?? false, topicIds, lessonId, ...(position === undefined ? {} : { position }) },
     admin.adminId,
   );
-  await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId, { type: input.type, lessonId, ...mcOptions(input.options) });
+  await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId, { topicIds, type: input.type, lessonId, ...mcOptions(input.options) });
   return insertQuestion(tx, questionId, 1, input, admin.adminId);
 }
 
@@ -1338,10 +1343,10 @@ export function createContentAdmin(
         if (items[0]) await assertCourseTopics(tx, items[0].course_id, input.topicIds);
         const version = Math.max(latest.version, ...items.map((i) => i.latest ?? 0)) + 1;
         if (items.length > 0) {
-          await tx.query(
-            `update content.items i set topic_ids = coalesce($2, topic_ids), premium = coalesce($3, premium), updated_at = now() where ${ITEM_OF_QUESTION} = $1`,
-            [questionId, input.topicIds ?? null, input.premium ?? null],
-          );
+          await tx.query(`update content.items i set premium = coalesce($2, premium), updated_at = now() where ${ITEM_OF_QUESTION} = $1`, [
+            questionId,
+            input.premium ?? null,
+          ]);
         }
         // Sent alone, a position applies now; with a lesson it rides in version N and applies when that is published.
         // shortcut: a later save before that publish keeps the lesson but drops the position; carry it over if editors hit this.
@@ -1351,9 +1356,10 @@ export function createContentAdmin(
         }
         for (const item of items) {
           const lessonId = input.lessonId ?? item.lesson_id;
+          const topicIds = input.topicIds ?? item.topic_ids;
           const body = item.item_type === 'exercise' && lessonId !== null
-            ? { type: input.type, lessonId, ...mcOptions(input.options), ...(moving && input.position !== undefined ? { position: input.position } : {}) }
-            : undefined;
+            ? { topicIds, type: input.type, lessonId, ...mcOptions(input.options), ...(moving && input.position !== undefined ? { position: input.position } : {}) }
+            : { topicIds };
           await insertItemVersions(tx, item.id, version, input.stem, admin.adminId, body);
         }
         return insertQuestion(tx, questionId, version, input, admin.adminId);
@@ -1384,9 +1390,10 @@ export function createContentAdmin(
         if (target.itemType === 'exercise' && latest.variables) throw problems.conflict({ detail: `${EXAM_ONLY}.`, extra: { examOnly: true } });
         if (target.itemType === 'exercise') await lessonTopics(tx, source.course_id, target.lessonId);
         const id = ulid();
-        await insertItem(tx, { ...target, id, courseId: source.course_id, questionId, premium: source.premium, topicIds: source.topic_ids }, admin.adminId);
-        const exercise = target.itemType === 'exercise' ? { type: latest.type, lessonId: target.lessonId, ...mcOptions(latest.options ?? undefined) } : undefined;
-        await insertItemVersions(tx, id, latest.version, latest.stem, admin.adminId, exercise);
+        const topicIds = source.topic_ids;
+        await insertItem(tx, { ...target, id, courseId: source.course_id, questionId, premium: source.premium, topicIds }, admin.adminId);
+        const body = target.itemType === 'exercise' ? { topicIds, type: latest.type, lessonId: target.lessonId, ...mcOptions(latest.options ?? undefined) } : { topicIds };
+        await insertItemVersions(tx, id, latest.version, latest.stem, admin.adminId, body);
         return toItem(await findItem(tx, id));
       });
     },
