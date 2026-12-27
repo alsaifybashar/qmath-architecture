@@ -3,7 +3,7 @@ import type * as Three from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IslandSummary } from './weeks';
 
-const gl = vi.hoisted(() => ({ contexts: 0, scene: undefined as Three.Scene | undefined, renders: 0, forceContextLoss: vi.fn() }));
+const gl = vi.hoisted(() => ({ contexts: 0, scene: undefined as Three.Scene | undefined, camera: undefined as Three.Camera | undefined, renders: 0, forceContextLoss: vi.fn() }));
 vi.mock('three', async (original) => {
   const three = await original<typeof Three>();
   return {
@@ -22,6 +22,7 @@ vi.mock('three', async (original) => {
         camera.updateMatrixWorld();
         if (!(scene instanceof three.Scene)) return;
         gl.scene = scene;
+        gl.camera = camera;
         gl.renders++;
       }
     },
@@ -165,6 +166,39 @@ describe('createMapScene', () => {
     fire('pointerdown', { pointerId: 1, button: 0, clientX: 2, clientY: 2 });
     fire('pointerup', { pointerId: 1, clientX: 2, clientY: 2 });
     expect(onPick).toHaveBeenCalledTimes(3);
+    scene.dispose();
+  }, 60_000);
+
+  it('opens the island whose top is under the pointer, not the week behind it', () => {
+    const { scene, islands } = open(4);
+    const groups = gl.scene?.children.filter((node) => (node as Partial<Three.Group>).isGroup) ?? [];
+    expect(groups).toHaveLength(4);
+    for (const [i, group] of groups.entries()) {
+      // The highest point of the island, and a little below it.
+      let top: Three.Vector3 | undefined;
+      for (const mesh of group.children as Three.Mesh[]) {
+        const p = mesh.geometry.getAttribute('position');
+        for (let v = 0; v < p.count; v++) if (!top || p.getY(v) > top.y) top = mesh.position.clone().set(p.getX(v), p.getY(v), p.getZ(v));
+      }
+      const at = top?.add(group.position).setY(top.y - 0.15).project(gl.camera as Three.Camera);
+      const [clientX, clientY] = [(((at?.x ?? 0) + 1) * 900) / 2, ((1 - (at?.y ?? 0)) * 600) / 2];
+      fire('pointerdown', { pointerId: 1, button: 0, clientX, clientY });
+      fire('pointerup', { pointerId: 1, clientX, clientY });
+      expect(onPick, `island ${i}`).toHaveBeenLastCalledWith(islands[i]?.weekStart);
+    }
+    expect(onPick).toHaveBeenCalledTimes(4);
+    scene.dispose();
+  }, 60_000);
+
+  it('does not take a pinch for a tap', () => {
+    const { scene, islands } = open(3);
+    const [clientX, clientY] = spot(islands[0]?.weekStart);
+    fire('pointerdown', { pointerId: 1, button: 0, clientX, clientY: clientY - 60 });
+    fire('pointerdown', { pointerId: 2, button: 0, clientX: clientX + 50, clientY: clientY - 60 });
+    fire('pointermove', { pointerId: 2, clientX: clientX + 150, clientY: clientY - 60 });
+    fire('pointerup', { pointerId: 2, clientX: clientX + 150, clientY: clientY - 60 });
+    fire('pointerup', { pointerId: 1, clientX, clientY: clientY - 60 });
+    expect(onPick).not.toHaveBeenCalled();
     scene.dispose();
   }, 60_000);
 

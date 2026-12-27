@@ -123,6 +123,7 @@ export function createMapScene({ view, labels, onPick, onEnd, onLost }: Options)
     if (next) {
       const group = buildStill(next.island, materials);
       group.position.copy(onSea(next.at));
+      group.updateMatrixWorld(true);
       built.set(next.island.weekStart, group);
       scene.add(group);
     }
@@ -165,6 +166,10 @@ export function createMapScene({ view, labels, onPick, onEnd, onLost }: Options)
   function pick(event: PointerEvent) {
     const box = view.getBoundingClientRect();
     ray.setFromCamera(new Vector2(((event.clientX - box.left) / width) * 2 - 1, 1 - ((event.clientY - box.top) / height) * 2), camera);
+    // What stands high can cover the sea of the week behind it.
+    const solid = ray.intersectObjects([...built.values()])[0]?.object.parent;
+    const shown = [...built].find(([, group]) => group === solid);
+    if (shown) return onPick(shown[0]);
     const hit = ray.ray.intersectPlane(SEA, new Vector3());
     if (!hit) return;
     // Tiles are squares on their corner, seen from here.
@@ -180,7 +185,9 @@ export function createMapScene({ view, labels, onPick, onEnd, onLost }: Options)
   view.addEventListener(
     'pointerdown',
     (e) => {
-      if (e.button !== 0 || pointer) return;
+      if (e.button !== 0) return;
+      // A second finger makes it a pinch, which must not open a week.
+      if (pointer) return void (pointer.moved = Infinity);
       pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
       view.setPointerCapture(e.pointerId);
     },

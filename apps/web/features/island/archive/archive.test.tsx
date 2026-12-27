@@ -85,6 +85,7 @@ describe('the finished islands', () => {
       [`${REVIEW}/review`]: () => new Response(null, { status: 204 }),
       '/api/adaptive/v1/mastery': () =>
         Response.json({ items: [['T1', 0.5], ['T2', 0.8], ['T3', 0.1], ['T4', 0.2], ['T5', 0.3], ['T6', 0.6], ['T9', 0]].map(([topicId, mastery]) => ({ topicId, mastery })) }),
+      '/content/v1/en/search.json': () => Response.json({ lessons: [{ lessonId: 'L1', courseId: 'C', title: 'About sets', premium: false, topics: ['Sets'], headings: [] }] }),
       '/content/v1/en/catalog.json': () => Response.json({ locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics }] }),
     };
     vi.stubGlobal('fetch', fetched.mockImplementation(async (url: string) => (answers[url.replace('/sv/', '/en/')] ?? (() => new Response(null, { status: 404 })))()));
@@ -113,8 +114,9 @@ describe('the finished islands', () => {
 
       await press(a.next);
       await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(a.repeatStep));
-      // Weakest first; strong topics, ones without exercises and ones not in the catalogue are left out.
-      expect(hrefs()).toEqual(['T4', 'T5', 'T1'].map((t) => `/${locale}/practice/C/${t}`));
+      // Weakest first. T3 has no exercises, so it has its lesson; T9 is not in the catalogue and T2 is strong.
+      expect(hrefs()).toEqual([`/${locale}/courses/C/lessons/L1`, `/${locale}/practice/C/T4`, `/${locale}/practice/C/T5`]);
+      expect(links()[0]?.textContent).toBe(m.readLesson);
       expect(document.querySelector('.qm-actions a.qm-button')?.getAttribute('href')).toBe(`/${locale}/island/map`);
 
       await press(a.back);
@@ -130,7 +132,42 @@ describe('the finished islands', () => {
       expect(calls('/review')).toHaveLength(1);
     });
 
-    it('does not hold up a review that was already done or cannot be saved', async () => {
+    it('can be done again: a second visit shows the same and is answered in the same way', async () => {
+      const a = archiveMessages('en');
+      for (const visit of [1, 2]) {
+        await showReview();
+        await press(a.step(3, a.repeatStep));
+        expect(text()).toContain('Integrals');
+        expect(calls('/review')).toHaveLength(visit);
+        await act(async () => root.unmount());
+        root = createRoot(document.body.firstElementChild as Element);
+      }
+    });
+
+    it('shows work that gave no XP because of the daily limit, without a zero', async () => {
+      const a = archiveMessages('en');
+      answers[REVIEW] = () =>
+        Response.json({
+          island: { ...island, xp: 0, level: 1, focusMin: 2 },
+          topics: [{ topicId: 'T1', xp: 0, strong: false }, { topicId: 'T2', xp: 0, strong: true }],
+          bySource: [{ source: 'focus.session', count: 1, xp: 0 }, { source: 'planner.item.completed', count: 3, xp: 0 }],
+        });
+      await showReview();
+      expect(text()).not.toContain('0 XP');
+      await press(a.next);
+      expect([...document.querySelectorAll('.qm-island-list li')].map((li) => li.textContent)).toEqual(['3 finished planner items', 'Focus time: 2 min', 'Derivatives', 'LimitsStrong']);
+    });
+
+    it('does not say that all is well when weak topics have nothing to open', async () => {
+      const a = archiveMessages('en');
+      answers['/api/adaptive/v1/mastery'] = () => Response.json({ items: [{ topicId: 'T9', mastery: 0.1 }] });
+      await showReview();
+      await press(a.step(3, a.repeatStep));
+      expect(text()).toContain(a.repeatUnlisted);
+      expect(text()).not.toContain(a.repeatNone);
+    });
+
+    it('does not hold up a review that cannot be saved', async () => {
       const a = archiveMessages('en');
       answers[`${REVIEW}/review`] = () => {
         throw new TypeError('offline');
@@ -282,5 +319,5 @@ it('a week is over at midnight in Stockholm', () => {
 
 it('repeats at most three topics', () => {
   const listed = new Map(['A', 'B', 'C', 'D'].map((id) => [id, { title: id, courseId: 'X' }]));
-  expect(toRepeat(['A', 'B', 'C', 'D'].map((topicId, i) => ({ topicId, mastery: 0.4 - i / 10 })), listed, 'en').map((t) => t.title)).toEqual(['D', 'C', 'B']);
+  expect(toRepeat(['A', 'B', 'C', 'D'].map((topicId, i) => ({ topicId, mastery: 0.4 - i / 10 })), listed, () => [], 'en').map((t) => t.title)).toEqual(['D', 'C', 'B']);
 });

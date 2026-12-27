@@ -101,7 +101,8 @@ export function MapPage({ locale }: { locale: Locale }) {
             <li key={i.weekStart}>
               <a href={reviewHref(locale, i.weekStart)}>{weekName(i.weekStart, locale, m)}</a>
               <span>
-                {m.level(i.level)} · {a.xp(i.xp)}
+                {m.level(i.level)}
+                {i.xp > 0 ? ` · ${a.xp(i.xp)}` : null}
               </span>
             </li>
           ))}

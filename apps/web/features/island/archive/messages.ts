@@ -41,6 +41,8 @@ export interface ArchiveMessages {
   repeat: string;
   repeatLoading: string;
   repeatNone: string;
+  /** There are weak topics, but nothing to link to in this language. */
+  repeatUnlisted: string;
   repeatFailed: string;
   toCourses: string;
 
@@ -99,6 +101,7 @@ const MESSAGES: Record<Locale, ArchiveMessages> = {
     repeat: 'A little practice on these topics gives you the most right now.',
     repeatLoading: 'Finding topics to repeat…',
     repeatNone: 'No topic needs extra practice right now. Go on with your courses when you like.',
+    repeatUnlisted: 'Some of your topics could use more practice, but we have nothing to open for them here. You find all lessons in your courses.',
     repeatFailed: 'We cannot suggest topics right now. You find all practice in your courses.',
     toCourses: 'To the courses',
 
@@ -153,6 +156,7 @@ const MESSAGES: Record<Locale, ArchiveMessages> = {
     repeat: 'Lite övning på de här ämnena ger dig mest just nu.',
     repeatLoading: 'Letar efter ämnen att repetera…',
     repeatNone: 'Inget ämne behöver extra övning just nu. Fortsätt med dina kurser när du vill.',
+    repeatUnlisted: 'Några av dina ämnen behöver mer övning, men vi har inget att öppna för dem här. Alla lektioner finns i dina kurser.',
     repeatFailed: 'Vi kan inte föreslå ämnen just nu. All övning finns i dina kurser.',
     toCourses: 'Till kurserna',
 

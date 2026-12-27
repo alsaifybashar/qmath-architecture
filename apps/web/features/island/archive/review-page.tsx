@@ -8,11 +8,12 @@ import { dashboardMessages } from '../../dashboard/messages';
 import { call } from '../../exercises/api';
 import { catalogPath, coursesHref, isCatalog } from '../../lessons/bundles';
 import { useBundle } from '../../lessons/use-bundle';
+import { useTopicLessons, type TopicLessons } from '../../search/topic-lessons';
 import { layoutOf } from '../layout';
 import { islandMessages, type IslandMessages } from '../messages';
 import { Stage } from '../stage';
 import { archiveMessages, type ArchiveMessages } from './messages';
-import { isOver, mapHref, toRepeat, weekName, type IslandReview, type TopicMastery } from './weeks';
+import { isOver, isWeak, mapHref, toRepeat, weekName, type IslandReview, type TopicMastery } from './weeks';
 
 const LOAD_MS = 10_000;
 
@@ -41,7 +42,8 @@ function Finished({ review: { island, topics: studied }, topics, m, a }: StepPro
       )}
       <p>
         <strong>
-          {m.level(island.level)}, {a.xp(island.xp)}
+          {m.level(island.level)}
+          {island.xp > 0 ? `, ${a.xp(island.xp)}` : null}
         </strong>
         <br />
         {a.finished}
@@ -50,7 +52,7 @@ function Finished({ review: { island, topics: studied }, topics, m, a }: StepPro
   );
 }
 
-/** Only what there was: a line with a zero would be a reproach. */
+/** Only what there was: a zero would be a reproach, also for work that gave no XP because of the daily limit. */
 function Did({ review: { island, bySource }, topics, m, a }: StepProps) {
   const focus = bySource.find((s) => s.source === 'focus.session');
   const lines = [
@@ -66,7 +68,7 @@ function Did({ review: { island, bySource }, topics, m, a }: StepProps) {
         {lines.map(({ id, text, xp }) => (
           <li key={id}>
             <strong>{text}</strong>
-            <span>{a.xp(xp)}</span>
+            {xp > 0 ? <span>{a.xp(xp)}</span> : null}
           </li>
         ))}
       </ul>
@@ -78,8 +80,9 @@ function Did({ review: { island, bySource }, topics, m, a }: StepProps) {
               <li key={t.topicId}>
                 <strong>{t.title}</strong>
                 <span>
-                  {a.xp(t.xp)}
-                  {t.strong ? <span className="qm-island-strong"> · {m.strong}</span> : null}
+                  {t.xp > 0 ? a.xp(t.xp) : null}
+                  {t.xp > 0 && t.strong ? ' · ' : null}
+                  {t.strong ? <span className="qm-island-strong">{m.strong}</span> : null}
                 </span>
               </li>
             ))}
@@ -90,13 +93,22 @@ function Did({ review: { island, bySource }, topics, m, a }: StepProps) {
   );
 }
 
-function Repeat({ mastery, listed, locale, m, a }: { mastery: readonly TopicMastery[] | 'failed' | undefined; listed: Topics | 'failed' | undefined; locale: Locale; m: IslandMessages; a: ArchiveMessages }) {
-  const topics = mastery === 'failed' || listed === 'failed' ? 'failed' : mastery && listed && toRepeat(mastery, listed, locale);
+interface RepeatProps {
+  mastery: readonly TopicMastery[] | 'failed' | undefined;
+  listed: Topics | 'failed' | undefined;
+  lessonsOf: TopicLessons;
+  locale: Locale;
+  m: IslandMessages;
+  a: ArchiveMessages;
+}
+
+function Repeat({ mastery, listed, lessonsOf, locale, m, a }: RepeatProps) {
+  const topics = mastery === 'failed' || listed === 'failed' ? 'failed' : mastery && listed && toRepeat(mastery, listed, lessonsOf, locale);
   if (!topics) return <p role="status">{a.repeatLoading}</p>;
   if (topics === 'failed' || topics.length === 0) {
     return (
       <>
-        <p role="status">{topics === 'failed' ? a.repeatFailed : a.repeatNone}</p>
+        <p role="status">{topics === 'failed' ? a.repeatFailed : Array.isArray(mastery) && mastery.some(isWeak) ? a.repeatUnlisted : a.repeatNone}</p>
         <p>
           <a href={coursesHref(locale)}>{a.toCourses}</a>
         </p>
@@ -110,8 +122,8 @@ function Repeat({ mastery, listed, locale, m, a }: { mastery: readonly TopicMast
         {topics.map((t) => (
           <li key={t.topicId}>
             <strong>{t.title}</strong>
-            <a href={t.href} aria-label={`${m.practise}: ${t.title}`}>
-              {m.practise}
+            <a href={t.href} aria-label={`${t.lesson ? m.readLesson : m.practise}: ${t.title}`}>
+              {t.lesson ? m.readLesson : m.practise}
             </a>
           </li>
         ))}
@@ -133,6 +145,7 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
   const marked = useRef(false);
   const catalog = useBundle(catalogPath(locale), isCatalog);
   const listed = useMemo(() => (catalog.state === 'ok' ? topicsById(catalog.data) : catalog.state === 'loading' ? undefined : 'failed'), [catalog]);
+  const lessonsOf = useTopicLessons(locale, listed instanceof Map && Array.isArray(mastery) && mastery.some((t) => isWeak(t) && listed.get(t.topicId)?.hasExercises === false));
 
   const load = useCallback(() => {
     setReview(undefined);
@@ -203,7 +216,7 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
         <h2 id="review-step" ref={heading} tabIndex={-1}>
           {names[step]}
         </h2>
-        {step === 0 ? <Finished {...props} /> : step === 1 ? <Did {...props} /> : <Repeat mastery={mastery} listed={listed} locale={locale} m={m} a={a} />}
+        {step === 0 ? <Finished {...props} /> : step === 1 ? <Did {...props} /> : <Repeat mastery={mastery} listed={listed} lessonsOf={lessonsOf} locale={locale} m={m} a={a} />}
         <p className="qm-actions">
           {step === 0 ? null : (
             <button type="button" onClick={() => open(step - 1)}>

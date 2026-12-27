@@ -3,6 +3,7 @@ import type { Locale } from '../../../i18n/config';
 import type { Topics } from '../../dashboard/api';
 import { practiceHref } from '../../lessons/bundles';
 import { lastDay, weekNumber } from '../layout';
+import type { TopicLessons } from '../../search/topic-lessons';
 import type { IslandMessages } from '../messages';
 
 type Schemas = GamificationComponents['schemas'];
@@ -26,14 +27,19 @@ export const weekName = (weekStart: string, locale: Locale, m: IslandMessages) =
 export const isOver = (weekStart: string, now = new Date()) =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' }).format(now) > lastDay(weekStart).toISOString().slice(0, 10);
 
-/** The weakest topics that are not strong yet and that the student can practise, weakest first. */
-export function toRepeat(mastery: readonly TopicMastery[], listed: Topics, locale: Locale): { topicId: string; title: string; href: string }[] {
+export const isWeak = (t: TopicMastery) => t.mastery < STRONG;
+
+/** The weakest topics that are not strong yet, weakest first: with practice, or with the first lesson of a topic without exercises. */
+export function toRepeat(mastery: readonly TopicMastery[], listed: Topics, lessonsOf: TopicLessons, locale: Locale): { topicId: string; title: string; href: string; lesson: boolean }[] {
   return mastery
-    .filter((t) => t.mastery < STRONG)
+    .filter(isWeak)
     .sort((a, b) => a.mastery - b.mastery)
     .flatMap(({ topicId }) => {
       const topic = listed.get(topicId);
-      return topic && topic.hasExercises !== false ? [{ topicId, title: topic.title, href: practiceHref(locale, topic.courseId, topicId) }] : [];
+      if (!topic) return [];
+      const lesson = topic.hasExercises === false;
+      const href = lesson ? lessonsOf(topic.courseId, topic.title)[0]?.href : practiceHref(locale, topic.courseId, topicId);
+      return href === undefined ? [] : [{ topicId, title: topic.title, href, lesson }];
     })
     .slice(0, SHOWN);
 }
