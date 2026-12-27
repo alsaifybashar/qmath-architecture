@@ -38,13 +38,27 @@ const moving = <T extends Object3D>(node: T, move: Move): T => {
 /** The side of the sea tile. It is the same at every level, so that the island is seen to grow. */
 export const TILE = 9;
 /** Turns a corner of the tile to the first camera. */
-const TILE_TURN = FIRST_AZIMUTH + Math.PI / 4;
+export const TILE_TURN = FIRST_AZIMUTH + Math.PI / 4;
 const PEDESTAL = 0.75;
+/** How much wider the rings of water get. */
+const BREATH = 0.012;
 /** A part with an outline of its own. */
 const own = <T extends Object3D>(node: T): T => {
   node.userData['own'] = true;
   return node;
 };
+
+/** Makes a ring of water smaller where it would reach over the edge of the tile, also at its widest. */
+function fitTile<T extends BufferGeometry>(geometry: T): T {
+  const p = geometry.getAttribute('position');
+  let reach = 0;
+  for (let i = 0; i < p.count; i++) {
+    const [x, z] = [p.getX(i), p.getZ(i)];
+    reach = Math.max(reach, Math.abs(x * Math.cos(TILE_TURN) - z * Math.sin(TILE_TURN)), Math.abs(x * Math.sin(TILE_TURN) + z * Math.cos(TILE_TURN)));
+  }
+  const f = Math.min(1, (TILE / 2 - 0.1) / (reach * (1 + BREATH)));
+  return geometry.scale(f, 1, f);
+}
 
 /** An uneven coastline. */
 function coast<T extends BufferGeometry>(geometry: T, seed: number): T {
@@ -398,8 +412,8 @@ export function buildIsland({ biome, radius, seed, objects }: Layout, materials:
   tile.rotation.y = TILE_TURN;
   // Two rings of lighter water breathe a little.
   const ring = (size: number, y: number, light: number, phase: number) =>
-    moving(terrain(TERRAIN.sea, mesh(coast(new CircleGeometry(radius * size, 90).rotateX(-Math.PI / 2), seed + phase), shade(light), 0, y, 0, 0, 'water')), (node, now) => {
-      node.scale.x = node.scale.z = 1 + Math.sin(now / 1300 + phase) * 0.012;
+    moving(terrain(TERRAIN.sea, mesh(fitTile(coast(new CircleGeometry(radius * size, 90).rotateX(-Math.PI / 2), seed + phase)), shade(light), 0, y, 0, 0, 'water')), (node, now) => {
+      node.scale.x = node.scale.z = 1 + Math.sin(now / 1300 + phase) * BREATH;
     });
   old.add(tile, ring(1.27, -0.505, 1.22, 0.4), ring(1.17, -0.5, 1.6, 0));
   const fresh = group();

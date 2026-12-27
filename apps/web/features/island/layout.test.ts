@@ -1,8 +1,8 @@
-import { Mesh } from 'three';
+import { Mesh, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BIOMES, MAX_LEVEL, daysLeft, layoutOf, timeOfDay, weekNumber, type Biome, type Island, type Landmark, type Layout } from './layout';
 import { Materials } from './pixel-art';
-import { buildIsland } from './shapes';
+import { TILE, TILE_TURN, buildIsland, type Move } from './shapes';
 
 const topicsOf = (n: number): Island['topics'] => Array.from({ length: n }, (_, i) => ({ topicId: `01JTOPIC${String(i * 7).padStart(4, '0')}`, xp: 10 * (n - i), strong: i === 1 }));
 const island = (biome: Biome, n = 5) => ({ biome, weekStart: '2026-12-28', topics: topicsOf(n) });
@@ -25,9 +25,6 @@ describe('layoutOf', () => {
       for (const o of objects) if (o !== t) expect(Math.hypot(o.x - t.x, o.z - t.z)).toBeGreaterThan(Math.min(o.size, t.size) + 0.2);
     }
 
-    // Nothing reaches over the edge of the sea tile, however it is turned.
-    for (const o of objects) expect(Math.hypot(o.x, o.z)).toBeLessThan(4.5);
-
     const { old } = buildIsland(layout, new Materials(), true);
     let draws = 0;
     old.traverse((node) => {
@@ -36,6 +33,42 @@ describe('layoutOf', () => {
     expect(draws).toBeGreaterThan(3);
     expect(draws).toBeLessThanOrEqual(150);
   });
+
+  /** How far the drawn shapes reach from the middle, along the sides of the sea tile. The beam of light may leave it. */
+  const reachOf = (root: Object3D, materials: Materials) => {
+    let reach = 0;
+    const point = new Vector3();
+    const up = new Vector3(0, 1, 0);
+    root.updateMatrixWorld(true);
+    root.traverse((node) => {
+      if (!(node instanceof Mesh) || node.material === materials.beam) return;
+      const position = (node as Mesh).geometry.getAttribute('position');
+      for (let i = 0; i < position.count; i++) {
+        point.fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld).applyAxisAngle(up, -TILE_TURN);
+        reach = Math.max(reach, Math.abs(point.x), Math.abs(point.z));
+      }
+    });
+    return reach;
+  };
+
+  it.each(cases)('keeps %s at level %i on the sea tile in every week, also while it moves', (biome, level) => {
+    const materials = new Materials();
+    for (let week = 0; week < 12; week++) {
+      // Weeks far apart, so that also the coast differs.
+      const weekStart = new Date(Date.UTC(2026, 11, 28 + week * 35)).toISOString().slice(0, 10);
+      const { old } = buildIsland(layoutOf({ ...island(biome, week), weekStart }, level), materials, true);
+      const movers: [Object3D, Move][] = [];
+      old.traverse((node) => {
+        const move = node.userData['move'] as Move | undefined;
+        if (move) movers.push([node, move]);
+      });
+      // A quarter of the slowest breath each time.
+      for (const now of [0, 2042, 4084, 6126]) {
+        for (const [node, move] of movers) move(node, now, 0.5);
+        expect(reachOf(old, materials), weekStart).toBeLessThanOrEqual(TILE / 2 + 1e-6);
+      }
+    }
+  }, 60_000);
 
   it('adds buildings with the level', () => {
     const kinds = (level: number) => layoutOf(island('tropical'), level).objects.map((o) => o.kind);

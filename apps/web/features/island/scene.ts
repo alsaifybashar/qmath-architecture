@@ -187,6 +187,7 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
   view.addEventListener(
     'pointerdown',
     (e) => {
+      if (e.button !== 0) return;
       pointers.set(e.pointerId, e);
       if (pointers.size === 1) moved = 0;
       gap = 0;
@@ -199,6 +200,8 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
     (e) => {
       const before = pointers.get(e.pointerId);
       if (!before) return;
+      // The button was let go where no pointerup came from, as in a menu.
+      if (e.pointerType === 'mouse' && e.buttons === 0) return void pointers.delete(e.pointerId);
       pointers.set(e.pointerId, e);
       const dx = e.clientX - before.clientX;
       const dy = e.clientY - before.clientY;

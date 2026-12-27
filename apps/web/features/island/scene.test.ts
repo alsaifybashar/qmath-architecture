@@ -131,11 +131,11 @@ describe('createScene', () => {
     for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '-']) expect(changes(() => fire('keydown', { key })), key).toBe(true);
     expect(fire('keydown', { key: 'Tab' })).toBe(false);
     expect(changes(() => {
-      fire('pointerdown', { pointerId: 1, clientX: 100, clientY: 100 });
+      fire('pointerdown', { pointerId: 1, button: 0, clientX: 100, clientY: 100 });
       fire('pointermove', { pointerId: 1, clientX: 160, clientY: 100 });
     })).toBe(true);
     expect(changes(() => {
-      fire('pointerdown', { pointerId: 2, clientX: 300, clientY: 100 });
+      fire('pointerdown', { pointerId: 2, button: 0, clientX: 300, clientY: 100 });
       fire('pointermove', { pointerId: 2, clientX: 310, clientY: 100 });
       fire('pointermove', { pointerId: 2, clientX: 400, clientY: 100 });
     })).toBe(true);
@@ -158,13 +158,42 @@ describe('createScene', () => {
     run(1);
     const [, x = 0, y = 0] = (/translate\(([\d.]+)px, ([\d.]+)px\)/.exec(label()) ?? []).map(Number);
     const click = (clientX: number, clientY: number) => {
-      fire('pointerdown', { pointerId: 1, clientX, clientY });
+      fire('pointerdown', { pointerId: 1, button: 0, clientX, clientY });
       fire('pointerup', { pointerId: 1, clientX, clientY });
     };
     click(x, y + 30);
     expect(onPick).toHaveBeenLastCalledWith(landmark?.topicId);
     click(5, 5);
     expect(onPick).toHaveBeenLastCalledWith(undefined);
+    scene.dispose();
+  });
+
+  it('leaves the other mouse buttons alone', () => {
+    calm = true;
+    const scene = open();
+    run(1);
+    const before = label();
+    for (const button of [1, 2]) {
+      fire('pointerdown', { pointerId: 1, pointerType: 'mouse', button, buttons: 2, clientX: 100, clientY: 100 });
+      fire('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 2, clientX: 160, clientY: 100 });
+      fire('pointerup', { pointerId: 1, pointerType: 'mouse', button, buttons: 0, clientX: 160, clientY: 100 });
+    }
+    run(1);
+    expect(label()).toBe(before);
+    expect(onPick).not.toHaveBeenCalled();
+    scene.dispose();
+  });
+
+  it('stops turning when the button was let go unseen', () => {
+    calm = true;
+    const scene = open();
+    run(1);
+    const before = label();
+    fire('pointerdown', { pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: 100, clientY: 100 });
+    fire('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 0, clientX: 160, clientY: 100 });
+    fire('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 0, clientX: 260, clientY: 100 });
+    run(1);
+    expect(label()).toBe(before);
     scene.dispose();
   });
 

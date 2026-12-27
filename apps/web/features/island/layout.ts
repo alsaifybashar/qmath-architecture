@@ -106,7 +106,7 @@ function landmarks(topics: Island['topics'], radius: number, taken: readonly Isl
 /** Everything on the island at `level`, which can be an earlier one of the same week. The same input gives the same island. */
 export function layoutOf({ biome, topics, weekStart }: Pick<Island, 'biome' | 'topics' | 'weekStart'>, level: number): Layout {
   const seed = Math.floor(Date.parse(weekStart) / (7 * DAY_MS));
-  const radius = 2.6 + 0.13 * level;
+  const radius = 2.62 + 0.09 * level;
   const theme = BIOMES[biome];
   const objects: IslandObject[] = [];
   const build = (kind: Building['kind'], degrees: number, distance: number, size: number) => objects.push({ kind, id: kind, size, ...polar(radius, degrees, distance) });
@@ -114,7 +114,8 @@ export function layoutOf({ biome, topics, weekStart }: Pick<Island, 'biome' | 't
   objects.push({ kind: theme.peak, id: 'peak', size: 0.95, height: 0.85 + level * 0.16, ...polar(radius, 280, 0.68) });
   if (level >= 2) build('camp', 70, 0.16, 0.4);
   if (level >= 4) objects.push({ kind: 'house', id: 'cabin', size: 0.5, scale: 0.6, level: 1, ...polar(radius, 245, 0.8) });
-  if (level >= 5) build('dock', 45, 1.1, 0.5);
+  // Towards the near corner of the sea, where there is room for the boat.
+  if (level >= 5) build('dock', FRONT, 1.1, 0.5);
   if (level >= 6) build('mill', 200, 0.85, 0.5);
   if (level >= 7) build('lighthouse', -10, 0.95, 0.5);
   objects.push(...landmarks(topics, radius, objects, seed));
