@@ -113,6 +113,21 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
   git grep -n "readVariables(" <commit> -- apps/admin/features/cms/actions.ts
   ```
 
+- **Do not save a question with hints** in the admin app while `qmath-admin-prod` runs a version older than LRN-05: the save drops the hints, without a message. No output and no error from this line means that the version is older:
+
+  ```sh
+  git grep -n "HINT_FIELDS" <commit> -- apps/admin/features/cms/actions.ts
+  ```
+
+  This query lists the questions whose newest version has hints. It only reads.
+
+  ~~~sql
+  select question_id, version, stem ->> 'en' as question
+    from (select distinct on (question_id) * from content.questions order by question_id, version desc) q
+   where hints is not null
+   order by question_id;
+  ~~~
+
 ### Erasure events after a rollback to a version before LRN-31
 
 - **Trigger:** the app was rolled back to a version before LRN-31, and a newer version is live again. To check the version, take the commit of the deployment that was live during the rollback (its `deploy` run) and run the line below. No output and no error means that this step is needed. The database cannot tell: a rollback leaves the migration in place.

@@ -440,6 +440,8 @@ export async function saveQuestion(_previous: QuestionState, formData: FormData)
     stem: { en: field(formData, 'stemEn').trim(), sv: field(formData, 'stemSv').trim() },
     solution: { en: field(formData, 'solutionEn'), sv: field(formData, 'solutionSv') },
   };
+  // The page was opened before it had the fields. A save would remove the hints that a colleague has written since.
+  if (!showing && !creating && !formData.has('hintEn1')) return { error: 'PAGE_OUTDATED' };
   // Without the empty ones at the end only, so that the route's refusal of one in between names its field.
   const hints = HINT_FIELDS.map((h) => ({ en: field(formData, h.en).trim(), sv: field(formData, h.sv).trim() }));
   while (hints.at(-1)?.en === '' && hints.at(-1)?.sv === '') hints.pop();

@@ -13,11 +13,14 @@ import { Markdown } from '../exams/stem';
 import { watchXp } from '../island/focus/store';
 import { CrossIcon, TickIcon } from '../lessons/icons';
 import { me } from '../lessons/save-queue';
-import { clearOthers } from '../practice/practice-set';
+import { clearOthers, practiceApi } from '../practice/practice-set';
 import { Contained } from './contained';
 import { nextDraw } from './draws';
 import { changedQuestion, drawnOf, exercisesApi, isGrading, latestAttempts, opensAtOnce, pollAttempt, resume, shownOf, withRetry, type Attempt, type Drawn, type Exercise, type Shown } from './api';
 import { exerciseMessages, problemText, resultLine, type ExerciseMessages } from './messages';
+
+/** The part of a draw that names the version of its question (api.md §4.3). */
+const versionOf = (draw: string | undefined) => draw?.split('.')[0];
 
 interface Check {
   busy?: boolean;
@@ -99,6 +102,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const asks = useRef(0);
   const text = useRef<HTMLDivElement>(null);
   const [focusText, setFocusText] = useState(0);
+  const [hints, setHints] = useState(exercise.hints ?? []);
   // New numbers leave them open: a hint is the same for all numbers.
   const [opened, setOpened] = useState(0);
   const newest = useRef<HTMLDivElement>(null);
@@ -123,6 +127,18 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   function showQuestion(next: Question) {
     onScreen.current = next;
     setQuestion(next);
+  }
+
+  /** Puts `next` in the place of the question on screen. A new version of the question can have other hints. */
+  function replaceQuestion(next: Question) {
+    if (next.draw === undefined || versionOf(next.draw) !== versionOf(onScreen.current?.draw)) {
+      setHints([]);
+      setOpened(0);
+      void practiceApi.exercises([exercise.exerciseId]).then((got) => {
+        if (got.ok) setHints(got.body.items[0]?.hints ?? []);
+      });
+    }
+    showQuestion(next);
   }
 
   /** The next draw. Undefined when something else came first: another question, or an answer. */
@@ -156,7 +172,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     setDraft({ text: '' });
     setExplain(false);
     setCheck({});
-    showQuestion(drawn);
+    replaceQuestion(drawn);
     setFocusText((n) => n + 1);
   }
 
@@ -252,7 +268,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     // What was typed stays, now as an answer to this question. Only the student sends it.
     typed.current = { ...(typed.current ?? draft), draw: next.draw };
     setDraft(typed.current);
-    showQuestion(next);
+    replaceQuestion(next);
     setCheck({ changed: true });
   }
 
@@ -303,7 +319,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
             {e.retry}
           </button>
         ) : null}
-        {waiting ? null : <Hints hints={exercise.hints ?? []} opened={opened} newest={newest} onOpen={() => setOpened((n) => n + 1)} m={m} />}
+        {waiting ? null : <Hints hints={hints} opened={opened} newest={newest} onOpen={() => setOpened((n) => n + 1)} m={m} />}
         {waiting ? null : (
         <form onSubmit={(event) => void submit(event)} onBlur={() => setExplain(unreadable(draft))}>
           <AnswerInput

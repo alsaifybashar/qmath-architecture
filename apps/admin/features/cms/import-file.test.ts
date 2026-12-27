@@ -339,7 +339,9 @@ describe('hints', () => {
   it.each([
     ['one language', [KEY, 'Hint 1 (sv): Tips'], ['1 missingField']],
     ['the first one left out', [KEY, ...hint(2)], ['1 missingField', '1 missingField']],
-    ['a fourth', [KEY, ...hint(4)], ['7 unknownField', '8 unknownField']],
+    ['a fourth', [KEY, ...hint(4)], ['7 hintNumber', '8 hintNumber']],
+    ['a fourth without a language', [KEY, 'Hint 4: Tips'], ['7 hintNumber']],
+    ['a tenth', [KEY, ...hint(10)], ['7 hintNumber', '8 hintNumber']],
     ['no language', [KEY, 'Hint 1: Tips'], ['7 needsLanguage']],
     ['bold', [KEY, '**Hint 1 (sv):** Tips'], ['7 misspeltField']],
     ['no colon', [KEY, 'Hint 1 (sv) Tips'], ['7 misspeltField']],

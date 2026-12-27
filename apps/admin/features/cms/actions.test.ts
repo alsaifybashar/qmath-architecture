@@ -440,7 +440,7 @@ describe('saveQuestion', () => {
   const COURSE = '01JTESTCMSC0VRSE0000000001';
   const fields = {
     type: 'numeric', stemEn: ' 2+2? ', stemSv: '2+2?', answerKey: '4', tolerance: '0.5', units: '', symbolicForm: '', rubric: '',
-    solutionEn: 'Add: $2+2=4$', solutionSv: 'Addera: $2+2=4$',
+    solutionEn: 'Add: $2+2=4$', solutionSv: 'Addera: $2+2=4$', hintEn1: '',
   };
   const written = { type: 'numeric', stem: { en: '2+2?', sv: '2+2?' }, answerKey: 4, solution: { en: 'Add: $2+2=4$', sv: 'Addera: $2+2=4$' }, tolerance: 0.5 };
 
@@ -463,6 +463,12 @@ describe('saveQuestion', () => {
     expect(calls[0]).toEqual({ path: `/cms/courses/${COURSE}/exercises`, init: { method: 'POST', body: { ...written, lessonId: LESSON, position: 2 } }, params: { courseId: COURSE } });
     await expect(saveQuestion({}, form({ ...fields, questionId: ID, lessonId: LESSON, position: '0' }))).rejects.toThrow('done=question');
     expect(calls[1]?.init.body).toEqual({ ...written, lessonId: LESSON, position: 0 });
+  });
+
+  it('saves nothing from a page without the fields for hints', async () => {
+    const { hintEn1: _, ...old } = fields;
+    await expect(saveQuestion({}, form({ ...old, questionId: ID }))).resolves.toEqual({ error: 'PAGE_OUTDATED' });
+    expect(calls).toEqual([]);
   });
 
   it('sends the hints in both languages, leaves out the empty ones at the end, and names the field of a refused one', async () => {

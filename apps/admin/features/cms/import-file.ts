@@ -44,6 +44,7 @@ const en = {
   unknownField: 'There is no field "{name}" here. Check the spelling, or reword the line if it is part of a text.',
   duplicateField: '"{name}:" is already in this section. Remove one, or reword the line if it is part of a text.',
   misspeltField: 'Did you mean the field "{name}:"? Write it exactly so, with a colon. If the line is part of a text, reword it.',
+  hintNumber: 'A question has at most three hints: "Hint 1", "Hint 2" and "Hint 3". Remove this one, or reword the line if it is part of a text.',
   hintPlaceholder: 'A hint cannot hold {{...}}, because it is shown before the random numbers are drawn. Write it without them.',
   afterSolution: '"{name}:" comes after a solution. Move it above the solutions, or reword the line if it is part of the text.',
   needsLanguage: 'Write "{name} (sv):" or "{name} (en):". If the line is part of a text, reword it.',
@@ -98,6 +99,7 @@ const sv: Record<ImportErrorKey, string> = {
   unknownField: 'Det finns inget fält "{name}" här. Kontrollera stavningen, eller formulera om raden om den hör till en text.',
   duplicateField: '"{name}:" finns redan i sektionen. Ta bort det ena, eller formulera om raden om den hör till en text.',
   misspeltField: 'Menade du fältet "{name}:"? Skriv det exakt så, med kolon. Formulera om raden om den hör till en text.',
+  hintNumber: 'En fråga har högst tre ledtrådar: "Hint 1", "Hint 2" och "Hint 3". Ta bort den här, eller formulera om raden om den hör till en text.',
   hintPlaceholder: 'En ledtråd kan inte innehålla {{...}}, eftersom den visas innan slumptalen dras. Skriv den utan dem.',
   afterSolution: '"{name}:" står efter en lösning. Flytta det till före lösningarna, eller formulera om raden om den hör till texten.',
   needsLanguage: 'Skriv "{name} (sv):" eller "{name} (en):". Formulera om raden om den hör till en text.',
@@ -212,10 +214,12 @@ function distance(a: string, b: string): number {
 /** Optional, so a file without them is complete, and a line that is wrongly read as one or not read as one goes unseen. */
 const OPTIONAL = [RANDOM, 'Options', 'Tolerance', 'Units'];
 
+/** The number in `Hint 1: ...`, `**Hint 1 (sv):**` or `Hint 1 sv:`. A solution may say "Hint: ...". */
+const hintNumber = (line: string) => /^[\s*_]*hints?\s*(\d+)/iu.exec(line)?.[1];
+
 /** The optional field that a line such as `Tolerence: 0.1`, `**Unit:** m` or `Tolerance = 0.1` probably means. */
 function almostField(line: string): string | undefined {
-  // As `Hint 1: ...`, `**Hint 1 (sv):**` or `Hint 1 sv:`. A solution may say "Hint: ...".
-  const hint = /^[\s*_]*hints?\s*(\d)/iu.exec(line)?.[1];
+  const hint = hintNumber(line);
   if (hint !== undefined) return `Hint ${hint} (sv)`;
   const [, word, sign] = /^[\s*_]*(\p{L}[\p{L}\s]*?)\s*(?:\([^)]*\))?[\s*_]*([:=：]|(?=\.?\d))/u.exec(line) ?? [];
   if (word === undefined) return undefined;
@@ -279,6 +283,9 @@ function split(text: string, report: Report): Section[] {
       // There the line is more likely a sentence of the solution, and it would change how answers are graded.
       else if ((OPTIONAL.includes(name) || HINT_FIELDS.includes(name)) && (section.fields.has('Solution (sv)') || section.fields.has('Solution (en)'))) report(line, 'afterSolution', { name });
       else section.fields.set(name, field);
+    } else if (isQuestion && hintNumber(visible(raw)) !== undefined && !HINTS.includes(`Hint ${hintNumber(visible(raw))}`)) {
+      report(line, 'hintNumber');
+      field = { line, lines: [] };
     } else if (label !== undefined && (field === undefined || label.endsWith(')'))) {
       report(line, 'unknownField', { name: label });
       field = { line, lines: [] };

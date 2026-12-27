@@ -9,6 +9,8 @@ import { ExerciseItem } from './views';
 const m = exerciseMessages('en');
 let root: Root;
 let draws: number;
+/** The version of the question that exams and content have, and that its hint names. */
+let version: number;
 const section = () => document.querySelector('.qm-exercise') as HTMLElement;
 const button = (name: string) => [...section().querySelectorAll('button')].find((b) => b.textContent === name);
 const hints = () => [...section().querySelectorAll('.qm-exercise-hint')].map((h) => h.textContent);
@@ -27,9 +29,12 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   localStorage.clear();
   draws = 0;
+  version = 1;
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url.includes('/exercise-draws')) return Response.json({ items: [{ exerciseId: 'E', draw: `1.${++draws}`, stem: `Number ${draws}` }] });
-    if (init?.method === 'POST') return Response.json({ exerciseId: 'E', status: 'GRADED', correct: true, solution: 'S', draw: `1.${draws}`, stem: `Number ${draws}` });
+    if (url.includes('/exercise-draws')) return Response.json({ items: [{ exerciseId: 'E', draw: `${version}.${++draws}`, stem: `Number ${draws}` }] });
+    if (url.includes('/content/v1/exercises')) return Response.json({ items: [{ exerciseId: 'E', type: 'numeric', stem: '', randomNumbers: true, hints: [`Of version ${version}`] }] });
+    if (init?.method === 'POST' && !String(init.body).includes(`"${version}.`)) return Response.json({ code: 'CONFLICT', extra: { draw: `${version}.${++draws}`, stem: `Number ${draws}` } }, { status: 409 });
+    if (init?.method === 'POST') return Response.json({ exerciseId: 'E', status: 'GRADED', correct: true, solution: 'S', draw: `${version}.${draws}`, stem: `Number ${draws}` });
     return Response.json({ items: [] });
   });
 });
@@ -65,14 +70,30 @@ describe('hints', () => {
     expect([...section().querySelectorAll('button')].map((b) => b.textContent)).toEqual([m.check]);
   });
 
-  it('stay open when the student asks for new numbers', async () => {
-    await mount({ stem: '', randomNumbers: true, hints: ['One', 'Two'] });
-    await click('Show hint 1 of 2');
-    const field = section().querySelector('input') as HTMLInputElement;
-    await act(async () => {
+  const type = () =>
+    act(async () => {
+      const field = section().querySelector('input') as HTMLInputElement;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, '1');
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
+
+  it.each(['the answer', 'new numbers'])('give way to those of a new version that comes with %s', async (from) => {
+    await mount({ stem: '', randomNumbers: true, hints: ['Of version 1'] });
+    await click('Show hint 1 of 1');
+    await type();
+    if (from === 'new numbers') await click(m.check);
+    version = 2;
+    await click(from === 'new numbers' ? m.newNumbers : m.check);
+    expect(section().textContent).toContain('Number 2');
+    expect(hints()).toEqual([]);
+    await click('Show hint 1 of 1');
+    expect(hints()).toEqual([expect.stringMatching(/^Hint 1Of version 2/)]);
+  });
+
+  it('stay open when the student asks for new numbers', async () => {
+    await mount({ stem: '', randomNumbers: true, hints: ['One', 'Two'] });
+    await click('Show hint 1 of 2');
+    await type();
     await click(m.check);
     await click(m.newNumbers);
     expect(section().textContent).toContain('Number 2');
