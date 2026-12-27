@@ -83,10 +83,11 @@
   white-space: nowrap;
 }
 
-/* The name of a month that begins at the right edge goes to the left. */
+/* The name of a month that begins at the right edge goes to the left. Still without a width: one wide column would widen all 53. */
 .qm-progress-week > :not([role]):nth-last-child(-n + 2) {
+  display: flex;
+  justify-content: flex-end;
   justify-self: end;
-  width: auto;
 }
 
 .qm-progress-week > :first-child:first-child {

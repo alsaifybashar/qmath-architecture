@@ -14,6 +14,8 @@ export interface ProgressMessages {
   focus: string;
   noStudy: string;
   heatmap: string;
+  /** After `heatmap`, when there is a table. */
+  sameInTable: string;
   legend: string;
   dayValues: (date: string, xp: number, focus: string) => string;
   dayEmpty: (date: string) => string;
@@ -45,7 +47,8 @@ const MESSAGES: Record<Locale, ProgressMessages> = {
     metric: 'Show',
     focus: 'Focus time',
     noStudy: 'No study days yet. The first lesson, exercise or focus session puts a mark in the calendar.',
-    heatmap: 'Study days of the last 53 weeks. Left and right move a week, up and down a day. The table below has the same numbers.',
+    heatmap: 'Study days of the last 53 weeks. Left and right move a week, up and down a day.',
+    sameInTable: 'The table below has the same numbers.',
     legend: 'A larger square is more:',
     dayValues: (date, xp, focus) => `${date}: ${xp} XP, ${focus} focus time`,
     dayEmpty: (date) => `${date}: no study`,
@@ -75,7 +78,8 @@ const MESSAGES: Record<Locale, ProgressMessages> = {
     metric: 'Visa',
     focus: 'Fokustid',
     noStudy: 'Inga studiedagar än. Den första lektionen, övningen eller fokusstunden sätter ett märke i kalendern.',
-    heatmap: 'Studiedagar under de senaste 53 veckorna. Vänster och höger flyttar en vecka, upp och ner en dag. Tabellen nedanför har samma siffror.',
+    heatmap: 'Studiedagar under de senaste 53 veckorna. Vänster och höger flyttar en vecka, upp och ner en dag.',
+    sameInTable: 'Tabellen nedanför har samma siffror.',
     legend: 'En större ruta är mer:',
     dayValues: (date, xp, focus) => `${date}: ${xp} XP, ${focus} fokustid`,
     dayEmpty: (date) => `${date}: inga studier`,

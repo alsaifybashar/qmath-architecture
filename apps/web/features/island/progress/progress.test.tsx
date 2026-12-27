@@ -79,6 +79,7 @@ describe('the progress page', () => {
     expect(cell('2028-02-29')?.getAttribute('aria-label')).toBe(m.dayValues(locale === 'en' ? 'Tuesday, February 29, 2028' : 'tisdag 29 februari 2028', 22, '0 min'));
     expect(cell('2028-02-28')?.getAttribute('aria-label')).toBe(m.dayEmpty(locale === 'en' ? 'Monday, February 28, 2028' : 'måndag 28 februari 2028'));
     expect(all('tbody tr').map((r) => [...r.querySelectorAll('td')].map((d) => d.textContent))).toEqual([['22', '0 min'], ['0', '1 h 30 min'], ['40', '25 min']]);
+    expect(document.querySelector('[role="grid"]')?.getAttribute('aria-label')).toBe(`${m.heatmap} ${m.sameInTable}`);
     expect(text()).toContain('2028');
   });
 
@@ -130,6 +131,7 @@ describe('the progress page', () => {
     await show();
     for (const part of [m.noStudy, m.noTopics, m.noStrength]) expect(text()).toContain(part);
     expect(document.querySelector('table')).toBeNull();
+    expect(document.querySelector('[role="grid"]')?.getAttribute('aria-label')).toBe(m.heatmap);
     expect(all('[role="gridcell"][data-step="0"]')).toHaveLength(52 * 7 + 3);
   });
 
@@ -144,6 +146,27 @@ describe('the progress page', () => {
     await press(islandMessages('en').retry);
     expect(text()).not.toContain(m.strengthFailed);
     expect(rows(m.strengthHeading)).toHaveLength(3);
+  });
+
+  it('says that it loads again, and only the newest answer counts', async () => {
+    const m = progressMessages('en');
+    const good = answers[MASTERY];
+    answers[MASTERY] = () => new Response(null, { status: 500 });
+    await show();
+    const waiting: ((response: Response) => void)[] = [];
+    vi.mocked(fetch).mockImplementation(() => new Promise((resolve) => waiting.push(resolve)));
+    const again = all('button').find((b) => b.textContent === islandMessages('en').retry);
+    await act(async () => {
+      again?.click();
+      again?.click();
+    });
+    expect(text()).toContain(m.loading);
+    expect(text()).not.toContain(m.strengthFailed);
+    expect(waiting).toHaveLength(2);
+    await act(async () => waiting[1]?.(good?.() as Response));
+    await act(async () => waiting[0]?.(new Response(null, { status: 500 })));
+    expect(rows(m.strengthHeading)).toHaveLength(3);
+    expect(text()).not.toContain(m.strengthFailed);
   });
 
   it('shows the strength when the days cannot be read or gamification is in maintenance', async () => {

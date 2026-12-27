@@ -53,7 +53,7 @@ export function Heatmap({ days, today, metric, locale, m }: { days: readonly Stu
               return <span key={week}>{begins ? `${month(begins)}${begins.endsWith('-01-01') ? ` ${begins.slice(0, 4)}` : ''}` : null}</span>;
             })}
           </div>
-          <div role="grid" aria-label={m.heatmap} onKeyDown={move}>
+          <div role="grid" aria-label={days.length === 0 ? m.heatmap : `${m.heatmap} ${m.sameInTable}`} onKeyDown={move}>
             {Array.from({ length: 7 }, (_, row) => (
               <div role="row" key={row} className="qm-progress-week">
                 <span aria-hidden="true">{shortDay(addDays(first, row))}</span>

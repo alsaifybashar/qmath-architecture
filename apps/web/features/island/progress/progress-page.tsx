@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { isAvailable } from '../../../components/shell/client-config';
 import { ModuleGate } from '../../../components/shell/module-gate';
 import { shellMessages } from '../../../components/shell/messages';
@@ -28,8 +28,14 @@ type NameOf = (topicId: string) => string;
 /** One read that can fail on its own. Not sent while the module is in maintenance. */
 function useAnswer<T extends object>(path: string, on: boolean): [Answer<T>, () => void] {
   const [answer, setAnswer] = useState<Answer<T>>();
+  const newest = useRef(0);
   const load = useCallback(() => {
-    if (on) void call<T>(path, { signal: AbortSignal.timeout(LOAD_MS) }).then((r) => setAnswer(r.ok ? r.body : loadFailure(r.problem.status)));
+    if (!on) return;
+    const request = ++newest.current;
+    setAnswer(undefined);
+    void call<T>(path, { signal: AbortSignal.timeout(LOAD_MS) }).then((r) => {
+      if (request === newest.current) setAnswer(r.ok ? r.body : loadFailure(r.problem.status));
+    });
   }, [path, on]);
   useEffect(load, [load]);
   return [answer, load];
