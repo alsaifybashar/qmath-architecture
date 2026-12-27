@@ -16,7 +16,7 @@ Roles: **owner** = platform owner (primary on-call); **backup** = backup operato
 | RB-04 | Secret rotation | 90-day schedule, staff change, suspected leak (with RB-10) | |
 | RB-05 | GDPR erasure ledger replay | After any restore, before cut-over | |
 | RB-06 | AI cap override | AI spend ladder blocks a legitimate need, or spend must stop now | ✔ |
-| RB-07 | Dead-letter re-drive and event replay | Dead-letter queue non-empty, consumer bug fixed | |
+| RB-07 | Dead-letter re-drive and event replay | Dead-letter queue non-empty, outbox or job stuck, consumer bug fixed | |
 | RB-08 | Bedrock outage or throttling | Breaker open, Bedrock 5xx or throttle alerts | |
 | RB-09 | Personal-data breach | Suspected unauthorised access to personal data | |
 | RB-10 | Credential or secret exposure | Secret in a commit, log or screenshot; vendor leak notice | |
@@ -131,14 +131,16 @@ The full procedure is [rb-03-deploy-rollback.md](rb-03-deploy-rollback.md); step
 
 ## RB-07 Dead-letter re-drive and event replay
 
-- **Trigger:** any `{module}_events_dlq` or internal dead-letter queue is non-empty; a consumer bug was fixed and missed events must be re-applied.
-- **Diagnosis:** `GET /admin/v1/ops/dlqs`; read sample messages and the consumer's Sentry errors. Fix the cause first.
+The full procedure is [rb-07-dead-letters.md](rb-07-dead-letters.md), with SQL blocks for the Supabase SQL editor.
+
+- **Trigger:** a dead-letter queue is not empty; events wait in an outbox; a scheduled job did not run; a consumer bug is fixed and missed events must be applied again.
+- **Diagnosis:** list the dead letters by queue, type and reason, the outboxes with events that wait, or the last runs of the jobs. Find the error in the Vercel logs and fix the cause first.
 - **Actions:**
-  1. Re-drive: `POST /admin/v1/ops/dlqs/{queue}/redrive` (step-up) moves messages back to the source queue. Deferred exercise checks and exam answers (`exams_symbolic`) older than 7 d are already `NOT_GRADED` and do not regrade on re-drive.
-  2. Replay from the outbox: `POST /admin/v1/ops/event-replays {from, to, sources[], consumers[]}` (step-up). Replayed messages carry `replay-name`, so consumers skip external side effects.
+  1. Put the messages of one queue back. Emails in `notifications_email` are really sent, however old they are.
+  2. Replay events from the outbox (30 days). A replay sends no email.
   3. Watch the queue drain and the dead-letter queue stay empty.
-- **Rollback:** none; consumers are idempotent. Stop a replay by deleting its remaining messages from the target queue.
-- **Escalation:** owner → module owner.
+- **Rollback:** none for messages that were put back; a replay can be stopped.
+- **Escalation:** owner → backup; the DPO when an erasure cannot be finished.
 
 ## RB-08 Bedrock outage or throttling
 

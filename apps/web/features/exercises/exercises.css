@@ -13,6 +13,7 @@
   border: 1px solid var(--qm-hairline);
   border-radius: var(--qm-radius-lg);
   background: var(--qm-glass);
+  overflow-wrap: break-word;
 }
 
 .qm-exercise h3 {
@@ -25,7 +26,11 @@
   margin-bottom: 0;
 }
 
-.qm-exercise .katex-display {
+.qm-exercise > button {
+  margin-top: var(--qm-space-3);
+}
+
+.qm-exercise :is(.katex-display, pre) {
   overflow: auto hidden;
 }
 
