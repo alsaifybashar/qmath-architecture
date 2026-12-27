@@ -1713,11 +1713,11 @@ tasks:
     description: >
       Since LRN-04d a saved practice set and the review also keep the text of a question with random numbers, and an unsent answer is kept with the number of its draw. The page on cookies names results, feedback and solutions
       of a set, but not the questions. Add them to the entries on practice sets, the review and unsent answers, in Swedish and English, after reading what the code stores.
-      LRN-08 lets a student write notes and bookmark lessons: name both in the privacy policy, with their retention, and add their row to docs/operations/retention.md.
+      LRN-08 lets a student write notes and bookmark lessons: name both in the privacy policy, with their retention, and add their row to docs/operations/retention.md. The page on cookies also names the unsaved text of a note (sessionStorage, `qm:note:`), with what it holds and when it goes.
       The maintainer approves the text first: open the question as an issue with the full text in both languages, and do not merge before the answer. This must be on main before the next production release that contains LRN-04d or LRN-08.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
-    done_when: "The privacy policy names notes and bookmarks, and the page on cookies names everything that a saved practice set, the review and an unsent answer keep in the browser, in both languages, with the text that the maintainer approved."
+    done_when: "The privacy policy names notes and bookmarks, and the page on cookies names everything that a saved practice set, the review, an unsent answer and an unsaved note keep in the browser, in both languages, with the text that the maintainer approved."
     deploys_dev: true
 
   - id: LRN-56
