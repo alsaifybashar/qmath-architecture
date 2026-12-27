@@ -112,19 +112,33 @@ function polesOf(f: (x: number) => number, xs: readonly number[], ys: readonly n
     if (a === undefined) return undefined;
     const [y0 = NaN, y1 = NaN, y2 = NaN, y3 = NaN] = [i - 2, i - 1, i, i + 1].map((k) => ys[k]);
     const rises = [y1 - y0, y2 - y3].filter((rise) => !Number.isNaN(rise));
-    const side = rises.every((rise) => rise > 0) ? 1 : rises.every((rise) => rise < 0) ? -1 : undefined;
-    const top = side ? findTopPole(f, a, b, side) : undefined;
-    if (top !== undefined) return top;
+    // Both sides when no rise is known: the curve has a value at only one sample here.
+    for (const side of [1, -1] as const) {
+      const top = rises.every((rise) => side * rise > 0) ? findTopPole(f, a, b, side) : undefined;
+      if (top !== undefined) return top;
+    }
     // Two branches such as those of 1/x are further apart than each of them moves beside the pole (or as far, when rounding
     // eats the smaller one). A smooth curve is not.
     return y1 !== y2 && Number.isFinite(y2 - y1) && Math.abs(y2 - y1) >= rises.reduce((sum, rise) => sum + Math.abs(rise), 0) ? findOddPole(f, a, b) : undefined;
   });
 }
 
+/** The values of a curve in one list for each piece between its poles and gaps. */
+function branchesOf(ys: readonly number[], poles: readonly (number | undefined)[]): number[][] {
+  const branches: number[][] = [[]];
+  ys.forEach((y, i) => {
+    if (poles[i] !== undefined || !Number.isFinite(y)) branches.push([]);
+    if (Number.isFinite(y)) branches.at(-1)?.push(y);
+  });
+  return branches.filter((branch) => branch.length > 0);
+}
+
 /**
  * One y range for all curves. The flattest curve that is not constant is the measure: a curve with a pole, and any curve
  * more than 1000 times as high, is cut off 2 of its heights above and below it, if a quarter of that curve still shows.
- * So the flattest keeps a fifth of the picture beside poles, and an ordinary top is never cut off.
+ * So the flattest keeps a fifth of the picture beside poles, and an ordinary top is never cut off. A curve with a pole
+ * that has values in less than a quarter of the picture is also cut off when less than that shows and it is more
+ * than 10 times as high; then a quarter of each of its branches stays in the range.
  */
 function sharedRange(curves: readonly { ys: readonly number[]; poles: readonly (number | undefined)[] }[]): Pair {
   const height = ([low, high]: Pair) => high - low;
@@ -133,14 +147,20 @@ function sharedRange(curves: readonly { ys: readonly number[]; poles: readonly (
     const [low, high] = [finite[0], finite.at(-1)];
     if (low === undefined || high === undefined) return [];
     const pole = poles.some((x) => x !== undefined);
-    return [{ finite, pole, range: pole || curves.length === 1 ? curveRange(finite) : ([low, high] as const) }];
+    return [{ ys, poles, finite, pole, range: pole || curves.length === 1 ? curveRange(finite) : ([low, high] as const) }];
   });
   const [flattest] = known.map(({ range }) => range).filter((range) => height(range) >= 1e-9).sort((a, b) => height(a) - height(b));
-  const shown = known.map(({ finite, pole, range }): Pair => {
+  const shown = known.map(({ ys, poles, finite, pole, range }): Pair => {
     if (!flattest || !(pole || height(range) > 1000 * height(flattest))) return range;
     const [bottom, top] = [flattest[0] - 2 * height(flattest), flattest[1] + 2 * height(flattest)];
-    if (finite.filter((y) => y >= bottom && y <= top).length < finite.length / 4) return range;
-    return [Math.max(range[0], bottom), Math.min(range[1], top)];
+    const away = (y: number) => Math.max(bottom - y, y - top, 0);
+    /** The furthest of the quarter of these values that is nearest to the flattest curve. */
+    const quarterOf = (values: readonly number[]) => [...values].sort((a, b) => away(a) - away(b))[Math.ceil(values.length / 4) - 1] ?? NaN;
+    const isShort = pole && finite.length < PLOT.samples / 4;
+    const isFar = away(quarterOf(finite)) > 0;
+    if (isFar && !(isShort && height(range) > 10 * height(flattest))) return range;
+    const kept = isFar ? branchesOf(ys, poles).map(quarterOf) : [];
+    return [Math.max(range[0], Math.min(bottom, ...kept)), Math.min(range[1], Math.max(top, ...kept))];
   });
   return shown.length > 0 ? [Math.min(...shown.map(([low]) => low)), Math.max(...shown.map(([, high]) => high))] : [-1, 1];
 }
@@ -149,7 +169,8 @@ function sharedRange(curves: readonly { ys: readonly number[]; poles: readonly (
  * Samples each y = f(x) and returns SVG paths in one PLOT-sized box, with the y range taken from the finite values and
  * the finite ones in `include`. A path breaks at gaps, jumps and asymptotes instead of drawing across them, and
  * reaches both sides of a jump, so a step narrower than two samples still shows. Beside other curves, where the range is
- * not its own, a path also follows its curve out of the picture; alone it stays as lessons have always shown it.
+ * not its own, a path also follows its curve out of the picture; alone it does so only at a pole that nothing else shows,
+ * such as that of ln(abs(x-0.013)), and otherwise stays as lessons have always shown it.
  */
 export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, params: Record<string, number>, include: readonly number[] = []): Box & { paths: string[] } {
   const xs = Array.from({ length: PLOT.samples + 1 }, (_, i) => xMin + ((xMax - xMin) * i) / PLOT.samples);
@@ -157,7 +178,7 @@ export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, p
   const curves = fs.map((f) => {
     const at = (x: number) => f({ ...params, x });
     const ys = alone ? xs.map(at) : samplesOf(at, xs);
-    return { at, ys, poles: alone ? [] : polesOf(at, xs, ys) };
+    return { at, ys, poles: polesOf(at, xs, ys) };
   });
   let [yMin, yMax] = sharedRange(curves);
   const wanted = include.filter(Number.isFinite);
@@ -184,7 +205,11 @@ export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, p
     xs.forEach((x, i) => {
       const py = sy(ys[i] ?? NaN);
       const isAway = !alone && !visible(py) && !Number.isNaN(py);
-      const exit = poles[i] ?? (isAway ? x : undefined);
+      const jump = previous === undefined || !visible(py) ? undefined : findJump(height, previous, x);
+      const isJoined = previous !== undefined && visible(py) && !jump;
+      // A pole that does not show, less than 1 high, can be made of rounding errors.
+      const pole = !alone || (isJoined && Math.abs(height(poles[i] ?? NaN) - py) >= 1) ? poles[i] : undefined;
+      const exit = pole ?? (isAway ? x : undefined);
       if (previous !== undefined && exit !== undefined) {
         d += edge('L', previous, exit);
         previous = undefined;
@@ -194,13 +219,12 @@ export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, p
         outside = isAway ? x : undefined;
         return;
       }
-      outside = poles[i] ?? outside;
+      outside = pole ?? outside;
       if (outside !== undefined) {
         d += edge('M', x, outside) + point('L', x, py);
         [previous, outside] = [x, undefined];
         return;
       }
-      const jump = previous === undefined ? undefined : findJump(height, previous, x);
       if (previous !== undefined && jump) {
         const [before, after] = jump;
         const [end, start] = [height(before), height(after)];
@@ -213,6 +237,20 @@ export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, p
     return d;
   });
   return { paths, yMin, yMax, sx, sy };
+}
+
+/**
+ * The x of the mark of each curve, in SVG units: the point's own, but arrowheads at the same edge of the picture stand
+ * side by side, in the order of the legend.
+ */
+export function markPlaces(x: number, heights: readonly (number | undefined)[]): number[] {
+  const edges = heights.map((y) => (y === undefined || isInside(y) ? undefined : y < 0));
+  return edges.map((edge, i) => {
+    if (edge === undefined) return x;
+    const width = 24 * (edges.filter((other) => other === edge).length - 1);
+    const before = edges.slice(0, i).filter((other) => other === edge).length;
+    return Math.min(Math.max(x - width / 2, 0), PLOT.width - width) + 24 * before;
+  });
 }
 
 /** `plotPaths` for one curve. */

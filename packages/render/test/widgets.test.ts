@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createElement, type ComponentType, type ReactElement } from 'react';
@@ -10,9 +11,27 @@ import Area from '../src/widgets/area.js';
 import Graph from '../src/widgets/graph.js';
 import Matrix from '../src/widgets/matrix.js';
 import Tangent from '../src/widgets/tangent.js';
-import { applyMatrix, arrowPath, axisAt, compileSecant, determinant, matrixView, midpointSum, plotPath, plotPaths, sliderStops, slopeAt, surfaceLines, tipLabels } from '../src/widgets/compute.js';
+import { applyMatrix, arrowPath, axisAt, compileSecant, determinant, markPlaces, matrixView, midpointSum, plotPath, plotPaths, sliderStops, slopeAt, surfaceLines, tipLabels } from '../src/widgets/compute.js';
 import { describeArea, describeMatrix, describeSecant, describeTangent, describeValues } from '../src/widgets/describe.js';
 import { curveNames, parseWidget, widgetKey } from '../src/widgets/registry.js';
+
+// The student app's own renderer, so that this package needs no further dependency.
+const { renderToStaticMarkup } = createRequire(new URL('../../../apps/web/package.json', import.meta.url))('react-dom/server') as { renderToStaticMarkup: (element: ReactElement) => string };
+const COMPONENTS = { area: Area, graph: Graph, matrix: Matrix, tangent: Tangent } as Record<string, ComponentType<{ widget: unknown; locale: RenderLocale }>>;
+const show = (raw: { type: string } & Record<string, unknown>, locale: RenderLocale = 'en') => {
+  const parsed = parseWidget(raw);
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed));
+  const html = renderToStaticMarkup(createElement(COMPONENTS[raw.type] as (typeof COMPONENTS)[string], { widget: parsed.widget, locale }));
+  const heard = html.replace(/<span aria-hidden="true">[^<]*<\/span>/g, '');
+  return {
+    html,
+    seen: html.replace(/<span class="qm-widget-said">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, ''),
+    heard: heard.replace(/<[^>]*>/g, ''),
+    label: / role="img" aria-label="([^"]*)"/.exec(html)?.[1] ?? '',
+    values: [...html.matchAll(/ aria-valuetext="([^"]*)"/g)].map((v) => v[1]),
+    announced: /<output[^>]*>([\s\S]*?)<\/output>/.exec(heard)?.[1]?.replace(/<[^>]*>/g, '') ?? '',
+  };
+};
 
 describe('parseWidget', () => {
   it('accepts each registered type and fills defaults', () => {
@@ -148,6 +167,33 @@ describe('plotPath', () => {
   it('draws no line across two jumps between the same samples', () => {
     const { d } = plotPath(compile('floor(20*sin(x))', ['x']), -10, 10, {});
     for (const piece of d.split('M').slice(1)) expect(new Set(piece.split('L').map((p) => p.split(' ')[1])).size).toBe(1);
+  });
+
+  it.each([
+    ['ln(abs(x-0.013))', 2],
+    ['ln(abs(x+3.2071))', 2],
+    ['ln(abs(x^2-2))', 3],
+    ['100*x+ln(abs(x-0.013))', 1],
+    ['0.001*ln(abs(x-0.013))+x', 1],
+  ])('draws %s alone in %d branches that follow a pole you can see', (fn, count) => {
+    const { d } = plotPath(compile(fn, ['x']), -5, 5, {});
+    const pieces = d.split('M').slice(1).map((piece) => piece.split('L').map((p) => Number(p.split(' ')[1])));
+    expect(pieces).toHaveLength(count);
+    for (const y of pieces.flatMap((ys) => [ys[0] ?? NaN, ys.at(-1) ?? NaN]).slice(1, -1)) expect(y).toBeGreaterThan(360);
+  });
+
+  // Recorded before poles were looked for in a graph with one curve.
+  it.each([
+    ['1/x', '5ba658df4d03a089'],
+    ['1/(x-0.01)', '02c9a3ccd3a08bdf'],
+    ['tan(x)', 'dd067f0793974d1e'],
+    ['floor(x)', '0b9fc7edd48f933f'],
+    ['abs(x-0.01)^0.04', '760407011fd2fc0d'],
+    ['1/((x-0.25)^2+0.001)', 'eff9e22b7aed62d8'],
+    ['x^3-3*x', '5cf1cf3198812d97'],
+  ])('draws %s alone exactly as before', (fn, hash) => {
+    const { d, yMin, yMax } = plotPath(compile(fn, ['x']), -5, 5, {});
+    expect(createHash('sha256').update(`${yMin} ${yMax} ${d}`).digest('hex').slice(0, 16)).toBe(hash);
   });
 
   it('applies slider parameters', () => {
@@ -318,6 +364,85 @@ describe('plotPaths', () => {
   it('keeps an ordinary narrow top in one piece', () => {
     for (const fn of ['exp(-(x-0.01)^2*1000)', 'cos(20*x)', '1/((x-0.25)^2+0.001)']) expect(plot([fn, '100*x']).paths[0]?.match(/M/g)).toHaveLength(1);
   });
+
+  it.each([4.7, 4.75, 4.8])('keeps a sine a wave beside a short branch next to a pole at %d, and shows some of the branch', (c) => {
+    for (const fn of [`ln(x-${c})/(x-${c})`, `(x-${c})^-1.5`]) {
+      const { paths, ...box } = plot(['sin(x)', fn]);
+      expect(share(box, 2), fn).toBeGreaterThan(0.12);
+      expect(paths[1]?.split(/[ML]/).filter((p) => Math.abs(Number(p.split(' ')[1]) - 180) <= 181).length, fn).toBeGreaterThan(1);
+    }
+  });
+
+  /** How many pieces of a path have a point in the picture. */
+  const piecesSeen = (d = '') => d.split('M').slice(1).filter((piece) => piece.split('L').some((p) => Math.abs(Number(p.split(' ')[1]) - 180) <= 181)).length;
+
+  it.each([
+    [['0.2*sin(x)', '1/ln(x-4)'], -1, 3],
+    [['sin(x)', '10+1/ln(x-4)'], -5, 13],
+  ])('cuts %j and keeps both branches of the short curve in the picture', (fns, yMin, yMax) => {
+    const { paths, ...box } = plot(fns, -5, 5.5);
+    expect(piecesSeen(paths[1])).toBe(2);
+    expect(box).toMatchObject({ yMin: expect.closeTo(yMin, 1), yMax: expect.closeTo(yMax, 1) });
+  });
+
+  // From before the rule for short branches: the range, and the pieces of the second curve that the picture showed.
+  it.each([
+[['sin(x)', '1/ln(x-3.96)^2'], 5, -0.999991473, 4.99995736, 1],
+    [['sin(x)', 'sqrt(x-3.5)/(x-4.96)'], 5, -4.99995736, 4.99995736, 1],
+    [['0.2*sin(x)', '1/ln(x-3.9)'], 5, -0.999991473, 0.999991473, 1],
+    [['0.2*sin(x)', '1/ln(x-3.8)'], 5, -0.999991473, 0.999991473, 1],
+    [['sin(x)', 'sqrt(1-x^2)/(x*(x-0.5)*(x+0.5))'], 5, -4.99995736, 4.99995736, 2],
+    [['0.2*sin(x)', '1/ln(x-4)'], 5.3, -0.999961822, 0.999946622, 1],
+    [['0.2*sin(x)', '1/ln(x-4)'], 5.5, -39.4978902, 100.499171, 2],
+    [['sin(x)', '10+1/ln(x-4)'], 5.5, -29.4978902, 110.499171, 2],
+    [['0.2*sin(x)', '1/ln(x-1)'], 5, -0.999991473, 0.999991473, 2],
+    [['0.2*sin(x)', '1/ln(x-2.4)'], 5, -14.4942511, 15.4946222, 2],
+    [['0.2*sin(x)', '1/ln(x-2.55)'], 5, -19.4957257, 20.4959343, 2],
+    [['0.2*sin(x)', '1/ln(x-2.8)'], 5, -14.4942511, 15.4946222, 2],
+    [['0.2*sin(x)', '1/ln(x-3.2)'], 5, -14.4942511, 15.4946222, 2],
+    [['0.2*sin(x)', '1/ln(x-3.5)'], 5, -0.999991473, 0.999991473, 1],
+    [['0.2*sin(x)', '1/ln(x-3.7)'], 5, -0.999991473, 0.999991473, 1],
+    [['exp(-x^2)', '5+sqrt(1-(x-(-4.5))^2)/(x-(-4.5))'], 5, -24.9833287, 34.9833287, 2],
+    [['exp(-x^2)', '5+sqrt(1-(x-0)^2)/(x-0)'], 5, -9.96662955, 19.9666295, 2],
+    [['exp(-x^2)', '5+sqrt(1-(x-2)^2)/(x-2)'], 5, -9.96662955, 19.9666295, 2],
+    [['exp(-x^2)', '5+sqrt(1-(x-4.8)^2)/(x-4.8)'], 5, -2, 3, 1],
+  ])('makes the range of %j up to %d no wider than %d to %d, and still shows %d of its pieces', (fns, end, low, high, pieces) => {
+    const { paths, yMin, yMax } = plot(fns, -5, end);
+    expect(yMin).toBeGreaterThan(low - 1e-6);
+    expect(yMax).toBeLessThan(high + 1e-6);
+    expect(piecesSeen(paths[1])).toBeGreaterThanOrEqual(pieces);
+  });
+
+  // The ranges from before the rule for short branches.
+  it.each([
+    [['ln(x-4)', '10+cos(x)'], -3.40119738, 11],
+    [['ln(x-4)', '5+x/5'], -3.40119738, 6],
+  ])('cuts nothing off a short curve that is not many times as high: %j', (fns, yMin, yMax) =>
+    expect(plot(fns)).toMatchObject({ yMin: expect.closeTo(yMin, 6), yMax: expect.closeTo(yMax, 2) }),
+  );
+
+  it('follows a branch with a value at one sample only', () => {
+    expect(ends(plot(['sin(x)', '1/sqrt(x-4.98)']).paths[1])[0]?.[0]).toBeLessThan(0);
+    expect(ends(plot(['sin(x)', 'ln(x-4.98)']).paths[1])[0]?.[0]).toBeGreaterThan(360);
+  });
+
+  // Recorded before the rule for short branches.
+  it.each([
+    [['x^2', '-x', '20'], -5, 5, -5, 25],
+    [['sin(x)', '1/x'], -5, 5, -4.28571429, 4.28571429],
+    [['sin(x)', '1/x', '-1/x^2'], -5, 5, -4.99995736, 4.28571429],
+    [['tan(x)', '1/cos(x)^2'], -5, 5, -18.4056811, 92.0284055],
+    [['ln(abs(x^2-2))', 'x'], -5, 5, -5, 5],
+    [['sin(x)', 'exp(3*x)', 'exp(5*x)', 'exp(7*x)'], -5, 5, -0.999991473, 4.99995736],
+    [['2+0.001*x', 'sin(x)'], -5, 5, -0.999991473, 2.005],
+    [['ln(x)/x', 'ln(x)'], -1, 10, -7.43165594, 2.28408162],
+    [['1/sqrt(x-0.4)', '2'], -5, 5, 0.469668218, 3.16227766],
+    [['1/(5-x)', 'sin(x)'], -5, 5, -0.999991473, 4.28571429],
+    [['ln(x-3.5069)/(x-3.5069)', 'sin(x)'], -5, 5, -4.99995736, 0.999991473],
+    [['x^3-3*x', '3*x^2-3'], -2.5, 2.5, -8.125, 15.75],
+  ])('keeps the range of %j from %d to %d', (fns, xMin, xMax, yMin, yMax) =>
+    expect(plot(fns, xMin, xMax)).toMatchObject({ yMin: expect.closeTo(yMin, 6), yMax: expect.closeTo(yMax, 6) }),
+  );
 
   it('ignores a curve without any value', () => {
     expect(plot(['sqrt(-1)', 'x'])).toMatchObject({ yMin: -5, yMax: 5 });
@@ -588,23 +713,6 @@ describe('formatNumber', () => {
 });
 
 describe('numbers for a screen reader', () => {
-  // The student app's own renderer, so that this package needs no further dependency.
-  const { renderToStaticMarkup } = createRequire(new URL('../../../apps/web/package.json', import.meta.url))('react-dom/server') as { renderToStaticMarkup: (element: ReactElement) => string };
-  const COMPONENTS = { area: Area, graph: Graph, matrix: Matrix, tangent: Tangent } as Record<string, ComponentType<{ widget: unknown; locale: RenderLocale }>>;
-  const show = (raw: { type: string } & Record<string, unknown>, locale: RenderLocale = 'en') => {
-    const parsed = parseWidget(raw);
-    if (!parsed.ok) throw new Error(JSON.stringify(parsed));
-    const html = renderToStaticMarkup(createElement(COMPONENTS[raw.type] as (typeof COMPONENTS)[string], { widget: parsed.widget, locale }));
-    const heard = html.replace(/<span aria-hidden="true">[^<]*<\/span>/g, '');
-    return {
-      html,
-      seen: html.replace(/<span class="qm-widget-said">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, ''),
-      heard: heard.replace(/<[^>]*>/g, ''),
-      label: / role="img" aria-label="([^"]*)"/.exec(html)?.[1] ?? '',
-      values: [...html.matchAll(/ aria-valuetext="([^"]*)"/g)].map((v) => v[1]),
-      announced: /<output[^>]*>([\s\S]*?)<\/output>/.exec(heard)?.[1]?.replace(/<[^>]*>/g, '') ?? '',
-    };
-  };
   const RAISED = /[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]/;
 
   it('says a small, a large and a negative number in words, and an ordinary one as it is seen', () => {
@@ -665,6 +773,67 @@ describe('numbers for a screen reader', () => {
     for (const rule of ['--qm-text: #000', '--qm-border: #6b7280', '--qm-accent: #b45309', '--qm-good: #15803d', 'color-scheme: light', 'background: #fff', '  color: #000']) expect(print?.[2]).toContain(`${rule};`);
     // `.qm-widget` itself, on screen, has the same weight: the later rule wins.
     expect(css.lastIndexOf('\n.qm-widget {')).toBeLessThan(css.indexOf('@media print'));
+  });
+});
+
+describe('markPlaces', () => {
+  it('puts arrowheads at one edge side by side, in the order of the legend, and leaves every other mark at x', () => {
+    expect(markPlaces(300, [-50, 100, undefined, -9000, -20])).toEqual([276, 300, 300, 300, 324]);
+    expect(markPlaces(300, [-50, 500])).toEqual([300, 300]);
+  });
+
+  it('keeps them in the picture at the left and the right end', () => {
+    expect(markPlaces(0, [-50, -50, -50, -50])).toEqual([0, 24, 48, 72]);
+    expect(markPlaces(600, [500, 500, 500])).toEqual([552, 576, 600]);
+    expect([markPlaces(0, [-50]), markPlaces(600, [500])]).toEqual([[0], [600]]);
+  });
+});
+
+describe('a graph as it is drawn', () => {
+  const drawn = (html: string) => ({
+    // The curves, without the arrowheads.
+    curves: [...html.matchAll(/<path d="([^"]*)"[^>]*vector-effect[^>]*>/g)].map((m) => m[1]),
+    dots: [...html.matchAll(/<circle cx="([^"]*)" cy="([^"]*)" r="8"[^>]*?(?: class="([^"]*)")?>/g)].map((m) => [Number(m[1]), Number(m[2]), m[3]]),
+    arrows: [...html.matchAll(/<path d="M(\S+) (\S+)L[^"]*Z"[^>]*?(?: class="([^"]*)")?>/g)].map((m) => [Number(m[1]), Number(m[2]), m[3]]),
+    legend: [...html.matchAll(/<li>.*?<span>([^<]*)<\/span><\/li>/g)].map((m) => m[1]),
+  });
+
+  it('with one curve: its path and name, and no legend, mark or value', () => {
+    const { html, label, seen, announced } = show({ type: 'graph', fn: 'x', xMin: 0, xMax: 1, caption: 'A line' });
+    const { curves, ...rest } = drawn(html);
+    expect(curves).toEqual([plotPath(compile('x', ['x']), 0, 1, {}).d]);
+    expect(rest).toEqual({ dots: [], arrows: [], legend: [] });
+    expect([label, announced, seen]).toEqual(['Graph of y = x', '', 'x ∈ [0, 1], y ∈ [0, 1]A line']);
+    expect(html).not.toContain('<input');
+  });
+
+  it('with three curves: three patterns, and a legend in the same order', () => {
+    const { html, label, announced } = show({ type: 'graph', fn: 'x^2', curves: [{ fn: '-x', label: 'g' }, { fn: '20' }] }, 'sv');
+    const { curves, ...rest } = drawn(html);
+    expect(curves).toEqual(plotPaths(['x^2', '-x', '20'].map((fn) => compile(fn, ['x'])), -5, 5, {}).paths);
+    expect(rest).toEqual({ dots: [], arrows: [], legend: ['x^2', 'g', '20'] });
+    for (const name of ['qm-widget-curve-2', 'qm-widget-curve-3']) expect(html.split(`class="${name}"`)).toHaveLength(3);
+    expect([label, announced]).toEqual(['Grafer för x^2; g; 20', '']);
+  });
+
+  it('with a point: a dot on a curve in the picture, and an arrowhead for each curve beyond the edge', () => {
+    const widget = { type: 'graph', fn: 'sin(x)', at: 5, curves: [{ fn: 'exp(5*x)' }, { fn: 'ln(-x)' }, { fn: 'exp(7*x)' }] };
+    const { html, label, announced } = show(widget);
+    const { dots, arrows, legend } = drawn(html);
+    expect(dots).toEqual([[600, expect.any(Number), undefined]]);
+    expect(arrows).toEqual([[576, -8, 'qm-widget-curve-2'], [600, -8, 'qm-widget-curve-4']]);
+    expect(legend).toEqual(['sin(x)', 'exp(5*x)', 'ln(-x)', 'exp(7*x)']);
+    expect(announced).toMatch(/^x = 5\.\nsin\(x\): -0\.959\.\nexp\(5\*x\): .* \(outside the picture\)\.\nln\(-x\): no value\.\nexp\(7\*x\): .* \(outside the picture\)\.$/);
+    expect(label).toBe(`Graphs of sin(x); exp(5*x); ln(-x); exp(7*x). ${announced}`);
+    expect(drawn(show({ ...widget, at: 0 }).html).arrows).toEqual([]);
+  });
+
+  it('with a point at a root, a tangent and an area beside a pole', () => {
+    const root = { type: 'graph', fn: '(x-0.7)^(1/5)', at: 0.7 };
+    expect(show({ ...root, curves: [{ fn: 'x' }] }).announced).toBe('x = 0.7.\n(x-0.7)^(1/5): 0.\nx: 0.7.');
+    // Alone, the picture starts at the first sample with a value, 0.5 above the root.
+    expect(show(root, 'sv').announced).toBe('x = 0,7.\n(x-0.7)^(1/5): 0 (utanför bilden).');
+    for (const type of ['tangent', 'area']) expect(drawn(show({ type, fn: 'ln(abs(x-0.013))' }).html).curves[0]?.match(/M/g)).toHaveLength(2);
   });
 });
 
