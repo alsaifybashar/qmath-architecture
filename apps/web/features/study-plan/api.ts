@@ -171,7 +171,8 @@ export async function savePlan(
 
 /**
  * Runs `job` while no other tab of this browser runs one for the same course, and at once in a browser without locks.
- * `onTurn` says whether this tab waits. The waiting ends without the job on `leave` ('left') and after TURN_MS ('late').
+ * `onTurn` says whether this tab waits. The waiting ends without the job on `leave` ('left'), and after TURN_MS or when the
+ * browser refuses it ('late').
  * The browser frees the lock when the job ends or its tab is closed.
  */
 export async function inTurn(courseId: string, job: () => Promise<Result>, onTurn: (state: 'waiting' | 'busy') => void, leave: AbortSignal): Promise<Result | 'left' | 'late'> {
@@ -190,15 +191,17 @@ export async function inTurn(courseId: string, job: () => Promise<Result>, onTur
   // The lock can be granted in the moment in which the waiting ends.
   const granted = () => (wait.signal.aborted ? stopped() : start());
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let taken = false;
   try {
     const first = await locks.request(name, { ifAvailable: true }, (lock) => (lock === null ? 'taken' : granted()));
     if (first !== 'taken') return first;
+    taken = true;
     onTurn('waiting');
     timer = setTimeout(stop, TURN_MS);
     return await locks.request(name, { signal: wait.signal }, granted);
   } catch {
-    // Else the browser has locks but refuses them here.
-    return running ?? (wait.signal.aborted ? stopped() : start());
+    // Refused at the first request, the browser has no locks here. Refused later, the other tab may still be saving.
+    return running ?? (taken || wait.signal.aborted ? stopped() : start());
   } finally {
     clearTimeout(timer);
   }

@@ -164,6 +164,7 @@ describe('going through the mistakes', () => {
     items = [graded(1, 1), graded(2, 0)];
     await open('sv');
     await press(sv.mistakes(1));
+    expect(text()).toContain('Poäng: 16,5 av 19');
     expect(heading()).toBe('Fråga 2 av 2');
     expect(text()).toContain('Fel 1 av 1');
     expect(buttons()).toEqual([sv.showSolution, sv.close]);
@@ -288,8 +289,15 @@ describe('going through the mistakes', () => {
     expect(rows[1]?.innerHTML).toContain('none of <em>these</em>');
     expect(rows.map((r) => r.attributes.length)).toEqual([0, 0, 0]);
     expect(list && box.querySelector('h3') && list.compareDocumentPosition(box.querySelector('h3') as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The same class in both views, which wraps a long option as the list does.
+    const chosen = () => box.querySelector('h3 + p.qm-exam-chosen')?.textContent;
+    expect(chosen()).toBe('none of these');
+    expect(readFileSync(`${import.meta.dirname}/exams.css`, 'utf8')).toMatch(/\.qm-exam-choices > li,\s*\.qm-exam-chosen \{\s*overflow: auto hidden;\s*overflow-wrap: anywhere;/);
     await press(m.next);
     expect(box.querySelector('ul')).toBeNull();
+    await press(m.close);
+    await press(m.showSolutions);
+    expect(chosen()).toBe('none of these');
   });
 
   it('counts an unreadable answer without a score, and writes no points for it', async () => {

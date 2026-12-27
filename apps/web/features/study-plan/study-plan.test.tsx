@@ -456,7 +456,9 @@ describe('the study plan of an exam date', () => {
   });
 
   describe('with more than 500 items', () => {
-    const old = Array.from({ length: 500 }, (_, i) => session(`X${i}`, { type: 'task', dueAt: new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString() }));
+    // An answer of 500 rows that name 10 items: the page reads on after 500, but drawing 500 items is slow. readPlanner below reads 500 different ones.
+    const names = Array.from({ length: 10 }, (_, i) => `Old X${i}`);
+    const old = Array.from({ length: 500 }, (_, i) => session(`X${Math.floor(i / 50)}`, { type: 'task', dueAt: new Date(Date.UTC(2026, 0, 1 + Math.floor(i / 50))).toISOString() }));
     let fails: boolean;
     let asked: string[];
     const partial = () => [...document.querySelectorAll('.qm-planner-panel > [role=status]')].some((p) => p.textContent === pm.partial);
@@ -477,8 +479,8 @@ describe('the study plan of an exam date', () => {
     it('lists an item ahead after 500 older ones, and asks once for a short list', async () => {
       items = [exam, ...old];
       await act(async () => root.render(<PlannerView locale="en" />));
-      expect(shown()).toHaveLength(501);
-      expect(shown()).toContain('Final');
+      expect(shown()).toEqual([...names, 'Final']);
+      expect(asked).toHaveLength(2);
       expect(partial()).toBe(false);
       items = [exam];
       asked = [];
@@ -491,7 +493,7 @@ describe('the study plan of an exam date', () => {
       items = [exam, ...old];
       fails = true;
       await act(async () => root.render(<PlannerView locale="en" />));
-      expect(shown()).toHaveLength(500);
+      expect(shown()).toEqual(names);
       expect(partial()).toBe(true);
     });
 
@@ -500,7 +502,7 @@ describe('the study plan of an exam date', () => {
       await open();
       fails = true;
       await click(m.cancel);
-      expect(shown()).toHaveLength(501);
+      expect(shown()).toEqual([...names, 'Final']);
       expect(partial()).toBe(false);
     });
   });
@@ -746,6 +748,18 @@ describe('the study plan of an exam date', () => {
       expect(await inTurn('C', job, () => undefined, leave.signal)).toBe(how);
       expect(job).not.toHaveBeenCalled();
       expect(given).toEqual([how]);
+    });
+
+    it.each(['late', 'left'])('saves nothing when the browser refuses the waiting after it said that the lock is taken (%s)', async (how) => {
+      const leave = new AbortController();
+      const refuse = () => {
+        if (how === 'left') leave.abort();
+        return Promise.reject(new DOMException('no', 'InvalidStateError'));
+      };
+      setLocks({ request: async (_: string, { ifAvailable }: LockOptions, job: (lock: object | null) => unknown) => (ifAvailable ? job(null) : refuse()) });
+      const job = vi.fn(async () => 'ok' as const);
+      expect(await inTurn('C', job, () => undefined, leave.signal)).toBe(how);
+      expect(job).not.toHaveBeenCalled();
     });
 
     it('runs the job once when the lock is lost while it runs', async () => {

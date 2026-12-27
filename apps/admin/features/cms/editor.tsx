@@ -2,10 +2,12 @@
 
 import type { AdminComponents } from '@qmath/contracts/api';
 import { LessonBody } from '@qmath/render';
+import type { QuestionExample } from '@qmath/modules/content/admin';
 import Link from 'next/link';
-import { startTransition, useActionState, useDeferredValue, useMemo, useState, type FormEvent } from 'react';
-import { saveDraft, saveQuestion, saveTemplate, type SaveState } from './actions';
-import { errorText, fieldName } from './error-text';
+import { startTransition, useActionState, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { saveDraft, saveQuestion, saveTemplate, type QuestionState, type SaveState } from './actions';
+import { errorText, fieldName, formField, placeholderText } from './error-text';
+import { Examples, StudentText } from './examples';
 import type { CmsMessages } from './messages';
 import { QUESTION_TYPES as TEMPLATE_TYPES, TEMPLATE_MAX_MINUTES, type TemplateDraft } from './template';
 import { parseWidgets } from './widgets';
@@ -24,12 +26,16 @@ export interface Draft {
  */
 const keepFields = (save: (data: FormData) => void) => (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
-  const data = new FormData(e.currentTarget);
+  // With the pressed button, whose name tells "Show examples" from a save.
+  const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
   startTransition(() => save(data));
 };
 
-/** Why the save was refused: each refused field, with the route's reason (in English) when it gave one. */
-export function SaveError({ state, m }: { state: SaveState; m: CmsMessages }) {
+/**
+ * Why the save was refused: each refused field, with the route's reason (in English) when it gave one. `id` gives each
+ * reason the ID `<id>-<index>`, for the field it belongs to.
+ */
+export function SaveError({ state, m, id }: { state: SaveState; m: CmsMessages; id?: string }) {
   if (state.error === undefined) return null;
   return (
     <div role="alert" className="qo-error">
@@ -45,9 +51,9 @@ export function SaveError({ state, m }: { state: SaveState; m: CmsMessages }) {
       {state.tooLongBy !== undefined || state.errors === undefined ? null : (
         <ul>
           {state.errors.map((e, i) => (
-            <li key={i}>
+            <li key={i} id={id === undefined ? undefined : `${id}-${i}`}>
               {fieldName(m, e.path)}
-              {e.message === undefined ? null : <span lang="en">: {e.message}</span>}
+              {e.placeholder !== undefined ? `: ${placeholderText(m, e.placeholder)}` : e.message === undefined ? null : <span lang="en">: {e.message}</span>}
             </li>
           ))}
         </ul>
@@ -164,6 +170,8 @@ export interface QuestionDraft {
   stemEn: string;
   stemSv: string;
   answerKey: string;
+  /** One random number per line (variables-text.ts). */
+  variables: string;
   /** One mc option per line. */
   options: string;
   tolerance: string;
@@ -181,6 +189,7 @@ const QUESTION_TYPES = ['mc', 'tf', 'numeric', 'symbolic', 'aiGraded'];
  * question, or as an exercise of `lessonId` (ADR-0049), or saved as the next version of `questionId`, which writes the
  * versions of every item it backs in both languages at the same number; `exercise` offers moving its exercise. `topics`
  * are the course's, `topicIds` the question's; without `topics` a save leaves them as they are. The solutions are rendered live as students will see them on the review.
+ * `saved` holds the examples of the saved question, until the first press of a button.
  */
 export function QuestionEditor({
   courseId,
@@ -190,6 +199,7 @@ export function QuestionEditor({
   topics,
   topicIds = [],
   initial,
+  saved,
   m,
 }: {
   courseId?: string;
@@ -199,16 +209,31 @@ export function QuestionEditor({
   topics?: Topic[] | undefined;
   topicIds?: string[] | undefined;
   initial: QuestionDraft;
+  saved?: { version: number; examples: QuestionExample[] } | undefined;
   m: CmsMessages;
 }) {
   const [draft, setDraft] = useState(initial);
-  const [state, save, saving] = useActionState<SaveState, FormData>(saveQuestion, {});
+  const [first] = useState<QuestionState>(saved === undefined ? {} : { examples: saved.examples });
+  const [state, save, saving] = useActionState<QuestionState, FormData>(saveQuestion, first);
+  const refusal = useRef<HTMLDivElement>(null);
+  const examples = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (state !== first) (refusal.current ?? examples.current)?.focus();
+  }, [state, first]);
+  // An exercise has no random numbers for now; one that has them keeps them, so an edit never loses them unseen.
+  const random = ['numeric', 'symbolic'].includes(draft.type) && ((lessonId === undefined && !exercise) || initial.variables !== '');
+  /** Ties a field to its refusals, and to its `hint`. */
+  const describe = (name: keyof QuestionDraft | 'lessonId' | 'position', hint?: string) => {
+    const refusals = (state.errors ?? []).flatMap((e, i) => (formField(e) === name ? [`qc-refusal-${i}`] : []));
+    const ids = [...(hint === undefined ? [] : [hint]), ...refusals].join(' ');
+    return { ...(refusals.length === 0 ? {} : { 'aria-invalid': true }), ...(ids === '' ? {} : { 'aria-describedby': ids }) };
+  };
   const shown = useDeferredValue(draft);
   const set = (key: keyof QuestionDraft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }));
   const text = (key: keyof QuestionDraft, label: string, maxLength: number) => (
     <label>
       {label}
-      <input name={key} value={draft[key]} onChange={set(key)} maxLength={maxLength} spellCheck={false} />
+      <input name={key} value={draft[key]} onChange={set(key)} maxLength={maxLength} spellCheck={false} {...describe(key)} />
     </label>
   );
 
@@ -230,17 +255,28 @@ export function QuestionEditor({
       {(['en', 'sv'] as const).map((l) => (
         <label key={l}>
           {l === 'en' ? m.stemEn : m.stemSv}
-          <textarea name={l === 'en' ? 'stemEn' : 'stemSv'} value={l === 'en' ? draft.stemEn : draft.stemSv} onChange={set(l === 'en' ? 'stemEn' : 'stemSv')} rows={3} required lang={l} />
+          <textarea name={l === 'en' ? 'stemEn' : 'stemSv'} value={l === 'en' ? draft.stemEn : draft.stemSv} onChange={set(l === 'en' ? 'stemEn' : 'stemSv')} rows={3} required lang={l} {...describe(l === 'en' ? 'stemEn' : 'stemSv')} />
         </label>
       ))}
       <label>
         {m.answerKey}
-        <input name="answerKey" value={draft.answerKey} onChange={set('answerKey')} required spellCheck={false} />
+        <input name="answerKey" value={draft.answerKey} onChange={set('answerKey')} required spellCheck={false} {...describe('answerKey')} />
       </label>
+      {!random ? null : (
+        <>
+          <label>
+            {m.variables}
+            <textarea name="variables" value={draft.variables} onChange={set('variables')} rows={3} spellCheck={false} {...describe('variables', 'qc-variables-hint')} />
+          </label>
+          <p id="qc-variables-hint" className="qa-muted">
+            {m.variablesHint}
+          </p>
+        </>
+      )}
       {draft.type !== 'mc' ? null : (
         <label>
           {m.options}
-          <textarea name="options" value={draft.options} onChange={set('options')} rows={4} required spellCheck={false} />
+          <textarea name="options" value={draft.options} onChange={set('options')} rows={4} required spellCheck={false} {...describe('options')} />
         </label>
       )}
       {text('tolerance', m.tolerance, 32)}
@@ -248,17 +284,17 @@ export function QuestionEditor({
       {text('symbolicForm', m.symbolicForm, 500)}
       <label>
         {m.rubric}
-        <textarea name="rubric" value={draft.rubric} onChange={set('rubric')} rows={3} spellCheck={false} />
+        <textarea name="rubric" value={draft.rubric} onChange={set('rubric')} rows={3} spellCheck={false} {...describe('rubric')} />
       </label>
       {lessonId === undefined && !exercise ? null : (
         <>
           <label>
             {m.lessonId}
-            <input name="lessonId" defaultValue={lessonId} required={lessonId !== undefined} pattern="[0-9A-HJKMNP-TV-Z]{26}" maxLength={26} spellCheck={false} />
+            <input name="lessonId" defaultValue={lessonId} required={lessonId !== undefined} pattern="[0-9A-HJKMNP-TV-Z]{26}" maxLength={26} spellCheck={false} {...describe('lessonId')} />
           </label>
           <label>
             {m.position}
-            <input name="position" inputMode="numeric" pattern="[0-9]{1,9}" maxLength={9} />
+            <input name="position" inputMode="numeric" pattern="[0-9]{1,9}" maxLength={9} {...describe('position')} />
           </label>
         </>
       )}
@@ -275,18 +311,30 @@ export function QuestionEditor({
           <div key={l} className="qc-editor">
             <label className="qc-fields">
               {l === 'en' ? m.solutionEn : m.solutionSv}
-              <textarea name={key} value={draft[key]} onChange={set(key)} rows={12} maxLength={20_000} spellCheck lang={l} />
+              <textarea name={key} value={draft[key]} onChange={set(key)} rows={12} maxLength={20_000} spellCheck lang={l} {...describe(key)} />
             </label>
             <section aria-label={`${m.livePreview}: ${m.locales[l]}`} className="qc-preview" lang={l}>
-              <LessonBody markdown={shown[key]} widgets={[]} locale={l} preview />
+              <StudentText text={shown[key]} />
             </section>
           </div>
         );
       })}
-      <SaveError state={state} m={m} />
+      {state.error === undefined ? null : (
+        <div ref={refusal} tabIndex={-1}>
+          <SaveError state={state} m={m} id="qc-refusal" />
+        </div>
+      )}
       <button type="submit" disabled={saving}>
         {saving ? m.saving : m.saveQuestion}
       </button>
+      {!random ? null : (
+        <button type="submit" name="intent" value="examples" disabled={saving}>
+          {m.showExamples}
+        </button>
+      )}
+      {state.examples === undefined || state.examples.length === 0 ? null : (
+        <Examples ref={examples} examples={state.examples} {...(state === first && saved !== undefined ? { version: saved.version } : {})} m={m} />
+      )}
     </form>
   );
 }

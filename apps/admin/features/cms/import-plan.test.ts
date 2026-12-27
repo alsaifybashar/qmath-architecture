@@ -72,6 +72,13 @@ describe('refusalProblems', () => {
     ]);
   });
 
+  it('says in the language of the console what is wrong with a {{a}}, which a course file cannot fill', () => {
+    const errors = [{ path: 'exercises.1.solution.en', message: 'english', placeholder: '{{a}}' }];
+    expect(refusalProblems(LESSON1.text, { error: 'VALIDATION_FAILED', errors }, sv)).toEqual([
+      { line: nth('Solution (en):', 1), where: 'Exercise 2, Solution (en)', text: expect.stringMatching(/^\{\{a\}\} får ett tal bara.*: \{a\}$/) as string },
+    ]);
+  });
+
   it('explains a refusal without a place', () => {
     expect(refusalProblems('', { error: 'FORBIDDEN' }, m)).toEqual([{ text: m.errors['FORBIDDEN'] }]);
     expect(refusalProblems('', { error: 'INTERNAL' }, m)).toEqual([{ text: m.imports.noAnswer }]);

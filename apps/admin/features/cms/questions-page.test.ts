@@ -59,6 +59,26 @@ describe('questions page', () => {
     expect(failed).not.toContain('name="topicPicker"');
   });
 
+  it('shows the random numbers of an exam question again with examples of its version, and the field only where it works', async () => {
+    const variables = [{ name: 'a', min: 2, max: 9, step: 1, exclude: [5] }];
+    const question = { questionId: ID, version: 3, type: 'numeric', stem: { en: 'Double {{a}}', sv: 'Dubbla {{a}}' }, answerKey: '2*a', solution: { en: '{{2*a}}', sv: '{{2*a}}' }, variables, items: [{ itemId: ID, itemType: 'examQuestion' }] };
+    found = { ok: true, body: question };
+    const html = await render({ edit: ID });
+    expect(html).toMatch(/<textarea name="variables"[^>]*>a = 2 to 9 not 5<\/textarea>/);
+    expect(html).toContain('Examples of version 3');
+    expect(html).toMatch(/Double (2|3|4|6|7|8|9)</);
+    expect(html).toContain('>Show examples</button>');
+
+    found = { ok: true, body: { ...question, answerKey: 'b' } };
+    expect(await render({ edit: ID })).not.toContain('Examples of version');
+    for (const other of [{ type: 'tf', answerKey: true }, { type: 'numeric', answerKey: 4, items: [{ itemId: ID, itemType: 'exercise' }] }]) {
+      found = { ok: true, body: { ...question, variables: undefined, ...other } };
+      const plain = await render({ edit: ID });
+      expect(plain).not.toContain('name="variables"');
+      expect(plain).not.toContain('value="examples"');
+    }
+  });
+
   it('says so when the question does not exist, and asks for nothing with a malformed ID', async () => {
     found = { ok: false, status: 404, code: 'NOT_FOUND' };
     expect(await render({ edit: ID })).toContain('<p role="alert" class="qo-error">This item or version does not exist.</p>');
@@ -75,6 +95,17 @@ describe('SaveError', () => {
     locale = 'sv';
     const html = await show({ error: 'VALIDATION_FAILED', errors: [{ path: 'solution.sv', message: 'No HTML' }, { path: 'options[3]' }, { path: 'rubric.0.step' }, { path: 'newField' }] });
     expect(html).toContain('<li>Lösning (svenska)<span lang="en">: No HTML</span></li><li>Svarsalternativ</li><li>AI-bedömningsmall</li><li>newField</li>');
+  });
+
+  it.each([
+    ['en', 'Solution (Swedish): {{a}} gets a number only from the field &quot;Random numbers&quot;', 'Fill in the field, or write single braces: {a}'],
+    ['sv', 'Lösning (svenska): {{a}} får ett tal bara från fältet ”Slumptal”', 'Fyll i fältet, eller skriv enkla klamrar: {a}'],
+  ])('names a {{a}} without random numbers and both ways out (%s)', async (lang, start, end) => {
+    locale = lang;
+    const html = await show({ error: 'VALIDATION_FAILED', errors: [{ path: 'solution.sv', message: 'english', placeholder: '{{a}}' }] });
+    expect(html).toContain(`<li>${start}`);
+    expect(html).toContain(`${end}</li>`);
+    expect(html).not.toContain('english');
   });
 
   it('says how much to cut from a lesson that is too long, and nothing without an error', async () => {

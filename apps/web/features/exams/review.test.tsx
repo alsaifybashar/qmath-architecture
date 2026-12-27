@@ -67,6 +67,7 @@ describe('exam solutions', () => {
   it('shows every option of an answer that lists several, and says so when the list is empty', () => {
     const html = (answer: string[]) => renderToStaticMarkup(<StudentAnswer reviewed={{ questionId: 'mc', solution: 's', answer }} m={m} />);
     expect(html(['$1$', 'none of *these*']).match(/class="katex"|<em>these<\/em>/g)).toHaveLength(2);
+    expect(html(['$1$', 'none of *these*']).match(/<p class="qm-exam-chosen">/g)).toHaveLength(2);
     expect(html([])).toContain(m.noAnswer);
   });
 

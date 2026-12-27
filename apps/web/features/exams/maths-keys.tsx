@@ -65,6 +65,19 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
     document.addEventListener('selectionchange', look, { signal });
     for (const event of ['keydown', 'pointermove', 'pointerup']) field.addEventListener(event, look, { signal });
     field.addEventListener('keydown', (e) => (own.current ||= (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a'), { signal });
+    // A typed ")" steps over the bracket that √ closed already, as the button does.
+    field.addEventListener(
+      'beforeinput',
+      (e) => {
+        const { selectionStart: at, selectionEnd, value } = field;
+        if (e.data !== ')' || e.inputType !== 'insertText' || e.isComposing || at === null || at !== selectionEnd) return;
+        const { text, behind } = insertion(')', value.slice(0, at), '', value.slice(at));
+        if (text !== '') return;
+        e.preventDefault();
+        field.setSelectionRange(at - behind, at - behind);
+      },
+      { signal },
+    );
     // Undo brings back the selection of the browser too.
     field.addEventListener('input', (e) => (own.current &&= !(e as InputEvent).inputType?.startsWith('history')), { signal });
     const answer = field.parentElement;
