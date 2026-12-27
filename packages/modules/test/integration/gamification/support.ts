@@ -86,6 +86,7 @@ const SOURCES: Partial<Record<DetailType, Parameters<typeof buildEnvelope>[0]>> 
   'exam.graded': 'exams',
   'planner.item.completed': 'planner',
   'study.streak.updated': 'planner',
+  'profile.mastery.updated': 'adaptive',
   'user.deleted': 'profile',
   'user.export.requested': 'profile',
   'config.deployed': 'admin',

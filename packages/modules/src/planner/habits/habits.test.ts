@@ -64,7 +64,7 @@ describe('recordActivity', () => {
     const { tx, calls } = fakeTx({ before: zero, after: zero });
     await recordActivity(tx, { userId: USER, tenantId: 'b2c', at: '2026-12-12T10:00:00Z' }, ctx);
     const update = calls.find((c) => c.text.includes('update planner.streaks'))?.text ?? '';
-    expect(update).toContain('row_number() over (order by day)');
+    expect(update).toContain('lag(day) over (order by day)');
     expect(update).toContain('greatest(s.longest_days');
   });
 

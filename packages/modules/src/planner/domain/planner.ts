@@ -65,11 +65,11 @@ export function habitCalendar(activeDays: ReadonlySet<string>, today: string, da
   });
 }
 
-/** A streak is current only while its last active day is today or yesterday. */
+/** One missed day in a row does not end a streak (ADR-0059): it is current until two days are missed. */
 export function currentStreak(streak: { current_days: number; last_active_day: string | null } | undefined, today: string): number {
   if (!streak?.last_active_day) return 0;
   const gapDays = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${streak.last_active_day}T00:00:00Z`)) / 86_400_000;
-  return gapDays <= 1 ? streak.current_days : 0;
+  return gapDays <= 2 ? streak.current_days : 0;
 }
 
 /** Today's date in Europe/Stockholm, the planner's day boundary (README §5.7). */

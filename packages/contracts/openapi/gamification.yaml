@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Qmath gamification API
   version: 1.0.0
-  summary: City, achievements and points.
+  summary: Weekly islands, focus sessions, achievements and points.
   description: |
     Student plane, Next.js route handlers in the student app on Vercel. Public path `/api/gamification/v1/...`.
     Route catalogue: docs/architecture/contracts/api.md section 4.9.
@@ -14,9 +14,102 @@ servers:
 security:
   - studentJwt: []
 paths:
+  /v1/island:
+    get:
+      operationId: getIsland
+      summary: The island of this week. Settles a focus session whose time is up
+      x-qmath-auth: student
+      responses:
+        '200': { description: Island, content: { application/json: { schema: { $ref: '#/components/schemas/Island' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/islands:
+    get:
+      operationId: listIslands
+      summary: Finished islands, newest first
+      x-qmath-auth: student
+      parameters: [{ $ref: 'shared.yaml#/components/parameters/Cursor' }, { $ref: 'shared.yaml#/components/parameters/Limit' }]
+      responses:
+        '200': { description: Page of islands, content: { application/json: { schema: { $ref: '#/components/schemas/IslandPage' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/islands/{weekStart}:
+    get:
+      operationId: getIslandReview
+      summary: Week in review of one island
+      x-qmath-auth: student
+      parameters: [{ $ref: '#/components/parameters/WeekStart' }]
+      responses:
+        '200': { description: Week in review, content: { application/json: { schema: { $ref: '#/components/schemas/IslandReview' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/islands/{weekStart}/review:
+    post:
+      operationId: markIslandReviewed
+      summary: Mark a finished island as reviewed
+      x-qmath-auth: student
+      parameters: [{ $ref: '#/components/parameters/WeekStart' }]
+      responses:
+        '204': { description: Reviewed }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/goal:
+    put:
+      operationId: setGoal
+      summary: Set the daily goal. It counts from the next island
+      x-qmath-auth: student
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Goal' } } }
+      responses:
+        '200': { description: The goal, content: { application/json: { schema: { $ref: '#/components/schemas/Goal' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/focus-sessions:
+    post:
+      operationId: startFocusSession
+      summary: Start a focus session. It ends by itself
+      x-qmath-auth: student
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/FocusSessionCreate' } } }
+      responses:
+        '201': { description: The running session, content: { application/json: { schema: { $ref: '#/components/schemas/FocusSession' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/focus-sessions/{sessionId}/end:
+    post:
+      operationId: endFocusSession
+      summary: End a focus session early
+      x-qmath-auth: student
+      parameters: [{ name: sessionId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }]
+      responses:
+        '200': { description: What the session gave, content: { application/json: { schema: { $ref: '#/components/schemas/FocusResult' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/progress:
+    get:
+      operationId: getProgress
+      summary: Days and topics of the last year
+      x-qmath-auth: student
+      responses:
+        '200': { description: Progress, content: { application/json: { schema: { $ref: '#/components/schemas/Progress' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/city:
     get:
       operationId: getCity
+      deprecated: true
       summary: Level, buildings, population and available build points
       x-qmath-auth: student
       responses:
@@ -26,6 +119,7 @@ paths:
   /v1/city/placements:
     post:
       operationId: placeBuilding
+      deprecated: true
       summary: Place a building. Validated server-side for points and grid
       x-qmath-auth: student
       parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
@@ -69,7 +163,124 @@ paths:
 components:
   securitySchemes:
     studentJwt: { $ref: 'shared.yaml#/components/securitySchemes/studentJwt' }
+  parameters:
+    WeekStart:
+      name: weekStart
+      in: path
+      required: true
+      description: The Monday of the week.
+      schema: { type: string, format: date }
   schemas:
+    Biome: { type: string, enum: [tropical, winter, volcano, crystal, mountain, autumn] }
+    IslandTopic:
+      type: object
+      required: [topicId, xp, strong]
+      properties:
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        xp: { type: integer, minimum: 0, description: XP of this week that belongs to the topic. }
+        strong: { type: boolean, description: The topic has reached mastery 0.7 at some time. }
+    FocusSession:
+      type: object
+      required: [sessionId, startedAt, endsAt]
+      properties:
+        sessionId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        startedAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        endsAt: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
+    FocusSessionCreate:
+      type: object
+      required: [minutes]
+      additionalProperties: false
+      properties:
+        minutes: { type: integer, enum: [15, 25, 45, 60, 90] }
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
+    FocusResult:
+      type: object
+      required: [minutes, xp]
+      properties:
+        minutes: { type: integer, minimum: 0 }
+        xp: { type: integer, minimum: 0, description: After the daily cap on self-reported work. }
+    Goal:
+      type: object
+      required: [dailyXp]
+      additionalProperties: false
+      properties:
+        dailyXp: { type: integer, enum: [20, 40, 70] }
+    Island:
+      type: object
+      required: [weekStart, biome, xp, xpPerLevel, level, topics, today, dailyGoal]
+      properties:
+        weekStart: { type: string, format: date }
+        biome: { $ref: '#/components/schemas/Biome' }
+        xp: { type: integer, minimum: 0 }
+        xpPerLevel: { type: integer, minimum: 1 }
+        level: { type: integer, minimum: 1, maximum: 7 }
+        topics: { type: array, items: { $ref: '#/components/schemas/IslandTopic' } }
+        today:
+          type: object
+          required: [date, xp, focusMin, selfReportedXp, selfReportedMax]
+          properties:
+            date: { type: string, format: date }
+            xp: { type: integer, minimum: 0 }
+            focusMin: { type: integer, minimum: 0 }
+            selfReportedXp: { type: integer, minimum: 0 }
+            selfReportedMax: { type: integer, minimum: 0 }
+        dailyGoal: { type: integer, enum: [20, 40, 70], description: The goal of the next island. This one has xpPerLevel. }
+        focus: { $ref: '#/components/schemas/FocusSession' }
+        reviewWeek: { type: string, format: date, description: The newest finished island that is not reviewed. }
+    IslandSummary:
+      type: object
+      required: [weekStart, biome, xp, xpPerLevel, level, focusMin]
+      properties:
+        weekStart: { type: string, format: date }
+        biome: { $ref: '#/components/schemas/Biome' }
+        xp: { type: integer, minimum: 0 }
+        xpPerLevel: { type: integer, minimum: 1 }
+        level: { type: integer, minimum: 1, maximum: 7 }
+        focusMin: { type: integer, minimum: 0 }
+    IslandPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/IslandSummary' } }
+        nextCursor: { type: [string, 'null'] }
+    IslandReview:
+      type: object
+      required: [island, topics, bySource]
+      properties:
+        island: { $ref: '#/components/schemas/IslandSummary' }
+        topics: { type: array, items: { $ref: '#/components/schemas/IslandTopic' } }
+        bySource:
+          type: array
+          items:
+            type: object
+            required: [source, count, xp]
+            properties:
+              source: { type: string }
+              count: { type: integer, minimum: 1 }
+              xp: { type: integer, minimum: 0 }
+    Progress:
+      type: object
+      required: [days, topics]
+      properties:
+        days:
+          type: array
+          items:
+            type: object
+            required: [date, xp, focusMin]
+            properties:
+              date: { type: string, format: date }
+              xp: { type: integer, minimum: 0 }
+              focusMin: { type: integer, minimum: 0 }
+        topics:
+          type: array
+          items:
+            type: object
+            required: [topicId, xp, focusMin]
+            properties:
+              topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
+              xp: { type: integer, minimum: 0 }
+              focusMin: { type: integer, minimum: 0 }
     Building:
       type: object
       required: [buildingType, x, y]

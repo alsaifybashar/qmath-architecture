@@ -1,10 +1,14 @@
 import { studentFromClaims } from '@qmath/authz';
 import type { TokenVerifier } from '@qmath/authz';
-import { checkMaintenance, hashBody, parseJsonBody, problems, readBody, readIdempotencyKey, ulid } from '@qmath/server';
+import { checkMaintenance, encodeCursor, hashBody, parseJsonBody, parsePageParams, problems, readBody, readIdempotencyKey, ulid } from '@qmath/server';
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
+import { settleFocus } from '../engine/ledger.js';
 import { EMPTY_CITY, checkPlacement, parsePlacement, toAchievements, toCity, toPoints } from '../domain/city.js';
+import { DEFAULT_GOAL, PROGRESS_DAYS, addDays, biomeOf, islandLevel, parseFocus, parseGoal, parseWeek, selfReportedMax, stockholmDate, toFocus, toSummary, weekStart } from '../domain/island.js';
+import type { Island, IslandReview, Progress } from '../domain/island.js';
 import * as repo from '../repo/gamification-repo.js';
+import * as islands from '../repo/island-repo.js';
 
 const MODULE = 'gamification';
 const PRIVATE_HEADERS = { 'cache-control': 'private, no-store' };
@@ -90,6 +94,131 @@ export function createGamificationApi(deps: GamificationApiDeps) {
     return ok(200, toPoints(await deps.db.run(actor, (tx) => repo.pointsBySource(tx, identity.qmathUserId))));
   };
 
+  const getIsland: GamificationHandler = async (request) => {
+    const { identity, actor } = await authenticate(request);
+    const userId = identity.qmathUserId;
+    const at = now();
+    const open = await deps.db.run(actor, (tx) => islands.openFocus(tx, userId));
+    if (open && open.ends_at.getTime() <= at) {
+      await deps.db.run(system, async (tx) => {
+        await islands.lock(tx, userId);
+        const session = await islands.openFocus(tx, userId);
+        if (session && session.ends_at.getTime() <= at) await settleFocus(tx, userId, session, at);
+      });
+    }
+    const day = stockholmDate(at);
+    const week = weekStart(day);
+    const body = await deps.db.run(actor, async (tx): Promise<Island> => {
+      const dailyGoal = ((await islands.goal(tx, userId)) ?? DEFAULT_GOAL) as Island['dailyGoal'];
+      const row = (await islands.island(tx, userId, week)) ?? { week_start: week, biome: biomeOf(userId, week), xp: 0, xp_per_level: dailyGoal };
+      const today = await islands.dayXp(tx, userId, day);
+      const focus = await islands.openFocus(tx, userId);
+      const reviewWeek = await islands.weekToReview(tx, userId, week);
+      return {
+        weekStart: week,
+        biome: row.biome,
+        xp: row.xp,
+        xpPerLevel: row.xp_per_level,
+        level: islandLevel(row.xp, row.xp_per_level),
+        topics: await islands.topics(tx, userId, week),
+        today: { date: day, xp: today.xp, focusMin: today.focus_min, selfReportedXp: today.self_reported, selfReportedMax: selfReportedMax(row.xp_per_level) },
+        dailyGoal,
+        ...(focus ? { focus: toFocus(focus) } : {}),
+        ...(reviewWeek === undefined ? {} : { reviewWeek }),
+      };
+    });
+    return ok(200, body);
+  };
+
+  const listIslands: GamificationHandler = async (request) => {
+    const { identity, actor } = await authenticate(request);
+    const { cursor, limit } = parsePageParams(new URL(request.url).searchParams);
+    const week = weekStart(stockholmDate(now()));
+    const from = cursor === undefined ? week : parseWeek(String(cursor['week']));
+    const rows = await deps.db.run(actor, (tx) => islands.islandsBefore(tx, identity.qmathUserId, from < week ? from : week, limit + 1));
+    const items = rows.slice(0, limit).map(toSummary);
+    const last = items.at(-1);
+    return ok(200, { items, nextCursor: rows.length > limit && last ? encodeCursor({ week: last.weekStart }) : null });
+  };
+
+  const getIslandReview: GamificationHandler<{ weekStart: string }> = async (request, _ctx, params) => {
+    const { identity, actor } = await authenticate(request);
+    const week = parseWeek(params.weekStart);
+    const userId = identity.qmathUserId;
+    const body = await deps.db.run(actor, async (tx): Promise<IslandReview> => {
+      const row = await islands.islandWithFocus(tx, userId, week);
+      if (!row) throw problems.notFound();
+      return { island: toSummary(row), topics: await islands.topics(tx, userId, week), bySource: await islands.weekBySource(tx, userId, week) };
+    });
+    return ok(200, body);
+  };
+
+  const markIslandReviewed: GamificationHandler<{ weekStart: string }> = async (request, _ctx, params) => {
+    const { identity } = await authenticate(request);
+    const week = parseWeek(params.weekStart);
+    const at = now();
+    const found = await deps.db.run(system, (tx) =>
+      islands.markReviewed(tx, identity.qmathUserId, week, weekStart(stockholmDate(at)), new Date(at).toISOString()),
+    );
+    if (!found) throw problems.notFound();
+    return { status: 204, headers: PRIVATE_HEADERS };
+  };
+
+  const setGoal: GamificationHandler = async (request) => {
+    const { identity } = await authenticate(request);
+    const goal = parseGoal(parseJsonBody(await readBody(request)));
+    await deps.db.run(system, (tx) => islands.setGoal(tx, identity.qmathUserId, identity.tenant, goal.dailyXp));
+    return ok(200, goal);
+  };
+
+  const startFocusSession: GamificationHandler = async (request) => {
+    const { identity } = await authenticate(request);
+    const { minutes, topicId } = parseFocus(parseJsonBody(await readBody(request)));
+    const userId = identity.qmathUserId;
+    const at = now();
+    const session = await deps.db.run(system, async (tx) => {
+      await islands.lock(tx, userId);
+      const open = await islands.openFocus(tx, userId);
+      if (open && open.ends_at.getTime() > at) throw problems.conflict({ detail: 'A focus session is running' });
+      if (open) await settleFocus(tx, userId, open, at);
+      return islands.insertFocus(tx, {
+        sessionId: ulid(at),
+        userId,
+        tenantId: identity.tenant,
+        topicId,
+        startedAt: new Date(at).toISOString(),
+        endsAt: new Date(at + minutes * 60_000).toISOString(),
+      });
+    });
+    return ok(201, toFocus(session));
+  };
+
+  const endFocusSession: GamificationHandler<{ sessionId: string }> = async (request, _ctx, params) => {
+    const { identity } = await authenticate(request);
+    const userId = identity.qmathUserId;
+    const result = await deps.db.run(system, async (tx) => {
+      await islands.lock(tx, userId);
+      const open = await islands.openFocus(tx, userId);
+      if (open?.session_id === params.sessionId) return settleFocus(tx, userId, open, now());
+      return islands.settledFocus(tx, userId, params.sessionId);
+    });
+    if (!result) throw problems.notFound();
+    return ok(200, result);
+  };
+
+  const getProgress: GamificationHandler = async (request) => {
+    const { identity, actor } = await authenticate(request);
+    const from = addDays(stockholmDate(now()), 1 - PROGRESS_DAYS);
+    const body = await deps.db.run(
+      actor,
+      async (tx): Promise<Progress> => ({
+        days: await islands.progressDays(tx, identity.qmathUserId, from),
+        topics: await islands.progressTopics(tx, identity.qmathUserId, from),
+      }),
+    );
+    return ok(200, body);
+  };
+
   const getHealth: GamificationHandler = async () => {
     if (!deps.configured()) throw problems.dependencyUnavailable({ detail: 'Configuration is incomplete' });
     try {
@@ -100,7 +229,21 @@ export function createGamificationApi(deps: GamificationApiDeps) {
     return { status: 200, body: { status: 'ok', module: MODULE, version: deps.version }, headers: { 'cache-control': 'no-store' } };
   };
 
-  return { getCity, placeBuilding, listAchievements, getPoints, getHealth };
+  return {
+    getCity,
+    placeBuilding,
+    getIsland,
+    listIslands,
+    getIslandReview,
+    markIslandReviewed,
+    setGoal,
+    startFocusSession,
+    endFocusSession,
+    getProgress,
+    listAchievements,
+    getPoints,
+    getHealth,
+  };
 }
 
 export type GamificationApi = ReturnType<typeof createGamificationApi>;

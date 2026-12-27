@@ -1,22 +1,14 @@
 import type { Sql } from '@qmath/events';
-import { ulid } from '@qmath/server';
 import { ACHIEVEMENTS } from '../domain/city.js';
+import { stockholmDate } from '../domain/island.js';
 import type { CityEngine, CityOutcome, StudyEvent } from '../events/handlers.js';
 import * as repo from '../repo/gamification-repo.js';
+import { lock } from '../repo/island-repo.js';
+import { growIsland, pay } from './ledger.js';
 import { CATEGORY, POINTS, award, levelFor } from './rules.js';
 import type { ProgressStep } from './rules.js';
 
 const TARGET = new Map(ACHIEVEMENTS.map((a) => [a.achievementId, a.target]));
-
-/** Inserts the ledger row; false when `id` is already credited, so the caller must change nothing. */
-async function credit(tx: Sql, userId: string, id: string, source: string, points: number, now: number): Promise<boolean> {
-  const { rows } = await tx.query(
-    `insert into gamification.ledger (entry_id, user_id, source_event_id, source, points) values ($1, $2, $3, $4, $5)
-     on conflict (source_event_id) do nothing returning 1`,
-    [ulid(now), userId, id, source, points],
-  );
-  return rows.length > 0;
-}
 
 /** Advances one achievement; true when this step unlocked it. */
 async function advance(tx: Sql, userId: string, step: ProgressStep, unlockedAt: string): Promise<boolean> {
@@ -36,8 +28,8 @@ async function advance(tx: Sql, userId: string, step: ProgressStep, unlockedAt: 
 
 /**
  * The city engine (README §5.9) on the consumer's transaction: credits the ledger once per credited action, advances
- * achievements, pays a bonus for each unlock, and grows the city (one resident and one build point per point). Any error
- * propagates, so the whole message rolls back and is retried.
+ * achievements, pays a bonus for each unlock, and grows the island of the week in which the study happened. Until the
+ * switch of ADR-0059 it also grows the city (one resident and one build point per point). Any error propagates, so the whole message rolls back and is retried.
  */
 export function createCityEngine(deps: { now?: () => number } = {}): CityEngine {
   const now = deps.now ?? Date.now;
@@ -51,20 +43,25 @@ export function createCityEngine(deps: { now?: () => number } = {}): CityEngine 
       const at = now();
       const unlockedAt = new Date(at).toISOString();
 
+      const study = { userId, day: stockholmDate(Date.parse(event.meta.occurredAt)), now: at };
+      await lock(tx, userId);
+
       let points = 0;
-      if (earned.key) {
-        if (!(await credit(tx, userId, earned.key.id, earned.key.source, earned.key.points, at))) return outcome;
-        points += earned.key.points;
+      let first = earned.credits.length === 0;
+      for (const credit of earned.credits) {
+        const paid = await pay(tx, study, credit);
+        points += paid?.points ?? 0;
+        first ||= paid?.first ?? false;
       }
-      for (const step of earned.progress) {
+      for (const step of first ? earned.progress : []) {
         if (!(await advance(tx, userId, step, unlockedAt))) continue;
         const { achievementId } = step;
-        if (await credit(tx, userId, `achievement:${userId}:${achievementId}`, 'achievement.unlocked', POINTS.achievement, at)) {
-          points += POINTS.achievement;
-        }
+        const bonus = await pay(tx, study, { id: `achievement:${userId}:${achievementId}`, source: 'achievement.unlocked', points: POINTS.achievement });
+        points += bonus?.points ?? 0;
         outcome.unlocked.push({ userId, achievementId, category: CATEGORY[achievementId] ?? 'GENERAL', unlockedAt, pointsAwarded: POINTS.achievement });
       }
       if (points === 0) return outcome;
+      await growIsland(tx, study, points);
 
       // Study events may arrive before `user.created`; the city is seeded here then.
       await tx.query('insert into gamification.cities (user_id) values ($1) on conflict (user_id) do nothing', [userId]);

@@ -1,5 +1,5 @@
 begin;
-select plan(37);
+select plan(50);
 
 create function pg_temp.affected(p_sql text) returns integer language plpgsql as $$
 declare n integer;
@@ -12,14 +12,14 @@ $$;
 
 -- Tables, RLS, columns.
 select has_table('gamification', t, format('gamification.%s exists', t))
-from unnest(array['cities', 'placements', 'achievements', 'ledger', 'outbox', 'processed_events', 'tombstones']) as t;
+from unnest(array['cities', 'placements', 'achievements', 'ledger', 'islands', 'focus_sessions', 'goals', 'outbox', 'processed_events', 'tombstones']) as t;
 select is(
   (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'gamification' and c.relkind in ('r', 'p') and not c.relrowsecurity),
   0, 'no table in the gamification schema lacks RLS'
 );
 select is(
-  (select count(*)::int from unnest(array['cities', 'placements', 'achievements', 'ledger']) as t
+  (select count(*)::int from unnest(array['cities', 'placements', 'achievements', 'ledger', 'islands', 'focus_sessions', 'goals']) as t
    where not exists (select 1 from information_schema.columns where table_schema = 'gamification' and table_name = t and column_name = 'tenant_id')
       or not exists (select 1 from information_schema.columns where table_schema = 'gamification' and table_name = t and column_name = 'created_at')
       or not exists (select 1 from information_schema.columns where table_schema = 'gamification' and table_name = t and column_name = 'updated_at')),
@@ -54,6 +54,22 @@ select throws_ok(
   '23505', null, 'one building per grid cell'
 );
 select throws_ok($$update gamification.cities set build_points = -1$$, '23514', null, 'build points never go negative');
+
+-- Islands (ADR-0059).
+insert into gamification.goals (user_id, daily_xp) values ('01J7GM0S00000000000000000B', 70);
+insert into gamification.islands (user_id, week_start, biome, xp_per_level) values ('01J7GM0S00000000000000000B', '2027-01-04', 'winter', 70);
+insert into gamification.focus_sessions (session_id, user_id, started_at, ends_at)
+values ('01J7GM0F00000000000000000B', '01J7GM0S00000000000000000B', now(), now() + interval '25 minutes');
+select throws_ok($$insert into gamification.islands (user_id, week_start, biome, xp_per_level)
+  values ('01J7GM0S00000000000000000B', '2027-01-05', 'winter', 70)$$, '23514', null, 'an island starts on a Monday');
+select throws_ok($$insert into gamification.focus_sessions (session_id, user_id, started_at, ends_at)
+  values ('01J7GM0F00000000000000000C', '01J7GM0S00000000000000000B', now(), now() + interval '25 minutes')$$,
+  '23505', null, 'one open focus session per student');
+select throws_ok($$insert into gamification.focus_sessions (session_id, user_id, started_at, ends_at)
+  values ('01J7GM0F00000000000000000C', '01J7GM0S00000000000000000A', now(), now() + interval '91 minutes')$$,
+  '23514', null, 'a focus session lasts at most 90 minutes');
+select ok(exists (select 1 from platform.subscriptions where detail_type = 'profile.mastery.updated' and queue = 'gamification_events'),
+  'gamification hears about strong topics');
 select set_config('qm.actor', '', true);
 
 grant usage on schema extensions to qm_profile, qm_content, qm_exams, qm_tutor, qm_analytics, qm_adaptive, qm_planner,
@@ -90,6 +106,13 @@ select is((select count(*)::int from gamification.cities), 0, 'student A sees no
 select is((select count(*)::int from gamification.placements), 0, 'student A sees no building of student B');
 select is((select count(*)::int from gamification.achievements), 0, 'student A sees no achievement of student B');
 select is((select count(*)::int from gamification.ledger), 0, 'student A sees no points of student B');
+select is((select count(*)::int from gamification.islands) + (select count(*)::int from gamification.focus_sessions)
+  + (select count(*)::int from gamification.goals), 0, 'student A sees no island, focus session or goal of student B');
+select throws_ok($$insert into gamification.islands (user_id, week_start, biome, xp, xp_per_level)
+  values ('01J7GM0S00000000000000000A', '2027-01-04', 'winter', 9999, 1)$$, '42501', null, 'student A cannot create an island with XP');
+select throws_ok($$insert into gamification.focus_sessions (session_id, user_id, started_at, ends_at)
+  values ('01J7GM0F00000000000000000D', '01J7GM0S00000000000000000A', now(), now() + interval '15 minutes')$$,
+  '42501', null, 'student A cannot write a focus session directly');
 select throws_ok($$insert into gamification.cities (user_id, build_points) values ('01J7GM0S00000000000000000A', 9999)$$,
   '42501', null, 'student A cannot create a city with points');
 select throws_ok(
@@ -101,6 +124,8 @@ select throws_ok($$insert into gamification.tombstones (user_id) values ('01J7GM
   'student A cannot tombstone another user (the purge deletes by tombstone)');
 
 select set_config('request.jwt.claims', '{"role": "authenticated", "qm:uid": "01J7GM0S00000000000000000B"}', true);
+select is((select count(*)::int from gamification.islands), 1, 'student B reads their own island');
+select is(pg_temp.affected($$update gamification.islands set xp = 9999$$), 0, 'student B cannot raise their own XP');
 select is((select build_points from gamification.cities), 10, 'student B reads their own city');
 select is(pg_temp.affected($$update gamification.cities set build_points = 9999$$), 0, 'student B cannot raise their own points');
 select throws_ok(
@@ -133,7 +158,11 @@ select lives_ok($$select gamification.purge_retention()$$, 'the purge runs');
 select is((select count(*)::int from gamification.cities where user_id = '01J7GM0S00000000000000000B')
           + (select count(*)::int from gamification.placements)
           + (select count(*)::int from gamification.achievements)
-          + (select count(*)::int from gamification.ledger), 0, 'a tombstoned user''s city, buildings, achievements and points are gone');
+          + (select count(*)::int from gamification.islands)
+          + (select count(*)::int from gamification.focus_sessions)
+          + (select count(*)::int from gamification.goals)
+          + (select count(*)::int from gamification.ledger), 0, 'a tombstoned user''s city, buildings, achievements, islands and points are gone');
+select has_index('gamification', 'focus_sessions', 'focus_sessions_open', 'the open-session index exists');
 select is((select count(*)::int from gamification.cities where user_id = '01J7GM0S00000000000000000A'), 1,
   'other users keep their city');
 

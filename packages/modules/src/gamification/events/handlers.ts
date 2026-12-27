@@ -9,7 +9,7 @@ import { emitAchievementUnlocked, emitCityLevelChanged, emitErasureCompleted, em
 export type WriteExportPart = (key: string, body: string) => Promise<void>;
 
 /** The study events that grow the city (README §5.9). */
-export type StudyEvent = ConsumedEvent<'lesson.completed' | 'exercise.attempted' | 'exam.graded' | 'planner.item.completed' | 'study.streak.updated'>;
+export type StudyEvent = ConsumedEvent<'lesson.completed' | 'exercise.attempted' | 'exam.graded' | 'planner.item.completed' | 'study.streak.updated' | 'profile.mastery.updated'>;
 
 /** What one study event changed, for the events gamification publishes. */
 export interface CityOutcome {
@@ -58,6 +58,7 @@ export function gamificationEventHandlers(deps: GamificationHandlerDeps): EventH
     'exam.graded': study,
     'planner.item.completed': study,
     'study.streak.updated': study,
+    'profile.mastery.updated': study,
 
     'user.deleted': async (event, { tx }) => {
       const { userId, erasureRequestId } = event.data;
