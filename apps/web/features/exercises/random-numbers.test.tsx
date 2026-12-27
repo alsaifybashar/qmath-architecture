@@ -281,6 +281,29 @@ describe('an exercise with random numbers', () => {
     expect(result()).toContain(m.correct);
   });
 
+  it('takes the focus from the main element of the page, where Safari puts it after a click on a button', async () => {
+    await mount();
+    await answer('5');
+    const main = document.body.firstElementChild as HTMLElement;
+    main.tabIndex = -1;
+    main.focus();
+    await act(async () => button(m.newNumbers)?.click());
+    await after(0);
+    expect(says()).toContain(stem('E', 2));
+    expect(document.activeElement?.className).toBe('qm-exercise-text');
+  });
+
+  it('moves the focus from the answer field of the same exercise, which the new numbers empty', async () => {
+    await mount();
+    await answer('5');
+    slow = { draws: 3_000 };
+    await press(m.newNumbers);
+    field().focus();
+    await after(3_000);
+    expect(says()).toContain(stem('E', 2));
+    expect(document.activeElement?.className).toBe('qm-exercise-text');
+  });
+
   it('leaves the focus with a student who works on another exercise when the numbers arrive', async () => {
     exercises = [...exercises, { exerciseId: 'X', type: 'numeric', stem: 'Fixed' }];
     down = new Set(['draws']);

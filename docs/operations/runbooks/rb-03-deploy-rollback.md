@@ -52,14 +52,16 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
 
 ### Before a rollback to a version before LRN-04d
 
-- **Trigger:** `qmath-web-prod` goes back to a version from before random numbers in exercises, or in exam questions too. Run the two lines below with the commit of the deployment you go back to (its `deploy` run). No output and no error means that the version does not have them.
+- **Trigger:** `qmath-web-prod` goes back to a version from before random numbers in exercises, or in exam questions too. Run the three lines below with the commit of the deployment you go back to (its `deploy` run). No output and no error means that the version does not have them.
 
   ```sh
   git grep -n "exercise.randomNumbers" <commit> -- apps/web/features/exercises/views.tsx
   git grep -n "fillQuestion(" <commit> -- packages/modules/src/exams/templates/params.ts
+  git grep -n "EXERCISE_ROW" <commit> -- packages/modules/src/exams/repo/exams-repo.ts
   ```
 
-  - **Both lines give output:** skip this step and roll back.
+  - **All three give output:** skip this step and roll back.
+  - **The last two give output:** do steps 1, 2 and 5 for the rows with `exercise`. Skip steps 3 and 4: roll back after step 2.
   - **Only the second gives output:** do steps 1, 2, 3 and 5 for the rows with `exercise`.
   - **None gives output:** do every step, for all rows.
 
@@ -77,17 +79,18 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
    ~~~
 
 2. Unpublish each of them in the admin app: open its `admin_page` and press **Unpublish**. Keep the list for later. New exams stop using a question about a minute after that. An exam without enough other questions cannot be started until they are back. An unpublished exercise is gone from its lesson, and the students keep their results.
-3. After two minutes, count the exercise answers with random numbers that still wait for a grade.
+3. After two minutes, count the answers that still wait for a grade in exercises with random numbers, also answers from before the exercise got them.
 
    ~~~sql
-   select count(*) as answers, min(created_at) as oldest
-     from exams.exercise_attempts
-    where status = 'GRADING_DEFERRED' and draw is not null
+   select count(*) as answers, min(x.created_at) as oldest
+     from exams.exercise_attempts x
+     join exams.question_bank b on b.item_id = x.exercise_id
+    where x.status = 'GRADING_DEFERRED' and (x.draw is not null or b.variables is not null)
    having count(*) > 0;
    ~~~
 
    - **No rows:** go on. If the second line above gave output, roll back now.
-   - **A row:** wait until the query gives no rows. A version before LRN-04c would compare these answers with a key that has no numbers in it, and mark right ones as wrong. They wait for the SymPy grader: check `qmath-grader-prod`. If you cannot wait, repair forward instead.
+   - **A row:** wait until the query gives no rows. A version before LRN-04c would compare these answers with the key that the exercise has now. That key has names instead of numbers, or belongs to another question, so right answers are marked as wrong. They wait for the SymPy grader: check `qmath-grader-prod`. If you cannot wait, repair forward instead.
 4. Count the exams that still depend on the newer code: running, or handed in and not graded yet.
 
    ~~~sql

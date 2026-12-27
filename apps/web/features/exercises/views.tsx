@@ -157,9 +157,11 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     setFocusText((n) => n + 1);
   }
 
-  // After the new question is on the page. The pressed button has gone with the old one, so the focus is on the body, unless the student has moved on.
+  // After the new question is on the page. The pressed button has gone, so the focus is on the body, or in Safari on the page's main
+  // element. In this exercise it can be in the answer field, which is empty now. A student in another exercise keeps it.
   useEffect(() => {
-    if (focusText > 0 && document.activeElement === document.body) text.current?.focus();
+    const [at, question] = [document.activeElement, text.current];
+    if (focusText > 0 && (at?.contains(question) || question?.closest('section')?.contains(at))) question?.focus();
   }, [focusText]);
 
   function follow(attemptId: string) {

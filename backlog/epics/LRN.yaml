@@ -278,6 +278,7 @@ tasks:
       - "apps/admin/app/(app)/(console)/content/**"
       - apps/web/features/exercises/**
       - docs/operations/authoring-guide.md
+      - docs/operations/authoring-random-numbers.md
       - docs/operations/sample-course/**
       - supabase/migrations/*_content_*hint*.sql
       - supabase/tests/content/**
@@ -308,6 +309,9 @@ tasks:
       - apps/web/features/mistakes/**
       - apps/web/features/exercises/**
       - "apps/web/app/[locale]/(app)/mistakes/**"
+      - apps/web/features/dashboard/dashboard-view.tsx
+      - apps/web/features/dashboard/messages.ts
+      - apps/web/features/dashboard/dashboard-page.test.tsx
       - apps/web/components/**
       - supabase/migrations/*_exams_*mistake*.sql
       - supabase/tests/exams/**
@@ -362,13 +366,11 @@ tasks:
       - apps/web/app/api/content/v1/**
       - apps/web/features/notes/**
       - apps/web/features/lessons/**
-      - apps/web/features/legal/documents.ts
       - "apps/web/app/[locale]/(app)/courses/**"
       - "apps/web/app/[locale]/(app)/notes/**"
       - supabase/migrations/*_content_*note*.sql
       - supabase/tests/content/**
       - supabase/tests/retention/**
-      - docs/operations/retention.md
       - tests/e2e/gdpr/**
     inputs: [docs/architecture/README.md#4.3, docs/architecture/README.md#5.2, docs/architecture/README.md#11.4, docs/architecture/README.md#11.5, docs/architecture/contracts/api.md#2, docs/architecture/contracts/api.md#4.2]
     srs: [FR-LRN-01, PRV-04, PRV-05]
@@ -376,7 +378,7 @@ tasks:
     description: >
       A signed-in student can write one private note per lesson and bookmark a lesson, and sees all of them on one page. A note is free text and
       therefore personal data: RLS, never in events, logs or analytics, plain text only, a length limit, a retention rule, and part of the module's data
-      export and erasure. Update the DPIA, the retention schedule and the privacy page (sv, en). The lesson renders without the API; notes load after it.
+      export and erasure. Update the DPIA and README 11.4 and 11.5; the privacy page and docs/operations/retention.md follow in LRN-55. The lesson renders without the API; notes load after it.
       Unsaved text survives a failed save.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
@@ -1697,20 +1699,22 @@ tasks:
     deploys_dev: true
 
   - id: LRN-55
-    title: "The page on cookies names the questions that a practice set keeps"
+    title: "The privacy pages name stored questions, notes and bookmarks"
     wave: 11
     role: frontend
-    depends_on: [LRN-04d, ISL-05]
+    depends_on: [LRN-04d, LRN-08, ISL-05]
     owns_paths:
       - apps/web/features/legal/documents.ts
       - apps/web/features/legal/legal.test.tsx
+      - docs/operations/retention.md
     inputs: [docs/architecture/README.md#11, docs/architecture/README.md#5.6]
     srs: [PRV-01]
     description: >
       Since LRN-04d a saved practice set and the review also keep the text of a question with random numbers, and an unsent answer is kept with the number of its draw. The page on cookies names results, feedback and solutions
       of a set, but not the questions. Add them to the entries on practice sets, the review and unsent answers, in Swedish and English, after reading what the code stores.
-      The maintainer approves the text first: open the question as an issue with the full text in both languages, and do not merge before the answer. This must be on main before the next production release that contains LRN-04d.
+      LRN-08 lets a student write notes and bookmark lessons: name both in the privacy policy, with their retention, and add their row to docs/operations/retention.md.
+      The maintainer approves the text first: open the question as an issue with the full text in both languages, and do not merge before the answer. This must be on main before the next production release that contains LRN-04d or LRN-08.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
-    done_when: "The page on cookies names everything that a saved practice set, the review and an unsent answer keep in the browser, in both languages, with the text that the maintainer approved."
+    done_when: "The privacy policy names notes and bookmarks, and the page on cookies names everything that a saved practice set, the review and an unsent answer keep in the browser, in both languages, with the text that the maintainer approved."
     deploys_dev: true
