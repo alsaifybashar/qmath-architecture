@@ -1,8 +1,15 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { createElement, type ComponentType, type ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import { compile } from '../src/expr.js';
 import { splitBody } from '../src/split-body.js';
 import { renderMarkdown } from '../src/markdown.js';
-import { formatNumber } from '../src/messages.js';
+import { formatNumber, sayNumber, type RenderLocale } from '../src/messages.js';
+import Area from '../src/widgets/area.js';
+import Graph from '../src/widgets/graph.js';
+import Matrix from '../src/widgets/matrix.js';
+import Tangent from '../src/widgets/tangent.js';
 import { applyMatrix, arrowPath, axisAt, compileSecant, determinant, matrixView, midpointSum, plotPath, plotPaths, sliderStops, slopeAt, surfaceLines, tipLabels } from '../src/widgets/compute.js';
 import { describeArea, describeMatrix, describeSecant, describeTangent, describeValues } from '../src/widgets/describe.js';
 import { curveNames, parseWidget, widgetKey } from '../src/widgets/registry.js';
@@ -577,6 +584,87 @@ describe('formatNumber', () => {
     expect([1012000, -1234567890, 5.82e-8].map((n) => formatNumber(n, 'en'))).toEqual(['1.012·10⁶', '-1.235·10⁹', '5.82·10⁻⁸']);
     expect(formatNumber(1234567890, 'sv')).toBe('1,235·10⁹');
     expect([1.99999999, 1e-12, -0, 1000.5, 0.000412].map((n) => formatNumber(n, 'en'))).toEqual(['2', '0', '0', '1000.5', '0.000412']);
+  });
+});
+
+describe('numbers for a screen reader', () => {
+  // The student app's own renderer, so that this package needs no further dependency.
+  const { renderToStaticMarkup } = createRequire(new URL('../../../apps/web/package.json', import.meta.url))('react-dom/server') as { renderToStaticMarkup: (element: ReactElement) => string };
+  const COMPONENTS = { area: Area, graph: Graph, matrix: Matrix, tangent: Tangent } as Record<string, ComponentType<{ widget: unknown; locale: RenderLocale }>>;
+  const show = (raw: { type: string } & Record<string, unknown>, locale: RenderLocale = 'en') => {
+    const parsed = parseWidget(raw);
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed));
+    const html = renderToStaticMarkup(createElement(COMPONENTS[raw.type] as (typeof COMPONENTS)[string], { widget: parsed.widget, locale }));
+    const heard = html.replace(/<span aria-hidden="true">[^<]*<\/span>/g, '');
+    return {
+      html,
+      seen: html.replace(/<span class="qm-widget-said">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, ''),
+      heard: heard.replace(/<[^>]*>/g, ''),
+      label: / role="img" aria-label="([^"]*)"/.exec(html)?.[1] ?? '',
+      values: [...html.matchAll(/ aria-valuetext="([^"]*)"/g)].map((v) => v[1]),
+      announced: /<output[^>]*>([\s\S]*?)<\/output>/.exec(heard)?.[1]?.replace(/<[^>]*>/g, '') ?? '',
+    };
+  };
+  const RAISED = /[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]/;
+
+  it('says a small, a large and a negative number in words, and an ordinary one as it is seen', () => {
+    expect([1.389e-11, 1.012e6, -1234567890, -5.82e-8, 2e6].map((n) => sayNumber(n, 'en', 0))).toEqual([
+      '1.389 times 10 to the power of minus 11', '1.012 times 10 to the power of 6', 'minus 1.235 times 10 to the power of 9', 'minus 5.82 times 10 to the power of minus 8', '2 times 10 to the power of 6',
+    ]);
+    expect([1.389e-11, -1234567890].map((n) => sayNumber(n, 'sv', 0))).toEqual(['1,389 gånger 10 upphöjt till minus 11', 'minus 1,235 gånger 10 upphöjt till 9']);
+    for (const locale of ['en', 'sv'] as const) for (const n of [0, 1e-12, -1.5, 1000.5, 0.000412, 999999]) expect(sayNumber(n, locale)).toBe(formatNumber(n, locale));
+  });
+
+  it('a graph with three curves and a point: the picture, the slider and the values', () => {
+    const widget = { type: 'graph', fn: 'x', xMin: 0, xMax: 1e-6, at: 2e-7, curves: [{ fn: '-x', label: '3·10⁶ m' }, { fn: 'x+1' }] };
+    const en = show(widget);
+    const said = 'x = 2 times 10 to the power of minus 7.\nx: 2 times 10 to the power of minus 7.\n3·10⁶ m: minus 2 times 10 to the power of minus 7.\nx+1: 1.';
+    expect(en.announced).toBe(said);
+    expect(en.label).toBe(`Graphs of x; 3·10⁶ m; x+1. ${said}`);
+    expect(en.values).toEqual(['2 times 10 to the power of minus 7']);
+    expect(en.heard).toContain('x = 2 times 10 to the power of minus 7');
+    expect(en.heard).toContain('x ∈ [0, 1 times 10 to the power of minus 6]');
+    expect(en.seen).toContain('x = 2·10⁻⁷.\nx: 2·10⁻⁷.\n3·10⁶ m: -2·10⁻⁷.\nx+1: 1.');
+    expect(en.seen).toContain('x ∈ [0, 1·10⁻⁶]');
+    expect(show(widget, 'sv').values).toEqual(['2 gånger 10 upphöjt till minus 7']);
+  });
+
+  it('the slider of a graph alone keeps its digits, and gets words only for a power of ten', () => {
+    const slider = (value: number) => show({ type: 'graph', fn: 'a*x', sliders: [{ name: 'a', min: 0, max: 2e6, value }] });
+    expect(slider(1234567).values).toEqual(['1234567']);
+    expect(slider(2e-7).values).toEqual(['2 times 10 to the power of minus 7']);
+    expect(slider(2e-7).seen).toContain('a = 2e-7');
+  });
+
+  it('a tangent with its secant, an area and a matrix are heard without raised digits', () => {
+    const tangent = show({ type: 'tangent', fn: 'x', at: 1, h: 1e-5 }, 'sv');
+    expect(tangent.announced).toContain('h = 1 gånger 10 upphöjt till minus 5.');
+    expect(tangent.seen).toContain('h = 1·10⁻⁵');
+    const area = show({ type: 'area', fn: 'x', xMin: 0, xMax: 4e6 });
+    expect(area.announced).toBe('Area between the curve and the x-axis from 0 to 4 times 10 to the power of 6, 4 rectangles. Sum: 8 times 10 to the power of 12.');
+    expect(area.label).toBe(`Graph of y = x. ${area.announced}`);
+    const matrix = show({ type: 'matrix', matrix: [[0.00002, 0], [0, 1]] });
+    expect(matrix.label).toMatch(/^The unit square moved by the matrix with rows \(2 times 10 to the power of minus 5, 0\) and \(0, 1\)\. e₁ = \(1, 0\) → \(2 times 10 to the power of minus 5, 0\)/);
+    expect(matrix.values[0]).toBe('2 times 10 to the power of minus 5');
+    expect(matrix.announced).toMatch(/Determinant: 2 times 10 to the power of minus 5\.$/);
+    for (const { label, values, announced } of [tangent, area, matrix]) expect([label, ...values, announced].join(' ')).not.toMatch(RAISED);
+  });
+
+  it('ordinary numbers stand once in the page, as before', () => {
+    for (const widget of [{ type: 'tangent', fn: 'x^2', h: 1 }, { type: 'area', fn: 'x' }, { type: 'matrix', matrix: [[2, 1], [0, 1]] }, { type: 'graph', fn: 'x', at: 1 }]) {
+      const { html, seen, heard } = show(widget);
+      expect(html).not.toContain('qm-widget-said');
+      expect(heard).toBe(seen);
+    }
+  });
+
+  it('prints every widget in dark colours on white, with or without a legend', () => {
+    const css = readFileSync(new URL('../src/widgets/widgets.css', import.meta.url), 'utf8');
+    const print = /@media print \{\s*([^{]*?) \{([^}]*)\}/.exec(css);
+    expect(print?.[1]).toBe('.qm-widget');
+    for (const rule of ['--qm-text: #000', '--qm-border: #6b7280', '--qm-accent: #b45309', '--qm-good: #15803d', 'color-scheme: light', 'background: #fff', '  color: #000']) expect(print?.[2]).toContain(`${rule};`);
+    // `.qm-widget` itself, on screen, has the same weight: the later rule wins.
+    expect(css.lastIndexOf('\n.qm-widget {')).toBeLessThan(css.indexOf('@media print'));
   });
 });
 

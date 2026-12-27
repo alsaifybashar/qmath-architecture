@@ -1,7 +1,7 @@
 import type { ApiResult, Problem } from '../exams/api';
-import { call, withRetry, type Exercise } from '../exercises/api';
+import { call, type Exercise } from '../exercises/api';
 import { openReviews, type Dashboard, type Review } from '../dashboard/api';
-import { SET_SIZE, clearOthers, loadAnyones, loadSaved, practiceApi, save, summarise, update, type SavedSet } from './practice-set';
+import { READ_MS, SET_SIZE, clearOthers, loadAnyones, loadSaved, practiceApi, retryUntil, save, summarise, update, type SavedSet } from './practice-set';
 
 /** Also the key of the saved set: no course has this ID. */
 export const REVIEW = 'review';
@@ -23,8 +23,6 @@ export interface ReviewSet {
   saved: SavedReview;
 }
 
-const READ_MS = 10_000;
-
 export const reviewApi = {
   dashboard: (init: RequestInit) => call<Pick<Dashboard, 'reviewToday'>>('/adaptive/v1/dashboard', init),
   exercises: practiceApi.exercises,
@@ -37,18 +35,6 @@ function ofToday(saved: SavedSet | undefined): SavedReview | undefined {
   const review = saved as Partial<SavedReview> | undefined;
   return review?.date === stockholmDate() && Array.isArray(review.due) && Array.isArray(review.done) ? (review as SavedReview) : undefined;
 }
-
-/** `withRetry`, but without a wait once `signal` has aborted. */
-const retryUntil = <T>(signal: AbortSignal, request: (init: RequestInit) => Promise<ApiResult<T>>) =>
-  withRetry(
-    () => request({ signal }),
-    (ms) =>
-      new Promise((resolve) => {
-        if (signal.aborted) return resolve();
-        setTimeout(resolve, ms);
-        signal.addEventListener('abort', () => resolve(), { once: true });
-      }),
-  );
 
 /** Of a set from an earlier day only the exercises stay, to choose others next: no result, feedback or solution. */
 function forgetEarlier(): void {

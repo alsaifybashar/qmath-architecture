@@ -37,6 +37,7 @@ const MESSAGES = {
     showAll: 'Show all steps',
     reset: 'Start over',
     stepOf: (n: number, total: number) => `Step ${n} of ${total}`,
+    power: (mantissa: string, exponent: string) => `${mantissa} times 10 to the power of ${exponent}`,
   },
   sv: {
     loading: 'Laddar visualiseringen…',
@@ -74,6 +75,7 @@ const MESSAGES = {
     showAll: 'Visa alla steg',
     reset: 'Börja om',
     stepOf: (n: number, total: number) => `Steg ${n} av ${total}`,
+    power: (mantissa: string, exponent: string) => `${mantissa} gånger 10 upphöjt till ${exponent}`,
   },
 } satisfies Record<RenderLocale, unknown>;
 
@@ -98,8 +100,17 @@ export function formatNumber(n: number, locale: RenderLocale, noise = 1e-10): st
   return `${Number(mantissa).toLocaleString(locale, { maximumFractionDigits: 3 })}·10${power}`;
 }
 
-/** "1.5, 2" in English and "1,5; 2" in Swedish. */
-export const formatList = (numbers: readonly number[], locale: RenderLocale) =>
-  numbers.map((n) => formatNumber(n, locale)).join(locale === 'sv' ? '; ' : ', ');
+/** `formatNumber` for screen readers, which read raised digits wrong or not at all: "minus 1.235 times 10 to the power of 6". */
+export const sayNumber: typeof formatNumber = (n, locale, noise) => {
+  const seen = formatNumber(n, locale, noise);
+  if (!seen.includes('·')) return seen;
+  const [mantissa = '', exponent = ''] = Math.abs(n).toExponential(3).split('e');
+  const power = renderMessages(locale).power(Number(mantissa).toLocaleString(locale), exponent.replace('+', '').replace('-', 'minus '));
+  return n < 0 ? `minus ${power}` : power;
+};
 
-export const formatPoint = (point: readonly number[], locale: RenderLocale) => `(${formatList(point, locale)})`;
+/** "1.5, 2" in English and "1,5; 2" in Swedish. */
+export const formatList = (numbers: readonly number[], locale: RenderLocale, format = formatNumber) =>
+  numbers.map((n) => format(n, locale)).join(locale === 'sv' ? '; ' : ', ');
+
+export const formatPoint = (point: readonly number[], locale: RenderLocale, format = formatNumber) => `(${formatList(point, locale, format)})`;
