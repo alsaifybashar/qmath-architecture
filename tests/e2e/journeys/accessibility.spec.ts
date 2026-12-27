@@ -6,22 +6,27 @@ import { COURSE, LESSON, LIMITS_TOPIC, NEXT_LESSON, EXAM_TITLE, publishExam, see
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
+const PRIVACY_LINK = 'the footer link to the privacy page (app/[locale]/layout.tsx, on every signed-in page) is smaller than 24 px';
+const PAGE_NAMES = ['dashboard', 'lesson', 'exercise', 'practice set', 'exam list', 'exam attempt', 'exam result', 'planner', 'island', 'account'];
+
 /**
  * Faults axe finds today, per page: `<page>: <rule id>` and a short reason. The list only shrinks: a fault that is fixed
- * must be deleted here (the test fails on a stale entry), and a new serious or critical one fails the test.
+ * must be deleted here (the test fails on a stale entry), and a new serious or critical one on another page or of
+ * another rule fails the test. Keys are per page and rule: a new element with the same rule on a listed page is not
+ * caught until its entry is removed.
  * Found by the first run in CI.
  */
 const KNOWN: Record<string, string> = {
-  'dashboard: target-size': 'the footer link to the privacy page (components/shell/app-nav.tsx, on every signed-in page) is smaller than 24 px',
-  'lesson: target-size': 'the footer link to the privacy page (components/shell/app-nav.tsx, on every signed-in page) is smaller than 24 px',
-  'exercise: target-size': 'the footer link to the privacy page (components/shell/app-nav.tsx, on every signed-in page) is smaller than 24 px',
-  'practice set: target-size': 'the footer link to the privacy page (components/shell/app-nav.tsx, on every signed-in page) is smaller than 24 px',
-  'exam list: target-size': 'the footer link to the privacy page (components/shell/app-nav.tsx, on every signed-in page) is smaller than 24 px',
-  'exam attempt: target-size': 'the footer link to the privacy page (components/shell/app-nav.tsx, on every signed-in page) is smaller than 24 px',
-  'exam result: target-size': 'the footer link to the privacy page (components/shell/app-nav.tsx, on every signed-in page) is smaller than 24 px',
-  'planner: target-size': 'the footer link to the privacy page (components/shell/app-nav.tsx, on every signed-in page) is smaller than 24 px',
-  'island: target-size': 'the footer link to the privacy page (components/shell/app-nav.tsx, on every signed-in page) is smaller than 24 px',
-  'account: target-size': 'the footer link to the privacy page (components/shell/app-nav.tsx, on every signed-in page) is smaller than 24 px',
+  'dashboard: target-size': 'the footer link to the privacy page PRIVACY_LINK,
+  'lesson: target-size': 'the footer link to the privacy page PRIVACY_LINK,
+  'exercise: target-size': 'the footer link to the privacy page PRIVACY_LINK,
+  'practice set: target-size': 'the footer link to the privacy page PRIVACY_LINK,
+  'exam list: target-size': 'the footer link to the privacy page PRIVACY_LINK,
+  'exam attempt: target-size': 'the footer link to the privacy page PRIVACY_LINK,
+  'exam result: target-size': 'the footer link to the privacy page PRIVACY_LINK,
+  'planner: target-size': 'the footer link to the privacy page PRIVACY_LINK,
+  'island: target-size': 'the footer link to the privacy page PRIVACY_LINK,
+  'account: target-size': 'the footer link to the privacy page PRIVACY_LINK,
   'exercise: label-content-name-mismatch': 'the keys of the maths keypad (features/exams/maths-keys.tsx) have an aria-label that does not contain their visible text, such as "Upphöjt till 2" for x²',
 };
 
@@ -108,6 +113,8 @@ test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280
 
   test('no new fault, and every known fault is still there', () => {
     expect(failures, 'new accessibility faults').toEqual([]);
-    expect(Object.keys(KNOWN).filter((key) => audited.has(key.split(': ')[0] ?? '') && !seen.has(key))).toEqual([]);
+    const keys = Object.keys(KNOWN);
+    expect(keys.filter((key) => !PAGE_NAMES.includes(key.split(': ')[0] ?? '')), 'KNOWN key of no page').toEqual([]);
+    expect(keys.filter((key) => audited.has(key.split(': ')[0] ?? '') && !seen.has(key))).toEqual([]);
   });
 });
