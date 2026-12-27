@@ -80,7 +80,8 @@ describe('the island page', () => {
   it.each(['en', 'sv'] as const)('shows the week, level, XP and how XP is earned (%s)', async (locale) => {
     const m = islandMessages(locale);
     await show(locale);
-    for (const part of [m.level(4), m.toNextLevel(27, 5), m.todayXp(22, 40), ...m.how(20)]) expect(text()).toContain(part);
+    expect(document.querySelector(`[aria-label="${m.level(4)}"]`)?.textContent).toBe('4');
+    for (const part of [m.toNextLevel(13, 40, 5), m.daysLeft(4), m.todayXp(22, 40), ...m.how(20)]) expect(text()).toContain(part);
     expect(text()).toMatch(locale === 'en' ? /Week 1, Jan 4\s–\s10/ : /Vecka 1, 4–10 jan/);
     expect(document.querySelector('progress')?.value).toBe(13);
   });
@@ -114,7 +115,7 @@ describe('the island page', () => {
     for (let i = 0; i < 5; i++) await press(m.earlierLevel);
     expect(shown()).toBe(1);
     expect(text()).toContain(m.levelEarlier(1));
-    expect(text()).toContain(m.level(4));
+    expect(document.querySelector(`[aria-label="${m.level(4)}"]`)).not.toBeNull();
     for (const name of [m.turnLeft, m.turnRight, m.zoomIn, m.zoomOut]) await press(name);
     expect(three.scene.turn).toHaveBeenCalledTimes(2);
     expect(three.scene.zoom).toHaveBeenCalledTimes(2);
@@ -152,7 +153,7 @@ describe('the island page', () => {
   it('says that the highest level is reached', async () => {
     answer = () => Response.json({ ...week, xp: 400, level: 7 });
     await show();
-    expect(text()).toContain(islandMessages('en').highestLevel);
+    expect(text()).toContain(islandMessages('en').highestLevel(400));
     expect(document.querySelector('progress')?.value).toBe(40);
   });
 
@@ -164,7 +165,7 @@ describe('the island page', () => {
     expect(three.scene.show).not.toHaveBeenCalled();
     answer = () => Response.json(week);
     await press(m.retry);
-    expect(text()).toContain(m.level(4));
+    expect(text()).toContain(m.toNextLevel(13, 40, 5));
   });
 
   it('asks nothing of a module in maintenance, and a signed-out visitor to sign in', async () => {

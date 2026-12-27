@@ -10,8 +10,6 @@ import {
   Group,
   IcosahedronGeometry,
   Mesh,
-  MeshBasicMaterial,
-  MeshLambertMaterial,
   SphereGeometry,
   TorusGeometry,
   TubeGeometry,
@@ -21,31 +19,11 @@ import {
   type Object3D,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BIOMES, type Building, type IslandObject, type Layout, type PeakObject, type TreeObject } from './layout';
+import { BIOMES, FIRST_AZIMUTH, type Building, type Decor, type House, type IslandObject, type Layout, type PeakObject, type TreeObject } from './layout';
+import { LAST_ID, PATTERN, TERRAIN, type Materials, type Pattern } from './pixel-art';
 
 /** Moves an object for one frame; `now` in milliseconds, `dt` in seconds. */
 export type Move = (node: Object3D, now: number, dt: number) => void;
-
-/** The materials of one scene. Colours are in the vertices, so all shapes with the same glow are one draw call. */
-export class Materials {
-  private readonly glows = new Map<number, Material>();
-  readonly sea = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  readonly foam = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false });
-  readonly beam = new MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.2, depthWrite: false });
-
-  glow(emissive: number): Material {
-    let found = this.glows.get(emissive);
-    if (!found) this.glows.set(emissive, (found = new MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive })));
-    return found;
-  }
-
-  castsShadow = (material: Material) => material !== this.sea && this.getsShadow(material);
-  getsShadow = (material: Material) => material !== this.foam && material !== this.beam;
-
-  dispose() {
-    for (const m of [...this.glows.values(), this.sea, this.foam, this.beam]) m.dispose();
-  }
-}
 
 const box = (x: number, y: number, z: number) => new BoxGeometry(x, y, z);
 const cylinder = (top: number, bottom: number, height: number, sides = 8) => new CylinderGeometry(top, bottom, height, sides);
@@ -57,30 +35,40 @@ const moving = <T extends Object3D>(node: T, move: Move): T => {
   return node;
 };
 
+/** The side of the sea tile. It is the same at every level, so that the island is seen to grow. */
+export const TILE = 9;
+/** Turns a corner of the tile to the first camera. */
+const TILE_TURN = FIRST_AZIMUTH + Math.PI / 4;
+const PEDESTAL = 0.75;
+/** A part with an outline of its own. */
+const own = <T extends Object3D>(node: T): T => {
+  node.userData['own'] = true;
+  return node;
+};
+
 /** An uneven coastline. */
 function coast<T extends BufferGeometry>(geometry: T, seed: number): T {
   const p = geometry.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const angle = Math.atan2(p.getZ(i), p.getX(i));
-    const f = 1 + 0.06 * Math.sin(3 * angle + seed) + 0.04 * Math.sin(5 * angle + seed * 2);
+    const f = 1 + 0.05 * Math.sin(3 * angle + seed) + 0.03 * Math.sin(5 * angle + seed * 2) + 0.02 * Math.sin(11 * angle + seed) + 0.012 * Math.sin(23 * angle);
     p.setXYZ(i, p.getX(i) * f, p.getY(i), p.getZ(i) * f);
   }
   return geometry;
 }
 
 function shapes(materials: Materials, night: boolean) {
-  const mesh = (geometry: BufferGeometry, color: number, x = 0, y = 0, z = 0, emissive = 0, material = materials.glow(emissive)) => {
-    const c = new Color(color);
-    geometry.setAttribute('color', new Float32BufferAttribute(Array.from({ length: geometry.getAttribute('position').count }, () => [c.r, c.g, c.b]).flat(), 3));
-    const m = new Mesh(geometry, material);
+  const mesh = (geometry: BufferGeometry, color: number, x = 0, y = 0, z = 0, emissive = 0, pattern: Pattern = 'plain') => {
+    const m = new Mesh(geometry, materials.glow(emissive));
     m.position.set(x, y, z);
+    Object.assign(m.userData, { color, pattern });
     return m;
   };
   const tube = (points: Vector3[], radius: number, color: number, emissive: number) => mesh(new TubeGeometry(new CatmullRomCurve3(points), 40, radius, 6), color, 0, 0, 0, emissive);
   const stones = (radius: number, count: number, color: number, x = 0, z = 0) =>
     Array.from({ length: count }, (_, i) => {
       const angle = (i / count) * 2 * Math.PI;
-      const m = mesh(new DodecahedronGeometry(0.15 + 0.05 * (i % 3), 0), color, x + Math.cos(angle) * radius, 0.05, z + Math.sin(angle) * radius);
+      const m = mesh(new DodecahedronGeometry(0.15 + 0.05 * (i % 3), 0), color, x + Math.cos(angle) * radius, 0.05, z + Math.sin(angle) * radius, 0, 'stone');
       m.rotation.y = i;
       return m;
     });
@@ -136,19 +124,19 @@ function shapes(materials: Materials, night: boolean) {
   const peaks: Record<PeakObject['kind'], (h: number) => Group> = {
     lagoon: (h) => {
       const r = 0.55 + h * 0.28;
-      return group(pond(r, 0x35d6d0), ...stones(r + 0.08, 12, 0xb9a88c), mesh(cylinder(r * 0.45, r * 0.45, 0.06, 14), 0x1fa9b8, 0, 0.035, 0), mesh(new TorusGeometry(0.42 * h * 0.6, 0.13, 5, 9, Math.PI), 0x9b8a72, 0, 0.05, -r));
+      return group(pond(r, 0x35d6d0), ...stones(r + 0.08, 12, 0xb9a88c), mesh(cylinder(r * 0.45, r * 0.45, 0.06, 14), 0x1fa9b8, 0, 0.035, 0), mesh(new TorusGeometry(0.42 * h * 0.6, 0.13, 5, 9, Math.PI), 0x9b8a72, 0, 0.05, -r, 0, 'stone'));
     },
     ice: (h) =>
       group(
         pond(0.62, 0xbfe8f2, 0.55, 0.65),
         ...stones(0.7, 9, 0xf2f6f8, 0.55, 0.65),
-        mesh(cone(0.95, h * 1.15, 6), 0x8d99a6, -0.25, h * 0.57, -0.3),
+        mesh(cone(0.95, h * 1.15, 6), 0x8d99a6, -0.25, h * 0.57, -0.3, 0, 'stone'),
         mesh(cone(0.55, h * 0.68, 6), 0xffffff, -0.25, h * 0.83, -0.3),
         mesh(cone(0.6, h * 0.6, 6), 0xe9f1f5, 0.55, h * 0.3, -0.5),
       ),
     volcano: (h) => {
       const top = h * 1.05;
-      const g = group(mesh(cylinder(0.42, 1.35, top, 9), 0x5a2f27, 0, top / 2, 0), mesh(cylinder(0.45, 0.42, 0.1, 9), 0x3f201b, 0, top, 0), mesh(cylinder(0.34, 0.34, 0.06, 9), 0xffb02e, 0, top + 0.04, 0, 0xff5a00));
+      const g = group(mesh(cylinder(0.42, 1.35, top, 9), 0x5a2f27, 0, top / 2, 0, 0, 'stone'), mesh(cylinder(0.45, 0.42, 0.1, 9), 0x3f201b, 0, top, 0), mesh(cylinder(0.34, 0.34, 0.06, 9), 0xffb02e, 0, top + 0.04, 0, 0xff5a00));
       for (const [turn, length] of [[1.15, 1], [0.2, 0.75], [2.3, 0.6]] as const) {
         const lava = mesh(box(0.17, 0.06, Math.hypot(0.95, top) * length), 0xff6a1f, 0, top * (1 - length / 2) + 0.03, 0.44 + (0.95 * length) / 2, 0xe03c00);
         lava.rotation.x = Math.atan2(top, 0.95);
@@ -184,16 +172,16 @@ function shapes(materials: Materials, night: boolean) {
       for (const [x, z, q, color] of [[-0.2, -0.3, 1, 0x9aa09e], [0.55, -0.25, 0.75, 0x858b89], [-0.75, 0.1, 0.62, 0x7a807e]] as const) {
         const height = h * 1.45 * q;
         const r = 0.78 * q + 0.15;
-        g.add(mesh(cone(r, height, 6), color, x, height / 2, z), mesh(cone(r * 0.36, height * 0.36, 6), 0xf7fafa, x, height * 0.825, z));
+        g.add(mesh(cone(r, height, 6), color, x, height / 2, z, 0, 'stone'), mesh(cone(r * 0.36, height * 0.36, 6), 0xf7fafa, x, height * 0.825, z));
       }
       const fall = mesh(box(0.2, h * 0.75, 0.08), 0x9be8ee, 0.2, h * 0.36, 0.42, 0x0a3a40);
       fall.rotation.x = -0.32;
       return g.add(fall);
     },
     giant: (h) => {
-      const g = group(mesh(cylinder(0.16, 0.28, h * 0.8, 7), 0x7a4a2c, 0, h * 0.4, 0));
+      const g = group(mesh(cylinder(0.16, 0.28, h * 0.8, 7), 0x7a4a2c, 0, h * 0.4, 0, 0, 'wood'));
       for (const [x, y, z, q, color] of [[0, 1.1, 0, 0.62, 0xe8702a], [0.55, 0.85, 0.1, 0.45, 0xf0a534], [-0.55, 0.88, 0.12, 0.47, 0xd4552a], [0.1, 0.8, 0.5, 0.4, 0xf2b544], [-0.05, 0.95, -0.5, 0.45, 0xc9462a]] as const)
-        g.add(mesh(ball(q * h * 0.72, 1), color, x * h * 0.72, y * h, z * h * 0.72));
+        g.add(mesh(ball(q * h * 0.72, 1), color, x * h * 0.72, y * h, z * h * 0.72, 0, 'leaves'));
       return g;
     },
   };
@@ -222,8 +210,41 @@ function shapes(materials: Materials, night: boolean) {
       return g;
     }
     g.add(mesh(cylinder(0.045, 0.07, 0.35 * q, 5), 0x7a5638, 0, 0.17 * q, 0));
-    if (kind === 'round') return g.add(mesh(ball(0.36 * q, 1), color, 0, 0.6 * q, 0), mesh(ball(0.21 * q, 0), color, 0.18 * q, 0.42 * q, 0.1));
-    for (let i = 0; i < 3; i++) g.add(mesh(cone((0.34 - 0.08 * i) * q, 0.42 * q, 6), kind === 'snowyPine' && i > 0 ? 0xf4f8fa : color, 0, (0.45 + 0.24 * i) * q, 0));
+    if (kind === 'round') return g.add(mesh(ball(0.36 * q, 1), color, 0, 0.6 * q, 0, 0, 'leaves'), mesh(ball(0.21 * q, 0), color, 0.18 * q, 0.42 * q, 0.1, 0, 'leaves'));
+    for (let i = 0; i < 3; i++) {
+      g.add(mesh(cone((0.38 - 0.08 * i) * q, 0.42 * q, 6), color, 0, (0.45 + 0.26 * i) * q, 0, 0, 'leaves'));
+      if (kind === 'snowyPine') g.add(mesh(cone((0.27 - 0.06 * i) * q, 0.26 * q, 6), 0xf4f8fa, 0, (0.56 + 0.26 * i) * q, 0));
+    }
+    return g;
+  };
+
+  const gable = (width: number, length: number, color: number, x: number, y: number, z: number) => {
+    return own(mesh(new CylinderGeometry(width, width, length, 3).rotateX(-Math.PI / 2).scale(1, 0.62, 1), color, x, y, z, 0, 'shingles'));
+  };
+  /** The house in the middle: it gets a chimney, a wing and a tower as the week goes on. */
+  const house = ({ level, scale }: House, roof: number) => {
+    const glass = night ? 0xffb84d : 0;
+    const g = group(
+      mesh(box(1.0, 0.7, 1.0), 0xb07a4e, 0, 0.35, 0, 0, 'wood'),
+      gable(0.76, 1.2, roof, 0, 0.86, 0),
+      mesh(box(0.28, 0.48, 0.04), 0x5b3a26, 0.12, 0.24, 0.51),
+      mesh(box(0.2, 0.2, 0.04), 0xffe3a0, -0.27, 0.4, 0.51, glass),
+      mesh(box(0.04, 0.24, 0.3), 0xffe3a0, 0.51, 0.4, 0, glass),
+    );
+    if (level >= 2) g.add(mesh(box(0.22, 0.7, 0.22), 0x9a8f88, 0.3, 1.2, -0.25, 0, 'stone'));
+    if (level >= 4) g.add(mesh(box(0.6, 0.5, 0.6), 0xc08a5a, 0.7, 0.25, -0.1, 0, 'wood'), gable(0.46, 0.7, roof, 0.7, 0.6, -0.1), mesh(box(0.18, 0.18, 0.04), 0xffe3a0, 0.7, 0.28, 0.21, glass));
+    if (level >= 6) g.add(mesh(cylinder(0.27, 0.3, 1.5, 8), 0xb9b2a6, -0.55, 0.75, -0.35, 0, 'stone'), own(mesh(cone(0.4, 0.6, 8), roof, -0.55, 1.78, -0.35, 0, 'shingles')), mesh(box(0.12, 0.2, 0.12), 0xffe3a0, -0.47, 1.2, -0.12, glass));
+    // Along the edges of the sea tile.
+    g.rotation.y = TILE_TURN - Math.PI / 2;
+    g.scale.setScalar(scale);
+    return g;
+  };
+  const decor = ({ kind, scale: q, angle }: Decor, leaves: number) => {
+    const g =
+      kind === 'stone'
+        ? group(mesh(new DodecahedronGeometry(0.13 * q, 0), 0x9a958e, 0, 0.05, 0, 0, 'stone'), mesh(new DodecahedronGeometry(0.08 * q, 0), 0xb4aea6, 0.15 * q, 0.03, 0.06, 0, 'stone'))
+        : group(mesh(ball(0.17 * q, 0), leaves, 0, 0.1 * q, 0, 0, 'leaves'), mesh(ball(0.12 * q, 0), leaves, 0.16 * q, 0.07 * q, 0.05, 0, 'leaves'));
+    g.rotation.y = angle * 5;
     return g;
   };
 
@@ -233,17 +254,6 @@ function shapes(materials: Materials, night: boolean) {
       log.rotation.z = Math.PI / 2;
       return group(mesh(cone(0.42, 0.55, 4), 0xf2e6cf, -0.3, 0.27, -0.1), mesh(cone(0.09, 0.24, 5), 0xffa23e, 0.35, 0.13, 0.15, 0xff7a1e), log);
     },
-    cabin: () => {
-      const roof = mesh(cone(0.72, 0.5, 4), 0xb5533c, 0, 0.87, 0);
-      roof.rotation.y = Math.PI / 4;
-      return group(
-        mesh(box(0.85, 0.62, 0.8), 0xe9d3ab, 0, 0.31, 0),
-        roof,
-        mesh(box(0.2, 0.36, 0.03), 0x6b4a30, 0.15, 0.18, 0.41),
-        mesh(box(0.17, 0.17, 0.03), 0xffe3a0, -0.2, 0.36, 0.41, night ? 0xffb84d : 0),
-        mesh(box(0.13, 0.4, 0.13), 0x8d8378, 0.24, 1.02, -0.15),
-      );
-    },
     dock: ({ angle }) => {
       const sail = mesh(cone(0.33, 0.75, 3), 0xfaf6ec, 0.02, 0.58, 0.06);
       sail.scale.x = 0.12;
@@ -251,7 +261,7 @@ function shapes(materials: Materials, night: boolean) {
         node.position.y = -0.42 + Math.sin(now / 700) * 0.03;
       });
       boat.position.set(0.62, -0.42, 0.7);
-      const g = group(...Array.from({ length: 6 }, (_, i) => mesh(box(0.5, 0.06, 0.17), 0xa87c52, 0, -0.22, i * 0.2)), ...[0.24, -0.24].map((x) => mesh(cylinder(0.04, 0.04, 0.5, 5), 0x6b4a30, x, -0.35, 1)), boat);
+      const g = group(...Array.from({ length: 6 }, (_, i) => mesh(box(0.5, 0.06, 0.17), 0xa87c52, 0, -0.22, i * 0.2, 0, 'wood')), ...[0.24, -0.24].map((x) => mesh(cylinder(0.04, 0.04, 0.5, 5), 0x6b4a30, x, -0.35, 1)), boat);
       g.rotation.y = Math.PI / 2 - angle;
       return g;
     },
@@ -265,7 +275,7 @@ function shapes(materials: Materials, night: boolean) {
       );
       wings.position.set(0, 1.3, 0.36);
       return group(
-        mesh(cylinder(0.24, 0.42, 1.3, 8), 0xeee3cf, 0, 0.65, 0),
+        mesh(cylinder(0.24, 0.42, 1.3, 8), 0xeee3cf, 0, 0.65, 0, 0, 'stone'),
         mesh(cone(0.34, 0.36, 8), 0xb5533c, 0, 1.47, 0),
         moving(wings, (node, _now, dt) => {
           node.rotation.z -= dt * 0.7;
@@ -274,7 +284,7 @@ function shapes(materials: Materials, night: boolean) {
     },
     lighthouse: () => {
       const g = group(
-        mesh(cylinder(0.5, 0.65, 0.35, 7), 0x8b8f8c, 0, -0.1, 0),
+        mesh(cylinder(0.5, 0.65, 0.35, 7), 0x8b8f8c, 0, -0.1, 0, 0, 'stone'),
         mesh(cylinder(0.27, 0.36, 0.6, 10), 0xfaf6ec, 0, 0.36, 0),
         mesh(cylinder(0.23, 0.27, 0.55, 10), 0xd6452b, 0, 0.93, 0),
         mesh(cylinder(0.19, 0.23, 0.6, 10), 0xfaf6ec, 0, 1.5, 0),
@@ -283,8 +293,9 @@ function shapes(materials: Materials, night: boolean) {
         mesh(cone(0.24, 0.24, 10), 0xd6452b, 0, 2.26, 0),
       );
       if (night) {
-        const beam = mesh(cone(0.5, 4, 12), 0xffffff, 2, 0, 0, 0, materials.beam);
+        const beam = new Mesh(cone(0.45, 3, 12), materials.beam);
         beam.rotation.z = Math.PI / 2;
+        beam.position.x = 1.5;
         const lamp = moving(group(beam), (node, _now, dt) => {
           node.rotation.y += dt * 0.6;
         });
@@ -295,18 +306,46 @@ function shapes(materials: Materials, night: boolean) {
     },
   };
 
-  const objectOf = (o: IslandObject, trees: readonly number[]): Group => {
+  const objectOf = (o: IslandObject, theme: (typeof BIOMES)[Layout['biome']]): Group => {
     if (o.kind === 'landmark') {
-      const shape = landmarks[o.shape]?.(o.height, o.gold ? 0xf6b63c : 0xf1ece0, o.gold ? 0x7a4300 : 0) ?? group();
-      const g = group(mesh(cylinder(0.68, 0.76, 0.14, 12), 0xb9b4a8, 0, 0.07, 0), shape);
-      g.rotation.y = 0.12;
-      g.scale.setScalar(o.scale);
+      const shape = landmarks[o.shape]?.(o.height, o.gold ? 0xf6b63c : 0xf7f2e6, o.gold ? 0x7a4300 : 0) ?? group();
+      // Slate steps under every landmark and nothing else, so that it stands out from the decoration.
+      const g = group(own(mesh(cylinder(0.72, 0.76, 0.1, 12), 0x55648a, 0, 0.05, 0)), own(mesh(cylinder(0.6, 0.64, 0.1, 12), o.gold ? 0xd98f2a : 0x7f90b8, 0, 0.14, 0)), shape);
+      g.rotation.y = TILE_TURN - Math.PI / 2 + 0.3;
+      g.scale.setScalar(o.scale * PEDESTAL);
       return g;
     }
-    if ('lean' in o) return tree(o, trees);
-    return 'height' in o ? peaks[o.kind](o.height) : buildings[o.kind](o);
+    if (o.kind === 'house') return house(o, theme.roof);
+    if ('lean' in o) return tree(o, theme.trees);
+    if ('scale' in o) return decor(o, theme.trees[0] ?? 0);
+    if (!('height' in o)) return buildings[o.kind](o);
+    const g = peaks[o.kind](o.height);
+    g.scale.setScalar(0.72);
+    return g;
   };
   return { mesh, objectOf };
+}
+
+/** Adds what the pixel art material reads: the colour, where a point is in its pattern, and the object it belongs to. */
+function paint(source: BufferGeometry, { color = 0xffffff, pattern = 'plain', id = 0 }: { color?: number; pattern?: Pattern; id?: number }): BufferGeometry {
+  const flat = source.index ? source.toNonIndexed() : source;
+  flat.deleteAttribute('uv');
+  flat.computeVertexNormals();
+  const { r, g, b } = new Color(color);
+  const position = flat.getAttribute('position');
+  const normal = flat.getAttribute('normal');
+  const colors: number[] = [];
+  const patterns: number[] = [];
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z, nx, ny, nz] = [position.getX(i), position.getY(i), position.getZ(i), normal.getX(i), normal.getY(i), normal.getZ(i)];
+    const side = Math.hypot(nx, nz);
+    colors.push(r, g, b);
+    // The ground plan on level faces, else along and up the wall.
+    patterns.push(...(Math.abs(ny) > 0.8 || side === 0 ? [x, z] : [(z * nx - x * nz) / side, y]), PATTERN[pattern], id);
+  }
+  flat.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  flat.setAttribute('pattern', new Float32BufferAttribute(patterns, 4));
+  return flat;
 }
 
 /** One mesh for each material, and one more for each part that moves by itself. */
@@ -328,19 +367,16 @@ function merge(root: Object3D, materials: Materials): Group {
       return;
     }
     if (node instanceof Mesh) {
-      const source = node.geometry as BufferGeometry;
-      const flat = source.index ? source.toNonIndexed() : source;
-      flat.deleteAttribute('uv');
       const material = node.material as Material;
-      byMaterial.set(material, [...(byMaterial.get(material) ?? []), flat.applyMatrix4(toRoot.clone().multiply(node.matrixWorld))]);
+      const painted = paint(node.geometry as BufferGeometry, node.userData);
+      byMaterial.set(material, [...(byMaterial.get(material) ?? []), painted.applyMatrix4(toRoot.clone().multiply(node.matrixWorld))]);
     }
     node.children.forEach(visit);
   };
   visit(root);
   for (const [material, geometries] of byMaterial) {
     const mesh = new Mesh(mergeGeometries(geometries), material);
-    mesh.castShadow = materials.castsShadow(material);
-    mesh.receiveShadow = materials.getsShadow(material);
+    mesh.castShadow = mesh.receiveShadow = material !== materials.beam;
     out.add(mesh);
   }
   return out;
@@ -350,23 +386,32 @@ function merge(root: Object3D, materials: Materials): Group {
 export function buildIsland({ biome, radius, seed, objects }: Layout, materials: Materials, night: boolean, known?: ReadonlySet<string>): { old: Group; fresh: Group } {
   const theme = BIOMES[biome];
   const { mesh, objectOf } = shapes(materials, night);
-  const old = group(
-    mesh(coast(cylinder(radius, radius * 1.03, 0.3, 40), seed), theme.ground, 0, -0.15, 0),
-    mesh(coast(cylinder(radius * 1.1, radius * 1.2, 0.3, 40), seed), theme.shore, 0, -0.36, 0),
-  );
-  const side = radius * 2.75;
-  const tile = group(
-    mesh(box(side, 0.7, side), theme.sea, 0, -0.86, 0, 0, materials.sea),
-    mesh(box(side, 0.7, side), new Color(theme.sea).multiplyScalar(0.42).getHex(), 0, -1.56, 0, 0, materials.sea),
-  );
-  tile.rotation.y = 1.135;
-  const foam = moving(mesh(coast(new CircleGeometry(1, 40).rotateX(-Math.PI / 2), seed), 0xffffff, 0, -0.5, 0, 0, materials.foam), (node, now) => node.scale.setScalar(radius * 1.32 * (1 + Math.sin(now / 1300) * 0.012)));
-  foam.scale.setScalar(radius * 1.32);
-  old.add(tile, foam);
+  const terrain = (id: number, m: Mesh) => {
+    m.userData['id'] = id;
+    return m;
+  };
+  const coastal = (size: number, height: number, color: number, y: number, pattern: Pattern) => mesh(coast(cylinder(radius * size, radius * (size + 0.03), height, 90), seed), color, 0, y, 0, 0, pattern);
+  const old = group(terrain(TERRAIN.ground, coastal(1, 0.3, theme.ground, -0.15, 'ground')), terrain(TERRAIN.shore, coastal(1.1, 0.3, theme.shore, -0.36, 'ground')));
+  const sea = new Color(theme.sea);
+  const shade = (f: number) => (f > 1 ? sea.clone().lerp(new Color(0xffffff), f - 1) : sea.clone().multiplyScalar(f)).getHex();
+  const tile = group(terrain(TERRAIN.sea, mesh(box(TILE, 1.1, TILE), theme.sea, 0, -1.06, 0, 0, 'sea')));
+  tile.rotation.y = TILE_TURN;
+  // Two rings of lighter water breathe a little.
+  const ring = (size: number, y: number, light: number, phase: number) =>
+    moving(terrain(TERRAIN.sea, mesh(coast(new CircleGeometry(radius * size, 90).rotateX(-Math.PI / 2), seed + phase), shade(light), 0, y, 0, 0, 'water')), (node, now) => {
+      node.scale.x = node.scale.z = 1 + Math.sin(now / 1300 + phase) * 0.012;
+    });
+  old.add(tile, ring(1.27, -0.505, 1.22, 0.4), ring(1.17, -0.5, 1.6, 0));
   const fresh = group();
+  let id: number = TERRAIN.ground;
+  const nextId = () => (id = id >= LAST_ID ? TERRAIN.ground + 1 : id + 1);
   for (const o of objects) {
-    const g = objectOf(o, theme.trees);
+    const g = objectOf(o, theme);
     g.position.set(o.x, 0, o.z);
+    const whole = nextId();
+    g.traverse((node) => {
+      node.userData['id'] = node.userData['own'] ? nextId() : whole;
+    });
     (known && !known.has(o.id) ? fresh : old).add(g);
   }
   return { old: merge(old, materials), fresh: merge(fresh, materials) };

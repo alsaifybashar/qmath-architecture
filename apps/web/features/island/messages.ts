@@ -7,8 +7,10 @@ export interface IslandMessages {
   retry: string;
   week: (number: number, dates: string) => string;
   level: (n: number) => string;
-  toNextLevel: (xp: number, level: number) => string;
-  highestLevel: string;
+  /** XP since this level began, of what the level takes. */
+  toNextLevel: (xp: number, needed: number, level: number) => string;
+  highestLevel: (xp: number) => string;
+  daysLeft: (n: number) => string;
   levelProgress: string;
   today: string;
   todayXp: (xp: number, goal: number) => string;
@@ -46,8 +48,9 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     retry: 'Try again',
     week: (n, dates) => `Week ${n}, ${dates}`,
     level: (n) => `Level ${n}`,
-    toNextLevel: (xp, level) => `${xp} XP to level ${level}`,
-    highestLevel: 'Highest level reached',
+    toNextLevel: (xp, needed, level) => `${xp} / ${needed} XP to level ${level}`,
+    highestLevel: (xp) => `${xp} XP, highest level reached`,
+    daysLeft: (n) => (n <= 0 ? 'Last day' : n === 1 ? '1 day left' : `${n} days left`),
     levelProgress: 'Progress to the next level',
     today: 'Today',
     todayXp: (xp, goal) => `${xp} of ${goal} XP`,
@@ -89,8 +92,9 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     retry: 'Försök igen',
     week: (n, dates) => `Vecka ${n}, ${dates}`,
     level: (n) => `Nivå ${n}`,
-    toNextLevel: (xp, level) => `${xp} XP till nivå ${level}`,
-    highestLevel: 'Du har nått högsta nivån',
+    toNextLevel: (xp, needed, level) => `${xp} / ${needed} XP till nivå ${level}`,
+    highestLevel: (xp) => `${xp} XP, högsta nivån`,
+    daysLeft: (n) => (n <= 0 ? 'Sista dagen' : n === 1 ? '1 dag kvar' : `${n} dagar kvar`),
     levelProgress: 'Framsteg till nästa nivå',
     today: 'I dag',
     todayXp: (xp, goal) => `${xp} av ${goal} XP`,

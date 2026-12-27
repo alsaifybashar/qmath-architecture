@@ -7,20 +7,22 @@
   min-width: 0;
 }
 
+.qm-island-side:empty {
+  display: none;
+}
+
 .qm-island-stage {
   position: relative;
-  height: clamp(23rem, 62vh, 35rem);
+  aspect-ratio: 1;
   overflow: hidden;
-  border: 1px solid var(--qm-hairline);
-  border-radius: var(--qm-radius-lg);
 }
 
 .qm-island-view {
   position: absolute;
   inset: 0;
   --qm-island-near: #4d6f78;
-  --qm-island-far: #152024;
-  background: radial-gradient(ellipse at 50% 45%, var(--qm-island-near), var(--qm-island-far) 75%);
+  overflow: hidden;
+  background: radial-gradient(closest-side, var(--qm-island-near), transparent);
   cursor: grab;
   /* A vertical swipe scrolls the page, all else turns or zooms. */
   touch-action: pan-y;
@@ -29,17 +31,14 @@
 
 .qm-island-view[data-time='morning'] {
   --qm-island-near: #7a6660;
-  --qm-island-far: #1a1a1e;
 }
 
 .qm-island-view[data-time='evening'] {
   --qm-island-near: #6b4f52;
-  --qm-island-far: #14151a;
 }
 
 .qm-island-view[data-time='night'] {
   --qm-island-near: #1d2c42;
-  --qm-island-far: #08090d;
 }
 
 .qm-island-view:active {
@@ -53,8 +52,6 @@
 
 .qm-island-view canvas {
   display: block;
-  width: 100%;
-  height: 100%;
   image-rendering: pixelated;
 }
 
@@ -87,22 +84,16 @@
   opacity: 0.4;
 }
 
-.qm-island-labels button {
+.qm-island-labels span {
   position: absolute;
   top: 0;
   left: 0;
-  min-height: 2rem;
-  padding: 0 var(--qm-space-3);
-  font-size: var(--qm-text-sm);
-  font-weight: 400;
-  white-space: nowrap;
-  pointer-events: auto;
-}
-
-.qm-island-labels button[aria-pressed='true'],
-.qm-island-labels button[aria-pressed='true']:hover {
+  padding: var(--qm-space-1) var(--qm-space-3);
+  border-radius: 999px;
   background: var(--qm-accent);
   color: var(--qm-accent-text);
+  font-size: var(--qm-text-sm);
+  white-space: nowrap;
 }
 
 .qm-island-tools,
@@ -152,42 +143,58 @@
   margin: 0;
 }
 
-.qm-island-row {
+.qm-island-week {
+  margin: 0 auto;
+  color: var(--qm-muted);
+}
+
+.qm-island-progress {
+  display: grid;
+  gap: var(--qm-space-3);
+  justify-items: center;
+}
+
+.qm-island-level {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-block: var(--qm-space-2);
+  border-radius: var(--qm-space-2);
+  background: var(--qm-primary);
+  color: var(--qm-primary-text);
+  font-size: var(--qm-text-lg);
+  font-weight: 500;
+  rotate: 45deg;
+}
+
+.qm-island-level span {
+  rotate: -45deg;
+}
+
+.qm-island-progress p {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--qm-space-1) var(--qm-space-4);
-  align-items: baseline;
+  gap: 0 var(--qm-space-4);
   justify-content: space-between;
-  margin-block: var(--qm-space-4) var(--qm-space-2);
-}
-
-.qm-island-row .qm-number {
-  font-size: 2.75rem;
-}
-
-.qm-island-row > :last-child {
-  color: var(--qm-muted);
+  width: 100%;
+  max-width: none;
+  margin: 0;
   font-size: var(--qm-text-sm);
 }
 
-.qm-island-side progress {
+.qm-island progress {
   width: 100%;
 }
 
-.qm-island-side details {
-  margin-top: var(--qm-space-4);
-}
-
-.qm-island-side summary {
-  padding-block: 0.625rem;
-  cursor: pointer;
-}
-
-.qm-island-side details ul {
+.qm-island-how {
+  display: grid;
+  gap: var(--qm-space-2);
   margin: 0;
-  padding-left: 1.25rem;
+  padding: 0;
   color: var(--qm-muted);
   font-size: var(--qm-text-sm);
+  list-style: none;
 }
 
 .qm-island-list {
@@ -207,7 +214,7 @@
 }
 
 .qm-island-list li > :first-child {
-  flex: 1 1 8rem;
+  flex: 1 1 6rem;
 }
 
 .qm-island-list button {
@@ -238,19 +245,29 @@
   color: var(--qm-good);
 }
 
-/* A name over every landmark needs room; the list has them all. */
-@media (max-width: 40rem) {
-  .qm-island-labels button:not([aria-pressed='true']) {
-    display: none;
+@media (min-width: 40rem) {
+  .qm-island-stage {
+    aspect-ratio: 3 / 2;
   }
 }
 
-@media (min-width: 64rem) {
+/* The island in the middle, cards on both sides. */
+@media (min-width: 72rem) {
   .qm-island {
-    grid-template-columns: minmax(0, 1fr) 24rem;
+    grid-template-columns: 18rem minmax(0, 1fr) 22rem;
   }
 
-  .qm-island-stage {
-    height: clamp(30rem, 72vh, 48rem);
+  .qm-island-main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .qm-island-side {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .qm-island-right {
+    grid-column: 3;
   }
 }

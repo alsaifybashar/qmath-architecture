@@ -1,24 +1,30 @@
-import { DirectionalLight, Group, HemisphereLight, PCFSoftShadowMap, PerspectiveCamera, Raycaster, Scene, Sphere, Vector2, Vector3, WebGLRenderer, type Object3D } from 'three';
-import { timeOfDay, type Landmark, type Layout, type TimeOfDay } from './layout';
-import { Materials, buildIsland, type Move } from './shapes';
+import { AmbientLight, BasicShadowMap, DirectionalLight, Group, OrthographicCamera, Raycaster, Scene, Sphere, Vector2, Vector3, WebGLRenderer, type Object3D } from 'three';
+import { FIRST_AZIMUTH, timeOfDay, type Landmark, type Layout, type TimeOfDay } from './layout';
+import { Materials, PixelPass } from './pixel-art';
+import { TILE, buildIsland, type Move } from './shapes';
 
 const LIGHT: Record<TimeOfDay, { sun: number; intensity: number; sky: number; from: [number, number, number] }> = {
-  morning: { sun: 0xffe4cc, intensity: 1.9, sky: 1.45, from: [8, 6, 4] },
-  day: { sun: 0xfff6e6, intensity: 2.1, sky: 1.5, from: [5, 10, 6] },
-  evening: { sun: 0xffd0a0, intensity: 2, sky: 1.35, from: [-7, 7, 6] },
-  night: { sun: 0x9db8ff, intensity: 0.9, sky: 0.75, from: [-4, 9, 5] },
+  morning: { sun: 0xffe0c0, intensity: 1.75, sky: 1.25, from: [7, 8, 1] },
+  day: { sun: 0xfff6e6, intensity: 1.75, sky: 1.35, from: [4, 10, 1] },
+  evening: { sun: 0xffc48c, intensity: 1.75, sky: 1.1, from: [-4, 8, 6] },
+  night: { sun: 0x9db8ff, intensity: 1, sky: 0.75, from: [-2, 10, 5] },
 };
 /** Height of the view over the horizon, in radians. */
 const LOWEST = 0.2;
 const HIGHEST = 1.25;
-const NEAREST = 8;
-const FARTHEST = 44;
+/** Each step of 1 pixel to the side and half a pixel down: the even stairs of isometric pixel art. */
+const ISOMETRIC = Math.PI / 6;
+const FARTHEST = 0.7;
+const CLOSEST = 4;
+const CHOSEN_ZOOM = 1.6;
 const GROW_MS = 600;
-const NARROW = 700;
+const NARROW = 560;
+/** What must fit at zoom 1: the tile from corner to corner, and from its lower edge to the top of the highest object. */
+const WIDE = TILE * Math.SQRT2 * 1.05;
+const HIGH = 8.6;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const easeOutBack = (x: number) => 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2;
-const farFrom = (level: number) => 17.5 + level * 0.95;
 
 export interface IslandScene {
   /** Draws an island. What the one before it did not have grows out of the ground. */
@@ -41,27 +47,28 @@ interface Options {
 
 /** Throws when the browser has no WebGL. */
 export function createScene({ view, labels, onPick, onLost }: Options): IslandScene {
-  const renderer = new WebGLRenderer({ antialias: true, alpha: true });
+  const renderer = new WebGLRenderer({ alpha: true });
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = BasicShadowMap;
   const canvas = renderer.domElement;
   view.append(canvas);
+  const pixels = new PixelPass(renderer);
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(32, 1, 0.1, 120);
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
   const materials = new Materials();
   const sun = new DirectionalLight();
-  const sky = new HemisphereLight(0xffffff, 0x6a7a68, 1);
+  const sky = new AmbientLight();
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1536, 1536);
-  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, far: 45 });
-  sun.shadow.bias = -0.0008;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, far: 45 });
+  sun.shadow.bias = -0.002;
   sun.shadow.normalBias = 0.03;
   let home = new Group();
   scene.add(sun, sky, home);
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const target = { azimuth: 0.35, elevation: 0.52, distance: farFrom(1), x: 0, z: 0 };
+  const target = { azimuth: FIRST_AZIMUTH, elevation: ISOMETRIC, zoom: 1, x: 0, z: 0 };
   const current = { ...target };
   let layout: Layout | undefined;
   let chosen: string | undefined;
@@ -85,7 +92,7 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
     for (const label of labels.querySelectorAll<HTMLElement>('[data-topic]')) {
       const o = byTopic.get(label.dataset['topic'] ?? '');
       if (!o) continue;
-      point.set(o.x, 0.4 + 1.75 * o.scale, o.z).project(camera);
+      point.set(o.x, 0.2 + o.height * o.scale, o.z).project(camera);
       label.style.transform = `translate(${((point.x + 1) * width) / 2}px, ${((1 - point.y) * height) / 2}px) translate(-50%, -100%)`;
     }
   }
@@ -96,17 +103,19 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const step = calm.matches ? 1 : 1 - Math.exp(-dt * 5);
-    for (const key of ['azimuth', 'elevation', 'distance', 'x', 'z'] as const) current[key] += (target[key] - current[key]) * step;
-    const { azimuth, elevation, distance, x, z } = current;
-    camera.position.set(x + Math.sin(azimuth) * Math.cos(elevation) * distance, Math.sin(elevation) * distance, z + Math.cos(azimuth) * Math.cos(elevation) * distance);
-    camera.lookAt(x, 0.35, z);
+    for (const key of ['azimuth', 'elevation', 'zoom', 'x', 'z'] as const) current[key] += (target[key] - current[key]) * step;
+    const { azimuth, elevation, zoom: closeness, x, z } = current;
+    camera.position.set(x + Math.sin(azimuth) * Math.cos(elevation) * 30, Math.sin(elevation) * 30, z + Math.cos(azimuth) * Math.cos(elevation) * 30);
+    camera.lookAt(x, 0, z);
+    camera.zoom = closeness;
+    camera.updateProjectionMatrix();
     if (!calm.matches) for (const [node, move] of movers) move(node, now, dt);
     if (growing) {
       const done = calm.matches ? 1 : clamp((now - growing.since) / GROW_MS, 0.001, 1);
       growing.node.scale.y = Math.max(0.001, easeOutBack(done));
       if (done === 1) growing = undefined;
     }
-    renderer.render(scene, camera);
+    pixels.render(scene, camera);
     placeLabels();
     if (!calm.matches) wake();
   }
@@ -147,15 +156,15 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
   };
   /** False at the end of the range. */
   const zoom = (factor: number) => {
-    const before = target.distance;
-    target.distance = clamp(before * factor, NEAREST, FARTHEST);
+    const before = target.zoom;
+    target.zoom = clamp(before * factor, FARTHEST, CLOSEST);
     wake();
-    return target.distance !== before;
+    return target.zoom !== before;
   };
 
   function aim() {
     const o = landmarks().find((l) => l.topicId === chosen);
-    Object.assign(target, o ? { x: o.x * 0.6, z: o.z * 0.6, distance: 14 } : { x: 0, z: 0, distance: farFrom(layout?.level ?? 1) });
+    Object.assign(target, o ? { x: o.x * 0.7, z: o.z * 0.7, zoom: CHOSEN_ZOOM } : { x: 0, z: 0, zoom: 1 });
     wake();
   }
 
@@ -167,8 +176,8 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
     const box = view.getBoundingClientRect();
     ray.setFromCamera(new Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2), camera);
     const hits = landmarks().flatMap((o) => {
-      const hit = ray.ray.intersectSphere(new Sphere(new Vector3(o.x, 0.8 * o.scale, o.z), 0.95 * o.scale), new Vector3());
-      return hit ? [{ topicId: o.topicId, distance: hit.distanceTo(camera.position) }] : [];
+      const hit = ray.ray.intersectSphere(new Sphere(new Vector3(o.x, 0.6 * o.scale, o.z), 0.75 * o.scale), new Vector3());
+      return hit ? [{ topicId: o.topicId, distance: hit.distanceTo(ray.ray.origin) }] : [];
     });
     onPick(hits.sort((a, b) => a.distance - b.distance)[0]?.topicId);
   }
@@ -197,9 +206,9 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
       const [a, b] = [...pointers.values()];
       if (a && b) {
         const now = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        if (gap > 0 && now > 0) zoom(gap / now);
+        if (gap > 0 && now > 0) zoom(now / gap);
         gap = now;
-      } else turn(-dx * 0.007, dy * 0.005);
+      } else turn(-dx * 0.007, e.pointerType === 'touch' ? 0 : dy * 0.005); // A vertical swipe scrolls the page.
     },
     { signal },
   );
@@ -215,7 +224,7 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
   view.addEventListener(
     'wheel',
     (e) => {
-      if ((e.ctrlKey || document.activeElement === view) && (zoom(1 + Math.sign(e.deltaY) * 0.08) || e.ctrlKey)) e.preventDefault();
+      if ((e.ctrlKey || document.activeElement === view) && (zoom(1 - Math.sign(e.deltaY) * 0.08) || e.ctrlKey)) e.preventDefault();
     },
     { signal, passive: false },
   );
@@ -228,8 +237,8 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
         ArrowRight: () => turn(0.2),
         ArrowUp: () => turn(0, 0.12),
         ArrowDown: () => turn(0, -0.12),
-        '+': () => zoom(0.9),
-        '-': () => zoom(1.1),
+        '+': () => zoom(1.1),
+        '-': () => zoom(0.9),
       }[e.key];
       if (!act) return;
       e.preventDefault();
@@ -242,14 +251,20 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
   calm.addEventListener('change', wake, { signal });
 
   const sizes = new ResizeObserver(() => {
-    ({ clientWidth: width, clientHeight: height } = view);
+    const { clientWidth, clientHeight } = view;
+    // Whole pixels of one even size, which the style sheet scales up without smoothing.
+    const size = clientWidth < NARROW ? 2 : 3;
+    const columns = Math.ceil(clientWidth / size);
+    const rows = Math.ceil(clientHeight / size);
+    width = columns * size;
+    height = rows * size;
     if (width === 0 || height === 0) return;
-    // The pixel look: few pixels, which the style sheet scales up without smoothing.
-    renderer.setPixelRatio(width < NARROW ? 0.6 : 0.42);
-    renderer.setSize(width, height, false);
-    camera.aspect = width / height;
-    camera.fov = width < NARROW ? Math.min(50, 32 * Math.max(1, 1.25 / camera.aspect)) : 32;
-    camera.updateProjectionMatrix();
+    renderer.setSize(columns, rows, false);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    pixels.setSize(columns, rows);
+    const unit = Math.max(WIDE / clientWidth, HIGH / clientHeight) / 2;
+    Object.assign(camera, { left: -width * unit, right: width * unit, top: height * unit, bottom: -height * unit });
     // At once, because a new size clears the canvas.
     cancelAnimationFrame(request);
     frame(performance.now());
@@ -266,7 +281,6 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
   return {
     show(next) {
       const known = layout && !calm.matches ? new Set(layout.objects.map((o) => o.id)) : undefined;
-      if (!layout) target.distance = current.distance = farFrom(next.level);
       layout = next;
       build(known);
       if (chosen !== undefined) aim();
@@ -288,6 +302,7 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
       inView = false;
       home.traverse((node) => (node as Partial<{ geometry: { dispose(): void } }>).geometry?.dispose());
       materials.dispose();
+      pixels.dispose();
       sun.dispose();
       renderer.dispose();
       // Browsers keep only a few contexts, and free a dropped one late.

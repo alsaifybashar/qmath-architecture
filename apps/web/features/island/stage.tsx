@@ -5,9 +5,6 @@ import type { Layout } from './layout';
 import type { IslandMessages } from './messages';
 import type { IslandScene } from './scene';
 
-/** More names than this cover each other. */
-const LABELS = 5;
-
 interface Props {
   layout: Layout;
   /** The level of the week; `layout` can show an earlier one. */
@@ -24,6 +21,8 @@ interface Props {
 /** The 3D island with its buttons. three.js loads here, after the page, and nowhere else in the app (ADR-0059). */
 export function Stage({ layout, level, topics, chosen, onChoose, onLevel, onBroken, m }: Props) {
   const view = useRef<HTMLDivElement>(null);
+  // Only the name of the chosen landmark: more of them would hide the island, and the list has all.
+  const name = topics.find((t) => t.topicId === chosen);
   const labels = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<IslandScene>();
 
@@ -53,8 +52,8 @@ export function Stage({ layout, level, topics, chosen, onChoose, onLevel, onBrok
   const tools = [
     [m.turnLeft, '↺', () => scene?.turn(-0.4)],
     [m.turnRight, '↻', () => scene?.turn(0.4)],
-    [m.zoomIn, '+', () => scene?.zoom(0.85)],
-    [m.zoomOut, '−', () => scene?.zoom(1.18)],
+    [m.zoomIn, '+', () => scene?.zoom(1.2)],
+    [m.zoomOut, '−', () => scene?.zoom(1 / 1.2)],
   ] as const;
   return (
     <div className="qm-island-stage">
@@ -64,15 +63,8 @@ export function Stage({ layout, level, topics, chosen, onChoose, onLevel, onBrok
           {m.sceneLoading}
         </p>
       )}
-      {/* A second way to the buttons of the list, so not a stop for the Tab key. */}
-      <div ref={labels} className="qm-island-labels" hidden={!scene}>
-        {topics
-          .filter((t, i) => i < LABELS || t.topicId === chosen)
-          .map((t) => (
-            <button key={t.topicId} type="button" tabIndex={-1} data-topic={t.topicId} aria-pressed={t.topicId === chosen} onClick={() => onChoose(t.topicId === chosen ? undefined : t.topicId)}>
-              {t.title}
-            </button>
-          ))}
+      <div ref={labels} className="qm-island-labels">
+        {name ? <span data-topic={name.topicId}>{name.title}</span> : null}
       </div>
       <div className="qm-island-tools">
         {tools.map(([label, sign, act]) => (

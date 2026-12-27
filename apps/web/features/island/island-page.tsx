@@ -11,7 +11,7 @@ import { call } from '../exercises/api';
 import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { useTopicLessons } from '../search/topic-lessons';
-import { MAX_LEVEL, lastDay, layoutOf, weekNumber, type Island } from './layout';
+import { MAX_LEVEL, daysLeft, lastDay, layoutOf, weekNumber, type Island } from './layout';
 import { islandMessages, type IslandMessages } from './messages';
 import { Stage } from './stage';
 
@@ -31,32 +31,22 @@ function WorkLink({ work, title, className }: { work: Work | undefined; title: s
   ) : null;
 }
 
-function Week({ island, locale, m }: { island: Island; locale: Locale; m: IslandMessages }) {
+/** Below the island: the level, how far it is to the next one and how long the week lasts. */
+function Progress({ island, m }: { island: Island; m: IslandMessages }) {
   const { weekStart, level, xp, xpPerLevel, today } = island;
-  const dates = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).formatRange(new Date(weekStart), lastDay(weekStart));
   const top = level >= MAX_LEVEL;
+  const since = xp - (level - 1) * xpPerLevel;
   return (
-    <section className="qm-card">
-      <h2>{m.week(weekNumber(weekStart), dates)}</h2>
-      <p className="qm-island-row">
-        <span className="qm-number">{m.level(level)}</span>
-        <span>{top ? m.highestLevel : m.toNextLevel(level * xpPerLevel - xp, level + 1)}</span>
+    <div className="qm-island-progress">
+      <span className="qm-island-level" role="img" aria-label={m.level(level)}>
+        <span>{level}</span>
+      </span>
+      <progress value={top ? xpPerLevel : since} max={xpPerLevel} aria-label={m.levelProgress} />
+      <p>
+        <span>{m.daysLeft(daysLeft(weekStart, today.date))}</span>
+        <span>{top ? m.highestLevel(xp) : m.toNextLevel(since, xpPerLevel, level + 1)}</span>
       </p>
-      <progress value={top ? xpPerLevel : xp - (level - 1) * xpPerLevel} max={xpPerLevel} aria-label={m.levelProgress} />
-      <p className="qm-island-row">
-        <span>{m.today}</span>
-        <span>{m.todayXp(today.xp, xpPerLevel)}</span>
-      </p>
-      <progress value={Math.min(today.xp, xpPerLevel)} max={xpPerLevel} aria-label={m.today} />
-      <details>
-        <summary>{m.howHeading}</summary>
-        <ul>
-          {m.how(today.selfReportedMax).map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      </details>
-    </section>
+    </div>
   );
 }
 
@@ -108,42 +98,37 @@ export function IslandPage({ locale }: { locale: Locale }) {
     return { ...t, title: topic?.title ?? d.topic(i + 1), work };
   });
   const landmark = topics.find((t) => t.topicId === chosen);
+  const { today, weekStart, xpPerLevel } = island;
+  const dates = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).formatRange(new Date(weekStart), lastDay(weekStart));
   return (
     <div className="qm-island">
       <div className="qm-island-main">
+        <p className="qm-island-week">{m.week(weekNumber(weekStart), dates)}</p>
         {broken ? (
           <p role="status" className="qm-notice">
             {m.noScene}
           </p>
         ) : (
-          <>
-            <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={setChosen} onLevel={setShownLevel} onBroken={onBroken} m={m} />
-            {topics.length === 0 ? null : (
-              <div className="qm-panel qm-island-chosen">
-                <p role="status">
-                  {landmark ? (
-                    <>
-                      <strong>{landmark.title}</strong> {m.xpThisWeek(landmark.xp)} {landmark.strong ? m.strongMeans : null}
-                    </>
-                  ) : (
-                    m.choose
-                  )}
-                </p>
-                {landmark ? <WorkLink work={landmark.work} title={landmark.title} className="qm-button" /> : null}
-              </div>
-            )}
-          </>
+          <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={setChosen} onLevel={setShownLevel} onBroken={onBroken} m={m} />
+        )}
+        <Progress island={island} m={m} />
+        {broken || topics.length === 0 ? null : (
+          <div className="qm-panel qm-island-chosen">
+            <p role="status">
+              {landmark ? (
+                <>
+                  <strong>{landmark.title}</strong> {m.xpThisWeek(landmark.xp)} {landmark.strong ? m.strongMeans : null}
+                </>
+              ) : (
+                m.choose
+              )}
+            </p>
+            {landmark ? <WorkLink work={landmark.work} title={landmark.title} className="qm-button" /> : null}
+          </div>
         )}
       </div>
-      <div className="qm-island-side">
-        {island.xp === 0 ? (
-          <section className="qm-card">
-            <h2>{m.emptyHeading}</h2>
-            <p>{m.empty}</p>
-            <NextStep catalog={catalog} locale={locale} m={d} />
-          </section>
-        ) : null}
-        <Week island={island} locale={locale} m={m} />
+      {/* Two columns of cards beside the island. A new card is one more section in either. */}
+      <div className="qm-island-side qm-island-right">
         {topics.length === 0 ? null : (
           <section className="qm-card">
             <h2>{m.landmarks}</h2>
@@ -168,6 +153,28 @@ export function IslandPage({ locale }: { locale: Locale }) {
             </ul>
           </section>
         )}
+      </div>
+      <div className="qm-island-side">
+        {island.xp === 0 ? (
+          <section className="qm-card">
+            <h2>{m.emptyHeading}</h2>
+            <p>{m.empty}</p>
+            <NextStep catalog={catalog} locale={locale} m={d} />
+          </section>
+        ) : null}
+        <section className="qm-card">
+          <h2>{m.today}</h2>
+          <p>{m.todayXp(today.xp, xpPerLevel)}</p>
+          <progress value={Math.min(today.xp, xpPerLevel)} max={xpPerLevel} aria-label={m.today} />
+        </section>
+        <section className="qm-card">
+          <h2>{m.howHeading}</h2>
+          <ul className="qm-island-how">
+            {m.how(today.selfReportedMax).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </section>
       </div>
     </div>
   );

@@ -5,13 +5,13 @@ import type * as Three from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { layoutOf, type Landmark } from './layout';
 
-const gl = vi.hoisted(() => ({ render: vi.fn(), dispose: vi.fn(), forceContextLoss: vi.fn(), setSize: vi.fn() }));
+const gl = vi.hoisted(() => ({ render: vi.fn((_scene: unknown, camera: { updateMatrixWorld: () => void }) => camera.updateMatrixWorld()), dispose: vi.fn(), forceContextLoss: vi.fn(), setSize: vi.fn() }));
 vi.mock('three', async (original) => ({
   ...(await original<typeof Three>()),
   WebGLRenderer: class {
     domElement = document.createElement('canvas');
     shadowMap = {};
-    setPixelRatio() {}
+    setRenderTarget() {}
     render = gl.render;
     dispose = gl.dispose;
     forceContextLoss = gl.forceContextLoss;
@@ -45,6 +45,8 @@ describe('createScene', () => {
     return scene;
   };
   const label = () => (labels.firstElementChild as HTMLElement).style.transform;
+  /** The scene, then the outlines: two passes for each frame. */
+  const drawn = () => gl.render.mock.calls.length / 2;
   const fire = (type: string, init: object) => {
     const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), init);
     view.dispatchEvent(event);
@@ -57,7 +59,7 @@ describe('createScene', () => {
     calm = false;
     hidden = false;
     now = performance.now();
-    document.body.innerHTML = '<div tabindex="0"></div><div><button data-topic="T1"></button></div>';
+    document.body.innerHTML = '<div tabindex="0"></div><div><span data-topic="T1"></span></div>';
     [view, labels] = [...document.body.children] as [HTMLElement, HTMLElement];
     Object.defineProperties(view, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });
     view.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
@@ -106,7 +108,9 @@ describe('createScene', () => {
   it('with reduced motion draws only what the student asked for, at once', () => {
     calm = true;
     const scene = open();
-    expect(run(5)).toBe(1);
+    run(5);
+    // Once for the size and once for the island.
+    expect(drawn()).toBeLessThanOrEqual(2);
     const before = label();
     scene.turn(0.4);
     expect(run(5)).toBe(1);
@@ -157,7 +161,7 @@ describe('createScene', () => {
       fire('pointerdown', { pointerId: 1, clientX, clientY });
       fire('pointerup', { pointerId: 1, clientX, clientY });
     };
-    click(x, y + 35);
+    click(x, y + 30);
     expect(onPick).toHaveBeenLastCalledWith(landmark?.topicId);
     click(5, 5);
     expect(onPick).toHaveBeenLastCalledWith(undefined);
@@ -187,7 +191,7 @@ it('three is loaded only by the scene, and the scene only on demand by the stage
     .filter((f) => f.isFile() && /\.tsx?$/.test(f.name) && !/\.test\./.test(f.name))
     .map((f) => [relative(root, join(f.parentPath, f.name)), readFileSync(join(f.parentPath, f.name), 'utf8')] as const);
   const using = (pattern: RegExp) => sources.filter(([, text]) => pattern.test(text)).map(([name]) => name).sort();
-  expect(using(/from 'three['/]/)).toEqual(['features/island/scene.ts', 'features/island/shapes.ts']);
-  expect(using(/^import (?!type).* from '[^']*\/(scene|shapes)'/m)).toEqual(['features/island/scene.ts']);
+  expect(using(/from 'three['/]/)).toEqual(['features/island/pixel-art.ts', 'features/island/scene.ts', 'features/island/shapes.ts']);
+  expect(using(/^import (?!type).* from '[^']*\/(scene|shapes|pixel-art)'/m)).toEqual(['features/island/scene.ts', 'features/island/shapes.ts']);
   expect(using(/import\('[^']*\/scene'\)/)).toEqual(['features/island/stage.tsx']);
 });

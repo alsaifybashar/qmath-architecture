@@ -1,7 +1,8 @@
 import { Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
-import { BIOMES, MAX_LEVEL, layoutOf, timeOfDay, weekNumber, type Biome, type Island, type Landmark, type Layout } from './layout';
-import { Materials, buildIsland } from './shapes';
+import { BIOMES, MAX_LEVEL, daysLeft, layoutOf, timeOfDay, weekNumber, type Biome, type Island, type Landmark, type Layout } from './layout';
+import { Materials } from './pixel-art';
+import { buildIsland } from './shapes';
 
 const topicsOf = (n: number): Island['topics'] => Array.from({ length: n }, (_, i) => ({ topicId: `01JTOPIC${String(i * 7).padStart(4, '0')}`, xp: 10 * (n - i), strong: i === 1 }));
 const island = (biome: Biome, n = 5) => ({ biome, weekStart: '2026-12-28', topics: topicsOf(n) });
@@ -24,6 +25,9 @@ describe('layoutOf', () => {
       for (const o of objects) if (o !== t) expect(Math.hypot(o.x - t.x, o.z - t.z)).toBeGreaterThan(Math.min(o.size, t.size) + 0.2);
     }
 
+    // Nothing reaches over the edge of the sea tile, however it is turned.
+    for (const o of objects) expect(Math.hypot(o.x, o.z)).toBeLessThan(4.5);
+
     const { old } = buildIsland(layout, new Materials(), true);
     let draws = 0;
     old.traverse((node) => {
@@ -35,9 +39,9 @@ describe('layoutOf', () => {
 
   it('adds buildings with the level', () => {
     const kinds = (level: number) => layoutOf(island('tropical'), level).objects.map((o) => o.kind);
-    expect(kinds(1)).not.toContain('cabin');
-    expect(kinds(3)).toContain('cabin');
-    expect(kinds(7)).toEqual(expect.arrayContaining(['camp', 'cabin', 'dock', 'mill', 'lighthouse']));
+    expect(kinds(1)).not.toContain('camp');
+    expect(kinds(4).filter((k) => k === 'house')).toHaveLength(2);
+    expect(kinds(7)).toEqual(expect.arrayContaining(['camp', 'house', 'dock', 'mill', 'lighthouse']));
   });
 
   it('makes a landmark higher with its XP, and gold when the topic is strong', () => {
@@ -50,7 +54,7 @@ describe('layoutOf', () => {
   it('is an island without landmarks in an empty week', () => {
     const layout = layoutOf(island('autumn', 0), 1);
     expect(landmarksOf(layout)).toEqual([]);
-    expect(layout.objects.map((o) => o.kind)).toEqual(expect.arrayContaining(['camp', 'giant', 'round']));
+    expect(layout.objects.map((o) => o.kind)).toEqual(expect.arrayContaining(['house', 'giant', 'round']));
   });
 
   it.each([1, 7])('finds room for many topics at level %i', (level) => {
@@ -67,6 +71,10 @@ describe('layoutOf', () => {
 
 it('numbers weeks as ISO 8601', () => {
   expect(['2026-12-28', '2027-01-04', '2024-12-30', '2026-06-15'].map(weekNumber)).toEqual([53, 1, 1, 25]);
+});
+
+it('counts the days that are left', () => {
+  expect(['2026-12-28', '2026-12-30', '2027-01-03'].map((day) => daysLeft('2026-12-28', day))).toEqual([6, 4, 0]);
 });
 
 it('knows the time of day', () => {
