@@ -52,6 +52,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @qmath/e2e exec playwright install --with-deps chromium
+      # The runner may give an outgoing connection the port of the database, and the start then fails with "address already in use".
+      - name: Reserve the ports of the local stack
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - run: pnpm dev:setup
       - name: Build and start web, admin and grader
         run: nohup pnpm dev start > dev.log 2>&1 &
