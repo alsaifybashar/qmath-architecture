@@ -155,6 +155,8 @@ tasks:
     depends_on: [LRN-04b, LRN-36, LRN-43]
     owns_paths:
       - apps/admin/features/cms/**
+      - packages/modules/src/content/admin/http.ts
+      - packages/modules/src/content/admin/http.test.ts
       - packages/contracts/openapi/admin.yaml
       - packages/contracts/src/api/generated/admin.ts
       - docs/operations/authoring-guide.md
