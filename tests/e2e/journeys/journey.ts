@@ -83,6 +83,8 @@ async function publishItems(stack: Stack, ids: string[], expected: string[]): Pr
 const RANDOM_COURSE = '01JE2ERAND0MC0VRSE00000000';
 const RANDOM_QUESTION = '01JE2ERAND0MQ0000000000000';
 const RANDOM_EXERCISE = '01JE2ERAND0MQ1000000000000';
+/** No other exercise has it, so no practice or review of another journey draws this one. */
+const RANDOM_TOPIC = '01JE2ERAND0MT0P1C000000000';
 export const RANDOM_EXAM_TITLE = 'Random numbers (e2e)';
 
 /**
@@ -119,7 +121,7 @@ export async function publishRandomExam(stack: Stack): Promise<void> {
 export async function publishRandomExercise(stack: Stack): Promise<void> {
   await stack.sql(`
     insert into content.items (id, course_id, item_type, question_id, topic_ids, created_by)
-    select '${RANDOM_EXERCISE}', '${COURSE}', 'exercise', '${RANDOM_QUESTION}', array['${LIMITS_TOPIC}'], created_by from content.courses where id = '${COURSE}'
+    select '${RANDOM_EXERCISE}', '${COURSE}', 'exercise', '${RANDOM_QUESTION}', array['${RANDOM_TOPIC}'], created_by from content.courses where id = '${COURSE}'
     on conflict do nothing;
     insert into content.item_versions (item_id, version, locale, status, body, author_id, reviewer_id, reviewed_at)
     select '${RANDOM_EXERCISE}', 1, l.locale, 'approved',

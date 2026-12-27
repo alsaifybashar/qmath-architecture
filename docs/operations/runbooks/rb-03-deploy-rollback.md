@@ -79,17 +79,18 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
    ~~~
 
 2. Unpublish each of them in the admin app: open its `admin_page` and press **Unpublish**. Keep the list for later. New exams stop using a question about a minute after that. An exam without enough other questions cannot be started until they are back. An unpublished exercise is gone from its lesson, and the students keep their results.
-3. After two minutes, count the exercise answers that still wait for a grade, also those without random numbers.
+3. After two minutes, count the answers that still wait for a grade in exercises with random numbers, also answers from before the exercise got them.
 
    ~~~sql
-   select count(*) as answers, min(created_at) as oldest
-     from exams.exercise_attempts
-    where status = 'GRADING_DEFERRED'
+   select count(*) as answers, min(x.created_at) as oldest
+     from exams.exercise_attempts x
+     join exams.question_bank b on b.item_id = x.exercise_id
+    where x.status = 'GRADING_DEFERRED' and (x.draw is not null or b.variables is not null)
    having count(*) > 0;
    ~~~
 
    - **No rows:** go on. If the second line above gave output, roll back now.
-   - **A row:** wait until the query gives no rows. A version before LRN-04c would compare these answers with the key that the exercise has now. If the exercise has random numbers now, that key has names instead of numbers, and right answers are marked as wrong. They wait for the SymPy grader: check `qmath-grader-prod`. If you cannot wait, repair forward instead.
+   - **A row:** wait until the query gives no rows. A version before LRN-04c would compare these answers with the key that the exercise has now. That key has names instead of numbers, or belongs to another question, so right answers are marked as wrong. They wait for the SymPy grader: check `qmath-grader-prod`. If you cannot wait, repair forward instead.
 4. Count the exams that still depend on the newer code: running, or handed in and not graded yet.
 
    ~~~sql

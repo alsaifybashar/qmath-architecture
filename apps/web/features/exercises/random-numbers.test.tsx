@@ -293,6 +293,17 @@ describe('an exercise with random numbers', () => {
     expect(document.activeElement?.className).toBe('qm-exercise-text');
   });
 
+  it('moves the focus from the answer field of the same exercise, which the new numbers empty', async () => {
+    await mount();
+    await answer('5');
+    slow = { draws: 3_000 };
+    await press(m.newNumbers);
+    field().focus();
+    await after(3_000);
+    expect(says()).toContain(stem('E', 2));
+    expect(document.activeElement?.className).toBe('qm-exercise-text');
+  });
+
   it('leaves the focus with a student who works on another exercise when the numbers arrive', async () => {
     exercises = [...exercises, { exerciseId: 'X', type: 'numeric', stem: 'Fixed' }];
     down = new Set(['draws']);
