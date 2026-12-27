@@ -1507,7 +1507,7 @@ export interface components {
         };
         /** @enum {string} */
         QuestionType: "mc" | "tf" | "numeric" | "symbolic" | "aiGraded";
-        /** @description The random numbers of a numeric or symbolic question (README §5.3): each is min, min + step, ... up to max, without the excluded values. Texts then hold {{expression}} and answerKey is an expression in the names, as text also for numeric. 1 to 10 numbers and at most 10,000 combinations; 400 for a definition that some numbers would break, for any other type and for a question that is an exercise. */
+        /** @description The random numbers of a numeric or symbolic question (README §5.3): each is min, min + step, ... up to max, without the excluded values. Texts then hold {{expression}} and answerKey is an expression in the names, as text also for numeric. 1 to 10 numbers and at most 10,000 combinations; 400 for a definition that some numbers would break, and for any other type. */
         QuestionVariables: {
             exclude?: number[];
             max: number;

@@ -146,9 +146,9 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
     try {
       const runbook = readFileSync(new URL('../../../../../docs/operations/runbooks/rb-03-deploy-rollback.md', import.meta.url), 'utf8');
       // `~~~sql`, because the erasure test runs every ```sql block of the runbook as one sequence.
-      const [live, running, ...rest] = [...runbook.matchAll(/~~~sql\n([\s\S]*?)~~~/g)].map((m) => m[1] as string);
+      const [live, waiting, running, ...rest] = [...runbook.matchAll(/~~~sql\n([\s\S]*?)~~~/g)].map((m) => m[1] as string);
       expect(rest).toEqual([]);
-      for (const sql of [live, running]) expect(sql?.trim()).toMatch(/^select [^;]*;$/);
+      for (const sql of [live, waiting, running]) expect(sql?.trim()).toMatch(/^select [^;]*;$/);
       const rows = async (sql: string | undefined) => (await owner.query(sql as string)).rows as Record<string, unknown>[];
       const mine = async (ids: string[]) => (await rows(live)).filter((r) => ids.includes(r['item_id'] as string));
 
@@ -165,6 +165,15 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
 
       // Other rows of a shared local database would count too.
       await owner.query("select set_config('qm.actor', 'system', true)");
+      await owner.query('delete from exams.exercise_attempts');
+      const answered = (status: string, draw: number | null) =>
+        owner.query("insert into exams.exercise_attempts (attempt_id, user_id, exercise_id, question_version, answer, status, draw) values ($1, $2, $3, 1, '1', $4, $5)", [ulid(), ulid(), exercise.itemId, status, draw]);
+      await answered('GRADED', 1);
+      await answered('GRADING_DEFERRED', null);
+      expect(await rows(waiting)).toEqual([]);
+      await answered('GRADING_DEFERRED', 2);
+      expect(await rows(waiting)).toEqual([{ answers: '1', oldest: expect.anything() }]);
+
       await owner.query('delete from exams.attempts');
       expect(await rows(running)).toEqual([]);
       const attempt = async (questionId: string, status: 'ACTIVE' | 'SUBMITTED', item: string | null, version = 1) => {
