@@ -39,6 +39,7 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
 - **Trigger:** error-rate spike in Sentry after a deploy; the deploy workflow's smoke test failed or its automatic rollback failed; a broken user journey reported.
 - **Diagnosis:** compare the current production deployment with the previous one (Vercel → project → Deployments, Sentry release tag). Look at the `deploy` run for the commit: did a migration ship with it? Did it roll back already?
 - **Before you roll back `qmath-web-prod`:** if the version you go back to is older than LRN-04d, first do [the step for random numbers](#before-a-rollback-to-a-version-before-lrn-04d). Its first lines show in seconds whether you need it.
+- **Before you roll back `qmath-admin-prod`:** if the version you go back to is older than LRN-05, first do [the step for hints](#before-a-rollback-of-the-admin-app-to-a-version-before-lrn-05). It takes a minute.
 - **Actions:**
   1. **Roll back each affected project** (`qmath-web-prod`, `qmath-admin-prod`, `qmath-grader-prod`; about 1 min). Either Vercel dashboard → project → Deployments → the previous production deployment → **Instant Rollback**, or `npx vercel rollback <deployment-url-or-id> --scope <team> --project <name>`. Instant rollback restores the previous deployment's own build and environment variables, it does not rebuild.
   2. **Freeze prod** (`DEPLOY_FREEZE=true`) so nothing promotes over the rollback. Vercel itself stops auto-assigning production domains while a rollback is active.
@@ -113,20 +114,27 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
   git grep -n "readVariables(" <commit> -- apps/admin/features/cms/actions.ts
   ```
 
-- **Do not save a question with hints** in the admin app while `qmath-admin-prod` runs a version older than LRN-05: the save drops the hints, without a message. No output and no error from this line means that the version is older:
+### Before a rollback of the admin app to a version before LRN-05
+
+- **Trigger:** `qmath-admin-prod` goes back to a version from before the hints of a question. Run this line with the commit of the deployment you go back to (its `deploy` run). No output and no error means that the version does not have them, and that you need this step.
 
   ```sh
   git grep -n "HINT_FIELDS" <commit> -- apps/admin/features/cms/actions.ts
   ```
 
-  This query lists the questions whose newest version has hints. It only reads.
+- **Why:** in such a version, saving a question that has hints makes a new version without them, and nothing says so.
 
-  ~~~sql
-  select question_id, version, stem ->> 'en' as question
-    from (select distinct on (question_id) * from content.questions order by question_id, version desc) q
-   where hints is not null
-   order by question_id;
-  ~~~
+1. List the questions that have hints, and keep the list. Do this **before** the rollback: once a save has dropped the hints, the query no longer finds the question. It only reads, and shows no personal data. Run it in the Supabase SQL editor of `qmath-prod`.
+
+   ~~~sql
+   select question_id, version, stem ->> 'en' as question
+     from (select distinct on (question_id) * from content.questions order by question_id, version desc) q
+    where hints is not null
+    order by question_id;
+   ~~~
+
+2. Roll back. Tell the authors not to save a question on the list until the fix is live.
+3. After the fix is live, run the query again. A question that is only on the first list has lost its hints: they are still in the version that the first list names. Write them in again.
 
 ### Erasure events after a rollback to a version before LRN-31
 

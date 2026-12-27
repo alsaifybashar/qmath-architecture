@@ -134,6 +134,9 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   /** Puts `next` in the place of the question on screen. A new version of the question can have other hints. */
   function replaceQuestion(next: Question) {
     if (next.draw === undefined || versionOf(next.draw) !== versionOf(onScreen.current?.draw)) {
+      // The hints and their button go away, and the focus with them.
+      const at = document.activeElement;
+      if (at?.closest('section') === text.current?.closest('section') && !at?.closest('form')) setFocusText((n) => n + 1);
       setHints([]);
       setOpened(0);
       void practiceApi.exercises([exercise.exerciseId]).then((got) => {

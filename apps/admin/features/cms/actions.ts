@@ -30,7 +30,7 @@ import { callAdmin, requireSection } from '../ops/admin-call';
 import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
 import { BATCH_BUDGET_MS, BATCH_MAX } from './batch-limits';
 import { ambiguousKeyError, importErrorText, symbolicKeyError, type ImportFile } from './import-file';
-import { HINT_FIELDS } from './error-text';
+import { errorText, HINT_FIELDS } from './error-text';
 import { cmsMessages, type CmsMessages } from './messages';
 import { readVariables, type Variables } from './variables-text';
 import { parseWidgets } from './widgets';
@@ -441,7 +441,10 @@ export async function saveQuestion(_previous: QuestionState, formData: FormData)
     solution: { en: field(formData, 'solutionEn'), sv: field(formData, 'solutionSv') },
   };
   // The page was opened before it had the fields. A save would remove the hints that a colleague has written since.
-  if (!showing && !creating && !formData.has('hintEn1')) return { error: 'PAGE_OUTDATED' };
+  if (!showing && !creating && !formData.has('hintEn1')) {
+    // That page does not know the code either, but it shows a path that it does not know as it is.
+    return { error: 'PAGE_OUTDATED', errors: [{ path: errorText(m, 'PAGE_OUTDATED') }] };
+  }
   // Without the empty ones at the end only, so that the route's refusal of one in between names its field.
   const hints = HINT_FIELDS.map((h) => ({ en: field(formData, h.en).trim(), sv: field(formData, h.sv).trim() }));
   while (hints.at(-1)?.en === '' && hints.at(-1)?.sv === '') hints.pop();
