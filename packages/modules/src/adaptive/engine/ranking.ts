@@ -1,3 +1,5 @@
+import { inStudyOrder, type TopicLinks } from './topic-links.js';
+
 const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
 export const PROGRESS_DAYS = 90;
@@ -29,7 +31,8 @@ export interface ContentItem {
 export interface Recommendation {
   itemType: 'exercise';
   itemId: string;
-  reasonCode: 'WEAK_TOPIC' | 'REVIEW_DUE';
+  /** `EARLIER_TOPIC`: weak, and another weak topic builds on it. */
+  reasonCode: 'WEAK_TOPIC' | 'EARLIER_TOPIC' | 'REVIEW_DUE';
   /** The topic the exercise is recommended for. */
   topicId: string;
 }
@@ -39,8 +42,8 @@ export const STRONG = 0.7;
 export const MAX_RECOMMENDATIONS = 10;
 
 /**
- * Ranked "study next" items: an exercise for each weak topic (weakest first), then one for a strong topic whose review is
- * due. A weak topic gets only an exercise the student has not attempted, as a repeat is no evidence (ADR-0055); a review
+ * Ranked "study next" items: an exercise for each weak topic (weakest first, but after the weak topics that it builds on),
+ * then one for a strong topic whose review is due. A weak topic gets only an exercise the student has not attempted, as a repeat is no evidence (ADR-0055); a review
  * may repeat one. `hidden` items (dismissed or snoozed) never come back. Every item appears once. The next lesson is not
  * decided here: the dashboard takes the first unfinished one of the static outline.
  */
@@ -50,6 +53,7 @@ export function rankRecommendations(
   hidden: ReadonlySet<string>,
   attempted: Pick<ReadonlySet<string>, 'has'>,
   today: string,
+  links: TopicLinks,
 ): Recommendation[] {
   const exercises = [...items].sort((a, b) => a.itemId.localeCompare(b.itemId));
   const taken = new Set(hidden);
@@ -63,7 +67,8 @@ export function rankRecommendations(
   const unattempted = exercises.filter((e) => !attempted.has(e.itemId));
 
   const sorted = [...topics].sort((a, b) => a.mastery - b.mastery || a.topicId.localeCompare(b.topicId));
-  for (const t of sorted.filter((t) => t.mastery < WEAK)) take(exerciseFor(t.topicId, unattempted), 'WEAK_TOPIC', t.topicId);
+  const weak = sorted.filter((t) => t.mastery < WEAK).map((t) => t.topicId);
+  for (const { topicId, before } of inStudyOrder(weak, links)) take(exerciseFor(topicId, unattempted), before ? 'EARLIER_TOPIC' : 'WEAK_TOPIC', topicId);
   const due = topics
     .flatMap(({ topicId, mastery, reviewOn }) => (mastery >= STRONG && reviewOn !== undefined && reviewOn <= today ? [{ topicId, reviewOn }] : []))
     .sort((a, b) => a.reviewOn.localeCompare(b.reviewOn));

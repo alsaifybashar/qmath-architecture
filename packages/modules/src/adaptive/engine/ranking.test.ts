@@ -21,6 +21,7 @@ describe('appendProgress', () => {
 
 describe('rankRecommendations', () => {
   const TODAY = '2026-12-13';
+  const NO_LINKS = new Map<string, string[]>();
   const LATER = '2026-12-14';
   const ex = (itemId: string, ...topicIds: string[]) => ({ itemId, topicIds });
 
@@ -32,7 +33,7 @@ describe('rankRecommendations', () => {
       { topicId: 'T4', mastery: 0.9, reviewOn: LATER },
     ];
     const items = [ex('E1', 'T1'), ex('E2', 'T2'), ex('E3', 'T3'), ex('E4', 'T4'), ex('E5', 'T5')];
-    expect(rankRecommendations(topics, items, new Set(), new Set(), TODAY)).toEqual([
+    expect(rankRecommendations(topics, items, new Set(), new Set(), TODAY, NO_LINKS)).toEqual([
       { itemType: 'exercise', itemId: 'E1', reasonCode: 'WEAK_TOPIC', topicId: 'T1' },
       { itemType: 'exercise', itemId: 'E2', reasonCode: 'WEAK_TOPIC', topicId: 'T2' },
       { itemType: 'exercise', itemId: 'E3', reasonCode: 'REVIEW_DUE', topicId: 'T3' },
@@ -42,31 +43,77 @@ describe('rankRecommendations', () => {
   it('never offers a hidden item, and never the same item twice', () => {
     const topics = [{ topicId: 'T1', mastery: 0.1, reviewOn: LATER }, { topicId: 'T2', mastery: 0.2, reviewOn: LATER }];
     const items = [ex('E1', 'T1', 'T2'), ex('E2', 'T1'), ex('E3', 'T2')];
-    expect(rankRecommendations(topics, items, new Set(['E1']), new Set(), TODAY).map((r) => r.itemId)).toEqual(['E2', 'E3']);
-    expect(rankRecommendations(topics, items, new Set(), new Set(), TODAY).map((r) => r.itemId)).toEqual(['E1', 'E3']);
+    expect(rankRecommendations(topics, items, new Set(['E1']), new Set(), TODAY, NO_LINKS).map((r) => r.itemId)).toEqual(['E2', 'E3']);
+    expect(rankRecommendations(topics, items, new Set(), new Set(), TODAY, NO_LINKS).map((r) => r.itemId)).toEqual(['E1', 'E3']);
   });
 
   it('gives a weak topic only an exercise not attempted yet, and none when all are', () => {
     const topics = [{ topicId: 'T1', mastery: 0.1, reviewOn: LATER }];
     const items = [ex('E1', 'T1'), ex('E2', 'T1')];
-    expect(rankRecommendations(topics, items, new Set(), new Set(['E1']), TODAY).map((r) => r.itemId)).toEqual(['E2']);
-    expect(rankRecommendations(topics, items, new Set(), new Set(['E1', 'E2']), TODAY)).toEqual([]);
+    expect(rankRecommendations(topics, items, new Set(), new Set(['E1']), TODAY, NO_LINKS).map((r) => r.itemId)).toEqual(['E2']);
+    expect(rankRecommendations(topics, items, new Set(), new Set(['E1', 'E2']), TODAY, NO_LINKS)).toEqual([]);
   });
 
   it('reviews with a new exercise when there is one, else repeats one', () => {
     const topics = [{ topicId: 'T1', mastery: 0.9, reviewOn: TODAY }];
     const items = [ex('E1', 'T1'), ex('E2', 'T1')];
-    expect(rankRecommendations(topics, items, new Set(), new Set(['E1']), TODAY)).toMatchObject([{ itemId: 'E2', reasonCode: 'REVIEW_DUE' }]);
-    expect(rankRecommendations(topics, items, new Set(), new Set(['E1', 'E2']), TODAY)).toMatchObject([{ itemId: 'E1', reasonCode: 'REVIEW_DUE' }]);
+    expect(rankRecommendations(topics, items, new Set(), new Set(['E1']), TODAY, NO_LINKS)).toMatchObject([{ itemId: 'E2', reasonCode: 'REVIEW_DUE' }]);
+    expect(rankRecommendations(topics, items, new Set(), new Set(['E1', 'E2']), TODAY, NO_LINKS)).toMatchObject([{ itemId: 'E1', reasonCode: 'REVIEW_DUE' }]);
   });
 
   it('caps the list', () => {
     const topics = Array.from({ length: 20 }, (_, i) => ({ topicId: `W${String(i).padStart(2, '0')}`, mastery: 0.1, reviewOn: LATER }));
     const items = topics.map((t) => ex(`E${t.topicId}`, t.topicId));
-    expect(rankRecommendations(topics, items, new Set(), new Set(), TODAY)).toHaveLength(MAX_RECOMMENDATIONS);
+    expect(rankRecommendations(topics, items, new Set(), new Set(), TODAY, NO_LINKS)).toHaveLength(MAX_RECOMMENDATIONS);
   });
 
   it('returns nothing without content', () => {
-    expect(rankRecommendations([{ topicId: 'T1', mastery: 0.1, reviewOn: LATER }], [], new Set(), new Set(), TODAY)).toEqual([]);
+    expect(rankRecommendations([{ topicId: 'T1', mastery: 0.1, reviewOn: LATER }], [], new Set(), new Set(), TODAY, NO_LINKS)).toEqual([]);
+  });
+
+  describe('with topics that build on others', () => {
+    /** Weak topics by mastery, each with one exercise named after it. */
+    const rank = (mastery: Record<string, number>, links: Record<string, string[]>, { hidden = [] as string[], attempted = [] as string[] } = {}) => {
+      const topics = Object.entries(mastery).map(([topicId, m]) => ({ topicId, mastery: m, reviewOn: LATER }));
+      const items = Object.keys(mastery).map((t) => ex(`E-${t}`, t));
+      return rankRecommendations(topics, items, new Set(hidden.map((t) => `E-${t}`)), new Set(attempted.map((t) => `E-${t}`)), TODAY, new Map(Object.entries(links))).map((r) => `${r.topicId} ${r.reasonCode}`);
+    };
+    const weak = { integrals: 0.1, algebra: 0.3 };
+
+    it('leads with the weak topic that a weaker one builds on', () => {
+      expect(rank(weak, { integrals: ['algebra'] })).toEqual(['algebra EARLIER_TOPIC', 'integrals WEAK_TOPIC']);
+    });
+
+    it('ranks as before without a link, or with one between topics that are not both weak', () => {
+      const before = ['integrals WEAK_TOPIC', 'algebra WEAK_TOPIC'];
+      expect(rank(weak, {})).toEqual(before);
+      expect(rank(weak, { algebra: ['sets'], limits: ['integrals'] })).toEqual(before);
+      expect(rank({ ...weak, algebra: 0.8 }, { integrals: ['algebra'] })).toEqual(['integrals WEAK_TOPIC']);
+      expect(rank({ integrals: 0.1 }, { integrals: ['algebra'] })).toEqual(['integrals WEAK_TOPIC']);
+    });
+
+    it.each([['strong', { limits: 0.9 }], ['never practised', {}]])('follows a link through a topic that is %s', (_, limits) => {
+      expect(rank({ ...weak, ...limits }, { integrals: ['limits'], limits: ['algebra'] })).toEqual(['algebra EARLIER_TOPIC', 'integrals WEAK_TOPIC']);
+    });
+
+    it('takes the weakest of two earlier topics first, unless it builds on the other', () => {
+      const topics = { ...weak, limits: 0.2 };
+      expect(rank(topics, { integrals: ['algebra', 'limits'] })).toEqual(['limits EARLIER_TOPIC', 'algebra EARLIER_TOPIC', 'integrals WEAK_TOPIC']);
+      expect(rank(topics, { integrals: ['algebra', 'limits'], limits: ['algebra'] })).toEqual(['algebra EARLIER_TOPIC', 'limits EARLIER_TOPIC', 'integrals WEAK_TOPIC']);
+    });
+
+    it('leaves a weaker topic without links behind the way to the weakest', () => {
+      expect(rank({ ...weak, vectors: 0.2 }, { integrals: ['algebra'] })).toEqual(['algebra EARLIER_TOPIC', 'integrals WEAK_TOPIC', 'vectors WEAK_TOPIC']);
+      expect(rank({ ...weak, vectors: 0.05 }, { integrals: ['algebra'] })).toEqual(['vectors WEAK_TOPIC', 'algebra EARLIER_TOPIC', 'integrals WEAK_TOPIC']);
+    });
+
+    it('leads with the later topic when the earlier one has no new exercise, or a snoozed one', () => {
+      expect(rank(weak, { integrals: ['algebra'] }, { attempted: ['algebra'] })).toEqual(['integrals WEAK_TOPIC']);
+      expect(rank(weak, { integrals: ['algebra'] }, { hidden: ['algebra'] })).toEqual(['integrals WEAK_TOPIC']);
+    });
+
+    it('ends on a cycle, with every topic once', () => {
+      expect(rank({ ...weak, limits: 0.2 }, { integrals: ['algebra'], algebra: ['limits', 'algebra'], limits: ['integrals'] }).sort()).toEqual(['algebra EARLIER_TOPIC', 'integrals EARLIER_TOPIC', 'limits EARLIER_TOPIC']);
+    });
   });
 });

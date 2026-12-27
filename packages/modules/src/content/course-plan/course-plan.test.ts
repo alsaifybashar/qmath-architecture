@@ -48,3 +48,15 @@ describe('createCoursePlan().exerciseOrder', () => {
     await expect(createCoursePlan(fakeDb(() => new Error('db down')).db).exerciseOrder(COURSE)).rejects.toThrow('db down');
   });
 });
+
+describe('createCoursePlan().topicLinks', () => {
+  it('gives the earlier topics of each linked topic, read as content (system)', async () => {
+    const { db, calls } = fakeDb(() => [{ id: 'T2', builds_on: ['T1', 'T0'] }]);
+    expect(await createCoursePlan(db).topicLinks()).toEqual(new Map([['T2', ['T1', 'T0']]]));
+    expect(calls.map((c) => c.actor.kind)).toEqual(['system']);
+  });
+
+  it('throws on a database failure', async () => {
+    await expect(createCoursePlan(fakeDb(() => new Error('db down')).db).topicLinks()).rejects.toThrow('db down');
+  });
+});

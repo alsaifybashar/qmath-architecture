@@ -50,6 +50,7 @@ export function progressOf(summary: unknown): { date: string; mastery: number }[
 
 const REASONS: Record<string, { en: string; sv: string }> = {
   WEAK_TOPIC: { en: 'Practise a topic you are still learning', sv: 'Öva på ett område du fortfarande lär dig' },
+  EARLIER_TOPIC: { en: 'Start here. Another topic you find hard builds on this one', sv: 'Börja här. Ett annat område som du har svårt för bygger på det här' },
   REVIEW_DUE: { en: 'Time to review this topic', sv: 'Dags att repetera det här området' },
   EXAM_PREP: { en: 'Prepare for your upcoming exam', sv: 'Förbered dig inför ditt kommande prov' },
 };
