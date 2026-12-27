@@ -118,7 +118,8 @@ tasks:
       - apps/web/features/city/**
       - "apps/web/app/[locale]/(app)/city/**"
       - apps/web/components/shell/**
-      - apps/web/features/legal/**
+      - apps/web/features/legal/documents.ts
+      - apps/web/features/legal/legal.test.tsx
       - apps/web/features/search/**
       - packages/modules/src/gamification/engine/**
       - packages/modules/src/gamification/events/**
@@ -127,10 +128,13 @@ tasks:
       - supabase/migrations/*_gamification_*.sql
       - supabase/tests/gamification/**
       - supabase/tests/events/**
-      - tests/e2e/**
+      - tests/e2e/journeys/island.spec.ts
+      - tests/e2e/journeys/lesson-progress.spec.ts
+      - tests/e2e/journeys/full-chain.spec.ts
+      - tests/e2e/launch/free-launch.spec.ts
       - docs/architecture/README.md
       - docs/architecture/security/dpia.md
-      - docs/operations/**
+      - docs/operations/retention.md
     inputs: [docs/architecture/README.md#5.9, docs/architecture/README.md#11, docs/architecture/adr/ADR-0059-weekly-study-islands.md, docs/architecture/contracts/events.md#3, SRS.md#5]
     srs: [FR-GAM-01, PRV-01]
     adrs: [ADR-0059, ADR-0056]
