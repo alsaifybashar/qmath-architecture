@@ -13,6 +13,7 @@ import { LessonExercises } from '../../exercises/views';
 import { BIOMES, layoutOf, type Biome, type Island } from '../layout';
 import { islandMessages } from '../messages';
 import { IslandPage } from '../island-page';
+import { ProgressPage } from '../progress/progress-page';
 import { HEIGHT, WIDTH, drawIsland } from './picture';
 
 let pathname = '/en/island';
@@ -349,12 +350,55 @@ describe('the focus timer', () => {
 
   it('keeps the cards of a student when they cannot be read again', async () => {
     await showCards();
+    await back();
     days = streak = undefined;
-    noMe = true;
     await back();
     island = { ...week, xp: 103, today: { ...week.today, xp: 25 } };
     await back();
     expect(cards()).toMatch(SHOWN);
+  });
+
+  it.each([
+    ['the student was unknown', false, false],
+    ['it is not known who came back', true, true],
+  ])('shows no card of the student before when %s and the cards cannot be read, and brings them back', async (_, known, unanswered) => {
+    await showCards();
+    if (known) await back();
+    const before = [days, streak] as const;
+    days = streak = undefined;
+    user = 'U2';
+    noMe = unanswered;
+    await back();
+    expect(text()).toContain(m.focusHeading);
+    expect(cards()).toBe('');
+    noMe = false;
+    if (!unanswered) await back();
+    [days, streak] = before;
+    await back();
+    expect(cards()).toMatch(SHOWN);
+  });
+
+  it('shows nothing of the student before on the progress page', async () => {
+    pathname = '/en/island/progress';
+    days = [{ date: '2027-01-05', xp: 61, focusMin: 17 }];
+    await show(<ProgressPage locale="en" />);
+    await back();
+    const total = () => document.querySelector('dd')?.textContent;
+    expect(total()).toBe('61');
+    const reads = count('GET /api/gamification/v1/progress');
+    await back();
+    expect(count('GET /api/gamification/v1/progress')).toBe(reads);
+    user = 'U2';
+    days = undefined;
+    await back();
+    expect(total()).toBeUndefined();
+    days = [{ date: '2027-01-05', xp: 7, focusMin: 0 }];
+    await press(m.retry);
+    expect(total()).toBe('7');
+    user = undefined;
+    await back();
+    expect(total()).toBeUndefined();
+    expect(document.querySelector('a[href^="/en/sign-in"]')).not.toBeNull();
   });
 
   it('keeps what a student has when it is not known who it is', async () => {
