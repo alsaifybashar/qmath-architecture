@@ -8,7 +8,7 @@ import { formatClock } from '../../exams/clock';
 import { Contained } from '../../exercises/contained';
 import { islandMessages } from '../messages';
 import './focus.css';
-import { loadIsland, resultText, stopXp, useSecondsLeft, useStudy } from './store';
+import { closeResult, openStudy, reopenStudy, resultText, stopXp, useSecondsLeft, useStudy } from './store';
 
 /**
  * In a corner of every page of the app: the clock of a running focus session, what it gave, and the XP after a right
@@ -28,19 +28,16 @@ function Dock({ locale }: { locale: Locale }) {
   const { session, result, xp } = useStudy();
   const left = useSecondsLeft(session);
   const island = `/${locale}/island`;
+  // The island page says it in its own card.
+  const told = result && pathname !== island ? resultText(m, result) : undefined;
 
   useEffect(() => {
-    // Back in the tab: a session can have started or ended on another device.
-    const refresh = () => {
-      if (document.visibilityState !== 'visible') return;
-      void loadIsland().then((r) => {
-        if (!r.ok && r.problem.status === 401) stop();
-      });
+    const back = () => {
+      if (document.visibilityState === 'visible') void reopenStudy();
     };
-    const stop = () => document.removeEventListener('visibilitychange', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    refresh();
-    return stop;
+    document.addEventListener('visibilitychange', back);
+    void openStudy();
+    return () => document.removeEventListener('visibilitychange', back);
   }, []);
   useEffect(() => stopXp, [pathname]);
 
@@ -48,8 +45,21 @@ function Dock({ locale }: { locale: Locale }) {
     <div className="qm-dock">
       <div role="status">
         {xp === undefined ? null : <p className="qm-dock-item">{xp === 'coming' ? m.xpComing : xp === 'none' ? m.xpNone : <strong>{m.xpGained(xp)}</strong>}</p>}
-        {/* The island page says it in its own card. */}
-        {result && pathname !== island ? <p className="qm-dock-item">{resultText(m, result)}</p> : null}
+      </div>
+      <div className={told ? 'qm-dock-item qm-dock-result' : undefined}>
+        <p role="status">{told}</p>
+        {told ? (
+          <button
+            type="button"
+            aria-label={m.close}
+            onClick={() => {
+              closeResult();
+              document.getElementById('qm-content')?.focus({ preventScroll: true });
+            }}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        ) : null}
       </div>
       {left ? (
         <a href={island} className="qm-dock-item qm-dock-clock">

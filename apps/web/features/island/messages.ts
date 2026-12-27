@@ -52,8 +52,9 @@ export interface IslandMessages {
   focusResult: (minutes: number, xp: number) => string;
   focusLimit: string;
   focusToday: (minutes: number, xp: number, max: number) => string;
-  alreadyRunning: string;
+  running: string;
   startFailed: string;
+  close: string;
   endFailed: string;
   goalHeading: string;
   goalXp: (xp: number) => string;
@@ -127,7 +128,8 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     focusResult: (minutes, xp) => `Session finished: ${minutes} min gave ${xp} XP.`,
     focusLimit: 'You have reached today’s limit of XP for focus time and planner items. More focus time still counts as study time.',
     focusToday: (minutes, xp, max) => `Today: ${minutes} min of focus. ${xp} of at most ${max} XP from focus time and planner items.`,
-    alreadyRunning: 'You already have a session running, so no new one was started.',
+    running: 'You already have a session running, so no new one was started.',
+    close: 'Close',
     startFailed: 'The timer could not be started. Try again.',
     endFailed: 'The session could not be ended. Try again, or let it end by itself.',
     goalHeading: 'Daily goal',
@@ -140,7 +142,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     weekXp: (xp) => `${xp} XP this week`,
     toIsland: 'Go to the island',
     xpComing: 'XP is on its way…',
-    xpGained: (xp) => `+${xp} XP`,
+    xpGained: (xp) => `+${xp} XP on your island`,
     xpNone: 'No new XP yet. The same exercise gives XP once a week.',
   },
   sv: {
@@ -199,7 +201,8 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     focusResult: (minutes, xp) => `Passet är klart: ${minutes} min gav ${xp} XP.`,
     focusLimit: 'Du har nått dagens gräns för XP från fokustid och planering. Mer fokustid räknas ändå som studietid.',
     focusToday: (minutes, xp, max) => `I dag: ${minutes} min fokus. ${xp} av högst ${max} XP från fokustid och planering.`,
-    alreadyRunning: 'Du har redan ett pass i gång, så inget nytt startades.',
+    running: 'Du har redan ett pass i gång, så inget nytt startades.',
+    close: 'Stäng',
     startFailed: 'Timern kunde inte startas. Försök igen.',
     endFailed: 'Passet kunde inte avslutas. Försök igen, eller låt det sluta av sig självt.',
     goalHeading: 'Dagligt mål',
@@ -212,7 +215,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     weekXp: (xp) => `${xp} XP den här veckan`,
     toIsland: 'Till ön',
     xpComing: 'XP är på väg…',
-    xpGained: (xp) => `+${xp} XP`,
+    xpGained: (xp) => `+${xp} XP på din ö`,
     xpNone: 'Inga nya XP än. Samma övning ger XP en gång i veckan.',
   },
 };

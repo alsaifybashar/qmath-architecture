@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
+import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { topicsById } from '../dashboard/api';
 import { dashboardMessages } from '../dashboard/messages';
@@ -54,23 +54,20 @@ function Progress({ island, m }: { island: Island; m: IslandMessages }) {
 export function IslandPage({ locale }: { locale: Locale }) {
   const m = islandMessages(locale);
   const d = dashboardMessages(locale);
-  const { island } = useStudy();
-  const [failure, setFailure] = useState<'signedOut' | 'failed'>();
+  const { island, failure } = useStudy();
+  const { biome, weekStart: week, topics: studied } = island ?? {};
   const [shownLevel, setShownLevel] = useState<number>();
   const [chosen, setChosen] = useState<string>();
   const [broken, setBroken] = useState(false);
   const onBroken = useCallback(() => setBroken(true), []);
   const catalog = useBundle(catalogPath(locale), isCatalog);
 
-  const load = useCallback(() => {
-    void loadIsland().then((r) => setFailure(r.ok ? undefined : loadFailure(r.problem.status)));
-  }, []);
-  useEffect(load, [load]);
+  useEffect(() => void loadIsland(), []);
   // Back from practice shows the new XP.
   useReloadOnRestore();
 
   const level = island && Math.min(shownLevel ?? island.level, island.level);
-  const layout = useMemo(() => (island && level !== undefined ? layoutOf(island, level) : undefined), [island, level]);
+  const layout = useMemo(() => (biome && week && studied && level !== undefined ? layoutOf({ biome, weekStart: week, topics: studied }, level) : undefined), [biome, week, studied, level]);
   const listed = useMemo(() => (catalog.state === 'ok' ? topicsById(catalog.data) : undefined), [catalog]);
   const lessonsOf = useTopicLessons(locale, island?.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false) ?? false);
 
@@ -80,7 +77,7 @@ export function IslandPage({ locale }: { locale: Locale }) {
     return (
       <div className="qm-notice">
         <p role="status">{m.failed}</p>
-        <button type="button" onClick={load}>
+        <button type="button" onClick={() => void loadIsland()}>
           {m.retry}
         </button>
       </div>

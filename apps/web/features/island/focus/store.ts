@@ -2,7 +2,9 @@ import type { GamificationComponents } from '@qmath/contracts/api';
 import { useEffect, useReducer, useSyncExternalStore } from 'react';
 import type { ApiResult } from '../../exams/api';
 import { pollDelay } from '../../exams/clock';
+import { loadFailure } from '../../../components/shell/sign-in-prompt';
 import { call } from '../../exercises/api';
+import { me } from '../../lessons/save-queue';
 import type { Island } from '../layout';
 import type { IslandMessages } from '../messages';
 
@@ -12,11 +14,15 @@ type FocusResult = Schemas['FocusResult'];
 
 interface State {
   /** As the server last reported it. */
-  island?: Island;
+  island?: Island | undefined;
+  /** Why the last report failed. The island before it stays, but not after the session of the student has ended. */
+  failure?: 'signedOut' | 'failed' | undefined;
   session?: Session | undefined;
-  /** What the last session gave, until the student starts another or leaves the page. */
+  /** What went wrong with the timer, until something changes. */
+  problem?: 'running' | 'startFailed' | 'endFailed' | undefined;
+  /** What the last session gave, until the student closes it, starts another or leaves the page. */
   result?: FocusResult | undefined;
-  /** After a right answer: XP is on its way, that many came, or none did. */
+  /** After a right answer: XP is on its way, the island got that many, or none came. */
   xp?: 'coming' | 'none' | number | undefined;
 }
 
@@ -25,8 +31,9 @@ const TIMEOUT_MS = 10_000;
 /** A device clock that is off by more than this is corrected. The `date` header has whole seconds and is a little old. */
 const CLOCK_OFF_MS = 5_000;
 const SETTLE_TRIES = 6;
-/** Events take about ten seconds. */
-const ASK_AFTER_MS = [5_000, 7_000, 10_000, 18_000];
+const COLLECT_TRIES = 4;
+/** Events take about ten seconds. With the one before the answer that makes four requests. */
+const ASK_AFTER_MS = [5_000, 10_000, 20_000];
 const XP_SHOWN_MS = 8_000;
 
 // One state for the page, the shell and the dashboard card, so that they ask once and agree. It lasts while one of them shows it.
@@ -38,8 +45,13 @@ let loading: Promise<ApiResult<Island>> | undefined;
 let changes = 0;
 let clockOff = 0;
 let settling: string | undefined;
+let student: string | undefined;
 let asking = 0;
+/** The island before the first right answer that still waits for its XP, and how many wait. */
 let base: Island | undefined;
+let waiting = 0;
+/** The last island whose XP was shown after an answer, so that none is shown twice. */
+let seen: Island | undefined;
 
 function set(change: State) {
   if (listeners.size === 0) return;
@@ -52,11 +64,18 @@ function subscribe(listener: () => void) {
   return () => {
     listeners.delete(listener);
     if (listeners.size > 0) return;
-    state = EMPTY;
-    loading = settling = base = undefined;
-    changes++;
-    asking++;
+    clear();
   };
+}
+
+/** Another student, nobody, or nothing left on the page that shows it. */
+function clear(failure?: State['failure']) {
+  changed();
+  asking++;
+  waiting = 0;
+  settling = student = base = seen = undefined;
+  state = failure ? { failure } : EMPTY;
+  for (const tell of listeners) tell();
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -67,7 +86,12 @@ const timed: typeof fetch = async (input, init) => {
   if (!Number.isNaN(off)) clockOff = Math.abs(off) > CLOCK_OFF_MS ? off : 0;
   return response;
 };
-const ask = <T>(path: string, init: RequestInit = {}) => call<T>(`${PATH}${path}`, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }, timed);
+const ask = async <T>(path: string, init: RequestInit = {}) => {
+  const before = changes;
+  const r = await call<T>(`${PATH}${path}`, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }, timed);
+  if (!r.ok && r.problem.status === 401 && before === changes && listeners.size > 0) clear('signedOut');
+  return r;
+};
 
 /** Reads the island of this week, once for all who ask at the same time. A session whose time is up is settled by it. */
 export function loadIsland(): Promise<ApiResult<Island>> {
@@ -75,14 +99,40 @@ export function loadIsland(): Promise<ApiResult<Island>> {
   const before = changes;
   const request = ask<Island>('/island').then((r) => {
     if (loading === request) loading = undefined;
-    if (r.ok && before === changes) {
-      const last = state.session?.sessionId;
-      set({ island: r.body, session: r.body.focus });
-      if (last !== undefined && last !== r.body.focus?.sessionId) void endFocus(last);
+    if (before !== changes) return r;
+    if (!r.ok) {
+      set({ failure: loadFailure(r.problem.status) });
+      return r;
     }
+    const last = state.session?.sessionId;
+    // The same list as before is not drawn again.
+    const topics = state.island && JSON.stringify(state.island.topics) === JSON.stringify(r.body.topics) ? state.island.topics : r.body.topics;
+    set({ island: { ...r.body, topics }, failure: undefined, session: r.body.focus, ...(last === r.body.focus?.sessionId ? {} : { problem: undefined }) });
+    if (last !== undefined && last !== r.body.focus?.sessionId) void collect(last);
     return r;
   });
   return (loading = request);
+}
+
+/** For the shell: the island of the page load, and who the student is, which only the server knows. */
+export async function openStudy() {
+  const r = await loadIsland();
+  if (!r.ok) return;
+  const who = await me();
+  if (who.ok) student ??= who.body.userId;
+}
+
+/** Back in the tab: a session can have started or ended elsewhere, and another student can have signed in. */
+export async function reopenStudy() {
+  if (state.failure !== 'signedOut') {
+    const who = await me();
+    if (!who.ok && who.problem.status === 401) return clear('signedOut');
+    if (who.ok) {
+      if (state.island && student !== who.body.userId) clear();
+      student = who.body.userId;
+    }
+    await loadIsland();
+  } else await openStudy();
 }
 
 /** What the student changed is newer than any report on its way. */
@@ -91,28 +141,44 @@ function changed() {
   loading = undefined;
 }
 
-export async function startFocus(minutes: Schemas['FocusSessionCreate']['minutes'], topicId: string | undefined): Promise<'started' | 'running' | 'failed'> {
+export async function startFocus(minutes: Schemas['FocusSessionCreate']['minutes'], topicId: string | undefined): Promise<void> {
+  set({ problem: undefined });
   const r = await ask<Session>('/focus-sessions', { method: 'POST', body: JSON.stringify({ minutes, ...(topicId ? { topicId } : {}) }) });
+  if (!r.ok && r.problem.status === 401) return;
   changed();
-  if (r.ok) {
-    set({ session: r.body, result: undefined });
-    return 'started';
-  }
+  if (r.ok) return set({ session: r.body, result: undefined });
   // Another one runs, or the answer was lost on its way back: the island has it in both cases.
   await loadIsland();
-  if (!state.session) return 'failed';
-  return r.problem.status === 409 ? 'running' : 'started';
+  if (!state.session) set({ problem: 'startFailed' });
+  else if (r.problem.status === 409) set({ problem: 'running' });
 }
 
-/** Ends a session early, or asks what a settled one gave: the server answers the same each time. */
-export async function endFocus(sessionId: string): Promise<boolean> {
+/** What a session gave. It ends the session when it still runs, and gives the same again when it does not. False when the server did not say. */
+async function end(sessionId: string): Promise<boolean> {
+  const before = student;
   const r = await ask<FocusResult>(`/focus-sessions/${encodeURIComponent(sessionId)}/end`, { method: 'POST' });
-  if (!r.ok && r.problem.status !== 404) return false;
+  if (!r.ok && r.problem.status !== 404) return r.problem.status === 401;
+  if (before !== student && before !== undefined) return true;
   changed();
   set({ ...(state.session?.sessionId === sessionId ? { session: undefined } : {}), ...(r.ok ? { result: r.body } : {}) });
   await loadIsland();
   return true;
 }
+
+export async function endFocus(sessionId: string): Promise<void> {
+  set({ problem: undefined });
+  if (!(await end(sessionId))) set({ problem: 'endFailed' });
+}
+
+/** The server settled this session; its result is worth a few tries. */
+async function collect(sessionId: string) {
+  for (let n = 0; n < COLLECT_TRIES && listeners.size > 0; n++) {
+    if (await end(sessionId)) return;
+    await sleep(pollDelay(n));
+  }
+}
+
+export const closeResult = () => set({ result: undefined });
 
 export async function saveGoal(dailyXp: Island['dailyGoal']): Promise<boolean> {
   const r = await ask<Schemas['Goal']>('/goal', { method: 'PUT', body: JSON.stringify({ dailyXp }) });
@@ -132,23 +198,38 @@ const secondsLeft = (session: Session) => Math.max(0, Math.ceil((Date.parse(sess
 async function settle({ sessionId }: Session) {
   if (settling === sessionId) return;
   settling = sessionId;
-  for (let n = 0; n < SETTLE_TRIES && state.session?.sessionId === sessionId; n++) {
+  // The clock can be corrected on the way, and then there is time left again.
+  for (let n = 0; n < SETTLE_TRIES && state.session?.sessionId === sessionId && secondsLeft(state.session) === 0; n++) {
     await loadIsland();
     await sleep(pollDelay(n));
   }
 }
 
+/** XP that the island got between two reports, without focus time and planner items: those show their own. */
+function gained(from: Island, to: Island): number {
+  const reported = to.today.selfReportedXp - (from.today.date === to.today.date ? from.today.selfReportedXp : 0);
+  return to.xp - (from.weekStart === to.weekStart ? from.xp : 0) - reported;
+}
+
 /**
- * After a right answer: shows that XP is on its way, then by how much `GET /island` went up. It asks four times at most
- * and nothing waits for it. Without the shell, or with gamification off, nobody shows it and nothing is asked.
+ * Call it when an answer is sent, and what it returns when the answer is right. The student then sees that XP is on its
+ * way, and by how much `GET /island` went up: that can include a lesson finished just before, so the text is about the
+ * island. Four requests at most, and nothing waits for them. Without the shell, or with gamification off, none.
  */
-export async function expectXp() {
-  if (listeners.size === 0) return;
+export function watchXp(): () => void {
+  if (listeners.size === 0) return () => undefined;
+  const before = loadIsland().then((r) => (r.ok ? r.body : undefined));
+  return () => void expectXp(before);
+}
+
+async function expectXp(before: Promise<Island | undefined>) {
   const run = ++asking;
-  // A second right answer starts the asking again, and counts on from what the student has seen.
-  if (state.xp !== 'coming') base = state.island;
-  set({ xp: base && 'coming' });
-  for (const wait of base ? ASK_AFTER_MS : [0, ...ASK_AFTER_MS.slice(0, -1)]) {
+  if (++waiting === 1) base = undefined;
+  const island = await before;
+  if (run !== asking) return;
+  base ??= island && seen && gained(island, seen) > 0 ? seen : island;
+  if (base && (waiting === 1 || state.xp === undefined)) set({ xp: 'coming' });
+  for (const wait of ASK_AFTER_MS) {
     await sleep(wait);
     if (run !== asking) return;
     const r = await loadIsland();
@@ -157,11 +238,14 @@ export async function expectXp() {
       set({ xp: undefined });
       continue;
     }
-    const gained = base ? r.body.xp - (base.weekStart === r.body.weekStart ? base.xp : 0) : 0;
     base ??= r.body;
-    set({ xp: gained > 0 ? gained : 'coming' });
-    if (gained > 0) break;
+    const xp = gained(base, r.body);
+    set({ xp: xp > 0 ? xp : 'coming' });
+    if (xp > 0) seen = r.body;
+    // The XP of a second right answer can come later.
+    if (xp > 0 && waiting === 1) break;
   }
+  waiting = 0;
   if (state.xp === 'coming') set({ xp: 'none' });
   await sleep(XP_SHOWN_MS);
   if (run === asking) set({ xp: undefined });
@@ -170,6 +254,7 @@ export async function expectXp() {
 /** The student left the page of the exercise. */
 export function stopXp() {
   asking++;
+  waiting = 0;
   set({ xp: undefined });
 }
 
@@ -188,6 +273,7 @@ export function useSecondsLeft(session: Session | undefined): number | undefined
     const timer = setInterval(() => {
       tick();
       if (secondsLeft(session) === 0) void settle(session);
+      else settling = undefined;
     }, 1000);
     return () => clearInterval(timer);
   }, [session]);

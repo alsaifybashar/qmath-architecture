@@ -10,7 +10,7 @@ import { pollDelay } from '../exams/clock';
 import { AnswerInput } from '../exams/attempt';
 import { examMessages, unreadableText } from '../exams/messages';
 import { Markdown } from '../exams/stem';
-import { expectXp } from '../island/focus/store';
+import { watchXp } from '../island/focus/store';
 import { CrossIcon, TickIcon } from '../lessons/icons';
 import { me } from '../lessons/save-queue';
 import { clearOthers } from '../practice/practice-set';
@@ -71,6 +71,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const [explain, setExplain] = useState(false);
   const [check, setCheck] = useState<Check>({});
   const polling = useRef<AbortController>(undefined);
+  const right = useRef<() => void>(undefined);
   const answered = useRef(false);
   const solution = useRef<HTMLHeadingElement>(null);
   // The focus is on "Show the solution", or that was pressed: Safari gives a pressed button no focus.
@@ -92,11 +93,12 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   function follow(attemptId: string) {
     polling.current?.abort();
     const controller = (polling.current = new AbortController());
+    right.current ??= watchXp();
     setCheck((c) => ({ ...c, stillGrading: false, problem: undefined }));
     void pollAttempt(attemptId, controller.signal).then((polled) => {
       if (controller.signal.aborted) return;
       // The solution from the submit stays on screen whatever the poll brings.
-      if (polled?.ok && polled.body.correct) void expectXp();
+      if (polled?.ok && polled.body.correct) right.current?.();
       setCheck((c) => (polled === undefined ? { ...c, stillGrading: true } : polled.ok ? { shown: { ...c.shown, ...polled.body }, open: c.open } : { ...c, problem: polled.problem }));
     });
   }
@@ -131,6 +133,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     polling.current?.abort();
     setCheck({ busy: true });
     const key = crypto.randomUUID();
+    right.current = watchXp();
     const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key));
     if (!submitted.ok) return setCheck({ problem: submitted.problem });
     sent.current = draft;
@@ -138,7 +141,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     const shown = shownOf(submitted);
     setCheck({ shown });
     onShown?.(shown);
-    if (shown.correct) void expectXp();
+    if (shown.correct) right.current?.();
     if (shown.attemptId !== undefined && isGrading(shown.status)) follow(shown.attemptId);
   }
 

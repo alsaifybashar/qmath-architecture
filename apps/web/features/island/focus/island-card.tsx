@@ -11,8 +11,9 @@ import { HEIGHT, WIDTH, drawIsland } from './picture';
 import { loadIsland, useStudy } from './store';
 
 function Picture({ island, label }: { island: Island; label: string }) {
+  const { biome, weekStart, topics, level } = island;
   const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => canvas.current?.getContext('2d')?.putImageData(new ImageData(drawIsland(layoutOf(island, island.level)), WIDTH), 0, 0), [island]);
+  useEffect(() => canvas.current?.getContext('2d')?.putImageData(new ImageData(drawIsland(layoutOf({ biome, weekStart, topics }, level)), WIDTH), 0, 0), [biome, weekStart, topics, level]);
   return <canvas ref={canvas} width={WIDTH} height={HEIGHT} role="img" aria-label={label} />;
 }
 

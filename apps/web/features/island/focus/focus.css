@@ -1,7 +1,12 @@
-.qm-focus {
+.qm-focus,
+.qm-focus-part {
   display: grid;
   gap: var(--qm-space-4);
   justify-items: start;
+}
+
+.qm-focus-part {
+  width: 100%;
 }
 
 .qm-focus :is(h2, p) {
@@ -84,7 +89,7 @@
   pointer-events: none;
 }
 
-.qm-dock [role='status'] {
+.qm-dock div[role='status'] {
   display: grid;
   gap: var(--qm-space-2);
   justify-items: end;
@@ -114,13 +119,55 @@
   pointer-events: auto;
 }
 
-/* Room to scroll the end of the page, and a focused control, clear of the clock. The consent banner reserves more. */
-:root:has(.qm-dock-clock):not(:has(.qm-consent)) {
-  scroll-padding-bottom: 5rem;
+.qm-dock-result {
+  display: flex;
+  gap: var(--qm-space-2);
+  align-items: flex-start;
+  pointer-events: auto;
 }
 
-body:has(.qm-dock-clock):not(:has(.qm-consent)) {
-  padding-bottom: 4.5rem;
+.qm-dock [role='status'] p,
+.qm-dock p[role='status'] {
+  margin: 0;
+}
+
+.qm-dock-result button {
+  flex: none;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  margin: calc(-1 * var(--qm-space-1)) calc(-1 * var(--qm-space-2)) 0 0;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  font-size: var(--qm-text-lg);
+}
+
+/*
+ * Room to scroll the end of the page, and a focused control, clear of the corner. Always there, because a page that gets
+ * shorter would move. The consent banner reserves more.
+ */
+@media screen {
+  :root:has(.qm-dock):not(:has(.qm-consent)) {
+    scroll-padding-bottom: 5rem;
+  }
+
+  body:has(.qm-dock):not(:has(.qm-consent)) {
+    padding-bottom: 4.5rem;
+  }
+
+  :root:has(.qm-dock-result):not(:has(.qm-consent)) {
+    scroll-padding-bottom: 16rem;
+  }
+
+  body:has(.qm-dock-result):not(:has(.qm-consent)) {
+    padding-bottom: 15.5rem;
+  }
+}
+
+@media print {
+  .qm-dock {
+    display: none;
+  }
 }
 
 .qm-island-card {

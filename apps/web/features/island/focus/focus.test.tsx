@@ -41,6 +41,7 @@ let end: { minutes: number; xp: number } | number;
 let start: () => Response;
 let date: number | undefined;
 let asked: string[];
+let user: string | undefined;
 const count = (request: string) => asked.filter((a) => a === request).length;
 const ISLAND = 'GET /api/gamification/v1/island';
 
@@ -65,6 +66,10 @@ const show = async (page: ReactNode, modules: object = {}) => {
   );
   await after(0);
 };
+const back = async () => {
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  await after(0);
+};
 const leave = () => act(async () => root.unmount());
 const reload = async (page: ReactNode) => {
   await leave();
@@ -82,9 +87,12 @@ beforeEach(() => {
   start = () => Response.json(running(25), { status: 201 });
   date = undefined;
   asked = [];
+  user = 'U1';
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const request = `${init.method ?? 'GET'} ${url}`;
     asked.push(request);
+    if (url === '/api/profile/v1/me') return user ? Response.json({ userId: user }) : new Response(null, { status: 401 });
+    if (url.startsWith('/api/gamification') && !user) return new Response(null, { status: 401 });
     if (url.startsWith('/api/gamification') && down) return new Response(null, { status: 503 });
     if (request === ISLAND) return Response.json(island, date === undefined ? {} : { headers: { date: new Date(date).toUTCString() } });
     if (url.endsWith('/focus-sessions')) return start();
@@ -147,7 +155,7 @@ describe('the focus timer', () => {
       return new Response(null, { status: 409 });
     };
     await press(m.focusStart);
-    expect(text()).toContain(m.alreadyRunning);
+    expect(text()).toContain(m.running);
     expect(clocks()).toEqual(['12:00', '12:00']);
   });
 
@@ -181,7 +189,9 @@ describe('the focus timer', () => {
     island = { ...week, today: { ...week.today, selfReportedXp: 20 } };
     await after(4000);
     expect(count('POST /api/gamification/v1/focus-sessions/S1/end')).toBe(1);
-    expect(dock()).toBe(`${m.focusResult(25, 3)} ${m.focusLimit}`);
+    expect(dock()).toBe(`${m.focusResult(25, 3)} ${m.focusLimit}×`);
+    await press(m.close);
+    expect(dock()).toBe('');
   });
 
   it('shows what the session gave when it ended while the student was away', async () => {
@@ -190,8 +200,7 @@ describe('the focus timer', () => {
     // The computer slept, and the server settled the session.
     vi.setSystemTime(NOW + 3 * 3_600_000);
     island = week;
-    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
-    await after(0);
+    await back();
     expect(text()).toContain(m.focusResult(25, 8));
     // After a reload the total of the day has it.
     await reload(<IslandPage locale="en" />);
@@ -206,6 +215,83 @@ describe('the focus timer', () => {
     expect(text()).toContain(m.timeUp);
     await after(10 * 60_000);
     expect(count(ISLAND)).toBeLessThanOrEqual(7);
+  });
+
+  it('asks again for the result when the first time fails', async () => {
+    island = { ...week, focus: running(25) };
+    await show(<IslandPage locale="en" />);
+    island = week;
+    end = 503;
+    await back();
+    expect(text()).not.toContain(m.focusResult(25, 8));
+    end = { minutes: 25, xp: 8 };
+    await after(3_000);
+    expect(text()).toContain(m.focusResult(25, 8));
+  });
+
+  it('settles at the end also when the clock was corrected during the session', async () => {
+    island = { ...week, focus: running(25) };
+    await show(<IslandPage locale="en" />);
+    vi.setSystemTime(NOW + 30 * 60_000);
+    await after(2_000);
+    expect(text()).toContain(m.timeUp);
+    vi.setSystemTime(NOW + 60_000);
+    await after(120_000);
+    expect(clocks()[0]).toMatch(/^2/);
+    await after(21 * 60_000);
+    island = week;
+    await after(120_000);
+    expect(text()).toContain(m.focusResult(25, 8));
+  });
+
+  it('has separate buttons to start and end, and does not end a session whose time is up', async () => {
+    await show(<IslandPage locale="en" />);
+    const old = button(m.focusStart) as HTMLElement;
+    old.focus();
+    island = { ...week, focus: running(1) };
+    await back();
+    expect(old.isConnected).toBe(false);
+    expect(document.activeElement?.id).toBe('qm-focus');
+    await act(async () => old.click());
+    expect(asked.filter((a) => a.startsWith('POST'))).toEqual([]);
+    expect(button(m.focusEnd)).toBeDefined();
+    await after(60_000);
+    expect(button(m.focusEnd)).toBeUndefined();
+  });
+
+  it('forgets an old problem when the session changes', async () => {
+    await show(<IslandPage locale="en" />);
+    start = () => new Response(null, { status: 503 });
+    await press(m.focusStart);
+    expect(text()).toContain(m.startFailed);
+    island = { ...week, focus: running(25) };
+    await back();
+    expect(text()).not.toContain(m.startFailed);
+  });
+
+  it('shows nothing of one student to the next, or after the session has ended', async () => {
+    island = { ...week, focus: running(25) };
+    pathname = '/en/dashboard';
+    await show(<Dashboard />);
+    island = week;
+    await back();
+    expect(dock()).toContain(m.focusResult(25, 8));
+    user = 'U2';
+    down = true;
+    await back();
+    expect(dock()).toBe('');
+    expect(document.querySelector('.qm-island-card')).toBeNull();
+    down = false;
+    island = { ...week, focus: running(25) };
+    await back();
+    expect(clocks()).toHaveLength(1);
+    user = undefined;
+    await back();
+    expect(clocks()).toHaveLength(0);
+    expect(document.querySelector('.qm-island-card')).toBeNull();
+    user = 'U3';
+    await back();
+    expect(document.querySelector('.qm-island-card')).not.toBeNull();
   });
 
   it('is right on a device whose clock is wrong', async () => {
@@ -270,28 +356,40 @@ describe('the XP after an answer', () => {
     await practise();
     await answer(0, '9');
     expect(dock()).toBe('');
+    asked = [];
     await answer(0);
-    expect(document.querySelector('.qm-dock [role=status]')?.textContent).toBe(m.xpComing);
+    expect(dock()).toBe(m.xpComing);
     expect(document.querySelector('.qm-exercises .qm-dock')).toBeNull();
     await after(5_000);
     expect(dock()).toBe(m.xpComing);
     island = { ...week, xp: 103 };
-    await after(7_000);
+    await after(10_000);
     expect(dock()).toBe(m.xpGained(3));
     await after(60_000);
     expect(dock()).toBe('');
-    expect(count(ISLAND)).toBe(2);
+    expect(count(ISLAND)).toBe(3);
   });
 
-  it('counts two right answers together', async () => {
+  it('counts from the answer, not from when the page was opened, and leaves focus time out', async () => {
+    await practise();
+    island = { ...week, xp: 110 };
+    await answer(0);
+    island = { ...week, xp: 121, today: { ...week.today, selfReportedXp: 18 } };
+    await after(5_000);
+    expect(dock()).toBe(m.xpGained(3));
+  });
+
+  it('shows the XP of a second right answer that comes later', async () => {
     await practise();
     await answer(0);
-    await after(4_000);
+    await after(1_000);
     await answer(1);
-    island = { ...week, xp: 106 };
+    island = { ...week, xp: 103 };
     await after(5_000);
+    expect(dock()).toBe(m.xpGained(3));
+    island = { ...week, xp: 106 };
+    await after(10_000);
     expect(dock()).toBe(m.xpGained(6));
-    expect(count(ISLAND)).toBe(1);
   });
 
   it('starts at zero when a new week began', async () => {
@@ -317,7 +415,7 @@ describe('the XP after an answer', () => {
     await answer(0);
     await leave();
     await after(600_000);
-    expect(count(ISLAND)).toBe(0);
+    expect(count(ISLAND)).toBe(1);
     await show(null);
     expect(dock()).toBe('');
   });
@@ -353,6 +451,12 @@ describe('the island on the dashboard', () => {
     expect(card?.querySelector('a')?.getAttribute('href')).toBe('/en/island');
     // One request for the card and the clock.
     expect(count(ISLAND)).toBe(1);
+    const draw = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
+    island = { ...week, topics: [...week.topics], today: { ...week.today, xp: 25 } };
+    await back();
+    expect(text()).toContain(m.todayXp(25, 40));
+    expect(draw).not.toHaveBeenCalled();
+    draw.mockRestore();
   });
 
   it.each([['down', {}], ['off', { gamification: { enabled: false } }]])('is not there while gamification is %s, and the rest is', async (_, modules) => {

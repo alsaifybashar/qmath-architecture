@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { Locale } from '../../../i18n/config';
 import { formatClock } from '../../exams/clock';
 import type { Catalog } from '../../lessons/bundles';
@@ -13,40 +13,51 @@ const MINUTES = [15, 25, 45, 60, 90] as const;
 
 /** The focus timer of the island page: choose, start, see the time left and what the session gave. */
 export function FocusTimer({ island, courses, locale, m }: { island: Island; courses: Catalog['courses']; locale: Locale; m: IslandMessages }) {
-  const { session, result } = useStudy();
+  const { session, result, problem } = useStudy();
   const left = useSecondsLeft(session);
   const [minutes, setMinutes] = useState<(typeof MINUTES)[number]>(25);
   const [topicId, setTopicId] = useState('');
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Runs just before the part is removed: the keyboard focus must not go with it.
+  const keepFocus = useCallback(
+    (part: HTMLElement | null) => () => {
+      if (part?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true });
+    },
+    [],
+  );
   const { focusMin, selfReportedXp, selfReportedMax } = island.today;
   const topicsOf = (course: Catalog['courses'][number]) => (Array.isArray(course.topics) ? course.topics : []);
   const topic = session?.topicId && courses.flatMap(topicsOf).find((t) => t.topicId === session.topicId)?.title;
 
-  async function press() {
+  async function press(act: () => Promise<void>) {
+    if (busy) return;
     setBusy(true);
-    setProblem(undefined);
-    if (session) setProblem((await endFocus(session.sessionId)) ? undefined : m.endFailed);
-    else {
-      const started = await startFocus(minutes, topicId || undefined);
-      setProblem(started === 'running' ? m.alreadyRunning : started === 'failed' ? m.startFailed : undefined);
-    }
+    await act();
     setBusy(false);
   }
 
   const time = session && new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(session.endsAt));
   return (
     <section className="qm-card qm-focus" aria-labelledby="qm-focus">
-      <h2 id="qm-focus">{m.focusHeading}</h2>
+      <h2 id="qm-focus" ref={heading} tabIndex={-1}>{m.focusHeading}</h2>
       {session && left !== undefined ? (
-        <p>
-          <span role="timer" className="qm-number">
-            {formatClock(left)}
-          </span>
-          {topic ? <span className="qm-focus-topic">{topic}</span> : null}
-        </p>
+        <div key={session.sessionId} ref={keepFocus} className="qm-focus-part">
+          <p>
+            <span role="timer" className="qm-number">
+              {formatClock(left)}
+            </span>
+            {topic ? <span className="qm-focus-topic">{topic}</span> : null}
+          </p>
+          {/* Not when the time is up: a device clock that is a little fast would cost the last minute. */}
+          {left > 0 ? (
+            <button type="button" ref={keepFocus} aria-disabled={busy} onClick={() => void press(() => endFocus(session.sessionId))}>
+              {m.focusEnd}
+            </button>
+          ) : null}
+        </div>
       ) : (
-        <>
+        <div key="choose" ref={keepFocus} className="qm-focus-part">
           <Choices label={m.focusMinutes} values={MINUTES} chosen={minutes} name={m.minutes} onChoose={setMinutes} />
           {courses.some((c) => topicsOf(c).length > 0) ? (
             <label>
@@ -65,24 +76,13 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
               </select>
             </label>
           ) : null}
-        </>
+          <button type="button" className="qm-focus-start" aria-disabled={busy} onClick={() => void press(() => startFocus(minutes, topicId || undefined))}>
+            {m.focusStart}
+          </button>
+        </div>
       )}
-      {/* One button for both, so that it keeps the keyboard focus. The second click of a double click would end the session at once. */}
-      <button
-        type="button"
-        className={session ? undefined : 'qm-focus-start'}
-        aria-disabled={busy}
-        onKeyDown={(event) => {
-          if (event.repeat && event.key === 'Enter') event.preventDefault();
-        }}
-        onClick={(event) => {
-          if (!busy && event.detail < 2) void press();
-        }}
-      >
-        {session ? m.focusEnd : m.focusStart}
-      </button>
       <div role="status">
-        {problem ? <p>{problem}</p> : null}
+        {problem ? <p>{m[problem]}</p> : null}
         {session ? <p>{left === 0 ? m.timeUp : m.endsAt(time ?? '')}</p> : result ? <p>{resultText(m, result)}</p> : null}
       </div>
       <p className="qm-focus-note">
