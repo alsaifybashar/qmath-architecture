@@ -142,3 +142,7 @@ Question (en): Differentiate $f(x) = \frac{x}{x^2+1}$. Write your answer in the 
 Answer key: (1-x^2)/(x^2+1)^2
 Solution (sv): Kvotregeln ger $f'(x) = \frac{1 \cdot (x^2+1)-x \cdot 2x}{(x^2+1)^2} = \frac{1-x^2}{(x^2+1)^2}$.
 Solution (en): The quotient rule gives $f'(x) = \frac{1 \cdot (x^2+1)-x \cdot 2x}{(x^2+1)^2} = \frac{1-x^2}{(x^2+1)^2}$.
+
+=== Topic ===
+Topic: Deriveringsregler / Differentiation rules
+Builds on: Derivatans definition / Definition of the derivative

@@ -26,6 +26,8 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
     cmsMessages(),
     callAdmin<AdminComponents['schemas']['CmsCourse'], Args>(getCourse as Get, `/cms/courses/${course}`, {}, { params: Promise.resolve({ courseId: course }) }),
   ]);
+  const topics = info.ok ? info.body.topics : [];
+  const named = (ids: string[] = []) => topics.filter((t) => ids.includes(t.topicId)).map((t) => t.title);
   return (
     <>
       <p>
@@ -44,7 +46,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
       {info.ok ? (
         <ImportFiles
           courseId={course}
-          course={{ chapters: info.body.chapters.map((c) => c.title), topics: info.body.topics.map((t) => t.title), lessons: info.body.lessons.map((l) => l.title) }}
+          course={{ chapters: info.body.chapters.map((c) => c.title), topics: topics.map((t) => ({ ...t.title, buildsOn: named(t.buildsOn) })), lessons: info.body.lessons.map((l) => l.title) }}
           m={m}
         />
       ) : (

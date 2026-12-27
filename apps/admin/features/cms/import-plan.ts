@@ -11,7 +11,8 @@ export interface ChosenFile {
 }
 export interface CourseNames {
   chapters: Names[];
-  topics: Names[];
+  /** With the earlier topics each one builds on. */
+  topics: (Names & { buildsOn?: Names[] })[];
   lessons: Names[];
 }
 export interface Problem {
@@ -31,15 +32,38 @@ export interface PlannedFile {
 }
 
 export const bothNames = (n: Names) => `${n.sv} / ${n.en}`;
+const keyOf = (n: Names) => `${n.sv.trim()} / ${n.en.trim()}`;
 const plain = (text: string) => text.replace(/\s+/g, ' ').trim();
 const linesOf = (text: string) => text.split(/\r\n|\r|\n/);
 const isSame = (a: Names, b: Names) => a.sv.trim() === b.sv.trim() && a.en.trim() === b.en.trim();
 /** Also when the languages are swapped. */
 const sharesName = (a: Names, b: Names) => [a.sv, a.en].some((x) => [b.sv, b.en].some((y) => x.trim() === y.trim()));
 
-/** The line where a `Chapter`, `Topics` or `Title` field holds the name. */
-function nameLine(text: string, field: string, name: Names): { line?: number } {
-  const at = linesOf(text).findIndex((l) => l.trim().toLowerCase().startsWith(field) && (plain(l).includes(name.sv) || plain(l).includes(name.en)));
+/** A copy of the check of content (`topicCycle` in content/admin): the shortest cycle from `start` back to itself, if there is one. */
+export function topicCycle(links: ReadonlyMap<string, readonly string[]>, start: string): string[] | undefined {
+  const from = new Map<string, string>();
+  const queue = [start];
+  for (const id of queue) {
+    for (const next of links.get(id) ?? []) {
+      if (next === start) {
+        const path = [id, start];
+        for (let at = id; at !== start; ) path.unshift((at = from.get(at) as string));
+        return path;
+      }
+      if (from.has(next)) continue;
+      from.set(next, id);
+      queue.push(next);
+    }
+  }
+  return undefined;
+}
+
+/** The line where a `Chapter`, `Topic`, `Topics`, `Builds on` or `Title` field holds the name. */
+function nameLine(text: string, field: RegExp, name: Names): { line?: number } {
+  const lines = linesOf(text).map((l) => (field.test(l.trim()) ? plain(l.slice(l.indexOf(':') + 1)) : ''));
+  // Another line can hold a name that starts the same, such as the right spelling.
+  const exact = lines.findIndex((l) => l.split(';').some((part) => part.trim() === bothNames(name)));
+  const at = exact === -1 ? lines.findIndex((l) => l.includes(name.sv) || l.includes(name.en)) : exact;
   return at === -1 ? {} : { line: at + 1 };
 }
 
@@ -49,6 +73,7 @@ function nameLine(text: string, field: string, name: Names): { line?: number } {
  */
 export function planImport(files: readonly ChosenFile[], course: CourseNames, m: CmsMessages): PlannedFile[] {
   const [chapters, topics, lessons] = [[...course.chapters], [...course.topics], [...course.lessons]];
+  let links = new Map(course.topics.map((t) => [keyOf(t), (t.buildsOn ?? []).map(keyOf)]));
   return files.map(({ name, text, tooBig }) => {
     if (tooBig) return { name, problems: [{ text: m.imports.tooBig }], newTopics: [] };
     const garbled = linesOf(text).findIndex((l) => l.includes('\uFFFD'));
@@ -58,7 +83,7 @@ export function planImport(files: readonly ChosenFile[], course: CourseNames, m:
     const { file } = parsed;
     const problems: Problem[] = [];
     /** The names not in `known`; one that is only partly the same is a problem. */
-    const added = (known: readonly Names[], wanted: readonly Names[], field: string): Names[] => {
+    const added = (known: readonly Names[], wanted: readonly Names[], field: RegExp): Names[] => {
       const fresh: Names[] = [];
       for (const want of wanted) {
         const seen = [...known, ...fresh];
@@ -70,13 +95,21 @@ export function planImport(files: readonly ChosenFile[], course: CourseNames, m:
       return fresh;
     };
     const title = file.lesson?.title;
-    if (title && lessons.some((l) => sharesName(l, title))) problems.push({ ...nameLine(text, 'title', title), text: `${m.imports.existing} ${bothNames(title)}` });
-    const [newChapter] = added(chapters, file.lesson?.chapter ? [file.lesson.chapter] : [], 'chapter');
-    const newTopics = added(topics, [...(file.exercises ?? []), ...(file.examQuestions ?? []), ...(file.examTemplate ? [file.examTemplate] : [])].flatMap((x) => x.topics ?? []), 'topics');
+    if (title && lessons.some((l) => sharesName(l, title))) problems.push({ ...nameLine(text, /^title/i, title), text: `${m.imports.existing} ${bothNames(title)}` });
+    const [newChapter] = added(chapters, file.lesson?.chapter ? [file.lesson.chapter] : [], /^chapter/i);
+    const listed = file.topics ?? [];
+    const used = [...(file.exercises ?? []), ...(file.examQuestions ?? []), ...(file.examTemplate ? [file.examTemplate] : [])].flatMap((x) => x.topics ?? []);
+    const newTopics = added(topics, [...listed.flatMap((t) => [t.title, ...(t.buildsOn ?? [])]), ...used], /^(topics?|builds on)\s*:/i);
+    const linked = new Map([...links, ...listed.flatMap((t) => (t.buildsOn === undefined ? [] : [[keyOf(t.title), t.buildsOn.map(keyOf)] as const]))]);
+    for (const [i, { title: topic, buildsOn }] of listed.entries()) {
+      const cycle = buildsOn && topicCycle(linked, keyOf(topic));
+      if (cycle) problems.push({ ...placeOf(text, `topics.${i}.buildsOn`), text: `${m.imports.cycle} ${cycle.join(` ${m.imports.cycleStep} `)}.` });
+    }
     if (problems.length === 0) {
       if (newChapter) chapters.push(newChapter);
       if (title) lessons.push(title);
       topics.push(...newTopics);
+      links = linked;
     }
     return { name, file, problems, newTopics, ...(newChapter ? { newChapter } : {}) };
   });
@@ -84,19 +117,22 @@ export function planImport(files: readonly ChosenFile[], course: CourseNames, m:
 
 const FIELD: Record<string, string> = {
   title: 'Title', chapter: 'Chapter', stem: 'Question', solution: 'Solution', answerKey: 'Answer key', options: 'Options', topics: 'Topics', tolerance: 'Tolerance', units: 'Units', variables: 'Random numbers',
-  durationSec: 'Minutes', questionCount: 'Questions', passRatio: 'Pass mark',
+  buildsOn: 'Builds on', durationSec: 'Minutes', questionCount: 'Questions', passRatio: 'Pass mark',
 };
 
 /** Where in the file a path of the import route is, such as `exercises.1.solution.en`. */
 function placeOf(text: string, path: string): Pick<Problem, 'line' | 'where'> {
   const parts = path.split(/[.[\]]+/);
-  const numbered = { exercises: 'Exercise', examQuestions: 'Exam question' }[parts[0] ?? ''];
+  const numbered = { topics: 'Topic', exercises: 'Exercise', examQuestions: 'Exam question' }[parts[0] ?? ''];
+  if (numbered !== undefined && parts[1] === undefined) return { where: path };
   const nth = numbered === undefined ? 0 : Number(parts[1]);
-  const lang = parts.find((p) => p === 'sv' || p === 'en');
+  // The fields of a topic hold both languages on one line.
+  const isTopic = parts[0] === 'topics';
+  const lang = isTopic ? undefined : parts.find((p) => p === 'sv' || p === 'en');
   const written = parts[1] === 'versions' ? `${parts[3] === 'widgets' ? 'Widgets' : 'Body'} (${lang ?? ''})` : undefined;
   const heading = numbered ?? written ?? { lesson: 'Lesson', examTemplate: 'Exam' }[parts[0] ?? ''];
   if (heading === undefined) return path === '' ? {} : { where: path };
-  const field = written === undefined ? FIELD[parts[numbered === undefined ? 1 : 2] ?? ''] : undefined;
+  const field = isTopic && parts[2] === 'title' ? 'Topic' : written === undefined ? FIELD[parts[numbered === undefined ? 1 : 2] ?? ''] : undefined;
   const lines = linesOf(text).map((l) => plain(l).toLowerCase());
   const start = lines.flatMap((l, i) => (l.replace(/[=\s]/g, '') === heading.toLowerCase().replace(/\s/g, '') && l.startsWith('===') ? [i] : []))[nth];
   const label = field === undefined ? undefined : `${field}${lang === undefined ? '' : ` (${lang})`}`;
