@@ -18,7 +18,7 @@ ADR-0037 makes it mandatory. The processing also meets several Art. 35 and IMY c
 | P2 | Lessons, exercises, exams, progress | Provide the service | Art. 6(1)(b) | content, exams |
 | P3 | Learner model, recommendations, dashboard | Personalised practice (profiling, no legal effect) | Art. 6(1)(b); DPO to confirm (README §16 Q14) | adaptive |
 | P4 | Planner, habits, iCal feed | Study planning the student sets up | Art. 6(1)(b) | planner |
-| P5 | Points, achievements, islands, focus sessions (start and end), daily goal, city | Motivation | Art. 6(1)(b) | gamification |
+| P5 | Points, achievements, weekly islands, focus sessions (start, end and chosen topic), daily goal; the old city until its tables are dropped | Motivation | Art. 6(1)(b) | gamification |
 | P6 | In-app inbox and email | Service messages; reminders the student turns on | Art. 6(1)(b); marketing email only with consent (Art. 6(1)(a)) | notifications, Resend |
 | P7 | Product analytics, device signals | Improve the product | Art. 6(1)(a) consent, per category (README §11.3) | analytics |
 | P8 | Admin support actions and the admin audit log | Support, GDPR requests on a student's behalf, accountability | Art. 6(1)(c) and (f) | admin |
@@ -38,7 +38,7 @@ AI grading needs the tutor module, so it is off too: exam questions that need AI
 | Preferences and consent | Locale, timezone, theme; consent ledger | `profile` | No |
 | Learning data | Lesson progress, exercise and exam attempts and answers, the questions of each exam and exercise as shown, scores | `content`, `exams`, Storage `exam-artifacts` | No; exam results of minors |
 | Learner profile | Per-skill mastery, dates of practice per topic and whether an exercise or the topic's part of an exam gave less than half of its points that date, exercises attempted with the time of the last wrong (less than half of the points) and the last right answer to each, recommendations, study habits | `adaptive`, `planner` | Profiling |
-| Gamification | Points with day and topics, achievements, weekly islands, focus sessions, daily goal, city layout | `gamification` | No |
+| Gamification | Points with day and topics, achievements, weekly islands, focus sessions (when a student studied, minutes and chosen topic), daily goal; the old city until its tables are dropped | `gamification` | No |
 | Notifications | Inbox items, preferences, hashed suppressed addresses | `notifications`; Resend | No |
 | Analytics | Raw events and device signals (network type, battery, orientation, resolution, timezone, theme), pseudonymous curated rows | `analytics` (pseudonym `pseudo_id`, README §11.3) | Device data, consent only |
 | Admin data | Admin roles; audit rows with truncated IP, action, target | `admin`; S3 Object Lock copy | No |
@@ -55,7 +55,7 @@ From README §11.5, enforced as described in [`retention.md`](../../operations/r
 | Data | Period | Enforcement |
 |---|---|---|
 | Account and profile | Account lifetime; inactive 24 months → warning → erasure | Erasure flow. The date of last activity is recorded at sign-in and token refresh, at most once a day. The inactivity job is not built: accepted for launch with a dated task within 6 months (D-07) |
-| Learning data, learner profile, planner, islands with focus sessions, city | Account lifetime (completed planner items 12 months) | Erasure handlers; module retention jobs |
+| Learning data, learner profile, planner, islands, focus sessions, daily goal; the old city until its tables are dropped | Account lifetime (completed planner items 12 months) | Erasure handlers; module retention jobs |
 | Reminder pause / cancellation of an erasure request (IDs and times only) | Until the erasure or its cancellation / 35 days | Erasure and cancellation handlers; `planner-retention` |
 | Raw analytics and device signals | 30 days | `analytics-retention` |
 | Curated pseudonymous analytics | 24 months | `analytics-retention` |

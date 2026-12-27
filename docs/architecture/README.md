@@ -452,7 +452,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 | Data | Retention |
 |---|---|
 | Account and profile | Account lifetime. Inactive for 24 months → warning → erasure |
-| Learning profile, exam attempts and feedback, planner, islands with focus sessions, city | Account lifetime (completed planner items 12 months) |
+| Learning profile, exam attempts and feedback, planner, islands, focus sessions, daily goal; the old city until its tables are dropped | Account lifetime (completed planner items 12 months) |
 | Reminder pause / cancellation of an erasure request (IDs and times only) | Until the erasure or its cancellation / 35 days |
 | Tutor Q&A text (scrubbed) | 180 days |
 | Raw analytics events and device signals | 30 days |

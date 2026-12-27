@@ -35,7 +35,7 @@ const en: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Your account: email address, sign-in details (a password or, when it is offered, sign-in with Google, Microsoft or Apple), language, time zone and theme. We need them to give you an account (contract).',
-            'Your learning: lesson progress, exercise answers, exam attempts and their feedback, study plans and the game city. We need them to teach you and show your progress (contract).',
+            'Your learning: lesson progress, exercise answers, exam attempts and their feedback, study plans, your study island for each week, your daily goal and your focus sessions (when each one started and ended, and the topic if you chose one). We need them to teach you and show your progress (contract).',
             'Questions to the AI tutor, when the tutor is offered: the text, with email addresses, phone numbers, bank account numbers and personal identity numbers removed before it is stored (contract).',
             'Payments, when subscriptions are offered: Stripe handles your card details; we keep a minimised reference to each invoice (contract and bookkeeping law).',
             'Your consent choices: what you allowed and when (legal obligation to prove consent).',
@@ -232,7 +232,7 @@ const sv: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Ditt konto: e-postadress, inloggningsuppgifter (ett lösenord eller, när det erbjuds, inloggning med Google, Microsoft eller Apple), språk, tidszon och tema. Vi behöver dem för att ge dig ett konto (avtal).',
-            'Ditt lärande: framsteg i lektioner, svar på övningar, provförsök och deras återkoppling, studieplaner och spelstaden. Vi behöver dem för att undervisa dig och visa dina framsteg (avtal).',
+            'Ditt lärande: framsteg i lektioner, svar på övningar, provförsök och deras återkoppling, studieplaner, din studieö för varje vecka, ditt dagliga mål och dina fokuspass (när varje pass började och slutade, och ämnet om du valde ett). Vi behöver dem för att undervisa dig och visa dina framsteg (avtal).',
             'Frågor till AI-handledaren, när handledaren erbjuds: texten, där e-postadresser, telefonnummer, kontonummer och personnummer tas bort innan den sparas (avtal).',
             'Betalningar, när abonnemang erbjuds: Stripe hanterar dina kortuppgifter; vi sparar en minimerad referens till varje faktura (avtal och bokföringslagen).',
             'Dina samtyckesval: vad du tillät och när (rättslig förpliktelse att kunna visa samtycke).',
