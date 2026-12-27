@@ -122,6 +122,7 @@ tasks:
       - apps/web/features/legal/legal.test.tsx
       - apps/web/features/search/**
       - packages/modules/src/gamification/engine/**
+      - packages/modules/src/gamification/api/**
       - packages/modules/src/gamification/events/**
       - packages/modules/src/notifications/dispatcher/**
       - packages/modules/test/integration/gamification/**
