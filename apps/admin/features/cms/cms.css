@@ -1,8 +1,16 @@
 /* Text as typed in a course file, line breaks included. */
 .qc-source { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* CMS editor: fields and live preview side by side on wide screens, stacked otherwise. */
-.qc-editor { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); align-items: start; }
-.qc-fields textarea { inline-size: 100%; font-family: ui-monospace, monospace; }
+.qc-editor { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); align-items: start; }
+/* In a form's grid, the solutions and the examples need the whole row. */
+.qo-form > .qc-editor, .qo-form > section { grid-column: 1 / -1; }
+/* A wide table scrolls by itself and does not widen the page, and with it the form above. */
+.qc-scroll { position: relative; overflow-x: auto; contain: inline-size; }
+/* A form's fields and long words fit a narrow column. */
+.qo-form { grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); }
+.qo-form :is(input, textarea, select) { box-sizing: border-box; min-inline-size: 0; max-inline-size: 100%; }
+.qo-form label { overflow-wrap: anywhere; }
+.qc-fields textarea { box-sizing: border-box; inline-size: 100%; font-family: ui-monospace, monospace; }
 .qc-preview { border: 1px solid var(--qa-border); padding: 1rem; overflow-wrap: anywhere; }
 .qc-preview .qm-question { margin-block: 1.5rem; padding: 0.75rem 1rem; border: 1px solid var(--qa-border); }
 .qc-preview .qm-question-text { margin-block: 0; font-weight: 600; }

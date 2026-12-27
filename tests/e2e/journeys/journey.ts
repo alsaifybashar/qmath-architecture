@@ -40,13 +40,25 @@ export const see = expect.configure({ timeout: 60_000 });
  * makes its exam in the CMS.
  */
 export async function publishExam(stack: Stack): Promise<void> {
-  const items = EXAM_QUESTIONS.map(([item]) => `'${item}'`).join(', ');
   await stack.sql(`
     insert into content.items (id, course_id, item_type, question_id, topic_ids, created_by)
     select v.item, e.course_id, 'examQuestion', e.question_id, e.topic_ids, e.created_by
       from (values ${EXAM_QUESTIONS.map(([item, exercise]) => `('${item}', '${exercise}')`).join(', ')}) as v(item, exercise)
       join content.items e on e.id = v.exercise
     on conflict do nothing;
+    insert into exams.templates (template_id, course_id, version, title, duration_sec, question_count, pass_ratio, selection)
+    values ('${TEMPLATE}', '${COURSE}', 1, '{"en": "${EXAM_TITLE}", "sv": "Gränsvärden (e2e)"}', 600, 1, 0.5, '{"types": ["numeric"]}'),
+           ('${MIXED_TEMPLATE}', '${COURSE}', 1, '{"en": "${MIXED_EXAM_TITLE}", "sv": "Alla frågetyper (e2e)"}', 600, ${EXAM_QUESTIONS.length}, 0.5, '{}')
+    on conflict (template_id) do update set selection = excluded.selection;
+  `);
+  // The exercises too: exams grades them from the same bank.
+  await publishItems(stack, EXAM_QUESTIONS.map(([item]) => item), EXAM_QUESTIONS.flat());
+}
+
+/** Approves version 1 of the exam questions `ids` and publishes it, then waits until exams has every item of `expected`. */
+async function publishItems(stack: Stack, ids: string[], expected: string[]): Promise<void> {
+  const items = ids.map((id) => `'${id}'`).join(', ');
+  await stack.sql(`
     insert into content.item_versions (item_id, version, locale, status, body, author_id, reviewer_id, reviewed_at)
     select i.id, 1, l.locale, 'approved', jsonb_build_object('markdown', q.stem ->> l.locale), i.created_by, '${REVIEWER}', now()
       from content.items i join content.questions q on q.question_id = i.question_id and q.version = 1,
@@ -60,17 +72,46 @@ export async function publishExam(stack: Stack): Promise<void> {
       returning id
     )
     select pgmq.send('content_publish', jsonb_build_object('jobId', id)) from jobs;
-    insert into exams.templates (template_id, course_id, version, title, duration_sec, question_count, pass_ratio, selection)
-    values ('${TEMPLATE}', '${COURSE}', 1, '{"en": "${EXAM_TITLE}", "sv": "Gränsvärden (e2e)"}', 600, 1, 0.5, '{"types": ["numeric"]}'),
-           ('${MIXED_TEMPLATE}', '${COURSE}', 1, '{"en": "${MIXED_EXAM_TITLE}", "sv": "Alla frågetyper (e2e)"}', 600, ${EXAM_QUESTIONS.length}, 0.5, '{}')
-    on conflict (template_id) do update set selection = excluded.selection;
   `);
   await expect(async () => {
     await postInternal(stack, 'jobs', 'content-publish');
     await pump(stack, ['exams']);
-    // The exercises too: exams grades them from the same bank.
-    expect(await stack.sql('select 1 from exams.question_bank where item_id = any ($1) and unpublished_at is null', [EXAM_QUESTIONS.flat()])).toHaveLength(2 * EXAM_QUESTIONS.length);
+    expect(await stack.sql('select 1 from exams.question_bank where item_id = any ($1) and unpublished_at is null', [expected])).toHaveLength(expected.length);
   }).toPass(SETTLE);
+}
+
+const RANDOM_COURSE = '01JE2ERAND0MC0VRSE00000000';
+const RANDOM_QUESTION = '01JE2ERAND0MQ0000000000000';
+export const RANDOM_EXAM_TITLE = 'Random numbers (e2e)';
+
+/**
+ * A free exam of one question with random numbers, as an author writes it: "Compute {{a}} * {{b}} + 1." It has a course
+ * of its own, so the other exams never draw the question.
+ */
+export async function publishRandomExam(stack: Stack): Promise<void> {
+  const text = (en: string, sv: string) => JSON.stringify({ en, sv });
+  await stack.sql(
+    `with author as (select created_by from content.courses where id = '${COURSE}'),
+          course as (insert into content.courses (id, slug, title, created_by)
+            select '${RANDOM_COURSE}', 'e2e-random-numbers', '{"en": "Random numbers (e2e)", "sv": "Slumptal (e2e)"}', created_by from author on conflict do nothing),
+          question as (insert into content.questions (question_id, version, type, stem, answer_key, solution, variables, author_id)
+            select '${RANDOM_QUESTION}', 1, 'numeric', $1::jsonb, '"a*b + 1"', $2::jsonb, $3::jsonb, created_by from author on conflict do nothing)
+     select 1`,
+    [
+      text('Compute ${{a}} \\cdot {{b}} + 1$.', 'Beräkna ${{a}} \\cdot {{b}} + 1$.'),
+      text('The answer is ${{a*b + 1}}$.', 'Svaret är ${{a*b + 1}}$.'),
+      JSON.stringify([{ name: 'a', min: 2, max: 40, step: 1 }, { name: 'b', min: -40, max: 40, step: 1, exclude: [-1, 0, 1] }]),
+    ],
+  );
+  await stack.sql(`
+    insert into content.items (id, course_id, item_type, question_id, topic_ids, created_by)
+    select '${RANDOM_QUESTION}', id, 'examQuestion', '${RANDOM_QUESTION}', array['${LIMITS_TOPIC}'], created_by from content.courses where id = '${RANDOM_COURSE}'
+    on conflict do nothing;
+    insert into exams.templates (template_id, course_id, version, title, duration_sec, question_count, pass_ratio, selection)
+    values ('01JE2ERAND0MT0000000000000', '${RANDOM_COURSE}', 1, '{"en": "${RANDOM_EXAM_TITLE}", "sv": "Slumptal (e2e)"}', 600, 1, 0.5, '{}')
+    on conflict do nothing;
+  `);
+  await publishItems(stack, [RANDOM_QUESTION], [RANDOM_QUESTION]);
 }
 
 /** The local mail catcher, where Auth sends the sign-up confirmation. Loopback only, like the rest of the stack. */

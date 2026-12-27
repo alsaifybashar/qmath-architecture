@@ -34,10 +34,10 @@ describe.skipIf(url === undefined)('random numbers in exam questions (LRN-04a)',
         purge: async () => undefined,
       });
 
-      /** The CMS cannot save variables yet (LRN-04b), so the test puts them in the saved question. */
+      /** The CMS refuses a broken definition on save, so the test puts one in the saved question. */
       const live = async (type: 'numeric' | 'symbolic', stem: string, key: string, solution: string) => {
         const { questionId } = await cms.createExamQuestion(author, courseId, {
-          type, stem: both(stem), answerKey: type === 'numeric' ? 1 : 'x', solution: both(solution), topicIds: [topicId],
+          type, stem: both(stem), answerKey: key, variables, solution: both(solution), topicIds: [topicId],
         });
         await cms.submitVersion(author, questionId, 1);
         await cms.approveVersion(approver, questionId, 1);

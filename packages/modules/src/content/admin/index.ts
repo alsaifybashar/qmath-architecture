@@ -9,6 +9,7 @@ import type { ModuleDb } from '../../db.js';
 import { missingTemplateForPublish } from '../domain/exam-template.js';
 import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
 import { REVIEW_STEPS, type ReviewStep } from '../domain/review.js';
+import { drawValues, fillQuestion, variableErrors, type VariableQuestion } from '../domain/variables.js';
 import { lessonOverflow } from '../publisher/bundle.js';
 import { s3AssetUploadSigner, type SignAssetUpload } from './assets.js';
 import { assertSafeContent } from './sanitize.js';
@@ -418,13 +419,14 @@ interface QuestionRow {
   rubric: NonNullable<Question['rubric']> | null;
   solution: NonNullable<Question['solution']> | null;
   options: string[] | null;
+  variables: NonNullable<Question['variables']> | null;
   created_at: Date;
   items?: Question['items'];
   course_id?: string | null;
   topic_ids?: string[] | null;
 }
 
-const QUESTION_COLUMNS = 'question_id, version, type, stem, answer_key, solution, tolerance, units, symbolic_form, rubric, options, created_at';
+const QUESTION_COLUMNS = 'question_id, version, type, stem, answer_key, solution, tolerance, units, symbolic_form, rubric, options, variables, created_at';
 
 const toQuestion = (r: QuestionRow): Question => ({
   questionId: r.question_id,
@@ -438,6 +440,7 @@ const toQuestion = (r: QuestionRow): Question => ({
   ...(r.symbolic_form !== null ? { symbolicForm: r.symbolic_form } : {}),
   ...(r.rubric !== null ? { rubric: r.rubric } : {}),
   ...(r.options !== null ? { options: r.options } : {}),
+  ...(r.variables !== null ? { variables: r.variables } : {}),
   updatedAt: iso(r.created_at),
   ...(r.items !== undefined ? { items: r.items } : {}),
   ...(r.course_id ? { courseId: r.course_id } : {}),
@@ -448,8 +451,12 @@ const toQuestion = (r: QuestionRow): Question => ({
  * The answer key must fit the question type (QuestionWrite.answerKey); an AI-graded question needs its rubric. An mc
  * question needs distinct options, and its key is exactly one of them (a student picks one): an option is also its option ID.
  * With a tolerance (also 0) or units, the grader reads a symbolic question as a number and refuses every variable.
+ * With random numbers a numeric key is an expression, and the publish check runs here, so the author sees each field.
  */
-function assertQuestion(input: QuestionInput): void {
+function assertQuestion(input: QuestionContent): void {
+  // First: an emptied field often leaves a key such as a*b too, and this says why.
+  const unfilled = unfilledPlaceholders(input);
+  if (unfilled.length > 0) throw problems.validationFailed(unfilled);
   const key = input.answerKey;
   const options = input.options;
   if (input.type !== 'mc' && options !== undefined) throw problems.validationFailed([{ path: 'options', message: 'Only for an mc question' }]);
@@ -461,13 +468,80 @@ function assertQuestion(input: QuestionInput): void {
   const fits: Record<Question['type'], boolean> = {
     mc: Array.isArray(key) && key.length === 1 && options?.includes(key[0] as string) === true,
     tf: typeof key === 'boolean',
-    numeric: typeof key === 'number' && Number.isFinite(key),
+    numeric: (typeof key === 'number' && Number.isFinite(key)) || (typeof key === 'string' && input.variables !== undefined),
     symbolic: typeof key === 'string' && key.length > 0 && key.length <= 500,
     aiGraded: (input.rubric?.length ?? 0) > 0,
   };
   if (!fits[input.type]) throw problems.validationFailed([{ path: 'answerKey', message: `Does not fit a ${input.type} question` }]);
+  // Before the search for unsafe markup, which has no limit on the length of a text.
+  const broken = input.variables === undefined ? [] : variableErrors(input.variables, toVariableQuestion(input));
+  if (broken.length > 0) throw problems.validationFailed(broken);
   assertSafeContent({ stem: input.stem, solution: input.solution, rubric: input.rubric, options: input.options });
 }
+
+/**
+ * The first `{{name}}` in each text of a numeric or symbolic question without random numbers. KaTeX shows it as a plain
+ * "a", so the author would not see that no number comes. `placeholder` lets the console say it in its own language.
+ */
+export function unfilledPlaceholders(q: Pick<QuestionContent, 'type' | 'stem' | 'solution' | 'variables'>): (ValidationIssue & { placeholder: string })[] {
+  if (q.variables !== undefined || (q.type !== 'numeric' && q.type !== 'symbolic')) return [];
+  return (['stem', 'solution'] as const).flatMap((part) =>
+    (['en', 'sv'] as const).flatMap((locale) => {
+      const placeholder = /\{\{\s*[A-Za-z]{1,20}\s*\}\}/.exec(q[part]?.[locale] ?? '')?.[0];
+      if (placeholder === undefined) return [];
+      return [{ path: `${part}.${locale}`, message: `${placeholder} needs random numbers (variables), which only an exam question can have; add them, or write ${placeholder.slice(1, -1)}`, placeholder }];
+    }),
+  );
+}
+
+/** What a student sees and is graded on; the item fields and the version are left out. */
+type QuestionContent = Pick<QuestionInput, 'type' | 'stem' | 'answerKey' | 'solution' | 'variables' | 'tolerance' | 'units' | 'symbolicForm' | 'options'> & { rubric?: readonly object[] };
+
+const toVariableQuestion = (q: QuestionContent): VariableQuestion => ({
+  type: q.type,
+  stem: q.stem,
+  answer_key: q.answerKey,
+  symbolic_form: q.symbolicForm ?? null,
+  solution: q.solution ?? null,
+  tolerance: q.tolerance === undefined ? null : String(q.tolerance),
+  units: q.units ?? null,
+  options: q.options,
+  rubric: q.rubric,
+});
+
+/** One draw of a question with random numbers, as a student gets it; the answer is what the grader compares with. */
+export interface QuestionExample {
+  stem: Bilingual;
+  answer: Bilingual;
+  solution?: Bilingual;
+}
+
+const MAX_EXAMPLES = 3;
+/** With few possible draws, enough to find each of them: one of three is missed less than once in ten million times. */
+const MAX_DRAWS = 45;
+
+/** Up to three draws that look different. Throws the 400 of a save when the question is refused. */
+export function questionExamples(input: QuestionContent, random: () => number = Math.random): QuestionExample[] {
+  assertQuestion(input);
+  if (input.variables === undefined) return [];
+  const q = toVariableQuestion(input);
+  const examples = new Map<string, QuestionExample>();
+  for (let i = 0; i < MAX_DRAWS && examples.size < MAX_EXAMPLES; i++) {
+    const { stem, answer_key, symbolic_form, solution } = fillQuestion(q, drawValues(input.variables, random));
+    const key = String(q.type === 'symbolic' ? (symbolic_form ?? answer_key) : answer_key);
+    const units = q.units === null ? '' : ` ${q.units}`;
+    const answer = { en: key + units, sv: (q.type === 'numeric' ? key.replace('.', ',') : key) + units };
+    const example = { stem, answer, ...(solution === null ? {} : { solution }) };
+    examples.set(JSON.stringify(example), example);
+  }
+  return [...examples.values()];
+}
+
+const EXAM_ONLY = 'Random numbers work only in exam questions for now';
+/** An exercise draws no numbers yet (LRN-04d), so its students would see `{{a}}`. `examOnly` lets the console say it in its own language. */
+const assertNoVariables = (input: QuestionInput): void => {
+  if (input.variables !== undefined) throw problems.validationFailed([{ path: 'variables', message: EXAM_ONLY }], { extra: { examOnly: true } });
+};
 
 /** An exam question saved by the release before ADR-0049 has no question_id; its ID is the question's. */
 const ITEM_OF_QUESTION = 'coalesce(i.question_id, i.id)';
@@ -544,8 +618,8 @@ async function lessonTopics(tx: Sql, courseId: string, lessonId: string): Promis
 /** The latest version, under a per-question lock so two saves cannot both write the same next version. */
 async function lockQuestion(tx: Sql, questionId: string) {
   await tx.query(`select pg_advisory_xact_lock(hashtextextended('content-question:' || $1, 0))`, [questionId]);
-  const { rows } = await tx.query<{ version: number; type: Question['type']; stem: Question['stem']; options: string[] | null }>(
-    'select version, type, stem, options from content.questions where question_id = $1 order by version desc limit 1',
+  const { rows } = await tx.query<Pick<QuestionRow, 'version' | 'type' | 'stem' | 'options' | 'variables'>>(
+    'select version, type, stem, options, variables from content.questions where question_id = $1 order by version desc limit 1',
     [questionId],
   );
   if (!rows[0]) throw problems.notFound();
@@ -576,8 +650,8 @@ async function questionItems(tx: Sql, questionId: string): Promise<QuestionItemR
 
 async function insertQuestion(tx: Sql, questionId: string, version: number, input: QuestionInput, authorId: string): Promise<Question> {
   const { rows } = await tx.query<QuestionRow>(
-    `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, author_id, solution, options)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning ${QUESTION_COLUMNS}`,
+    `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, author_id, solution, options, variables)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning ${QUESTION_COLUMNS}`,
     [
       questionId,
       version,
@@ -591,6 +665,7 @@ async function insertQuestion(tx: Sql, questionId: string, version: number, inpu
       authorId,
       input.solution ?? null,
       input.options ? JSON.stringify(input.options) : null,
+      input.variables ? JSON.stringify(input.variables) : null,
     ],
   );
   return toQuestion(rows[0] as QuestionRow);
@@ -748,6 +823,7 @@ async function addExamQuestion(tx: Sql, admin: AdminIdentity, courseId: string, 
 }
 
 async function addExercise(tx: Sql, admin: AdminIdentity, courseId: string, input: ExerciseInput): Promise<Question> {
+  assertNoVariables(input);
   assertQuestion(input);
   await findCourse(tx, courseId);
   const fromLesson = await lessonTopics(tx, courseId, input.lessonId);
@@ -1256,6 +1332,7 @@ export function createContentAdmin(
         if (latest.type !== input.type) throw problems.conflict({ detail: 'A question keeps its type; create a new question instead.' });
         const items = await questionItems(tx, questionId);
         const exercise = items.find((i) => i.item_type === 'exercise');
+        if (exercise) assertNoVariables(input);
         if (!exercise) assertNoItemFields(input, items.length === 0 ? ITEM_FIELDS : ['lessonId', 'position']);
         else if (input.lessonId !== undefined) await lessonTopics(tx, exercise.course_id, input.lessonId);
         if (items[0]) await assertCourseTopics(tx, items[0].course_id, input.topicIds);
@@ -1304,6 +1381,7 @@ export function createContentAdmin(
         const source = items[0];
         if (!source) throw problems.conflict({ detail: 'The question has no item, so it has no course; create it under a course instead.' });
         if (items.some((i) => i.item_type === target.itemType)) throw problems.conflict({ detail: `The question already has an ${target.itemType} item.` });
+        if (target.itemType === 'exercise' && latest.variables) throw problems.conflict({ detail: `${EXAM_ONLY}.`, extra: { examOnly: true } });
         if (target.itemType === 'exercise') await lessonTopics(tx, source.course_id, target.lessonId);
         const id = ulid();
         await insertItem(tx, { ...target, id, courseId: source.course_id, questionId, premium: source.premium, topicIds: source.topic_ids }, admin.adminId);
@@ -1316,5 +1394,5 @@ export function createContentAdmin(
 }
 
 export { s3AssetUploadSigner, type SignAssetUpload } from './assets.js';
-export { createCmsHandlers } from './http.js';
+export { createCmsHandlers, parseQuestion } from './http.js';
 export type { CmsRouteArgs } from './http.js';

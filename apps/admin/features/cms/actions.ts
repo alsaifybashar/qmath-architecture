@@ -2,6 +2,8 @@
 
 import type { AdminComponents } from '@qmath/contracts/api';
 import { createSessionClient } from '@qmath/authz';
+import { parseQuestion, questionExamples, unfilledPlaceholders, type QuestionExample } from '@qmath/modules/content/admin';
+import { ProblemError } from '@qmath/server';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { POST as createCourseRoute } from '../../app/api/admin/v1/cms/courses/route';
@@ -28,7 +30,8 @@ import { callAdmin, requireSection } from '../ops/admin-call';
 import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
 import { BATCH_BUDGET_MS, BATCH_MAX } from './batch-limits';
 import { importErrorText, symbolicKeyError, type ImportFile } from './import-file';
-import { cmsMessages } from './messages';
+import { cmsMessages, type CmsMessages } from './messages';
+import { readVariables, type Variables } from './variables-text';
 import { parseWidgets } from './widgets';
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -39,7 +42,7 @@ const PLACE = /^[1-9]\d{0,3}$/;
 const TOTP_CODE = /^\d{6}$/;
 const TUTOR_MODES = ['hint', 'socratic', 'full', 'off'];
 /** api.md's publish `extra.missing[]` entries (ADR-0047). */
-const MISSING = ['answerKey', 'options', 'solution.en', 'solution.sv', 'title.en', 'title.sv', 'emptyToleranceAndUnits'];
+const MISSING = ['answerKey', 'options', 'solution.en', 'solution.sv', 'title.en', 'title.sv', 'emptyToleranceAndUnits', 'variables', 'examOnly'];
 const MINUTES = /^[1-9]\d{0,3}$/;
 const COUNT = /^[1-9]\d{0,2}$/;
 
@@ -255,11 +258,15 @@ export interface SaveState {
   ref?: string;
   /**
    * The refused fields, by contract path; the route's own refusals say why, in English. A `path` can also be a whole sentence in the
-   * console's language, because `fieldName` shows a path that it does not know as it is.
+   * console's language, because `fieldName` shows a path that it does not know as it is; `field` then names the form field.
    */
-  errors?: { path: string; message?: string }[];
+  errors?: { path: string; message?: string; field?: string; placeholder?: string }[];
   /** Characters a lesson is over the publishable length. */
   tooLongBy?: number;
+}
+
+export interface QuestionState extends SaveState {
+  examples?: QuestionExample[];
 }
 
 /** Refused here, before the route: each `[refused, path]` whose check failed. */
@@ -324,15 +331,38 @@ export async function importFile(courseId: string, file: ImportFile): Promise<Im
 }
 
 /** Why the grader could not grade a symbolic question, as the course import says it; it reads the symbolic form when there is one. */
-async function symbolicErrors(formData: FormData): Promise<{ path: string }[]> {
-  const m = await cmsMessages();
+function symbolicErrors(formData: FormData, m: CmsMessages, checkKey: boolean): { path: string; field: string }[] {
   const filled = (name: string) => field(formData, name).trim() !== '';
   const numericOnly = ['tolerance', 'units'].filter(filled).map((name) => ({
     path: importErrorText(m.imports.lang, { key: 'notForType', values: { name: m.fieldNames[name] ?? name, type: 'symbolic' } }),
+    field: name,
   }));
   const keyField = filled('symbolicForm') ? 'symbolicForm' : 'answerKey';
-  const error = symbolicKeyError(field(formData, keyField).trim());
-  return error === undefined ? numericOnly : [{ path: `${m.fieldNames[keyField]}: ${importErrorText(m.imports.lang, error)}` }, ...numericOnly];
+  const error = checkKey ? symbolicKeyError(field(formData, keyField).trim()) : undefined;
+  return error === undefined ? numericOnly : [{ path: `${m.fieldNames[keyField]}: ${importErrorText(m.imports.lang, error)}`, field: keyField }, ...numericOnly];
+}
+
+/** As many as an author can work through; a hostile definition can have thousands. */
+const MAX_REFUSALS = 20;
+
+/** The refusals of a question with random numbers, with the name of the number instead of its place in the list. */
+function variableRefusals(state: SaveState, extra: Record<string, unknown> | undefined, variables: Variables, m: CmsMessages): SaveState {
+  if (extra?.['examOnly'] === true) return { ...state, errors: [{ path: m.errors['EXAM_ONLY'] as string, field: 'variables' }] };
+  const errors = state.errors?.slice(0, MAX_REFUSALS).map((e) => {
+    const name = variables[Number(/^variables\.(\d+)/.exec(e.path)?.[1])]?.name;
+    return name === undefined ? e : { ...e, path: `${m.fieldNames['variables']} (${name})`, field: 'variables' };
+  });
+  return errors === undefined ? state : { ...state, errors };
+}
+
+/** Three draws of the question as it stands in the form; nothing is saved. */
+function examplesOf(question: Record<string, unknown>, variables: Variables, m: CmsMessages): QuestionState {
+  try {
+    return { examples: questionExamples(parseQuestion(question)) };
+  } catch (error) {
+    if (!(error instanceof ProblemError) || error.code !== 'VALIDATION_FAILED') throw error;
+    return variableRefusals(routeError({ code: 'EXAMPLES_REFUSED', extra: error.extra ?? {}, correlationId: undefined }), error.extra, variables, m);
+  }
 }
 
 const json = (text: string): { ok: true; value: unknown } | { ok: false } => {
@@ -347,9 +377,15 @@ const json = (text: string): { ok: true; value: unknown } | { ok: false } => {
  * Creates an exam question under `courseId` (ADR-0045), or an exercise when a `lessonId` comes with it (ADR-0049), or saves
  * the next version of `questionId`, with its answer key and step-by-step solution (ADR-0047). The route validates the
  * whole body against admin.yaml. A symbolic key, or one that is not JSON, is sent as text, so it can be typed as written.
+ * The button "Show examples" sends the same form with `intent=examples`.
  */
-export async function saveQuestion(_previous: SaveState, formData: FormData): Promise<SaveState> {
+export async function saveQuestion(_previous: QuestionState, formData: FormData): Promise<QuestionState> {
   await requireSection('content');
+  const m = await cmsMessages();
+  const type = field(formData, 'type');
+  const { variables, errors: unreadable } = readVariables(type === 'numeric' || type === 'symbolic' ? field(formData, 'variables') : '');
+  const random = variables.length > 0;
+  const showing = field(formData, 'intent') === 'examples';
   const courseId = field(formData, 'courseId');
   const questionId = field(formData, 'questionId');
   const keyText = field(formData, 'answerKey').trim();
@@ -363,8 +399,8 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
   const position = field(formData, 'position').trim();
   const topicIds = formData.getAll('topicIds').map(String);
   const options = field(formData, 'options').split('\n').map((o) => o.trim()).filter(Boolean);
-  const errors = refusedFields([
-    [creating ? !ULID.test(courseId) || questionId !== '' : !ULID.test(questionId), 'questionId'],
+  const errors: NonNullable<SaveState['errors']> = refusedFields([
+    [!showing && (creating ? !ULID.test(courseId) || questionId !== '' : !ULID.test(questionId)), 'questionId'],
     [keyText === '', 'answerKey'],
     [!rubric.ok, 'rubric'],
     [tolerance !== '' && !Number.isFinite(Number(tolerance)), 'tolerance'],
@@ -372,18 +408,32 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
     [position !== '' && !POSITION.test(position), 'position'],
     [!topicIds.every((id) => ULID.test(id)), 'topicIds'],
   ]);
-  if (field(formData, 'type') === 'symbolic') errors.push(...(await symbolicErrors(formData)));
-  if (errors.length > 0 || !rubric.ok) return { error: 'VALIDATION_FAILED', errors };
-  const body = {
-    type: field(formData, 'type'),
+  if (type === 'symbolic') errors.push(...symbolicErrors(formData, m, !random));
+  for (const e of unreadable.slice(0, MAX_REFUSALS)) {
+    errors.push({ path: `${m.fieldNames['variables']}: ${m.variablesLine} ${e.line}, "${e.text.slice(0, 60)}", ${m.variablesUnreadable}`, field: 'variables' });
+  }
+  const texts = {
     stem: { en: field(formData, 'stemEn').trim(), sv: field(formData, 'stemSv').trim() },
-    answerKey: key.ok && field(formData, 'type') !== 'symbolic' ? key.value : keyText,
     solution: { en: field(formData, 'solutionEn'), sv: field(formData, 'solutionSv') },
+  };
+  if (showing && !random && unreadable.length === 0) {
+    errors.push({ path: `${m.fieldNames['variables']}: ${m.variablesEmpty}`, field: 'variables' }, ...unfilledPlaceholders({ type: type as 'numeric', ...texts }));
+  }
+  if (errors.length > 0 || !rubric.ok) return { error: showing ? 'EXAMPLES_REFUSED' : 'VALIDATION_FAILED', errors };
+  const question = {
+    type,
+    ...texts,
+    answerKey: key.ok && type !== 'symbolic' && !random ? key.value : keyText,
     ...(tolerance === '' ? {} : { tolerance: Number(tolerance) }),
     ...optional('units'),
     ...optional('symbolicForm'),
-    ...(field(formData, 'type') === 'mc' ? { options } : {}),
+    ...(type === 'mc' ? { options } : {}),
     ...(rubric.value === undefined ? {} : { rubric: rubric.value }),
+    ...(random ? { variables } : {}),
+  };
+  if (showing) return examplesOf(question, variables, m);
+  const body = {
+    ...question,
     // Unticking every topic is refused by the route; only a new exercise may leave them to its lesson.
     ...(topicIds.length > 0 || (creating ? lessonId === '' : formData.has('topicPicker')) ? { topicIds } : {}),
     ...(creating && formData.get('premium') === 'true' ? { premium: true } : {}),
@@ -396,7 +446,7 @@ export async function saveQuestion(_previous: SaveState, formData: FormData): Pr
     : lessonId === ''
       ? await callAdmin(createExamQuestionRoute as Handler, `/cms/courses/${courseId}/exam-questions`, { method: 'POST', body }, params)
       : await callAdmin(createExerciseRoute as Handler, `/cms/courses/${courseId}/exercises`, { method: 'POST', body }, params);
-  if (!r.ok) return routeError(r);
+  if (!r.ok) return random ? variableRefusals(routeError(r), r.extra, variables, m) : routeError(r);
   const id = (r.body as { questionId?: unknown }).questionId;
   redirect(`/content/questions?${typeof id === 'string' && ULID.test(id) ? `edit=${id}&` : ''}done=question${refOf(r.correlationId)}`);
 }
@@ -417,7 +467,7 @@ export async function attachItem(formData: FormData): Promise<void> {
     : await callAdmin(attachExamQuestionRoute as Handler, `/cms/question-bank/${questionId}/exam-question`, { method: 'POST' }, params);
   const itemId = r.ok ? (r.body as { itemId?: unknown }).itemId : undefined;
   if (typeof itemId === 'string' && ULID.test(itemId)) redirect(`/content/items/${itemId}?done=attached${refOf(r.correlationId)}`);
-  redirect(`/content/questions?error=${encodeURIComponent(r.ok ? 'INTERNAL' : r.code)}${refOf(r.correlationId)}`);
+  redirect(`/content/questions?error=${encodeURIComponent(r.ok ? 'INTERNAL' : r.extra?.['examOnly'] === true ? 'EXAM_ONLY' : r.code)}${refOf(r.correlationId)}`);
 }
 
 /**
