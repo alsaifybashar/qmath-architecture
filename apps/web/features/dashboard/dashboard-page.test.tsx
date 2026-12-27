@@ -55,8 +55,8 @@ describe('the next step on the dashboard', () => {
     expect(html({ next: rec('R1') })).not.toContain(m.findingNext);
   });
 
-  it('leads to the mistakes once it has loaded', () => {
-    expect(html({})).toContain(`<a href="/en/mistakes">${m.toMistakes}</a>`);
+  it.each([loaded, 'failed', 'maintenance'] as const)('leads to the mistakes, also without the adaptive module', (dashboard) => {
+    expect(html({ dashboard })).toContain(`<a href="/en/mistakes">${m.toMistakes}</a>`);
   });
 
   it('is there with the adaptive module down', () => {

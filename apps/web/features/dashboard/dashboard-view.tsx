@@ -331,6 +331,10 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
       <Readiness locale={locale} catalog={catalog} lessonsOf={lessonsOf} onNoExercise={onNoExercise} />
       {typeof dashboard === 'object' ? <Insights owner={owner} dashboard={dashboard} reviews={reviews} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} /> : null}
     </div>
+    {/* The page needs no adaptive module, so the link is there without it. */}
+    <p>
+      <a href={mistakesHref(locale)}>{m.toMistakes}</a>
+    </p>
     {/* Below the rest, which it would move when it comes late. */}
     <IslandCard locale={locale} owner={owner} />
     </>
@@ -373,9 +377,6 @@ function Insights({ owner, dashboard, reviews, open, lessonsOf, topics, locale, 
           </div>
         </dl>
       </section>
-      <p className="qm-dash-wide">
-        <a href={mistakesHref(locale)}>{m.toMistakes}</a>
-      </p>
       <Topics heading={m.strengths} items={strengths} topics={topics} locale={locale} m={m} strong />
       <Topics heading={m.weaknesses} items={weaknesses} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} />
     </>
