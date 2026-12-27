@@ -126,11 +126,11 @@ export default async function ContentPage({
                       </p>
                     ) : null}
                     {/* One form at a time: with 50 topics, all of them hold 2,450 boxes. */}
-                    {q.topic === t.topicId ? <TopicForm key={JSON.stringify([t.title, t.buildsOn])} course={c} topic={t} m={m} /> : null}
+                    {q.topic === t.topicId ? <TopicForm key={JSON.stringify([t.title, t.buildsOn])} course={c} topic={t} cursor={cursor} m={m} /> : null}
                   </li>
                 ))}
               </ul>
-              <TopicForm course={c} m={m} />
+              <TopicForm course={c} cursor={cursor} m={m} />
             </details>
             <details>
               <summary>{m.newLesson}</summary>

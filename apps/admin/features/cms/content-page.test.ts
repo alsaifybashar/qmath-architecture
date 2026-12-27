@@ -47,7 +47,9 @@ describe('content page', () => {
     expect(closed).toContain(`href="/content?cursor=c&amp;topic=${L1}#topic-${L1}">Edit topic`);
     expect(closed).toContain('<details><summary>Topics (1)</summary>');
     expect(closed).not.toContain('aria-label="Edit topic');
+    expect(closed).toContain('name="cursor" value="c"');
     const html = await render({ topic: L1 });
+    expect(html).toContain('name="shownTitleEn" value="Limits"');
     expect(html).toContain('<details open=""><summary>Topics (1)</summary>');
     const rename = html.slice(html.indexOf('aria-label="Edit topic: Limits / Gränsvärden"'), html.indexOf('aria-label="New topic"'));
     expect(rename).toContain(`name="topicId" value="${L1}"`);

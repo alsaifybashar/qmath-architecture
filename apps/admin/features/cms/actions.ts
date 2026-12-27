@@ -155,18 +155,23 @@ export async function cmsAction(formData: FormData): Promise<void> {
     const topicId = field(formData, 'topicId');
     const buildsOn = formData.getAll('buildsOn').map(String);
     if (!ULID.test(courseId) || (topicId !== '' && !ULID.test(topicId)) || !buildsOn.every((id) => ULID.test(id))) redirect('/content?error=VALIDATION_FAILED');
-    const back = topicId === '' ? '' : `&topic=${topicId}`;
+    const cursor = field(formData, 'cursor');
+    const back = `${cursor === '' ? '' : `&cursor=${encodeURIComponent(cursor)}`}${topicId === '' ? '' : `&topic=${topicId}`}`;
     let links: { buildsOn?: string[] } = {};
-    const shown = field(formData, 'shownBuildsOn').split(' ').filter(Boolean);
-    const [added, removed] = [buildsOn.filter((id) => !shown.includes(id)), shown.filter((id) => !buildsOn.includes(id))];
-    if (topicId !== '' && formData.has('shownBuildsOn') && added.length + removed.length > 0) {
-      // Another author can have saved other links since the form was opened, so only what was ticked or unticked is applied.
+    if (topicId !== '') {
+      // Another author can have saved the topic since the form was opened, so only what this one changed is applied.
       // shortcut: a save between this read and the PUT is lost; send a version of the topic when that happens to authors.
       const params = { params: Promise.resolve({ courseId }) };
       const current = await callAdmin<CmsCourse, [typeof params]>(getCourseRoute as Handler, `/cms/courses/${courseId}`, {}, params);
       if (!current.ok) redirect(`/content?error=${encodeURIComponent(current.code)}${back}${refOf(current.correlationId)}`);
-      const saved = current.body.topics.find((t) => t.topicId === topicId)?.buildsOn ?? [];
-      links = { buildsOn: [...new Set([...saved.filter((id) => !removed.includes(id)), ...added])] };
+      const saved = current.body.topics.find((t) => t.topicId === topicId);
+      if (saved && title.en === field(formData, 'shownTitleEn')) title.en = saved.title.en;
+      if (saved && title.sv === field(formData, 'shownTitleSv')) title.sv = saved.title.sv;
+      const shown = field(formData, 'shownBuildsOn').split(' ').filter(Boolean);
+      const [added, removed] = [buildsOn.filter((id) => !shown.includes(id)), shown.filter((id) => !buildsOn.includes(id))];
+      if (formData.has('shownBuildsOn') && added.length + removed.length > 0) {
+        links = { buildsOn: [...new Set([...(saved?.buildsOn ?? []).filter((id) => !removed.includes(id)), ...added])] };
+      }
     }
     const path = `/cms/courses/${courseId}/topics`;
     const r =

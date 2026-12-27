@@ -174,7 +174,7 @@ export function EditLessonForm({ item, course, m }: { item: S['CmsItem']; course
 }
 
 /** A new topic of the course, or the names and the earlier topics of `topic`. */
-export function TopicForm({ course, topic, m }: { course: S['CmsCourse']; topic?: S['CmsTopic']; m: CmsMessages }) {
+export function TopicForm({ course, topic, cursor, m }: { course: S['CmsCourse']; topic?: S['CmsTopic']; cursor: string | undefined; m: CmsMessages }) {
   const ticked = topic?.buildsOn ?? [];
   const links = new Map(course.topics.map((t) => [t.topicId, t.buildsOn ?? []]));
   const others = topic === undefined ? [] : course.topics.filter((t) => t.topicId !== topic.topicId);
@@ -185,7 +185,14 @@ export function TopicForm({ course, topic, m }: { course: S['CmsCourse']; topic?
     <form action={cmsAction} className="qo-form" aria-label={topic === undefined ? m.newTopic : `${m.editTopic}: ${topic.title.en} / ${topic.title.sv}`}>
       <input type="hidden" name="action" value="topic" />
       <input type="hidden" name="courseId" value={course.courseId} />
-      {topic === undefined ? null : <input type="hidden" name="topicId" value={topic.topicId} />}
+      {cursor === undefined ? null : <input type="hidden" name="cursor" value={cursor} />}
+      {topic === undefined ? null : (
+        <>
+          <input type="hidden" name="topicId" value={topic.topicId} />
+          <input type="hidden" name="shownTitleEn" value={topic.title.en} />
+          <input type="hidden" name="shownTitleSv" value={topic.title.sv} />
+        </>
+      )}
       <label>
         {m.topicEn}
         <input name="titleEn" required maxLength={200} lang="en" defaultValue={topic?.title.en} />
