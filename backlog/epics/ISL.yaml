@@ -157,3 +157,20 @@ tasks:
       - pnpm run db:test
     done_when: "No page or text of the student app mentions the city, an old link to /city reaches the island, one notification comes at level 7 and none at other levels, the approved legal text names focus sessions, and the new end-to-end checks pass."
     deploys_dev: true
+
+  - id: ISL-06
+    title: "A focus result never stays for the next student"
+    wave: 11
+    role: frontend
+    depends_on: [ISL-05]
+    owns_paths:
+      - apps/web/features/island/focus/**
+    inputs: [docs/architecture/README.md#5.9]
+    srs: [FR-GAM-01, PRV-01]
+    description: >
+      Found in the last review of ISL-05. On a shared computer, B's finished focus session can stay on screen for A: when `/me` failed on B's return and the question whose session it is then fails with
+      anything but a 404 on A's return, nothing asks again (apps/web/features/island/focus/store.ts). Keep the return unconfirmed when that question fails, so the next return asks once more. At most one question per return.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "After such a failure the next return to the tab asks again and removes another student's result, a student's own result stays, and tests prove both."
+    deploys_dev: true
