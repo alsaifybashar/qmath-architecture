@@ -53,8 +53,8 @@ jobs:
           touches() { if grep -Eq "$1" <<<"$changed"; then echo true; else echo false; fi; }
           out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; echo "$1=$2"; }
 
-          # The module integration tests also import the CMS file parser and read the sample course.
-          out db "$(touches '^(supabase|packages|ops/db|apps/admin/features/cms|docs/operations/sample-course)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|\.github/workflows/ci\.yml)$')"
+          # The module integration tests also import the CMS file parser, read the sample course and run the SQL of the runbooks.
+          out db "$(touches '^(supabase|packages|ops/db|apps/admin/features/cms|docs/operations/sample-course|docs/operations/runbooks)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|\.github/workflows/ci\.yml)$')"
           out grader "$(touches '^services/grader/|^\.github/workflows/ci\.yml$')"
 
           # The AI golden set needs the OIDC role variable and a same-repo PR: forks get no id-token.
@@ -175,6 +175,9 @@ jobs:
           cache: pnpm
       # The Supabase CLI is pinned in the root package.json, so CI runs the same version as `pnpm run db:*`.
       - run: pnpm install --frozen-lockfile
+      # The runner may give an outgoing connection the port of the database, and the start then fails with "address already in use".
+      - name: Reserve the ports of the local stack
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - name: Start a local database
         run: pnpm exec supabase db start
       - name: Apply all migrations from scratch
