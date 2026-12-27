@@ -1719,3 +1719,24 @@ tasks:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
     done_when: "The privacy policy names notes and bookmarks, and the page on cookies names everything that a saved practice set, the review and an unsent answer keep in the browser, in both languages, with the text that the maintainer approved."
     deploys_dev: true
+
+  - id: LRN-56
+    title: "The rollback runbook brings lost hints back as plain text"
+    wave: 11
+    role: ts-backend
+    depends_on: [LRN-05]
+    owns_paths:
+      - docs/operations/runbooks/rb-03-deploy-rollback.md
+      - packages/modules/test/integration/content/random-numbers.test.ts
+    inputs: [docs/architecture/README.md#14.2, docs/operations/runbooks/rb-03-deploy-rollback.md]
+    srs: [FR-LRN-01]
+    description: >
+      Four points in the section of RB-03 on hints, found in the last review of LRN-05. (1) The query returns the hints as JSON, so a backslash is doubled and a copied formula breaks: return
+      plain text, one column per hint and language. (2) Writing the hints in and saving only makes a draft: say that it must be submitted, approved and published. (3) A question with hints that is
+      attached to a lesson while the old admin app is live gets no hints and the query does not find it: tell authors not to do that until the fix is live, and that saving and publishing the
+      question again repairs it. (4) The test gives the versions different times, checks the exact date and compares a hint with a formula.
+      This must be on main before the next production release that contains LRN-05.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "An operator can copy a lost hint with a formula from the result as it was written, and the test fails when the date or the text of a hint is wrong."
+    deploys_dev: false
