@@ -101,6 +101,8 @@ tasks:
       totals, XP and focus minutes by topic as bars, and the strength of each topic. Days that the answer leaves out had no study. Colour is never the only sign: a chosen
       or focused day says its date and values, arrow keys move between days with one tab stop, and a table has the same numbers. At 390 px the heatmap scrolls in its own box, starting at today.
       Each half shows on its own when the other cannot be read. No chart library.
+      Also export three small cards for the island page, from the same answer: a month calendar with the focus minutes of each day, the last seven days with the streak
+      (GET /api/planner/v1/habits), and the XP or focus minutes of this week by weekday. ISL-05 places them.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
     done_when: "A student reads the last year by day and by topic in both languages with mouse, touch, keyboard and screen reader; and tests cover no study at all, a leap day, the change of year, topics without a title, and either source that cannot be read."
@@ -131,7 +133,7 @@ tasks:
     srs: [FR-GAM-01, PRV-01]
     adrs: [ADR-0059, ADR-0056]
     description: >
-      (1) The menu entry becomes the island, /city redirects to /island in both languages, and the island page links to map, progress and the waiting review. Remove the city page and its feature
+      (1) The menu entry becomes the island, /city redirects to /island in both languages, and the island page links to map, progress and the waiting review, and shows the cards of ISL-04 beside the island (below it on a phone). Remove the city page and its feature
       folder, but keep a place for achievements on the progress page or beside it.
       (2) The engine sends city.level.changed for the level of the island (previousLevel and level, once per level, only for the current week) and no longer for the city. Until the contract step the engine
       still fills the city tables. A migration sets the filter of its subscription to notifications_events to level 7, and the notification text and link speak of the finished island.
