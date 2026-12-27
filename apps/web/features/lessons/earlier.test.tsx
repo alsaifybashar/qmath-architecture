@@ -30,6 +30,13 @@ let root: Root;
 let requests: string[];
 /** Where the page is: the top of every element, in a window 800 px high. */
 let top: number;
+/** What the page watches the end of the lesson with; the browser calls it at first and when the end comes into view or leaves it. */
+let watching: Set<() => void>;
+const moveTo = (at: number) =>
+  act(async () => {
+    top = at;
+    for (const callback of [...watching]) callback();
+  });
 
 const text = () => window.document.body.textContent;
 const section = () => window.document.querySelector('.qm-earlier');
@@ -72,6 +79,18 @@ beforeEach(() => {
   window = new Window({ url: 'https://app.example/en/courses/C/lessons/L1', width: 320, height: 800 });
   requests = [];
   top = 2000;
+  watching = new Set();
+  class Observer {
+    constructor(private readonly callback: () => void) {}
+    observe() {
+      watching.add(this.callback);
+      queueMicrotask(this.callback);
+    }
+    disconnect() {
+      watching.delete(this.callback);
+    }
+  }
+  Object.assign(window, { IntersectionObserver: Observer });
   window.HTMLElement.prototype.getBoundingClientRect = () => new window.DOMRect(0, top, 100, 0);
   vi.stubGlobal('window', window);
   vi.stubGlobal('document', window.document);
@@ -172,17 +191,38 @@ describe('questions from the lessons before this one', { timeout: 30_000 }, () =
   it.each([
     ['in view', 700],
     ['above the window', -50],
-  ])('is not added any more when the end of the lesson is %s', async (_name, at) => {
+  ])('waits while the end of the lesson is %s, and comes once it is below the window', async (_name, at) => {
     let answer: (r: Response) => void = () => undefined;
     await open([() => new Promise<Response>((done) => (answer = done)), ask(2)], 2);
     await until(() => expect(read(2)).toEqual([1]));
     top = at;
     answer(Response.json({ lessonId: 'L1', title: 'x', body: ask(1) }));
-    await settle();
-    top = 2000;
-    await settle();
-    expect(read(2)).toEqual([1]);
+    await until(() => expect(watching.size).toBe(1));
+    await moveTo(at);
     expect(section()).toBeNull();
+    // The exercises arrive and push the end down.
+    await moveTo(1500);
+    expect(asked()).toEqual(['Question 1?']);
+    expect(watching.size).toBe(0);
+    await moveTo(at);
+    expect(asked()).toEqual(['Question 1?']);
+  });
+
+  it('is never added when the end of the lesson stays in view, and stops watching when the student leaves', async () => {
+    top = 700;
+    await open([ask(1), ask(2)], 2);
+    await until(() => expect(watching.size).toBe(1));
+    await moveTo(600);
+    expect(section()).toBeNull();
+    await act(async () => root.render(null));
+    expect(watching.size).toBe(0);
+  });
+
+  it('sends a link to a heading to the lesson of the question', async () => {
+    await open([':::question Why `<a href="#x">`?\n[proof](#h-Proof) [all](/en/courses)\n:::', PLAIN], 2);
+    await until(() => expect(section()).not.toBeNull());
+    expect([...(section()?.querySelectorAll('details a') ?? [])].map((a) => a.getAttribute('href'))).toEqual(['/en/courses/C/lessons/L1#h-Proof', '/en/courses']);
+    expect(asked()).toEqual(['Why <a href="#x">?']);
   });
 
   it('keeps the question, its open answer and the focus when progress arrives', async () => {

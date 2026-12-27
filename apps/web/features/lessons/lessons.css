@@ -375,7 +375,8 @@ span.qm-mark-open::before {
   margin-bottom: 0;
 }
 
-.qm-earlier a {
+/* The link to the lesson, not a link that the author wrote in a question. */
+.qm-earlier > div > a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;

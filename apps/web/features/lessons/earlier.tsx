@@ -1,6 +1,7 @@
 'use client';
 
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { Locale } from '../../i18n/config';
 import { isLesson, lessonHref, loadBundle, type Outline, type OutlineLesson } from './bundles';
 import { lessonMessages } from './messages';
@@ -27,7 +28,8 @@ async function findQuestions(outline: Outline, lessonId: string, locale: Locale,
     if (file.state !== 'ok') continue;
     const questions = questionBlocks(file.data.body, locale);
     const question = questions[Math.floor(Math.random() * questions.length)];
-    if (question) found.push({ lesson, html: { __html: question.html } });
+    // A link to a heading is meant for the question's own lesson. Text never holds a raw `<`.
+    if (question) found.push({ lesson, html: { __html: question.html.replaceAll('<a href="#', `<a href="${lessonHref(locale, outline.courseId, lesson.lessonId)}#`) } });
   }
   return found;
 }
@@ -67,15 +69,27 @@ function Questions({ locale, outline, lessonId }: Props) {
   const place = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
+    let observer: IntersectionObserver | undefined;
     findQuestions(outline, lessonId, locale, () => live).then(
       (found) => {
-        // With the end of the lesson in view, or above it, the section would push "Mark as done" away from the student.
-        if (live && place.current && place.current.getBoundingClientRect().top >= window.innerHeight) setQuestions(found);
+        if (!live || !place.current || found.length === 0) return;
+        // With the end of the lesson in view, or above it, the section would push "Mark as done" away from the student. So it waits
+        // until the end is below the window. The margin makes a place above the window count as in view: a jump from there is seen.
+        observer = new window.IntersectionObserver(
+          () => {
+            if (!place.current || place.current.getBoundingClientRect().top < window.innerHeight) return;
+            observer?.disconnect();
+            flushSync(() => setQuestions(found));
+          },
+          { rootMargin: '1000000px 0px 0px' },
+        );
+        observer.observe(place.current);
       },
       () => undefined,
     );
     return () => {
       live = false;
+      observer?.disconnect();
     };
   }, [outline, lessonId, locale]);
   // Without questions the empty element still tells where the lesson ends.
