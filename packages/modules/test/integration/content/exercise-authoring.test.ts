@@ -46,7 +46,7 @@ describe.skipIf(url === undefined)('exercise authoring (ADR-0049) against Postgr
       expect(v2.rows.map((r) => [r.item_id, r.locale])).toEqual(
         [id, exam.itemId].sort().flatMap((item) => [[item, 'en'], [item, 'sv']]),
       );
-      expect(v2.rows.find((r) => r.item_id === id && r.locale === 'sv')?.body).toEqual({ markdown: stem.sv, stem: stem.sv, type: 'numeric', lessonId: other.itemId, position: 4 });
+      expect(v2.rows.find((r) => r.item_id === id && r.locale === 'sv')?.body).toEqual({ markdown: stem.sv, stem: stem.sv, type: 'numeric', lessonId: other.itemId, position: 4, topicIds: [TOPIC] });
       expect(await cms.getItem(author, id)).toMatchObject({ position: 0 });
 
       const stored: string[] = [];

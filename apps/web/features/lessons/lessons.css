@@ -310,17 +310,18 @@ span.qm-mark-open::before {
 
   /*
    * A fraction reaches a little below its cell, which would make the table scroll up and down too. The room around the table
-   * keeps it whole, and the margins take it back. The class twice: more than the last margin in a formula or an answer.
+   * keeps it whole, and the margins take it back, but not below, where a scrollbar can be. The class twice: more than the last
+   * margin in a formula.
    */
   .qm-lesson-body.qm-lesson-body table {
     display: block;
-    margin: -0.5em;
+    margin: -0.5em -0.5em 0.5em;
     padding: 0.5em;
     overflow: auto hidden;
   }
 
   .qm-lesson-body.qm-lesson-body table + table {
-    margin-top: -1em;
+    margin-top: 0;
   }
 
   /*
@@ -361,7 +362,9 @@ span.qm-mark-open::before {
   font-weight: 500;
 }
 
+/* Above the room around a table that comes first in the answer, which would take the press. */
 .qm-question summary {
+  position: relative;
   width: fit-content;
   padding-block: 0.625rem;
   color: var(--qm-accent);
@@ -370,6 +373,18 @@ span.qm-mark-open::before {
 
 .qm-question details > :last-child {
   margin-bottom: 0;
+}
+
+/* The link to the lesson, not a link that the author wrote in a question. */
+.qm-earlier > div > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+
+.qm-earlier .qm-question {
+  margin-bottom: var(--qm-space-1);
 }
 
 .qm-math-error {
