@@ -11,6 +11,8 @@ let root: Root;
 let draws: number;
 /** The version of the question that exams and content have, and that its hint names. */
 let version: number;
+/** A submit waits for it. */
+let gate: Promise<void> | undefined;
 const section = () => document.querySelector('.qm-exercise') as HTMLElement;
 const button = (name: string) => [...section().querySelectorAll('button')].find((b) => b.textContent === name);
 const hints = () => [...section().querySelectorAll('.qm-exercise-hint')].map((h) => h.textContent);
@@ -30,9 +32,11 @@ beforeEach(() => {
   localStorage.clear();
   draws = 0;
   version = 1;
+  gate = undefined;
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.includes('/exercise-draws')) return Response.json({ items: [{ exerciseId: 'E', draw: `${version}.${++draws}`, stem: `Number ${draws}` }] });
     if (url.includes('/content/v1/exercises')) return Response.json({ items: [{ exerciseId: 'E', type: 'numeric', stem: '', randomNumbers: true, hints: [`Of version ${version}`] }] });
+    if (init?.method === 'POST') await gate;
     if (init?.method === 'POST' && !String(init.body).includes(`"${version}.`)) return Response.json({ code: 'CONFLICT', extra: { draw: `${version}.${++draws}`, stem: `Number ${draws}` } }, { status: 409 });
     if (init?.method === 'POST') return Response.json({ exerciseId: 'E', status: 'GRADED', correct: true, solution: 'S', draw: `${version}.${draws}`, stem: `Number ${draws}` });
     return Response.json({ items: [] });
@@ -88,6 +92,27 @@ describe('hints', () => {
     expect(hints()).toEqual([]);
     await click('Show hint 1 of 1');
     expect(hints()).toEqual([expect.stringMatching(/^Hint 1Of version 2/)]);
+  });
+
+  it('hand the focus to the new question when they go away while an answer is sent, and only then', async () => {
+    for (const reading of [true, false]) {
+      version = 1;
+      await mount({ stem: '', randomNumbers: true, hints: ['Of version 1'] });
+      await type();
+      version = 2;
+      let answer = () => {};
+      gate = new Promise((resolve) => (answer = resolve));
+      if (!reading) button(m.check)?.focus();
+      await act(async () => button(m.check)?.click());
+      if (reading) await act(async () => button('Show hint 1 of 1')?.click());
+      expect(hints()).toHaveLength(Number(reading));
+      answer();
+      await settle();
+      expect(section().textContent).toContain(m.changed);
+      expect(document.activeElement?.className === 'qm-exercise-text').toBe(reading);
+      if (reading) await act(async () => root.unmount());
+      if (reading) document.body.replaceChildren();
+    }
   });
 
   it('stay open when the student asks for new numbers', async () => {

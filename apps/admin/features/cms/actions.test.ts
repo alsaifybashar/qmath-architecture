@@ -467,7 +467,7 @@ describe('saveQuestion', () => {
 
   it('saves nothing from a page without the fields for hints', async () => {
     const { hintEn1: _, ...old } = fields;
-    await expect(saveQuestion({}, form({ ...old, questionId: ID }))).resolves.toEqual({ error: 'PAGE_OUTDATED' });
+    await expect(saveQuestion({}, form({ ...old, questionId: ID }))).resolves.toEqual({ error: 'PAGE_OUTDATED', errors: [{ path: expect.stringMatching(/^This page is from before an update.*reload the page/) }] });
     expect(calls).toEqual([]);
   });
 
