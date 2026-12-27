@@ -1,6 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import './progress/progress.css';
+import { isAvailable } from '../../components/shell/client-config';
+import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { topicsById } from '../dashboard/api';
@@ -9,12 +12,20 @@ import { NextStep } from '../dashboard/next-step';
 import { useReloadOnRestore } from '../exams/use-reload-on-restore';
 import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
+import type { Habits } from '../planner/api';
 import { useTopicLessons } from '../search/topic-lessons';
+import { archiveMessages } from './archive/messages';
+import { ReviewLink } from './archive/review-link';
+import { mapHref } from './archive/weeks';
 import { DailyGoal } from './focus/goal';
 import { loadIsland, useStudy } from './focus/store';
 import { FocusTimer } from './focus/timer';
 import { MAX_LEVEL, daysLeft, lastDay, layoutOf, weekNumber, type Island } from './layout';
 import { islandMessages, type IslandMessages } from './messages';
+import { MonthCard, StreakCard, WeekCard } from './progress/cards';
+import type { Progress } from './progress/days';
+import { progressMessages } from './progress/messages';
+import { useAnswer } from './progress/use-answer';
 import { Stage } from './stage';
 
 /** Where the student works on a topic: its practice, or its first lesson when it has no exercises. */
@@ -32,7 +43,7 @@ function WorkLink({ work, title, className }: { work: Work | undefined; title: s
 }
 
 /** Below the island: the level, how far it is to the next one and how long the week lasts. */
-function Progress({ island, m }: { island: Island; m: IslandMessages }) {
+function WeekProgress({ island, m }: { island: Island; m: IslandMessages }) {
   const { weekStart, level, xp, xpPerLevel, today } = island;
   const top = level >= MAX_LEVEL;
   const since = xp - (level - 1) * xpPerLevel;
@@ -62,7 +73,19 @@ export function IslandPage({ locale }: { locale: Locale }) {
   const onBroken = useCallback(() => setBroken(true), []);
   const catalog = useBundle(catalogPath(locale), isCatalog);
 
+  const statuses = useModuleStatuses();
+  const settled = useConfigSettled();
+  // New XP or focus time changes the numbers of the cards too.
+  const version = island && `${island.today.date} ${island.today.xp} ${island.today.focusMin}`;
+  const { answer: progress, again: progressAgain } = useAnswer<Progress>('/gamification/v1/progress', island !== undefined, version);
+  const { answer: habits, again: habitsAgain } = useAnswer<Habits>('/planner/v1/habits', island !== undefined && settled && isAvailable(statuses, 'planner'), version);
+
   useEffect(() => void loadIsland(), []);
+  // A card that could not be read has no button: it is tried again with each new report of the island.
+  useEffect(() => {
+    if (progress === 'failed') progressAgain();
+    if (habits === 'failed') habitsAgain();
+  }, [island]);
   // Back from practice shows the new XP.
   useReloadOnRestore();
 
@@ -108,7 +131,7 @@ export function IslandPage({ locale }: { locale: Locale }) {
         ) : (
           <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={setChosen} onLevel={setShownLevel} onBroken={onBroken} m={m} />
         )}
-        <Progress island={island} m={m} />
+        <WeekProgress island={island} m={m} />
         {broken || topics.length === 0 ? null : (
           <div className="qm-panel qm-island-chosen">
             <p role="status">
@@ -124,8 +147,13 @@ export function IslandPage({ locale }: { locale: Locale }) {
           </div>
         )}
       </div>
-      {/* Two columns of cards beside the island. A new card is one more section in either. */}
+      {/* Cards on both sides of the island; one below the other on a phone. A new card is one more section in either. */}
       <div className="qm-island-side qm-island-right">
+        <ReviewLink week={island.reviewWeek} locale={locale} />
+        <p className="qm-actions">
+          <a href={mapHref(locale)}>{archiveMessages(locale).mapHeading}</a>
+          <a href={`/${locale}/island/progress`}>{progressMessages(locale).heading}</a>
+        </p>
         {topics.length === 0 ? null : (
           <section className="qm-card">
             <h2>{m.landmarks}</h2>
@@ -174,6 +202,12 @@ export function IslandPage({ locale }: { locale: Locale }) {
             ))}
           </ul>
         </section>
+      </div>
+      {/* Each card is left out when its numbers cannot be read; the page is complete without them. */}
+      <div className="qm-island-side qm-island-right qm-island-days">
+        {typeof progress === 'object' ? <WeekCard days={progress.days} today={today.date} locale={locale} /> : null}
+        {typeof habits === 'object' ? <StreakCard habits={habits} today={today.date} locale={locale} /> : null}
+        {typeof progress === 'object' ? <MonthCard days={progress.days} today={today.date} locale={locale} /> : null}
       </div>
     </div>
   );

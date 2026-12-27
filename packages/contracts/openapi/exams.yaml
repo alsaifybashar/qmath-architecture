@@ -106,6 +106,20 @@ paths:
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
         '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/mistakes:
+    get:
+      operationId: listMistakes
+      summary: The exercises whose newest graded attempt of the caller was wrong, newest first
+      description: Each item is that attempt. An attempt that waits for its grade, or got none, does not take an exercise off the list; a right one does. Unpublished exercises are left out, and premium ones without a premium entitlement.
+      x-qmath-auth: student+tier
+      parameters:
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+      responses:
+        '200': { description: Wrong attempts, content: { application/json: { schema: { $ref: '#/components/schemas/MistakePage' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/exam-templates:
     get:
       operationId: listExamTemplates
@@ -329,6 +343,19 @@ components:
       required: [items, nextCursor]
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/Attempt' } }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
+    Mistake:
+      allOf:
+        - { $ref: '#/components/schemas/Attempt' }
+        - type: object
+          required: [topicIds]
+          properties:
+            topicIds: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: The topics of the exercise. }
+    MistakePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Mistake' } }
         nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
     ExamTemplate:
       type: object

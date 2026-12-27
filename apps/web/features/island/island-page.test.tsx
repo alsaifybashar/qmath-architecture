@@ -6,8 +6,10 @@ import { parseClientConfig } from '../../components/shell/client-config';
 import { shellMessages } from '../../components/shell/messages';
 import { ModuleStatusContext } from '../../components/shell/module-status';
 import Page from '../../app/[locale]/(app)/island/page';
+import { archiveMessages } from './archive/messages';
 import type { Island } from './layout';
 import { islandMessages } from './messages';
+import { progressMessages } from './progress/messages';
 
 const three = vi.hoisted(() => ({
   fails: false,
@@ -48,6 +50,7 @@ const search = { lessons: [{ lessonId: 'L1', courseId: 'C', title: 'About sets',
 describe('the island page', () => {
   let root: Root;
   let answer: () => Response;
+  let cards: Record<string, () => Response>;
   const text = () => document.body.textContent;
   const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent === name);
   const press = (name: string) => act(async () => button(name)?.click());
@@ -63,11 +66,15 @@ describe('the island page', () => {
     vi.clearAllMocks();
     three.fails = false;
     answer = () => Response.json(week);
+    cards = {
+      '/api/gamification/v1/progress': () => Response.json({ days: [{ date: '2027-01-06', xp: 22, focusMin: 30 }], topics: [] }),
+      '/api/planner/v1/habits': () => Response.json({ days: [{ date: '2027-01-06', active: true }], currentStreak: 1, longestStreak: 1 }),
+    };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/gamification/v1/island') return answer();
       if (url.endsWith('/catalog.json')) return Response.json({ locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics }] });
       if (url.endsWith('/search.json')) return Response.json(search);
-      return new Response(null, { status: 404 });
+      return cards[url]?.() ?? new Response(null, { status: 404 });
     }));
     document.body.innerHTML = '<div></div>';
     root = createRoot(document.body.firstElementChild as Element);
@@ -149,6 +156,43 @@ describe('the island page', () => {
     expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 1 }));
     await vi.waitFor(() => act(async () => expect(document.querySelectorAll('.qm-island-side a.qm-button')).toHaveLength(1)), 5_000);
   }, 10_000);
+
+  it.each(['en', 'sv'] as const)('links to the map and to progress, and to the review only when one waits (%s)', async (locale) => {
+    const a = archiveMessages(locale);
+    const linked = () => [...document.querySelectorAll('.qm-island-right .qm-actions a')].map((l) => [l.getAttribute('href'), l.textContent]);
+    const always = [[`/${locale}/island/map`, a.mapHeading], [`/${locale}/island/progress`, progressMessages(locale).heading]];
+    await show(locale);
+    expect(linked()).toEqual(always);
+    await act(async () => root.unmount());
+    root = createRoot(document.body.firstElementChild as Element);
+    answer = () => Response.json({ ...week, reviewWeek: '2026-12-28' });
+    await show(locale);
+    expect(linked()).toEqual([[`/${locale}/island/review/2026-12-28`, a.openReview], ...always]);
+  });
+
+  it('shows the cards of the days, and each one only when its numbers can be read', async () => {
+    const m = progressMessages('en');
+    const headings = () => [...document.querySelectorAll('.qm-island-days h2')].map((h) => h.textContent);
+    const fresh = async (modules?: object) => {
+      await act(async () => root.unmount());
+      root = createRoot(document.body.firstElementChild as Element);
+      await show('en', modules);
+    };
+    await show();
+    expect(headings()).toEqual([m.thisWeek, m.lastSevenDays, 'January 2027']);
+    const { '/api/planner/v1/habits': habits, '/api/gamification/v1/progress': progress } = cards;
+    cards = { '/api/planner/v1/habits': habits as () => Response };
+    await fresh();
+    expect(headings()).toEqual([m.lastSevenDays]);
+    cards = { '/api/gamification/v1/progress': progress as () => Response };
+    await fresh();
+    expect(headings()).toEqual([m.thisWeek, 'January 2027']);
+    expect(text()).toContain(islandMessages('en').landmarks);
+    vi.mocked(fetch).mockClear();
+    await fresh({ planner: { maintenance: true } });
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain('/api/planner/v1/habits');
+    expect(headings()).toEqual([m.thisWeek, 'January 2027']);
+  });
 
   it('says that the highest level is reached', async () => {
     answer = () => Response.json({ ...week, xp: 400, level: 7 });

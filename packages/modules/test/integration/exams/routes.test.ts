@@ -495,6 +495,7 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
         () => call(api.listExerciseAttempts, '', { token: t, params: p }),
         () => call(api.getExerciseAttempt, '', { token: t, params: p }),
         () => call(api.listLatestLessonExerciseAttempts, '', { token: t, params: p }),
+        () => call(api.listMistakes, '/mistakes', { token: t }),
       ];
       for (const route of calls) await expect(route()).rejects.toMatchObject({ status: 503, code: 'MAINTENANCE' });
       const health = await call(api.getHealth, '/health');

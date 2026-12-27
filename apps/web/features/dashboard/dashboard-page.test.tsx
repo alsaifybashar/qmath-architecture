@@ -55,6 +55,15 @@ describe('the next step on the dashboard', () => {
     expect(html({ next: rec('R1') })).not.toContain(m.findingNext);
   });
 
+  it.each([loaded, 'failed', 'maintenance'] as const)('leads to the mistakes, also without the adaptive module', (dashboard) => {
+    expect(html({ dashboard })).toContain(`<a href="/en/mistakes">${m.toMistakes}</a>`);
+  });
+
+  it('shows the link to the mistakes only when the cards above it are there, or late', () => {
+    expect(html({ dashboard: undefined })).not.toContain(m.toMistakes);
+    expect(html({ dashboard: undefined, slow: true })).toContain(m.toMistakes);
+  });
+
   it('is there with the adaptive module down', () => {
     const page = html({ dashboard: 'failed' });
     expect(page).toContain(m.hidden);

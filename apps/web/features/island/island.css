@@ -254,20 +254,25 @@
 /* The island in the middle, cards on both sides. */
 @media (min-width: 72rem) {
   .qm-island {
-    grid-template-columns: 18rem minmax(0, 1fr) 22rem;
+    grid-template: auto 1fr / 18rem minmax(0, 1fr) 22rem;
   }
 
   .qm-island-main {
     grid-column: 2;
-    grid-row: 1;
+    grid-row: 1 / span 2;
   }
 
   .qm-island-side {
     grid-column: 1;
-    grid-row: 1;
+    grid-row: 1 / span 2;
   }
 
   .qm-island-right {
     grid-column: 3;
+    grid-row: 1;
+  }
+
+  .qm-island-days {
+    grid-row: 2;
   }
 }

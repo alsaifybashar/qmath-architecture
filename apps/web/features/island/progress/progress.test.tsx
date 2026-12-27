@@ -16,6 +16,11 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/en/island/progress', no
 
 const PROGRESS = '/api/gamification/v1/progress';
 const MASTERY = '/api/adaptive/v1/mastery';
+const ACHIEVEMENTS = '/api/gamification/v1/achievements';
+const achievements = [
+  { achievementId: 'A1', title: { en: 'First lesson', sv: 'Första lektionen' }, progress: { current: 3, target: 1 }, unlockedAt: '2028-02-28T23:30:00Z' },
+  { achievementId: 'A2', title: { en: '50 exercises', sv: '50 övningar' }, progress: { current: 12, target: 50 }, unlockedAt: null },
+];
 const days = [
   { date: '2027-12-31', xp: 40, focusMin: 25 },
   { date: '2028-01-01', xp: 0, focusMin: 90 },
@@ -62,7 +67,7 @@ describe('the progress page', () => {
   beforeEach(() => {
     // A Wednesday, the day after a leap day. In Stockholm it is already 1 March.
     vi.useFakeTimers({ now: new Date('2028-02-29T23:30:00Z'), toFake: ['Date'] });
-    answers = { [PROGRESS]: () => Response.json({ days, topics }), [MASTERY]: () => Response.json({ items }) };
+    answers = { [PROGRESS]: () => Response.json({ days, topics }), [MASTERY]: () => Response.json({ items }), [ACHIEVEMENTS]: () => Response.json({ items: achievements }) };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url.endsWith('/catalog.json')) return Response.json({ locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Derivatives' }] }] });
       return answers[url]?.() ?? new Response(null, { status: 404 });
@@ -127,7 +132,7 @@ describe('the progress page', () => {
 
   it('says what to do when there is no study at all', async () => {
     const m = progressMessages('en');
-    answers = { [PROGRESS]: () => Response.json({ days: [], topics: [] }), [MASTERY]: () => Response.json({ items: [] }) };
+    answers = { [PROGRESS]: () => Response.json({ days: [], topics: [] }), [MASTERY]: () => Response.json({ items: [] }), [ACHIEVEMENTS]: () => Response.json({ items: [] }) };
     await show();
     for (const part of [m.noStudy, m.noTopics, m.noStrength]) expect(text()).toContain(part);
     expect(document.querySelector('table')).toBeNull();
@@ -148,7 +153,22 @@ describe('the progress page', () => {
     expect(rows(m.strengthHeading)).toHaveLength(3);
   });
 
-  it('says that it loads again, and only the newest answer counts', async () => {
+  it.each(['en', 'sv'] as const)('has the achievements, unlocked and on the way, and says when they are missing (%s)', async (locale) => {
+    const m = progressMessages(locale);
+    await show(locale);
+    expect([...rows(m.achievementsHeading)].map((r) => r.textContent)).toEqual([
+      `${locale === 'en' ? 'First lesson' : 'Första lektionen'}${m.unlocked}${locale === 'en' ? 'Feb 29, 2028' : '29 feb. 2028'}`,
+      `${locale === 'en' ? '50 exercises' : '50 övningar'}${m.countOf(12, 50)}`,
+    ]);
+    await act(async () => root.unmount());
+    root = createRoot(document.body.firstElementChild as Element);
+    answers[ACHIEVEMENTS] = () => new Response(null, { status: 500 });
+    await show(locale);
+    expect(text()).toContain(m.achievementsFailed);
+    expect(rows(m.topicsHeading)).toHaveLength(2);
+  });
+
+  it('loads once for two presses, keeps the focus, and can fail and be tried again', async () => {
     const m = progressMessages('en');
     const good = answers[MASTERY];
     answers[MASTERY] = () => new Response(null, { status: 500 });
@@ -157,16 +177,19 @@ describe('the progress page', () => {
     vi.mocked(fetch).mockImplementation(() => new Promise((resolve) => waiting.push(resolve)));
     const again = all('button').find((b) => b.textContent === islandMessages('en').retry);
     again?.focus();
-    await act(async () => {
-      again?.click();
-      again?.click();
-    });
+    await act(async () => again?.click());
+    await act(async () => again?.click());
     expect(text()).toContain(m.loading);
     expect(text()).not.toContain(m.strengthFailed);
     expect(document.activeElement).toBe(again);
+    expect(again?.getAttribute('aria-disabled')).toBe('true');
+    expect(waiting).toHaveLength(1);
+    await act(async () => waiting[0]?.(new Response(null, { status: 500 })));
+    expect(text()).toContain(m.strengthFailed);
+    expect(document.activeElement).toBe(again);
+    await act(async () => again?.click());
     expect(waiting).toHaveLength(2);
     await act(async () => waiting[1]?.(good?.() as Response));
-    await act(async () => waiting[0]?.(new Response(null, { status: 500 })));
     expect(rows(m.strengthHeading)).toHaveLength(3);
     expect(text()).not.toContain(m.strengthFailed);
   });
@@ -183,11 +206,12 @@ describe('the progress page', () => {
     await show('en', { gamification: { maintenance: true } });
     expect(text()).toContain(shellMessages('en').maintenanceHeading);
     expect(rows(m.strengthHeading)).toHaveLength(3);
-    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain(PROGRESS);
+    const asked = vi.mocked(fetch).mock.calls.map(([url]) => url);
+    for (const url of [PROGRESS, ACHIEVEMENTS]) expect(asked).not.toContain(url);
   });
 
   it('asks a signed-out visitor once to sign in', async () => {
-    answers = { [PROGRESS]: () => new Response(null, { status: 401 }), [MASTERY]: () => new Response(null, { status: 401 }) };
+    answers = { [PROGRESS]: () => new Response(null, { status: 401 }), [MASTERY]: () => new Response(null, { status: 401 }), [ACHIEVEMENTS]: () => new Response(null, { status: 401 }) };
     await show();
     expect(all('a[href^="/en/sign-in"]')).toHaveLength(1);
     expect(document.querySelector('[role="grid"]')).toBeNull();

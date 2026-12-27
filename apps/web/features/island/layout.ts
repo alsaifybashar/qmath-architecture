@@ -110,8 +110,10 @@ export function layoutOf({ biome, topics, weekStart }: Pick<Island, 'biome' | 't
   const theme = BIOMES[biome];
   const objects: IslandObject[] = [];
   const build = (kind: Building['kind'], degrees: number, distance: number, size: number) => objects.push({ kind, id: kind, size, ...polar(radius, degrees, distance) });
-  objects.push({ kind: 'house', id: 'house', size: 0.8, scale: 0.8 + level * 0.05, level, ...polar(radius, 215, 0.3) });
-  objects.push({ kind: theme.peak, id: 'peak', size: 0.95, height: 0.85 + level * 0.16, ...polar(radius, 280, 0.68) });
+  const scale = 0.8 + level * 0.05;
+  // Up to its eaves, and from level 4 to the end of its wing.
+  objects.push({ kind: 'house', id: 'house', size: scale * (level >= 4 ? 1.2 : 0.9), scale, level, ...polar(radius, 215, 0.3) });
+  objects.push({ kind: theme.peak, id: 'peak', size: 1.05, height: 0.85 + level * 0.16, ...polar(radius, 280, 0.68) });
   if (level >= 2) build('camp', 70, 0.16, 0.4);
   if (level >= 4) objects.push({ kind: 'house', id: 'cabin', size: 0.5, scale: 0.6, level: 1, ...polar(radius, 245, 0.8) });
   // Towards the near corner of the sea, where there is room for the boat.
