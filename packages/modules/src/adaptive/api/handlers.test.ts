@@ -1,6 +1,6 @@
 import { MaintenanceChecker, createIdempotencyRunner, problems } from '@qmath/server';
 import type { HttpResult, IdempotencyRecord, IdempotencyStore } from '@qmath/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeDb } from '../../fake-db.test-helper.js';
 import { contractErrors } from './contract.test-helper.js';
 import { createAdaptiveApi } from './handlers.js';
@@ -16,8 +16,10 @@ const recRow = { recommendation_id: REC, item_type: 'lesson', item_id: ITEM, rea
 
 type Responder = (text: string, values: readonly unknown[]) => unknown[] | Error | undefined;
 
-function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined } = {}) {
+function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined; order?: readonly string[] | Error | Promise<string[]> } = {}) {
   const { db, calls } = fakeDb((text, values) => respond(text, values) ?? []);
+  const orderReads: string[] = [];
+  const errors: unknown[][] = [];
   const records = new Map<string, IdempotencyRecord>();
   const store: IdempotencyStore = {
     claim: async (key, record) => {
@@ -41,12 +43,18 @@ function setup(respond: Responder = () => [], options: { maintenance?: boolean; 
       return claims;
     },
     accessToken: async () => ('token' in options ? options.token : 'jwt'),
+    exerciseOrder: async (courseId) => {
+      orderReads.push(courseId);
+      if (options.order instanceof Error) throw options.order;
+      return options.order ?? [];
+    },
+    onError: (...args) => void errors.push(args),
     configured: () => true,
     version: 'abc123',
     now: () => Date.parse('2026-12-12T10:00:00Z'),
     random: () => 0,
   };
-  return { api: createAdaptiveApi(deps), calls };
+  return { api: createAdaptiveApi(deps), calls, orderReads, errors };
 }
 
 async function call<P>(
@@ -225,6 +233,52 @@ describe('POST /v1/practice-sets', () => {
     expect(calls.some((q) => q.text.includes('tier_projection'))).toBe(false);
     expect(calls.find((q) => q.text.includes('topic_items'))).toMatchObject({ actor: { kind: 'system' }, values: [COURSE, null] });
     expect(calls.find((q) => q.text.includes('attempted_exercises'))).toMatchObject({ actor: { kind: 'student' }, values: [USER] });
+  });
+
+  it('takes new exercises in the order of the course, and by ID with the error reported when that cannot be read', async () => {
+    const unmet: Responder = (text, values) => (text.includes('adaptive.mastery') ? [] : world()(text, values));
+    const pick = async (order: readonly string[] | Error) => {
+      const { api, orderReads, errors } = setup(unmet, { order });
+      const { result } = await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, size: 5 } });
+      expect(orderReads).toEqual([COURSE]);
+      return { itemIds: (result?.body as { itemIds: string[] } | undefined)?.itemIds, errors };
+    };
+    expect(await pick([ITEM, REC])).toEqual({ itemIds: [ITEM, REC], errors: [] });
+    const down = new Error('content is down');
+    expect(await pick(down)).toEqual({ itemIds: [REC, ITEM], errors: [[down, 'corr-0001-test']] });
+  });
+
+  it('goes on by ID after 1.5 s without the order of the course, also when that read fails later', async () => {
+    vi.useFakeTimers();
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      let fail: (error: Error) => void = () => undefined;
+      const failsLate = new Promise<string[]>((_, reject) => (fail = reject));
+      for (const order of [new Promise<string[]>(() => undefined), failsLate]) {
+        const { api, errors } = setup((text, values) => (text.includes('adaptive.mastery') ? [] : world()(text, values)), { order });
+        let settled = false;
+        const answer = call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, size: 5 } }).finally(() => (settled = true));
+        await vi.advanceTimersByTimeAsync(1_400);
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(200);
+        expect((await answer).result?.body).toEqual({ itemIds: [REC, ITEM], unattemptedCount: 2 });
+        expect(errors).toEqual([[expect.objectContaining({ message: 'the course order took longer than 1500 ms' }), 'corr-0001-test']]);
+      }
+      vi.useRealTimers();
+      fail(new Error('content is down'));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([{ topicId: TOPIC }, { focus: 'mixed' }])('does not read the order of the course for %o', async (choice) => {
+    const { api, orderReads } = setup(world());
+    expect((await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, ...choice } })).result?.status).toBe(200);
+    expect(orderReads).toEqual([]);
   });
 
   it('puts exercises never attempted first and counts them', async () => {

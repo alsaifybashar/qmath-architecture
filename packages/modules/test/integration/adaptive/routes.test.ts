@@ -16,12 +16,19 @@ const COURSE = id(1);
 const [T1, T2, T3] = [id(11), id(12), id(13)];
 const [E1, E2, L1, E3] = [id(21), id(22), id(23), id(24)];
 
+/** A lesson that was recommended before the static outline alone decided the next one. */
+const storedLesson = (owner: pg.Client, userId: string) =>
+  owner.query(
+    `insert into adaptive.recommendations (recommendation_id, user_id, item_type, item_id, reason_code, rank) values ($1, $2, 'lesson', $3, 'NEXT_LESSON', 1)`,
+    [id(30), userId, L1],
+  );
+
 const claimsOf = (token: string) => JSON.parse(Buffer.from(token.split('.')[1] as string, 'base64url').toString()) as Record<string, unknown>;
 
 /**
  * Drives the real engine through the consumer: a course with three exercises and a lesson, one wrong answer on T1 and two
- * right answers on T2, a streak, then the nightly reconciliation. Result: T1 weak, T2 strong, recommendations E3
- * (WEAK_TOPIC, the exercise on T1 not attempted yet) then L1 (NEXT_LESSON).
+ * right answers on T2, a streak, then the nightly reconciliation. Result: T1 weak, T2 strong, and one recommendation: E3
+ * (WEAK_TOPIC, the exercise on T1 not attempted yet).
  */
 async function seed(owner: pg.Client, db: ModuleDb, student: SignedIn, atMs = NOW_MS) {
   const { consume } = consumerFor(db, NOW_MS);
@@ -94,10 +101,7 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       const recs = await call(api.listRecommendations, '/recommendations', { token: t });
       expect(contractErrors('RecommendationList', recs.body)).toEqual([]);
       const items = (recs.body as { items: { recommendationId: string; id: string; reasonCode: string; reason: object }[] }).items;
-      expect(items.map((r) => [r.id, r.reasonCode])).toEqual([
-        [E3, 'WEAK_TOPIC'],
-        [L1, 'NEXT_LESSON'],
-      ]);
+      expect(items.map((r) => [r.id, r.reasonCode])).toEqual([[E3, 'WEAK_TOPIC']]);
       expect(items[0]?.reason).toEqual({ en: expect.any(String), sv: expect.any(String) });
 
       const all = await call(api.getMastery, '/mastery', { token: t });
@@ -127,7 +131,8 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       }
 
       // Dismiss for good, then snooze: both hide the item, and a later re-rank does not bring E3 back.
-      const [weak, lesson] = items as [(typeof items)[0], (typeof items)[0]];
+      await storedLesson(owner, a.uid);
+      const [weak, lesson] = [items[0] as (typeof items)[0], { recommendationId: id(30) }];
       const dismiss = (recommendationId: string, body: object, key?: string) =>
         call(api.dismissRecommendation, `/recommendations/${recommendationId}/dismiss`, { token: t, body, params: { recommendationId }, ...(key ? { key } : {}) });
       const dismissed = await dismiss(weak.recommendationId, {}, id(32));
@@ -187,10 +192,19 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
 
       expect((await owner.query('select 1 from adaptive.recommendations where user_id = $1 and item_id = $2', [a.uid, E3])).rows).toHaveLength(1);
-      expect((await call(api.getDashboard, '/dashboard', { token })).body).toMatchObject({ topRecommendation: { id: L1, courseId: COURSE } });
-      expect((await call(api.listRecommendations, '/recommendations', { token })).body).toMatchObject({ items: [{ id: L1 }] });
+      expect((await call(api.getDashboard, '/dashboard', { token })).body).not.toHaveProperty('topRecommendation');
+      expect((await call(api.listRecommendations, '/recommendations', { token })).body).toEqual({ items: [] });
       const set = await call(api.createPracticeSet, '/practice-sets', { token, body: { courseId: COURSE, size: 2, focus: 'weak' } });
       expect(set.body).toEqual({ itemIds: [E1, E2], unattemptedCount: 0 });
+
+      // A stored lesson still opens until the student's next activity ranks again.
+      await storedLesson(owner, a.uid);
+      const stored = (await call(api.getDashboard, '/dashboard', { token })).body;
+      expect(contractErrors('Dashboard', stored)).toEqual([]);
+      expect(stored).toMatchObject({ topRecommendation: { id: L1, courseId: COURSE } });
+      await send(owner, event('exercise.attempted', { userId: a.uid, exerciseId: E1, lessonId: L1, topicIds: [T1], attemptNo: 2, score: 1, maxScore: 1, correct: true }));
+      expect((await consume()).body).toMatchObject({ handled: 1, failed: 0 });
+      expect((await call(api.listRecommendations, '/recommendations', { token })).body).toEqual({ items: [] });
     } finally {
       await rollback();
     }
