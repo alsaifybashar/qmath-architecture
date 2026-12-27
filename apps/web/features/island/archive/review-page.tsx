@@ -1,0 +1,223 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SignInPrompt, loadFailure } from '../../../components/shell/sign-in-prompt';
+import type { Locale } from '../../../i18n/config';
+import { dashboardApi, topicsById, type Topics } from '../../dashboard/api';
+import { dashboardMessages } from '../../dashboard/messages';
+import { call } from '../../exercises/api';
+import { catalogPath, coursesHref, isCatalog } from '../../lessons/bundles';
+import { useBundle } from '../../lessons/use-bundle';
+import { layoutOf } from '../layout';
+import { islandMessages, type IslandMessages } from '../messages';
+import { Stage } from '../stage';
+import { archiveMessages, type ArchiveMessages } from './messages';
+import { isOver, mapHref, toRepeat, weekName, type IslandReview, type TopicMastery } from './weeks';
+
+const LOAD_MS = 10_000;
+
+interface StepProps {
+  review: IslandReview;
+  topics: (IslandReview['topics'][number] & { title: string })[];
+  m: IslandMessages;
+  a: ArchiveMessages;
+}
+
+function Finished({ review: { island, topics: studied }, topics, m, a }: StepProps) {
+  const [shown, setShown] = useState(island.level);
+  const [chosen, setChosen] = useState<string>();
+  const [broken, setBroken] = useState(false);
+  const onBroken = useCallback(() => setBroken(true), []);
+  const layout = useMemo(() => layoutOf({ ...island, topics: studied }, shown), [island, studied, shown]);
+  const words = useMemo(() => ({ ...m, scene: a.scene, levelNow: m.level }), [m, a]);
+  return (
+    <>
+      {broken ? (
+        <p role="status" className="qm-notice">
+          {a.noScene}
+        </p>
+      ) : (
+        <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={setChosen} onLevel={setShown} onBroken={onBroken} m={words} />
+      )}
+      <p>
+        <strong>
+          {m.level(island.level)}, {a.xp(island.xp)}
+        </strong>
+        <br />
+        {a.finished}
+      </p>
+    </>
+  );
+}
+
+/** Only what there was: a line with a zero would be a reproach. */
+function Did({ review: { island, bySource }, topics, m, a }: StepProps) {
+  const focus = bySource.find((s) => s.source === 'focus.session');
+  const lines = [
+    ...bySource.flatMap(({ source, count, xp }) => {
+      const text = a.did[source]?.(count);
+      return text === undefined ? [] : [{ id: source, text, xp }];
+    }),
+    ...(island.focusMin > 0 ? [{ id: 'focus', text: `${a.focus}: ${a.minutes(island.focusMin)}`, xp: focus?.xp ?? 0 }] : []),
+  ];
+  return (
+    <>
+      <ul className="qm-island-list">
+        {lines.map(({ id, text, xp }) => (
+          <li key={id}>
+            <strong>{text}</strong>
+            <span>{a.xp(xp)}</span>
+          </li>
+        ))}
+      </ul>
+      {topics.length === 0 ? null : (
+        <>
+          <h3>{a.topics}</h3>
+          <ul className="qm-island-list">
+            {topics.map((t) => (
+              <li key={t.topicId}>
+                <strong>{t.title}</strong>
+                <span>
+                  {a.xp(t.xp)}
+                  {t.strong ? <span className="qm-island-strong"> · {m.strong}</span> : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function Repeat({ mastery, listed, locale, m, a }: { mastery: readonly TopicMastery[] | 'failed' | undefined; listed: Topics | 'failed' | undefined; locale: Locale; m: IslandMessages; a: ArchiveMessages }) {
+  const topics = mastery === 'failed' || listed === 'failed' ? 'failed' : mastery && listed && toRepeat(mastery, listed, locale);
+  if (!topics) return <p role="status">{a.repeatLoading}</p>;
+  if (topics === 'failed' || topics.length === 0) {
+    return (
+      <>
+        <p role="status">{topics === 'failed' ? a.repeatFailed : a.repeatNone}</p>
+        <p>
+          <a href={coursesHref(locale)}>{a.toCourses}</a>
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <p>{a.repeat}</p>
+      <ul className="qm-island-list">
+        {topics.map((t) => (
+          <li key={t.topicId}>
+            <strong>{t.title}</strong>
+            <a href={t.href} aria-label={`${m.practise}: ${t.title}`}>
+              {m.practise}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** Three short steps about a finished week, from `GET /api/gamification/v1/islands/{weekStart}`. Each one can be opened at once. */
+export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: string }) {
+  const m = islandMessages(locale);
+  const a = archiveMessages(locale);
+  const d = dashboardMessages(locale);
+  const path = `/gamification/v1/islands/${encodeURIComponent(weekStart)}`;
+  const [review, setReview] = useState<IslandReview | 'signedOut' | 'failed' | 'unknown'>();
+  const [mastery, setMastery] = useState<readonly TopicMastery[] | 'failed'>();
+  const [step, setStep] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const marked = useRef(false);
+  const catalog = useBundle(catalogPath(locale), isCatalog);
+  const listed = useMemo(() => (catalog.state === 'ok' ? topicsById(catalog.data) : catalog.state === 'loading' ? undefined : 'failed'), [catalog]);
+
+  const load = useCallback(() => {
+    setReview(undefined);
+    void call<IslandReview>(path, { signal: AbortSignal.timeout(LOAD_MS) }).then((r) => {
+      if (r.ok) setReview(isOver(r.body.island.weekStart) ? r.body : 'unknown');
+      else setReview(r.problem.status === 404 || r.problem.status === 400 ? 'unknown' : loadFailure(r.problem.status));
+    });
+  }, [path]);
+  useEffect(load, [load]);
+  useEffect(() => {
+    void dashboardApi.mastery().then((r) => setMastery(r.ok && Array.isArray(r.body?.items) ? r.body.items : 'failed'));
+  }, []);
+
+  const open = (to: number) => {
+    setStep(to);
+    // The step is new content: a screen reader reads on from its heading, and a phone starts at its top.
+    requestAnimationFrame(() => heading.current?.focus());
+    if (to < 2 || marked.current) return;
+    marked.current = true;
+    // The student may leave at once. When it fails, the link to this review stays on the island page.
+    void fetch(`/api${path}/review`, { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => undefined);
+  };
+
+  if (review === undefined) return <p role="status">{a.reviewLoading}</p>;
+  if (review === 'signedOut') return <SignInPrompt locale={locale} />;
+  const toMap = (
+    <a className={step === 2 ? 'qm-button' : undefined} href={mapHref(locale)}>
+      {a.toMap}
+    </a>
+  );
+  if (review === 'unknown') {
+    return (
+      <div className="qm-card">
+        <p role="status">{a.unknownWeek}</p>
+        <p className="qm-actions">{toMap}</p>
+      </div>
+    );
+  }
+  if (review === 'failed') {
+    return (
+      <div className="qm-notice">
+        <p role="status">{a.reviewFailed}</p>
+        <button type="button" onClick={load}>
+          {m.retry}
+        </button>
+      </div>
+    );
+  }
+
+  const topics = review.topics.map((t, i) => ({ ...t, title: (listed instanceof Map ? listed.get(t.topicId)?.title : undefined) ?? d.topic(i + 1) }));
+  const props = { review, topics, m, a };
+  const names = [a.finishedStep, a.didStep, a.repeatStep];
+  return (
+    <div className="qm-review">
+      <p className="qm-island-week">{weekName(weekStart, locale, m)}</p>
+      <nav aria-label={a.steps}>
+        <ol>
+          {names.map((name, i) => (
+            <li key={name}>
+              <button type="button" aria-label={a.step(i + 1, name)} title={name} aria-current={i === step ? 'step' : undefined} onClick={() => open(i)}>
+                {i + 1}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <section className="qm-card" aria-labelledby="review-step">
+        <h2 id="review-step" ref={heading} tabIndex={-1}>
+          {names[step]}
+        </h2>
+        {step === 0 ? <Finished {...props} /> : step === 1 ? <Did {...props} /> : <Repeat mastery={mastery} listed={listed} locale={locale} m={m} a={a} />}
+        <p className="qm-actions">
+          {step === 0 ? null : (
+            <button type="button" onClick={() => open(step - 1)}>
+              {a.back}
+            </button>
+          )}
+          {step === 2 ? null : (
+            <button type="button" className="qm-button" onClick={() => open(step + 1)}>
+              {a.next}
+            </button>
+          )}
+          {toMap}
+        </p>
+      </section>
+    </div>
+  );
+}
