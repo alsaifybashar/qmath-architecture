@@ -102,9 +102,9 @@ const FURTHER_ON = 0.2;
 const MIN_SIZE_FURTHER_ON = 10;
 
 /**
- * Picks `size` exercises, those never attempted before all others (ADR-0055). `weak` takes the new ones by `inCourseOrder`, or
- * on one topic those whose weakest topic has the lowest mastery. After them come the repeats: what went wrong, then the
- * rest, each the longest ago first. When more new ones exist than fit, the last places go to random ones from further on
+ * Picks `size` exercises, those never attempted before all others (ADR-0055). `weak` takes the new ones by `inCourseOrder`. On
+ * one topic, those that also cover a weaker topic come last: "Study next" can lead with a topic that a weaker one builds on.
+ * After them come the repeats: what went wrong, then the rest, each the longest ago first. When more new ones exist than fit, the last places go to random ones from further on
  * (`FURTHER_ON`). `mixed` takes half by the lowest mastery and fills the rest at random. Ties and the
  * random half use `random` (0 ≤ x < 1). `order` is the course's exercises in the order of its outline, as far as it is known.
  */
@@ -131,7 +131,8 @@ export function selectPracticeItems(
     return [...scored.slice(0, half), ...shuffled(scored.slice(half))].slice(0, size).map((s) => s.id);
   }
   const unseen = scored.filter((s) => s.seen === 0);
-  const fresh = topicId === undefined ? inCourseOrder(unseen, mastery, order) : unseen;
+  const asked = topicId === undefined ? undefined : (mastery.get(topicId) ?? PRIOR);
+  const fresh = asked === undefined ? inCourseOrder(unseen, mastery, order) : [...unseen.filter((s) => s.score >= asked), ...unseen.filter((s) => s.score < asked)];
   if (fresh.length > size && size >= MIN_SIZE_FURTHER_ON) {
     const first = size - Math.floor(size * FURTHER_ON);
     return [...fresh.slice(0, first), ...shuffled(fresh.slice(first))].slice(0, size).map((s) => s.id);
