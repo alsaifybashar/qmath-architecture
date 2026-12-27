@@ -157,9 +157,9 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     setFocusText((n) => n + 1);
   }
 
-  // After the new question is on the page. The pressed button has gone with the old one, so the focus is on the body, unless the student has moved on.
+  // After the new question is on the page. The focus is then on the body, or in Safari on the page's main element, unless the student has moved on.
   useEffect(() => {
-    if (focusText > 0 && document.activeElement === document.body) text.current?.focus();
+    if (focusText > 0 && document.activeElement?.contains(text.current)) text.current?.focus();
   }, [focusText]);
 
   function follow(attemptId: string) {

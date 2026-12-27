@@ -169,10 +169,11 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
       const answered = (status: string, draw: number | null) =>
         owner.query("insert into exams.exercise_attempts (attempt_id, user_id, exercise_id, question_version, answer, status, draw) values ($1, $2, $3, 1, '1', $4, $5)", [ulid(), ulid(), exercise.itemId, status, draw]);
       await answered('GRADED', 1);
-      await answered('GRADING_DEFERRED', null);
       expect(await rows(waiting)).toEqual([]);
+      // One from before the exercise got random numbers counts too.
+      await answered('GRADING_DEFERRED', null);
       await answered('GRADING_DEFERRED', 2);
-      expect(await rows(waiting)).toEqual([{ answers: '1', oldest: expect.anything() }]);
+      expect(await rows(waiting)).toEqual([{ answers: '2', oldest: expect.anything() }]);
 
       await owner.query('delete from exams.attempts');
       expect(await rows(running)).toEqual([]);
