@@ -1,0 +1,345 @@
+/* The page, and the three cards that the island page can show. */
+.qm-progress {
+  display: grid;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.qm-progress > * {
+  min-width: 0;
+}
+
+.qm-progress .qm-panel {
+  padding: clamp(1.25rem, 2vw, 1.75rem);
+}
+
+.qm-progress-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.qm-progress-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-4) 3rem;
+  margin: 0 0 var(--qm-space-6);
+}
+
+.qm-progress-totals dt {
+  color: var(--qm-muted);
+}
+
+.qm-progress-totals dd {
+  margin: 0;
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+
+.qm-progress-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2);
+  margin-bottom: var(--qm-space-4);
+}
+
+.qm-progress-switch button[aria-pressed='true'] {
+  background: var(--qm-primary);
+  color: var(--qm-primary-text);
+}
+
+/* Scrolls by itself, so the page never moves sideways. The padding leaves room for the outline of a day. */
+.qm-progress-scroll {
+  overflow-x: auto;
+  padding: var(--qm-space-1) var(--qm-space-1) var(--qm-space-3) 0;
+  scroll-padding-left: 3rem;
+}
+
+.qm-progress-heat,
+.qm-progress-heat [role='grid'] {
+  display: grid;
+  gap: 3px;
+}
+
+.qm-progress-heat {
+  --qm-day: 21px;
+  min-width: max-content;
+}
+
+.qm-progress-week {
+  display: grid;
+  grid-template-columns: 2.5rem repeat(53, minmax(var(--qm-day), 1fr));
+  gap: 3px;
+  align-items: center;
+}
+
+.qm-progress-week > :not([role]) {
+  width: 0;
+  color: var(--qm-muted);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+/* The name of a month that begins at the right edge goes to the left. */
+.qm-progress-week > :not([role]):nth-last-child(-n + 2) {
+  justify-self: end;
+  width: auto;
+}
+
+.qm-progress-week > :first-child:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  place-self: stretch;
+  width: auto;
+  background: #111413;
+  /* Covers the gaps too. */
+  box-shadow: 0 0 0 3px #111413;
+}
+
+.qm-progress [data-step] {
+  display: inline-grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: var(--qm-track);
+  cursor: pointer;
+}
+
+/* More is larger as well as brighter. */
+.qm-progress [data-step]::before {
+  content: '';
+  width: var(--qm-step, 0);
+  aspect-ratio: 1;
+  background: color-mix(in srgb, var(--qm-accent) var(--qm-step, 0%), #7a5a3a);
+  forced-color-adjust: none;
+}
+
+.qm-progress [data-step='1'] {
+  --qm-step: 40%;
+}
+
+.qm-progress [data-step='2'] {
+  --qm-step: 60%;
+}
+
+.qm-progress [data-step='3'] {
+  --qm-step: 80%;
+}
+
+.qm-progress [data-step='4'] {
+  --qm-step: 100%;
+}
+
+.qm-progress [role='gridcell'][aria-selected='true'] {
+  outline: 2px solid var(--qm-text);
+}
+
+.qm-progress [role='gridcell']:focus-visible {
+  outline: 3px solid var(--qm-text);
+  outline-offset: 1px;
+}
+
+.qm-progress-chosen {
+  min-height: 1.55em;
+  margin-block: var(--qm-space-3);
+}
+
+.qm-progress-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-1) var(--qm-space-4);
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-progress-legend > span {
+  display: inline-flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+}
+
+.qm-progress-legend [data-step] {
+  width: 1.125rem;
+  cursor: auto;
+}
+
+.qm-progress summary {
+  padding-block: 0.625rem;
+  cursor: pointer;
+}
+
+.qm-progress details table {
+  border-collapse: collapse;
+}
+
+.qm-progress details caption {
+  color: var(--qm-muted);
+  text-align: left;
+}
+
+.qm-progress details :is(th, td) {
+  padding: var(--qm-space-2) var(--qm-space-4) var(--qm-space-2) 0;
+  border-bottom: 1px solid var(--qm-hairline);
+  text-align: left;
+}
+
+/* One set of columns for all topics, as wide as their longest text. */
+.qm-progress-topics {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--qm-space-4) var(--qm-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-progress-topics li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  row-gap: var(--qm-space-1);
+  align-items: center;
+}
+
+.qm-progress-topics strong {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.qm-progress-topics span {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-progress-topics progress + span {
+  color: inherit;
+  text-align: right;
+}
+
+.qm-progress-topics progress {
+  width: 100%;
+}
+
+.qm-progress-topics [data-strong='true'] {
+  --qm-meter: var(--qm-good);
+}
+
+.qm-progress-month::first-letter {
+  text-transform: uppercase;
+}
+
+.qm-progress-calendar {
+  width: 100%;
+  border-spacing: 2px;
+  table-layout: fixed;
+}
+
+.qm-progress-calendar caption {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+  text-align: left;
+}
+
+.qm-progress-calendar th {
+  overflow: hidden;
+  color: var(--qm-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.qm-progress-calendar td {
+  height: 2.75rem;
+  padding: 2px;
+  border-radius: 3px;
+  background: var(--qm-track);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  text-align: center;
+  vertical-align: top;
+}
+
+.qm-progress-calendar td:empty {
+  background: none;
+}
+
+.qm-progress-calendar [aria-current] {
+  outline: 2px solid var(--qm-text);
+}
+
+.qm-progress-calendar strong {
+  display: block;
+  color: var(--qm-accent);
+}
+
+.qm-progress-seven {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--qm-space-1);
+  margin: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  text-align: center;
+  list-style: none;
+}
+
+.qm-progress-seven li {
+  position: relative;
+  display: grid;
+  gap: var(--qm-space-1);
+}
+
+.qm-progress-mark {
+  display: grid;
+  place-items: center;
+  height: 2rem;
+  border: 1px solid var(--qm-hairline);
+  border-radius: 3px;
+}
+
+.qm-progress-mark[data-active='true'] {
+  border-color: var(--qm-accent);
+  background: var(--qm-accent);
+  color: var(--qm-accent-text);
+}
+
+/* Up to 5rem of bar, under its number. */
+.qm-progress-bar {
+  display: grid;
+  grid-template-rows: auto 5rem;
+}
+
+.qm-progress-bar > span {
+  align-self: end;
+  width: 60%;
+  min-height: 1px;
+  margin-inline: auto;
+  border-radius: 3px 3px 0 0;
+  background: var(--qm-accent);
+  forced-color-adjust: none;
+}
+
+/* 20 segments do not fit in the short bars of a phone. */
+@media (max-width: 39.99rem) {
+  .qm-progress-topics progress {
+    mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%);
+  }
+}
+
+@media (min-width: 72rem) {
+  .qm-progress {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .qm-progress-year {
+    grid-column: 1 / -1;
+  }
+
+  /* The whole year fits. */
+  .qm-progress-heat {
+    --qm-day: 14px;
+  }
+}
