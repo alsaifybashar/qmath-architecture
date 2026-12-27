@@ -22,21 +22,19 @@ describe('appendProgress', () => {
 describe('rankRecommendations', () => {
   const TODAY = '2026-12-13';
   const LATER = '2026-12-14';
-  const ex = (itemId: string, ...topicIds: string[]) => ({ itemId, itemType: 'exercise', topicIds });
-  const lesson = (itemId: string, ...topicIds: string[]) => ({ itemId, itemType: 'lesson', topicIds });
+  const ex = (itemId: string, ...topicIds: string[]) => ({ itemId, topicIds });
 
-  it('ranks weak topics first (weakest first), then a lesson on an unmet topic, then a review that is due', () => {
+  it('ranks weak topics first (weakest first), then a review that is due', () => {
     const topics = [
       { topicId: 'T2', mastery: 0.35, reviewOn: LATER },
       { topicId: 'T1', mastery: 0.1, reviewOn: LATER },
       { topicId: 'T3', mastery: 0.9, reviewOn: TODAY },
       { topicId: 'T4', mastery: 0.9, reviewOn: LATER },
     ];
-    const items = [ex('E1', 'T1'), ex('E2', 'T2'), ex('E3', 'T3'), ex('E4', 'T4'), lesson('L1', 'T1'), lesson('L5', 'T5')];
+    const items = [ex('E1', 'T1'), ex('E2', 'T2'), ex('E3', 'T3'), ex('E4', 'T4'), ex('E5', 'T5')];
     expect(rankRecommendations(topics, items, new Set(), new Set(), TODAY)).toEqual([
       { itemType: 'exercise', itemId: 'E1', reasonCode: 'WEAK_TOPIC', topicId: 'T1' },
       { itemType: 'exercise', itemId: 'E2', reasonCode: 'WEAK_TOPIC', topicId: 'T2' },
-      { itemType: 'lesson', itemId: 'L5', reasonCode: 'NEXT_LESSON' },
       { itemType: 'exercise', itemId: 'E3', reasonCode: 'REVIEW_DUE', topicId: 'T3' },
     ]);
   });
@@ -48,11 +46,11 @@ describe('rankRecommendations', () => {
     expect(rankRecommendations(topics, items, new Set(), new Set(), TODAY).map((r) => r.itemId)).toEqual(['E1', 'E3']);
   });
 
-  it('gives a weak topic only an exercise not attempted yet, and none when all are, so a new lesson comes up', () => {
+  it('gives a weak topic only an exercise not attempted yet, and none when all are', () => {
     const topics = [{ topicId: 'T1', mastery: 0.1, reviewOn: LATER }];
-    const items = [ex('E1', 'T1'), ex('E2', 'T1'), lesson('L5', 'T5')];
-    expect(rankRecommendations(topics, items, new Set(), new Set(['E1']), TODAY).map((r) => r.itemId)).toEqual(['E2', 'L5']);
-    expect(rankRecommendations(topics, items, new Set(), new Set(['E1', 'E2']), TODAY).map((r) => r.reasonCode)).toEqual(['NEXT_LESSON']);
+    const items = [ex('E1', 'T1'), ex('E2', 'T1')];
+    expect(rankRecommendations(topics, items, new Set(), new Set(['E1']), TODAY).map((r) => r.itemId)).toEqual(['E2']);
+    expect(rankRecommendations(topics, items, new Set(), new Set(['E1', 'E2']), TODAY)).toEqual([]);
   });
 
   it('reviews with a new exercise when there is one, else repeats one', () => {
@@ -62,12 +60,10 @@ describe('rankRecommendations', () => {
     expect(rankRecommendations(topics, items, new Set(), new Set(['E1', 'E2']), TODAY)).toMatchObject([{ itemId: 'E1', reasonCode: 'REVIEW_DUE' }]);
   });
 
-  it('caps the list and offers at most three new lessons', () => {
+  it('caps the list', () => {
     const topics = Array.from({ length: 20 }, (_, i) => ({ topicId: `W${String(i).padStart(2, '0')}`, mastery: 0.1, reviewOn: LATER }));
     const items = topics.map((t) => ex(`E${t.topicId}`, t.topicId));
     expect(rankRecommendations(topics, items, new Set(), new Set(), TODAY)).toHaveLength(MAX_RECOMMENDATIONS);
-    const lessons = Array.from({ length: 6 }, (_, i) => lesson(`L${i}`, `N${i}`));
-    expect(rankRecommendations([], lessons, new Set(), new Set(), TODAY).map((r) => r.itemId)).toEqual(['L0', 'L1', 'L2']);
   });
 
   it('returns nothing without content', () => {

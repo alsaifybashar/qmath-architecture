@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { FocusDock } from '../../features/island/focus/dock';
 import type { Locale } from '../../i18n/config';
 import { isAvailable } from './client-config';
 import type { ShellMessages } from './messages';
@@ -31,6 +32,7 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
   useEffect(() => (inbox ? watchUnread(setUnread) : undefined), [inbox, pathname]);
 
   return (
+    <>
     <nav aria-label={messages.mainNav} className="qm-app-nav">
       <ul>
         {SECTIONS.filter(({ module }) => listed(module)).map(({ key, module }) => (
@@ -55,5 +57,7 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
         </li>
       </ul>
     </nav>
+    <FocusDock locale={locale} />
+    </>
   );
 }
