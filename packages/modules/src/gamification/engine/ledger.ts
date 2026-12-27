@@ -1,7 +1,9 @@
+import type { EventData } from '@qmath/contracts/events';
 import type { Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
-import { DEFAULT_GOAL, biomeOf, focusXp, selfReportedMax, stockholmDate, weekStart } from '../domain/island.js';
+import { DEFAULT_GOAL, biomeOf, focusXp, islandLevel, selfReportedMax, stockholmDate, weekStart } from '../domain/island.js';
 import type { FocusRow } from '../domain/island.js';
+import { emitCityLevelChanged } from '../events/producers.js';
 import * as repo from '../repo/island-repo.js';
 import { POINTS } from './rules.js';
 import type { Credit } from './rules.js';
@@ -43,11 +45,19 @@ export async function pay(tx: Sql, study: Study, credit: Credit): Promise<{ poin
   return (await insert(tx, study, `${credit.id}:${week}`, credit, POINTS.repeat)) ? { points: POINTS.repeat, first: false } : undefined;
 }
 
-/** Adds XP to the island of the week of `study.day`, which is created with the first XP. */
-export async function growIsland(tx: Sql, study: Study, points: number): Promise<void> {
-  if (points === 0) return;
-  const week = weekStart(study.day);
-  await repo.grow(tx, study.userId, week, biomeOf(study.userId, week), await perLevel(tx, study), points);
+/**
+ * Adds XP to the island of the week of `study.day`, which is created with the first XP. Returns the new level when it went
+ * up, for this week only: late work can still raise a finished island, but that is no news. Call under `repo.lock`.
+ */
+export async function growIsland(tx: Sql, study: Study, points: number): Promise<EventData<'city.level.changed'> | undefined> {
+  if (points === 0) return undefined;
+  const { userId, day, now } = study;
+  const week = weekStart(day);
+  const goal = await perLevel(tx, study);
+  const before = (await repo.island(tx, userId, week))?.xp ?? 0;
+  await repo.grow(tx, userId, week, biomeOf(userId, week), goal, points);
+  const [previousLevel, level] = [islandLevel(before, goal), islandLevel(before + points, goal)];
+  return level > previousLevel && week === weekStart(stockholmDate(now)) ? { userId, previousLevel, level } : undefined;
 }
 
 /** Closes an open focus session at `now` or at its end, whichever is first, and pays for it. Call under `repo.lock`. */
@@ -65,6 +75,8 @@ export async function settleFocus(tx: Sql, userId: string, session: FocusRow, no
     selfReported: true,
     ...(session.topic_id === null ? {} : { topics: [session.topic_id] }),
   });
-  await growIsland(tx, study, paid?.points ?? 0);
+  const levelChanged = await growIsland(tx, study, paid?.points ?? 0);
+  // The routes that settle a session do not pass their correlation ID, so the event starts a new one.
+  if (levelChanged) await emitCityLevelChanged(tx, levelChanged, { correlationId: ulid(now) });
   return { minutes, xp: paid?.points ?? 0 };
 }

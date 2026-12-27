@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import CityRoute from '../../app/[locale]/(app)/city/page';
 import { LOCALES } from '../../i18n/config';
 import { isAvailable, isOff, maintenanceMessage, parseClientConfig } from './client-config';
 import { shellMessages } from './messages';
@@ -40,6 +41,17 @@ describe('parseClientConfig', () => {
 });
 
 describe('sections', () => {
+  it('has the island and no city, and marks it on its pages below too', () => {
+    expect(SECTIONS.map((s) => s.key)).toEqual(['dashboard', 'courses', 'exams', 'planner', 'tutor', 'island', 'inbox']);
+    expect(LOCALES.map((l) => shellMessages(l).sections.island)).toEqual(['Island', 'Ön']);
+    expect(isCurrentSection('/sv/island/progress', 'sv', 'island')).toBe(true);
+  });
+
+  it.each(LOCALES)('leads an old link to the city to the island (%s)', async (locale) => {
+    const digest = await CityRoute({ params: Promise.resolve({ locale }) }).catch((e: { digest?: string }) => e.digest);
+    expect(digest).toContain(`;/${locale}/island;`);
+  });
+
   it('links every section under the locale and marks the current one', () => {
     expect(sectionHref('sv', 'exams')).toBe('/sv/exams');
     expect(isCurrentSection('/sv/exams', 'sv', 'exams')).toBe(true);

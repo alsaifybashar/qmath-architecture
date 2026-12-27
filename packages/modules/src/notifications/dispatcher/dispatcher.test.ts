@@ -61,6 +61,16 @@ describe('templates', () => {
     expect(templates['user.created'](data, meta).link).toBe('/courses');
     const updated = eventFixtures['recommendation.updated'];
     expect(templates['recommendation.updated'](updated.data, updated.meta).link).toBe('/dashboard');
+    const unlocked = eventFixtures['achievement.unlocked'];
+    expect(templates['achievement.unlocked'](unlocked.data, unlocked.meta).link).toBe('/island/progress');
+  });
+
+  it('tell of the finished island and link to it', () => {
+    const { data, meta } = eventFixtures['city.level.changed'];
+    expect(templates['city.level.changed']({ ...data, level: 7 }, meta)).toMatchObject({
+      title: { en: 'Your island is complete', sv: 'Din ö är färdigbyggd' },
+      link: '/island',
+    });
   });
 
   it('never put a host in a link: the app adds the language', () => {

@@ -59,7 +59,7 @@ const REVIEW = '/api/gamification/v1/islands/2026-12-14';
 
 describe('the finished islands', () => {
   let root: Root;
-  let answers: Record<string, () => Response>;
+  let answers: Record<string, () => Response | Promise<Response>>;
   const fetched = vi.fn();
   const text = () => document.body.textContent;
   const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent === name);
@@ -165,6 +165,29 @@ describe('the finished islands', () => {
       await press(a.step(3, a.repeatStep));
       expect(text()).toContain(a.repeatUnlisted);
       expect(text()).not.toContain(a.repeatNone);
+    });
+
+    it('waits for the lessons before it names topics, so that the list does not move', async () => {
+      const a = archiveMessages('en');
+      const file = '/content/v1/en/search.json';
+      const lessons = answers[file];
+      let arrive = (_: Response): void => undefined;
+      answers[file] = () => new Promise((resolve) => (arrive = resolve));
+      await showReview();
+      await press(a.step(3, a.repeatStep));
+      expect(text()).toContain(a.repeatLoading);
+      expect(text()).not.toContain(a.repeatUnlisted);
+      expect(links()).toEqual([]);
+      await act(async () => arrive((await lessons?.()) as Response));
+      expect(links()).toHaveLength(3);
+    });
+
+    it('goes on without the lessons when they cannot be read', async () => {
+      const a = archiveMessages('en');
+      answers['/content/v1/en/search.json'] = () => new Response(null, { status: 500 });
+      await showReview();
+      await press(a.step(3, a.repeatStep));
+      expect(hrefs()).toEqual(['/en/practice/C/T4', '/en/practice/C/T5', '/en/practice/C/T1']);
     });
 
     it('does not hold up a review that cannot be saved', async () => {

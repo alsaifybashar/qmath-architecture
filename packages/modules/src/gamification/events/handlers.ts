@@ -8,17 +8,18 @@ import { emitAchievementUnlocked, emitCityLevelChanged, emitErasureCompleted, em
 /** Writes one object to the private `gdpr-exports` Storage bucket, replacing any object at `key`. */
 export type WriteExportPart = (key: string, body: string) => Promise<void>;
 
-/** The study events that grow the city (README §5.9). */
+/** The study events that grow the island (README §5.9). */
 export type StudyEvent = ConsumedEvent<'lesson.completed' | 'exercise.attempted' | 'exam.graded' | 'planner.item.completed' | 'study.streak.updated' | 'profile.mastery.updated'>;
 
 /** What one study event changed, for the events gamification publishes. */
 export interface CityOutcome {
   unlocked: EventData<'achievement.unlocked'>[];
+  /** Of the island of this week. */
   levelChanged?: EventData<'city.level.changed'>;
 }
 
 /**
- * The gamification engine (GAM-03): awards points once per `meta.eventId` (the ledger), grows the city and advances
+ * The gamification engine (GAM-03): awards points once per credited thing (the ledger), grows the island and advances
  * achievements, on the handler's `tx`.
  */
 export interface CityEngine {
@@ -38,7 +39,7 @@ const cause = (meta: { correlationId: string; eventId: string }) => ({ correlati
  * written to `gamification.outbox` in that same transaction.
  */
 export function gamificationEventHandlers(deps: GamificationHandlerDeps): EventHandlers {
-  // A replay still grows the city but emits neither event, so notifications never pushes because of a replay.
+  // A replay still grows the island but emits neither event, so notifications never pushes because of a replay.
   // shortcut: adaptive and analytics miss an unlock that only a replay applied; carry the replay marker through the outbox if they need it.
   const study = async (event: StudyEvent, { tx, sideEffects }: HandlerContext) => {
     const outcome = await deps.engine.apply(tx, event);
@@ -48,7 +49,7 @@ export function gamificationEventHandlers(deps: GamificationHandlerDeps): EventH
   };
 
   return {
-    // Seeds an empty level-1 city; a redelivery or a city already created by a placement changes nothing.
+    // Seeds an empty level-1 city until the contract step of ADR-0059; a redelivery or a city already created by a placement changes nothing.
     'user.created': async (event, { tx }) => {
       await tx.query('insert into gamification.cities (user_id) values ($1) on conflict (user_id) do nothing', [event.data.userId]);
     },

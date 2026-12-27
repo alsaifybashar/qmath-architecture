@@ -266,17 +266,17 @@ test.describe('full chain: import → review → publish → lesson → exam →
     await see(student).toHaveURL(resultUrl);
   });
 
-  test('student: the dashboard shows the strengths and study day at once, and the city the points', async () => {
+  test('student: the dashboard shows the strengths and study day at once, and the progress page the XP', async () => {
     await expect(async () => {
       await pump(stack);
       await student.goto('/en/dashboard');
       await expect(student.getByRole('progressbar', { name: EXERCISES[0]?.topic ?? '', exact: true })).toBeVisible();
       await expect(student.getByRole('region', { name: 'Study habits' })).toContainText('1 day');
-      await student.goto('/en/city');
+      await student.goto('/en/island/progress');
       // gamification/engine/rules.ts: a lesson 10, an exercise 3, a passed exam 30, 20 for each of two first-time achievements, a strong topic 15.
       const { items } = (await (await student.request.get('/api/adaptive/v1/mastery')).json()) as { items: { mastery: number }[] };
       const strong = items.filter((t) => t.mastery >= 0.7).length;
-      await expect(student.getByText(`${10 + 3 * EXERCISES.length + 30 + 2 * 20 + 15 * strong} points in total`)).toBeVisible();
+      await expect(student.getByRole('region', { name: 'The last year' })).toContainText(`XP${10 + 3 * EXERCISES.length + 30 + 2 * 20 + 15 * strong}Focus time`);
     }).toPass(SETTLE);
   });
 
