@@ -56,6 +56,8 @@ export interface IslandMessages {
   startFailed: string;
   close: string;
   endFailed: string;
+  /** The time is up, and the server did not answer. */
+  stuck: string;
   goalHeading: string;
   goalXp: (xp: number) => string;
   goalNote: string;
@@ -132,6 +134,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     close: 'Close',
     startFailed: 'The timer could not be started. Try again.',
     endFailed: 'The session could not be ended. Try again, or let it end by itself.',
+    stuck: 'Time is up, but your XP cannot be shown right now. The session is not lost.',
     goalHeading: 'Daily goal',
     goalXp: (xp) => `${xp} XP a day`,
     goalNote: 'A new goal counts from the next island.',
@@ -205,6 +208,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     close: 'Stäng',
     startFailed: 'Timern kunde inte startas. Försök igen.',
     endFailed: 'Passet kunde inte avslutas. Försök igen, eller låt det sluta av sig självt.',
+    stuck: 'Tiden är ute, men dina XP kan inte visas just nu. Passet är inte förlorat.',
     goalHeading: 'Dagligt mål',
     goalXp: (xp) => `${xp} XP per dag`,
     goalNote: 'Ett nytt mål gäller från nästa ö.',

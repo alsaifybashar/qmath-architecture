@@ -8,7 +8,7 @@ import { formatClock } from '../../exams/clock';
 import { Contained } from '../../exercises/contained';
 import { islandMessages } from '../messages';
 import './focus.css';
-import { closeResult, openStudy, reopenStudy, resultText, stopXp, useSecondsLeft, useStudy } from './store';
+import { closeResult, loadIsland, reopenStudy, resultText, stopXp, useSecondsLeft, useStudy } from './store';
 
 /**
  * In a corner of every page of the app: the clock of a running focus session, what it gave, and the XP after a right
@@ -36,7 +36,7 @@ function Dock({ locale }: { locale: Locale }) {
       if (document.visibilityState === 'visible') void reopenStudy();
     };
     document.addEventListener('visibilitychange', back);
-    void openStudy();
+    void loadIsland();
     return () => document.removeEventListener('visibilitychange', back);
   }, []);
   useEffect(() => stopXp, [pathname]);

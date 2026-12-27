@@ -42,6 +42,8 @@ let start: () => Response;
 let date: number | undefined;
 let asked: string[];
 let user: string | undefined;
+let noMe: boolean;
+const ME = 'GET /api/profile/v1/me';
 const count = (request: string) => asked.filter((a) => a === request).length;
 const ISLAND = 'GET /api/gamification/v1/island';
 
@@ -75,7 +77,7 @@ const reload = async (page: ReactNode) => {
   await leave();
   await show(page);
 };
-const Dashboard = () => <DashboardPage locale="en" dashboard="failed" next={null} slow={false} busy={false} catalog={{ state: 'loading' }} onLater={() => {}} />;
+const Dashboard = ({ owner = 'U1' }: { owner?: string | undefined }) => <DashboardPage locale="en" owner={owner} dashboard="failed" next={null} slow={false} busy={false} catalog={{ state: 'loading' }} onLater={() => {}} />;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -88,9 +90,11 @@ beforeEach(() => {
   date = undefined;
   asked = [];
   user = 'U1';
+  noMe = false;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const request = `${init.method ?? 'GET'} ${url}`;
     asked.push(request);
+    if (url === '/api/profile/v1/me' && noMe) return new Response(null, { status: 429 });
     if (url === '/api/profile/v1/me') return user ? Response.json({ userId: user }) : new Response(null, { status: 401 });
     if (url.startsWith('/api/gamification') && !user) return new Response(null, { status: 401 });
     if (url.startsWith('/api/gamification') && down) return new Response(null, { status: 503 });
@@ -213,8 +217,19 @@ describe('the focus timer', () => {
     down = true;
     await after(15 * 60_000);
     expect(text()).toContain(m.timeUp);
-    await after(10 * 60_000);
+    await after(61_000);
     expect(count(ISLAND)).toBeLessThanOrEqual(7);
+    expect(text()).not.toContain(m.timeUp);
+    expect(text()).toContain(m.stuck);
+    const before = count(ISLAND);
+    await after(10 * 60_000);
+    expect(count(ISLAND)).toBe(before);
+    down = false;
+    island = week;
+    await press(m.retry);
+    await after(0);
+    expect(text()).toContain(m.focusResult(25, 8));
+    expect(text()).not.toContain(m.stuck);
   });
 
   it('asks again for the result when the first time fails', async () => {
@@ -292,6 +307,37 @@ describe('the focus timer', () => {
     user = 'U3';
     await back();
     expect(document.querySelector('.qm-island-card')).not.toBeNull();
+  });
+
+  it('keeps what a student has when it is not known who it is', async () => {
+    noMe = true;
+    down = true;
+    await show(<IslandPage locale="en" />);
+    down = false;
+    island = { ...week, focus: running(25) };
+    await press(m.retry);
+    await back();
+    expect(clocks()).toHaveLength(2);
+    noMe = false;
+    island = week;
+    await back();
+    expect(text()).toContain(m.focusResult(25, 8));
+    await back();
+    expect(text()).toContain(m.focusResult(25, 8));
+  });
+
+  it('knows whose result it shows, and does not ask who the student is on a page load', async () => {
+    island = { ...week, focus: running(1) };
+    pathname = '/en/planner';
+    await show(null);
+    expect(count(ME)).toBe(0);
+    island = week;
+    await after(61_000);
+    expect(dock()).toContain(m.focusResult(25, 8));
+    expect(count(ME)).toBe(1);
+    user = 'U2';
+    await back();
+    expect(dock()).toBe('');
   });
 
   it('is right on a device whose clock is wrong', async () => {
@@ -390,6 +436,16 @@ describe('the XP after an answer', () => {
     island = { ...week, xp: 106 };
     await after(10_000);
     expect(dock()).toBe(m.xpGained(6));
+  });
+
+  it('still comes when the student was away for a moment', async () => {
+    await practise();
+    await answer(0);
+    await back();
+    expect(dock()).toBe(m.xpComing);
+    island = { ...week, xp: 103 };
+    await after(5_000);
+    expect(dock()).toBe(m.xpGained(3));
   });
 
   it('starts at zero when a new week began', async () => {

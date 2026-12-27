@@ -331,7 +331,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
       {typeof dashboard === 'object' ? <Insights owner={owner} dashboard={dashboard} reviews={reviews} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} /> : null}
     </div>
     {/* Below the rest, which it would move when it comes late. */}
-    <IslandCard locale={locale} />
+    <IslandCard locale={locale} owner={owner} />
     </>
   );
 }

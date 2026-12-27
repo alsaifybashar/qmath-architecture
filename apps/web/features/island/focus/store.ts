@@ -19,7 +19,7 @@ interface State {
   failure?: 'signedOut' | 'failed' | undefined;
   session?: Session | undefined;
   /** What went wrong with the timer, until something changes. */
-  problem?: 'running' | 'startFailed' | 'endFailed' | undefined;
+  problem?: 'running' | 'startFailed' | 'endFailed' | 'stuck' | undefined;
   /** What the last session gave, until the student closes it, starts another or leaves the page. */
   result?: FocusResult | undefined;
   /** After a right answer: XP is on its way, the island got that many, or none came. */
@@ -114,25 +114,31 @@ export function loadIsland(): Promise<ApiResult<Island>> {
   return (loading = request);
 }
 
-/** For the shell: the island of the page load, and who the student is, which only the server knows. */
-export async function openStudy() {
-  const r = await loadIsland();
-  if (!r.ok) return;
-  const who = await me();
-  if (who.ok) student ??= who.body.userId;
+/** The student, where the page already knows. The first one counts: a page can be older than the sign-in of another. */
+export function knowStudent(id: string | undefined) {
+  student ??= id;
 }
 
-/** Back in the tab: a session can have started or ended elsewhere, and another student can have signed in. */
+/**
+ * Back in the tab: a session can have started or ended elsewhere, and another student can have signed in. Only the server
+ * knows who it is. `/me` is not asked on every page load, because a class can share its rate limit (README §8). An
+ * unknown student is no proof of another: then the report below replaces what is shown.
+ */
 export async function reopenStudy() {
-  if (state.failure !== 'signedOut') {
-    const who = await me();
-    if (!who.ok && who.problem.status === 401) return clear('signedOut');
-    if (who.ok) {
-      if (state.island && student !== who.body.userId) clear();
-      student = who.body.userId;
-    }
-    await loadIsland();
-  } else await openStudy();
+  const who = await me();
+  if (!who.ok && who.problem.status === 401) return clear('signedOut');
+  if (who.ok) {
+    if (student !== undefined && student !== who.body.userId) clear();
+    student = who.body.userId;
+  }
+  await loadIsland();
+}
+
+/** A result stays on the page, so from here on it must be known whose it is. */
+async function askStudent() {
+  if (student !== undefined) return;
+  const who = await me();
+  if (who.ok) knowStudent(who.body.userId);
 }
 
 /** What the student changed is newer than any report on its way. */
@@ -161,6 +167,7 @@ async function end(sessionId: string): Promise<boolean> {
   if (before !== student && before !== undefined) return true;
   changed();
   set({ ...(state.session?.sessionId === sessionId ? { session: undefined } : {}), ...(r.ok ? { result: r.body } : {}) });
+  if (r.ok) void askStudent();
   await loadIsland();
   return true;
 }
@@ -193,16 +200,23 @@ const secondsLeft = (session: Session) => Math.max(0, Math.ceil((Date.parse(sess
 
 /**
  * The time is up here. The server decides when it really is, so this asks for the island until the session is gone and
- * never ends it, which could cost the last minute. After the last try the next visit shows the XP.
+ * never ends it, which could cost the last minute. After the last try the student can ask again.
  */
 async function settle({ sessionId }: Session) {
   if (settling === sessionId) return;
   settling = sessionId;
   // The clock can be corrected on the way, and then there is time left again.
   for (let n = 0; n < SETTLE_TRIES && state.session?.sessionId === sessionId && secondsLeft(state.session) === 0; n++) {
+    if (n > 0) await sleep(pollDelay(n - 1));
     await loadIsland();
-    await sleep(pollDelay(n));
   }
+  if (state.session?.sessionId === sessionId && secondsLeft(state.session) === 0) set({ problem: 'stuck' });
+}
+
+export function settleAgain(session: Session) {
+  settling = undefined;
+  set({ problem: undefined });
+  void settle(session);
 }
 
 /** XP that the island got between two reports, without focus time and planner items: those show their own. */
@@ -216,8 +230,9 @@ function gained(from: Island, to: Island): number {
  * way, and by how much `GET /island` went up: that can include a lesson finished just before, so the text is about the
  * island. Four requests at most, and nothing waits for them. Without the shell, or with gamification off, none.
  */
-export function watchXp(): () => void {
+export function watchXp(owner: string | undefined): () => void {
   if (listeners.size === 0) return () => undefined;
+  knowStudent(owner);
   const before = loadIsland().then((r) => (r.ok ? r.body : undefined));
   return () => void expectXp(before);
 }

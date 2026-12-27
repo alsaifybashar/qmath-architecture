@@ -7,7 +7,7 @@ import type { Catalog } from '../../lessons/bundles';
 import type { Island } from '../layout';
 import type { IslandMessages } from '../messages';
 import { Choices } from './choices';
-import { endFocus, limited, resultText, startFocus, useSecondsLeft, useStudy } from './store';
+import { endFocus, limited, resultText, settleAgain, startFocus, useSecondsLeft, useStudy } from './store';
 
 const MINUTES = [15, 25, 45, 60, 90] as const;
 
@@ -54,6 +54,10 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
             <button type="button" ref={keepFocus} aria-disabled={busy} onClick={() => void press(() => endFocus(session.sessionId))}>
               {m.focusEnd}
             </button>
+          ) : problem === 'stuck' ? (
+            <button type="button" ref={keepFocus} onClick={() => settleAgain(session)}>
+              {m.retry}
+            </button>
           ) : null}
         </div>
       ) : (
@@ -83,7 +87,7 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
       )}
       <div role="status">
         {problem ? <p>{m[problem]}</p> : null}
-        {session ? <p>{left === 0 ? m.timeUp : m.endsAt(time ?? '')}</p> : result ? <p>{resultText(m, result)}</p> : null}
+        {session ? problem === 'stuck' ? null : <p>{left === 0 ? m.timeUp : m.endsAt(time ?? '')}</p> : result ? <p>{resultText(m, result)}</p> : null}
       </div>
       <p className="qm-focus-note">
         {m.focusToday(focusMin, selfReportedXp, selfReportedMax)} {selfReportedXp >= selfReportedMax && !(result && limited(result)) ? m.focusLimit : null}

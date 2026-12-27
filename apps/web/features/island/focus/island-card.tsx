@@ -8,7 +8,7 @@ import { layoutOf, type Island } from '../layout';
 import { islandMessages } from '../messages';
 import './focus.css';
 import { HEIGHT, WIDTH, drawIsland } from './picture';
-import { loadIsland, useStudy } from './store';
+import { knowStudent, loadIsland, useStudy } from './store';
 
 function Picture({ island, label }: { island: Island; label: string }) {
   const { biome, weekStart, topics, level } = island;
@@ -18,20 +18,21 @@ function Picture({ island, label }: { island: Island; label: string }) {
 }
 
 /** For the dashboard: a still picture of the island, the level and today's XP. Not there until gamification answers. */
-export function IslandCard({ locale }: { locale: Locale }) {
+export function IslandCard({ locale, owner }: { locale: Locale; owner: string | undefined }) {
   return useShown('gamification') ? (
     <Contained fallback={null}>
-      <Card locale={locale} />
+      <Card locale={locale} owner={owner} />
     </Contained>
   ) : null;
 }
 
-function Card({ locale }: { locale: Locale }) {
+function Card({ locale, owner }: { locale: Locale; owner: string | undefined }) {
   const m = islandMessages(locale);
   const { island } = useStudy();
   useEffect(() => {
+    knowStudent(owner);
     void loadIsland();
-  }, []);
+  }, [owner]);
   if (!island) return null;
   const { level, xp, xpPerLevel, today } = island;
   return (

@@ -93,7 +93,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   function follow(attemptId: string) {
     polling.current?.abort();
     const controller = (polling.current = new AbortController());
-    right.current ??= watchXp();
+    right.current ??= watchXp(owner);
     setCheck((c) => ({ ...c, stillGrading: false, problem: undefined }));
     void pollAttempt(attemptId, controller.signal).then((polled) => {
       if (controller.signal.aborted) return;
@@ -133,7 +133,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     polling.current?.abort();
     setCheck({ busy: true });
     const key = crypto.randomUUID();
-    right.current = watchXp();
+    right.current = watchXp(owner);
     const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key));
     if (!submitted.ok) return setCheck({ problem: submitted.problem });
     sent.current = draft;
