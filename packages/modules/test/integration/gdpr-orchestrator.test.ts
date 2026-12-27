@@ -63,6 +63,30 @@ describe.skipIf(url === undefined)('profile-inactivity against Postgres', () => 
   });
 });
 
+describe.skipIf(url === undefined)('profile-inactivity and a request in flight', () => {
+  it('leaves an account alone while a student request or admin approval holds its lock', async () => {
+    const sweeper = new pg.Client({ connectionString: url });
+    const other = new pg.Client({ connectionString: url });
+    await Promise.all([sweeper.connect(), other.connect()]);
+    const uid = '01JTESTVSER1NACT1VE000000C';
+    try {
+      await sweeper.query('begin');
+      await sweeper.query(`insert into profile.identity_map (auth_user_id, user_id) values ('00000000-0000-4000-8000-00000000ac03', $1)`, [uid]);
+      await sweeper.query(`insert into profile.users (user_id, last_active_at, inactivity_warned_at) values ($1, now() - interval '25 months', now() - interval '31 days')`, [uid]);
+      // The row is not committed, so a second session cannot lock it by user; it takes the same advisory lock the routes take.
+      await other.query('begin');
+      await other.query(`select pg_advisory_xact_lock(hashtextextended('profile-dsr:' || $1, 0))`, [uid]);
+      expect((await sweeper.query<{ erasures: number }>('select * from profile.inactivity_sweep()')).rows[0]?.erasures).toBe(0);
+      await other.query('rollback');
+      expect((await sweeper.query<{ erasures: number }>('select * from profile.inactivity_sweep()')).rows[0]?.erasures).toBe(1);
+    } finally {
+      await other.query('rollback').catch(() => undefined);
+      await sweeper.query('rollback');
+      await Promise.all([sweeper.end(), other.end()]);
+    }
+  });
+});
+
 describe.skipIf(url === undefined)('gdpr-tracker-check against Postgres', () => {
   it('times a stuck erasure from its start, not from the last acknowledgement', async () => {
     const owner = new pg.Client({ connectionString: url });

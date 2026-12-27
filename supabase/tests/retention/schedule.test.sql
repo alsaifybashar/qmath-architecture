@@ -2,7 +2,7 @@
 -- Each check runs the job's own cron command, so an unscheduled, renamed or inactive job fails here. Stores outside
 -- Postgres (logs, backups, the erasure ledger and audit copy in S3) are covered in docs/operations/retention.md.
 begin;
-select plan(33);
+select plan(34);
 
 create function pg_temp.run_job(p_job text) returns void language plpgsql as $$
 declare
@@ -24,40 +24,55 @@ select set_has(
 
 -- Account and profile: inactive for 24 months → warning → erasure.
 -- A: inactive for 24 months and a day. B: active today. C: inactive for 23 months. D: warned 31 days ago, still inactive.
--- E: warned 29 days ago, still inactive. F: warned 31 days ago, but signed in since.
+-- E: warned 29 days ago, still inactive. F: warned 31 days ago, but signed in since. G: warned late on the UTC day 30 days ago
+-- (now() is fixed in this transaction, so the 30 days count by date). H: suspended, inactive, not warned. I: suspended, warned
+-- 31 days ago. J: warned 31 days ago; only Auth knows of a sign-in since. K: not warned; only Auth knows of a recent sign-in.
 insert into profile.identity_map (auth_user_id, user_id) values
   ('00000000-0000-4000-8000-0000000c7a01', '01JXCT0300000000000000VSRA'), ('00000000-0000-4000-8000-0000000c7a02', '01JXCT0300000000000000VSRB'),
   ('00000000-0000-4000-8000-0000000c7a03', '01JXCT0300000000000000VSRC'), ('00000000-0000-4000-8000-0000000c7a04', '01JXCT0300000000000000VSRD'),
-  ('00000000-0000-4000-8000-0000000c7a05', '01JXCT0300000000000000VSRE'), ('00000000-0000-4000-8000-0000000c7a06', '01JXCT0300000000000000VSRF');
-insert into profile.users (user_id, last_active_at, inactivity_warned_at) values
-  ('01JXCT0300000000000000VSRA', now() - interval '24 months 1 day', null),
-  ('01JXCT0300000000000000VSRB', now(), null),
-  ('01JXCT0300000000000000VSRC', now() - interval '23 months', null),
-  ('01JXCT0300000000000000VSRD', now() - interval '25 months', now() - interval '31 days'),
-  ('01JXCT0300000000000000VSRE', now() - interval '25 months', now() - interval '29 days'),
-  ('01JXCT0300000000000000VSRF', now() - interval '1 day', now() - interval '31 days');
+  ('00000000-0000-4000-8000-0000000c7a05', '01JXCT0300000000000000VSRE'), ('00000000-0000-4000-8000-0000000c7a06', '01JXCT0300000000000000VSRF'),
+  ('00000000-0000-4000-8000-0000000c7a07', '01JXCT0300000000000000VSRG'), ('00000000-0000-4000-8000-0000000c7a08', '01JXCT0300000000000000VSRH'),
+  ('00000000-0000-4000-8000-0000000c7a09', '01JXCT0300000000000000VSRM'), ('00000000-0000-4000-8000-0000000c7a0a', '01JXCT0300000000000000VSRJ'),
+  ('00000000-0000-4000-8000-0000000c7a0b', '01JXCT0300000000000000VSRK');
+insert into auth.users (id, last_sign_in_at) values
+  ('00000000-0000-4000-8000-0000000c7a0a', now() - interval '1 day'), ('00000000-0000-4000-8000-0000000c7a0b', now() - interval '1 day');
+insert into profile.users (user_id, last_active_at, inactivity_warned_at, status) values
+  ('01JXCT0300000000000000VSRA', now() - interval '24 months 1 day', null, 'active'),
+  ('01JXCT0300000000000000VSRB', now(), null, 'active'),
+  ('01JXCT0300000000000000VSRC', now() - interval '23 months', null, 'active'),
+  ('01JXCT0300000000000000VSRD', now() - interval '25 months', now() - interval '31 days', 'active'),
+  ('01JXCT0300000000000000VSRE', now() - interval '25 months', now() - interval '29 days', 'active'),
+  ('01JXCT0300000000000000VSRF', now() - interval '1 day', now() - interval '31 days', 'active'),
+  ('01JXCT0300000000000000VSRG', now() - interval '25 months', date_trunc('day', now(), 'UTC') - interval '30 days' + interval '23 hours', 'active'),
+  ('01JXCT0300000000000000VSRH', now() - interval '25 months', null, 'suspended'),
+  ('01JXCT0300000000000000VSRM', now() - interval '25 months', now() - interval '31 days', 'suspended'),
+  ('01JXCT0300000000000000VSRJ', now() - interval '25 months', now() - interval '31 days', 'active'),
+  ('01JXCT0300000000000000VSRK', now() - interval '25 months', null, 'active');
 select pg_temp.run_job('profile-inactivity');
 select results_eq($$select user_id from profile.users where inactivity_warned_at is not null and user_id like '01JXCT03%' order by 1$$,
-  $$values ('01JXCT0300000000000000VSRA'), ('01JXCT0300000000000000VSRE')$$, 'inactivity: the account inactive for 24 months is warned; active and 23-month accounts are not');
+  $$values ('01JXCT0300000000000000VSRA'), ('01JXCT0300000000000000VSRE'), ('01JXCT0300000000000000VSRM')$$, 'inactivity: the account inactive for 24 months is warned; active, 23-month, suspended and Auth-signed-in accounts are not');
+select is((select count(*)::int from profile.users where user_id in ('01JXCT0300000000000000VSRH', '01JXCT0300000000000000VSRK') and inactivity_warned_at is not null), 0,
+  'inactivity: a suspended account and one with a sign-in only in Auth get no warning');
 select results_eq($$select envelope -> 'data' ->> 'userId' from profile.outbox where detail_type = 'user.inactivity.warned' and envelope -> 'data' ->> 'userId' like '01JXCT03%'$$,
   $$values ('01JXCT0300000000000000VSRA')$$, 'inactivity: the warning event carries the user ID');
-select ok((select (envelope -> 'data' ->> 'erasureStartsAt')::timestamptz between now() + interval '30 days' - interval '1 minute' and now() + interval '30 days'
-          from profile.outbox where detail_type = 'user.inactivity.warned' and envelope -> 'data' ->> 'userId' = '01JXCT0300000000000000VSRA'),
-  'inactivity: the warning names a time 30 days ahead');
-select is((select count(*)::int from profile.dsr where user_id in ('01JXCT0300000000000000VSRA', '01JXCT0300000000000000VSRB', '01JXCT0300000000000000VSRC', '01JXCT0300000000000000VSRE', '01JXCT0300000000000000VSRF')), 0,
-  'inactivity: nobody else has an erasure, and the warned account is not erased with its warning');
-select is((select inactivity_warned_at from profile.users where user_id = '01JXCT0300000000000000VSRF'), null,
-  'inactivity: a sign-in after the warning cancels it');
-select results_eq($$select status, requested_by, execute_at between now() + interval '7 days' - interval '1 minute' and now() + interval '7 days',
+select is((select envelope -> 'data' ->> 'erasureStartsAt' from profile.outbox where detail_type = 'user.inactivity.warned' and envelope -> 'data' ->> 'userId' = '01JXCT0300000000000000VSRA'),
+  to_char(date_trunc('day', now() at time zone 'UTC') + interval '30 days', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+  'inactivity: the warning names the start of the UTC day 30 days ahead');
+select is((select count(*)::int from profile.dsr where user_id in ('01JXCT0300000000000000VSRA', '01JXCT0300000000000000VSRB', '01JXCT0300000000000000VSRC', '01JXCT0300000000000000VSRE', '01JXCT0300000000000000VSRF', '01JXCT0300000000000000VSRH', '01JXCT0300000000000000VSRM', '01JXCT0300000000000000VSRJ', '01JXCT0300000000000000VSRK')), 0,
+  'inactivity: nobody else has an erasure: not the warned, active, suspended or Auth-signed-in accounts');
+select is((select count(*)::int from profile.users where user_id in ('01JXCT0300000000000000VSRF', '01JXCT0300000000000000VSRJ') and inactivity_warned_at is not null), 0,
+  'inactivity: a sign-in after the warning cancels it, also when only Auth recorded it');
+select results_eq($$select user_id, status, requested_by, execute_at between now() + interval '7 days' - interval '1 minute' and now() + interval '7 days',
                           participants = array['content', 'exams', 'tutor', 'analytics', 'adaptive', 'planner', 'notifications', 'gamification', 'billing']
-                   from profile.dsr where user_id = '01JXCT0300000000000000VSRD' and kind = 'erasure'$$,
-  $$values ('GRACE', 'admin', true, true)$$, 'inactivity: 30 days after the warning the normal erasure starts, with its 7-day grace');
+                   from profile.dsr where user_id in ('01JXCT0300000000000000VSRD', '01JXCT0300000000000000VSRG') and kind = 'erasure' order by 1$$,
+  $$values ('01JXCT0300000000000000VSRD', 'GRACE', 'admin', true, true), ('01JXCT0300000000000000VSRG', 'GRACE', 'admin', true, true)$$,
+  'inactivity: on the 30th UTC day after the warning, however late in it, the normal erasure starts with its 7-day grace');
 select is((select count(*)::int from profile.outbox where detail_type = 'user.deletion.requested' and envelope -> 'data' ->> 'userId' = '01JXCT0300000000000000VSRD'), 1,
   'inactivity: the erasure emits user.deletion.requested');
 -- A second run changes nothing: no second warning, no second erasure.
 select pg_temp.run_job('profile-inactivity');
-select is((select count(*)::int from profile.outbox where envelope -> 'data' ->> 'userId' in ('01JXCT0300000000000000VSRA', '01JXCT0300000000000000VSRD')
-           and detail_type in ('user.inactivity.warned', 'user.deletion.requested')), 2,
+select is((select count(*)::int from profile.outbox where envelope -> 'data' ->> 'userId' in ('01JXCT0300000000000000VSRA', '01JXCT0300000000000000VSRD', '01JXCT0300000000000000VSRG')
+           and detail_type in ('user.inactivity.warned', 'user.deletion.requested')), 3,
   'inactivity: a second run neither warns nor erases again');
 -- Activity after the warning stops the erasure that has not started.
 update profile.users set last_active_at = now() where user_id = '01JXCT0300000000000000VSRE';
