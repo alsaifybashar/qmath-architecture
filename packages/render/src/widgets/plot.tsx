@@ -1,9 +1,33 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode, type SVGAttributes } from 'react';
 import { formatList, type RenderLocale } from '../messages.js';
 import { axisAt, PLOT, sliderStops, type Plotted } from './compute.js';
 
 // Shapes carry their own fill and stroke, for the lines that widgets.css gives no colour; CSS overrides these attributes.
 export const LINE = { fill: 'none', stroke: 'currentColor', vectorEffect: 'non-scaling-stroke' } as const;
+
+/** How the curves of one graph differ, in this order: by pattern as well as colour. Dashes are in screen pixels. */
+export const CURVES: readonly SVGAttributes<SVGElement>[] = [
+  {},
+  { className: 'qm-widget-curve-2', strokeDasharray: '12 6' },
+  { className: 'qm-widget-curve-3', strokeDasharray: '0 6', strokeLinecap: 'round', strokeWidth: 3.5 },
+  { className: 'qm-widget-curve-4', strokeDasharray: '14 6 3 6' },
+];
+
+/** Names each curve beside a piece of its line, in the order of `CURVES`. */
+export function Legend({ names }: { names: readonly string[] }) {
+  return (
+    <ul className="qm-widget-legend">
+      {names.map((name, i) => (
+        <li key={i}>
+          <svg className="qm-widget-key" aria-hidden="true">
+            <line x1={2} x2={46} y1={6} y2={6} strokeWidth={2} {...LINE} {...CURVES[i]} />
+          </svg>
+          <span>{name}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** The axes and curve of y = f(x), with a small margin so marks at the ends stay whole; `children` draws on top. */
 export function Plot({ plot, xMin, xMax, label, locale, children }: { plot: Plotted; xMin: number; xMax: number; label: string; locale: RenderLocale; children?: ReactNode }) {

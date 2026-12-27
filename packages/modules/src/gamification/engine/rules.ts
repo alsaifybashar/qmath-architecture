@@ -19,7 +19,10 @@ export const CATEGORY: Readonly<Record<string, string>> = {
 };
 
 /** Points per credited study action, and the bonus an unlocked achievement adds. */
-export const POINTS = { lesson: 10, exercise: 3, examPassed: 30, examTaken: 10, plannerItem: 2, achievement: 20 } as const;
+export const POINTS = { lesson: 10, exercise: 3, examPassed: 30, examTaken: 10, plannerItem: 2, achievement: 20, repeat: 2, strongTopic: 15 } as const;
+
+/** Mastery from which a topic is strong, as in adaptive. */
+const STRONG = 0.7;
 
 /** Residents per level: every point earned adds one resident, and every 100 residents add a level. */
 export const RESIDENTS_PER_LEVEL = 100;
@@ -34,12 +37,23 @@ export interface ProgressStep {
 }
 
 /**
- * What one study event earns. `key` is the ledger's `source_event_id`: the credited thing rather than the eventId, so a
- * lesson, an exercise or a planner item pays once however often it is redone, and an exam attempt pays once for its first
- * final grade (ADR-0045). Undefined when the event earns nothing.
+ * One award. `id` is the ledger's `source_event_id`: the credited thing rather than the eventId, so a lesson, an exercise
+ * or a planner item pays once however often it is redone, and an exam attempt pays once for its first final grade (ADR-0045).
  */
+export interface Credit {
+  id: string;
+  source: StudyType | 'focus.session' | 'achievement.unlocked';
+  points: number;
+  topics?: string[];
+  /** Counts towards the daily cap on what students report themselves (ADR-0059). */
+  selfReported?: boolean;
+  /** Pays `POINTS.repeat` when done again in another week. */
+  repeatable?: boolean;
+}
+
+/** What one study event earns; undefined when it earns nothing. */
 export interface Award {
-  key?: { id: string; source: StudyType; points: number };
+  credits: Credit[];
   progress: ProgressStep[];
 }
 
@@ -49,24 +63,44 @@ export function award(studyEvent: StudyEvent): Award | undefined {
   switch (event.detailType) {
     case 'lesson.completed':
       return {
-        key: { id: `lesson:${user}:${event.data.lessonId}`, source: event.detailType, points: POINTS.lesson },
+        credits: [{ id: `lesson:${user}:${event.data.lessonId}`, source: event.detailType, points: POINTS.lesson, topics: event.data.topicIds }],
         progress: [{ achievementId: FIRST_LESSON, mode: 'add', value: 1 }],
       };
     case 'exercise.attempted':
       if (!event.data.correct) return undefined;
       return {
-        key: { id: `exercise:${user}:${event.data.exerciseId}`, source: event.detailType, points: POINTS.exercise },
+        credits: [
+          { id: `exercise:${user}:${event.data.exerciseId}`, source: event.detailType, points: POINTS.exercise, topics: event.data.topicIds, repeatable: true },
+        ],
         progress: [{ achievementId: FIFTY_EXERCISES, mode: 'add', value: 1 }],
       };
     case 'exam.graded':
       if (!event.data.final) return undefined;
       return {
-        key: { id: `exam:${user}:${event.data.attemptId}`, source: event.detailType, points: event.data.passed ? POINTS.examPassed : POINTS.examTaken },
+        credits: [
+          {
+            id: `exam:${user}:${event.data.attemptId}`,
+            source: event.detailType,
+            points: event.data.passed ? POINTS.examPassed : POINTS.examTaken,
+            topics: event.data.perTopic.map((t) => t.topicId),
+          },
+        ],
         progress: event.data.passed ? [{ achievementId: FIRST_EXAM_PASSED, mode: 'add', value: 1 }] : [],
       };
     case 'planner.item.completed':
-      return { key: { id: `planner:${user}:${event.data.itemId}`, source: event.detailType, points: POINTS.plannerItem }, progress: [] };
+      return {
+        credits: [{ id: `planner:${user}:${event.data.itemId}`, source: event.detailType, points: POINTS.plannerItem, selfReported: true }],
+        progress: [],
+      };
+    case 'profile.mastery.updated': {
+      const strong = event.data.topics.filter((t) => t.mastery >= STRONG);
+      if (strong.length === 0) return undefined;
+      return {
+        credits: strong.map(({ topicId }) => ({ id: `mastery:${user}:${topicId}`, source: event.detailType, points: POINTS.strongTopic, topics: [topicId] })),
+        progress: [],
+      };
+    }
     case 'study.streak.updated':
-      return { progress: [{ achievementId: SEVEN_DAY_STREAK, mode: 'max', value: event.data.currentDays }] };
+      return { credits: [], progress: [{ achievementId: SEVEN_DAY_STREAK, mode: 'max', value: event.data.currentDays }] };
   }
 }

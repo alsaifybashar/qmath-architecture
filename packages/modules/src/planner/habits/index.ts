@@ -18,7 +18,7 @@ export interface Activity {
 /**
  * Records a study day for `lesson.completed` and `exercise.attempted` (README §5.7), in the consumer transaction. The
  * day is the student's Stockholm date. Delivery is unordered, so the streak is recomputed from the habit days rather
- * than incremented: a late event for an earlier day still joins the right run. The streak row is locked first, so two
+ * than incremented (a run goes on over one missed day and counts only the study days, ADR-0059): a late event for an earlier day still joins the right run. The streak row is locked first, so two
  * events for one student never race. Emits `study.streak.updated` when the streak changed; a second event for the same
  * day changes nothing and emits nothing.
  */
@@ -36,8 +36,10 @@ export async function recordActivity(tx: Sql, activity: Activity, ctx: EnvelopeC
 
   const { rows } = await tx.query<Streak>(
     `with d as (
-       select day, day - (row_number() over (order by day))::int as run from planner.habit_days where user_id = $1
-     ), runs as (select max(day) as last_day, count(*)::int as days from d group by run)
+       select day, coalesce(day - lag(day) over (order by day), 0) > 2 as starts from planner.habit_days where user_id = $1
+     ), r as (
+       select day, count(*) filter (where starts) over (order by day) as run from d
+     ), runs as (select max(day) as last_day, count(*)::int as days from r group by run)
      update planner.streaks s
         set current_days = latest.days,
             longest_days = greatest(s.longest_days, (select max(days) from runs)),
@@ -75,7 +77,7 @@ const STREAK = `current_days, longest_days, to_char(last_active_day, 'YYYY-MM-DD
 
 /**
  * `streak-at-risk` (README §7): scheduled hourly in UTC, acts only in the 19:00 Europe/Stockholm hour. Emits
- * `study.streak.at-risk` for each student whose streak is alive (last active yesterday) but who has not studied today.
+ * `study.streak.at-risk` for each student whose streak ends today without study: last active the day before yesterday.
  * A student with an open erasure request gets none, as for reminders.
  */
 export async function runStreakAtRisk(db: ModuleDb, nowMs = Date.now()): Promise<{ emitted: number }> {
@@ -85,7 +87,7 @@ export async function runStreakAtRisk(db: ModuleDb, nowMs = Date.now()): Promise
   return db.run({ kind: 'system' }, async (tx) => {
     const { rows } = await tx.query<{ user_id: string; current_days: number }>(
       `select s.user_id, s.current_days from planner.streaks s
-        where s.last_active_day = $1::date - 1 and s.current_days > 0
+        where s.last_active_day = $1::date - 2 and s.current_days > 0
           and ${notErasing('s.user_id')}`,
       [today],
     );

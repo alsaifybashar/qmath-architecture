@@ -34,6 +34,12 @@ describe('examsPrivacy', () => {
     expect(calls.map((c) => c.text).join('\n')).not.toContain('ai_feedback');
   });
 
+  it('exports the question text of an item, and nothing else that the item keeps (LRN-04a)', async () => {
+    const { tx, calls } = recorder();
+    await examsPrivacy.export(tx, USER);
+    expect(calls.map((c) => c.text).join('\n').match(/params.*?,/g)).toEqual(["params -> 'stem' as question,"]);
+  });
+
   it('propagates a database failure so the message is retried', async () => {
     const tx: Sql = { query: async () => Promise.reject(new Error('db down')) };
     await expect(examsPrivacy.erase(tx, USER)).rejects.toThrow('db down');

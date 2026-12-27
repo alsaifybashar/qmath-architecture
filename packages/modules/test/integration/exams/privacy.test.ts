@@ -21,8 +21,9 @@ describe.skipIf(url === undefined)('examsPrivacy against Postgres as qm_exams', 
       for (const user of [USER, OTHER]) {
         const attempt = user === USER ? ATTEMPT : '01JTESTEXAMSATTEMPT0000002';
         await client.query(`insert into exams.attempts (attempt_id, user_id, mode, seed, deadline) values ($1, $2, 'timed', 7, now())`, [attempt, user]);
-        await client.query(`insert into exams.attempt_items (attempt_id, question_id, user_id, question_version, position, answer, ai_feedback)
-          values ($1, $2, $3, 1, 0, '{"value": "synthetic"}', '{"feedback": "synthetic AI feedback", "steps": []}')`, [attempt, QUESTION, user]);
+        await client.query(`insert into exams.attempt_items (attempt_id, question_id, user_id, question_version, position, answer, ai_feedback, params)
+          values ($1, $2, $3, 1, 0, '{"value": "synthetic"}', '{"feedback": "synthetic AI feedback", "steps": []}',
+            '{"stem": {"en": "synthetic question", "sv": "syntetisk fråga"}, "answer_key": "synthetic key", "solution": {"en": "synthetic solution"}}')`, [attempt, QUESTION, user]);
         await client.query(`insert into exams.exercise_attempts (attempt_id, user_id, exercise_id, question_version, answer)
           values ($1, $2, $3, 1, '{"value": "synthetic"}')`, [user === USER ? '01JTESTEXAMSEXERC1SE000001' : '01JTESTEXAMSEXERC1SE000002', user, QUESTION]);
         await client.query(`insert into exams.entitlements (user_id, tier) values ($1, 'premium')`, [user]);
@@ -42,6 +43,8 @@ describe.skipIf(url === undefined)('examsPrivacy against Postgres as qm_exams', 
       expect(JSON.stringify(exported)).not.toContain(OTHER);
       // ADR-0047: the AI step feedback is erased with the rows but left out of the export.
       expect(JSON.stringify(exported)).not.toContain('synthetic AI feedback');
+      expect(exported).toMatchObject({ attemptItems: [{ question: { en: 'synthetic question', sv: 'syntetisk fråga' } }] });
+      expect(JSON.stringify(exported)).not.toMatch(/synthetic (key|solution)/);
 
       const first = await examsPrivacy.erase(tx, USER);
       expect(first.deletedCounts).toEqual({

@@ -6,7 +6,8 @@ const count = (rows: { n: number }[]) => rows[0]?.n ?? 0;
 /**
  * Exams' GDPR participation (events.md §6): attempts with their items, exercise attempts, the entitlement copy and
  * stored idempotent responses. The AI step feedback (`ai_feedback`) is erased with its rows but left out of the export
- * (ADR-0047, an accepted Art. 15 risk). `erase` leaves the outbox and tombstone to `eraseEventTraces`, and
+ * (ADR-0047, an accepted Art. 15 risk). Of the question an item keeps, only the text the student saw is exported,
+ * never the key or the solution. `erase` leaves the outbox and tombstone to `eraseEventTraces`, and
  * the `exam-artifacts/{userId}/` files to the user.deleted handler.
  */
 export const examsPrivacy: PrivacyParticipant = {
@@ -21,7 +22,7 @@ export const examsPrivacy: PrivacyParticipant = {
            from exams.attempts where user_id = $1 order by attempt_id`,
       ),
       attemptItems: await q(
-        `select attempt_id, question_id, position, answer, answered_at, status, score, max_score, feedback, graded_at
+        `select attempt_id, question_id, position, params -> 'stem' as question, answer, answered_at, status, score, max_score, feedback, graded_at
            from exams.attempt_items where user_id = $1 order by attempt_id, position`,
       ),
       exerciseAttempts: await q(

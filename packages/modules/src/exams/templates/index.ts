@@ -1,4 +1,5 @@
 export { newSeed, seededRandom, shuffle } from './prng.js';
+export { drawParams } from './params.js';
 export { drawExam, parseSelection } from './select.js';
 export type { Candidate, DrawnItem, Selection } from './select.js';
 export { candidates, projectPublished, projectUnpublished } from './projection.js';
