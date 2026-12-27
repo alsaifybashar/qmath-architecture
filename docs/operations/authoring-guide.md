@@ -289,7 +289,8 @@ Solution (en): $\frac{2}{4} = \frac{1}{2}$.
 ````
 
 - `Options` is for mc only. `Tolerance` and `Units` are for numeric only, and optional.
-- Questions, options and solutions can continue on the next lines. A line that starts with a field name and a colon, such as `Units:`, is read as that field, also in the middle of a text: reword it. The import reports it when the field is already there, or when `Options`, `Tolerance` or `Units` comes after a solution. Otherwise only the list on the import page shows it.
+- `Random numbers` is optional, for a numeric or symbolic exam question. Write one number on each line, such as `a = 2 to 9`, before the solutions. Then `{{a}}` in the texts shows the number, and the answer key is an expression such as `3*a^2`. The rules are in [Random numbers in exam questions](authoring-random-numbers.md). A file can have at most 10 such questions.
+- Questions, options and solutions can continue on the next lines. A line that starts with a field name and a colon, such as `Units:`, is read as that field, also in the middle of a text: reword it. The import reports it when the field is already there, or when `Random numbers`, `Options`, `Tolerance` or `Units` comes after a solution. Otherwise only the list on the import page shows it.
 - The same question text cannot be used twice in a course, in either language.
 
 ### Exam
@@ -421,7 +422,7 @@ A correction does not change results that students already have. Nothing can be 
 | Topics | 1 to 20 per question |
 | Change note | 1 to 500 characters |
 | Exam | 1 to 240 minutes, 1 to 100 questions |
-| Import file | 500 kB, 100 exercises, 100 exam questions and 50 different topics |
+| Import file | 500 kB, 100 exercises, 100 exam questions (at most 10 with random numbers) and 50 different topics |
 
 If a lesson is too long, split it into two lessons.
 

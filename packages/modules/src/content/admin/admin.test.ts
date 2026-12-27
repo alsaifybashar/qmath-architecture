@@ -718,6 +718,19 @@ describe('content admin port', () => {
         expect(calls.some((c) => c.text.includes('insert into'))).toBe(false);
       });
 
+      it('checks the questions of a course file before it opens a transaction, so that no other save waits', async () => {
+        const topics = [{ en: 'Halves', sv: 'Halvor' }];
+        const lesson = { title: stem, versions: { en: { body: 'x' }, sv: { body: 'x' } } };
+        for (const [file, path] of [
+          [{ examQuestions: [{ ...random, topics }, { ...random, answerKey: 'a/3', topics }] }, 'examQuestions.1.answerKey'],
+          [{ lesson, exercises: [{ ...random, topics }] }, 'exercises.0.variables'],
+        ] as const) {
+          const { port, calls } = setup();
+          await expect(port.importFile(EDITOR, COURSE, file as unknown as Parameters<typeof port.importFile>[2])).rejects.toMatchObject({ code: 'VALIDATION_FAILED', extra: { errors: [{ path }] } });
+          expect(calls).toEqual([]);
+        }
+      });
+
       it('saves ordinary LaTeX with nested braces, and a {{name}} in a type that never has random numbers', async () => {
         for (const [type, answerKey, text] of [['numeric', 4, '$\\frac{x^{2}}{{2}}$ and $\\sqrt{x^{a}}$'], ['tf', true, 'Is ${{x}} > 0$?']] as const) {
           const { port, calls } = bank({ version: 1, type }, [examItem]);

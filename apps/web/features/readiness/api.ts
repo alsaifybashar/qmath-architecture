@@ -16,7 +16,7 @@ export type Exam = PlannerItem | 'none' | 'signedOut' | 'failed';
 export interface Learner {
   /** Mastery by topic. */
   mastery: ReadonlyMap<string, number>;
-  /** Topics known to have a new exercise the student can open. A topic left out may have one too. */
+  /** Weak topics known to have a new exercise the student can open, in the order to study them. A topic left out may have one too. */
   open: readonly string[];
 }
 
@@ -70,7 +70,7 @@ const OPEN_MS = 1_500;
 /** Two calls for all topics: adaptive names a new exercise for each weak topic, and only content knows which ones this student can open. */
 async function openTopics(recommendations: typeof dashboardApi.recommendations, read: typeof readExercises): Promise<string[]> {
   const r = await recommendations();
-  const weak = r.ok && Array.isArray(r.body?.items) ? r.body.items.filter((i) => i.reasonCode === 'WEAK_TOPIC') : [];
+  const weak = r.ok && Array.isArray(r.body?.items) ? r.body.items.filter((i) => i.reasonCode === 'WEAK_TOPIC' || i.reasonCode === 'EARLIER_TOPIC') : [];
   if (weak.length === 0) return [];
   const exercises = await read(weak.map((i) => i.id), AbortSignal.timeout(OPEN_MS));
   const open = new Set(exercises.ok && Array.isArray(exercises.body?.items) ? exercises.body.items.map((e) => e.exerciseId) : []);
@@ -87,16 +87,18 @@ export async function loadLearner(api: Pick<typeof dashboardApi, 'mastery' | 're
 export const hasTopics = (course: Catalog['courses'][number]) => topicsById({ courses: [course] }).size > 0;
 
 /**
- * The topics of a course: the weak ones, of which the `open` ones first, then those not started by name, then the
- * half-learnt and the strong ones, and last those without an exercise to practise. The catalogue gives no teaching order.
- * It knows only free exercises and can be some minutes old, so an `open` topic has one whatever it says.
+ * The topics of a course: the weak ones, of which the `open` ones first and in their order, as "Study next" has them, then
+ * those not started by name, then the half-learnt and the strong ones, and last those without an exercise to practise. The
+ * catalogue gives no teaching order. It knows only free exercises and can be some minutes old, so an `open` topic has one
+ * whatever it says.
  */
 export function courseTopics(course: Catalog['courses'][number], { mastery, open }: Learner, locale: string): TopicState[] {
   const known = (topicId: string) => mastery.get(topicId) ?? 0;
   const statusOf = (topicId: string): Status => (!mastery.has(topicId) ? 'new' : known(topicId) >= STRONG ? 'strong' : 'practice');
   const group = ({ topicId, status, practice }: TopicState) =>
     !practice ? 5 : status === 'practice' && known(topicId) < WEAK ? (open.includes(topicId) ? 0 : 1) : { new: 2, practice: 3, strong: 4 }[status];
+  const place = (t: TopicState) => (group(t) === 0 ? open.indexOf(t.topicId) : 0);
   return [...topicsById({ courses: [course] })]
     .map(([topicId, { title, hasExercises }]) => ({ topicId, title, status: statusOf(topicId), practice: hasExercises !== false || open.includes(topicId) }))
-    .sort((a, b) => group(a) - group(b) || known(a.topicId) - known(b.topicId) || a.title.localeCompare(b.title, locale));
+    .sort((a, b) => group(a) - group(b) || place(a) - place(b) || known(a.topicId) - known(b.topicId) || a.title.localeCompare(b.title, locale));
 }

@@ -72,10 +72,22 @@ describe('refusalProblems', () => {
     ]);
   });
 
-  it('says in the language of the console what is wrong with a {{a}}, which a course file cannot fill', () => {
+  it('says in the language of the console what is wrong with a {{a}} without random numbers', () => {
     const errors = [{ path: 'exercises.1.solution.en', message: 'english', placeholder: '{{a}}' }];
     expect(refusalProblems(LESSON1.text, { error: 'VALIDATION_FAILED', errors }, sv)).toEqual([
       { line: nth('Solution (en):', 1), where: 'Exercise 2, Solution (en)', text: expect.stringMatching(/^\{\{a\}\} får ett tal bara.*: \{a\}$/) as string },
+    ]);
+  });
+
+  it('finds the question, the field and the line of a random number the route refused', () => {
+    const { text } = sample('exam-questions.txt');
+    const at = text.split('\n').indexOf('Random numbers:') + 1;
+    const errors = [{ path: 'examQuestions.4.variables.1.step', message: 'No' }, { path: 'examQuestions.4.variables', message: 'Too many' }, { path: 'examQuestions.4.answerKey', message: 'Undefined for a = 2' }];
+    const where = (field: string) => `Exam question 5, ${field}`;
+    expect(refusalProblems(text, { error: 'VALIDATION_FAILED', errors }, m)).toEqual([
+      { line: at + 2, where: where('Random numbers'), text: 'Refused.', reason: 'No' },
+      { line: at, where: where('Random numbers'), text: 'Refused.', reason: 'Too many' },
+      { line: at + 4, where: where('Answer key'), text: 'Refused.', reason: 'Undefined for a = 2' },
     ]);
   });
 

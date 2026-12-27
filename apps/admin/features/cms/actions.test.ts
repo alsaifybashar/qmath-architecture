@@ -154,6 +154,8 @@ describe('importFile', () => {
     expect(await importFile(ID, file)).toEqual({ error: 'VALIDATION_FAILED', errors: [{ path: 'x', message: 'y' }], ref: 'corr-1' });
     expect(await importFile('../x', file)).toEqual({ error: 'VALIDATION_FAILED' });
     expect(calls).toHaveLength(3);
+    replies = [{ ok: false, status: 400, code: 'VALIDATION_FAILED', extra: { errors: Array.from({ length: 21 }, () => ({ path: 'x', message: 'y' })) } }];
+    expect((await importFile(ID, file)).errors).toHaveLength(20);
   });
 });
 
@@ -461,6 +463,16 @@ describe('saveQuestion', () => {
       expect(await sent({})).toMatchObject({ type: 'numeric', answerKey: 'a*b', variables });
       expect(await sent({ answerKey: '4' })).toMatchObject({ answerKey: '4', variables });
       expect(await sent(symbolic)).toMatchObject({ type: 'symbolic', answerKey: 'a*x + b', variables });
+    });
+
+    it('refuses a key that can be read in two ways, for both types, and in the symbolic form', async () => {
+      for (const over of [{ answerKey: 'a*b^1/2', symbolicForm: '' }, { ...symbolic, answerKey: 'a*x^1/2' }, { ...symbolic, symbolicForm: 'a*x^1/2' }]) {
+        const { error, errors } = await saveQuestion({}, form({ ...random, ...over }));
+        expect(error).toBe('VALIDATION_FAILED');
+        expect(errors).toEqual([{ path: expect.stringMatching(/: The grader can misread "[bx]\^1\/2"/) as string, field: over.symbolicForm ? 'symbolicForm' : 'answerKey' }]);
+      }
+      expect(calls).toEqual([]);
+      expect(await sent({ answerKey: 'speed*2', variables: 'speed = 2 to 9' })).toMatchObject({ answerKey: 'speed*2' });
     });
 
     it('sends none when the field is emptied, and none for a type without the field', async () => {
