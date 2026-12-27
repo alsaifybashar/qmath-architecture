@@ -58,6 +58,7 @@ beforeEach(() => {
     'search.json': () => Response.json({ lessons: [lesson('L1', 'Limits'), lesson('L2', 'Limits'), lesson('P1', 'Integrals', true)] }),
   };
   vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith('/api/gamification/')) return new Response(null, { status: 503 });
     calls.push(url);
     return (Object.entries(answers).find(([path]) => url.includes(path))?.[1] ?? (() => Response.json({ items: [] })))();
   });

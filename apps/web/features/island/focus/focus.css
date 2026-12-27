@@ -1,0 +1,165 @@
+.qm-focus {
+  display: grid;
+  gap: var(--qm-space-4);
+  justify-items: start;
+}
+
+.qm-focus :is(h2, p) {
+  margin: 0;
+}
+
+.qm-focus label {
+  display: grid;
+  gap: var(--qm-space-2);
+  width: 100%;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-focus select {
+  width: 100%;
+  font-size: var(--qm-text-md);
+}
+
+.qm-focus [role='status'] {
+  display: grid;
+  gap: var(--qm-space-2);
+}
+
+.qm-focus [role='status']:empty {
+  /* Takes no gap of the grid, and is still there for screen readers. */
+  position: absolute;
+}
+
+.qm-focus .qm-focus-note,
+.qm-focus-topic {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-focus-topic {
+  display: block;
+  margin-top: var(--qm-space-2);
+}
+
+.qm-focus [role='timer'],
+.qm-dock [role='timer'] {
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-focus-choices {
+  display: flex;
+  gap: var(--qm-space-1);
+  width: 100%;
+  max-width: 18rem;
+}
+
+.qm-focus-choices button {
+  flex: 1;
+  padding-inline: 0;
+}
+
+.qm-focus-choices button[aria-pressed='true'],
+.qm-focus .qm-focus-start {
+  border-color: var(--qm-primary);
+  background: var(--qm-primary);
+  color: var(--qm-primary-text);
+}
+
+.qm-focus-choices button[aria-pressed='true']:hover,
+.qm-focus .qm-focus-start:hover {
+  background: #d9dedb;
+}
+
+/* Over the page, so that nothing on it moves. Below the consent banner. */
+.qm-dock {
+  position: fixed;
+  right: var(--qm-gutter);
+  bottom: var(--qm-space-4);
+  z-index: 5;
+  display: grid;
+  gap: var(--qm-space-2);
+  justify-items: end;
+  max-width: min(24rem, 100vw - 2 * var(--qm-gutter));
+  pointer-events: none;
+}
+
+.qm-dock [role='status'] {
+  display: grid;
+  gap: var(--qm-space-2);
+  justify-items: end;
+}
+
+.qm-dock-item {
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--qm-space-2) var(--qm-space-4);
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-calm);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 50%);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-dock-item strong {
+  color: var(--qm-accent);
+}
+
+.qm-dock-clock {
+  display: inline-flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+  min-height: 2.75rem;
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+/* Room to scroll the end of the page, and a focused control, clear of the clock. The consent banner reserves more. */
+:root:has(.qm-dock-clock):not(:has(.qm-consent)) {
+  scroll-padding-bottom: 5rem;
+}
+
+body:has(.qm-dock-clock):not(:has(.qm-consent)) {
+  padding-bottom: 4.5rem;
+}
+
+.qm-island-card {
+  display: grid;
+  gap: var(--qm-space-4) var(--qm-space-6);
+  align-items: center;
+  margin-top: 1.25rem;
+}
+
+.qm-island-card canvas {
+  width: 100%;
+  /* Twice its pixels. */
+  max-width: 21rem;
+  margin: 0 auto;
+  image-rendering: pixelated;
+}
+
+.qm-island-card h2 {
+  margin-top: 0;
+}
+
+.qm-island-card-level {
+  display: block;
+  color: var(--qm-text);
+  font-size: clamp(1.5rem, 2.6vw, 2.125rem);
+  font-weight: 300;
+  line-height: 1.25;
+}
+
+.qm-island-card p {
+  color: var(--qm-muted);
+}
+
+.qm-island-card progress {
+  width: 100%;
+}
+
+@media (min-width: 48rem) {
+  .qm-island-card {
+    grid-template-columns: 21rem minmax(0, 1fr);
+  }
+}

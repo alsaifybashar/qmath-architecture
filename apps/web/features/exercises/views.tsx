@@ -1,6 +1,6 @@
 'use client';
 
-import { Component, useEffect, useRef, useState, type FocusEvent, type FormEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type FormEvent, type MouseEvent, type RefObject } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
@@ -10,9 +10,11 @@ import { pollDelay } from '../exams/clock';
 import { AnswerInput } from '../exams/attempt';
 import { examMessages, unreadableText } from '../exams/messages';
 import { Markdown } from '../exams/stem';
+import { expectXp } from '../island/focus/store';
 import { CrossIcon, TickIcon } from '../lessons/icons';
 import { me } from '../lessons/save-queue';
 import { clearOthers } from '../practice/practice-set';
+import { Contained } from './contained';
 import { exercisesApi, isGrading, latestAttempts, opensAtOnce, pollAttempt, resume, shownOf, withRetry, type Attempt, type Exercise, type Shown } from './api';
 import { exerciseMessages, problemText, resultLine, type ExerciseMessages } from './messages';
 
@@ -94,6 +96,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     void pollAttempt(attemptId, controller.signal).then((polled) => {
       if (controller.signal.aborted) return;
       // The solution from the submit stays on screen whatever the poll brings.
+      if (polled?.ok && polled.body.correct) void expectXp();
       setCheck((c) => (polled === undefined ? { ...c, stillGrading: true } : polled.ok ? { shown: { ...c.shown, ...polled.body }, open: c.open } : { ...c, problem: polled.problem }));
     });
   }
@@ -135,6 +138,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     const shown = shownOf(submitted);
     setCheck({ shown });
     onShown?.(shown);
+    if (shown.correct) void expectXp();
     if (shown.attemptId !== undefined && isGrading(shown.status)) follow(shown.attemptId);
   }
 
@@ -239,17 +243,6 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
       </section>
     </li>
   );
-}
-
-/** README §9: a render failure in the exercises collapses to `fallback`, never to the lesson's error page. */
-class Contained extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  override render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
 }
 
 const ASK_AGAIN_MS = 3_000;
