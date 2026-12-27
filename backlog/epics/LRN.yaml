@@ -1652,6 +1652,7 @@ tasks:
       - apps/admin/features/cms/import-plan.ts
       - apps/admin/features/cms/import-plan.test.ts
       - "apps/admin/app/(app)/(console)/content/page.tsx"
+      - "apps/admin/app/(app)/(console)/content/import/page.tsx"
       - docs/operations/authoring-guide.md
       - docs/operations/sample-course/**
       - tests/e2e/journeys/full-chain.spec.ts
