@@ -58,6 +58,12 @@ describe('selectPracticeItems', () => {
       expect(picked).toEqual(['E2', 'E3', 'E4', 'E5', 'E9', 'E1']);
     });
 
+    it('follow the order of the course and not the IDs, for met and unmet topics, with exercises it does not name last by ID', () => {
+      const order = ['E3', 'E9', 'E2', 'E4', 'GONE'];
+      expect(selectPracticeItems(items, new Map(), none, course, fixed, order)).toEqual(['E3', 'E9', 'E2', 'E4', 'E1', 'E5']);
+      expect(selectPracticeItems(items, new Map([['t1', 0.9], ['t2', 0.2]]), none, course, fixed, order)).toEqual(['E4', 'E3', 'E5', 'E2', 'E1', 'E9']);
+    });
+
     it('take turns between two met topics, the weakest first, and go on with the longer one', () => {
       const mastery = new Map([['t1', 0.9], ['t2', 0.2]]);
       expect(selectPracticeItems(items, mastery, none, course, fixed)).toEqual(['E4', 'E1', 'E5', 'E2', 'E3', 'E9']);

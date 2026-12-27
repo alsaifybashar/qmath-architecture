@@ -38,6 +38,39 @@ export interface IslandMessages {
   readLesson: string;
   emptyHeading: string;
   empty: string;
+  focusHeading: string;
+  focusClock: string;
+  focusMinutes: string;
+  minutes: (n: number) => string;
+  focusTopic: string;
+  noTopic: string;
+  focusStart: string;
+  focusEnd: string;
+  endsAt: (time: string) => string;
+  timeUp: string;
+  /** `minutes` and `xp` as the server settled them. */
+  focusResult: (minutes: number, xp: number) => string;
+  focusLimit: string;
+  focusToday: (minutes: number, xp: number, max: number) => string;
+  running: string;
+  startFailed: string;
+  close: string;
+  endFailed: string;
+  /** The time is up, and the server did not answer. */
+  stuck: string;
+  goalHeading: string;
+  goalXp: (xp: number) => string;
+  goalNote: string;
+  /** Before the first XP of the week, when this island does not have its goal yet. */
+  goalNoteNow: string;
+  goalSaved: string;
+  goalFailed: string;
+  picture: (level: number) => string;
+  weekXp: (xp: number) => string;
+  toIsland: string;
+  xpComing: string;
+  xpGained: (xp: number) => string;
+  xpNone: string;
 }
 
 const MESSAGES: Record<Locale, IslandMessages> = {
@@ -84,6 +117,36 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     readLesson: 'Read the lesson',
     emptyHeading: 'A new week, a new island',
     empty: 'You have no XP this week yet. Your first lesson or solved exercise puts a landmark on the island.',
+    focusHeading: 'Focus timer',
+    focusClock: 'Focus',
+    focusMinutes: 'Minutes',
+    minutes: (n) => `${n} minutes`,
+    focusTopic: 'Topic (optional)',
+    noTopic: 'No topic',
+    focusStart: 'Start',
+    focusEnd: 'End now',
+    endsAt: (time) => `The session is running. It ends by itself at ${time}.`,
+    timeUp: 'Time is up. Getting your XP…',
+    focusResult: (minutes, xp) => `Session finished: ${minutes} min gave ${xp} XP.`,
+    focusLimit: 'You have reached today’s limit of XP for focus time and planner items. More focus time still counts as study time.',
+    focusToday: (minutes, xp, max) => `Today: ${minutes} min of focus. ${xp} of at most ${max} XP from focus time and planner items.`,
+    running: 'You already have a session running, so no new one was started.',
+    close: 'Close',
+    startFailed: 'The timer could not be started. Try again.',
+    endFailed: 'The session could not be ended. Try again, or let it end by itself.',
+    stuck: 'Time is up, but your XP cannot be shown right now. The session is not lost.',
+    goalHeading: 'Daily goal',
+    goalXp: (xp) => `${xp} XP a day`,
+    goalNote: 'A new goal counts from the next island.',
+    goalNoteNow: 'You have no XP this week yet, so a new goal counts from now.',
+    goalSaved: 'Your goal is saved.',
+    goalFailed: 'Your goal could not be saved. Try again.',
+    picture: (level) => `Picture of your island at level ${level}`,
+    weekXp: (xp) => `${xp} XP this week`,
+    toIsland: 'Go to the island',
+    xpComing: 'XP is on its way…',
+    xpGained: (xp) => `+${xp} XP on your island`,
+    xpNone: 'No new XP yet. The same exercise gives XP once a week.',
   },
   sv: {
     heading: 'Din ö',
@@ -128,6 +191,36 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     readLesson: 'Läs lektionen',
     emptyHeading: 'En ny vecka, en ny ö',
     empty: 'Du har inga XP den här veckan än. Din första lektion eller lösta övning ger ön ett landmärke.',
+    focusHeading: 'Fokustimer',
+    focusClock: 'Fokus',
+    focusMinutes: 'Minuter',
+    minutes: (n) => `${n} minuter`,
+    focusTopic: 'Ämne (valfritt)',
+    noTopic: 'Inget ämne',
+    focusStart: 'Starta',
+    focusEnd: 'Avsluta nu',
+    endsAt: (time) => `Passet är i gång. Det slutar av sig självt ${time}.`,
+    timeUp: 'Tiden är ute. Hämtar dina XP…',
+    focusResult: (minutes, xp) => `Passet är klart: ${minutes} min gav ${xp} XP.`,
+    focusLimit: 'Du har nått dagens gräns för XP från fokustid och planering. Mer fokustid räknas ändå som studietid.',
+    focusToday: (minutes, xp, max) => `I dag: ${minutes} min fokus. ${xp} av högst ${max} XP från fokustid och planering.`,
+    running: 'Du har redan ett pass i gång, så inget nytt startades.',
+    close: 'Stäng',
+    startFailed: 'Timern kunde inte startas. Försök igen.',
+    endFailed: 'Passet kunde inte avslutas. Försök igen, eller låt det sluta av sig självt.',
+    stuck: 'Tiden är ute, men dina XP kan inte visas just nu. Passet har inte gått förlorat.',
+    goalHeading: 'Dagligt mål',
+    goalXp: (xp) => `${xp} XP per dag`,
+    goalNote: 'Ett nytt mål gäller från nästa ö.',
+    goalNoteNow: 'Du har inga XP den här veckan än, så ett nytt mål gäller från nu.',
+    goalSaved: 'Ditt mål är sparat.',
+    goalFailed: 'Ditt mål kunde inte sparas. Försök igen.',
+    picture: (level) => `Bild av din ö på nivå ${level}`,
+    weekXp: (xp) => `${xp} XP den här veckan`,
+    toIsland: 'Till ön',
+    xpComing: 'XP är på väg…',
+    xpGained: (xp) => `+${xp} XP på din ö`,
+    xpNone: 'Inga nya XP än. Samma övning ger XP en gång i veckan.',
   },
 };
 

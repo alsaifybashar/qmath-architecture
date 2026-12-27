@@ -50,7 +50,6 @@ export function progressOf(summary: unknown): { date: string; mastery: number }[
 
 const REASONS: Record<string, { en: string; sv: string }> = {
   WEAK_TOPIC: { en: 'Practise a topic you are still learning', sv: 'Öva på ett område du fortfarande lär dig' },
-  NEXT_LESSON: { en: 'Continue where you left off', sv: 'Fortsätt där du slutade' },
   REVIEW_DUE: { en: 'Time to review this topic', sv: 'Dags att repetera det här området' },
   EXAM_PREP: { en: 'Prepare for your upcoming exam', sv: 'Förbered dig inför ditt kommande prov' },
 };
@@ -70,16 +69,16 @@ export interface PastAnswers {
 
 /**
  * New exercises for a set on a whole course. First those whose topics the student has all met: one per topic in turn, the
- * weakest topic first, where an exercise belongs to its weakest topic. Then the others by ID, the order in which they were
- * written, so the next new topic comes before the last chapter.
- * shortcut: an exercise that is added to an early chapter later comes last; send the position in `content.published` when
- * that matters.
+ * weakest topic first, where an exercise belongs to its weakest topic. Then the others. Within both, `order` decides, and
+ * exercises it does not name come last, by ID.
  */
-function inCourseOrder<T extends { id: string; topicIds: readonly string[] }>(fresh: readonly T[], mastery: ReadonlyMap<string, number>): T[] {
+function inCourseOrder<T extends { id: string; topicIds: readonly string[] }>(fresh: readonly T[], mastery: ReadonlyMap<string, number>, order: readonly string[]): T[] {
+  const places = new Map(order.map((id, place) => [id, place]));
+  const place = (id: string) => places.get(id) ?? order.length;
   const met = new Map([...mastery].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([topicId], place) => [topicId, place]));
   const taken = new Map<number, number>();
   return [...fresh]
-    .sort((a, b) => a.id.localeCompare(b.id))
+    .sort((a, b) => place(a.id) - place(b.id) || a.id.localeCompare(b.id))
     .map((item) => {
       const known = item.topicIds.length > 0 && item.topicIds.every((t) => met.has(t));
       const topic = known ? Math.min(...item.topicIds.map((t) => met.get(t) ?? 0)) : 0;
@@ -106,7 +105,7 @@ const MIN_SIZE_FURTHER_ON = 10;
  * on one topic those whose weakest topic has the lowest mastery. After them come the repeats: what went wrong, then the
  * rest, each the longest ago first. When more new ones exist than fit, the last places go to random ones from further on
  * (`FURTHER_ON`). `mixed` takes half by the lowest mastery and fills the rest at random. Ties and the
- * random half use `random` (0 ≤ x < 1).
+ * random half use `random` (0 ≤ x < 1). `order` is the course's exercises in the order of its outline, as far as it is known.
  */
 export function selectPracticeItems(
   items: readonly { item_id: string; topic_ids: readonly string[] }[],
@@ -114,6 +113,7 @@ export function selectPracticeItems(
   attempted: ReadonlyMap<string, PastAnswers>,
   { size, focus, topicId }: Pick<PracticeSetRequest, 'size' | 'focus' | 'topicId'>,
   random: () => number,
+  order: readonly string[] = [],
 ): string[] {
   const scored = items
     .map((item) => ({
@@ -130,7 +130,7 @@ export function selectPracticeItems(
     return [...scored.slice(0, half), ...shuffled(scored.slice(half))].slice(0, size).map((s) => s.id);
   }
   const unseen = scored.filter((s) => s.seen === 0);
-  const fresh = topicId === undefined ? inCourseOrder(unseen, mastery) : unseen;
+  const fresh = topicId === undefined ? inCourseOrder(unseen, mastery, order) : unseen;
   if (fresh.length > size && size >= MIN_SIZE_FURTHER_ON) {
     const first = size - Math.floor(size * FURTHER_ON);
     return [...fresh.slice(0, first), ...shuffled(fresh.slice(first))].slice(0, size).map((s) => s.id);

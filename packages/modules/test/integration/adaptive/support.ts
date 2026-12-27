@@ -9,6 +9,7 @@ import { pgIdempotencyStore } from '../../../src/idempotency.js';
 import { maintenanceSource } from '../../../src/maintenance.js';
 import { createAdaptiveApi, type AdaptiveHandler } from '../../../src/adaptive/index.js';
 import { createAdaptiveConsumer, engineLearner, type WriteExportPart } from '../../../src/adaptive/events/index.js';
+import { createCoursePlan } from '../../../src/content/course-plan/index.js';
 import { verify } from '../profile/support.js';
 
 export { contractErrors } from '../../../src/adaptive/api/contract.test-helper.js';
@@ -19,14 +20,18 @@ export const corr = { correlationId: '01JTESTADP07C0RRE1AT10N001' };
 /** A synthetic ULID with no I, L, O or U: `id(n)` is distinct per `n`. */
 export const id = (n: number) => `01JTESTADP07${String(n).padStart(14, '0')}`;
 
-/** The student routes with the real verifier, idempotency store and the module's own maintenance copy. */
-export function adaptiveApi(db: ModuleDb, nowMs: number, maintenance?: MaintenanceChecker, configured = true) {
+/** The student routes with the real verifier, idempotency store and the module's own maintenance copy; the order of a course only with `content`. */
+export function adaptiveApi(db: ModuleDb, nowMs: number, maintenance?: MaintenanceChecker, configured = true, content?: ModuleDb) {
   return createAdaptiveApi({
     db,
     maintenance: maintenance ?? new MaintenanceChecker({ module: 'adaptive', load: maintenanceSource(db, 'adaptive'), ttlMs: 0 }),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'adaptive') }),
     verifyToken: verify,
     accessToken: async (request) => bearerToken(request.headers.get('authorization')) ?? undefined,
+    exerciseOrder: content ? createCoursePlan(content).exerciseOrder : async () => [],
+    onError: (error) => {
+      throw error;
+    },
     configured: () => configured,
     version: 'it',
     now: () => nowMs,
