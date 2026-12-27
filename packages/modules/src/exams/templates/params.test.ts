@@ -43,6 +43,20 @@ describe('nextDraw', () => {
     expect(new Set(stems.map((s) => s.en)).size).toBe(5);
   });
 
+  it('never gives the same draw other numbers, whatever the newest draw showed', () => {
+    const few = { ...exercise, variables: [{ name: 'a', min: 1, max: 2, step: 1 }, { name: 'b', min: 1, max: 1, step: 1 }] };
+    const texts = [null, 'What is 1 + 1?', 'What is 2 + 1?'].map((en) => (en === null ? null : { en, sv: en.replace('What is', 'Vad är') }));
+    const seen = new Map<number | null, string>();
+    for (let lastDraw = 0; lastDraw < 50; lastDraw++) {
+      for (const lastStem of texts) {
+        const { draw, params } = nextDraw('A', { ...few, lastDraw, lastStem });
+        expect(seen.get(draw) ?? params.stem.en).toBe(params.stem.en);
+        seen.set(draw, params.stem.en);
+      }
+    }
+    expect(new Set(seen.values()).size).toBe(2);
+  });
+
   it('draws again when the text is the same as before, and gives up when there is no other', () => {
     const two = { variables: [{ name: 'a', min: 1, max: 2, step: 1 }, { name: 'b', min: 1, max: 1, step: 1 }] };
     let repeats = 0;

@@ -110,6 +110,8 @@ export async function projectPublished(tx: Sql, data: EventData<'content.publish
 /**
  * Attempts from before exams kept their question (exams LRN-04a, exercises LRN-04c) read the projection. They get a copy
  * of the fixed question they show now, so its first version with variables never reaches them.
+ * shortcut: one UPDATE inside the consumer's 4 s limit (1.2 s for 20,000 attempts at one exercise, a timeout at 100,000);
+ * copy in batches before an exercise with about 50,000 attempts from before LRN-04c gets variables.
  */
 async function keepFixedQuestion(tx: Sql, q: PublishedQuestion): Promise<void> {
   const [table, column, id] = q.itemType === 'exercise' ? ['exercise_attempts', 'exercise_id', q.itemId] : ['attempt_items', 'question_id', q.questionId];

@@ -158,7 +158,7 @@ export interface paths {
          * The caller's next random numbers in exercises, as the question with its numbers
          * @description In the order of `ids`. An exercise is left out when it has no random numbers, is not published, or is premium while
          *     the caller has no premium entitlement (exams' own copy). Nothing is stored: the same draw comes back until the
-         *     caller has an attempt with it or the question gets a new version.
+         *     caller has another attempt with random numbers or the question gets a new version.
          */
         get: operations["listExerciseDraws"];
         put?: never;
@@ -297,7 +297,7 @@ export interface components {
             en: string;
             sv: string;
         };
-        /** @description Names the version of the question and the number of the caller's draw, not the numbers drawn. Opaque to clients. */
+        /** @description Names the version of the question and the number of the caller's draw, not the numbers drawn. For one caller and exercise, the same draw always means the same numbers. Opaque to clients. */
         Draw: string;
         /** @description The question with its random numbers. Only for an attempt with random numbers, together with draw. */
         DrawnStem: string;

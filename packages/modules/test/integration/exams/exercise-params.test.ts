@@ -219,6 +219,39 @@ describe.skipIf(url === undefined)('an exercise with random numbers (LRN-04c)', 
       for (const attempt of await reads(api, t)) expect(attempt).toMatchObject({ status: 'GRADED', draw: late.draw, stem: late.stem, solution: `${a}x + ${Number(a) * Number(b)}` });
     }), 60_000);
 
+  it('grades an answer on the numbers shown, or refuses it, when an attempt in another tab finishes in between', () =>
+    inDatabase(async ({ db, api, owner }) => {
+      const t = (await signIn(owner, NOW_MS, 'lrn-04c-race')).token();
+      const few = { ...RANDOM_SYMBOLIC, variables: [{ name: 'a', min: 2, max: 3, step: 1 }, { name: 'b', min: 2, max: 2, step: 1 }] };
+      /** A tab whose answer is stored only after `finish`, because it waits for the grader. */
+      const waitingTab = (exerciseId: string, draw: string) => {
+        let finish = () => undefined as void;
+        const gate = new Promise<void>((resolve) => (finish = resolve));
+        let reached = () => undefined as void;
+        const waiting = new Promise<void>((resolve) => (reached = resolve));
+        const grader: SymbolicGrader = { available: () => true, grade: async () => (reached(), await gate, { verdict: 'CORRECT', reason: null }) };
+        const done = submit(examsApi(db, NOW_MS, true, grader), t, { answer: 'x', draw }, exerciseId);
+        return { waiting: Promise.race([waiting, done]), finish: () => (finish(), done) };
+      };
+      // With two possible texts, half of the exercises would change numbers if a draw depended on the newest attempt.
+      for (let n = 0; n < 16; n++) {
+        const exerciseId = id(630 + n);
+        const load = async () => (await draws(api, t, [exerciseId]))[0] as Draw;
+        await publish(db, 1, few, exerciseId);
+        const a = waitingTab(exerciseId, (await load()).draw);
+        await a.waiting;
+        await publish(db, 2, few, exerciseId);
+        const b = waitingTab(exerciseId, (await load()).draw);
+        await b.waiting;
+        await a.finish();
+        const shown = await load();
+        await b.finish();
+        const answered = await submit(api, t, { answer: 'x', draw: shown.draw }, exerciseId).then((r) => r.body, (error: { code: string }) => error);
+        if ('code' in (answered as object)) expect(answered).toMatchObject({ code: 'CONFLICT', extra: await load().then(({ draw, stem }) => ({ draw, stem })) });
+        else expect(answered).toMatchObject({ draw: shown.draw, stem: shown.stem });
+      }
+    }), 60_000);
+
   it('leaves out a premium, an unpublished and a fixed exercise, and grades the fixed one without a draw', () =>
     inDatabase(async ({ db, api, owner }) => {
       const student = await signIn(owner, NOW_MS, 'lrn-04c-open');

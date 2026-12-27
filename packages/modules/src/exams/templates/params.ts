@@ -23,20 +23,21 @@ export function drawParams<Q extends Source>(questions: readonly Q[], seed: stri
   });
 }
 
-/** Tries to find other numbers than before; a question with few combinations may still repeat. */
+/** Numbers tried to find another text than before; a question with few combinations may still repeat. */
 const TRIES = 5;
 
 /**
  * The student's next question of an exercise, as `params`, with the number of the draw when it has variables. The numbers
- * follow from the student, the exercise, its version and the number of the draw, so a reload shows the same ones.
- * `lastDraw` and `lastStem` are of the student's newest draw of this exercise.
+ * follow only from the student, the exercise, its version and the number of the draw, so the name of a draw never means
+ * other numbers, whatever other tabs do. A draw with the text of the student's newest one (`lastDraw`, `lastStem`) is
+ * skipped, and its number with it.
  */
 export function nextDraw<Q extends Source & { item_id: string; version: number; lastDraw: number | null; lastStem: Bilingual | null }>(userId: string, q: Q) {
-  const draw = (q.lastDraw ?? 0) + 1;
-  for (let tries = 1; ; tries++) {
-    const seed = createHash('sha256').update([userId, q.item_id, q.version, draw, tries].join('/')).digest().readBigInt64BE();
+  const last = q.lastDraw ?? 0;
+  for (let draw = last + 1; ; draw++) {
+    const seed = createHash('sha256').update([userId, q.item_id, q.version, draw].join('/')).digest().readBigInt64BE();
     const { params, params: { stem } } = drawParams([q], String(seed))[0] as { params: { stem: Bilingual } };
     const repeats = q.variables && (stem.en === q.lastStem?.en || stem.sv === q.lastStem?.sv);
-    if (!repeats || tries === TRIES) return { version: q.version, draw: q.variables ? draw : null, params };
+    if (!repeats || draw === last + TRIES) return { version: q.version, draw: q.variables ? draw : null, params };
   }
 }
