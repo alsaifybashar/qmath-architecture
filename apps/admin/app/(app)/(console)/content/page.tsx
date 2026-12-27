@@ -20,7 +20,7 @@ const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 export default async function ContentPage({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string; open?: string; done?: string; error?: string; ref?: string }>;
+  searchParams: Promise<{ cursor?: string; open?: string; topic?: string; done?: string; error?: string; ref?: string }>;
 }) {
   const { title } = await requireSection('content');
   const q = await searchParams;
@@ -105,24 +105,32 @@ export default async function ContentPage({
               <summary>{m.newChapter}</summary>
               <ChapterForm key={c.updatedAt} course={c} m={m} />
             </details>
-            <details>
+            <details open={c.topics.some((t) => t.topicId === q.topic)}>
               <summary>
                 {m.topics} ({c.topics.length})
               </summary>
               <p>{m.topicsHint}</p>
               <ul>
                 {c.topics.map((t) => (
-                  <li key={t.topicId}>
-                    <details>
-                      <summary>
-                        <span lang="en">{t.title.en}</span> / <span lang="sv">{t.title.sv}</span>
-                      </summary>
-                      <TopicForm courseId={c.courseId} topic={t} m={m} />
-                    </details>
+                  <li key={t.topicId} id={`topic-${t.topicId}`}>
+                    <span lang="en">{t.title.en}</span> / <span lang="sv">{t.title.sv}</span>{' '}
+                    <Link href={`/content?${new URLSearchParams({ ...(cursor === undefined ? {} : { cursor }), topic: t.topicId })}#topic-${t.topicId}`}>
+                      {m.editTopic}
+                      <span className="qo-sr">
+                        : {t.title.en} / {t.title.sv}
+                      </span>
+                    </Link>
+                    {t.buildsOn?.length ? (
+                      <p className="qa-muted">
+                        {m.buildsOn}: {c.topics.filter((x) => t.buildsOn?.includes(x.topicId)).map((x) => `${x.title.en} / ${x.title.sv}`).join('; ')}
+                      </p>
+                    ) : null}
+                    {/* One form at a time: with 50 topics, all of them hold 2,450 boxes. */}
+                    {q.topic === t.topicId ? <TopicForm key={JSON.stringify([t.title, t.buildsOn])} course={c} topic={t} cursor={cursor} m={m} /> : null}
                   </li>
                 ))}
               </ul>
-              <TopicForm courseId={c.courseId} m={m} />
+              <TopicForm course={c} cursor={cursor} m={m} />
             </details>
             <details>
               <summary>{m.newLesson}</summary>

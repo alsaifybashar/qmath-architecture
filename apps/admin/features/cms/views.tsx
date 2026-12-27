@@ -3,6 +3,7 @@ import { LessonBody, splitBody } from '@qmath/render';
 import Link from 'next/link';
 import { cmsAction } from './actions';
 import { publishText } from './error-text';
+import { topicCycle } from './import-plan';
 import type { CmsMessages } from './messages';
 import { Refresh } from './refresh';
 
@@ -172,13 +173,26 @@ export function EditLessonForm({ item, course, m }: { item: S['CmsItem']; course
   );
 }
 
-/** A new topic of `courseId`, or a new name for `topic`. */
-export function TopicForm({ courseId, topic, m }: { courseId: string; topic?: S['CmsTopic']; m: CmsMessages }) {
+/** A new topic of the course, or the names and the earlier topics of `topic`. */
+export function TopicForm({ course, topic, cursor, m }: { course: S['CmsCourse']; topic?: S['CmsTopic']; cursor: string | undefined; m: CmsMessages }) {
+  const ticked = topic?.buildsOn ?? [];
+  const links = new Map(course.topics.map((t) => [t.topicId, t.buildsOn ?? []]));
+  const others = topic === undefined ? [] : course.topics.filter((t) => t.topicId !== topic.topicId);
+  // One that would close a cycle is left out; one that is ticked stays, so that the author can untick it.
+  const offered = others.filter((t) => ticked.includes(t.topicId) || !topicCycle(new Map([...links, [topic?.topicId ?? '', [t.topicId]]]), topic?.topicId ?? ''));
+  const hint = `builds-on-${topic?.topicId}`;
   return (
-    <form action={cmsAction} className="qo-form" aria-label={topic === undefined ? m.newTopic : `${m.renameTopic}: ${topic.title.en} / ${topic.title.sv}`}>
+    <form action={cmsAction} className="qo-form" aria-label={topic === undefined ? m.newTopic : `${m.editTopic}: ${topic.title.en} / ${topic.title.sv}`}>
       <input type="hidden" name="action" value="topic" />
-      <input type="hidden" name="courseId" value={courseId} />
-      {topic === undefined ? null : <input type="hidden" name="topicId" value={topic.topicId} />}
+      <input type="hidden" name="courseId" value={course.courseId} />
+      {cursor === undefined ? null : <input type="hidden" name="cursor" value={cursor} />}
+      {topic === undefined ? null : (
+        <>
+          <input type="hidden" name="topicId" value={topic.topicId} />
+          <input type="hidden" name="shownTitleEn" value={topic.title.en} />
+          <input type="hidden" name="shownTitleSv" value={topic.title.sv} />
+        </>
+      )}
       <label>
         {m.topicEn}
         <input name="titleEn" required maxLength={200} lang="en" defaultValue={topic?.title.en} />
@@ -187,7 +201,23 @@ export function TopicForm({ courseId, topic, m }: { courseId: string; topic?: S[
         {m.topicSv}
         <input name="titleSv" required maxLength={200} lang="sv" defaultValue={topic?.title.sv} />
       </label>
-      <button type="submit">{topic === undefined ? m.newTopic : m.renameTopic}</button>
+      {others.length === 0 ? null : (
+        <fieldset aria-describedby={hint}>
+          <legend>{m.buildsOn}</legend>
+          <p id={hint}>
+            {m.buildsOnHint} {offered.length === others.length ? null : m.buildsOnMissing}
+          </p>
+          <input type="hidden" name="shownBuildsOn" value={offered.flatMap((t) => (ticked.includes(t.topicId) ? [t.topicId] : [])).join(' ')} />
+          {offered.map((t) => (
+            <label key={t.topicId}>
+              <span>
+                <input type="checkbox" name="buildsOn" value={t.topicId} defaultChecked={ticked.includes(t.topicId)} /> <span lang="en">{t.title.en}</span> / <span lang="sv">{t.title.sv}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <button type="submit">{topic === undefined ? m.newTopic : m.saveTopic}</button>
     </form>
   );
 }

@@ -153,13 +153,33 @@ export async function cmsAction(formData: FormData): Promise<void> {
   if (name === 'topic') {
     const courseId = field(formData, 'courseId');
     const topicId = field(formData, 'topicId');
-    if (!ULID.test(courseId) || (topicId !== '' && !ULID.test(topicId))) redirect('/content?error=VALIDATION_FAILED');
+    const buildsOn = formData.getAll('buildsOn').map(String);
+    if (!ULID.test(courseId) || (topicId !== '' && !ULID.test(topicId)) || !buildsOn.every((id) => ULID.test(id))) redirect('/content?error=VALIDATION_FAILED');
+    const cursor = field(formData, 'cursor');
+    const back = `${cursor === '' ? '' : `&cursor=${encodeURIComponent(cursor)}`}${topicId === '' ? '' : `&topic=${topicId}`}`;
+    let links: { buildsOn?: string[] } = {};
+    if (topicId !== '') {
+      // Another author can have saved the topic since the form was opened, so only what this one changed is applied.
+      // shortcut: a save between this read and the PUT is lost; send a version of the topic when that happens to authors.
+      const params = { params: Promise.resolve({ courseId }) };
+      const current = await callAdmin<CmsCourse, [typeof params]>(getCourseRoute as Handler, `/cms/courses/${courseId}`, {}, params);
+      if (!current.ok) redirect(`/content?error=${encodeURIComponent(current.code)}${back}${refOf(current.correlationId)}`);
+      const saved = current.body.topics.find((t) => t.topicId === topicId);
+      if (saved && title.en === field(formData, 'shownTitleEn')) title.en = saved.title.en;
+      if (saved && title.sv === field(formData, 'shownTitleSv')) title.sv = saved.title.sv;
+      const shown = field(formData, 'shownBuildsOn').split(' ').filter(Boolean);
+      const [added, removed] = [buildsOn.filter((id) => !shown.includes(id)), shown.filter((id) => !buildsOn.includes(id))];
+      if (formData.has('shownBuildsOn') && added.length + removed.length > 0) {
+        links = { buildsOn: [...new Set([...(saved?.buildsOn ?? []).filter((id) => !removed.includes(id)), ...added])] };
+      }
+    }
     const path = `/cms/courses/${courseId}/topics`;
     const r =
       topicId === ''
         ? await callAdmin(createTopicRoute as Handler, path, { method: 'POST', body: { title } }, { params: Promise.resolve({ courseId }) })
-        : await callAdmin(updateTopicRoute as Handler, `${path}/${topicId}`, { method: 'PUT', body: { title } }, { params: Promise.resolve({ courseId, topicId }) });
-    redirect(`/content?${r.ok ? 'done=topicSaved' : `error=${encodeURIComponent(r.code)}`}${refOf(r.correlationId)}`);
+        : await callAdmin(updateTopicRoute as Handler, `${path}/${topicId}`, { method: 'PUT', body: { title, ...links } }, { params: Promise.resolve({ courseId, topicId }) });
+    const refusedLinks = !r.ok && Array.isArray(r.extra?.['errors']) && (r.extra['errors'] as { path?: unknown }[]).some((e) => String(e.path).startsWith('buildsOn'));
+    redirect(`/content?${r.ok ? 'done=topicSaved' : `error=${refusedLinks ? 'TOPIC_LINKS' : encodeURIComponent(r.code)}`}${back}${refOf(r.correlationId)}`);
   }
   if (name === 'lesson') {
     const courseId = field(formData, 'courseId');

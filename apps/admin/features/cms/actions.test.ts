@@ -363,11 +363,65 @@ describe('topics', () => {
   const fields = { action: 'topic', courseId: COURSE, titleEn: ' Limits ', titleSv: 'Gränsvärden' };
   const body = { title: { en: 'Limits', sv: 'Gränsvärden' } };
 
+  /** What is sent when the course has `saved` links by now. */
+  const sent = async (saved: string[], extra: Record<string, string | string[]>) => {
+    calls.length = 0;
+    reply = { ok: true, body: { topics: [{ topicId: ID, title: body.title, buildsOn: saved }] } };
+    await expect(cmsAction(form({ ...fields, topicId: ID, ...extra }))).rejects.toThrow(`redirect:/content?done=topicSaved&topic=${ID}&ref=corr-1`);
+    return (calls.at(-1)?.init.body as { buildsOn?: unknown }).buildsOn;
+  };
+
+  it('sends a name only where this author changed it, else the one that is saved now', async () => {
+    const shown = { titleEn: 'Limts', titleSv: 'Gränser', shownTitleEn: 'Limts', shownTitleSv: 'Gräns' };
+    await sent([], { ...shown, shownBuildsOn: '', buildsOn: OTHER });
+    expect(calls.at(-1)?.init.body).toEqual({ title: { en: 'Limits', sv: 'Gränser' }, buildsOn: [OTHER] });
+  });
+
+  it('returns to the same page of the course list, also after a refusal', async () => {
+    const paged = { ...fields, cursor: 'a+b&c', topicId: ID };
+    reply = { ok: true, body: { topics: [] } };
+    await expect(cmsAction(form(paged))).rejects.toThrow(`done=topicSaved&cursor=a%2Bb%26c&topic=${ID}&ref=corr-1`);
+    await expect(cmsAction(form({ ...paged, topicId: '' }))).rejects.toThrow('done=topicSaved&cursor=a%2Bb%26c&ref=corr-1');
+    reply = { ok: false, status: 409, code: 'CONFLICT' };
+    await expect(cmsAction(form(paged))).rejects.toThrow(`error=CONFLICT&cursor=a%2Bb%26c&topic=${ID}&ref=corr-1`);
+  });
+
+  it('sends the earlier topics only when they changed, and an empty list when all are unticked', async () => {
+    expect(await sent([], { shownBuildsOn: '', buildsOn: [OTHER, COURSE] })).toEqual([OTHER, COURSE]);
+    expect(calls).toHaveLength(2);
+    expect(await sent([OTHER], { shownBuildsOn: OTHER })).toEqual([]);
+    expect(await sent([OTHER], { shownBuildsOn: `${OTHER} ${COURSE}`, buildsOn: [OTHER, COURSE] })).toBeUndefined();
+    expect(await sent([OTHER], {})).toBeUndefined();
+    expect(calls).toHaveLength(2);
+  });
+
+  it('keeps the links that another author saved since the form was opened', async () => {
+    expect(await sent([OTHER], { shownBuildsOn: '', buildsOn: COURSE })).toEqual([OTHER, COURSE]);
+    expect(await sent([OTHER, COURSE], { shownBuildsOn: OTHER })).toEqual([COURSE]);
+    expect(await sent([], { shownBuildsOn: OTHER, buildsOn: [OTHER, COURSE] })).toEqual([COURSE]);
+    expect(await sent([COURSE], { shownBuildsOn: '', buildsOn: COURSE })).toEqual([COURSE]);
+  });
+
+  it('says that the links were the reason, and opens the topic again', async () => {
+    const saving = { ...fields, topicId: ID, shownBuildsOn: '', buildsOn: OTHER };
+    const read = { ok: true, body: { topics: [] } };
+    replies = [read, { ok: false, status: 400, code: 'VALIDATION_FAILED', extra: { errors: [{ path: 'buildsOn', message: 'x' }] } }];
+    await expect(cmsAction(form(saving))).rejects.toThrow(`redirect:/content?error=TOPIC_LINKS&topic=${ID}&ref=corr-1`);
+    replies = [read, { ok: false, status: 400, code: 'VALIDATION_FAILED', extra: { errors: [{ path: 'title.en', message: 'x' }] } }];
+    await expect(cmsAction(form(saving))).rejects.toThrow(`error=VALIDATION_FAILED&topic=${ID}`);
+    calls.length = 0;
+    replies = [{ ok: false, status: 503, code: 'DEPENDENCY_UNAVAILABLE' }];
+    await expect(cmsAction(form(saving))).rejects.toThrow(`error=DEPENDENCY_UNAVAILABLE&topic=${ID}`);
+    expect(calls).toHaveLength(1);
+  });
+
   it('creates a topic, and renames the one it names', async () => {
+    reply = { ok: true, body: { topics: [] } };
     await expect(cmsAction(form(fields))).rejects.toThrow('redirect:/content?done=topicSaved&ref=corr-1');
     await expect(cmsAction(form({ ...fields, topicId: ID }))).rejects.toThrow('done=topicSaved');
     expect(calls).toEqual([
       { path: `/cms/courses/${COURSE}/topics`, init: { method: 'POST', body }, params: { courseId: COURSE } },
+      { path: `/cms/courses/${COURSE}`, init: {}, params: { courseId: COURSE } },
       { path: `/cms/courses/${COURSE}/topics/${ID}`, init: { method: 'PUT', body }, params: { courseId: COURSE, topicId: ID } },
     ]);
   });
@@ -375,6 +429,7 @@ describe('topics', () => {
   it('refuses a malformed ID before the route, and passes the route error on', async () => {
     await expect(cmsAction(form({ ...fields, courseId: 'x' }))).rejects.toThrow('error=VALIDATION_FAILED');
     await expect(cmsAction(form({ ...fields, topicId: '../x' }))).rejects.toThrow('error=VALIDATION_FAILED');
+    await expect(cmsAction(form({ ...fields, topicId: ID, shownBuildsOn: '', buildsOn: '../x' }))).rejects.toThrow('error=VALIDATION_FAILED');
     expect(calls).toEqual([]);
     reply = { ok: false, status: 404, code: 'NOT_FOUND' };
     await expect(cmsAction(form(fields))).rejects.toThrow('error=NOT_FOUND');
