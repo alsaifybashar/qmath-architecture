@@ -319,6 +319,7 @@ describe('CMS routes', () => {
       { examQuestions: [{ ...imported, topicIds: [QID] }] },
       { examQuestions: [{ ...random, variables: [{ name: 'a', min: 2 }] }] },
       { examQuestions: Array.from({ length: 11 }, () => random) },
+      { lesson, exercises: [random], examQuestions: Array.from({ length: 10 }, () => random) },
       { examQuestions: [{ ...imported, stem: { en: ' ', sv: 'x' } }] },
       { lesson: { ...lesson, versions: { en: { body: 'x' } } } },
     ]) expect(await send(bad)).toBe(400);

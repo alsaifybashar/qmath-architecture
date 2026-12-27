@@ -47,10 +47,6 @@ describe.skipIf(url === undefined)('random numbers in exam questions (LRN-04a)',
         await define(`${key} + 1/(a - 50)`);
         await expect(send()).rejects.toMatchObject({ code: 'CONFLICT', extra: { missing: ['variables'] } });
         await define(key);
-        const exercise = ulid();
-        await owner.query(`insert into content.items (id, course_id, item_type, question_id, created_by) values ($1, $2, 'exercise', $3, $4)`, [exercise, courseId, questionId, author.adminId]);
-        await expect(send()).rejects.toMatchObject({ code: 'CONFLICT', extra: { missing: ['examOnly'] } });
-        await owner.query('delete from content.items where id = $1', [exercise]);
         await send();
         expect((await publish()).succeeded).toBe(1);
         const published = { itemType: 'examQuestion', itemId: questionId, version: 1, courseId, topicIds: [topicId], locales: ['en', 'sv'] } as EventData<'content.published'>;

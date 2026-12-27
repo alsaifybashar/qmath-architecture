@@ -112,10 +112,10 @@ const importSchema = z
     },
     'The file names more than 50 different topics',
   )
-  .refine((f) => (f.examQuestions ?? []).filter((q) => q.variables !== undefined).length <= MAX_RANDOM_QUESTIONS, {
-    path: ['examQuestions'],
-    message: `At most ${MAX_RANDOM_QUESTIONS} questions of a file can have random numbers`,
-  })
+  .refine(
+    (f) => [...(f.exercises ?? []), ...(f.examQuestions ?? [])].filter((q) => q.variables !== undefined).length <= MAX_RANDOM_QUESTIONS,
+    `At most ${MAX_RANDOM_QUESTIONS} questions of a file can have random numbers`,
+  )
   .refine((f) => f.exercises === undefined || f.lesson !== undefined, { path: ['exercises'], message: 'Exercises need their lesson' });
 
 const EDITOR: readonly AdminGroup[] = ['cms-editor'];

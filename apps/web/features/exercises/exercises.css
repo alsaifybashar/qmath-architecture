@@ -21,9 +21,22 @@
   font-size: var(--qm-text-lg);
 }
 
+.qm-exercise-text > * > :last-child,
 .qm-exercise > :last-child,
 .qm-exercise > div > :last-child {
   margin-bottom: 0;
+}
+
+.qm-exercise .qm-new-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-3);
+  align-items: center;
+  margin-top: var(--qm-space-3);
+}
+
+.qm-exercise .qm-new-numbers p {
+  margin: 0;
 }
 
 .qm-exercise > button {

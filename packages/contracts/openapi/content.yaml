@@ -226,7 +226,8 @@ components:
       properties:
         exerciseId: { $ref: 'shared.yaml#/components/schemas/Id' }
         type: { type: string, description: 'Question type, for example MC, TF, numeric, symbolic or free-text.' }
-        stem: { type: string, description: Markdown with LaTeX. Never carries the answer. }
+        stem: { type: string, description: Markdown with LaTeX. Never carries the answer. Empty with `randomNumbers`. }
+        randomNumbers: { type: boolean, description: 'True when every attempt draws new numbers. Exams then gives the text, with the numbers of the caller: listExerciseDraws, or an attempt.' }
         maxScore: { type: number, minimum: 0 }
         options: { type: array, items: { type: string }, description: Answer options for multiple choice. }
     ExerciseList:

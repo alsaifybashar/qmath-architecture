@@ -38,7 +38,7 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
 
 - **Trigger:** error-rate spike in Sentry after a deploy; the deploy workflow's smoke test failed or its automatic rollback failed; a broken user journey reported.
 - **Diagnosis:** compare the current production deployment with the previous one (Vercel → project → Deployments, Sentry release tag). Look at the `deploy` run for the commit: did a migration ship with it? Did it roll back already?
-- **Before you roll back `qmath-web-prod`:** if the version you go back to is older than LRN-04a, first do [the step for random numbers](#before-a-rollback-to-a-version-before-lrn-04a). Its first line shows in seconds whether you need it.
+- **Before you roll back `qmath-web-prod`:** if the version you go back to is older than LRN-04d, first do [the step for random numbers](#before-a-rollback-to-a-version-before-lrn-04d). Its first lines show in seconds whether you need it.
 - **Actions:**
   1. **Roll back each affected project** (`qmath-web-prod`, `qmath-admin-prod`, `qmath-grader-prod`; about 1 min). Either Vercel dashboard → project → Deployments → the previous production deployment → **Instant Rollback**, or `npx vercel rollback <deployment-url-or-id> --scope <team> --project <name>`. Instant rollback restores the previous deployment's own build and environment variables, it does not rebuild.
   2. **Freeze prod** (`DEPLOY_FREEZE=true`) so nothing promotes over the rollback. Vercel itself stops auto-assigning production domains while a rollback is active.
@@ -50,28 +50,33 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
 - **Escalation:** owner → backup. Vercel support only if rollback itself fails.
 - **Rehearsal:** quarterly (README §14.4). Roll back the dev project `qmath-web` first, check the smoke paths, promote forward again, and write down the minutes it took.
 
-### Before a rollback to a version before LRN-04a
+### Before a rollback to a version before LRN-04d
 
-- **Trigger:** `qmath-web-prod` goes back to a version from before random numbers in exam questions. Run the line below with the commit of the deployment you go back to (its `deploy` run). No output and no error means that this step is needed. Any output: skip it and roll back.
+- **Trigger:** `qmath-web-prod` goes back to a version from before random numbers in exercises, or in exam questions too. Run the two lines below with the commit of the deployment you go back to (its `deploy` run). No output and no error means that the version does not have them.
 
   ```sh
+  git grep -n "exercise.randomNumbers" <commit> -- apps/web/features/exercises/views.tsx
   git grep -n "fillQuestion(" <commit> -- packages/modules/src/exams/templates/params.ts
   ```
 
-- **Why:** the older code shows students `{{a}}` instead of a number, and grades every answer to such a question as wrong, also in an exam that started before the rollback.
+  - **Both lines give output:** skip this step and roll back.
+  - **Only the second gives output:** do steps 1, 2 and 4 for the rows with `exercise`, wait two minutes after step 2, and roll back.
+  - **None gives output:** do every step, for all rows.
+
+- **Why:** a version without random numbers in exercises shows such an exercise without its question, and refuses every answer. A version without them in exam questions shows `{{a}}` instead of a number, and grades every answer to such a question as wrong, also in an exam that started before the rollback.
 - **Actions:** both queries only read, and show no personal data. Run each as it is in the Supabase SQL editor of `qmath-prod`.
 
 1. List the live questions with random numbers.
 
    ~~~sql
-   select i.id as item_id, '/content/items/' || i.id as admin_page, q.version, q.stem ->> 'en' as question
+   select i.id as item_id, i.item_type, '/content/items/' || i.id as admin_page, q.version, q.stem ->> 'en' as question
      from content.items i
      join content.questions q on q.question_id = coalesce(i.question_id, i.id) and q.version in (i.published_version_en, i.published_version_sv)
-    where i.item_type = 'examQuestion' and i.unpublished_at is null and q.variables is not null
-    order by i.id, q.version;
+    where i.item_type in ('exercise', 'examQuestion') and i.unpublished_at is null and q.variables is not null
+    order by i.item_type, i.id, q.version;
    ~~~
 
-2. Unpublish each of them in the admin app: open its `admin_page` and press **Unpublish**. Keep the list for later. New exams stop using a question about a minute after that. An exam without enough other questions cannot be started until they are back.
+2. Unpublish each of them in the admin app: open its `admin_page` and press **Unpublish**. Keep the list for later. New exams stop using a question about a minute after that. An exam without enough other questions cannot be started until they are back. An unpublished exercise is gone from its lesson, and the students keep their results.
 3. After two minutes, count the exams that still depend on the newer code: running, or handed in and not graded yet.
 
    ~~~sql

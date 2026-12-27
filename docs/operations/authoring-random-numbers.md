@@ -1,14 +1,16 @@
-# Random numbers in exam questions
+# Random numbers in questions
 
-For the maths teachers who write the course. A numeric or symbolic exam question can draw its numbers anew for every student and every attempt. You write the question once, and the solution and the answer key follow the numbers.
+For the maths teachers who write the course. A numeric or symbolic question can draw its numbers anew: in an exercise the student asks for new ones, and in an exam every attempt has its own. You write the question once, and the solution and the answer key follow the numbers.
 
 The [authoring guide](authoring-guide.md) holds the rules for all questions. This page adds the rules that apply **only to questions with random numbers**. They are stricter, because a formatting sign could hide a number or a minus sign.
 
-For now it works only in exam questions, written in the form of the admin console or in a [course file](#in-a-course-file). It does not work in exercises.
+It works in exercises and in exam questions, written in the form of the admin console or in a [course file](#in-a-course-file).
+
+**In an exercise** the student keeps the same numbers after a wrong answer, so that they can find the mistake. After each answer they can press **New numbers** for the same question with other numbers. Only the first answer to the exercise counts in the student's progress.
 
 ## How to do it
 
-1. Open **New exam question** and choose the type `numeric` or `symbolic`.
+1. Open **New exercise** or **New exam question** and choose the type `numeric` or `symbolic`.
 2. In **Random numbers**, write one number on each line:
 
    | You write | It draws |
@@ -26,7 +28,7 @@ The console tries **every** combination of the numbers, not only the three it sh
 
 ## In a course file
 
-Add the field `Random numbers` to an `=== Exam question ===` section, before the solutions. It has the same lines as the form:
+Add the field `Random numbers` to an `=== Exercise ===` or `=== Exam question ===` section, before the solutions. It has the same lines as the form:
 
 ````text
 === Exam question ===
@@ -42,7 +44,7 @@ Solution (sv): Derivatan är $f'(x) = 3x^2 + {{b}}$, så $f'({{a}}) = {{3*a^2 + 
 Solution (en): The derivative is $f'(x) = 3x^2 + {{b}}$, so $f'({{a}}) = {{3*a^2 + b}}$.
 ````
 
-- A file can have at most 10 questions with random numbers. Put more in another file.
+- A file can have at most 10 questions with random numbers, exercises and exam questions together. Put more in another file.
 - Before you import, the page shows the random numbers of each question in its list. A dash means that it has none.
 - The import tries every combination, as the form does. If one question is refused, nothing in the file is imported, and the page names the line, the question and the field.
 - To see examples after the import, open the question in the question bank and press **Show examples**.
@@ -94,7 +96,7 @@ In a symbolic key, a letter that is not one of your random numbers, here `x`, is
 | `a*x` | `ax` |
 
 - **A numeric key that is not a short decimal number needs a tolerance.** `a*pi`, `a/3` and `sqrt(a)` are refused without one. Set **Tolerance**, for example to 0.01, and say in the question how many decimals you want.
-- **A key that can be read in two ways is refused.** `a*x^1/2` means a·x/2, not a times the root of x. Write `a*x^(1/2)` or `(a*x)/2`.
+- **A key that can be read in two ways is refused.** `a*x^1/2` means a·x/2, not a times the root of x. Write `a*x^(1/2)` or `(a*x)/2`. The same goes for a random number after the `/`: write `x^(m/n)` or `(x^m)/n`, not `x^m/n`. `p^2/4` is refused too: write `(p^2)/4`. `x^2/2` is fine.
 - **Every draw must have an answer.** `1/(a-5)` is refused if a can be 5. Take the number out: `a = 2 to 9 not 5`.
 
 ## Limits
@@ -113,5 +115,6 @@ Many combinations together with many long expressions can also be too much. The 
 ## When you change or publish it
 
 - **Editing** shows the lines in **Random numbers** again. If you empty the field, the question becomes an ordinary one: remove every `{{ }}` and write a fixed answer key. The console checks this: without random numbers, a numeric or symbolic question with a name in double braces, such as `{{a}}`, is not saved, and the page names it. This also stops LaTeX such as `\frac{{x}}{2}`: write `\frac{x}{2}`. An expression such as `{{a*b}}` is not found, so remove those yourself.
-- **An exercise cannot have random numbers for now**, and **Use as exercise** is refused for a question that has them.
+- **A student who has an exercise open** when you publish a new version gets the new question at the next answer, with a notice. The answer stays in the field and is not checked before the student sends it again. Another answer to numbers that the student has already answered is checked against the question as it was.
+- **Right after you publish an exercise**, its question can be missing for some seconds. The page then offers **Try again**.
 - **A student who has started an exam keeps the numbers** and the question as they were at the start, also when you publish a new version.

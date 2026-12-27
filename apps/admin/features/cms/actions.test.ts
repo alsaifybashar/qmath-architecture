@@ -193,8 +193,8 @@ describe('cmsAction', () => {
     );
     reply = { ok: false, status: 409, code: 'CONFLICT', extra: { missing: ['emptyToleranceAndUnits'] } };
     await expect(cmsAction(form({ action: 'publish', itemId: ID, version: '2', code: '123456' }))).rejects.toThrow('error=CONFLICT&missing=emptyToleranceAndUnits&');
-    reply = { ok: false, status: 409, code: 'CONFLICT', extra: { missing: ['variables', 'examOnly'] } };
-    await expect(cmsAction(form({ action: 'publish', itemId: ID, version: '2', code: '123456' }))).rejects.toThrow('error=CONFLICT&missing=variables,examOnly&');
+    reply = { ok: false, status: 409, code: 'CONFLICT', extra: { missing: ['variables', 'options'] } };
+    await expect(cmsAction(form({ action: 'publish', itemId: ID, version: '2', code: '123456' }))).rejects.toThrow('error=CONFLICT&missing=options,variables&');
   });
 
   it('shows the route refusal of a self-approval with the audit reference', async () => {
@@ -495,9 +495,9 @@ describe('saveQuestion', () => {
       expect(calls).toEqual([]);
     });
 
-    it.each([['en', 'Random numbers (b)', 'Solution (Swedish)', 'Random numbers work only'], ['sv', 'Slumptal (b)', 'Lösning (svenska)', 'Slumptal fungerar']])(
-      'names the field of a refused definition, and says that an exercise cannot have them (%s)',
-      async (lang, number, solution, examOnly) => {
+    it.each([['en', 'Random numbers (b)', 'Solution (Swedish)'], ['sv', 'Slumptal (b)', 'Lösning (svenska)']])(
+      'names the field of a refused definition (%s)',
+      async (lang, number, solution) => {
         locale = lang;
         const m = await cmsMessages();
         const errors = [{ path: 'variables.1.step', message: 'step must be above 0' }, { path: 'solution.sv', message: 'Unknown name "c"' }];
@@ -506,11 +506,6 @@ describe('saveQuestion', () => {
         expect(refused.errors).toEqual([{ path: number, field: 'variables', message: 'step must be above 0' }, errors[1]]);
         expect(fieldName(m, refused.errors?.[1]?.path ?? '')).toBe(solution);
         expect(refused.errors?.map(formField)).toEqual(['variables', 'solutionSv']);
-        replies = [{ ok: false, status: 400, code: 'VALIDATION_FAILED', extra: { errors: [{ path: 'variables', message: 'x' }], examOnly: true } }];
-        const [only, ...rest] = (await saveQuestion({}, form(random))).errors ?? [];
-        expect(rest).toEqual([]);
-        expect(only?.path).toContain(examOnly);
-        expect(only?.field).toBe('variables');
       },
     );
 

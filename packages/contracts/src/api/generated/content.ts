@@ -228,7 +228,9 @@ export interface components {
             maxScore?: number;
             /** @description Answer options for multiple choice. */
             options?: string[];
-            /** @description Markdown with LaTeX. Never carries the answer. */
+            /** @description True when every attempt draws new numbers. Exams then gives the text, with the numbers of the caller: listExerciseDraws, or an attempt. */
+            randomNumbers?: boolean;
+            /** @description Markdown with LaTeX. Never carries the answer. Empty with `randomNumbers`. */
             stem: string;
             /** @description Question type, for example MC, TF, numeric, symbolic or free-text. */
             type: string;

@@ -290,15 +290,10 @@ describe('a shown number', () => {
 });
 
 describe('missingForPublish', () => {
-  const row: QuestionPackRow = { ...question(), units: null, rubric: null, options: null, variables: [a, b], in_exercise: false };
+  const row: QuestionPackRow = { ...question(), units: null, rubric: null, options: null, variables: [a, b] };
 
-  it('lets an exam question with valid variables through, and names a definition some drawn value breaks', () => {
+  it('lets a question with valid variables through, and names a definition some drawn value breaks', () => {
     expect(missingForPublish(row)).toEqual([]);
     expect(missingForPublish({ ...row, answer_key: 'a/(b - 0.3)', tolerance: '0.1' })).toEqual(['variables']);
-  });
-
-  it('refuses variables in an exercise until LRN-04c, and leaves an exercise without them alone', () => {
-    expect(missingForPublish({ ...row, in_exercise: true })).toEqual(['examOnly']);
-    expect(missingForPublish({ ...row, answer_key: 4, variables: null, in_exercise: true })).toEqual([]);
   });
 });

@@ -3,6 +3,7 @@ import type { AdminIdentity } from '@qmath/authz';
 import { ulid } from '@qmath/server';
 import { describe, expect, it } from 'vitest';
 import { createContentAdmin, questionExamples, type ExamQuestionInput } from '../../../src/content/admin/index.js';
+import { toExercise } from '../../../src/content/domain/catalog.js';
 import { createExamContentSource } from '../../../src/content/exam-source/index.js';
 import { createContentPublisher } from '../../../src/content/publisher/index.js';
 import { rolledBackContentDb } from './rolled-back-db.js';
@@ -65,24 +66,38 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
     }
   });
 
-  it('refuses them in an exercise when it is saved, in each of the three ways', async () => {
-    const { rollback, author, cms, courseId, topicId, create } = await setup();
+  it('takes them in an exercise in each of the three ways, and never gives a student the text or the definition', async () => {
+    const { db, owner, rollback, author, cms, courseId, topicId, publish, create } = await setup();
     try {
       const { itemId: lessonId } = await cms.createLesson(author, courseId, { title: both('Lesson') });
-      const examOnly = { extra: { examOnly: true } };
-      await expect(cms.createExercise(author, courseId, { ...numeric, lessonId, topicIds: [topicId] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED', ...examOnly });
+      const shown = async (itemId: string) => {
+        const { rows } = await db.run({ kind: 'system' }, (tx) =>
+          tx.query<{ exercise_id: string; body: unknown }>(`select i.id as exercise_id, v.body from content.items i join content.item_versions v on v.item_id = i.id and v.version = i.published_version and v.locale = 'en' where i.id = $1`, [itemId]),
+        );
+        return toExercise(rows[0] as Parameters<typeof toExercise>[0]);
+      };
+      const hidden = (exerciseId: string, type: string) => ({ exerciseId, type, stem: '', randomNumbers: true });
 
-      const plain = { type: 'numeric' as const, stem: both('Compute 3 + 4.'), answerKey: 7 };
-      const exercise = await cms.createExercise(author, courseId, { ...plain, lessonId, topicIds: [topicId] });
-      await cms.attachItem(author, exercise.questionId, { itemType: 'examQuestion' });
-      await expect(cms.updateQuestion(author, exercise.questionId, numeric)).rejects.toMatchObject({ code: 'VALIDATION_FAILED', ...examOnly });
-      expect((await cms.updateQuestion(author, exercise.questionId, plain)).version).toBe(2);
+      const made = await cms.createExercise(author, courseId, { ...numeric, lessonId, topicIds: [topicId] });
+      await publish(made.questionId, 1);
+      expect(await shown(made.questionId)).toEqual(hidden(made.questionId, 'numeric'));
+      const { rows } = await owner.query('select body from content.item_versions where item_id = $1', [made.questionId]);
+      expect(rows.map((r) => [r.body.stem, r.body.markdown, 'variables' in r.body])).toEqual([['', numeric.stem.en, false], ['', numeric.stem.en, false]]);
 
-      const exam = await create(numeric);
-      await expect(cms.attachItem(author, exam.questionId, { itemType: 'exercise', lessonId })).rejects.toMatchObject({ code: 'CONFLICT', ...examOnly });
-      // Without its numbers it can be both, as before.
-      await cms.updateQuestion(author, exam.questionId, plain);
-      await expect(cms.attachItem(author, exam.questionId, { itemType: 'exercise', lessonId })).resolves.toMatchObject({ itemType: 'exercise' });
+      const plain = { type: 'numeric' as const, stem: both('Compute 3 + 4.'), answerKey: 7, solution: both('7') };
+      await cms.updateQuestion(author, made.questionId, plain);
+      await publish(made.questionId, 2);
+      expect(await shown(made.questionId)).toEqual({ exerciseId: made.questionId, type: 'numeric', stem: plain.stem.en });
+      await cms.updateQuestion(author, made.questionId, numeric);
+      await publish(made.questionId, 3);
+      expect(await shown(made.questionId)).toEqual(hidden(made.questionId, 'numeric'));
+
+      // One question can back both (ADR-0049).
+      const exam = await create(symbolic);
+      const attached = await cms.attachItem(author, exam.questionId, { itemType: 'exercise', lessonId });
+      await publish(exam.questionId, 1);
+      await publish(attached.itemId, 1);
+      expect(await shown(attached.itemId)).toEqual(hidden(attached.itemId, 'symbolic'));
     } finally {
       await rollback();
     }
@@ -103,7 +118,7 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
     }
   });
 
-  it('imports them from a course file, and refuses the whole file for a wrong definition or an exercise, at its place', async () => {
+  it('imports them from a course file, and refuses the whole file for a wrong definition, at its place', async () => {
     const { owner, rollback, author, cms, courseId } = await setup();
     try {
       const topics = [both('Sums')];
@@ -113,19 +128,21 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
       const wrong = { ...numeric, topics, variables: [{ name: 'a', min: 2, max: 9, step: 1 }, { name: 'b', min: -5, max: 5, step: 0 }] };
       await expect(cms.importFile(author, courseId, { examQuestions: [other, wrong] })).rejects.toMatchObject(refused('examQuestions.1.variables.1'));
       await expect(cms.importFile(author, courseId, { examQuestions: [other, { ...numeric, topics, answerKey: '1/(a-5)', tolerance: 0.1 }] })).rejects.toMatchObject(refused('examQuestions.1.answerKey'));
-      const exercise = { code: 'VALIDATION_FAILED', extra: { examOnly: true, errors: [{ path: 'exercises.0.variables', message: 'Random numbers work only in exam questions for now' }] } };
-      await expect(cms.importFile(author, courseId, { lesson, exercises: [{ ...numeric, topics }] })).rejects.toMatchObject(exercise);
+      const bad = { ...numeric, topics, answerKey: 'c' };
+      await expect(cms.importFile(author, courseId, { lesson, exercises: [other, bad] })).rejects.toMatchObject(refused('exercises.1.answerKey'));
       expect((await owner.query('select 1 from content.items where course_id = $1', [courseId])).rows).toEqual([]);
 
       await expect(cms.importFile(author, courseId, { examQuestions: [other, { ...numeric, topics }] })).resolves.toMatchObject({ examQuestions: 2 });
+      const third = { ...numeric, topics, stem: both('Multiply ${{a}} \\cdot {{b}}$.') };
       expect((await cms.listQuestions(author, { cursor: undefined, limit: 2 })).items).toEqual([expect.objectContaining({ answerKey: 'a*b', variables }), expect.objectContaining({ answerKey: 'a*x + a*b', variables })]);
+      await expect(cms.importFile(author, courseId, { lesson, exercises: [third] })).resolves.toMatchObject({ exercises: 1 });
     } finally {
       await rollback();
     }
   });
 
   it('RB-03: its queries, run as written, list the live questions and count the exams that depend on them', async () => {
-    const { owner, rollback, publish, create } = await setup();
+    const { owner, rollback, publish, create, cms, author, courseId } = await setup();
     try {
       const runbook = readFileSync(new URL('../../../../../docs/operations/runbooks/rb-03-deploy-rollback.md', import.meta.url), 'utf8');
       // `~~~sql`, because the erasure test runs every ```sql block of the runbook as one sequence.
@@ -139,7 +156,12 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
       const ids = [random, draft, plain].map((q) => q.questionId);
       await publish(random.questionId, 1);
       await publish(plain.questionId, 1);
-      expect(await mine(ids)).toEqual([{ item_id: random.questionId, admin_page: `/content/items/${random.questionId}`, version: 1, question: numeric.stem.en }]);
+      expect(await mine(ids)).toEqual([{ item_id: random.questionId, item_type: 'examQuestion', admin_page: `/content/items/${random.questionId}`, version: 1, question: numeric.stem.en }]);
+
+      const { itemId: lessonId } = await cms.createLesson(author, courseId, { title: both('Lesson') });
+      const exercise = await cms.attachItem(author, random.questionId, { itemType: 'exercise', lessonId });
+      await publish(exercise.itemId, 1);
+      expect(await mine([exercise.itemId])).toEqual([expect.objectContaining({ item_type: 'exercise', question: numeric.stem.en })]);
 
       // Other rows of a shared local database would count too.
       await owner.query("select set_config('qm.actor', 'system', true)");
