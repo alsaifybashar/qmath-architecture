@@ -105,7 +105,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const text = useRef<HTMLDivElement>(null);
   const [focusText, setFocusText] = useState(0);
   // shortcut: none with the numbers of an earlier attempt, as those can be of an older version than the hints; until attempts name the version of the hints.
-  const [hints, setHints] = useState(first ? [] : (exercise.hints ?? []));
+  const [hints, setHints] = useState(random && first ? [] : (exercise.hints ?? []));
   // New numbers leave them open: a hint is the same for all numbers.
   const [opened, setOpened] = useState(0);
   const newest = useRef<HTMLDivElement>(null);

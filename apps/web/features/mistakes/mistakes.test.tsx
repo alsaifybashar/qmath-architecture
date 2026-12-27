@@ -62,7 +62,7 @@ beforeEach(() => {
     }
     if (pathname.endsWith('/content/v1/exercises')) {
       const ids = (searchParams.get('ids') ?? '').split(',').filter((id) => !offline.includes(id));
-      return Response.json({ items: ids.map((id) => (random.includes(id) ? { exerciseId: id, type: 'numeric', stem: '', randomNumbers: true, hints: [`Hint ${id}`] } : { exerciseId: id, type: 'tf', stem: `Stem ${id}` })) });
+      return Response.json({ items: ids.map((id) => (random.includes(id) ? { exerciseId: id, type: 'numeric', stem: '', randomNumbers: true, hints: [`Hint ${id}`] } : { exerciseId: id, type: 'tf', stem: `Stem ${id}`, hints: [`Hint ${id}`] })) });
     }
     if (pathname.endsWith('/exercise-draws')) return Response.json({ items: [{ exerciseId: 'R', draw: '1.2', stem: 'Fresh stem' }] });
     if (init?.method === 'POST') {
@@ -108,6 +108,14 @@ describe('My mistakes (LRN-06)', () => {
     expect(text()).toContain(e.showHint(1, 1));
     expect(text()).not.toContain(e.newNumbers);
     expect(document.activeElement?.className).toBe('qm-exercise-text');
+  });
+
+  it('shows the present question with its hints when it has lost its random numbers', async () => {
+    pages = [[mistake('A', 'T1', { draw: '1.1', stem: 'Old numbers' })]];
+    await open();
+    expect(stems()).toEqual(['Stem A']);
+    expect(text()).toContain(e.showHint(1, 1));
+    expect(text()).not.toContain(e.newNumbers);
   });
 
   it('sends the draw of the wrong attempt with the answer', async () => {
