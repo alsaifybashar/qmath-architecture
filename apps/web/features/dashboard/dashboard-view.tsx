@@ -274,7 +274,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
     <>
     <div className="qm-dash">
       {typeof dashboard === 'object' || dashboard === 'maintenance' ? null : (
-        <p role="status" className={dashboard === 'failed' ? 'qm-notice' : undefined}>
+        <p role="status" className={dashboard === 'failed' ? 'qm-dash-wide qm-notice' : 'qm-dash-wide'}>
           {dashboard === 'failed' ? m.hidden : m.loading}
         </p>
       )}
