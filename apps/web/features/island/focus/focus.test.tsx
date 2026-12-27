@@ -13,6 +13,8 @@ import { LessonExercises } from '../../exercises/views';
 import { BIOMES, layoutOf, type Biome, type Island } from '../layout';
 import { islandMessages } from '../messages';
 import { IslandPage } from '../island-page';
+import { progressMessages } from '../progress/messages';
+import { ProgressPage } from '../progress/progress-page';
 import { HEIGHT, WIDTH, drawIsland } from './picture';
 
 let pathname = '/en/island';
@@ -43,6 +45,10 @@ let date: number | undefined;
 let asked: string[];
 let user: string | undefined;
 let noMe: boolean;
+/** The answers behind the cards of the days; none is a 500. */
+let days: { date: string; xp: number; focusMin: number }[] | undefined;
+let streak: number | undefined;
+let slowCards: boolean;
 const ME = 'GET /api/profile/v1/me';
 const count = (request: string) => asked.filter((a) => a === request).length;
 const ISLAND = 'GET /api/gamification/v1/island';
@@ -91,6 +97,8 @@ beforeEach(() => {
   asked = [];
   user = 'U1';
   noMe = false;
+  days = streak = undefined;
+  slowCards = false;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const request = `${init.method ?? 'GET'} ${url}`;
     asked.push(request);
@@ -105,6 +113,9 @@ beforeEach(() => {
     if (url.endsWith('/catalog.json')) return Response.json({ locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Derivatives' }] }] });
     if (url.endsWith('/lessons/L/exercises')) return Response.json({ items: [{ exerciseId: 'E', type: 'numeric', stem: 'Stem' }, { exerciseId: 'E2', type: 'numeric', stem: 'Stem' }] });
     if (url.endsWith('/attempts')) return Response.json({ correct: !String(init.body).includes('9'), score: 1, maxScore: 1, solution: 'S' });
+    if (slowCards && /progress$|habits$/.test(url)) return new Promise<Response>(() => undefined);
+    if (url.endsWith('/gamification/v1/progress')) return days ? Response.json({ days, topics: [] }) : new Response(null, { status: 500 });
+    if (url.endsWith('/habits')) return streak ? Response.json({ days: [], currentStreak: streak, longestStreak: streak }) : new Response(null, { status: 500 });
     return new Response(null, { status: 404 });
   }));
 });
@@ -307,6 +318,155 @@ describe('the focus timer', () => {
     user = 'U3';
     await back();
     expect(document.querySelector('.qm-island-card')).not.toBeNull();
+  });
+
+  const cards = () => document.querySelector('.qm-island-days')?.textContent ?? '';
+  const SHOWN = /61 XP.*9 study days/;
+  const showCards = async () => {
+    [days, streak] = [[{ date: '2027-01-05', xp: 61, focusMin: 17 }], 9];
+    await show(<IslandPage locale="en" />);
+    expect(cards()).toMatch(SHOWN);
+  };
+
+  it('takes the cards of the days away at once when a known student is followed by another', async () => {
+    await showCards();
+    await back();
+    expect(cards()).toMatch(SHOWN);
+    user = 'U2';
+    slowCards = true;
+    await back();
+    expect(text()).toContain(m.focusHeading);
+    expect(cards()).toBe('');
+  });
+
+  it('reads the cards again when an unknown student comes back, also when the island has the same numbers', async () => {
+    island = { ...week, xp: 0, level: 1, topics: [], today: { ...week.today, xp: 0, focusMin: 0 } };
+    await showCards();
+    user = 'U2';
+    [days, streak] = [[], 2];
+    await back();
+    expect(cards()).toContain('2 study days');
+    expect(cards()).not.toMatch(/61 XP|9 study days/);
+  });
+
+  it('keeps the cards of a student when they cannot be read again', async () => {
+    await showCards();
+    await back();
+    days = streak = undefined;
+    await back();
+    island = { ...week, xp: 103, today: { ...week.today, xp: 25 } };
+    await back();
+    expect(cards()).toMatch(SHOWN);
+  });
+
+  it.each([
+    ['the student was unknown', false, false],
+    ['it is not known who came back', true, true],
+  ])('shows no card of the student before when %s and the cards cannot be read, and brings them back', async (_, known, unanswered) => {
+    await showCards();
+    if (known) await back();
+    const before = [days, streak] as const;
+    days = streak = undefined;
+    user = 'U2';
+    noMe = unanswered;
+    await back();
+    expect(text()).toContain(m.focusHeading);
+    expect(cards()).toBe('');
+    noMe = false;
+    if (!unanswered) await back();
+    [days, streak] = before;
+    await back();
+    expect(cards()).toMatch(SHOWN);
+  });
+
+  it('shows nothing of the student before on the progress page', async () => {
+    pathname = '/en/island/progress';
+    days = [{ date: '2027-01-05', xp: 61, focusMin: 17 }];
+    await show(<ProgressPage locale="en" />);
+    await back();
+    const total = () => document.querySelector('dd')?.textContent;
+    expect(total()).toBe('61');
+    const reads = count('GET /api/gamification/v1/progress');
+    await back();
+    expect(count('GET /api/gamification/v1/progress')).toBe(reads);
+    user = 'U2';
+    days = undefined;
+    await back();
+    expect(total()).toBeUndefined();
+    days = [{ date: '2027-01-05', xp: 7, focusMin: 0 }];
+    await press(m.retry);
+    expect(total()).toBe('7');
+    user = undefined;
+    await back();
+    expect(total()).toBeUndefined();
+    expect(document.querySelector('a[href^="/en/sign-in"]')).not.toBeNull();
+  });
+
+  it.each([
+    ['the cards', () => <IslandPage locale="en" />, '.qm-island-days'],
+    ['the progress page', () => <ProgressPage locale="en" />, '.qm-progress'],
+  ])('reads %s again for a student who comes back after another one whom nobody could name', async (_, page, part) => {
+    const shown = () => document.querySelector(part)?.textContent ?? '';
+    const study = (xp: number) => [{ date: '2027-01-05', xp, focusMin: 0 }];
+    days = study(61);
+    await show(page());
+    await back();
+    expect(shown()).toContain('61');
+    user = 'U2';
+    noMe = true;
+    days = study(77);
+    await back();
+    expect(shown()).toContain('77');
+    user = 'U1';
+    noMe = false;
+    days = undefined;
+    await back();
+    expect(shown()).not.toContain('77');
+    days = study(61);
+    await back();
+    if (button(m.retry)) await press(m.retry);
+    expect(shown()).toContain('61');
+  });
+
+  it('takes the island away from another student, also after a return that did not say who it was', async () => {
+    await show(<IslandPage locale="en" />);
+    await back();
+    noMe = true;
+    await back();
+    expect(text()).toContain(m.focusHeading);
+    noMe = false;
+    user = 'U2';
+    down = true;
+    await back();
+    expect(text()).not.toContain(m.focusHeading);
+  });
+
+  it('drops the result of a student whom nobody could name when the known one comes back', async () => {
+    pathname = '/en/planner';
+    await show(null);
+    await back();
+    user = 'U2';
+    noMe = true;
+    island = { ...week, focus: running(1) };
+    await back();
+    island = week;
+    await after(61_000);
+    expect(dock()).toContain(m.focusResult(25, 8));
+    user = 'U1';
+    noMe = false;
+    end = 404;
+    await back();
+    expect(dock()).toBe('');
+  });
+
+  it('keeps the chosen numbers of the heatmap when the days are read again', async () => {
+    const { focus } = progressMessages('en');
+    days = [{ date: '2027-01-05', xp: 61, focusMin: 17 }];
+    await show(<ProgressPage locale="en" />);
+    await press(focus);
+    await back();
+    expect(count('GET /api/gamification/v1/progress')).toBe(2);
+    expect(button(focus)?.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('keeps what a student has when it is not known who it is', async () => {

@@ -11,13 +11,13 @@ const NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
 const AT = new Date(NOW).toISOString();
 
 /** The gamification tables in memory, answering exactly the statements the engine sends. */
-function store(seed: { population?: number; level?: number } = {}) {
+function store(seed: { population?: number } = {}) {
   const ledger = new Map<string, { source: string; points: number }>();
   const days = new Map<string, string>();
   const islands = new Map<string, number>();
   const progress = new Map<string, { progress: number; unlockedAt: string | null }>();
   const cities = new Map<string, { level: number; population: number; build_points: number; version: number }>();
-  if (seed.population !== undefined) cities.set(USER, { level: seed.level ?? 1, population: seed.population, build_points: 0, version: 1 });
+  if (seed.population !== undefined) cities.set(USER, { level: 1, population: seed.population, build_points: 0, version: 1 });
   let failOn: string | undefined;
 
   const tx: Sql = {
@@ -60,7 +60,10 @@ function store(seed: { population?: number; level?: number } = {}) {
         rows.push({ xp: 0, self_reported: self.reduce((sum, [, l]) => sum + l.points, 0), focus_min: 0 });
       } else if (text.includes('insert into gamification.islands')) {
         islands.set(String(v[1]), (islands.get(String(v[1])) ?? 0) + Number(v[4]));
-      } else if (!/advisory_xact_lock|from gamification\.(islands|goals)/.test(text)) {
+      } else if (text.includes('from gamification.islands')) {
+        const xp = islands.get(String(v[1]));
+        if (xp !== undefined) rows.push({ xp, xp_per_level: 40 });
+      } else if (!/advisory_xact_lock|from gamification\.goals/.test(text)) {
         throw new Error(`unexpected statement: ${text}`);
       }
       return { rows: rows as R[] };
@@ -94,12 +97,9 @@ describe('createCityEngine: happy path', () => {
     ]);
   });
 
-  it('reports a level change when the points cross a level', async () => {
+  it('fills the city until the contract step, but reports no level of it', async () => {
     const s = store({ population: 95 });
-    const outcome = await engine.apply(s.tx, study('planner.item.completed'));
-    expect(outcome.levelChanged).toBeUndefined();
-    const second = await engine.apply(s.tx, study('lesson.completed', { lessonId: 'les_other' }));
-    expect(second.levelChanged).toEqual({ userId: USER, previousLevel: 1, level: 2 });
+    expect((await engine.apply(s.tx, study('lesson.completed'))).levelChanged).toBeUndefined();
     expect(s.cities.get(USER)?.level).toBe(2);
   });
 
@@ -146,6 +146,19 @@ describe('createCityEngine: islands (ADR-0059)', () => {
     expect(s.islands.get('2027-01-04')).toBe(POINTS.exercise);
     expect(s.islands.get('2027-01-11')).toBe(POINTS.repeat);
     expect([...s.progress.values()].map((p) => p.progress)).toEqual([1]);
+  });
+
+  it('reports each new level of the island of this week once, up to level 7, and none of an earlier week', async () => {
+    const s = store();
+    const lesson = async (i: number, at?: string) => (await engine.apply(s.tx, study('lesson.completed', { lessonId: `les_${i}` }, at))).levelChanged;
+    const changes = [];
+    // The first lesson gives 30 XP and each other one 10, with 40 XP for a level.
+    for (let i = 0; i < 40; i++) changes.push(await lesson(i, AT));
+    expect(changes.filter(Boolean)).toEqual([1, 2, 3, 4, 5, 6].map((n) => ({ userId: USER, previousLevel: n, level: n + 1 })));
+    const late = [];
+    for (let i = 40; i < 80; i++) late.push(await lesson(i, '2026-12-13T12:00:00Z'));
+    expect(s.islands.get('2026-12-07')).toBe(400);
+    expect(late.filter(Boolean)).toEqual([]);
   });
 
   it('caps completed planner items at half a daily goal per day', async () => {

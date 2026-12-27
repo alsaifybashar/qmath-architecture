@@ -1,6 +1,6 @@
 import type { ModuleKey } from '@qmath/modules';
 
-export type SectionKey = 'dashboard' | 'courses' | 'exams' | 'planner' | 'tutor' | 'city' | 'inbox';
+export type SectionKey = 'dashboard' | 'courses' | 'exams' | 'planner' | 'tutor' | 'island' | 'inbox';
 
 /** The app's top-level sections, in navigation order, with the module whose availability gates each. */
 export const SECTIONS: readonly { key: SectionKey; module: ModuleKey }[] = [
@@ -9,7 +9,7 @@ export const SECTIONS: readonly { key: SectionKey; module: ModuleKey }[] = [
   { key: 'exams', module: 'exams' },
   { key: 'planner', module: 'planner' },
   { key: 'tutor', module: 'tutor' },
-  { key: 'city', module: 'gamification' },
+  { key: 'island', module: 'gamification' },
   { key: 'inbox', module: 'notifications' },
 ];
 

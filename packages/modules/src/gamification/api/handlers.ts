@@ -94,7 +94,7 @@ export function createGamificationApi(deps: GamificationApiDeps) {
     return ok(200, toPoints(await deps.db.run(actor, (tx) => repo.pointsBySource(tx, identity.qmathUserId))));
   };
 
-  const getIsland: GamificationHandler = async (request) => {
+  const getIsland: GamificationHandler = async (request, ctx) => {
     const { identity, actor } = await authenticate(request);
     const userId = identity.qmathUserId;
     const at = now();
@@ -103,7 +103,7 @@ export function createGamificationApi(deps: GamificationApiDeps) {
       await deps.db.run(system, async (tx) => {
         await islands.lock(tx, userId);
         const session = await islands.openFocus(tx, userId);
-        if (session && session.ends_at.getTime() <= at) await settleFocus(tx, userId, session, at);
+        if (session && session.ends_at.getTime() <= at) await settleFocus(tx, userId, session, at, ctx.correlationId);
       });
     }
     const day = stockholmDate(at);
@@ -171,7 +171,7 @@ export function createGamificationApi(deps: GamificationApiDeps) {
     return ok(200, goal);
   };
 
-  const startFocusSession: GamificationHandler = async (request) => {
+  const startFocusSession: GamificationHandler = async (request, ctx) => {
     const { identity } = await authenticate(request);
     const { minutes, topicId } = parseFocus(parseJsonBody(await readBody(request)));
     const userId = identity.qmathUserId;
@@ -180,7 +180,7 @@ export function createGamificationApi(deps: GamificationApiDeps) {
       await islands.lock(tx, userId);
       const open = await islands.openFocus(tx, userId);
       if (open && open.ends_at.getTime() > at) throw problems.conflict({ detail: 'A focus session is running' });
-      if (open) await settleFocus(tx, userId, open, at);
+      if (open) await settleFocus(tx, userId, open, at, ctx.correlationId);
       return islands.insertFocus(tx, {
         sessionId: ulid(at),
         userId,
@@ -193,14 +193,14 @@ export function createGamificationApi(deps: GamificationApiDeps) {
     return ok(201, toFocus(session));
   };
 
-  const endFocusSession: GamificationHandler<{ sessionId: string }> = async (request, _ctx, params) => {
+  const endFocusSession: GamificationHandler<{ sessionId: string }> = async (request, ctx, params) => {
     const { identity } = await authenticate(request);
     if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(params.sessionId)) throw problems.notFound();
     const userId = identity.qmathUserId;
     const result = await deps.db.run(system, async (tx) => {
       await islands.lock(tx, userId);
       const open = await islands.openFocus(tx, userId);
-      if (open?.session_id === params.sessionId) return settleFocus(tx, userId, open, now());
+      if (open?.session_id === params.sessionId) return settleFocus(tx, userId, open, now(), ctx.correlationId);
       return islands.settledFocus(tx, userId, params.sessionId);
     });
     if (!result) throw problems.notFound();

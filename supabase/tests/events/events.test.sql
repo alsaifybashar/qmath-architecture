@@ -1,5 +1,5 @@
 begin;
-select plan(56);
+select plan(58);
 
 create function pg_temp.env(p_module text, p_type text, p_id text, p_data jsonb) returns jsonb language sql as $$
   select jsonb_build_object(
@@ -118,6 +118,21 @@ select is(pg_temp.depth('tutor_events'), 0, 'an unsubscribed queue receives noth
 select is((select count(*)::int from exams.outbox where published_at is null), 0, 'published rows are marked');
 select is(platform.dispatch_outbox(), 0, 'a second run publishes nothing');
 select is(pg_temp.depth('analytics_events'), 2, 'no duplicate on a second run');
+
+-- Only the finished island is a notification; analytics gets every level (ADR-0059).
+select platform.enable_events('gamification');
+insert into gamification.outbox (event_id, source, detail_type, envelope)
+select '01JTESTLEVE' || level || '0000000000000A', 'qmath.gamification', 'city.level.changed',
+       pg_temp.env('gamification', 'city.level.changed', '01JTESTLEVE' || level || '0000000000000A',
+                   jsonb_build_object('userId', '01JTESTUSER00000000000000C', 'previousLevel', level - 1, 'level', level))
+from generate_series(2, 7) as level;
+do $$ begin perform platform.dispatch_outbox(); end $$;
+select is(
+  (select array_agg(message -> 'data' ->> 'level') from pgmq.q_notifications_events where message ->> 'detail-type' = 'city.level.changed'),
+  array['7'], 'notifications hears of level 7 and of no other level');
+select is(
+  (select count(*)::int from pgmq.q_analytics_events where message ->> 'detail-type' = 'city.level.changed'), 6, 'analytics hears of every level');
+delete from pgmq.q_analytics_events where message ->> 'detail-type' = 'city.level.changed';
 
 -- A failing dispatch loses nothing: the transaction rolls back and the row is published by the next run.
 insert into exams.outbox (event_id, source, detail_type, envelope)

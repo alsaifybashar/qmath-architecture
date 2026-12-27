@@ -20,7 +20,6 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
     expect(async () => {
       await pump(stack);
       expect(await get('/api/gamification/v1/points')).toMatchObject({ total: points });
-      expect(await get('/api/gamification/v1/city')).toMatchObject({ population: points, buildPoints: points });
       expect(await get('/api/planner/v1/habits')).toMatchObject({ currentStreak: 1, longestStreak: 1 });
       expect(await get('/api/adaptive/v1/dashboard')).toMatchObject({ streak: { current: 1, longest: 1 }, studyHabits: { activeDaysLast30: 1 } });
     }).toPass(SETTLE);
@@ -65,7 +64,7 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
     }
   });
 
-  test('points, city, study day and streak follow', async () => {
+  test('points, study day and streak follow', async () => {
     // 10 for the lesson and 20 for the first-lesson achievement (gamification/engine/rules.ts).
     await effects(30);
     expect((await get<{ bySource: { source: string; points: number }[] }>('/api/gamification/v1/points')).bySource).toEqual(
@@ -104,9 +103,10 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
     await effects(40);
   });
 
-  test('the city and planner pages show the points and the streak', async () => {
-    await page.goto('/en/city');
-    await see(page.getByText('40 points in total')).toBeVisible();
+  test('the progress and planner pages show the XP, the achievement and the streak', async () => {
+    await page.goto('/en/island/progress');
+    await see(page.getByRole('region', { name: 'The last year' })).toContainText('XP40Focus time');
+    await see(page.getByRole('region', { name: 'Achievements' }).getByRole('listitem').filter({ hasText: 'First lesson' })).toContainText('Unlocked');
     await page.goto('/en/planner');
     await see(page.getByText('1 study day in your streak', { exact: true })).toBeVisible();
     await see(page.getByText('Longest 1', { exact: true })).toBeVisible();

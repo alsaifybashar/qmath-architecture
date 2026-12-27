@@ -335,7 +335,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .qm-progress-year {
+  .qm-progress-wide {
     grid-column: 1 / -1;
   }
 

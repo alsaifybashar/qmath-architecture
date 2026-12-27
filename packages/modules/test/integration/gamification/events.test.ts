@@ -62,11 +62,15 @@ describe.skipIf(url === undefined)('gamification consumer against Postgres', () 
       expect(await city(owner, B)).toEqual([]);
       expect(await rows(owner, 'select count(*)::int as n from gamification.outbox where envelope -> \'data\' ->> \'userId\' = $1', [B])).toEqual([{ n: 0 }]);
 
-      // Seven more lessons (70 points) cross 100 residents: level 2, emitted once.
+      // Seven more lessons (70 points) take the island from 35 to 105 XP, 40 for a level: two levels, each emitted once.
+      // The city still fills until the contract step of ADR-0059, but its level is not told.
       for (let n = 2; n <= 8; n++) await send(owner, lesson(n));
       expect((await consume()).body).toMatchObject({ handled: 7, failed: 0 });
       expect(await city(owner, A)).toEqual([{ level: 2, population: 105, build_points: 105 }]);
-      expect((await outbox(owner, 'city.level.changed', A)).map((e) => e.data)).toEqual([{ userId: A, previousLevel: 1, level: 2 }]);
+      expect((await outbox(owner, 'city.level.changed', A)).map((e) => e.data)).toEqual([
+        { userId: A, previousLevel: 1, level: 2 },
+        { userId: A, previousLevel: 2, level: 3 },
+      ]);
       expect((await owner.query('select count(*)::int as n from pgmq.q_gamification_events')).rows[0]).toEqual({ n: 0 });
     } finally {
       await rollback();

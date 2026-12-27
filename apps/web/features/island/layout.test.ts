@@ -70,6 +70,33 @@ describe('layoutOf', () => {
     }
   }, 60_000);
 
+  /** The shortest way over the ground from a point to anything that is drawn of `object`. */
+  const wayTo = (layout: Layout, object: Layout['objects'][number]) => {
+    const { fresh } = buildIsland({ ...layout, objects: [object] }, new Materials(), false, new Set());
+    const points: [number, number][] = [];
+    fresh.updateMatrixWorld(true);
+    fresh.traverse((node) => {
+      if (!(node instanceof Mesh)) return;
+      const position = (node as Mesh).geometry.getAttribute('position');
+      const corner = (i: number) => new Vector3().fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld);
+      for (let i = 0; i < position.count; i++) {
+        const [a, b] = [corner(i), corner(i % 3 === 2 ? i - 2 : i + 1)];
+        for (const t of [0, 0.25, 0.5, 0.75]) points.push([a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t]);
+      }
+    });
+    return ({ x, z }: { x: number; z: number }) => Math.min(...points.map(([px, pz]) => Math.hypot(px - x, pz - z)));
+  };
+
+  it.each(cases)('keeps the landmarks clear of the house and the peak: %s at level %i', (biome, level) => {
+    for (const n of [5, 12, 30]) {
+      const layout = layoutOf(island(biome, n), level);
+      for (const o of layout.objects.filter((o) => o.id === 'house' || o.id === 'peak')) {
+        const way = wayTo(layout, o);
+        for (const mark of landmarksOf(layout)) expect(way(mark), `${o.id}, ${n} topics`).toBeGreaterThan(mark.size);
+      }
+    }
+  });
+
   it('adds buildings with the level', () => {
     const kinds = (level: number) => layoutOf(island('tropical'), level).objects.map((o) => o.kind);
     expect(kinds(1)).not.toContain('camp');
