@@ -22,6 +22,8 @@ export interface ExerciseMessages {
   /** The same while the answer is being graded: it can be right. */
   whileGrading: string;
   solution: string;
+  hint: (n: number) => string;
+  showHint: (n: number, of: number) => string;
   /** While the numbers of an exercise with random numbers are on their way. */
   loadingOne: string;
   loadOneFailed: string;
@@ -56,6 +58,8 @@ const MESSAGES: Record<Locale, ExerciseMessages> = {
     lookFirst: 'Look for the mistake and try again, or open the solution.',
     whileGrading: 'You can open the solution while you wait.',
     solution: 'Solution',
+    hint: (n) => `Hint ${n}`,
+    showHint: (n, of) => `Show hint ${n} of ${of}`,
     loadingOne: 'Loading the exercise…',
     loadOneFailed: 'This exercise could not be loaded. The rest of the page works.',
     newNumbers: 'New numbers',
@@ -84,6 +88,8 @@ const MESSAGES: Record<Locale, ExerciseMessages> = {
     lookFirst: 'Leta efter felet och försök igen, eller öppna lösningen.',
     whileGrading: 'Du kan öppna lösningen medan du väntar.',
     solution: 'Lösning',
+    hint: (n) => `Ledtråd ${n}`,
+    showHint: (n, of) => `Visa ledtråd ${n} av ${of}`,
     loadingOne: 'Laddar övningen…',
     loadOneFailed: 'Övningen kunde inte laddas. Resten av sidan fungerar.',
     newNumbers: 'Nya tal',

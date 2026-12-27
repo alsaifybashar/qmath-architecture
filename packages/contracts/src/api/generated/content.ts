@@ -225,6 +225,8 @@ export interface components {
         };
         Exercise: {
             exerciseId: components["schemas"]["Id"];
+            /** @description Hints of the author in Markdown with LaTeX, to open one at a time before the answer. Absent when there are none. */
+            hints?: string[];
             maxScore?: number;
             /** @description Answer options for multiple choice. */
             options?: string[];

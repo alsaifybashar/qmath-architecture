@@ -81,7 +81,8 @@ export function buildArtifacts(item: PublishItem): Artifacts {
       contextPack: { key: `context-packs/${item.itemId}/${item.version}.json`, json: pack },
     };
   }
-  const bodies = Object.fromEntries(Object.entries(item.bodies).map(([l, { changeNote: _changeNote, ...body }]) => [l, body]));
+  // Hints are for exercises only, and exams also reads this pack for timed exams.
+  const bodies = Object.fromEntries(Object.entries(item.bodies).map(([l, { changeNote: _changeNote, hints: _hints, ...body }]) => [l, body]));
   const q = item.question;
   // One pack per question version, read by exams at `grading-packs/{questionId}/{version}.json`, so it holds every published locale. The
   // grader compares the answer with the key and the step-by-step solution (ADR-0047).

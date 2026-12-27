@@ -7,10 +7,13 @@ type Item = AdminComponents['schemas']['CmsItem'];
 
 export const errorText = (m: CmsMessages, code: string): string => (Object.hasOwn(m.errors, code) ? (m.errors[code] as string) : m.failed);
 
+/** `hints[0].en`, as the check for unsafe markup writes it, is `hints.0.en`. */
+const dotted = (path: string) => path.replace(/\[(\d+)\]/g, '.$1');
+
 /** The form's word for a refused contract path such as `options.3` or `solution.sv`; an unknown path stays as it is. */
 export function fieldName(m: CmsMessages, path: string): string {
-  const [first = '', second = ''] = path.split(/[.[]/);
-  const key = [`${first}.${second}`, first].find((k) => Object.hasOwn(m.fieldNames, k));
+  const [first = '', second = ''] = dotted(path).split('.');
+  const key = [dotted(path), `${first}.${second}`, first].find((k) => Object.hasOwn(m.fieldNames, k));
   return key === undefined ? path : (m.fieldNames[key] as string);
 }
 
@@ -19,8 +22,14 @@ export const placeholderText = (m: CmsMessages, placeholder: string): string => 
 
 const FORM_FIELDS: Record<string, string> = { 'stem.en': 'stemEn', 'stem.sv': 'stemSv', 'solution.en': 'solutionEn', 'solution.sv': 'solutionSv' };
 
+const HINTS = [1, 2, 3] as const;
+export type HintField = `hint${'En' | 'Sv'}${(typeof HINTS)[number]}`;
+/** The hint fields of the question form, in order. */
+export const HINT_FIELDS = HINTS.map((n) => ({ n, en: `hintEn${n}` as const, sv: `hintSv${n}` as const }));
+for (const { n, en, sv } of HINT_FIELDS) Object.assign(FORM_FIELDS, { [`hints.${n - 1}.en`]: en, [`hints.${n - 1}.sv`]: sv });
+
 /** The form field that a refusal belongs to: named by the action, else read from the contract path. */
-export const formField = (e: { path: string; field?: string }): string => e.field ?? FORM_FIELDS[e.path] ?? (e.path.split('.')[0] as string);
+export const formField = (e: { path: string; field?: string }): string => e.field ?? FORM_FIELDS[dotted(e.path)] ?? (e.path.split('.')[0] as string);
 
 /** The `?missing=` a refused publish redirects back with, as the editor's words; unknown names are dropped. */
 export const missingText = (m: CmsMessages, missing: string | undefined): string[] =>

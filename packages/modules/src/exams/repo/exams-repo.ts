@@ -159,7 +159,7 @@ export async function emitExerciseAttempted(tx: Sql, attemptId: string, gradingM
       correct: a.correct,
       score: a.score,
       maxScore: a.max_score,
-      // shortcut: no server-side start time / no hint feature; 0 = not measured. Upgrade: optional client-measured
+      // shortcut: no server-side start time, and opened hints are not counted; 0 = not measured. Upgrade: optional client-measured
       // durationSec/hintsUsed in AttemptSubmission (contract change, needs the PO).
       durationSec: 0,
       hintsUsed: 0,

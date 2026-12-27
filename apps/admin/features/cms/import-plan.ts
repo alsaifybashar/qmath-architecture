@@ -132,7 +132,7 @@ function placeOf(text: string, path: string): Pick<Problem, 'line' | 'where'> {
   const written = parts[1] === 'versions' ? `${parts[3] === 'widgets' ? 'Widgets' : 'Body'} (${lang ?? ''})` : undefined;
   const heading = numbered ?? written ?? { lesson: 'Lesson', examTemplate: 'Exam' }[parts[0] ?? ''];
   if (heading === undefined) return path === '' ? {} : { where: path };
-  const field = isTopic && parts[2] === 'title' ? 'Topic' : written === undefined ? FIELD[parts[numbered === undefined ? 1 : 2] ?? ''] : undefined;
+  const field = isTopic && parts[2] === 'title' ? 'Topic' : written === undefined ? parts[2] === 'hints' ? `Hint ${Number(parts[3] ?? 0) + 1}` : FIELD[parts[numbered === undefined ? 1 : 2] ?? ''] : undefined;
   const lines = linesOf(text).map((l) => plain(l).toLowerCase());
   const start = lines.flatMap((l, i) => (l.replace(/[=\s]/g, '') === heading.toLowerCase().replace(/\s/g, '') && l.startsWith('===') ? [i] : []))[nth];
   const label = field === undefined ? undefined : `${field}${lang === undefined ? '' : ` (${lang})`}`;

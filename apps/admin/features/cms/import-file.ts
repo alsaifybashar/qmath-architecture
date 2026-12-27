@@ -13,7 +13,7 @@ export interface ImportVersion {
   widgets?: Record<string, unknown>[];
 }
 /** `questionSchema` of content's CMS routes, with topic names for `topicIds`. */
-export type ImportQuestion = Pick<ExamQuestionInput, 'type' | 'stem' | 'answerKey' | 'tolerance' | 'units' | 'options' | 'variables'> & { solution: Names; topics: Names[] };
+export type ImportQuestion = Pick<ExamQuestionInput, 'type' | 'stem' | 'answerKey' | 'tolerance' | 'units' | 'options' | 'variables' | 'hints'> & { solution: Names; topics: Names[] };
 /** `CmsExamTemplateInput`, with topic names for `selection`. */
 export interface ImportExamTemplate {
   title: Names;
@@ -44,6 +44,8 @@ const en = {
   unknownField: 'There is no field "{name}" here. Check the spelling, or reword the line if it is part of a text.',
   duplicateField: '"{name}:" is already in this section. Remove one, or reword the line if it is part of a text.',
   misspeltField: 'Did you mean the field "{name}:"? Write it exactly so, with a colon. If the line is part of a text, reword it.',
+  hintNumber: 'A question has at most three hints: "Hint 1", "Hint 2" and "Hint 3". Remove this one, or reword the line if it is part of a text.',
+  hintPlaceholder: 'A hint cannot hold {{...}}, because it is shown before the random numbers are drawn. Write it without them.',
   afterSolution: '"{name}:" comes after a solution. Move it above the solutions, or reword the line if it is part of the text.',
   needsLanguage: 'Write "{name} (sv):" or "{name} (en):". If the line is part of a text, reword it.',
   missingField: 'Add "{name}:" with a value.',
@@ -97,6 +99,8 @@ const sv: Record<ImportErrorKey, string> = {
   unknownField: 'Det finns inget fält "{name}" här. Kontrollera stavningen, eller formulera om raden om den hör till en text.',
   duplicateField: '"{name}:" finns redan i sektionen. Ta bort det ena, eller formulera om raden om den hör till en text.',
   misspeltField: 'Menade du fältet "{name}:"? Skriv det exakt så, med kolon. Formulera om raden om den hör till en text.',
+  hintNumber: 'En fråga har högst tre ledtrådar: "Hint 1", "Hint 2" och "Hint 3". Ta bort den här, eller formulera om raden om den hör till en text.',
+  hintPlaceholder: 'En ledtråd kan inte innehålla {{...}}, eftersom den visas innan slumptalen dras. Skriv den utan dem.',
   afterSolution: '"{name}:" står efter en lösning. Flytta det till före lösningarna, eller formulera om raden om den hör till texten.',
   needsLanguage: 'Skriv "{name} (sv):" eller "{name} (en):". Formulera om raden om den hör till en text.',
   missingField: 'Lägg till "{name}:" med ett värde.',
@@ -155,7 +159,9 @@ const SECTIONS: Record<string, Kind> = {
   Exercise: 'exercise', 'Exam question': 'examQuestion', Exam: 'exam',
 };
 const RANDOM = 'Random numbers';
-const QUESTION = ['Type', 'Topics', 'Question (sv)', 'Question (en)', RANDOM, 'Options', 'Answer key', 'Tolerance', 'Units', 'Solution (sv)', 'Solution (en)'];
+const HINTS = [1, 2, 3].map((n) => `Hint ${n}`);
+const HINT_FIELDS = HINTS.flatMap((name) => [`${name} (sv)`, `${name} (en)`]);
+const QUESTION = ['Type', 'Topics', 'Question (sv)', 'Question (en)', RANDOM, 'Options', 'Answer key', 'Tolerance', 'Units', ...HINT_FIELDS, 'Solution (sv)', 'Solution (en)'];
 const FIELDS: Record<Kind, readonly string[]> = {
   topic: ['Topic', 'Builds on'],
   lesson: ['Title (sv)', 'Title (en)', 'Chapter (sv)', 'Chapter (en)'],
@@ -182,8 +188,8 @@ const isBlank = (line: string) => line.trim() === '';
 /** `\s` matches the non-breaking spaces that word processors and web pages leave behind. */
 const plain = (text: string) => text.replace(/\s+/g, ' ').trim();
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-/** A line that looks like `Name:` or `Name (sv):`. */
-const LABEL = /^\s*(\p{L}[\p{L}\s]{0,30}?(?:\s*\(\s*(?:sv|en)\s*\))?)\s*:/iu;
+/** A line that looks like `Name:`, `Name (sv):` or `Name 1 (sv):`. */
+const LABEL = /^\s*(\p{L}[\p{L}\s]{0,30}?(?:\s*\d)?(?:\s*\(\s*(?:sv|en)\s*\))?)\s*:/iu;
 const labelOf = (line: string) => {
   const label = LABEL.exec(line)?.[1];
   return label === undefined ? undefined : plain(label.replace('(', ' (').replace(/\(\s+/, '(').replace(/\s+\)/, ')'));
@@ -208,8 +214,13 @@ function distance(a: string, b: string): number {
 /** Optional, so a file without them is complete, and a line that is wrongly read as one or not read as one goes unseen. */
 const OPTIONAL = [RANDOM, 'Options', 'Tolerance', 'Units'];
 
+/** The number in `Hint 1: ...`, `**Hint 1 (sv):**` or `Hint 1 sv:`. A solution may say "Hint: ...". */
+const hintNumber = (line: string) => /^[\s*_]*hints?\s*(\d+)/iu.exec(line)?.[1];
+
 /** The optional field that a line such as `Tolerence: 0.1`, `**Unit:** m` or `Tolerance = 0.1` probably means. */
 function almostField(line: string): string | undefined {
+  const hint = hintNumber(line);
+  if (hint !== undefined) return `Hint ${hint} (sv)`;
   const [, word, sign] = /^[\s*_]*(\p{L}[\p{L}\s]*?)\s*(?:\([^)]*\))?[\s*_]*([:=：]|(?=\.?\d))/u.exec(line) ?? [];
   if (word === undefined) return undefined;
   const name = OPTIONAL.find((f) => distance(plain(word).toLowerCase(), f.toLowerCase()) <= (f === 'Tolerance' ? 2 : 1));
@@ -270,8 +281,11 @@ function split(text: string, report: Report): Section[] {
       if (name === undefined) report(line, 'needsLanguage', { name: (bilingual ?? '').replace(' (sv)', '') });
       else if (section.fields.has(name)) report(line, 'duplicateField', { name });
       // There the line is more likely a sentence of the solution, and it would change how answers are graded.
-      else if (OPTIONAL.includes(name) && (section.fields.has('Solution (sv)') || section.fields.has('Solution (en)'))) report(line, 'afterSolution', { name });
+      else if ((OPTIONAL.includes(name) || HINT_FIELDS.includes(name)) && (section.fields.has('Solution (sv)') || section.fields.has('Solution (en)'))) report(line, 'afterSolution', { name });
       else section.fields.set(name, field);
+    } else if (isQuestion && hintNumber(visible(raw)) !== undefined && !HINTS.includes(`Hint ${hintNumber(visible(raw))}`)) {
+      report(line, 'hintNumber');
+      field = { line, lines: [] };
     } else if (label !== undefined && (field === undefined || label.endsWith(')'))) {
       report(line, 'unknownField', { name: label });
       field = { line, lines: [] };
@@ -625,6 +639,15 @@ function questionOf(section: Section, report: Report): ImportQuestion {
     solution: both((name) => markdown(name, 20_000), 'Solution'),
     topics: topics(true, 20),
   };
+  // Up to the last one with a text: a hint in between, or a language, cannot be left out.
+  const written = HINTS.findLastIndex((name) => [`${name} (sv)`, `${name} (en)`].some((f) => section.fields.get(f)?.lines.some((l) => !isBlank(l))));
+  const hints = HINTS.slice(0, written + 1).map((hint) =>
+    both((name) => {
+      const text = markdown(name, 2000);
+      if (text.includes('{{')) report(lineOf(name), 'hintPlaceholder');
+      return text;
+    }, hint),
+  );
   const options = only('Options', 'mc') ? optionsOf(section, type === 'mc', report) : undefined;
   const tolerance = only('Tolerance', 'numeric') ? one('Tolerance', false) : undefined;
   const units = only('Units', 'numeric') ? one('Units', false, 32) : undefined;
@@ -657,6 +680,7 @@ function questionOf(section: Section, report: Report): ImportQuestion {
     ...(allowed === undefined ? {} : { tolerance: allowed }),
     ...(units === undefined ? {} : { units }),
     ...(variables === undefined ? {} : { variables }),
+    ...(hints.length === 0 ? {} : { hints }),
   };
 }
 

@@ -122,6 +122,10 @@ Question (sv): Beräkna differenskvoten $\frac{f(a+h)-f(a)}{h}$ för $f(x) = \sq
 Question (en): Calculate the difference quotient $\frac{f(a+h)-f(a)}{h}$ of $f(x) = \sqrt{x}$ for $a = 4$ and $h = 1$. Give your answer to two decimal places.
 Answer key: 0.236
 Tolerance: 0.01
+Hint 1 (sv): Sätt in $a = 4$ och $h = 1$. Vad är $a+h$?
+Hint 1 (en): Put in $a = 4$ and $h = 1$. What is $a+h$?
+Hint 2 (sv): Du behöver $f(5)$ och $f(4)$, alltså två kvadratrötter.
+Hint 2 (en): You need $f(5)$ and $f(4)$, which are two square roots.
 Solution (sv): Differenskvoten är $\frac{\sqrt{5}-\sqrt{4}}{1} = \sqrt{5}-2 \approx 0{,}236$, alltså $0{,}24$ med två decimaler. Det ligger nära derivatan $f'(4) = 0{,}25$.
 Solution (en): The difference quotient is $\frac{\sqrt{5}-\sqrt{4}}{1} = \sqrt{5}-2 \approx 0.236$, which is $0.24$ to two decimal places. This is close to the derivative $f'(4) = 0.25$.
 

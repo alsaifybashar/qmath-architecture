@@ -130,6 +130,14 @@ describe('refusalProblems', () => {
     ]);
   });
 
+  it('finds the line of a refused hint', () => {
+    const errors = [{ path: 'exercises.2.hints.1.en', message: 'x' }, { path: 'exercises.2.hints[0].sv', message: 'x' }];
+    expect(refusalProblems(LESSON1.text, { error: 'VALIDATION_FAILED', errors }, m)).toMatchObject([
+      { line: nth('Hint 2 (en):', 0), where: 'Exercise 3, Hint 2 (en)' },
+      { line: nth('Hint 1 (sv):', 0), where: 'Exercise 3, Hint 1 (sv)' },
+    ]);
+  });
+
   it('says in the language of the console what is wrong with a {{a}} without random numbers', () => {
     const errors = [{ path: 'exercises.1.solution.en', message: 'english', placeholder: '{{a}}' }];
     expect(refusalProblems(LESSON1.text, { error: 'VALIDATION_FAILED', errors }, sv)).toEqual([

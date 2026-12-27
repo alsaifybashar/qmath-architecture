@@ -48,12 +48,13 @@ describe('buildArtifacts', () => {
   });
 
   it('keeps graded items off public paths', () => {
-    const a = buildArtifacts({ ...item, itemType: 'examQuestion', bodies: { en: { stem: 'q', answerKey: 42, changeNote: 'n' }, sv: { changeNote: 'n' } } });
+    const a = buildArtifacts({ ...item, itemType: 'examQuestion', bodies: { en: { stem: 'q', answerKey: 42, changeNote: 'n', hints: ['h'] }, sv: { changeNote: 'n' } } });
     expect(a.bundle).toBeUndefined();
     expect(a.contextPack).toBeUndefined();
     expect(a.gradingPack?.key).toBe(`grading-packs/${ITEM}/3.json`);
     expect(a.gradingPack?.json).toContain('answerKey');
     expect(a.gradingPack?.json).not.toContain('changeNote');
+    expect(a.gradingPack?.json).not.toContain('hints');
     const viz = buildArtifacts({ ...item, itemType: 'visualization', bodies: { en: {} } });
     expect(viz).toEqual({ contentHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
   });

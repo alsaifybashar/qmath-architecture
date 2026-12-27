@@ -84,6 +84,7 @@ In a symbolic key, a letter that is not one of your random numbers, here `x`, is
 - **Brackets and decimal commas come by themselves.** A negative number gets brackets where it needs them: `$x + {{b}}$` becomes x + (-3), and `$x = {{b}}$.` becomes x = -3. Between words it gets them too: "The answer is (-3)". In Swedish, 0.5 is shown as 0,5. Do not write such brackets yourself.
 - **Each language shows every number that the answer depends on.** If the question in one language leaves out `{{b}}` and the answer depends on b, it is refused.
 - **The question never rounds.** `{{a/3}}` is refused there. In a solution it is rounded to six decimals, if the tolerance of a numeric question covers the rounding.
+- **Hints have no numbers.** A question with random numbers can have hints, but `{{ }}` is refused in them: a hint is the same for all numbers, and stays open when the student asks for new ones. Write "use the power rule", not "multiply by {{n}}".
 
 ## Rules for the answer key and for `{{ }}`
 

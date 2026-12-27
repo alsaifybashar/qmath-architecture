@@ -1383,6 +1383,7 @@ components:
         answerKey: { description: 'As QuestionWrite.answerKey.' }
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
+        hints: { $ref: '#/components/schemas/QuestionHints' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 } }
@@ -1513,6 +1514,18 @@ components:
       properties:
         en: { type: string, maxLength: 20000 }
         sv: { type: string, maxLength: 20000 }
+    QuestionHints:
+      type: array
+      description: 'Hints in Markdown with LaTeX, in the order in which a student opens them. Only an exercise shows them. Never blank, and 400 for {{...}}, also in a question with `variables`.'
+      minItems: 1
+      maxItems: 3
+      items:
+        type: object
+        required: [en, sv]
+        additionalProperties: false
+        properties:
+          en: { type: string, maxLength: 2000 }
+          sv: { type: string, maxLength: 2000 }
     QuestionVariables:
       type: array
       description: >-
@@ -1540,6 +1553,7 @@ components:
         answerKey: { description: 'Type specific key: option IDs, boolean, number or symbolic expression.' }
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
+        hints: { $ref: '#/components/schemas/QuestionHints' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         symbolicForm: { type: string, maxLength: 500 }
@@ -1569,6 +1583,7 @@ components:
         answerKey: { description: 'Type specific key: option IDs, boolean, number or symbolic expression.' }
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
+        hints: { $ref: '#/components/schemas/QuestionHints' }
         tolerance: { type: number }
         units: { type: string }
         symbolicForm: { type: string }
@@ -1603,6 +1618,7 @@ components:
         answerKey: { description: 'Type specific key: option IDs, boolean, number or symbolic expression.' }
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
+        hints: { $ref: '#/components/schemas/QuestionHints' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         symbolicForm: { type: string, maxLength: 500 }
@@ -1634,6 +1650,7 @@ components:
         symbolicForm: { type: string, maxLength: 500 }
         options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 }, description: 'Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type.' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
+        hints: { $ref: '#/components/schemas/QuestionHints' }
         rubric:
           type: array
           description: AI rubric with a point cap per step.

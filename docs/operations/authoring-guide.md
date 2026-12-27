@@ -203,8 +203,9 @@ Both have the same fields.
 | Solution (Swedish, English) | Required in both languages before publishing. Markdown and maths, no widgets, at most 20,000 characters per language |
 | Topics | 1 to 20. Required for exercises too |
 | Lesson ID, position | Only in the form, for exercises. In a file, exercises belong to the file's lesson and keep the order of the file |
+| Hints (Swedish, English) | Optional, at most 3. Markdown and maths, no widgets and no `{{...}}`, at most 2,000 characters each. Every hint needs both languages |
 
-There is **no field for hints**. If you want hints, put a `steps` widget in the lesson.
+**Hints** help a student who is stuck. The student opens them one at a time, before or after answering, and it costs no points. Start with a small push, such as which rule to use, and never give the answer away. They appear in exercises, practice and reviews. An exam never shows them, also when the same question is used in both.
 
 ### Question types
 
@@ -279,6 +280,10 @@ Topics: Gränsvärden / Limits; Kontinuitet / Continuity
 Question (sv): Beräkna $\lim_{x \to 1} \frac{x^2-1}{x-1}$.
 Question (en): Calculate $\lim_{x \to 1} \frac{x^2-1}{x-1}$.
 Answer key: 2
+Hint 1 (sv): Vad händer om du sätter in $x = 1$ direkt?
+Hint 1 (en): What happens if you put in $x = 1$ directly?
+Hint 2 (sv): Faktorisera täljaren.
+Hint 2 (en): Factorise the numerator.
 Solution (sv): Faktorisera: $\frac{(x-1)(x+1)}{x-1} = x+1$. När $x \to 1$ blir gränsvärdet $2$.
 Solution (en): Factorise: $\frac{(x-1)(x+1)}{x-1} = x+1$. When $x \to 1$, the limit is $2$.
 
@@ -297,7 +302,8 @@ Solution (en): $\frac{2}{4} = \frac{1}{2}$.
 
 - `Options` is for mc only. `Tolerance` and `Units` are for numeric only, and optional.
 - `Random numbers` is optional, for a numeric or symbolic question. Write one number on each line, such as `a = 2 to 9`, before the solutions. Then `{{a}}` in the texts shows the number, and the answer key is an expression such as `3*a^2`. The rules are in [Random numbers in questions](authoring-random-numbers.md). A file can have at most 10 such questions, exercises and exam questions together.
-- Questions, options and solutions can continue on the next lines. A line that starts with a field name and a colon, such as `Units:`, is read as that field, also in the middle of a text: reword it. The import reports it when the field is already there, or when `Random numbers`, `Options`, `Tolerance` or `Units` comes after a solution. Otherwise only the list on the import page shows it.
+- `Hint 1`, `Hint 2` and `Hint 3` are optional, and come before the solutions. Each needs `(sv)` and `(en)`, and Hint 2 needs Hint 1.
+- Questions, options, hints and solutions can continue on the next lines. A line that starts with a field name and a colon, such as `Units:`, is read as that field, also in the middle of a text: reword it. The import reports it when the field is already there, or when `Random numbers`, `Options`, `Tolerance`, `Units` or a hint comes after a solution. Otherwise only the list on the import page shows it.
 - The same question text cannot be used twice in a course, in either language.
 
 ### Topic section
@@ -385,7 +391,7 @@ Draft → **Submit for review** → In review → **Approve** → Approved → *
 On the Content page, press **Review and publish the course** under the course. The page lists the newest version of everything that still needs a step, in publish order: lessons, exercises, exam questions, exam templates.
 
 1. Choose the next step at the top: **Submit for review**, **Approve** or **Publish**.
-2. Tick the versions, or tick the box in the table head for the whole page (40 at a time). Before you approve, open the link under **Check** on each row: a lesson's preview, a question with its answer key and solutions in both languages, or an exam's settings. Approving means that you have checked the content (section 5).
+2. Tick the versions, or tick the box in the table head for the whole page (40 at a time). Before you approve, open the link under **Check** on each row: a lesson's preview, a question with its answer key, hints and solutions in both languages, or an exam's settings. Approving means that you have checked the content (section 5).
 3. Enter one code and press the button. Submit needs no code. One code covers every ticked version.
 4. Read the result. One refused version does not stop the others, and each refusal says why. What was not reached stays ticked: press again with a new code.
 
@@ -403,6 +409,7 @@ On the Content page, press **Review and publish the course** under the course. T
 **Question:**
 - [ ] The type is not `aiGraded`, and **Premium** is empty.
 - [ ] The answer key is right, and the solution reaches the same answer in both languages.
+- [ ] No hint contains the answer key or the last step to it, and the hints say the same in both languages.
 - [ ] Multiple choice: exactly one correct option, and the key matches it exactly.
 - [ ] Numeric: tolerance, decimals and unit are set and stated in the question.
 - [ ] Symbolic: the key uses only the "works" column, and the question shows how to type the answer.

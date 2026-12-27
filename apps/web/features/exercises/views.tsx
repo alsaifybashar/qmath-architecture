@@ -13,11 +13,14 @@ import { Markdown } from '../exams/stem';
 import { watchXp } from '../island/focus/store';
 import { CrossIcon, TickIcon } from '../lessons/icons';
 import { me } from '../lessons/save-queue';
-import { clearOthers } from '../practice/practice-set';
+import { clearOthers, practiceApi } from '../practice/practice-set';
 import { Contained } from './contained';
 import { nextDraw } from './draws';
 import { changedQuestion, drawnOf, exercisesApi, isGrading, latestAttempts, opensAtOnce, pollAttempt, resume, shownOf, withRetry, type Attempt, type Drawn, type Exercise, type Shown } from './api';
 import { exerciseMessages, problemText, resultLine, type ExerciseMessages } from './messages';
+
+/** The part of a draw that names the version of its question (api.md §4.3). */
+const versionOf = (draw: string | undefined) => draw?.split('.')[0];
 
 interface Check {
   busy?: boolean;
@@ -99,6 +102,10 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const asks = useRef(0);
   const text = useRef<HTMLDivElement>(null);
   const [focusText, setFocusText] = useState(0);
+  const [hints, setHints] = useState(exercise.hints ?? []);
+  // New numbers leave them open: a hint is the same for all numbers.
+  const [opened, setOpened] = useState(0);
+  const newest = useRef<HTMLDivElement>(null);
   const solution = useRef<HTMLHeadingElement>(null);
   // The focus is on "Show the solution", or that was pressed: Safari gives a pressed button no focus.
   const onShow = useRef(false);
@@ -120,6 +127,21 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   function showQuestion(next: Question) {
     onScreen.current = next;
     setQuestion(next);
+  }
+
+  /** Puts `next` in the place of the question on screen. A new version of the question can have other hints. */
+  function replaceQuestion(next: Question) {
+    if (next.draw === undefined || versionOf(next.draw) !== versionOf(onScreen.current?.draw)) {
+      // The hints and their button go away, and the focus with them.
+      const at = document.activeElement;
+      if (at?.closest('section') === text.current?.closest('section') && !at?.closest('form')) setFocusText((n) => n + 1);
+      setHints([]);
+      setOpened(0);
+      void practiceApi.exercises([exercise.exerciseId]).then((got) => {
+        if (got.ok) setHints(got.body.items[0]?.hints ?? []);
+      });
+    }
+    showQuestion(next);
   }
 
   /** The next draw. Undefined when something else came first: another question, or an answer. */
@@ -153,7 +175,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     setDraft({ text: '' });
     setExplain(false);
     setCheck({});
-    showQuestion(drawn);
+    replaceQuestion(drawn);
     setFocusText((n) => n + 1);
   }
 
@@ -163,6 +185,10 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     const [at, question] = [document.activeElement, text.current];
     if (focusText > 0 && (at?.contains(question) || question?.closest('section')?.contains(at))) question?.focus();
   }, [focusText]);
+
+  useEffect(() => {
+    if (opened > 0) newest.current?.focus();
+  }, [opened]);
 
   function follow(attemptId: string) {
     polling.current?.abort();
@@ -245,7 +271,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     // What was typed stays, now as an answer to this question. Only the student sends it.
     typed.current = { ...(typed.current ?? draft), draw: next.draw };
     setDraft(typed.current);
-    showQuestion(next);
+    replaceQuestion(next);
     setCheck({ changed: true });
   }
 
@@ -296,6 +322,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
             {e.retry}
           </button>
         ) : null}
+        {waiting ? null : <Hints hints={hints} opened={opened} newest={newest} onOpen={() => setOpened((n) => n + 1)} m={m} />}
         {waiting ? null : (
         <form onSubmit={(event) => void submit(event)} onBlur={() => setExplain(unreadable(draft))}>
           <AnswerInput
@@ -372,6 +399,25 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
         ) : null}
       </section>
     </li>
+  );
+}
+
+/** The hints that are open, and a button for the next one. Its key makes it a new button each time, so a double click opens one hint. */
+function Hints({ hints, opened, newest, onOpen, m }: { hints: string[]; opened: number; newest: RefObject<HTMLDivElement | null>; onOpen: () => void; m: ExerciseMessages }) {
+  return (
+    <>
+      {hints.slice(0, opened).map((hint, i) => (
+        <div key={i} ref={i === opened - 1 ? newest : null} tabIndex={-1} className="qm-exercise-hint">
+          <h4>{m.hint(i + 1)}</h4>
+          <Markdown text={hint} />
+        </div>
+      ))}
+      {opened >= hints.length ? null : (
+        <button key={`next-${opened}`} type="button" onClick={onOpen}>
+          {m.showHint(opened + 1, hints.length)}
+        </button>
+      )}
+    </>
   );
 }
 
