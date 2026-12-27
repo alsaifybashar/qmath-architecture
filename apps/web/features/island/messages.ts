@@ -208,7 +208,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     close: 'Stäng',
     startFailed: 'Timern kunde inte startas. Försök igen.',
     endFailed: 'Passet kunde inte avslutas. Försök igen, eller låt det sluta av sig självt.',
-    stuck: 'Tiden är ute, men dina XP kan inte visas just nu. Passet är inte förlorat.',
+    stuck: 'Tiden är ute, men dina XP kan inte visas just nu. Passet har inte gått förlorat.',
     goalHeading: 'Dagligt mål',
     goalXp: (xp) => `${xp} XP per dag`,
     goalNote: 'Ett nytt mål gäller från nästa ö.',
