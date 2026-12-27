@@ -3,6 +3,7 @@ import { eraseEventTraces } from '@qmath/events';
 import type { EventHandlers, HandlerContext, Sql } from '@qmath/events';
 import { applyConfigDeployed } from '../../maintenance.js';
 import { ULID } from '../domain/learner.js';
+import type { ReadTopicLinks, TopicLinks } from '../engine/topic-links.js';
 import { adaptivePrivacy } from './privacy.js';
 import { emitErasureCompleted, emitExportPartReady, emitMasteryUpdated, emitRecommendationUpdated } from './producers.js';
 
@@ -18,12 +19,14 @@ export interface Learner {
   applyLessonCompleted(tx: Sql, data: EventData<'lesson.completed'>): Promise<void>;
   applyStreak(tx: Sql, data: EventData<'study.streak.updated'>): Promise<void>;
   /** The new top recommendation when it changed, for `recommendation.updated`. */
-  refreshRecommendations(tx: Sql, userId: string, now: number): Promise<EventData<'recommendation.updated'> | undefined>;
+  refreshRecommendations(tx: Sql, userId: string, now: number, links: TopicLinks): Promise<EventData<'recommendation.updated'> | undefined>;
 }
 
 export interface AdaptiveHandlerDeps {
   learner: Learner;
   writeExportPart: WriteExportPart;
+  /** Awaited inside the event's transaction, so already read by then (consumer.ts). Never fails. */
+  topicLinks: ReadTopicLinks;
   now?: () => number;
 }
 
@@ -40,7 +43,7 @@ export function adaptiveEventHandlers(deps: AdaptiveHandlerDeps): EventHandlers 
   /** Emits the mastery change, then re-ranks. A replay skips `recommendation.updated`: it only drives a nudge. */
   async function learned(tx: Sql, userId: string, change: MasteryChange | undefined, ctx: HandlerContext, meta: { correlationId: string; eventId: string }) {
     if (change && change.topics.length > 0) await emitMasteryUpdated(tx, change, cause(meta));
-    const top = await deps.learner.refreshRecommendations(tx, userId, now());
+    const top = await deps.learner.refreshRecommendations(tx, userId, now(), await deps.topicLinks());
     if (top && ctx.sideEffects) await emitRecommendationUpdated(tx, top, cause(meta));
   }
 

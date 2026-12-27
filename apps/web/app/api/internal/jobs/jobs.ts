@@ -4,6 +4,7 @@ import { parsePlans } from '@qmath/modules/billing';
 import { endComplimentaryGrants } from '@qmath/modules/billing/complimentary';
 import { createStripeAdapter } from '@qmath/modules/billing/stripe';
 import { processStripeBatch } from '@qmath/modules/billing/stripe-processor';
+import { createCoursePlan } from '@qmath/modules/content/course-plan';
 import { createContentPublisher, s3PublishStore } from '@qmath/modules/content/publisher';
 import { drainAiRequests, s3ExamArtifacts } from '@qmath/modules/exams/ai';
 import { autosubmitSweep } from '@qmath/modules/exams/autosubmit';
@@ -160,7 +161,7 @@ export const jobs: Record<string, Job> = {
     maintenance: paused.analytics,
   },
   'adaptive-reconcile': {
-    run: () => reconcileDashboards(db('adaptive'), { onError: (_userId, e) => reportAdaptiveError(e) }),
+    run: () => reconcileDashboards(db('adaptive'), { topicLinks: createCoursePlan(db('content')).topicLinks, onError: (_userId, e) => reportAdaptiveError(e) }),
     report: (e) => reportAdaptiveError(e),
     maintenance: paused.adaptive,
   },

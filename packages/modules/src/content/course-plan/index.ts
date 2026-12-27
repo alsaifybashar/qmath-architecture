@@ -18,6 +18,8 @@ export interface CoursePlan {
    * unknown or archived.
    */
   exerciseOrder(courseId: string): Promise<string[]>;
+  /** The topics that build on earlier topics of their course, with the IDs of those, for all courses. */
+  topicLinks(): Promise<Map<string, readonly string[]>>;
 }
 
 /**
@@ -57,6 +59,11 @@ export function createCoursePlan(db: ModuleDb): CoursePlan {
       }
       const outline = toOutline('en', { id: courseId, slug: '', title: null, chapters }, [...lessons.values()]);
       return outline.chapters.flatMap((c) => c.lessons).flatMap((l) => lessons.get(l.lessonId)?.exercises ?? []);
+    },
+
+    async topicLinks() {
+      const { rows } = await db.run({ kind: 'system' }, (tx) => tx.query<{ id: string; builds_on: string[] }>("select id, builds_on from content.topics where builds_on <> '{}'"));
+      return new Map(rows.map((r) => [r.id, r.builds_on]));
     },
   };
 }

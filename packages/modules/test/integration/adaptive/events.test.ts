@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { maintenanceSource } from '../../../src/maintenance.js';
 import { reconcileDashboards } from '../../../src/adaptive/engine/reconcile.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
-import { consumerFor, emptyQueue, event, id, outbox, send } from './support.js';
+import { consumerFor, emptyQueue, event, id, outbox, send, linksFrom } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -291,13 +291,13 @@ describe.skipIf(url === undefined)('adaptive-reconcile job against Postgres', ()
         )
       ).rows[0] as { ms: number; today: string };
 
-      expect(await reconcileDashboards(db, { now: ms })).toEqual({ due: 1, rebuilt: 1, failed: 0 });
+      expect(await reconcileDashboards(db, { topicLinks: linksFrom(), now: ms })).toEqual({ due: 1, rebuilt: 1, failed: 0 });
       expect(await rows(owner, 'select summary from adaptive.dashboard_summary where user_id = $1', [A])).toEqual([
         { summary: { progress: [{ date: today, mastery: 0.2 }], rebuiltOn: today } },
       ]);
       expect(await rows(owner, 'select item_id, reason_code from adaptive.recommendations where user_id = $1', [A])).toEqual([{ item_id: E1, reason_code: 'WEAK_TOPIC' }]);
       expect(await rows(owner, 'select count(*)::int as n from adaptive.dashboard_summary where user_id = $1', [B])).toEqual([{ n: 0 }]);
-      expect(await reconcileDashboards(db, { now: ms })).toEqual({ due: 0, rebuilt: 0, failed: 0 });
+      expect(await reconcileDashboards(db, { topicLinks: linksFrom(), now: ms })).toEqual({ due: 0, rebuilt: 0, failed: 0 });
     } finally {
       await rollback();
     }

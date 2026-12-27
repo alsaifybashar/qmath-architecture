@@ -85,9 +85,9 @@ describe('loadLearner', () => {
   const content = (...open: string[]) => vi.fn(async (ids: readonly string[]) => ({ ok: true as const, status: 200, body: { items: ids.filter((id) => open.includes(id)).map((exerciseId) => ({ exerciseId })) as never } }));
 
   it('knows the weak topics with a new exercise that content lets the student open, in one call', async () => {
-    const read = content('E2', 'E3');
-    const recommendations = recommend(['E1', 'T1', 'WEAK_TOPIC'], ['E2', 'T2', 'WEAK_TOPIC'], ['E3', 'T3', 'REVIEW_DUE']);
-    expect(await loadLearner({ mastery, recommendations }, read)).toEqual({ mastery: new Map([['T1', 0.5]]), open: ['T2'] });
+    const read = content('E2', 'E3', 'E4');
+    const recommendations = recommend(['E1', 'T1', 'WEAK_TOPIC'], ['E4', 'T4', 'EARLIER_TOPIC'], ['E2', 'T2', 'WEAK_TOPIC'], ['E3', 'T3', 'REVIEW_DUE']);
+    expect(await loadLearner({ mastery, recommendations }, read)).toEqual({ mastery: new Map([['T1', 0.5]]), open: ['T4', 'T2'] });
     expect(read).toHaveBeenCalledTimes(1);
   });
 
@@ -142,6 +142,11 @@ describe('courseTopics', () => {
       ['T5', 'strong'],
       ['T0', 'strong'],
     ]);
+  });
+
+  it('starts with the same topic as "Study next": an earlier one leads though another is weaker', () => {
+    const topics = courseTopics(course(4), learner([['T0', 0.05], ['T1', 0.1], ['T2', 0.3], ['T3', 0.2]], 'T2', 'T1', 'T3'), 'en');
+    expect(topics.map((t) => t.topicId)).toEqual(['T2', 'T1', 'T3', 'T0']);
   });
 
   it('puts topics without an exercise last, but believes a known open exercise over the catalogue', () => {
