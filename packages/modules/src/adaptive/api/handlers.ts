@@ -37,6 +37,10 @@ export interface AdaptiveApiDeps {
   verifyToken: TokenVerifier;
   /** The Supabase access token of the request: `Authorization: Bearer`, else the SSR session cookie. */
   accessToken: (request: Request) => Promise<string | undefined>;
+  /** Content's order of a course's live exercises. */
+  exerciseOrder: (courseId: string) => Promise<readonly string[]>;
+  /** Gets an error that the route answers without. */
+  onError: (error: unknown, correlationId: string) => void;
   /** True when every environment variable the module needs is present. */
   configured: () => boolean;
   version: string;
@@ -186,7 +190,15 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
         attempted: await repo.attemptedExercises(tx, c.uid),
       }));
       const mastery = new Map(rows.map((r) => [r.topic_id, Number(r.mastery)]));
-      const itemIds = selectPracticeItems(items, mastery, attempted, input, random);
+      // Practice must not fail for its order: without it the set follows the IDs.
+      const order =
+        input.focus === 'weak' && input.topicId === undefined
+          ? await deps.exerciseOrder(input.courseId).catch((error: unknown) => {
+              deps.onError(error, ctx.correlationId);
+              return [];
+            })
+          : [];
+      const itemIds = selectPracticeItems(items, mastery, attempted, input, random, order);
       return ok({ itemIds, unattemptedCount: itemIds.filter((id) => !attempted.has(id)).length });
     });
   };

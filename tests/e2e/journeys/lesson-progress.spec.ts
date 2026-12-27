@@ -16,15 +16,13 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
 
   const get = async <T>(path: string) => (await (await page.request.get(path)).json()) as T;
   /** What the student has after `points` points, the first-lesson achievement included; the study days stay at one. */
-  const effects = async (points: number, lessons: string[]) =>
+  const effects = async (points: number) =>
     expect(async () => {
       await pump(stack);
       expect(await get('/api/gamification/v1/points')).toMatchObject({ total: points });
       expect(await get('/api/gamification/v1/city')).toMatchObject({ population: points, buildPoints: points });
       expect(await get('/api/planner/v1/habits')).toMatchObject({ currentStreak: 1, longestStreak: 1 });
       expect(await get('/api/adaptive/v1/dashboard')).toMatchObject({ streak: { current: 1, longest: 1 }, studyHabits: { activeDaysLast30: 1 } });
-      const { items } = await get<{ items: { type: string; id: string }[] }>('/api/adaptive/v1/recommendations');
-      expect(items.filter((i) => i.type === 'lesson').map((i) => i.id)).toEqual(lessons);
     }).toPass(SETTLE);
   const completedEvents = () =>
     stack.sql<{ envelope: { meta: { eventId: string } } }>(
@@ -35,11 +33,9 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
   test.beforeAll(async ({ browser }) => {
     test.skip(!(await webIsUp()), 'needs pnpm dev start: the student app does not answer on 127.0.0.1:3000');
     stack = localStack();
-    // Recommendations are ranked when the lesson is completed, so adaptive must know both lessons by then.
     await expect(async () => {
       await postInternal(stack, 'jobs', 'content-publish');
-      await pump(stack, ['adaptive']);
-      expect(await stack.sql('select 1 from adaptive.topic_items where item_id = any ($1)', [[LESSON, NEXT_LESSON]])).toHaveLength(2);
+      expect(await stack.sql('select 1 from content.items where id = any ($1) and published_version_en is not null and published_version_sv is not null', [[LESSON, NEXT_LESSON]])).toHaveLength(2);
     }).toPass(SETTLE);
     page = await browser.newPage({ baseURL: WEB_URL });
     await signUp(page, stack);
@@ -69,13 +65,20 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
     }
   });
 
-  test('points, city, study day, streak and recommendations follow', async () => {
+  test('points, city, study day and streak follow, and the dashboard leads to the next lesson of the course', async () => {
     // 10 for the lesson and 20 for the first-lesson achievement (gamification/engine/rules.ts).
-    await effects(30, [NEXT_LESSON]);
+    await effects(30);
     expect((await get<{ bySource: { source: string; points: number }[] }>('/api/gamification/v1/points')).bySource).toEqual(
       expect.arrayContaining([{ source: 'lesson.completed', points: 10 }, { source: 'achievement.unlocked', points: 20 }]),
     );
     expect(await stack.sql('select sessions, active_seconds from adaptive.habits where user_id = $1', [userId])).toEqual([{ sessions: 1, active_seconds: timeSpentSec }]);
+    const next = page.getByRole('region', { name: 'Study next' });
+    // A slow answer shows the course list, and what the card shows stays.
+    await expect(async () => {
+      await page.goto('/en/dashboard');
+      await expect(next).toContainText('Next lesson: Derivatives');
+    }).toPass(SETTLE);
+    await see(next.getByRole('link')).toHaveAttribute('href', `/en/courses/${COURSE}/lessons/${NEXT_LESSON}`);
   });
 
   test('completing it again emits no second event, and a second event would pay nothing', async () => {
@@ -97,15 +100,15 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
       await pump(stack, ['gamification']);
       expect(await stack.sql('select 1 from gamification.processed_events where event_id = $1', [again?.id])).toHaveLength(1);
     }).toPass(SETTLE);
-    await effects(30, [NEXT_LESSON]);
+    await effects(30);
   });
 
-  test('the last lesson, in Swedish: the course is done and no lesson is recommended', async () => {
+  test('the last lesson, in Swedish: the course is done', async () => {
     await page.goto(`/sv/courses/${COURSE}/lessons/${NEXT_LESSON}`);
     await page.getByRole('button', { name: 'Markera som klar' }).click();
     await see(page.getByText('Sparat. 2 av 2 lektioner klara.')).toBeVisible();
     await see(page.getByRole('button', { name: 'Lektionen är klar' })).toBeVisible();
-    await effects(40, []);
+    await effects(40);
   });
 
   test('the city and planner pages show the points and the streak', async () => {

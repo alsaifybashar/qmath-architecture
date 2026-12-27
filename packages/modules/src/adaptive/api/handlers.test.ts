@@ -16,8 +16,10 @@ const recRow = { recommendation_id: REC, item_type: 'lesson', item_id: ITEM, rea
 
 type Responder = (text: string, values: readonly unknown[]) => unknown[] | Error | undefined;
 
-function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined } = {}) {
+function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined; order?: readonly string[] | Error } = {}) {
   const { db, calls } = fakeDb((text, values) => respond(text, values) ?? []);
+  const orderReads: string[] = [];
+  const errors: unknown[][] = [];
   const records = new Map<string, IdempotencyRecord>();
   const store: IdempotencyStore = {
     claim: async (key, record) => {
@@ -41,12 +43,18 @@ function setup(respond: Responder = () => [], options: { maintenance?: boolean; 
       return claims;
     },
     accessToken: async () => ('token' in options ? options.token : 'jwt'),
+    exerciseOrder: async (courseId) => {
+      orderReads.push(courseId);
+      if (options.order instanceof Error) throw options.order;
+      return options.order ?? [];
+    },
+    onError: (...args) => void errors.push(args),
     configured: () => true,
     version: 'abc123',
     now: () => Date.parse('2026-12-12T10:00:00Z'),
     random: () => 0,
   };
-  return { api: createAdaptiveApi(deps), calls };
+  return { api: createAdaptiveApi(deps), calls, orderReads, errors };
 }
 
 async function call<P>(
@@ -225,6 +233,25 @@ describe('POST /v1/practice-sets', () => {
     expect(calls.some((q) => q.text.includes('tier_projection'))).toBe(false);
     expect(calls.find((q) => q.text.includes('topic_items'))).toMatchObject({ actor: { kind: 'system' }, values: [COURSE, null] });
     expect(calls.find((q) => q.text.includes('attempted_exercises'))).toMatchObject({ actor: { kind: 'student' }, values: [USER] });
+  });
+
+  it('takes new exercises in the order of the course, and by ID with the error reported when that cannot be read', async () => {
+    const unmet: Responder = (text, values) => (text.includes('adaptive.mastery') ? [] : world()(text, values));
+    const pick = async (order: readonly string[] | Error) => {
+      const { api, orderReads, errors } = setup(unmet, { order });
+      const { result } = await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, size: 5 } });
+      expect(orderReads).toEqual([COURSE]);
+      return { itemIds: (result?.body as { itemIds: string[] } | undefined)?.itemIds, errors };
+    };
+    expect(await pick([ITEM, REC])).toEqual({ itemIds: [ITEM, REC], errors: [] });
+    const down = new Error('content is down');
+    expect(await pick(down)).toEqual({ itemIds: [REC, ITEM], errors: [[down, 'corr-0001-test']] });
+  });
+
+  it.each([{ topicId: TOPIC }, { focus: 'mixed' }])('does not read the order of the course for %o', async (choice) => {
+    const { api, orderReads } = setup(world());
+    expect((await call(api.createPracticeSet, undefined, { method: 'POST', body: { ...body, ...choice } })).result?.status).toBe(200);
+    expect(orderReads).toEqual([]);
   });
 
   it('puts exercises never attempted first and counts them', async () => {
