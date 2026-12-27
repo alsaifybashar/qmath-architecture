@@ -165,12 +165,19 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
 
       const hinted = { type: 'numeric' as const, stem: both('Compute 2 + 2.'), answerKey: 4, solution: both('It is 4.') };
       const [lost, kept] = [await create({ ...hinted, hints: [both('Old')] }), await create({ ...hinted, hints: [both('Kept')] })];
-      await cms.updateQuestion(author, lost.questionId, { ...hinted, hints: [both('Add'), both('Count')] });
+      await cms.updateQuestion(author, lost.questionId, { ...hinted, hints: [{ en: 'Use $\\frac{1}{2}$.\n\n"Half"', sv: 'Använd $\\frac{1}{2}$.' }, both('Count')] });
       await cms.updateQuestion(author, lost.questionId, hinted);
       await cms.updateQuestion(author, lost.questionId, hinted);
       await cms.updateQuestion(author, kept.questionId, { ...hinted, hints: [both('Kept')] });
-      expect((await rows(lostHints)).filter((r) => [...ids, lost.questionId, kept.questionId].includes(r['question_id'] as string))).toEqual([
-        { question_id: lost.questionId, admin_page: `/content/questions?edit=${lost.questionId}`, version: 2, last_saved_at: expect.any(Date), hints: [both('Add'), both('Count')] },
+      await owner.query("update content.questions set created_at = timestamptz '2027-01-01 10:00Z' + version * interval '1 day' where question_id = $1", [lost.questionId]);
+      const found = await owner.query(lostHints as string);
+      // Text, type 25: JSON would show an operator each backslash twice, and the driver hides that.
+      expect(found.fields.filter((f) => f.name.startsWith('hint_')).map((f) => f.dataTypeID)).toEqual(Array.from({ length: 6 }, () => 25));
+      expect(found.rows.filter((r: Record<string, unknown>) => [...ids, lost.questionId, kept.questionId].includes(r['question_id'] as string))).toEqual([
+        {
+          question_id: lost.questionId, admin_page: `/content/questions?edit=${lost.questionId}`, version: 2, last_saved_at: new Date('2027-01-05T10:00:00Z'),
+          hint_1_sv: 'Använd $\\frac{1}{2}$.', hint_1_en: 'Use $\\frac{1}{2}$.\n\n"Half"', hint_2_sv: 'Count', hint_2_en: 'Count', hint_3_sv: null, hint_3_en: null,
+        },
       ]);
 
       // Other rows of a shared local database would count too.
