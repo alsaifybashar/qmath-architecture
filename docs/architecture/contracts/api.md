@@ -143,6 +143,10 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 | PUT | `/v1/progress/lessons/{lessonId}` | student | `{status: started\|completed, timeSpentSec, lastSection}`. The first `completed` emits `lesson.completed` |
 | GET | `/v1/progress` | student | Progress per course |
 | GET | `/v1/progress/courses/{courseId}` | student | Per-lesson progress |
+| GET | `/v1/notes` | student | The caller's notes and bookmarks in lessons, last changed first; `?cursor=&limit=`. Also of lessons that are unpublished or premium. Of the lesson it holds only the title, `null` while it is not published in this language |
+| GET | `/v1/notes/lessons/{lessonId}` | student | `{lessonId, text, version, bookmarked}`: the caller's own note, empty when there is none |
+| PUT | `/v1/notes/lessons/{lessonId}` | student | `{text, version}`: plain text, at most 4,000 characters; an empty text removes the note. `409 CONFLICT` when the note has changed since `version`. An `Idempotency-Key` is ignored: a repeat changes nothing, and the stored response would be a copy of the note |
+| PUT | `/v1/notes/lessons/{lessonId}/bookmark` | student | `{bookmarked}` |
 | GET | `/v1/health` | public | Health |
 
 ### 4.3 exams

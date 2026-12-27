@@ -124,6 +124,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's notes and bookmarks in lessons, last changed first
+         * @description Also of lessons that are unpublished or premium, as the note is the student's own. Of the lesson it holds only the title.
+         */
+        get: operations["listNotes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes/lessons/{lessonId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's note and bookmark in a lesson. Empty when there is none */
+        get: operations["getLessonNote"];
+        /**
+         * Save the caller's note in a lesson. An empty text removes it
+         * @description `version` is the version the text was written on. `409 CONFLICT` when the stored note has another version and another text; the
+         *     response never holds a note, so the client reads it again. A repeat of the same text changes nothing, so there is no `Idempotency-Key`.
+         *     `404` when the caller has nothing in the lesson yet and the lesson is not published.
+         */
+        put: operations["putLessonNote"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes/lessons/{lessonId}/bookmark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or remove the caller's bookmark in a lesson */
+        put: operations["putLessonBookmark"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/progress": {
         parameters: {
             query?: never;
@@ -259,6 +319,32 @@ export interface components {
             version: number;
             widgets?: components["schemas"]["Widget"][];
         };
+        LessonBookmarkUpdate: {
+            bookmarked: boolean;
+        };
+        LessonNote: {
+            bookmarked: boolean;
+            lessonId: components["schemas"]["Id"];
+            /** @description Plain text of the student, never Markdown or HTML. Empty when there is no note. */
+            text: string;
+            /** @description Opaque, new for each saved text. Null when there is no note. */
+            version: string | null;
+        };
+        LessonNoteListItem: components["schemas"]["LessonNote"] & {
+            courseId: components["schemas"]["Id"];
+            courseTitle: string | null;
+            /** @description Null while the lesson is not published in this language. */
+            lessonTitle: string | null;
+        };
+        LessonNotePage: {
+            items: components["schemas"]["LessonNoteListItem"][];
+            nextCursor: components["schemas"]["NextCursor"];
+        };
+        LessonNoteUpdate: {
+            text: string;
+            /** @description The version the text was written on. */
+            version: string | null;
+        };
         LessonProgress: {
             lastSection?: string;
             lessonId: components["schemas"]["Id"];
@@ -280,6 +366,8 @@ export interface components {
         };
         /** @enum {string} */
         Locale: "en" | "sv";
+        /** @description Opaque cursor, or null on the last page. */
+        NextCursor: string | null;
         /** @description RFC 9457 problem details, served as application/problem+json. */
         Problem: {
             code: components["schemas"]["ProblemCode"];
@@ -311,6 +399,16 @@ export interface components {
     responses: {
         /** @description VALIDATION_FAILED. extra.errors[] lists the violations. */
         BadRequest: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description CONFLICT, EXAM_CLOSED or IDEMPOTENCY_KEY_REUSED. */
+        Conflict: {
             headers: {
                 "x-correlation-id": components["headers"]["CorrelationId"];
                 [name: string]: unknown;
@@ -374,9 +472,12 @@ export interface components {
         /** @description en or sv. The profile locale is the fallback. */
         AcceptLanguage: components["schemas"]["Locale"];
         CourseId: components["schemas"]["Id"];
+        /** @description Opaque cursor from a previous nextCursor. */
+        Cursor: string;
         /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
         IdempotencyKey: string;
         LessonId: components["schemas"]["Id"];
+        Limit: number;
     };
     requestBodies: never;
     headers: {
@@ -561,6 +662,122 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    listNotes: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous nextCursor. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: {
+                /** @description en or sv. The profile locale is the fallback. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notes and bookmarks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonNotePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getLessonNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Note and bookmark */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonNote"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    putLessonNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LessonNoteUpdate"];
+            };
+        };
+        responses: {
+            /** @description Stored note and bookmark */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonNote"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    putLessonBookmark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LessonBookmarkUpdate"];
+            };
+        };
+        responses: {
+            /** @description Stored note and bookmark */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonNote"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
             default: components["responses"]["ProblemDefault"];
         };

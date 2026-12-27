@@ -37,7 +37,9 @@ const outboxEnvelopes = (calls: { text: string; values: readonly unknown[] }[]) 
 describe('contentExportHandler', () => {
   it('writes the user content data to the staging key, then emits gdpr.export.part.ready with its size', async () => {
     const { tx, calls } = recorder((text) =>
-      text.includes('content.progress') ? [{ lesson_id: '01JF9C0000000000000000000A', status: 'completed' }] : [{ tier: 'premium', status: 'active' }],
+      text.includes('content.progress') ? [{ lesson_id: '01JF9C0000000000000000000A', status: 'completed' }]
+      : text.includes('content.lesson_notes') ? [{ lesson_id: '01JF9C0000000000000000000A', note: 'Remember <b>this</b>' }]
+      : [{ tier: 'premium', status: 'active' }],
     );
     const { objects, write } = storage();
     await contentExportHandler(write)(event, ctx(tx));
@@ -46,6 +48,7 @@ describe('contentExportHandler', () => {
     expect(JSON.parse(body)).toEqual({
       module: 'content',
       progress: [{ lesson_id: '01JF9C0000000000000000000A', status: 'completed' }],
+      notes: [{ lesson_id: '01JF9C0000000000000000000A', note: 'Remember <b>this</b>' }],
       entitlement: { tier: 'premium', status: 'active' },
     });
     const reads = calls.filter((c) => c.text.trimStart().startsWith('select'));
@@ -61,7 +64,7 @@ describe('contentExportHandler', () => {
     const { tx, calls } = recorder();
     const { objects, write } = storage();
     await contentExportHandler(write)(event, ctx(tx));
-    expect(JSON.parse(objects.get(KEY) ?? '')).toEqual({ module: 'content', progress: [], entitlement: null });
+    expect(JSON.parse(objects.get(KEY) ?? '')).toEqual({ module: 'content', progress: [], notes: [], entitlement: null });
     expect(outboxEnvelopes(calls)).toHaveLength(1);
   });
 

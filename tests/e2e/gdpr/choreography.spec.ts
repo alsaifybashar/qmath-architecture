@@ -1,3 +1,4 @@
+import { inflateRawSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { createModuleDb, type ModuleDb } from '@qmath/modules';
 import { finalizeErasure, s3ExportStore, type ExportStore, type LedgerEntry } from '@qmath/modules/profile/gdpr-orchestrator';
@@ -11,6 +12,7 @@ const PARTICIPANTS = ERASED.filter((m) => m !== 'profile');
 // Seeded by scripts/dev/seed.sql: the free lesson "Limits" and its numeric exercise (answer 7).
 const LESSON = '01JDEVSEED1ESS0N1000000000';
 const EXERCISE = '01JDEVSEEDEXERC1SE10000000';
+const NOTE = 'E2E synthetic note <b>as text</b>';
 
 test.describe('GDPR export and erasure choreography (events.md §6)', () => {
   test.describe.configure({ mode: 'serial' });
@@ -54,6 +56,8 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
     expect((await api('PUT', '/api/profile/v1/me/consent', consent)).status).toBe(200);
     // lesson.completed feeds gamification, adaptive, planner and analytics.
     expect((await api('PUT', `/api/content/v1/progress/lessons/${LESSON}`, { status: 'completed', timeSpentSec: 60 })).status).toBe(200);
+    expect((await api('PUT', `/api/content/v1/notes/lessons/${LESSON}`, { text: NOTE, version: null })).status).toBe(200);
+    expect((await api('PUT', `/api/content/v1/notes/lessons/${LESSON}/bookmark`, { bookmarked: true })).status).toBe(200);
     expect((await api('POST', '/api/planner/v1/items', {
       type: 'task', title: 'E2E synthetic task', dueAt: new Date(Date.now() + 86_400_000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
       reminders: [{ offsetMin: 60, channels: ['inapp'] }],
@@ -96,7 +100,9 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
       await pump(stack);
       pseudoIds = (await stack.sql<{ pseudo_id: string }>('select pseudo_id from analytics.pseudonyms where user_id = $1', [student.userId]))
         .map((r) => r.pseudo_id);
-      expect(Object.keys(await userRows(stack, student.userId, pseudoIds)).sort()).toEqual(ERASED);
+      const rows = await userRows(stack, student.userId, pseudoIds);
+      expect(Object.keys(rows).sort()).toEqual(ERASED);
+      expect(rows['content']).toMatchObject({ lesson_notes: 1 });
     }).toPass(SETTLE);
   });
 
@@ -129,7 +135,11 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
     expect(Date.parse(String(ready['expiresAt'])) - Date.now()).toBeGreaterThan(6.99 * 86_400_000);
     const download = await fetch(String(ready['downloadUrl']));
     expect(download.status).toBe(200);
-    expect(Buffer.from(await download.arrayBuffer()).subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 3, 4]));
+    const archive = Buffer.from(await download.arrayBuffer());
+    expect(archive.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 3, 4]));
+    // The first mention of the name is the file's own header; its data follows at once (packages/modules/src/profile/gdpr-orchestrator/zip.ts).
+    const content = JSON.parse(inflateRawSync(archive.subarray(archive.indexOf('content.json') + 'content.json'.length)).toString('utf8')) as { notes: unknown };
+    expect(content.notes).toMatchObject([{ lesson_id: LESSON, note: NOTE, bookmarked: true }]);
     const [event] = await stack.sql<{ data: Record<string, unknown> }>(
       "select envelope -> 'data' as data from profile.outbox where detail_type = 'user.export.ready' and envelope -> 'data' ->> 'exportRequestId' = $1",
       [exportRequestId],
@@ -179,6 +189,7 @@ test.describe('GDPR export and erasure choreography (events.md §6)', () => {
       expect((await dsr(erasureRequestId))?.completed).toEqual(PARTICIPANTS);
     }).toPass(SETTLE);
 
+    // Every table, content.lesson_notes too: a note that was still there would name its module here.
     expect(Object.keys(await userRows(stack, student.userId, pseudoIds))).toEqual(['profile']);
     for (const module of PARTICIPANTS) {
       expect((await stack.sql(`select 1 from ${module}.tombstones where user_id = $1`, [student.userId])).length, module).toBe(1);

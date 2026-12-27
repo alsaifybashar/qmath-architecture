@@ -1,0 +1,83 @@
+.qm-note {
+  margin-top: var(--qm-space-6);
+  padding-top: var(--qm-space-6);
+  border-top: 1px solid var(--qm-hairline);
+}
+
+.qm-note h2 {
+  margin-top: 0;
+}
+
+.qm-note-form {
+  display: grid;
+  gap: var(--qm-space-2);
+  margin-top: var(--qm-space-4);
+}
+
+.qm-note-form > * {
+  min-width: 0;
+  margin-block: 0;
+}
+
+.qm-note-form textarea {
+  width: 100%;
+  max-width: 44rem;
+  resize: vertical;
+}
+
+.qm-note-form > p {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+/* The student's own text, with its line breaks. */
+.qm-note-text {
+  max-width: 70ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.qm-bookmark {
+  display: inline-flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+}
+
+.qm-bookmark svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+}
+
+.qm-bookmark[aria-pressed='true'] {
+  border-color: var(--qm-accent);
+}
+
+.qm-bookmark[aria-pressed='true'] svg {
+  fill: currentcolor;
+}
+
+.qm-note-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-note-list h2 {
+  overflow-wrap: anywhere;
+}
+
+.qm-note-list h2 + p {
+  color: var(--qm-muted);
+}
+
+.qm-note-list summary {
+  width: fit-content;
+  padding-block: 0.625rem;
+  cursor: pointer;
+}

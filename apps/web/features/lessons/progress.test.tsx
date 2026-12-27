@@ -202,6 +202,11 @@ describe('progress in the pages', () => {
     }
   });
 
+  it('links to the notes, and shows a visitor or a lesson that is not drawn yet no note', () => {
+    expect(course()).toContain('href="/en/notes"');
+    for (const owner of [undefined, 'A']) expect(renderToStaticMarkup(<LessonView locale="en" courseId="C" lessonId="L1" owner={owner} />)).toBe(lesson());
+  });
+
   it('links to the next lesson across chapters, and to none after the last', () => {
     const at = (lessonId: string) => renderToStaticMarkup(<LessonView locale="en" courseId="C" lessonId={lessonId} />);
     expect(at('L2')).toContain('href="/en/courses/C/lessons/L3">Next: Chain rule</a>');

@@ -6,11 +6,13 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { pageTitle } from '../../components/shell/page-metadata';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
+import { Contained } from '../exercises/contained';
 import { formulasHref } from '../formulas/formulas';
 import { formulaMessages } from '../formulas/messages';
+import { noteMessages } from '../notes/messages';
 import { LessonSearch } from '../search/views';
 import { EarlierQuestions } from './earlier';
-import { catalogPath, courseHref, coursesHref, findLesson, isCatalog, isLesson, isOutline, lessonHref, outlinePath, practiceHref, tutorHref, type Loaded, type Outline } from './bundles';
+import { catalogPath, courseHref, coursesHref, findLesson, isCatalog, isLesson, isOutline, lessonHref, notesHref, outlinePath, practiceHref, tutorHref, type Loaded, type Outline } from './bundles';
 import { TickIcon } from './icons';
 import { lessonMessages, type LessonMessages } from './messages';
 import { countDone, lessonsOf, loadCourseCounts, loadDoneLessons, type Counts, type DoneLessons } from './progress';
@@ -23,6 +25,8 @@ const LessonBody = dynamic(() => import('@qmath/render').then((m) => m.LessonBod
 const LessonExercises = dynamic(() => import('../exercises/views').then((m) => m.LessonExercises), { ssr: false });
 // The same for the "Mark as done" button.
 const LessonDone = dynamic(() => import('./lesson-done').then((m) => m.LessonDone), { ssr: false });
+// The student's note and bookmark: also module API calls, so they wait for the lesson too.
+const LessonNote = dynamic(() => import('../notes/note').then((m) => m.LessonNote), { ssr: false });
 
 /** With billing off (free launch) nothing is for sale: no Premium badge and no upgrade prompt. */
 const useBilling = () => useShown('billing');
@@ -87,6 +91,12 @@ export function Chapters({ outline, locale, courseId, done, current }: { outline
   );
 }
 
+const NotesLink = ({ locale }: { locale: Locale }) => (
+  <p className="qm-back">
+    <a href={notesHref(locale)}>{noteMessages(locale).pageLink}</a>
+  </p>
+);
+
 export function CourseCatalog({ locale }: { locale: Locale }) {
   const m = lessonMessages(locale);
   const catalog = useBundle(catalogPath(locale), isCatalog);
@@ -95,6 +105,7 @@ export function CourseCatalog({ locale }: { locale: Locale }) {
   return (
     <>
       <h1>{m.coursesHeading}</h1>
+      <NotesLink locale={locale} />
       <LessonSearch locale={locale} courseTitles={new Map(catalog.state === 'ok' ? catalog.data.courses.map((c) => [c.courseId, c.title]) : [])} />
       {catalog.state !== 'ok' ? (
         <Pending loaded={catalog} missing={m.noCourses} m={m} />
@@ -157,6 +168,7 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
               ) : null}
             </p>
           ) : null}
+          <NotesLink locale={locale} />
           {empty ? (
             <>
               <p>{m.courseEmpty}</p>
@@ -285,7 +297,8 @@ export function LessonContents({ headings, label, onShown }: { headings: readonl
   );
 }
 
-export function LessonView({ locale, courseId, lessonId }: { locale: Locale; courseId: string; lessonId: string }) {
+/** `owner` is the signed-in student; a visitor gets the lesson without the note. */
+export function LessonView({ locale, courseId, lessonId, owner }: { locale: Locale; courseId: string; lessonId: string; owner?: string | undefined }) {
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const entry = outline.state === 'ok' ? findLesson(outline.data, lessonId) : undefined;
@@ -358,6 +371,12 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
             </a>
           ) : null}
         </div>
+        {/* Below the end of the lesson, so that nothing the student reads or presses moves when it comes. */}
+        {lesson.state === 'ok' && shown && owner !== undefined ? (
+          <Contained fallback={null}>
+            <LessonNote locale={locale} owner={owner} lessonId={lessonId} />
+          </Contained>
+        ) : null}
       </article>
       <aside className="qm-card" aria-labelledby="qm-lesson-course">
         <p id="qm-lesson-course">{outline.data.title}</p>

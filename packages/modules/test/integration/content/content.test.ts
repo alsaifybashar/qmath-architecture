@@ -382,13 +382,16 @@ describe.skipIf(url === undefined)('content routes and events against Postgres',
 
   it('user.export.requested writes the part and emits gdpr.export.part.ready; a replay writes nothing', async () => {
     await putProgress(ctx);
+    await putNote(ctx, '# Mine <b>only</b>');
     const exportRequestId = 'exp_IT' + ulid();
     const written: { key: string; body: string }[] = [];
     await enqueue(ctx, 'user.export.requested', ulid(), { exportRequestId, userId: ctx.student });
     await enqueue(ctx, 'user.export.requested', ulid(), { exportRequestId: `${exportRequestId}R`, userId: ctx.student }, true);
     await drain(ctx, async (key, body) => void written.push({ key, body }));
     expect(written.map((w) => w.key)).toEqual([`staging/${exportRequestId}/content.json`]);
-    expect(JSON.parse(written[0]?.body ?? '{}').progress).toHaveLength(1);
+    const part = JSON.parse(written[0]?.body ?? '{}');
+    expect(part.progress).toHaveLength(1);
+    expect(part.notes).toMatchObject([{ lesson_id: ctx.freeLesson, course_id: ctx.courseId, note: '# Mine <b>only</b>', bookmarked: false }]);
     const { rows } = await ctx.owner.query<{ envelope: unknown }>(
       "select envelope from content.outbox where detail_type = 'gdpr.export.part.ready' and envelope -> 'data' ->> 'exportRequestId' like $1",
       [`${exportRequestId}%`],
@@ -398,10 +401,11 @@ describe.skipIf(url === undefined)('content routes and events against Postgres',
 
   it('user.deleted erases progress and entitlement, tombstones the user and emits gdpr.erasure.completed; later events are dropped', async () => {
     await putProgress(ctx);
+    await putNote(ctx, 'Mine');
     const erasureRequestId = ulid();
     await enqueue(ctx, 'user.deleted', ulid(), { ...eventFixtures['user.deleted'].data, userId: ctx.student, erasureRequestId });
     await drain(ctx);
-    const left = await ctx.owner.query('select 1 from content.progress where user_id = $1 union all select 1 from content.entitlements where user_id = $1', [ctx.student]);
+    const left = await ctx.owner.query('select 1 from content.progress where user_id = $1 union all select 1 from content.entitlements where user_id = $1 union all select 1 from content.lesson_notes where user_id = $1', [ctx.student]);
     expect(left.rows).toEqual([]);
     expect((await ctx.owner.query('select 1 from content.tombstones where user_id = $1', [ctx.student])).rows).toHaveLength(1);
     const { rows } = await ctx.owner.query<{ envelope: unknown }>(
@@ -409,6 +413,13 @@ describe.skipIf(url === undefined)('content routes and events against Postgres',
       [erasureRequestId],
     );
     expect(rows.map((r) => assertPublishable('content', r.envelope).data)).toEqual([expect.objectContaining({ module: 'content', userId: ctx.student })]);
+
+    // The token still works for up to an hour, and the event can come again under another ID.
+    const late = await invoke(api(ctx).putLessonNote, request('/v1/notes', { method: 'PUT', token: 'student', body: { text: 'Late', version: null } }), { lessonId: ctx.freeLesson });
+    expect(late).toMatchObject({ status: 401 });
+    await enqueue(ctx, 'user.deleted', ulid(), { ...eventFixtures['user.deleted'].data, userId: ctx.student, erasureRequestId });
+    expect(await drain(ctx)).toMatchObject({ handled: 0, failed: 0 });
+    expect((await ctx.owner.query('select 1 from content.lesson_notes where user_id = $1', [ctx.student])).rows).toEqual([]);
 
     await enqueue(ctx, 'subscription.changed', ulid(), { ...eventFixtures['subscription.changed'].data, userId: ctx.student, tier: 'premium', status: 'active' });
     await drain(ctx);
@@ -470,6 +481,11 @@ async function drain(ctx: Ctx, writeExportPart: (key: string, body: string) => P
     headers: { authorization: `Bearer ${signConsumerToken('content', SECRET, Date.now() / 1000)}` },
   });
   return (await consume(post)).body as { failed: number; handled: number; duplicate: number };
+}
+
+async function putNote(ctx: Ctx, text: string): Promise<void> {
+  const res = await invoke(api(ctx).putLessonNote, request('/v1/notes', { method: 'PUT', token: 'student', body: { text, version: null } }), { lessonId: ctx.freeLesson });
+  expect(res.status).toBe(200);
 }
 
 async function putProgress(ctx: Ctx): Promise<void> {
