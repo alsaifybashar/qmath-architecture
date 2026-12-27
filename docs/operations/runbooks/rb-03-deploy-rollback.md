@@ -46,8 +46,8 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
   4. Open the incident (PB-02) for SEV1 or SEV2. Record the break-glass reason (ADR-0048).
   5. Fix on `main`, then release the freeze and promote the fixed deployment: start a release (its promotion also clears the rollback state).
 - **Rollback of the rollback:** **Promote** the newer deployment again in the Vercel dashboard.
-- **After rolling forward again:** if the version that was live during the rollback does not mail about cancelled erasures (every version before LRN-31), do [the erasure step](#erasure-events-after-a-rollback-to-a-version-before-lrn-31) at once.
-- **After a rollback of `qmath-admin-prod`,** also an automatic one: if that version is older than LRN-05, do [the step for hints](#hints-after-a-rollback-of-the-admin-app-to-a-version-before-lrn-05).
+- **After rolling forward again:** if the version that was live during the rollback does not mail about cancelled erasures (every version before LRN-31), do [the erasure step](#erasure-events-after-a-rollback-to-a-version-before-lrn-31) at once. If `qmath-admin-prod` was rolled back to a version older than LRN-05, do steps 2 to 4 of [the section on hints](#hints-after-a-rollback-of-the-admin-app-to-a-version-before-lrn-05).
+- **After a rollback of `qmath-admin-prod`,** also an automatic one: if that version is older than LRN-05, do step 1 of [the section on hints](#hints-after-a-rollback-of-the-admin-app-to-a-version-before-lrn-05) at once.
 - **Escalation:** owner → backup. Vercel support only if rollback itself fails.
 - **Rehearsal:** quarterly (README §14.4). Roll back the dev project `qmath-web` first, check the smoke paths, promote forward again, and write down the minutes it took.
 
@@ -116,7 +116,7 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
 
 ### Hints after a rollback of the admin app to a version before LRN-05
 
-- **Trigger:** `qmath-admin-prod` was rolled back to a version from before the hints of a question. Run this line with the commit of the deployment that is live now (its `deploy` run). No output and no error means that the version does not have them, and that you need this step.
+- **Trigger:** `qmath-admin-prod` was rolled back to a version from before the hints of a question. Run this line with the commit of the deployment that was live during the rollback (its `deploy` run), not of the fixed one. No output and no error means that the version does not have them, and that you need this section: step 1 right after the rollback, steps 2 to 4 once the fix is live.
 
   ```sh
   git grep -n "HINT_FIELDS" <commit> -- apps/admin/features/cms/actions.ts
@@ -138,8 +138,8 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
     order by o.question_id, o.version desc;
    ~~~
 
-3. Write the hints of each row in again: open its `admin_page`, copy each from its column, and save. The save only makes a draft: submit, approve and publish it, or students still get the question without hints. Leave out a question whose author removed them on purpose: a `last_saved_at` from before the rollback is one, and ask the author about the others.
-4. Ask the authors whether they attached a question with hints to a lesson during the rollback all the same. Save each such question unchanged, then submit, approve and publish it: the new version brings the hints to the exercise.
+3. Write the hints of each row in again: open its `admin_page`, copy each from its column, and save. The save only makes drafts, one for each "Review and publish" link on that page. Submit, approve and publish the one marked `exercise`, or students still get the exercise without hints. A draft marked `examQuestion` can be published too, but exams show no hints. Leave out a question whose author removed them on purpose: a `last_saved_at` from before the rollback is one, and ask the author about the others.
+4. Ask the authors whether they attached a question with hints to a lesson during the rollback all the same. Save each such question unchanged, then submit, approve and publish its draft marked `exercise`, as in step 3: the new version brings the hints to the exercise.
 
 ### Erasure events after a rollback to a version before LRN-31
 
