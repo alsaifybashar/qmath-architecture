@@ -1,0 +1,178 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseClientConfig } from '../../components/shell/client-config';
+import { shellMessages } from '../../components/shell/messages';
+import { ModuleStatusContext } from '../../components/shell/module-status';
+import Page from '../../app/[locale]/(app)/island/page';
+import type { Island } from './layout';
+import { islandMessages } from './messages';
+
+const three = vi.hoisted(() => ({
+  fails: false,
+  options: undefined as { onPick: (topicId?: string) => void; onLost: () => void } | undefined,
+  scene: { show: vi.fn(), choose: vi.fn(), turn: vi.fn(), zoom: vi.fn(), dispose: vi.fn() },
+}));
+vi.mock('next/navigation', () => ({ usePathname: () => '/en/island', notFound: () => undefined }));
+vi.mock('./scene', () => ({
+  createScene: (options: typeof three.options) => {
+    if (three.fails) throw new Error('no WebGL');
+    three.options = options;
+    return three.scene;
+  },
+}));
+
+const week: Island = {
+  weekStart: '2027-01-04',
+  biome: 'tropical',
+  xp: 133,
+  xpPerLevel: 40,
+  level: 4,
+  topics: [
+    { topicId: 'T1', xp: 48, strong: false },
+    { topicId: 'T2', xp: 34, strong: true },
+    { topicId: 'T3', xp: 10, strong: false },
+    { topicId: 'T4', xp: 5, strong: false },
+  ],
+  today: { date: '2027-01-06', xp: 22, focusMin: 0, selfReportedXp: 0, selfReportedMax: 20 },
+  dailyGoal: 40,
+};
+const topics = [
+  { topicId: 'T1', title: 'Derivatives' },
+  { topicId: 'T2', title: 'Limits' },
+  { topicId: 'T3', title: 'Sets', hasExercises: false },
+];
+const search = { lessons: [{ lessonId: 'L1', courseId: 'C', title: 'About sets', premium: false, topics: ['Sets'], headings: [] }] };
+
+describe('the island page', () => {
+  let root: Root;
+  let answer: () => Response;
+  const text = () => document.body.textContent;
+  const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent === name);
+  const press = (name: string) => act(async () => button(name)?.click());
+  const hrefs = () => [...document.querySelectorAll('.qm-island-list a')].map((a) => a.getAttribute('href'));
+  const show = async (locale: 'en' | 'sv' = 'en', modules: object = {}) => {
+    const page = await Page({ params: Promise.resolve({ locale }) });
+    await act(async () => root.render(<ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled: true }}>{page}</ModuleStatusContext>));
+    await act(async () => void (await vi.dynamicImportSettled()));
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.clearAllMocks();
+    three.fails = false;
+    answer = () => Response.json(week);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/gamification/v1/island') return answer();
+      if (url.endsWith('/catalog.json')) return Response.json({ locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics }] });
+      if (url.endsWith('/search.json')) return Response.json(search);
+      return new Response(null, { status: 404 });
+    }));
+    document.body.innerHTML = '<div></div>';
+    root = createRoot(document.body.firstElementChild as Element);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  });
+
+  it.each(['en', 'sv'] as const)('shows the week, level, XP and how XP is earned (%s)', async (locale) => {
+    const m = islandMessages(locale);
+    await show(locale);
+    for (const part of [m.level(4), m.toNextLevel(27, 5), m.todayXp(22, 40), ...m.how(20)]) expect(text()).toContain(part);
+    expect(text()).toMatch(locale === 'en' ? /Week 1, Jan 4\s–\s10/ : /Vecka 1, 4–10 jan/);
+    expect(document.querySelector('progress')?.value).toBe(13);
+  });
+
+  it('links each landmark to practice, or to a lesson when it has no exercises', async () => {
+    await show();
+    // T4 is not in the catalogue, so it has a number and no link.
+    expect(hrefs()).toEqual(['/en/practice/C/T1', '/en/practice/C/T2', '/en/courses/C/lessons/L1']);
+    expect(text()).toContain('Topic 4');
+  });
+
+  it('chooses a landmark in the list or in the scene', async () => {
+    const m = islandMessages('en');
+    await show();
+    await press('Derivatives');
+    expect(three.scene.choose).toHaveBeenLastCalledWith('T1');
+    expect(document.querySelector('.qm-island-chosen a')?.getAttribute('href')).toBe('/en/practice/C/T1');
+    await act(async () => three.options?.onPick('T2'));
+    expect(document.querySelector('.qm-island-chosen')?.textContent).toContain(`Limits ${m.xpThisWeek(34)} ${m.strongMeans}`);
+    await act(async () => three.options?.onPick(undefined));
+    expect(document.querySelector('.qm-island-chosen')?.textContent).toBe(m.choose);
+  });
+
+  it('steps through the levels of the week, turns and zooms with buttons', async () => {
+    const m = islandMessages('en');
+    const shown = () => (three.scene.show.mock.lastCall?.[0] as { level: number }).level;
+    await show();
+    expect(shown()).toBe(4);
+    await press(m.laterLevel);
+    expect(shown()).toBe(4);
+    for (let i = 0; i < 5; i++) await press(m.earlierLevel);
+    expect(shown()).toBe(1);
+    expect(text()).toContain(m.levelEarlier(1));
+    expect(text()).toContain(m.level(4));
+    for (const name of [m.turnLeft, m.turnRight, m.zoomIn, m.zoomOut]) await press(name);
+    expect(three.scene.turn).toHaveBeenCalledTimes(2);
+    expect(three.scene.zoom).toHaveBeenCalledTimes(2);
+  });
+
+  it('works as a list without WebGL, and when the context is lost', async () => {
+    const m = islandMessages('en');
+    three.fails = true;
+    await show();
+    expect(text()).toContain(m.noScene);
+    expect(button(m.zoomIn)).toBeUndefined();
+    expect(hrefs()).toHaveLength(3);
+    await act(async () => root.unmount());
+
+    three.fails = false;
+    root = createRoot(document.body.firstElementChild as Element);
+    await show();
+    expect(text()).not.toContain(m.noScene);
+    await act(async () => three.options?.onLost());
+    expect(text()).toContain(m.noScene);
+    expect(hrefs()).toHaveLength(3);
+    expect(three.scene.dispose).toHaveBeenCalled();
+  });
+
+  it('shows the empty island and one next step in a week without XP', async () => {
+    const m = islandMessages('en');
+    answer = () => Response.json({ ...week, xp: 0, level: 1, topics: [], today: { ...week.today, xp: 0 } });
+    await show();
+    expect(text()).toContain(m.empty);
+    expect(text()).not.toContain(m.landmarks);
+    expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 1 }));
+    await vi.waitFor(() => act(async () => expect(document.querySelectorAll('.qm-island-side a.qm-button')).toHaveLength(1)), 5_000);
+  }, 10_000);
+
+  it('says that the highest level is reached', async () => {
+    answer = () => Response.json({ ...week, xp: 400, level: 7 });
+    await show();
+    expect(text()).toContain(islandMessages('en').highestLevel);
+    expect(document.querySelector('progress')?.value).toBe(40);
+  });
+
+  it('says so when gamification is down, and tries again', async () => {
+    const m = islandMessages('sv');
+    answer = () => new Response(null, { status: 503 });
+    await show('sv');
+    expect(text()).toContain(m.failed);
+    expect(three.scene.show).not.toHaveBeenCalled();
+    answer = () => Response.json(week);
+    await press(m.retry);
+    expect(text()).toContain(m.level(4));
+  });
+
+  it('asks nothing of a module in maintenance, and a signed-out visitor to sign in', async () => {
+    await show('en', { gamification: { maintenance: true } });
+    expect(text()).toContain(shellMessages('en').maintenanceHeading);
+    expect(fetch).not.toHaveBeenCalled();
+    answer = () => new Response(null, { status: 401 });
+    await show();
+    expect(text()).toContain(shellMessages('en').signedOut);
+  });
+});

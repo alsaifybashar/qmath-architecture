@@ -1,0 +1,256 @@
+.qm-island,
+.qm-island-main,
+.qm-island-side {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.qm-island-stage {
+  position: relative;
+  height: clamp(23rem, 62vh, 35rem);
+  overflow: hidden;
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+}
+
+.qm-island-view {
+  position: absolute;
+  inset: 0;
+  --qm-island-near: #4d6f78;
+  --qm-island-far: #152024;
+  background: radial-gradient(ellipse at 50% 45%, var(--qm-island-near), var(--qm-island-far) 75%);
+  cursor: grab;
+  /* A vertical swipe scrolls the page, all else turns or zooms. */
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.qm-island-view[data-time='morning'] {
+  --qm-island-near: #7a6660;
+  --qm-island-far: #1a1a1e;
+}
+
+.qm-island-view[data-time='evening'] {
+  --qm-island-near: #6b4f52;
+  --qm-island-far: #14151a;
+}
+
+.qm-island-view[data-time='night'] {
+  --qm-island-near: #1d2c42;
+  --qm-island-far: #08090d;
+}
+
+.qm-island-view:active {
+  cursor: grabbing;
+}
+
+.qm-island-view:focus-visible {
+  outline-offset: -4px;
+  border-radius: var(--qm-radius-lg);
+}
+
+.qm-island-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.qm-island-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  pointer-events: none;
+}
+
+.qm-island-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.qm-island-stage button {
+  border-color: var(--qm-hairline);
+  background: var(--qm-calm);
+}
+
+.qm-island-stage button:hover:where(:not([aria-disabled='true'])) {
+  background: #2b312f;
+}
+
+.qm-island-stage button[aria-disabled='true'] span {
+  opacity: 0.4;
+}
+
+.qm-island-labels button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-height: 2rem;
+  padding: 0 var(--qm-space-3);
+  font-size: var(--qm-text-sm);
+  font-weight: 400;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.qm-island-labels button[aria-pressed='true'],
+.qm-island-labels button[aria-pressed='true']:hover {
+  background: var(--qm-accent);
+  color: var(--qm-accent-text);
+}
+
+.qm-island-tools,
+.qm-island-steps {
+  position: absolute;
+  display: flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+}
+
+.qm-island-tools {
+  top: var(--qm-space-4);
+  right: var(--qm-space-4);
+}
+
+.qm-island-steps {
+  bottom: var(--qm-space-4);
+  left: var(--qm-space-4);
+}
+
+.qm-island-tools button,
+.qm-island-steps button {
+  width: 2.875rem;
+  padding: 0;
+  font-size: var(--qm-text-lg);
+}
+
+.qm-island-steps > span {
+  padding: var(--qm-space-2) var(--qm-space-4);
+  border-radius: 999px;
+  background: var(--qm-calm);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-island-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-3) var(--qm-space-6);
+  align-items: center;
+  justify-content: space-between;
+  min-height: 5.5rem;
+  padding: var(--qm-space-4) 1.25rem;
+}
+
+.qm-island-chosen p {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.qm-island-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-1) var(--qm-space-4);
+  align-items: baseline;
+  justify-content: space-between;
+  margin-block: var(--qm-space-4) var(--qm-space-2);
+}
+
+.qm-island-row .qm-number {
+  font-size: 2.75rem;
+}
+
+.qm-island-row > :last-child {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-island-side progress {
+  width: 100%;
+}
+
+.qm-island-side details {
+  margin-top: var(--qm-space-4);
+}
+
+.qm-island-side summary {
+  padding-block: 0.625rem;
+  cursor: pointer;
+}
+
+.qm-island-side details ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-island-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-island-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-4);
+  align-items: center;
+  min-height: 3rem;
+  border-top: 1px solid var(--qm-hairline);
+}
+
+.qm-island-list li > :first-child {
+  flex: 1 1 8rem;
+}
+
+.qm-island-list button {
+  min-height: 2.75rem;
+  padding: var(--qm-space-2) var(--qm-space-3);
+  margin-left: calc(-1 * var(--qm-space-3));
+  border-color: transparent;
+  border-radius: var(--qm-radius);
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+
+.qm-island-list button[aria-pressed='true'] {
+  border-color: var(--qm-accent);
+}
+
+.qm-island-list li > span {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-island-list a {
+  padding-block: 0.625rem;
+}
+
+.qm-island-strong {
+  color: var(--qm-good);
+}
+
+/* A name over every landmark needs room; the list has them all. */
+@media (max-width: 40rem) {
+  .qm-island-labels button:not([aria-pressed='true']) {
+    display: none;
+  }
+}
+
+@media (min-width: 64rem) {
+  .qm-island {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+  }
+
+  .qm-island-stage {
+    height: clamp(30rem, 72vh, 48rem);
+  }
+}
