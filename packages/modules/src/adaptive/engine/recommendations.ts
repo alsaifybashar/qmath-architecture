@@ -23,9 +23,9 @@ export async function refreshRecommendations(tx: Sql, userId: string, now: numbe
   );
   const reviewOn = reviewDates(await practiceDays(tx, userId), new Map(mastery.map((m) => [m.topic_id, Number(m.mastery)])));
   const courses = [...new Set(mastery.map((m) => m.course_id))];
-  const { rows: items } = await tx.query<{ item_id: string; item_type: string; topic_ids: string[] }>(
-    `select item_id, item_type, topic_ids from adaptive.topic_items
-      where course_id = any($1::text[]) and item_type in ('exercise', 'lesson') and unpublished_at is null`,
+  const { rows: items } = await tx.query<{ item_id: string; topic_ids: string[] }>(
+    `select item_id, topic_ids from adaptive.topic_items
+      where course_id = any($1::text[]) and item_type = 'exercise' and unpublished_at is null`,
     [courses],
   );
   const { rows: existing } = await tx.query<{ recommendation_id: string; item_id: string; reason_code: string; hidden: boolean }>(
@@ -36,7 +36,7 @@ export async function refreshRecommendations(tx: Sql, userId: string, now: numbe
   const active = existing.filter((r) => !r.hidden);
   const desired = rankRecommendations(
     mastery.map((m) => ({ topicId: m.topic_id, mastery: Number(m.mastery), reviewOn: reviewOn.get(m.topic_id) })),
-    items.map((i) => ({ itemId: i.item_id, itemType: i.item_type, topicIds: i.topic_ids })),
+    items.map((i) => ({ itemId: i.item_id, topicIds: i.topic_ids })),
     new Set(existing.filter((r) => r.hidden).map((r) => r.item_id)),
     await attemptedExercises(tx, userId),
     stockholmDate(now),
@@ -60,7 +60,7 @@ export async function refreshRecommendations(tx: Sql, userId: string, now: numbe
         desired.map((r) => r.itemId),
         desired.map((r) => r.reasonCode),
         desired.map((_, rank) => rank),
-        desired.map((r) => r.topicId ?? null),
+        desired.map((r) => r.topicId),
       ],
     );
   }

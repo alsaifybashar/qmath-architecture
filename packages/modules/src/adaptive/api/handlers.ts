@@ -23,6 +23,8 @@ const MODULE = 'adaptive';
 const HEADERS = { 'cache-control': 'private, no-store' };
 const RECOMMENDATIONS = 20;
 const REVIEW_TOPICS = 50;
+/** Longer than any healthy read of the course order. A database that hangs would otherwise use the whole 10 s of the route. */
+const ORDER_MS = 1_500;
 
 export interface ApiContext {
   correlationId: string;
@@ -37,6 +39,10 @@ export interface AdaptiveApiDeps {
   verifyToken: TokenVerifier;
   /** The Supabase access token of the request: `Authorization: Bearer`, else the SSR session cookie. */
   accessToken: (request: Request) => Promise<string | undefined>;
+  /** Content's order of a course's live exercises. */
+  exerciseOrder: (courseId: string) => Promise<readonly string[]>;
+  /** Gets an error that the route answers without. */
+  onError: (error: unknown, correlationId: string) => void;
   /** True when every environment variable the module needs is present. */
   configured: () => boolean;
   version: string;
@@ -53,6 +59,19 @@ function parse<S extends z.ZodType>(schema: S, raw: string): z.infer<S> {
     throw problems.validationFailed(result.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })));
   }
   return result.data;
+}
+
+/** Rejects when `read` takes longer than `ms`; what it does after that is ignored. */
+async function inTime<T>(read: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`the course order took longer than ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([read, late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const toRecommendation = (r: RecommendationRow, courseId: string) => ({
@@ -186,7 +205,15 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
         attempted: await repo.attemptedExercises(tx, c.uid),
       }));
       const mastery = new Map(rows.map((r) => [r.topic_id, Number(r.mastery)]));
-      const itemIds = selectPracticeItems(items, mastery, attempted, input, random);
+      // Practice must not fail for its order: without it the set follows the IDs.
+      const order =
+        input.focus === 'weak' && input.topicId === undefined
+          ? await inTime(deps.exerciseOrder(input.courseId), ORDER_MS).catch((error: unknown) => {
+              deps.onError(error, ctx.correlationId);
+              return [];
+            })
+          : [];
+      const itemIds = selectPracticeItems(items, mastery, attempted, input, random, order);
       return ok({ itemIds, unattemptedCount: itemIds.filter((id) => !attempted.has(id)).length });
     });
   };
