@@ -2,12 +2,12 @@
 
 import { useMemo, useState } from 'react';
 import { compile, compileExact } from '../expr.js';
-import { formatNumber, renderMessages, type RenderLocale } from '../messages.js';
+import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import type { TangentWidget } from './registry.js';
 import { compileSecant, PLOT, plotPath, slopeAt } from './compute.js';
 import { describeSecant, describeTangent } from './describe.js';
 import { Caption } from './caption.js';
-import { CURVES, Legend, LINE, Mark, Plot, Slider } from './plot.js';
+import { CURVES, Legend, LINE, Mark, Plot, Slider, Values } from './plot.js';
 
 /**
  * y = f(x) with a point the student moves along the curve, the tangent there and its slope. With `h` also a second point
@@ -25,7 +25,7 @@ export default function Tangent({ widget, locale }: { widget: TangentWidget; loc
   const slope = Number.isFinite(y) ? slopeAt(f, x, xMax - xMin) : undefined;
   const secant = withSecant?.at(x, h, xMin, xMax);
   const m = renderMessages(locale);
-  const text = [describeTangent([x, y], slope, locale), ...(secant ? [describeSecant(h, secant, locale)] : [])].join('\n');
+  const values = (format: typeof formatNumber) => [describeTangent([x, y], slope, locale, format), ...(secant ? [describeSecant(h, secant, locale, format)] : [])].join('\n');
   const [px, py] = [plot.sx(x), plot.sy(y)];
   /** The line through the point with this slope, long enough to cross the whole box. */
   const line = (slope: number) => {
@@ -36,7 +36,7 @@ export default function Tangent({ widget, locale }: { widget: TangentWidget; loc
   };
   return (
     <figure className="qm-widget">
-      <Plot plot={plot} xMin={xMin} xMax={xMax} label={`${m.graphOf(fn)}. ${text}`} locale={locale}>
+      <Plot plot={plot} xMin={xMin} xMax={xMax} label={`${m.graphOf(fn)}. ${values(sayNumber)}`} locale={locale}>
         {slope === undefined ? null : <line {...line(slope)} {...(secant ? CURVES[1] : { className: 'qm-widget-mark' })} />}
         {secant && 'slope' in secant ? (
           <>
@@ -47,9 +47,9 @@ export default function Tangent({ widget, locale }: { widget: TangentWidget; loc
         {Number.isFinite(py) ? <circle cx={px} cy={py} r={8} fill="currentColor" /> : null}
       </Plot>
       {secant ? <Legend names={[`y = ${fn}`, m.tangent, m.secant]} /> : null}
-      <Slider name="x" text={formatNumber(x, locale)} min={xMin} max={xMax} value={x} onChange={setX} />
-      {widget.h === undefined ? null : <Slider name="h" text={formatNumber(h, locale, 0)} min={-Math.abs(widget.h)} max={Math.abs(widget.h)} value={h} onChange={setH} />}
-      <output className="qm-widget-values">{text}</output>
+      <Slider name="x" locale={locale} min={xMin} max={xMax} value={x} onChange={setX} />
+      {widget.h === undefined ? null : <Slider name="h" locale={locale} noise={0} min={-Math.abs(widget.h)} max={Math.abs(widget.h)} value={h} onChange={setH} />}
+      <Values seen={values(formatNumber)} said={values(sayNumber)} />
       <Caption text={widget.caption} />
     </figure>
   );
