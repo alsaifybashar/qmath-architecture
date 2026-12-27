@@ -23,11 +23,12 @@ const NO_COLLECTION = {
 
 /** Everything not named in these lists is left out, so a field that a new SDK version adds does not leave the process. */
 const EVENT_FIELDS = ['event_id', 'type', 'timestamp', 'start_timestamp', 'level', 'platform', 'release', 'dist', 'environment', 'sdk', 'debug_meta', 'transaction_info'];
-const TAGS = ['app', 'module', 'method', 'correlationId', 'alert', 'pseudo_uid'];
+const TAGS = ['app', 'module', 'method', 'alert', 'pseudo_uid'];
 const SPAN_FIELDS = ['span_id', 'parent_span_id', 'trace_id', 'start_timestamp', 'timestamp', 'op', 'origin'];
 const SPAN_DATA = ['http.request.method', 'http.method', 'http.response.status_code', 'http.status_code', 'http.route', 'next.route', 'next.span_type', 'sentry.op', 'sentry.origin', 'sentry.kind', 'sentry.sample_rate', 'sentry.segment.name.source', 'db.system', 'db.system.name'];
-const TRACE_HEADER = ['trace_id', 'public_key', 'org_id', 'environment', 'release', 'sample_rate', 'sample_rand', 'sampled'];
-const MECHANISM = ['type', 'handled', 'source', 'exception_id', 'parent_id', 'is_exception_group'];
+const TRACE_HEADER = ['trace_id', 'public_key', 'org_id', 'sample_rate', 'sample_rand', 'sampled'];
+const MECHANISM = ['type', 'handled', 'synthetic', 'source', 'exception_id', 'parent_id', 'is_exception_group'];
+const FRAME = ['filename', 'abs_path', 'module', 'function', 'lineno', 'colno', 'in_app', 'platform', 'pre_context', 'context_line', 'post_context'];
 
 type Fields = Record<string, unknown>;
 
@@ -55,6 +56,8 @@ export interface SentryOptionsLike {
   traceLifecycle: 'static';
   tracePropagationTargets: string[];
   dataCollection: typeof NO_COLLECTION;
+  attachStacktrace: false;
+  integrations: <T extends { name: string }>(defaults: T[]) => T[];
   tracesSampleRate: number;
   initialScope: { tags: Record<string, string> };
   beforeSend: <T extends SentryEventLike>(event: T) => T | null;
@@ -90,25 +93,38 @@ function stripQuery(url: string): string {
   return cut === -1 ? url : url.slice(0, cut);
 }
 
+/** A trace ID or public key, a number, or `sampled`. */
+const TRACE_VALUE = /^(?:[0-9a-f]{32}|\d+(?:\.\d+)?|true|false)$/;
 const CORRELATION_ID = /^[\w.-]{8,64}$/;
 /** A fixed word, a version, or a route parameter such as `[courseId]` or `(app)`. Any other segment can be an ID or a secret. */
 const FIXED_SEGMENT = /^(?:[a-z][a-z-]{0,39}|v\d|\[{1,2}[\w.-]+\]{1,2}|\([\w-]+\))?$/;
-const URL_OR_PATH = /(?:\b[a-z][a-z0-9+.-]*:\/\/|(?<!\w)\/)[^\s"'<>]*/gi;
-const ULID_OR_UUID = /\b(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\b/gi;
-const IP = /\b\d{1,3}(?:\.\d{1,3}){3}\b|(?<![\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{0,4}(?![\w:])/gi;
+/** Up to the next space: a URL can hold quotes and brackets, so stopping at one would let the rest through. */
+const URL_OR_PATH = /(?:\b[a-z][a-z0-9+.-]{0,20}:\/\/|(?<!\w)\/)\S*/gi;
+const URL_START = /[a-z][a-z0-9+.-]{0,20}:\/\/|\//i;
+const ULID_OR_UUID = /(?<![0-9a-z])(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?![0-9a-z])/gi;
+/** `cus_NffrFeUfNV2Hib`, but not `exercise_attempts`. */
+const PREFIXED_ID = /(?<![A-Za-z])[a-z]{2,8}_(?:(?:test|live)_)?(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{10,}/g;
+/** IPv6 needs `::` or all eight groups, so a time such as `12:30:45:123` stays. */
+const IP = /(?<![0-9a-z:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?=:*[0-9a-f])[0-9a-f:]{0,40}::[0-9a-f:]{0,40}(?:\.\d{1,3}){0,3})(?![0-9a-z:])|(?<!\d)\d{1,3}(?:\.\d{1,3}){3}(?!\d)/gi;
 
 /** `https://user:pass@host/v1/customers/cus_1?email=x` becomes `https://host/v1/customers/[id]`. */
 function safeUrl(url: string): string {
   const [, scheme = '', rest = ''] = /^([a-z][a-z0-9+.-]*:\/\/)?(.*)$/is.exec(stripQuery(url)) ?? [];
   const segments = rest.split('/');
-  const host = scheme === '' ? '' : (segments.shift() ?? '').replace(/^.*@/, '');
+  const host = scheme === '' ? '' : (segments.shift() ?? '').replace(/^.*@/s, '');
   const path = segments.map((segment) => (FIXED_SEGMENT.test(segment) ? segment : '[id]')).join('/');
-  return `${scheme}${host}${scheme !== '' && segments.length > 0 ? '/' : ''}${path}`;
+  return `${scheme}${/^[\w.-]*(?::\d+)?$/.test(host) ? host : '[host]'}${scheme !== '' && segments.length > 0 ? '/' : ''}${path}`;
 }
 
-/** Free text and names: URLs and paths lose their query and IDs; e-mail and IP addresses, tokens and IDs are masked. */
-function safeText(value: string): string {
-  return scrubString(value.replace(URL_OR_PATH, safeUrl)).replace(ULID_OR_UUID, '[id]').replace(IP, '[ip]');
+const mask = (value: string): string => scrubString(value).replace(ULID_OR_UUID, '[id]').replace(PREFIXED_ID, '[id]').replace(IP, '[ip]');
+
+/** Free text: URLs and paths lose their query and IDs; e-mail and IP addresses, tokens and IDs are masked. */
+const safeText = (value: string): string => mask(value.replace(URL_OR_PATH, safeUrl));
+
+/** A URL, a route, or a name that ends in one, such as `GET /en/x`: everything from the first slash on is the URL. */
+function safeName(value: string): string {
+  const start = value.search(URL_START);
+  return start === -1 ? mask(value) : mask(value.slice(0, start) + safeUrl(value.slice(start)));
 }
 
 const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null;
@@ -118,18 +134,18 @@ function pick(source: unknown, keys: readonly string[]): Fields {
   return Object.fromEntries(keys.filter((key) => from[key] !== undefined).map((key) => [key, from[key]]));
 }
 
-const textFields = (source: unknown, keys: readonly string[]): Fields =>
-  Object.fromEntries(Object.entries(pick(source, keys)).map(([key, value]) => [key, typeof value === 'string' ? safeText(value) : value]));
+const cleanFields = (source: unknown, keys: readonly string[], clean: (value: string) => string): Fields =>
+  Object.fromEntries(Object.entries(pick(source, keys)).map(([key, value]) => [key, typeof value === 'string' ? clean(value) : value]));
 
 function safeSpan(span: unknown): Fields {
   const { description, status, op, data } = isObject(span) ? span : {};
   return {
     ...pick(span, SPAN_FIELDS),
     // A database span is named after its statement, which can hold values.
-    ...(typeof description === 'string' ? { description: String(op).startsWith('db') ? (/^\w+/.exec(description)?.[0] ?? 'db') : safeText(description) } : {}),
+    ...(typeof description === 'string' ? { description: String(op).startsWith('db') ? (/^\w+/.exec(description)?.[0] ?? 'db') : safeName(description) } : {}),
     // The SDK takes any text as the status, such as an error message.
     ...(typeof status === 'string' ? { status: /^[a-z_]+$/.test(status) ? status : 'internal_error' } : {}),
-    data: textFields(data, SPAN_DATA),
+    data: cleanFields(data, SPAN_DATA, safeName),
   };
 }
 
@@ -139,11 +155,12 @@ function safeSpan(span: unknown): Fields {
  */
 export function scrubSentryEvent<T extends SentryEventLike>(event: T): T {
   const { contexts, sdkProcessingMetadata: metadata } = event;
-  const correlationId = event.request?.headers?.[CORRELATION_HEADER];
+  // Both can be what the client sent, before the middleware checked it.
+  const correlationId = [event.tags?.['correlationId'], event.request?.headers?.[CORRELATION_HEADER]].find((id) => typeof id === 'string' && CORRELATION_ID.test(id));
   const module = moduleFromApiPath(/\/\S*/.exec(event.transaction ?? '')?.[0] ?? '');
   const tags = {
     ...(module === undefined ? {} : { module }),
-    ...(correlationId !== undefined && CORRELATION_ID.test(correlationId) ? { correlationId } : {}),
+    ...(correlationId === undefined ? {} : { correlationId }),
     ...pick(event.tags, TAGS),
   };
   const message = event.message ?? event.logentry?.message;
@@ -153,20 +170,26 @@ export function scrubSentryEvent<T extends SentryEventLike>(event: T): T {
     contexts: {
       ...(contexts?.['trace'] === undefined ? {} : { trace: safeSpan(contexts['trace']) }),
       ...(contexts?.['runtime'] === undefined ? {} : { runtime: pick(contexts['runtime'], ['name', 'version']) }),
-      ...(contexts?.['nextjs'] === undefined ? {} : { nextjs: textFields(contexts['nextjs'], ['router_kind', 'router_path', 'route_type']) }),
+      ...(contexts?.['nextjs'] === undefined ? {} : { nextjs: cleanFields(contexts['nextjs'], ['router_kind', 'router_path', 'route_type'], safeName) }),
     },
   };
   if (message !== undefined) out['message'] = safeText(message);
-  if (event.transaction !== undefined) out['transaction'] = safeText(event.transaction);
-  if (event.request) out['request'] = textFields(event.request, ['method', 'url']);
+  if (event.transaction !== undefined) out['transaction'] = safeName(event.transaction);
+  if (event.request) {
+    const { nextjs, trace } = contexts ?? {};
+    const route = pick(nextjs, ['router_path'])['router_path'] ?? pick(pick(trace, ['data'])['data'], ['http.route'])['http.route'];
+    // The route of Next.js, where it is known, has no value from the visitor in it at all.
+    const url = event.request.url === undefined ? undefined : (route ?? event.request.url);
+    out['request'] = cleanFields({ ...event.request, url }, ['method', 'url'], safeName);
+  }
   if (event.fingerprint) out['fingerprint'] = event.fingerprint.map(safeText);
   if (event.spans) out['spans'] = event.spans.map(safeSpan);
   if (event.exception?.values) {
     out['exception'] = {
       values: event.exception.values.map((v) => ({
-        ...textFields(v, ['type', 'value']),
+        ...cleanFields(v, ['type', 'value'], safeText),
         ...(v.mechanism === undefined ? {} : { mechanism: pick(v.mechanism, MECHANISM) }),
-        ...(v.stacktrace?.frames === undefined ? {} : { stacktrace: { frames: v.stacktrace.frames.map((frame) => ({ ...frame, vars: undefined })) } }),
+        ...(v.stacktrace?.frames === undefined ? {} : { stacktrace: { frames: v.stacktrace.frames.map((frame) => pick(frame, FRAME)) } }),
       })),
     };
   }
@@ -175,14 +198,19 @@ export function scrubSentryEvent<T extends SentryEventLike>(event: T): T {
   if (breadcrumbs) {
     out['breadcrumbs'] = breadcrumbs.map((b) => ({
       ...pick(b, ['type', 'category', 'level', 'timestamp']),
-      ...textFields(b, ['message']),
-      data: textFields(b.data, ['method', 'http.request.method', 'url', 'status_code']),
+      ...cleanFields(b, ['message'], safeText),
+      data: cleanFields(b.data, ['method', 'http.request.method', 'url', 'status_code'], safeName),
     }));
   }
   if (metadata) {
-    // The SDK writes this one into the header of the envelope, after `beforeSend`, with the name of the trace in it.
+    // The SDK writes this one into the header of the envelope, after `beforeSend`. It holds the name of the trace, or
+    // whatever the client put in its `baggage` header, so release and environment come from the event: our own options.
     const header = (metadata as Fields)['dynamicSamplingContext'];
-    out['sdkProcessingMetadata'] = { ...metadata, ...(header === undefined ? {} : { dynamicSamplingContext: pick(header, TRACE_HEADER) }) };
+    const checked = Object.entries(pick(header, TRACE_HEADER)).filter(([, value]) => TRACE_VALUE.test(String(value)));
+    out['sdkProcessingMetadata'] = {
+      ...metadata,
+      ...(header === undefined ? {} : { dynamicSamplingContext: { ...Object.fromEntries(checked), ...pick(event, ['release', 'environment']) } }),
+    };
   }
   return out as T;
 }
@@ -208,6 +236,10 @@ export function buildSentryOptions({ app, env }: SentryOptionsInput): SentryOpti
       // No trace headers to Supabase, Stripe or Bedrock: they would carry the name of the trace.
       tracePropagationTargets: [],
       dataCollection: NO_COLLECTION,
+      // All alerts come from one line of code: with a stack trace, Sentry would group those of every module into one issue.
+      attachStacktrace: false,
+      // Its session has a field for the user and never reaches `beforeSend`.
+      integrations: (defaults) => defaults.filter(({ name }) => name !== 'ProcessSession'),
       tracesSampleRate: parseSampleRate(env['SENTRY_TRACES_SAMPLE_RATE']),
       initialScope: { tags: { app } },
       beforeSend: (event) => scrubSentryEvent(event),
