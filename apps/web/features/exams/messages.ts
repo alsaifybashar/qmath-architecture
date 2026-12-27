@@ -118,6 +118,8 @@ export interface ExamMessages {
   status: Record<ItemStatus, string>;
 }
 
+const withComma = (n: number) => String(n).replace('.', ',');
+
 const MESSAGES: Record<Locale, ExamMessages> = {
   en: {
     heading: 'Exams',
@@ -256,7 +258,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     answerLabel: 'Ditt svar',
     unitLabel: 'Enhet',
     typing: { numeric: 'Ett decimaltal, till exempel 2,5 eller 2.5. Inga bråk.', symbolic: 'Skriv matematik så här: x^2, sqrt(2), pi, 1/2, 2*x' },
-    readAs: (value) => `Läses som ${String(value).replace('.', ',')}`,
+    readAs: (value) => `Läses som ${withComma(value)}`,
     readingLabel: 'Så läses formeln',
     readFormula: (latex) => `Läses som $\\displaystyle ${latex.replace(/(\d)\.(?=\d)/g, '$1{,}')}$`,
     cannotRead: (part) => `”${part}” går inte att läsa. Skriv ett uttryck, till exempel x*y eller sin(x)^2.`,
@@ -283,7 +285,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     timeUp: 'Tiden är slut. Dina svar lämnas in.',
     timeUpUnconfirmed: (n) => `Tiden är slut. Vi kunde inte bekräfta att ${n} svar sparades.`,
     resultHeading: 'Provresultat',
-    total: (s, m) => `Poäng: ${s} av ${m}`,
+    total: (s, m) => `Poäng: ${withComma(s)} av ${withComma(m)}`,
     passed: 'Godkänd',
     failed: 'Inte godkänd',
     stillGrading: 'Vissa svar rättas fortfarande. Sidan uppdateras av sig själv.',
@@ -297,7 +299,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     unsentClear: 'Jag har läst det här',
     backToExam: 'Tillbaka till provet',
     backToExams: 'Alla prov',
-    points: (s, m) => `${s} / ${m} poäng`,
+    points: (s, m) => `${withComma(s)} / ${withComma(m)} poäng`,
     steps: 'Steg',
     showSolutions: 'Visa lösningar',
     hideSolutions: 'Dölj lösningar',

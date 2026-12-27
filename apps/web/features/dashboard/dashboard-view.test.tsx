@@ -141,13 +141,17 @@ describe('"Remind me tomorrow"', () => {
     expect(document.activeElement?.id).toBe('qm-next');
   });
 
-  it('asks to sign in again when the session has ended', async () => {
+  it.each([
+    ['en', 'Your session has ended, so the reminder was not saved. Sign in and try again.'],
+    ['sv', 'Din session har gått ut, så påminnelsen sparades inte. Logga in och försök igen.'],
+  ] as const)('says that nothing was saved and asks to sign in again when the session has ended (%s)', async (locale, message) => {
     answers['/dismiss'] = () => new Response(null, { status: 401 });
-    await show();
-    button().focus();
-    await click();
+    await show(locale);
+    const later = [...document.querySelectorAll('button')].find((b) => b.textContent === dashboardMessages(locale).later);
+    await act(async () => later?.click());
     await settle();
-    expect(document.querySelector('.qm-dash-next a')?.getAttribute('href')).toBe('/en/sign-in?next=%2Fen%2Fdashboard');
+    expect(document.querySelector('.qm-dash-next [role=status] p')?.textContent).toBe(message);
+    expect(document.querySelector('.qm-dash-next a')?.getAttribute('href')).toBe(`/${locale}/sign-in?next=%2Fen%2Fdashboard`);
     expect(document.body.textContent).not.toContain(m.laterFailed);
     expect(document.activeElement?.id).toBe('qm-next');
   });

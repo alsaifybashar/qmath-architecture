@@ -23,9 +23,7 @@ const MATHS_FIELD = { type: 'text', autoComplete: 'off', autoCapitalize: 'none',
 
 type ReadingMessages = Pick<ExamMessages, 'readFormula' | 'cannotRead'>;
 
-// Both are drawn again only for another text: an exam renders at every key and every second, and React would replace each
-// formula even by the same one.
-const FixedMarkdown = memo(Markdown);
+// Drawn again only for another text: an exam renders at every key and every second.
 const Reading = memo(function Reading({ text, readFormula, cannotRead }: { text: string } & ReadingMessages) {
   // An answer that is not sent has its own note.
   const reading = toAnswer('symbolic', { text }) === undefined ? undefined : readTyped(text);
@@ -68,7 +66,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
         {options.map(([value = '', label = '']) => (
           <label key={value} className="qm-exam-option">
             <input type="radio" name={id} value={value} checked={draft.text === value} onChange={() => onChange({ text: value })} />{' '}
-            {q.type === 'mc' ? <FixedMarkdown text={label} inline /> : label}
+            {q.type === 'mc' ? <Markdown text={label} inline /> : label}
           </label>
         ))}
       </fieldset>
@@ -260,7 +258,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
             <li key={q.questionId} className="qm-panel">
               <section aria-labelledby={headingId(q.questionId)}>
                 <h2 id={headingId(q.questionId)} tabIndex={-1}>{m.question(i + 1, questions.length)}</h2>
-                <FixedMarkdown text={q.stem} />
+                <Markdown text={q.stem} />
                 <AnswerInput
                   q={q}
                   draft={drafts[q.questionId] ?? { text: '' }}
