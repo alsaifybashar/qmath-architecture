@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
 import { COURSE, LESSON, LIMITS_TOPIC, NEXT_LESSON, EXAM_TITLE, publishExam, see, signUp } from './journey.js';
@@ -17,16 +17,18 @@ const WIDTHS = [390, 1280];
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 let stack: Stack;
+let context: BrowserContext;
 let page: Page;
+const failures: string[] = [];
 const seen = new Set<string>();
 
-/** Runs axe on the open page at each width; serious and critical faults that are not in KNOWN fail the test. */
+/** Runs axe on the open page at each width; serious and critical faults that are not in KNOWN are collected, and the last test fails on them. */
 async function audit(name: string): Promise<void> {
-  const failures: string[] = [];
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 800 });
-    // The page has rendered when its h1 is there (the island's canvas has no text to wait for).
-    await see(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    // The h1 is server-rendered, but the content is not: while it loads the page holds only a status line, with no
+    // heading, form, list or button. Lesson and practice pages hold a button or form once they render.
+    await see(page.getByRole('main').locator('h2, button, form, ul').locator('visible=true').first()).toBeVisible();
     const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
     for (const v of violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) {
       const key = `${name}: ${v.id}`;
@@ -34,21 +36,22 @@ async function audit(name: string): Promise<void> {
       if (!(key in KNOWN)) failures.push(`${key} at ${width}px (${v.impact}): ${v.help}\n  ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join('\n  ')}`);
     }
   }
-  expect(failures, `new accessibility faults on ${name}`).toEqual([]);
 }
 
 test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280 px (NFR-12)', () => {
-  test.describe.configure({ mode: 'serial' });
+  // Not serial: one faulty page must not skip the pages after it.
 
   test.beforeAll(async ({ browser }) => {
     test.skip(!(await webIsUp()), 'needs pnpm dev start: the student app does not answer on 127.0.0.1:3000');
     stack = localStack();
     await publishExam(stack);
-    page = await browser.newPage({ baseURL: WEB_URL });
+    // AxeBuilder opens a page in the page's context, which browser.newPage() does not allow.
+    context = await browser.newContext({ baseURL: WEB_URL });
+    page = await context.newPage();
     await signUp(page, stack);
   });
   test.afterAll(async () => {
-    await page?.close();
+    await context?.close();
     await stack?.end();
   });
 
@@ -89,7 +92,8 @@ test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280
     await audit('exam result');
   });
 
-  test('every known fault is still there', () => {
+  test('no new fault, and every known fault is still there', () => {
+    expect(failures, 'new accessibility faults').toEqual([]);
     expect(Object.keys(KNOWN).filter((key) => !seen.has(key))).toEqual([]);
   });
 });
