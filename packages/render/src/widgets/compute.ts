@@ -123,11 +123,22 @@ function polesOf(f: (x: number) => number, xs: readonly number[], ys: readonly n
   });
 }
 
+/** The values of a curve in one list for each piece between its poles and gaps. */
+function branchesOf(ys: readonly number[], poles: readonly (number | undefined)[]): number[][] {
+  const branches: number[][] = [[]];
+  ys.forEach((y, i) => {
+    if (poles[i] !== undefined || !Number.isFinite(y)) branches.push([]);
+    if (Number.isFinite(y)) branches.at(-1)?.push(y);
+  });
+  return branches.filter((branch) => branch.length > 0);
+}
+
 /**
  * One y range for all curves. The flattest curve that is not constant is the measure: a curve with a pole, and any curve
  * more than 1000 times as high, is cut off 2 of its heights above and below it, if a quarter of that curve still shows.
  * So the flattest keeps a fifth of the picture beside poles, and an ordinary top is never cut off. A curve with a pole
- * that has values in less than a quarter of the picture is cut off as soon as a quarter of those values shows.
+ * that has values in less than a quarter of the picture is also cut off when it is more than 10 times as high, but a
+ * quarter of each of its branches stays in the range.
  */
 function sharedRange(curves: readonly { ys: readonly number[]; poles: readonly (number | undefined)[] }[]): Pair {
   const height = ([low, high]: Pair) => high - low;
@@ -136,18 +147,21 @@ function sharedRange(curves: readonly { ys: readonly number[]; poles: readonly (
     const [low, high] = [finite[0], finite.at(-1)];
     if (low === undefined || high === undefined) return [];
     const pole = poles.some((x) => x !== undefined);
-    return [{ finite, pole, range: pole || curves.length === 1 ? curveRange(finite) : ([low, high] as const) }];
+    return [{ ys, poles, finite, pole, range: pole || curves.length === 1 ? curveRange(finite) : ([low, high] as const) }];
   });
   const [flattest] = known.map(({ range }) => range).filter((range) => height(range) >= 1e-9).sort((a, b) => height(a) - height(b));
-  const shown = known.map(({ finite, pole, range }): Pair => {
+  const shown = known.map(({ ys, poles, finite, pole, range }): Pair => {
     if (!flattest || !(pole || height(range) > 1000 * height(flattest))) return range;
     const [bottom, top] = [flattest[0] - 2 * height(flattest), flattest[1] + 2 * height(flattest)];
     const away = (y: number) => Math.max(bottom - y, y - top, 0);
-    // The furthest of the quarter of the curve that is nearest to the flattest one.
-    const quarter = [...finite].sort((a, b) => away(a) - away(b))[Math.ceil(finite.length / 4) - 1] ?? NaN;
+    /** The furthest of the quarter of these values that is nearest to the flattest curve. */
+    const quarterOf = (values: readonly number[]) => [...values].sort((a, b) => away(a) - away(b))[Math.ceil(values.length / 4) - 1] ?? NaN;
     const isShort = pole && finite.length < PLOT.samples / 4;
-    if (away(quarter) > 0 && !isShort) return range;
-    return [Math.max(range[0], Math.min(bottom, quarter)), Math.min(range[1], Math.max(top, quarter))];
+    const isFar = away(quarterOf(finite)) > 0;
+    if (isFar && !(isShort && height(range) > 10 * height(flattest))) return range;
+    // Where enough shows already, one sample beside a pole, which can be of any height, gets no room of its own.
+    const kept = isShort ? branchesOf(ys, poles).filter((branch) => isFar || branch.length > 1).map(quarterOf) : [];
+    return [Math.max(range[0], Math.min(bottom, ...kept)), Math.min(range[1], Math.max(top, ...kept))];
   });
   return shown.length > 0 ? [Math.min(...shown.map(([low]) => low)), Math.max(...shown.map(([, high]) => high))] : [-1, 1];
 }

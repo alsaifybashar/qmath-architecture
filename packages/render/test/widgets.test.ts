@@ -373,11 +373,39 @@ describe('plotPaths', () => {
     }
   });
 
-  it('keeps a short curve that lies far from the others in the picture', () => {
-    const { yMin, yMax } = plot(['ln(x-4)', '10+cos(x)']);
-    expect(yMin).toBeLessThan(-0.1);
-    expect(yMax).toBeCloseTo(11, 2);
+  /** For each piece of a path, whether any of its points lies in the picture. */
+  const shows = (d = '') => d.split('M').slice(1).map((piece) => piece.split('L').some((p) => Math.abs(Number(p.split(' ')[1]) - 180) <= 181));
+
+  it.each([
+    [['0.2*sin(x)', '1/ln(x-4)'], 5.5, -1, 3],
+    [['0.2*sin(x)', '1/ln(x-4)'], 5.3, -1, 4.81],
+    [['sin(x)', '10+1/ln(x-4)'], 5.5, -5, 13],
+  ])('keeps both branches of the short curve in %j up to %d in the picture', (fns, end, yMin, yMax) => {
+    const { paths, ...box } = plot(fns, -5, end);
+    expect(shows(paths[1])).toEqual([true, true]);
+    expect(box).toMatchObject({ yMin: expect.closeTo(yMin, 1), yMax: expect.closeTo(yMax, 1) });
   });
+
+  it.each([
+    ['exp(-x^2)', '5+sqrt(1-(x-a)^2)/(x-a)', -5, 5],
+    ['0.2*sin(x)', '1/ln(x-a)', 1, 3.9],
+  ])('never loses a branch beside %s while a slider moves %s', (fn, other, from, to) => {
+    for (let i = 0; i <= 60; i++) {
+      const a = from + ((to - from) * i) / 60;
+      expect(shows(plot([fn, other], -5, 5, { a }).paths[1]), `a = ${a}`).not.toContain(false);
+    }
+  });
+
+  it('gives no room to one sample beside a pole when enough of the curve shows', () =>
+    expect(plot(['0.2*sin(x)', '1/ln(x-3.999999)']).yMax).toBeLessThan(1.01));
+
+  // The ranges from before the rule for short branches.
+  it.each([
+    [['ln(x-4)', '10+cos(x)'], -3.40119738, 11],
+    [['ln(x-4)', '5+x/5'], -3.40119738, 6],
+  ])('cuts nothing off a short curve that is not many times as high: %j', (fns, yMin, yMax) =>
+    expect(plot(fns)).toMatchObject({ yMin: expect.closeTo(yMin, 6), yMax: expect.closeTo(yMax, 2) }),
+  );
 
   it('follows a branch with a value at one sample only', () => {
     expect(ends(plot(['sin(x)', '1/sqrt(x-4.98)']).paths[1])[0]?.[0]).toBeLessThan(0);
