@@ -73,6 +73,13 @@ describe('templates', () => {
     });
   });
 
+  it('names the day, not an hour, when an inactive account will be deleted', () => {
+    const { data, meta } = eventFixtures['user.inactivity.warned'];
+    const m = templates['user.inactivity.warned']({ ...data, erasureStartsAt: '2027-01-26T00:00:00Z' }, meta);
+    expect(m.body.en).toContain('before 2027-01-26,');
+    expect(m.body.sv).toContain('före 2027-01-26 ');
+  });
+
   it('never put a host in a link: the app adds the language', () => {
     for (const type of Object.keys(templates) as NotifiedType[]) {
       const f = eventFixtures[type];
