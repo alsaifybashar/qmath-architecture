@@ -142,6 +142,8 @@ export async function reopenStudy() {
   if (!same && state.result) {
     const mine = await ask(`/focus-sessions/${encodeURIComponent(state.result.sessionId)}/end`, { method: 'POST' });
     if (!mine.ok && mine.problem.status === 404) set({ result: undefined });
+    // Without an answer it is still not known whose it is, so the next return asks again.
+    else if (!mine.ok) unconfirmed = true;
   }
   await loadIsland();
 }
