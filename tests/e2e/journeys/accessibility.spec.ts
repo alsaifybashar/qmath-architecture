@@ -17,16 +17,16 @@ const PAGE_NAMES = ['dashboard', 'lesson', 'exercise', 'practice set', 'exam lis
  * Found by the first run in CI.
  */
 const KNOWN: Record<string, string> = {
-  'dashboard: target-size': 'the footer link to the privacy page PRIVACY_LINK,
-  'lesson: target-size': 'the footer link to the privacy page PRIVACY_LINK,
-  'exercise: target-size': 'the footer link to the privacy page PRIVACY_LINK,
-  'practice set: target-size': 'the footer link to the privacy page PRIVACY_LINK,
-  'exam list: target-size': 'the footer link to the privacy page PRIVACY_LINK,
-  'exam attempt: target-size': 'the footer link to the privacy page PRIVACY_LINK,
-  'exam result: target-size': 'the footer link to the privacy page PRIVACY_LINK,
-  'planner: target-size': 'the footer link to the privacy page PRIVACY_LINK,
-  'island: target-size': 'the footer link to the privacy page PRIVACY_LINK,
-  'account: target-size': 'the footer link to the privacy page PRIVACY_LINK,
+  'dashboard: target-size': PRIVACY_LINK,
+  'lesson: target-size': PRIVACY_LINK,
+  'exercise: target-size': PRIVACY_LINK,
+  'practice set: target-size': PRIVACY_LINK,
+  'exam list: target-size': PRIVACY_LINK,
+  'exam attempt: target-size': PRIVACY_LINK,
+  'exam result: target-size': PRIVACY_LINK,
+  'planner: target-size': PRIVACY_LINK,
+  'island: target-size': PRIVACY_LINK,
+  'account: target-size': PRIVACY_LINK,
   'exercise: label-content-name-mismatch': 'the keys of the maths keypad (features/exams/maths-keys.tsx) have an aria-label that does not contain their visible text, such as "Upphöjt till 2" for x²',
 };
 
