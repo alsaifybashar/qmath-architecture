@@ -75,7 +75,7 @@ function solidsOf(o: IslandObject, { biome }: Layout): Solid[] {
       return [cone(x, z, 0, 0.8, 0.12, 0xb9a88c, 0.75, 14), cone(x, z, 0.12, 0.62, 0.02, 0x35d6d0, 0.62, 14)];
     case 'volcano': {
       const h = o.height * 0.8;
-      return [cone(x, z, 0, 0.98, h, 0x5a2f27, 0.32, 9), cone(x, z, h, 0.24, 0.05, 0xff8a1f, 0.24, 9), box(x + sinA * 0.55, z + cosA * 0.55, h * 0.35, 0.16, h * 0.32, 0xff6a1f)];
+      return [cone(x, z, 0, 0.9, h, 0x5a2f27, 0.32, 9), cone(x, z, h, 0.24, 0.05, 0xff8a1f, 0.24, 9), box(x + sinA * 0.55, z + cosA * 0.55, h * 0.35, 0.16, h * 0.32, 0xff6a1f)];
     }
     case 'crystal':
       return ([[0, 0, 1], [0.4, 0.1, 0.7], [-0.35, 0.15, 0.75], [0.1, 0.45, 0.5], [-0.2, -0.4, 0.6]] as const).flatMap(([dx, dz, q]) => [

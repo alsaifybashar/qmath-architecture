@@ -128,7 +128,7 @@ test.describe('free launch: tutor and billing flagged off', () => {
     const result = new URL(visitor.url()).pathname.replace('/en/', '');
     const course = `courses/${COURSE}`;
     for (const locale of ['en', 'sv']) {
-      for (const path of ['', 'dashboard', 'courses', course, `${course}/lessons/${LESSON}`, 'exams', result, 'planner', 'city', 'inbox', 'account', 'tutor', 'pricing', 'billing', 'privacy', 'terms', 'cookies', 'no-such-page']) {
+      for (const path of ['', 'dashboard', 'courses', course, `${course}/lessons/${LESSON}`, 'exams', result, 'planner', 'island', 'island/map', 'island/progress', 'inbox', 'account', 'tutor', 'pricing', 'billing', 'privacy', 'terms', 'cookies', 'no-such-page']) {
         await page.goto(`/${locale}/${path}`, { waitUntil: 'networkidle' });
         await see(page.getByRole('heading', { level: 1 }).first(), path).toBeVisible();
       }

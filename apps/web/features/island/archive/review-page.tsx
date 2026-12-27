@@ -104,7 +104,7 @@ interface RepeatProps {
 
 function Repeat({ mastery, listed, lessonsOf, locale, m, a }: RepeatProps) {
   const topics = mastery === 'failed' || listed === 'failed' ? 'failed' : mastery && listed && toRepeat(mastery, listed, lessonsOf, locale);
-  if (!topics) return <p role="status">{a.repeatLoading}</p>;
+  if (!topics || (topics !== 'failed' && lessonsOf.loading)) return <p role="status">{a.repeatLoading}</p>;
   if (topics === 'failed' || topics.length === 0) {
     return (
       <>

@@ -132,14 +132,15 @@ export const templates: Templates = {
     title: { en: 'Achievement unlocked', sv: 'Ny prestation' },
     body: { en: `You earned ${d.pointsAwarded} points.`, sv: `Du fick ${d.pointsAwarded} poäng.` },
     inbox: 'achievements',
-    link: '/city',
+    link: '/island/progress',
     email: false,
   }),
+  // The subscription lets through only the highest level of the island of this week (ADR-0059).
   'city.level.changed': (d) => ({
-    title: { en: 'Your city grew', sv: 'Din stad har vuxit' },
-    body: { en: `Your city reached level ${d.level}.`, sv: `Din stad nådde nivå ${d.level}.` },
+    title: { en: 'Your island is complete', sv: 'Din ö är färdigbyggd' },
+    body: { en: `It reached level ${d.level}, the highest level.`, sv: `Den har nått nivå ${d.level}, den högsta nivån.` },
     inbox: 'achievements',
-    link: '/city',
+    link: '/island',
     email: false,
   }),
   // Rate-limited in-app nudge (events.md §4): one per Stockholm day.

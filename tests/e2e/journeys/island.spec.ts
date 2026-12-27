@@ -1,0 +1,118 @@
+import { expect, type Page } from '@playwright/test';
+import { hasLocalStack, localStack, postInternal, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
+import { test } from '../support/test.js';
+import { COURSE, lessonWithExercise, LIMITS_TOPIC, see, signUp } from './journey.js';
+
+test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
+
+const EXERCISES = ['01JDEVSEEDEXERC1SE10000000', '01JDEVSEEDEXERC1SE20000000'];
+
+test.describe('the island of the week (ADR-0059)', () => {
+  test.describe.configure({ mode: 'serial' });
+  let stack: Stack;
+  let page: Page;
+  let userId = '';
+  const timer = () => page.getByRole('region', { name: 'Focus timer' });
+
+  /** In the module's own copy, which its routes read for up to 30 s (README §4.5). They check it before the session: 503 or 401. */
+  const setMaintenance = async (enabled: boolean) => {
+    await stack.sql(
+      `insert into gamification.maintenance_state (module, enabled, version, event_time) values ('gamification', $1, 'e2e', now())
+       on conflict (module) do update set enabled = excluded.enabled, version = excluded.version, event_time = excluded.event_time, updated_at = now()`,
+      [enabled],
+    );
+    await expect.poll(async () => (await fetch(`${WEB_URL}/api/gamification/v1/island`)).status, SETTLE).toBe(enabled ? 503 : 401);
+  };
+
+  test.beforeAll(async ({ browser }) => {
+    test.skip(!(await webIsUp()), 'needs pnpm dev start: the student app does not answer on 127.0.0.1:3000');
+    stack = localStack();
+    await expect(async () => {
+      await postInternal(stack, 'jobs', 'content-publish');
+      await pump(stack, ['exams']);
+      expect(await stack.sql('select 1 from exams.question_bank where item_id = any ($1) and unpublished_at is null', [EXERCISES])).toHaveLength(EXERCISES.length);
+    }).toPass(SETTLE);
+    page = await browser.newPage({ baseURL: WEB_URL });
+    await signUp(page, stack);
+    userId = ((await (await page.request.get('/api/profile/v1/me')).json()) as { userId: string }).userId;
+  });
+  test.afterAll(async () => {
+    await setMaintenance(false).catch(() => undefined);
+    await page?.close();
+    await stack?.end();
+  });
+
+  test('the menu leads to it, and so does an old link to the city', async () => {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Island', exact: true }).click();
+    await see(page).toHaveURL(/\/en\/island$/);
+    await see(page.getByRole('heading', { name: 'A new week, a new island' })).toBeVisible();
+    for (const [locale, heading] of [['sv', 'Din ö'], ['en', 'Your island']] as const) {
+      await page.goto(`/${locale}/city`);
+      await see(page).toHaveURL(`/${locale}/island`);
+      await see(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    }
+  });
+
+  test('a correct answer makes the island grow', async () => {
+    await page.goto('/en/courses');
+    await lessonWithExercise(page);
+    const landmark = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Landmarks' }) }).getByRole('listitem').filter({ hasText: 'Limits' });
+    await expect(async () => {
+      await pump(stack, ['gamification']);
+      await page.goto('/en/island');
+      await expect(landmark).toContainText('3 XP', { timeout: 15_000 });
+    }).toPass(SETTLE);
+    await see(page.getByText('3 / 40 XP to level 2')).toBeVisible();
+    await see(landmark.getByRole('link', { name: 'Practise: Limits' })).toHaveAttribute('href', `/en/practice/${COURSE}/${LIMITS_TOPIC}`);
+  });
+
+  test('a focus session goes on after a reload, until the student ends it', async () => {
+    await timer().getByRole('button', { name: 'Start' }).click();
+    await see(timer().getByRole('timer')).toHaveText(/^24:\d\d$/);
+    await page.reload();
+    await see(timer().getByRole('timer')).toHaveText(/^2[34]:\d\d$/);
+    await timer().getByRole('button', { name: 'End now' }).click();
+    await see(timer().getByText(/^Session finished: \d min gave 0 XP\.$/)).toBeVisible();
+    await page.reload();
+    await see(timer().getByRole('button', { name: 'Start' })).toBeVisible();
+  });
+
+  test('the review of last week leads to its island on the map, and waits only once', async () => {
+    // The clock is never faked: the student gets an island of the week before instead.
+    const [last] = await stack.sql<{ week: string }>(
+      `with w as (select date_trunc('week', now() at time zone 'Europe/Stockholm')::date - 7 as week),
+            l as (insert into gamification.ledger (entry_id, user_id, source_event_id, source, points, earned_on, topic_ids)
+                  select profile.new_ulid(), $1, 'e2e-' || $1, 'exercise.attempted', 3, week, array[$2] from w)
+       insert into gamification.islands (user_id, week_start, biome, xp, xp_per_level) select $1, week, 'autumn', 3, 40 from w
+       returning to_char(week_start, 'YYYY-MM-DD') as week`,
+      [userId, LIMITS_TOPIC],
+    );
+    await page.goto('/en/island');
+    await page.getByRole('link', { name: 'Open the week in review' }).click();
+    await see(page).toHaveURL(`/en/island/review/${last?.week}`);
+    await page.getByRole('button', { name: 'Next' }).click();
+    await see(page.getByText('1 solved exercise')).toBeVisible();
+    const saved = page.waitForResponse((res) => res.url().endsWith(`/islands/${last?.week}/review`));
+    await page.getByRole('button', { name: 'Next' }).click();
+    expect((await saved).status()).toBe(204);
+    await page.getByRole('link', { name: 'To the map' }).click();
+    await see(page).toHaveURL(/\/en\/island\/map$/);
+    await see(page.locator(`main a[href="/en/island/review/${last?.week}"]`)).toBeVisible();
+
+    await page.goto('/en/island');
+    await see(page.getByRole('link', { name: 'Your islands' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open the week in review' })).toHaveCount(0);
+  });
+
+  test('practice works while the island is in maintenance', async () => {
+    await setMaintenance(true);
+    await page.route('**/api/config/client.json', (route) => route.fulfill({ json: { modules: { gamification: { maintenance: true } } } }));
+    await page.goto('/en/island');
+    await see(page.getByRole('main')).toContainText('Temporarily unavailable');
+    await page.goto(`/en/practice/${COURSE}/${LIMITS_TOPIC}`);
+    const exercise = page.getByRole('region', { name: /^Exercise \d+$/ }).filter({ hasText: 'What is' });
+    await exercise.getByRole('radio', { name: '0', exact: true }).check();
+    await exercise.getByRole('button', { name: 'Check answer' }).click();
+    await see(exercise.getByText('Correct · 1 / 1 points', { exact: true })).toBeVisible();
+  });
+});

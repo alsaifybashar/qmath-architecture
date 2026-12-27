@@ -29,8 +29,8 @@ async function advance(tx: Sql, userId: string, step: ProgressStep, unlockedAt: 
 /**
  * The city engine (README §5.9) on the consumer's transaction: credits the ledger once per credited action, advances
  * achievements, pays a bonus for each unlock, and grows the island of the week in which the study happened. Until the
- * switch of ADR-0059 it also grows the city (one resident and one build point per point). Any error propagates, so the
- * whole message rolls back and is retried.
+ * contract step of ADR-0059 it also fills the city tables (one resident and one build point per point), of which nobody
+ * is told. Any error propagates, so the whole message rolls back and is retried.
  */
 export function createCityEngine(deps: { now?: () => number } = {}): CityEngine {
   const now = deps.now ?? Date.now;
@@ -63,7 +63,8 @@ export function createCityEngine(deps: { now?: () => number } = {}): CityEngine 
         outcome.unlocked.push({ userId, achievementId, category: CATEGORY[achievementId] ?? 'GENERAL', unlockedAt, pointsAwarded: POINTS.achievement });
       }
       if (points === 0) return outcome;
-      await growIsland(tx, study, points);
+      const levelChanged = await growIsland(tx, study, points);
+      if (levelChanged) outcome.levelChanged = levelChanged;
 
       // Study events may arrive before `user.created`; the city is seeded here then.
       await tx.query('insert into gamification.cities (user_id) values ($1) on conflict (user_id) do nothing', [userId]);
@@ -75,7 +76,6 @@ export function createCityEngine(deps: { now?: () => number } = {}): CityEngine 
           where user_id = $1`,
         [userId, points, level],
       );
-      if (level > city.level) outcome.levelChanged = { userId, previousLevel: city.level, level };
       return outcome;
     },
   };

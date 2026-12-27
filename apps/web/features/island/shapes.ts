@@ -142,18 +142,18 @@ function shapes(materials: Materials, night: boolean) {
     },
     ice: (h) =>
       group(
-        pond(0.62, 0xbfe8f2, 0.55, 0.65),
-        ...stones(0.7, 9, 0xf2f6f8, 0.55, 0.65),
+        pond(0.42, 0xbfe8f2, 0.2, 0.7),
+        ...stones(0.48, 9, 0xf2f6f8, 0.2, 0.7),
         mesh(cone(0.95, h * 1.15, 6), 0x8d99a6, -0.25, h * 0.57, -0.3, 0, 'stone'),
         mesh(cone(0.55, h * 0.68, 6), 0xffffff, -0.25, h * 0.83, -0.3),
         mesh(cone(0.6, h * 0.6, 6), 0xe9f1f5, 0.55, h * 0.3, -0.5),
       ),
     volcano: (h) => {
       const top = h * 1.05;
-      const g = group(mesh(cylinder(0.42, 1.35, top, 9), 0x5a2f27, 0, top / 2, 0, 0, 'stone'), mesh(cylinder(0.45, 0.42, 0.1, 9), 0x3f201b, 0, top, 0), mesh(cylinder(0.34, 0.34, 0.06, 9), 0xffb02e, 0, top + 0.04, 0, 0xff5a00));
+      const g = group(mesh(cylinder(0.42, 1.25, top, 9), 0x5a2f27, 0, top / 2, 0, 0, 'stone'), mesh(cylinder(0.45, 0.42, 0.1, 9), 0x3f201b, 0, top, 0), mesh(cylinder(0.34, 0.34, 0.06, 9), 0xffb02e, 0, top + 0.04, 0, 0xff5a00));
       for (const [turn, length] of [[1.15, 1], [0.2, 0.75], [2.3, 0.6]] as const) {
-        const lava = mesh(box(0.17, 0.06, Math.hypot(0.95, top) * length), 0xff6a1f, 0, top * (1 - length / 2) + 0.03, 0.44 + (0.95 * length) / 2, 0xe03c00);
-        lava.rotation.x = Math.atan2(top, 0.95);
+        const lava = mesh(box(0.17, 0.06, Math.hypot(0.85, top) * length), 0xff6a1f, 0, top * (1 - length / 2) + 0.03, 0.44 + (0.85 * length) / 2, 0xe03c00);
+        lava.rotation.x = Math.atan2(top, 0.85);
         const side = group(lava);
         side.rotation.y = turn - 0.4;
         g.add(side);

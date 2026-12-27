@@ -8,6 +8,7 @@ import type { Locale } from '../../i18n/config';
 import { IslandCard } from '../island/focus/island-card';
 import { catalogPath, isCatalog, loadBundle, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
+import { mistakesHref } from '../mistakes/api';
 import { reviewedToday, reviewHref, startReview, tidy } from '../practice/review-set';
 import { Readiness } from '../readiness/readiness';
 import { useTopicLessons, type TopicLessons } from '../search/topic-lessons';
@@ -273,7 +274,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
     <>
     <div className="qm-dash">
       {typeof dashboard === 'object' || dashboard === 'maintenance' ? null : (
-        <p role="status" className={dashboard === 'failed' ? 'qm-notice' : undefined}>
+        <p role="status" className={dashboard === 'failed' ? 'qm-dash-wide qm-notice' : 'qm-dash-wide'}>
           {dashboard === 'failed' ? m.hidden : m.loading}
         </p>
       )}
@@ -330,6 +331,12 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
       <Readiness locale={locale} catalog={catalog} lessonsOf={lessonsOf} onNoExercise={onNoExercise} />
       {typeof dashboard === 'object' ? <Insights owner={owner} dashboard={dashboard} reviews={reviews} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} /> : null}
     </div>
+    {/* The page needs no adaptive module, so the link is there without it. */}
+    {dashboard === undefined && !slow ? null : (
+      <p>
+        <a href={mistakesHref(locale)}>{m.toMistakes}</a>
+      </p>
+    )}
     {/* Below the rest, which it would move when it comes late. */}
     <IslandCard locale={locale} owner={owner} />
     </>
