@@ -287,11 +287,10 @@ export function createCmsHandlers(withAdmin: WithAdmin, port: ContentAdminPort, 
     listQuestionBank: withAdmin({ groups: EDITOR, action: 'cms.question.list' }, async (ctx) =>
       ok(await port.listQuestions(ctx.admin, parsePageParams(checkQuery(ctx.request, ['cursor', 'limit'])))),
     ),
-    /** `GET /v1/cms/question-bank/{questionId}?version=`. */
+    /** `GET /v1/cms/question-bank/{questionId}`. */
     getQuestion: withAdmin({ groups: EDITOR, action: 'cms.question.view', target: question }, async (ctx, args: CmsRouteArgs) => {
-      const version = checkQuery(ctx.request, ['version']).get('version');
-      if (version !== null && !/^[1-9]\d{0,8}$/.test(version)) throw problems.validationFailed([{ path: 'version', message: 'Not a version number' }]);
-      return ok(await port.getQuestion(ctx.admin, await idOf(args, 'questionId'), version === null ? undefined : Number(version)));
+      checkQuery(ctx.request, []);
+      return ok(await port.getQuestion(ctx.admin, await idOf(args, 'questionId')));
     }),
     /** `POST /v1/cms/question-bank`: 201. Deprecated by ADR-0045 for `POST /v1/cms/courses/{courseId}/exam-questions`. */
     createQuestion: write(EDITOR, 'cms.question.create', undefined, async (ctx, raw) =>

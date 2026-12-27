@@ -44,7 +44,7 @@ test.describe('an exam question with random numbers', () => {
     await see(page).toHaveURL(/\/en\/exams\/[0-9A-Z]{26}\/result$/);
     await see(page.getByText(score)).toBeVisible();
     await page.getByRole('button', { name: 'Show solutions' }).click();
-    await see(page.getByText('The answer is').locator('.katex-html')).toHaveText(new RegExp(`^${String(solution).replace('-', '[-\u2212]')}$`));
+    await see(page.getByText('The answer is').locator('.katex-html')).toHaveText(new RegExp(`^\\(?${String(solution).replace('-', '[-\u2212]')}\\)?$`));
   }
 
   test('each attempt is graded against the numbers it showed', async () => {

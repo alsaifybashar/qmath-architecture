@@ -160,41 +160,43 @@ export default async function QuestionsPage({
       ) : list.body.items.length === 0 ? (
         <p>{m.noQuestions}</p>
       ) : (
-        <table className="qo-table">
-          <thead>
-            <tr>
-              <th scope="col">{m.question}</th>
-              <th scope="col">{m.version}</th>
-              <th scope="col">{m.solution}</th>
-              <th scope="col">{m.items}</th>
-              <th scope="col">
-                <span className="qo-sr">{m.edit}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.body.items.map((x) => {
-              const missing = lacks(x);
-              return (
-                <tr key={x.questionId}>
-                  <td>
-                    <span lang="en">{x.stem.en}</span> <span className="qa-muted">({x.type})</span>
-                    <br />
-                    <code>{x.questionId}</code>
-                  </td>
-                  <td>{x.version}</td>
-                  <td className={missing.length > 0 ? 'qo-error' : undefined}>{missing.length > 0 ? `${m.solutionMissing} ${missing.join(', ')}` : m.solutionComplete}</td>
-                  <td>
-                    <QuestionItems question={x} m={m} />
-                  </td>
-                  <td>
-                    <Link href={editLink(x.questionId)}>{m.editSolution}</Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="qc-scroll" role="region" aria-label={m.questionBank} tabIndex={0}>
+          <table className="qo-table">
+            <thead>
+              <tr>
+                <th scope="col">{m.question}</th>
+                <th scope="col">{m.version}</th>
+                <th scope="col">{m.solution}</th>
+                <th scope="col">{m.items}</th>
+                <th scope="col">
+                  <span className="qo-sr">{m.edit}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.body.items.map((x) => {
+                const missing = lacks(x);
+                return (
+                  <tr key={x.questionId}>
+                    <td>
+                      <span lang="en">{x.stem.en}</span> <span className="qa-muted">({x.type})</span>
+                      <br />
+                      <code>{x.questionId}</code>
+                    </td>
+                    <td>{x.version}</td>
+                    <td className={missing.length > 0 ? 'qo-error' : undefined}>{missing.length > 0 ? `${m.solutionMissing} ${missing.join(', ')}` : m.solutionComplete}</td>
+                    <td>
+                      <QuestionItems question={x} m={m} />
+                    </td>
+                    <td>
+                      <Link href={editLink(x.questionId)}>{m.editSolution}</Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
       <p>
         {cursor === undefined ? null : <Link href="/content/questions">{m.firstPage}</Link>}{' '}

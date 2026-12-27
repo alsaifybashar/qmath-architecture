@@ -53,8 +53,6 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
 
       await cms.updateQuestion(author, id, { type: 'numeric', stem: both('Compute 2 + 2.'), answerKey: 4 });
       expect(await cms.getQuestion(author, id)).not.toHaveProperty('variables');
-      expect((await cms.getQuestion(author, id, 2)).variables).toEqual(variables);
-      await expect(cms.getQuestion(author, id, 9)).rejects.toMatchObject({ code: 'NOT_FOUND' });
       const { rows } = await owner.query('select version, variables is null as plain from content.questions where question_id = $1 order by version', [id]);
       expect(rows).toEqual([{ version: 1, plain: false }, { version: 2, plain: false }, { version: 3, plain: true }]);
 

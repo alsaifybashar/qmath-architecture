@@ -255,6 +255,47 @@ test.describe('admin console: sign-in and the CMS', () => {
     await see(page.getByRole('row')).toHaveCount(4 + 8 + 5 + 1 + 1);
   });
 
+  test('CMS: an exam question with random numbers shows its draws before it is saved, by keyboard and on a narrow screen', async () => {
+    const [course] = await stack.sql<{ id: string }>(
+      `with new as (select admin.new_ulid() as id),
+            course as (insert into content.courses (id, slug, title, created_by) select id, lower(id), '{"en":"E2E random","sv":"E2E-slumptal"}', $1 from new)
+       insert into content.topics (id, course_id, title, created_by) select admin.new_ulid(), id, '{"en":"Products","sv":"Produkter"}', $1 from new returning course_id as id`,
+      [admin.userId],
+    );
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(`/content/questions?course=${course?.id}`, { waitUntil: 'networkidle' });
+    const form = page.getByRole('region', { name: 'New exam question' });
+    const numbers = form.getByLabel('Random numbers');
+    const show = form.getByRole('button', { name: 'Show examples' });
+    const examples = form.getByRole('region', { name: 'Examples', exact: true });
+    await form.getByLabel('Question (English)').fill('Compute ${{a}} \\cdot {{b}}$.');
+    await form.getByLabel('Question (Swedish)').fill('Beräkna ${{a}} \\cdot {{b}}$.');
+    await form.getByLabel(/^Answer key/).fill('a*b');
+    await form.getByLabel('Solution (English)').fill('It is ${{a*b}}$.');
+    await form.getByLabel('Solution (Swedish)').fill('Det är ${{a*b}}$.');
+    await form.getByRole('checkbox', { name: 'Products / Produkter' }).check();
+
+    await numbers.fill('a = 2 to 9\nb = 2 till 9');
+    await show.press('Enter');
+    await see(form.getByRole('alert')).toContainText('Line 2, "b = 2 till 9", cannot be read');
+    await expect(numbers).toHaveAccessibleDescription(/Line 2/);
+    await numbers.fill('a = 2 to 9\nb = -5 to 5 step 0.5 not 0, 1');
+    await show.press('Enter');
+    await see(examples).toBeFocused();
+    await expect(examples.getByRole('region', { name: /^Example \d$/ })).toHaveCount(3);
+    await expect(examples).not.toContainText('{{');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
+    expect(await stack.sql('select 1 from content.items where course_id = $1', [course?.id])).toHaveLength(0);
+
+    await form.getByRole('button', { name: 'Save question' }).press('Enter');
+    await see(page).toHaveURL(/edit=[0-9A-Z]{26}/);
+    await see(page.getByLabel('Random numbers')).toHaveValue('a = 2 to 9\nb = -5 to 5 step 0.5 not 0, 1');
+    await see(page.getByRole('region', { name: 'Examples of version 1' })).toBeVisible();
+    await page.getByRole('link', { name: /\(examQuestion\)/ }).first().click();
+    await see(page.getByRole('heading', { name: 'Examples of version 1' })).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
   test('every console page opens in both languages', async ({ browser }) => {
     const state = await page.context().storageState();
     for (const locale of ['en', 'sv']) {

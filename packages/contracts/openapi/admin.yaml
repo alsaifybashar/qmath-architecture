@@ -670,11 +670,10 @@ paths:
   /v1/cms/question-bank/{questionId}:
     get:
       operationId: getQuestion
-      summary: The latest version of one question, or the one that version names
+      summary: The latest version of one question
       x-qmath-auth: admin:cms-editor
       parameters:
         - { $ref: '#/components/parameters/QuestionId' }
-        - { name: version, in: query, schema: { type: integer, minimum: 1 } }
       responses:
         '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/Question' } } } }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }

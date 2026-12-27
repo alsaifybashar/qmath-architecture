@@ -66,17 +66,12 @@ export default async function ItemPage({
     editor && item.body.itemType === 'lesson' && item.body.courseId !== undefined
       ? await callAdmin<S['CmsCourse'], Args>(getCourse as Get, `/cms/courses/${item.body.courseId}`, {}, { params: Promise.resolve({ courseId: item.body.courseId }) })
       : undefined;
-  // The versions an approval is about: the one opened, else those in review, else the newest. Each needs its own draws.
-  const inReview = versions.ok ? versions.body.items.filter((x) => x.state === 'review').map((x) => x.version) : [];
-  const shown = preview !== undefined ? [Number(preview)] : inReview.length > 0 ? [...new Set(inReview)].slice(0, 3) : item.body.latestVersion === undefined ? [] : [item.body.latestVersion];
   const bankId = item.body.questionId ?? itemId;
-  const questions =
-    item.body.itemType !== 'examQuestion'
-      ? []
-      : await Promise.all(
-          shown.map((n) => callAdmin<S['Question'], Args>(getQuestion as Get, `/cms/question-bank/${bankId}?version=${n}`, {}, { params: Promise.resolve({ questionId: bankId }) })),
-        );
-  const drawn = questions.flatMap((r) => (r.ok ? (savedExamples(r.body) ?? []) : []));
+  const question =
+    item.body.itemType === 'examQuestion'
+      ? await callAdmin<S['Question'], Args>(getQuestion as Get, `/cms/question-bank/${bankId}`, {}, { params: Promise.resolve({ questionId: bankId }) })
+      : undefined;
+  const drawn = question?.ok === true ? savedExamples(question.body) : undefined;
   const v = source?.ok === true ? source.body : undefined;
   const initial: Draft = {
     locale: v?.locale ?? 'en',
@@ -154,19 +149,17 @@ export default async function ItemPage({
         </p>
       )}
 
-      {questions.every((r) => r.ok) ? null : (
+      {question?.ok === false ? (
         <p role="alert" className="qo-error">
           {m.loadFailed}
         </p>
-      )}
-      {drawn.map((d) =>
-        d.examples.length > 0 ? (
-          <Examples key={d.version} examples={d.examples} version={d.version} m={m} />
-        ) : (
-          <p key={d.version} role="alert" className="qo-error">
-            {m.version} {d.version}. {m.errors['EXAMPLES_REFUSED']} {m.missingNames['variables']}
-          </p>
-        ),
+      ) : null}
+      {drawn === undefined ? null : drawn.examples.length > 0 ? (
+        <Examples examples={drawn.examples} version={drawn.version} m={m} />
+      ) : (
+        <p role="alert" className="qo-error">
+          {m.version} {drawn.version}. {m.errors['EXAMPLES_REFUSED']} {m.missingNames['variables']}
+        </p>
       )}
 
       {editor && itemType === 'examTemplate' ? (

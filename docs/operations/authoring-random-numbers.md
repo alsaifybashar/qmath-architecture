@@ -56,7 +56,7 @@ In a symbolic key, a letter that is not one of your random numbers, here `x`, is
 - **The tip how to type an answer** is written with code marks in other questions. Here that is refused. Write it as maths: `$x^2*\cos(x)$`.
 - **No line starts with a number and a point**, also not `{{a}}. `, because that is a list. Write a word first: `Number {{a}}. `
 - **Two numbers never stand side by side.** `{{a}}{{b}}` and `2{{a}}` are refused, because 2 and 3 would read as 23. Write a sign between them: `$2 \cdot {{a}}$`. A letter may follow: `${{a}}x$`.
-- **Brackets and decimal commas come by themselves.** A negative number gets brackets where it needs them: `$x + {{b}}$` becomes x + (-3), and `$x = {{b}}$` becomes x = -3. In Swedish, 0.5 is shown as 0,5. Do not write such brackets yourself.
+- **Brackets and decimal commas come by themselves.** A negative number gets brackets where it needs them: `$x + {{b}}$` becomes x + (-3), and `$x = {{b}}$.` becomes x = -3. Between words it gets them too: "The answer is (-3)". In Swedish, 0.5 is shown as 0,5. Do not write such brackets yourself.
 - **Each language shows every number that the answer depends on.** If the question in one language leaves out `{{b}}` and the answer depends on b, it is refused.
 - **The question never rounds.** `{{a/3}}` is refused there. In a solution it is rounded to six decimals, if the tolerance of a numeric question covers the rounding.
 

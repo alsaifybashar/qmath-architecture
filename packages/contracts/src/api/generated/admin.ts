@@ -461,7 +461,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The latest version of one question, or the one that version names */
+        /** The latest version of one question */
         get: operations["getQuestion"];
         /** Versioned update of the question and of the versions of every item it backs (examQuestion, exercise) at the same number (ADR-0045, ADR-0049) */
         put: operations["updateQuestion"];
@@ -2731,9 +2731,7 @@ export interface operations {
     };
     getQuestion: {
         parameters: {
-            query?: {
-                version?: number;
-            };
+            query?: never;
             header?: never;
             path: {
                 questionId: components["parameters"]["QuestionId"];

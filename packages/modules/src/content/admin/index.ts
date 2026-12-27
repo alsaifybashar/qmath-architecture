@@ -111,8 +111,8 @@ export interface ContentAdminPort {
   publishVersion(admin: AdminIdentity, itemId: string, version: number, ctx: CallContext): Promise<{ publishJobId: string }>;
   /** Takes a published item offline now, emits content.unpublished and queues an `unpublish` job for the catalogue. */
   unpublishItem(admin: AdminIdentity, itemId: string, ctx: CallContext): Promise<CmsItem>;
-  /** One question at `version`, else at its latest. */
-  getQuestion(admin: AdminIdentity, questionId: string, version?: number): Promise<Question>;
+  /** The latest version of one question. */
+  getQuestion(admin: AdminIdentity, questionId: string): Promise<Question>;
   /** The latest version of each question. */
   listQuestions(admin: AdminIdentity, page: PageRequest): Promise<Page<Question>>;
   createQuestion(admin: AdminIdentity, input: QuestionInput): Promise<Question>;
@@ -1275,11 +1275,11 @@ export function createContentAdmin(
       });
     },
 
-    async getQuestion(admin, questionId, version) {
+    async getQuestion(admin, questionId) {
       assertEditor(admin);
       assertId(questionId);
       const { rows } = await system((tx) =>
-        tx.query<QuestionRow>(`select ${QUESTION_COLUMNS}, ${QUESTION_ITEMS} from content.questions q where question_id = $1 and ($2::int is null or version = $2) order by version desc limit 1`, [questionId, version ?? null]),
+        tx.query<QuestionRow>(`select ${QUESTION_COLUMNS}, ${QUESTION_ITEMS} from content.questions q where question_id = $1 order by version desc limit 1`, [questionId]),
       );
       if (!rows[0]) throw problems.notFound();
       return toQuestion(rows[0]);

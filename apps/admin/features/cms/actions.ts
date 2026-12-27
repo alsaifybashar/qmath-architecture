@@ -361,7 +361,7 @@ function examplesOf(question: Record<string, unknown>, variables: Variables, m: 
     return { examples: questionExamples(parseQuestion(question)) };
   } catch (error) {
     if (!(error instanceof ProblemError) || error.code !== 'VALIDATION_FAILED') throw error;
-    return variableRefusals({ ...routeError({ code: 'EXAMPLES_REFUSED', extra: error.extra ?? {}, correlationId: undefined }) }, error.extra, variables, m);
+    return variableRefusals(routeError({ code: 'EXAMPLES_REFUSED', extra: error.extra ?? {}, correlationId: undefined }), error.extra, variables, m);
   }
 }
 
