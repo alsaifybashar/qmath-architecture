@@ -267,3 +267,32 @@ tasks:
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/server
     done_when: "`next dev` serves apps/web pages and the admin sign-in page without a 500, and a unit test fails if @qmath/server/obs reaches a node: built-in."
+
+  - id: PLT-12
+    title: "Performance traces to Sentry carry no personal data"
+    wave: 11
+    role: ts-backend
+    depends_on: [PLT-07, PLT-11]
+    owns_paths:
+      - packages/server/src/obs/**
+      - apps/web/instrumentation.ts
+      - apps/admin/instrumentation.ts
+      - apps/web/instrumentation.test.ts
+      - apps/admin/instrumentation.test.ts
+      - docs/operations/monitoring.md
+    inputs:
+      - docs/architecture/README.md#13
+      - docs/architecture/README.md#11
+      - docs/operations/monitoring.md
+    srs: [NFR-10, PRV-01]
+    adrs: [ADR-0043]
+    description: >
+      Found in the review of LRN-08. The installed Sentry SDK sends traces as a stream by default and then ignores `beforeSendTransaction`, so scrubSentryEvent never sees them. A sampled trace carries the IP address,
+      request headers, some cookies and the full URL with its query, although README 13 and monitoring.md promise that they are removed. Switch to the static trace lifecycle so that the scrubber runs, turn off
+      the collection of headers, cookies and user data, and let the scrubber cover every place in a trace that can hold a URL, a secret path segment (the calendar link), a query, an address or a header, also in
+      the trace context and in outgoing requests. Keep only what is needed: method, route, status, times, module and correlation ID. When a future version of the SDK skips the scrubber again, a test must fail.
+      Correct monitoring.md.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/server --filter=@qmath/web --filter=@qmath/admin
+    done_when: "A test sends an error and a trace through the real SDK with a local transport, for an incoming and an outgoing request, and finds no IP address, header value, cookie, query, user agent, user ID or calendar token in anything that would leave the process."
+    deploys_dev: true

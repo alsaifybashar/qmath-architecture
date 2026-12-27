@@ -271,8 +271,8 @@ test.describe('admin console: sign-in and the CMS', () => {
     await form.getByLabel('Question (English)').fill('Compute ${{a}} \\cdot {{b}}$.');
     await form.getByLabel('Question (Swedish)').fill('Beräkna ${{a}} \\cdot {{b}}$.');
     await form.getByLabel(/^Answer key/).fill('a*b');
-    await form.getByLabel('Solution (English)').fill('It is ${{a*b}}$.');
-    await form.getByLabel('Solution (Swedish)').fill('Det är ${{a*b}}$.');
+    await form.getByRole('textbox', { name: 'Solution (English)' }).fill('It is ${{a*b}}$.');
+    await form.getByRole('textbox', { name: 'Solution (Swedish)' }).fill('Det är ${{a*b}}$.');
     await form.getByRole('checkbox', { name: 'Products / Produkter' }).check();
 
     await numbers.fill('a = 2 to 9\nb = 2 till 9');
