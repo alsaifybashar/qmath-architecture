@@ -25,7 +25,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Level, buildings, population and available build points */
+        /**
+         * Level, buildings, population and available build points
+         * @deprecated
+         */
         get: operations["getCity"];
         put?: never;
         post?: never;
@@ -44,8 +47,62 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Place a building. Validated server-side for points and grid */
+        /**
+         * Place a building. Validated server-side for points and grid
+         * @deprecated
+         */
         post: operations["placeBuilding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/focus-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a focus session. It ends by itself */
+        post: operations["startFocusSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/focus-sessions/{sessionId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End a focus session early */
+        post: operations["endFocusSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the daily goal. It counts from the next island */
+        put: operations["setGoal"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -69,6 +126,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/island": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The island of this week. Settles a focus session whose time is up */
+        get: operations["getIsland"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/islands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Finished islands, newest first */
+        get: operations["listIslands"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/islands/{weekStart}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Week in review of one island */
+        get: operations["getIslandReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/islands/{weekStart}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a finished island as reviewed */
+        post: operations["markIslandReviewed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/points": {
         parameters: {
             query?: never;
@@ -78,6 +203,23 @@ export interface paths {
         };
         /** Points ledger summary by source */
         get: operations["getPoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Days and topics of the last year */
+        get: operations["getProgress"];
         put?: never;
         post?: never;
         delete?: never;
@@ -106,6 +248,8 @@ export interface components {
             en: string;
             sv: string;
         };
+        /** @enum {string} */
+        Biome: "tropical" | "winter" | "volcano" | "crystal" | "mountain" | "autumn";
         Building: {
             buildingType: string;
             placedAt?: components["schemas"]["Timestamp"];
@@ -119,6 +263,26 @@ export interface components {
             level: number;
             population: number;
         };
+        FocusResult: {
+            minutes: number;
+            /** @description After the daily cap on self-reported work. */
+            xp: number;
+        };
+        FocusSession: {
+            endsAt: components["schemas"]["Timestamp"];
+            sessionId: components["schemas"]["Id"];
+            startedAt: components["schemas"]["Timestamp"];
+            topicId?: components["schemas"]["Id"];
+        };
+        FocusSessionCreate: {
+            /** @enum {integer} */
+            minutes: 15 | 25 | 45 | 60 | 90;
+            topicId?: components["schemas"]["Id"];
+        };
+        Goal: {
+            /** @enum {integer} */
+            dailyXp: 20 | 40 | 70;
+        };
         Health: {
             module: string;
             /** @constant */
@@ -128,6 +292,63 @@ export interface components {
         };
         /** @description Opaque entity ID (a ULID, optionally with a type prefix such as les_). */
         Id: string;
+        Island: {
+            biome: components["schemas"]["Biome"];
+            /**
+             * @description The goal of the next island. This one has xpPerLevel.
+             * @enum {integer}
+             */
+            dailyGoal: 20 | 40 | 70;
+            focus?: components["schemas"]["FocusSession"];
+            level: number;
+            /**
+             * Format: date
+             * @description The newest finished island, when it is not reviewed.
+             */
+            reviewWeek?: string;
+            today: {
+                /** Format: date */
+                date: string;
+                focusMin: number;
+                selfReportedMax: number;
+                selfReportedXp: number;
+                xp: number;
+            };
+            topics: components["schemas"]["IslandTopic"][];
+            /** Format: date */
+            weekStart: string;
+            xp: number;
+            xpPerLevel: number;
+        };
+        IslandPage: {
+            items: components["schemas"]["IslandSummary"][];
+            nextCursor: string | null;
+        };
+        IslandReview: {
+            bySource: {
+                count: number;
+                source: string;
+                xp: number;
+            }[];
+            island: components["schemas"]["IslandSummary"];
+            topics: components["schemas"]["IslandTopic"][];
+        };
+        IslandSummary: {
+            biome: components["schemas"]["Biome"];
+            focusMin: number;
+            level: number;
+            /** Format: date */
+            weekStart: string;
+            xp: number;
+            xpPerLevel: number;
+        };
+        IslandTopic: {
+            /** @description The topic has reached mastery 0.7 at some time. */
+            strong: boolean;
+            topicId: components["schemas"]["Id"];
+            /** @description XP of this week that belongs to the topic. */
+            xp: number;
+        };
         PlacementRequest: {
             buildingType: string;
             x: number;
@@ -157,6 +378,19 @@ export interface components {
         };
         /** @enum {string} */
         ProblemCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "REAUTH_REQUIRED" | "STEP_UP_REQUIRED" | "FORBIDDEN" | "TIER_REQUIRED" | "NOT_FOUND" | "CONFLICT" | "EXAM_CLOSED" | "IDEMPOTENCY_KEY_REUSED" | "IN_EXAM" | "QUOTA_EXCEEDED" | "RATE_LIMITED" | "MAINTENANCE" | "TUTOR_UNAVAILABLE" | "BILLING_UNAVAILABLE" | "AUDIT_UNAVAILABLE" | "DEPENDENCY_UNAVAILABLE" | "TUTOR_BUSY";
+        Progress: {
+            days: {
+                /** Format: date */
+                date: string;
+                focusMin: number;
+                xp: number;
+            }[];
+            topics: {
+                focusMin: number;
+                topicId: components["schemas"]["Id"];
+                xp: number;
+            }[];
+        };
         /**
          * Format: date-time
          * @description RFC 3339 UTC.
@@ -194,6 +428,16 @@ export interface components {
                 "application/json": components["schemas"]["Health"];
             };
         };
+        /** @description NOT_FOUND. */
+        NotFound: {
+            headers: {
+                "x-correlation-id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description Any other RFC 9457 problem. The code is one of ProblemCode. */
         ProblemDefault: {
             headers: {
@@ -216,8 +460,13 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Opaque cursor from a previous nextCursor. */
+        Cursor: string;
         /** @description UUID or ULID. Stored 24 h. The same key with a different body returns 409 IDEMPOTENCY_KEY_REUSED. */
         IdempotencyKey: string;
+        Limit: number;
+        /** @description The Monday of the week. */
+        WeekStart: string;
     };
     requestBodies: never;
     headers: {
@@ -303,6 +552,87 @@ export interface operations {
             default: components["responses"]["ProblemDefault"];
         };
     };
+    startFocusSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FocusSessionCreate"];
+            };
+        };
+        responses: {
+            /** @description The running session */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FocusSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    endFocusSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the session gave */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FocusResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    setGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Goal"];
+            };
+        };
+        responses: {
+            /** @description The goal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -314,6 +644,107 @@ export interface operations {
         responses: {
             200: components["responses"]["Health"];
             401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getIsland: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Island */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Island"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    listIslands: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous nextCursor. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page of islands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IslandPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getIslandReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Monday of the week. */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Week in review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IslandReview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    markIslandReviewed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Monday of the week. */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reviewed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["ProblemDefault"];
         };
     };
@@ -333,6 +764,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PointsSummary"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

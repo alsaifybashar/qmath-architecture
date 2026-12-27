@@ -229,8 +229,16 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/v1/city` | student | Level, buildings, population, available build points |
-| POST | `/v1/city/placements` | student | `{buildingType, x, y}`, validated server-side (points, grid) |
+| GET | `/v1/island` | student | The island of this week (ADR-0059): `{weekStart, biome, xp, xpPerLevel, level, topics[{topicId, xp, strong}], today{date, xp, focusMin, selfReportedXp, selfReportedMax}, dailyGoal, focus?, reviewWeek?}`. Before the first XP of the week it is an empty level-1 island. Settles a focus session whose time is up. `reviewWeek` is the newest finished island, when the student has not reviewed it |
+| GET | `/v1/islands` | student | Finished islands, newest first, paginated |
+| GET | `/v1/islands/{weekStart}` | student | Week in review: the island, its topics, and XP and number by source. `404` when that week has no island |
+| POST | `/v1/islands/{weekStart}/review` | student | Mark a finished island as reviewed. Repeating it changes nothing. `404` for this week or a week without an island |
+| PUT | `/v1/goal` | student | `{dailyXp: 20\|40\|70}`. Counts from the next island |
+| POST | `/v1/focus-sessions` | student | `{minutes: 15\|25\|45\|60\|90, topicId?}` → `201`. `409` while another one runs. It ends by itself |
+| POST | `/v1/focus-sessions/{sessionId}/end` | student | End early → `{minutes, xp}`. Repeating it returns the same |
+| GET | `/v1/progress` | student | The last 371 days with study `{date, xp, focusMin}`, and XP and focus minutes by topic in that time |
+| GET | `/v1/city` | student | **Deprecated** (ADR-0059). Level, buildings, population, available build points |
+| POST | `/v1/city/placements` | student | **Deprecated** (ADR-0059). `{buildingType, x, y}`, validated server-side (points, grid) |
 | GET | `/v1/achievements` | student | Unlocked and next attainable, with progress |
 | GET | `/v1/points` | student | Ledger summary by source |
 | GET | `/v1/health` | public | Health |

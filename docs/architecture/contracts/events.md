@@ -84,7 +84,7 @@ One subscription set per consuming module. Where a row lists `config.deployed`, 
 | `adaptive_events` | adaptive | `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `tutor.question.answered`, `achievement.unlocked`, `study.streak.updated`, `content.published`, `content.unpublished`, `subscription.changed`, `user.deleted`, `user.export.requested`, `config.deployed` |
 | `planner_events` | planner | `lesson.completed`, `exercise.attempted`, `exam.graded`, `user.updated`, `profile.mastery.updated`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.export.requested`, `config.deployed` |
 | `notifications_events` | notifications | `user.created`, `user.updated`, `user.consent.changed`, `user.suspended`, `user.deletion.requested`, `user.deletion.cancelled`, `user.export.ready`, `planner.reminder.due`, `study.streak.at-risk`, `exam.graded` (filter `data.final=true`), `achievement.unlocked`, `city.level.changed`, `recommendation.updated`, `ai.quota.exceeded`, `ai.spend.threshold.crossed`, `subscription.changed`, `payment.failed`, `refund.issued`, `user.deleted`, `user.export.requested`, `config.deployed` |
-| `gamification_events` | gamification | `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `planner.item.completed`, `study.streak.updated`, `user.deleted`, `user.export.requested`, `config.deployed` |
+| `gamification_events` | gamification | `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `planner.item.completed`, `study.streak.updated`, `profile.mastery.updated`, `user.deleted`, `user.export.requested`, `config.deployed` |
 | `billing_events` | billing | `user.suspended`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.export.requested`, `config.deployed` |
 | `admin_events` | admin | `ai.spend.threshold.crossed`, `ai.circuit.changed`, `user.erasure.finalized`, `content.published` (completes the CMS publish job and writes its audit `outcome`, ADR-0045), `config.deployed` |
 
@@ -126,7 +126,7 @@ Timers that were Scheduler schedules in v1.1 are now rows plus jobs: exam auto-s
 | `ai.spend.threshold.crossed` | qmath.tutor | month, pool (free\|paid\|total), thresholdPct (70\|85\|95\|100), spendUsd, capUsd | tutor | admin (dashboard), notifications (ops email) |
 | `ai.circuit.changed` | qmath.tutor | profileId, state (OPEN\|HALF_OPEN\|CLOSED), reason | tutor | admin (health); drives `client.json` `tutor.available` |
 | `ai.cap.changed` **(added)** | qmath.tutor | month, oldCapUsd, newCapUsd, pools{free,paid}, actorAdminId (or `ai-cap-recompute` for the monthly ADR-0030 recompute) | tutor (on a new `tutor.ai_limits` version) | tutor (re-drive `PENDING_AI`), admin |
-| `profile.mastery.updated` | qmath.adaptive | userId, courseId, topics[{topicId, mastery 0–1, delta}] | adaptive | planner (suggested sessions), tutor (personalisation hint), analytics |
+| `profile.mastery.updated` | qmath.adaptive | userId, courseId, topics[{topicId, mastery 0–1, delta}] | adaptive | planner (suggested sessions), gamification (strong topics), tutor (personalisation hint), analytics |
 | `recommendation.updated` | qmath.adaptive | userId, recommendationId, nextItem{type, id}, reasonCode | adaptive | notifications (in-app nudge, rate-limited) |
 | `planner.item.completed` | qmath.planner | userId, itemId, itemType, completedAt | planner | gamification |
 | `planner.reminder.due` | qmath.planner | userId, itemId, reminderId, kind (item\|digest), itemType, title (user-authored, ≤ 120 chars), dueAt, channels[], locale | planner | notifications |
@@ -187,7 +187,7 @@ T+7d  erasure-execute job (hourly): dsr status IN_PROGRESS, outbox → user.dele
   ├─► tutor         delete conversations, Q&A, counters, projections       │ each module, in one transaction,
   ├─► adaptive      delete all rows for userId                             │ deletes rows (incl. its outbox rows
   ├─► planner       delete items, reminders, iCal token, erasure pause     │ for userId), writes a tombstone
-  ├─► gamification  delete city, achievements, ledger                      │ (35 d) and an outbox row
+  ├─► gamification  delete city, islands, focus time, goal, awards, ledger │ (35 d) and an outbox row
   ├─► notifications delete inbox, prefs, erasure events; keep suppression  │ gdpr.erasure.completed
   ├─► billing       delete Stripe customer; subscription deleted;          │ {module, deletedCounts}
   │                 invoice refs kept 7 y with userId → customerRef        │

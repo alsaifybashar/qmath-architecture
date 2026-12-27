@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { maintenanceSource } from '../../../src/maintenance.js';
 import { plannerEventHandlers } from '../../../src/planner/events/handlers.js';
 import { stockholmDate } from '../../../src/planner/domain/planner.js';
-import { runStreakAtRisk } from '../../../src/planner/habits/index.js';
+import { recordActivity, runStreakAtRisk } from '../../../src/planner/habits/index.js';
 import { reportPlannerQueueMetrics } from '../../../src/planner/ops/index.js';
 import { runDailyDigest, runReminders } from '../../../src/planner/reminders/index.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
@@ -87,8 +87,8 @@ describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
       const streaks = (await outbox(owner, 'study.streak.updated', A)).sort(
         (a, b) => (a.data as { longestDays: number }).longestDays - (b.data as { longestDays: number }).longestDays,
       );
-      // currentDays is the live streak: a run that ended two days ago reports 0.
-      expect(streaks.map((e) => e.data)).toEqual([0, 2, 3].map((n, i) => ({ userId: A, currentDays: n, longestDays: i + 1, date: days[i] })));
+      // currentDays is the live streak: after one missed day the run still lives.
+      expect(streaks.map((e) => e.data)).toEqual([1, 2, 3].map((n, i) => ({ userId: A, currentDays: n, longestDays: i + 1, date: days[i] })));
       expect(streaks[0]?.meta).toMatchObject({ causationId: lesson.meta.eventId, correlationId: lesson.meta.correlationId, producer: 'planner' });
       expect(await rows(owner, 'select count(*)::int as n from planner.habit_days where user_id = $1', [B])).toEqual([{ n: 0 }]);
       expect(await outbox(owner, 'study.streak.updated', B)).toEqual([]);
@@ -402,6 +402,29 @@ describe.skipIf(url === undefined)('planner consumer against Postgres', () => {
 });
 
 describe.skipIf(url === undefined)('planner jobs against Postgres', () => {
+  it('a run goes on over one missed day and ends after two, in whatever order the days arrive, and warns only on its last day', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('planner');
+      const noon = (day: number) => Date.UTC(2026, 11, day, 12);
+      // 1, 2, (3), 4 is a run of 3; 5 and 6 are missed; 7, (8), 9 is a run of 2.
+      for (const day of [9, 2, 7, 4, 1]) {
+        await db.run({ kind: 'system' }, (tx) => recordActivity(tx, { userId: A, tenantId: 'b2c', at: new Date(noon(day)).toISOString() }, { correlationId: id(199) }, noon(9)));
+      }
+      expect(await rows(owner, 'select current_days, longest_days from planner.streaks where user_id = $1', [A])).toEqual([{ current_days: 2, longest_days: 3 }]);
+      const evening = (day: number) => Date.UTC(2026, 11, day, 18, 30);
+      const warned = async () => (await outbox(owner, 'study.streak.at-risk', A)).length;
+      await runStreakAtRisk(db, evening(10));
+      expect(await warned()).toBe(0);
+      await runStreakAtRisk(db, evening(11));
+      expect(await warned()).toBe(1);
+      await runStreakAtRisk(db, evening(12));
+      expect(await warned()).toBe(1);
+    } finally {
+      await rollback();
+    }
+  });
+
   it('daily digest and streak-at-risk act only in their Stockholm hour and skip paused and tombstoned students', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
@@ -416,7 +439,7 @@ describe.skipIf(url === undefined)('planner jobs against Postgres', () => {
           user,
           'x'.repeat(200),
         ]);
-        await owner.query(`insert into planner.streaks (user_id, tenant_id, current_days, longest_days, last_active_day) values ($1, 'b2c', 4, 4, '2026-12-15')`, [user]);
+        await owner.query(`insert into planner.streaks (user_id, tenant_id, current_days, longest_days, last_active_day) values ($1, 'b2c', 4, 4, '2026-12-14')`, [user]);
       }
       await owner.query('insert into planner.tombstones (user_id) values ($1)', [B]);
       await owner.query('insert into planner.reminder_pauses (user_id, tenant_id, erasure_request_id) values ($1, $2, $3)', [C, 'b2c', id(144)]);

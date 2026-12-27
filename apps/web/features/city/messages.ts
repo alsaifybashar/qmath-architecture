@@ -51,7 +51,7 @@ const MESSAGES: Record<Locale, CityMessages> = {
     pointsHeading: 'Points earned',
     pointsTotal: 'points in total',
     buildings: { house: 'House', park: 'Park', school: 'School', library: 'Library' },
-    sources: { 'lesson.completed': 'Lessons', 'exercise.attempted': 'Exercises', 'exam.graded': 'Exams', 'planner.item.completed': 'Planner', 'study.streak.updated': 'Study streak', 'achievement.unlocked': 'Achievements' },
+    sources: { 'lesson.completed': 'Lessons', 'exercise.attempted': 'Exercises', 'exam.graded': 'Exams', 'planner.item.completed': 'Planner', 'study.streak.updated': 'Study streak', 'profile.mastery.updated': 'Strong topics', 'focus.session': 'Focus time', 'achievement.unlocked': 'Achievements' },
     otherSource: 'Other',
   },
   sv: {
@@ -77,7 +77,7 @@ const MESSAGES: Record<Locale, CityMessages> = {
     pointsHeading: 'Intjänade poäng',
     pointsTotal: 'poäng totalt',
     buildings: { house: 'Hus', park: 'Park', school: 'Skola', library: 'Bibliotek' },
-    sources: { 'lesson.completed': 'Lektioner', 'exercise.attempted': 'Övningar', 'exam.graded': 'Prov', 'planner.item.completed': 'Planering', 'study.streak.updated': 'Studiesvit', 'achievement.unlocked': 'Utmärkelser' },
+    sources: { 'lesson.completed': 'Lektioner', 'exercise.attempted': 'Övningar', 'exam.graded': 'Prov', 'planner.item.completed': 'Planering', 'study.streak.updated': 'Studiesvit', 'profile.mastery.updated': 'Starka ämnen', 'focus.session': 'Fokustid', 'achievement.unlocked': 'Utmärkelser' },
     otherSource: 'Övrigt',
   },
 };

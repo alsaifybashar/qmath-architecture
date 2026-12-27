@@ -69,7 +69,7 @@ Status: **✔** met, **◐** met with a documented compromise.
 | FR-PLN-02 | Email (SES) and in-app reminders | `planner.reminders` + `planner-reminders` job → `planner.reminder.due` → notifications (Resend email, in-app inbox); the SRS names SES as an example (README §5.7, §5.8) | ✔ |
 | FR-PLN-03 | iCal feed for Google/Outlook/Apple | `GET /api/planner/v1/ical/{token}.ics` (hashed token), CDN cache 15 min, firewall rate limit (README §5.7) | ✔ |
 | FR-PLN-04 | Habit chains & progress indicators | `planner.habit_days` and `streaks` from learning events, `study.streak.updated`, `GET /planner/v1/habits` (README §5.7) | ✔ |
-| FR-GAM-01 | City-building gamification driven by study events | Gamification schema with an idempotent ledger (unique per `eventId`) consuming learning events, `achievement.unlocked`, `city.level.changed` (README §5.9) | ✔ |
+| FR-GAM-01 | City-building gamification driven by study events | Weekly islands instead of one city (ADR-0059). Gamification schema with an idempotent ledger (one row per credited thing) consuming learning events, `GET /gamification/v1/island`, `achievement.unlocked`, `city.level.changed` (README §5.9) | ✔ |
 
 ## Data collection & privacy (PRV)
 | ID | Requirement | Component(s) | Status |
