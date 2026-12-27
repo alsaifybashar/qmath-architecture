@@ -1,6 +1,6 @@
 'use client';
 
-import { Component, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { Component, useEffect, useRef, useState, type FocusEvent, type FormEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
@@ -13,7 +13,7 @@ import { Markdown } from '../exams/stem';
 import { CrossIcon, TickIcon } from '../lessons/icons';
 import { me } from '../lessons/save-queue';
 import { clearOthers } from '../practice/practice-set';
-import { exercisesApi, isGrading, latestAttempts, pollAttempt, resume, shownOf, withRetry, type Attempt, type Exercise, type Shown } from './api';
+import { exercisesApi, isGrading, latestAttempts, opensAtOnce, pollAttempt, resume, shownOf, withRetry, type Attempt, type Exercise, type Shown } from './api';
 import { exerciseMessages, problemText, resultLine, type ExerciseMessages } from './messages';
 
 interface Check {
@@ -23,6 +23,8 @@ interface Check {
   stillGrading?: boolean;
   /** Shown from an earlier visit: not announced, or a reload would read every past result aloud. */
   resumed?: boolean;
+  /** The solution is on screen, and stays there until the student checks another answer. */
+  open?: boolean | undefined;
 }
 
 /**
@@ -68,6 +70,10 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const [check, setCheck] = useState<Check>({});
   const polling = useRef<AbortController>(undefined);
   const answered = useRef(false);
+  const solution = useRef<HTMLHeadingElement>(null);
+  // The focus is on "Show the solution", or that was pressed: Safari gives a pressed button no focus.
+  const onShow = useRef(false);
+  const pressed = useRef<Element>(null);
   useEffect(() => () => polling.current?.abort(), []);
 
   useEffect(() => {
@@ -88,7 +94,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     void pollAttempt(attemptId, controller.signal).then((polled) => {
       if (controller.signal.aborted) return;
       // The solution from the submit stays on screen whatever the poll brings.
-      setCheck((c) => (polled === undefined ? { ...c, stillGrading: true } : polled.ok ? { shown: { ...c.shown, ...polled.body } } : { ...c, problem: polled.problem }));
+      setCheck((c) => (polled === undefined ? { ...c, stillGrading: true } : polled.ok ? { shown: { ...c.shown, ...polled.body }, open: c.open } : { ...c, problem: polled.problem }));
     });
   }
 
@@ -96,7 +102,8 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   useEffect(() => {
     const resumed = resume(latest, answered.current);
     if (resumed === undefined) return;
-    setCheck({ shown: resumed.shown, stillGrading: resumed.stillGrading, resumed: true });
+    // Again after a change in another tab, while the student can be reading the solution.
+    setCheck((c) => ({ shown: resumed.shown, stillGrading: resumed.stillGrading, resumed: true, open: c.open || opensAtOnce(exercise, c.shown) }));
     if (resumed.poll !== undefined) follow(resumed.poll);
   }, [latest]);
 
@@ -132,6 +139,30 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   }
 
   const { shown, problem } = check;
+  const open = check.open || opensAtOnce(exercise, shown);
+  const closed = !open && Boolean(shown?.solution);
+  // The button has gone, also when a grade that arrived late opened the solution.
+  useEffect(() => {
+    if (open && onShow.current) solution.current?.focus();
+    onShow.current = false;
+  }, [open]);
+
+  // Another window or tab takes the focus only for a while: the button stays the active element.
+  const trackShow = (event: FocusEvent) => void (onShow.current = document.activeElement === event.currentTarget);
+
+  function show() {
+    onShow.current = true;
+    setCheck((c) => ({ ...c, open: true }));
+  }
+
+  /** Drops the second press of a double click when the button of the first has gone: something else is in its place. */
+  function ignoreSecond(event: MouseEvent) {
+    if (event.detail > 1 && pressed.current?.isConnected === false) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (event.type === 'click') pressed.current = (event.target as Element).closest('button');
+  }
+
   const rejected = problem?.status === 400 || problem?.status === 413;
   // AnswerInput shows the refusal under a text field only; for options it is shown below with the other notices.
   const fieldRejected = rejected && exercise.type !== 'mc' && exercise.type !== 'tf';
@@ -139,7 +170,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const id = `exercise-${exercise.exerciseId}`;
   return (
     <li>
-      <section aria-labelledby={id} className="qm-exercise">
+      <section aria-labelledby={id} className="qm-exercise" onMouseDownCapture={ignoreSecond} onClickCapture={ignoreSecond}>
         <h3 id={id}>{m.exercise(n)}</h3>
         <Markdown text={exercise.stem} />
         <form onSubmit={(event) => void submit(event)} onBlur={() => setExplain(unreadable(draft))}>
@@ -174,6 +205,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
             </p>
           ) : null}
           {shown?.feedback ? <Markdown text={shown.feedback} /> : null}
+          {closed ? <p>{shown && isGrading(shown.status) ? m.whileGrading : m.lookFirst}</p> : null}
         </div>
         {shown?.steps && shown.steps.length > 0 ? (
           <table>
@@ -191,10 +223,16 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
             </tbody>
           </table>
         ) : null}
-        {/* ADR-0047: the step-by-step solution after every attempt, right, wrong or still grading. */}
-        {shown?.solution ? (
+        {/* ADR-0047: the step-by-step solution after every attempt. Outside the live region, where a set takes a button for "Refresh". */}
+        {closed ? (
+          <button type="button" onFocus={trackShow} onBlur={trackShow} onClick={show}>
+            {e.showSolution}
+          </button>
+        ) : shown?.solution ? (
           <>
-            <h4>{m.solution}</h4>
+            <h4 ref={solution} tabIndex={-1}>
+              {m.solution}
+            </h4>
             <Markdown text={shown.solution} />
           </>
         ) : null}
