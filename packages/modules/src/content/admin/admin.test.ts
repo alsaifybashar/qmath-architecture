@@ -3,7 +3,7 @@ import type { AdminIdentity } from '@qmath/authz';
 import { ProblemError } from '@qmath/server';
 import { fakeDb } from '../../fake-db.test-helper.js';
 import { buildArtifacts } from '../publisher/bundle.js';
-import { createContentAdmin, questionExamples } from './index.js';
+import { createContentAdmin, questionExamples, topicCycle } from './index.js';
 
 const EDITOR: AdminIdentity = { adminId: '01JTESTADM1N0000000000000A', groups: ['cms-editor'] };
 const COURSE = '01JTESTC0VRSE0000000000000';
@@ -769,11 +769,13 @@ describe('content admin port', () => {
 
   describe('topics', () => {
     it('creates a topic of the course under a new ID and renames it', async () => {
-      const { port, calls } = setup((text) => (text.includes('from content.courses c') ? [courseRow()] : text.startsWith('update content.topics') ? [{ id: ITEM }] : []));
+      const { port, calls } = setup((text) => (text.includes('from content.courses c') ? [courseRow()] : text.startsWith('update content.topics') ? [{ builds_on: ['T0'] }] : []));
       const { topicId } = await port.createTopic(EDITOR, COURSE, { title });
-      expect(calls.find((c) => c.text.startsWith('insert into content.topics'))?.values).toEqual([topicId, COURSE, title, EDITOR.adminId]);
-      expect(await port.renameTopic(EDITOR, COURSE, ITEM, { title })).toEqual({ topicId: ITEM, title });
-      expect(calls.at(-1)?.values).toEqual([COURSE, ITEM, title]);
+      expect(calls.find((c) => c.text.startsWith('insert into content.topics'))?.values).toEqual([topicId, COURSE, title, EDITOR.adminId, []]);
+      calls.length = 0;
+      expect(await port.renameTopic(EDITOR, COURSE, ITEM, { title })).toEqual({ topicId: ITEM, title, buildsOn: ['T0'] });
+      // One update, which keeps the links.
+      expect(calls.map((c) => c.values)).toEqual([[COURSE, ITEM, title, null]]);
     });
 
     it('404s an unknown course and a topic of another course, and refuses markup in a name', async () => {
@@ -782,6 +784,69 @@ describe('content admin port', () => {
       expect(await code(port.renameTopic(EDITOR, COURSE, ITEM, { title }))).toBe('NOT_FOUND');
       expect(await code(port.createTopic(EDITOR, COURSE, { title: { en: '<b>x</b>', sv: 'x' } }))).toBe('VALIDATION_FAILED');
       expect(calls.some((c) => c.text.includes('insert into'))).toBe(false);
+    });
+
+    describe('that build on others', () => {
+      const topic = (topicId: string, ...buildsOn: string[]) => ({ topicId, title: { en: `${topicId} en`, sv: `${topicId} sv` }, buildsOn });
+      const A = '01JTESTT0P1C0000000000000A';
+      const B = '01JTESTT0P1C0000000000000B';
+      const C = '01JTESTT0P1C0000000000000C';
+      const course = (...topics: ReturnType<typeof topic>[]) =>
+        setup((text, values) =>
+          text.startsWith('select chapters, updated_at') ? [{ chapters: [], updated_at: T }]
+            : text.includes('from content.courses c') ? [courseRow({ topics })]
+            : text.startsWith('update content.topics') ? [{ builds_on: values[3] ?? [] }] : [],
+        );
+      const refused = (message: unknown) => ({ code: 'VALIDATION_FAILED', extra: { errors: [{ path: 'buildsOn', message }] } });
+      const wrote = (calls: { text: string }[]) => calls.some((c) => /insert into|update content/.test(c.text));
+
+      it('sets the links of a new and of a saved topic, each once, after locking the course', async () => {
+        const { port, calls } = course(topic(A), topic(B));
+        expect(await port.createTopic(EDITOR, COURSE, { title, buildsOn: [A, B, A] })).toMatchObject({ title, buildsOn: [A, B] });
+        calls.length = 0;
+        expect(await port.renameTopic(EDITOR, COURSE, B, { title, buildsOn: [A, A] })).toEqual({ topicId: B, title, buildsOn: [A] });
+        expect(calls[0]?.text).toContain('for update');
+        expect(calls.at(-1)?.values).toEqual([COURSE, B, title, [A]]);
+      });
+
+      it('removes the links with an empty list', async () => {
+        const { port, calls } = course(topic(A), topic(B, A));
+        expect(await port.renameTopic(EDITOR, COURSE, B, { title, buildsOn: [] })).toEqual({ topicId: B, title, buildsOn: [] });
+        expect(calls.at(-1)?.values).toEqual([COURSE, B, title, []]);
+      });
+
+      it.each<[string, ReturnType<typeof topic>[], string, string]>([
+        ['itself', [topic(A)], A, `"new sv / new en" builds on "new sv / new en"`],
+        ['a topic that builds on it', [topic(A), topic(B, A)], B, `"new sv / new en" builds on "${B} sv / ${B} en" builds on "new sv / new en"`],
+        ['one that builds on it through a third', [topic(A), topic(B, C), topic(C, A)], B, `"new sv / new en" builds on "${B} sv / ${B} en" builds on "${C} sv / ${C} en" builds on "new sv / new en"`],
+      ])('refuses a topic that builds on %s, and names the cycle', async (_, topics, on, names) => {
+        const { port, calls } = course(...topics);
+        await expect(port.renameTopic(EDITOR, COURSE, A, { title: { en: 'new en', sv: 'new sv' }, buildsOn: [on] })).rejects.toMatchObject(refused(`A topic cannot build on itself, also not through others: ${names}`));
+        expect(wrote(calls)).toBe(false);
+      });
+
+      it('names at most ten topics of a long cycle', async () => {
+        const chain = Array.from({ length: 30 }, (_, i) => topic(`T${i}`, ...(i > 0 ? [`T${i - 1}`] : [])));
+        const { port } = course(topic(A), { ...topic('T0', A) }, ...chain.slice(1));
+        await expect(port.renameTopic(EDITOR, COURSE, A, { title, buildsOn: ['T29'] })).rejects.toMatchObject(refused(expect.stringMatching(/^[^"]*("[^"]+" builds on ){10}\.\.\.$/)));
+      });
+
+      it('refuses a topic of another course, and answers 404 for an unknown one, writing nothing', async () => {
+        const { port, calls } = course(topic(A));
+        const foreign = refused(`${FOREIGN_TOPIC} is not a topic of this course`);
+        await expect(port.renameTopic(EDITOR, COURSE, A, { title, buildsOn: [FOREIGN_TOPIC] })).rejects.toMatchObject(foreign);
+        await expect(port.createTopic(EDITOR, COURSE, { title, buildsOn: [FOREIGN_TOPIC] })).rejects.toMatchObject(foreign);
+        expect(await code(port.renameTopic(EDITOR, COURSE, B, { title, buildsOn: [A] }))).toBe('NOT_FOUND');
+        expect(wrote(calls)).toBe(false);
+      });
+
+      it('finds the shortest cycle of a topic, and passes over cycles it is not part of', () => {
+        const links = new Map([['A', ['X', 'B', 'C']], ['B', ['C']], ['C', ['A']], ['X', ['Y']], ['Y', ['X']], ['D', ['X', 'A']]]);
+        expect(topicCycle(links, 'A')).toEqual(['A', 'C', 'A']);
+        expect(topicCycle(links, 'B')).toEqual(['B', 'C', 'A', 'B']);
+        expect(topicCycle(links, 'D')).toBeUndefined();
+        expect(topicCycle(links, 'unknown')).toBeUndefined();
+      });
     });
 
     it('refuses a topic the course does not have, on every write that takes topics, writing nothing', async () => {

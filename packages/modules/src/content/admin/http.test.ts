@@ -80,6 +80,16 @@ describe('CMS routes', () => {
     expect((await invoke(api.updateCmsTopic, req(`${at}/${ITEM}`, 'PUT', { title: { ...body.title, en: ' Limit ' } }), ids)).status).toBe(200);
     expect(portCalls).toEqual([['createTopic', COURSE, body], ['renameTopic', COURSE, ITEM, { title: { ...body.title, en: 'Limit' } }]]);
     expect(audits.map((a) => a['action'])).toEqual(expect.arrayContaining(['cms.topic.create', 'cms.topic.update']));
+    const ten = Array.from({ length: 10 }, (_, i) => `T${i}`);
+    for (const buildsOn of [[], ten]) {
+      expect((await invoke(api.createCmsTopic, req(at, 'POST', { ...body, buildsOn }), ids)).status).toBe(201);
+      expect((await invoke(api.updateCmsTopic, req(`${at}/${ITEM}`, 'PUT', { ...body, buildsOn }), ids)).status).toBe(200);
+      expect(portCalls.splice(2)).toEqual([['createTopic', COURSE, { ...body, buildsOn }], ['renameTopic', COURSE, ITEM, { ...body, buildsOn }]]);
+    }
+    for (const buildsOn of [[...ten, 'T10'], [''], null]) {
+      expect((await invoke(api.createCmsTopic, req(at, 'POST', { ...body, buildsOn }), ids)).status).toBe(400);
+      expect((await invoke(api.updateCmsTopic, req(`${at}/${ITEM}`, 'PUT', { ...body, buildsOn }), ids)).status).toBe(400);
+    }
     for (const bad of [{ title: { en: 'Limits' } }, { title: { en: ' ', sv: 'x' } }, { title: { en: 'x'.repeat(201), sv: 'x' } }, { ...body, topicId: ITEM }]) {
       expect((await invoke(api.createCmsTopic, req(at, 'POST', bad), ids)).status).toBe(400);
       expect((await invoke(api.updateCmsTopic, req(`${at}/${ITEM}`, 'PUT', bad), ids)).status).toBe(400);
@@ -286,9 +296,22 @@ describe('CMS routes', () => {
     const file = { lesson, exercises: [imported], examQuestions: [imported, ...Array.from({ length: 10 }, () => random)], examTemplate: { title: name, durationSec: 60, questionCount: 1, passRatio: 0.5 } };
     expect(await send({ ...file, lesson: { ...lesson, title: { en: ' Limits ', sv: 'Gränsvärden' } } })).toBe(201);
     expect(portCalls).toEqual([['importFile', COURSE, file]]);
+    const topics = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({ en: `N${from + i}`, sv: `Ä${from + i}` }));
+    const list = [{ title: name }, { title: topics(1)[0], buildsOn: [] }, { title: topics(1, 1)[0], buildsOn: topics(10, 2) }];
+    expect(await send({ topics: list })).toBe(201);
+    expect(portCalls.pop()).toEqual(['importFile', COURSE, { topics: list }]);
+    expect(await send({ topics: topics(50).map((title) => ({ title })) })).toBe(201);
+    portCalls.pop();
     expect(audits.some((a) => a.action === 'cms.course.import' && a.targetType === 'course' && a.targetId === COURSE)).toBe(true);
     for (const bad of [
       {},
+      { topics: [] },
+      { topics: [{ buildsOn: [name] }] },
+      { topics: [{ title: { en: 'x' } }] },
+      { topics: [{ title: name, buildsOn: topics(11) }] },
+      { topics: topics(51).map((title) => ({ title })) },
+      { topics: topics(5).map((title, i) => ({ title, buildsOn: topics(10, 10 * (i + 1)) })) },
+      { topics: topics(50).map((title) => ({ title })), examQuestions: [imported] },
       { exercises: [imported] },
       { examQuestions: [{ ...imported, type: 'aiGraded' }] },
       { examQuestions: [{ ...imported, topics: [] }] },

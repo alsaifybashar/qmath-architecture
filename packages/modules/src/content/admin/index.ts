@@ -57,7 +57,8 @@ export interface ContentAdminPort {
   updateCourse(admin: AdminIdentity, courseId: string, input: CmsCourseInput): Promise<CmsCourse>;
   /**
    * Creates everything one course file holds as drafts, in one transaction. Chapters and topics go by name: found by both
-   * names, else created. Refuses a lesson, template or question the course already has.
+   * names, else created. Refuses a lesson, template or question the course already has. `topics` replaces the links of the
+   * topics it names that have `buildsOn`, at once.
    */
   importFile(admin: AdminIdentity, courseId: string, file: CmsImport): Promise<CmsImportResult>;
   createLesson(admin: AdminIdentity, courseId: string, input: CmsLessonInput): Promise<CmsItem>;
@@ -67,7 +68,10 @@ export interface ContentAdminPort {
    */
   updateLesson(admin: AdminIdentity, courseId: string, lessonId: string, input: CmsLessonUpdateInput): Promise<CmsItem>;
   createTopic(admin: AdminIdentity, courseId: string, input: CmsTopicInput): Promise<CmsTopic>;
-  /** Students see a new name when the publisher next writes the catalogue (any publish except an exam template's). */
+  /**
+   * Students see a new name when the publisher next writes the catalogue (any publish except an exam template's). `buildsOn`
+   * counts at once; without it the links stay.
+   */
   renameTopic(admin: AdminIdentity, courseId: string, topicId: string, input: CmsTopicInput): Promise<CmsTopic>;
   getItem(admin: AdminIdentity, itemId: string): Promise<CmsItem>;
   listVersions(admin: AdminIdentity, itemId: string, page: PageRequest): Promise<Page<CmsVersion>>;
@@ -178,7 +182,7 @@ interface CourseRow {
 const COURSE_COLUMNS = `c.id, c.title, c.description, c.premium, c.chapters, c.updated_at,
   (select coalesce(jsonb_agg(jsonb_build_object('lessonId', l.id, 'title', coalesce(l.title, '{"en": "", "sv": ""}')) order by l.position, l.id), '[]')
      from content.items l where l.course_id = c.id and l.item_type = 'lesson') as lessons,
-  (select coalesce(jsonb_agg(jsonb_build_object('topicId', t.id, 'title', t.title) order by t.id), '[]') from content.topics t where t.course_id = c.id) as topics,
+  (select coalesce(jsonb_agg(jsonb_build_object('topicId', t.id, 'title', t.title, 'buildsOn', t.builds_on) order by t.id), '[]') from content.topics t where t.course_id = c.id) as topics,
   exists (select 1 from content.items i where i.course_id = c.id and i.unpublished_at is null
           and (i.published_version_en is not null or i.published_version_sv is not null)) as published`;
 
@@ -237,6 +241,40 @@ async function assertCourseTopics(tx: Sql, courseId: string, topicIds: readonly 
   const known = new Set(rows.map((r) => r.id));
   const unknown = ids.filter((id) => !known.has(id));
   if (unknown.length > 0) throw problems.validationFailed(unknown.map((id) => ({ path, message: `${id} is not a topic of this course` })));
+}
+
+/**
+ * The shortest cycle that `start` is part of, from `start` back to itself; undefined when there is none. `links` holds the
+ * topics that each topic builds on, and can hold other cycles.
+ */
+export function topicCycle(links: ReadonlyMap<string, readonly string[]>, start: string): string[] | undefined {
+  const from = new Map<string, string>();
+  const queue = [start];
+  for (const id of queue) {
+    for (const next of links.get(id) ?? []) {
+      if (next === start) {
+        const path = [id, start];
+        for (let at = id; at !== start; ) path.unshift((at = from.get(at) as string));
+        return path;
+      }
+      if (from.has(next)) continue;
+      from.set(next, id);
+      queue.push(next);
+    }
+  }
+  return undefined;
+}
+
+/** A course can hold a longer cycle than an author can read. */
+const NAMES_IN_CYCLE = 10;
+
+/** Refuses links with which `topicId` would build on itself, directly or through others. */
+function assertNoCycle(topics: readonly CmsTopic[], topicId: string, path: string): void {
+  const cycle = topicCycle(new Map(topics.map((t) => [t.topicId, t.buildsOn ?? []])), topicId);
+  if (!cycle) return;
+  const names = new Map(topics.map((t) => [t.topicId, `"${t.title.sv} / ${t.title.en}"`]));
+  const shown = [...cycle.slice(0, NAMES_IN_CYCLE).map((id) => names.get(id) ?? id), ...(cycle.length > NAMES_IN_CYCLE ? ['...'] : [])];
+  throw problems.validationFailed([{ path, message: `A topic cannot build on itself, also not through others: ${shown.join(' builds on ')}` }]);
 }
 
 interface ItemRow {
@@ -767,9 +805,12 @@ async function addLesson(tx: Sql, admin: AdminIdentity, courseId: string, input:
 async function addTopic(tx: Sql, admin: AdminIdentity, courseId: string, input: CmsTopicInput): Promise<CmsTopic> {
   assertSafeContent({ title: input.title });
   await findCourse(tx, courseId);
+  // No topic builds on a new one yet, so it cannot close a cycle.
+  await assertCourseTopics(tx, courseId, input.buildsOn, 'buildsOn');
   const topicId = ulid();
-  await tx.query('insert into content.topics (id, course_id, title, created_by) values ($1, $2, $3, $4)', [topicId, courseId, input.title, admin.adminId]);
-  return { topicId, title: input.title };
+  const buildsOn = [...new Set(input.buildsOn)];
+  await tx.query('insert into content.topics (id, course_id, title, created_by, builds_on) values ($1, $2, $3, $4, $5)', [topicId, courseId, input.title, admin.adminId, buildsOn]);
+  return { topicId, title: input.title, buildsOn };
 }
 
 async function addVersion(tx: Sql, admin: AdminIdentity, itemId: string, input: CmsVersionInput): Promise<CmsVersion> {
@@ -979,21 +1020,42 @@ export function createContentAdmin(
         await assertNotImported(tx, courseId, file);
         const { topics } = await findCourse(tx, courseId);
         const newTopics: CmsTopic[] = [];
+        const topicOf = async (title: Bilingual, at: string, part = at): Promise<CmsTopic> => {
+          const found = topics[findByNames(topics.map((t) => t.title), title, at)];
+          if (found) return found;
+          const topic = await inPart(part, () => addTopic(tx, admin, courseId, { title }));
+          topics.push(topic);
+          newTopics.push(topic);
+          return topic;
+        };
         const topicIds = async (wanted: readonly Bilingual[], path: string): Promise<string[]> => {
           const ids = new Set<string>();
-          for (const [i, title] of wanted.entries()) {
-            const at = `${path}.topics.${i}`;
-            const found = topics[findByNames(topics.map((t) => t.title), title, at)];
-            const topic = found ?? (await inPart(at, () => addTopic(tx, admin, courseId, { title })));
-            if (!found) {
-              topics.push(topic);
-              newTopics.push(topic);
-            }
-            ids.add(topic.topicId);
-          }
+          for (const [i, title] of wanted.entries()) ids.add((await topicOf(title, `${path}.${i}`)).topicId);
           return [...ids];
         };
         const result: CmsImportResult = { exercises: file.exercises?.length ?? 0, examQuestions: file.examQuestions?.length ?? 0, newTopics };
+
+        const listed = new Set<string>();
+        const linked: { topicId: string; path: string }[] = [];
+        for (const [i, { title, buildsOn }] of (file.topics ?? []).entries()) {
+          const part = `topics.${i}`;
+          const topic = await topicOf(title, `${part}.title`, part);
+          if (listed.has(topic.topicId)) throw problems.validationFailed([{ path: `${part}.title`, message: `"${title.sv} / ${title.en}" is in the list more than once` }]);
+          listed.add(topic.topicId);
+          if (buildsOn === undefined) continue;
+          topic.buildsOn = await topicIds(buildsOn, `${part}.buildsOn`);
+          linked.push({ topicId: topic.topicId, path: `${part}.buildsOn` });
+        }
+        // Only once every link is known. A new cycle has an entry of the list in it; an older one elsewhere is not this file's.
+        for (const { topicId, path } of linked) assertNoCycle(topics, topicId, path);
+        if (linked.length > 0) {
+          const links = Object.fromEntries(linked.map(({ topicId }) => [topicId, topics.find((t) => t.topicId === topicId)?.buildsOn]));
+          await tx.query(
+            `update content.topics t set builds_on = array(select jsonb_array_elements_text(l.value))
+               from jsonb_each($2::jsonb) l where t.course_id = $1 and t.id = l.key`,
+            [courseId, JSON.stringify(links)],
+          );
+        }
 
         if (file.lesson) {
           const { title, chapter, versions } = file.lesson;
@@ -1010,18 +1072,18 @@ export function createContentAdmin(
           }
           for (const [i, { topics: names, ...question }] of (file.exercises ?? []).entries()) {
             const part = `exercises.${i}`;
-            const ids = await topicIds(names, part);
+            const ids = await topicIds(names, `${part}.topics`);
             await inPart(part, () => addExercise(tx, admin, courseId, { ...question, lessonId, topicIds: ids }));
           }
         }
         for (const [i, { topics: names, ...question }] of (file.examQuestions ?? []).entries()) {
           const part = `examQuestions.${i}`;
-          const ids = await topicIds(names, part);
+          const ids = await topicIds(names, `${part}.topics`);
           await inPart(part, () => addExamQuestion(tx, admin, courseId, { ...question, topicIds: ids }));
         }
         if (file.examTemplate) {
           const { topics: names, ...template } = file.examTemplate;
-          const ids = await topicIds(names ?? [], 'examTemplate');
+          const ids = await topicIds(names ?? [], 'examTemplate.topics');
           // Named, because an empty list would also draw AI-graded questions, and the tutor that grades them is off.
           const selection = { types: ['mc', 'tf', 'numeric', 'symbolic'] satisfies Question['type'][], ...(ids.length > 0 ? { topicIds: ids } : {}) };
           result.examTemplateId = (await inPart('examTemplate', () => addExamTemplate(tx, admin, courseId, { ...template, selection }))).templateId;
@@ -1073,11 +1135,23 @@ export function createContentAdmin(
       assertId(courseId);
       assertId(topicId);
       assertSafeContent({ title: input.title });
-      const { rows } = await system((tx) =>
-        tx.query('update content.topics set title = $3 where id = $2 and course_id = $1 returning id', [courseId, topicId, input.title]),
-      );
-      if (rows.length === 0) throw problems.notFound();
-      return { topicId, title: input.title };
+      const buildsOn = input.buildsOn && [...new Set(input.buildsOn)];
+      const { rows } = await system(async (tx) => {
+        if (buildsOn) {
+          // Two saves at the same time could close a cycle together.
+          await lockCourse(tx, courseId);
+          const { topics } = await findCourse(tx, courseId);
+          if (!topics.some((t) => t.topicId === topicId)) throw problems.notFound();
+          await assertCourseTopics(tx, courseId, buildsOn, 'buildsOn');
+          assertNoCycle(topics.map((t) => (t.topicId === topicId ? { topicId, title: input.title, buildsOn } : t)), topicId, 'buildsOn');
+        }
+        return tx.query<{ builds_on: string[] }>(
+          'update content.topics set title = $3, builds_on = coalesce($4, builds_on) where id = $2 and course_id = $1 returning builds_on',
+          [courseId, topicId, input.title, buildsOn ?? null],
+        );
+      });
+      if (!rows[0]) throw problems.notFound();
+      return { topicId, title: input.title, buildsOn: rows[0].builds_on };
     },
 
     async getItem(admin, itemId) {
