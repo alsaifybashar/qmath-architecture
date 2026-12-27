@@ -216,9 +216,9 @@ erasure-ledger/ entries newer than the restore point and, for each qmathUserId:
 A test covers the step order (ADR-0029 intent).
 ```
 
-**Inactivity (PRV-04, README §11.5).** The daily `profile-inactivity` job (`profile.inactivity_sweep`) works in three steps. Suspended accounts are never warned or erased by it; a suspension drops the warning, so reinstatement starts the 30 days again.
-1. It clears a warning when the student has been active since: `last_active_at` or `auth.users.last_sign_in_at` is newer than the warning.
-2. It starts an erasure for each account whose warning is 30 UTC days old and that is still inactive: the same tracker, ban and `user.deletion.requested` as above (`requestedBy: admin`), then the 7-day grace. It skips an account whose advisory lock is taken and re-checks activity under the lock.
+**Inactivity (PRV-04, README §11.5).** The daily `profile-inactivity` job (`profile.inactivity_sweep`) works in three steps. Suspended accounts are never warned or erased by it. A suspension that is still in force at a daily run drops the warning, so reinstatement then starts the 30 days again; one that ends before the next run does not (`moderate()` in profile does not clear the column).
+1. It clears a warning when the student has been active since (`last_active_at` or `auth.users.last_sign_in_at` is newer than the warning), when the account is suspended, or when an erasure is open, so that a cancelled erasure cannot restart from the old warning.
+2. It starts an erasure for each account whose warning is 30 UTC days old and that is still inactive: the same tracker, ban and `user.deletion.requested` as above (`requestedBy: admin`), then the 7-day grace. It locks the account (advisory lock, then its Auth row, then its profile row), skips it without waiting when one is taken, and re-checks activity under the locks.
 3. It warns each account with no activity for 24 months and no open erasure: it sets `inactivity_warned_at` and emits `user.inactivity.warned {userId, erasureStartsAt}`. `erasureStartsAt` is the start of the UTC day 30 days after the warning; notifications turns the event into one email and one inbox message that name that date.
 The erasure starts even if the warning email bounced or was dead-lettered. Support can cancel a started erasure as usual; the account is warned again after the next daily run if it is still inactive.
 

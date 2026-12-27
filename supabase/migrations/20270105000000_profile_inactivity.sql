@@ -35,11 +35,13 @@ begin
   warned := 0;
   erasures := 0;
 
-  -- Activity cancels a warning; a suspension drops it, so reinstatement starts the 30 days again.
-  update profile.users set inactivity_warned_at = null
-  where inactivity_warned_at is not null and (status <> 'active' or profile.active_since(user_id, inactivity_warned_at));
+  -- Step 1 (events.md §6.1): activity cancels a warning. So does a suspension in force at this run, so reinstatement starts the
+  -- 30 days again, and so does an open erasure: if that one is cancelled later, the old warning must not erase the account.
+  update profile.users u set inactivity_warned_at = null
+  where inactivity_warned_at is not null and (status <> 'active' or profile.active_since(user_id, inactivity_warned_at)
+    or exists (select 1 from profile.dsr d where d.user_id = u.user_id and d.kind = 'erasure' and d.status in ('GRACE', 'IN_PROGRESS')));
 
-  -- Step 2: counted by UTC date, so the daily run never starts a day late.
+  -- Step 2: start the erasure. Counted by UTC date, so the daily run never starts a day late.
   for r in
     select u.user_id, u.tenant_id from profile.users u
     where u.inactivity_warned_at is not null and u.status = 'active'
@@ -50,8 +52,13 @@ begin
     limit p_limit
   loop
     continue when not pg_try_advisory_xact_lock(hashtextextended('profile-dsr:' || r.user_id, 0));
-    -- A sign-in does not take the advisory lock; this row lock makes one that commits later wait, and the check below sees one that committed.
-    perform 1 from auth.users a join profile.identity_map m on m.auth_user_id = a.id where m.user_id = r.user_id for update of a;
+    -- Lock order: advisory lock, Auth row, profile row (the other way round can deadlock). A sign-in writes the Auth row and a token
+    -- refresh writes the profile row, so holding both makes any that commits later wait and lets the check below see any that committed.
+    -- A row that is taken is skipped, never waited for: the next run picks the user up.
+    perform 1 from auth.users a join profile.identity_map m on m.auth_user_id = a.id where m.user_id = r.user_id for no key update of a skip locked;
+    continue when not found and exists (select 1 from auth.users a join profile.identity_map m on m.auth_user_id = a.id where m.user_id = r.user_id);
+    perform 1 from profile.users where user_id = r.user_id for no key update skip locked;
+    continue when not found;
     continue when not exists (
       select 1 from profile.users u
       where u.user_id = r.user_id and u.status = 'active' and u.inactivity_warned_at is not null
@@ -79,7 +86,7 @@ begin
     erasures := erasures + 1;
   end loop;
 
-  -- Step 1: the filters sit in the candidate query, so rows that cannot be warned never fill the limit.
+  -- Step 3: warn. The filters sit in the candidate query, so rows that cannot be warned never fill the limit.
   for r in
     select u.user_id, u.tenant_id from profile.users u
     where u.inactivity_warned_at is null and u.status = 'active' and u.last_active_at < now() - interval '24 months'

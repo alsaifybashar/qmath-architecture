@@ -1,7 +1,7 @@
 -- XCT-02: every period in the README retention schedule (§11.5) has a scheduled purge job that enforces it.
 -- Each check runs the job's own cron command, so a missing, renamed or inactive job fails here. S3 and logs: docs/operations/retention.md.
 begin;
-select plan(36);
+select plan(38);
 
 create function pg_temp.run_job(p_job text) returns void language plpgsql as $$
 declare
@@ -82,6 +82,23 @@ update profile.users set inactivity_warned_at = now() - interval '31 days' where
 select pg_temp.run_job('profile-inactivity');
 select results_eq($$select user_id from profile.dsr where user_id in ('01JXCT0300000000000000VSRA', '01JXCT0300000000000000VSRE') and kind = 'erasure' order by 1$$, $$values ('01JXCT0300000000000000VSRA')$$,
   'inactivity: the account that was active again after its warning is not erased; the one that stayed inactive is');
+
+-- An open erasure drops the warning, so a later cancel cannot erase from it (P). With a limit of 1, an Auth-signed-in account that
+-- sorts first (Q) must not keep the due account behind it (R) from being warned.
+insert into profile.identity_map (auth_user_id, user_id) values
+  ('00000000-0000-4000-8000-0000000c7a0d', '01JXCT0300000000000000VSRP'), ('00000000-0000-4000-8000-0000000c7a0e', '01JXCT0300000000000000VSRQ'),
+  ('00000000-0000-4000-8000-0000000c7a0f', '01JXCT0300000000000000VSRR');
+insert into auth.users (id, last_sign_in_at) values ('00000000-0000-4000-8000-0000000c7a0e', now() - interval '1 day');
+insert into profile.users (user_id, last_active_at, inactivity_warned_at) values
+  ('01JXCT0300000000000000VSRP', now() - interval '25 months', now() - interval '28 days'),
+  ('01JXCT0300000000000000VSRQ', now() - interval '40 months', null),
+  ('01JXCT0300000000000000VSRR', now() - interval '26 months', null);
+insert into profile.dsr (request_id, user_id, kind, status, requested_by, execute_at, participants)
+values ('01JXCT0300000000000000DSRP', '01JXCT0300000000000000VSRP', 'erasure', 'GRACE', 'admin', now() + interval '7 days', '{content}');
+select profile.inactivity_sweep(1);
+select is((select inactivity_warned_at from profile.users where user_id = '01JXCT0300000000000000VSRP'), null, 'inactivity: an open erasure drops the pending warning');
+select results_eq($$select user_id from profile.users where user_id in ('01JXCT0300000000000000VSRQ', '01JXCT0300000000000000VSRR') and inactivity_warned_at is not null$$,
+  $$values ('01JXCT0300000000000000VSRR')$$, 'inactivity: an account that cannot be warned does not use up the limit');
 
 -- Completed planner items: 12 months.
 insert into planner.items (item_id, user_id, type, title, due_at, completed_at, created_at) values

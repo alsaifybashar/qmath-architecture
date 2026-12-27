@@ -87,6 +87,39 @@ describe.skipIf(url === undefined)('profile-inactivity and a request in flight',
   });
 });
 
+describe.skipIf(url === undefined)('profile-inactivity and a sign-in in flight', () => {
+  it('skips an account whose Auth row is locked, without waiting, and erases it on the next run', async () => {
+    const owner = new pg.Client({ connectionString: url });
+    const other = new pg.Client({ connectionString: url });
+    await Promise.all([owner.connect(), other.connect()]);
+    const uid = '01JTESTVSER1NACT1VE000000D';
+    let authId: string | undefined;
+    const erasure = async () => (await owner.query(`select 1 from profile.dsr where user_id = $1`, [uid])).rowCount;
+    try {
+      authId = (await owner.query<{ id: string }>(`insert into auth.users (id, email) values (gen_random_uuid(), 'inactivity-lock@example.invalid') returning id`)).rows[0]?.id;
+      await owner.query(`insert into profile.identity_map (auth_user_id, user_id) values ($1, $2)`, [authId, uid]);
+      await owner.query(`insert into profile.users (user_id, last_active_at, inactivity_warned_at) values ($1, now() - interval '25 months', now() - interval '31 days')`, [uid]);
+      await owner.query(`set statement_timeout = '10s'`);
+      await other.query('begin');
+      await other.query('select 1 from auth.users where id = $1 for update', [authId]);
+      await owner.query('select * from profile.inactivity_sweep()');
+      expect(await erasure()).toBe(0);
+      await other.query('rollback');
+      await owner.query('select * from profile.inactivity_sweep()');
+      expect(await erasure()).toBe(1);
+    } finally {
+      await other.query('rollback').catch(() => undefined);
+      await owner.query('reset statement_timeout');
+      await owner.query(`delete from profile.outbox where envelope -> 'data' ->> 'userId' = $1`, [uid]);
+      await owner.query(`delete from profile.dsr where user_id = $1`, [uid]);
+      await owner.query(`delete from profile.users where user_id = $1`, [uid]);
+      await owner.query(`delete from profile.identity_map where user_id = $1`, [uid]);
+      if (authId) await owner.query(`delete from auth.users where id = $1`, [authId]);
+      await Promise.all([owner.end(), other.end()]);
+    }
+  });
+});
+
 describe.skipIf(url === undefined)('gdpr-tracker-check against Postgres', () => {
   it('times a stuck erasure from its start, not from the last acknowledgement', async () => {
     const owner = new pg.Client({ connectionString: url });
