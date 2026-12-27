@@ -166,13 +166,21 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
       // Other rows of a shared local database would count too.
       await owner.query("select set_config('qm.actor', 'system', true)");
       await owner.query('delete from exams.exercise_attempts');
-      const answered = (status: string, draw: number | null) =>
-        owner.query("insert into exams.exercise_attempts (attempt_id, user_id, exercise_id, question_version, answer, status, draw) values ($1, $2, $3, 1, '1', $4, $5)", [ulid(), ulid(), exercise.itemId, status, draw]);
-      await answered('GRADED', 1);
+      const ordinary = ulid();
+      for (const [itemId, vars] of [[exercise.itemId, variables], [ordinary, null]] as const) {
+        await owner.query(
+          `insert into exams.question_bank (item_id, item_type, question_id, version, type, stem, answer_key, variables, published_at) values ($1, 'exercise', $2, 1, 'numeric', '{"en": "", "sv": ""}', '1', $3, now())`,
+          [itemId, ulid(), vars && JSON.stringify(vars)],
+        );
+      }
+      const answered = (status: string, draw: number | null, exerciseId: string) =>
+        owner.query("insert into exams.exercise_attempts (attempt_id, user_id, exercise_id, question_version, answer, status, draw) values ($1, $2, $3, 1, '1', $4, $5)", [ulid(), ulid(), exerciseId, status, draw]);
+      await answered('GRADED', 1, exercise.itemId);
+      await answered('GRADING_DEFERRED', null, ordinary);
       expect(await rows(waiting)).toEqual([]);
-      // One from before the exercise got random numbers counts too.
-      await answered('GRADING_DEFERRED', null);
-      await answered('GRADING_DEFERRED', 2);
+      // From before the exercise got random numbers, and from before it lost them.
+      await answered('GRADING_DEFERRED', null, exercise.itemId);
+      await answered('GRADING_DEFERRED', 2, ordinary);
       expect(await rows(waiting)).toEqual([{ answers: '2', oldest: expect.anything() }]);
 
       await owner.query('delete from exams.attempts');

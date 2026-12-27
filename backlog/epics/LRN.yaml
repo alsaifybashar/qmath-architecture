@@ -278,6 +278,7 @@ tasks:
       - "apps/admin/app/(app)/(console)/content/**"
       - apps/web/features/exercises/**
       - docs/operations/authoring-guide.md
+      - docs/operations/authoring-random-numbers.md
       - docs/operations/sample-course/**
       - supabase/migrations/*_content_*hint*.sql
       - supabase/tests/content/**
