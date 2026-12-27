@@ -34,10 +34,11 @@ describe('examsPrivacy', () => {
     expect(calls.map((c) => c.text).join('\n')).not.toContain('ai_feedback');
   });
 
-  it('exports the question text of an item, and nothing else that the item keeps (LRN-04a)', async () => {
+  it('exports the question text of an answer, and never its key or solution (LRN-04a, LRN-04c)', async () => {
     const { tx, calls } = recorder();
     await examsPrivacy.export(tx, USER);
-    expect(calls.map((c) => c.text).join('\n').match(/params.*?,/g)).toEqual(["params -> 'stem' as question,"]);
+    expect(calls.map((c) => c.text).join('\n').match(/params.*?,/g)).toEqual(["params -> 'stem' as question,", "params -> 'stem' as question,"]);
+    expect(calls.find((c) => c.text.includes('idempotency_keys'))?.text).toContain("result #- '{body,solution}'");
   });
 
   it('propagates a database failure so the message is retried', async () => {
