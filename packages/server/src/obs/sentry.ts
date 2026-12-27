@@ -97,7 +97,7 @@ function stripQuery(url: string): string {
 const TRACE_VALUE = /^(?:[0-9a-f]{32}|\d+(?:\.\d+)?|true|false)$/;
 const CORRELATION_ID = /^[\w.-]{8,64}$/;
 /** A fixed word, a version, or a route parameter such as `[courseId]` or `(app)`. Any other segment can be an ID or a secret. */
-const FIXED_SEGMENT = /^(?:[a-z][a-z-]{0,39}|v\d|\[{1,2}[\w.-]+\]{1,2}|\([\w-]+\))?$/;
+const FIXED_SEGMENT = /^(?:[a-z][a-z-]{0,39}|v\d|\[{1,2}[\w.-]+\]{1,2}|\([\w-]+\)|_error|_not-found)?$/;
 /** Up to the next space: a URL can hold quotes and brackets, so stopping at one would let the rest through. */
 const URL_OR_PATH = /(?:\b[a-z][a-z0-9+.-]{0,20}:\/\/|(?<!\w)\/)\S*/gi;
 const URL_START = /[a-z][a-z0-9+.-]{0,20}:\/\/|\//i;
@@ -105,7 +105,7 @@ const ULID_OR_UUID = /(?<![0-9a-z])(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{8}(?:-[0-9
 /** `cus_NffrFeUfNV2Hib`, but not `exercise_attempts`. */
 const PREFIXED_ID = /(?<![A-Za-z])[a-z]{2,8}_(?:(?:test|live)_)?(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{10,}/g;
 /** IPv6 needs `::` or all eight groups, so a time such as `12:30:45:123` stays. */
-const IP = /(?<![0-9a-z:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?=:*[0-9a-f])[0-9a-f:]{0,40}::[0-9a-f:]{0,40}(?:\.\d{1,3}){0,3})(?![0-9a-z:])|(?<!\d)\d{1,3}(?:\.\d{1,3}){3}(?!\d)/gi;
+const IP = /(?<![0-9a-z:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}(?::\d{1,5})?|(?=:*[0-9a-f])[0-9a-f:]{0,40}::[0-9a-f:]{0,40}(?:(?:\.\d{1,3}){3}(?::\d{1,5})?)?)(?!:?[0-9a-z])|(?<!\d)\d{1,3}(?:\.\d{1,3}){3}(?!\d)/gi;
 
 /** `https://user:pass@host/v1/customers/cus_1?email=x` becomes `https://host/v1/customers/[id]`. */
 function safeUrl(url: string): string {
@@ -124,7 +124,10 @@ const safeText = (value: string): string => mask(value.replace(URL_OR_PATH, safe
 /** A URL, a route, or a name that ends in one, such as `GET /en/x`: everything from the first slash on is the URL. */
 function safeName(value: string): string {
   const start = value.search(URL_START);
-  return start === -1 ? mask(value) : mask(value.slice(0, start) + safeUrl(value.slice(start)));
+  if (start === -1) return mask(value);
+  // Next.js also quotes the route: `resolve page server component "/[locale]"`.
+  const quote = value[start - 1] === '"' && value.endsWith('"') ? '"' : '';
+  return mask(value.slice(0, start) + safeUrl(value.slice(start, value.length - quote.length)) + quote);
 }
 
 const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null;
@@ -177,8 +180,9 @@ export function scrubSentryEvent<T extends SentryEventLike>(event: T): T {
   if (event.transaction !== undefined) out['transaction'] = safeName(event.transaction);
   if (event.request) {
     const { nextjs, trace } = contexts ?? {};
-    const route = pick(nextjs, ['router_path'])['router_path'] ?? pick(pick(trace, ['data'])['data'], ['http.route'])['http.route'];
-    // The route of Next.js, where it is known, has no value from the visitor in it at all.
+    const routes = [pick(nextjs, ['router_path'])['router_path'], pick(pick(trace, ['data'])['data'], ['http.route'])['http.route']];
+    // The route of Next.js has no value from the visitor in it. `/_error` hides the page that failed, and the middleware has a name there.
+    const route = routes.find((path) => typeof path === 'string' && path.startsWith('/') && path !== '/_error');
     const url = event.request.url === undefined ? undefined : (route ?? event.request.url);
     out['request'] = cleanFields({ ...event.request, url }, ['method', 'url'], safeName);
   }

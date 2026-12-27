@@ -114,6 +114,15 @@ describe('scrubSentryEvent text and paths', () => {
     expect([text(ip), text(`from ${ip}, port 1`), text(`[${ip}]:443`), text(`ip_${ip}`)]).toEqual(['[ip]', 'from [ip], port 1', '[[ip]]:443', 'ip_[ip]']);
   });
 
+  it.each([
+    ['connect ECONNREFUSED ::ffff:9.8.7.6:443', 'connect ECONNREFUSED [ip]'],
+    ['2a02:1:2:3:4:5:6:7:443', '[ip]'],
+    ['2a02:1:2:3:4:5:6:7: refused', '[ip]: refused'],
+    ['9.8.7.6:443', '[ip]:443'],
+    ['[2a02::1]:443', '[[ip]]:443'],
+    ['2a02::1:443', '[ip]'],
+  ])('masks the whole address in %s', (from, to) => expect(text(from)).toBe(to));
+
   it.each(['12:30:45', '12:30:45:123', '2026-12-27T12:30:45Z', '1.2.3', 'std::sort', "'a'::text", 'a :: b', '00:1b:44:11:3a:b7'])('keeps %s, which is no address', (value) => {
     expect(text(value)).toBe(value);
   });
@@ -145,6 +154,23 @@ describe('scrubSentryEvent text and paths', () => {
     expect(scrubSentryEvent({ request, contexts: { nextjs: { router_path: '/[locale]/people/[name]' } } }).request?.url).toBe('/[locale]/people/[name]');
     expect(scrubSentryEvent({ request, contexts: { trace: { data: { 'http.route': '/[locale]/people/[name]' } } } }).request?.url).toBe('/[locale]/people/[name]');
   });
+
+  it('keeps the page that failed when the route is the error page or the name of the middleware', () => {
+    const request = { url: 'https://qmath.example/en/courses/01JDEVSEED0C0VRSE000000000?s=SECRET' };
+    for (const route of ['/_error', 'middleware GET /en/act']) {
+      const out = scrubSentryEvent({ request, contexts: { trace: { data: { 'http.route': route } } } });
+      expect(out.request?.url).toBe('https://qmath.example/en/courses/[id]');
+      expect(out.contexts).toEqual({ trace: { data: { 'http.route': route } } });
+    }
+    expect(scrubSentryEvent({ transaction: 'GET /_not-found' }).transaction).toBe('GET /_not-found');
+  });
+
+  it.each([
+    ['resolve page server component "/en/people/[name]"', 'resolve page server component "/en/people/[name]"'],
+    ['resolve page server component "/en/people/O\'SECRET"', 'resolve page server component "/en/people/[id]"'],
+    ['component "/en/people/a"SECRET"', 'component "/en/people/[id]"'],
+    ['component "/en/people" SECRET', 'component "/en/[id]'],
+  ])('keeps the closing quote of a quoted route: %s', (from, to) => expect(scrubSentryEvent({ transaction: from }).transaction).toBe(to));
 
   it('drops a correlation ID that the middleware would refuse, from the tag and from the header', () => {
     const ids = (tag: string, header: string) => scrubSentryEvent({ tags: { correlationId: tag }, request: { headers: { 'x-correlation-id': header } } }).tags?.['correlationId'];
