@@ -69,6 +69,7 @@ export function notificationsEventHandlers(deps: { notify: Notify; writeExportPa
     'user.deletion.requested': erasure('requested'),
     'user.deletion.cancelled': erasure('cancelled'),
     'user.export.ready': notify(null),
+    'user.inactivity.warned': notify(null),
     'planner.reminder.due': (event, ctx) => notify<'planner.reminder.due'>(event.data.kind === 'digest' ? 'digest' : 'reminders')(event, ctx),
     'study.streak.at-risk': notify('reminders'),
     // The subscription already filters to data.final = true; a provisional result must never reach the student.

@@ -11,6 +11,7 @@ export type NotifiedType =
   | 'user.deletion.requested'
   | 'user.deletion.cancelled'
   | 'user.export.ready'
+  | 'user.inactivity.warned'
   | 'planner.reminder.due'
   | 'study.streak.at-risk'
   | 'exam.graded'
@@ -94,6 +95,20 @@ export const templates: Templates = {
     inbox: 'product',
     email: true,
   }),
+  // Says what happens and how to stop it, with no data about the student. Any sign-in or activity cancels the plan.
+  'user.inactivity.warned': (d) => {
+    const at = dates(d.erasureStartsAt);
+    return {
+      title: { en: 'Sign in to keep your Formla account', sv: 'Logga in för att behålla ditt Formla-konto' },
+      body: {
+        en: `You have not used Formla for 24 months. If you do not sign in before ${at.en}, we start deleting your account and your data.`,
+        sv: `Du har inte använt Formla på 24 månader. Om du inte loggar in före ${at.sv} börjar vi radera ditt konto och dina data.`,
+      },
+      inbox: 'product',
+      link: '/courses',
+      email: true,
+    };
+  },
   'planner.reminder.due': (d) => {
     const at = dates(d.dueAt);
     const digest = d.kind === 'digest';

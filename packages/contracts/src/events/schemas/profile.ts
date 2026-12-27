@@ -101,4 +101,8 @@ export const profileEvents = defineEvents({
     sources: ['profile'],
     data: z.strictObject({ exportRequestId: opaqueId, userId, expiresAt: timestamp }),
   },
+  'user.inactivity.warned': {
+    sources: ['profile'],
+    data: z.strictObject({ userId, erasureStartsAt: timestamp }),
+  },
 });

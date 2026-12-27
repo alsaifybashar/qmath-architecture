@@ -1,6 +1,7 @@
 import { assertPublishable } from '@qmath/events';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
+import { GDPR_PARTICIPANT_MODULES } from '@qmath/contracts/events';
 import { createModuleDb } from '../../src/db.js';
 import { checkTrackers, s3ExportStore, type TrackerAlert } from '../../src/profile/gdpr-orchestrator/index.js';
 
@@ -27,6 +28,34 @@ describe.skipIf(url === undefined)('erasure-execute against Postgres', () => {
         requestedBy: 'admin',
         requestedAt: '2026-12-04T10:00:00Z',
       });
+    } finally {
+      await client.query('rollback');
+      await client.end();
+    }
+  });
+});
+
+describe.skipIf(url === undefined)('profile-inactivity against Postgres', () => {
+  it('warns first, then starts the erasure with envelopes that pass the publisher contract', async () => {
+    const client = new pg.Client({ connectionString: url });
+    await client.connect();
+    const warned = '01JTESTVSER1NACT1VE000000A';
+    const due = '01JTESTVSER1NACT1VE000000B';
+    try {
+      await client.query('begin');
+      await client.query(`insert into profile.identity_map (auth_user_id, user_id) values
+        ('00000000-0000-4000-8000-00000000ac01', $1), ('00000000-0000-4000-8000-00000000ac02', $2)`, [warned, due]);
+      await client.query(`insert into profile.users (user_id, last_active_at, inactivity_warned_at) values
+        ($1, now() - interval '25 months', null), ($2, now() - interval '25 months', now() - interval '31 days')`, [warned, due]);
+      await client.query('select profile.inactivity_sweep()');
+      const out = async (type: string, user: string) =>
+        (await client.query<{ envelope: unknown }>(
+          `select envelope from profile.outbox where detail_type = $1 and envelope -> 'data' ->> 'userId' = $2`, [type, user])).rows;
+      expect(assertPublishable('profile', (await out('user.inactivity.warned', warned))[0]?.envelope).data).toMatchObject({ userId: warned });
+      const request = assertPublishable('profile', (await out('user.deletion.requested', due))[0]?.envelope);
+      expect(request.data).toMatchObject({ userId: due, requestedBy: 'admin' });
+      const { rows } = await client.query<{ participants: string[] }>(`select participants from profile.dsr where user_id = $1`, [due]);
+      expect(rows[0]?.participants).toEqual([...GDPR_PARTICIPANT_MODULES]);
     } finally {
       await client.query('rollback');
       await client.end();

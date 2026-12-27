@@ -48,7 +48,7 @@ describe('producer/consumer matrix', () => {
 
   it('matches the section 5 rows', () => {
     expect(MODULE_EVENT_MATRIX.profile.publishes.every((t: DetailType) => t.startsWith('user.'))).toBe(true);
-    expect(MODULE_EVENT_MATRIX.profile.publishes).toHaveLength(11);
+    expect(MODULE_EVENT_MATRIX.profile.publishes).toHaveLength(12);
     expect(MODULE_EVENT_MATRIX.profile.consumes).toEqual([
       'subscription.changed',
       'gdpr.erasure.completed',
