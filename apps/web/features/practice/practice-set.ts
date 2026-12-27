@@ -9,9 +9,24 @@ const POOL = 50;
 
 type Pick = AdaptiveComponents['schemas']['PracticeSet'];
 
+/** How long a page waits for its exercises before it offers "Try again". */
+export const READ_MS = 10_000;
+
+/** `withRetry`, but without a wait once `signal` has aborted. */
+export const retryUntil = <T>(signal: AbortSignal, request: (init: RequestInit) => Promise<ApiResult<T>>) =>
+  withRetry(
+    () => request({ signal }),
+    (ms) =>
+      new Promise((resolve) => {
+        if (signal.aborted) return resolve();
+        setTimeout(resolve, ms);
+        signal.addEventListener('abort', () => resolve(), { once: true });
+      }),
+  );
+
 export const practiceApi = {
-  pick: (courseId: string, topicId: string | undefined) =>
-    call<Pick>('/adaptive/v1/practice-sets', { method: 'POST', body: JSON.stringify({ courseId, ...(topicId === undefined ? {} : { topicId }), size: POOL, focus: 'weak' }) }),
+  pick: (courseId: string, topicId: string | undefined, init: RequestInit = {}) =>
+    call<Pick>('/adaptive/v1/practice-sets', { ...init, method: 'POST', body: JSON.stringify({ courseId, ...(topicId === undefined ? {} : { topicId }), size: POOL, focus: 'weak' }) }),
   exercises: (ids: readonly string[], init: RequestInit = {}) => call<ContentComponents['schemas']['ExerciseList']>(`/content/v1/exercises?ids=${ids.map(encodeURIComponent).join(',')}`, init),
 };
 
@@ -21,7 +36,7 @@ export interface SavedSet {
   results: Record<string, Attempt>;
   /** The student had attempted every exercise in it before. */
   repeats: boolean;
-  /** When each exercise last had a wrong answer. A later right answer does not undo it, as the solution was on screen. */
+  /** When each exercise last had a wrong answer. A later right answer does not undo it, as the student could open the solution. */
   wrong?: Record<string, string>;
   /** Answers still being graded when the student answered the same exercise again. Each counts for the review too. */
   waiting?: Attempt[];
@@ -94,20 +109,31 @@ const isGraded = (a: Attempt) => a.status === 'GRADED' || a.status === 'UNDETERM
 /** Less than half of the points, as the adaptive module counts it; an unreadable answer has none. */
 const isWrong = (a: Attempt) => isGraded(a) && (a.maxScore ? (a.score ?? 0) / a.maxScore < 0.5 : !a.correct);
 
-/** Takes in a new answer, or the grade of an earlier one. The grade of an answer that a newer one replaced can only make the exercise wrong. */
-export function withAnswer(set: SavedSet, a: Attempt): SavedSet {
-  const id = a.exerciseId;
-  const before = set.results[id];
-  const replaced = set.waiting?.some((w) => w.attemptId === a.attemptId) ?? false;
-  const waiting = [...(set.waiting ?? []), ...(before && !replaced && isGrading(before.status) ? [before] : [])].filter((w) => w.attemptId !== a.attemptId);
-  const last = set.wrong?.[id];
-  return {
-    ...set,
-    waiting,
-    results: replaced ? set.results : { ...set.results, [id]: a },
-    ...(isWrong(a) ? { wrong: { ...set.wrong, [id]: last !== undefined && last > a.submittedAt ? last : a.submittedAt } } : {}),
-  };
+function withWrong(set: SavedSet, a: Attempt): SavedSet {
+  if (!isWrong(a)) return set;
+  const last = set.wrong?.[a.exerciseId];
+  return { ...set, wrong: { ...set.wrong, [a.exerciseId]: last !== undefined && last > a.submittedAt ? last : a.submittedAt } };
 }
+
+/** Takes in a new answer of the student. One that it replaces waits for its grade. */
+export function withAnswer(set: SavedSet, a: Attempt): SavedSet {
+  const before = set.results[a.exerciseId];
+  const waiting = [...(set.waiting ?? []), ...(before && isGrading(before.status) ? [before] : [])];
+  return withWrong({ ...set, waiting, results: { ...set.results, [a.exerciseId]: a } }, a);
+}
+
+/**
+ * Takes in a grade that was asked for. That of an answer that a newer one replaced can only make the exercise wrong. Any other is
+ * no news: another tab has taken it in already, and the student has answered again since.
+ */
+export function withGrade(set: SavedSet, a: Attempt): SavedSet {
+  const waiting = set.waiting?.filter((w) => w.attemptId !== a.attemptId) ?? [];
+  if (waiting.length < (set.waiting?.length ?? 0)) return withWrong({ ...set, waiting }, a);
+  return set.results[a.exerciseId]?.attemptId === a.attemptId ? withWrong({ ...set, results: { ...set.results, [a.exerciseId]: a } }, a) : set;
+}
+
+/** Every answer without a grade, a replaced one too: the review counts each. */
+export const ungraded = ({ results, waiting = [] }: SavedSet): Attempt[] => [...waiting, ...Object.values(results).filter((a) => isGrading(a.status))].filter((a) => a.attemptId !== '');
 
 export interface Summary {
   right: number;
@@ -143,8 +169,8 @@ export function summarise(ids: readonly string[], set: SavedSet): Summary | unde
  * A new set: exercises the student has not attempted first. Those of the `previous` set come last when they were answered, and
  * else after the others of their group, so that a new set does not show the same ones again.
  */
-export async function newSet(courseId: string, topicId: string | undefined, previous: SavedSet | undefined, api = practiceApi): Promise<ApiResult<PracticeSet>> {
-  const picked = await withRetry(() => api.pick(courseId, topicId));
+export async function newSet(courseId: string, topicId: string | undefined, previous: SavedSet | undefined, api = practiceApi, limit = AbortSignal.timeout(READ_MS)): Promise<ApiResult<PracticeSet>> {
+  const picked = await retryUntil(limit, (init) => api.pick(courseId, topicId, init));
   if (!picked.ok) return picked;
   const { itemIds, unattemptedCount } = picked.body;
   // An attempt reaches the adaptive module some seconds later; this device already knows its own.
@@ -152,19 +178,20 @@ export async function newSet(courseId: string, topicId: string | undefined, prev
   const fresh = new Set(itemIds.slice(0, unattemptedCount).filter((id) => !done.has(id)));
   const shown = new Set(previous?.exerciseIds);
   const rank = (id: string) => (done.has(id) ? 4 : (fresh.has(id) ? 0 : 2) + Number(shown.has(id)));
-  const read = itemIds.length === 0 ? undefined : await withRetry(() => api.exercises([...itemIds].sort((a, b) => rank(a) - rank(b))));
+  const read = itemIds.length === 0 ? undefined : await retryUntil(limit, (init) => api.exercises([...itemIds].sort((a, b) => rank(a) - rank(b)), init));
   if (read && !read.ok) return read;
   const exercises = read?.body.items.slice(0, SET_SIZE) ?? [];
   const exerciseIds = exercises.map((e) => e.exerciseId);
   return { ok: true, status: 200, body: { exercises, saved: { exerciseIds, results: {}, repeats: !exerciseIds.some((id) => fresh.has(id)) } } };
 }
 
-/** The saved set while an exercise in it is still unanswered, else a new one. */
+/** The saved set while an exercise in it is still unanswered, else a new one. One limit for both, so the student waits no longer. */
 export async function openSet(courseId: string, topicId: string | undefined, saved: SavedSet | undefined, api = practiceApi): Promise<ApiResult<PracticeSet>> {
+  const limit = AbortSignal.timeout(READ_MS);
   if (saved?.exerciseIds.some((id) => !saved.results[id])) {
-    const read = await withRetry(() => api.exercises(saved.exerciseIds));
+    const read = await retryUntil(limit, (init) => api.exercises(saved.exerciseIds, init));
     if (!read.ok) return read;
     if (read.body.items.some((e) => !saved.results[e.exerciseId])) return { ok: true, status: 200, body: { exercises: read.body.items, saved } };
   }
-  return newSet(courseId, topicId, saved, api);
+  return newSet(courseId, topicId, saved, api, limit);
 }

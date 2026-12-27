@@ -9,7 +9,7 @@ import { clearAllLocal } from '../exams/answers';
 import type { ApiResult } from '../exams/api';
 import type { Attempt } from '../exercises/api';
 import { practiceMessages } from './messages';
-import { SET_SIZE, clearOthers, loadSaved, newSet, openSet, save, summarise, withAnswer, type PracticeSet, type SavedSet } from './practice-set';
+import { SET_SIZE, clearOthers, loadSaved, newSet, openSet, save, summarise, withAnswer, withGrade, type PracticeSet, type SavedSet } from './practice-set';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/en/practice/C/T',
@@ -180,7 +180,7 @@ describe('summarise', () => {
     const first = answer('A', { attemptId: 'P', status: 'GRADING_DEFERRED', submittedAt: '2026-12-26T09:00:00Z' });
     const both = after(first, answer('A', right));
     expect(summarise(['A'], both)).toMatchObject({ right: 0, graded: 0, grading: 1, wrong: new Map() });
-    const graded = (a: Partial<Attempt>) => withAnswer(both, { ...first, status: 'GRADED', ...a });
+    const graded = (a: Partial<Attempt>) => withGrade(both, { ...first, status: 'GRADED', ...a });
     expect(graded({ correct: false }).results['A']).toMatchObject(right);
     expect(summarise(['A'], graded({ correct: false }))).toMatchObject({ right: 0, graded: 1, grading: 0, wrong: new Map([['A', first.submittedAt]]), retried: true });
     expect(summarise(['A'], graded({ correct: true }))).toMatchObject({ right: 1, graded: 1, grading: 0, wrong: new Map() });
@@ -188,7 +188,23 @@ describe('summarise', () => {
     // Already wrong: the first grade changes nothing, and the later date stays.
     const wrongAgain = after(first, answer('A', {}));
     expect(summarise(['A'], wrongAgain)).toMatchObject({ right: 0, graded: 1, grading: 0 });
-    expect(withAnswer(wrongAgain, { ...first, status: 'GRADED', correct: false }).wrong).toEqual({ A: result('A').submittedAt });
+    expect(withGrade(wrongAgain, { ...first, status: 'GRADED', correct: false }).wrong).toEqual({ A: result('A').submittedAt });
+  });
+
+  it('never replaces a newer answer with the grade of an older one, and always takes in an answer of the student', () => {
+    const first = answer('A', { attemptId: 'P', status: 'GRADING_AI' });
+    const late = { ...first, status: 'GRADED' as const, correct: false };
+    // Graded in this tab, then answered again. The other tab gets the same grade later.
+    const again = withAnswer(withGrade(after(first), late), answer('A', { attemptId: '', ...right }));
+    expect(withGrade(again, late)).toBe(again);
+    // Answered again while it waits: the grade counts once.
+    const waits = after(first, answer('A', { attemptId: '', ...right }));
+    const once = withGrade(waits, late);
+    expect(once).toMatchObject({ waiting: [], results: { A: right }, wrong: { A: first.submittedAt } });
+    expect(withGrade(once, late)).toBe(once);
+    // An answer without an ID is the student's own, whatever is there.
+    expect(withAnswer(again, answer('A', { attemptId: '', correct: false })).results['A']?.correct).toBe(false);
+    expect(withGrade(after(), late).results).toEqual({});
   });
 
   it('keeps an answer wrong after a later right one', () => {

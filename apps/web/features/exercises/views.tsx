@@ -53,10 +53,12 @@ interface ItemProps {
   locale: Locale;
   m: ExerciseMessages;
   latest: Attempt | undefined;
+  /** Asks again for the grade each time it changes, when the answer has none. */
+  askAgain?: number;
   onShown?: (shown: Shown) => void;
 }
 
-export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, onShown }: ItemProps) {
+export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, askAgain = 0, onShown }: ItemProps) {
   const e = examMessages(locale);
   // The unsent answer is kept on this device, so a reload loses nothing (README §9).
   const { id: owner, since = 0 } = student ?? {};
@@ -106,6 +108,10 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     setCheck((c) => ({ shown: resumed.shown, stillGrading: resumed.stillGrading, resumed: true, open: c.open || opensAtOnce(exercise, c.shown) }));
     if (resumed.poll !== undefined) follow(resumed.poll);
   }, [latest]);
+
+  useEffect(() => {
+    if (askAgain > 0 && check.shown?.attemptId && isGrading(check.shown.status)) follow(check.shown.attemptId);
+  }, [askAgain]);
 
   const unreadable = (d: Draft) => notSavedReason(exercise.type, d, false, false) === 'unreadable';
 

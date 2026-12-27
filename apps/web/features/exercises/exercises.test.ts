@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import type { ApiResult } from '../exams/api';
 import { examMessages } from '../exams/messages';
-import { call, latestAttempts, pollAttempt, resume, shownOf, withRetry, type Attempt } from './api';
+import { call, latestAttempts, pollAttempt, pollUntilGraded, resume, shownOf, withRetry, type Attempt } from './api';
 import { exerciseMessages, problemText, resultLine } from './messages';
 
 const attempt = (status: Attempt['status'], extra: Partial<Attempt> = {}): ApiResult<Attempt> => ({
@@ -26,19 +26,19 @@ function clock() {
   };
 }
 
-describe('pollAttempt', () => {
+describe('pollUntilGraded', () => {
   it('backs off 2, 4, 8, 16, 30 s and stops at the graded attempt', async () => {
     const c = clock();
     const replies = [attempt('GRADING_AI'), attempt('GRADING_AI'), attempt('GRADING_DEFERRED'), attempt('GRADING_AI'), attempt('GRADED', { correct: true, solution: 'x = 2' })];
     const get = vi.fn(async () => replies.shift() ?? failure(500));
-    const end = await pollAttempt('A1', new AbortController().signal, get, c.wait, c.now);
+    const end = await pollUntilGraded('A1', new AbortController().signal, get, c.wait, c.now);
     expect(end).toEqual(attempt('GRADED', { correct: true, solution: 'x = 2' }));
     expect(c.waits).toEqual([2_000, 4_000, 8_000, 16_000, 30_000]);
   });
 
   it('ends on NOT_GRADED, which the AI could not grade (ADR-0047)', async () => {
     const c = clock();
-    const end = await pollAttempt('A1', new AbortController().signal, async () => attempt('NOT_GRADED', { solution: 's' }), c.wait, c.now);
+    const end = await pollUntilGraded('A1', new AbortController().signal, async () => attempt('NOT_GRADED', { solution: 's' }), c.wait, c.now);
     expect(end).toEqual(attempt('NOT_GRADED', { solution: 's' }));
   });
 
@@ -46,14 +46,14 @@ describe('pollAttempt', () => {
     const c = clock();
     const replies = [failure(0), failure(503), failure(404)];
     const get = vi.fn(async () => replies.shift() ?? attempt('GRADED'));
-    expect(await pollAttempt('A1', new AbortController().signal, get, c.wait, c.now)).toEqual(failure(404));
+    expect(await pollUntilGraded('A1', new AbortController().signal, get, c.wait, c.now)).toEqual(failure(404));
     expect(get).toHaveBeenCalledTimes(3);
   });
 
   it('gives up within 5 minutes when grading has not finished', async () => {
     const c = clock();
     const get = vi.fn(async () => attempt('GRADING_AI'));
-    expect(await pollAttempt('A1', new AbortController().signal, get, c.wait, c.now)).toBeUndefined();
+    expect(await pollUntilGraded('A1', new AbortController().signal, get, c.wait, c.now)).toBeUndefined();
     expect(c.now()).toBeLessThanOrEqual(300_000);
     expect(c.waits.at(-1)).toBe(30_000);
     expect(get).toHaveBeenCalledTimes(c.waits.length);
@@ -63,8 +63,45 @@ describe('pollAttempt', () => {
     const c = clock();
     const controller = new AbortController();
     const get = vi.fn(async () => (controller.abort(), attempt('GRADING_AI')));
-    expect(await pollAttempt('A1', controller.signal, get, c.wait, c.now)).toBeUndefined();
+    expect(await pollUntilGraded('A1', controller.signal, get, c.wait, c.now)).toBeUndefined();
     expect(get).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('pollAttempt', () => {
+  const later = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  let answers: (() => Response)[];
+  let asked: number;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    asked = 0;
+    vi.stubGlobal('fetch', async () => (asked++, (answers.shift() ?? (() => Response.json({ attemptId: 'A1', status: 'GRADING_AI' })))()));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('asks once for all who wait, goes on while one of them does, and starts anew after its end', async () => {
+    answers = [];
+    const [one, two, three] = [new AbortController(), new AbortController(), new AbortController()];
+    const first = pollAttempt('A1', one.signal);
+    const second = pollAttempt('A1', two.signal);
+    await later(2_000);
+    expect(asked).toBe(1);
+    one.abort();
+    answers = [() => Response.json({ attemptId: 'A1', status: 'GRADED' })];
+    await later(4_000);
+    expect(asked).toBe(2);
+    expect(await second).toMatchObject({ ok: true, body: { status: 'GRADED' } });
+    expect(await first).toEqual(await second);
+
+    void pollAttempt('A1', three.signal);
+    await later(2_000);
+    expect(asked).toBe(3);
+    three.abort();
+    await later(60_000);
+    expect(asked).toBe(3);
   });
 });
 
