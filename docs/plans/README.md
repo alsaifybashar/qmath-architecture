@@ -10,6 +10,7 @@ Plans 01, 02, 03 and 05 (the AWS architecture design, its diagrams and the Well-
 | 04 | [Qmath Factory: agent backlog + harness](04-qmath-factory-backlog-and-harness.md) | Backlog and local harness in use. The AWS-native harness part is no longer the target (see the note in the plan) |
 | 06 | Vercel + Supabase alignment: docs, rules, backlog and code cleanup for [ADR-0043](../architecture/adr/ADR-0043-managed-platform-vercel-supabase.md) | Done (PR #28) |
 | 07 | Delivery plan after ADR-0043: Milestone 1, hybrid delivery, skills and agents | In progress; see [below](#delivery-plan-2026-12-06) |
+| 08 | [Next features for the development loop](next-features.md): adaptive practice, usage analytics with PostHog EU, a calmer interface | Approved 2026-12-27; tasks follow in a separate PR |
 
 ## Progress on plan 04 (as of 2026-12-02)
 
