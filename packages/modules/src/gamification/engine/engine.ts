@@ -29,7 +29,8 @@ async function advance(tx: Sql, userId: string, step: ProgressStep, unlockedAt: 
 /**
  * The city engine (README §5.9) on the consumer's transaction: credits the ledger once per credited action, advances
  * achievements, pays a bonus for each unlock, and grows the island of the week in which the study happened. Until the
- * switch of ADR-0059 it also grows the city (one resident and one build point per point). Any error propagates, so the whole message rolls back and is retried.
+ * switch of ADR-0059 it also grows the city (one resident and one build point per point). Any error propagates, so the
+ * whole message rolls back and is retried.
  */
 export function createCityEngine(deps: { now?: () => number } = {}): CityEngine {
   const now = deps.now ?? Date.now;

@@ -1,0 +1,146 @@
+epic: ISL
+title: Weekly study islands
+description: >
+  The student pages of ADR-0059. The API, the database and the XP rules exist. Every student text is in Swedish and English.
+  The removal of the city (routes, then tables) is planned after ISL-05 is released to production.
+tasks:
+  - id: ISL-01
+    title: "Island page: the 3D island of this week with its landmarks"
+    wave: 11
+    role: frontend
+    owns_paths:
+      - apps/web/features/island/**
+      - "apps/web/app/[locale]/(app)/island/**"
+      - apps/web/package.json
+      - pnpm-lock.yaml
+    inputs: [docs/architecture/README.md#5.9, docs/architecture/adr/ADR-0059-weekly-study-islands.md, docs/architecture/contracts/api.md#4.9, docs/plans/study-islands/prototype.html, SRS.md#5]
+    srs: [FR-GAM-01, C-04]
+    adrs: [ADR-0059]
+    description: >
+      Build /island from GET /api/gamification/v1/island. The project owner approved docs/plans/study-islands/prototype.html with its
+      pixel look: reuse its shapes, biomes and camera, not its page structure. The page itself uses the components and tokens of the app.
+      (1) layout.ts is a pure function from the island (biome, level, topics, week) to a list of objects, the same for the same input.
+      scene.ts only draws that list with three (MIT, pinned, tree-shaken named imports, loaded with a dynamic import on this page only).
+      (2) Draw at a low resolution and scale up with image-rendering pixelated. Merge or instance geometry: at most 150 draw calls
+      for one island. Pause when the tab is hidden or the scene is out of view, and free the graphics memory when the page is left.
+      (3) Turn by dragging and with buttons, zoom by pinch, wheel and buttons, and step back through the earlier levels of the week. Vertical swipes on a phone still
+      scroll the page. The light follows the time of day. Reduced motion stops every movement that the student did not start.
+      (4) Each topic is a landmark that grows with its XP and is gold when strong. Choosing one shows its title, XP and a link to practise it.
+      (5) A list beside the scene has the same landmarks and links. It works alone when WebGL is missing, the context is lost or three does not load.
+      (6) Show week, level, XP to the next level, today's XP against the goal, and how XP is earned. A week without XP shows the empty island and one next step.
+      When gamification is down or in maintenance the page says so and the rest of the app works. No menu entry yet: ISL-05 adds it.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run build --filter=@qmath/web
+    done_when: "A student opens /island in both languages, turns and zooms the island of this week with mouse, touch and keyboard, chooses a landmark and reaches practice for that topic; without WebGL the list does the same; tests cover layout for every level and biome, a topic that is strong, an empty week, the fallback, reduced motion and an unavailable module; no other page loads three; and the PR states its compressed size and asks the maintainer to try it on a phone."
+    deploys_dev: true
+  - id: ISL-02
+    title: "Focus timer, daily goal, dashboard card and XP after an answer"
+    wave: 11
+    role: frontend
+    depends_on: [ISL-01, LRN-43, LRN-48]
+    owns_paths:
+      - apps/web/features/island/focus/**
+      - apps/web/features/island/island-page.tsx
+      - apps/web/features/island/messages.ts
+      - apps/web/features/dashboard/**
+      - apps/web/features/exercises/**
+      - apps/web/components/shell/**
+    inputs: [docs/architecture/README.md#5.9, docs/architecture/adr/ADR-0059-weekly-study-islands.md, docs/architecture/contracts/api.md#4.9, docs/plans/study-islands/prototype.html, SRS.md#5]
+    srs: [FR-GAM-01, FR-PLN-04]
+    adrs: [ADR-0059]
+    description: >
+      (1) Timer: choose 15, 25, 45, 60 or 90 minutes and optionally a topic, start and end early. The time left comes from endsAt, so it is right
+      after a reload and on another device. While it runs, a small clock in the shell shows it on every signed-in page. On 409 show the running session.
+      At the end show the minutes and the XP that the server gave, and say when the daily limit was reached.
+      (2) Daily goal: choose 20, 40 or 70 XP on the island page, with the note that it counts from the next island.
+      (3) Dashboard: a card with a still picture of the island (no three on this page), level, today's XP and goal, and a link.
+      (4) After a correct answer in practice a small chip says that XP is on its way, then shows the change that GET /island reports. Events take
+      about ten seconds: ask at most four times, never guess the number, and stop when the student leaves. It is announced politely and moves nothing in the exercise.
+      Dashboard, practice and shell never wait for gamification: when it is slow or down, the card, clock and chip are not there.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student starts a timer, reloads, sees the same time left on every page and ends it with the XP that the server gave; sets a goal; sees the island on the dashboard; and sees the real XP after a correct answer; and tests cover a second start, an end while the student was away, the daily limit, events that never arrive, and gamification that is down on the dashboard and in practice."
+    deploys_dev: true
+  - id: ISL-03
+    title: "Week in review and the map of finished islands"
+    wave: 11
+    role: frontend
+    depends_on: [ISL-01]
+    owns_paths:
+      - apps/web/features/island/archive/**
+      - "apps/web/app/[locale]/(app)/island/map/**"
+      - "apps/web/app/[locale]/(app)/island/review/**"
+    inputs: [docs/architecture/README.md#5.9, docs/architecture/adr/ADR-0059-weekly-study-islands.md, docs/architecture/contracts/api.md#4.9, docs/plans/study-islands/prototype.html, SRS.md#5]
+    srs: [FR-GAM-01, FR-PLN-04]
+    adrs: [ADR-0059]
+    description: >
+      (1) /island/review/{weekStart}: three short steps from GET /v1/islands/{weekStart}: the finished island; what the student did (minutes, lessons,
+      exercises, exams, topics); up to three topics to repeat, chosen from the weakest in GET /api/adaptive/v1/mastery, with links to practice. The last step
+      calls POST .../review once. Every step can be skipped, and a week with little study is never blamed.
+      (2) /island/map: finished islands on the sea in the order of the weeks, as in the prototype, with a list of the same weeks beside it. Read the pages of
+      GET /v1/islands as the student moves on, not all at once. Merge geometry: 52 islands stay under 200 draw calls. Choosing an island opens its review.
+      Export the link to the review that is waiting (reviewWeek of GET /v1/island) as a component; ISL-05 places it on the island page.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student goes through the review of last week with keyboard and touch in both languages, finds that island on the map and opens it again; without WebGL the list does the same; and tests cover no finished island, several pages of islands, a review that was already done, mastery that cannot be read and an unknown week."
+    deploys_dev: true
+  - id: ISL-04
+    title: "Progress page: a year of study days, XP and focus time by topic"
+    wave: 11
+    role: frontend
+    depends_on: [ISL-01]
+    owns_paths:
+      - apps/web/features/island/progress/**
+      - "apps/web/app/[locale]/(app)/island/progress/**"
+    inputs: [docs/architecture/README.md#5.9, docs/architecture/adr/ADR-0059-weekly-study-islands.md, docs/architecture/contracts/api.md#4.9, docs/plans/study-islands/prototype.html, SRS.md#5]
+    srs: [FR-GAM-01, FR-PLN-04]
+    adrs: [ADR-0059]
+    description: >
+      /island/progress from GET /api/gamification/v1/progress and GET /api/adaptive/v1/mastery: a heatmap of the last 53 weeks (Monday first, XP or focus minutes),
+      totals, XP and focus minutes by topic as bars, and the strength of each topic. Days that the answer leaves out had no study. Colour is never the only sign: a chosen
+      or focused day says its date and values, arrow keys move between days with one tab stop, and a table has the same numbers. At 390 px the heatmap scrolls in its own box, starting at today.
+      Each half shows on its own when the other cannot be read. No chart library.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student reads the last year by day and by topic in both languages with mouse, touch, keyboard and screen reader; and tests cover no study at all, a leap day, the change of year, topics without a title, and either source that cannot be read."
+    deploys_dev: true
+  - id: ISL-05
+    title: "Switch from the city to the islands"
+    wave: 11
+    role: frontend
+    depends_on: [ISL-02, ISL-03, ISL-04]
+    owns_paths:
+      - apps/web/features/island/**
+      - apps/web/features/city/**
+      - "apps/web/app/[locale]/(app)/city/**"
+      - apps/web/components/shell/**
+      - apps/web/features/legal/**
+      - packages/modules/src/gamification/engine/**
+      - packages/modules/src/gamification/events/**
+      - packages/modules/src/notifications/dispatcher/**
+      - packages/modules/test/integration/gamification/**
+      - supabase/migrations/*_gamification_*.sql
+      - supabase/tests/gamification/**
+      - supabase/tests/events/**
+      - tests/e2e/**
+      - docs/architecture/README.md
+      - docs/architecture/security/dpia.md
+      - docs/operations/**
+    inputs: [docs/architecture/README.md#5.9, docs/architecture/README.md#11, docs/architecture/adr/ADR-0059-weekly-study-islands.md, docs/architecture/contracts/events.md#3, SRS.md#5]
+    srs: [FR-GAM-01, PRV-01]
+    adrs: [ADR-0059, ADR-0056]
+    description: >
+      (1) The menu entry becomes the island, /city redirects to /island in both languages, and the island page links to map, progress and the waiting review. Remove the city page and its feature
+      folder, but keep a place for achievements on the progress page or beside it.
+      (2) The engine sends city.level.changed for the level of the island (previousLevel and level, once per level, only for the current week) and no longer for the city. Until the contract step the engine
+      still fills the city tables. A migration sets the filter of its subscription to notifications_events to level 7, and the notification text and link speak of the finished island.
+      (3) Legal text, DPIA and the retention list name focus sessions (when a student studied), islands and the goal instead of the city layout. The maintainer approves the legal text first: open the question as an
+      issue with the full text in both languages, and do not merge before the answer.
+      (4) End to end: replace the city checks in the journeys and in free-launch with: a correct answer makes the island grow; a timer survives a reload; a review of last week puts the island on the map;
+      practice works while gamification is in maintenance.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/modules
+      - pnpm run db:test
+    done_when: "No page or text of the student app mentions the city, an old link to /city reaches the island, one notification comes at level 7 and none at other levels, the approved legal text names focus sessions, and the new end-to-end checks pass."
+    deploys_dev: true

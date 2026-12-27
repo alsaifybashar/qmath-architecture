@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Study island prototype</title>
+<meta name="claude:search" content="Clickable prototype of a weekly study island for a maths platform. Solve small maths questions, run a focus timer and turn a 3D low-poly island that grows through seven levels, then open the week in review and a map of past islands. A progress page has a year heatmap. Dark glass panels around islands on sea tiles, in six biomes, smooth or pixelated. Study game, gamification mock-up.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f4f6f4;--mut:#bcc3bf;--amb:#f2a65a;--good:#7fd6a0;--line:rgb(255 255 255/14%);--calm:rgb(17 22 21/82%)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:#0c0d0e;color:var(--ink);font:400 16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}h1{font-size:34px;font-weight:300;line-height:1.05;letter-spacing:-.02em}h2{font-size:18px;font-weight:400}
+small,.mut{color:var(--mut);font-size:14px}
+button,select{font:inherit;color:var(--ink);min-height:44px;padding:8px 16px;border:1px solid #959d99;border-radius:99px;background:rgb(255 255 255/6%);cursor:pointer}
+select{background:#1a1e1c;font-size:16px}
+button:hover{background:rgb(255 255 255/14%)}button:disabled{opacity:.45;cursor:not-allowed}
+button[aria-pressed=true],button.pri{background:var(--ink);color:#101312;border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--amb);outline-offset:2px}
+progress{appearance:none;width:100%;height:8px;border:0;border-radius:9px;background:var(--line);overflow:hidden;display:block}
+progress::-webkit-progress-bar{background:transparent}progress::-webkit-progress-value{background:var(--amb);border-radius:9px;transition:width .6s}progress::-moz-progress-bar{background:var(--amb)}
+main{position:relative}
+#stage{position:relative;height:min(64vh,560px);min-height:380px;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,var(--s1,#3b4a55),var(--s2,#0c0d0e) 75%)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab;outline-offset:-4px}canvas:active{cursor:grabbing}canvas.px{image-rendering:pixelated}
+#stats{display:grid;gap:12px;padding:88px 16px 32px;max-width:1240px;margin:auto}#stats .two{display:grid;gap:12px}.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:16px}.nums b{display:block;font-size:36px;font-weight:300;line-height:1.1}
+.scroll{overflow-x:auto}.heat{display:grid;grid-template-rows:20px repeat(7,1fr);grid-auto-flow:column;grid-auto-columns:minmax(15px,1fr);gap:3px;min-width:960px}.heat i{aspect-ratio:1;border-radius:4px;background:rgb(255 255 255/7%)}.heat span{font-size:13px;color:var(--mut);white-space:nowrap;width:0}.heat .h1{background:#24523a}.heat .h2{background:#3a8459}.heat .h3{background:#5bb981}.heat .h4{background:#9cf0bb}
+@media(min-width:900px){#stats .two{grid-template-columns:1fr 1fr}}
+.top{position:absolute;z-index:3;inset:0 0 auto;display:flex;gap:8px;justify-content:space-between;align-items:start;padding:16px;pointer-events:none}
+.top>*{pointer-events:auto}.top nav{display:flex;gap:6px}.top nav button,.tools button,.steps button{background:var(--calm);border-color:var(--line)}
+.top nav button[aria-pressed=true]{background:var(--ink)}
+.tag{position:absolute;left:0;top:0;min-height:30px;padding:2px 11px;font-size:14px;background:var(--calm);border-color:var(--line);white-space:nowrap;will-change:transform}
+.tag[aria-pressed=true]{background:var(--amb);border-color:var(--amb)}
+.tools{position:absolute;z-index:3;right:16px;bottom:16px;display:flex;gap:6px}.tools button{width:44px;padding:0;font-size:20px}
+.steps{position:absolute;z-index:3;left:16px;bottom:16px;display:flex;gap:6px;align-items:center}.steps button{width:44px;padding:0}
+.steps span{background:var(--calm);border-radius:99px;padding:9px 14px;font-size:15px}
+#chip{position:absolute;z-index:4;left:50%;top:76px;translate:-50%;padding:9px 18px;border-radius:99px;background:var(--ink);color:#101312;font-weight:500;white-space:nowrap}
+.side{display:grid;gap:12px;padding:16px;align-content:start}
+.card{background:var(--calm);border:1px solid var(--line);border-radius:22px;padding:18px;display:grid;gap:12px}
+.row{display:flex;gap:8px 12px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+.btns{display:flex;flex-wrap:wrap;gap:8px}.btns button{padding-inline:14px}
+.big{font-size:44px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:4px}.list button{width:100%;border:0;border-radius:12px;padding:8px 10px;background:none;display:flex;justify-content:space-between;gap:10px;text-align:left}
+.list button:hover{background:rgb(255 255 255/9%)}.list button[aria-pressed=true]{background:rgb(255 255 255/12%);color:var(--ink)}
+.gold{color:var(--amb)}.ok{color:var(--good)}.bad{color:#ffaaa2}
+.math{font-size:22px}
+.bars{display:grid;gap:8px}.bars div{display:grid;grid-template-columns:128px 1fr 58px;gap:10px;align-items:center;font-size:15px}.bars i{height:12px;border-radius:9px;background:var(--amb)}.bars b{font-weight:500;text-align:right}
+.proto{padding:20px 16px 32px;border-top:1px solid var(--line);display:grid;gap:14px;background:#0c0d0e}
+.proto label{display:grid;gap:4px;font-size:14px;color:var(--mut)}.proto .btns{align-items:end}
+#fail{position:absolute;inset:0;display:grid;place-content:center;padding:30px;text-align:center}
+@media(min-width:620px) and (max-width:1099px){#sides{display:grid;grid-template-columns:1fr 1fr}}
+@media(max-width:619px){#sides{display:grid}.tag:not([aria-pressed=true]){display:none}#stats{padding-top:112px}h1{font-size:27px}.top{flex-wrap:wrap}}
+@media(max-width:1099px){#b{order:-1}}
+@media(min-width:1100px){#stage{height:max(100vh,800px)}.side{position:absolute;top:84px;width:330px;z-index:2;padding:0}#a{left:20px}#b{right:20px}.tools{right:370px}.steps{left:370px}.proto{padding-inline:20px}#a,#b{max-height:calc(max(100vh,800px) - 100px);overflow:auto;scrollbar-width:thin}}
+@media(prefers-reduced-motion:reduce){progress::-webkit-progress-value{transition:none}}
+</style></head><body>
+<main>
+  <div class="top"><h1 id="title">Your island</h1><nav aria-label="Views"><button id="vIsland" aria-pressed="true">This week</button><button id="vMap" aria-pressed="false">Map</button><button id="vStats" aria-pressed="false">Progress</button></nav></div>
+<div id="stage">
+  <canvas id="c" tabindex="0" role="img" aria-label="Your island in 3D. Arrow keys turn it, plus and minus zoom. The landmarks are also listed on this page."></canvas>
+  <div id="tags"></div>
+  <div id="chip" role="status" hidden></div>
+  <div class="steps" id="steps"><button id="prev" aria-label="Earlier level">‹</button><span id="lvl"></span><button id="next" aria-label="Later level">›</button></div>
+  <div class="tools"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+  <div id="fail" hidden><p>Your browser cannot show the 3D island. Everything else on this page still works.</p></div>
+</div>
+<div id="sides">
+<div class="side" id="a">
+  <section class="card" id="weekCard"><div class="row"><h2>Week 2</h2><small>Ends Sunday</small></div>
+    <div class="row"><span class="big" id="bigL"></span><small id="toNext"></small></div><progress id="pL" max="40" aria-label="Progress to next level"></progress>
+    <div class="row"><span>Today</span><small id="today"></small></div><progress id="pT" max="40" aria-label="Today's goal"></progress>
+    <small>4 study days in a row. One day off does not break it.</small></section>
+  <section class="card"><div class="row"><h2>Focus timer</h2><small id="cap"></small></div>
+    <div id="pick" class="btns" role="group" aria-label="Minutes"></div>
+    <div id="run" class="row" hidden><span class="big" id="clock"></span><button id="end">End now</button></div>
+    <small>Stops by itself, so a forgotten timer costs nothing. Here it runs 60 times faster.</small></section>
+  <section class="card" id="revCard"><h2>Week 1 is finished</h2><small>See what you did and place the island on your map.</small><div><button class="pri" id="rev">Open week in review</button></div></section>
+</div>
+<div class="side" id="b">
+  <section class="card" id="review" hidden aria-live="polite"></section>
+  <section class="card" id="quiz"></section>
+  <section class="card" id="marks"><h2>Landmarks</h2><ul class="list" id="list"></ul><div id="detail" hidden></div></section>
+  <section class="card" id="weeks" hidden><h2>Your islands</h2><ul class="list" id="wlist"></ul><div id="wdetail"></div></section>
+</div></div>
+<section id="stats" hidden></section>
+</main>
+<section class="proto"><div class="row"><h2>Prototype controls</h2><small id="perf"></small></div>
+<div class="btns"><label for="theme">Biome<select id="theme"></select></label><label for="time">Light<select id="time"></select></label><button id="px" aria-pressed="true">Pixel look</button><button id="lvUp">Next level</button><button id="reset">Start over</button></div>
+<small>Not part of the product. All study data here is sample data. In the product the biome changes every week and the light follows the clock.</small></section>
+
+<script type="module">
+let T;try{T=await import('https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js')}catch{}
+const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches,GOAL=40;
+const far=()=>17.5+view*.95,lv=xp=>Math.min(7,1+Math.floor(xp/GOAL));
+const START={xp:133,today:22,self:9,topics:[
+ {n:'Derivatives',xp:48,m:.62},{n:'Limits',xp:34,m:.78},{n:'Integrals',xp:21,m:.41},{n:'Matrices',xp:12,m:.35},{n:'Complex numbers',xp:9,m:.22}]};
+let s=structuredClone(START);
+const Q=[[0,'What is the derivative of x³?',['3x²','x²','3x'],0],[1,'What is the limit of sin(x)/x as x → 0?',['0','1','∞'],1],[2,'What is ∫ 2x dx?',['2 + C','x² + C','2x² + C'],1],[3,'What is the determinant of the 2 × 2 identity matrix?',['0','1','2'],1],[4,'What is i²?',['1','i','−1'],2],[0,'What is the derivative of eˣ?',['eˣ','x eˣ⁻¹','ln x'],0],[2,'What is ∫ cos(x) dx?',['−sin(x) + C','cos(x) + C','sin(x) + C'],2]];
+const WEEKS=[['Week 1','4–10 Jan',236,1,'3 h 15 min'],['Week 53','28 Dec – 3 Jan',71,5,'40 min'],['Week 51','14–20 Dec',262,2,'4 h 5 min'],['Week 50','7–13 Dec',148,0,'1 h 50 min'],['Week 49','30 Nov – 6 Dec',251,3,'3 h 30 min'],['Week 48','23–29 Nov',187,4,'2 h 15 min'],['Week 47','16–22 Nov',204,5,'2 h 50 min'],['Week 46','9–15 Nov',243,0,'3 h 5 min'],['Week 45','2–8 Nov',170,1,'2 h']].map(([w,d,xp,th,f])=>({w,d,xp,th,f}));
+/* n name, g ground, e shore, s sea, t trees, k tree kind, p centrepiece */
+const TH=[{n:'Tropical',g:0x93b83c,e:0xe8cf98,s:0x2cc9b0,t:[0x4f9a35,0x6cb53e],k:'palm',p:'lagoon'},{n:'Winter',g:0xf2f6f8,e:0x9a7468,s:0x9ccfd2,t:[0x3f7d72,0x5b9a8c],k:'pine',p:'ice'},{n:'Volcano',g:0x8aa437,e:0xc79f66,s:0x1fbfa6,t:[0x4f9a35,0x5fa838],k:'palm',p:'volcano'},{n:'Crystal',g:0xb9b3cf,e:0x6a5a63,s:0x35cdb4,t:[0xb44df0,0xd68bff,0x8a35d6],k:'shard',p:'crystal'},{n:'Mountain',g:0x6fa04a,e:0xdcc596,s:0x2fc4a8,t:[0x2f6b3f,0x4a8a45],k:'pine',p:'peaks'},{n:'Autumn',g:0x9aa03f,e:0xb99b68,s:0x4fceb4,t:[0xe8702a,0xf0a534,0xc9462a],k:'round',p:'giant'}];
+const TM={Evening:{bg:['#6b4f52','#14151a'],sun:0xffd0a0,i:2,h:1.35,p:[-7,7,6]},Day:{bg:['#4d6f78','#152024'],sun:0xfff6e6,i:2.1,h:1.5,p:[5,10,6]},Morning:{bg:['#7a6660','#1a1a1e'],sun:0xffe4cc,i:1.9,h:1.45,p:[8,6,4]},Night:{bg:['#1d2c42','#08090d'],sun:0x9db8ff,i:.9,h:.75,p:[-4,9,5]}};
+let theme=0,time='Day',px=true,view=lv(s.xp),mode='island',sel=null,wsel=0,placed=false;
+
+/* ---- pure layout: island data to objects ---- */
+const rnd=a=>()=>((a=Math.imul(a^a>>>15,1|a)+0x6d2b79f5|0,(a^a>>>14)>>>0)/4294967296);
+const R=l=>2.7+.3*l, SLOT=[90,40,140,-4,184];
+function layout(l,topics,seed){
+  const r=R(l),o=[],at=(k,deg,f,size,x={})=>{const a=deg*Math.PI/180;o.push({k,x:Math.cos(a)*r*f,z:Math.sin(a)*r*f,a,size,id:k+(x.i??''),...x})};
+  at('camp',90,.12,.7);
+  if(l>=3)at('cabin',-80,.2,.75);
+  at('peak',228,.52,1.45,{h:.85+l*.16});
+  if(l>=4)at('cabin',-85,.72,.7,{i:2});
+  if(l>=5)at('dock',65,1.12,.6);
+  if(l>=6)at('mill',-50,.72,.65);
+  if(l>=7)at('light',-26,.98,.7);
+  topics.forEach((t,i)=>at('mark',SLOT[i],.64,.75,{i,h:.75+Math.min(t.xp,90)/75,gold:t.m>=.7}));
+  const g=rnd(seed*97+11),n=l<2?3:l*6;let c=0;
+  for(let k=0;k<400&&c<n;k++){const a=g()*6.283,d=Math.sqrt(g())*r*.9,x=Math.cos(a)*d,z=Math.sin(a)*d,q=.75+g()*.6,h=g();
+    if(o.every(p=>Math.hypot(p.x-x,p.z-z)>p.size+.26))o.push({k:'tree',x,z,a,size:.2,q,h,id:'t'+k,i:c++});}
+  return o}
+
+/* ---- scene ---- */
+let draw=()=>{},rebuild=()=>{},fly=()=>{},zoom=()=>{},relight=()=>{},drop=()=>{};
+let ren;if(T)try{ren=new T.WebGLRenderer({canvas:$('c'),antialias:true,alpha:true})}catch{}
+if(!ren){$('fail').hidden=false;$('c').hidden=true}else{
+const V=T.Vector3,sc=new T.Scene,cam=new T.PerspectiveCamera(32,1,.1,120),mats={},spin=[];
+ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.setPixelRatio(Math.min(devicePixelRatio,2));
+const mat=(c,e=0)=>mats[c+'|'+e]??=new T.MeshLambertMaterial({color:c,flatShading:true,emissive:e});
+const me=(g,c,x=0,y=0,z=0,e=0)=>{const m=new T.Mesh(g,mat(c,e));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;return m};
+const box=(a,b,c)=>new T.BoxGeometry(a,b,c),cyl=(a,b,h,n=8)=>new T.CylinderGeometry(a,b,h,n),cone=(r,h,n=7)=>new T.ConeGeometry(r,h,n);
+const G=(...m)=>{const g=new T.Group;if(m.length)g.add(...m);return g};
+const tube=(p,r,c,e)=>me(new T.TubeGeometry(new T.CatmullRomCurve3(p),40,r,6),c,0,0,0,e);
+const wob=(g,sd)=>{const p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),a=Math.atan2(z,x),f=1+.06*Math.sin(3*a+sd)+.04*Math.sin(5*a+sd*2);p.setX(i,x*f);p.setZ(i,z*f)}return g};
+const MARK=[
+ (h,c,e)=>{const f=x=>.12+h*1.15*(1-(x*1.5)**2),p=[];for(let x=-.6;x<=.61;x+=.1)p.push(new V(x,f(x),0));const x0=-.3,k=-2*2.25*x0*h*1.15,b=me(cyl(.028,.028,1.15),0xf4f6f4,x0,f(x0)+.07,0);b.rotation.z=Math.atan(k)-Math.PI/2;return G(tube(p,.065,c,e),b,me(new T.SphereGeometry(.1,8,6),0xe4572e,x0,f(x0),0))},
+ (h,c,e)=>{const g=G();let y=.1,w=h*.62;for(let i=0;i<6;i++){const b=me(box(w,w,w),c,0,y+w/2,0,e);b.rotation.y=i*.35;g.add(b);y+=w;w*=.62}return g},
+ (h,c,e)=>{const g=G();for(let i=0;i<7;i++){const y=h*(.35+.75*Math.sin((i+.6)/7*2.6));g.add(me(box(.155,y,.34),c,(i-3)*.17,.1+y/2,0,e))}return g},
+ (h,c,e)=>{const g=G(),w=h*.3;for(let i=0;i<3;i++)for(let j=0;j<3;j++)g.add(me(box(w,w,w),i==j?0xe4572e:c,(j-1)*w*1.22,.12+w/2+(2-i)*w*1.22,0,i==j?0:e));return g},
+ (h,c,e)=>{const p=[];for(let i=0;i<=50;i++){const a=i*.38,r=.48*(1-i/58);p.push(new V(Math.cos(a)*r,.12+h*1.25*i/50,Math.sin(a)*r))}return G(tube(p,.055,c,e),me(cyl(.025,.025,h*1.3),0xf4f6f4,0,.1+h*.65,0))}];
+const stones=(g,r,n,c)=>{for(let i=0;i<n;i++){const a=i/n*6.283;const m=me(new T.DodecahedronGeometry(.15+.05*(i%3),0),c,Math.cos(a)*r,.05,Math.sin(a)*r);m.rotation.y=i;g.add(m)}return g};
+const pond=(r,c)=>me(cyl(r,r,.05,18),c,0,.03,0,0x06302c);
+const PEAK={
+ lagoon:(h)=>{const r=.55+h*.28,g=stones(G(pond(r,0x35d6d0)),r+.08,12,0xb9a88c);g.add(me(cyl(r*.45,r*.45,.06,14),0x1fa9b8,0,.035,0));const a=me(new T.TorusGeometry(.42*h*.6,.13,5,9,Math.PI),0x9b8a72,0,.05,-r);g.add(a);return g},
+ ice:(h)=>{const g=stones(G(pond(.62,0xbfe8f2)),.7,9,0xf2f6f8);g.children[0].position.set(.55,.03,.65);for(let i=1;i<10;i++){g.children[i].position.x+=.55;g.children[i].position.z+=.65}g.add(me(cone(.95,h*1.15,6),0x8d99a6,-.25,h*.57,-.3),me(cone(.55,h*.68,6),0xffffff,-.25,h*.83,-.3),me(cone(.6,h*.6,6),0xe9f1f5,.55,h*.3,-.5));return g},
+ volcano:(h)=>{const H=h*1.05,g=G(me(cyl(.42,1.35,H,9),0x5a2f27,0,H/2,0),me(cyl(.45,.42,.1,9),0x3f201b,0,H,0),me(cyl(.34,.34,.06,9),0xffb02e,0,H+.04,0,0xff5a00));
+  for(const [a,l] of [[1.15,1],[.2,.75],[2.3,.6]]){const m=me(box(.17,.06,Math.hypot(.95,H)*l),0xff6a1f,0,0,0,0xe03c00),w=G(m);const f=l/2;m.position.set(0,H*(1-f)+.03,.42+.95*f+.02);m.rotation.x=Math.atan2(H,.95);w.rotation.y=a-.4;g.add(w)}
+  for(let i=0;i<3;i++){const p=me(new T.IcosahedronGeometry(.16+.08*i,1),0xcfc8c4,.1*i,H+.35+i*.32,0);p.userData.puff=H+.35;p.userData.o=i;spin.push(p);g.add(p)}return g},
+ crystal:(h)=>{const g=stones(G(),1.05,11,0xd9d4ea);for(const [x,z,q,a] of [[0,0,1,.02],[.42,.1,.72,-.16],[-.4,.12,.78,.16],[.12,.48,.56,.1],[-.2,-.42,.66,-.05],[.5,-.34,.5,-.22],[-.62,-.25,.45,.25],[-.25,.6,.36,.12]]){const H=h*1.35*q,c=G(me(cyl(.2*q+.05,.2*q+.05,H,6),0xb03af2,0,H/2,0,0x3c0a72),me(cone(.2*q+.05,.2,6),0xf3c6ff,0,H+.1,0,0x7a35a8));c.position.set(x,0,z);c.rotation.z=a;g.add(c)}return g},
+ peaks:(h)=>{const g=G();for(const [x,z,q,c] of [[-.2,-.3,1,0x9aa09e],[.55,-.25,.75,0x858b89],[-.75,.1,.62,0x7a807e]]){const H=h*1.45*q;g.add(me(cone(.78*q+.15,H,6),c,x,H/2,z),me(cone((.78*q+.15)*.36,H*.36,6),0xf7fafa,x,H*.825,z))}const p=pond(.5,0x35c9c4);p.position.set(.35,.03,.8);const f=me(box(.2,h*.75,.08),0x9be8ee,.2,h*.36,.42,0x0a3a40);f.rotation.x=-.32;g.add(p,f);return g},
+ giant:(h)=>{const g=G(me(cyl(.16,.28,h*.8,7),0x7a4a2c,0,h*.4,0));for(const [x,y,z,q,c] of [[0,1.1,0,.62,0xe8702a],[.55,.85,.1,.45,0xf0a534],[-.55,.88,.12,.47,0xd4552a],[.1,.8,.5,.4,0xf2b544],[-.05,.95,-.5,.45,0xc9462a]])g.add(me(new T.IcosahedronGeometry(q*h*.72,1),c,x*h*.72,y*h,z*h*.72));return g}};
+const night=()=>time=='Night'||time=='Evening';
+const B={
+ tree:(o,t)=>{const c=t.t[Math.floor(o.h*t.t.length)],q=o.q,g=G(me(cyl(.045,.07,.35*q,5),0x7a5638,0,.17*q,0));
+  if(t.k=='shard'){const k=G(me(cyl(.1*q,.14*q,.75*q,6),c,0,.36*q,0,0x3a0f66),me(cone(.1*q,.16*q,6),0xf0ccff,0,.81*q,0,0x5a2a80),me(cyl(.07*q,.1*q,.4*q,6),c,.18*q,.2*q,.05,0x3a0f66));k.rotation.set((o.h-.5)*.4,o.a,.12);return k}
+  if(t.k=='palm'){const k=G(),b=me(cyl(.035,.06,.85*q,5),0x9a6b3f,.05,.42*q,0);b.rotation.z=-.12;k.add(b);for(let i=0;i<6;i++){const f=me(cone(.09*q,.55*q,4),t.t[i%2],.24*q,0,0);f.rotation.z=-1.95;f.scale.z=.45;const w=G(f);w.position.set(.1*q,.86*q,0);w.rotation.y=i*1.047;k.add(w)}k.add(me(new T.IcosahedronGeometry(.05,0),0x7a4a26,.12,.8*q,.05));k.rotation.y=o.a*3;return k}
+  if(t.k=='pine')for(let i=0;i<3;i++)g.add(me(cone((.34-.08*i)*q,.42*q,6),t.p=='ice'&&i?0xf4f8fa:c,0,(.45+.24*i)*q,0));
+  else g.add(me(new T.IcosahedronGeometry(.36*q,1),c,0,.6*q,0),me(new T.IcosahedronGeometry(.21*q,0),c,.18*q,.42*q,.1));g.rotation.y=o.a*3;return g},
+ camp:()=>{const t=me(cone(.42,.55,4),0xf2e6cf,-.3,.27,-.1),f=me(cone(.09,.24,5),0xffa23e,.35,.13,.15,0xff7a1e);const l=me(cyl(.03,.03,.34,5),0x6b4a30,.35,.04,.15);l.rotation.z=1.57;return G(t,f,l)},
+ cabin:()=>{const r=me(cone(.72,.5,4),0xb5533c,0,.87,0);r.rotation.y=.785;return G(me(box(.85,.62,.8),0xe9d3ab,0,.31,0),r,me(box(.2,.36,.03),0x6b4a30,.15,.18,.41),me(box(.17,.17,.03),0xffe3a0,-.2,.36,.41,night()?0xffb84d:0),me(box(.13,.4,.13),0x8d8378,.24,1.02,-.15))},
+ peak:(o,t)=>PEAK[t.p](o.h,t),
+ dock:o=>{const g=G();for(let i=0;i<6;i++)g.add(me(box(.5,.06,.17),0xa87c52,0,-.22,i*.2));g.add(me(cyl(.04,.04,.5,5),0x6b4a30,.24,-.35,1),me(cyl(.04,.04,.5,5),0x6b4a30,-.24,-.35,1));
+  const b=G(me(box(.34,.16,.85),0xc84b31,0,0,0),me(box(.24,.05,.7),0xf0dcb8,0,.09,0),me(cyl(.02,.02,.9,5),0x6b4a30,0,.5,0)),q=me(cone(.33,.75,3),0xfaf6ec,.02,.58,.06);q.scale.x=.12;b.add(q);b.position.set(.62,-.42,.7);b.userData.bob=1;spin.push(b);g.add(b);g.rotation.y=Math.PI/2-o.a;return g},
+ mill:()=>{const w=G();for(let i=0;i<4;i++){const b=me(box(.15,.72,.03),0xfaf6ec,0,.4,0),p=G(b);p.rotation.z=i*1.571;w.add(p)}w.position.set(0,1.3,.36);w.userData.turn=.7;spin.push(w);return G(me(cyl(.24,.42,1.3,8),0xeee3cf,0,.65,0),me(cone(.34,.36,8),0xb5533c,0,1.47,0),w)},
+ light:()=>{const b=me(cone(.5,4,12),0xffe9b0),p=G(b);b.material=new T.MeshBasicMaterial({color:0xffe2a0,transparent:true,opacity:night()?.2:0,depthWrite:false});b.castShadow=b.receiveShadow=false;b.rotation.z=Math.PI/2;b.position.x=2;p.position.y=2.02;p.userData.spin=.6;spin.push(p);
+  return G(me(cyl(.5,.65,.35,7),0x8b8f8c,0,-.1,0),me(cyl(.27,.36,.6,10),0xfaf6ec,0,.36,0),me(cyl(.23,.27,.55,10),0xd6452b,0,.93,0),me(cyl(.19,.23,.6,10),0xfaf6ec,0,1.5,0),me(cyl(.3,.3,.06,10),0x3b4442,0,1.83,0),me(cyl(.15,.15,.28,8),0xfff0b8,0,2,0,0xffc84a),me(cone(.24,.24,10),0xd6452b,0,2.26,0),p)},
+ mark:o=>{const c=o.gold?0xf6b63c:0xf1ece0,g=G(me(cyl(.68,.76,.14,12),0xb9b4a8,0,.07,0),MARK[o.i](o.h,c,o.gold?0x7a4300:0));g.userData.mark=o.i;g.rotation.y=.12;return g}};
+function island(l,topics,ti,seed,small,side){
+  const t=TH[ti],r=R(l),g=G(me(wob(cyl(r,r*1.03,.3,40),seed),t.g,0,-.15,0),me(wob(cyl(r*1.1,r*1.2,.3,40),seed),t.e,0,-.36,0));
+  const sl=me(box(side,.7,side),t.s,0,-.86,0),d=me(box(side,.7,side),new T.Color(t.s).multiplyScalar(.42).getHex(),0,-1.56,0);sl.castShadow=d.castShadow=false;const tile=G(sl,d);tile.rotation.y=small?-.435:1.135;g.add(tile);
+  const foam=new T.Mesh(wob(new T.CircleGeometry(1,40).rotateX(-Math.PI/2),seed),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.28,depthWrite:false}));foam.scale.setScalar(r*1.32);foam.position.y=-.5;foam.userData.foam=r*1.32;if(!small)spin.push(foam);g.add(foam);
+  for(const o of layout(l,topics,seed)){if(small&&o.k=='tree'&&o.i%2)continue;const m=B[o.k](o,t);m.position.set(o.x,m.position.y,o.z);m.userData.id=o.id;g.add(m)}
+  return g}
+const home=G(),map=G();sc.add(home,map);
+const sun=new T.DirectionalLight,hemi=new T.HemisphereLight(0xffffff,0x6a7a68,1);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9,far:45});sun.shadow.bias=-.0008;sun.shadow.normalBias=.03;sc.add(sun,hemi);
+relight=()=>{const t=TM[time],st=$('stage').style;st.setProperty('--s1',t.bg[0]);st.setProperty('--s2',t.bg[1]);sun.color.set(t.sun);sun.intensity=t.i;hemi.intensity=t.h;sun.position.set(...t.p).multiplyScalar(1.8)};
+const pops=[];let known=new Set;
+rebuild=(fresh)=>{
+  home.traverse(m=>m.geometry?.dispose());home.clear();spin.length=0;
+  const g=island(view,s.topics,theme,5,false,R(view)*2.75);home.add(g);
+  for(const m of g.children)if(m.userData.id&&!known.has(m.userData.id)&&!fresh&&!still){m.scale.setScalar(.001);pops.push([m,performance.now()+Math.random()*350])}
+  known=new Set(g.children.map(m=>m.userData.id));dirty=true};
+const SPOT=[[1,1],[0,1],[1,0],[-1,1],[0,0],[1,-1],[-1,0],[0,-1],[-1,-1]],TILE=5;let falling;
+const buildMap=()=>{map.clear();WEEKS.forEach((w,i)=>{const k=island(lv(w.xp),[],w.th,i+3,true,TILE/.38-.05);k.scale.setScalar(.38);k.rotation.y=.435;k.position.set(SPOT[i][0]*TILE,0,SPOT[i][1]*TILE);k.userData.week=i;map.add(k)})};
+drop=()=>{falling=performance.now();if(still)falling=undefined;dirty=true};
+let az=.35,el=.52,dist=19,tx=0,tz=0,c={az,el,dist:26,tx,tz},dirty=true;
+fly=(o)=>{({az=az,el=el,dist=dist,tx=tx,tz=tz}=o);dirty=true};
+zoom=f=>{dist=Math.max(8,Math.min(44,dist*f));dirty=true};
+const cv=$('c'),pt=new Map;let moved=0,gap=0;
+cv.onpointerdown=e=>{pt.set(e.pointerId,e);moved=0;gap=0;try{cv.setPointerCapture(e.pointerId)}catch{}};
+cv.onpointermove=e=>{const p=pt.get(e.pointerId);if(!p)return;const dx=e.clientX-p.clientX,dy=e.clientY-p.clientY;pt.set(e.pointerId,e);moved+=Math.abs(dx)+Math.abs(dy);
+  if(pt.size>1){const [a,b]=[...pt.values()],d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(gap)zoom(gap/d);gap=d}else{az-=dx*.007;el=Math.max(.2,Math.min(1.25,el+dy*.005));dirty=true}};
+cv.onpointercancel=e=>pt.delete(e.pointerId);
+const ray=new T.Raycaster;
+cv.onpointerup=e=>{pt.delete(e.pointerId);if(moved>8)return;const b=cv.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),cam);
+  const h=ray.intersectObject(mode=='map'?map:home,true)[0];let o=h?.object;while(o&&o.userData.mark===undefined&&o.userData.week===undefined)o=o.parent;
+  if(o?.userData.week!==undefined)pickWeek(o.userData.week);else pick(o?o.userData.mark:null)};
+cv.addEventListener('wheel',e=>{if(!e.ctrlKey&&document.activeElement!==cv)return;e.preventDefault();zoom(1+Math.sign(e.deltaY)*.08)},{passive:false});
+cv.onkeydown=e=>{const k={ArrowLeft:()=>az-=.2,ArrowRight:()=>az+=.2,ArrowUp:()=>el=Math.min(1.25,el+.12),ArrowDown:()=>el=Math.max(.2,el-.12),'+':()=>zoom(.9),'-':()=>zoom(1.1)}[e.key];if(k){e.preventDefault();k();dirty=true}};
+let W=0,H=0;const size=()=>{const b=$('stage').getBoundingClientRect();W=b.width;H=b.height;ren.setPixelRatio(px?(W<700?.6:.42):Math.min(devicePixelRatio,2));cv.classList.toggle('px',px);ren.setSize(W,H,false);cam.aspect=W/H;cam.fov=W<700?Math.min(50,32*Math.max(1,1.25/cam.aspect)):32;cam.updateProjectionMatrix();dirty=true},ro=new ResizeObserver(size);ro.observe($('stage'));$('px').onclick=()=>{px=!px;$('px').setAttribute('aria-pressed',px);size()};
+const ease=x=>{const k=x-1;return 1+2.7*k*k*k+1.7*k*k};let last=0,frames=0,mark=performance.now();
+function frame(now){requestAnimationFrame(frame);if(document.hidden||mode=='stats'||(still&&!dirty))return;
+  const dt=Math.min(.05,(now-last)/1000);last=now;const k=still?1:1-Math.exp(-dt*5);let d=0;for(const q of['az','el','dist','tx','tz']){const v={az,el,dist,tx,tz}[q]-c[q];c[q]+=v*k;d+=Math.abs(v)}dirty=still?false:d>.001;
+  cam.position.set(c.tx+Math.sin(c.az)*Math.cos(c.el)*c.dist,Math.sin(c.el)*c.dist,c.tz+Math.cos(c.az)*Math.cos(c.el)*c.dist);cam.lookAt(c.tx,.35,c.tz);
+  if(!still){for(const m of spin){const u=m.userData;if(u.turn)m.rotation.z-=dt*u.turn;if(u.spin)m.rotation.y+=dt*u.spin;if(u.bob)m.position.y=-.42+Math.sin(now/700)*.03;if(u.puff){const f=(now/2600+u.o/3)%1;m.position.y=u.puff+f*1.1;m.scale.setScalar(.5+f)}if(u.foam)m.scale.setScalar(u.foam*(1+Math.sin(now/1300)*.012))}
+    for(let i=pops.length;i--;){const [m,t0]=pops[i],x=Math.max(.001,Math.min(1,(now-t0)/600));m.scale.setScalar(Math.max(.001,ease(x)));if(x==1)pops.splice(i,1)}}
+  if(map.children[0]){const m=map.children[0],x=falling?Math.min(1,(now-falling)/1300):1;m.visible=placed;m.position.y=(1-(x<.7?(x/.7)**2:1-.12*Math.sin((x-.7)/.3*Math.PI)))*9}
+  home.visible=mode=='island';map.visible=!home.visible;
+  ren.render(sc,cam);tags();frames++;if(now-mark>1000){$('perf').textContent=`${Math.round(frames*1000/(now-mark))} frames per second, ${ren.info.render.calls} draw calls`;frames=0;mark=now}}
+const v=new V;
+function tags(){for(const t of $('tags').children){const i=+t.dataset.i;let o;if(mode=='island'){const g=home.children[0]?.children.find(m=>m.userData.mark===i);if(!g)continue;v.copy(g.position);v.y=2.15}else{const p=map.children[i];v.copy(p.position);v.y=1.9;t.style.visibility=i||placed?'':'hidden'}
+  v.project(cam);t.style.transform=`translate(${(v.x+1)*W/2}px,${(1-v.y)*H/2}px) translate(-50%,-100%)`}}
+relight();buildMap();rebuild(true);requestAnimationFrame(frame)}
+
+/* ---- progress ---- */
+function stats(){
+  const g=rnd(77),n=52,start=new Date(2026,0,19),wk=[];
+  for(let w=0;w<n;w++){const back=n-1-w,k=back==0?s.xp:[236,71,0,262,148,251,187,204,243,170][back-1]??(w>21&&w<30?0:Math.floor(60+g()*200));
+    const days=back?7:5,ws=Array.from({length:7},(_,d)=>d<days&&g()>.2?.3+g():0);if(!back)ws[4]=0;const tot=k-(back?0:s.today);let sum=ws.reduce((a,b)=>a+b,0);if(!sum){ws[0]=1;sum=1}
+    const v=ws.map(x=>Math.floor(x/sum*tot));v[ws.indexOf(Math.max(...ws))]+=tot-v.reduce((a,b)=>a+b,0);if(!back)v[4]=s.today;wk.push(v)}
+  const all=wk.flat(),fmt=(w,d)=>new Date(2026,0,19+w*7+d).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}),best=Math.max(...wk.map(v=>v.reduce((a,b)=>a+b,0)));let mon=-1;
+  const cells=wk.map((v,w)=>{const m=new Date(2026,0,19+w*7).getMonth(),lab=m!==mon&&w?new Date(2026,m,1).toLocaleDateString('en-GB',{month:'short'}):'';mon=m;return `<span>${lab}</span>`+v.map((x,d)=>w==n-1&&d>4?'<i style="visibility:hidden"></i>':`<i class="h${x?Math.min(4,1+Math.floor(x/20)):0}" title="${fmt(w,d)}: ${x} XP"></i>`).join('')}).join('');
+  const H=[['Derivatives',8],['Integrals',6],['Limits',5],['Matrices',3],['Complex numbers',2]];
+  $('stats').innerHTML=`<section class="card"><div class="nums"><p><b>${all.filter(x=>x).length}</b>study days</p><p><b>${all.reduce((a,b)=>a+b,0).toLocaleString('en-GB')}</b>XP in a year</p><p><b>${wk.filter(v=>v.some(x=>x)).length}</b>islands</p><p><b>${best}</b>XP in the best week</p></div></section>
+  <section class="card"><h2>Every day, Monday to Sunday</h2><div class="scroll" id="heat" tabindex="0" role="region" aria-label="Study days in the last year"><div class="heat">${cells}</div></div><small id="hr">Brighter squares are days with more XP. Point at or tap a square to read it.</small></section>
+  <div class="two"><section class="card"><h2>Focus time by topic since 2 November</h2><div class="bars">${H.map(([t,h])=>`<div><span>${t}</span><i style="width:${h/8*100}%"></i><b>${h} h</b></div>`).join('')}</div></section>
+  <section class="card"><h2>How well you know each topic</h2><div class="bars">${s.topics.map(t=>`<div><span>${t.n}</span><i style="width:${t.m*100}%;background:${t.m>=.7?'var(--good)':'var(--amb)'}"></i><b>${Math.round(t.m*100)}%</b></div>`).join('')}</div><small>Green topics are strong, from 70%.</small></section></div>`;
+  $('heat').onclick=$('heat').onpointerover=e=>{if(e.target.title)$('hr').textContent=e.target.title}}
+
+/* ---- page ---- */
+const btn=(t,a='')=>`<button ${a}>${t}</button>`;
+let qi=0,chipT;const chip=(t,ms=2600)=>{$('chip').textContent=t;$('chip').hidden=false;clearTimeout(chipT);chipT=setTimeout(()=>$('chip').hidden=true,ms)};
+function paint(){
+  const L=lv(s.xp),isl=mode=='island',st=mode=='stats';
+  $('bigL').textContent='Level '+L;$('toNext').textContent=L==7?'Highest level reached':`${L*GOAL-s.xp} XP to level ${L+1}`;$('pL').value=L==7?40:s.xp%GOAL;
+  $('today').textContent=`${s.today} of ${GOAL} XP`;$('pT').value=Math.min(40,s.today);$('cap').textContent=`${s.self} of 20 XP today`;
+  $('lvl').textContent=view==L?`Level ${L}, now`:`Level ${view}, earlier`;$('prev').disabled=view<=1;$('next').disabled=view>=L;
+  $('steps').hidden=!isl;$('quiz').hidden=!isl;$('marks').hidden=!isl;$('weeks').hidden=isl;$('stage').hidden=$('sides').hidden=st;$('stats').hidden=!st;$('title').textContent=st?'Your progress':isl?'Your island':'Your map';$('vStats').setAttribute('aria-pressed',st);
+  $('vIsland').setAttribute('aria-pressed',isl);$('vMap').setAttribute('aria-pressed',mode=='map');
+  $('list').innerHTML=s.topics.map((t,i)=>`<li><button data-i="${i}" aria-pressed="${sel===i}"><span>${t.n}</span><span class="${t.m>=.7?'gold':'mut'}">${t.m>=.7?'Strong':t.xp+' XP'}</span></button></li>`).join('');
+  $('detail').hidden=sel===null;if(sel!==null){const t=s.topics[sel];$('detail').innerHTML=`<div class="card"><p>You know <b>${Math.round(t.m*100)}%</b> of ${t.n.toLowerCase()}. ${t.xp} XP this week.</p><progress max="100" value="${t.m*100}" aria-label="Strength"></progress><small>${t.m>=.7?'Strong, so the landmark is gold.':'The landmark turns gold at 70%.'}</small><div>${btn('Practise','id="prac" class="pri"')}</div></div>`;$('prac').onclick=()=>{qi=Q.findIndex(q=>q[0]===sel);quiz();$('quiz').scrollIntoView({block:'nearest',behavior:still?'auto':'smooth'})}}
+  $('wlist').innerHTML=WEEKS.map((w,i)=>i||placed?`<li><button data-i="${i}" aria-pressed="${wsel===i}"><span>${w.w}</span><small>Level ${lv(w.xp)}</small></button></li>`:'').join('');
+  const w=WEEKS[wsel];$('wdetail').innerHTML=wsel||placed?`<div class="card"><h2>${w.w}, ${w.d}</h2><p>Level ${lv(w.xp)}, ${w.xp} XP, ${w.f} of focus time. ${TH[w.th].n} island.</p></div>`:'';
+  $('tags').innerHTML=!ren?'':isl?s.topics.map((t,i)=>`<button class="tag" data-i="${i}" aria-pressed="${sel===i}" tabindex="-1">${t.n}</button>`).join(''):WEEKS.map((w,i)=>`<button class="tag wk" data-i="${i}" aria-pressed="${wsel===i}" tabindex="-1">${w.w}</button>`).join('');
+  $('revCard').hidden=placed}
+function pick(i){if(mode!='island')return;sel=i===sel?null:i;if(sel!==null){const a=SLOT[sel]*Math.PI/180,r=R(view)*.64;fly({tx:Math.cos(a)*r*.6,tz:Math.sin(a)*r*.6,dist:14})}else fly({tx:0,tz:0,dist:far()});paint()}
+function pickWeek(i){wsel=i;paint()}
+function go(m){mode=m;sel=null;fly(m=='map'?{tx:0,tz:0,dist:34,el:.62,az:.785}:{tx:0,tz:0,dist:far(),el:.52,az:.35});if(m=='island')$('review').hidden=true;paint()}
+function gain(n,ti,self){const L=lv(s.xp);s.xp+=n;s.today+=n;if(self)s.self+=n;if(ti!==undefined){const t=s.topics[ti];const was=t.m;t.xp+=n;t.m=Math.min(1,t.m+.05);if(was<.7&&t.m>=.7)setTimeout(()=>chip(`${t.n} is strong. The landmark is gold.`,3500),2700)}
+  view=lv(s.xp);rebuild();if(view>L)go('island');paint();chip(view>L?`+${n} XP. Level ${view}!`:`+${n} XP`,view>L?4000:2600)}
+function quiz(msg=''){const [ti,q,a,r]=Q[qi];$('quiz').innerHTML=`<div class="row"><h2>${s.topics[ti].n}</h2><small>3 XP</small></div><p class="math">${q}</p><div class="btns">${a.map((x,i)=>btn(x,`data-a="${i}"`)).join('')}</div><p id="qr" role="status">${msg}</p>`;
+  $('quiz').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;if(+b.dataset.a!==r){$('qr').className='bad';$('qr').textContent='Not quite. Try another answer.';return}
+    $('quiz').onclick=null;$('quiz').querySelectorAll('button').forEach(x=>x.disabled=true);$('qr').className='ok';$('qr').textContent='Correct.';chip('Correct. XP is on its way to your island');setTimeout(()=>{if(mode!='island')go('island');gain(3,ti);qi=(qi+1)%Q.length;setTimeout(quiz,900)},1800)}}
+let tick;const MIN=[15,25,45,60,90];$('pick').innerHTML=MIN.map(m=>btn(m+' min',`data-m="${m}"`)).join('');
+$('pick').onclick=e=>{const m=+e.target.dataset?.m;if(!m)return;const t0=Date.now();$('pick').hidden=true;$('run').hidden=false;
+  const done=()=>{clearInterval(tick);const min=Math.min(m,Math.floor((Date.now()-t0)/1000)),x=Math.min(Math.floor(min/3),20-s.self);$('pick').hidden=false;$('run').hidden=true;if(x>0){if(mode!='island')go('island');gain(x,undefined,true)}else chip(s.self>=20?'Focus time saved. Today’s time XP is full.':'Too short for XP')};
+  const show=()=>{const l=m*60-(Date.now()-t0)*.06;if(l<=0)return done();$('clock').textContent=`${Math.floor(l/60)}:${String(Math.floor(l%60)).padStart(2,'0')}`};show();tick=setInterval(show,50);$('end').onclick=done};
+const REV=[()=>`<h2>Week 1 joins your map</h2><p><span class="big">Level 6</span></p><p>236 XP from 4 to 10 January. Only 4 XP short of the top level.</p>`,
+ ()=>`<h2>What you did</h2><div class="bars">${[['32 exercises',96],['3 h 15 min focus',65],['4 lessons',40],['1 achievement',20],['Limits is strong',15]].map(([n,x])=>`<div><span>${n}</span><i style="width:${x/96*100}%"></i><b>${x} XP</b></div>`).join('')}</div>`,
+ ()=>`<h2>Worth repeating</h2><p>These two went worst last week.</p><div class="btns">${btn('Practise integrals','data-p="2"')}${btn('Practise matrices','data-p="3"')}</div>`];
+function review(i){const r=$('review');r.hidden=false;$('weeks').hidden=true;r.innerHTML=`<small>Step ${i+1} of 3</small>${REV[i]()}<div class="btns">${i?btn('Back','id="rb"'):''}${btn(i<2?'Next':'Start week 2','id="rn" class="pri"')}</div>`;
+  if(i)$('rb').onclick=()=>review(i-1);$('rn').onclick=()=>i<2?review(i+1):go('island');r.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{go('island');qi=Q.findIndex(q=>q[0]==b.dataset.p);quiz()})}
+$('rev').onclick=()=>{go('map');placed=true;wsel=0;paint();drop();review(0);$('stage').scrollIntoView({block:'start',behavior:still?'auto':'smooth'})};
+$('list').onclick=$('tags').onclick=e=>{const b=e.target.closest('[data-i]');if(b)mode=='map'?pickWeek(+b.dataset.i):pick(+b.dataset.i)};
+$('wlist').onclick=e=>{const b=e.target.closest('[data-i]');if(b)pickWeek(+b.dataset.i)};
+$('vIsland').onclick=()=>go('island');$('vMap').onclick=()=>{$('review').hidden=true;if(!placed&&wsel==0)wsel=1;go('map')};
+$('vStats').onclick=()=>{mode='stats';$('review').hidden=true;stats();paint();const h=$('heat');h.scrollLeft=h.scrollWidth};
+$('prev').onclick=()=>{view--;rebuild();paint()};$('next').onclick=()=>{view++;rebuild();paint()};
+$('zin').onclick=()=>zoom(.85);$('zout').onclick=()=>zoom(1.18);
+$('theme').innerHTML=TH.map((t,i)=>`<option value="${i}">${t.n}</option>`).join('');$('theme').onchange=e=>{theme=+e.target.value;rebuild(true)};
+$('time').innerHTML=Object.keys(TM).map(t=>`<option>${t}</option>`).join('');$('time').onchange=e=>{time=e.target.value;relight();rebuild(true)};
+$('lvUp').onclick=()=>{const L=lv(s.xp);if(L<7){if(mode!='island')go('island');s.xp=L*GOAL;view=L+1;rebuild();go('island');paint();chip(`Level ${view}!`)}};
+$('reset').onclick=()=>{s=structuredClone(START);placed=false;wsel=1;view=lv(s.xp);qi=0;quiz();go('island');rebuild(true)};
+quiz();paint();
+</script></body></html>
