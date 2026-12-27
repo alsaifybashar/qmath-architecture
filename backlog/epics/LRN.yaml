@@ -1638,7 +1638,7 @@ tasks:
     title: "Authors choose the earlier topics in the CMS and in a course file"
     wave: 10
     role: frontend
-    depends_on: [LRN-52]
+    depends_on: [LRN-52, LRN-54]
     owns_paths:
       - apps/admin/features/cms/actions.ts
       - apps/admin/features/cms/actions.test.ts
@@ -1669,4 +1669,27 @@ tasks:
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/admin
     done_when: "An author ticks the earlier topics in the CMS or writes them in a file, sees them on the course, and the browser test of the sample course imports the link and finds it there; tests cover a file with only topics, a topic list imported twice, a name that is new or half right, two topics in one Topic field, a missing field, a cycle inside one file, across two files and with the course, an empty Builds on, and that the form offers no topic that would close a cycle."
+    deploys_dev: true
+
+  - id: LRN-54
+    title: "Study next skips an earlier topic that has nothing new the student can open"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-51]
+    owns_paths:
+      - apps/web/features/dashboard/api.ts
+      - apps/web/features/dashboard/study-next.test.tsx
+      - apps/web/features/dashboard/dashboard.test.tsx
+    inputs: [docs/architecture/README.md#5.6, docs/architecture/adr/ADR-0055-free-practice-sets.md]
+    srs: [FR-ADP-02]
+    adrs: [ADR-0055]
+    description: >
+      Adaptive recommends a new exercise without knowing whether the student can open it: it may be premium or only in the other language. The dashboard asks content about it only when the catalogue counts no free exercise on the topic.
+      With links between topics (LRN-51) this can hide work that helps. Algebra has a free exercise that is done and a new one that is premium; integrals builds on it and has a new free one. The card then leads with algebra,
+      practice offers only repeats, which do not change mastery, so the card stays there. Exam readiness does ask content and leads with integrals.
+      In practiceCheck, also ask content about the exercise of a recommendation with the reason code EARLIER_TOPIC, whatever hasExercises says. When content does not serve it, the next recommendation that opens leads.
+      Keep one request for all exercises, the time limit, and the rule that one that could not be checked counts as open. Recommendations with other reason codes stay as today, with no further request.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "In the case above the card leads with integrals; tests cover an earlier topic whose new exercise opens, one whose new exercise is premium or in the other language, content that fails or is too slow, and a list without EARLIER_TOPIC that makes the same requests as before."
     deploys_dev: true
