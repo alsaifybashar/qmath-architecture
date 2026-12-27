@@ -21,7 +21,7 @@ interface State {
   /** What went wrong with the timer, until something changes. */
   problem?: 'running' | 'startFailed' | 'endFailed' | 'stuck' | undefined;
   /** What the last session gave, until the student closes it, starts another or leaves the page. */
-  result?: FocusResult | undefined;
+  result?: (FocusResult & { sessionId: string }) | undefined;
   /** After a right answer: XP is on its way, the island got that many, or none came. */
   xp?: 'coming' | 'none' | number | undefined;
 }
@@ -127,6 +127,11 @@ export function knowStudent(id: string | undefined) {
 export async function reopenStudy() {
   const who = await me();
   if (!who.ok && who.problem.status === 401) return clear('signedOut');
+  // Nobody knows whose result this is, but the server refuses the session of another student.
+  if (student === undefined && state.result) {
+    const mine = await ask(`/focus-sessions/${encodeURIComponent(state.result.sessionId)}/end`, { method: 'POST' });
+    if (!mine.ok && mine.problem.status === 404) set({ result: undefined });
+  }
   if (who.ok) {
     if (student !== undefined && student !== who.body.userId) clear();
     student = who.body.userId;
@@ -166,7 +171,7 @@ async function end(sessionId: string): Promise<boolean> {
   if (!r.ok && r.problem.status !== 404) return r.problem.status === 401;
   if (before !== student && before !== undefined) return true;
   changed();
-  set({ ...(state.session?.sessionId === sessionId ? { session: undefined } : {}), ...(r.ok ? { result: r.body } : {}) });
+  set({ ...(state.session?.sessionId === sessionId ? { session: undefined } : {}), ...(r.ok ? { result: { ...r.body, sessionId } } : {}) });
   if (r.ok) void askStudent();
   await loadIsland();
   return true;

@@ -340,6 +340,20 @@ describe('the focus timer', () => {
     expect(dock()).toBe('');
   });
 
+  it('drops a result of an unknown student when the server refuses its session', async () => {
+    noMe = true;
+    island = { ...week, focus: running(1) };
+    pathname = '/en/planner';
+    await show(null);
+    island = week;
+    await after(61_000);
+    await back();
+    expect(dock()).toContain(m.focusResult(25, 8));
+    end = 404;
+    await back();
+    expect(dock()).toBe('');
+  });
+
   it('is right on a device whose clock is wrong', async () => {
     island = { ...week, focus: running(25) };
     date = NOW;
