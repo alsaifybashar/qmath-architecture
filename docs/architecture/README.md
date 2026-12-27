@@ -267,6 +267,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 
 - **Responsibilities:** tasks, deadlines and exam dates; email and in-app reminders; the iCal feed; habit chains and streaks.
 - **Reminders:** stored in `planner.reminders` with `due_at` (computed in the student's timezone). The `planner-reminders` job runs every minute and emits `planner.reminder.due` for due rows. Jobs `planner-daily-digest` (06:30) and `streak-at-risk` (19:00) run in Europe/Stockholm time.
+- **Streak:** the number of study days in a run. One missed day does not end the run, two in a row do (ADR-0059). `streak-at-risk` therefore warns on the day after a missed day.
 - **Course of an exam date:** the form offers the courses of the static catalogue that have topics, optionally, so that exam readiness (§5.6) need not ask. A saved course can be changed but not cleared, and an edit sends the course only when the student changed it, so a course that is not listed stays. Without the catalogue the form saves as usual, without the field.
 - **Study plan:** an open exam date ahead with a course offers a plan of the course's unfinished lessons (static outline and lesson progress) over the weekdays that the student chooses, from tomorrow to the day before the exam. Premium lessons that the student cannot open are left out, and the page says how many; when access cannot be checked they stay in the plan with a note. The browser makes the plan; nothing is stored until the student saves it. Each session is then an ordinary `studySession` item, created with its own `Idempotency-Key`, so a retry adds only the missing ones. Before each save and retry the browser reads the exam date and the course's sessions again; when the exam has changed, the course has an open session that the student has not seen as it is now, or a session would be in the past, it saves nothing more and shows the new plan. It reads the exam once more after the last save, and deletes no old session when the exam has changed. A lock of the browser (`navigator.locks`, one for each course) lets one tab save at a time: a second tab says that it waits, then reads the planner again and shows the sessions of the first. It waits for at most a minute, then saves nothing and asks the student to close the other tab or try again. The browser frees the lock when the first tab is done or closed. When the planner cannot be read as a whole, the plan stops. Two devices that save in the same second, two tabs of a browser without this lock, or a request that the server finishes after its tab stopped waiting for the answer can still double sessions, which the next plan then lists. Open sessions ahead in the same course are listed and, if the student agrees, deleted after every new one is saved. The list names the sessions that a plan on this page saved in the last half hour and those after the exam. When progress cannot be read, the student can plan all lessons.
 - **Long lists:** `GET /v1/items` returns at most 500 items, the earliest first. The browser reads on from the last time of a full answer; when it cannot read everything, the planner page shows what it has and says that the list is not complete.
@@ -289,11 +290,14 @@ Every module follows one pattern: a schema with its tables, route handlers under
 
 ### 5.9 Gamification
 
-- **Responsibilities:** the city-building game driven by study events; attainable achievements; no pay-to-win, no leaderboard at launch.
-- **Routes:** `/api/gamification/v1/city`, `/city/placements` (validated server-side), `/achievements`, `/points`.
-- **Tables:** `cities` (with a version column), `placements`, `achievements`, `ledger` (one row per source `eventId`, unique, so points are awarded once).
-- **Events.** In: `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `planner.item.completed`, `study.streak.updated`, `user.deleted`, `user.export.requested`. Out: `achievement.unlocked`, `city.level.changed`.
-- **Failure behaviour:** optional UI; the city collapses to a placeholder; events catch up from the queue.
+- **Responsibilities:** weekly study islands driven by study events, focus sessions, the daily goal, and attainable achievements (ADR-0059); no pay-to-win, no leaderboard at launch. The older city stays until the switch in ADR-0059 point 10.
+- **Island:** one row per student and week (Monday to Sunday, Europe/Stockholm), created with the first XP. The day comes from `meta.occurredAt`. `level = min(7, 1 + floor(xp / xpPerLevel))`, where `xp_per_level` is the daily goal at that moment. The biome follows from the week and the student, so six weeks show all six.
+- **XP:** the ledger is the source: one row per credited thing, with its day and topics. An event with several topics counts its XP once for the island and for each of its topics. Completed planner items and focus sessions share a daily cap of half a goal. An advisory lock per student serialises consumer, focus routes and cap.
+- **Focus sessions:** fixed length, at most one open per student (partial unique index). The end is settled at the next `GET /island` or start; the XP counts for the day on which the time was up.
+- **Routes:** `/api/gamification/v1/island`, `/islands`, `/islands/{weekStart}`, `/islands/{weekStart}/review`, `/goal`, `/focus-sessions`, `/focus-sessions/{id}/end`, `/progress`, `/achievements`, `/points`; deprecated: `/city`, `/city/placements`.
+- **Tables:** `islands`, `focus_sessions`, `goals`, `achievements`, `ledger` (one row per credited thing, unique, so XP is awarded once), and `cities` and `placements` until the contract step.
+- **Events.** In: `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `planner.item.completed`, `study.streak.updated`, `profile.mastery.updated`, `user.deleted`, `user.export.requested`. Out: `achievement.unlocked`, `city.level.changed`.
+- **Failure behaviour:** optional UI; the island collapses to a placeholder; events catch up from the queue. Lessons, practice and exams never wait for it.
 - **SRS:** FR-GAM-01, FR-PLN-04.
 
 ### 5.10 Billing
@@ -440,7 +444,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 | Data | Retention |
 |---|---|
 | Account and profile | Account lifetime. Inactive for 24 months → warning → erasure |
-| Learning profile, exam attempts and feedback, planner, city | Account lifetime (completed planner items 12 months) |
+| Learning profile, exam attempts and feedback, planner, islands with focus sessions, city | Account lifetime (completed planner items 12 months) |
 | Reminder pause / cancellation of an erasure request (IDs and times only) | Until the erasure or its cancellation / 35 days |
 | Tutor Q&A text (scrubbed) | 180 days |
 | Raw analytics events and device signals | 30 days |

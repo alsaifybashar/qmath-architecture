@@ -112,7 +112,7 @@ test.describe('lesson progress: "Mark as done" reaches every consumer', () => {
     await page.goto('/en/city');
     await see(page.getByText('40 points in total')).toBeVisible();
     await page.goto('/en/planner');
-    await see(page.getByText('1 day in a row', { exact: true })).toBeVisible();
+    await see(page.getByText('1 study day in your streak', { exact: true })).toBeVisible();
     await see(page.getByText('Longest 1', { exact: true })).toBeVisible();
   });
 });

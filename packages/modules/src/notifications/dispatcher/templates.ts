@@ -111,8 +111,8 @@ export const templates: Templates = {
   'study.streak.at-risk': (d, meta) => ({
     title: { en: 'Keep your streak going', sv: 'Håll liv i din svit' },
     body: {
-      en: `You have studied ${d.currentDays} days in a row. Study today to keep it.`,
-      sv: `Du har pluggat ${d.currentDays} dagar i rad. Plugga i dag för att behålla den.`,
+      en: `Your streak: ${d.currentDays} ${d.currentDays === 1 ? 'study day' : 'study days'}. Study today to keep it.`,
+      sv: `Din svit: ${d.currentDays} ${d.currentDays === 1 ? 'studiedag' : 'studiedagar'}. Plugga i dag för att behålla den.`,
     },
     inbox: 'reminders',
     link: '/planner',

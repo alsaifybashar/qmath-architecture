@@ -23,9 +23,9 @@ describe('habits', () => {
     ]);
   });
 
-  it('keeps a streak current through yesterday only', () => {
-    expect(currentStreak({ current_days: 4, last_active_day: '2026-12-11' }, '2026-12-12')).toBe(4);
-    expect(currentStreak({ current_days: 4, last_active_day: '2026-12-10' }, '2026-12-12')).toBe(0);
+  it('keeps a streak current over one missed day, not two', () => {
+    expect(currentStreak({ current_days: 4, last_active_day: '2026-12-10' }, '2026-12-12')).toBe(4);
+    expect(currentStreak({ current_days: 4, last_active_day: '2026-12-09' }, '2026-12-12')).toBe(0);
     expect(currentStreak(undefined, '2026-12-12')).toBe(0);
   });
 

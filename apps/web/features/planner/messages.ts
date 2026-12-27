@@ -59,7 +59,7 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
   en: {
     heading: 'Planner',
     habitsHeading: 'Study chain',
-    streak: (c) => (c === 1 ? 'day in a row' : 'days in a row'),
+    streak: (c) => (c === 1 ? 'study day in your streak' : 'study days in your streak'),
     longest: (d) => `Longest ${d}`,
     dayActive: (d) => `${d}: studied`,
     dayIdle: (d) => `${d}: no study`,
@@ -112,7 +112,7 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
   sv: {
     heading: 'Planering',
     habitsHeading: 'Studiekedja',
-    streak: (c) => (c === 1 ? 'dag i rad' : 'dagar i rad'),
+    streak: (c) => (c === 1 ? 'studiedag i din svit' : 'studiedagar i din svit'),
     longest: (d) => `Längsta ${d}`,
     dayActive: (d) => `${d}: pluggat`,
     dayIdle: (d) => `${d}: inget pluggat`,
