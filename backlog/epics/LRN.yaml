@@ -228,13 +228,14 @@ tasks:
       - packages/modules/test/integration/content/**
       - packages/contracts/openapi/content.yaml
       - packages/contracts/src/api/generated/content.ts
+      - packages/contracts/openapi/admin.yaml
+      - packages/contracts/src/api/generated/admin.ts
+      - packages/modules/test/integration/exams/question-params.test.ts
       - apps/admin/features/cms/**
       - apps/web/features/exercises/**
       - apps/web/features/practice/**
       - apps/web/features/exams/answers.ts
       - apps/web/features/exams/answers.test.ts
-      - apps/web/features/legal/documents.ts
-      - apps/web/features/legal/legal.test.tsx
       - docs/operations/authoring-guide.md
       - docs/operations/authoring-random-numbers.md
       - docs/operations/runbooks/rb-03-deploy-rollback.md
@@ -253,7 +254,7 @@ tasks:
       and the page says so. A result never stands beside other numbers, also when a grade arrives late, after a reload, in a saved set and in a second tab.
       (5) A 409 with another draw means that the question was changed meanwhile: show the new one, say so, keep what was typed, and do not send it again by itself (withRetry repeats a CONFLICT today). A typed answer that was not sent is stored with its draw and never shown beside other numbers.
       (6) What counts does not change: only the first attempt moves the mastery, and an exercise that went wrong counts as wrong in the summary of its set, also when it goes right with new numbers. The page says it in the present words.
-      A saved set now also keeps the text of a question with its numbers. The page on cookies names results, feedback and solutions of a set, but not the questions: add them in both languages and quote the text in the PR, because the maintainer should read a legal text.
+      A saved set now also keeps the text of a question with its numbers. The page on cookies does not name the questions yet: LRN-55 adds them.
       Update the page about random numbers, the guide, README 5.2 and 5.3, api.md 4.2, and the step in RB-03: it now also counts for exercises, when the rollback goes back past this task.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
@@ -1692,4 +1693,23 @@ tasks:
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
     done_when: "In the case above the card leads with integrals; tests cover an earlier topic whose new exercise opens, one whose new exercise is premium or in the other language, content that fails or is too slow, and a list without EARLIER_TOPIC that makes the same requests as before."
+    deploys_dev: true
+
+  - id: LRN-55
+    title: "The page on cookies names the questions that a practice set keeps"
+    wave: 11
+    role: frontend
+    depends_on: [LRN-04d, ISL-05]
+    owns_paths:
+      - apps/web/features/legal/documents.ts
+      - apps/web/features/legal/legal.test.tsx
+    inputs: [docs/architecture/README.md#11, docs/architecture/README.md#5.6]
+    srs: [PRV-01]
+    description: >
+      Since LRN-04d a saved practice set and the review also keep the text of a question with random numbers, and an unsent answer is kept with the number of its draw. The page on cookies names results, feedback and solutions
+      of a set, but not the questions. Add them to the entries on practice sets, the review and unsent answers, in Swedish and English, after reading what the code stores.
+      The maintainer approves the text first: open the question as an issue with the full text in both languages, and do not merge before the answer. This must be on main before the next production release that contains LRN-04d.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "The page on cookies names everything that a saved practice set, the review and an unsent answer keep in the browser, in both languages, with the text that the maintainer approved."
     deploys_dev: true

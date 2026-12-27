@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from 'react';
 import { compile, compileExact } from '../expr.js';
-import { formatNumber, renderMessages, type RenderLocale } from '../messages.js';
+import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import { curveNames, type GraphWidget } from './registry.js';
 import { isInside, plotPaths } from './compute.js';
 import { describeValues } from './describe.js';
-import { CURVES, Legend, LINE, Mark, Plot, Slider, StepSlider } from './plot.js';
+import { CURVES, Legend, LINE, Mark, Plot, Slider, StepSlider, Values } from './plot.js';
 import { Caption } from './caption.js';
 
 /**
@@ -30,30 +30,37 @@ export default function Graph({ widget, locale }: { widget: GraphWidget; locale:
   const title = names.length === 1 ? m.graphOf(widget.fn) : m.graphsOf(names.join('; '));
   const values = x === undefined ? [] : exact.map((f) => f({ ...params, x }));
   const inside = (y: number) => isInside(box.sy(y));
-  const text = x === undefined ? undefined : describeValues(x, names.map((name, i) => ({ name, y: values[i] })), inside, locale);
+  const describe = (at: number, format: typeof formatNumber) => describeValues(at, names.map((name, i) => ({ name, y: values[i] })), inside, locale, format);
+  const texts = x === undefined ? undefined : { seen: describe(x, formatNumber), said: describe(x, sayNumber) };
   return (
     <figure className="qm-widget">
-      <Plot plot={{ d, ...box }} xMin={xMin} xMax={xMax} label={text === undefined ? title : `${title}. ${text}`} locale={locale}>
+      <Plot plot={{ d, ...box }} xMin={xMin} xMax={xMax} label={texts === undefined ? title : `${title}. ${texts.said}`} locale={locale}>
         {more.map((path, i) => (
           <path key={i} d={path} strokeWidth={2} {...LINE} {...CURVES[i + 1]} />
         ))}
         {values.map((y, i) => (x === undefined || y === undefined ? null : <Mark key={i} x={box.sx(x)} y={box.sy(y)} className={CURVES[i]?.className} />))}
       </Plot>
       {more.length > 0 ? <Legend names={names} /> : null}
-      {sliders.map((s) => (
-        <StepSlider
-          key={s.name}
-          name={s.name}
-          text={isPlain ? String(params[s.name]) : formatNumber(params[s.name] ?? s.min, locale, 0)}
-          min={s.min}
-          max={s.max}
-          step={s.step ?? (s.max - s.min) / 100}
-          value={params[s.name] ?? s.min}
-          onChange={(value) => setParams((p) => ({ ...p, [s.name]: value }))}
-        />
-      ))}
-      {x === undefined ? null : <Slider name="x" text={formatNumber(x, locale, 0)} min={xMin} max={xMax} value={x} onChange={setX} />}
-      {text === undefined ? null : <output className="qm-widget-values">{text}</output>}
+      {sliders.map((s) => {
+        const value = params[s.name] ?? s.min;
+        // Alone, a graph shows every digit; only a number such as 1e-7 needs words then.
+        const plain = isPlain ? String(value) : undefined;
+        return (
+          <StepSlider
+            key={s.name}
+            name={s.name}
+            text={plain ?? formatNumber(value, locale, 0)}
+            said={plain?.includes('e') === false ? plain : sayNumber(value, locale, 0)}
+            min={s.min}
+            max={s.max}
+            step={s.step ?? (s.max - s.min) / 100}
+            value={value}
+            onChange={(next) => setParams((p) => ({ ...p, [s.name]: next }))}
+          />
+        );
+      })}
+      {x === undefined ? null : <Slider name="x" locale={locale} noise={0} min={xMin} max={xMax} value={x} onChange={setX} />}
+      {texts === undefined ? null : <Values {...texts} />}
       <Caption text={widget.caption} />
     </figure>
   );
