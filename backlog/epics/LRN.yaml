@@ -1520,3 +1520,146 @@ tasks:
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/modules
     done_when: "Both files pass ten times in a row while other work keeps every core busy, each test takes under a second alone or no longer depends on time, and the same inputs are accepted and refused as before."
+
+  - id: LRN-50
+    title: "The next lesson and the practice set follow the order of the course"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-45]
+    owns_paths:
+      - packages/modules/src/content/course-plan/**
+      - packages/modules/src/adaptive/api/**
+      - packages/modules/src/adaptive/domain/**
+      - packages/modules/src/adaptive/engine/**
+      - packages/modules/test/integration/adaptive/**
+      - apps/web/app/api/adaptive/api.ts
+      - tests/e2e/journeys/lesson-progress.spec.ts
+    inputs: [docs/architecture/README.md#2, docs/architecture/README.md#5.2, docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#4.6, docs/architecture/adr/ADR-0055-free-practice-sets.md]
+    srs: [FR-ADP-02, FR-LRN-01]
+    adrs: [ADR-0049, ADR-0055]
+    description: >
+      Found in the code when this was planned.
+      Lessons: rankRecommendations sorts next lessons by item ID, but for a course from the CMS or an import it never names one. It asks for a lesson with a topic the student has not met, and addLesson
+      stores no topics on a lesson, so content.published carries none. The student still gets the right lesson: without a recommendation the card takes the first unfinished lesson of the static outline
+      (findNextStep), in course order, by language and access; full-chain.spec.ts shows it for the imported sample course. Only the dev seed, whose lessons have topics, gets NEXT_LESSON.
+      Practice: the import page sends files one at a time by name, so after one import in order the IDs follow the course. They do not after a lesson or exercise is moved, or when one is added later to an
+      earlier chapter: the outline shows it in its chapter, and a practice set on the course puts its exercises last.
+      (1) Remove NEXT_LESSON from the ranking, with its reason text, so that one place decides the next lesson. Do not teach adaptive the order, the finished lessons and the language a second time.
+      Stored NEXT_LESSON rows go at the student's next refresh; until then they open as today. The dashboard page needs no change.
+      (2) Content exports a read function in the new folder content/course-plan, on content's own role, as exam-source does for exams: the IDs of a course's live exercises, by the lesson's place in the outline
+      (chapters first, as toOutline orders them; reuse it), then by position and ID. The lesson of an exercise is the one in its live version (ADR-0049). Live in either language counts.
+      (3) createPracticeSet reads that order, and inCourseOrder uses it in place of the ID, for met and unmet topics. Exercises that content does not name come last, by ID. Everything else of the selection stays:
+      new ones first, one per topic in turn, the last fifth at random, the repeats. A set on one topic and the focus "mixed" do not read it.
+      When the read fails, the set is made in the order of the IDs, as today, and the error is reported: practice must not fail for its order.
+      No event, table or API field changes, and a course that is already published is right at once. Known limit to write down: a moved lesson counts here at once, in the outline with the next published lesson.
+      Update README 5.6 (practice, study next) and api.md 4.6, and remove the limit about content.published having no position.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web
+    done_when: "A student who practises a course gets the new exercises of a lesson that was added later to chapter 1 before those of chapter 2, and the next lesson is always the first unfinished one of the outline; tests cover a moved lesson, a moved exercise, a lesson outside the chapters, an exercise offline with its lesson, a course live in one language, a failed read, and an integration test in the adaptive folder with a course whose IDs are not in course order."
+    deploys_dev: true
+
+  - id: LRN-51
+    title: "Study next leads to the weak earlier topic first, and says why"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-50]
+    owns_paths:
+      - "supabase/migrations/*_content_*topic_links*.sql"
+      - supabase/tests/content/topic_links.test.sql
+      - packages/modules/src/content/course-plan/**
+      - packages/modules/src/adaptive/engine/**
+      - packages/modules/src/adaptive/events/**
+      - packages/modules/src/adaptive/domain/**
+      - packages/modules/test/integration/adaptive/**
+      - apps/web/app/api/internal/consumers/adaptive/**
+      - apps/web/app/api/internal/jobs/**
+      - apps/web/features/readiness/**
+    inputs: [docs/architecture/README.md#2, docs/architecture/README.md#4.3, docs/architecture/README.md#5.2, docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#4.6, docs/architecture/adr/ADR-0055-free-practice-sets.md]
+    srs: [FR-ADP-02, FR-ADP-03]
+    adrs: [ADR-0055]
+    description: >
+      A student who fails integrals because of weak algebra gets more integrals, because a weak topic is ranked by its own mastery alone. Topics get links to the earlier topics they build on. This task stores
+      and uses the links; LRN-52 and LRN-53 let authors write them.
+      (1) Migration: content.topics gets builds_on text[] not null default '{}', the IDs of topics of the same course, at most 10 and never the topic itself (check). Whether they belong to the course and form
+      no cycle is checked where they are written (LRN-52). Topics are never deleted, so no link can point to nothing.
+      (2) content/course-plan also gives the links of some courses. Adaptive reads them there and keeps no copy: no event changes, courses that are published count at once, and a changed link counts at the next refresh.
+      (3) In rankRecommendations, a weak topic that another weak topic builds on, directly or through others, comes before it; the topics between may have any mastery. Otherwise the weakest stays first. It gets
+      the reason code EARLIER_TOPIC instead of WEAK_TOPIC. Only topics with a mastery row below 0.4 count as weak, as today: a topic never practised is not called weak. The rule that a weak topic gets only a new exercise
+      stays (ADR-0055), so when the earlier topic has none left, the later one leads as today. Bad data with a cycle must end, not loop.
+      (4) The reason goes before ": <topic>" on the card. Swedish "Börja här. Ett annat område som du har svårt för bygger på det här", English "Start here. Another topic you find hard builds on this one".
+      (5) Read the links only when at least two topics are weak. The consumer and the nightly job both refresh, so give both the reader (consumer.ts, jobs.ts). When the read fails, rank without links and report the error:
+      a learning event must never fail for it.
+      (6) Exam readiness looks for WEAK_TOPIC. Let it take both codes, and order the topics it can start with as /recommendations does, not again by mastery, so that both pages name the same first topic.
+      Without links everything stays as today. Links are course data, not personal data. Update README 5.2 and 5.6, and api.md 4.6.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web
+    done_when: "With integrals (0.1) linked to algebra (0.3), both weak, Study next and exam readiness lead with algebra and the card says why in Swedish and English; tests cover a link through a third topic that is strong or never practised, two earlier topics, an earlier topic that is strong, never practised or without a new exercise, a snoozed one, a cycle in the data, a failed read, no links with the same result as before, the nightly job, and pgTAP the checks of the column."
+    deploys_dev: true
+
+  - id: LRN-52
+    title: "CMS routes: say which earlier topics a topic builds on, without cycles"
+    wave: 10
+    role: ts-backend
+    depends_on: [LRN-51, LRN-18, LRN-04e]
+    owns_paths:
+      - packages/modules/src/content/admin/index.ts
+      - packages/modules/src/content/admin/admin.test.ts
+      - packages/modules/src/content/admin/http.ts
+      - packages/modules/src/content/admin/http.test.ts
+      - packages/modules/test/integration/content/topic-links.test.ts
+      - packages/contracts/openapi/admin.yaml
+      - packages/contracts/src/api/generated/admin.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#2.3, docs/architecture/contracts/api.md#4.11]
+    srs: [FR-ADM-07, FR-ADP-02]
+    adrs: [ADR-0049]
+    description: >
+      The admin API for content.topics.builds_on (LRN-51).
+      (1) CmsTopicWrite gets the optional field buildsOn, up to 10 topic IDs. Creating a topic without it stores none; a PUT without it keeps the links, so the page that is live keeps working; an empty list removes them.
+      CmsTopic returns buildsOn; it is not in required, so that nothing that builds a CmsTopic today breaks.
+      (2) Refuse with 400 VALIDATION_FAILED at buildsOn: a topic of another course or an unknown one, the topic itself, and a cycle, with the names of its topics in the message. Use one pure function for the cycle.
+      Lock the course first (lockCourse), or two saves at the same time could close a cycle together.
+      (3) CmsImport gets the optional list topics, each {title, buildsOn} by both names as elsewhere in the file. A new name creates the topic. The list replaces the links of the topics it names and touches no others, so the same
+      list can be imported again without 409. It is read before the lesson, and all names are found or created before links are set, so the order in the file does not matter. Check for a cycle once, over the whole course as it
+      would be, with the path topics.N.buildsOn, all or nothing. These names count toward the 50 different topics of a file.
+      Links have no review and no version, like topic names: they count at once. Say so in api.md 4.11, and update README 5.2.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/admin --filter=@qmath/contracts
+    done_when: "Through the API an author sets, keeps and removes the links of a topic and imports a list of them; tests cover a cycle of one, two and three topics on save and on import, one that only closes with links already in the course, a topic of another course, names in any order, the same list twice, a topic that is not named, 10 and 11 links, a refused file that leaves nothing behind, a file without the list, and two saves at the same time."
+    deploys_dev: true
+
+  - id: LRN-53
+    title: "Authors choose the earlier topics in the CMS and in a course file"
+    wave: 10
+    role: frontend
+    depends_on: [LRN-52]
+    owns_paths:
+      - apps/admin/features/cms/actions.ts
+      - apps/admin/features/cms/actions.test.ts
+      - apps/admin/features/cms/views.tsx
+      - apps/admin/features/cms/content-page.test.ts
+      - apps/admin/features/cms/messages.ts
+      - apps/admin/features/cms/import.tsx
+      - apps/admin/features/cms/import-file.ts
+      - apps/admin/features/cms/import-file.test.ts
+      - apps/admin/features/cms/import-plan.ts
+      - apps/admin/features/cms/import-plan.test.ts
+      - "apps/admin/app/(app)/(console)/content/page.tsx"
+      - docs/operations/authoring-guide.md
+      - docs/operations/sample-course/**
+      - tests/e2e/journeys/full-chain.spec.ts
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md, docs/operations/sample-course/README.md]
+    srs: [FR-ADM-07, FR-ADP-02]
+    description: >
+      (1) CMS: the form of an existing topic gets "Builds on" with a checkbox for each other topic of the course. Leave out the topics that already build on this one, directly or through others, and say in one sentence why they are
+      missing: then a cycle cannot be chosen, and the refusal of the route is only for two authors at once. Unticking all of them sends an empty list. Each topic in the list of the course shows the names it builds on.
+      A new topic gets its links after it is created.
+      (2) Course file: a section "=== Topic ===", which may repeat, with the fields "Topic:" (one topic) and "Builds on:" (topics separated by ;), both written as "Swedish / English" like Topics. Use the reader of Topics.
+      It needs no lesson, so an author can keep the topic list of the course in a file of its own and import it again after a change. An empty "Builds on:" removes the links.
+      (3) The import page lists the links of each file, marks new topics as it does now, and reports a cycle within the chosen files or with the course, at its line and before anything is sent. The route checks again; its refusal shows at the
+      section it is about. The page needs the present links of the course for this.
+      (4) Add one Topic section to the sample course, between two topics that it already has. In the guide, explain in section 1 what a link does for the student and when to set one (only when a student cannot do the later topic without the
+      earlier one), and add the section to the file format and the limits.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/admin
+    done_when: "An author ticks the earlier topics in the CMS or writes them in a file, sees them on the course, and the browser test of the sample course imports the link and finds it there; tests cover a file with only topics, a topic list imported twice, a name that is new or half right, two topics in one Topic field, a missing field, a cycle inside one file, across two files and with the course, an empty Builds on, and that the form offers no topic that would close a cycle."
+    deploys_dev: true
