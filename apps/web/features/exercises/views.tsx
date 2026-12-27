@@ -55,10 +55,12 @@ interface ItemProps {
   locale: Locale;
   m: ExerciseMessages;
   latest: Attempt | undefined;
+  /** Asks again for the grade each time it changes, when the answer has none. */
+  askAgain?: number;
   onShown?: (shown: Shown) => void;
 }
 
-export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, onShown }: ItemProps) {
+export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, askAgain = 0, onShown }: ItemProps) {
   const e = examMessages(locale);
   // The unsent answer is kept on this device, so a reload loses nothing (README §9).
   const { id: owner, since = 0 } = student ?? {};
@@ -71,6 +73,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const [explain, setExplain] = useState(false);
   const [check, setCheck] = useState<Check>({});
   const polling = useRef<AbortController>(undefined);
+  const polled = useRef<string>(undefined);
   const right = useRef<() => void>(undefined);
   const answered = useRef(false);
   const solution = useRef<HTMLHeadingElement>(null);
@@ -92,6 +95,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
 
   function follow(attemptId: string) {
     polling.current?.abort();
+    polled.current = attemptId;
     const controller = (polling.current = new AbortController());
     right.current ??= watchXp(owner);
     setCheck((c) => ({ ...c, stillGrading: false, problem: undefined }));
@@ -107,10 +111,16 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   useEffect(() => {
     const resumed = resume(latest, answered.current);
     if (resumed === undefined) return;
+    // The student answered again in another tab: the grade of the answer before is not for this one.
+    if (latest?.attemptId !== polled.current) polling.current?.abort();
     // Again after a change in another tab, while the student can be reading the solution.
     setCheck((c) => ({ shown: resumed.shown, stillGrading: resumed.stillGrading, resumed: true, open: c.open || opensAtOnce(exercise, c.shown) }));
     if (resumed.poll !== undefined) follow(resumed.poll);
   }, [latest]);
+
+  useEffect(() => {
+    if (askAgain > 0 && check.shown?.attemptId && isGrading(check.shown.status)) follow(check.shown.attemptId);
+  }, [askAgain]);
 
   const unreadable = (d: Draft) => notSavedReason(exercise.type, d, false, false) === 'unreadable';
 

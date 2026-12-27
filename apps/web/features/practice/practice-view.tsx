@@ -24,7 +24,7 @@ interface Props {
   topicId: string | undefined;
 }
 
-/** Targeted practice (ADR-0055): a few single exercises on a topic or a course, each with its solution at once. */
+/** Targeted practice (ADR-0055): a few single exercises on a topic or a course, each with a solution to open after an answer. */
 export function PracticeView({ locale, owner, courseId, topicId }: Props) {
   const [set, setSet] = useState<ApiResult<PracticeSet>>();
   // A new object loads again; `fresh` skips the saved set.
