@@ -48,6 +48,8 @@ let changes = 0;
 let clockOff = 0;
 let settling: string | undefined;
 let student: string | undefined;
+/** The last return did not say who came back, so what was read since can belong to another student than `student`. */
+let unconfirmed = false;
 let asking = 0;
 /** The island before the first right answer that still waits for its XP, and how many wait. */
 let base: Island | undefined;
@@ -128,16 +130,18 @@ export function knowStudent(id: string | undefined) {
  */
 export async function reopenStudy() {
   const who = await me();
-  if (!who.ok || who.body.userId !== student) set({ returns: (state.returns ?? 0) + 1 });
+  const same = who.ok && !unconfirmed && who.body.userId === student;
+  unconfirmed = !who.ok;
+  if (!same) set({ returns: (state.returns ?? 0) + 1 });
   if (!who.ok && who.problem.status === 401) return clear('signedOut');
-  // Nobody knows whose result this is, but the server refuses the session of another student.
-  if (student === undefined && state.result) {
-    const mine = await ask(`/focus-sessions/${encodeURIComponent(state.result.sessionId)}/end`, { method: 'POST' });
-    if (!mine.ok && mine.problem.status === 404) set({ result: undefined });
-  }
   if (who.ok) {
     if (student !== undefined && student !== who.body.userId) clear();
     student = who.body.userId;
+  }
+  // Nobody knows whose result this is, but the server refuses the session of another student.
+  if (!same && state.result) {
+    const mine = await ask(`/focus-sessions/${encodeURIComponent(state.result.sessionId)}/end`, { method: 'POST' });
+    if (!mine.ok && mine.problem.status === 404) set({ result: undefined });
   }
   await loadIsland();
 }

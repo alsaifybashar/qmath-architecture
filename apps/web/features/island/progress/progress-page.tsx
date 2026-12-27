@@ -39,8 +39,7 @@ function Loaded<T extends object>({ answer, busy, failed, again, locale, m, chil
   );
 }
 
-function StudyDays({ progress, locale, m }: { progress: Progress; locale: Locale; m: ProgressMessages }) {
-  const [metric, setMetric] = useState<Metric>('xp');
+function StudyDays({ progress, metric, onMetric, locale, m }: { progress: Progress; metric: Metric; onMetric: (metric: Metric) => void; locale: Locale; m: ProgressMessages }) {
   // A device clock that is behind must not hide the newest day.
   const today = [stockholmDate(), ...progress.days.map((d) => d.date)].reduce((a, b) => (a > b ? a : b));
   const days = progress.days.filter((d) => d.date >= firstShown(today));
@@ -62,7 +61,7 @@ function StudyDays({ progress, locale, m }: { progress: Progress; locale: Locale
           <dd className="qm-number">{days.length}</dd>
         </div>
       </dl>
-      {days.length === 0 ? <p>{m.noStudy}</p> : <MetricSwitch metric={metric} onMetric={setMetric} m={m} />}
+      {days.length === 0 ? <p>{m.noStudy}</p> : <MetricSwitch metric={metric} onMetric={onMetric} m={m} />}
       <Heatmap days={days} today={today} metric={metric} locale={locale} m={m} />
       {days.length === 0 ? null : (
         <details>
@@ -168,6 +167,8 @@ export function ProgressPage({ locale }: { locale: Locale }) {
   const achieved = useAnswer<{ items: Achievement[] }>('/gamification/v1/achievements', settled && isAvailable(statuses, 'gamification'));
   const strength = useAnswer<MasteryList>('/adaptive/v1/mastery', settled && isAvailable(statuses, 'adaptive'));
   const catalog = useBundle(catalogPath(locale), isCatalog);
+  // Here, because the days are taken away while they are read again.
+  const [metric, setMetric] = useState<Metric>('xp');
   const [progress, mastery] = [days.answer, strength.answer];
   if ([progress, mastery, achieved.answer].includes('signedOut')) return <SignInPrompt locale={locale} />;
 
@@ -183,7 +184,7 @@ export function ProgressPage({ locale }: { locale: Locale }) {
         <Loaded {...days} failed={m.daysFailed} locale={locale} m={m}>
           {(body) => (
             <>
-              <StudyDays progress={body} locale={locale} m={m} />
+              <StudyDays progress={body} metric={metric} onMetric={setMetric} locale={locale} m={m} />
               <Topics topics={body.topics} nameOf={nameOf} m={m} />
             </>
           )}

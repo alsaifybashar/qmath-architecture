@@ -13,6 +13,7 @@ import { LessonExercises } from '../../exercises/views';
 import { BIOMES, layoutOf, type Biome, type Island } from '../layout';
 import { islandMessages } from '../messages';
 import { IslandPage } from '../island-page';
+import { progressMessages } from '../progress/messages';
 import { ProgressPage } from '../progress/progress-page';
 import { HEIGHT, WIDTH, drawIsland } from './picture';
 
@@ -399,6 +400,73 @@ describe('the focus timer', () => {
     await back();
     expect(total()).toBeUndefined();
     expect(document.querySelector('a[href^="/en/sign-in"]')).not.toBeNull();
+  });
+
+  it.each([
+    ['the cards', () => <IslandPage locale="en" />, '.qm-island-days'],
+    ['the progress page', () => <ProgressPage locale="en" />, '.qm-progress'],
+  ])('reads %s again for a student who comes back after another one whom nobody could name', async (_, page, part) => {
+    const shown = () => document.querySelector(part)?.textContent ?? '';
+    const study = (xp: number) => [{ date: '2027-01-05', xp, focusMin: 0 }];
+    days = study(61);
+    await show(page());
+    await back();
+    expect(shown()).toContain('61');
+    user = 'U2';
+    noMe = true;
+    days = study(77);
+    await back();
+    expect(shown()).toContain('77');
+    user = 'U1';
+    noMe = false;
+    days = undefined;
+    await back();
+    expect(shown()).not.toContain('77');
+    days = study(61);
+    await back();
+    if (button(m.retry)) await press(m.retry);
+    expect(shown()).toContain('61');
+  });
+
+  it('takes the island away from another student, also after a return that did not say who it was', async () => {
+    await show(<IslandPage locale="en" />);
+    await back();
+    noMe = true;
+    await back();
+    expect(text()).toContain(m.focusHeading);
+    noMe = false;
+    user = 'U2';
+    down = true;
+    await back();
+    expect(text()).not.toContain(m.focusHeading);
+  });
+
+  it('drops the result of a student whom nobody could name when the known one comes back', async () => {
+    pathname = '/en/planner';
+    await show(null);
+    await back();
+    user = 'U2';
+    noMe = true;
+    island = { ...week, focus: running(1) };
+    await back();
+    island = week;
+    await after(61_000);
+    expect(dock()).toContain(m.focusResult(25, 8));
+    user = 'U1';
+    noMe = false;
+    end = 404;
+    await back();
+    expect(dock()).toBe('');
+  });
+
+  it('keeps the chosen numbers of the heatmap when the days are read again', async () => {
+    const { focus } = progressMessages('en');
+    days = [{ date: '2027-01-05', xp: 61, focusMin: 17 }];
+    await show(<ProgressPage locale="en" />);
+    await press(focus);
+    await back();
+    expect(count('GET /api/gamification/v1/progress')).toBe(2);
+    expect(button(focus)?.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('keeps what a student has when it is not known who it is', async () => {
