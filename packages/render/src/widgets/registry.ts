@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { compile } from '../expr.js';
+import { SECANT_FN_MAX } from './compute.js';
 
 // The CSP has no unsafe-eval: stop zod probing `new Function` for its compiled fast path.
 z.config({ jitless: true });
@@ -70,9 +71,15 @@ const surface = z
   .superRefine(formula(() => ['x', 'y']));
 
 const tangent = z
-  .object({ type: z.literal('tangent'), ...plot, at: z.number().optional() })
+  .object({ type: z.literal('tangent'), ...plot, at: z.number().optional(), h: z.number().optional() })
   .refine(ordered, orderedIssue)
   .refine(pointInside, pointIssue)
+  // The margin is for rounding: 0.3 - 0.1 is a little less than 0.2.
+  .refine(({ h, xMin, xMax }) => h === undefined || (h !== 0 && Math.abs(h) <= (xMax - xMin) * (1 + 1e-9)), {
+    path: ['h'],
+    message: 'h must be a number other than 0, no larger than the width of the graph (xMax - xMin)',
+  })
+  .refine(({ h, fn }) => h === undefined || fn.length <= SECANT_FN_MAX, { path: ['fn'], message: `at most ${SECANT_FN_MAX} characters together with h` })
   .superRefine(formula(() => ['x']));
 
 const area = z

@@ -1,6 +1,6 @@
 import type { Compiled } from '../expr.js';
 import { formatNumber, formatPoint, renderMessages, type RenderLocale } from '../messages.js';
-import { applyMatrix, determinant, midpointSum, type Matrix, type Pair } from './compute.js';
+import { applyMatrix, determinant, midpointSum, type Matrix, type Pair, type Secant } from './compute.js';
 
 /** The current values in words: shown under each widget and part of the picture's text alternative. */
 
@@ -8,6 +8,12 @@ export function describeTangent(point: Pair, slope: number | undefined, locale: 
   const m = renderMessages(locale);
   if (!Number.isFinite(point[1])) return m.noValue(formatNumber(point[0], locale));
   return slope === undefined ? m.noSlope(formatPoint(point, locale)) : m.slope(formatPoint(point, locale), formatNumber(slope, locale));
+}
+
+export function describeSecant(h: number, secant: Secant, locale: RenderLocale): string {
+  const m = renderMessages(locale);
+  const text = 'why' in secant ? m.noSecant[secant.why](formatNumber(secant.x, locale)) : m.secantSlope(formatPoint([secant.x, secant.y], locale), formatNumber(secant.slope, locale));
+  return `h = ${formatNumber(h, locale, 0)}. ${text}`;
 }
 
 /** One line for x and one for each curve; `inside` says whether a value lies in the picture. */

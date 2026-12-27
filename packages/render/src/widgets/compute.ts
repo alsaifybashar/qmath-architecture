@@ -1,4 +1,4 @@
-import type { Compiled } from '../expr.js';
+import { compileExact, type Compiled } from '../expr.js';
 
 export const PLOT = { width: 600, height: 360, samples: 300 } as const;
 
@@ -9,6 +9,9 @@ interface Box {
   sy: (y: number) => number;
 }
 export type Plotted = Box & { d: string };
+
+/** Whether a height in SVG units lies in the picture. */
+export const isInside = (py: number) => Math.abs(py - PLOT.height / 2) < PLOT.height / 2 + 1;
 
 /**
  * The two sides of a jump of f between a and b, or undefined when f is continuous there. Narrowing in on the steepest
@@ -268,6 +271,48 @@ export function slopeAt(f: Compiled, x: number, span: number, h = span * 1e-6): 
   }
   // Zero when it is only rounding, or when it still falls towards zero with the step, as for x^3 at 0.
   return Math.abs(slope) < Math.max(rounding, Math.abs(farLeft + farRight) / 10) ? 0 : slope;
+}
+
+/** The second point (x + h, y) and the slope of the line through both points, or why there is no such line. */
+export type Secant = { x: number } & ({ y: number; slope: number } | { why: 'samePoint' | 'noStart' | 'outside' | 'noEnd' | 'inexact' });
+
+/**
+ * x + h as the decimal it stands for: 1.2 - 1.1 is 0.09999999999999987 in doubles. The rounding error is that of the
+ * larger of the two, so its 15 digits decide. When x or h has more digits, as pi/2 does, the sum stays as it is: rounding
+ * could move it past a root or a jump. An end of the graph that is this close is meant, also one such as pi.
+ */
+function secondPoint(x: number, h: number, xMin: number, xMax: number): number {
+  const places = Math.min(100, Math.max(0, 14 - Math.floor(Math.log10(Math.max(Math.abs(x), Math.abs(h))))));
+  const toDecimal = (n: number) => Number(n.toFixed(places));
+  const end = toDecimal(x) === x && toDecimal(h) === h ? toDecimal(x + h) : x + h;
+  return [xMin, xMax].find((edge) => Math.abs(end - edge) <= 10 ** -places) ?? end;
+}
+
+/** The longest formula that still fits in the difference quotient of `compileSecant`: `compile` takes 200 characters. */
+export const SECANT_FN_MAX = 192;
+
+/**
+ * The secant of y = fn from x to x + h. `compileExact` works out the whole difference quotient, so it knows what rounding
+ * leaves of a small difference. Each point has a turn as the known value c, to count the rounding of both.
+ */
+export function compileSecant(fn: string): (x: number, h: number, xMin: number, xMax: number) => Secant {
+  const value = compileExact(fn, ['x']);
+  const quotient = compileExact(`((${fn})-c)/h`, ['x', 'c', 'h']);
+  return (x, h, xMin, xMax) => {
+    if (h === 0) return { x, why: 'samePoint' };
+    const end = secondPoint(x, h, xMin, xMax);
+    const start = value({ x });
+    if (start === undefined) return { x: end, why: 'noStart' };
+    if (end < xMin || end > xMax) return { x: end, why: 'outside' };
+    const y = value({ x: end });
+    if (y === undefined) return { x: end, why: 'noEnd' };
+    // With a tiny h a double cannot say where the second point is, and it may even be the first.
+    if (Math.abs(end - x - h) >= 5e-4 * Math.abs(h)) return { x: end, why: 'inexact' };
+    const slope = quotient({ x: end, c: start, h });
+    const back = quotient({ x, c: y, h: -h });
+    if (slope === undefined || back === undefined || Math.abs(slope - back) >= 5e-4 * Math.max(1, Math.abs(slope))) return { x: end, why: 'inexact' };
+    return { x: end, y, slope: back === 0 ? 0 : slope };
+  };
 }
 
 /** The midpoint sum of n rectangles under f from a to b; NaN when f has no value at a midpoint. */
