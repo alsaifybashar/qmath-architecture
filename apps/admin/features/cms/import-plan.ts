@@ -60,7 +60,10 @@ export function topicCycle(links: ReadonlyMap<string, readonly string[]>, start:
 
 /** The line where a `Chapter`, `Topic`, `Topics`, `Builds on` or `Title` field holds the name. */
 function nameLine(text: string, field: RegExp, name: Names): { line?: number } {
-  const at = linesOf(text).findIndex((l) => field.test(l.trim()) && (plain(l).includes(name.sv) || plain(l).includes(name.en)));
+  const lines = linesOf(text).map((l) => (field.test(l.trim()) ? plain(l.slice(l.indexOf(':') + 1)) : ''));
+  // Another line can hold a name that starts the same, such as the right spelling.
+  const exact = lines.findIndex((l) => l.split(';').some((part) => part.trim() === bothNames(name)));
+  const at = exact === -1 ? lines.findIndex((l) => l.includes(name.sv) || l.includes(name.en)) : exact;
   return at === -1 ? {} : { line: at + 1 };
 }
 

@@ -14,23 +14,24 @@ vi.mock('next/navigation', () => ({ redirect: vi.fn(), useRouter: () => ({ refre
 vi.mock('./actions', () => ({ cmsAction: vi.fn() }));
 vi.mock('../ops/admin-call', () => ({
   requireSection: async () => ({ admin: { adminId: 'A', groups: ['cms-editor'] }, title: 'Content' }),
-  callAdmin: async () => ({
-    ok: true,
-    body: {
-      items: [{
-        courseId: COURSE, title: { en: 'Calculus', sv: 'Analys' }, state: 'draft', premium: false, chapters, updatedAt: 'T1',
-        topics,
-        lessons: [lesson(L1, 'Limits', 'Gränsvärden'), lesson(L2, 'Series', 'Serier'), lesson(L3, '', '')],
-      }],
-      nextCursor: null,
-    },
-  }),
+  callAdmin: async (_: unknown, path: string) => {
+    const course = {
+      courseId: COURSE, title: { en: 'Calculus', sv: 'Analys' }, state: 'draft', premium: false, chapters, updatedAt: 'T1',
+      topics,
+      lessons: [lesson(L1, 'Limits', 'Gränsvärden'), lesson(L2, 'Series', 'Serier'), lesson(L3, '', '')],
+    };
+    return { ok: true, body: path.endsWith(COURSE) ? course : { items: [course], nextCursor: null } };
+  },
 }));
 vi.mock('../../app/api/admin/v1/cms/courses/route', () => ({ GET: vi.fn() }));
+vi.mock('../../app/api/admin/v1/cms/courses/[courseId]/route', () => ({ GET: vi.fn() }));
 vi.mock('../ops/ops.css', () => ({}));
+vi.mock('./cms.css', () => ({}));
+const imported = vi.hoisted(() => vi.fn((_: { course: unknown }) => null));
+vi.mock('./import', () => ({ ImportFiles: imported }));
 
 const { default: ContentPage } = await import('../../app/(app)/(console)/content/page');
-const render = async () => renderToStaticMarkup(await ContentPage({ searchParams: Promise.resolve({}) }));
+const render = async (q: { topic?: string; cursor?: string } = {}) => renderToStaticMarkup(await ContentPage({ searchParams: Promise.resolve(q) }));
 const item = (place: number, id: string, title: string) =>
   `<li value="${place}"><a href="/content/items/${id}">${title}</a> <a href="/content/questions?course=${COURSE}&amp;lesson=${id}">New exercise<span class="qo-sr">: ${title}</span></a></li>`;
 
@@ -40,10 +41,14 @@ describe('content page', () => {
     expect(await render()).toContain(`<h4>Lessons</h4><ol>${item(1, L1, 'Limits / Gränsvärden')}${item(2, L2, 'Series / Serier')}${item(3, L3, L3)}</ol>`);
   });
 
-  it('lists the topics by name, each with a form, and a form for a new one', async () => {
+  it('lists the topics by name, with a form for the chosen one and for a new one', async () => {
     chapters = [];
-    const html = await render();
-    expect(html).toContain('<summary>Topics (1)</summary>');
+    const closed = await render({ cursor: 'c' });
+    expect(closed).toContain(`href="/content?cursor=c&amp;topic=${L1}#topic-${L1}">Edit topic`);
+    expect(closed).toContain('<details><summary>Topics (1)</summary>');
+    expect(closed).not.toContain('aria-label="Edit topic');
+    const html = await render({ topic: L1 });
+    expect(html).toContain('<details open=""><summary>Topics (1)</summary>');
     const rename = html.slice(html.indexOf('aria-label="Edit topic: Limits / Gränsvärden"'), html.indexOf('aria-label="New topic"'));
     expect(rename).toContain(`name="topicId" value="${L1}"`);
     expect(rename).toContain('value="Gränsvärden"');
@@ -56,9 +61,11 @@ describe('content page', () => {
     const [CONTINUITY, DERIVATIVES, SETS] = [topic(L2, 'Continuity', 'Kontinuitet', L1), topic(L3, 'Derivatives', 'Derivata', L2), topic(COURSE, 'Sets', 'Mängder')];
     topics = [LIMITS, CONTINUITY, DERIVATIVES, SETS];
     const html = await render();
+    const forms = Object.fromEntries(await Promise.all(topics.map(async (t) => [t.title.en, (await render({ topic: t.topicId })).split('aria-label="Edit topic: ')[1]?.split('</form>')[0] ?? ''] as const)));
     topics = [LIMITS];
+    expect(html).not.toContain('name="buildsOn"');
     expect(html.match(/<p class="qa-muted">Builds on: [^<]*/g)).toEqual(['<p class="qa-muted">Builds on: Limits / Gränsvärden', '<p class="qa-muted">Builds on: Continuity / Kontinuitet']);
-    const form = (name: string) => html.slice(html.indexOf(`aria-label="Edit topic: ${name}`)).split('</form>')[0] ?? '';
+    const form = (name: string) => forms[name] ?? '';
     const boxes = (name: string) => [...form(name).matchAll(/name="buildsOn"( checked="")? value="([^"]+)"/g)].map(([, checked, id]) => (checked ? `+${id}` : id));
     expect(boxes('Limits')).toEqual([COURSE]);
     expect(boxes('Continuity')).toEqual([`+${L1}`, COURSE]);
@@ -80,5 +87,18 @@ describe('content page', () => {
     expect(edit.match(/checked=""/g)).toHaveLength(1);
     expect(edit).toContain(`checked="" value="${L2}"`);
     expect(html.slice(html.indexOf('aria-label="New chapter"'))).toContain('(Chapter 1)');
+  });
+});
+
+describe('import page', () => {
+  it('gives the import the topics with the names of those they build on', async () => {
+    topics = [LIMITS, topic(L2, 'Continuity', 'Kontinuitet', L1)];
+    chapters = [];
+    const { default: ImportPage } = await import('../../app/(app)/(console)/content/import/page');
+    renderToStaticMarkup(await ImportPage({ searchParams: Promise.resolve({ course: COURSE }) }));
+    topics = [LIMITS];
+    expect(imported.mock.calls[0]?.[0].course).toMatchObject({
+      topics: [{ en: 'Limits', sv: 'Gränsvärden', buildsOn: [] }, { en: 'Continuity', sv: 'Kontinuitet', buildsOn: [{ en: 'Limits', sv: 'Gränsvärden' }] }],
+    });
   });
 });

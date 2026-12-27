@@ -206,7 +206,7 @@ const en = {
   imports: {
     lang: 'en' as 'en' | 'sv',
     title: 'Import files',
-    intro: 'Choose the text files of this course. Each file is imported whole or not at all, and everything becomes a draft: nothing is sent to review. A file can have at most 10 questions with random numbers.',
+    intro: 'Choose the text files of this course. Each file is imported whole or not at all, and everything in it becomes a draft: nothing is sent to review. The exception is what topics build on, which counts as soon as the file is imported. A file can have at most 10 questions with random numbers.',
     choose: 'Course files (.txt)',
     chosen: 'Chosen files',
     hint: 'Check every question: a line of its text that starts with a field name, such as Units:, is read as that field. Files are imported one at a time in name order. The import stops at the first file that is refused.',
@@ -265,6 +265,7 @@ const en = {
     CODE_REJECTED: 'That authenticator code did not work. Nothing was changed. Try the current code.',
     STEP_UP_REQUIRED: 'This action needs a fresh authenticator check. Enter the current code and try again.',
     FORBIDDEN: 'Not allowed for your role. A reviewer cannot approve their own version.',
+    TOPIC_LINKS: 'The topic was not saved. It can build on at most 10 topics, and not on one that builds on it, directly or through others. Another author may have saved new links meanwhile: check the topic and try again.',
     VALIDATION_FAILED: 'Check the fields: unsafe markup, a missing change note, a value out of range or a save over 2 MB.',
     CONFLICT: 'This version is not in a state that allows this. Reload to see its current state.',
     COURSE_CHANGED: 'The course changed while the form was open. Nothing was saved. Try again from the course shown now.',
@@ -484,7 +485,7 @@ const sv: CmsMessages = {
   imports: {
     lang: 'sv',
     title: 'Importera filer',
-    intro: 'Välj kursens textfiler. Varje fil importeras i sin helhet eller inte alls, och allt blir utkast: inget skickas till granskning. En fil kan ha högst 10 frågor med slumptal.',
+    intro: 'Välj kursens textfiler. Varje fil importeras i sin helhet eller inte alls, och allt i den blir utkast: inget skickas till granskning. Undantaget är vad ämnen bygger på, som gäller så fort filen är importerad. En fil kan ha högst 10 frågor med slumptal.',
     choose: 'Kursfiler (.txt)',
     chosen: 'Valda filer',
     hint: 'Kontrollera varje fråga: en rad i texten som börjar med ett fältnamn, till exempel Units:, läses som det fältet. Filerna importeras en i taget i namnordning. Importen stannar vid den första filen som inte godtas.',
@@ -543,6 +544,7 @@ const sv: CmsMessages = {
     CODE_REJECTED: 'Koden från autentiseringsappen fungerade inte. Inget ändrades. Försök med den aktuella koden.',
     STEP_UP_REQUIRED: 'Åtgärden kräver en ny kontroll med autentiseringsappen. Ange den aktuella koden och försök igen.',
     FORBIDDEN: 'Inte tillåtet för din roll. En granskare kan inte godkänna sin egen version.',
+    TOPIC_LINKS: 'Ämnet sparades inte. Det kan bygga på högst 10 ämnen, och inte på ett som bygger på det, direkt eller genom andra. En annan författare kan ha sparat nya kopplingar under tiden: kontrollera ämnet och försök igen.',
     VALIDATION_FAILED: 'Kontrollera fälten: osäker markering, saknad ändringsnotering, ett värde utanför gränserna eller en sparning över 2 MB.',
     CONFLICT: 'Versionen är inte i ett läge som tillåter detta. Ladda om för att se dess aktuella läge.',
     COURSE_CHANGED: 'Kursen ändrades medan formuläret var öppet. Inget sparades. Försök igen utifrån kursen som visas nu.',

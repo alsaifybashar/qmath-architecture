@@ -70,6 +70,11 @@ describe('links between topics', () => {
     expect(problems([file('a', topic(B, { sv: 'Aa', en: 'Wrong' }))], { ...empty, topics: [A] })).toEqual([[{ line: 3, text: `Aa / Wrong: ${m.imports.halfMatch} Aa / Ae.` }]]);
   });
 
+  it('names the line of the misspelt name, not an earlier one that starts the same', () => {
+    const [right, wrong] = [{ sv: 'Aa', en: 'Aes' }, { sv: 'Aa', en: 'Ae' }];
+    expect(problems([file('a', topic(right), topic(B, C, wrong))])[0]).toEqual([{ line: 7, text: `Aa / Ae: ${m.imports.halfMatch} Aa / Aes.` }]);
+  });
+
   it('reports a cycle inside a file, across files and with the course, at its line', () => {
     expect(problems([file('a', topic(A, B), topic(B, A))])).toEqual([[
       { line: 3, where: 'Topic 1, Builds on', text: cycle(A, B, A) },

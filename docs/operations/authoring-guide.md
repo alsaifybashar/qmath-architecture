@@ -352,7 +352,7 @@ While there is only **one active admin account**, that person can approve their 
 4. **Correct the errors.** Each one names its line. The import stops before the first file with errors, so that the lessons keep their order. Correct that file, or choose only the others.
 5. Press **Import files**. Each file is imported whole or not at all, in name order. The import stops at the first file that is refused and says which files remain. What is already imported stays.
 6. **Look at the lessons.** Open both previews of each lesson. The import reports maths that students would see as plain text, such as `$ x $`, but it cannot see whether a formula is the right one.
-7. Follow the link to [review and publish the course](#publish-a-whole-course). Everything imported is a draft.
+7. Follow the link to [review and publish the course](#publish-a-whole-course). Everything imported is a draft, except what topics build on: that counts as soon as the file is imported.
 
 - A file is refused if the course already has its lesson title, exam title or one of its questions, in either language. So such a file cannot be imported twice, and an import cannot change what is there: edit that in the CMS. The links between topics are the exception: a [Topic section](#topic-section) replaces them, also in a second import.
 - A chapter or topic must match in both languages. If only one name matches, or the languages are swapped, the console shows both, and you correct the file.
