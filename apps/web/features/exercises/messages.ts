@@ -17,6 +17,10 @@ export interface ExerciseMessages {
   correct: string;
   incorrect: string;
   grading: string;
+  /** Below a wrong result while the solution is closed. */
+  lookFirst: string;
+  /** The same while the answer is being graded: it can be right. */
+  whileGrading: string;
   solution: string;
   signedOut: string;
   premiumRequired: string;
@@ -41,6 +45,8 @@ const MESSAGES: Record<Locale, ExerciseMessages> = {
     correct: 'Correct',
     incorrect: 'Not correct',
     grading: 'Your answer is being graded. The result appears here when it is ready.',
+    lookFirst: 'Look for the mistake and try again, or open the solution.',
+    whileGrading: 'You can open the solution while you wait.',
     solution: 'Solution',
     signedOut: 'Sign in to check your answers.',
     premiumRequired: 'These exercises are part of Premium.',
@@ -62,6 +68,8 @@ const MESSAGES: Record<Locale, ExerciseMessages> = {
     correct: 'Rätt',
     incorrect: 'Inte rätt',
     grading: 'Ditt svar rättas. Resultatet visas här när det är klart.',
+    lookFirst: 'Leta efter felet och försök igen, eller öppna lösningen.',
+    whileGrading: 'Du kan öppna lösningen medan du väntar.',
     solution: 'Lösning',
     signedOut: 'Logga in för att kontrollera dina svar.',
     premiumRequired: 'Övningarna ingår i Premium.',
