@@ -1740,3 +1740,174 @@ tasks:
       - pnpm turbo run lint typecheck test --filter=@qmath/modules
     done_when: "An operator can copy a lost hint with a formula from the result as it was written, and the test fails when the date or the text of a hint is wrong."
     deploys_dev: false
+
+  - id: LRN-57
+    title: "Authors give an exercise a difficulty: easy, medium or hard"
+    wave: 12
+    role: ts-backend
+    depends_on: [LRN-05, LRN-56]
+    owns_paths:
+      - packages/modules/src/content/**
+      - packages/modules/test/integration/content/**
+      - packages/contracts/openapi/content.yaml
+      - packages/contracts/openapi/admin.yaml
+      - packages/contracts/src/api/generated/**
+      - packages/contracts/src/events/**
+      - apps/admin/features/cms/**
+      - "apps/admin/app/(app)/(console)/content/**"
+      - docs/architecture/contracts/events.md
+      - docs/operations/authoring-guide.md
+      - docs/operations/sample-course/**
+    inputs: [docs/architecture/README.md#5.2, docs/architecture/README.md#5.6, docs/architecture/contracts/events.md#3, docs/operations/authoring-guide.md]
+    srs: [FR-LRN-01, FR-ADP-02, FR-ADM-07]
+    adrs: [ADR-0049]
+    description: >
+      An exercise gets one level: `easy`, `medium` or `hard`. It is set in the CMS form and in a question file as an optional field, saved with the version like hints and topics (LRN-05, LRN-18), and it
+      is the same in both languages. An exercise without a level counts as `medium`; nothing is migrated. `content.published` carries an optional `difficulty` for exercises, never for exam questions.
+      Student routes and bundles do not return it: students never see a level, and a label would turn practice into a ranking. The authoring guide says how to choose a level (how many steps, how new the idea is) and gets the sample course's levels.
+      The consumer in adaptive that stores it is LRN-60. The event stays valid for old consumers: the field is optional.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules --filter=@qmath/contracts
+    done_when: "An author sets a level in the CMS and in a question file, a published exercise event carries it, a version without a level counts as medium, no student route returns it, and tests prove each."
+    deploys_dev: true
+
+  - id: LRN-58
+    title: "The browser sends the time and the hints of each answer"
+    wave: 12
+    role: ts-backend
+    depends_on: [LRN-05]
+    owns_paths:
+      - packages/modules/src/exams/**
+      - packages/modules/test/integration/exams/**
+      - packages/contracts/openapi/exams.yaml
+      - packages/contracts/src/api/generated/**
+      - apps/web/features/exercises/**
+      - apps/web/features/practice/**
+      - apps/web/features/legal/documents.ts
+      - apps/web/features/legal/legal.test.tsx
+      - docs/operations/retention.md
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/contracts/events.md#3, docs/architecture/contracts/api.md#4.3, docs/architecture/security/dpia.md]
+    srs: [FR-ADP-01, FR-EXM-05, PRV-01]
+    description: >
+      `exercise.attempted` always carries `durationSec: 0` and `hintsUsed: 0` (exams/repo/exams-repo.ts). Add optional `durationSec` (0 to 3600) and `hintsUsed` (0 to 3) to `AttemptSubmission`. The browser measures the seconds from the first
+      sight of the question to the send, counts only visible time (it stops when the tab is hidden), and counts the hints that the student opened (LRN-05). The server clamps both and ignores them on exam answers. A missing value stays 0 as today, so an old browser still works.
+      The values are stored with the attempt and come out in the event and in the data export. The privacy policy and docs/operations/retention.md name them: the maintainer approves the text first. Open the question as an issue with the full text in both languages and do not merge before the answer.
+      Nothing in this task uses time or hints to change a level or a grade (LRN-59).
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "An exercise answer carries the seconds and the hints that the student used into the event and the export, an old request without them still works, an exam answer ignores them, and tests prove each."
+    deploys_dev: true
+
+  - id: LRN-59
+    title: "A right answer after hints counts as less proof of knowing"
+    wave: 12
+    role: ts-backend
+    depends_on: [LRN-58]
+    owns_paths:
+      - packages/modules/src/adaptive/engine/**
+      - packages/modules/src/adaptive/domain/**
+      - packages/modules/src/adaptive/events/**
+      - packages/modules/test/integration/adaptive/**
+    inputs: [docs/architecture/README.md#5.6, docs/architecture/adr/ADR-0055-free-practice-sets.md]
+    srs: [FR-ADP-01, FR-ADP-02]
+    description: >
+      `traceMastery(mastery, evidence)` already takes a share between 0 and 1. For a first attempt on an exercise, evidence is 1 for a right answer, scaled down by the hints used (for example 1, 0.8, 0.6, 0.4 for 0 to 3 hints), and 0 for a wrong
+      answer, whatever the hints. Part credit stays as it is. The time is stored and shown, but never lowers evidence: a slow student is not a weak one. Only a first attempt counts (ADR-0055), as before.
+      An event without `hintsUsed` or with 0 behaves exactly as today. Put the scale in one named constant with a comment that says why.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "Two students with the same right answers get a lower mastery when one used hints, a wrong answer gives the same result with or without hints, time changes nothing, and tests cover the scale, the old event and a repeat attempt."
+    deploys_dev: true
+
+  - id: LRN-60
+    title: "Practice follows the student's level: easier after two misses, harder as a topic grows"
+    wave: 12
+    role: ts-backend
+    depends_on: [LRN-57, LRN-59]
+    owns_paths:
+      - packages/modules/src/adaptive/**
+      - packages/modules/test/integration/adaptive/**
+      - packages/contracts/src/events/**
+      - supabase/migrations/*_adaptive_*difficulty*.sql
+      - supabase/tests/adaptive/**
+      - docs/architecture/README.md
+    inputs: [docs/architecture/README.md#5.6, docs/architecture/adr/ADR-0055-free-practice-sets.md, docs/architecture/adr/ADR-0058-solution-on-request-after-a-wrong-answer.md, docs/architecture/contracts/events.md#3]
+    srs: [FR-ADP-02]
+    description: >
+      Adaptive stores the `difficulty` of each exercise from `content.published` in `adaptive.topic_items` (expand: a nullable column, no backfill; null counts as medium, and a later publish fills it). `selectPracticeItems`
+      (adaptive/domain/learner.ts) prefers, within the new exercises of one topic, a level that fits the topic's mastery: below 0.4 easy first, 0.4 to 0.7 medium, above 0.7 hard. The course order and the weakest-topic order stay the first keys,
+      so ADR-0055 and the order of the course do not change. After two wrong first attempts in a row on a topic, the next exercise of that topic is easy when one exists, else the set says that the lesson explains it (`EARLIER_TOPIC` style reason, in both languages).
+      "Study next" uses the same rule. Document the rule in README §5.6 in place of the sentence it replaces. The level is never shown to the student.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "A student with low mastery on a topic gets easy exercises first, one with high mastery gets hard ones, exercises without a level are medium, two misses in a row give an easier exercise or the lesson, and tests prove the order for each case and that the course order still wins."
+    deploys_dev: true
+
+  - id: LRN-61
+    title: "The dashboard shows exam results over time and the topics that cost most points"
+    wave: 12
+    role: frontend
+    depends_on: [LRN-56]
+    owns_paths:
+      - packages/modules/src/adaptive/api/**
+      - packages/modules/src/adaptive/domain/**
+      - packages/modules/src/adaptive/repo/**
+      - packages/modules/test/integration/adaptive/**
+      - packages/contracts/openapi/adaptive.yaml
+      - packages/contracts/src/api/generated/**
+      - apps/web/features/dashboard/**
+    inputs: [docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#4.5, apps/web/design/tokens.css, apps/web/features/dashboard/dashboard-view.tsx]
+    srs: [FR-ADP-03, FR-EXM-05]
+    description: >
+      `adaptive.exam_summaries` holds each graded exam (score, max, passed, final) but the dashboard never shows it. Add the last 10 final results of the student to `GET /api/adaptive/v1/dashboard` (`examResults`: date, score share, passed; optional, so an old browser works)
+      and the topics that lost most points over those exams (at most 3, from the summaries' per-topic scores; add them if they are not stored). In the browser: one small card under the progress card, the same chart style and fixed 0 to 100 % scale as `Progress`,
+      a text line for screen readers, and the words "what to practise" with a link to the practice of the weakest topic, not a grade or a rank. Nothing is shown to a student without a final result. The card hides itself when adaptive fails.
+      Keep the page calm: this card replaces nothing but adds at most one block,.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "A student with final exam results sees them over time with the topics to practise, a student without any sees no card, an adaptive failure hides the card, and tests cover the route, the card and a keyboard and screen-reader path."
+    deploys_dev: true
+
+  - id: LRN-62
+    title: "Practice exam on my weak topics, beside the normal exam"
+    wave: 12
+    role: ts-backend
+    depends_on: [LRN-56, LRN-61]
+    owns_paths:
+      - packages/modules/src/exams/**
+      - packages/modules/test/integration/exams/**
+      - packages/contracts/openapi/exams.yaml
+      - packages/contracts/src/api/generated/**
+      - apps/web/features/exams/**
+      - docs/architecture/README.md
+    inputs: [docs/architecture/README.md#5.3, docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#4.3, docs/architecture/adr/ADR-0045-exam-authoring-pass-marks-regrades.md]
+    srs: [FR-EXM-02, FR-ADP-02]
+    description: >
+      Beside "start exam", the exam page offers "practise my weak topics": the same timed attempt, drawn from the template's pool, with the questions of the student's weak topics (mastery below 0.4) first. The normal exam stays random and the same
+      pool for all, so its result stays comparable; the weak-topic exam is marked as practice (a new `mode` value or flag as api.md allows), counts in the history as practice, and never in the student's exam result or pass mark.
+      Exams read the weak topics through the exported interface of adaptive, once at start, with a timeout of 1.5 s like content/course-plan; when it fails or is slow the normal draw is used and the page says so. Seeded draw and stored questions as the student saw them (LRN-04a) stay.
+      Document the mode in README §5.3.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "A student with weak topics can start a practice exam that leads with them, adaptive being down gives the normal draw, the normal exam is unchanged, the practice exam never counts in the exam result, and tests prove each."
+    deploys_dev: true
+
+  - id: LRN-63
+    title: "Accessibility checks on the signed-in pages"
+    wave: 12
+    role: qa
+    depends_on: [LRN-56]
+    owns_paths:
+      - tests/e2e/journeys/**
+      - tests/e2e/support/**
+      - tests/e2e/package.json
+    inputs: [docs/architecture/README.md#14.1, tests/e2e/journeys/student.spec.ts, .github/workflows/web-a11y.yml]
+    srs: [NFR-12]
+    description: >
+      Lighthouse checks only pages that render without a session (web-a11y.yml). Add `@axe-core/playwright` as a dev dependency of tests/e2e and a journey spec that signs in a synthetic student and runs axe (WCAG 2.2 A and AA tags) on the dashboard, a lesson,
+      an exercise, a practice set, the exam list, an exam attempt and its result, the planner, the island page and the account page, at 390 px and 1280 px, in Swedish. Fix nothing in the apps: a serious or critical violation fails the test, and each known one is
+      listed in the spec with its page and a short reason, so that the list only shrinks. Report the faults found in the pull request, ranked, for the planner.
+    acceptance:
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "A spec checks the pages above with axe on both widths, serious violations fail it, each known one is named in the spec, and the faults found are in the pull request description."
+    deploys_dev: false

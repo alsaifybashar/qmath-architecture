@@ -1,0 +1,35 @@
+epic: USG
+title: Usage analytics with PostHog EU
+description: >
+  Learn how students use the platform (plan 08, round B): clicks, heatmaps and session recordings, only with consent, in the EU, and deletable per student.
+  The decision and the privacy texts come first; deletion before recording; recording last, behind a flag.
+tasks:
+  - id: USG-01
+    title: "Decision and privacy texts for usage analytics with PostHog EU"
+    wave: 12
+    role: ops-docs
+    depends_on: [LRN-56]
+    owns_paths:
+      - docs/architecture/adr/ADR-0060-posthog-eu-usage-analytics.md
+      - docs/architecture/adr/README.md
+      - docs/architecture/security/dpia.md
+      - docs/architecture/README.md
+      - docs/operations/retention.md
+      - apps/web/features/legal/documents.ts
+      - apps/web/features/legal/legal.test.tsx
+      - apps/web/features/consent/**
+    inputs: [docs/architecture/README.md#5.5, docs/architecture/README.md#11, docs/architecture/security/dpia.md, docs/architecture/adr/ADR-0013-analytics-pseudonymization.md, docs/plans/next-features.md, SRS.md#3]
+    srs: [PRV-01, PRV-02, PRV-03, PRV-04, FR-ANL-02, FR-ANL-03]
+    adrs: [ADR-0013]
+    description: >
+      Write ADR-0060: PostHog EU Cloud (Frankfurt) is approved for consented usage analytics and session recordings, and replaces nothing else; Microsoft Clarity and every other tracker stay out (Clarity names no EU storage, deletes only a whole project, and is not for sites aimed at under-18s).
+      The ADR settles, from PostHog's own documents (cite the URLs): (1) the retention of events (the free plan keeps them a year; the documents say 30 days for PostHog) and of recordings (free plan: 30 days), and which one the documents get; (2) heatmaps are kept 90 days and are not removed when one person is deleted, so they carry no student ID;
+      (3) per-student deletion by the API (`DELETE persons/<id>?delete_events=true&delete_recordings=true`, events deleted in off-peak runs, recordings by crypto-shredding) and the processor role and DPA; (4) PostHog's terms for students aged 13 to 17: read the terms page, which nobody has read yet, and write what they say, or write that the question is open for the DPO;
+      (5) recording needs its own consent: today's consent covers only "pages and features" and device signals, so the consent banner and the account page get a third choice, off by default, and students are asked again;
+      (6) typed text is always hidden, and account, sign-in, notes and a running exam are never recorded; (7) the library is bundled from npm and starts only after consent; a billing limit is set.
+      Update the DPIA (§3, §4, §7 and the open questions), README §5.5 and §11, docs/operations/retention.md, the privacy policy and the page on cookies, in both languages, and the consent texts. Open the question as an issue with the full text in both languages: the maintainer approves it first, and nothing is merged before the answer.
+      No code that talks to PostHog is part of this task. The DPO signs the DPIA later with the rest.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "ADR-0060 exists and answers the seven points with sources, the DPIA, README, retention table, privacy policy, cookie page and consent text name PostHog EU and recordings in both languages with the text the maintainer approved, and a test proves the new consent choice is off by default."
+    deploys_dev: true
