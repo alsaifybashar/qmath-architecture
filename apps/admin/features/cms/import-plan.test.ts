@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { planImport, refusalProblems, type ChosenFile, type CourseNames } from './import-plan';
+import { planImport, refusalProblems, topicCycle, type ChosenFile, type CourseNames } from './import-plan';
 
 let language = 'en';
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'accept-language': language }) }));
@@ -49,6 +49,59 @@ describe('planImport', () => {
   it('gives the parser errors in the reader’s language, and stops at text that is not UTF-8', () => {
     expect(planImport([{ name: 'a', text: '' }], empty, sv)[0]?.problems).toEqual([{ line: 1, text: 'Filen är tom. Kopiera en fil från exempelkursen och fyll i den.' }]);
     expect(planImport([{ name: 'a', text: '=== Lesson ===\nTitle (sv): Gr\uFFFDnsv\uFFFDrden' }], empty, m)[0]?.problems).toEqual([{ line: 2, text: m.imports.encoding }]);
+  });
+});
+
+describe('links between topics', () => {
+  const [A, B, C] = [{ sv: 'Aa', en: 'Ae' }, { sv: 'Ba', en: 'Be' }, { sv: 'Ca', en: 'Ce' }];
+  const topic = (title: typeof A, ...buildsOn: (typeof A)[]) => `=== Topic ===\nTopic: ${title.sv} / ${title.en}\nBuilds on: ${buildsOn.map((t) => `${t.sv} / ${t.en}`).join('; ')}\n`;
+  const file = (name: string, ...topics: string[]): ChosenFile => ({ name, text: topics.join('\n') });
+  const problems = (files: ChosenFile[], course = empty, messages = m) => planImport(files, course, messages).map((p) => p.problems);
+  const cycle = (...names: (typeof A)[]) => `${m.imports.cycle} ${names.map((t) => `${t.sv} / ${t.en}`).join(' builds on ')}.`;
+
+  it('takes a file with only topics, marks the new ones, and takes the same list again', () => {
+    const list = file('topics.txt', topic(A), topic(B, A));
+    const [plan] = planImport([list], { ...empty, topics: [A] }, m);
+    expect(plan).toMatchObject({ problems: [], newTopics: [B], file: { topics: [{ title: A, buildsOn: [] }, { title: B, buildsOn: [A] }] } });
+    expect(planImport([list, { ...list, name: 'again.txt' }], { ...empty, topics: [A, { ...B, buildsOn: [A] }] }, m)).toMatchObject([{ problems: [], newTopics: [] }, { problems: [], newTopics: [] }]);
+  });
+
+  it('names the line of a topic that is only half right', () => {
+    expect(problems([file('a', topic(B, { sv: 'Aa', en: 'Wrong' }))], { ...empty, topics: [A] })).toEqual([[{ line: 3, text: `Aa / Wrong: ${m.imports.halfMatch} Aa / Ae.` }]]);
+  });
+
+  it('reports a cycle inside a file, across files and with the course, at its line', () => {
+    expect(problems([file('a', topic(A, B), topic(B, A))])).toEqual([[
+      { line: 3, where: 'Topic 1, Builds on', text: cycle(A, B, A) },
+      { line: 7, where: 'Topic 2, Builds on', text: cycle(B, A, B) },
+    ]]);
+    expect(problems([file('a', topic(A, A))])).toEqual([[{ line: 3, where: 'Topic 1, Builds on', text: cycle(A, A) }]]);
+    expect(problems([file('a', topic(A, B)), file('b', topic(B, C)), file('c', topic(C, A))])).toEqual([[], [], [{ line: 3, where: 'Topic 1, Builds on', text: cycle(C, A, B, C) }]]);
+    expect(problems([file('a', topic(A, B))], { ...empty, topics: [A, { ...B, buildsOn: [A] }] })).toEqual([[expect.objectContaining({ line: 3, text: cycle(A, B, A) })]]);
+    expect(problems([file('a', topic(A, A))], empty, sv)[0]?.[0]?.text).toBe('Ett ämne kan inte bygga på sig självt, inte heller genom andra: Aa / Ae bygger på Aa / Ae.');
+  });
+
+  it('counts the links that a file replaces, removes or leaves as they are', () => {
+    const course = { ...empty, topics: [A, { ...B, buildsOn: [A] }] };
+    expect(problems([file('a', topic(B), topic(A, B))], course)).toEqual([[]]);
+    expect(problems([file('a', topic(B)), file('b', topic(A, B))], course)).toEqual([[], []]);
+    expect(problems([file('a', '=== Topic ===\nTopic: Ba / Be\n', topic(A, B))], course)[0]).toHaveLength(1);
+  });
+
+  it('finds the same cycles as content (content/admin, topicCycle)', () => {
+    const links = new Map([['A', ['X', 'B', 'C']], ['B', ['C']], ['C', ['A']], ['X', ['Y']], ['Y', ['X']], ['D', ['X', 'A']]]);
+    expect(['A', 'B', 'D', 'unknown'].map((t) => topicCycle(links, t))).toEqual([['A', 'C', 'A'], ['B', 'C', 'A', 'B'], undefined, undefined]);
+  });
+
+  it('shows a refusal of the route at the section it is about', () => {
+    const { text } = file('a', topic(A), topic(B, A));
+    const errors = [{ path: 'topics.1.buildsOn', message: 'Cycle' }, { path: 'topics.1.title', message: 'Twice' }, { path: 'topics.1.buildsOn.0', message: 'Half' }, { path: 'topics', message: 'Too many' }];
+    expect(refusalProblems(text, { error: 'VALIDATION_FAILED', errors }, m)).toEqual([
+      { line: 7, where: 'Topic 2, Builds on', text: 'Refused.', reason: 'Cycle' },
+      { line: 6, where: 'Topic 2, Topic', text: 'Refused.', reason: 'Twice' },
+      { line: 7, where: 'Topic 2, Builds on', text: 'Refused.', reason: 'Half' },
+      { where: 'topics', text: 'Refused.', reason: 'Too many' },
+    ]);
   });
 });
 

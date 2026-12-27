@@ -117,12 +117,17 @@ export default async function ContentPage({
                       <summary>
                         <span lang="en">{t.title.en}</span> / <span lang="sv">{t.title.sv}</span>
                       </summary>
-                      <TopicForm courseId={c.courseId} topic={t} m={m} />
+                      <TopicForm key={JSON.stringify([t.title, t.buildsOn])} course={c} topic={t} m={m} />
                     </details>
+                    {t.buildsOn?.length ? (
+                      <p className="qa-muted">
+                        {m.buildsOn}: {c.topics.filter((x) => t.buildsOn?.includes(x.topicId)).map((x) => `${x.title.en} / ${x.title.sv}`).join('; ')}
+                      </p>
+                    ) : null}
                   </li>
                 ))}
               </ul>
-              <TopicForm courseId={c.courseId} m={m} />
+              <TopicForm course={c} m={m} />
             </details>
             <details>
               <summary>{m.newLesson}</summary>

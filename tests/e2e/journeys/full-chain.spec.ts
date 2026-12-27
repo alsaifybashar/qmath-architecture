@@ -39,6 +39,7 @@ const EXERCISES = sections('lesson-1.txt', 'Exercise').map(question);
 const EXAM_QUESTIONS = sections('exam-questions.txt', 'Exam question').map(question);
 const EXAM_TITLE = field(sections('exam.txt', 'Exam')[0] ?? '', 'Title (en)');
 const LESSONS = ['lesson-1.txt', 'lesson-2.txt'];
+const LINK = sections('lesson-2.txt', 'Topic')[0] ?? '';
 /** The topics a student can practise, in English. */
 const TOPICS = [...new Set(LESSONS.flatMap((file) => sections(file, 'Exercise')).flatMap((q) => field(q, 'Topics').split(';').map((t) => t.split(' / ')[1]?.trim() ?? '')))].sort();
 /** One per lesson and language, one per question, and the exam. */
@@ -143,6 +144,7 @@ test.describe('full chain: import → review → publish → lesson → exam →
     const random = EXAM_QUESTIONS.filter((q) => q.random);
     expect(random).toHaveLength(1);
     await expect(author.getByRole('region', { name: 'exam-questions.txt', exact: true }).getByRole('row').filter({ hasText: random[0]?.stem ?? '' })).toContainText(random[0]?.random.split('\n')[0] ?? '');
+    await expect(author.getByRole('region', { name: 'lesson-2.txt', exact: true })).toContainText(`${field(LINK, 'Topic')}. Builds on: ${field(LINK, 'Builds on')}.`);
     await run.click();
     await see(author.getByRole('status')).toHaveText(`Imported: ${FILES.length}.`);
   });
@@ -171,6 +173,14 @@ test.describe('full chain: import → review → publish → lesson → exam →
     await stepResult(2, 0);
     await live(2);
     await see(author.getByText('Nothing here needs this step.')).toBeVisible();
+  });
+
+  test('author: the content page shows what a topic builds on', async () => {
+    await author.goto('/content');
+    const course = author.getByRole('region', { name: `${COURSE.en} / ${COURSE.sv}` }).first();
+    await course.getByText(/^Topics \(\d+\)$/).click();
+    const english = (name: string) => field(LINK, name).split(' / ')[1] ?? '';
+    await see(course.getByRole('listitem').filter({ hasText: english('Topic') }).filter({ hasText: `Builds on: ${english('Builds on')} / ` })).toBeVisible();
   });
 
   test('student: a new student signs up and the dashboard leads to lesson 1.1, in English and in Swedish', async () => {

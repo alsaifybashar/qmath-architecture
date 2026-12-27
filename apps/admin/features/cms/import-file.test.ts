@@ -365,3 +365,27 @@ describe('the exam', () => {
     [['Minutes: 1.5', 'Questions: five', 'Pass mark: 0'], ['4 range', '5 range', '6 passMark']],
   ])('refuses %j', (fields, expected) => expect(errors(exam(...fields))).toEqual(expected));
 });
+
+describe('the Topic section', () => {
+  const A = { sv: 'Gränsvärden', en: 'Limits' };
+  const B = { sv: 'Kontinuitet', en: 'Continuity' };
+  const names = (...topics: { sv: string; en: string }[]) => topics.map((t) => `${t.sv} / ${t.en}`).join('; ');
+  const topic = (...lines: string[]) => ['=== Topic ===', ...lines, ''].join('\n');
+
+  it('needs no lesson, may repeat, and tells an empty Builds on from a missing one', () => {
+    const text = [topic(`Topic: ${names(A)}`, 'Builds on:'), topic(`topic : ${names(B)}`, `Builds on: ${names(A)}; `), topic('Topic: C / C')].join('\n');
+    expect(parsed(text)).toEqual({ topics: [{ title: A, buildsOn: [] }, { title: B, buildsOn: [A] }, { title: { sv: 'C', en: 'C' } }] });
+  });
+
+  it.each<[string, string, string[]]>([
+    ['two topics in one field', topic(`Topic: ${names(A, B)}`), ['2 oneTopic']],
+    ['no topic', topic(`Builds on: ${names(A)}`), ['1 missingField']],
+    ['a name in one language', topic('Topic: Limits', 'Builds on: Kontinuitet'), ['2 topicName', '3 topicName']],
+    ['the same topic twice', `${topic(`Topic: ${names(A)}`)}\n${topic(`Topic: ${names(A)}`)}`, ['5 topicTwice']],
+    ['11 earlier topics', topic('Topic: X / X', `Builds on: ${names(...Array.from({ length: 11 }, (_, i) => ({ sv: `${i}`, en: `${i}` })))}`), ['3 topicCount']],
+    ['a misspelt field', topic(`Topic: ${names(A)}`, `Build on: ${names(B)}`), ['3 unknownField']],
+    ['a misspelt heading', topic(`Topic: ${names(A)}`).replace('=== Topic ===', '== Topic =='), ['1 headingForm']],
+  ])('reports %s at its line', (_, text, expected) => {
+    expect(errors(text).slice(0, expected.length)).toEqual(expected);
+  });
+});

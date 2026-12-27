@@ -153,12 +153,15 @@ export async function cmsAction(formData: FormData): Promise<void> {
   if (name === 'topic') {
     const courseId = field(formData, 'courseId');
     const topicId = field(formData, 'topicId');
-    if (!ULID.test(courseId) || (topicId !== '' && !ULID.test(topicId))) redirect('/content?error=VALIDATION_FAILED');
+    const buildsOn = formData.getAll('buildsOn').map(String);
+    if (!ULID.test(courseId) || (topicId !== '' && !ULID.test(topicId)) || !buildsOn.every((id) => ULID.test(id))) redirect('/content?error=VALIDATION_FAILED');
+    // Only changed links are sent, so a new name never undoes links saved meanwhile.
+    const links = formData.has('shownBuildsOn') && field(formData, 'shownBuildsOn') !== buildsOn.join(' ') ? { buildsOn } : {};
     const path = `/cms/courses/${courseId}/topics`;
     const r =
       topicId === ''
         ? await callAdmin(createTopicRoute as Handler, path, { method: 'POST', body: { title } }, { params: Promise.resolve({ courseId }) })
-        : await callAdmin(updateTopicRoute as Handler, `${path}/${topicId}`, { method: 'PUT', body: { title } }, { params: Promise.resolve({ courseId, topicId }) });
+        : await callAdmin(updateTopicRoute as Handler, `${path}/${topicId}`, { method: 'PUT', body: { title, ...links } }, { params: Promise.resolve({ courseId, topicId }) });
     redirect(`/content?${r.ok ? 'done=topicSaved' : `error=${encodeURIComponent(r.code)}`}${refOf(r.correlationId)}`);
   }
   if (name === 'lesson') {

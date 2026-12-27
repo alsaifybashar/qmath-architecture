@@ -363,6 +363,19 @@ describe('topics', () => {
   const fields = { action: 'topic', courseId: COURSE, titleEn: ' Limits ', titleSv: 'Gränsvärden' };
   const body = { title: { en: 'Limits', sv: 'Gränsvärden' } };
 
+  it('sends the ticked earlier topics only when they changed, and an empty list when all are unticked', async () => {
+    const sent = async (extra: Record<string, string | string[]>) => {
+      calls.length = 0;
+      await expect(cmsAction(form({ ...fields, topicId: ID, ...extra }))).rejects.toThrow('done=topicSaved');
+      return (calls[0]?.init.body as { buildsOn?: unknown }).buildsOn;
+    };
+    const third = COURSE;
+    expect(await sent({ shownBuildsOn: '', buildsOn: [OTHER, third] })).toEqual([OTHER, third]);
+    expect(await sent({ shownBuildsOn: OTHER })).toEqual([]);
+    expect(await sent({ shownBuildsOn: `${OTHER} ${third}`, buildsOn: [OTHER, third] })).toBeUndefined();
+    expect(await sent({})).toBeUndefined();
+  });
+
   it('creates a topic, and renames the one it names', async () => {
     await expect(cmsAction(form(fields))).rejects.toThrow('redirect:/content?done=topicSaved&ref=corr-1');
     await expect(cmsAction(form({ ...fields, topicId: ID }))).rejects.toThrow('done=topicSaved');
@@ -375,6 +388,7 @@ describe('topics', () => {
   it('refuses a malformed ID before the route, and passes the route error on', async () => {
     await expect(cmsAction(form({ ...fields, courseId: 'x' }))).rejects.toThrow('error=VALIDATION_FAILED');
     await expect(cmsAction(form({ ...fields, topicId: '../x' }))).rejects.toThrow('error=VALIDATION_FAILED');
+    await expect(cmsAction(form({ ...fields, topicId: ID, shownBuildsOn: '', buildsOn: '../x' }))).rejects.toThrow('error=VALIDATION_FAILED');
     expect(calls).toEqual([]);
     reply = { ok: false, status: 404, code: 'NOT_FOUND' };
     await expect(cmsAction(form(fields))).rejects.toThrow('error=NOT_FOUND');

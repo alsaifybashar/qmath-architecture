@@ -11,6 +11,6 @@ The files do not hold the course title: create the course in the console with th
 | File | Holds |
 |---|---|
 | `lesson-1.txt` | Lesson 1.1 with a graph, a worked example, a formula for the formula sheet and four exercises |
-| `lesson-2.txt` | Lesson 1.2 with a worked example, a formula for the formula sheet and four exercises |
+| `lesson-2.txt` | Lesson 1.2 with a worked example, a formula for the formula sheet and four exercises, and the topic of lesson 1.1 that its first topic builds on |
 | `exam-questions.txt` | Five exam questions, the last with random numbers |
 | `exam.txt` | The exam, which draws all five questions in random order |

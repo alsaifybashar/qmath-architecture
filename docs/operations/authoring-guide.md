@@ -38,6 +38,13 @@ The console follows your browser's language. This guide uses the English button 
 - A topic name cannot contain ` / ` or `;`.
 - A topic belongs to one course. It can be renamed, but not deleted.
 
+**Topics that build on others.** A topic can have links to at most 10 earlier topics of the course. When a student finds both hard, "Study next" gives exercises on the earlier topic first. Nothing else changes: every topic stays open, and a student who manages the earlier topic never notices the link.
+
+- Set a link only when a student **cannot do the later topic without the earlier one**, such as the chain rule without the derivative of $x^n$. That one simply comes first in the course is not a reason.
+- Link to the nearest topic only. If C builds on B and B builds on A, C needs no link to A.
+- Two topics cannot build on each other, also not through others.
+- Links have no review step. They count when you save or import them, and reach a student at the next exercise or the next night.
+
 ## 2. Lesson text
 
 A lesson is Markdown with LaTeX maths. The lesson title is already the page heading, so start your own headings at `##`.
@@ -293,6 +300,25 @@ Solution (en): $\frac{2}{4} = \frac{1}{2}$.
 - Questions, options and solutions can continue on the next lines. A line that starts with a field name and a colon, such as `Units:`, is read as that field, also in the middle of a text: reword it. The import reports it when the field is already there, or when `Random numbers`, `Options`, `Tolerance` or `Units` comes after a solution. Otherwise only the list on the import page shows it.
 - The same question text cannot be used twice in a course, in either language.
 
+### Topic section
+
+A `=== Topic ===` section says which earlier topics a topic builds on (section 1). It can stand in any file and repeat, and it needs no lesson, so you can keep the topic list of the whole course in a file of its own.
+
+````text
+=== Topic ===
+Topic: Kontinuitet / Continuity
+Builds on: Gränsvärden / Limits
+
+=== Topic ===
+Topic: Derivata / Derivatives
+Builds on: Gränsvärden / Limits; Kontinuitet / Continuity
+````
+
+- `Topic` holds one topic, and each topic has one section in a file. `Builds on` holds up to 10, with `;` between them.
+- New names create topics, as in a question.
+- The line `Builds on:` **replaces** the links that the topic has. Leave it empty to remove them. Without the line, the topic keeps its links.
+- A file with only topics can be changed and imported again, as often as you like.
+
 ### Exam
 
 - Write separate questions for the exam. **Use as exam question** on an exercise lets students see the answer beforehand, because exercises show their solution.
@@ -322,19 +348,19 @@ While there is only **one active admin account**, that person can approve their 
 
 1. **Course.** Content → **New course**, with both titles. The files do not hold the course title.
 2. Press **Import files** under the course and choose the `.txt` files, several at a time if you like.
-3. **Read the list.** For each file it shows the lesson, every question with its type, options, answer key, tolerance and unit, the exam's settings, and every chapter and topic that is **new**. Compare the keys and tolerances with what you wrote. A new topic that you did not expect is a misspelt name: correct the file and choose it again. Topics cannot be deleted later.
+3. **Read the list.** For each file it shows the lesson, every question with its type, options, answer key, tolerance and unit, the exam's settings, every chapter and topic that is **new**, and what each topic of a `Topic` section builds on. Compare the keys and tolerances with what you wrote. A new topic that you did not expect is a misspelt name: correct the file and choose it again. Topics cannot be deleted later.
 4. **Correct the errors.** Each one names its line. The import stops before the first file with errors, so that the lessons keep their order. Correct that file, or choose only the others.
 5. Press **Import files**. Each file is imported whole or not at all, in name order. The import stops at the first file that is refused and says which files remain. What is already imported stays.
 6. **Look at the lessons.** Open both previews of each lesson. The import reports maths that students would see as plain text, such as `$ x $`, but it cannot see whether a formula is the right one.
 7. Follow the link to [review and publish the course](#publish-a-whole-course). Everything imported is a draft.
 
-- A file is refused if the course already has its lesson title, exam title or one of its questions, in either language. So a file cannot be imported twice, and an import cannot change what is there: edit that in the CMS.
+- A file is refused if the course already has its lesson title, exam title or one of its questions, in either language. So such a file cannot be imported twice, and an import cannot change what is there: edit that in the CMS. The links between topics are the exception: a [Topic section](#topic-section) replaces them, also in a second import.
 - A chapter or topic must match in both languages. If only one name matches, or the languages are swapped, the console shows both, and you correct the file.
 - Lessons in the wrong order can be moved on their own pages.
 
 ### Write or change by hand
 
-1. **Chapters and topics.** Open **New chapter** or **Topics** under the course. Chapter titles and topic names have no review step, so check them before you publish.
+1. **Chapters and topics.** Open **New chapter** or **Topics** under the course. To say what a topic builds on, save it first, open it in the list and tick the earlier topics. Chapter titles and topic names have no review step, so check them before you publish.
 2. **A lesson.** Open **New lesson** under the course, enter both titles and choose the chapter. The lesson page opens. The Content page lists every lesson of the course in order.
 3. **Lesson text.** On the lesson page, choose the language, change the body and the widgets, check the live preview, write a change note and press **Save draft**. Each save is a new version in one language.
 4. **An exercise.** On the Content page, press **New exercise** next to the lesson and fill in the form.
@@ -403,7 +429,8 @@ The published version stays live until the new one is published.
 | Lesson title | Open the lesson, then **Edit title and place**. Then save, review and publish a new version in each language: students see the old title until then |
 | Something that must disappear now | **Unpublish** on its page. This takes down both languages. To bring it back, save a new version and publish it |
 | Topics of a question | **Edit question**, tick the right topics and save. Then review and publish every item it is used as. Results that students already have stay on the old topic |
-| Topic name | Content page → **Topics** under the course → the topic → **Rename topic**. The new name is published with the next lesson, exercise or exam question |
+| Topic name | Content page → **Topics** under the course → the topic, then **Save topic**. The new name is published with the next lesson, exercise or exam question |
+| What a topic builds on | Content page → **Topics** under the course → the topic: tick or untick the earlier topics, then **Save topic**. It needs no publishing |
 | Question type | Not possible in the console. Create a new item and unpublish the old one, or ask the maintainer |
 
 A correction does not change results that students already have. Nothing can be deleted, only unpublished.
@@ -419,7 +446,7 @@ A correction does not change results that students already have. Nothing can be 
 | Solution | 20,000 characters per language |
 | Multiple-choice options | 2 to 10, at most 64 characters each |
 | Symbolic answer key | 500 characters |
-| Topics | 1 to 20 per question |
+| Topics | 1 to 20 per question. A topic builds on at most 10 others |
 | Change note | 1 to 500 characters |
 | Exam | 1 to 240 minutes, 1 to 100 questions |
 | Import file | 500 kB, 100 exercises, 100 exam questions and 50 different topics. At most 10 questions with random numbers, exercises and exam questions together |

@@ -24,6 +24,8 @@ export interface ImportExamTemplate {
 }
 /** The body of the import route: names, not IDs. */
 export interface ImportFile {
+  /** Without `buildsOn` the topic keeps its links. */
+  topics?: { title: Names; buildsOn?: Names[] }[];
   lesson?: { title: Names; chapter?: Names; versions: Record<Lang, ImportVersion> };
   exercises?: ImportQuestion[];
   examQuestions?: ImportQuestion[];
@@ -53,6 +55,8 @@ const en = {
   notForType: '"{name}" does not apply to a question of type {type}. Leave it empty.',
   topicName: 'Write the topic "{value}" as "Swedish name / English name", with ";" between topics. A name cannot contain " / " or ";".',
   topicCount: 'Give at most {max} topics.',
+  oneTopic: 'Write one topic here. Each topic has a "=== Topic ===" section of its own.',
+  topicTwice: 'The topic "{name}" already has a section in this file. Remove one of them.',
   randomLine: '"{value}" cannot be read. Write one random number on each line, such as "a = 2 to 9" or "b = -5 to 5 step 0.5 not 0, 1": a name of letters, an ordinary minus sign, decimals with a point, and a space after each comma.',
   randomCount: 'A file can have at most {max} questions with random numbers. Move this one and those after it to another file.',
   optionCount: 'Give 2 to 10 options, one per line. There are {count}.',
@@ -104,6 +108,8 @@ const sv: Record<ImportErrorKey, string> = {
   notForType: '"{name}" gäller inte för en fråga av typen {type}. Lämna fältet tomt.',
   topicName: 'Skriv ämnet "{value}" som "svenskt namn / engelskt namn", med ";" mellan ämnena. Ett namn får inte innehålla " / " eller ";".',
   topicCount: 'Ange högst {max} ämnen.',
+  oneTopic: 'Skriv ett ämne här. Varje ämne har en egen sektion "=== Topic ===".',
+  topicTwice: 'Ämnet "{name}" har redan en sektion i filen. Ta bort en av dem.',
   randomLine: '"{value}" går inte att läsa. Skriv ett slumptal per rad, till exempel "a = 2 to 9" eller "b = -5 to 5 step 0.5 not 0, 1": ett namn av bokstäver, ett vanligt minustecken, decimaler med punkt och ett mellanslag efter varje komma.',
   randomCount: 'En fil kan ha högst {max} frågor med slumptal. Flytta den här och de som följer till en annan fil.',
   optionCount: 'Ange 2 till 10 svarsalternativ, ett per rad. Nu är de {count}.',
@@ -142,14 +148,16 @@ export type ImportResult = { ok: true; file: ImportFile } | { ok: false; errors:
 export const importErrorText = (locale: Lang, { key, values }: Pick<ImportError, 'key' | 'values'>): string =>
   ({ en, sv })[locale][key].replace(/\{(\w+)\}/g, (placeholder, name: string) => values[name] ?? placeholder);
 
-type Kind = 'lesson' | 'body' | 'widgets' | 'exercise' | 'examQuestion' | 'exam';
+type Kind = 'topic' | 'lesson' | 'body' | 'widgets' | 'exercise' | 'examQuestion' | 'exam';
 const SECTIONS: Record<string, Kind> = {
+  Topic: 'topic',
   Lesson: 'lesson', 'Body (sv)': 'body', 'Body (en)': 'body', 'Widgets (sv)': 'widgets', 'Widgets (en)': 'widgets',
   Exercise: 'exercise', 'Exam question': 'examQuestion', Exam: 'exam',
 };
 const RANDOM = 'Random numbers';
 const QUESTION = ['Type', 'Topics', 'Question (sv)', 'Question (en)', RANDOM, 'Options', 'Answer key', 'Tolerance', 'Units', 'Solution (sv)', 'Solution (en)'];
 const FIELDS: Record<Kind, readonly string[]> = {
+  topic: ['Topic', 'Builds on'],
   lesson: ['Title (sv)', 'Title (en)', 'Chapter (sv)', 'Chapter (en)'],
   body: [],
   widgets: [],
@@ -229,7 +237,7 @@ function split(text: string, report: Report): Section[] {
       const name = Object.keys(SECTIONS).find((s) => same(s, labelOf(`${heading}:`) ?? ''));
       const kind = name === undefined ? undefined : SECTIONS[name];
       if (name !== undefined && kind !== undefined) {
-        const repeats = kind === 'exercise' || kind === 'examQuestion';
+        const repeats = kind === 'topic' || kind === 'exercise' || kind === 'examQuestion';
         if (!repeats && sections.some((s) => s.name === name)) report(line, 'duplicateSection', { name });
         section = { name, kind, line: line + 1, lines: [], fields: new Map() };
         field = undefined;
@@ -310,17 +318,17 @@ function reader(section: Section, report: Report) {
 
   const both = (read: (name: string) => string | undefined, name: string): Names => ({ sv: read(`${name} (sv)`) ?? '', en: read(`${name} (en)`) ?? '' });
 
-  function topics(required: boolean, max: number): Names[] {
-    const value = one('Topics', required) ?? '';
+  function topics(required: boolean, max: number, name = 'Topics'): Names[] {
+    const value = one(name, required) ?? '';
     const found = new Map<string, Names>();
     for (const topic of value.split(';').map(plain).filter((t) => t !== '')) {
       const [svName = '', enName = '', ...more] = topic.split(' / ').map(plain);
-      if (svName === '' || enName === '' || more.length > 0) report(lineOf('Topics'), 'topicName', { value: topic });
-      else if (svName.length > 200 || enName.length > 200) report(lineOf('Topics'), 'tooLong', { name: topic, max: 200 });
+      if (svName === '' || enName === '' || more.length > 0) report(lineOf(name), 'topicName', { value: topic });
+      else if (svName.length > 200 || enName.length > 200) report(lineOf(name), 'tooLong', { name: topic, max: 200 });
       found.set(topic, { sv: svName, en: enName });
     }
-    if (value !== '' && found.size === 0) missing('Topics', required);
-    if (found.size > max) report(lineOf('Topics'), 'topicCount', { max });
+    if (value !== '' && found.size === 0) missing(name, required);
+    if (found.size > max) report(lineOf(name), 'topicCount', { max });
     return [...found.values()];
   }
 
@@ -668,6 +676,20 @@ function optionsOf(section: Section, required: boolean, report: Report): string[
   return options;
 }
 
+function topicsOf(sections: readonly Section[], report: Report): NonNullable<ImportFile['topics']> {
+  const seen = new Set<string>();
+  return sections.map((section) => {
+    const { topics, lineOf } = reader(section, report);
+    const [title = { sv: '', en: '' }, ...more] = topics(true, Infinity, 'Topic');
+    if (more.length > 0) report(lineOf('Topic'), 'oneTopic');
+    const name = `${title.sv} / ${title.en}`;
+    if (title.sv !== '' && seen.has(name)) report(lineOf('Topic'), 'topicTwice', { name });
+    seen.add(name);
+    const buildsOn = topics(false, 10, 'Builds on');
+    return { title, ...(section.fields.has('Builds on') ? { buildsOn } : {}) };
+  });
+}
+
 function templateOf(section: Section, report: Report): ImportExamTemplate {
   const { one, both, topics, lineOf } = reader(section, report);
   const whole = (name: string, max: number) => {
@@ -703,11 +725,13 @@ export function parseImportFile(text: string): ImportResult {
   }
   const questions = (kind: Kind) => sections.filter((s) => s.kind === kind).map((s) => questionOf(s, report));
   const exam = sections.find((s) => s.kind === 'exam');
+  const topics = topicsOf(sections.filter((s) => s.kind === 'topic'), report);
   const exercises = questions('exercise');
   const examQuestions = questions('examQuestion');
   const tooMany = sections.filter((s) => (s.kind === 'exercise' || s.kind === 'examQuestion') && isRandom(s))[MAX_RANDOM];
   if (tooMany) report(tooMany.fields.get(RANDOM)?.line ?? tooMany.line, 'randomCount', { max: MAX_RANDOM });
   const file: ImportFile = {
+    ...(topics.length > 0 ? { topics } : {}),
     ...(lesson ? { lesson: lessonOf(lesson, sections, report) } : {}),
     ...(exercises.length > 0 ? { exercises } : {}),
     ...(examQuestions.length > 0 ? { examQuestions } : {}),

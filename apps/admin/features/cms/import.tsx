@@ -204,6 +204,11 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
                       {m.imports.topic}: {bothNames(t)} <strong>({m.imports.isNew})</strong>
                     </li>
                   ))}
+                  {file.topics?.map(({ title, buildsOn }) => (
+                    <li key={`links ${bothNames(title)}`}>
+                      {bothNames(title)}. {m.buildsOn}: {buildsOn === undefined ? m.imports.sameLinks : buildsOn.map(bothNames).join('; ') || m.imports.noLinks}.
+                    </li>
+                  ))}
                 </ul>
               )}
               {file === undefined || problems.length > 0 ? null : (
