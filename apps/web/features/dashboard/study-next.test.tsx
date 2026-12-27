@@ -85,6 +85,14 @@ describe('"Study next" on the loaded dashboard', () => {
     expect(href()).toBe('/en/practice/C/T');
   });
 
+  it('passes an earlier topic with only repeats left, and shows the topic that builds on it', async () => {
+    const earlier = { ...exercise, recommendationId: 'R-A', id: 'A', topicId: 'A', reasonCode: 'EARLIER_TOPIC' };
+    const topics = ['A', 'T'].map((topicId) => ({ topicId, title: topicId, hasExercises: true }));
+    const given = { '/dashboard': { body: { ...empty, topRecommendation: earlier } }, '/recommendations': { body: { items: [earlier, exercise] } }, 'catalog.json': { body: { locale: 'en', courses: [{ courseId: 'C', title: 'C', premium: false, topics }] } } };
+    await show({ ...given, '/v1/exercises': { body: { items: [] }, ms: 300 } });
+    expect(await offers(6_000)).toEqual(['/en/practice/C/T']);
+  });
+
   it('shows the next step when practice on the topic would be empty', async () => {
     await show({ '/dashboard': { body: { ...empty, topRecommendation: exercise } }, '/v1/exercises': { body: { items: [] } }, '/recommendations': { body: { items: [exercise] } }, 'outline.json': { body: outline('L1') } });
     await after(0);
