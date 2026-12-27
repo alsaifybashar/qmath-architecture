@@ -5,6 +5,7 @@ import { progressOf } from '../domain/learner.js';
 import { attemptedExercises, practiceDays } from '../repo/adaptive-repo.js';
 import { appendProgress, rankRecommendations } from './ranking.js';
 import { reviewDates, stockholmDate } from './review.js';
+import type { TopicLinks } from './topic-links.js';
 
 /** `recommendation.updated` data: the new top recommendation. */
 export type TopRecommendation = EventData<'recommendation.updated'>;
@@ -14,7 +15,7 @@ export type TopRecommendation = EventData<'recommendation.updated'>;
  * dismissed and snoozed ones are left alone and their items are not offered again. Returns the top recommendation when
  * it changed (for `recommendation.updated`), else undefined.
  */
-export async function refreshRecommendations(tx: Sql, userId: string, now: number): Promise<TopRecommendation | undefined> {
+export async function refreshRecommendations(tx: Sql, userId: string, now: number, links: TopicLinks): Promise<TopRecommendation | undefined> {
   // The nightly job and the consumer may refresh one student at once; without rows to lock both would insert.
   await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`adaptive.recommendations:${userId}`]);
   const { rows: mastery } = await tx.query<{ topic_id: string; course_id: string; mastery: string | number }>(
@@ -40,6 +41,7 @@ export async function refreshRecommendations(tx: Sql, userId: string, now: numbe
     new Set(existing.filter((r) => r.hidden).map((r) => r.item_id)),
     await attemptedExercises(tx, userId),
     stockholmDate(now),
+    links,
   ).map((r) => ({ ...r, recommendationId: active.find((a) => a.item_id === r.itemId)?.recommendation_id ?? ulid(now) }));
 
   const kept = new Set(desired.map((r) => r.recommendationId));

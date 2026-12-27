@@ -57,11 +57,14 @@ export function call<P>(
   return handler(request, { correlationId: corr.correlationId, headers }, init.params as P);
 }
 
+/** The links between topics, only with `content`. */
+export const linksFrom = (content?: ModuleDb) => (content ? createCoursePlan(content).topicLinks : async () => new Map<string, string[]>());
+
 /**
  * The consumer route with the real engine and a capturing export store; `consume(secret)` posts a signed request. When the
  * test fails, every message the drain failed is printed with its error message, which the drain log leaves out on purpose.
  */
-export function consumerFor(db: ModuleDb, nowMs: number, writeExportPart?: WriteExportPart) {
+export function consumerFor(db: ModuleDb, nowMs: number, writeExportPart?: WriteExportPart, content?: ModuleDb) {
   const written: { key: string; body: string }[] = [];
   const failures: string[] = [];
   let thrown: unknown;
@@ -84,6 +87,10 @@ export function consumerFor(db: ModuleDb, nowMs: number, writeExportPart?: Write
     secrets: () => ({ current: SECRET }),
     writeExportPart: writeExportPart ?? (async (key, body) => void written.push({ key, body })),
     learner: engineLearner,
+    topicLinks: linksFrom(content),
+    onError: (error) => {
+      throw error;
+    },
     now: () => nowMs,
   });
   return {

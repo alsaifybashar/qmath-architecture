@@ -2,12 +2,12 @@
 
 import { useState } from 'react';
 import { renderInline } from '../markdown.js';
-import { formatList, formatNumber, formatPoint, renderMessages, type RenderLocale } from '../messages.js';
+import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import type { MatrixWidget } from './registry.js';
 import { applyMatrix, arrowPath, matrixView, SURFACE, tipLabels, type Matrix as Entries, type Pair } from './compute.js';
 import { describeMatrix, movedVectors } from './describe.js';
 import { Caption } from './caption.js';
-import { LINE, Slider } from './plot.js';
+import { LINE, Range, Slider, Values } from './plot.js';
 
 const SQUARE: Pair[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
@@ -25,15 +25,14 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget; local
   const points = (corners: Pair[]) => corners.map((p) => svg(p).join(',')).join(' ');
   const lines = Array.from({ length: 2 * Math.floor(extent / grid) + 1 }, (_, i) => ((i - Math.floor(extent / grid)) * grid * half) / extent);
   const { labels, margin } = tipLabels(vectors.map(({ name, to }) => ({ name, at: svg(to) })), half);
-  const text = describeMatrix(matrix, widget.vectors, locale);
-  const range = `[${formatList([-extent, extent], locale)}]`;
+  const said = describeMatrix(matrix, widget.vectors, locale, sayNumber);
   const tex = entries.map((n) => formatNumber(n, locale).replace(',', '{,}'));
   return (
     <figure className="qm-widget">
       <svg
         viewBox={`${-half - margin} ${-half - margin} ${2 * (half + margin)} ${2 * (half + margin)}`}
         role="img"
-        aria-label={`${renderMessages(locale).matrixOf(formatPoint(matrix[0], locale), formatPoint(matrix[1], locale))} ${text}`}
+        aria-label={`${renderMessages(locale).matrixOf(formatPoint(matrix[0], locale, sayNumber), formatPoint(matrix[1], locale, sayNumber))} ${said}`}
         className="qm-widget-plane"
       >
         {lines.map((at) => (
@@ -53,14 +52,12 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget; local
           </text>
         ))}
       </svg>
-      <p className="qm-widget-range">
-        x ∈ {range}, y ∈ {range}
-      </p>
+      <Range x={[-extent, extent]} y={[-extent, extent]} locale={locale} />
       <p dangerouslySetInnerHTML={{ __html: renderInline(`$A = \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = \\begin{pmatrix} ${tex[0]} & ${tex[1]} \\\\ ${tex[2]} & ${tex[3]} \\end{pmatrix}$`) }} />
       {entries.map((n, i) => (
-        <Slider key={i} name={'abcd'.charAt(i)} text={formatNumber(n, locale)} min={-limit} max={limit} value={n} onChange={(value) => setEntries((all) => all.map((old, j) => (i === j ? value : old)))} />
+        <Slider key={i} name={'abcd'.charAt(i)} locale={locale} min={-limit} max={limit} value={n} onChange={(value) => setEntries((all) => all.map((old, j) => (i === j ? value : old)))} />
       ))}
-      <output className="qm-widget-values">{text}</output>
+      <Values seen={describeMatrix(matrix, widget.vectors, locale)} said={said} />
       <Caption text={widget.caption} />
     </figure>
   );

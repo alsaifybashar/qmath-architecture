@@ -6,7 +6,7 @@ import { applyConfigDeployed, maintenanceSource } from '../../../src/maintenance
 import { reconcileDashboards } from '../../../src/adaptive/engine/reconcile.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { otherKey, signIn, signToken, type SignedIn } from '../profile/support.js';
-import { adaptiveApi, call, consumerFor, contractErrors, emptyQueue, event, id, send } from './support.js';
+import { adaptiveApi, call, consumerFor, contractErrors, emptyQueue, event, id, send, linksFrom } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -47,7 +47,7 @@ async function seed(owner: pg.Client, db: ModuleDb, student: SignedIn, atMs = NO
   await send(owner, event('study.streak.updated', { userId: student.uid, currentDays: 3, longestDays: 9, date: '2026-12-15' }, at));
   expect((await consume()).body).toMatchObject({ read: 4, handled: 4, failed: 0 });
   const dbNow = (await owner.query<{ ms: number }>('select floor(extract(epoch from now()) * 1000)::float8 as ms')).rows[0]?.ms as number;
-  expect(await reconcileDashboards(db, { now: dbNow })).toMatchObject({ rebuilt: 1, failed: 0 });
+  expect(await reconcileDashboards(db, { topicLinks: linksFrom(), now: dbNow })).toMatchObject({ rebuilt: 1, failed: 0 });
 }
 
 describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
@@ -157,7 +157,7 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       expect(after.body).toMatchObject({ recommendationSnoozed: true });
 
       // The nightly rebuild keeps the snooze.
-      expect(await reconcileDashboards(db, { now: NOW_MS + 86_400_000 })).toMatchObject({ failed: 0 });
+      expect(await reconcileDashboards(db, { topicLinks: linksFrom(), now: NOW_MS + 86_400_000 })).toMatchObject({ failed: 0 });
       const read = async () => (await call(api.getDashboard, '/dashboard', { token: t })).body;
       expect(await read()).toMatchObject({ recommendationSnoozed: true });
 

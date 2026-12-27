@@ -50,6 +50,7 @@ export function progressOf(summary: unknown): { date: string; mastery: number }[
 
 const REASONS: Record<string, { en: string; sv: string }> = {
   WEAK_TOPIC: { en: 'Practise a topic you are still learning', sv: 'Öva på ett område du fortfarande lär dig' },
+  EARLIER_TOPIC: { en: 'Start here. Another topic you find hard builds on this one', sv: 'Börja här. Ett annat område som du har svårt för bygger på det här' },
   REVIEW_DUE: { en: 'Time to review this topic', sv: 'Dags att repetera det här området' },
   EXAM_PREP: { en: 'Prepare for your upcoming exam', sv: 'Förbered dig inför ditt kommande prov' },
 };
@@ -101,9 +102,9 @@ const FURTHER_ON = 0.2;
 const MIN_SIZE_FURTHER_ON = 10;
 
 /**
- * Picks `size` exercises, those never attempted before all others (ADR-0055). `weak` takes the new ones by `inCourseOrder`, or
- * on one topic those whose weakest topic has the lowest mastery. After them come the repeats: what went wrong, then the
- * rest, each the longest ago first. When more new ones exist than fit, the last places go to random ones from further on
+ * Picks `size` exercises, those never attempted before all others (ADR-0055). `weak` takes the new ones by `inCourseOrder`. On
+ * one topic, those that also cover a weaker topic come last: "Study next" can lead with a topic that a weaker one builds on.
+ * After them come the repeats: what went wrong, then the rest, each the longest ago first. When more new ones exist than fit, the last places go to random ones from further on
  * (`FURTHER_ON`). `mixed` takes half by the lowest mastery and fills the rest at random. Ties and the
  * random half use `random` (0 ≤ x < 1). `order` is the course's exercises in the order of its outline, as far as it is known.
  */
@@ -130,7 +131,8 @@ export function selectPracticeItems(
     return [...scored.slice(0, half), ...shuffled(scored.slice(half))].slice(0, size).map((s) => s.id);
   }
   const unseen = scored.filter((s) => s.seen === 0);
-  const fresh = topicId === undefined ? inCourseOrder(unseen, mastery, order) : unseen;
+  const asked = topicId === undefined ? undefined : (mastery.get(topicId) ?? PRIOR);
+  const fresh = asked === undefined ? inCourseOrder(unseen, mastery, order) : [...unseen.filter((s) => s.score >= asked), ...unseen.filter((s) => s.score < asked)];
   if (fresh.length > size && size >= MIN_SIZE_FURTHER_ON) {
     const first = size - Math.floor(size * FURTHER_ON);
     return [...fresh.slice(0, first), ...shuffled(fresh.slice(first))].slice(0, size).map((s) => s.id);
