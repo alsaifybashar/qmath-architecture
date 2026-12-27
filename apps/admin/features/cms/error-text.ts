@@ -14,6 +14,14 @@ export function fieldName(m: CmsMessages, path: string): string {
   return key === undefined ? path : (m.fieldNames[key] as string);
 }
 
+/** Why a `{{a}}` without random numbers is refused, and both ways out. */
+export const placeholderText = (m: CmsMessages, placeholder: string): string => `${placeholder} ${m.placeholderUnfilled} ${placeholder.slice(1, -1)}`;
+
+const FORM_FIELDS: Record<string, string> = { 'stem.en': 'stemEn', 'stem.sv': 'stemSv', 'solution.en': 'solutionEn', 'solution.sv': 'solutionSv' };
+
+/** The form field that a refusal belongs to: named by the action, else read from the contract path. */
+export const formField = (e: { path: string; field?: string }): string => e.field ?? FORM_FIELDS[e.path] ?? (e.path.split('.')[0] as string);
+
 /** The `?missing=` a refused publish redirects back with, as the editor's words; unknown names are dropped. */
 export const missingText = (m: CmsMessages, missing: string | undefined): string[] =>
   (missing ?? '').split(',').flatMap((k) => (Object.hasOwn(m.missingNames, k) ? [m.missingNames[k] as string] : []));

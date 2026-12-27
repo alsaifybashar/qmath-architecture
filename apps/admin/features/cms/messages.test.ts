@@ -27,6 +27,7 @@ describe('missingText', () => {
     expect(missingText(m, undefined)).toEqual([]);
     expect(missingText(m, 'title.sv')).toEqual(['en titel på svenska']);
     expect(missingText(m, 'emptyToleranceAndUnits')).toEqual(['tomma fält för tolerans och enheter (en symbolisk fråga kan inte ha dem)']);
+    expect(missingText(m, 'variables,examOnly')).toEqual([expect.stringMatching(/^slumptal som fungerar/), expect.stringMatching(/^att bara vara en tentafråga/)]);
   });
 });
 

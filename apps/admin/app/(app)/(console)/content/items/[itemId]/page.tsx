@@ -6,8 +6,11 @@ import { GET as getCourse } from '../../../../../api/admin/v1/cms/courses/[cours
 import { GET as getItem } from '../../../../../api/admin/v1/cms/items/[itemId]/route';
 import { GET as listVersions } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/route';
 import { GET as getVersion } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/route';
+import { GET as getQuestion } from '../../../../../api/admin/v1/cms/question-bank/[questionId]/route';
 import { GET as getPreview } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/preview/route';
 import { Editor, type Draft } from '../../../../../../features/cms/editor';
+import { Examples } from '../../../../../../features/cms/examples';
+import { savedExamples } from '../../../../../../features/cms/saved-examples';
 import { cmsMessages, missingText, outcome } from '../../../../../../features/cms/messages';
 import { EditLessonForm, PublishJob, SavedPreview, VersionHistory, WorkflowForm } from '../../../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../../../features/ops/admin-call';
@@ -63,6 +66,12 @@ export default async function ItemPage({
     editor && item.body.itemType === 'lesson' && item.body.courseId !== undefined
       ? await callAdmin<S['CmsCourse'], Args>(getCourse as Get, `/cms/courses/${item.body.courseId}`, {}, { params: Promise.resolve({ courseId: item.body.courseId }) })
       : undefined;
+  const bankId = item.body.questionId ?? itemId;
+  const question =
+    item.body.itemType === 'examQuestion'
+      ? await callAdmin<S['Question'], Args>(getQuestion as Get, `/cms/question-bank/${bankId}`, {}, { params: Promise.resolve({ questionId: bankId }) })
+      : undefined;
+  const drawn = question?.ok === true ? savedExamples(question.body) : undefined;
   const v = source?.ok === true ? source.body : undefined;
   const initial: Draft = {
     locale: v?.locale ?? 'en',
@@ -137,6 +146,19 @@ export default async function ItemPage({
       ) : (
         <p role="alert" className="qo-error">
           {m.loadFailed}
+        </p>
+      )}
+
+      {question?.ok === false ? (
+        <p role="alert" className="qo-error">
+          {m.loadFailed}
+        </p>
+      ) : null}
+      {drawn === undefined ? null : drawn.examples.length > 0 ? (
+        <Examples examples={drawn.examples} version={drawn.version} m={m} />
+      ) : (
+        <p role="alert" className="qo-error">
+          {m.version} {drawn.version}. {m.errors['EXAMPLES_REFUSED']} {m.missingNames['variables']}
         </p>
       )}
 

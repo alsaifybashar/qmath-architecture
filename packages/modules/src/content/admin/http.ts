@@ -69,6 +69,8 @@ const questionSchema = z.strictObject({
   symbolicForm: z.string().max(500).optional(),
   options: z.array(z.string().min(1).max(64)).min(2).max(10).optional(),
   rubric: z.array(z.strictObject({ step: z.string().max(500), maxPoints: z.number().min(0) })).optional(),
+  // Only the shape: `variableErrors` checks the values and says what is wrong in an author's words.
+  variables: z.array(z.strictObject({ name: z.string(), min: z.number(), max: z.number(), step: z.number(), exclude: z.array(z.number()).optional() })).optional(),
   topicIds: z.array(opaqueId).min(1).max(20).optional(),
   premium: z.boolean().optional(),
 });
@@ -109,11 +111,16 @@ const EDITOR: readonly AdminGroup[] = ['cms-editor'];
 const REVIEWER: readonly AdminGroup[] = ['cms-reviewer'];
 
 /** zod leaves absent optional keys out, so the parsed value is the port's input type under exactOptionalPropertyTypes. */
-function parse<T>(schema: z.ZodType, raw: string): T {
-  const result = schema.safeParse(parseJsonBody(raw));
+const parse = <T>(schema: z.ZodType, raw: string): T => validate<T>(schema, parseJsonBody(raw));
+
+function validate<T>(schema: z.ZodType, value: unknown): T {
+  const result = schema.safeParse(value);
   if (!result.success) throw problems.validationFailed(result.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })));
   return result.data as T;
 }
+
+/** A question that comes from a form and not through a route, checked as the routes check it. */
+export const parseQuestion = (value: unknown): QuestionInput => validate(questionSchema, value);
 
 function checkQuery(request: Request, allowed: readonly string[]): URLSearchParams {
   const params = new URL(request.url).searchParams;
