@@ -1120,6 +1120,7 @@ export interface components {
         CmsImportQuestion: {
             /** @description As QuestionWrite.answerKey. */
             answerKey: unknown;
+            hints?: components["schemas"]["QuestionHints"];
             options?: string[];
             solution?: components["schemas"]["QuestionSolution"];
             /** @description Not blank. */
@@ -1303,6 +1304,7 @@ export interface components {
         ExamQuestionCreate: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            hints?: components["schemas"]["QuestionHints"];
             /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type. */
             options?: string[];
             premium?: boolean;
@@ -1338,6 +1340,7 @@ export interface components {
         ExerciseCreate: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            hints?: components["schemas"]["QuestionHints"];
             /** @description A lesson item of the same course, else 400 VALIDATION_FAILED; kept in every item version. */
             lessonId: components["schemas"]["Id"];
             /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type. */
@@ -1473,6 +1476,7 @@ export interface components {
             answerKey: unknown;
             /** @description The course of its items; absent for a question without an item. */
             courseId?: components["schemas"]["Id"];
+            hints?: components["schemas"]["QuestionHints"];
             /** @description The items this question backs, at most one per type (ADR-0049). */
             items?: {
                 itemId: components["schemas"]["Id"];
@@ -1496,6 +1500,11 @@ export interface components {
             variables?: components["schemas"]["QuestionVariables"];
             version: number;
         };
+        /** @description Hints in Markdown with LaTeX, in the order in which a student opens them. Only an exercise shows them. Never blank, and 400 for {{...}}, also in a question with `variables`. */
+        QuestionHints: {
+            en: string;
+            sv: string;
+        }[];
         QuestionPage: {
             items: components["schemas"]["Question"][];
             nextCursor: components["schemas"]["NextCursor"];
@@ -1519,6 +1528,7 @@ export interface components {
         QuestionWrite: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            hints?: components["schemas"]["QuestionHints"];
             /** @description Moves the exercise item to another lesson of the same course with this version; 400 without an exercise item (ADR-0049). */
             lessonId?: components["schemas"]["Id"];
             /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type. */

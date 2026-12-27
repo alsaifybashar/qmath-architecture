@@ -30,6 +30,7 @@ import { callAdmin, requireSection } from '../ops/admin-call';
 import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
 import { BATCH_BUDGET_MS, BATCH_MAX } from './batch-limits';
 import { ambiguousKeyError, importErrorText, symbolicKeyError, type ImportFile } from './import-file';
+import { HINT_FIELDS } from './error-text';
 import { cmsMessages, type CmsMessages } from './messages';
 import { readVariables, type Variables } from './variables-text';
 import { parseWidgets } from './widgets';
@@ -439,6 +440,9 @@ export async function saveQuestion(_previous: QuestionState, formData: FormData)
     stem: { en: field(formData, 'stemEn').trim(), sv: field(formData, 'stemSv').trim() },
     solution: { en: field(formData, 'solutionEn'), sv: field(formData, 'solutionSv') },
   };
+  // Without the empty ones at the end only, so that the route's refusal of one in between names its field.
+  const hints = HINT_FIELDS.map((h) => ({ en: field(formData, h.en).trim(), sv: field(formData, h.sv).trim() }));
+  while (hints.at(-1)?.en === '' && hints.at(-1)?.sv === '') hints.pop();
   if (showing && !random && unreadable.length === 0) {
     errors.push({ path: `${m.fieldNames['variables']}: ${m.variablesEmpty}`, field: 'variables' }, ...unfilledPlaceholders({ type: type as 'numeric', ...texts }));
   }
@@ -453,6 +457,7 @@ export async function saveQuestion(_previous: QuestionState, formData: FormData)
     ...(type === 'mc' ? { options } : {}),
     ...(rubric.value === undefined ? {} : { rubric: rubric.value }),
     ...(random ? { variables } : {}),
+    ...(hints.length > 0 ? { hints } : {}),
   };
   if (showing) return examplesOf(question, variables, m);
   const body = {

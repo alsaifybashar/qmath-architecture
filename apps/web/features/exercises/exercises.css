@@ -39,6 +39,17 @@
   margin: 0;
 }
 
+.qm-exercise-hint {
+  margin-top: var(--qm-space-3);
+  padding-left: var(--qm-space-3);
+  border-left: 2px solid var(--qm-hairline);
+}
+
+.qm-exercise-hint h4 {
+  margin: 0;
+  font-size: var(--qm-text-sm);
+}
+
 .qm-exercise > button {
   margin-top: var(--qm-space-3);
 }

@@ -6,7 +6,7 @@ import type { QuestionExample } from '@qmath/modules/content/admin';
 import Link from 'next/link';
 import { startTransition, useActionState, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { saveDraft, saveQuestion, saveTemplate, type QuestionState, type SaveState } from './actions';
-import { errorText, fieldName, formField, placeholderText } from './error-text';
+import { errorText, fieldName, formField, HINT_FIELDS, placeholderText, type HintField } from './error-text';
 import { Examples, StudentText } from './examples';
 import type { CmsMessages } from './messages';
 import { QUESTION_TYPES as TEMPLATE_TYPES, TEMPLATE_MAX_MINUTES, type TemplateDraft } from './template';
@@ -165,7 +165,7 @@ function TopicPicker({ topics, selected, legend, m }: { topics: Topic[]; selecte
 }
 
 /** What the question editor starts from: a saved question, or a blank one to create under a course. */
-export interface QuestionDraft {
+export interface QuestionDraft extends Record<HintField, string> {
   type: string;
   stemEn: string;
   stemSv: string;
@@ -235,6 +235,18 @@ export function QuestionEditor({
       <input name={key} value={draft[key]} onChange={set(key)} maxLength={maxLength} spellCheck={false} {...describe(key)} />
     </label>
   );
+  /** A long text, with its live preview beside it. */
+  const editor = (key: keyof QuestionDraft, label: string, l: 'en' | 'sv', rows: number, maxLength: number) => (
+    <div key={key} className="qc-editor">
+      <label className="qc-fields">
+        {label}
+        <textarea name={key} value={draft[key]} onChange={set(key)} rows={rows} maxLength={maxLength} spellCheck lang={l} {...describe(key)} />
+      </label>
+      <section aria-label={`${m.livePreview}: ${label}`} className="qc-preview" lang={l}>
+        <StudentText text={shown[key]} />
+      </section>
+    </div>
+  );
 
   return (
     <form action={save} onSubmit={keepFields(save)} className="qo-form">
@@ -303,21 +315,14 @@ export function QuestionEditor({
           <input type="checkbox" name="premium" value="true" /> {m.premiumQuestion}
         </label>
       )}
+      <details open={HINT_FIELDS.some((h) => initial[h.en] !== '' || initial[h.sv] !== '')}>
+        <summary>{m.hints}</summary>
+        <p className="qa-muted">{m.hintsHint}</p>
+        {HINT_FIELDS.flatMap((h) => (['en', 'sv'] as const).map((l) => editor(h[l], `${m.hint} ${h.n} (${m.locales[l]})`, l, 3, 2000)))}
+      </details>
       <p className="qa-muted">{m.solutionHint}</p>
-      {(['en', 'sv'] as const).map((l) => {
-        const key = l === 'en' ? 'solutionEn' : 'solutionSv';
-        return (
-          <div key={l} className="qc-editor">
-            <label className="qc-fields">
-              {l === 'en' ? m.solutionEn : m.solutionSv}
-              <textarea name={key} value={draft[key]} onChange={set(key)} rows={12} maxLength={20_000} spellCheck lang={l} {...describe(key)} />
-            </label>
-            <section aria-label={`${m.livePreview}: ${m.locales[l]}`} className="qc-preview" lang={l}>
-              <StudentText text={shown[key]} />
-            </section>
-          </div>
-        );
-      })}
+      {editor('solutionEn', m.solutionEn, 'en', 12, 20_000)}
+      {editor('solutionSv', m.solutionSv, 'sv', 12, 20_000)}
       {state.error === undefined ? null : (
         <div ref={refusal} tabIndex={-1}>
           <SaveError state={state} m={m} id="qc-refusal" />

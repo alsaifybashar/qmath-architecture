@@ -59,6 +59,7 @@ const assetSchema = z.strictObject({
   fileName: z.string().max(200).optional(),
 });
 const questionType = z.enum(['mc', 'tf', 'numeric', 'symbolic', 'aiGraded']);
+const hintText = z.string().max(2000).refine((text) => text.trim() !== '', 'A hint needs a text in both languages');
 const questionSchema = z.strictObject({
   type: questionType,
   stem: bilingual,
@@ -71,6 +72,7 @@ const questionSchema = z.strictObject({
   rubric: z.array(z.strictObject({ step: z.string().max(500), maxPoints: z.number().min(0) })).optional(),
   // Only the shape: `variableErrors` checks the values and says what is wrong in an author's words.
   variables: z.array(z.strictObject({ name: z.string(), min: z.number(), max: z.number(), step: z.number(), exclude: z.array(z.number()).optional() })).optional(),
+  hints: z.array(z.strictObject({ en: hintText, sv: hintText })).min(1).max(3).optional(),
   topicIds: z.array(opaqueId).min(1).max(20).optional(),
   premium: z.boolean().optional(),
 });
@@ -91,7 +93,7 @@ const templateSchema = z.strictObject({
 const importVersion = versionSchema.pick({ body: true, widgets: true });
 const importStem = z.string().trim().min(1);
 const importQuestionSchema = questionSchema
-  .pick({ answerKey: true, solution: true, variables: true, tolerance: true, units: true, options: true })
+  .pick({ answerKey: true, solution: true, variables: true, tolerance: true, units: true, options: true, hints: true })
   .extend({ type: questionType.exclude(['aiGraded']), stem: z.strictObject({ en: importStem, sv: importStem }), topics: z.array(names).min(1).max(20) });
 /** Checking one can take 2 s, and an admin route has 25 s. The console says it first (import-file.ts). */
 const MAX_RANDOM_QUESTIONS = 10;

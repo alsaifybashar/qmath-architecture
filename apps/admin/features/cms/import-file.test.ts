@@ -57,7 +57,13 @@ describe('the sample course', () => {
         ],
       },
       { type: 'tf', topics: [DEFINITION], answerKey: false },
-      { type: 'numeric', topics: [DEFINITION], answerKey: 0.236, tolerance: 0.01 },
+      {
+        type: 'numeric', topics: [DEFINITION], answerKey: 0.236, tolerance: 0.01,
+        hints: [
+          { sv: 'Sätt in $a = 4$ och $h = 1$. Vad är $a+h$?', en: 'Put in $a = 4$ and $h = 1$. What is $a+h$?' },
+          { sv: 'Du behöver $f(5)$ och $f(4)$, alltså två kvadratrötter.', en: 'You need $f(5)$ and $f(4)$, which are two square roots.' },
+        ],
+      },
       { type: 'symbolic', topics: [DEFINITION], answerKey: '2*x+3' },
     ]);
     expect(file.exercises?.[0]?.stem).toEqual({
@@ -315,6 +321,38 @@ describe('random numbers', () => {
     expect(parsed(`${lesson()}\n${exercise}\n${file(9)}`).exercises?.[0]?.variables).toEqual([{ name: 'a', min: 2, max: 9, step: 1 }]);
     expect(errors(`${lesson()}\n${exercise}\n${file(10)}`)).toEqual([expect.stringMatching(/ randomCount$/)]);
     for (const key of ['x^2/2', '(x^m)/n', 'x^(m/n)', 'm*x/n', 'x^m/2']) expect(errors(question('symbolic', 'Random numbers:', 'm = 2 to 9', 'n = 2 to 9', `Answer key: ${key}`)), key).toEqual(key === 'x^m/2' ? ['9 ambiguousKey'] : []);
+  });
+});
+
+describe('hints', () => {
+  const KEY = 'Answer key: 2';
+  const hint = (n: number, sv = 'Tips', en = 'Tip') => [`Hint ${n} (sv): ${sv}`, `Hint ${n} (en): ${en}`];
+
+  it('reads up to three, over several lines, also with random numbers, and none when they are empty', () => {
+    const hints = (...fields: string[]) => parsed(question('numeric', ...fields)).examQuestions?.[0]?.hints;
+    expect(hints(KEY, ...hint(1, 'Ett\n\nHint: $x^{{2}$'.replace('{{', '{')), ...hint(2), ...hint(3))).toEqual([{ sv: 'Ett\n\nHint: $x^{2}$', en: 'Tip' }, { sv: 'Tips', en: 'Tip' }, { sv: 'Tips', en: 'Tip' }]);
+    expect(hints('Random numbers: a = 2 to 9', 'Answer key: a', ...hint(1))).toHaveLength(1);
+    expect(hints(KEY, 'Hint 1 (sv):', 'Hint 1 (en): ')).toBeUndefined();
+    expect(hints(KEY)).toBeUndefined();
+  });
+
+  it.each([
+    ['one language', [KEY, 'Hint 1 (sv): Tips'], ['1 missingField']],
+    ['the first one left out', [KEY, ...hint(2)], ['1 missingField', '1 missingField']],
+    ['a fourth', [KEY, ...hint(4)], ['7 unknownField', '8 unknownField']],
+    ['no language', [KEY, 'Hint 1: Tips'], ['7 needsLanguage']],
+    ['bold', [KEY, '**Hint 1 (sv):** Tips'], ['7 misspeltField']],
+    ['no colon', [KEY, 'Hint 1 (sv) Tips'], ['7 misspeltField']],
+    ['a random number', [KEY, ...hint(1, 'Tips', 'Take {{a}}')], ['8 hintPlaceholder']],
+    ['broken maths', [KEY, ...hint(1, '$\\frac{1$')], ['7 maths']],
+    ['too long', [KEY, ...hint(1, 'x'.repeat(2001))], ['7 tooLong']],
+  ])('refuses %s', (_what, fields, expected) => {
+    expect(errors(question('numeric', ...fields))).toEqual(expected);
+  });
+
+  it('refuses one after a solution, and leaves a solution that says "Hint:" alone', () => {
+    expect(errors(`${question('numeric', KEY)}\nHint 1 (sv): Tips`)).toEqual(['9 afterSolution']);
+    expect(errors(`${question('numeric', KEY)}\nHint: look at the sign.`)).toEqual([]);
   });
 });
 

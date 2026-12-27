@@ -5,6 +5,7 @@ import { GET as listQuestions } from '../../../../api/admin/v1/cms/question-bank
 import { GET as getQuestion } from '../../../../api/admin/v1/cms/question-bank/[questionId]/route';
 import { attachItem } from '../../../../../features/cms/actions';
 import { QuestionEditor, type QuestionDraft } from '../../../../../features/cms/editor';
+import { HINT_FIELDS, type HintField } from '../../../../../features/cms/error-text';
 import { cmsMessages, errorText, outcome, type CmsMessages } from '../../../../../features/cms/messages';
 import { savedExamples } from '../../../../../features/cms/saved-examples';
 import { writeVariables } from '../../../../../features/cms/variables-text';
@@ -19,8 +20,10 @@ type Args = [{ params: Promise<Record<string, string>> }];
 type Get = (request: Request, ...args: Args) => Promise<Response>;
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+const hintsOf = (hints: NonNullable<Question['hints']>) =>
+  Object.fromEntries(HINT_FIELDS.flatMap(({ n, en, sv }) => [[en, hints[n - 1]?.en ?? ''], [sv, hints[n - 1]?.sv ?? '']])) as Record<HintField, string>;
 const BLANK: QuestionDraft = {
-  type: 'numeric', stemEn: '', stemSv: '', answerKey: '', variables: '', options: '', tolerance: '', units: '', symbolicForm: '', rubric: '', solutionEn: '', solutionSv: '',
+  type: 'numeric', stemEn: '', stemSv: '', answerKey: '', variables: '', options: '', tolerance: '', units: '', symbolicForm: '', rubric: '', solutionEn: '', solutionSv: '', ...hintsOf([]),
 };
 
 const draftOf = (x: Question): QuestionDraft => ({
@@ -36,6 +39,7 @@ const draftOf = (x: Question): QuestionDraft => ({
   rubric: x.rubric === undefined ? '' : JSON.stringify(x.rubric),
   solutionEn: x.solution?.en ?? '',
   solutionSv: x.solution?.sv ?? '',
+  ...hintsOf(x.hints ?? []),
 });
 
 /** The items a question backs, and a form to back the missing kind; a question without an item has no course (ADR-0049). */

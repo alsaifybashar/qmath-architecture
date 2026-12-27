@@ -44,6 +44,19 @@ describe('questions page', () => {
     expect(html).toContain('>Old one</textarea>');
   });
 
+  it('shows the hints of the question with their previews, open only when there are some', async () => {
+    const question = { questionId: ID, version: 3, type: 'numeric', stem: { en: 'a', sv: 'a' }, answerKey: 4, items: [] };
+    found = { ok: true, body: question };
+    const without = await render({ edit: ID });
+    expect(without).toContain('<details><summary>Hints (optional)</summary>');
+    expect(without.match(/name="hint(En|Sv)\d"/g)).toHaveLength(6);
+    found = { ok: true, body: { ...question, hints: [{ en: 'Add **them**', sv: 'Addera' }] } };
+    const html = await render({ edit: ID });
+    expect(html).toContain('<details open=""><summary>Hints (optional)</summary>');
+    expect(html).toMatch(/name="hintSv1"[^>]*>Addera<\/textarea>/);
+    expect(html).toMatch(/aria-label="Live preview: Hint 1 \(English\)"[^>]*>.*?<strong>them<\/strong>/);
+  });
+
   it('offers the course topics by name, ticking those the question has; without them it says so and offers none', async () => {
     const [COURSE, T1, T2] = ['01JTESTCMSC0VRSE0000000001', '01JTESTT0P1C0000000000000A', '01JTESTT0P1C0000000000000B'];
     const topic = (topicId: string, name: string) => ({ topicId, title: { en: name, sv: name } });

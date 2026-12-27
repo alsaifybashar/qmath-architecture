@@ -230,6 +230,7 @@ components:
         randomNumbers: { type: boolean, description: 'True when every attempt draws new numbers. Exams then gives the text, with the numbers of the caller: listExerciseDraws, or an attempt.' }
         maxScore: { type: number, minimum: 0 }
         options: { type: array, items: { type: string }, description: Answer options for multiple choice. }
+        hints: { type: array, maxItems: 3, items: { type: string }, description: 'Hints of the author in Markdown with LaTeX, to open one at a time before the answer. Absent when there are none.' }
     ExerciseList:
       type: object
       required: [items]

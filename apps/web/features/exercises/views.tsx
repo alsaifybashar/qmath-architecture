@@ -99,6 +99,9 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const asks = useRef(0);
   const text = useRef<HTMLDivElement>(null);
   const [focusText, setFocusText] = useState(0);
+  // New numbers leave them open: a hint is the same for all numbers.
+  const [opened, setOpened] = useState(0);
+  const newest = useRef<HTMLDivElement>(null);
   const solution = useRef<HTMLHeadingElement>(null);
   // The focus is on "Show the solution", or that was pressed: Safari gives a pressed button no focus.
   const onShow = useRef(false);
@@ -163,6 +166,10 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     const [at, question] = [document.activeElement, text.current];
     if (focusText > 0 && (at?.contains(question) || question?.closest('section')?.contains(at))) question?.focus();
   }, [focusText]);
+
+  useEffect(() => {
+    if (opened > 0) newest.current?.focus();
+  }, [opened]);
 
   function follow(attemptId: string) {
     polling.current?.abort();
@@ -296,6 +303,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
             {e.retry}
           </button>
         ) : null}
+        {waiting ? null : <Hints hints={exercise.hints ?? []} opened={opened} newest={newest} onOpen={() => setOpened((n) => n + 1)} m={m} />}
         {waiting ? null : (
         <form onSubmit={(event) => void submit(event)} onBlur={() => setExplain(unreadable(draft))}>
           <AnswerInput
@@ -372,6 +380,25 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
         ) : null}
       </section>
     </li>
+  );
+}
+
+/** The hints that are open, and a button for the next one. Its key makes it a new button each time, so a double click opens one hint. */
+function Hints({ hints, opened, newest, onOpen, m }: { hints: string[]; opened: number; newest: RefObject<HTMLDivElement | null>; onOpen: () => void; m: ExerciseMessages }) {
+  return (
+    <>
+      {hints.slice(0, opened).map((hint, i) => (
+        <div key={i} ref={i === opened - 1 ? newest : null} tabIndex={-1} className="qm-exercise-hint">
+          <h4>{m.hint(i + 1)}</h4>
+          <Markdown text={hint} />
+        </div>
+      ))}
+      {opened >= hints.length ? null : (
+        <button key={`next-${opened}`} type="button" onClick={onOpen}>
+          {m.showHint(opened + 1, hints.length)}
+        </button>
+      )}
+    </>
   );
 }
 

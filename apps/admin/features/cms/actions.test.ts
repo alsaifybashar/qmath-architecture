@@ -465,6 +465,21 @@ describe('saveQuestion', () => {
     expect(calls[1]?.init.body).toEqual({ ...written, lessonId: LESSON, position: 0 });
   });
 
+  it('sends the hints in both languages, leaves out the empty ones at the end, and names the field of a refused one', async () => {
+    reply = { ok: true, body: { questionId: ID } };
+    const sent = async (extra: Record<string, string>) => {
+      calls.length = 0;
+      await expect(saveQuestion({}, form({ ...fields, questionId: ID, ...extra }))).rejects.toThrow('done=question');
+      return (calls[0]?.init.body as { hints?: unknown }).hints;
+    };
+    expect(await sent({ hintEn1: ' Add. ', hintSv1: 'Addera.', hintEn2: ' ' })).toEqual([{ en: 'Add.', sv: 'Addera.' }]);
+    expect(await sent({ hintEn1: '', hintSv1: ' ' })).toBeUndefined();
+    // The route refuses these, at the place of the field in the form.
+    expect(await sent({ hintEn2: 'Only here' })).toEqual([{ en: '', sv: '' }, { en: 'Only here', sv: '' }]);
+    const m = await cmsMessages();
+    for (const path of ['hints.1.sv', 'hints[1].sv']) expect([fieldName(m, path), formField({ path })]).toEqual(['Hint 2 (Swedish)', 'hintSv2']);
+  });
+
   it('sends the ticked topics when editing, an empty list when all are unticked, and none when they were not shown', async () => {
     reply = { ok: true, body: { questionId: ID } };
     const topicsOf = async (extra: Record<string, string>) => {

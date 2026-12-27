@@ -291,7 +291,8 @@ describe('CMS routes', () => {
     const name = { en: 'Limits', sv: 'Gränsvärden' };
     const imported = { type: 'tf', stem: name, answerKey: true, topics: [name] };
     const lesson = { title: name, chapter: name, versions: { en: { body: 'x' }, sv: { body: 'x', widgets: [{ type: 'steps' }] } } };
-    const random = { ...imported, type: 'numeric', answerKey: 'a+1', variables: [{ name: 'a', min: 2, max: 9, step: 1, exclude: [5] }] };
+    const hints = [name, name, name];
+    const random = { ...imported, type: 'numeric', answerKey: 'a+1', hints, variables: [{ name: 'a', min: 2, max: 9, step: 1, exclude: [5] }] };
     const send = async (body: object) => (await invoke(api.importCmsFile, req(`/courses/${COURSE}/import`, 'POST', body), args({ courseId: COURSE }))).status;
     const file = { lesson, exercises: [imported], examQuestions: [imported, ...Array.from({ length: 10 }, () => random)], examTemplate: { title: name, durationSec: 60, questionCount: 1, passRatio: 0.5 } };
     expect(await send({ ...file, lesson: { ...lesson, title: { en: ' Limits ', sv: 'Gränsvärden' } } })).toBe(201);
@@ -321,6 +322,7 @@ describe('CMS routes', () => {
       { examQuestions: Array.from({ length: 11 }, () => random) },
       { lesson, exercises: [random], examQuestions: Array.from({ length: 10 }, () => random) },
       { examQuestions: [{ ...imported, stem: { en: ' ', sv: 'x' } }] },
+      ...[[], [...hints, name], [{ en: 'x' }], [{ en: 'x', sv: ' ' }], [{ en: 'x', sv: 'x'.repeat(2001) }]].map((h) => ({ examQuestions: [{ ...imported, hints: h }] })),
       { lesson: { ...lesson, versions: { en: { body: 'x' } } } },
     ]) expect(await send(bad)).toBe(400);
     expect(portCalls).toHaveLength(1);
