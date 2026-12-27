@@ -42,7 +42,7 @@ const PLACE = /^[1-9]\d{0,3}$/;
 const TOTP_CODE = /^\d{6}$/;
 const TUTOR_MODES = ['hint', 'socratic', 'full', 'off'];
 /** api.md's publish `extra.missing[]` entries (ADR-0047). */
-const MISSING = ['answerKey', 'options', 'solution.en', 'solution.sv', 'title.en', 'title.sv', 'emptyToleranceAndUnits', 'variables', 'examOnly'];
+const MISSING = ['answerKey', 'options', 'solution.en', 'solution.sv', 'title.en', 'title.sv', 'emptyToleranceAndUnits', 'variables'];
 const MINUTES = /^[1-9]\d{0,3}$/;
 const COUNT = /^[1-9]\d{0,2}$/;
 
@@ -332,14 +332,15 @@ export async function importFile(courseId: string, file: ImportFile): Promise<Im
 }
 
 /** Why the grader could not grade a symbolic question, as the course import says it; it reads the symbolic form when there is one. */
-function symbolicErrors(formData: FormData, m: CmsMessages, random: boolean): { path: string; field: string }[] {
+function symbolicErrors(formData: FormData, m: CmsMessages, random: Variables | undefined): { path: string; field: string }[] {
   const filled = (name: string) => field(formData, name).trim() !== '';
   const numericOnly = ['tolerance', 'units'].filter(filled).map((name) => ({
     path: importErrorText(m.imports.lang, { key: 'notForType', values: { name: m.fieldNames[name] ?? name, type: 'symbolic' } }),
     field: name,
   }));
   const keyField = filled('symbolicForm') ? 'symbolicForm' : 'answerKey';
-  const error = (random ? ambiguousKeyError : symbolicKeyError)(field(formData, keyField).trim());
+  const key = field(formData, keyField).trim();
+  const error = random ? ambiguousKeyError(key, random) : symbolicKeyError(key);
   return error === undefined ? numericOnly : [{ path: `${m.fieldNames[keyField]}: ${importErrorText(m.imports.lang, error)}`, field: keyField }, ...numericOnly];
 }
 
@@ -348,7 +349,6 @@ const MAX_REFUSALS = 20;
 
 /** The refusals of a question with random numbers, with the name of the number instead of its place in the list. */
 function variableRefusals(state: SaveState, extra: Record<string, unknown> | undefined, variables: Variables, m: CmsMessages): SaveState {
-  if (extra?.['examOnly'] === true) return { ...state, errors: [{ path: m.errors['EXAM_ONLY'] as string, field: 'variables' }] };
   const errors = state.errors?.slice(0, MAX_REFUSALS).map((e) => {
     const name = variables[Number(/^variables\.(\d+)/.exec(e.path)?.[1])]?.name;
     return name === undefined ? e : { ...e, path: `${m.fieldNames['variables']} (${name})`, field: 'variables' };
@@ -409,8 +409,8 @@ export async function saveQuestion(_previous: QuestionState, formData: FormData)
     [position !== '' && !POSITION.test(position), 'position'],
     [!topicIds.every((id) => ULID.test(id)), 'topicIds'],
   ]);
-  if (type === 'symbolic') errors.push(...symbolicErrors(formData, m, random));
-  const ambiguous = type === 'numeric' && random ? ambiguousKeyError(keyText) : undefined;
+  if (type === 'symbolic') errors.push(...symbolicErrors(formData, m, random ? variables : undefined));
+  const ambiguous = type === 'numeric' && random ? ambiguousKeyError(keyText, variables) : undefined;
   if (ambiguous) errors.push({ path: `${m.fieldNames['answerKey']}: ${importErrorText(m.imports.lang, ambiguous)}`, field: 'answerKey' });
   for (const e of unreadable.slice(0, MAX_REFUSALS)) {
     errors.push({ path: `${m.fieldNames['variables']}: ${m.variablesLine} ${e.line}, "${e.text.slice(0, 60)}", ${m.variablesUnreadable}`, field: 'variables' });
@@ -470,7 +470,7 @@ export async function attachItem(formData: FormData): Promise<void> {
     : await callAdmin(attachExamQuestionRoute as Handler, `/cms/question-bank/${questionId}/exam-question`, { method: 'POST' }, params);
   const itemId = r.ok ? (r.body as { itemId?: unknown }).itemId : undefined;
   if (typeof itemId === 'string' && ULID.test(itemId)) redirect(`/content/items/${itemId}?done=attached${refOf(r.correlationId)}`);
-  redirect(`/content/questions?error=${encodeURIComponent(r.ok ? 'INTERNAL' : r.extra?.['examOnly'] === true ? 'EXAM_ONLY' : r.code)}${refOf(r.correlationId)}`);
+  redirect(`/content/questions?error=${encodeURIComponent(r.ok ? 'INTERNAL' : r.code)}${refOf(r.correlationId)}`);
 }
 
 /**

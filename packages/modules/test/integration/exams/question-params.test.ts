@@ -10,7 +10,7 @@ import type { GradeRequest } from '../../../src/exams/symbolic/index.js';
 import { projectPublished } from '../../../src/exams/templates/projection.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { signIn } from '../profile/support.js';
-import { call, contractErrors, COURSE, examsApi, id, Q, seedExam, START, SYSTEM, TOPIC } from './support.js';
+import { call, contractErrors, COURSE, examsApi, id, outbox, Q, seedExam, START, SYSTEM, TOPIC } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -47,10 +47,6 @@ describe.skipIf(url === undefined)('random numbers in exam questions (LRN-04a)',
         await define(`${key} + 1/(a - 50)`);
         await expect(send()).rejects.toMatchObject({ code: 'CONFLICT', extra: { missing: ['variables'] } });
         await define(key);
-        const exercise = ulid();
-        await owner.query(`insert into content.items (id, course_id, item_type, question_id, created_by) values ($1, $2, 'exercise', $3, $4)`, [exercise, courseId, questionId, author.adminId]);
-        await expect(send()).rejects.toMatchObject({ code: 'CONFLICT', extra: { missing: ['examOnly'] } });
-        await owner.query('delete from content.items where id = $1', [exercise]);
         await send();
         expect((await publish()).succeeded).toBe(1);
         const published = { itemType: 'examQuestion', itemId: questionId, version: 1, courseId, topicIds: [topicId], locales: ['en', 'sv'] } as EventData<'content.published'>;
@@ -161,4 +157,32 @@ describe.skipIf(url === undefined)('random numbers in exam questions (LRN-04a)',
       await rollback();
     }
   }, 60_000);
+
+  it('counts an attempt from before an exercise got random numbers as the first one, the only one that moves mastery', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('exams');
+      const api = examsApi(db, NOW_MS);
+      const { uid, token } = await signIn(owner, NOW_MS, 'lrn-04d-first');
+      const t = token();
+      const exerciseId = id(460);
+      const publish = (version: number, shape: object) =>
+        db.run(SYSTEM, (tx) =>
+          projectPublished(tx, { itemType: 'exercise', itemId: exerciseId, version, courseId: COURSE, topicIds: [TOPIC], locales: ['en', 'sv'] } as EventData<'content.published'>, {
+            question: async () => ({ itemId: exerciseId, itemType: 'exercise', questionId: id(461), lessonId: id(462), version, courseId: COURSE, topicIds: [TOPIC], premium: false, type: 'numeric', stem: both('Compute 2 + 2'), answerKey: 4, solution: both('4'), ...shape }),
+            template: async () => undefined,
+          }),
+        );
+      const submit = (body: object) => call(api.submitExerciseAttempt, '', { token: t, params: { exerciseId }, body });
+      await publish(1, {});
+      expect((await submit({ answer: 5 })).body).toMatchObject({ correct: false });
+      await publish(2, { stem: both('Compute {{a}} + {{b}}'), answerKey: 'a + b', solution: both('{{a + b}}'), variables });
+      const { items } = (await call(api.listExerciseDraws, `/exercise-draws?ids=${exerciseId}`, { token: t })).body as { items: { draw: string; stem: string }[] };
+      const sum = (items[0]?.stem.match(/\d+/g) ?? []).reduce((total, n) => total + Number(n), 0);
+      expect((await submit({ answer: sum, draw: items[0]?.draw })).body).toMatchObject({ correct: true });
+      expect((await outbox(owner, 'exercise.attempted', uid)).map((e) => (e.data as { attemptNo?: number }).attemptNo).sort()).toEqual([1, 2]);
+    } finally {
+      await rollback();
+    }
+  });
 });

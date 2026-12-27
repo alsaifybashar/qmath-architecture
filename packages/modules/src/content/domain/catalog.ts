@@ -101,10 +101,12 @@ export function toExercise(row: ExerciseRow): Exercise {
   const body = record(row.body);
   const options = Array.isArray(body['options']) && body['options'].every((o) => typeof o === 'string') ? (body['options'] as string[]) : undefined;
   const maxScore = body['maxScore'];
+  const randomNumbers = body['randomNumbers'] === true;
   return {
     exerciseId: row.exercise_id,
     type: text(body['type']),
-    stem: text(body['stem']),
+    stem: randomNumbers ? '' : text(body['stem']),
+    ...(randomNumbers ? { randomNumbers } : {}),
     ...(typeof maxScore === 'number' && maxScore >= 0 ? { maxScore } : {}),
     ...(options ? { options } : {}),
   };

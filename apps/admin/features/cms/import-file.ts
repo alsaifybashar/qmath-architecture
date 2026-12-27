@@ -53,7 +53,6 @@ const en = {
   notForType: '"{name}" does not apply to a question of type {type}. Leave it empty.',
   topicName: 'Write the topic "{value}" as "Swedish name / English name", with ";" between topics. A name cannot contain " / " or ";".',
   topicCount: 'Give at most {max} topics.',
-  randomExercise: 'Random numbers work only in exam questions for now. Remove the field, or move the question to an "=== Exam question ===" section.',
   randomLine: '"{value}" cannot be read. Write one random number on each line, such as "a = 2 to 9" or "b = -5 to 5 step 0.5 not 0, 1": a name of letters, an ordinary minus sign, decimals with a point, and a space after each comma.',
   randomCount: 'A file can have at most {max} questions with random numbers. Move this one and those after it to another file.',
   optionCount: 'Give 2 to 10 options, one per line. There are {count}.',
@@ -105,7 +104,6 @@ const sv: Record<ImportErrorKey, string> = {
   notForType: '"{name}" gäller inte för en fråga av typen {type}. Lämna fältet tomt.',
   topicName: 'Skriv ämnet "{value}" som "svenskt namn / engelskt namn", med ";" mellan ämnena. Ett namn får inte innehålla " / " eller ";".',
   topicCount: 'Ange högst {max} ämnen.',
-  randomExercise: 'Slumptal fungerar än så länge bara i tentafrågor. Ta bort fältet, eller flytta frågan till en sektion "=== Exam question ===".',
   randomLine: '"{value}" går inte att läsa. Skriv ett slumptal per rad, till exempel "a = 2 to 9" eller "b = -5 to 5 step 0.5 not 0, 1": ett namn av bokstäver, ett vanligt minustecken, decimaler med punkt och ett mellanslag efter varje komma.',
   randomCount: 'En fil kan ha högst {max} frågor med slumptal. Flytta den här och de som följer till en annan fil.',
   optionCount: 'Ange 2 till 10 svarsalternativ, ett per rad. Nu är de {count}.',
@@ -385,9 +383,9 @@ function unclearComma(key: string): string | undefined {
 /**
  * The first part of a readable symbolic key that people and the grader can read differently: `e^2x` is e²·x, `1/2x` is
  * x/2 and `x^1/2` is x/2. A superscript or a bracket shows where the power ends, and so does the space in `x^2 y`, but not
- * in `e^2 x`, `2^3 x` or `e^k t`. `x^2/2` stays, as no one means x¹ by it. `ln x` stays when nothing after the x can belong to the function too.
+ * in `e^2 x`, `2^3 x` or `e^k t`. `x^2/2` stays, as no one means x¹ by it, but `x^m/n` with a random `n` does not. `ln x` stays when nothing after the x can belong to the function too.
  */
-function ambiguousPart(key: string): string | undefined {
+function ambiguousPart(key: string, random: readonly string[] = []): string | undefined {
   const typed = [...key.matchAll(/\d+(?:\.\d*|,\d+(?![.,]?\d))?(?:e[-+]?\d+)?|\.\d+|[a-z]+|\*\*|[²³]+|\S/gi)];
   const t = typed.map(([token]) => TYPED[token]?.trim() ?? token);
   /** Tokens `from` up to `end`, as the author typed them. */
@@ -418,7 +416,8 @@ function ambiguousPart(key: string): string | undefined {
       const powerEnds = spaceAfter(from) && isNumber(from) && /^(?:\)|[a-df-zA-Z])$/.test(t[i - 1] ?? '');
       if (/^[a-z\d.]/i.test(t[from + 1] ?? '') && !powerEnds) return part(from + 2);
       const whole = from === i + 1 && valueOf(from) % valueOf(from + 2) === 0;
-      if (t[from + 1] === '/' && isNumber(from + 2) && !whole) return part(from + 3);
+      const over = unsigned(from + 2);
+      if (t[from + 1] === '/' && ((isNumber(from + 2) && !whole) || random.includes(t[over] ?? ''))) return part(over + 1);
     }
   }
   return undefined;
@@ -436,8 +435,8 @@ export function symbolicKeyError(key: string): Pick<ImportError, 'key' | 'values
 }
 
 /** The check for a key with random numbers: their names may have several letters, and the server refuses what it cannot read. */
-export function ambiguousKeyError(key: string): Pick<ImportError, 'key' | 'values'> | undefined {
-  const part = ambiguousPart(key);
+export function ambiguousKeyError(key: string, variables: NonNullable<ImportQuestion['variables']> = []): Pick<ImportError, 'key' | 'values'> | undefined {
+  const part = ambiguousPart(key, variables.map((v) => v.name));
   return part === undefined ? undefined : { key: 'ambiguousKey', values: { part } };
 }
 
@@ -622,9 +621,7 @@ function questionOf(section: Section, report: Report): ImportQuestion {
   const tolerance = only('Tolerance', 'numeric') ? one('Tolerance', false) : undefined;
   const units = only('Units', 'numeric') ? one('Units', false, 32) : undefined;
   const random = isRandom(section);
-  const inExercise = random && section.kind === 'exercise';
-  if (inExercise) report(lineOf(RANDOM), 'randomExercise');
-  const variables = !inExercise && only(RANDOM, 'numeric', 'symbolic') && random ? variablesOf(section, report) : undefined;
+  const variables = only(RANDOM, 'numeric', 'symbolic') && random ? variablesOf(section, report) : undefined;
   const value = one('Answer key') ?? '';
   const line = lineOf('Answer key');
   const allowed = tolerance === undefined ? undefined : numberOf(tolerance, 'Tolerance', lineOf('Tolerance'), report);
@@ -641,7 +638,7 @@ function questionOf(section: Section, report: Report): ImportQuestion {
     answerKey = numberOf(value, 'Answer key', line, report);
   } else if (value !== '' && (type === 'symbolic' || type === 'numeric')) {
     if (value.length > 500) report(line, 'tooLong', { name: 'Answer key', max: 500 });
-    const error = random ? ambiguousKeyError(value) : symbolicKeyError(value);
+    const error = random ? ambiguousKeyError(value, variables) : symbolicKeyError(value);
     if (error !== undefined) report(line, error.key, error.values);
   }
   return {
@@ -708,7 +705,7 @@ export function parseImportFile(text: string): ImportResult {
   const exam = sections.find((s) => s.kind === 'exam');
   const exercises = questions('exercise');
   const examQuestions = questions('examQuestion');
-  const tooMany = sections.filter((s) => s.kind === 'examQuestion' && isRandom(s))[MAX_RANDOM];
+  const tooMany = sections.filter((s) => (s.kind === 'exercise' || s.kind === 'examQuestion') && isRandom(s))[MAX_RANDOM];
   if (tooMany) report(tooMany.fields.get(RANDOM)?.line ?? tooMany.line, 'randomCount', { max: MAX_RANDOM });
   const file: ImportFile = {
     ...(lesson ? { lesson: lessonOf(lesson, sections, report) } : {}),

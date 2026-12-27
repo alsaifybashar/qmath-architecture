@@ -6,6 +6,8 @@ export interface Draft {
   unit?: string;
   /** When it was typed, on this device's clock. Set on the drafts that are stored. */
   typedAt?: number;
+  /** An exercise with random numbers: the draw it answers. It is never shown beside other numbers. */
+  draw?: string | undefined;
 }
 
 export const isEmpty = (d: Draft) => d.text === '' && !d.unit;

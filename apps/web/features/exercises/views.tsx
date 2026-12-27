@@ -15,7 +15,8 @@ import { CrossIcon, TickIcon } from '../lessons/icons';
 import { me } from '../lessons/save-queue';
 import { clearOthers } from '../practice/practice-set';
 import { Contained } from './contained';
-import { exercisesApi, isGrading, latestAttempts, opensAtOnce, pollAttempt, resume, shownOf, withRetry, type Attempt, type Exercise, type Shown } from './api';
+import { nextDraw } from './draws';
+import { changedQuestion, drawnOf, exercisesApi, isGrading, latestAttempts, opensAtOnce, pollAttempt, resume, shownOf, withRetry, type Attempt, type Drawn, type Exercise, type Shown } from './api';
 import { exerciseMessages, problemText, resultLine, type ExerciseMessages } from './messages';
 
 interface Check {
@@ -27,6 +28,14 @@ interface Check {
   resumed?: boolean;
   /** The solution is on screen, and stays there until the student checks another answer. */
   open?: boolean | undefined;
+  /** The question changed after the page showed it, so the answer was not graded. */
+  changed?: boolean;
+}
+
+/** The question on screen when it is not the one of the exercise: with the random numbers of a draw, or changed meanwhile. */
+interface Question {
+  stem: string;
+  draw?: string;
 }
 
 /**
@@ -55,12 +64,14 @@ interface ItemProps {
   locale: Locale;
   m: ExerciseMessages;
   latest: Attempt | undefined;
+  /** False while `latest` can still come: an exercise with random numbers waits for it, or its numbers would change under the student. */
+  ready?: boolean;
   /** Asks again for the grade each time it changes, when the answer has none. */
   askAgain?: number;
   onShown?: (shown: Shown) => void;
 }
 
-export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, askAgain = 0, onShown }: ItemProps) {
+export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, ready = true, askAgain = 0, onShown }: ItemProps) {
   const e = examMessages(locale);
   // The unsent answer is kept on this device, so a reload loses nothing (README §9).
   const { id: owner, since = 0 } = student ?? {};
@@ -76,6 +87,18 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const polled = useRef<string>(undefined);
   const right = useRef<() => void>(undefined);
   const answered = useRef(false);
+  // A result and a typed answer belong to one question. They change only together with it, and none is shown beside another.
+  const [question, setQuestion] = useState<Question>();
+  const onScreen = useRef<Question>(undefined);
+  const random = exercise.randomNumbers === true;
+  const waiting = random && question === undefined;
+  const draw = question?.draw;
+  const [drawing, setDrawing] = useState<{ busy: boolean; problem?: Problem }>({ busy: false });
+  // It stays while the student tries again, so that "Try again" keeps the focus until the question is there.
+  const [failed, setFailed] = useState(false);
+  const asks = useRef(0);
+  const text = useRef<HTMLDivElement>(null);
+  const [focusText, setFocusText] = useState(0);
   const solution = useRef<HTMLHeadingElement>(null);
   // The focus is on "Show the solution", or that was pressed: Safari gives a pressed button no focus.
   const onShow = useRef(false);
@@ -83,15 +106,63 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   useEffect(() => () => polling.current?.abort(), []);
 
   useEffect(() => {
-    if (owner === undefined) return;
+    if (owner === undefined || waiting) return;
     const scope = exerciseScope(owner, exercise.exerciseId);
     keep.current = (d, done) => {
       if (since <= wholeAt.current) keepDraft(scope, d, done);
     };
     if (typed.current && !isEmpty(typed.current)) return keep.current(typed.current, sent.current === typed.current);
     wholeAt.current = performance.now();
-    setDraft(loadLocal(scope).answer ?? { text: '' });
-  }, [owner, since, exercise.exerciseId]);
+    const stored = loadLocal(scope).answer;
+    setDraft(stored && stored.draw === draw ? stored : { text: '' });
+  }, [owner, since, exercise.exerciseId, waiting, draw]);
+
+  function showQuestion(next: Question) {
+    onScreen.current = next;
+    setQuestion(next);
+  }
+
+  /** The next draw. Undefined when something else came first: another question, or an answer. */
+  async function ask(): Promise<Drawn | undefined> {
+    const n = ++asks.current;
+    setDrawing({ busy: true });
+    const got = await nextDraw(exercise.exerciseId);
+    if (n !== asks.current) return undefined;
+    setDrawing({ busy: false, ...(got.ok ? {} : { problem: got.problem }) });
+    return got.ok ? got.body : undefined;
+  }
+
+  function stopAsking() {
+    asks.current++;
+    setDrawing({ busy: false });
+  }
+
+  /** For an exercise without a question on screen. `again`: the student pressed "Try again", and that button goes away. */
+  async function load(again = false) {
+    const drawn = await ask();
+    if (!drawn) return setFailed(true);
+    showQuestion(drawn);
+    if (again) setFocusText((n) => n + 1);
+  }
+
+  async function newNumbers() {
+    const drawn = await ask();
+    if (!drawn) return;
+    polling.current?.abort();
+    typed.current = undefined;
+    setDraft({ text: '' });
+    setExplain(false);
+    setCheck({});
+    showQuestion(drawn);
+    setFocusText((n) => n + 1);
+  }
+
+  // After the new question is on the page. The pressed button has gone, so the focus is on the body, or in Safari on the page's main
+  // element. In this exercise it can be in the answer field, which is empty now. A student in another exercise keeps it.
+  useEffect(() => {
+    const [at, question] = [document.activeElement, text.current];
+    if (focusText > 0 && (at?.contains(question) || question?.closest('section')?.contains(at))) question?.focus();
+  }, [focusText]);
 
   function follow(attemptId: string) {
     polling.current?.abort();
@@ -111,12 +182,23 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   useEffect(() => {
     const resumed = resume(latest, answered.current);
     if (resumed === undefined) return;
+    const of = drawnOf(latest);
+    // The attempt was at another question: with other numbers, or from before the exercise got or lost them.
+    if (onScreen.current ? onScreen.current.draw !== of?.draw : random !== (of !== undefined)) return;
+    if (of && !onScreen.current) {
+      stopAsking();
+      showQuestion(of);
+    }
     // The student answered again in another tab: the grade of the answer before is not for this one.
     if (latest?.attemptId !== polled.current) polling.current?.abort();
     // Again after a change in another tab, while the student can be reading the solution.
     setCheck((c) => ({ shown: resumed.shown, stillGrading: resumed.stillGrading, resumed: true, open: c.open || opensAtOnce(exercise, c.shown) }));
     if (resumed.poll !== undefined) follow(resumed.poll);
   }, [latest]);
+
+  useEffect(() => {
+    if (random && ready && !onScreen.current) void load();
+  }, [random, ready]);
 
   useEffect(() => {
     if (askAgain > 0 && check.shown?.attemptId && isGrading(check.shown.status)) follow(check.shown.attemptId);
@@ -129,7 +211,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     const now = performance.now();
     const anew = isEmpty(draft) || exercise.type === 'mc' || exercise.type === 'tf';
     if (anew || (asking?.left.current ?? 0) < wholeAt.current) wholeAt.current = now;
-    typed.current = { ...d, typedAt: Date.now() };
+    typed.current = { ...d, draw, typedAt: Date.now() };
     setDraft(typed.current);
     keep.current(typed.current, false);
     if (!unreadable(d)) setExplain(false);
@@ -141,11 +223,12 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     if (answer === undefined) return setExplain(unreadable(draft));
     answered.current = true;
     polling.current?.abort();
+    stopAsking();
     setCheck({ busy: true });
     const key = crypto.randomUUID();
     right.current = watchXp(owner);
-    const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key));
-    if (!submitted.ok) return setCheck({ problem: submitted.problem });
+    const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key, draw));
+    if (!submitted.ok) return refused(submitted.problem);
     sent.current = draft;
     keep.current(draft, true);
     const shown = shownOf(submitted);
@@ -153,6 +236,17 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     onShown?.(shown);
     if (shown.correct) right.current?.();
     if (shown.attemptId !== undefined && isGrading(shown.status)) follow(shown.attemptId);
+  }
+
+  async function refused(problem: Problem) {
+    const changed = changedQuestion(problem);
+    const next = changed === 'ask' ? await ask() : changed;
+    if (!next) return setCheck({ problem: changed === undefined ? problem : { status: 0 } });
+    // What was typed stays, now as an answer to this question. Only the student sends it.
+    typed.current = { ...(typed.current ?? draft), draw: next.draw };
+    setDraft(typed.current);
+    showQuestion(next);
+    setCheck({ changed: true });
   }
 
   const { shown, problem } = check;
@@ -189,7 +283,20 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     <li>
       <section aria-labelledby={id} className="qm-exercise" onMouseDownCapture={ignoreSecond} onClickCapture={ignoreSecond}>
         <h3 id={id}>{m.exercise(n)}</h3>
-        <Markdown text={exercise.stem} />
+        <div ref={text} tabIndex={-1} className="qm-exercise-text">
+          {waiting ? null : <Markdown text={question?.stem ?? exercise.stem} />}
+        </div>
+        {waiting ? (
+          <div role="status">
+            <p>{drawing.problem ? problemText(m, locale, drawing.problem, m.loadOneFailed) : m.loadingOne}</p>
+          </div>
+        ) : null}
+        {waiting && failed ? (
+          <button type="button" aria-disabled={drawing.busy} onClick={() => void (drawing.busy || load(true))}>
+            {e.retry}
+          </button>
+        ) : null}
+        {waiting ? null : (
         <form onSubmit={(event) => void submit(event)} onBlur={() => setExplain(unreadable(draft))}>
           <AnswerInput
             q={{ ...exercise, questionId: exercise.exerciseId }}
@@ -204,8 +311,10 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
             {m.check}
           </button>
         </form>
+        )}
         <div aria-live={check.resumed ? 'off' : 'polite'}>
           {check.busy ? <p>{m.checking}</p> : null}
+          {check.changed ? <p className="qm-notice">{m.changed}</p> : null}
           {problem && !fieldRejected ? <p className="qm-notice">{rejected ? m.rejected : problemText(m, locale, problem, m.checkFailed)}</p> : null}
           {shown ? (
             <p className="qm-exercise-result">
@@ -224,6 +333,14 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
           {shown?.feedback ? <Markdown text={shown.feedback} /> : null}
           {closed ? <p>{shown && isGrading(shown.status) ? m.whileGrading : m.lookFirst}</p> : null}
         </div>
+        {shown && draw !== undefined && !isGrading(shown.status) ? (
+          <div className="qm-new-numbers">
+            <button type="button" aria-disabled={drawing.busy} onClick={() => void (drawing.busy || newNumbers())}>
+              {m.newNumbers}
+            </button>
+            <p role="status">{drawing.problem ? problemText(m, locale, drawing.problem, m.newNumbersFailed) : null}</p>
+          </div>
+        ) : null}
         {shown?.steps && shown.steps.length > 0 ? (
           <table>
             <caption>{e.steps}</caption>
@@ -332,24 +449,31 @@ export function LessonExercises({ locale, lessonId }: { locale: Locale; lessonId
   );
 }
 
+/** How long an exercise with random numbers waits for the earlier results before it shows new numbers. */
+const LATEST_MS = 5_000;
+
 function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }) {
   const m = useSaleMessages(exerciseMessages(locale));
   const [list, setList] = useState<ApiResult<{ items: Exercise[] }>>();
   const [latest, setLatest] = useState<Map<string, Attempt>>();
+  const [waited, setWaited] = useState(false);
   const [student, asking] = useStudent(list?.ok === true && list.body.items.length > 0);
   useEffect(() => {
     let live = true;
+    let limit: ReturnType<typeof setTimeout> | undefined;
     void withRetry(() => exercisesApi.list(lessonId)).then((loaded) => {
       if (!live) return;
       setList(loaded);
       // Earlier results fill in after the list renders; without them each exercise simply starts empty.
       if (!loaded.ok || loaded.body.items.length === 0) return;
+      limit = setTimeout(() => setWaited(true), LATEST_MS);
       void latestAttempts(lessonId).then((found) => {
         if (live) setLatest(found);
       });
     });
     return () => {
       live = false;
+      clearTimeout(limit);
     };
   }, [lessonId]);
 
@@ -369,7 +493,7 @@ function ExerciseList({ locale, lessonId }: { locale: Locale; lessonId: string }
       ) : (
         <ol className="qm-exercises">
           {list.body.items.map((exercise, i) => (
-            <ExerciseItem key={exercise.exerciseId} student={student} asking={asking} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest?.get(exercise.exerciseId)} />
+            <ExerciseItem key={exercise.exerciseId} student={student} asking={asking} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest?.get(exercise.exerciseId)} ready={latest !== undefined || waited} />
           ))}
         </ol>
       )}

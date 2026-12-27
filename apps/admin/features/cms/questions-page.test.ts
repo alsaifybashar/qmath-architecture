@@ -59,7 +59,7 @@ describe('questions page', () => {
     expect(failed).not.toContain('name="topicPicker"');
   });
 
-  it('shows the random numbers of an exam question again with examples of its version, and the field only where it works', async () => {
+  it('shows the random numbers of a question again with examples of its version, and the field only where it works', async () => {
     const variables = [{ name: 'a', min: 2, max: 9, step: 1, exclude: [5] }];
     const question = { questionId: ID, version: 3, type: 'numeric', stem: { en: 'Double {{a}}', sv: 'Dubbla {{a}}' }, answerKey: '2*a', solution: { en: '{{2*a}}', sv: '{{2*a}}' }, variables, items: [{ itemId: ID, itemType: 'examQuestion' }] };
     found = { ok: true, body: question };
@@ -71,12 +71,12 @@ describe('questions page', () => {
 
     found = { ok: true, body: { ...question, answerKey: 'b' } };
     expect(await render({ edit: ID })).not.toContain('Examples of version');
-    for (const other of [{ type: 'tf', answerKey: true }, { type: 'numeric', answerKey: 4, items: [{ itemId: ID, itemType: 'exercise' }] }]) {
-      found = { ok: true, body: { ...question, variables: undefined, ...other } };
-      const plain = await render({ edit: ID });
-      expect(plain).not.toContain('name="variables"');
-      expect(plain).not.toContain('value="examples"');
-    }
+    found = { ok: true, body: { ...question, variables: undefined, answerKey: 4, items: [{ itemId: ID, itemType: 'exercise' }] } };
+    expect(await render({ edit: ID })).toContain('name="variables"');
+    found = { ok: true, body: { ...question, variables: undefined, type: 'tf', answerKey: true } };
+    const plain = await render({ edit: ID });
+    expect(plain).not.toContain('name="variables"');
+    expect(plain).not.toContain('value="examples"');
   });
 
   it('says so when the question does not exist, and asks for nothing with a malformed ID', async () => {

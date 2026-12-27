@@ -220,8 +220,7 @@ export function QuestionEditor({
   useEffect(() => {
     if (state !== first) (refusal.current ?? examples.current)?.focus();
   }, [state, first]);
-  // An exercise has no random numbers for now; one that has them keeps them, so an edit never loses them unseen.
-  const random = ['numeric', 'symbolic'].includes(draft.type) && ((lessonId === undefined && !exercise) || initial.variables !== '');
+  const random = ['numeric', 'symbolic'].includes(draft.type);
   /** Ties a field to its refusals, and to its `hint`. */
   const describe = (name: keyof QuestionDraft | 'lessonId' | 'position', hint?: string) => {
     const refusals = (state.errors ?? []).flatMap((e, i) => (formField(e) === name ? [`qc-refusal-${i}`] : []));

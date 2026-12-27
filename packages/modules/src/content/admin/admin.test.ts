@@ -532,6 +532,23 @@ describe('content admin port', () => {
       expect(examOnly.calls.some((c) => c.text.includes('insert into'))).toBe(false);
     });
 
+    it('says that an exercise has random numbers instead of its stem, on every way in, and leaves the exam question alone', async () => {
+      const variables = [{ name: 'a', min: 2, max: 9, step: 1 }];
+      const text = { en: 'Double {{a}}', sv: 'Dubbla {{a}}' };
+      const question = { type: 'numeric' as const, stem: text, answerKey: '2*a', variables };
+      const bodies = (calls: { text: string; values: readonly unknown[] }[]) => calls.filter((c) => c.text.includes('insert into content.item_versions')).map((c) => JSON.parse(c.values[4] as string) as object);
+      const both = bank({ version: 2, stem: text, variables }, [exerciseItem, examItem]);
+      await both.port.updateQuestion(EDITOR, QID, question);
+      expect(bodies(both.calls)).toEqual([expect.objectContaining({ lessonId: LESSON, randomNumbers: true }), { topicIds: ['t1'] }]);
+      both.calls.length = 0;
+      await both.port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 4 });
+      expect(JSON.stringify(bodies(both.calls))).not.toContain('randomNumbers');
+      const attached = bank({ version: 2, stem: text, variables }, [examItem], [{ topic_ids: ['t1'] }]);
+      await attached.port.attachItem(EDITOR, QID, { itemType: 'exercise', lessonId: LESSON });
+      expect(bodies(attached.calls)).toEqual([expect.objectContaining({ randomNumbers: true })]);
+      expect(JSON.stringify([...bodies(both.calls), ...bodies(attached.calls)])).not.toMatch(/variables|\{\{/);
+    });
+
     it('saves the next version of a bank-only question under a per-question lock, with no item versions', async () => {
       const { port, calls } = bank({ version: 3 }, []);
       expect((await port.updateQuestion(EDITOR, QID, { type: 'numeric', stem, answerKey: 5 })).version).toBe(4);
@@ -723,7 +740,7 @@ describe('content admin port', () => {
         const lesson = { title: stem, versions: { en: { body: 'x' }, sv: { body: 'x' } } };
         for (const [file, path] of [
           [{ examQuestions: [{ ...random, topics }, { ...random, answerKey: 'a/3', topics }] }, 'examQuestions.1.answerKey'],
-          [{ lesson, exercises: [{ ...random, topics }] }, 'exercises.0.variables'],
+          [{ lesson, exercises: [{ ...random, answerKey: 'a/3', topics }] }, 'exercises.0.answerKey'],
         ] as const) {
           const { port, calls } = setup();
           await expect(port.importFile(EDITOR, COURSE, file as unknown as Parameters<typeof port.importFile>[2])).rejects.toMatchObject({ code: 'VALIDATION_FAILED', extra: { errors: [{ path }] } });
