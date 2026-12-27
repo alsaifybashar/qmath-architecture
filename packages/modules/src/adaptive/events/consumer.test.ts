@@ -5,6 +5,7 @@ import type { DrainLogEntry } from '@qmath/events';
 import { ProblemError } from '@qmath/server';
 import { fakeDb } from '../../fake-db.test-helper.js';
 import { createAdaptiveConsumer } from './consumer.js';
+import type { ReadTopicLinks } from '../engine/topic-links.js';
 import type { Learner } from './handlers.js';
 
 const learner: Learner = {
@@ -42,7 +43,7 @@ function message(detailType: keyof typeof SOURCES & keyof typeof eventFixtures, 
 
 function setup(
   batches: object[][],
-  opts: { processed?: Set<string>; tombstoned?: Set<string>; step?: number } = {},
+  opts: { processed?: Set<string>; tombstoned?: Set<string>; step?: number; topicLinks?: ReadTopicLinks; onError?: (error: unknown) => void } = {},
 ) {
   const queue = [...batches];
   const processed = opts.processed ?? new Set<string>();
@@ -64,6 +65,8 @@ function setup(
     secrets: () => ({ current: SECRET, previous: PREVIOUS }),
     writeExportPart: async () => undefined,
     learner,
+    topicLinks: opts.topicLinks ?? (async () => new Map()),
+    onError: opts.onError ?? (() => undefined),
     log: (e) => log.push(e),
     now: () => (clock += opts.step ?? 0),
   });
@@ -149,7 +152,7 @@ describe('createAdaptiveConsumer: draining', () => {
       if (text.includes('adaptive.tier_projection')) return new Error('boom');
       return [];
     });
-    const consumer = createAdaptiveConsumer({ db, secrets: () => ({ current: SECRET }), writeExportPart: async () => undefined, learner, now: () => NOW_MS });
+    const consumer = createAdaptiveConsumer({ db, secrets: () => ({ current: SECRET }), writeExportPart: async () => undefined, learner, topicLinks: async () => new Map(), onError: () => undefined, now: () => NOW_MS });
     const request = new Request('https://example.test/', { method: 'POST', headers: { authorization: bearer() } });
     expect((await consumer(request)).body).toMatchObject({ read: 1, failed: 1, handled: 0 });
     expect(calls.some((c) => c.text.includes('pgmq.archive'))).toBe(false);
@@ -161,5 +164,26 @@ describe('createAdaptiveConsumer: draining', () => {
     const result = await consumer(request(bearer(SECRET, 'adaptive', NOW_SEC + 20)));
     expect(result.body).toMatchObject({ read: 10 });
     expect(calls.filter((c) => c.text.includes('read_events('))).toHaveLength(1);
+  });
+
+  it('reads the topic links once a call, only when there is a message and before its transaction', async () => {
+    const at: number[] = [];
+    const idle = setup([], { topicLinks: async () => (at.push(0), new Map()) });
+    await idle.consumer(idle.request(bearer()));
+    expect(at).toEqual([]);
+    const { consumer, request, calls } = setup([[message('config.deployed', 1), message('config.deployed', 2)], [message('config.deployed', 3)]], { topicLinks: async () => (at.push(calls.length), new Map()) });
+    await consumer(request(bearer()));
+    // One query before it: the read of the queue.
+    expect(at).toEqual([1]);
+    await consumer(request(bearer()));
+    expect(at).toHaveLength(2);
+  });
+
+  it('handles the messages without links when they cannot be read, and reports it once', async () => {
+    const errors: unknown[] = [];
+    const down = new Error('content is down');
+    const { consumer, request } = setup([[message('config.deployed', 1), message('config.deployed', 2)]], { topicLinks: async () => Promise.reject(down), onError: (e) => errors.push(e) });
+    expect((await consumer(request(bearer()))).body).toMatchObject({ handled: 2, failed: 0 });
+    expect(errors).toEqual([down]);
   });
 });

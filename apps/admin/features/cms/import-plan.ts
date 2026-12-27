@@ -83,7 +83,7 @@ export function planImport(files: readonly ChosenFile[], course: CourseNames, m:
 }
 
 const FIELD: Record<string, string> = {
-  title: 'Title', chapter: 'Chapter', stem: 'Question', solution: 'Solution', answerKey: 'Answer key', options: 'Options', topics: 'Topics', tolerance: 'Tolerance', units: 'Units',
+  title: 'Title', chapter: 'Chapter', stem: 'Question', solution: 'Solution', answerKey: 'Answer key', options: 'Options', topics: 'Topics', tolerance: 'Tolerance', units: 'Units', variables: 'Random numbers',
   durationSec: 'Minutes', questionCount: 'Questions', passRatio: 'Pass mark',
 };
 
@@ -101,9 +101,12 @@ function placeOf(text: string, path: string): Pick<Problem, 'line' | 'where'> {
   const start = lines.flatMap((l, i) => (l.replace(/[=\s]/g, '') === heading.toLowerCase().replace(/\s/g, '') && l.startsWith('===') ? [i] : []))[nth];
   const label = field === undefined ? undefined : `${field}${lang === undefined ? '' : ` (${lang})`}`;
   const inside = start === undefined || label === undefined ? -1 : lines.slice(start + 1).findIndex((l) => l.startsWith(label.toLowerCase()));
+  // The path counts the random numbers, which are the lines of their field that are not blank.
+  const random = parts[2] === 'variables' && start !== undefined && inside !== -1 ? lines.slice(start + 1 + inside).map((l) => l.replace(/^random numbers ?:/, '').trim()) : [];
+  const below = random.flatMap((l, i) => (l === '' ? [] : [i]))[Number(parts[3])] ?? 0;
   return {
     where: `${heading}${numbered === undefined ? '' : ` ${nth + 1}`}${label === undefined ? '' : `, ${label}`}`,
-    ...(start === undefined ? {} : { line: start + 1 + (inside + 1) }),
+    ...(start === undefined ? {} : { line: start + 1 + (inside + 1) + below }),
   };
 }
 

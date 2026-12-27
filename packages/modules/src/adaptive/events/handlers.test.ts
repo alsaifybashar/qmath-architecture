@@ -8,6 +8,7 @@ const USER = eventFixtures['user.created'].data.userId;
 const COURSE = '01JF9A0000000000000000000C';
 const ITEM = '01JF9A0000000000000000000E';
 const TOPIC = '01JF9A00000000000000000T01';
+const LINKS = new Map([[TOPIC, ['01JF9A00000000000000000T00']]]);
 const NOW = Date.UTC(2026, 11, 13, 10);
 
 function recorder(respond: (text: string) => object[] = () => []) {
@@ -32,7 +33,7 @@ function fakeLearner(over: Partial<Learner> = {}) {
     applyExamGraded: async (_tx, _d, at) => (seen.push(`exam@${at}`), mastery),
     applyLessonCompleted: async () => void seen.push('lesson'),
     applyStreak: async () => void seen.push('streak'),
-    refreshRecommendations: async (_tx, userId, now) => (seen.push(`refresh:${userId}@${now}`), top),
+    refreshRecommendations: async (_tx, userId, now, links) => (seen.push(`refresh:${userId}@${now}${links === LINKS ? '' : ' without links'}`), top),
     ...over,
   };
   return { learner, seen };
@@ -50,14 +51,14 @@ async function run<K extends keyof typeof eventFixtures>(
   tx: Sql,
   opts: { learner?: Learner; data?: object; ctx?: Partial<HandlerContext>; write?: (key: string, body: string) => Promise<void> } = {},
 ) {
-  const handler = adaptiveEventHandlers({ learner: opts.learner ?? fakeLearner().learner, writeExportPart: opts.write ?? (async () => undefined), now: () => NOW })[detailType];
+  const handler = adaptiveEventHandlers({ learner: opts.learner ?? fakeLearner().learner, writeExportPart: opts.write ?? (async () => undefined), topicLinks: async () => LINKS, now: () => NOW })[detailType];
   if (!handler) throw new Error(`no handler for ${detailType}`);
   await handler(consumed(detailType, opts.data) as never, ctx(tx, opts.ctx));
 }
 
 describe('handles exactly the detail-types on adaptive_events (events.md §3)', () => {
   it('registers them all and nothing else', () => {
-    expect(Object.keys(adaptiveEventHandlers({ learner: fakeLearner().learner, writeExportPart: async () => undefined })).sort()).toEqual([
+    expect(Object.keys(adaptiveEventHandlers({ learner: fakeLearner().learner, writeExportPart: async () => undefined, topicLinks: async () => LINKS })).sort()).toEqual([
       'achievement.unlocked',
       'config.deployed',
       'content.published',

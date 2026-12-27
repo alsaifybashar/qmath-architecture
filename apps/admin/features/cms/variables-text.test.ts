@@ -11,13 +11,13 @@ describe('random numbers as text', () => {
     ];
     expect(readVariables(text)).toEqual({ variables, errors: [] });
     expect(writeVariables(variables)).toBe(text);
-    expect(readVariables('\r\n  A=2 TO 9  STEP 2 Not 4 ,6\r\n').variables).toEqual([{ name: 'A', min: 2, max: 9, step: 2, exclude: [4, 6] }]);
+    expect(readVariables('\r\n  A=2 TO 9  STEP 2 Not 4 ,6,-1\r\n').variables).toEqual([{ name: 'A', min: 2, max: 9, step: 2, exclude: [4, 6, -1] }]);
     expect(readVariables(' \n')).toEqual({ variables: [], errors: [] });
   });
 
   it.each([
     'a', 'a = 2', 'a 2 to 9', 'a = 2-9', 'a = 2..9', 'a = 2 till 9', '= 2 to 9', 'a1 = 2 to 9', '{{a}} = 2 to 9', 'a = b to 9',
-    'a = 0,5 to 2', 'a = \u22125 to 5', 'a = 2 to 9 step', 'a = 2 to 9 steg 2', 'a = 2 to 9 not', 'a = 2 to 9 not 3 4', 'a = 2 to 9 not 3,', 'a = 2 to 9 not 3 step 2', 'a = 2 to 9, b = 1 to 3', 'a = 1e3 to 2e3',
+    'a = 0,5 to 2', 'a = 0 to 3 step 0.5 not 0,5', 'a = 2 to 9 not 3, 4,5', 'a = \u22125 to 5', 'a = 2 to 9 step', 'a = 2 to 9 steg 2', 'a = 2 to 9 not', 'a = 2 to 9 not 3 4', 'a = 2 to 9 not 3,', 'a = 2 to 9 not 3 step 2', 'a = 2 to 9, b = 1 to 3', 'a = 1e3 to 2e3',
   ])('refuses "%s" with its line, and reads the other lines', (line) => {
     expect(readVariables(`x = 1 to 2\n\n${line}\ny = 1 to 2`)).toEqual({
       variables: [{ name: 'x', min: 1, max: 2, step: 1 }, { name: 'y', min: 1, max: 2, step: 1 }],
