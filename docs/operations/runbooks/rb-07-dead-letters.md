@@ -73,7 +73,7 @@ A message goes to the dead-letter queue when it has failed 5 times, or at once w
 1. **Fix the cause first,** and release the fix. A message that breaks the contract comes back to the dead-letter queue at its next read, within about a minute. Any other comes back after 5 more failures: in 5 to 10 minutes, or up to 25 for `tutor_ai_grading`.
 2. If the fix takes longer than `deleted_after` in block 1, put the messages back before that time: those that fail again get a new time.
 3. Read the last column of the table above, and decide whether the students should still get old emails. If not, leave the messages in `notifications_email_dlq`: the purge deletes them, and the alert stays until then. From `notifications_events_dlq`, put back only the types that change stored data, with `types` in block 3: `user.deleted, user.deletion.requested, user.deletion.cancelled, user.consent.changed, user.export.requested, config.deployed`. Only the two `user.deletion` types send an email, and the student needs it.
-4. **Block 3, writes.** Put the messages of one queue back, in their order. An export request older than 7 days is deleted: that export has failed, and the student can ask for a new one. The result shows how many messages were put back and deleted.
+4. **Block 3, writes.** Put the messages of one queue back, in their order. An export request older than 7 days is deleted: that export has failed, and the student can ask for a new one. The result shows how many messages were put back and deleted. A type in `types` that is not in the queue is skipped without an error, so compare the numbers with block 2.
 
    ```sql
    -- Block 3 (writes): put the messages of one dead-letter queue back, and delete its export requests older than 7 days
@@ -299,11 +299,22 @@ The job `outbox-dispatch` takes new events from every outbox each 10 seconds. It
 
 ## An erasure in billing
 
-If the `user.deleted` is still in `billing_events_dlq`, use block 3: it deletes the Stripe customer. If it is lost, look at the erasure in the admin app under GDPR. In the grace period, nothing has been sent yet.
+If the `user.deleted` is still in `billing_events_dlq`, use block 3: it deletes the Stripe customer. If it is lost, look at the erasure in the admin app under GDPR. The status decides first, because every unfinished module shows as pending, also after a cancellation:
 
+- **Cancelled:** the student stays. Change nothing, here or in Stripe.
+- **In the grace period:** `user.deleted` has not been sent yet, so it is not lost.
 - **Billing pending** (erasing or stuck): re-drive it as admin-super with `POST /api/admin/v1/gdpr/requests/{requestId}/redrive`, or with the button **Re-send to failed modules**, which shows after 72 hours (Stuck). This is not a replay, so the Stripe customer goes too.
-- **Billing done:** a re-drive no longer helps, and our row with the Stripe customer is gone. Stripe keeps the student's **User ID** (on the GDPR page) as `client_reference_id` of the Checkout session. Go through all sessions (`stripe checkout sessions list --live` in the Stripe CLI) for exactly this ID, and take `customer` from it. If Stripe still has that customer, delete it. If no session has this ID, change nothing and tell the DPO. Never search by email or name: the same person can have a new account.
-- **To cancel a subscription** while billing is pending: `select stripe_customer_id, stripe_subscription_id, stripe_created_at from billing.subscriptions join billing.customers using (user_id) where user_id = '<User ID>' and status <> 'canceled'`. Cancel only one that was created before the request. If the date is empty, read it in Stripe.
+- **Billing done:** a re-drive no longer helps, and our row with the Stripe customer is gone. Stripe keeps the student's **User ID** (on the GDPR page) as `client_reference_id` of each Checkout session. Never search by email or name: the same person can have a new account.
+  1. List the sessions with this ID, with the Stripe CLI and `jq`. The filter keeps other customers' emails and names off the screen.
+
+     ```bash
+     stripe checkout sessions list --live --limit 100 | jq --arg user '<User ID>' '{sessions: [.data[] | select(.client_reference_id == $user) | {id, customer, status, created: (.created | todate)}], has_more, last_id: .data[-1].id}'
+     ```
+
+  2. While `has_more` is `true`, run it again with `--starting-after <last_id>` after `--limit 100`, also when `sessions` is empty or you have already found one.
+  3. Take `customer` from **every** session found, and skip the empty ones (`null`). There can be more than one customer. Delete each of them that Stripe still has.
+  4. If no session has this ID, or `customer` is empty in all of them, change nothing and tell the DPO.
+- **To cancel a subscription:** only when the status is grace period, erasing or stuck, **never when it is Cancelled**. Run `select stripe_customer_id, stripe_subscription_id, stripe_created_at from billing.subscriptions join billing.customers using (user_id) where user_id = '<User ID>' and status <> 'canceled'`. Cancel only one that was created before the request. If the date is empty, read it in Stripe.
 
 ## Escalation
 
