@@ -12,19 +12,22 @@ import {
   resolveLocale,
   ulid,
 } from '@qmath/server';
+import type { Sql } from '@qmath/events';
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import { enqueueAiGrading } from '../ai/drain.js';
 import { GRACE_MS, isExpired, parseExamStart, toExamQuestion, toResultItem, toSummary } from '../domain/exam.js';
-import { checkAnswer, gradeRequestOf, iso, maxScoreOf, parseAnswerBody, parseAnswerSave, settleVerdict, solutionOf, toAttempt, toTemplate } from '../domain/grading.js';
-import type { Checked, Locale } from '../domain/grading.js';
+import { checkAnswer, drawFields, gradeRequestOf, iso, maxScoreOf, parseAnswerSave, parseAttemptBody, settleVerdict, solutionOf, toAttempt, toTemplate } from '../domain/grading.js';
+import type { Checked, Locale, Question } from '../domain/grading.js';
 import * as repo from '../repo/exams-repo.js';
 import type { SymbolicGrader } from '../symbolic/grader.js';
 import { submitAttempt } from '../autosubmit/submit.js';
-import { candidates, drawExam, drawParams, newSeed, parseSelection } from '../templates/index.js';
+import { candidates, drawExam, drawParams, newSeed, nextDraw, parseSelection } from '../templates/index.js';
 
 const MODULE = 'exams';
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+const MAX_DRAW_IDS = 50;
+const DRAW = /^\d{1,10}\.\d{1,10}$/;
 const PRIVATE_HEADERS = { 'cache-control': 'private, no-store' };
 
 export interface ApiContext {
@@ -54,6 +57,9 @@ function requireIds(...ids: string[]): void {
   if (!ids.every((id) => ULID.test(id))) throw problems.notFound();
 }
 
+/** As `draw` of a stored attempt reads (exams-repo.ts). */
+const drawName = (q: repo.AskedQuestion) => (q.draw === null ? undefined : `${q.version}.${q.draw}`);
+
 export function createExamsApi(deps: ExamsApiDeps) {
   const now = deps.now ?? Date.now;
   const system = { kind: 'system' } as const;
@@ -80,52 +86,90 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const { identity } = await authenticate(request);
     requireIds(exerciseId);
     const raw = await readBody(request);
-    const answer = parseAnswerBody(parseJsonBody(raw));
+    const { answer, draw } = parseAttemptBody(parseJsonBody(raw));
+    const userId = identity.qmathUserId;
+    const locale = localeOf(ctx);
     const idempotencyKey = readIdempotencyKey(ctx.headers, false);
 
     // Exercise attempts are created by the module (exams.guard_student_writes); the owner is the verified qm:uid.
     // ADR-0047: the final answer is checked in code first, the SymPy call outside any transaction; only a wrong or
     // uncheckable answer goes to AI. The step-by-step solution comes with every response.
     const record = async (): Promise<HttpResult> => {
-      const question = await deps.db.run(system, (tx) => repo.publishedQuestion(tx, exerciseId));
-      if (!question) throw problems.notFound();
-      if (question.premium && !(await deps.db.run(system, (tx) => repo.hasPremium(tx, identity.qmathUserId)))) throw problems.tierRequired();
+      const { exercise, asked } = await deps.db.run(system, async (tx) => {
+        const [exercise] = await repo.publishedExercises(tx, userId, [exerciseId]);
+        if (!exercise) throw problems.notFound();
+        if (exercise.premium && !(await repo.hasPremium(tx, userId))) throw problems.tierRequired();
+        return { exercise, asked: await askedQuestion(tx, userId, exercise, draw, locale) };
+      });
+      const question = repo.questionOf(exercise.type, asked.params);
       const outcome = checkAnswer(question, answer);
       const maxScore = maxScoreOf(question);
       const checked: Checked | 'deferred' =
         outcome === 'ai' ? { status: 'AI' } : outcome === 'symbolic' ? await checkNow(question, answer, maxScore, ctx.correlationId) : { status: 'GRADED', grade: outcome };
-      const solution = solutionOf(question, localeOf(ctx));
+      const own = { solution: solutionOf(question, locale), ...drawFields(drawName(asked), asked.params.stem, locale) };
       const attemptId = ulid(now());
-      const base = { attemptId, userId: identity.qmathUserId, tenantId: identity.tenant, exerciseId, questionVersion: question.version, answer, maxScore };
+      const base = { attemptId, userId, tenantId: identity.tenant, exerciseId, questionVersion: asked.version, answer, maxScore, draw: asked.draw, params: asked.params };
       return deps.db.run(system, async (tx) => {
         if (checked === 'deferred') {
           await repo.insertAttempt(tx, { ...base, status: 'GRADING_DEFERRED' });
-          await repo.enqueueSymbolic(tx, { attemptId, userId: identity.qmathUserId, questionId: question.questionId, kind: 'exercise', correlationId: ctx.correlationId });
-          return ok(202, { attemptId, status: 'GRADING_DEFERRED', solution });
+          await repo.enqueueSymbolic(tx, { attemptId, userId, questionId: exercise.question_id, kind: 'exercise', correlationId: ctx.correlationId });
+          return ok(202, { attemptId, status: 'GRADING_DEFERRED', ...own });
         }
         if (checked.status === 'AI') {
           await repo.insertAttempt(tx, { ...base, status: 'GRADING_AI' });
           const { symbolicFinalCorrect } = checked;
           await enqueueAiGrading(tx, {
-            attemptId, userId: identity.qmathUserId, kind: 'exercise', correlationId: ctx.correlationId,
+            attemptId, userId, kind: 'exercise', correlationId: ctx.correlationId,
             ...(symbolicFinalCorrect === undefined ? {} : { symbolicFinalCorrect }),
           });
-          return ok(202, { attemptId, status: 'GRADING_AI', solution });
+          return ok(202, { attemptId, status: 'GRADING_AI', ...own });
         }
         const { grade } = checked;
         await repo.insertAttempt(tx, { ...base, status: checked.status, grade });
         await repo.emitExerciseAttempted(tx, attemptId, outcome === 'symbolic' ? 'symbolic' : 'auto', { correlationId: ctx.correlationId });
-        return ok(200, { status: checked.status, correct: grade.correct, score: grade.score, maxScore: grade.maxScore, feedback: grade.feedback[localeOf(ctx)], solution });
+        return ok(200, { status: checked.status, correct: grade.correct, score: grade.score, maxScore: grade.maxScore, feedback: grade.feedback[locale], ...own });
       });
     };
 
     return idempotencyKey === undefined
       ? record()
-      : deps.idempotency({ scope: identity.qmathUserId, key: idempotencyKey, bodyHash: hashBody(raw) }, record);
+      : deps.idempotency({ scope: userId, key: idempotencyKey, bodyHash: hashBody(raw) }, record);
+  };
+
+  /**
+   * The question an answer is for. With random numbers the student answers the next draw, or one that an earlier attempt
+   * has: that one keeps its question, also after a new version (ADR-0058). An answer to numbers the server did not give
+   * this student is never graded against others.
+   */
+  async function askedQuestion(tx: Sql, userId: string, exercise: repo.PublishedExercise, draw: string | undefined, locale: Locale): Promise<repo.AskedQuestion> {
+    const before = draw !== undefined && DRAW.test(draw) ? await repo.drawnBefore(tx, userId, exercise.item_id, draw) : undefined;
+    if (before) return before;
+    const next = nextDraw(userId, exercise);
+    const present = drawName(next);
+    if (draw === present) return next;
+    if (draw === undefined) throw problems.validationFailed([{ path: 'draw', message: 'Required for an exercise with random numbers' }]);
+    throw problems.conflict({ detail: 'The numbers of this exercise have changed', extra: { draw: present, stem: next.params.stem[locale] } });
+  }
+
+  const listExerciseDraws: ExamsHandler = async (request, ctx) => {
+    const { identity, actor } = await authenticate(request);
+    const ids = (new URL(request.url).searchParams.get('ids') ?? '').split(',');
+    if (ids.length > MAX_DRAW_IDS || !ids.every((id) => ULID.test(id))) {
+      throw problems.validationFailed([{ path: 'ids', message: `must be 1 to ${MAX_DRAW_IDS} exercise IDs, separated by commas` }]);
+    }
+    const { rows, premium } = await deps.db.run(actor, async (tx) => ({
+      rows: await repo.publishedExercises(tx, identity.qmathUserId, ids),
+      premium: await repo.hasPremium(tx, identity.qmathUserId),
+    }));
+    const items = rows.filter((q) => q.variables && (premium || !q.premium)).map((q) => {
+      const next = nextDraw(identity.qmathUserId, q);
+      return { exerciseId: q.item_id, draw: drawName(next), stem: next.params.stem[localeOf(ctx)] };
+    });
+    return ok(200, { items });
   };
 
   /** One synchronous SymPy check; a timeout, a throttle or an open breaker defers it to `exams_symbolic` (ADR-0032). */
-  async function checkNow(question: repo.PublishedExercise, answer: unknown, maxScore: number, correlationId: string): Promise<Checked | 'deferred'> {
+  async function checkNow(question: Question, answer: unknown, maxScore: number, correlationId: string): Promise<Checked | 'deferred'> {
     const request = gradeRequestOf(question, answer);
     if (!request) return settleVerdict(question.type, { verdict: 'UNDETERMINED', reason: 'NOT_COMPARABLE' }, maxScore);
     if (!deps.grader.available()) return 'deferred';
@@ -332,7 +376,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
   };
 
   return {
-    listTemplates, submitExerciseAttempt, listExerciseAttempts, getExerciseAttempt, listLatestLessonExerciseAttempts,
+    listTemplates, listExerciseDraws, submitExerciseAttempt, listExerciseAttempts, getExerciseAttempt, listLatestLessonExerciseAttempts,
     startExam, listExams, getExam, saveExamAnswer, submitExam, getExamResult, getExamReview, getHealth,
   };
 }

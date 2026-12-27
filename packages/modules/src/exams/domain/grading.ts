@@ -38,13 +38,21 @@ export function maxScoreOf(question: Pick<Question, 'type' | 'rubric'>): number 
   return question.type === 'aiGraded' ? (question.rubric ?? []).reduce((sum, step) => sum + step.maxPoints, 0) : 1;
 }
 
-/** Strict `AttemptSubmission`: `{answer}` and nothing else. */
+/** `{answer}` and nothing else. */
 export function parseAnswerBody(input: unknown): unknown {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) throw invalid('Body must be a JSON object');
   const extra = Object.keys(input).filter((name) => name !== 'answer');
   if (extra.length > 0) throw problems.validationFailed(extra.map((path) => ({ path, message: 'Unknown field' })));
   if (!('answer' in input) || input.answer === null || input.answer === undefined) throw invalid('Required');
   return input.answer;
+}
+
+/** Strict `AttemptSubmission`: `{answer, draw?}`. */
+export function parseAttemptBody(input: unknown): { answer: unknown; draw?: string } {
+  if (typeof input !== 'object' || input === null || !('draw' in input)) return { answer: parseAnswerBody(input) };
+  const { draw, ...rest } = input;
+  if (typeof draw !== 'string') throw problems.validationFailed([{ path: 'draw', message: 'Must be a string' }]);
+  return { answer: parseAnswerBody(rest), draw };
 }
 
 /** Strict `AnswerSave`: `{answer, typedAgoMs?}`. */
@@ -195,7 +203,13 @@ export interface AttemptRow extends Partial<SolutionSource> {
   created_at: string | Date;
   /** The exercise's premium flag; null without a projection row. */
   premium: boolean | null;
+  /** Only an attempt with random numbers has a draw. */
+  draw?: string | null;
+  stem?: Bilingual | null;
 }
+
+/** An attempt with random numbers comes back with its own question. */
+export const drawFields = (draw: string | null | undefined, stem: Bilingual | null | undefined, locale: Locale) => (draw && stem ? { draw, stem: stem[locale] } : {});
 
 export const iso = (value: string | Date): string => new Date(value).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
@@ -212,6 +226,7 @@ export function toAttempt(row: AttemptRow, locale: Locale, entitled: boolean): S
     ...aiFeedbackFields(row.ai_feedback),
     // No projection row: no solution, and premium is unknown, so it stays hidden.
     ...(row.answerKey === undefined || row.answerKey === null || (row.premium !== false && !entitled) ? {} : { solution: solutionOf(row as SolutionSource, locale) }),
+    ...drawFields(row.draw, row.stem, locale),
     submittedAt: iso(row.created_at),
   };
 }
