@@ -47,6 +47,7 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
   5. Fix on `main`, then release the freeze and promote the fixed deployment: start a release (its promotion also clears the rollback state).
 - **Rollback of the rollback:** **Promote** the newer deployment again in the Vercel dashboard.
 - **After rolling forward again:** if the version that was live during the rollback does not mail about cancelled erasures (every version before LRN-31), do [the erasure step](#erasure-events-after-a-rollback-to-a-version-before-lrn-31) at once.
+- **After a rollback of `qmath-admin-prod`,** also an automatic one: if that version is older than LRN-05, do [the step for hints](#hints-after-a-rollback-of-the-admin-app-to-a-version-before-lrn-05).
 - **Escalation:** owner → backup. Vercel support only if rollback itself fails.
 - **Rehearsal:** quarterly (README §14.4). Roll back the dev project `qmath-web` first, check the smoke paths, promote forward again, and write down the minutes it took.
 
@@ -113,20 +114,28 @@ Prod deploys are frozen during exam-deadline clusters (PB-01) and declared incid
   git grep -n "readVariables(" <commit> -- apps/admin/features/cms/actions.ts
   ```
 
-- **Do not save a question with hints** in the admin app while `qmath-admin-prod` runs a version older than LRN-05: the save drops the hints, without a message. No output and no error from this line means that the version is older:
+### Hints after a rollback of the admin app to a version before LRN-05
+
+- **Trigger:** `qmath-admin-prod` was rolled back to a version from before the hints of a question. Run this line with the commit of the deployment that is live now (its `deploy` run). No output and no error means that the version does not have them, and that you need this step.
 
   ```sh
   git grep -n "HINT_FIELDS" <commit> -- apps/admin/features/cms/actions.ts
   ```
 
-  This query lists the questions whose newest version has hints. It only reads.
+- **Why:** in such a version, saving a question that has hints makes a new version without them, and nothing says so.
 
-  ~~~sql
-  select question_id, version, stem ->> 'en' as question
-    from (select distinct on (question_id) * from content.questions order by question_id, version desc) q
-   where hints is not null
-   order by question_id;
-  ~~~
+1. Tell the authors not to save a question that has hints until the fix is live.
+2. After the fix is live, list the questions whose newest version has no hints while an earlier one has, with the newest hints of each. The query only reads, and shows no personal data. Run it in the Supabase SQL editor of `qmath-prod`.
+
+   ~~~sql
+   select distinct on (o.question_id) o.question_id, '/content/questions?edit=' || o.question_id as admin_page, o.version, n.created_at as last_saved_at, o.hints
+     from content.questions o
+     join (select distinct on (question_id) question_id, created_at, hints from content.questions order by question_id, version desc) n on n.question_id = o.question_id
+    where o.hints is not null and n.hints is null
+    order by o.question_id, o.version desc;
+   ~~~
+
+3. Write the hints of each row in again: open its `admin_page` and copy them from `hints`. Leave out a question whose author removed them on purpose: a `last_saved_at` from before the rollback is one, and ask the author about the others.
 
 ### Erasure events after a rollback to a version before LRN-31
 

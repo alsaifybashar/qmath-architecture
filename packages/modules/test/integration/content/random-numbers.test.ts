@@ -146,9 +146,9 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
     try {
       const runbook = readFileSync(new URL('../../../../../docs/operations/runbooks/rb-03-deploy-rollback.md', import.meta.url), 'utf8');
       // `~~~sql`, because the erasure test runs every ```sql block of the runbook as one sequence.
-      const [live, waiting, running, ...rest] = [...runbook.matchAll(/~~~sql\n([\s\S]*?)~~~/g)].map((m) => m[1] as string);
+      const [live, waiting, running, lostHints, ...rest] = [...runbook.matchAll(/~~~sql\n([\s\S]*?)~~~/g)].map((m) => m[1] as string);
       expect(rest).toEqual([]);
-      for (const sql of [live, waiting, running]) expect(sql?.trim()).toMatch(/^select [^;]*;$/);
+      for (const sql of [live, waiting, running, lostHints]) expect(sql?.trim()).toMatch(/^select [^;]*;$/);
       const rows = async (sql: string | undefined) => (await owner.query(sql as string)).rows as Record<string, unknown>[];
       const mine = async (ids: string[]) => (await rows(live)).filter((r) => ids.includes(r['item_id'] as string));
 
@@ -162,6 +162,16 @@ describe.skipIf(url === undefined)('random numbers written in the CMS (LRN-04b)'
       const exercise = await cms.attachItem(author, random.questionId, { itemType: 'exercise', lessonId });
       await publish(exercise.itemId, 1);
       expect(await mine([exercise.itemId])).toEqual([expect.objectContaining({ item_type: 'exercise', question: numeric.stem.en })]);
+
+      const hinted = { type: 'numeric' as const, stem: both('Compute 2 + 2.'), answerKey: 4, solution: both('It is 4.') };
+      const [lost, kept] = [await create({ ...hinted, hints: [both('Old')] }), await create({ ...hinted, hints: [both('Kept')] })];
+      await cms.updateQuestion(author, lost.questionId, { ...hinted, hints: [both('Add'), both('Count')] });
+      await cms.updateQuestion(author, lost.questionId, hinted);
+      await cms.updateQuestion(author, lost.questionId, hinted);
+      await cms.updateQuestion(author, kept.questionId, { ...hinted, hints: [both('Kept')] });
+      expect((await rows(lostHints)).filter((r) => [...ids, lost.questionId, kept.questionId].includes(r['question_id'] as string))).toEqual([
+        { question_id: lost.questionId, admin_page: `/content/questions?edit=${lost.questionId}`, version: 2, last_saved_at: expect.any(Date), hints: [both('Add'), both('Count')] },
+      ]);
 
       // Other rows of a shared local database would count too.
       await owner.query("select set_config('qm.actor', 'system', true)");
