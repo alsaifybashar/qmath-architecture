@@ -371,13 +371,28 @@ describe('topics', () => {
     return (calls.at(-1)?.init.body as { buildsOn?: unknown }).buildsOn;
   };
 
+  it('sends a name only where this author changed it, else the one that is saved now', async () => {
+    const shown = { titleEn: 'Limts', titleSv: 'Gränser', shownTitleEn: 'Limts', shownTitleSv: 'Gräns' };
+    await sent([], { ...shown, shownBuildsOn: '', buildsOn: OTHER });
+    expect(calls.at(-1)?.init.body).toEqual({ title: { en: 'Limits', sv: 'Gränser' }, buildsOn: [OTHER] });
+  });
+
+  it('returns to the same page of the course list, also after a refusal', async () => {
+    const paged = { ...fields, cursor: 'a+b&c', topicId: ID };
+    reply = { ok: true, body: { topics: [] } };
+    await expect(cmsAction(form(paged))).rejects.toThrow(`done=topicSaved&cursor=a%2Bb%26c&topic=${ID}&ref=corr-1`);
+    await expect(cmsAction(form({ ...paged, topicId: '' }))).rejects.toThrow('done=topicSaved&cursor=a%2Bb%26c&ref=corr-1');
+    reply = { ok: false, status: 409, code: 'CONFLICT' };
+    await expect(cmsAction(form(paged))).rejects.toThrow(`error=CONFLICT&cursor=a%2Bb%26c&topic=${ID}&ref=corr-1`);
+  });
+
   it('sends the earlier topics only when they changed, and an empty list when all are unticked', async () => {
     expect(await sent([], { shownBuildsOn: '', buildsOn: [OTHER, COURSE] })).toEqual([OTHER, COURSE]);
     expect(calls).toHaveLength(2);
     expect(await sent([OTHER], { shownBuildsOn: OTHER })).toEqual([]);
     expect(await sent([OTHER], { shownBuildsOn: `${OTHER} ${COURSE}`, buildsOn: [OTHER, COURSE] })).toBeUndefined();
     expect(await sent([OTHER], {})).toBeUndefined();
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
   });
 
   it('keeps the links that another author saved since the form was opened', async () => {
@@ -401,10 +416,12 @@ describe('topics', () => {
   });
 
   it('creates a topic, and renames the one it names', async () => {
+    reply = { ok: true, body: { topics: [] } };
     await expect(cmsAction(form(fields))).rejects.toThrow('redirect:/content?done=topicSaved&ref=corr-1');
     await expect(cmsAction(form({ ...fields, topicId: ID }))).rejects.toThrow('done=topicSaved');
     expect(calls).toEqual([
       { path: `/cms/courses/${COURSE}/topics`, init: { method: 'POST', body }, params: { courseId: COURSE } },
+      { path: `/cms/courses/${COURSE}`, init: {}, params: { courseId: COURSE } },
       { path: `/cms/courses/${COURSE}/topics/${ID}`, init: { method: 'PUT', body }, params: { courseId: COURSE, topicId: ID } },
     ]);
   });
