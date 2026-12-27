@@ -120,6 +120,8 @@ function parse<F>(source: string, variables: readonly string[], { number, variab
 interface Bounded {
   value: number;
   error: number;
+  /** A number as it is written, x included, and not the result of a step. */
+  isWritten?: true;
 }
 /** Undefined where the formula has no value, also when a later step would hide that, as in atan(1/x) at 0. */
 type Bounds = (vars: Readonly<Record<string, number>>) => Bounded | undefined;
@@ -136,7 +138,15 @@ const furthest = (a: Bounded) => Math.abs(a.value) + a.error;
 const isZero = (a: Bounded) => Math.abs(a.value) <= a.error;
 
 /** A decimal as the author or the slider gives it: 0.5 is exact and 0.1 is not. */
-const decimal = (n: number) => (Number.isSafeInteger(n * 2 ** 20) ? exact(n) : rounded(n, 0));
+const decimal = (n: number): Bounded | undefined => {
+  if (Number.isSafeInteger(n * 2 ** 20)) return exact(n);
+  const a = rounded(n, 0);
+  return a && { ...a, isWritten: true };
+};
+
+/** Two numbers written the same are equal, so x-0.7 is exactly 0 at 0.7. A fifth root would make a rounding error there too large. */
+const add = (a: Bounded, b: Bounded) => (a.isWritten && b.isWritten && a.value === -b.value ? exact(0) : wholeOr(a.value + b.value, a.error + b.error, a, b));
+const negative = (a: Bounded): Bounded => ({ ...a, value: -a.value });
 
 /** Values are shown with three decimals, so a larger error leaves nothing to state. */
 const SHOWN = 5e-4;
@@ -222,11 +232,11 @@ const BOUNDS: Algebra<Bounds> = {
   variable: (name) => (v) => decimal(v[name] ?? NaN),
   negate: (inner) => (v) => {
     const a = inner(v);
-    return a && { value: -a.value, error: a.error };
+    return a && negative(a);
   },
   operators: {
-    '+': both((a, b) => wholeOr(a.value + b.value, a.error + b.error, a, b)),
-    '-': both((a, b) => wholeOr(a.value - b.value, a.error + b.error, a, b)),
+    '+': both(add),
+    '-': both((a, b) => add(a, negative(b))),
     '*': both((a, b) => wholeOr(a.value * b.value, furthest(a) * b.error + furthest(b) * a.error, a, b)),
     '/': both(divide),
     '^': both(power),

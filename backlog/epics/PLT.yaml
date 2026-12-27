@@ -277,6 +277,8 @@ tasks:
       - packages/server/src/obs/**
       - apps/web/instrumentation.ts
       - apps/admin/instrumentation.ts
+      - apps/web/instrumentation.test.ts
+      - apps/admin/instrumentation.test.ts
       - docs/operations/monitoring.md
     inputs:
       - docs/architecture/README.md#13
