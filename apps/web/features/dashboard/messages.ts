@@ -6,6 +6,8 @@ export interface DashboardMessages {
   later: string;
   findingNext: string;
   laterFailed: string;
+  /** laterFailed when the session has ended: stands above the button to sign in. */
+  laterSignedOut: string;
   noRecommendation: string;
   toCourses: string;
   nextLesson: (title: string) => string;
@@ -41,6 +43,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     later: 'Remind me tomorrow',
     findingNext: 'Finding your next step…',
     laterFailed: 'The reminder was not saved. Try again.',
+    laterSignedOut: 'Your session has ended, so the reminder was not saved. Sign in and try again.',
     noRecommendation: 'Choose a course to study next.',
     toCourses: 'See the courses',
     nextLesson: (title) => `Next lesson: ${title}`,
@@ -73,6 +76,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     later: 'Påminn mig i morgon',
     findingNext: 'Letar upp ditt nästa steg…',
     laterFailed: 'Påminnelsen sparades inte. Försök igen.',
+    laterSignedOut: 'Din session har gått ut, så påminnelsen sparades inte. Logga in och försök igen.',
     noRecommendation: 'Välj en kurs att plugga härnäst.',
     toCourses: 'Se kurserna',
     nextLesson: (title) => `Nästa lektion: ${title}`,

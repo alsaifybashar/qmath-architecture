@@ -225,6 +225,12 @@ describe('exam messages', () => {
     expect([en.jumpTo(3, en.answerState.notSaved), sv.jumpTo(3, sv.answerState.notSaved)]).toEqual(['Question 3, answer not saved', 'Fråga 3, svaret är inte sparat']);
   });
 
+  it('writes points with a decimal comma in Swedish and a point in English', () => {
+    const [en, sv] = [examMessages('en'), examMessages('sv')];
+    expect([en.total(16.5, 19), en.total(1.25, 2.5), en.points(0.5, 1), en.points(3, 4)]).toEqual(['Score: 16.5 of 19', 'Score: 1.25 of 2.5', '0.5 / 1 points', '3 / 4 points']);
+    expect([sv.total(16.5, 19), sv.total(1.25, 2.5), sv.points(0.5, 1), sv.points(3, 4)]).toEqual(['Poäng: 16,5 av 19', 'Poäng: 1,25 av 2,5', '0,5 / 1 poäng', '3 / 4 poäng']);
+  });
+
   it('prefers the server bilingual maintenance message', () => {
     const m = examMessages('sv');
     expect(problemText(m, 'sv', { status: 503, code: 'MAINTENANCE', message: { en: 'x', sv: 'Tillbaka 10:00' } })).toBe('Tillbaka 10:00');
