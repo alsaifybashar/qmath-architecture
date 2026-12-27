@@ -119,6 +119,7 @@ tasks:
       - "apps/web/app/[locale]/(app)/city/**"
       - apps/web/components/shell/**
       - apps/web/features/legal/**
+      - apps/web/features/search/**
       - packages/modules/src/gamification/engine/**
       - packages/modules/src/gamification/events/**
       - packages/modules/src/notifications/dispatcher/**
@@ -143,6 +144,9 @@ tasks:
       issue with the full text in both languages, and do not merge before the answer.
       (4) End to end: replace the city checks in the journeys and in free-launch with: a correct answer makes the island grow; a timer survives a reload; a review of last week puts the island on the map;
       practice works while gamification is in maintenance.
+      (5) Small points left by the reviews of ISL-01 and ISL-03. In layout.ts the pond of the ice peak and the volcano touch a landmark's base, and with more than five topics a landmark can stand partly in
+      the house, because the house keeps size 0.8 while it grows. In archive/review-page.tsx step 3 shows "nothing to open", or a list that then moves, until the search file has loaded: useTopicLessons has to tell
+      loading from empty.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/modules
       - pnpm run db:test
