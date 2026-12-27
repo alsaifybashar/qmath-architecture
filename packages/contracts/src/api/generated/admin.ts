@@ -1083,7 +1083,7 @@ export interface components {
          * @description The `CmsCourse.updatedAt` the change was made from. When the course has changed since, nothing is saved and the answer is `409 CONFLICT`. Absent, there is no check. Ignored when a course is created.
          */
         CmsExpectedUpdatedAt: string;
-        /** @description One course file by names instead of IDs. It holds a lesson, exam questions or an exam template, or several of these; exercises need the lesson. */
+        /** @description One course file by names instead of IDs. It holds a list of topics, a lesson, exam questions or an exam template, or several of these; exercises need the lesson. */
         CmsImport: {
             /** @description At most 10 of them with `variables`. */
             examQuestions?: components["schemas"]["CmsImportQuestion"][];
@@ -1106,6 +1106,11 @@ export interface components {
                     sv: components["schemas"]["CmsImportVersion"];
                 };
             };
+            /** @description Topics and the earlier ones they build on, in any order. New names create topics. `buildsOn` replaces the links of its topic at once; an entry without it leaves them as they are. */
+            topics?: {
+                buildsOn?: components["schemas"]["CmsImportName"][];
+                title: components["schemas"]["CmsImportName"];
+            }[];
         };
         /** @description A name in both languages. Surrounding spaces are removed. */
         CmsImportName: {
@@ -1214,10 +1219,14 @@ export interface components {
         /** @enum {string} */
         CmsState: "draft" | "review" | "approved" | "published" | "unpublished";
         CmsTopic: {
+            /** @description The earlier topics of the course that this one builds on. */
+            buildsOn?: components["schemas"]["Id"][];
             title: components["schemas"]["BilingualText"];
             topicId: components["schemas"]["Id"];
         };
         CmsTopicWrite: {
+            /** @description Earlier topics of the same course, without a cycle. They count at once. When absent, a new topic has none and a saved one keeps its own; an empty list removes them. */
+            buildsOn?: components["schemas"]["Id"][];
             /** @description 1 to 200 characters in each language. */
             title: components["schemas"]["BilingualText"];
         };
