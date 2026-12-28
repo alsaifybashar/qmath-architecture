@@ -2,16 +2,9 @@
   "features/account/account.css": {
     "hex": 1
   },
-  "features/consent/consent.css": {
-    "rgb": 1
-  },
   "features/dashboard/dashboard.css": {
     "hex": 1,
     "off-scale": 4
-  },
-  "features/exams/exams.css": {
-    "rgb": 1,
-    "off-scale": 1
   },
   "features/formulas/formulas.css": {
     "hex": 6
