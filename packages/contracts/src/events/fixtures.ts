@@ -11,7 +11,7 @@ function detail<D>(n: number, producer: string, data: D) {
   return {
     meta: {
       eventId,
-      schemaVersion: 1 as const,
+      schemaVersion: 2 as const,
       occurredAt: NOW,
       correlationId: '01JF8Y3K5M7Q9R2T4V6X8Y0A1B',
       causationId: '01JF8X3K5M7Q9R2T4V6X8Y0A1B',

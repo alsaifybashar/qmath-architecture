@@ -1,5 +1,5 @@
 import type { ExamQuestionInput, ExerciseInput } from '@qmath/modules/content/admin';
-import { DIFFICULTY_LEVELS } from '@qmath/contracts/events';
+import { DIFFICULTY_LEVELS } from '@qmath/contracts/events/difficulty';
 import { parseWidget, renderInline, renderMarkdown } from '@qmath/render';
 import { TEMPLATE_MAX_MINUTES } from './template';
 import { readVariables } from './variables-text';

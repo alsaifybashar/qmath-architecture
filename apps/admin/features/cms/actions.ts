@@ -26,7 +26,7 @@ import { POST as approveRoute } from '../../app/api/admin/v1/cms/items/[itemId]/
 import { POST as publishRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/[version]/publish/route';
 import { POST as rejectRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/[version]/reject/route';
 import { POST as submitRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/[version]/submit/route';
-import { DIFFICULTY_LEVELS } from '@qmath/contracts/events';
+import { DIFFICULTY_LEVELS } from '@qmath/contracts/events/difficulty';
 import { callAdmin, requireSection } from '../ops/admin-call';
 import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
 import { BATCH_BUDGET_MS, BATCH_MAX } from './batch-limits';

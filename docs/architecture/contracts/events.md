@@ -13,7 +13,7 @@ Every event is one JSON document with routing fields `source = "qmath.<module>"`
   "detail-type": "exam.graded",
   "meta": {
     "eventId": "01JF8Z...ULID",
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "occurredAt": "2026-12-01T10:00:00Z",
     "correlationId": "01JF8Y...",
     "causationId": "01JF8X...",

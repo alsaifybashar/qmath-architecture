@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEvents } from '../define.js';
-import { count, DIFFICULTY_LEVELS, locale, opaqueId, positiveCount, s3Key, timestamp, topicIds, userId } from '../primitives.js';
+import { DIFFICULTY_LEVELS } from '../difficulty/index.js';
+import { count, locale, opaqueId, positiveCount, s3Key, timestamp, topicIds, userId } from '../primitives.js';
 
 const itemType = z.enum(['course', 'lesson', 'exercise', 'visualization', 'examQuestion', 'examTemplate']);
 

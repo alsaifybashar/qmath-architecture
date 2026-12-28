@@ -147,9 +147,9 @@ describe.each(SPEC_DETAIL_TYPES)('%s', (detailType: DetailType) => {
     }
   });
 
-  it('rejects schemaVersion 2 in the strict parser', () => {
+  it('rejects schemaVersion 3 in the strict parser', () => {
     const bad = clone(fixture);
-    (bad.meta as { schemaVersion: number }).schemaVersion = 2;
+    (bad.meta as { schemaVersion: number }).schemaVersion = 3;
     expect(schema.safeParse(bad).success).toBe(false);
   });
 
@@ -169,7 +169,7 @@ describe.each(SPEC_DETAIL_TYPES)('%s consumer parser', (detailType: DetailType) 
 
   it('accepts a newer schemaVersion and strips unknown fields at every level', () => {
     const future = clone(fixture) as Record<string, unknown>;
-    (future['meta'] as Record<string, unknown>)['schemaVersion'] = 2;
+    (future['meta'] as Record<string, unknown>)['schemaVersion'] = 3;
     (future['meta'] as Record<string, unknown>)['newMetaField'] = 'x';
     future['newTopLevel'] = 1;
     const addExtra = (key: string, node: unknown): void => {
@@ -181,7 +181,7 @@ describe.each(SPEC_DETAIL_TYPES)('%s consumer parser', (detailType: DetailType) 
     };
     addExtra('data', future['data']);
     const expected = clone(fixture);
-    (expected.meta as { schemaVersion: number }).schemaVersion = 2;
+    (expected.meta as { schemaVersion: number }).schemaVersion = 3;
 
     expect(parseEventDetail(detailType, future).success).toBe(false);
     const result = parseEventDetailForConsumer(detailType, future);
@@ -223,7 +223,7 @@ describe('envelope', () => {
 
   it.each([
     ['tenantId other than b2c', (d: ReturnType<typeof base>) => ((d.meta as { tenantId: string }).tenantId = 'acme')],
-    ['unsupported schemaVersion', (d: ReturnType<typeof base>) => ((d.meta as { schemaVersion: number }).schemaVersion = 2)],
+    ['unsupported schemaVersion', (d: ReturnType<typeof base>) => ((d.meta as { schemaVersion: number }).schemaVersion = 3)],
     ['non-ULID eventId', (d: ReturnType<typeof base>) => (d.meta.eventId = 'not-a-ulid')],
     ['non-UTC occurredAt', (d: ReturnType<typeof base>) => (d.meta.occurredAt = '2026-12-01T10:00:00+01:00')],
     ['non-ULID userId', (d: ReturnType<typeof base>) => (d.data.userId = 'auth-sub-1234')],

@@ -71,8 +71,8 @@ describe('compat CLI against a git base', () => {
     expect(unbumped.code).toBe(1);
     expect(unbumped.output).toContain('[schema-version-not-bumped] event subscription.changed');
     edit(pkg, 'src/events/envelope.ts', (text) => {
-      expect(text).toContain('SCHEMA_VERSION = 1 as const');
-      return text.replace('SCHEMA_VERSION = 1 as const', 'SCHEMA_VERSION = 2 as const');
+      expect(text).toContain('SCHEMA_VERSION = 2 as const');
+      return text.replace('SCHEMA_VERSION = 2 as const', 'SCHEMA_VERSION = 3 as const');
     });
     const { code } = await run(pkg);
     expect(code).toBe(0);
