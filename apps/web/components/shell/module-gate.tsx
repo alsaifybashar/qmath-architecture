@@ -2,11 +2,10 @@
 
 import type { ModuleKey } from '@qmath/modules';
 import type { ReactNode } from 'react';
-import { noteMessages } from '../../features/notes/messages';
 import type { Locale } from '../../i18n/config';
 import { Pip } from '../mascot/pip';
 import { isAvailable, maintenanceMessage } from './client-config';
-import type { ShellMessages } from './messages';
+import { shellMessages, type ShellMessages } from './messages';
 import { LAUNCH_SWITCHED, useConfigSettled, useModuleStatuses } from './module-status';
 import './pip-card.css';
 
@@ -32,7 +31,7 @@ export function ModuleGate({ module, locale, messages, children }: { module: Mod
       <h2>{messages.maintenanceHeading}</h2>
       <p>{maintenanceMessage(statuses, module, locale, messages.maintenanceBody)}</p>
       <a className="qm-button qm-button-secondary" href={`/${locale}/courses`}>
-        {noteMessages(locale).toCourses}
+        {shellMessages(locale).toCourses}
       </a>
     </div>
   );

@@ -102,3 +102,8 @@
 .qm-inbox-quiet {
   padding-inline: var(--qm-space-3);
 }
+
+/* The list cuts off what is outside of it. */
+.qm-inbox-list > li:focus-visible {
+  outline-offset: -3px;
+}

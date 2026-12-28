@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Pip } from '../../components/mascot/pip';
+import { shellMessages } from '../../components/shell/messages';
 import { useSaleMessages } from '../../components/shell/module-status';
 import '../../components/shell/pip-card.css';
+import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { topicsById } from '../dashboard/api';
 import { dashboardMessages } from '../dashboard/messages';
@@ -12,7 +14,6 @@ import { exerciseMessages } from '../exercises/messages';
 import { ExerciseItem } from '../exercises/views';
 import { catalogPath, coursesHref, isCatalog } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
-import { noteMessages } from '../notes/messages';
 import { clearOthers } from '../practice/practice-set';
 import { SetProblem } from '../practice/practice-view';
 import { byTopic, readMistakes, type Read } from './api';
@@ -78,14 +79,16 @@ export function MistakesView({ locale, owner }: { locale: Locale; owner: string 
       ))}
       <div ref={status} tabIndex={-1} className={none ? 'qm-card qm-pip-card' : undefined}>
         {none ? <Pip pose="cheer" size={96} /> : null}
-        {problem ? (
+        {problem?.status === 401 && entries.length === 0 ? (
+          <SignInPrompt locale={locale} page />
+        ) : problem ? (
           <SetProblem locale={locale} problem={problem} onRetry={more} />
         ) : (
           <>
             <p role="status">{next !== null ? (nothing ? m.notHere : null) : entries.length === 0 ? m.none : brought ? m.end : null}</p>
             {none ? (
               <a className="qm-button" href={coursesHref(locale)}>
-                {noteMessages(locale).toCourses}
+                {shellMessages(locale).toCourses}
               </a>
             ) : next === null ? null : (
               <button type="button" aria-disabled={busy} onClick={more}>

@@ -20,6 +20,7 @@ export interface ShellMessages {
   notFoundHeading: string;
   notFoundBody: string;
   backHome: string;
+  toCourses: string;
 }
 
 /** The shell's strings. Kept with the shell so it can change without touching the app-wide bundles. */
@@ -50,6 +51,7 @@ const MESSAGES: Record<Locale, ShellMessages> = {
     notFoundHeading: 'Page not found',
     notFoundBody: 'There is no page at this address. It may have moved, or the link may be wrong.',
     backHome: 'Go to the home page',
+    toCourses: 'Go to the courses',
   },
   sv: {
     skipToContent: 'Hoppa till innehållet',
@@ -77,6 +79,7 @@ const MESSAGES: Record<Locale, ShellMessages> = {
     notFoundHeading: 'Sidan hittades inte',
     notFoundBody: 'Det finns ingen sida på den här adressen. Den kan ha flyttats, eller så är länken fel.',
     backHome: 'Till startsidan',
+    toCourses: 'Gå till kurserna',
   },
 };
 

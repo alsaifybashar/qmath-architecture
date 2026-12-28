@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Pip } from '../../components/mascot/pip';
 import '../../components/shell/pip-card.css';
+import { shellMessages } from '../../components/shell/messages';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { coursesHref } from '../lessons/bundles';
-import { noteMessages } from '../notes/messages';
 import { appendPage, inboxApi, inboxHref, type Notification } from './api';
 import { inboxMessages } from './messages';
 
@@ -21,27 +21,32 @@ export function InboxView({ locale }: { locale: Locale }) {
   const list = useRef<HTMLUListElement>(null);
 
   /** The pressed button goes away. A slow answer must not take the focus from where the student has gone since. */
-  function moveFocus(button: HTMLElement, to: Element | null | undefined) {
+  function moveFocus(button: HTMLElement | undefined, to: Element | null | undefined) {
     const at = document.activeElement;
-    if (to instanceof HTMLElement && (at === null || at === document.body || at === button)) to.focus();
+    if (button && to instanceof HTMLElement && (at === null || at === document.body || at === button)) to.focus();
   }
 
   async function load(after?: string, button?: HTMLElement) {
     if (loadingMore) return;
     setNotice(undefined);
-    setLoadingMore(after !== undefined);
+    setLoadingMore(button !== undefined);
     const r = await inboxApi.page(after);
     setLoadingMore(false);
-    if (!r.ok || !Array.isArray(r.body?.items)) return after ? setNotice(m.failed) : setItems(r.ok ? 'failed' : loadFailure(r.status));
+    const heading = document.getElementById('qm-inbox');
+    if (!r.ok || !Array.isArray(r.body?.items)) {
+      if (after) return setNotice(m.failed);
+      flushSync(() => setItems(r.ok ? 'failed' : loadFailure(r.status)));
+      return button?.isConnected ? undefined : moveFocus(button, heading);
+    }
     const shown = after && Array.isArray(items) ? items.length : 0;
     const page = r.body.items;
     const next = r.body.nextCursor ?? null;
     flushSync(() => {
       setItems((old) => (after && Array.isArray(old) ? appendPage(old, page) : page));
-      if (!button) setCursor(next);
+      if (!after) setCursor(next);
     });
-    if (!button) return;
     const rows = list.current?.children;
+    if (!after) return moveFocus(button, rows?.[0] ?? heading);
     setNotice(m.didLoad((rows?.length ?? 0) - shown));
     moveFocus(button, rows?.[shown] ?? (next === null ? rows?.[shown - 1] : undefined));
     setCursor(next);
@@ -67,13 +72,11 @@ export function InboxView({ locale }: { locale: Locale }) {
   if (items === 'failed') {
     return (
       <div className="qm-notice">
-        <p role="status">{m.unavailable}</p>
+        <p role="status">{loadingMore ? m.loading : m.unavailable}</p>
         <button
           type="button"
-          onClick={() => {
-            setItems(undefined);
-            void load();
-          }}
+          aria-disabled={loadingMore}
+          onClick={(e) => void load(undefined, e.currentTarget)}
         >
           {m.retry}
         </button>
@@ -94,7 +97,7 @@ export function InboxView({ locale }: { locale: Locale }) {
           <Pip size={96} />
           <p>{m.empty}</p>
           <a className="qm-button" href={coursesHref(locale)}>
-            {noteMessages(locale).toCourses}
+            {shellMessages(locale).toCourses}
           </a>
         </div>
       ) : null}

@@ -42,6 +42,7 @@ describe('the inbox', () => {
         await gate;
         return new Response(null, { status });
       }
+      if (status === 503) return new Response(null, { status });
       return Response.json(pages[new URL(url, 'http://x').searchParams.get('cursor') ?? '']);
     });
     root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -72,8 +73,8 @@ describe('the inbox', () => {
   });
 
   it('keeps the rows unread and the focus on the button when the request fails', async () => {
-    status = 503;
     await show();
+    status = 503;
     await click(m.markRead);
     expect(unread()).toBe(2);
     expect(said()).toBe(m.failed);
@@ -90,6 +91,23 @@ describe('the inbox', () => {
     await act(async () => open());
     expect(unread()).toBe(1);
     expect(document.activeElement).toBe(other);
+  });
+
+  it.each([
+    ['the first row', { items: [row(1)] }, () => rows()[0]],
+    ['the page heading when there are none', { items: [] }, () => document.querySelector('h1')],
+  ])('keeps the focus on "Try again" while it fails, then moves it to %s', async (_name, page, target) => {
+    const h1 = document.body.appendChild(document.createElement('h1'));
+    [h1.id, h1.tabIndex] = ['qm-inbox', -1];
+    pages = { '': page };
+    status = 503;
+    await show();
+    await click(m.retry);
+    expect(document.activeElement).toBe(buttons(m.retry)[0]);
+    status = 204;
+    await click(m.retry);
+    expect(buttons(m.retry)).toEqual([]);
+    expect(document.activeElement).toBe(target());
   });
 
   it('shows older ones, says how many, and moves the focus to the first of them', async () => {

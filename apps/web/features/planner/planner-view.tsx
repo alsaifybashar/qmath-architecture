@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { Pip } from '../../components/mascot/pip';
 import '../../components/shell/pip-card.css';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
@@ -60,7 +60,10 @@ export function PlannerView({ locale }: { locale: Locale }) {
   const [items, setItems] = useState<PlannerItem[] | 'signedOut' | 'failed'>();
   const [partial, setPartial] = useState(false);
   const [habits, setHabits] = useState<Habits>();
-  const [editing, setEditing] = useState<string>();
+  // An object, so that a late answer to a Save knows its own form from a newer one of the same item.
+  const [editing, setEditing] = useState<{ itemId: string }>();
+  const openForm = useRef(editing);
+  openForm.current = editing;
   // The item itself, so that its panel and a running save stay on the page when the exam date is gone from the list.
   const [planning, setPlanning] = useState<PlannerItem>();
   // The item whose plan or form was closed, and the button that opened it: that one gets the focus back.
@@ -100,8 +103,9 @@ export function PlannerView({ locale }: { locale: Locale }) {
   function closePlan(itemId: string, { saved, removed }: Work, gone: boolean) {
     setPlanning(undefined);
     const listed = Array.isArray(items) && items.some((i) => i.itemId === itemId);
-    if (gone || !listed || saved.size + removed.size > 0) heading.current?.focus();
-    else setClosed({ itemId, button: 'plan' });
+    const toHeading = gone || !listed || saved.size + removed.size > 0;
+    if (toHeading) heading.current?.focus();
+    setClosed(toHeading ? undefined : { itemId, button: 'plan' });
     edits.current++;
     const added = [...saved.values()];
     setItems((list) => (Array.isArray(list) ? [...list.filter((i) => !added.some((a) => a.itemId === i.itemId)), ...added].filter((i) => !removed.has(i.itemId)) : list));
@@ -109,7 +113,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
     void loadItems();
   }
 
-  async function act<T>(result: Promise<ApiResult<T>>, said: string, apply: (body: T) => void, id?: string): Promise<boolean> {
+  async function act<T>(result: Promise<ApiResult<T>>, said: string, apply: (body: T) => void, id?: string, form?: typeof editing): Promise<boolean> {
     // Emptied first: the same words twice are not announced again.
     setNotice(undefined);
     setPending(id);
@@ -120,9 +124,12 @@ export function PlannerView({ locale }: { locale: Locale }) {
       apply(r.body);
       setNotice(said);
     } else {
-      setNotice(m.failed);
-      if (r.status === 404) {
+      const gone = r.status === 404;
+      // A form that stays open says it itself. That of a new item has no ID, and always stays.
+      if (id !== undefined && (gone || form === undefined || form !== openForm.current)) setNotice(m.failed);
+      if (gone) {
         if (id !== undefined) leaveRow(id);
+        setEditing((open) => (open === form ? undefined : open));
         load();
       }
     }
@@ -143,14 +150,15 @@ export function PlannerView({ locale }: { locale: Locale }) {
     if (row && next instanceof HTMLElement) next.focus();
   }
 
-  function closeForm(itemId: string) {
-    setClosed(rowInUse(itemId) ? { itemId, button: 'edit' } : undefined);
+  function closeForm(form: { itemId: string }) {
+    if (openForm.current !== form) return;
+    setClosed(rowInUse(form.itemId) ? { ...form, button: 'edit' } : undefined);
     setEditing(undefined);
   }
 
-  // Rows move and give way to a form or a plan, so the second click of a double click could hit another button, such as Delete.
-  function ignoreSecondClick(event: MouseEvent) {
-    if (event.detail < 2 || !(event.target as Element).closest('button')) return;
+  // Rows move and give way to a form or a plan, so the second click of a double click, or a held Enter, could hit another button, such as Delete.
+  function ignoreRepeat(event: KeyboardEvent | MouseEvent) {
+    if (!('repeat' in event ? event.repeat && event.key === 'Enter' : event.detail > 1 && (event.target as Element).closest('button'))) return;
     event.preventDefault();
     event.stopPropagation();
   }
@@ -193,20 +201,20 @@ export function PlannerView({ locale }: { locale: Locale }) {
             </a>
           </div>
         ) : null}
-        <ul className="qm-planner-items" onClickCapture={ignoreSecondClick}>
+        <ul className="qm-planner-items" onClickCapture={ignoreRepeat} onKeyDownCapture={ignoreRepeat}>
           {sortItems(shown).map((item) => (
             <li key={item.itemId} id={`qm-item-${item.itemId}`} tabIndex={-1} data-completed={item.completed}>
-              {editing === item.itemId ? (
+              {editing?.itemId === item.itemId ? (
                 <ItemForm
                   m={m}
                   catalog={catalog}
                   item={item}
-                  onCancel={() => closeForm(item.itemId)}
+                  onCancel={() => closeForm(editing)}
                   onSubmit={({ title, dueAt, reminders, courseId }) =>
                     act(plannerApi.update(item.itemId, { title, dueAt, reminders, ...(courseId === undefined ? {} : { courseId }) }), m.did.saved(title), (next) => {
-                      closeForm(next.itemId);
+                      closeForm(editing);
                       replace(next);
-                    })
+                    }, item.itemId, editing)
                   }
                 />
               ) : planning?.itemId === item.itemId ? (
@@ -246,7 +254,10 @@ export function PlannerView({ locale }: { locale: Locale }) {
                         >
                           {m.complete}
                         </button>
-                        <button type="button" className="qm-planner-quiet" aria-label={`${m.edit}: ${item.title}`} autoFocus={closed?.itemId === item.itemId && closed.button === 'edit'} onClick={() => setEditing(item.itemId)}>
+                        <button type="button" className="qm-planner-quiet" aria-label={`${m.edit}: ${item.title}`} autoFocus={closed?.itemId === item.itemId && closed.button === 'edit'} onClick={() => {
+                            setClosed(undefined);
+                            setEditing({ itemId: item.itemId });
+                          }}>
                           {m.edit}
                         </button>
                       </>
@@ -275,7 +286,10 @@ export function PlannerView({ locale }: { locale: Locale }) {
                     </button>
                     {!item.completed && item.type === 'examDate' && item.courseId !== undefined && isAhead(item, today) ? (
                       // One plan at a time: two could save sessions for the same days.
-                      <button type="button" className="qm-planner-plan" aria-label={`${plan.open}: ${item.title}`} autoFocus={closed?.itemId === item.itemId && closed.button === 'plan'} disabled={planning !== undefined} onClick={() => setPlanning(item)}>
+                      <button type="button" className="qm-planner-plan" aria-label={`${plan.open}: ${item.title}`} autoFocus={closed?.itemId === item.itemId && closed.button === 'plan'} disabled={planning !== undefined} onClick={() => {
+                          setClosed(undefined);
+                          setPlanning(item);
+                        }}>
                         {plan.open}
                       </button>
                     ) : null}

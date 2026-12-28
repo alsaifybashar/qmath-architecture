@@ -15,7 +15,7 @@ export default async function InboxPage({ params }: { params: Promise<{ locale: 
   const { maintenanceHeading, maintenanceBody } = shellMessages(locale);
   return (
     <>
-      <h1>{inboxMessages(locale).heading}</h1>
+      <h1 id="qm-inbox" tabIndex={-1}>{inboxMessages(locale).heading}</h1>
       <ModuleGate module="notifications" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>
         <InboxView locale={locale} />
       </ModuleGate>

@@ -156,6 +156,23 @@ describe('My mistakes (LRN-06)', () => {
     expect(document.activeElement?.textContent).toBe(m.end);
   });
 
+  it('asks for sign-in with Pip only when it is all the page has', async () => {
+    const real = fetch;
+    let expired = '0';
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+      url.includes('/exams/v1/mistakes') && (new URL(url, 'http://x').searchParams.get('cursor') ?? '0') === expired ? Response.json({}, { status: 401 }) : real(url, init),
+    );
+    pages = [[mistake('A', 'T1')], [mistake('B', 'T1')]];
+    await open();
+    expect(document.querySelector('.qm-pip-card a')).not.toBeNull();
+    await act(async () => root.render(null));
+    expired = '1';
+    await open();
+    await press(m.more);
+    expect(document.querySelector('.qm-mistakes a[href*="sign-in"]')).not.toBeNull();
+    expect(document.querySelector('.qm-pip-card')).toBeNull();
+  });
+
   it('lists each mistake once in Strict Mode', async () => {
     pages = [[mistake('A', 'T1'), mistake('B', 'T1')]];
     await open(<StrictMode><MistakesView locale="en" owner="U" /></StrictMode>);
