@@ -93,7 +93,8 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
         progress: [{ date: expect.any(String), mastery: expect.any(Number) }],
         strengths: [{ topicId: T2 }],
         weaknesses: [{ topicId: T1 }],
-        studyHabits: { activeDaysLast30: 1, avgSessionMin: 2 },
+        // Exercise seconds are the browser's and stay out of study time: the day is active, with no timed session.
+        studyHabits: { activeDaysLast30: 1, avgSessionMin: 0 },
         streak: { current: 3, longest: 9 },
         topRecommendation: { type: 'exercise', id: E3, reasonCode: 'WEAK_TOPIC', topicId: T1 },
       });

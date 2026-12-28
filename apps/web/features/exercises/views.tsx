@@ -115,6 +115,8 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const clock = useSeenSeconds(shownAs);
   // Only the hints opened since the last accepted answer are this answer's.
   const hintsSent = useRef(0);
+  // Bumped when new hints replace the open ones, so an answer that was sent before cannot write its count over the reset.
+  const hintsEra = useRef(0);
   const solution = useRef<HTMLHeadingElement>(null);
   // The focus is on "Show the solution", or that was pressed: Safari gives a pressed button no focus.
   const onShow = useRef(false);
@@ -148,6 +150,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
       setHints([]);
       setOpened(0);
       hintsSent.current = 0;
+      hintsEra.current++;
       void practiceApi.exercises([exercise.exerciseId]).then((got) => {
         if (got.ok) setHints(got.body.items[0]?.hints ?? []);
       });
@@ -268,12 +271,13 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     right.current = watchXp(owner);
     // Taken once: a retry with the same key must send the same body.
     // A zero is left out: the server takes a missing value as 0.
+    const era = hintsEra.current;
     const [durationSec, hintsUsed] = [Math.min(3600, clock.read()), Math.min(3, Math.max(0, opened - hintsSent.current))];
     const used = { ...(durationSec > 0 && { durationSec }), ...(hintsUsed > 0 && { hintsUsed }) };
     const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key, draw, used));
     if (!submitted.ok) return refused(submitted.problem);
     sent.current = draft;
-    hintsSent.current = opened;
+    if (era === hintsEra.current) hintsSent.current = opened;
     clock.restart();
     keep.current(draft, true);
     const shown = shownOf(submitted);

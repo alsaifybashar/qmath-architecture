@@ -167,6 +167,21 @@ describe('hints', () => {
       expect(bodies()[1]).toEqual({ answer: 1, durationSec: 4 });
     });
 
+    it('wait for the exercise to be on screen again after an accepted answer', async () => {
+      vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof seen) { seen = cb; } observe() {} disconnect() {} });
+      await mount({});
+      await type();
+      await act(async () => seen?.([{ isIntersecting: true }]));
+      clock += 5_000;
+      await click(m.check);
+      expect(bodies()).toEqual([{ answer: 1, durationSec: 5 }]);
+      clock += 90_000;
+      await act(async () => seen?.([{ isIntersecting: true }]));
+      clock += 3_000;
+      await click(m.check);
+      expect(bodies()[1]).toEqual({ answer: 1, durationSec: 3 });
+    });
+
     it('start when the exercise is first on screen, not at the load of the page', async () => {
       vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof seen) { seen = cb; } observe() {} disconnect() {} });
       await mount({});

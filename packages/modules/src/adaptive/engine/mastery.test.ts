@@ -84,6 +84,14 @@ describe('applyExerciseAttempt', () => {
     expect(find('adaptive.practice_days')?.values).toEqual([USER, [T1, T2], [false, false], AT]);
   });
 
+  it('marks the day active but adds no study seconds, whatever durationSec the exercise carries (LRN-58)', async () => {
+    for (const durationSec of [0, 90, 3600]) {
+      const { tx, find } = fakeTx(known);
+      await applyExerciseAttempt(tx, attempt({ durationSec }), AT);
+      expect(find('adaptive.habits')?.values).toEqual([USER, AT, 0]);
+    }
+  });
+
   it('counts a later attempt as activity but not as evidence: the solution was already shown', async () => {
     const { tx, calls, find } = fakeTx(known);
     expect(await applyExerciseAttempt(tx, attempt({ attemptNo: 2 }), AT)).toBeUndefined();

@@ -312,9 +312,9 @@ export interface components {
         AttemptSubmission: {
             answer: components["schemas"]["Answer"];
             draw?: components["schemas"]["Draw"];
-            /** @description Seconds from the first sight of the question to the send, while the page was visible. A value outside the range is clamped. Absent means 0, not measured. */
+            /** @description Seconds from the first sight of the exercise on screen to the send, while the page was visible, 0 to 3600. The server clamps a value outside the range and refuses one that is not a number with 400. Absent means 0, not measured. */
             durationSec?: number;
-            /** @description How many hints the student opened. A value outside the range is clamped. Absent means 0. */
+            /** @description How many hints the student opened since the last accepted answer, 0 to 3. The server clamps a value outside the range and refuses one that is not a number with 400. Absent means 0. */
             hintsUsed?: number;
         };
         BilingualText: {
