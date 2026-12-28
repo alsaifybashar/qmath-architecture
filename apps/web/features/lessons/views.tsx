@@ -297,8 +297,7 @@ export function LessonContents({ headings, label, onShown }: { headings: readonl
   );
 }
 
-/** `owner` is the signed-in student; a visitor gets the lesson without the note. */
-export function LessonView({ locale, courseId, lessonId, owner }: { locale: Locale; courseId: string; lessonId: string; owner?: string | undefined }) {
+export function LessonView({ locale, courseId, lessonId }: { locale: Locale; courseId: string; lessonId: string }) {
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const entry = outline.state === 'ok' ? findLesson(outline.data, lessonId) : undefined;
@@ -372,9 +371,9 @@ export function LessonView({ locale, courseId, lessonId, owner }: { locale: Loca
           ) : null}
         </div>
         {/* Below the end of the lesson, so that nothing the student reads or presses moves when it comes. */}
-        {lesson.state === 'ok' && shown && owner !== undefined ? (
+        {lesson.state === 'ok' && shown ? (
           <Contained fallback={null}>
-            <LessonNote locale={locale} owner={owner} lessonId={lessonId} />
+            <LessonNote locale={locale} lessonId={lessonId} />
           </Contained>
         ) : null}
       </article>

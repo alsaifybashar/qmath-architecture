@@ -202,9 +202,9 @@ describe('progress in the pages', () => {
     }
   });
 
-  it('links to the notes, and shows a visitor or a lesson that is not drawn yet no note', () => {
+  it('links to the notes, and shows no note before the lesson is drawn', () => {
     expect(course()).toContain('href="/en/notes"');
-    for (const owner of [undefined, 'A']) expect(renderToStaticMarkup(<LessonView locale="en" courseId="C" lessonId="L1" owner={owner} />)).toBe(lesson());
+    expect(lesson()).not.toContain('qm-lesson-note');
   });
 
   it('links to the next lesson across chapters, and to none after the last', () => {

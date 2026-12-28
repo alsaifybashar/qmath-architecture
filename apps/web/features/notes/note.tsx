@@ -8,6 +8,7 @@ import { notesHref } from '../lessons/bundles';
 import { MAX_NOTE_CHARS, notesApi, type Note } from './api';
 import { clearDrafts, dropDraft, keepDraft, loadDraft } from './drafts';
 import { noteMessages, type NoteMessages } from './messages';
+import { readOwner } from './owner';
 
 /** `bookmarked` is undefined when only a draft in this tab is known. */
 export type KnownNote = Pick<Note, 'lessonId' | 'text' | 'version'> & { bookmarked: boolean | undefined };
@@ -203,8 +204,17 @@ function LoadedNote({ locale, owner, loaded }: { locale: Locale; owner: string; 
   );
 }
 
-/** The student's bookmark and note, below the lesson. It loads after the lesson, and a failure stays in this section (CLAUDE.md §2.10). */
-export function LessonNote({ locale, owner, lessonId }: { locale: Locale; owner: string; lessonId: string }) {
+/**
+ * The student's bookmark and note, below the lesson. The page is static, so the student is read in the browser, after the page
+ * has been shown; a visitor gets nothing here. It loads after the lesson, and a failure stays in this section (CLAUDE.md §2.10).
+ */
+export function LessonNote({ locale, lessonId }: { locale: Locale; lessonId: string }) {
+  const [owner, setOwner] = useState<string>();
+  useEffect(() => setOwner(readOwner()), []);
+  return owner === undefined ? null : <OwnedNote locale={locale} owner={owner} lessonId={lessonId} />;
+}
+
+function OwnedNote({ locale, owner, lessonId }: { locale: Locale; owner: string; lessonId: string }) {
   const m = noteMessages(locale);
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<KnownNote>();

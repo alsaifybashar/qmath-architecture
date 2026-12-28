@@ -437,6 +437,12 @@ describe('notes and bookmarks', () => {
     expect(JSON.stringify(error)).not.toContain('secret');
   });
 
+  it('takes 4,000 control characters, which are 24 KB as JSON, and refuses a body over 26 KB', async () => {
+    expect((await save(server().api, { text: '\u0001'.repeat(4000), version: null })).result?.status).toBe(200);
+    const { error } = await save(server().api, { text: '\u0001'.repeat(4500), version: null });
+    expect(error?.code).toBe('VALIDATION_FAILED');
+  });
+
   it('rejects other fields and types before the database', async () => {
     const { api, calls } = server();
     for (const body of [{ text: 'a' }, { text: 1, version: null }, { text: 'a', version: 1 }, { text: 'a', version: null, userId: USER }, []]) {

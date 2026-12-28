@@ -23,6 +23,9 @@ let requests: { path: string; method: string; body: Record<string, unknown> | un
 let session: string;
 let hold: Promise<void> | undefined;
 
+const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+/** The cookie value that @supabase/ssr writes for a session of `owner`. */
+const signedIn = (owner: string) => `base64-${b64({ access_token: `h.${b64({ 'qm:uid': owner })}.s` })}`;
 const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(7_000)));
 const open = async (view: ReactNode) => {
   await act(async () => root?.unmount());
@@ -34,7 +37,8 @@ const open = async (view: ReactNode) => {
 };
 const lesson = (owner = 'A') => {
   session = owner;
-  return open(<LessonNote locale="en" owner={owner} lessonId="L" />);
+  document.cookie = `sb-x-auth-token=${signedIn(owner)}`;
+  return open(<LessonNote locale="en" lessonId="L" />);
 };
 const field = () => at.querySelector('textarea') as HTMLTextAreaElement;
 const type = (text: string) =>
