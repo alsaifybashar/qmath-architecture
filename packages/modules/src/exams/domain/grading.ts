@@ -63,11 +63,10 @@ export function parseAttemptBody(input: unknown): { answer: unknown; draw?: stri
   return { answer, ...(draw === undefined ? {} : { draw }), durationSec: measured('durationSec', durationSec, 3600), hintsUsed: measured('hintsUsed', hintsUsed, 3) };
 }
 
-/** Strict `AnswerSave`: `{answer, typedAgoMs?}`. durationSec and hintsUsed belong to an exercise answer: an exam answer ignores them. */
+/** Strict `AnswerSave`: `{answer, typedAgoMs?}`. */
 export function parseAnswerSave(input: unknown): { answer: unknown; typedAgoMs: number } {
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) return { answer: parseAnswerBody(input), typedAgoMs: 0 };
-  const { typedAgoMs, durationSec: _durationSec, hintsUsed: _hintsUsed, ...rest } = input as Record<string, unknown>;
-  if (typedAgoMs === undefined) return { answer: parseAnswerBody(rest), typedAgoMs: 0 };
+  if (typeof input !== 'object' || input === null || !('typedAgoMs' in input)) return { answer: parseAnswerBody(input), typedAgoMs: 0 };
+  const { typedAgoMs, ...rest } = input;
   if (!Number.isSafeInteger(typedAgoMs) || (typedAgoMs as number) < 0) {
     throw problems.validationFailed([{ path: 'typedAgoMs', message: 'Must be a non-negative integer' }]);
   }

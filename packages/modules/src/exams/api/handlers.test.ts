@@ -651,10 +651,12 @@ describe('PUT /v1/exams/{attemptId}/answers/{questionId}', () => {
     expect((await save(examDb().respond, false, { typedAgoMs: 1, at: 2 })).error).toMatchObject({ extra: { errors: [{ path: 'at' }] } });
   });
 
-  it('ignores the seconds and the hints of an exercise on an exam answer', async () => {
-    const { result, calls } = await save(examDb().respond, false, { durationSec: 90, hintsUsed: 2 });
-    expect(result?.status).toBe(204);
-    expect(calls.find((c) => c.text.includes('set answer'))?.values).toEqual([USER, EXAM, Q1, 'false', 0]);
+  it('refuses the seconds and the hints of an exercise on an exam answer', async () => {
+    for (const extra of [{ durationSec: 90 }, { hintsUsed: 2 }]) {
+      const { error, calls } = await save(examDb().respond, false, extra);
+      expect(error).toMatchObject({ code: 'VALIDATION_FAILED' });
+      expect(calls.some((c) => c.text.includes('set answer'))).toBe(false);
+    }
   });
 
   it('refuses an answer older than the stored one with CONFLICT and the stored answer, never 204 or EXAM_CLOSED', async () => {

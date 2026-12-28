@@ -1,6 +1,6 @@
 import { ProblemError } from '@qmath/server';
 import { describe, expect, it } from 'vitest';
-import { checkAnswer, gradeRequestOf, maxScoreOf, parseAnswerBody, parseAnswerSave, parseAttemptBody, settleVerdict, solutionOf } from './grading.js';
+import { checkAnswer, gradeRequestOf, maxScoreOf, parseAnswerBody, parseAttemptBody, settleVerdict, solutionOf } from './grading.js';
 import type { Question } from './grading.js';
 
 const q = (over: Partial<Question>): Question => ({ type: 'tf', answerKey: true, tolerance: null, units: null, symbolicForm: null, rubric: null, ...over });
@@ -231,13 +231,5 @@ describe('parseAttemptBody (LRN-58)', () => {
     for (const bad of [{ durationSec: '5' }, { hintsUsed: null }, { durationSec: Number.NaN }, { draw: 1 }, { draw: null }, { other: 1 }]) {
       expect(code(() => parseAttemptBody({ answer: 4, ...bad }))).toBe('VALIDATION_FAILED');
     }
-  });
-});
-
-describe('parseAnswerSave (LRN-58)', () => {
-  it('ignores the seconds and the hints of an exercise on an exam answer', () => {
-    expect(parseAnswerSave({ answer: 4, durationSec: 31, hintsUsed: 2 })).toEqual({ answer: 4, typedAgoMs: 0 });
-    expect(parseAnswerSave({ answer: 4, typedAgoMs: 7, hintsUsed: 2 })).toEqual({ answer: 4, typedAgoMs: 7 });
-    expect(code(() => parseAnswerSave({ answer: 4, other: 1 }))).toBe('VALIDATION_FAILED');
   });
 });

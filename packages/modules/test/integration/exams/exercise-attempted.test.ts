@@ -83,9 +83,9 @@ describe.skipIf(url === undefined)('exercise.attempted against Postgres', () => 
       await call(api.submitExerciseAttempt, '', { token: t, body: { answer: true, durationSec: 99999, hintsUsed: 7 }, params: { exerciseId: X.tfTrue } });
       await call(api.submitExerciseAttempt, '', { token: t, body: { answer: true }, params: { exerciseId: X.tfTrue } });
       const sent = (await outbox(owner, 'exercise.attempted', a.uid)).map((e) => e.data as { durationSec: number; hintsUsed: number });
-      expect(sent.map((d) => [d.durationSec, d.hintsUsed]).sort()).toEqual([[0, 0], [42, 2], [3600, 3]]);
+      expect(sent.map((d) => [d.durationSec, d.hintsUsed]).sort((x, y) => (x[0] ?? 0) - (y[0] ?? 0))).toEqual([[0, 0], [42, 2], [3600, 3]]);
       const exported = await db.run(SYSTEM, (tx) => examsPrivacy.export(tx, a.uid));
-      expect((exported.exerciseAttempts as { duration_sec: number; hints_used: number }[]).map((r) => [r.duration_sec, r.hints_used]).sort())
+      expect((exported.exerciseAttempts as { duration_sec: number; hints_used: number }[]).map((r) => [r.duration_sec, r.hints_used]).sort((x, y) => (x[0] ?? 0) - (y[0] ?? 0)))
         .toEqual([[0, 0], [42, 2], [3600, 3]]);
     } finally {
       await rollback();

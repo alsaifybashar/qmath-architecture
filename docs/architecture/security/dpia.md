@@ -36,7 +36,7 @@ AI grading needs the tutor module, so it is off too: exam questions that need AI
 |---|---|---|---|
 | Identity and contact | Email, password hash, auth user ID, `qmathUserId`, TOTP factor | Supabase Auth; `profile.identity_map`, `profile.users` | No |
 | Preferences and consent | Locale, timezone, theme; consent ledger | `profile` | No |
-| Learning data | Lesson progress, notes (free text) and bookmarks in lessons, exercise and exam attempts and answers, the questions of each exam and exercise as shown, scores | `content`, `exams`, Storage `exam-artifacts` | No; exam results of minors |
+| Learning data | Lesson progress, notes (free text) and bookmarks in lessons, exercise and exam attempts and answers (an exercise attempt also holds the seconds the page was visible and the hints opened), the questions of each exam and exercise as shown, scores | `content`, `exams`, Storage `exam-artifacts` | No; exam results of minors |
 | Learner profile | Per-skill mastery, dates of practice per topic and whether an exercise or the topic's part of an exam gave less than half of its points that date, exercises attempted with the time of the last wrong (less than half of the points) and the last right answer to each, recommendations, study habits | `adaptive`, `planner` | Profiling |
 | Gamification | Points with day and topics, achievements, weekly islands, focus sessions (when a student studied, minutes and chosen topic), daily goal; the old city until its tables are dropped | `gamification` | No |
 | Notifications | Inbox items, preferences, hashed suppressed addresses | `notifications`; Resend | No |
