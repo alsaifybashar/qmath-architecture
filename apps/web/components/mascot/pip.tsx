@@ -55,10 +55,10 @@ const FACES: Record<Pose, ReactNode> = {
 FACES.wave = FACES.idle;
 
 const ARMS: Record<Pose, ReactNode> = {
-  idle: [arm(12, 84, 8, 13, 18), arm(108, 84, 8, 13, -18)],
-  wave: [arm(12, 84, 8, 13, 18), arm(110, 48, 8, 14, 32)],
-  cheer: [arm(10, 46, 8, 14, -30), arm(110, 46, 8, 14, 30)],
-  sad: [arm(14, 88, 8, 13, 8), arm(106, 88, 8, 13, -8)],
+  idle: <>{arm(12, 84, 8, 13, 18)}{arm(108, 84, 8, 13, -18)}</>,
+  wave: <>{arm(12, 84, 8, 13, 18)}{arm(110, 48, 8, 14, 32)}</>,
+  cheer: <>{arm(10, 46, 8, 14, -30)}{arm(110, 46, 8, 14, 30)}</>,
+  sad: <>{arm(14, 88, 8, 13, 8)}{arm(106, 88, 8, 13, -8)}</>,
 };
 
 /** Formla's character. Decoration only: it is hidden from screen readers and never carries a message. */
