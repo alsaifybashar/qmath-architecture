@@ -15,7 +15,7 @@ ADR-0037 makes it mandatory. The processing also meets several Art. 35 and IMY c
 | # | Processing | Purpose | Lawful basis (*proposed*) | Module |
 |---|---|---|---|---|
 | P1 | Account, sign-in, optional TOTP | Provide the service; secure access | Art. 6(1)(b) contract | profile, Supabase Auth |
-| P2 | Lessons, exercises, exams, progress | Provide the service | Art. 6(1)(b) | content, exams |
+| P2 | Lessons, exercises, exams, progress, the student's own notes and bookmarks in lessons | Provide the service | Art. 6(1)(b) | content, exams |
 | P3 | Learner model, recommendations, dashboard | Personalised practice (profiling, no legal effect) | Art. 6(1)(b); DPO to confirm (README §16 Q14) | adaptive |
 | P4 | Planner, habits, iCal feed | Study planning the student sets up | Art. 6(1)(b) | planner |
 | P5 | Points, achievements, weekly islands, focus sessions (start, end and chosen topic), daily goal; the old city until its tables are dropped | Motivation | Art. 6(1)(b) | gamification |
@@ -36,7 +36,7 @@ AI grading needs the tutor module, so it is off too: exam questions that need AI
 |---|---|---|---|
 | Identity and contact | Email, password hash, auth user ID, `qmathUserId`, TOTP factor | Supabase Auth; `profile.identity_map`, `profile.users` | No |
 | Preferences and consent | Locale, timezone, theme; consent ledger | `profile` | No |
-| Learning data | Lesson progress, exercise and exam attempts and answers, the questions of each exam and exercise as shown, scores | `content`, `exams`, Storage `exam-artifacts` | No; exam results of minors |
+| Learning data | Lesson progress, notes (free text) and bookmarks in lessons, exercise and exam attempts and answers, the questions of each exam and exercise as shown, scores | `content`, `exams`, Storage `exam-artifacts` | No; exam results of minors |
 | Learner profile | Per-skill mastery, dates of practice per topic and whether an exercise or the topic's part of an exam gave less than half of its points that date, exercises attempted with the time of the last wrong (less than half of the points) and the last right answer to each, recommendations, study habits | `adaptive`, `planner` | Profiling |
 | Gamification | Points with day and topics, achievements, weekly islands, focus sessions (when a student studied, minutes and chosen topic), daily goal; the old city until its tables are dropped | `gamification` | No |
 | Notifications | Inbox items, preferences, hashed suppressed addresses | `notifications`; Resend | No |
@@ -44,7 +44,7 @@ AI grading needs the tutor module, so it is off too: exam questions that need AI
 | Admin data | Admin roles; audit rows with truncated IP, action, target | `admin`; S3 Object Lock copy | No |
 | Technical data | IP addresses and user agents in platform logs; error reports | Vercel, Supabase, Sentry | No |
 
-No special-category data (Art. 9) is asked for. Free-text answers could contain any text a student types.
+No special-category data (Art. 9) is asked for. Free-text answers and lesson notes could contain any text a student types. A note is only for its student: Row-Level Security limits it to them, no page or tool shows it to other students or admins, and it never enters events, logs, error reports or analytics (README §5.2). The form asks for no personal data. Text that is not saved stays in the browser tab, and the browser can bring it back when it opens a closed tab or its last session again; signing out or another student's lesson page in that tab removes it (README §11.5).
 
 Events between modules carry IDs only (README §2). PostHog has no code yet, so no data goes there at launch (prelaunch EU-08).
 
@@ -55,7 +55,7 @@ From README §11.5, enforced as described in [`retention.md`](../../operations/r
 | Data | Period | Enforcement |
 |---|---|---|
 | Account and profile | Account lifetime; inactive 24 months → warning → erasure | Erasure flow. The date of last activity is recorded at sign-in and token refresh, at most once a day. The inactivity job is not built: accepted for launch with a dated task within 6 months (D-07) |
-| Learning data, learner profile, planner, islands, focus sessions, daily goal; the old city until its tables are dropped | Account lifetime (completed planner items 12 months) | Erasure handlers; module retention jobs |
+| Learning data (with lesson notes and bookmarks), learner profile, planner, islands, focus sessions, daily goal; the old city until its tables are dropped | Account lifetime (completed planner items 12 months) | Erasure handlers; module retention jobs |
 | Reminder pause / cancellation of an erasure request (IDs and times only) | Until the erasure or its cancellation / 35 days | Erasure and cancellation handlers; `planner-retention` |
 | Raw analytics and device signals | 30 days | `analytics-retention` |
 | Curated pseudonymous analytics | 24 months | `analytics-retention` |
