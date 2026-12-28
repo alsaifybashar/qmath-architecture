@@ -1749,7 +1749,6 @@ tasks:
     owns_paths:
       - packages/contracts/test/compat/cli.test.ts
       - packages/events/test/outbox.test.ts
-      - packages/contracts/src/events/**
       - supabase/migrations/*_content_question_difficulty.sql
       - supabase/tests/content/question_difficulty.test.sql
       - packages/modules/src/content/**
