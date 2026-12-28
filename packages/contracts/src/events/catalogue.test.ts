@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DETAIL_TYPES,
   MAX_DETAIL_BYTES,
+  SCHEMA_VERSION,
   eventCatalogue,
   eventFixtures,
   eventJsonSchemas,
@@ -216,6 +217,16 @@ describe('envelope', () => {
     }
   });
 
+  it('accepts an older schemaVersion of the publisher shape, keeps it, and rejects 0 and one above the current', () => {
+    const at = (schemaVersion: number) => ({ ...base(), meta: { ...base().meta, schemaVersion } });
+    const old = parseEventDetail('user.created', at(SCHEMA_VERSION - 1));
+    expect(old.success).toBe(true);
+    expect(old.data?.meta.schemaVersion).toBe(SCHEMA_VERSION - 1);
+    expect(parseEventDetail('user.created', at(SCHEMA_VERSION)).success).toBe(true);
+    for (const bad of [0, -1, 1.5, SCHEMA_VERSION + 1]) expect(parseEventDetail('user.created', at(bad)).success, String(bad)).toBe(false);
+    expect(parseEventDetail('user.created', { ...at(1), data: { ...base().data, extra: 1 } }).success).toBe(false);
+  });
+
   it('treats causationId and producer as optional', () => {
     const minimal = { ...base(), meta: without(without(base().meta, 'causationId'), 'producer') };
     expect(parseEventDetail('user.created', minimal).success).toBe(true);
@@ -223,7 +234,7 @@ describe('envelope', () => {
 
   it.each([
     ['tenantId other than b2c', (d: ReturnType<typeof base>) => ((d.meta as { tenantId: string }).tenantId = 'acme')],
-    ['unsupported schemaVersion', (d: ReturnType<typeof base>) => ((d.meta as { schemaVersion: number }).schemaVersion = 3)],
+    ['unsupported schemaVersion', (d: ReturnType<typeof base>) => ((d.meta as { schemaVersion: number }).schemaVersion = SCHEMA_VERSION + 1)],
     ['non-ULID eventId', (d: ReturnType<typeof base>) => (d.meta.eventId = 'not-a-ulid')],
     ['non-UTC occurredAt', (d: ReturnType<typeof base>) => (d.meta.occurredAt = '2026-12-01T10:00:00+01:00')],
     ['non-ULID userId', (d: ReturnType<typeof base>) => (d.data.userId = 'auth-sub-1234')],
