@@ -6,6 +6,8 @@ import { exerciseScope, keepDraft, saveLocal, unsentScope } from '../exams/answe
 import { idempotencyKey } from '../exams/api';
 import { examMessages } from '../exams/messages';
 import { enqueue } from '../lessons/save-queue';
+import { MAX_NOTE_CHARS } from '../notes/api';
+import { keepDraft as keepNote } from '../notes/drafts';
 import { save } from '../practice/practice-set';
 import { REVIEW } from '../practice/review-set';
 import { POLICY_VERSION, setConsent, syncConsent } from '../consent/consent';
@@ -58,6 +60,8 @@ describe('legal facts that must match the app', () => {
     save('U', 'C', 'T', { exerciseIds: [], results: {}, repeats: false });
     save('U', REVIEW, undefined, { exerciseIds: [], results: {}, repeats: false });
     await enqueue('L', 1);
+    vi.stubGlobal('sessionStorage', store);
+    keepNote('U', 'L', { text: 'n', version: null });
     const withId = keys.length;
     saveLocal(unsentScope('X'), {});
     for (const scope of ['start:X', 'submit:X']) idempotencyKey(scope, store);
@@ -74,6 +78,12 @@ describe('legal facts that must match the app', () => {
       for (const { key } of named) expect(keys.some((k) => longest(k)?.key === key) || tracking.includes(`'${key}'`), key).toBe(true);
       expect(longest('qm:exam:unsent:X')?.item).toContain(examMessages(locale).unsentClear);
     }
+  });
+
+  it('names the note length that the app allows', () => {
+    const grouped = (separator: string) => String(MAX_NOTE_CHARS).replace(/\B(?=(\d{3})+$)/g, separator);
+    expect(JSON.stringify(legalDocument('en', 'privacy'))).toContain(grouped(','));
+    expect(JSON.stringify(legalDocument('sv', 'privacy'))).toContain(grouped(' '));
   });
 
   it('promises no inactivity schedule and names no processor the app does not use', () => {
