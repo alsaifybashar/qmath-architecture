@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
+import { Pip } from '../../components/mascot/pip';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { clearLocal, loadLocal, unsentScope, type Draft } from './answers';
@@ -10,6 +11,7 @@ import { examsApi, type ApiResult, type ExamResult, type ExamResultItem, type Pr
 import { POLL_LIMIT_MS, pollDelay } from './clock';
 import { examMessages, problemText, type ExamMessages } from './messages';
 import { Explanation, Grade, ReviewProblem, StudentAnswer, findPractice, loadReview, toggleSolutions, type Review, type SolutionsState } from './review';
+import { focusContent, StateScreen } from './state-screen';
 import { Markdown } from './stem';
 import { WrongAnswers, isWrong } from './wrong-answers';
 
@@ -59,7 +61,7 @@ export function UnsentView({ items, unsent, onClear, m }: { items: ExamResultIte
 function UnsentAnswers({ attemptId, items, m }: { attemptId: string; items: ExamResultItem[]; m: ExamMessages }) {
   const scope = unsentScope(attemptId);
   const [unsent, setUnsent] = useState(() => loadLocal(scope));
-  return <UnsentView items={items} unsent={unsent} m={m} onClear={() => (clearLocal(scope), setUnsent({}))} />;
+  return <UnsentView items={items} unsent={unsent} m={m} onClear={() => (clearLocal(scope), focusContent(), setUnsent({}))} />;
 }
 
 /** The page of practice on the course of this exam, once it is found. The result never waits for it. */
@@ -172,10 +174,10 @@ export function SolutionsView({ locale, attemptId, items, m, state, onToggle, mi
     <>
       {/* A question can have a maximum of 0 points, which says nothing about the answer. */}
       {items.length > 0 && items.every((i) => i.status === 'GRADED' && i.maxScore && !isWrong(i)) ? <p className="qm-exam-onscreen">{m.allRight}</p> : null}
-      <p className={mistakes || practice ? 'qm-actions qm-exam-actions' : undefined}>
+      <p className="qm-actions qm-exam-actions">
         {mistakes}
         {/* aria-disabled, not disabled: the button keeps the keyboard focus while the solutions load. */}
-        <button type="button" aria-expanded={open} aria-disabled={busy} onClick={onToggle}>
+        <button type="button" className={mistakes || open ? undefined : 'qm-button'} aria-expanded={open} aria-disabled={busy} onClick={onToggle}>
           {open ? m.hideSolutions : m.showSolutions}
         </button>
         {practice}
@@ -195,7 +197,7 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
   /** Why the last update failed, while the result before it stays on the page. */
   const [failed, setFailed] = useState<Problem>();
   const [run, setRun] = useState(0);
-  const refresh = useCallback(() => (setGaveUp(false), setRun((n) => n + 1)), []);
+  const refresh = useCallback(() => (focusContent(), setGaveUp(false), setRun((n) => n + 1)), []);
 
   useEffect(() => {
     let live = true;
@@ -221,49 +223,65 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
   }, [attemptId, run]);
 
   const back = (
-    <p>
+    <p className="qm-exam-back">
       <a href={`/${locale}/exams`}>{m.backToExams}</a>
     </p>
   );
-  if (result === undefined) return <p role="status">{m.loading}</p>;
+  // One region from the first load on, so that a screen reader hears the score when it comes.
+  if (result === undefined) return <div className="qm-exam-result"><div key="outcome" aria-live="polite">{m.loading}</div></div>;
   if (!result.ok && result.problem.status === 401) return <SignInPrompt locale={locale} />;
   if (!result.ok) {
     const notSubmitted = result.problem.status === 409;
     return (
-      <>
+      <div className="qm-exam-result">
         {back}
-        <div role="alert" className="qm-notice">
-          <p>{notSubmitted ? m.notSubmitted : problemText(m, locale, result.problem)}</p>
-          {notSubmitted ? <a href={`/${locale}/exams/${encodeURIComponent(attemptId)}`}>{m.backToExam}</a> : null}
+        <StateScreen role="alert" pose={notSubmitted ? 'idle' : 'sad'} text={notSubmitted ? m.notSubmitted : problemText(m, locale, result.problem)}>
+          {notSubmitted ? <a className="qm-button" href={`/${locale}/exams/${encodeURIComponent(attemptId)}`}>{m.backToExam}</a> : null}
           {gaveUp ? (
-            <button type="button" onClick={refresh}>
+            <button type="button" className="qm-button" onClick={refresh}>
               {m.refresh}
             </button>
           ) : null}
-        </div>
-      </>
+        </StateScreen>
+      </div>
     );
   }
   const r = result.body;
+  // A maximum of 0 means that nothing could be graded: no total, and not a fail either.
+  const scored = r.score !== undefined && r.maxScore ? { score: r.score, max: r.maxScore } : undefined;
+  const grading = r.gradingStatus !== 'COMPLETE';
   return (
-    <>
+    <div className="qm-exam-result">
       {back}
       {r.mode === 'adaptive' ? (
-        <>
+        <div className="qm-exam-practice-note">
           <h2>{m.practiceResultHeading}</h2>
           <p>{m.practiceNote}</p>
-        </>
-      ) : null}
-      <UnsentAnswers attemptId={attemptId} items={r.items} m={m} />
-      {/* A maximum of 0 means that nothing could be graded: no total, and not a fail either. */}
-      {r.score !== undefined && r.maxScore ? (
-        <div className="qm-card qm-exam-summary" data-passed={r.passed}>
-          <p className="qm-exam-total">{m.total(r.score, r.maxScore)}</p>
-          <progress value={r.score} max={r.maxScore} aria-label={m.total(r.score, r.maxScore)} />
-          {r.passed === undefined ? null : <p>{r.passed ? m.passed : m.failed}</p>}
         </div>
       ) : null}
-      {r.gradingStatus === 'COMPLETE' ? null : (
+      <UnsentAnswers attemptId={attemptId} items={r.items} m={m} />
+      <div key="outcome" aria-live="polite">
+        {scored || grading ? (
+          <div className="qm-exam-summary" data-passed={r.passed}>
+            <Pip pose={r.passed ? 'cheer' : 'idle'} />
+            {scored ? (
+              <>
+                {r.passed === undefined ? null : (
+                  <p className="qm-exam-verdict">
+                    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 22 22">
+                      <path d={r.passed ? 'M5 11.5l4 4 8-9' : 'M11 4v9m0 3.5v1.5'} />
+                    </svg>
+                    <span>{r.passed ? m.passed : m.failed}</span>
+                  </p>
+                )}
+                <p className="qm-exam-total">{m.total(scored.score, scored.max)}</p>
+                <progress value={scored.score} max={scored.max} aria-label={m.total(scored.score, scored.max)} />
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {grading ? (
         <div role="status" className="qm-notice">
           <p>{!gaveUp ? m.stillGrading : failed ? problemText(m, locale, failed) : m.gradingGaveUp}</p>
           {failed && !gaveUp ? <p>{failed.code === 'MAINTENANCE' ? problemText(m, locale, failed) : m.updateFailed}</p> : null}
@@ -273,8 +291,8 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
             </button>
           ) : null}
         </div>
-      )}
-      <Solutions locale={locale} attemptId={attemptId} items={r.items} complete={r.gradingStatus === 'COMPLETE'} m={m} />
-    </>
+      ) : null}
+      <Solutions locale={locale} attemptId={attemptId} items={r.items} complete={!grading} m={m} />
+    </div>
   );
 }

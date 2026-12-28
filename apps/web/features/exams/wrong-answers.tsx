@@ -66,7 +66,7 @@ export function WrongAnswers({ items, review, practice, m, onClose }: Props) {
         ) : (
           <>
             <p>{m.tryAgain}</p>
-            <button type="button" onClick={() => setView({ ...view, solved: true })}>
+            <button type="button" className="qm-button" onClick={() => setView({ ...view, solved: true })}>
               {m.showSolution}
             </button>
           </>
@@ -77,7 +77,7 @@ export function WrongAnswers({ items, review, practice, m, onClose }: Props) {
               <button type="button" disabled={n === 0} onClick={() => go(-1)}>
                 {m.previous}
               </button>
-              <button type="button" disabled={n === wrong.length - 1} onClick={() => go(1)}>
+              <button type="button" className={view.solved ? 'qm-button' : undefined} disabled={n === wrong.length - 1} onClick={() => go(1)}>
                 {m.next}
               </button>
             </>
