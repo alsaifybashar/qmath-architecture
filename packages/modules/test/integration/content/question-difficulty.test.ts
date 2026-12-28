@@ -14,7 +14,7 @@ const fixed = { type: 'numeric' as const, stem: both('Compute 2 + 2.'), answerKe
 
 describe.skipIf(url === undefined)('difficulty of an exercise (LRN-57)', () => {
   it('is saved with each version, goes into the event of an exercise only, and never into a bundle or a pack', async () => {
-    const { db, rollback } = await rolledBackContentDb(url as string);
+    const { db, owner, rollback } = await rolledBackContentDb(url as string);
     try {
       const author: AdminIdentity = { adminId: ulid(), groups: ['cms-editor'] };
       const approver: AdminIdentity = { adminId: ulid(), groups: ['cms-reviewer'] };
@@ -29,8 +29,9 @@ describe.skipIf(url === undefined)('difficulty of an exercise (LRN-57)', () => {
         purge: async () => undefined,
       });
       const event = async (itemId: string) => {
-        const { rows } = await db.run({ kind: 'system' }, (tx) =>
-          tx.query<{ data: Record<string, unknown> }>(`select envelope -> 'data' as data from content.outbox where detail_type = 'content.published' and envelope -> 'data' ->> 'itemId' = $1`, [itemId]),
+        const { rows } = await owner.query<{ data: Record<string, unknown> }>(
+          `select envelope -> 'data' as data from content.outbox where detail_type = 'content.published' and envelope -> 'data' ->> 'itemId' = $1`,
+          [itemId],
         );
         expect(rows).toHaveLength(1);
         return rows[0]?.data;
@@ -52,7 +53,7 @@ describe.skipIf(url === undefined)('difficulty of an exercise (LRN-57)', () => {
       expect(await event(plain.questionId)).not.toHaveProperty('difficulty');
       expect(stored.join()).not.toContain('difficulty');
       // What students are given of an exercise comes from its version body and the exam source: neither has the level.
-      const { rows } = await db.run({ kind: 'system' }, (tx) => tx.query<{ body: unknown }>('select body from content.item_versions where item_id = $1 and version = 1 and locale = $2', [hard.questionId, 'en']));
+      const { rows } = await owner.query<{ body: unknown }>('select body from content.item_versions where item_id = $1 and version = 1 and locale = $2', [hard.questionId, 'en']);
       expect(JSON.stringify(toExercise({ exercise_id: hard.questionId, body: rows[0]?.body }))).not.toContain('difficulty');
       expect(JSON.stringify(await createExamContentSource(db).question(hard.questionId, 1))).not.toContain('difficulty');
 
