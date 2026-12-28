@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Locale } from '../../i18n/config';
 import { examsApi, type ExamPage } from './api';
 import type { ExamMessages } from './messages';
+import { focusContent } from './state-screen';
 
 /**
  * The student's attempts, newest first. An attempt whose time ran out is listed as ACTIVE until the auto-submit job
@@ -20,6 +21,7 @@ export function Attempts({ items, titles, locale, m, ref }: { ref?: Ref<HTMLULis
         return (
           <li key={a.attemptId}>
             <strong>{title}</strong>
+            {a.status === 'ACTIVE' ? <span className="qm-exam-practice">{m.inProgress}</span> : null}
             {a.mode === 'adaptive' ? <span className="qm-exam-practice">{m.practiceLabel}</span> : null}
             <time dateTime={a.startedAt}>{started}</time>
             <a className={a.status === 'ACTIVE' ? 'qm-button' : undefined} href={`/${locale}/exams/${encodeURIComponent(a.attemptId)}${a.status === 'ACTIVE' ? '' : '/result'}`} aria-label={`${label}: ${title}, ${a.mode === 'adaptive' ? `${m.practiceLabel}, ` : ''}${started}`}>
@@ -47,9 +49,13 @@ export function ExamHistory({ locale, titles, m, children }: { locale: Locale; t
   // The first row a click added: the focus goes there, because the button can disappear with the last page.
   const added = useRef<number>(undefined);
   useEffect(() => {
+    if (added.current === undefined) return;
     const rows = list.current?.children;
-    if (added.current !== undefined) (rows?.[added.current] ?? rows?.[rows.length - 1])?.querySelector('a')?.focus();
-  }, [items]);
+    const row = rows?.[added.current] ?? rows?.[rows.length - 1];
+    if (row) row.querySelector('a')?.focus();
+    // No finished exam and no further page: the whole section is gone.
+    else if (!cursor) focusContent();
+  }, [items, cursor]);
 
   async function load(after?: string) {
     setLoading(true);

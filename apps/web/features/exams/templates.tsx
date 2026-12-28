@@ -23,7 +23,7 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
 
   async function retry() {
     const again = await examsApi.templates();
-    if (again.ok) focusContent();
+    if (again.ok || again.problem.status === 401) focusContent();
     setTemplates(again);
   }
 

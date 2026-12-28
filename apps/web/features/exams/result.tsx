@@ -243,6 +243,7 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
             </button>
           ) : null}
         </StateScreen>
+        <div key="outcome" aria-live="polite" />
       </div>
     );
   }
