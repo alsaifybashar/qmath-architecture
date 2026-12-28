@@ -86,6 +86,7 @@
 .qm-note button[type='submit'] {
   border-color: var(--qm-border);
   background: var(--qm-surface);
+  box-shadow: 0 4px 0 var(--qm-hairline);
   color: var(--qm-text);
 }
 

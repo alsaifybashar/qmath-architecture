@@ -1,8 +1,7 @@
 import { notFound } from 'next/navigation';
 import { pageMetadata } from '../../../../components/shell/page-metadata';
 import '../../../../features/account/account.css';
-import { cookies } from 'next/headers';
-import { THEMES, THEME_COOKIE, parseTheme } from '../../../../design/theme';
+import { THEMES } from '../../../../design/theme';
 import { LOCALES, isLocale } from '../../../../i18n/config';
 import { GET as listExports } from '../../../api/profile/v1/me/exports/route';
 import { GET as getMe } from '../../../api/profile/v1/me/route';
@@ -11,6 +10,7 @@ import { DataExport } from '../../../../features/account/data-export';
 import type { ExportPage } from '../../../../features/account/exports';
 import { ActionForm, TotpSetup } from '../../../../features/account/forms';
 import { accountMessages } from '../../../../features/account/messages';
+import { shownTheme } from '../../../../features/account/profile-theme';
 import { NotificationSettings } from '../../../../features/account/notifications';
 import { ForgetOnSubmit, SignOut } from '../../../../features/account/sign-out';
 import { accountPath, callRoute, requireSignedIn, sessionClient } from '../../../../features/account/session';
@@ -31,7 +31,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const value = (key: string) => (typeof profile?.[key] === 'string' ? profile[key] : undefined);
   const timezone = value('timezone') ?? 'Europe/Stockholm';
   const zones = Intl.supportedValuesOf('timeZone');
-  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+  const theme = await shownTheme();
   const totp = factors?.totp.find((f) => f.status === 'verified');
   const localeField = <input type="hidden" name="locale" value={locale} />;
 
@@ -44,10 +44,11 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
         {profile === undefined ? (
           <p role="status">{m.results[me.status === 503 ? 'unavailable' : 'failed']}</p>
         ) : (
-          <ActionForm action={saveProfile} submit={m.save} results={m.results} initial={saved === '1' ? { result: 'saved' } : {}}>
+          <ActionForm keepValues action={saveProfile} submit={m.save} results={m.results} initial={saved === '1' ? { result: 'saved' } : {}}>
             {localeField}
             <label htmlFor="displayName">{m.displayName}</label>
-            <input id="displayName" name="displayName" maxLength={80} autoComplete="nickname" defaultValue={value('displayName')} />
+            {/* A stored name can be changed, not removed: the API keeps it when none is sent. */}
+            <input id="displayName" name="displayName" maxLength={80} autoComplete="nickname" defaultValue={value('displayName')} required={value('displayName') !== undefined} pattern=".*\S.*" />
             <label htmlFor="language">{m.language}</label>
             <select id="language" name="language" defaultValue={value('locale') ?? locale}>
               {LOCALES.map((l) => (

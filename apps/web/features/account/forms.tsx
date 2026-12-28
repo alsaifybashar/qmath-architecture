@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, type ReactNode } from 'react';
+import { startTransition, useActionState, type ReactNode } from 'react';
 import { enrolTotp, verifyTotp, type ActionState, type TotpEnrolment } from './actions';
 import type { Locale } from '../../i18n/config';
 import type { AccountMessages } from './messages';
@@ -13,6 +13,7 @@ export function ActionForm({
   submit,
   results,
   initial = {},
+  keepValues = false,
   children,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
@@ -20,14 +21,27 @@ export function ActionForm({
   results: AccountMessages['results'];
   /** An outcome to show from the start, when the action ended in a redirect to this form. */
   initial?: ActionState;
+  /** For saved settings. React resets a form after its action, and a select goes back to the value it was first drawn with. */
+  keepValues?: boolean;
   children?: ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(action, initial);
   const { result } = state;
   return (
-    <form action={formAction} className="qm-form">
+    <form
+      action={formAction}
+      className="qm-form"
+      onSubmit={(e) => {
+        if (!pending && !keepValues) return;
+        e.preventDefault();
+        if (pending) return;
+        const values = new FormData(e.currentTarget);
+        startTransition(() => formAction(values));
+      }}
+    >
       {children}
-      <button type="submit" disabled={pending}>
+      {/* Not `disabled`: that would drop the focus. */}
+      <button type="submit" aria-disabled={pending}>
         {submit}
       </button>
       {result === undefined ? null : (
@@ -44,8 +58,8 @@ export function TotpSetup({ locale, next, m }: { locale: Locale; next: string; m
   const [enrolment, enrol, enrolling] = useActionState<TotpEnrolment>(() => enrolTotp(locale), {});
   if (enrolment.factorId === undefined) {
     return (
-      <form action={enrol} className="qm-form">
-        <button type="submit" disabled={enrolling}>
+      <form action={enrol} className="qm-form" onSubmit={(e) => enrolling && e.preventDefault()}>
+        <button type="submit" aria-disabled={enrolling}>
           {m.totpStart}
         </button>
         {enrolment.failed === true ? <p role="alert">{m.results.failed}</p> : null}

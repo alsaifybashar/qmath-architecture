@@ -93,9 +93,9 @@ export function DataExport({
   const { result } = state;
   return (
     <>
-      <form action={formAction} className="qm-form">
+      <form action={formAction} className="qm-form" onSubmit={(e) => pending && e.preventDefault()}>
         <input type="hidden" name="locale" value={locale} />
-        <button type="submit" disabled={pending}>
+        <button type="submit" aria-disabled={pending}>
           {m.exportRequest}
         </button>
         {result === undefined ? null : <p role={result === 'exportRequested' ? 'status' : 'alert'}>{m.results[result]}</p>}

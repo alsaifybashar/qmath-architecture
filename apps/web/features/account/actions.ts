@@ -1,13 +1,15 @@
 'use server';
 
 import { safeNextPath } from '@qmath/authz';
-import { cookies, headers } from 'next/headers';
+import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { POST as postExport } from '../../app/api/profile/v1/me/exports/route';
 import { DELETE as deleteMe, PATCH as patchMe } from '../../app/api/profile/v1/me/route';
-import { THEMES, THEME_COOKIE } from '../../design/theme';
+import { THEMES } from '../../design/theme';
 import { isLocale, type Locale } from '../../i18n/config';
 import type { ResultKey } from './messages';
+import { applySavedTheme, setThemeCookie, shownTheme } from './profile-theme';
 import { enabledProviders } from './providers';
 import { accountPath, callRoute, formLocale, homePath, mailLink, mfaPath, requireSignedIn, sessionClient, signInPath } from './session';
 
@@ -40,6 +42,7 @@ export async function signInWithPassword(_: ActionState, formData: FormData): Pr
   const locale = formLocale(formData);
   const { error } = await (await sessionClient()).auth.signInWithPassword({ email: text(formData, 'email'), password: String(formData.get('password') ?? '') });
   if (error !== null) return { result: 'signInFailed' };
+  await applySavedTheme();
   redirect(mfaPath(locale, text(formData, 'next')));
 }
 
@@ -131,7 +134,9 @@ export async function saveProfile(_: ActionState, formData: FormData): Promise<A
   await requireSignedIn(locale);
   const displayName = text(formData, 'displayName');
   const language = text(formData, 'language');
-  const theme = THEMES.find((t) => t === text(formData, 'theme'));
+  // The form shows this browser's theme, which can differ from the stored one: only a changed choice is the student's.
+  const shown = await shownTheme();
+  const theme = THEMES.find((t) => t === text(formData, 'theme') && t !== shown);
   const update = {
     ...(displayName === '' ? {} : { displayName }),
     locale: language,
@@ -140,8 +145,9 @@ export async function saveProfile(_: ActionState, formData: FormData): Promise<A
   };
   const { status } = await callRoute(patchMe, 'PATCH', '/api/profile/v1/me', update);
   if (status !== 200) return failure(status);
-  if (theme !== undefined) (await cookies()).set(THEME_COOKIE, theme, { path: '/', maxAge: 31_536_000, sameSite: 'lax', secure: true });
+  if (theme !== undefined) await setThemeCookie(theme);
   if (isLocale(language) && language !== locale) redirect(`${accountPath(language)}?saved=1`);
+  revalidatePath(accountPath(locale));
   return { result: 'saved' };
 }
 

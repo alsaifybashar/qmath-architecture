@@ -31,7 +31,7 @@ const press = (name: string) => act(() => void button(name)?.click());
 
 describe('TryQuestion', () => {
   it('cannot be checked before an answer is chosen', () => {
-    expect(button(m.check)?.disabled).toBe(true);
+    expect(button(m.check)?.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('says why and keeps the solution closed after a wrong answer, and does not offer sign-up', () => {
@@ -44,10 +44,17 @@ describe('TryQuestion', () => {
     expect(host.textContent).toContain(m.solution + ':');
   });
 
+  it('keeps the focus on the button after a wrong answer', () => {
+    pick('6');
+    act(() => button(m.check)?.focus());
+    press(m.check);
+    expect(document.activeElement).toBe(button(m.check));
+  });
+
   it('asks for a different answer before checking again', () => {
     pick('6');
     press(m.check);
-    expect(button(m.check)?.disabled).toBe(true);
+    expect(button(m.check)?.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('lets a wrong answer be changed and checked again', () => {

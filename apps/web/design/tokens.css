@@ -197,7 +197,7 @@ button,
 }
 
 button:active:where(:not(:disabled, [aria-disabled='true'])),
-.qm-button:active {
+.qm-button:active:where(:not(:disabled, [aria-disabled='true'])) {
   transform: translateY(4px);
   box-shadow: none;
 }
@@ -214,8 +214,8 @@ button[type='submit'],
   color: var(--qm-primary-text);
 }
 
-button[type='submit']:hover:where(:not(:disabled)),
-.qm-button:hover {
+button[type='submit']:hover:where(:not(:disabled, [aria-disabled='true'])),
+.qm-button:hover:where(:not(:disabled, [aria-disabled='true'])) {
   background: var(--qm-primary);
   color: var(--qm-primary-text);
   filter: brightness(1.06);
@@ -258,15 +258,11 @@ button[aria-disabled='true'] {
   align-items: center;
 }
 
-.qm-card,
-.qm-app-nav ul {
-  border: 2px solid var(--qm-hairline);
-  background: var(--qm-bg);
-}
-
 .qm-card {
   padding: clamp(1.25rem, 2vw, 1.5rem);
+  border: 2px solid var(--qm-hairline);
   border-radius: var(--qm-radius-lg);
+  background: var(--qm-bg);
 }
 
 .qm-card h2 {
