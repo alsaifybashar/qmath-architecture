@@ -99,6 +99,26 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
     }
   });
 
+  it('runs a practice exam (mode adaptive) with the normal draw when no reader is wired, and counts it in no exam result', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await seedExam(owner);
+      const api = examsApi(dbFor('exams'), NOW_MS);
+      const a = await signIn(owner, NOW_MS, 'exm10-practice');
+      const t = a.token();
+      const started = await call(api.startExam, '/exams', { token: t, key: id(110), body: { ...START, mode: 'adaptive' } });
+      expect(contractErrors('ExamStarted', started.body)).toEqual([]);
+      expect(started.body).toMatchObject({ weakTopicsUnavailable: true });
+      const { attemptId } = started.body as Started;
+      expect((await owner.query('select mode from exams.attempts where attempt_id = $1', [attemptId])).rows).toEqual([{ mode: 'adaptive' }]);
+      await call(api.submitExam, `/exams/${attemptId}/submit`, { token: t, key: id(111), params: { attemptId } });
+      expect(await outbox(owner, 'exam.graded', a.uid)).toEqual([]);
+      expect((await outbox(owner, 'exam.submitted', a.uid)).length).toBe(1);
+    } finally {
+      await rollback();
+    }
+  });
+
   it('never lets an answer typed earlier replace a newer one, whichever arrives last', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {

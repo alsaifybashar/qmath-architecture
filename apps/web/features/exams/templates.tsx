@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamTemplate } from './api';
+import { examsApi, forgetKeyOn, idempotencyKey, rememberNormalDraw, type ApiResult, type ExamTemplate } from './api';
 import { ExamHistory } from './history';
 import { examMessages, problemText } from './messages';
 import { useReloadOnRestore } from './use-reload-on-restore';
@@ -20,17 +20,20 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
   useEffect(load, []);
   useReloadOnRestore();
 
-  async function start({ templateId, title, durationSec }: ExamTemplate) {
-    if (!window.confirm(m.confirmStart(title, Math.round(durationSec / 60)))) return;
-    setStarting(templateId);
+  async function start({ templateId, title, durationSec }: ExamTemplate, mode: 'timed' | 'adaptive' = 'timed') {
+    const minutes = Math.round(durationSec / 60);
+    if (!window.confirm(mode === 'adaptive' ? m.confirmPractice(title, minutes) : m.confirmStart(title, minutes))) return;
+    const scope = mode === 'adaptive' ? `practice:${templateId}` : `start:${templateId}`;
+    setStarting(`${mode}:${templateId}`);
     setError(undefined);
-    const started = await examsApi.start(templateId, idempotencyKey(`start:${templateId}`));
+    const started = await examsApi.start(templateId, idempotencyKey(scope), mode);
     if (started.ok) {
-      sessionStorage.removeItem(`qm:idem:start:${templateId}`);
+      sessionStorage.removeItem(`qm:idem:${scope}`);
+      if (started.body.weakTopicsUnavailable) rememberNormalDraw(started.body.attemptId);
       window.location.assign(`/${locale}/exams/${encodeURIComponent(started.body.attemptId)}`);
       return;
     }
-    forgetKeyOn(`start:${templateId}`, started.problem);
+    forgetKeyOn(scope, started.problem);
     setStarting(undefined);
     setError(problemText(m, locale, started.problem));
   }
@@ -63,9 +66,14 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
               {[m.minutes(Math.round(t.durationSec / 60)), m.questions(t.questionCount), ...(t.passRatio === undefined ? [] : [m.passMark(Math.round(t.passRatio * 100))])].join(' · ')}
               {t.premium && billing ? <span className="qm-badge"> {m.premium}</span> : null}
             </p>
-            <button type="button" className="qm-button" onClick={() => void start(t)} disabled={starting !== undefined}>
-              {starting === t.templateId ? m.starting : m.start}
-            </button>
+            <div className="qm-actions">
+              <button type="button" className="qm-button" onClick={() => void start(t)} disabled={starting !== undefined}>
+                {starting === `timed:${t.templateId}` ? m.starting : m.start}
+              </button>
+              <button type="button" className="qm-button qm-button-secondary" onClick={() => void start(t, 'adaptive')} disabled={starting !== undefined}>
+                {starting === `adaptive:${t.templateId}` ? m.starting : m.practice}
+              </button>
+            </div>
           </li>
         ))}
       </ul>

@@ -33,6 +33,9 @@ describe.skipIf(url === undefined)('finalizeAttempt against Postgres as qm_exams
         await client.query(`insert into exams.attempt_items (attempt_id, question_id, user_id, question_version, position, max_score, status, score)
           values ($1, $2, $3, 1, 0, 2, 'GRADED', 2), ($1, $4, $3, 1, 1, 2, 'PENDING_SYMBOLIC', null)`, [attempt, Q[0], USER, Q[1]]);
       }
+      // A practice attempt before them is not an earlier exam: attemptNo stays 2.
+      await client.query(`insert into exams.attempts (attempt_id, user_id, template_id, mode, status, seed, deadline, submitted_at, created_at)
+        values ('01JTESTEXAMSGRADEDA0000003', $1, $2, 'adaptive', 'SUBMITTED', 1, now(), now(), now() - interval '70 minutes')`, [USER, TEMPLATE]);
       await client.query('set local role qm_exams');
       const attempt = ATTEMPTS[1] as string;
 

@@ -41,7 +41,14 @@ export function parseSelection(input: unknown): Selection {
  * Draws `count` questions from the candidates, in a seeded random order. Candidates are sorted by ID first, so the
  * draw depends only on the seed and the pool, never on the order Postgres returned rows in.
  */
-export function drawExam(candidates: readonly Candidate[], selection: Selection, count: number, seed: string | bigint): DrawnItem[] {
+export function drawExam(
+  candidates: readonly Candidate[],
+  selection: Selection,
+  count: number,
+  seed: string | bigint,
+  /** Practice, weakest first: questions of the first topic come first, then those of the next, then the rest, each in the seeded order. */
+  leadTopics: readonly string[] = [],
+): DrawnItem[] {
   const topics = selection.topicIds && new Set(selection.topicIds);
   const pool = candidates
     .filter((c) => !selection.types || selection.types.includes(c.type))
@@ -50,7 +57,10 @@ export function drawExam(candidates: readonly Candidate[], selection: Selection,
   if (pool.length < count) {
     throw problems.conflict({ detail: `The template needs ${count} published questions; ${pool.length} are available.` });
   }
-  return shuffle(pool, seededRandom(seed))
+  // Stable sort: by the weakest lead topic a question covers (the list is weakest first), then the seeded order.
+  const rank = (c: Candidate) => Math.min(...c.topicIds.map((t) => leadTopics.indexOf(t) + 1 || Infinity));
+  const ordered = shuffle(pool, seededRandom(seed)).sort((a, b) => (rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0));
+  return ordered
     .slice(0, count)
     .map((c, position) => ({ questionId: c.questionId, questionVersion: c.version, position }));
 }
