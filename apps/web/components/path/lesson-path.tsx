@@ -1,5 +1,5 @@
 import { lessonMessages } from '../../features/lessons/messages';
-import { courseHref, lessonHref, type Outline, type OutlineLesson } from '../../features/lessons/bundles';
+import { courseHref, coursesHref, lessonHref, practiceHref, type Outline, type OutlineLesson } from '../../features/lessons/bundles';
 import type { DoneLessons } from '../../features/lessons/progress';
 import type { Locale } from '../../i18n/config';
 import { Pip } from '../mascot/pip';
@@ -27,7 +27,9 @@ export function LessonPath({ outline, done, current, locale }: PathProps) {
   const m = pathMessages(locale);
   const lm = lessonMessages(locale);
   const chapters = outline.chapters.filter((c) => c.lessons.length > 0);
-  const at = current === undefined ? (done ? chapters.length - 1 : 0) : chapters.findIndex((c) => c.lessons.some((l) => l.lessonId === current));
+  const practice = useShown('adaptive');
+  const left = chapters.findIndex((c) => c.lessons.some((l) => (current === undefined ? !done?.has(l.lessonId) : l.lessonId === current)));
+  const at = left === -1 ? chapters.length - 1 : left;
   const chapter = chapters[at];
   if (!chapter) return null;
   const next = chapters[at + 1];
@@ -45,6 +47,21 @@ export function LessonPath({ outline, done, current, locale }: PathProps) {
         <a href={courseHref(locale, outline.courseId)}>{m.allLessons}</a>
       </div>
       {done ? null : <p className="qm-path-note">{m.progressDown}</p>}
+      {done && current === undefined && left !== -1 ? (
+        <div className="qm-path-note">
+          <p>{m.blocked}</p>
+          <p className="qm-actions">
+            {practice ? (
+              <a className="qm-button qm-button-secondary" href={practiceHref(locale, outline.courseId)}>
+                {lm.practise}
+              </a>
+            ) : null}
+            <a className="qm-button qm-button-secondary" href={coursesHref(locale)}>
+              {m.toCourses}
+            </a>
+          </p>
+        </div>
+      ) : null}
       <Nodes lessons={chapter.lessons} label="qm-path" {...nodes} />
       {next ? (
         <>
@@ -62,7 +79,8 @@ function Nodes({ lessons, label, done, current, locale, courseId }: Omit<PathPro
   const m = pathMessages(locale);
   const billing = useShown('billing');
   return (
-    <ol className="qm-path-nodes" aria-labelledby={label}>
+    // Safari drops the list without its markers, unless the role says it.
+    <ol role="list" className="qm-path-nodes" aria-labelledby={label}>
       {lessons.map((l) => {
         const state = l.lessonId === current ? 'current' : done?.has(l.lessonId) ? 'done' : 'open';
         return (

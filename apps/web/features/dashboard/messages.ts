@@ -43,7 +43,6 @@ export interface DashboardMessages {
   avgSession: string;
   streak: (longest: number) => string;
   streakNow: (days: number) => string;
-  changeGoal: string;
   days: (n: number) => string;
   loading: string;
   hidden: string;
@@ -57,7 +56,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     findingNext: 'Finding your next step…',
     laterFailed: 'The reminder was not saved. Try again.',
     laterSignedOut: 'Your session has ended, so the reminder was not saved. Sign in and try again.',
-    noRecommendation: 'Choose a course to study next.',
+    noRecommendation: 'Pick any lesson in the courses.',
     toCourses: 'See the courses',
     nextLesson: (title) => `Next lesson: ${title}`,
     allDone: 'You have done every lesson. Test yourself with an exam.',
@@ -89,8 +88,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     activeDays: 'Active days in the last 30',
     avgSession: 'Average session',
     streak: (l) => `Streak, longest ${l}`,
-    streakNow: (n) => `${n}-day streak`,
-    changeGoal: 'Change goal',
+    streakNow: (n) => (n === 0 ? 'Start a streak today' : `${n}-day streak`),
     days: (n) => (n === 1 ? 'day' : 'days'),
     loading: 'Loading your dashboard…',
     hidden: 'Your dashboard is not available right now. Lessons and exams work as usual.',
@@ -102,7 +100,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     findingNext: 'Letar upp ditt nästa steg…',
     laterFailed: 'Påminnelsen sparades inte. Försök igen.',
     laterSignedOut: 'Din session har gått ut, så påminnelsen sparades inte. Logga in och försök igen.',
-    noRecommendation: 'Välj en kurs att plugga härnäst.',
+    noRecommendation: 'Välj en lektion i kurserna.',
     toCourses: 'Se kurserna',
     nextLesson: (title) => `Nästa lektion: ${title}`,
     allDone: 'Du är klar med alla lektioner. Testa dig med ett prov.',
@@ -134,8 +132,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     activeDays: 'Aktiva dagar av de senaste 30',
     avgSession: 'Snitt per pass',
     streak: (l) => `Svit, längsta ${l}`,
-    streakNow: (n) => (n === 1 ? '1 dag i svit' : `${n} dagar i svit`),
-    changeGoal: 'Ändra mål',
+    streakNow: (n) => (n === 0 ? 'Börja en svit i dag' : n === 1 ? '1 dag i svit' : `${n} dagar i svit`),
     days: (n) => (n === 1 ? 'dag' : 'dagar'),
     loading: 'Laddar din översikt…',
     hidden: 'Översikten är inte tillgänglig just nu. Lektioner och prov fungerar som vanligt.',

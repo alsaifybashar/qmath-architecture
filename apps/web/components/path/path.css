@@ -309,3 +309,7 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+.qm-path-note > p:first-child {
+  margin-top: 0;
+}

@@ -151,6 +151,42 @@ describe('"Study next" on the loaded dashboard', () => {
     expect(await offers(6_000)).toEqual([expected]);
   });
 
+  describe('the path when the progress', () => {
+    const lessons = () => [...document.querySelectorAll('.qm-path ol a')].map((a) => a.textContent?.trim());
+    const base = { '/dashboard': { body: empty }, 'outline.json': { body: outline('L1', 'L2') } };
+
+    it('never answers: shows the lessons unmarked within 3 s', async () => {
+      await show({ ...base, '/progress/courses/C': { hangs: true } });
+      await after(3_000);
+      expect(lessons()).toEqual(['Title L1', 'Title L2']);
+    });
+
+    it('never answers, with several courses: links to them within 3 s', async () => {
+      const courses = ['C', 'D'].map((courseId) => ({ courseId, title: courseId }));
+      await show({ ...base, 'catalog.json': { body: { locale: 'en', courses } }, '/content/v1/progress': { hangs: true } });
+      await after(3_000);
+      expect([...document.querySelectorAll('.qm-path-choose a')].map((a) => a.getAttribute('href'))).toEqual(['/en/courses/C', '/en/courses/D']);
+    });
+
+    it('comes late: marks the lessons then', async () => {
+      await show({ ...base, '/progress/courses/C': { body: { lessons: [{ lessonId: 'L1', status: 'completed' }] }, ms: 4_000 } });
+      await after(3_000);
+      expect(document.querySelector('[aria-current=step]')).toBeNull();
+      await after(1_500);
+      expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
+    });
+
+    it('waits for the config, so that maintenance does not load it twice', async () => {
+      answers = { 'catalog.json': { body: catalog(false) }, ...base, '/progress/courses/C': { body: { lessons: [] } } };
+      await act(async () => root.render(page(false)));
+      await after(1_000);
+      expect(lessons()).toEqual([]);
+      await act(async () => root.render(page(true)));
+      await after(0);
+      expect(lessons()).toHaveLength(2);
+    });
+  });
+
   it('keeps the next step that is shown when a very slow dashboard answers', async () => {
     await show({ '/dashboard': { body: { ...empty, topRecommendation: lesson('L2') }, ms: 4_500 }, 'outline.json': { body: outline('L1', 'L2') } });
     await after(3_400);

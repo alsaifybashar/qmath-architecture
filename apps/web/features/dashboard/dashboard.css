@@ -1,4 +1,4 @@
-/* Phone: stats, path, then the cards. Wide screens: the path, with stats and cards beside it. */
+/* Phone: streak, path, then the cards. Wide screens: the path, with the streak and the cards beside it. */
 .qm-dash-top {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -21,60 +21,25 @@
   margin: 0;
 }
 
-/* Keeps its height while the numbers are on their way, so the path stays in its place. */
-.qm-dash-stats {
+.qm-dash-streak {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--qm-space-1) var(--qm-space-6);
+  gap: var(--qm-space-2);
   align-items: center;
   min-height: 2rem;
   margin: 0;
   font-weight: 800;
 }
 
-.qm-dash-stats span {
-  display: inline-flex;
-  gap: var(--qm-space-2);
-  align-items: center;
-}
-
-.qm-dash-stats svg {
+.qm-dash-streak svg {
   width: 1.5rem;
   height: 1.5rem;
   fill: var(--qm-accent);
 }
 
-.qm-dash-goal > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--qm-space-4);
-  align-items: center;
-  justify-content: space-between;
-}
-
-.qm-dash-goal h2 {
-  margin: 0;
-}
-
-.qm-dash-goal a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  color: var(--qm-link);
-  font-size: var(--qm-text-sm);
-  font-weight: 800;
-}
-
-.qm-dash-goal p {
-  margin: var(--qm-space-1) 0 var(--qm-space-2);
-  font-weight: 700;
-}
-
-.qm-dash-goal progress {
+.qm-dash-rail .qm-island-card {
   --qm-meter: var(--qm-accent);
 
-  display: block;
-  width: 100%;
+  margin-top: 0;
 }
 
 .qm-dash {
@@ -287,20 +252,25 @@
 
 @media (min-width: 72rem) {
   .qm-dash-top {
-    grid-template: 'path stats' auto 'path rail' 1fr / minmax(0, 1fr) 20rem;
+    grid-template: 'path streak' auto 'path rail' 1fr / minmax(0, 1fr) 20rem;
     gap: var(--qm-space-6) 2rem;
   }
 
-  .qm-dash-stats {
-    grid-area: stats;
+  .qm-dash-streak {
+    grid-area: streak;
   }
 
-  .qm-dash-top > :nth-child(2) {
+  .qm-dash-top > .qm-path,
+  .qm-dash-top > .qm-path-choose {
     grid-area: path;
   }
 
   .qm-dash-rail {
     grid-area: rail;
+  }
+
+  .qm-dash-rail .qm-island-card {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .qm-dash-progress {

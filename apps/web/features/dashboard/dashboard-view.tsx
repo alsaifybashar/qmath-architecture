@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { pathMessages, type PathMessages } from '../../components/path/messages';
 import { isAvailable } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
@@ -15,9 +16,9 @@ import { useTopicLessons, type TopicLessons } from '../search/topic-lessons';
 import { ExamResults } from './exam-results';
 import { dashboardApi, firstOpen, openNext, openReviews, openTopics, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
 import { LearnPath } from './learn-path';
+import { COURSES, useLearning, type Path } from './learning';
 import { dashboardMessages, type DashboardMessages } from './messages';
-import { COURSES, NextStep, StepView } from './next-step';
-import { DailyGoalCard, Stats } from './today';
+import { FoundStep, StepView } from './next-step';
 import { TopicLessonName } from './topic-lesson';
 
 const CHART = { width: 600, height: 220 } as const;
@@ -73,7 +74,7 @@ export function ReviewToday({ owner, items, topics, locale, m }: { owner: string
       <p>{m.reviewIntro}</p>
       {/* Above the list, which can still grow. */}
       <p className="qm-actions">
-        <a className="qm-button" href={reviewHref(locale)} onClick={() => startReview(owner)}>
+        <a className="qm-button qm-button-secondary" href={reviewHref(locale)} onClick={() => startReview(owner)}>
           {m.startReview}
         </a>
       </p>
@@ -265,6 +266,9 @@ interface PageProps {
 
 export function DashboardPage({ locale, owner, dashboard, next, reviews = [], open, slow, busy, laterFailed = false, catalog, nextHeading, onStep, onLater }: PageProps) {
   const m = dashboardMessages(locale);
+  const learning = useLearning(catalog, locale);
+  // One main action on the page: the current lesson of the path, where there is one.
+  const quiet = !learning || (typeof learning.path === 'object' && learning.path.current !== undefined);
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
   const topic = next && typeof next === 'object' && next.topicId ? topics?.get(next.topicId)?.title : undefined;
   const [examWants, setExamWants] = useState(false);
@@ -272,18 +276,19 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
   const weakWants = typeof dashboard === 'object' && open !== undefined && dashboard.weaknesses.some(({ topicId }) => topics?.get(topicId)?.hasExercises === false && !open.includes(topicId));
   // Only after the next step, which the student came for.
   const lessonsOf = useTopicLessons(locale, dashboard !== undefined && next !== undefined && (examWants || weakWants));
-  if (dashboard === 'signedOut') return <SignInPrompt locale={locale} />;
+  const path = learning?.path;
+  if (dashboard === 'signedOut' || path === 'signedOut') return <SignInPrompt locale={locale} />;
   return (
     <>
     <div className="qm-dash-top">
-      <Stats streak={typeof dashboard === 'object' ? dashboard.streak.current : undefined} locale={locale} m={m} />
-      <LearnPath catalog={catalog} locale={locale} />
+      {dashboard === undefined || typeof dashboard === 'object' ? <Streak days={dashboard?.streak.current} m={m} /> : null}
+      <LearnPath path={path} catalog={catalog} locale={locale} />
       <div className="qm-dash-rail">
-      {typeof dashboard === 'object' || dashboard === 'maintenance' ? null : (
-        <p role="status" className={dashboard === 'failed' ? 'qm-notice' : undefined}>
-          {dashboard === 'failed' ? m.hidden : m.loading}
-        </p>
-      )}
+      {/* Always there, so that each change is read out. The path shows its own state on the page. */}
+      <p role="status" className={dashboard === 'failed' ? 'qm-notice' : dashboard === undefined ? undefined : 'qm-dash-sr'}>
+        {dashboard === 'failed' ? m.hidden : dashboard === undefined ? m.loading : null}{' '}
+        <span className="qm-dash-sr">{pathStatus(path, pathMessages(locale))}</span>
+      </p>
       {dashboard === undefined && !slow ? null : (
       // Hidden, the card already looks for the next step; the page says that it is loading.
       <section className="qm-card qm-dash-next" hidden={dashboard === undefined && next === undefined} aria-labelledby="qm-next">
@@ -294,7 +299,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
           <>
             <p>{topic === undefined ? next.reason[locale] : `${next.reason[locale]}: ${topic}`}</p>
             <p className="qm-actions">
-              <a className="qm-button" href={studyHref(locale, next)}>
+              <a className={quiet ? 'qm-button qm-button-secondary' : 'qm-button'} href={studyHref(locale, next)}>
                 {m.start}
               </a>
               {/* aria-disabled, not disabled: the button keeps the keyboard focus. A held Enter and the second click of a double click send nothing. */}
@@ -318,16 +323,17 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
         ) : next === 'signedOut' ? (
           <SignInPrompt locale={locale} message={m.laterSignedOut} />
         ) : next === 'later' ? (
-          <StepView step={COURSES} locale={locale} m={m} />
+          <StepView step={COURSES} locale={locale} m={m} quiet={quiet} />
         ) : next === undefined && typeof dashboard === 'object' && !slow ? (
           <p role="status">{m.findingNext}</p>
         ) : (
-          <NextStep onShown={onStep} catalog={catalog} locale={locale} m={m} />
+          <FoundStep onShown={onStep} found={learning?.step} locale={locale} m={m} quiet={quiet} />
         )}
       </section>
       )}
       <ReviewToday owner={owner} items={reviews} topics={topics} locale={locale} m={m} />
-      <DailyGoalCard owner={owner} locale={locale} m={m} />
+      {/* Today's XP against the daily goal. */}
+      <IslandCard locale={locale} owner={owner} />
       </div>
     </div>
     <div className="qm-dash">
@@ -340,9 +346,26 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
         <a href={mistakesHref(locale)}>{m.toMistakes}</a>
       </p>
     )}
-    {/* Below the rest, which it would move when it comes late. */}
-    <IslandCard locale={locale} owner={owner} />
     </>
+  );
+}
+
+const pathStatus = (path: Exclude<Path, 'signedOut'> | undefined, m: PathMessages) =>
+  path === undefined ? m.loading : path === 'failed' ? m.failed : typeof path === 'object' && !path.done ? m.progressDown : null;
+
+/** Keeps its place while the number is on its way. */
+function Streak({ days, m }: { days: number | undefined; m: DashboardMessages }) {
+  return (
+    <p className="qm-dash-streak">
+      {days === undefined ? null : (
+        <>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2c1 3.5 5.5 6 5.5 11a5.5 5.5 0 01-11 0c0-2 1-3.4 2-4.4 0 2 1 3 2 3 0-3-1-6 1.5-9.6z" />
+          </svg>
+          {m.streakNow(days)}
+        </>
+      )}
+    </p>
   );
 }
 

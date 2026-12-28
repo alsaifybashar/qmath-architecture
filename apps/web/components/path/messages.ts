@@ -10,6 +10,8 @@ export interface PathMessages {
   upNext: (title: string) => string;
   /** The lessons came, the student's progress did not. */
   progressDown: string;
+  /** Lessons are left, but none that the student can open. */
+  blocked: string;
   loading: string;
   choose: string;
   noCourses: string;
@@ -26,8 +28,9 @@ const MESSAGES: Record<Locale, PathMessages> = {
     notDone: 'not done yet',
     upNext: (title) => `Up next: ${title}`,
     progressDown: 'We can’t show which lessons you have done right now. You can still open every lesson.',
+    blocked: 'Your next lesson can’t be opened right now. Practise what you know, or choose another course.',
     loading: 'Loading your lessons…',
-    choose: 'Choose a course to start',
+    choose: 'Choose a course',
     noCourses: 'The first courses are on their way.',
     failed: 'Your lessons could not be loaded',
     toCourses: 'All courses',
@@ -40,8 +43,9 @@ const MESSAGES: Record<Locale, PathMessages> = {
     notDone: 'inte klar än',
     upNext: (title) => `Sedan: ${title}`,
     progressDown: 'Vi kan inte visa vilka lektioner du är klar med just nu. Du kan ändå öppna alla lektioner.',
+    blocked: 'Din nästa lektion går inte att öppna just nu. Öva på det du kan eller välj en annan kurs.',
     loading: 'Laddar dina lektioner…',
-    choose: 'Välj en kurs att börja med',
+    choose: 'Välj en kurs',
     noCourses: 'De första kurserna är på väg.',
     failed: 'Dina lektioner kunde inte laddas',
     toCourses: 'Alla kurser',
