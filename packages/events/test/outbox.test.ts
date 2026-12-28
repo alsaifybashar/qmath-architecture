@@ -13,7 +13,7 @@ describe('buildEnvelope', () => {
     expect(env.source).toBe('qmath.exams');
     expect(env.meta.eventId).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
     expect(env.meta.occurredAt).toBe('2026-12-01T10:00:00Z');
-    expect(env.meta).toMatchObject({ schemaVersion: 1, tenantId: 'b2c', producer: 'exams' });
+    expect(env.meta).toMatchObject({ schemaVersion: 2, tenantId: 'b2c', producer: 'exams' });
     expect(env.meta).not.toHaveProperty('causationId');
     expect(assertPublishable('exams', env)).toEqual(env);
   });

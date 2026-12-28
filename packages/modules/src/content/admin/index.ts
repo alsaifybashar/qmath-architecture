@@ -459,13 +459,14 @@ interface QuestionRow {
   options: string[] | null;
   variables: NonNullable<Question['variables']> | null;
   hints: NonNullable<Question['hints']> | null;
+  difficulty: NonNullable<Question['difficulty']> | null;
   created_at: Date;
   items?: Question['items'];
   course_id?: string | null;
   topic_ids?: string[] | null;
 }
 
-const QUESTION_COLUMNS = 'question_id, version, type, stem, answer_key, solution, tolerance, units, symbolic_form, rubric, options, variables, hints, created_at';
+const QUESTION_COLUMNS = 'question_id, version, type, stem, answer_key, solution, tolerance, units, symbolic_form, rubric, options, variables, hints, difficulty, created_at';
 
 const toQuestion = (r: QuestionRow): Question => ({
   questionId: r.question_id,
@@ -481,6 +482,7 @@ const toQuestion = (r: QuestionRow): Question => ({
   ...(r.options !== null ? { options: r.options } : {}),
   ...(r.variables !== null ? { variables: r.variables } : {}),
   ...(r.hints !== null ? { hints: r.hints } : {}),
+  ...(r.difficulty !== null ? { difficulty: r.difficulty } : {}),
   updatedAt: iso(r.created_at),
   ...(r.items !== undefined ? { items: r.items } : {}),
   ...(r.course_id ? { courseId: r.course_id } : {}),
@@ -664,8 +666,8 @@ async function lessonTopics(tx: Sql, courseId: string, lessonId: string): Promis
 /** The latest version, under a per-question lock so two saves cannot both write the same next version. */
 async function lockQuestion(tx: Sql, questionId: string) {
   await tx.query(`select pg_advisory_xact_lock(hashtextextended('content-question:' || $1, 0))`, [questionId]);
-  const { rows } = await tx.query<Pick<QuestionRow, 'version' | 'type' | 'stem' | 'options' | 'variables' | 'hints'>>(
-    'select version, type, stem, options, variables, hints from content.questions where question_id = $1 order by version desc limit 1',
+  const { rows } = await tx.query<Pick<QuestionRow, 'version' | 'type' | 'stem' | 'options' | 'variables' | 'hints' | 'difficulty'>>(
+    'select version, type, stem, options, variables, hints, difficulty from content.questions where question_id = $1 order by version desc limit 1',
     [questionId],
   );
   if (!rows[0]) throw problems.notFound();
@@ -696,8 +698,8 @@ async function questionItems(tx: Sql, questionId: string): Promise<QuestionItemR
 
 async function insertQuestion(tx: Sql, questionId: string, version: number, input: QuestionInput, authorId: string): Promise<Question> {
   const { rows } = await tx.query<QuestionRow>(
-    `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, author_id, solution, options, variables, hints)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning ${QUESTION_COLUMNS}`,
+    `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, author_id, solution, options, variables, hints, difficulty)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning ${QUESTION_COLUMNS}`,
     [
       questionId,
       version,
@@ -713,6 +715,7 @@ async function insertQuestion(tx: Sql, questionId: string, version: number, inpu
       input.options ? JSON.stringify(input.options) : null,
       input.variables ? JSON.stringify(input.variables) : null,
       input.hints ? JSON.stringify(input.hints) : null,
+      input.difficulty ?? null,
     ],
   );
   return toQuestion(rows[0] as QuestionRow);
@@ -1408,6 +1411,8 @@ export function createContentAdmin(
       assertEditor(admin);
       assertQuestion(input);
       assertNoItemFields(input, ITEM_FIELDS);
+      // A question without an item is not an exercise yet.
+      if (input.difficulty !== undefined) throw problems.validationFailed([{ path: 'difficulty', message: 'Only for an exercise' }]);
       return system((tx) => insertQuestion(tx, ulid(), 1, input, admin.adminId));
     },
 
@@ -1420,6 +1425,7 @@ export function createContentAdmin(
         if (latest.type !== input.type) throw problems.conflict({ detail: 'A question keeps its type; create a new question instead.' });
         const items = await questionItems(tx, questionId);
         const exercise = items.find((i) => i.item_type === 'exercise');
+        if (input.difficulty !== undefined && !exercise) throw problems.validationFailed([{ path: 'difficulty', message: 'Only for an exercise' }]);
         if (!exercise) assertNoItemFields(input, items.length === 0 ? ITEM_FIELDS : ['lessonId', 'position']);
         else if (input.lessonId !== undefined) await lessonTopics(tx, exercise.course_id, input.lessonId);
         if (items[0]) await assertCourseTopics(tx, items[0].course_id, input.topicIds);
@@ -1472,6 +1478,7 @@ export function createContentAdmin(
         if (!source) throw problems.conflict({ detail: 'The question has no item, so it has no course; create it under a course instead.' });
         if (items.some((i) => i.item_type === target.itemType)) throw problems.conflict({ detail: `The question already has an ${target.itemType} item.` });
         if (target.itemType === 'exercise') await lessonTopics(tx, source.course_id, target.lessonId);
+        else if (latest.difficulty) throw problems.conflict({ detail: 'The question has a difficulty, which only an exercise has. Save it without one first.' });
         const id = ulid();
         const topicIds = source.topic_ids;
         await insertItem(tx, { ...target, id, courseId: source.course_id, questionId, premium: source.premium, topicIds }, admin.adminId);

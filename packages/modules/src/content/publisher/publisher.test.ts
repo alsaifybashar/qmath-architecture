@@ -499,6 +499,19 @@ describe('content publisher', () => {
     expect(writes.map((w) => w.key)).toEqual([`grading-packs/${ITEM}/2.json`, 'en/search.json', 'sv/search.json', 'en/catalog.json', 'sv/catalog.json']);
   });
 
+  it('adds the level of an exercise to its event, never that of an exam question, and never to a pack', async () => {
+    const question = { ...bankQuestion, difficulty: 'hard' };
+    for (const [itemType, expected] of [['exercise', 'hard'], ['examQuestion', undefined]] as const) {
+      const { publish, writes, sql } = setup({ job: { ...examJob, item_type: itemType }, version: both, question });
+      expect((await publish()).succeeded).toBe(1);
+      expect(JSON.parse(String(sql('.outbox (')[0]?.values[3])).data.difficulty).toBe(expected);
+      expect(writes.map((w) => w.json).join()).not.toContain('difficulty');
+    }
+    const { publish, sql } = setup({ job: { ...examJob, item_type: 'exercise' }, version: both });
+    await publish();
+    expect(JSON.parse(String(sql('.outbox (')[0]?.values[3])).data).not.toHaveProperty('difficulty');
+  });
+
   it('refuses a version whose other locale is not approved', async () => {
     const { publish, writes, sql } = setup({ job: examJob, version: [both[0] as Record<string, unknown>, { ...both[1], status: 'review' }] });
     expect((await publish()).failed).toBe(1);

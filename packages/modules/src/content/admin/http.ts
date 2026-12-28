@@ -1,6 +1,7 @@
 import type { AdminGroup } from '@qmath/authz';
 import { BODY_LIMITS, parseJsonBody, parsePageParams, problems, readBody, ulid } from '@qmath/server';
 import type { HttpResult, ValidationIssue } from '@qmath/server';
+import { DIFFICULTY_LEVELS } from '@qmath/contracts/events';
 import { z } from 'zod';
 import { createJob } from '../../admin/index.js';
 import type { AdminContext, WithAdmin } from '../../admin/index.js';
@@ -73,10 +74,11 @@ const questionSchema = z.strictObject({
   // Only the shape: `variableErrors` checks the values and says what is wrong in an author's words.
   variables: z.array(z.strictObject({ name: z.string(), min: z.number(), max: z.number(), step: z.number(), exclude: z.array(z.number()).optional() })).optional(),
   hints: z.array(z.strictObject({ en: hintText, sv: hintText })).min(1).max(3).optional(),
+  difficulty: z.enum(DIFFICULTY_LEVELS).optional(),
   topicIds: z.array(opaqueId).min(1).max(20).optional(),
   premium: z.boolean().optional(),
 });
-const examQuestionSchema = questionSchema.extend({ topicIds: z.array(opaqueId).min(1).max(20) });
+const examQuestionSchema = questionSchema.omit({ difficulty: true }).extend({ topicIds: z.array(opaqueId).min(1).max(20) });
 const exerciseAttachSchema = z.strictObject({ lessonId: opaqueId, position });
 const exerciseSchema = questionSchema.extend(exerciseAttachSchema.shape);
 const questionUpdateSchema = questionSchema.extend({ lessonId: opaqueId.optional(), position });
@@ -93,7 +95,7 @@ const templateSchema = z.strictObject({
 const importVersion = versionSchema.pick({ body: true, widgets: true });
 const importStem = z.string().trim().min(1);
 const importQuestionSchema = questionSchema
-  .pick({ answerKey: true, solution: true, variables: true, tolerance: true, units: true, options: true, hints: true })
+  .pick({ answerKey: true, solution: true, variables: true, tolerance: true, units: true, options: true, hints: true, difficulty: true })
   .extend({ type: questionType.exclude(['aiGraded']), stem: z.strictObject({ en: importStem, sv: importStem }), topics: z.array(names).min(1).max(20) });
 /** Checking one can take 2 s, and an admin route has 25 s. The console says it first (import-file.ts). */
 const MAX_RANDOM_QUESTIONS = 10;
@@ -102,7 +104,7 @@ const importSchema = z
     topics: z.array(z.strictObject({ title: names, buildsOn: z.array(names).max(10).optional() })).min(1).max(50).optional(),
     lesson: z.strictObject({ title: names, chapter: names.optional(), versions: z.strictObject({ en: importVersion, sv: importVersion }) }).optional(),
     exercises: z.array(importQuestionSchema).min(1).max(100).optional(),
-    examQuestions: z.array(importQuestionSchema).min(1).max(100).optional(),
+    examQuestions: z.array(importQuestionSchema.omit({ difficulty: true })).min(1).max(100).optional(),
     examTemplate: templateSchema.pick({ durationSec: true, questionCount: true, passRatio: true }).extend({ title: names, topics: z.array(names).max(50).optional() }).optional(),
   })
   .refine((f) => Object.keys(f).length > 0, 'The file holds nothing to import')

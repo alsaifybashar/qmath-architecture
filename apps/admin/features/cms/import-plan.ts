@@ -116,7 +116,7 @@ export function planImport(files: readonly ChosenFile[], course: CourseNames, m:
 }
 
 const FIELD: Record<string, string> = {
-  title: 'Title', chapter: 'Chapter', stem: 'Question', solution: 'Solution', answerKey: 'Answer key', options: 'Options', topics: 'Topics', tolerance: 'Tolerance', units: 'Units', variables: 'Random numbers',
+  title: 'Title', chapter: 'Chapter', stem: 'Question', solution: 'Solution', answerKey: 'Answer key', options: 'Options', topics: 'Topics', tolerance: 'Tolerance', units: 'Units', variables: 'Random numbers', difficulty: 'Difficulty',
   buildsOn: 'Builds on', durationSec: 'Minutes', questionCount: 'Questions', passRatio: 'Pass mark',
 };
 

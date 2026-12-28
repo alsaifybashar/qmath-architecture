@@ -1,4 +1,5 @@
 import { PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
+import type { Difficulty } from '@qmath/contracts/events';
 import { MAX_READS, type Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
@@ -215,6 +216,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
 
     let locales: Locale[] = [];
     let contextPackKey: string | undefined;
+    let difficulty: Difficulty | undefined;
     let topicIds = job.topic_ids;
     if (job.action === 'publish') {
       // An exam question has both locales at one version (ADR-0045); a lesson version has one.
@@ -228,11 +230,16 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       topicIds = (versions[0]?.body['topicIds'] as string[] | undefined) ?? job.topic_ids;
       let question: QuestionPackRow | undefined;
       if (GRADED_ITEM_TYPES.includes(job.item_type)) {
-        const { rows: questions } = await tx.query<QuestionPackRow>(
-          `select ${QUESTION_PACK_COLUMNS} from content.questions where question_id = $1 and version = $2`,
+        const { rows: questions } = await tx.query<QuestionPackRow & { difficulty: Difficulty | null }>(
+          `select ${QUESTION_PACK_COLUMNS}, difficulty from content.questions where question_id = $1 and version = $2`,
           [job.question_id, job.version],
         );
-        question = questions[0];
+        // The level goes into the event of an exercise, never into a pack.
+        if (questions[0]) {
+          const { difficulty: level, ...row } = questions[0];
+          question = row;
+          if (job.item_type === 'exercise') difficulty = level ?? undefined;
+        }
         // The admin port checked this when it queued the job, and question versions are never rewritten.
         if (missingForPublish(question).length > 0) throw new PublishRejected('QUESTION_INCOMPLETE');
       }
@@ -301,6 +308,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
           topicIds,
           locales,
           ...(contextPackKey ? { contextPackKey } : {}),
+          ...(difficulty ? { difficulty } : {}),
           publishJobId: jobId,
         },
         { correlationId: job.correlation_id ?? ulid() },

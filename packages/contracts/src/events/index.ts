@@ -6,3 +6,4 @@ export * from './fixtures.js';
 export * from './json-schema.js';
 export * from './matrix.js';
 export * from './modules.js';
+export * from './difficulty/index.js';

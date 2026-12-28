@@ -26,6 +26,7 @@ import { POST as approveRoute } from '../../app/api/admin/v1/cms/items/[itemId]/
 import { POST as publishRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/[version]/publish/route';
 import { POST as rejectRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/[version]/reject/route';
 import { POST as submitRoute } from '../../app/api/admin/v1/cms/items/[itemId]/versions/[version]/submit/route';
+import { DIFFICULTY_LEVELS } from '@qmath/contracts/events/difficulty';
 import { callAdmin, requireSection } from '../ops/admin-call';
 import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
 import { BATCH_BUDGET_MS, BATCH_MAX } from './batch-limits';
@@ -440,8 +441,8 @@ export async function saveQuestion(_previous: QuestionState, formData: FormData)
     stem: { en: field(formData, 'stemEn').trim(), sv: field(formData, 'stemSv').trim() },
     solution: { en: field(formData, 'solutionEn'), sv: field(formData, 'solutionSv') },
   };
-  // The page was opened before it had the fields. A save would remove the hints that a colleague has written since.
-  if (!showing && !creating && !formData.has('hintEn1')) {
+  // The page was opened before it had the fields. A save would remove the hints or the level that a colleague has written since.
+  if (!showing && !creating && (!formData.has('hintEn1') || !formData.has('levelShown'))) {
     // That page does not know the code either, but it shows a path that it does not know as it is.
     return { error: 'PAGE_OUTDATED', errors: [{ path: errorText(m, 'PAGE_OUTDATED') }] };
   }
@@ -463,6 +464,7 @@ export async function saveQuestion(_previous: QuestionState, formData: FormData)
     ...(rubric.value === undefined ? {} : { rubric: rubric.value }),
     ...(random ? { variables } : {}),
     ...(hints.length > 0 ? { hints } : {}),
+    ...((DIFFICULTY_LEVELS as readonly string[]).includes(field(formData, 'difficulty')) ? { difficulty: field(formData, 'difficulty') } : {}),
   };
   if (showing) return examplesOf(question, variables, m);
   const body = {

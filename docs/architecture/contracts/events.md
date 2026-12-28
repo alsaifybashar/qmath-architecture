@@ -13,7 +13,7 @@ Every event is one JSON document with routing fields `source = "qmath.<module>"`
   "detail-type": "exam.graded",
   "meta": {
     "eventId": "01JF8Z...ULID",
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "occurredAt": "2026-12-01T10:00:00Z",
     "correlationId": "01JF8Y...",
     "causationId": "01JF8X...",
@@ -112,7 +112,7 @@ Timers that were Scheduler schedules in v1.1 are now rows plus jobs: exam auto-s
 | `gdpr.export.part.ready` | qmath.<module> | exportRequestId, module, s3Key, bytes | every module | profile (gdpr-orchestrator) |
 | `user.export.ready` | qmath.profile | exportRequestId, userId, expiresAt | profile | notifications (email with no data and no link) |
 | `user.inactivity.warned` **(added)** | qmath.profile | userId, erasureStartsAt | profile (`profile-inactivity` job, daily, outbox) | notifications (one email and one inbox message; IDs and a time only) |
-| `content.published` | qmath.content | itemType (course\|lesson\|exercise\|visualization\|examQuestion\|examTemplate), itemId, version, courseId, topicIds[], locales[], contextPackKey?, publishJobId | content (publisher via `content_publish`, outbox; ADR-0032) | exams (question-bank projection), adaptive (topic graph), tutor (pack pre-warm and size validation), admin (publish-job completion, ADR-0045) |
+| `content.published` | qmath.content | itemType (course\|lesson\|exercise\|visualization\|examQuestion\|examTemplate), itemId, version, courseId, topicIds[], locales[], contextPackKey?, difficulty? (easy\|medium\|hard; only for `exercise`, never for `examQuestion`; absent counts as medium, LRN-57), publishJobId | content (publisher via `content_publish`, outbox; ADR-0032) | exams (question-bank projection), adaptive (topic graph), tutor (pack pre-warm and size validation), admin (publish-job completion, ADR-0045) |
 | `content.unpublished` | qmath.content | itemType, itemId, version | content | exams, adaptive (stops recommending the item) |
 | `lesson.completed` | qmath.content | userId, courseId, lessonId, topicIds[], timeSpentSec, completedAt, locale | content | adaptive, gamification, planner (habit), analytics |
 | `exercise.attempted` | qmath.exams | userId, exerciseId, lessonId, topicIds[], attemptNo, answerType, gradingMode (auto\|symbolic\|ai), correct, score, maxScore, durationSec, hintsUsed | exams | adaptive, gamification, planner, analytics |

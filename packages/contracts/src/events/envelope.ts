@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { opaqueId, timestamp, ulid } from './primitives.js';
 
-export const SCHEMA_VERSION = 1 as const;
+export const SCHEMA_VERSION = 2 as const;
 export const TENANT_ID = 'b2c' as const;
 /** events.md §1: `detail` must stay at or below 8 KB. */
 export const MAX_DETAIL_BYTES = 8 * 1024;

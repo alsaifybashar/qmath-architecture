@@ -57,6 +57,16 @@ describe('questions page', () => {
     expect(html).toMatch(/aria-label="Live preview: Hint 1 \(English\)"[^>]*>.*?<strong>them<\/strong>/);
   });
 
+  it('offers a level only for an exercise, with the saved one chosen', async () => {
+    const question = { questionId: ID, version: 3, type: 'numeric', stem: { en: 'a', sv: 'a' }, answerKey: 4, difficulty: 'hard' };
+    found = { ok: true, body: { ...question, items: [{ itemId: ID, itemType: 'exercise' }] } };
+    const html = await render({ edit: ID });
+    expect(html).toMatch(/<select name="difficulty"[^>]*>.*<option value="hard" selected="">Hard<\/option>/);
+    expect(html).toContain('Students never see it');
+    found = { ok: true, body: { ...question, items: [{ itemId: ID, itemType: 'examQuestion' }] } };
+    expect(await render({ edit: ID })).not.toContain('name="difficulty"');
+  });
+
   it('offers the course topics by name, ticking those the question has; without them it says so and offers none', async () => {
     const [COURSE, T1, T2] = ['01JTESTCMSC0VRSE0000000001', '01JTESTT0P1C0000000000000A', '01JTESTT0P1C0000000000000B'];
     const topic = (topicId: string, name: string) => ({ topicId, title: { en: name, sv: name } });
