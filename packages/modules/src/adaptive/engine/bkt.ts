@@ -8,9 +8,10 @@ export const BKT = { prior: 0.3, transit: 0.1, slip: 0.1, guess: 0.2 } as const;
  */
 export const HINT_EVIDENCE = [1, 0.8, 0.6, 0.4] as const;
 
+/** Part credit is not scaled, so with 3 hints a full-credit answer (0.4) can rate below part credit (task LRN-59, intended). */
 /** Scales a fully right answer by the hints used; part credit and wrong answers stay as they are. */
 export function hintedEvidence(evidence: number, hintsUsed = 0): number {
-  if (evidence < 1) return evidence;
+  if (round4(evidence) < 1) return evidence;
   return HINT_EVIDENCE[Math.min(Math.max(0, Math.floor(hintsUsed)), HINT_EVIDENCE.length - 1)] ?? 1;
 }
 

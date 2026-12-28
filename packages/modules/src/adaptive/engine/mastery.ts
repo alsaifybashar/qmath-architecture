@@ -43,7 +43,7 @@ async function observe(
   tx: Sql,
   userId: string,
   courseId: string,
-  observations: readonly { topicId: string; evidence: number; share?: number }[],
+  observations: readonly { topicId: string; evidence: number; share: number }[],
   occurredAt: string,
 ): Promise<MasteryChange | undefined> {
   const byTopic = new Map(observations.filter((o) => ULID.test(o.topicId)).map((o) => [o.topicId, o]));
@@ -63,7 +63,7 @@ async function observe(
     const o = byTopic.get(r.topic_id);
     const evidence = o?.evidence ?? 0;
     const mastery = traceMastery(before, evidence);
-    return { topicId: r.topic_id, mastery, delta: Math.round((mastery - before) * 1e4) / 1e4, correct: (o?.share ?? evidence) >= 0.5 ? 1 : 0 };
+    return { topicId: r.topic_id, mastery, delta: Math.round((mastery - before) * 1e4) / 1e4, correct: (o?.share ?? 0) >= 0.5 ? 1 : 0 };
   });
   await tx.query(
     `update adaptive.mastery m
@@ -140,7 +140,7 @@ export async function applyExamGraded(tx: Sql, data: EventData<'exam.graded'>, o
   );
   if (rows.length === 0 || !data.final) return undefined;
   await recordActivity(tx, data.userId, occurredAt, data.durationSec);
-  const observations = data.perTopic.filter((t) => t.max > 0).map((t) => ({ topicId: t.topicId, evidence: t.score / t.max }));
+  const observations = data.perTopic.filter((t) => t.max > 0).map((t) => ({ topicId: t.topicId, evidence: t.score / t.max, share: t.score / t.max }));
   return observe(tx, data.userId, data.courseId, observations, occurredAt);
 }
 

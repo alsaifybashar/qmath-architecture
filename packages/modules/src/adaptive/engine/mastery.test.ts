@@ -152,6 +152,12 @@ describe('applyExerciseAttempt', () => {
     expect((await run({ correct: false, score: 1, maxScore: 4, hintsUsed: 3 })).m).toBe(traceMastery(0.3, 0.25));
   });
 
+  it('treats a share that is 1 up to float error as fully right (LRN-59)', async () => {
+    const { tx } = fakeTx(known);
+    const change = await applyExerciseAttempt(tx, attempt({ score: 0.3, maxScore: 0.1 + 0.2, hintsUsed: 2 }), AT);
+    expect(change?.topics[0]?.mastery).toBe(traceMastery(0.3, 0.6));
+  });
+
   it('throws, so the message retries, while the exercise is not in the topic graph', async () => {
     const { tx, find } = fakeTx();
     await expect(applyExerciseAttempt(tx, attempt(), AT)).rejects.toThrow(/topic graph/);
