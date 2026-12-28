@@ -351,6 +351,7 @@ export interface components {
             gradingStatus: components["schemas"]["GradingStatus"];
             items: components["schemas"]["ExamResultItem"][];
             maxScore?: number;
+            mode?: components["schemas"]["ExamMode"];
             passed?: boolean;
             score?: number;
         };
@@ -411,7 +412,6 @@ export interface components {
             attemptId: components["schemas"]["Id"];
             gradingStatus: components["schemas"]["GradingStatus"];
             items: components["schemas"]["ExamItemStatus"][];
-            mode?: components["schemas"]["ExamMode"];
         };
         ExamSummary: {
             attemptId: components["schemas"]["Id"];

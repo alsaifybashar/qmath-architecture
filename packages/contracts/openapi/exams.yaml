@@ -477,7 +477,6 @@ components:
       required: [attemptId, gradingStatus, items]
       properties:
         attemptId: { $ref: 'shared.yaml#/components/schemas/Id' }
-        mode: { $ref: '#/components/schemas/ExamMode' }
         gradingStatus: { $ref: '#/components/schemas/GradingStatus' }
         items: { type: array, items: { $ref: '#/components/schemas/ExamItemStatus' } }
     ExamResultItem:
@@ -495,6 +494,7 @@ components:
       required: [attemptId, gradingStatus, items]
       properties:
         attemptId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        mode: { $ref: '#/components/schemas/ExamMode' }
         gradingStatus: { $ref: '#/components/schemas/GradingStatus' }
         score: { type: number }
         maxScore: { type: number }
