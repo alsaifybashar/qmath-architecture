@@ -202,6 +202,11 @@ describe('progress in the pages', () => {
     }
   });
 
+  it('links to the notes, and shows no note before the lesson is drawn', () => {
+    expect(course()).toContain('href="/en/notes"');
+    expect(lesson()).not.toContain('qm-lesson-note');
+  });
+
   it('links to the next lesson across chapters, and to none after the last', () => {
     const at = (lessonId: string) => renderToStaticMarkup(<LessonView locale="en" courseId="C" lessonId={lessonId} />);
     expect(at('L2')).toContain('href="/en/courses/C/lessons/L3">Next: Chain rule</a>');

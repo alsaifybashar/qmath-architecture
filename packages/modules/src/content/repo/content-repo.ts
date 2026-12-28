@@ -10,7 +10,7 @@ const LIVE = `
    and v.version = (case $1::text when 'sv' then i.published_version_sv else i.published_version_en end)
   where i.unpublished_at is null`;
 
-const PUBLISHED_LESSON = `${LIVE} and i.item_type = 'lesson'`;
+export const PUBLISHED_LESSON = `${LIVE} and i.item_type = 'lesson'`;
 
 const LIVE_IN_ANY_LOCALE = 'i.unpublished_at is null and (i.published_version_en is not null or i.published_version_sv is not null)';
 

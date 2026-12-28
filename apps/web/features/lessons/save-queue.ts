@@ -1,6 +1,7 @@
 import type { ProfileComponents } from '@qmath/contracts/api';
 import type { ApiResult, Problem } from '../exams/api';
 import { call } from '../exercises/api';
+import { clearDrafts } from '../notes/drafts';
 
 /** A completed lesson that could not be saved. It names its student, so no other account on this browser sends it. */
 interface Entry {
@@ -45,8 +46,9 @@ export const me = () => call<ProfileComponents['schemas']['Profile']>('/profile/
 /** Worth sending later: the network, a rate limit or the server failed, not the request. */
 export const canWait = ({ status }: Problem) => status === 0 || status === 429 || status >= 500;
 
-/** On sign-out and account deletion. */
+/** On sign-out and account deletion: the lessons that wait, and in this tab the notes that are not saved. */
 export const clearQueue = () => {
+  clearDrafts();
   write([]);
 };
 

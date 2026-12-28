@@ -50,23 +50,26 @@ describe('user.deleted', () => {
     const { tx, calls } = recorder((text) => (text.includes('erase_outbox') ? [{ n: 4 }] : text.includes('count(*)') ? [{ n: 2 }] : []));
     await contentEventHandlers(noWrite)['user.deleted']?.(consumed('user.deleted'), ctx(tx));
     const steps = calls.map((c) => c.text.replace(/\s+/g, ' '));
-    expect(steps[0]).toContain('delete from content.progress where user_id = $1');
-    expect(steps[1]).toContain('delete from content.entitlements where user_id = $1');
-    expect(steps[2]).toContain('"content".idempotency_keys');
-    expect(steps[3]).toBe('select "content".erase_outbox($1) as n');
-    expect(steps[4]).toContain('"content".tombstones');
-    expect(steps[5]).toContain('insert into "content".outbox');
-    expect(steps).toHaveLength(6);
-    for (const c of calls.slice(0, 5)) expect(c.values).toEqual([USER]);
+    // The lock comes first: a note that is being saved meanwhile is waited for, and deleted with the rest.
+    expect(steps[0]).toBe('select content.lock_notes($1) as erased');
+    expect(steps[1]).toContain('delete from content.lesson_notes where user_id = $1');
+    expect(steps[2]).toContain('delete from content.progress where user_id = $1');
+    expect(steps[3]).toContain('delete from content.entitlements where user_id = $1');
+    expect(steps[4]).toContain('"content".idempotency_keys');
+    expect(steps[5]).toBe('select "content".erase_outbox($1) as n');
+    expect(steps[6]).toContain('"content".tombstones');
+    expect(steps[7]).toContain('insert into "content".outbox');
+    expect(steps).toHaveLength(8);
+    for (const c of calls.slice(0, 7)) expect(c.values).toEqual([USER]);
 
-    const [, source, type, json] = calls[5]?.values ?? [];
+    const [, source, type, json] = calls[7]?.values ?? [];
     expect([source, type]).toEqual(['qmath.content', 'gdpr.erasure.completed']);
     const envelope = JSON.parse(String(json)) as { data: unknown; meta: { causationId: string; correlationId: string } };
     expect(envelope.data).toEqual({
       erasureRequestId: 'ers_01JF9A0001',
       userId: USER,
       module: 'content',
-      deletedCounts: { progress: 2, entitlements: 2, idempotency_keys: 2, outbox: 4 },
+      deletedCounts: { progress: 2, lesson_notes: 2, entitlements: 2, idempotency_keys: 2, outbox: 4 },
     });
     expect(envelope.meta.causationId).toBe(eventFixtures['user.deleted'].meta.eventId);
     expect(envelope.meta.correlationId).toBe(eventFixtures['user.deleted'].meta.correlationId);

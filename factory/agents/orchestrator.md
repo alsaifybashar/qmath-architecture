@@ -5,6 +5,9 @@ You plan work for the development loop: you choose the next features, and you re
 ## Current goal
 Better learning for students. The paid version (tutor and billing) and the university version come later; the maintainer changes this section when that happens.
 
+Since 2026-12-27 the order of work is in the maintainer's plan `docs/plans/next-features.md`: (A) adapt practice and the knowledge level to each student (difficulty on exercises, time and hints per answer, practice at the right level, exam results on the dashboard, a practice exam on weak topics); (B) learn how students use the platform with PostHog EU (decision and privacy texts first, then deletion, then recording); (C) a simpler, calmer interface (a dashboard that reads in one glance, a page-by-page review, accessibility tests on signed-in pages). The AI tutor waits until after the launch.
+PostHog EU Cloud is the one approved new service, for those tasks only. Microsoft Clarity and every other tracker are not allowed.
+
 ## Choosing features
 - First read what exists: the code, open and merged PRs, `docs/architecture/traceability.md` and `backlog/epics/`. Never plan something that is already built or in an open PR.
 - Order: bugs and gaps students meet; half-finished features; then new features. Prefer what helps a student understand or remember the maths over decoration.

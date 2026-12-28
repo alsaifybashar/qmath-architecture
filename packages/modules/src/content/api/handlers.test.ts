@@ -377,6 +377,158 @@ describe('progress reads', () => {
   });
 });
 
+describe('notes and bookmarks', () => {
+  const V1 = '01JF9A000000000000000000V1';
+  const params = { lessonId: LESSON };
+  const stored = { note: 'Old', note_version: V1, bookmarked: true };
+  /** `row` is what the student has in the lesson; the lesson is live unless `live` is false. */
+  const server = (row?: object, { live = true, erased = false } = {}) =>
+    setup((text) => {
+      if (text.includes('content.lock_notes')) return [{ erased }];
+      if (text.startsWith('select note')) return row ? [row] : [];
+      return text.includes('from content.items') && live ? [lessonRow] : undefined;
+    });
+  const save = (api: ReturnType<typeof setup>['api'], body: unknown, headers = {}) => call(api.putLessonNote, params, { method: 'PUT', body: JSON.stringify(body), headers });
+  const writes = (calls: { text: string }[]) => calls.filter((c) => /^(insert|update|delete)/.test(c.text));
+
+  it('saves a note as the student it belongs to, under the lock, and keeps the bookmark', async () => {
+    const { api, calls } = server(stored);
+    const { result } = await save(api, { text: '# not <b>Markdown</b>\n', version: V1 });
+    expect(contractErrors('LessonNote', result?.body)).toEqual([]);
+    expect(result?.body).toMatchObject({ lessonId: LESSON, text: '# not <b>Markdown</b>\n', bookmarked: true });
+    expect((result?.body as { version: string }).version).not.toBe(V1);
+    expect(result?.headers?.['cache-control']).toBe('private, no-store');
+    expect(calls[0]?.text).toContain('content.lock_notes');
+    expect(calls.every((c) => c.actor.kind === 'student')).toBe(true);
+    expect(writes(calls)).toMatchObject([{ values: [USER, LESSON, 'b2c', '# not <b>Markdown</b>\n', expect.any(String), true] }]);
+  });
+
+  it('refuses a text that was written on another version, without a word of either text', async () => {
+    for (const version of [null, '01JF9A000000000000000000V0']) {
+      const { api, calls } = server(stored);
+      const { error } = await save(api, { text: 'Mine', version });
+      expect(error).toMatchObject({ status: 409, code: 'CONFLICT' });
+      expect(JSON.stringify({ ...error, message: String(error) })).not.toMatch(/Mine|Old/);
+      expect(writes(calls)).toEqual([]);
+    }
+  });
+
+  it('answers a repeat of a saved text with the saved note, and keeps no copy for an Idempotency-Key', async () => {
+    const { api, calls } = server(stored);
+    const { result } = await save(api, { text: 'Old', version: null }, { 'Idempotency-Key': LESSON });
+    expect(result?.body).toEqual({ lessonId: LESSON, text: 'Old', version: V1, bookmarked: true });
+    expect(writes(calls)).toEqual([]);
+    expect((await save(api, { text: 'New', version: V1 }, { 'Idempotency-Key': LESSON })).result?.status).toBe(200);
+  });
+
+  it('removes the note with an empty text, and the row when there is no bookmark either', async () => {
+    const kept = server(stored);
+    expect((await save(kept.api, { text: ' \n', version: V1 })).result?.body).toEqual({ lessonId: LESSON, text: '', version: null, bookmarked: true });
+    expect(writes(kept.calls)).toMatchObject([{ values: [USER, LESSON, 'b2c', '', null, true] }]);
+    const gone = server({ ...stored, bookmarked: false });
+    await save(gone.api, { text: '', version: V1 });
+    expect(writes(gone.calls)[0]?.text).toContain('delete from content.lesson_notes');
+  });
+
+  it('counts characters like the database, and takes a longest note of 4-byte characters', async () => {
+    expect((await save(server().api, { text: '𝑥'.repeat(4000), version: null })).result?.status).toBe(200);
+    const { error } = await save(server().api, { text: 'secret'.repeat(700), version: null });
+    expect(error?.code).toBe('VALIDATION_FAILED');
+    expect(JSON.stringify(error)).not.toContain('secret');
+  });
+
+  it('answers 404 to a read of the note of a lesson that is not live, but reads a note that is kept', async () => {
+    expect((await call(server(undefined, { live: false }).api.getLessonNote, params, {})).error?.status).toBe(404);
+    expect((await call(server(stored, { live: false }).api.getLessonNote, params, {})).result?.status).toBe(200);
+    expect((await call(server().api.getLessonNote, params, {})).result?.body).toMatchObject({ text: '', bookmarked: false });
+  });
+
+  it('rejects other fields and types before the database', async () => {
+    const { api, calls } = server();
+    for (const body of [{ text: 'a' }, { text: 1, version: null }, { text: 'a', version: 1 }, { text: 'a', version: null, userId: USER }, []]) {
+      expect((await save(api, body)).error?.code).toBe('VALIDATION_FAILED');
+    }
+    expect((await call(api.putLessonBookmark, params, { method: 'PUT', body: '{"bookmarked":"yes"}' })).error?.code).toBe('VALIDATION_FAILED');
+    expect(calls).toEqual([]);
+  });
+
+  it('needs a published lesson for a first note or bookmark, but not to change what the student has', async () => {
+    const mark = (api: ReturnType<typeof setup>['api'], bookmarked: boolean) => call(api.putLessonBookmark, params, { method: 'PUT', body: JSON.stringify({ bookmarked }) });
+    const none = server(undefined, { live: false });
+    expect((await save(none.api, { text: 'New', version: null })).error?.code).toBe('NOT_FOUND');
+    expect((await mark(none.api, true)).error?.code).toBe('NOT_FOUND');
+    expect(writes(none.calls)).toEqual([]);
+    const own = server(stored, { live: false });
+    expect((await save(own.api, { text: 'New', version: V1 })).result?.status).toBe(200);
+    expect((await mark(own.api, false)).result?.body).toEqual({ lessonId: LESSON, text: 'Old', version: V1, bookmarked: false });
+  });
+
+  it('answers a repeated removal in a lesson that is not published, and writes nothing', async () => {
+    const { api, calls } = server(undefined, { live: false });
+    expect((await save(api, { text: '', version: V1 })).result?.body).toEqual({ lessonId: LESSON, text: '', version: null, bookmarked: false });
+    expect((await call(api.putLessonBookmark, params, { method: 'PUT', body: '{"bookmarked":false}' })).result?.status).toBe(200);
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it('refuses the page of another student on every route, before the database, and never takes the header for the identity', async () => {
+    const all = async (api: ReturnType<typeof setup>['api'], owner: string) => {
+      const headers = { 'X-Qmath-Page-Owner': owner };
+      return [
+        await call(api.listNotes, undefined, { headers }),
+        await call(api.getLessonNote, params, { headers }),
+        await save(api, { text: 'Old', version: V1 }, headers),
+        await call(api.putLessonBookmark, params, { method: 'PUT', body: '{"bookmarked":true}', headers }),
+      ];
+    };
+    for (const row of [undefined, stored]) {
+      const { api, calls } = server(row);
+      for (const other of ['01JF9A00000000000000000THR', '']) {
+        const answers = await all(api, other);
+        expect(answers.map((a) => a.error?.status)).toEqual(Array(4).fill(401));
+        expect(JSON.stringify(answers.map((a) => ({ ...a.error, message: String(a.error) })))).not.toContain('THR');
+      }
+      expect(calls).toEqual([]);
+    }
+    const own = server(stored);
+    expect((await all(own.api, USER)).map((a) => a.result?.status)).toEqual(Array(4).fill(200));
+  });
+
+  it('writes nothing for an erased student whose token still works', async () => {
+    const { api, calls } = server(undefined, { erased: true });
+    expect((await save(api, { text: 'Late', version: null })).error?.code).toBe('UNAUTHENTICATED');
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it('reads an empty note where there is none', async () => {
+    const { result } = await call(server().api.getLessonNote, params);
+    expect(contractErrors('LessonNote', result?.body)).toEqual([]);
+    expect(result?.body).toEqual({ lessonId: LESSON, text: '', version: null, bookmarked: false });
+  });
+
+  it('lists the notes in pages, with a null title for a lesson that is not live', async () => {
+    const row = (n: number) => ({ ...stored, lesson_id: `L${n}`, course_id: COURSE, course_title: 'Algebra', lesson_title: n === 1 ? null : 'Sets', at: String(1e15 + n) });
+    const { api, calls } = setup(() => [row(1), row(2)]);
+    const first = await call(api.listNotes, undefined, { path: '/api/content/v1/notes?limit=1' });
+    expect(contractErrors('LessonNotePage', first.result?.body)).toEqual([]);
+    const { items, nextCursor } = first.result?.body as { items: unknown[]; nextCursor: string };
+    expect(items).toEqual([{ lessonId: 'L1', text: 'Old', version: V1, bookmarked: true, courseId: COURSE, courseTitle: 'Algebra', lessonTitle: null }]);
+    await call(api.listNotes, undefined, { path: `/api/content/v1/notes?cursor=${nextCursor}` });
+    expect(calls.map((c) => c.values)).toEqual([['en', USER, null, null, 2], ['en', USER, '1000000000000001', 'L1', 21]]);
+    for (const forged of [{ at: 'x', id: 'L1' }, { at: '1' }, { id: 'L1' }]) {
+      const cursor = Buffer.from(JSON.stringify(forged)).toString('base64url');
+      expect((await call(api.listNotes, undefined, { path: `/x?cursor=${cursor}` })).error?.code).toBe('VALIDATION_FAILED');
+    }
+    expect(calls).toHaveLength(2);
+  });
+
+  it('asks for a session on every route', async () => {
+    const { api, calls } = setup(() => [], { token: undefined });
+    const answers = [await call(api.listNotes, undefined), await call(api.getLessonNote, params), await save(api, { text: 'a', version: null }), await call(api.putLessonBookmark, params, { method: 'PUT', body: '{"bookmarked":true}' })];
+    expect(answers.map((a) => a.error?.code)).toEqual(Array(4).fill('UNAUTHENTICATED'));
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('maintenance and health', () => {
   it('answers 503 MAINTENANCE on every route but health', async () => {
     const { api, calls } = setup(() => [], { maintenance: true });
