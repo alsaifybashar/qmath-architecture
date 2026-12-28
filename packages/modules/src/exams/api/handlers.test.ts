@@ -811,7 +811,7 @@ describe('GET /v1/exams/{attemptId}/result', () => {
     const { result } = await call(api.getExamResult, { attemptId: EXAM });
     expect(contractErrors('ExamResult', result?.body)).toEqual([]);
     expect(result?.body).toEqual({
-      attemptId: EXAM, gradingStatus: 'COMPLETE', score: 2, maxScore: 3, passed: true,
+      attemptId: EXAM, mode: 'timed', gradingStatus: 'COMPLETE', score: 2, maxScore: 3, passed: true,
       items: [{ questionId: Q1, status: 'GRADED', score: 2, maxScore: 3, feedback: 'Good.', steps }, { questionId: Q2, status: 'NOT_GRADED', maxScore: 4 }],
     });
   });
