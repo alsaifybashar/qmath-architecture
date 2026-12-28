@@ -44,7 +44,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
         {profile === undefined ? (
           <p role="status">{m.results[me.status === 503 ? 'unavailable' : 'failed']}</p>
         ) : (
-          <ActionForm action={saveProfile} submit={m.save} results={m.results} initial={saved === '1' ? { result: 'saved' } : {}}>
+          <ActionForm keepValues action={saveProfile} submit={m.save} results={m.results} initial={saved === '1' ? { result: 'saved' } : {}}>
             {localeField}
             <label htmlFor="displayName">{m.displayName}</label>
             <input id="displayName" name="displayName" maxLength={80} autoComplete="nickname" defaultValue={value('displayName')} />
