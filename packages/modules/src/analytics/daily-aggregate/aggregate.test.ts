@@ -38,6 +38,13 @@ describe('dailyAggregate', () => {
     }
   });
 
+  it('sums study seconds from lessons and exams only: the seconds of an exercise answer are the browser\'s, idle time included', async () => {
+    const { db, calls } = fakeDb();
+    await dailyAggregate(db, { now: NOW, days: 1 });
+    const sql = flat(calls.find((c) => c.text.includes('insert into analytics.daily_activity'))?.text ?? '');
+    expect(sql).toContain("filter (where e.name in ('lesson.completed', 'exam.submitted'))");
+  });
+
   it('publishes an aggregate only for cells with at least 10 learners', async () => {
     const { db, calls } = fakeDb();
     await dailyAggregate(db, { now: NOW, days: 1 });
