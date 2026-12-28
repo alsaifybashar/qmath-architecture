@@ -49,7 +49,7 @@ None of these were confirmed in a dashboard for this page. "To confirm" means: r
 | Supabase `qmath-dev` | Daily backups | None needed | Free plan: no daily backups ([platform-setup.md](platform-setup.md)) | From the repo |
 | Supabase `qmath-prod` | Daily backups / PITR | 7 days / 7 days from about 10k students | Pro plan: 7 days. PITR is not on yet | Set at prod creation |
 | Sentry (EU region) | Event data retention | At most 30 days, no personal data | Plan default (Developer plan for development). The SDK sends no default PII and scrubs events (`packages/server/src/obs/sentry.ts`) | To confirm in the dashboard |
-| PostHog (EU Cloud) | Event and session-replay retention | No row in README §11.5 (gap 3) | Not set up yet ([platform-setup.md](platform-setup.md), "Later") | Set when the project is created |
+| PostHog (EU Cloud) | Event window, recording retention, heatmaps (ADR-0060) | Events 30 days (custom window; removed at a monthly clean-up), recordings 30 days (Free plan maximum), heatmaps 90 days with no student ID | Not set up yet ([platform-setup.md](platform-setup.md), "Later") | Set when the project is created; record the real value here |
 | AWS Bedrock | Model invocation logging | Off in prod | Off (ADR-0016) | Checklist in bedrock-account-setup.md |
 
 If a plan's retention cannot be lowered to 30 days, record the actual value here. Ask the DPO whether README §11.5 needs to change: ADR-0019 states 14–90 days for logs.
@@ -60,6 +60,6 @@ These were found by XCT-02 and are not fixed in it.
 
 1. **Inactive accounts.** The sweep scans `profile.users` once a day without an index on `last_active_at`, which is fine at launch scale; the first thing to add when the table grows is a partial index on `last_active_at where status = 'active' and inactivity_warned_at is null`. A dead-lettered or bounced warning does not stop the erasure: before the 30 days end, support should check `notifications_events_dlq` for `user.inactivity.warned`. Closed by PRF-03b: the `profile-inactivity` job warns, then starts the erasure 30 days later if the account stays inactive (table above). Support can cancel a started erasure; if the account is still inactive, the next daily run warns it again.
 2. **GDPR exports.** Closed by D-05: the `gdpr-exports` job assembles, expires and deletes exports, and erasure deletes a user's export objects (table above). A tracker whose parts never all arrive is alerted by `gdpr-tracker-check` after 72 h, and after 7 days its parts are deleted and it is `FAILED`. Finished trackers go after 100 days (`profile-retention`).
-3. **PostHog** stores consented UX analytics, but README §11.5 gives it no retention period.
+3. **PostHog** stores consented usage analytics and recordings. README §11.5 now gives it 30 days (heatmaps 90); closed in the docs by ADR-0060 and open until the project exists and the values are read in the dashboard.
 
 When a gap is closed, replace its `todo` and `fail` in `supabase/tests/retention/schedule.test.sql` with a real test, and update the row above.

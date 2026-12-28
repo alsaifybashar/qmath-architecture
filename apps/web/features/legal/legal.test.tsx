@@ -86,7 +86,21 @@ describe('legal facts that must match the app', () => {
     expect(JSON.stringify(legalDocument('sv', 'privacy'))).toContain(grouped(' '));
   });
 
-  it('promises no inactivity schedule and names no processor the app does not use', () => {
-    for (const locale of LOCALES) expect(JSON.stringify(legalDocument(locale, 'privacy'))).not.toMatch(/24 (months|månader) (without|utan)|PostHog/);
+  it('promises no inactivity schedule', () => {
+    for (const locale of LOCALES) expect(JSON.stringify(legalDocument(locale, 'privacy'))).not.toMatch(/24 (months|månader) (without|utan)/);
+  });
+
+  it('names PostHog EU and recordings in both languages, in the policy, the cookie page and the consent text', async () => {
+    const { consentMessages } = await import('../consent/messages');
+    for (const locale of LOCALES) {
+      const privacy = JSON.stringify(legalDocument(locale, 'privacy'));
+      expect(privacy).toContain('PostHog');
+      expect(privacy).toContain('Frankfurt');
+      expect(privacy).toMatch(/30 (days|dagar)/);
+      expect(privacy).toMatch(/90 (days|dagar)/);
+      expect(JSON.stringify(legalDocument(locale, 'cookies'))).toContain(consentMessages(locale).recordingsHint);
+      expect(consentMessages(locale).recordings).not.toBe('');
+    }
+    expect(consentMessages('sv').recordingsHint).not.toBe(consentMessages('en').recordingsHint);
   });
 });

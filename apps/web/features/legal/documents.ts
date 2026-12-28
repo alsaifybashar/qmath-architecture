@@ -53,6 +53,13 @@ const en: Record<LegalKind, LegalDocument> = {
         ],
       },
       {
+        heading: 'Usage analytics and recordings (PostHog)',
+        blocks: [
+          'With your consent to usage analytics, we send which pages and features you use, under a random pseudonym, to PostHog, a provider in Frankfurt. With a separate consent to recordings, which is off unless you choose it, PostHog also records what you do on a page, to help us find what is hard to use. Text you type is always hidden. Sign-in, account, notes and exams are never recorded. Heatmaps show only where on a page people click, with no link to you.',
+          'PostHog keeps events and recordings 30 days, and removes expired events at a monthly clean-up. Heatmaps are kept 90 days and cannot be deleted for one person, which is why they hold nothing about you. When you delete your account, we ask PostHog to delete your events and recordings.',
+        ],
+      },
+      {
         heading: 'Where your data is processed',
         blocks: [
           'Formla runs in the EU: the application and database in Frankfurt (Germany), backups and the audit copy in Stockholm (Sweden), and the AI tutor through Amazon Bedrock in the EU.',
@@ -65,6 +72,7 @@ const en: Record<LegalKind, LegalDocument> = {
             'Vercel (hosting) and Supabase (database, sign-in and file storage), in Frankfurt.',
             'Amazon Web Services (AI tutor in the EU, backups and audit copy in Stockholm).',
             'Resend (email) and Sentry (error reports, scrubbed of personal data, EU region).',
+            'PostHog (usage analytics and, only with your separate consent, recordings, EU Cloud in Frankfurt).',
             'Stripe Payments Europe (payments), which is also an independent controller for fraud prevention.',
             'Google, Microsoft and Apple, when sign-in with them is offered: independent controllers if you use it.',
           ],
@@ -80,6 +88,7 @@ const en: Record<LegalKind, LegalDocument> = {
             'Completed study plan items: 12 months.',
             'AI tutor questions and answers: 180 days.',
             'Raw analytics events and device information: 30 days. Pseudonymous analytics: 24 months. Anonymous statistics about at least ten people may be kept.',
+            'PostHog events and recordings: 30 days. Heatmaps, with no link to you: 90 days.',
             'In-app notifications: 90 days.',
             'Invoice references: 7 years, as bookkeeping law requires.',
             `Technical logs: ${LOG_RETENTION}. Backups: up to 35 days.`,
@@ -206,6 +215,7 @@ const en: Record<LegalKind, LegalDocument> = {
             'Usage analytics: which pages and features are used, linked to a random ID for the browser tab (qm:sid in session storage, removed when the tab closes) and a pseudonym.',
             `Device information: ${consentMessages('en').deviceSignalsHint}`,
             'A mark that device information was sent (qm:dev in session storage): so that it is sent once. Removed when the tab closes.',
+            `Recordings: ${consentMessages('en').recordingsHint} PostHog then stores an identifier for the browser in local storage until you withdraw your consent or delete site data.`,
           ],
         ],
       },
@@ -253,6 +263,13 @@ const sv: Record<LegalKind, LegalDocument> = {
         ],
       },
       {
+        heading: 'Användningsstatistik och inspelningar (PostHog)',
+        blocks: [
+          'Med ditt samtycke till användningsstatistik skickar vi vilka sidor och funktioner du använder, under en slumpmässig pseudonym, till PostHog, en leverantör i Frankfurt. Med ett separat samtycke till inspelningar, som är av om du inte väljer det, spelar PostHog också in vad du gör på en sida, för att hjälpa oss hitta det som är svårt att använda. Text du skriver döljs alltid. Inloggning, konto, anteckningar och prov spelas aldrig in. Värmekartor visar bara var på en sida man klickar, utan koppling till dig.',
+          'PostHog sparar händelser och inspelningar i 30 dagar och tar bort utgångna händelser vid en månatlig rensning. Värmekartor sparas i 90 dagar och kan inte raderas för en enskild person, och därför innehåller de inget om dig. När du raderar ditt konto ber vi PostHog radera dina händelser och inspelningar.',
+        ],
+      },
+      {
         heading: 'Var dina uppgifter behandlas',
         blocks: [
           'Formla körs i EU: applikationen och databasen i Frankfurt (Tyskland), säkerhetskopior och granskningskopian i Stockholm, och AI-handledaren via Amazon Bedrock i EU.',
@@ -265,6 +282,7 @@ const sv: Record<LegalKind, LegalDocument> = {
             'Vercel (drift) och Supabase (databas, inloggning och fillagring), i Frankfurt.',
             'Amazon Web Services (AI-handledaren i EU, säkerhetskopior och granskningskopia i Stockholm).',
             'Resend (e-post) och Sentry (felrapporter rensade från personuppgifter, EU-region).',
+            'PostHog (användningsstatistik och, bara med ditt separata samtycke, inspelningar, EU Cloud i Frankfurt).',
             'Stripe Payments Europe (betalningar), som också är självständigt personuppgiftsansvarig för bedrägeriförebyggande.',
             'Google, Microsoft och Apple, när inloggning med dem erbjuds: självständigt personuppgiftsansvariga om du använder den.',
           ],
@@ -280,6 +298,7 @@ const sv: Record<LegalKind, LegalDocument> = {
             'Avklarade punkter i studieplanen: 12 månader.',
             'Frågor och svar hos AI-handledaren: 180 dagar.',
             'Råa statistikhändelser och enhetsinformation: 30 dagar. Pseudonym statistik: 24 månader. Anonym statistik om minst tio personer kan sparas.',
+            'PostHog-händelser och inspelningar: 30 dagar. Värmekartor, utan koppling till dig: 90 dagar.',
             'Aviseringar i appen: 90 dagar.',
             'Fakturareferenser: 7 år, enligt bokföringslagen.',
             `Tekniska loggar: ${LOG_RETENTION}. Säkerhetskopior: upp till 35 dagar.`,
@@ -406,6 +425,7 @@ const sv: Record<LegalKind, LegalDocument> = {
             'Användningsstatistik: vilka sidor och funktioner som används, kopplat till ett slumpmässigt ID för webbläsarfliken (qm:sid i sessionslagring, tas bort när fliken stängs) och en pseudonym.',
             `Enhetsinformation: ${consentMessages('sv').deviceSignalsHint}`,
             'En markering att enhetsinformation har skickats (qm:dev i sessionslagring): så att den skickas en gång. Tas bort när fliken stängs.',
+            `Inspelningar: ${consentMessages('sv').recordingsHint} PostHog sparar då ett ID för webbläsaren i lokal lagring tills du återkallar samtycket eller raderar webbplatsdata.`,
           ],
         ],
       },

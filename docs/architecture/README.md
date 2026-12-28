@@ -253,7 +253,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 - **Responsibilities:** a consent-gated, pseudonymised tracking pipeline independent of learning flows; product-analytics tables; retention (ADR-0013).
 - **Flow:** the client batches events every 15–30 s and on `visibilitychange` and sends `POST /api/analytics/v1/events` (≤ 50 events, ≤ 64 KB) with `fetch(keepalive)`, retrying once. The route checks consent (cached 60 s), drops non-consented categories, maps `qmathUserId → pseudoId` (created on first use), strips identifiers and inserts into `analytics.events_raw` (partitioned by day). Learning events from other modules arrive through the `analytics_events` queue and get the same pseudonym swap.
 - **Storage:** `events_raw` kept 30 days; curated tables (`daily_activity`, `ux_funnel`, `tutor_topics`) by `pseudo_id`, kept 24 months; anonymous aggregates (k ≥ 10) kept indefinitely. The nightly `analytics-daily-aggregate` job builds curated and aggregate tables.
-- **Product analysis (FR-ANL-03):** a read-only `analyst` role sees only the curated and aggregate views. UX funnels and session behaviour go to PostHog EU Cloud, only with analytics consent.
+- **Product analysis (FR-ANL-03):** a read-only `analyst` role sees only the curated and aggregate views. UX funnels go to PostHog EU Cloud only with analytics consent, and session recordings only with their own consent, off by default; typed text is masked and account, sign-in, notes and running exams are never recorded (ADR-0060).
 - **Events.** Out: none. In: `user.consent.changed`, `user.deleted`, `user.export.requested`, plus the learning events in events.md §3.
 - **Failure behaviour:** fire-and-forget clients; an insert failure drops events and counts them. Learning is never blocked (FR-ANL-01).
 - **SRS:** FR-ANL-01..03, PRV-01..04, FR-ADP-01.
@@ -440,6 +440,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 
 - The consent banner appears before any non-essential collection, in sv and en. Before sign-in, consent is kept only in `localStorage`, and it is synced on first sign-in.
 - `PUT /profile/v1/me/consent {analytics, deviceSignals, marketingEmail, policyVersion}` appends to `profile.consent_log` and emits `user.consent.changed`. Analytics applies it within 60 s; withdrawal takes effect immediately on the client.
+- Recordings of what a student does on a page need a third consent, `recordings`, off by default; every student is asked again when it is added (ADR-0060, built in USG-02).
 - Device signals (PRV-02) are collected only with `deviceSignals` consent and only where the browser supports them: network type and effective speed (no SSID), battery (Chromium only), orientation, audio output (browser-exposed only), resolution, timezone and theme. Unsupported signals are skipped.
 - `pseudo_id` is a random UUIDv4 in `analytics.pseudonyms`, keyed on `qmathUserId`, readable only by the analytics role. It cannot be derived from either ID; deleting the mapping unlinks all curated rows.
 
@@ -463,6 +464,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 | Reminder pause / cancellation of an erasure request (IDs and times only) | Until the erasure or its cancellation / 35 days |
 | Tutor Q&A text (scrubbed) | 180 days |
 | Raw analytics events and device signals | 30 days |
+| PostHog events and recordings (consented; ADR-0060) | 30 days each; events are removed at PostHog's monthly clean-up. Heatmaps (no student ID): 90 days |
 | Curated (pseudonymous) analytics | 24 months |
 | Anonymous aggregates (k ≥ 10) | Indefinite |
 | In-app notifications | 90 days |
@@ -487,7 +489,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 - **Vercel** (hosting, functions in Frankfurt; global CDN for static assets) and **Supabase** (database, auth, storage in Frankfurt): processors with DPAs; SCCs for any US support access.
 - **AWS** (Bedrock EU inference, off-site and audit buckets in eu-north-1): processor; Anthropic is not a subprocessor when reached through Bedrock (confirm).
 - **Stripe Payments Europe:** processor, and independent controller for fraud and KYC.
-- **Resend** (email), **Sentry** (EU region, errors without PII), **PostHog** (EU Cloud, consented UX analytics only): processors.
+- **Resend** (email), **Sentry** (EU region, errors without PII), **PostHog** (EU Cloud, consented usage analytics and recordings only, ADR-0060): processors.
 - **Google, Microsoft, Apple:** independent controllers for social sign-in.
 - **GitHub:** operational tooling only, never student PII.
 - **The DPIA is a launch gate** (ADR-0037), with DPO sign-off on §17 Q8–Q15.

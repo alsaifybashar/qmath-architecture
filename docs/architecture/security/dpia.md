@@ -41,12 +41,13 @@ AI grading needs the tutor module, so it is off too: exam questions that need AI
 | Gamification | Points with day and topics, achievements, weekly islands, focus sessions (when a student studied, minutes and chosen topic), daily goal; the old city until its tables are dropped | `gamification` | No |
 | Notifications | Inbox items, preferences, hashed suppressed addresses | `notifications`; Resend | No |
 | Analytics | Raw events and device signals (network type, battery, orientation, resolution, timezone, theme), pseudonymous curated rows | `analytics` (pseudonym `pseudo_id`, README §11.3) | Device data, consent only |
+| Usage analytics and recordings (proposed, ADR-0060) | Page and feature events under the pseudonym; with a separate consent, recordings of what a student does on a page (typed text masked; account, sign-in, notes and running exams never recorded); heatmaps with positions only | PostHog EU Cloud, Frankfurt (processor) | Behavioural data of minors 13–17; consent only |
 | Admin data | Admin roles; audit rows with truncated IP, action, target | `admin`; S3 Object Lock copy | No |
 | Technical data | IP addresses and user agents in platform logs; error reports | Vercel, Supabase, Sentry | No |
 
 No special-category data (Art. 9) is asked for. Free-text answers and lesson notes could contain any text a student types. A note is only for its student: Row-Level Security limits it to them, no page or tool shows it to other students or admins, and it never enters events, logs, error reports or analytics (README §5.2). The form asks for no personal data. Text that is not saved stays in the browser tab, and the browser can bring it back when it opens a closed tab or its last session again; signing out or another student's lesson page in that tab removes it (README §11.5).
 
-Events between modules carry IDs only (README §2). PostHog has no code yet, so no data goes there at launch (prelaunch EU-08).
+Events between modules carry IDs only (README §2). PostHog has no code yet, so no data goes there until USG-02..USG-04 are built and ADR-0060 is approved (prelaunch EU-08). Then it receives events and, only with the separate recording consent, recordings, all under the pseudonym, never an email, a name or typed text.
 
 ## 4. Retention
 
@@ -62,7 +63,9 @@ From README §11.5, enforced as described in [`retention.md`](../../operations/r
 | Anonymous aggregates (k ≥ 10) | Indefinite | Not purged |
 | In-app notifications | 90 days | `notifications-retention` |
 | Outbox / processed events / tombstones | 30 / 7 / 35 days | `event-tables-purge` |
-| Application logs (Vercel), error reports (Sentry), PostHog | At most 30 days (D-09) | Platform settings; to confirm in the dashboards (retention.md) |
+| Application logs (Vercel), error reports (Sentry) | At most 30 days (D-09) | Platform settings; to confirm in the dashboards (retention.md) |
+| PostHog events and recordings (ADR-0060) | 30 days each; expired events go at PostHog's monthly clean-up | Custom events window and recording retention in PostHog; deletion per student by its API on `user.deleted` |
+| PostHog heatmaps (no student ID) | 90 days; PostHog cannot delete them per person | Fixed by PostHog |
 | Supabase platform logs (API, Postgres, Auth, Storage) | Plan default; proposed at most 30 days | To confirm. Erasure purges the user's Supabase Auth audit rows (D-06) |
 | Admin audit | 2 years | `admin.audit_log` and the Object Lock copy |
 | Erasure ledger (opaque ID only) | ≈ 100 days | S3 Object Lock 100 days |
@@ -83,7 +86,8 @@ From README §11.5, enforced as described in [`retention.md`](../../operations/r
 | Sentry | Processor | Error reports without PII by design | EU (`*.ingest.de.sentry.io` only) | Required at launch; not set up yet |
 | GitHub | Processor | Code and CI; no student data (CI uses synthetic data) | — | In use |
 | Google, Microsoft, Apple | Independent controllers | Social sign-in | — | Only if configured at launch (PLT-05) |
-| Anthropic (via Bedrock), Stripe, PostHog | — | — | — | Not used at launch |
+| PostHog | Processor | Pseudonymous usage events, consented recordings, heatmaps | EU Cloud, Frankfurt | Proposed (ADR-0060): DPA signed before any data goes there; no code yet |
+| Anthropic (via Bedrock), Stripe | — | — | — | Not used at launch |
 
 US support access by any processor needs SCCs (README §11.6). Checking each DPA is the DPO's (README §16 Q10).
 
@@ -119,6 +123,7 @@ The user (as PO) decided the launch scope, D-03, D-04 and D-18 (accept, with the
 | D-18 | Each module database URL is full-power for its module: whoever holds it can act as any student of that module (prelaunch C-05) | The URLs are secrets in Vercel only, scoped to Production for prod, and rotated through RB-04 | If an assessment finds a server-side injection path: fund narrower login roles |
 | D-07 | Inactivity erasure was not built at launch | Built (PRF-03b): `profile-inactivity`. The first inactivity erasure falls 24 months after the activity date was first recorded. Open: what to do with suspended accounts | Done |
 | D-09 | Sentry and PostHog retention | 30 days each. Accepted by the user on 2026-12-20; **the DPO still has to confirm it** (§8) | — |
+| D-19 | PostHog EU for consented usage analytics and recordings (ADR-0060) | Recordings have their own consent, off by default; typed text masked; account, sign-in, notes and running exams never recorded; deletion per student by API; billing limit set. Awaits the owner's approval and the DPO | Before any code sends data to PostHog |
 | D-12 | CSP is report-only at first | Enforced in prod after one week of clean reports on dev | Launch + 1 week |
 | D-14 | The tutor is untested against Bedrock | The tutor stays off | Before the tutor launches |
 | D-15 | No vendor SLA below Supabase Team and Vercel Enterprise | Availability 99.5 % is best effort | — |
@@ -133,6 +138,8 @@ The user (as PO) decided the launch scope, D-03, D-04 and D-18 (accept, with the
 6. README §16 Q14: lawful basis for the learner profile (P3) and for analytics (P7).
 7. Minors: Sweden sets the age of consent for information society services at 13. Confirm the minimum age, the consent wording for 13–17, and whether sign-up needs an age statement.
 8. D-09: confirm 30 days of retention for Sentry and PostHog, as the user accepted on 2026-12-20.
+   - PostHog's own documents give the Free plan 1 year for events (a shorter window can be set) and 30 days for recordings, and keep heatmaps 90 days without deletion per person (ADR-0060 points 2 and 3). Confirm.
+11. ADR-0060 point 5: PostHog's terms say nothing about customers' end users aged 13–17; the customer must hold the consents. Confirm that a separate recording consent from a 13–17 year old is enough, or that recordings are off for under-16s. Sign the PostHog DPA.
 9. Supabase platform log retention (API, Postgres, Auth, Storage): accept the plan default or require at most 30 days (retention.md).
 10. Confirm the breach roles in README §11.7 and RB-09 while there is one maintainer (ADR-0048).
 
