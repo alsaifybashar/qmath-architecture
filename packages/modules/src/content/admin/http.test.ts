@@ -253,7 +253,7 @@ describe('CMS routes', () => {
     const prefixed = { ...body, topicIds: ['top_limits'] };
     expect((await invoke(api.createExamQuestion, req(at, 'POST', prefixed), args({ courseId: COURSE }))).status).toBe(201);
     portCalls.pop();
-    for (const bad of [question, { ...body, topicIds: [] }, { ...body, topicIds: [''] }, { ...body, topicIds: ['x'.repeat(65)] }, { ...body, extra: 1 }]) {
+    for (const bad of [question, { ...body, topicIds: [] }, { ...body, difficulty: 'easy' }, { ...body, topicIds: [''] }, { ...body, topicIds: ['x'.repeat(65)] }, { ...body, extra: 1 }]) {
       expect((await invoke(api.createExamQuestion, req(at, 'POST', bad), args({ courseId: COURSE }))).status).toBe(400);
     }
     expect((await invoke(api.createExamQuestion, req('/courses/x/exam-questions', 'POST', body), args({ courseId: 'x' }))).status).toBe(404);
@@ -268,7 +268,9 @@ describe('CMS routes', () => {
     const at = `/courses/${COURSE}/exercises`;
     expect((await invoke(api.createExercise, req(at, 'POST', { ...question, lessonId: LESSON }), args({ courseId: COURSE }))).status).toBe(201);
     expect(portCalls.pop()).toEqual(['createExercise', COURSE, { ...question, lessonId: LESSON }]);
-    for (const bad of [question, { ...question, lessonId: LESSON, position: -1 }, { ...question, lessonId: LESSON, position: 1.5 }, { ...question, lessonId: LESSON, topicIds: [] }]) {
+    expect((await invoke(api.createExercise, req(at, 'POST', { ...question, lessonId: LESSON, difficulty: 'hard' }), args({ courseId: COURSE }))).status).toBe(201);
+    expect(portCalls.pop()).toEqual(['createExercise', COURSE, { ...question, lessonId: LESSON, difficulty: 'hard' }]);
+    for (const bad of [{ ...question, lessonId: LESSON, difficulty: 'impossible' }, question, { ...question, lessonId: LESSON, position: -1 }, { ...question, lessonId: LESSON, position: 1.5 }, { ...question, lessonId: LESSON, topicIds: [] }]) {
       expect((await invoke(api.createExercise, req(at, 'POST', bad), args({ courseId: COURSE }))).status).toBe(400);
     }
     const attach = `/question-bank/${QID}/exercise`;
@@ -294,7 +296,7 @@ describe('CMS routes', () => {
     const hints = [name, name, name];
     const random = { ...imported, type: 'numeric', answerKey: 'a+1', hints, variables: [{ name: 'a', min: 2, max: 9, step: 1, exclude: [5] }] };
     const send = async (body: object) => (await invoke(api.importCmsFile, req(`/courses/${COURSE}/import`, 'POST', body), args({ courseId: COURSE }))).status;
-    const file = { lesson, exercises: [imported], examQuestions: [imported, ...Array.from({ length: 10 }, () => random)], examTemplate: { title: name, durationSec: 60, questionCount: 1, passRatio: 0.5 } };
+    const file = { lesson, exercises: [{ ...imported, difficulty: 'hard' }], examQuestions: [imported, ...Array.from({ length: 10 }, () => random)], examTemplate: { title: name, durationSec: 60, questionCount: 1, passRatio: 0.5 } };
     expect(await send({ ...file, lesson: { ...lesson, title: { en: ' Limits ', sv: 'Gränsvärden' } } })).toBe(201);
     expect(portCalls).toEqual([['importFile', COURSE, file]]);
     const topics = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({ en: `N${from + i}`, sv: `Ä${from + i}` }));
@@ -323,6 +325,8 @@ describe('CMS routes', () => {
       { lesson, exercises: [random], examQuestions: Array.from({ length: 10 }, () => random) },
       { examQuestions: [{ ...imported, stem: { en: ' ', sv: 'x' } }] },
       ...[[], [...hints, name], [{ en: 'x' }], [{ en: 'x', sv: ' ' }], [{ en: 'x', sv: 'x'.repeat(2001) }]].map((h) => ({ examQuestions: [{ ...imported, hints: h }] })),
+      { examQuestions: [{ ...imported, difficulty: 'easy' }] },
+      { lesson, exercises: [{ ...imported, difficulty: 'extreme' }] },
       { lesson: { ...lesson, versions: { en: { body: 'x' } } } },
     ]) expect(await send(bad)).toBe(400);
     expect(portCalls).toHaveLength(1);

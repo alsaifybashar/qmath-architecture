@@ -465,6 +465,18 @@ describe('saveQuestion', () => {
     expect(calls[1]?.init.body).toEqual({ ...written, lessonId: LESSON, position: 0 });
   });
 
+  it('sends the level of an exercise, and nothing for an empty or unknown one', async () => {
+    reply = { ok: true, body: { questionId: ID, version: 1 } };
+    const sent = async (difficulty: string) => {
+      calls.length = 0;
+      await expect(saveQuestion({}, form({ ...fields, questionId: ID, difficulty }))).rejects.toThrow('done=question');
+      return (calls[0]?.init.body as { difficulty?: unknown }).difficulty;
+    };
+    expect(await sent('hard')).toBe('hard');
+    expect(await sent('')).toBeUndefined();
+    expect(await sent('extreme')).toBeUndefined();
+  });
+
   it('saves nothing from a page without the fields for hints', async () => {
     const { hintEn1: _, ...old } = fields;
     await expect(saveQuestion({}, form({ ...old, questionId: ID }))).resolves.toEqual({ error: 'PAGE_OUTDATED', errors: [{ path: expect.stringMatching(/^This page is from before an update.*reload the page/) }] });

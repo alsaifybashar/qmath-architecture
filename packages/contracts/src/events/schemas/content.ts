@@ -15,6 +15,7 @@ export const contentEvents = defineEvents({
       topicIds,
       locales: z.array(locale).min(1).max(2),
       contextPackKey: s3Key.optional(),
+      difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
       publishJobId: opaqueId,
     }),
   },

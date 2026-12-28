@@ -50,21 +50,21 @@ describe('the sample course', () => {
     }
     expect(facts(file.exercises)).toEqual([
       {
-        type: 'mc', topics: [DEFINITION], answerKey: [String.raw`$\lim_{h \to 0} \frac{(2+h)^3-8}{h}$`],
+        type: 'mc', topics: [DEFINITION], difficulty: 'medium', answerKey: [String.raw`$\lim_{h \to 0} \frac{(2+h)^3-8}{h}$`],
         options: [
           String.raw`$\lim_{h \to 0} \frac{(2+h)^3-2}{h}$`, String.raw`$\lim_{h \to 0} \frac{(2+h)^3-8}{h}$`,
           String.raw`$\lim_{h \to 2} \frac{(2+h)^3-8}{h}$`, String.raw`$\lim_{h \to 0} \frac{2+h^3-8}{h}$`,
         ],
       },
-      { type: 'tf', topics: [DEFINITION], answerKey: false },
+      { type: 'tf', topics: [DEFINITION], difficulty: 'easy', answerKey: false },
       {
-        type: 'numeric', topics: [DEFINITION], answerKey: 0.236, tolerance: 0.01,
+        type: 'numeric', topics: [DEFINITION], difficulty: 'medium', answerKey: 0.236, tolerance: 0.01,
         hints: [
           { sv: 'Sätt in $a = 4$ och $h = 1$. Vad är $a+h$?', en: 'Put in $a = 4$ and $h = 1$. What is $a+h$?' },
           { sv: 'Du behöver $f(5)$ och $f(4)$, alltså två kvadratrötter.', en: 'You need $f(5)$ and $f(4)$, which are two square roots.' },
         ],
       },
-      { type: 'symbolic', topics: [DEFINITION], answerKey: '2*x+3' },
+      { type: 'symbolic', topics: [DEFINITION], difficulty: 'hard', answerKey: '2*x+3' },
     ]);
     expect(file.exercises?.[0]?.stem).toEqual({
       sv: "Låt $f(x) = x^3$. Vilket gränsvärde är lika med $f'(2)$?", en: "Let $f(x) = x^3$. Which limit is equal to $f'(2)$?",
@@ -78,10 +78,10 @@ describe('the sample course', () => {
     expect(file.lesson?.versions.sv.body).toContain('| $\\sin x$ | $\\cos x$ |\n| $\\cos x$ | $-\\sin x$ |\n\n## Räkneregler');
     expect(file.lesson?.versions.en.widgets).toHaveLength(1);
     expect(facts(file.exercises)).toEqual([
-      { type: 'mc', topics: [RULES], answerKey: ['$2x\\cos(x^2)$'], options: ['$\\cos(x^2)$', '$\\cos(2x)$', '$2x\\cos(x^2)$', '$-2x\\cos(x^2)$'] },
-      { type: 'tf', topics: [RULES], answerKey: true },
-      { type: 'numeric', topics: [RULES, APPLICATIONS], answerKey: 14.7, tolerance: 0.06, units: 'm/s' },
-      { type: 'symbolic', topics: [RULES], answerKey: '(1-x^2)/(x^2+1)^2' },
+      { type: 'mc', topics: [RULES], difficulty: 'easy', answerKey: ['$2x\\cos(x^2)$'], options: ['$\\cos(x^2)$', '$\\cos(2x)$', '$2x\\cos(x^2)$', '$-2x\\cos(x^2)$'] },
+      { type: 'tf', topics: [RULES], difficulty: 'easy', answerKey: true },
+      { type: 'numeric', topics: [RULES, APPLICATIONS], difficulty: 'medium', answerKey: 14.7, tolerance: 0.06, units: 'm/s' },
+      { type: 'symbolic', topics: [RULES], difficulty: 'hard', answerKey: '(1-x^2)/(x^2+1)^2' },
     ]);
   });
 
@@ -427,5 +427,24 @@ describe('the Topic section', () => {
     ['a misspelt heading', topic(`Topic: ${names(A)}`).replace('=== Topic ===', '== Topic =='), ['1 headingForm']],
   ])('reports %s at its line', (_, text, expected) => {
     expect(errors(text).slice(0, expected.length)).toEqual(expected);
+  });
+});
+
+describe('difficulty (LRN-57)', () => {
+  const exercise = (...fields: string[]) => `${lesson()}\n${question('numeric', 'Answer key: 2', ...fields).replace('Exam question', 'Exercise')}`;
+  const level = (...fields: string[]) => parsed(exercise(...fields)).exercises?.[0]?.difficulty;
+
+  it('is read for an exercise in any case, and absent when left out or empty', () => {
+    expect(level('Difficulty: hard')).toBe('hard');
+    expect(level('difficulty: Easy')).toBe('easy');
+    expect(level()).toBeUndefined();
+    expect(level('Difficulty:')).toBeUndefined();
+  });
+
+  it('refuses another word, a second line and a place after the solution; an exam question has none', () => {
+    expect(errors(exercise('Difficulty: extreme'))).toEqual(['16 difficulty']);
+    expect(errors(exercise('Difficulty: easy', 'Difficulty: hard'))).toEqual(['17 duplicateField']);
+    expect(errors(`${exercise()}\nDifficulty: easy`)).toEqual(['18 afterSolution']);
+    expect(errors(question('numeric', 'Answer key: 2', 'Difficulty: easy'))).not.toEqual([]);
   });
 });

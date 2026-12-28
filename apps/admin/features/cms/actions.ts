@@ -463,6 +463,7 @@ export async function saveQuestion(_previous: QuestionState, formData: FormData)
     ...(rubric.value === undefined ? {} : { rubric: rubric.value }),
     ...(random ? { variables } : {}),
     ...(hints.length > 0 ? { hints } : {}),
+    ...(['easy', 'medium', 'hard'].includes(field(formData, 'difficulty')) ? { difficulty: field(formData, 'difficulty') } : {}),
   };
   if (showing) return examplesOf(question, variables, m);
   const body = {

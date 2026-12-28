@@ -111,6 +111,7 @@ $\cos(2x)$
 $2x\cos(x^2)$
 $-2x\cos(x^2)$
 Answer key: $2x\cos(x^2)$
+Difficulty: easy
 Solution (sv): Kedjeregeln: den yttre funktionen $\sin u$ har derivatan $\cos u$, och den inre funktionen $u = x^2$ har derivatan $2x$. Svaret är $2x\cos(x^2)$.
 Solution (en): Chain rule: the outer function $\sin u$ has the derivative $\cos u$, and the inner function $u = x^2$ has the derivative $2x$. The answer is $2x\cos(x^2)$.
 
@@ -120,6 +121,7 @@ Topics: Deriveringsregler / Differentiation rules
 Question (sv): Sant eller falskt: för $x > 0$ är derivatan av $\ln(5x)$ lika med $\frac{1}{x}$.
 Question (en): True or false: for $x > 0$, the derivative of $\ln(5x)$ is $\frac{1}{x}$.
 Answer key: true
+Difficulty: easy
 Solution (sv): Sant. Kedjeregeln ger $\frac{1}{5x} \cdot 5 = \frac{1}{x}$. Det syns också direkt, eftersom $\ln(5x) = \ln 5+\ln x$ och $\ln 5$ är en konstant.
 Solution (en): True. The chain rule gives $\frac{1}{5x} \cdot 5 = \frac{1}{x}$. You can also see it directly, because $\ln(5x) = \ln 5+\ln x$ and $\ln 5$ is a constant.
 
@@ -131,6 +133,7 @@ Question (en): A stone is dropped from a bridge and has fallen $s(t) = 4.9t^2$ m
 Answer key: 14.7
 Tolerance: 0.06
 Units: m/s
+Difficulty: medium
 Solution (sv): Hastigheten är derivatan $s'(t) = 9{,}8t$. Efter $1{,}5$ sekunder är den $9{,}8 \cdot 1{,}5 = 14{,}7$ m/s.
 Solution (en): The velocity is the derivative $s'(t) = 9.8t$. After $1.5$ seconds it is $9.8 \cdot 1.5 = 14.7$ m/s.
 
@@ -140,6 +143,7 @@ Topics: Deriveringsregler / Differentiation rules
 Question (sv): Derivera $f(x) = \frac{x}{x^2+1}$. Skriv svaret i variabeln $x$ och sätt parenteser runt täljare och nämnare, till exempel `(3*x+1)/(x-2)^2`.
 Question (en): Differentiate $f(x) = \frac{x}{x^2+1}$. Write your answer in the variable $x$ and put brackets around the numerator and the denominator, for example `(3*x+1)/(x-2)^2`.
 Answer key: (1-x^2)/(x^2+1)^2
+Difficulty: hard
 Solution (sv): Kvotregeln ger $f'(x) = \frac{1 \cdot (x^2+1)-x \cdot 2x}{(x^2+1)^2} = \frac{1-x^2}{(x^2+1)^2}$.
 Solution (en): The quotient rule gives $f'(x) = \frac{1 \cdot (x^2+1)-x \cdot 2x}{(x^2+1)^2} = \frac{1-x^2}{(x^2+1)^2}$.
 

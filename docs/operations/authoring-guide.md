@@ -302,9 +302,22 @@ Solution (en): $\frac{2}{4} = \frac{1}{2}$.
 
 - `Options` is for mc only. `Tolerance` and `Units` are for numeric only, and optional.
 - `Random numbers` is optional, for a numeric or symbolic question. Write one number on each line, such as `a = 2 to 9`, before the solutions. Then `{{a}}` in the texts shows the number, and the answer key is an expression such as `3*a^2`. The rules are in [Random numbers in questions](authoring-random-numbers.md). A file can have at most 10 such questions, exercises and exam questions together.
+- `Difficulty` is optional, for an exercise only (an exam question refuses it): `easy`, `medium` or `hard`, in one language for both. It comes before the solutions. Without it an exercise counts as `medium`. Students never see it. [How to choose](#difficulty-of-an-exercise).
 - `Hint 1`, `Hint 2` and `Hint 3` are optional, and come before the solutions. Each needs `(sv)` and `(en)`, and Hint 2 needs Hint 1.
-- Questions, options, hints and solutions can continue on the next lines. A line that starts with a field name and a colon, such as `Units:`, is read as that field, also in the middle of a text: reword it. The import reports it when the field is already there, or when `Random numbers`, `Options`, `Tolerance`, `Units` or a hint comes after a solution. Otherwise only the list on the import page shows it.
+- Questions, options, hints and solutions can continue on the next lines. A line that starts with a field name and a colon, such as `Units:`, is read as that field, also in the middle of a text: reword it. The import reports it when the field is already there, or when `Random numbers`, `Options`, `Tolerance`, `Units`, `Difficulty` or a hint comes after a solution. Otherwise only the list on the import page shows it.
 - The same question text cannot be used twice in a course, in either language.
+
+#### Difficulty of an exercise
+
+Choose the level by how many steps a student needs and how new the idea is, not by how long the text is:
+
+| Level | Steps | The idea |
+|---|---|---|
+| `easy` | One or two | Seen in the lesson, used the same way as in its example |
+| `medium` | Three or four | Seen in the lesson, in a new setting or with two ideas together |
+| `hard` | Five or more | New to the student, or needs an idea from an earlier lesson |
+
+When unsure, leave it out: the exercise counts as `medium`. The level is the same in both languages, and in the CMS form it is a list under the topics. Students never see a level, so do not write "hard" in the question. Adaptive practice uses it later to choose between exercises.
 
 ### Topic section
 

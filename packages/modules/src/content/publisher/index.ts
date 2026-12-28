@@ -11,6 +11,7 @@ import { buildArtifacts, buildFormulas, buildOutline, buildSearch, PublishReject
 
 export { PublishRejected } from './bundle.js';
 
+type Difficulty = 'easy' | 'medium' | 'hard';
 const QUEUE = 'content_publish';
 const LOCALES: readonly Locale[] = ['en', 'sv'];
 /** Longer than one job: Storage writes and a few queries. */
@@ -215,6 +216,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
 
     let locales: Locale[] = [];
     let contextPackKey: string | undefined;
+    let difficulty: Difficulty | undefined;
     let topicIds = job.topic_ids;
     if (job.action === 'publish') {
       // An exam question has both locales at one version (ADR-0045); a lesson version has one.
@@ -233,6 +235,10 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
           [job.question_id, job.version],
         );
         question = questions[0];
+        if (job.item_type === 'exercise') {
+          const { rows: levels } = await tx.query<{ difficulty: Difficulty | null }>('select difficulty from content.questions where question_id = $1 and version = $2', [job.question_id, job.version]);
+          difficulty = levels[0]?.difficulty ?? undefined;
+        }
         // The admin port checked this when it queued the job, and question versions are never rewritten.
         if (missingForPublish(question).length > 0) throw new PublishRejected('QUESTION_INCOMPLETE');
       }
@@ -301,6 +307,7 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
           topicIds,
           locales,
           ...(contextPackKey ? { contextPackKey } : {}),
+          ...(difficulty ? { difficulty } : {}),
           publishJobId: jobId,
         },
         { correlationId: job.correlation_id ?? ulid() },

@@ -103,6 +103,7 @@ $\lim_{h \to 0} \frac{(2+h)^3-8}{h}$
 $\lim_{h \to 2} \frac{(2+h)^3-8}{h}$
 $\lim_{h \to 0} \frac{2+h^3-8}{h}$
 Answer key: $\lim_{h \to 0} \frac{(2+h)^3-8}{h}$
+Difficulty: medium
 Solution (sv): Sätt in $a = 2$ i definitionen. Här är $f(2+h) = (2+h)^3$ och $f(2) = 2^3 = 8$, så $f'(2) = \lim_{h \to 0} \frac{(2+h)^3-8}{h}$. Täljaren är $12h+6h^2+h^3$, och gränsvärdet är $12$.
 Solution (en): Put $a = 2$ in the definition. Here $f(2+h) = (2+h)^3$ and $f(2) = 2^3 = 8$, so $f'(2) = \lim_{h \to 0} \frac{(2+h)^3-8}{h}$. The numerator is $12h+6h^2+h^3$, and the limit is $12$.
 
@@ -112,6 +113,7 @@ Topics: Derivatans definition / Definition of the derivative
 Question (sv): Sant eller falskt: en funktion som är kontinuerlig i en punkt är alltid deriverbar i den punkten.
 Question (en): True or false: a function that is continuous at a point is always differentiable at that point.
 Answer key: false
+Difficulty: easy
 Solution (sv): Falskt. Funktionen $f(x) = \lvert x \rvert$ är kontinuerlig i $0$, men dess differenskvot i $0$ är $1$ för $h > 0$ och $-1$ för $h < 0$. Gränsvärdet saknas, så $f$ är inte deriverbar i $0$.
 Solution (en): False. The function $f(x) = \lvert x \rvert$ is continuous at $0$, but its difference quotient at $0$ is $1$ for $h > 0$ and $-1$ for $h < 0$. The limit does not exist, so $f$ is not differentiable at $0$.
 
@@ -126,6 +128,7 @@ Hint 1 (sv): Sätt in $a = 4$ och $h = 1$. Vad är $a+h$?
 Hint 1 (en): Put in $a = 4$ and $h = 1$. What is $a+h$?
 Hint 2 (sv): Du behöver $f(5)$ och $f(4)$, alltså två kvadratrötter.
 Hint 2 (en): You need $f(5)$ and $f(4)$, which are two square roots.
+Difficulty: medium
 Solution (sv): Differenskvoten är $\frac{\sqrt{5}-\sqrt{4}}{1} = \sqrt{5}-2 \approx 0{,}236$, alltså $0{,}24$ med två decimaler. Det ligger nära derivatan $f'(4) = 0{,}25$.
 Solution (en): The difference quotient is $\frac{\sqrt{5}-\sqrt{4}}{1} = \sqrt{5}-2 \approx 0.236$, which is $0.24$ to two decimal places. This is close to the derivative $f'(4) = 0.25$.
 
@@ -135,5 +138,6 @@ Topics: Derivatans definition / Definition of the derivative
 Question (sv): Använd definitionen för att bestämma $f'(x)$ när $f(x) = x^2+3x$. Skriv svaret i variabeln $x$, till exempel `5*x^3-1`.
 Question (en): Use the definition to find $f'(x)$ when $f(x) = x^2+3x$. Write your answer in the variable $x$, for example `5*x^3-1`.
 Answer key: 2*x+3
+Difficulty: hard
 Solution (sv): Differenskvoten är $\frac{(x+h)^2+3(x+h)-x^2-3x}{h} = \frac{2xh+h^2+3h}{h} = 2x+h+3$. När $h \to 0$ får vi $f'(x) = 2x+3$.
 Solution (en): The difference quotient is $\frac{(x+h)^2+3(x+h)-x^2-3x}{h} = \frac{2xh+h^2+3h}{h} = 2x+h+3$. As $h \to 0$ we get $f'(x) = 2x+3$.

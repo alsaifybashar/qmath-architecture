@@ -1120,6 +1120,7 @@ export interface components {
         CmsImportQuestion: {
             /** @description As QuestionWrite.answerKey. */
             answerKey: unknown;
+            difficulty?: components["schemas"]["ExerciseDifficulty"];
             hints?: components["schemas"]["QuestionHints"];
             options?: string[];
             solution?: components["schemas"]["QuestionSolution"];
@@ -1340,6 +1341,7 @@ export interface components {
         ExerciseCreate: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            difficulty?: components["schemas"]["ExerciseDifficulty"];
             hints?: components["schemas"]["QuestionHints"];
             /** @description A lesson item of the same course, else 400 VALIDATION_FAILED; kept in every item version. */
             lessonId: components["schemas"]["Id"];
@@ -1363,6 +1365,11 @@ export interface components {
             units?: string;
             variables?: components["schemas"]["QuestionVariables"];
         };
+        /**
+         * @description The level of an exercise, the same in both languages. Absent counts as medium. Only for an exercise (400 for an exam question that has an item), and never returned to students.
+         * @enum {string}
+         */
+        ExerciseDifficulty: "easy" | "medium" | "hard";
         Flag: {
             enabled: boolean;
             flagKey: string;
@@ -1476,6 +1483,7 @@ export interface components {
             answerKey: unknown;
             /** @description The course of its items; absent for a question without an item. */
             courseId?: components["schemas"]["Id"];
+            difficulty?: components["schemas"]["ExerciseDifficulty"];
             hints?: components["schemas"]["QuestionHints"];
             /** @description The items this question backs, at most one per type (ADR-0049). */
             items?: {
@@ -1528,6 +1536,7 @@ export interface components {
         QuestionWrite: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            difficulty?: components["schemas"]["ExerciseDifficulty"];
             hints?: components["schemas"]["QuestionHints"];
             /** @description Moves the exercise item to another lesson of the same course with this version; 400 without an exercise item (ADR-0049). */
             lessonId?: components["schemas"]["Id"];

@@ -1384,6 +1384,7 @@ components:
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
         hints: { $ref: '#/components/schemas/QuestionHints' }
+        difficulty: { $ref: '#/components/schemas/ExerciseDifficulty' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 } }
@@ -1514,6 +1515,10 @@ components:
       properties:
         en: { type: string, maxLength: 20000 }
         sv: { type: string, maxLength: 20000 }
+    ExerciseDifficulty:
+      type: string
+      enum: [easy, medium, hard]
+      description: 'The level of an exercise, the same in both languages. Absent counts as medium. Only for an exercise (400 for an exam question that has an item), and never returned to students.'
     QuestionHints:
       type: array
       description: 'Hints in Markdown with LaTeX, in the order in which a student opens them. Only an exercise shows them. Never blank, and 400 for {{...}}, also in a question with `variables`.'
@@ -1554,6 +1559,7 @@ components:
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
         hints: { $ref: '#/components/schemas/QuestionHints' }
+        difficulty: { $ref: '#/components/schemas/ExerciseDifficulty' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         symbolicForm: { type: string, maxLength: 500 }
@@ -1584,6 +1590,7 @@ components:
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
         hints: { $ref: '#/components/schemas/QuestionHints' }
+        difficulty: { $ref: '#/components/schemas/ExerciseDifficulty' }
         tolerance: { type: number }
         units: { type: string }
         symbolicForm: { type: string }
@@ -1651,6 +1658,7 @@ components:
         options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 }, description: 'Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type.' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
         hints: { $ref: '#/components/schemas/QuestionHints' }
+        difficulty: { $ref: '#/components/schemas/ExerciseDifficulty' }
         rubric:
           type: array
           description: AI rubric with a point cap per step.

@@ -23,7 +23,7 @@ const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const hintsOf = (hints: NonNullable<Question['hints']>) =>
   Object.fromEntries(HINT_FIELDS.flatMap(({ n, en, sv }) => [[en, hints[n - 1]?.en ?? ''], [sv, hints[n - 1]?.sv ?? '']])) as Record<HintField, string>;
 const BLANK: QuestionDraft = {
-  type: 'numeric', stemEn: '', stemSv: '', answerKey: '', variables: '', options: '', tolerance: '', units: '', symbolicForm: '', rubric: '', solutionEn: '', solutionSv: '', ...hintsOf([]),
+  type: 'numeric', stemEn: '', stemSv: '', answerKey: '', variables: '', options: '', tolerance: '', units: '', symbolicForm: '', rubric: '', solutionEn: '', solutionSv: '', difficulty: '', ...hintsOf([]),
 };
 
 const draftOf = (x: Question): QuestionDraft => ({
@@ -39,6 +39,7 @@ const draftOf = (x: Question): QuestionDraft => ({
   rubric: x.rubric === undefined ? '' : JSON.stringify(x.rubric),
   solutionEn: x.solution?.en ?? '',
   solutionSv: x.solution?.sv ?? '',
+  difficulty: x.difficulty ?? '',
   ...hintsOf(x.hints ?? []),
 });
 

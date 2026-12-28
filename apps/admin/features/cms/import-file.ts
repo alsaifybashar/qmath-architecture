@@ -1,4 +1,4 @@
-import type { ExamQuestionInput } from '@qmath/modules/content/admin';
+import type { ExamQuestionInput, ExerciseInput } from '@qmath/modules/content/admin';
 import { parseWidget, renderInline, renderMarkdown } from '@qmath/render';
 import { TEMPLATE_MAX_MINUTES } from './template';
 import { readVariables } from './variables-text';
@@ -13,7 +13,7 @@ export interface ImportVersion {
   widgets?: Record<string, unknown>[];
 }
 /** `questionSchema` of content's CMS routes, with topic names for `topicIds`. */
-export type ImportQuestion = Pick<ExamQuestionInput, 'type' | 'stem' | 'answerKey' | 'tolerance' | 'units' | 'options' | 'variables' | 'hints'> & { solution: Names; topics: Names[] };
+export type ImportQuestion = Pick<ExamQuestionInput, 'type' | 'stem' | 'answerKey' | 'tolerance' | 'units' | 'options' | 'variables' | 'hints'> & Pick<ExerciseInput, 'difficulty'> & { solution: Names; topics: Names[] };
 /** `CmsExamTemplateInput`, with topic names for `selection`. */
 export interface ImportExamTemplate {
   title: Names;
@@ -54,6 +54,7 @@ const en = {
   tooLong: '"{name}" is longer than {max} characters. Shorten it.',
   type: 'The type "{value}" does not exist. Use mc, tf, numeric or symbolic.',
   aiGraded: 'aiGraded questions cannot be imported: the AI tutor is off. Rewrite the question as mc, tf, numeric or symbolic.',
+  difficulty: 'The difficulty "{value}" does not exist. Use easy, medium or hard, or leave the field out.',
   notForType: '"{name}" does not apply to a question of type {type}. Leave it empty.',
   topicName: 'Write the topic "{value}" as "Swedish name / English name", with ";" between topics. A name cannot contain " / " or ";".',
   topicCount: 'Give at most {max} topics.',
@@ -109,6 +110,7 @@ const sv: Record<ImportErrorKey, string> = {
   tooLong: '"{name}" är längre än {max} tecken. Korta texten.',
   type: 'Typen "{value}" finns inte. Använd mc, tf, numeric eller symbolic.',
   aiGraded: 'aiGraded-frågor kan inte importeras: AI-handledaren är avstängd. Skriv om frågan som mc, tf, numeric eller symbolic.',
+  difficulty: 'Svårighetsgraden "{value}" finns inte. Använd easy, medium eller hard, eller utelämna fältet.',
   notForType: '"{name}" gäller inte för en fråga av typen {type}. Lämna fältet tomt.',
   topicName: 'Skriv ämnet "{value}" som "svenskt namn / engelskt namn", med ";" mellan ämnena. Ett namn får inte innehålla " / " eller ";".',
   topicCount: 'Ange högst {max} ämnen.',
@@ -161,13 +163,15 @@ const SECTIONS: Record<string, Kind> = {
 const RANDOM = 'Random numbers';
 const HINTS = [1, 2, 3].map((n) => `Hint ${n}`);
 const HINT_FIELDS = HINTS.flatMap((name) => [`${name} (sv)`, `${name} (en)`]);
+const DIFFICULTY = 'Difficulty';
+const LEVELS = ['easy', 'medium', 'hard'] as const;
 const QUESTION = ['Type', 'Topics', 'Question (sv)', 'Question (en)', RANDOM, 'Options', 'Answer key', 'Tolerance', 'Units', ...HINT_FIELDS, 'Solution (sv)', 'Solution (en)'];
 const FIELDS: Record<Kind, readonly string[]> = {
   topic: ['Topic', 'Builds on'],
   lesson: ['Title (sv)', 'Title (en)', 'Chapter (sv)', 'Chapter (en)'],
   body: [],
   widgets: [],
-  exercise: QUESTION,
+  exercise: [...QUESTION, DIFFICULTY],
   examQuestion: QUESTION,
   exam: ['Title (sv)', 'Title (en)', 'Minutes', 'Questions', 'Pass mark', 'Topics'],
 };
@@ -212,7 +216,7 @@ function distance(a: string, b: string): number {
 }
 
 /** Optional, so a file without them is complete, and a line that is wrongly read as one or not read as one goes unseen. */
-const OPTIONAL = [RANDOM, 'Options', 'Tolerance', 'Units'];
+const OPTIONAL = [RANDOM, 'Options', 'Tolerance', 'Units', DIFFICULTY];
 
 /** The number in `Hint 1: ...`, `**Hint 1 (sv):**` or `Hint 1 sv:`. A solution may say "Hint: ...". */
 const hintNumber = (line: string) => /^[\s*_]*hints?\s*(\d+)/iu.exec(line)?.[1];
@@ -648,6 +652,9 @@ function questionOf(section: Section, report: Report): ImportQuestion {
       return text;
     }, hint),
   );
+  const typedLevel = one(DIFFICULTY, false);
+  const difficulty = LEVELS.find((l) => same(l, typedLevel ?? ''));
+  if (typedLevel !== undefined && difficulty === undefined) report(lineOf(DIFFICULTY), 'difficulty', { value: typedLevel });
   const options = only('Options', 'mc') ? optionsOf(section, type === 'mc', report) : undefined;
   const tolerance = only('Tolerance', 'numeric') ? one('Tolerance', false) : undefined;
   const units = only('Units', 'numeric') ? one('Units', false, 32) : undefined;
@@ -681,6 +688,7 @@ function questionOf(section: Section, report: Report): ImportQuestion {
     ...(units === undefined ? {} : { units }),
     ...(variables === undefined ? {} : { variables }),
     ...(hints.length === 0 ? {} : { hints }),
+    ...(difficulty === undefined ? {} : { difficulty }),
   };
 }
 

@@ -180,6 +180,7 @@ export interface QuestionDraft extends Record<HintField, string> {
   rubric: string;
   solutionEn: string;
   solutionSv: string;
+  difficulty: string;
 }
 
 const QUESTION_TYPES = ['mc', 'tf', 'numeric', 'symbolic', 'aiGraded'];
@@ -307,6 +308,23 @@ export function QuestionEditor({
             {m.position}
             <input name="position" inputMode="numeric" pattern="[0-9]{1,9}" maxLength={9} {...describe('position')} />
           </label>
+        </>
+      )}
+      {lessonId === undefined && !exercise ? null : (
+        <>
+          <label>
+            {m.difficulty}
+            <select name="difficulty" value={draft.difficulty} onChange={set('difficulty')} {...describe('difficulty', 'qc-difficulty-hint')}>
+              {Object.entries(m.difficultyLevels).map(([level, label]) => (
+                <option key={level} value={level}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p id="qc-difficulty-hint" className="qa-muted">
+            {m.difficultyHint}
+          </p>
         </>
       )}
       {topics === undefined ? null : <TopicPicker topics={topics} selected={topicIds} legend={m.topicIds} m={m} />}
