@@ -177,7 +177,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   const [normalDraw, setNormalDraw] = useState(false);
 
   useReloadOnRestore();
-  useEffect(() => setNormalDraw(globalThis.sessionStorage?.getItem(`qm:practice-normal:${attemptId}`) != null), [attemptId]);
+  useEffect(() => setNormalDraw(globalThis.sessionStorage?.getItem(`qm:practice-normal:${attemptId}`) === '1'), [attemptId]);
   const loading = useRef(false);
   useEffect(() => {
     if (loading.current) return;
