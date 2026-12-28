@@ -9,7 +9,9 @@ export function useHeld<T>(value: T, area: RefObject<HTMLElement | null>): T {
     if (Object.is(value, shown)) return;
     const apply = () => {
       const el = area.current;
-      if (shown === undefined || !el || !(el.matches(':hover') || el.contains(document.activeElement))) setShown(() => value);
+      // A touch screen keeps :hover on what was tapped last.
+      const pointed = el?.matches(':hover') === true && window.matchMedia('(hover: hover)').matches;
+      if (shown === undefined || !el || !(pointed || el.contains(document.activeElement))) setShown(() => value);
     };
     apply();
     // After the event, when the focus or the pointer has reached its next place.

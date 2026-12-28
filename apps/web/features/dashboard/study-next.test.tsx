@@ -198,6 +198,7 @@ describe('"Study next" on the loaded dashboard', () => {
     });
 
     it('comes late: does not swap the path under the pointer', async () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
       await show(late);
       await after(3_000);
       const area = document.querySelector('.qm-dash-path');
@@ -207,6 +208,15 @@ describe('"Study next" on the loaded dashboard', () => {
       over.mockReturnValue(false);
       await act(async () => area?.dispatchEvent(new Event('pointerout', { bubbles: true })));
       await after(0);
+      expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
+    });
+
+    it('comes late: is shown on a touch screen, where a tap leaves :hover behind', async () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+      await show(late);
+      await after(3_000);
+      vi.spyOn(document.querySelector('.qm-dash-path') as Element, 'matches').mockReturnValue(true);
+      await after(3_000);
       expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
     });
 
