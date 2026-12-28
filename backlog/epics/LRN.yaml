@@ -1783,6 +1783,12 @@ tasks:
     owns_paths:
       - supabase/migrations/*_exams_exercise_attempt_use.sql
       - supabase/tests/exams/exercise_attempt_use.test.sql
+      - packages/modules/src/adaptive/engine/mastery.ts
+      - packages/modules/src/adaptive/engine/mastery.test.ts
+      - packages/modules/src/analytics/daily-aggregate/aggregate.ts
+      - packages/modules/src/analytics/daily-aggregate/aggregate.test.ts
+      - packages/modules/test/integration/adaptive/events.test.ts
+      - packages/modules/test/integration/analytics/events.test.ts
       - packages/modules/src/exams/**
       - packages/modules/test/integration/exams/**
       - packages/contracts/openapi/exams.yaml

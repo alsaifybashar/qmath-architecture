@@ -1,0 +1,31 @@
+epic: EVT
+title: Events and session test follow-ups
+description: Small test fixes found in review of earlier event and session tasks.
+tasks:
+  - id: EVT-01
+    title: "Tests: a real newer-schemaVersion case, and a session cookie test that does not time out"
+    wave: 11
+    role: qa
+    owns_paths:
+      - packages/events/test/drain.test.ts
+      - packages/authz/test/session.test.ts
+      - packages/authz/src/session*.ts
+      - packages/authz/vitest.config.*
+    inputs:
+      - docs/architecture/contracts/events.md#1
+      - packages/events/test/drain.test.ts
+      - packages/authz/test/session.test.ts
+    description: >
+      (1) The test "accepts a newer schemaVersion with unknown fields" in packages/events/test/drain.test.ts builds its
+      event with buildEnvelope, which now writes the current version 2, so setting meta.schemaVersion = 2 no longer
+      tests a newer version. Import SCHEMA_VERSION from @qmath/contracts and set SCHEMA_VERSION + 1.
+      (2) The test "writes session cookies HttpOnly, Secure and SameSite=Lax" in packages/authz/test/session.test.ts
+      times out at 5 s when run alone (pnpm -C packages/authz exec vitest run test/session.test.ts -t "writes session").
+      Find the cause (for example signOut calling the network at 127.0.0.1:54321 and waiting for a connection that
+      never answers) and fix it, for instance with a stubbed fetch in the test. Raise the timeout only if the cause is a
+      slow import, and then write the reason in one comment.
+    acceptance:
+      - pnpm -C packages/events exec vitest run test/drain.test.ts
+      - pnpm -C packages/authz exec vitest run test/session.test.ts -t "writes session"
+      - pnpm turbo run lint typecheck test --filter=@qmath/events --filter=@qmath/authz
+    done_when: "The drain test sends an event one version newer than SCHEMA_VERSION and still passes, and the session cookie test passes within 5 s when run alone and with the whole file."

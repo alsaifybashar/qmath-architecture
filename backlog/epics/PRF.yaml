@@ -76,3 +76,50 @@ tasks:
       - pnpm turbo run typecheck --filter=@qmath/web
     done_when: "The retention test proves that an account inactive for 24 months is warned first and erased only after the agreed period, that activity after the warning stops the erasure, and that an active account is untouched."
     deploys_dev: true
+  - id: PRF-03c
+    title: "Profile: make the inactivity sweep safe for paid plans and for one failing account"
+    wave: 11
+    role: ts-backend
+    depends_on: [PRF-03b]
+    owns_paths:
+      - supabase/migrations/*_profile_*inactivity_followup*.sql
+      - supabase/tests/profile/inactivity.test.sql
+      - supabase/tests/retention/schedule.test.sql
+      - packages/modules/src/profile/events/producers.ts
+      - packages/modules/src/profile/events/producers.test.ts
+      - packages/modules/test/integration/gdpr-orchestrator.test.ts
+      - docs/operations/runbooks/rb-07-dead-letters.md
+      - docs/architecture/README.md
+      - docs/operations/retention.md
+    inputs:
+      - supabase/migrations/20270105000000_profile_inactivity.sql
+      - docs/architecture/README.md#5.1
+      - docs/architecture/README.md#11.5
+      - docs/operations/runbooks/rb-07-dead-letters.md
+      - docs/architecture/adr/ADR-0019-gdpr-rights-and-retention.md
+    srs: [PRV-04]
+    adrs: [ADR-0019]
+    description: >
+      Follow-ups of PRF-03b (#474). Write them as one new migration (never edit the merged one) that replaces
+      profile.inactivity_sweep.
+      (a) Paid plans. A student on an auto-renewing paid plan, per the profile module's own copy of the entitlement
+      (profile.users tier projected from subscription.changed), is neither warned nor erased, because the erasure would
+      cancel the plan. Billing is off at launch, so only the guard and its test are needed now.
+      (b) One account must not stop the rest. The sweep is one transaction; one exception rolls back every warning and
+      erasure of the day and repeats the next day. Handle each account in its own sub-transaction (begin ... exception
+      block), count the failures, log nothing personal, and make the job return the count so apps/web raises the
+      existing profile alert/metric when it is above zero (reuse reportProfileError; add no new service).
+      (e) The warning step takes the same Auth and profile row locks, in the same order, as the erasure step.
+      (d) The integration test must not leave queue messages on the shared test database (run inside a transaction that
+      is rolled back, or purge what it wrote), and a test proves that a row locked by another transaction is skipped
+      and handled the next day.
+      (f) Add the event name user.inactivity.warned to ProfileDetailType (producers.ts) with a producer test. State in
+      README §11.5 and retention.md that suspended accounts are never erased by this job.
+      (c) In rb-07-dead-letters.md, Diagnosis: add a step that support checks user.inactivity.warned in the dead letters
+      before the 30 days after the warning end, because a lost warning would otherwise let the erasure run unannounced.
+      Start the migration timestamp after the newest file in supabase/migrations on main.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+      - pnpm turbo run typecheck --filter=@qmath/web
+    done_when: "pgTAP and integration tests prove that an active paid plan is never warned or erased, that one failing account leaves the others warned and erased and raises the alert, that a locked row is skipped, and that the test leaves no queue messages; the runbook and README §11.5 carry the new text."
+    deploys_dev: true
