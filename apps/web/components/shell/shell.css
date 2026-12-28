@@ -1,0 +1,127 @@
+/* Phone: tabs along the bottom. Wide screens: a sidebar on the left. The same links in both. */
+.qm-app-nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 4;
+  border-top: 2px solid var(--qm-hairline);
+  background: var(--qm-bg);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.qm-app-nav ul {
+  display: flex;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  border: 0;
+  border-radius: 0;
+  list-style: none;
+}
+
+.qm-app-nav li {
+  flex: 1 0 4.5rem;
+}
+
+.qm-app-nav a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.5rem;
+  padding: var(--qm-space-1);
+  border-radius: 0;
+  color: var(--qm-muted);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.qm-app-nav a[aria-current='page'] {
+  background: var(--qm-surface);
+  color: var(--qm-link);
+}
+
+.qm-nav-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.qm-app-nav .qm-count {
+  margin: 0;
+}
+
+.qm-app-nav .qm-badge {
+  display: block;
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+body:has(.qm-app-nav) .qm-main {
+  padding-bottom: 6rem;
+}
+
+body:has(.qm-app-nav) .qm-dock {
+  bottom: 5rem;
+}
+
+@media (min-width: 72rem) {
+  .qm-app-nav {
+    inset: 6rem auto auto var(--qm-gutter);
+    width: 14rem;
+    padding: 0;
+    border: 0;
+  }
+
+  .qm-app-nav ul {
+    flex-direction: column;
+    gap: var(--qm-space-1);
+    overflow: visible;
+  }
+
+  .qm-app-nav li {
+    flex: none;
+  }
+
+  .qm-app-nav a {
+    flex-direction: row;
+    gap: var(--qm-space-4);
+    justify-content: flex-start;
+    min-height: 3rem;
+    padding: 0 var(--qm-space-4);
+    border: 2px solid transparent;
+    border-radius: var(--qm-radius);
+    font-size: var(--qm-text-sm);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .qm-app-nav a:hover {
+    background: var(--qm-surface);
+    color: var(--qm-text);
+  }
+
+  .qm-app-nav a[aria-current='page'] {
+    border-color: var(--qm-link);
+    background: var(--qm-surface);
+    color: var(--qm-link);
+  }
+
+  body:has(.qm-app-nav) .qm-main {
+    padding-bottom: 3.5rem;
+  }
+
+  body:has(.qm-app-nav) .qm-dock {
+    bottom: var(--qm-space-4);
+  }
+
+  #qm-content {
+    margin-left: 15rem;
+  }
+}
