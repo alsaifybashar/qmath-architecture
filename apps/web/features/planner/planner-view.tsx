@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { Pip } from '../../components/mascot/pip';
+import '../../components/shell/pip-card.css';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { catalogPath, courseHref, isCatalog, type Catalog, type Loaded } from '../lessons/bundles';
@@ -141,16 +143,32 @@ export function PlannerView({ locale }: { locale: Locale }) {
     <div className="qm-planner">
       {habits ? <HabitChain habits={habits} locale={locale} m={m} /> : null}
       <section aria-labelledby="qm-items" className="qm-panel qm-planner-panel">
-        <h2 id="qm-items" ref={heading} tabIndex={-1}>
-          {m.itemsHeading}
-        </h2>
+        <div className="qm-planner-head">
+          <h2 id="qm-items" ref={heading} tabIndex={-1}>
+            {m.itemsHeading}
+          </h2>
+          {/* The form is below the list on a phone, and beside it on a wide screen. */}
+          {items.length === 0 ? null : (
+            <a className="qm-button qm-planner-jump" href="#qm-new-item">
+              {m.newItem}
+            </a>
+          )}
+        </div>
         <p role="status">{notice}</p>
         {partial ? (
           <p role="status" className="qm-notice">
             {m.partial}
           </p>
         ) : null}
-        {items.length === 0 ? <p>{m.noItems}</p> : null}
+        {items.length === 0 ? (
+          <div className="qm-pip-card">
+            <Pip size={96} />
+            <p>{m.noItems}</p>
+            <a className="qm-button qm-button-secondary" href="#qm-new-item">
+              {m.newItem}
+            </a>
+          </div>
+        ) : null}
         <ul className="qm-planner-items" onClickCapture={ignoreSecondClick}>
           {sortItems(shown).map((item) => (
             <li key={item.itemId} data-completed={item.completed}>
@@ -191,7 +209,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
                         >
                           {m.complete}
                         </button>
-                        <button type="button" aria-label={`${m.edit}: ${item.title}`} onClick={() => setEditing(item.itemId)}>
+                        <button type="button" className="qm-planner-quiet" aria-label={`${m.edit}: ${item.title}`} onClick={() => setEditing(item.itemId)}>
                           {m.edit}
                         </button>
                         {item.type === 'examDate' && item.courseId !== undefined && isAhead(item, today) ? (
@@ -204,6 +222,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
                     )}
                     <button
                       type="button"
+                      className="qm-planner-quiet"
                       aria-label={`${m.remove}: ${item.title}`}
                       disabled={pending === item.itemId}
                       onClick={() => void act(plannerApi.remove(item.itemId), () => setItems((list) => (Array.isArray(list) ? list.filter((i) => i.itemId !== item.itemId) : list)), item.itemId)}
