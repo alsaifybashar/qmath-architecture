@@ -3,6 +3,7 @@ import type { Locale } from '../../i18n/config';
 export interface InboxMessages {
   heading: string;
   empty: string;
+  toCourses: string;
   markAllRead: string;
   markRead: string;
   unread: string;
@@ -17,7 +18,8 @@ export interface InboxMessages {
 const MESSAGES: Record<Locale, InboxMessages> = {
   en: {
     heading: 'Notifications',
-    empty: 'No notifications yet.',
+    empty: 'No notifications yet. Reminders and exam results show up here.',
+    toCourses: 'Go to your courses',
     markAllRead: 'Mark all as read',
     markRead: 'Mark as read',
     unread: 'Unread',
@@ -30,7 +32,8 @@ const MESSAGES: Record<Locale, InboxMessages> = {
   },
   sv: {
     heading: 'Notiser',
-    empty: 'Inga notiser än.',
+    empty: 'Inga notiser än. Påminnelser och provresultat visas här.',
+    toCourses: 'Till kurserna',
     markAllRead: 'Markera alla som lästa',
     markRead: 'Markera som läst',
     unread: 'Oläst',

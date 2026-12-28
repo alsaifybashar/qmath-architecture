@@ -2,7 +2,9 @@
 
 import type * as Render from '@qmath/render';
 import { Fragment, useEffect, useState } from 'react';
+import { Pip } from '../../components/mascot/pip';
 import { useShown } from '../../components/shell/module-status';
+import '../../components/shell/pip-card.css';
 import type { Locale } from '../../i18n/config';
 import { lessonHref } from '../lessons/bundles';
 import { lessonMessages } from '../lessons/messages';
@@ -73,13 +75,18 @@ export function LessonSearch({ locale, courseTitles }: { locale: Locale; courseT
   if (file.state !== 'ok') return null;
   const searching = query.trim() !== '';
   const found = searching ? findLessons(file.data.lessons, query) : [];
+  const none = searching && found.length === 0;
   return (
     <div role="search" className="qm-search">
       <label>
         {m.label}
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" />
       </label>
-      <p role="status">{searching ? m.found(found.length) : null}</p>
+      <div className={none ? 'qm-card qm-pip-card' : undefined}>
+        {none ? <Pip size={96} /> : null}
+        <p role="status">{searching ? m.found(found.length) : null}</p>
+        {none ? <p>{m.tryAgain}</p> : null}
+      </div>
       {found.length > 0 ? <SearchResults locale={locale} lessons={found} courseTitles={courseTitles} renderer={renderer} /> : null}
     </div>
   );

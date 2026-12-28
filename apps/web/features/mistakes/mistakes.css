@@ -1,0 +1,8 @@
+.qm-mistakes > p:first-child {
+  margin-top: 0;
+  color: var(--qm-muted);
+}
+
+.qm-mistakes section {
+  margin-bottom: var(--qm-space-6);
+}

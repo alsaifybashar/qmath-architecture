@@ -11,39 +11,37 @@
 
 /* Not display: none, which would stop screen readers announcing the first message. */
 .qm-inbox > p[role='status']:empty {
-  margin-top: calc(-1 * var(--qm-space-4));
+  position: absolute;
 }
 
 .qm-inbox-list:empty {
   display: none;
 }
 
-.qm-inbox-empty {
+.qm-inbox > .qm-pip-card {
+  box-sizing: border-box;
   width: 100%;
-  margin: 0;
-  color: var(--qm-muted);
 }
 
-/* One nearly solid sheet for all rows: a blur layer per row would cost frames. */
 .qm-inbox-list {
   box-sizing: border-box;
   width: 100%;
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--qm-hairline);
+  border: 2px solid var(--qm-hairline);
   border-radius: var(--qm-radius-lg);
-  background: var(--qm-calm);
+  background: var(--qm-bg);
   list-style: none;
 }
 
 .qm-inbox-list > li {
-  padding: 1.25rem clamp(1.25rem, 2vw, 1.75rem);
+  padding: 1.25rem clamp(1.25rem, 2vw, 1.5rem);
   overflow-wrap: anywhere;
 }
 
 .qm-inbox-list > li + li {
-  border-top: 1px solid var(--qm-hairline);
+  border-top: 2px solid var(--qm-hairline);
 }
 
 .qm-inbox-list > li[data-read='false'] {
@@ -55,8 +53,8 @@
   font-size: 1.125rem;
 }
 
-.qm-inbox-list > li[data-read='false'] h2 {
-  font-weight: 500;
+.qm-inbox-list > li[data-read='true'] h2 {
+  font-weight: 600;
 }
 
 .qm-inbox-list > li[data-read='true'] :is(h2, p) {
@@ -75,25 +73,32 @@
   background: var(--qm-accent);
   color: var(--qm-accent-text);
   font-size: var(--qm-text-sm);
+  font-weight: 700;
 }
 
 .qm-inbox-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--qm-space-4);
+  gap: var(--qm-space-2) var(--qm-space-3);
   align-items: center;
   color: var(--qm-muted);
   font-size: var(--qm-text-sm);
 }
 
-.qm-inbox-meta a {
-  display: inline-flex;
-  align-items: center;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  color: var(--qm-text);
+.qm-inbox-meta time {
+  flex-basis: 100%;
 }
 
-.qm-inbox-meta button {
-  padding-inline: var(--qm-space-4);
+.qm-inbox-list .qm-inbox-meta {
+  margin-top: var(--qm-space-2);
+}
+
+.qm-inbox-quiet:not(:active) {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+
+.qm-inbox-quiet {
+  padding-inline: var(--qm-space-3);
 }

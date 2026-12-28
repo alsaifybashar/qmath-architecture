@@ -1,8 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Pip } from '../../components/mascot/pip';
+import '../../components/shell/pip-card.css';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
+import { coursesHref } from '../lessons/bundles';
 import { appendPage, inboxApi, inboxHref, type Notification } from './api';
 import { inboxMessages } from './messages';
 
@@ -63,7 +66,15 @@ export function InboxView({ locale }: { locale: Locale }) {
         </button>
       ) : null}
       <p role="status">{notice}</p>
-      {items.length === 0 ? <p className="qm-panel qm-inbox-empty">{m.empty}</p> : null}
+      {items.length === 0 ? (
+        <div className="qm-card qm-pip-card">
+          <Pip size={96} />
+          <p>{m.empty}</p>
+          <a className="qm-button" href={coursesHref(locale)}>
+            {m.toCourses}
+          </a>
+        </div>
+      ) : null}
       <ul className="qm-inbox-list">
         {items.map((n) => {
           const href = inboxHref(n.link, locale);
@@ -77,12 +88,12 @@ export function InboxView({ locale }: { locale: Locale }) {
               <p className="qm-inbox-meta">
                 <time dateTime={n.createdAt}>{when.format(new Date(n.createdAt))}</time>
                 {href ? (
-                  <a href={href} onClick={() => void (n.read || markRead(n.notificationId))}>
+                  <a className="qm-button qm-button-secondary" href={href} onClick={() => void (n.read || markRead(n.notificationId))}>
                     {m.open}
                   </a>
                 ) : null}
                 {n.read ? null : (
-                  <button type="button" onClick={() => void markRead(n.notificationId)}>
+                  <button type="button" className="qm-inbox-quiet" onClick={() => void markRead(n.notificationId)}>
                     {m.markRead}
                   </button>
                 )}
