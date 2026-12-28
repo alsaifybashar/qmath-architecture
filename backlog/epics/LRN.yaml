@@ -1891,6 +1891,8 @@ tasks:
     role: ts-backend
     depends_on: [LRN-56, LRN-61]
     owns_paths:
+      - packages/modules/src/adaptive/**
+      - apps/web/app/api/exams/api.ts
       - packages/modules/src/exams/**
       - packages/modules/test/integration/exams/**
       - packages/contracts/openapi/exams.yaml
