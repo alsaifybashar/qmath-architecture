@@ -1,4 +1,4 @@
-import { eventFixtures } from '@qmath/contracts/events';
+import { SCHEMA_VERSION, eventFixtures } from '@qmath/contracts/events';
 import { describe, expect, it, vi } from 'vitest';
 import { drainQueue, type DrainLogEntry } from '../src/drain.js';
 import { buildEnvelope } from '../src/outbox.js';
@@ -136,7 +136,7 @@ describe('drainQueue', () => {
   it('accepts a newer schemaVersion with unknown fields (events.md §1)', async () => {
     const msg = graded(1);
     const env = msg.message as { meta: Record<string, unknown>; data: Record<string, unknown> };
-    env.meta['schemaVersion'] = 2;
+    env.meta['schemaVersion'] = SCHEMA_VERSION + 1;
     env.data['addedLater'] = true;
     const received: unknown[] = [];
     const db = new FakeDb([msg]);
