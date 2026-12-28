@@ -1,6 +1,8 @@
 begin;
 select plan(7);
 
+grant usage on schema extensions to qm_content, qm_exams;
+
 select has_column('content', 'questions', 'difficulty', 'questions have a difficulty');
 select hasnt_column('exams', 'question_bank', 'difficulty', 'exams has none');
 

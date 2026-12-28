@@ -64,6 +64,10 @@ describe.skipIf(url === undefined)('difficulty of an exercise (LRN-57)', () => {
 
       const exam = await cms.createExamQuestion(author, courseId, { ...fixed, stem: both('For the exam'), topicIds: [topicId] });
       await expect(cms.updateQuestion(author, exam.questionId, { ...fixed, stem: both('For the exam'), difficulty: 'easy' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+      await expect(cms.createQuestion(author, { ...fixed, stem: both('Loose'), difficulty: 'easy' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+      await expect(cms.attachItem(author, hard.questionId, { itemType: 'examQuestion' })).rejects.toMatchObject({ code: 'CONFLICT' });
+      await cms.updateQuestion(author, hard.questionId, { ...fixed });
+      await expect(cms.attachItem(author, hard.questionId, { itemType: 'examQuestion' })).resolves.toMatchObject({ itemType: 'examQuestion' });
       await publish(exam.questionId);
       expect(await event(exam.questionId)).toMatchObject({ itemType: 'examQuestion' });
       expect(await event(exam.questionId)).not.toHaveProperty('difficulty');

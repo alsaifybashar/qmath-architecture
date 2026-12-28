@@ -440,7 +440,7 @@ describe('saveQuestion', () => {
   const COURSE = '01JTESTCMSC0VRSE0000000001';
   const fields = {
     type: 'numeric', stemEn: ' 2+2? ', stemSv: '2+2?', answerKey: '4', tolerance: '0.5', units: '', symbolicForm: '', rubric: '',
-    solutionEn: 'Add: $2+2=4$', solutionSv: 'Addera: $2+2=4$', hintEn1: '',
+    solutionEn: 'Add: $2+2=4$', solutionSv: 'Addera: $2+2=4$', hintEn1: '', levelShown: '1',
   };
   const written = { type: 'numeric', stem: { en: '2+2?', sv: '2+2?' }, answerKey: 4, solution: { en: 'Add: $2+2=4$', sv: 'Addera: $2+2=4$' }, tolerance: 0.5 };
 
@@ -475,6 +475,12 @@ describe('saveQuestion', () => {
     expect(await sent('hard')).toBe('hard');
     expect(await sent('')).toBeUndefined();
     expect(await sent('extreme')).toBeUndefined();
+  });
+
+  it('saves nothing from a page without the level, which would erase it', async () => {
+    const { levelShown: _, ...old } = fields;
+    await expect(saveQuestion({}, form({ ...old, questionId: ID }))).resolves.toMatchObject({ error: 'PAGE_OUTDATED' });
+    expect(calls).toEqual([]);
   });
 
   it('saves nothing from a page without the fields for hints', async () => {

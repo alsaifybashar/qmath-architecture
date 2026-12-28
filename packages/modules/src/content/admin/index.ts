@@ -666,8 +666,8 @@ async function lessonTopics(tx: Sql, courseId: string, lessonId: string): Promis
 /** The latest version, under a per-question lock so two saves cannot both write the same next version. */
 async function lockQuestion(tx: Sql, questionId: string) {
   await tx.query(`select pg_advisory_xact_lock(hashtextextended('content-question:' || $1, 0))`, [questionId]);
-  const { rows } = await tx.query<Pick<QuestionRow, 'version' | 'type' | 'stem' | 'options' | 'variables' | 'hints'>>(
-    'select version, type, stem, options, variables, hints from content.questions where question_id = $1 order by version desc limit 1',
+  const { rows } = await tx.query<Pick<QuestionRow, 'version' | 'type' | 'stem' | 'options' | 'variables' | 'hints' | 'difficulty'>>(
+    'select version, type, stem, options, variables, hints, difficulty from content.questions where question_id = $1 order by version desc limit 1',
     [questionId],
   );
   if (!rows[0]) throw problems.notFound();
@@ -1411,6 +1411,8 @@ export function createContentAdmin(
       assertEditor(admin);
       assertQuestion(input);
       assertNoItemFields(input, ITEM_FIELDS);
+      // A question without an item is not an exercise yet.
+      if (input.difficulty !== undefined) throw problems.validationFailed([{ path: 'difficulty', message: 'Only for an exercise' }]);
       return system((tx) => insertQuestion(tx, ulid(), 1, input, admin.adminId));
     },
 
@@ -1423,7 +1425,7 @@ export function createContentAdmin(
         if (latest.type !== input.type) throw problems.conflict({ detail: 'A question keeps its type; create a new question instead.' });
         const items = await questionItems(tx, questionId);
         const exercise = items.find((i) => i.item_type === 'exercise');
-        if (input.difficulty !== undefined && items.length > 0 && !exercise) throw problems.validationFailed([{ path: 'difficulty', message: 'Only for an exercise' }]);
+        if (input.difficulty !== undefined && !exercise) throw problems.validationFailed([{ path: 'difficulty', message: 'Only for an exercise' }]);
         if (!exercise) assertNoItemFields(input, items.length === 0 ? ITEM_FIELDS : ['lessonId', 'position']);
         else if (input.lessonId !== undefined) await lessonTopics(tx, exercise.course_id, input.lessonId);
         if (items[0]) await assertCourseTopics(tx, items[0].course_id, input.topicIds);
@@ -1476,6 +1478,7 @@ export function createContentAdmin(
         if (!source) throw problems.conflict({ detail: 'The question has no item, so it has no course; create it under a course instead.' });
         if (items.some((i) => i.item_type === target.itemType)) throw problems.conflict({ detail: `The question already has an ${target.itemType} item.` });
         if (target.itemType === 'exercise') await lessonTopics(tx, source.course_id, target.lessonId);
+        else if (latest.difficulty) throw problems.conflict({ detail: 'The question has a difficulty, which only an exercise has. Save it without one first.' });
         const id = ulid();
         const topicIds = source.topic_ids;
         await insertItem(tx, { ...target, id, courseId: source.course_id, questionId, premium: source.premium, topicIds }, admin.adminId);

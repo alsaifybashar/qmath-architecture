@@ -310,6 +310,7 @@ export function QuestionEditor({
           </label>
         </>
       )}
+      <input type="hidden" name="levelShown" value="1" />
       {lessonId === undefined && !exercise ? null : (
         <>
           <label>

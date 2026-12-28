@@ -1,4 +1,5 @@
 import type { ExamQuestionInput, ExerciseInput } from '@qmath/modules/content/admin';
+import { DIFFICULTY_LEVELS } from '@qmath/contracts/events';
 import { parseWidget, renderInline, renderMarkdown } from '@qmath/render';
 import { TEMPLATE_MAX_MINUTES } from './template';
 import { readVariables } from './variables-text';
@@ -164,7 +165,6 @@ const RANDOM = 'Random numbers';
 const HINTS = [1, 2, 3].map((n) => `Hint ${n}`);
 const HINT_FIELDS = HINTS.flatMap((name) => [`${name} (sv)`, `${name} (en)`]);
 const DIFFICULTY = 'Difficulty';
-const LEVELS = ['easy', 'medium', 'hard'] as const;
 const QUESTION = ['Type', 'Topics', 'Question (sv)', 'Question (en)', RANDOM, 'Options', 'Answer key', 'Tolerance', 'Units', ...HINT_FIELDS, 'Solution (sv)', 'Solution (en)'];
 const FIELDS: Record<Kind, readonly string[]> = {
   topic: ['Topic', 'Builds on'],
@@ -656,7 +656,7 @@ function questionOf(section: Section, report: Report): ImportQuestion {
     }, hint),
   );
   const typedLevel = one(DIFFICULTY, false);
-  const difficulty = LEVELS.find((l) => same(l, typedLevel ?? ''));
+  const difficulty = DIFFICULTY_LEVELS.find((l) => same(l, typedLevel ?? ''));
   if (typedLevel !== undefined && difficulty === undefined) report(lineOf(DIFFICULTY), 'difficulty', { value: typedLevel });
   const options = only('Options', 'mc') ? optionsOf(section, type === 'mc', report) : undefined;
   const tolerance = only('Tolerance', 'numeric') ? one('Tolerance', false) : undefined;

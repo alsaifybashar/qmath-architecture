@@ -1,4 +1,5 @@
 import { PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
+import type { Difficulty } from '@qmath/contracts/events';
 import { MAX_READS, type Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
@@ -11,7 +12,6 @@ import { buildArtifacts, buildFormulas, buildOutline, buildSearch, PublishReject
 
 export { PublishRejected } from './bundle.js';
 
-type Difficulty = 'easy' | 'medium' | 'hard';
 const QUEUE = 'content_publish';
 const LOCALES: readonly Locale[] = ['en', 'sv'];
 /** Longer than one job: Storage writes and a few queries. */
@@ -230,14 +230,15 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
       topicIds = (versions[0]?.body['topicIds'] as string[] | undefined) ?? job.topic_ids;
       let question: QuestionPackRow | undefined;
       if (GRADED_ITEM_TYPES.includes(job.item_type)) {
-        const { rows: questions } = await tx.query<QuestionPackRow>(
-          `select ${QUESTION_PACK_COLUMNS} from content.questions where question_id = $1 and version = $2`,
+        const { rows: questions } = await tx.query<QuestionPackRow & { difficulty: Difficulty | null }>(
+          `select ${QUESTION_PACK_COLUMNS}, difficulty from content.questions where question_id = $1 and version = $2`,
           [job.question_id, job.version],
         );
-        question = questions[0];
-        if (job.item_type === 'exercise') {
-          const { rows: levels } = await tx.query<{ difficulty: Difficulty | null }>('select difficulty from content.questions where question_id = $1 and version = $2', [job.question_id, job.version]);
-          difficulty = levels[0]?.difficulty ?? undefined;
+        // The level goes into the event of an exercise, never into a pack.
+        if (questions[0]) {
+          const { difficulty: level, ...row } = questions[0];
+          question = row;
+          if (job.item_type === 'exercise') difficulty = level ?? undefined;
         }
         // The admin port checked this when it queued the job, and question versions are never rewritten.
         if (missingForPublish(question).length > 0) throw new PublishRejected('QUESTION_INCOMPLETE');

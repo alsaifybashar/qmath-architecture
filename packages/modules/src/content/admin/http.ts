@@ -1,6 +1,7 @@
 import type { AdminGroup } from '@qmath/authz';
 import { BODY_LIMITS, parseJsonBody, parsePageParams, problems, readBody, ulid } from '@qmath/server';
 import type { HttpResult, ValidationIssue } from '@qmath/server';
+import { DIFFICULTY_LEVELS } from '@qmath/contracts/events';
 import { z } from 'zod';
 import { createJob } from '../../admin/index.js';
 import type { AdminContext, WithAdmin } from '../../admin/index.js';
@@ -73,7 +74,7 @@ const questionSchema = z.strictObject({
   // Only the shape: `variableErrors` checks the values and says what is wrong in an author's words.
   variables: z.array(z.strictObject({ name: z.string(), min: z.number(), max: z.number(), step: z.number(), exclude: z.array(z.number()).optional() })).optional(),
   hints: z.array(z.strictObject({ en: hintText, sv: hintText })).min(1).max(3).optional(),
-  difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
+  difficulty: z.enum(DIFFICULTY_LEVELS).optional(),
   topicIds: z.array(opaqueId).min(1).max(20).optional(),
   premium: z.boolean().optional(),
 });

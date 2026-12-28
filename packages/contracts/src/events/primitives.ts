@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+/** The level of an exercise (LRN-57). */
+export const DIFFICULTY_LEVELS = ['easy', 'medium', 'hard'] as const;
+export type Difficulty = (typeof DIFFICULTY_LEVELS)[number];
+
 /** Crockford base32 ULID. `userId` is always the internal `qmathUserId` (ADR-0026). */
 export const ulid = z.string().regex(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/, 'must be a ULID');
 export const userId = ulid;

@@ -1096,7 +1096,7 @@ export interface components {
                 topics?: components["schemas"]["CmsImportName"][];
             };
             /** @description The lesson's exercises, in order. */
-            exercises?: components["schemas"]["CmsImportQuestion"][];
+            exercises?: components["schemas"]["CmsImportExercise"][];
             lesson?: {
                 chapter?: components["schemas"]["CmsImportName"];
                 title: components["schemas"]["CmsImportName"];
@@ -1111,6 +1111,23 @@ export interface components {
                 title: components["schemas"]["CmsImportName"];
             }[];
         };
+        /** @description As CmsImportQuestion, with the level of the exercise and topic names for `topicIds`. aiGraded is refused. At most 10 questions of a file have `variables`, exercises and exam questions together. */
+        CmsImportExercise: {
+            /** @description As QuestionWrite.answerKey. */
+            answerKey: unknown;
+            difficulty?: components["schemas"]["ExerciseDifficulty"];
+            hints?: components["schemas"]["QuestionHints"];
+            options?: string[];
+            solution?: components["schemas"]["QuestionSolution"];
+            /** @description Not blank. */
+            stem: components["schemas"]["BilingualText"];
+            tolerance?: number;
+            topics: components["schemas"]["CmsImportName"][];
+            /** @enum {string} */
+            type: "mc" | "tf" | "numeric" | "symbolic";
+            units?: string;
+            variables?: components["schemas"]["QuestionVariables"];
+        };
         /** @description A name in both languages. Surrounding spaces are removed. */
         CmsImportName: {
             en: string;
@@ -1120,7 +1137,6 @@ export interface components {
         CmsImportQuestion: {
             /** @description As QuestionWrite.answerKey. */
             answerKey: unknown;
-            difficulty?: components["schemas"]["ExerciseDifficulty"];
             hints?: components["schemas"]["QuestionHints"];
             options?: string[];
             solution?: components["schemas"]["QuestionSolution"];

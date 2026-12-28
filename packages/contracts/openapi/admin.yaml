@@ -1384,6 +1384,22 @@ components:
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
         hints: { $ref: '#/components/schemas/QuestionHints' }
+        tolerance: { type: number, minimum: 0 }
+        units: { type: string, maxLength: 32 }
+        options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 } }
+        topics: { type: array, minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/CmsImportName' } }
+    CmsImportExercise:
+      type: object
+      description: As CmsImportQuestion, with the level of the exercise and topic names for `topicIds`. aiGraded is refused. At most 10 questions of a file have `variables`, exercises and exam questions together.
+      required: [type, stem, answerKey, topics]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [mc, tf, numeric, symbolic] }
+        stem: { $ref: 'shared.yaml#/components/schemas/BilingualText', description: Not blank. }
+        answerKey: { description: 'As QuestionWrite.answerKey.' }
+        solution: { $ref: '#/components/schemas/QuestionSolution' }
+        variables: { $ref: '#/components/schemas/QuestionVariables' }
+        hints: { $ref: '#/components/schemas/QuestionHints' }
         difficulty: { $ref: '#/components/schemas/ExerciseDifficulty' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
@@ -1421,7 +1437,7 @@ components:
               properties:
                 en: { $ref: '#/components/schemas/CmsImportVersion' }
                 sv: { $ref: '#/components/schemas/CmsImportVersion' }
-        exercises: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/CmsImportQuestion' }, description: "The lesson's exercises, in order." }
+        exercises: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/CmsImportExercise' }, description: "The lesson's exercises, in order." }
         examQuestions: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/CmsImportQuestion' } }
         examTemplate:
           type: object
