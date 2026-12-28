@@ -394,10 +394,10 @@ export async function saveGrades(tx: Sql, userId: string, attemptId: string, gra
 export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string, ctx: EnvelopeContext): Promise<AttemptSummary | undefined> {
   const attempt = (
     await tx.query<{
-      template_id: string | null; course_id: string | null; created_at: Date; submitted_at: Date | null;
+      template_id: string | null; course_id: string | null; mode: ExamMode; created_at: Date; submitted_at: Date | null;
       graded_at: Date | null; score: string | null; passed: boolean | null; pass_ratio: string | null;
     }>(
-      `select a.template_id, t.course_id, t.pass_ratio, a.created_at, a.submitted_at, a.graded_at, a.score, a.passed from exams.attempts a
+      `select a.template_id, t.course_id, t.pass_ratio, a.mode, a.created_at, a.submitted_at, a.graded_at, a.score, a.passed from exams.attempts a
          left join exams.templates t on t.template_id = a.template_id
         where a.user_id = $1 and a.attempt_id = $2 and a.status = 'SUBMITTED' for update of a`,
       [userId, attemptId],
@@ -418,14 +418,17 @@ export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string
     })),
     attempt.pass_ratio === null ? DEFAULT_PASS_RATIO : Number(attempt.pass_ratio),
   );
+  const practice = attempt.mode === 'adaptive';
   // The result shows a score once COMPLETE; graded_at marks that exam.graded went out with final=true.
   await tx.query(
     `update exams.attempts set grading_status = $3, max_score = $4,
             score = case when $3 = 'COMPLETE' then $6::numeric end, passed = case when $3 = 'COMPLETE' then $7::boolean end,
             graded_at = case when $5::boolean then coalesce(graded_at, now()) end
       where user_id = $1 and attempt_id = $2`,
-    [userId, attemptId, summary.gradingStatus, summary.maxScore, summary.final, summary.score, summary.passed],
+    // A practice attempt (mode adaptive) has no pass mark and never reaches an exam result: no exam.graded below.
+    [userId, attemptId, summary.gradingStatus, summary.maxScore, summary.final, summary.score, practice ? null : summary.passed],
   );
+  if (practice) return summary;
   // A second final with the same result would make consumers count or notify twice; a changed result is a regrade.
   const unchanged = attempt.graded_at !== null && Number(attempt.score) === summary.score && attempt.passed === summary.passed;
   if (summary.final && unchanged) return summary;

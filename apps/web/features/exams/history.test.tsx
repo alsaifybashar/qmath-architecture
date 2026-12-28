@@ -14,13 +14,19 @@ describe('Attempts', () => {
   const items: ExamPage['items'] = [
     { attemptId: 'A2', templateId: 'T1', status: 'ACTIVE', startedAt: '2026-12-24T10:00:00Z' },
     { attemptId: 'A1', templateId: 'gone', status: 'SUBMITTED', startedAt: '2026-12-23T10:00:00Z' },
+    { attemptId: 'A0', templateId: 'T1', mode: 'adaptive', status: 'SUBMITTED', startedAt: '2026-12-22T10:00:00Z' },
   ];
-  const [running = '', submitted = ''] = renderToStaticMarkup(<Attempts items={items} titles={new Map([['T1', 'Gränsvärden']])} locale="sv" m={m} />).split('</li>');
+  const [running = '', submitted = '', practice = ''] = renderToStaticMarkup(<Attempts items={items} titles={new Map([['T1', 'Gränsvärden']])} locale="sv" m={m} />).split('</li>');
 
   it('continues a running attempt', () => {
     expect(running).toContain('<strong>Gränsvärden</strong>');
     expect(running).toContain('href="/sv/exams/A2"');
     expect(running).toContain('>Fortsätt</a>');
+  });
+
+  it('marks a practice attempt as practice, and a normal one not', () => {
+    expect(practice).toContain('Övning</span>');
+    expect(running + submitted).not.toContain('Övning');
   });
 
   it('links a submitted attempt to its result, also when its exam is no longer listed', () => {

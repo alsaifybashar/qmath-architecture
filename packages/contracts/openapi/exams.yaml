@@ -382,6 +382,7 @@ components:
     ExamMode:
       type: string
       enum: [timed, adaptive]
+      description: 'adaptive is practice on the weak topics: the same timed attempt with the questions of the topics under mastery 0.4 first. It has no pass mark and never counts in an exam result.'
     ExamStart:
       type: object
       required: [mode]
@@ -417,6 +418,9 @@ components:
         attemptId: { $ref: 'shared.yaml#/components/schemas/Id' }
         deadline: { $ref: 'shared.yaml#/components/schemas/Timestamp' }
         questions: { type: array, items: { $ref: '#/components/schemas/ExamQuestion' } }
+        weakTopicsUnavailable:
+          type: boolean
+          description: 'Only for mode adaptive (practice): true when the weak topics could not be read in time and the normal draw was used.'
     ExamStatus:
       type: string
       enum: [ACTIVE, SUBMITTED]

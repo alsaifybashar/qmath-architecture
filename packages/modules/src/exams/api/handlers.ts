@@ -28,6 +28,7 @@ const MODULE = 'exams';
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const MAX_DRAW_IDS = 50;
 const DRAW = /^\d{1,10}\.\d{1,10}$/;
+const WEAK_TOPICS_MS = 1_500;
 const PRIVATE_HEADERS = { 'cache-control': 'private, no-store' };
 
 export interface ApiContext {
@@ -45,6 +46,13 @@ export interface ExamsApiDeps {
   grader: SymbolicGrader;
   /** The Supabase access token of the request: `Authorization: Bearer`, else the SSR session cookie. */
   accessToken: (request: Request) => Promise<string | undefined>;
+  /**
+   * The ids of the topics where the student's mastery is below 0.4 in a course, weakest first: adaptive's exported reader, on
+   * its own role. Read once at the start of a practice exam; without it, or when it fails or is late, the normal draw is used.
+   */
+  weakTopics?: (userId: string, courseId: string) => Promise<string[]>;
+  /** Reports a failed weak-topics read; the id of the user never goes in. */
+  onError?: (error: unknown) => void;
   /** True when every environment variable the module needs is present. */
   configured: () => boolean;
   version: string;
@@ -231,8 +239,29 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const start = parseExamStart(parseJsonBody(raw));
     const userId = identity.qmathUserId;
 
-    return deps.idempotency({ scope: userId, key, bodyHash: hashBody(raw) }, () =>
-      deps.db.run(system, async (tx) => {
+    return deps.idempotency({ scope: userId, key, bodyHash: hashBody(raw) }, async () => {
+      // Practice leads with the weak topics, read once and outside the transaction; late or failed gives the normal draw.
+      let weak: string[] = [];
+      let weakTopicsUnavailable = false;
+      if (start.mode === 'adaptive') {
+        const courseId = (await deps.db.run(system, (tx) => repo.template(tx, start.templateId)))?.course_id;
+        if (courseId !== undefined) {
+          let timer: NodeJS.Timeout | undefined;
+          try {
+            if (!deps.weakTopics) throw new Error('no weak-topics reader');
+            const late = new Promise<never>((_, reject) => {
+              timer = setTimeout(() => reject(new Error(`the weak topics took longer than ${WEAK_TOPICS_MS} ms`)), WEAK_TOPICS_MS);
+            });
+            weak = await Promise.race([deps.weakTopics(userId, courseId), late]);
+          } catch (error) {
+            weakTopicsUnavailable = true;
+            deps.onError?.(error);
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+      }
+      return deps.db.run(system, async (tx) => {
         const template = await repo.template(tx, start.templateId);
         if (!template) throw problems.notFound();
         if (template.premium && !(await repo.hasPremium(tx, userId))) throw problems.tierRequired();
@@ -240,7 +269,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
         if (template.pass_ratio === null) throw problems.conflict({ detail: 'The exam has no pass mark yet' });
         const seed = newSeed();
         const pool = await candidates(tx, template.course_id, template.premium);
-        const drawn = drawExam(pool, parseSelection(template.selection), template.question_count, seed);
+        const drawn = drawExam(pool, parseSelection(template.selection), template.question_count, seed, weak);
         const picked = await repo.questionsByIds(tx, drawn.map((d) => d.questionId));
         const questions = drawParams(picked, seed).map((q) => ({ ...q, max_score: maxScoreOf(q) }));
         const attemptId = ulid(now());
@@ -252,9 +281,12 @@ export function createExamsApi(deps: ExamsApiDeps) {
         await repo.emit(tx, 'exam.started', {
           userId, attemptId, templateId: start.templateId, courseId: template.course_id, mode: start.mode, deadline, questionCount: questions.length,
         }, ctx.correlationId);
-        return ok(201, { attemptId, deadline, questions: questions.map((q) => toExamQuestion(q, localeOf(ctx))) });
-      }),
-    );
+        return ok(201, {
+          attemptId, deadline, questions: questions.map((q) => toExamQuestion(q, localeOf(ctx))),
+          ...(weakTopicsUnavailable ? { weakTopicsUnavailable } : {}),
+        });
+      });
+    });
   };
 
   /** Reads the caller's attempt and lazily submits it when the deadline and grace have passed (README §5.3). */

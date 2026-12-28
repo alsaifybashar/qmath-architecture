@@ -1,6 +1,6 @@
 import { MaintenanceChecker, createIdempotencyRunner, problems } from '@qmath/server';
 import type { HttpResult, IdempotencyRecord, IdempotencyStore } from '@qmath/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeDb } from '../../fake-db.test-helper.js';
 import { contractErrors } from './contract.test-helper.js';
 import { GraderUnavailableError } from '../symbolic/grader.js';
@@ -23,7 +23,7 @@ type GraderOption = GradeVerdict | Error | 'open';
 
 function setup(
   respond: Responder = () => [],
-  options: { maintenance?: boolean; configured?: boolean; token?: string | undefined; grader?: GraderOption } = {},
+  options: { maintenance?: boolean; configured?: boolean; token?: string | undefined; grader?: GraderOption; weakTopics?: (userId: string, courseId: string) => Promise<string[]> } = {},
 ) {
   const graded: GradeRequest[] = [];
   const outcome = options.grader ?? { verdict: 'CORRECT', reason: null };
@@ -54,6 +54,7 @@ function setup(
       return claims;
     },
     grader,
+    ...(options.weakTopics ? { weakTopics: options.weakTopics } : {}),
     accessToken: async () => ('token' in options ? options.token : 'jwt'),
     configured: () => options.configured ?? true,
     version: 'abc123',
@@ -466,7 +467,7 @@ function examDb(over: Record<string, unknown> = {}) {
   };
   const respond: Responder = (text, values) => {
     if (text.includes('for update of a')) {
-      return exam ? [{ template_id: TEMPLATE, course_id: COURSE, pass_ratio: '0.5', created_at: exam['created_at'], submitted_at: new Date(NOW) }] : [];
+      return exam ? [{ template_id: TEMPLATE, course_id: COURSE, mode: exam['mode'], pass_ratio: '0.5', created_at: exam['created_at'], submitted_at: new Date(NOW) }] : [];
     }
     if (text.includes('topic_ids from exams.attempt_items')) {
       return [
@@ -567,6 +568,60 @@ describe('POST /v1/exams', () => {
     expect((await start(api, { mode: 'timed', templateId: TEMPLATE })).result).toEqual(first.result);
     expect(calls.filter((c) => c.text.includes('insert into exams.attempts')).length).toBe(1);
     expect((await start(api, { mode: 'adaptive', templateId: TEMPLATE })).error?.code).toBe('IDEMPOTENCY_KEY_REUSED');
+  });
+
+  describe('as practice (mode adaptive)', () => {
+    const W = '01JF9A00000000000000000T0W';
+    const withTopics = (respond: Responder): Responder => (text, values) =>
+      text.includes('as "questionId"')
+        ? [{ questionId: Q2, version: 3, type: 'symbolic', topicIds: [W] }, { questionId: Q1, version: 1, type: 'tf', topicIds: [] }]
+        : respond(text, values);
+    const order = (r: { result: HttpResult | undefined }) => (r.result?.body as { questions: { questionId: string }[] }).questions.map((q) => q.questionId);
+
+    it('reads the weak topics once, for the template course, and leads with their questions', async () => {
+      const asked: string[][] = [];
+      const { api, calls } = setup(withTopics(examDb().respond), { weakTopics: async (...args) => (asked.push(args), [W]) });
+      const r = await start(api, { mode: 'adaptive', templateId: TEMPLATE });
+      expect(asked).toEqual([[USER, COURSE]]);
+      expect(order(r)[0]).toBe(Q2);
+      expect(r.result?.body).not.toHaveProperty('weakTopicsUnavailable');
+      expect(contractErrors('ExamStarted', r.result?.body)).toEqual([]);
+      expect(calls.find((c) => c.text.includes('insert into exams.attempts'))?.values[4]).toBe('adaptive');
+      expect(outbox(calls)).toMatchObject([{ 'detail-type': 'exam.started', data: { mode: 'adaptive' } }]);
+    });
+
+    it.each([
+      ['fails', async () => Promise.reject(new Error('down'))],
+      ['is late', () => new Promise<string[]>(() => undefined)],
+    ])('draws normally and says so when the weak-topics read %s', async (_name, weakTopics) => {
+      vi.useFakeTimers();
+      try {
+        const normal = await start(setup(withTopics(examDb().respond)).api, { mode: 'timed', templateId: TEMPLATE });
+        const { api } = setup(withTopics(examDb().respond), { weakTopics });
+        const pending = start(api, { mode: 'adaptive', templateId: TEMPLATE });
+        await vi.advanceTimersByTimeAsync(1_600);
+        const r = await pending;
+        expect(r.result?.status).toBe(201);
+        expect(r.result?.body).toMatchObject({ weakTopicsUnavailable: true });
+        expect(contractErrors('ExamStarted', r.result?.body)).toEqual([]);
+        expect(order(r).sort()).toEqual(order(normal).sort());
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('says the same when no reader is wired, and does not call it for a normal exam', async () => {
+      expect((await start(setup(examDb().respond).api, { mode: 'adaptive', templateId: TEMPLATE })).result?.body).toMatchObject({ weakTopicsUnavailable: true });
+      let called = false;
+      const { api } = setup(examDb().respond, { weakTopics: async () => ((called = true), []) });
+      expect((await start(api, { mode: 'timed', templateId: TEMPLATE })).result?.body).not.toHaveProperty('weakTopicsUnavailable');
+      expect(called).toBe(false);
+    });
+
+    it('draws normally without a flag for a student with no weak topics', async () => {
+      const { api } = setup(examDb().respond, { weakTopics: async () => [] });
+      expect((await start(api, { mode: 'adaptive', templateId: TEMPLATE })).result?.body).not.toHaveProperty('weakTopicsUnavailable');
+    });
   });
 
   it('refuses a template without a pass mark, and one whose selection its pool cannot fill (ADR-0045)', async () => {
@@ -701,6 +756,15 @@ describe('POST /v1/exams/{attemptId}/submit', () => {
     ]);
     const stored = calls.find((c) => c.text.includes('set grading_status'));
     expect(stored?.values).toEqual([USER, EXAM, 'PARTIAL', 2, false, 1, true]);
+  });
+
+  it('stores no pass mark and sends no exam.graded for a practice attempt', async () => {
+    const { api, calls } = setup(examDb({ mode: 'adaptive' }).respond);
+    const { result } = await call(api.submitExam, { attemptId: EXAM }, { method: 'POST', headers: KEY });
+    expect(result?.body).toMatchObject({ gradingStatus: 'PARTIAL' });
+    expect(outbox(calls).map((e) => e['detail-type'])).toEqual(['exam.submitted']);
+    expect(calls.find((c) => c.text.includes('set grading_status'))?.values).toEqual([USER, EXAM, 'PARTIAL', 2, false, 1, null]);
+    expect(calls.some((c) => c.text.includes('count(*)::int as n from exams.attempts'))).toBe(false);
   });
 
   it('replays the same key, refuses a second submit with 409 and an unknown attempt with 404', async () => {

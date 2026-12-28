@@ -174,8 +174,10 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   const [session] = useState(() => createAttemptSession(attemptId, () => window.location.assign(`/${locale}/exams/${encodeURIComponent(attemptId)}/result`)));
   const { loaded, end, drafts, onServer, replaced, sync, locked, submitProblem } = useSyncExternalStore(session.subscribe, session.view, session.view);
   const [left, setLeft] = useState<number>();
+  const [normalDraw, setNormalDraw] = useState(false);
 
   useReloadOnRestore();
+  useEffect(() => setNormalDraw(globalThis.sessionStorage?.getItem(`qm:practice-normal:${attemptId}`) != null), [attemptId]);
   const loading = useRef(false);
   useEffect(() => {
     if (loading.current) return;
@@ -246,6 +248,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
         <ExamClock left={left ?? 0} opened={loaded.body.remainingSec} m={m} />
         <p role="status">{left !== 0 ? status : unconfirmed > 0 ? m.timeUpUnconfirmed(unconfirmed) : m.timeUp}</p>
       </div>
+      {normalDraw ? <p role="status" className="qm-notice">{m.practiceNormalDraw}</p> : null}
       {submitProblem === undefined ? null : (
         <div role="alert" className="qm-notice">
           <p>{problemText(m, locale, submitProblem)}</p>
