@@ -77,6 +77,17 @@ describe('AppNav', () => {
     expect(error).not.toHaveBeenCalled();
   });
 
+  it('closes the panel when the focus moves on to the page, not between More and its items', () => {
+    render();
+    const list = host.querySelector('#qm-nav-rest') as HTMLElement;
+    list.hidePopover = vi.fn();
+    const [first, last] = [list.querySelector('a'), [...list.querySelectorAll('a')].at(-1)];
+    act(() => (more()?.focus(), first?.focus(), last?.focus(), more()?.focus(), first?.focus()));
+    expect(list.hidePopover).not.toHaveBeenCalled();
+    act(() => host.querySelector<HTMLElement>('.qm-nav-tabs a')?.focus());
+    expect(list.hidePopover).toHaveBeenCalled();
+  });
+
   it('closes the panel when a link in it is followed', () => {
     render();
     const list = host.querySelector('#qm-nav-rest') as HTMLElement;

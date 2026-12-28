@@ -133,6 +133,7 @@ export async function saveProfile(_: ActionState, formData: FormData): Promise<A
   const locale = formLocale(formData);
   await requireSignedIn(locale);
   const displayName = text(formData, 'displayName');
+  if (displayName === '' && formData.get('displayName')) return { result: 'nameBlank' };
   const language = text(formData, 'language');
   // The form shows this browser's theme, which can differ from the stored one: only a changed choice is the student's.
   const shown = await shownTheme();

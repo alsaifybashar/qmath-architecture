@@ -63,6 +63,13 @@ it.each(['saved', 'failed'] as const)('keeps what the student chose when the res
   await act(async () => finish({}));
 });
 
+it('puts the focus on the message when the page opens with a result, after a redirect', async () => {
+  await render(<ActionForm action={action} submit="Save" results={m.results} />);
+  expect(document.activeElement).toBe(document.body);
+  await render(<ActionForm key="redirected" action={action} submit="Save" results={m.results} initial={{ result: 'saved' }} />);
+  expect(document.activeElement?.textContent).toBe(m.results.saved);
+});
+
 it.each(['passwordChanged', 'codeRejected'] as const)('clears a password or code after "%s"', async (result) => {
   await render(
     <ActionForm action={action} submit="Save" results={m.results}>

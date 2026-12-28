@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FocusEvent } from 'react';
 import { FocusDock } from '../../features/island/focus/dock';
 import type { Locale } from '../../i18n/config';
 import { isAvailable } from './client-config';
@@ -67,6 +67,12 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
     return () => wide.removeEventListener('change', close);
   }, []);
 
+  // Tabbing past the panel would put the focus on something behind it.
+  const more = useRef<HTMLButtonElement>(null);
+  const closeBehind = ({ relatedTarget: next }: FocusEvent) => {
+    if (next && next !== more.current && !panel.current?.contains(next)) panel.current?.hidePopover?.();
+  };
+
   const count = inbox && unread > 0 ? <UnreadBadge count={unread} label={messages.unread} /> : null;
   const items = [
     ...SECTIONS.filter(({ module }) => listed(module)).map(({ key, module }) => ({
@@ -100,13 +106,13 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
         {rest.length === 0 ? null : (
           <>
             {/* Wide screens hide the button and show the list in place (shell.css). */}
-            <button type="button" className="qm-nav-more" popoverTarget="qm-nav-rest" aria-current={rest.some((i) => i.current) ? 'true' : undefined}>
+            <button ref={more} onBlur={closeBehind} type="button" className="qm-nav-more" popoverTarget="qm-nav-rest" aria-current={rest.some((i) => i.current) ? 'true' : undefined}>
               <NavIcon name="more" />
               <span>{messages.sections.more}</span>
               {rest.some((i) => i.key === 'inbox') && count ? <> {count}</> : null}
             </button>
             {/* Closed on a click too: a page restored by Back would still show it open. */}
-            <ul ref={panel} id="qm-nav-rest" popover="auto" onClick={(e) => e.currentTarget.hidePopover?.()}>
+            <ul ref={panel} id="qm-nav-rest" popover="auto" onBlur={closeBehind} onClick={(e) => e.currentTarget.hidePopover?.()}>
               {rest.map(entry)}
             </ul>
           </>
