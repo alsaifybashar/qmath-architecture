@@ -16,11 +16,19 @@
     "dashboard": "Go to your dashboard",
     "browseCourses": "Browse courses without an account",
     "sample": {
-      "label": "Example of an exercise: a limit with its graph, the answer marked correct, and the solution.",
-      "heading": "Exercise 1",
+      "heading": "Try one question",
       "task": "Compute",
-      "correct": "Correct · 1 / 1 points",
-      "solution": "Solution"
+      "options": "Choose an answer",
+      "check": "Check",
+      "correctTitle": "Nicely done!",
+      "wrongTitle": "Not quite",
+      "wrongHint": "Look for the mistake, then try again.",
+      "tryAgain": "Try again",
+      "showSolution": "Show the solution",
+      "solution": "Solution",
+      "saveTitle": "Save your progress",
+      "saveText": "Create a free account to keep going. Your answer here is not stored.",
+      "saveButton": "Create account"
     },
     "points": [
       {

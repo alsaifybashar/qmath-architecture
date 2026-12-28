@@ -52,7 +52,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           )}
         </div>
       </div>
-      <SampleExercise m={home.sample} />
+      <SampleExercise m={home.sample} signUpHref={`/${locale}/sign-up`} />
       <div className="qm-card-grid">
         {home.points.map(({ title, text }) => (
           <section key={title} className="qm-card">
