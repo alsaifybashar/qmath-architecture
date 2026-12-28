@@ -117,6 +117,31 @@ export async function dashboardSummary(
   return rows[0];
 }
 
+const EXAMS_SHOWN = 10;
+const TOPICS_SHOWN = 3;
+
+/** The student's last final exam results, newest first, and the topics that lost most points over them (only exams stored with their topics count). */
+export async function examResults(
+  tx: Sql,
+  userId: string,
+): Promise<{ results: { day: string; score: string; max_score: string; passed: boolean }[]; lost: { topic_id: string; lost: string }[] }> {
+  const { rows: results } = await tx.query<{ attempt_id: string; day: string; score: string; max_score: string; passed: boolean }>(
+    `select attempt_id, to_char(graded_at at time zone 'Europe/Stockholm', 'YYYY-MM-DD') as day, score, max_score, passed
+       from adaptive.exam_summaries where user_id = $1 and final order by graded_at desc, attempt_id desc limit $2`,
+    [userId, EXAMS_SHOWN],
+  );
+  if (results.length === 0) return { results, lost: [] };
+  const { rows: lost } = await tx.query<{ topic_id: string; lost: string }>(
+    `select t->>'topicId' as topic_id, sum((t->>'max')::numeric - (t->>'score')::numeric) as lost
+       from adaptive.exam_summaries s, jsonb_array_elements(coalesce(s.per_topic, '[]'::jsonb)) t
+      where s.user_id = $1 and s.attempt_id = any($2)
+      group by 1 having sum((t->>'max')::numeric - (t->>'score')::numeric) > 0
+      order by lost desc, topic_id limit $3`,
+    [userId, results.map((r) => r.attempt_id), TOPICS_SHOWN],
+  );
+  return { results, lost };
+}
+
 /**
  * The exercises the student has attempted, right or wrong (ADR-0055). One needs a repeat when the last wrong answer is newer
  * than the last right one, or from the same date in Stockholm, as the student had just read the solution.

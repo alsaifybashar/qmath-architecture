@@ -260,3 +260,10 @@
     grid-column: span 5;
   }
 }
+
+/* A result that was not passed is a hollow ring; the text in the title and the label says it too. */
+.qm-dash-end[data-passed='false'] {
+  fill: none;
+  stroke: var(--qm-accent);
+  stroke-width: 2;
+}

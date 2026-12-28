@@ -102,6 +102,33 @@ describe('GET /v1/dashboard', () => {
     expect(calls.filter((q) => !items.includes(q)).every((q) => q.actor.kind === 'student' && q.values[0] === USER)).toBe(true);
   });
 
+  it('adds the last final exam results, oldest first, and the topics that lost most points', async () => {
+    const { api, calls } = setup((text) => {
+      if (text.includes('from adaptive.exam_summaries s')) return [{ topic_id: TOPIC, lost: '4.5' }];
+      if (text.includes('adaptive.exam_summaries')) {
+        return [
+          { attempt_id: REC, day: '2026-12-20', score: '8', max_score: '10', passed: true },
+          { attempt_id: ITEM, day: '2026-12-01', score: '4', max_score: '10', passed: false },
+        ];
+      }
+      return undefined;
+    });
+    const { result } = await call(api.getDashboard, undefined);
+    expect(contractErrors('Dashboard', result?.body)).toEqual([]);
+    expect(result?.body).toMatchObject({
+      examResults: [{ date: '2026-12-01', share: 0.4, passed: false }, { date: '2026-12-20', share: 0.8, passed: true }],
+      examTopics: [{ topicId: TOPIC, lostPoints: 4.5 }],
+    });
+    expect(calls.filter((q) => q.text.includes('exam_summaries')).every((q) => q.actor.kind === 'student' && q.values[0] === USER)).toBe(true);
+  });
+
+  it('leaves out the exam results of a student without a final one', async () => {
+    const { api } = setup();
+    const { result } = await call(api.getDashboard, undefined);
+    expect(result?.body).not.toHaveProperty('examResults');
+    expect(result?.body).not.toHaveProperty('examTopics');
+  });
+
   it('lists the topics to review today, longest due first, without future ones and ones without a published exercise', async () => {
     const topic = (n: number) => `01JF9A0000000000000000010${n}`;
     const row = (n: number, day: string, failed: boolean) => ({ topic_id: topic(n), day, failed });

@@ -127,13 +127,13 @@ export async function applyExerciseAttempt(
 export async function applyExamGraded(tx: Sql, data: EventData<'exam.graded'>, occurredAt: string): Promise<MasteryChange | undefined> {
   if (data.maxScore <= 0) return undefined;
   const { rows } = await tx.query(
-    `insert into adaptive.exam_summaries as s (attempt_id, user_id, course_id, template_id, score, max_score, passed, final, graded_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `insert into adaptive.exam_summaries as s (attempt_id, user_id, course_id, template_id, score, max_score, passed, final, graded_at, per_topic)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
      on conflict (attempt_id) do update set score = excluded.score, max_score = excluded.max_score, passed = excluded.passed,
-       final = excluded.final, graded_at = excluded.graded_at
+       final = excluded.final, graded_at = excluded.graded_at, per_topic = excluded.per_topic
      where s.user_id = excluded.user_id and not s.final and (excluded.final or s.graded_at <= excluded.graded_at)
      returning 1`,
-    [data.attemptId, data.userId, data.courseId, data.templateId, data.score, data.maxScore, data.passed, data.final, occurredAt],
+    [data.attemptId, data.userId, data.courseId, data.templateId, data.score, data.maxScore, data.passed, data.final, occurredAt, JSON.stringify(data.perTopic)],
   );
   if (rows.length === 0 || !data.final) return undefined;
   await recordActivity(tx, data.userId, occurredAt, data.durationSec);

@@ -112,6 +112,10 @@ export interface components {
             sv: string;
         };
         Dashboard: {
+            /** @description The last final exam results, oldest first. Absent until the student has one. */
+            examResults?: components["schemas"]["ExamResult"][];
+            /** @description With examResults: the topics that lost most points over those exams, most first. Only exams stored with their topics count. */
+            examTopics?: components["schemas"]["ExamTopic"][];
             progress: components["schemas"]["ProgressPoint"][];
             /** @description True when there is no topRecommendation because the student snoozed it: at least one recommendation is snoozed now and its item is still published. Absent otherwise. */
             recommendationSnoozed?: boolean;
@@ -131,6 +135,19 @@ export interface components {
         };
         DismissRequest: {
             snoozeDays?: number;
+        };
+        ExamResult: {
+            /**
+             * Format: date
+             * @description Europe/Stockholm date of the grade.
+             */
+            date: string;
+            passed: boolean;
+            share: number;
+        };
+        ExamTopic: {
+            lostPoints: number;
+            topicId: components["schemas"]["Id"];
         };
         Health: {
             module: string;

@@ -20,6 +20,12 @@ export interface DashboardMessages {
   progressHeading: string;
   progressLabel: (first: string, last: string, from: number, to: number) => string;
   noProgress: string;
+  examsHeading: string;
+  examUnit: string;
+  examsLabel: (count: number, first: string, last: string, from: number, to: number) => string;
+  passed: string;
+  notPassed: string;
+  practiseHeading: string;
   strengths: string;
   weaknesses: string;
   toMistakes: string;
@@ -57,6 +63,12 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     progressHeading: 'Progress over time',
     progressLabel: (a, b, from, to) => `Mastery from ${a} to ${b}: ${from} % to ${to} %`,
     noProgress: 'This chart is updated overnight. It appears the day after you start studying.',
+    examsHeading: 'Exam results',
+    examUnit: '% in your latest exam',
+    examsLabel: (n, a, b, from, to) => `${n} exam results from ${a} to ${b}: ${from} % to ${to} %`,
+    passed: 'passed',
+    notPassed: 'not passed',
+    practiseHeading: 'What to practise',
     strengths: 'Strengths',
     weaknesses: 'To work on',
     toMistakes: 'Go through my mistakes',
@@ -91,6 +103,12 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     progressHeading: 'Framsteg över tid',
     progressLabel: (a, b, from, to) => `Behärskning från ${a} till ${b}: ${from} % till ${to} %`,
     noProgress: 'Diagrammet uppdateras under natten. Det visas dagen efter att du har börjat plugga.',
+    examsHeading: 'Provresultat',
+    examUnit: '% på ditt senaste prov',
+    examsLabel: (n, a, b, from, to) => `${n} provresultat från ${a} till ${b}: ${from} % till ${to} %`,
+    passed: 'godkänt',
+    notPassed: 'ej godkänt',
+    practiseHeading: 'Vad du kan öva på',
     strengths: 'Styrkor',
     weaknesses: 'Att öva på',
     toMistakes: 'Gå igenom mina misstag',

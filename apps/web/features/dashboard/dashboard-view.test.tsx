@@ -70,6 +70,31 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+describe('the exam results card', () => {
+  const dashboard = (extra: object) => () =>
+    Response.json({ progress: [], strengths: [], weaknesses: [], studyHabits: { avgSessionMin: 0, activeDaysLast30: 0 }, streak: { current: 0, longest: 0 }, ...extra });
+
+  it('shows the results with a keyboard link to practise the topic that cost most points', async () => {
+    answers['/adaptive/v1/dashboard'] = dashboard({ examResults: [{ date: '2026-12-20', share: 0.8, passed: true }], examTopics: [{ topicId: 'T2', lostPoints: 4 }] });
+    await show();
+    const card = document.querySelector('section[aria-labelledby="qm-exams"]');
+    expect(card?.querySelector('h2')?.textContent).toBe(m.examsHeading);
+    expect(card?.querySelector('svg')?.getAttribute('role')).toBe('img');
+    const link = card?.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('/en/practice/C/T2');
+    expect(link?.tabIndex).not.toBe(-1);
+  });
+
+  it('is not there without a result, or when adaptive fails', async () => {
+    answers['/adaptive/v1/dashboard'] = dashboard({});
+    await show();
+    expect(document.querySelector('#qm-exams')).toBeNull();
+    answers['/adaptive/v1/dashboard'] = () => new Response(null, { status: 503 });
+    await show();
+    expect(document.querySelector('#qm-exams')).toBeNull();
+  });
+});
+
 describe('a topic without exercises', () => {
   const links = () => [...document.querySelectorAll('.qm-dash-topics a')].map((a) => `${a.textContent} ${a.getAttribute('href')}`);
 

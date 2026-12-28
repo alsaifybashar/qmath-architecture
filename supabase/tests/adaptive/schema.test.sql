@@ -1,5 +1,5 @@
 begin;
-select plan(41);
+select plan(42);
 
 create function pg_temp.affected(p_sql text) returns integer language plpgsql as $$
 declare n integer;
@@ -11,6 +11,7 @@ end
 $$;
 
 -- Tables, RLS, columns.
+select has_column('adaptive', 'exam_summaries', 'per_topic', 'an exam summary keeps its points per topic');
 select has_table('adaptive', t, format('adaptive.%s exists', t))
 from unnest(array['mastery', 'exam_summaries', 'habits', 'recommendations', 'dashboard_summary', 'tier_projection',
                   'topic_items', 'outbox', 'processed_events', 'tombstones']) as t;
