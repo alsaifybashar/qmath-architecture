@@ -87,16 +87,6 @@
   letter-spacing: normal;
 }
 
-@media (forced-colors: active) {
-  .qm-app-nav a[aria-current],
-  .qm-app-nav .qm-nav-more[aria-current] {
-    forced-color-adjust: none;
-    border-color: Highlight;
-    background: Highlight;
-    color: HighlightText;
-  }
-}
-
 @media (max-width: 71.99rem) {
   .qm-nav-tabs {
     display: flex;
@@ -181,6 +171,34 @@
   body:has(.qm-app-nav) .qm-dock {
     bottom: 5rem;
   }
+
+  /* The banner stands on the tabs. With them it takes no more than 80% of the height (70% where the screen is narrow), and the page keeps that room free. */
+  body:has(.qm-app-nav) {
+    --qm-banner-share: 80vh;
+  }
+
+  body:has(.qm-app-nav) .qm-consent {
+    bottom: calc(4rem + env(safe-area-inset-bottom));
+    max-height: calc(var(--qm-banner-share) - 4.5rem);
+  }
+
+  :root:has(.qm-app-nav):has(.qm-consent) {
+    scroll-padding-bottom: min(33rem, 80vh);
+  }
+
+  body:has(.qm-app-nav):has(.qm-consent) {
+    padding-bottom: min(33rem, var(--qm-banner-share));
+  }
+}
+
+@media (max-width: 23.99rem) {
+  body:has(.qm-app-nav) {
+    --qm-banner-share: 70vh;
+  }
+
+  :root:has(.qm-app-nav):has(.qm-consent) {
+    scroll-padding-bottom: min(33rem, 70vh);
+  }
 }
 
 @media (min-width: 72rem) {
@@ -260,5 +278,16 @@
       overflow: visible;
       white-space: nowrap;
     }
+  }
+}
+
+/* Last: it wins over the tab and sidebar rules above. */
+@media (forced-colors: active) {
+  .qm-app-nav a[aria-current],
+  .qm-app-nav .qm-nav-more[aria-current] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
   }
 }
