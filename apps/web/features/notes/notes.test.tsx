@@ -23,9 +23,6 @@ let requests: { path: string; method: string; body: Record<string, unknown> | un
 let session: string;
 let hold: Promise<void> | undefined;
 
-const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-/** The cookie value that @supabase/ssr writes for a session of `owner`. */
-const signedIn = (owner: string) => `base64-${b64({ access_token: `h.${b64({ 'qm:uid': owner })}.s` })}`;
 const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(7_000)));
 const open = async (view: ReactNode) => {
   await act(async () => root?.unmount());
@@ -37,7 +34,6 @@ const open = async (view: ReactNode) => {
 };
 const lesson = (owner = 'A') => {
   session = owner;
-  document.cookie = `sb-x-auth-token=${signedIn(owner)}`;
   return open(<LessonNote locale="en" lessonId="L" />);
 };
 const field = () => at.querySelector('textarea') as HTMLTextAreaElement;
@@ -70,6 +66,7 @@ beforeEach(() => {
   let n = 1;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const body = init.body === undefined ? undefined : (JSON.parse(String(init.body)) as Record<string, unknown>);
+    if (url.endsWith('/profile/v1/me')) return session === '' ? Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 }) : Response.json({ userId: session });
     requests.push({ path: url, method: init.method ?? 'GET', body });
     if (new Headers(init.headers).get('x-qmath-page-owner') !== session) return Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 });
     const failure = failures.shift();
@@ -313,14 +310,32 @@ describe('the note of a lesson', () => {
     expect(sessionStorage).toHaveLength(0);
   });
 
-  it('shows nothing of the other student when the note had to be loaded again', async () => {
+  it('asks who is signed in again when the note has to be loaded again', async () => {
     failures = down();
     await lesson();
     server = { ...server, text: 'Private of B' };
     session = 'B';
     await press(m.retry);
-    expect(at.textContent).not.toContain('Private of B');
-    expect(at.querySelector('textarea')).toBeNull();
+    expect(field().value).toBe('Private of B');
+    expect(requests.at(-1)?.path).toContain('/v1/notes/');
+  });
+
+  it('shows a visitor nothing, and a failure to ask who is signed in as the load error', async () => {
+    await lesson('');
+    expect(at.textContent).toBe('');
+    expect(requests).toEqual([]);
+    vi.stubGlobal('fetch', async () => Response.json({}, { status: 502 }));
+    await open(<LessonNote locale="en" lessonId="L" />);
+    expect(status() + at.textContent).toContain(m.loadFailed);
+    expect(button(m.retry)).toBeDefined();
+  });
+
+  it('leads a signed-out bookmark press to the sign-in, in words about the bookmark', async () => {
+    await lesson();
+    session = 'B';
+    await press(m.bookmark);
+    expect(at.textContent).toContain(m.bookmarkSignedOut);
+    expect(at.textContent).not.toContain(m.signedOut);
     expect(at.querySelector('a[href^="/en/sign-in"]')).not.toBeNull();
   });
 

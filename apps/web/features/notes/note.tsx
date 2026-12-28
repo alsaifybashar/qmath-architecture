@@ -7,8 +7,8 @@ import type { Problem } from '../exams/api';
 import { notesHref } from '../lessons/bundles';
 import { MAX_NOTE_CHARS, notesApi, type Note } from './api';
 import { clearDrafts, dropDraft, keepDraft, loadDraft } from './drafts';
+import { me } from '../lessons/save-queue';
 import { noteMessages, type NoteMessages } from './messages';
-import { readOwner } from './owner';
 
 /** `bookmarked` is undefined when only a draft in this tab is known. */
 export type KnownNote = Pick<Note, 'lessonId' | 'text' | 'version'> & { bookmarked: boolean | undefined };
@@ -47,7 +47,8 @@ export function BookmarkButton({ locale, owner, note, setNote, mayRemoveLast = (
         </svg>
         {m.bookmark}
       </button>
-      <span role="status">{typeof state === 'object' ? problemText(state, locale, state.status === 401 ? m.signedOut : state.status === 404 ? m.bookmarkNoLesson : m.bookmarkFailed) : null}</span>
+      {typeof state === 'object' && state.status === 401 ? <SignInPrompt locale={locale} message={m.bookmarkSignedOut} /> : null}
+      <span role="status">{typeof state === 'object' && state.status !== 401 ? problemText(state, locale, state.status === 404 ? m.bookmarkNoLesson : m.bookmarkFailed) : null}</span>
     </div>
   );
 }
@@ -205,40 +206,46 @@ function LoadedNote({ locale, owner, loaded }: { locale: Locale; owner: string; 
 }
 
 /**
- * The student's bookmark and note, below the lesson. The page is static, so the student is read in the browser, after the page
- * has been shown; a visitor gets nothing here. It loads after the lesson, and a failure stays in this section (CLAUDE.md §2.10).
+ * The student's bookmark and note, below the lesson. The page is static and the cookie is HttpOnly, so the student is asked for
+ * after the page has been shown; a visitor (401) gets nothing here. A failure stays in this section (CLAUDE.md §2.10).
  */
 export function LessonNote({ locale, lessonId }: { locale: Locale; lessonId: string }) {
-  const [owner, setOwner] = useState<string>();
-  useEffect(() => setOwner(readOwner()), []);
-  return owner === undefined ? null : <OwnedNote locale={locale} owner={owner} lessonId={lessonId} />;
-}
-
-function OwnedNote({ locale, owner, lessonId }: { locale: Locale; owner: string; lessonId: string }) {
   const m = noteMessages(locale);
   const [attempt, setAttempt] = useState(0);
+  const [owner, setOwner] = useState<string>();
+  const [visitor, setVisitor] = useState(false);
   const [loaded, setLoaded] = useState<KnownNote>();
   const [problem, setProblem] = useState<Problem>();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     let live = true;
-    clearDrafts(owner);
-    void notesApi.get(owner, lessonId).then((got) => {
+    void (async () => {
+      const who = await me();
+      if (!live) return;
+      if (!who.ok || typeof who.body.userId !== 'string') {
+        if (who.ok || who.problem.status === 401) return setVisitor(true);
+        return setProblem(who.problem);
+      }
+      const owner = who.body.userId;
+      setOwner(owner);
+      clearDrafts(owner);
+      const got = await notesApi.get(owner, lessonId);
       if (!live) return;
       setProblem(got.ok ? undefined : got.problem);
       if (got.ok) return setLoaded(got.body);
       // The text that waits in this tab is there also when the saved note is not; its version still guards the save.
       const draft = loadDraft(owner, lessonId);
       if (draft) setLoaded({ lessonId, text: '', version: draft.version, bookmarked: undefined });
-    });
+    })();
     return () => {
       live = false;
     };
-  }, [owner, lessonId, attempt]);
+  }, [lessonId, attempt]);
+  if (visitor) return null;
   return (
     <section className="qm-note" aria-labelledby="qm-lesson-note">
       <h2 ref={heading} id="qm-lesson-note" tabIndex={-1}>{m.pageTitle}</h2>
-      {loaded ? <LoadedNote key={attempt} locale={locale} owner={owner} loaded={loaded} /> : null}
+      {loaded && owner ? <LoadedNote key={attempt} locale={locale} owner={owner} loaded={loaded} /> : null}
       {problem === undefined ? (
         loaded ? null : <p role="status">{m.loading}</p>
       ) : problem.status === 401 ? (
@@ -260,7 +267,7 @@ function OwnedNote({ locale, owner, lessonId }: { locale: Locale; owner: string;
           </button>
         </div>
       )}
-      <p>
+      <p className="qm-back">
         <a href={notesHref(locale)}>{m.pageLink}</a>
       </p>
     </section>
