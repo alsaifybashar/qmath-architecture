@@ -12,6 +12,7 @@ import { mistakesHref } from '../mistakes/api';
 import { reviewedToday, reviewHref, startReview, tidy } from '../practice/review-set';
 import { Readiness } from '../readiness/readiness';
 import { useTopicLessons, type TopicLessons } from '../search/topic-lessons';
+import { ExamResults } from './exam-results';
 import { dashboardApi, firstOpen, openNext, openReviews, openTopics, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
 import { dashboardMessages, type DashboardMessages } from './messages';
 import { COURSES, NextStep, StepView } from './next-step';
@@ -344,7 +345,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
 }
 
 function Insights({ owner, dashboard, reviews, open, lessonsOf, topics, locale, m }: { owner: string | undefined; dashboard: Dashboard; reviews: readonly Review[]; open: readonly string[] | undefined; lessonsOf: TopicLessons; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
-  const { progress, strengths, weaknesses, studyHabits, streak } = dashboard;
+  const { progress, strengths, weaknesses, studyHabits, streak, examResults, examTopics } = dashboard;
   return (
     <>
       <section className="qm-card qm-dash-progress" aria-labelledby="qm-progress">
@@ -352,6 +353,7 @@ function Insights({ owner, dashboard, reviews, open, lessonsOf, topics, locale, 
         <Progress points={progress} locale={locale} m={m} />
       </section>
       <ReviewToday owner={owner} items={reviews} topics={topics} locale={locale} m={m} />
+      <ExamResults results={examResults} lost={examTopics} topics={topics} open={open} locale={locale} m={m} />
       <section className="qm-card qm-dash-wide" aria-labelledby="qm-habits">
         <h2 id="qm-habits">{m.habitsHeading}</h2>
         <dl className="qm-dash-habits">

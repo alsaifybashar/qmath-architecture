@@ -147,9 +147,24 @@ components:
           properties:
             current: { type: integer, minimum: 0 }
             longest: { type: integer, minimum: 0 }
+        examResults: { type: array, minItems: 1, maxItems: 10, items: { $ref: '#/components/schemas/ExamResult' }, description: 'The last final exam results, oldest first. Absent until the student has one.' }
+        examTopics: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/ExamTopic' }, description: 'With examResults: the topics that lost most points over those exams, most first. Only exams stored with their topics count.' }
         reviewToday: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/ReviewTopic' }, description: 'Topics whose review is due today (Europe/Stockholm), longest due first. A topic without a published exercise is left out. The dashboard shows the first 3 with an exercise the student can open.' }
         topRecommendation: { $ref: '#/components/schemas/Recommendation' }
         recommendationSnoozed: { type: boolean, description: 'True when there is no topRecommendation because the student snoozed it: at least one recommendation is snoozed now and its item is still published. Absent otherwise.' }
+    ExamResult:
+      type: object
+      required: [date, share, passed]
+      properties:
+        date: { type: string, format: date, description: 'Europe/Stockholm date of the grade.' }
+        share: { type: number, minimum: 0, maximum: 1 }
+        passed: { type: boolean }
+    ExamTopic:
+      type: object
+      required: [topicId, lostPoints]
+      properties:
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        lostPoints: { type: number, exclusiveMinimum: 0 }
     ReviewTopic:
       type: object
       required: [topicId, courseId, exerciseIds]

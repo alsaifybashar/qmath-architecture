@@ -260,3 +260,35 @@
     grid-column: span 5;
   }
 }
+
+.qm-dash-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.qm-dash-mistakes {
+  display: inline-block;
+  padding-block: 0.625rem;
+}
+
+#qm-exams .qm-dash-chart {
+  max-width: 40rem;
+}
+
+/* A result that was not passed is a ring, filled with the card so the line does not cross it. The text above the chart and its key say it too. */
+.qm-dash-end[data-passed='false'] {
+  fill: var(--qm-surface);
+  stroke: var(--qm-accent);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The 600-unit chart is drawn at about 340 px on a phone, so the dots are drawn larger there. */
+@media (max-width: 40rem) {
+  #qm-exams .qm-dash-end {
+    r: 11px;
+  }
+}

@@ -26,7 +26,7 @@ export const adaptivePrivacy: PrivacyParticipant = {
           where user_id = $1 order by topic_id`,
       ),
       examSummaries: await q(
-        `select attempt_id, course_id, template_id, score, max_score, passed, final, graded_at, created_at, updated_at
+        `select attempt_id, course_id, template_id, score, max_score, passed, final, per_topic, graded_at, created_at, updated_at
            from adaptive.exam_summaries where user_id = $1 order by attempt_id`,
       ),
       habits: await q('select day, sessions, active_seconds from adaptive.habits where user_id = $1 order by day'),

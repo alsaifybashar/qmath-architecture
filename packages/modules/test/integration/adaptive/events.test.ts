@@ -114,7 +114,7 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
         { current_streak: 5, longest_streak: 9, d: '2026-12-10' },
       ]);
       // The provisional grade never traces mastery; the final one does once; a late provisional cannot replace it.
-      expect(await rows(owner, 'select score::float8 as s, final from adaptive.exam_summaries where attempt_id = $1', [id(161)])).toEqual([{ s: 8, final: true }]);
+      expect(await rows(owner, 'select score::float8 as s, final, per_topic from adaptive.exam_summaries where attempt_id = $1', [id(161)])).toEqual([{ s: 8, final: true, per_topic: [{ topicId: T2, score: 8, max: 10 }] }]);
       expect(await rows(owner, 'select topic_id, attempts from adaptive.mastery where user_id = $1', [A])).toEqual([{ topic_id: T2, attempts: 1 }]);
       expect(await outbox(owner, 'profile.mastery.updated', A)).toHaveLength(1);
     } finally {

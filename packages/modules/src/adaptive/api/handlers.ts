@@ -140,13 +140,14 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
   const getDashboard: AdaptiveHandler = async (request) => {
     const c = await caller(request);
     const { recommendations, snoozed, reviewOn, body: own } = await deps.db.run(c.student, async (tx) => {
-      const [summary, topics, habits, recommendations, snoozed, practised] = [
+      const [summary, topics, habits, recommendations, snoozed, practised, exams] = [
         await repo.dashboardSummary(tx, c.uid),
         await repo.mastery(tx, c.uid, undefined),
         await repo.habitsLast30(tx, c.uid),
         await repo.recommendations(tx, c.uid, RECOMMENDATIONS),
         await repo.snoozedItems(tx, c.uid),
         await repo.practiceDays(tx, c.uid),
+        await repo.examResults(tx, c.uid),
       ];
       return {
         recommendations,
@@ -157,6 +158,12 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
           ...strengthsAndWeaknesses(topics.map(toMastery)),
           studyHabits: studyHabits(habits),
           streak: { current: summary?.current_streak ?? 0, longest: summary?.longest_streak ?? 0 },
+          ...(exams.results.length === 0
+            ? {}
+            : {
+                examResults: exams.results.map((r) => ({ date: r.day, share: Number(r.score) / Number(r.max_score), passed: r.passed })).reverse(),
+                examTopics: exams.lost.map((t) => ({ topicId: t.topic_id, lostPoints: Number(t.lost) })),
+              }),
         },
       };
     });
