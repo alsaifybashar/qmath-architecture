@@ -91,6 +91,10 @@ tasks:
       - docs/operations/runbooks/rb-07-dead-letters.md
       - docs/architecture/README.md
       - docs/operations/retention.md
+      - apps/web/app/api/internal/jobs/jobs.ts
+      - apps/web/app/api/internal/jobs/internal.test.ts
+      - supabase/tests/platform/jobs_routes.test.sql
+      - docs/architecture/contracts/events.md
     inputs:
       - supabase/migrations/20270105000000_profile_inactivity.sql
       - docs/architecture/README.md#5.1
