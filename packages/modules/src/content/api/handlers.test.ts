@@ -437,10 +437,10 @@ describe('notes and bookmarks', () => {
     expect(JSON.stringify(error)).not.toContain('secret');
   });
 
-  it('takes 4,000 control characters, which are 24 KB as JSON, and refuses a body over 26 KB', async () => {
-    expect((await save(server().api, { text: '\u0001'.repeat(4000), version: null })).result?.status).toBe(200);
-    const { error } = await save(server().api, { text: '\u0001'.repeat(4500), version: null });
-    expect(error?.code).toBe('VALIDATION_FAILED');
+  it('answers 404 to a read of the note of a lesson that is not live, but reads a note that is kept', async () => {
+    expect((await call(server(undefined, { live: false }).api.getLessonNote, params, {})).error?.status).toBe(404);
+    expect((await call(server(stored, { live: false }).api.getLessonNote, params, {})).result?.status).toBe(200);
+    expect((await call(server().api.getLessonNote, params, {})).result?.body).toMatchObject({ text: '', bookmarked: false });
   });
 
   it('rejects other fields and types before the database', async () => {

@@ -41,7 +41,7 @@
 - Bodies use `application/json; charset=utf-8` unless noted. Timestamps are RFC 3339 UTC. IDs are ULIDs, including `userId` (`qmathUserId`).
 - Locale comes from `Accept-Language` (`en` or `sv`), with the profile locale as fallback. Bilingual fields are `{ "en": "...", "sv": "..." }`.
 - Every response carries `x-correlation-id` (accepted from the client or generated). It propagates into events as `meta.correlationId`.
-- Body limits, enforced by `@qmath/server` before parsing: 16 KB for most routes, 64 KB for analytics, 2 MB for admin CMS saves, 256 KB for the Stripe webhook (`POST /api/billing/v1/webhooks/stripe`; Stripe event payloads can exceed 16 KB, ADR-0047). The two lesson notes PUT routes take 26 KB: 4,000 control characters are 24 KB as JSON.
+- Body limits, enforced by `@qmath/server` before parsing: 16 KB for most routes, 64 KB for analytics, 2 MB for admin CMS saves, 256 KB for the Stripe webhook (`POST /api/billing/v1/webhooks/stripe`; Stripe event payloads can exceed 16 KB, ADR-0047).
 
 ### 2.3 Errors (RFC 9457)
 `application/problem+json`:

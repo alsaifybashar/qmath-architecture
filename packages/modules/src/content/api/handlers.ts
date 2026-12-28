@@ -26,8 +26,6 @@ import * as notes from '../repo/notes-repo.js';
 const MODULE = 'content';
 const MAX_EXERCISE_IDS = 50;
 const MAX_BODY_BYTES = 16 * 1024;
-// 4,000 control characters are 6 bytes each as JSON (\u0001): a text that the character limit allows must not hit the byte limit first.
-const MAX_NOTE_BODY_BYTES = 26 * 1024;
 const PAGE_OWNER_HEADER = 'x-qmath-page-owner';
 const PUBLIC_HEADERS = { 'cache-control': 'no-store' };
 const PRIVATE_HEADERS = { 'cache-control': 'private, no-store' };
@@ -81,11 +79,11 @@ export function createContentApi(deps: ContentApiDeps) {
     if (tierOf(await repo.entitlementOf(tx, userId)) !== 'premium') throw problems.tierRequired();
   }
 
-  async function readBody(request: Request, ctx: ApiContext, max = MAX_BODY_BYTES): Promise<string> {
-    const tooLarge = () => problems.validationFailed([{ path: '', message: `Request body exceeds ${max / 1024} KB` }]);
-    if (Number(ctx.headers['content-length'] ?? 0) > max) throw tooLarge();
+  async function readBody(request: Request, ctx: ApiContext): Promise<string> {
+    const tooLarge = () => problems.validationFailed([{ path: '', message: 'Request body exceeds 16 KB' }]);
+    if (Number(ctx.headers['content-length'] ?? 0) > MAX_BODY_BYTES) throw tooLarge();
     const raw = await request.text();
-    if (Buffer.byteLength(raw, 'utf8') > max) throw tooLarge();
+    if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) throw tooLarge();
     return raw;
   }
 
@@ -264,7 +262,13 @@ export function createContentApi(deps: ContentApiDeps) {
     await guard(request);
     const { identity, actor } = await authenticate(request, ctx.headers[PAGE_OWNER_HEADER]);
     requireIds(lessonId);
-    return ok(toNote(lessonId, await deps.db.run(actor, (tx) => notes.noteOf(tx, identity.qmathUserId, lessonId))), PRIVATE_HEADERS);
+    const row = await deps.db.run(actor, async (tx) => {
+      const own = await notes.noteOf(tx, identity.qmathUserId, lessonId);
+      // A note the student has stays readable; without one the lesson must exist.
+      if (!own && !(await repo.lessonForProgress(tx, lessonId))) throw problems.notFound();
+      return own;
+    });
+    return ok(toNote(lessonId, row), PRIVATE_HEADERS);
   };
 
   /**
@@ -275,7 +279,7 @@ export function createContentApi(deps: ContentApiDeps) {
     await guard(request);
     const { identity, actor } = await authenticate(request, ctx.headers[PAGE_OWNER_HEADER]);
     requireIds(lessonId);
-    const next = change(parseJsonBody(await readBody(request, ctx, MAX_NOTE_BODY_BYTES)));
+    const next = change(parseJsonBody(await readBody(request, ctx)));
     const userId = identity.qmathUserId;
     const saved = await deps.db.run(actor, async (tx) => {
       if (await notes.lockNotes(tx, userId)) throw problems.unauthenticated();
