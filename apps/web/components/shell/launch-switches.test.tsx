@@ -57,6 +57,12 @@ describe('free launch: tutor and billing flagged off', () => {
     const gate = (module: 'tutor' | 'exams') => render(<ModuleGate module={module} locale="en" messages={shellMessages('en')}>child</ModuleGate>, { statuses: {}, settled: false });
     expect([gate('tutor'), gate('exams')]).toEqual(['', 'child']);
   });
+
+  it('announces a module that is not available, and leads on to the courses', () => {
+    const html = render(<ModuleGate module="tutor" locale="en" messages={shellMessages('en')}>child</ModuleGate>, { statuses: OFF, settled: true });
+    expect(html).toMatch(/^<div role="status".*Temporarily unavailable.*href="\/en\/courses"/s);
+    expect(html).not.toContain('child');
+  });
 });
 
 describe('watchClientConfig', () => {

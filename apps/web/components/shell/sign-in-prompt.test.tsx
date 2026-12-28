@@ -18,4 +18,9 @@ describe('signed-out sections', () => {
   it('shows the section\'s own message when it has one', () => {
     expect(renderToStaticMarkup(<SignInPrompt locale="sv" message="Logga in för att öva." />)).toContain('<p>Logga in för att öva.</p>');
   });
+
+  it('shows Pip when it stands for a whole page, not inside a lesson or an exercise', () => {
+    expect(renderToStaticMarkup(<SignInPrompt locale="en" />)).toContain('<svg');
+    expect(renderToStaticMarkup(<SignInPrompt locale="en" message="Sign in to practise." />)).not.toContain('<svg');
+  });
 });
