@@ -6,8 +6,13 @@
   margin-bottom: var(--qm-space-6);
 }
 
-.qm-notice + .qm-dash-top {
+/* Below the notice of ModuleGate. */
+:is(.qm-notice, .qm-pip-card) + .qm-dash-top {
   margin-top: var(--qm-space-6);
+}
+
+.qm-dash-path {
+  min-width: 0;
 }
 
 .qm-dash-rail {
@@ -36,9 +41,11 @@
   fill: var(--qm-accent);
 }
 
-.qm-dash-rail .qm-island-card {
+.qm-island-card {
   --qm-meter: var(--qm-accent);
+}
 
+.qm-dash-rail .qm-island-card {
   margin-top: 0;
 }
 
@@ -260,8 +267,7 @@
     grid-area: streak;
   }
 
-  .qm-dash-top > .qm-path,
-  .qm-dash-top > .qm-path-choose {
+  .qm-dash-path {
     grid-area: path;
   }
 

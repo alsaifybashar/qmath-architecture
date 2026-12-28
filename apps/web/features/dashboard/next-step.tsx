@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { Locale } from '../../i18n/config';
 import type { Catalog, Loaded } from '../lessons/bundles';
 import { studyHref } from './api';
 import { COURSES, PROGRESS_MS, useLearning, type Step } from './learning';
 import type { DashboardMessages } from './messages';
+import { useHeld } from './use-held';
 
 /** `quiet`: the page has its main action elsewhere, on the path. */
-export function StepView({ step, locale, m, quiet = false }: { step: Step; locale: Locale; m: DashboardMessages; quiet?: boolean }) {
+export function StepView({ step, locale, m, quiet = false, actions }: { step: Step; locale: Locale; m: DashboardMessages; quiet?: boolean; actions?: Ref<HTMLParagraphElement> }) {
   if (step.kind === 'noCourses') return <p>{m.noCourses}</p>;
   const [text, href, label] =
     step.kind === 'lesson'
@@ -19,7 +20,7 @@ export function StepView({ step, locale, m, quiet = false }: { step: Step; local
   return (
     <>
       <p>{text}</p>
-      <p className="qm-actions">
+      <p className="qm-actions" ref={actions}>
         <a className={quiet ? 'qm-button qm-button-secondary' : 'qm-button'} href={href}>
           {label}
         </a>
@@ -28,19 +29,20 @@ export function StepView({ step, locale, m, quiet = false }: { step: Step; local
   );
 }
 
-/** The next step, or the course list when it is not found in time (two calls of up to 1 s after each other). What it once shows stays, so nothing moves under a click. */
+/** The next step, or the course list until it is found. It follows a later one, but not under the pointer or the focus. */
 export function FoundStep({ found, onShown, ...view }: { found: Step | undefined; locale: Locale; m: DashboardMessages; quiet?: boolean; onShown?: (() => void) | undefined }) {
-  const [step, setStep] = useState(found);
+  const actions = useRef<HTMLParagraphElement>(null);
+  const [slow, setSlow] = useState(false);
   useEffect(() => {
-    if (found) return setStep((shown) => shown ?? found);
-    const timer = setTimeout(() => setStep((shown) => shown ?? COURSES), PROGRESS_MS);
+    const timer = setTimeout(() => setSlow(true), PROGRESS_MS);
     return () => clearTimeout(timer);
-  }, [found]);
+  }, []);
+  const step = useHeld(found ?? (slow ? COURSES : undefined), actions);
   const shown = step !== undefined;
   useLayoutEffect(() => {
     if (shown) onShown?.();
   }, [shown, onShown]);
-  return step ? <StepView step={step} {...view} /> : <p role="status">{view.m.findingNext}</p>;
+  return step ? <StepView step={step} actions={actions} {...view} /> : <p role="status">{view.m.findingNext}</p>;
 }
 
 /** For a page without the path: loads the step itself. */

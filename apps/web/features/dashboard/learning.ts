@@ -77,7 +77,9 @@ const memo = <T>(load: (key: string) => Promise<T>) => {
   };
 };
 
-/** Shows the lessons with what is known in time, and again when a late progress arrives. Every request is sent once. */
+const after = (ms: number) => new Promise<undefined>((resolve) => setTimeout(resolve, ms, undefined));
+
+/** Shows the lessons with what is known in time, and again when the rest arrives late. The second time uses the answers of the first. */
 export async function watchLearning(locale: Locale, courses: Courses, show: (learning: Learning) => void): Promise<void> {
   let signedOut = false;
   const noticed = async <T>(request: Promise<ApiResult<T>>) => {
@@ -87,25 +89,43 @@ export async function watchLearning(locale: Locale, courses: Courses, show: (lea
   };
   const counts = memo((key) => loadCourseCounts(key, () => noticed(progressApi.courses())));
   const done = memo((courseId) => loadDoneLessons(courseId, (id) => noticed(progressApi.lessons(id))));
-  let late = false;
-  const limit = new Promise<undefined>((resolve) => setTimeout(resolve, PROGRESS_MS, undefined));
-  const inTime = <T>(load: Promise<T>) => {
-    let settled = false;
-    void load.then(() => (settled = true));
-    return Promise.race([load, limit.then(() => void (late ||= !settled))]);
+  const bundles = new Map<string, Promise<Loaded<unknown>>>();
+  const bundle: typeof loadBundle = <T>(path: string, guard: (v: unknown) => v is T) => {
+    const found = bundles.get(path) ?? loadBundle(path, guard);
+    bundles.set(path, found);
+    return found as Promise<Loaded<T>>;
   };
+  let late = false;
+  const inTime = <T>(load: Promise<T>, limit: Promise<undefined>) => Promise.race([load, limit.then(() => void (late = true))]);
+  // One limit for the counts and the done lessons. The check of a premium lesson starts after them and has its own.
+  const limit = after(PROGRESS_MS);
   const tell = (learning: Learning) => show(signedOut ? { path: 'signedOut', step: COURSES } : learning);
-  tell(await loadLearning(locale, courses, { counts: (key) => inTime(counts(key)), done: (id) => inTime(done(id)), bundle: loadBundle }));
-  if (late) tell(await loadLearning(locale, courses, { counts, done, bundle: loadBundle }));
+  tell(
+    await loadLearning(locale, courses, {
+      counts: (key) => inTime(counts(key), limit),
+      done: (id) => inTime(done(id), limit),
+      bundle: async (path, guard) => ((await (path.endsWith('/outline.json') ? bundle(path, guard) : inTime(bundle(path, guard), after(PROGRESS_MS)))) ?? { state: 'error' }),
+    }),
+  );
+  if (late) tell(await loadLearning(locale, courses, { counts, done, bundle }));
 }
 
-/** Undefined while it loads. It waits for the config, because in maintenance ModuleGate then unmounts the page and mounts another. */
+/** In maintenance ModuleGate unmounts the page when the config answers and mounts another, so the load waits for it, but not long. */
+const CONFIG_MS = 1_000;
+
+/** Undefined while it loads. */
 export function useLearning(catalog: Loaded<Catalog>, locale: Locale): Learning | undefined {
   const [learning, setLearning] = useState<Learning>();
   const settled = useConfigSettled();
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), CONFIG_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const ready = settled || waited;
   const courses = catalog.state === 'ok' ? catalog.data.courses : undefined;
   useEffect(() => {
-    if (!courses || !settled) return;
+    if (!courses || !ready) return;
     let live = true;
     void watchLearning(locale, courses, (loaded) => {
       if (live) setLearning(loaded);
@@ -113,6 +133,6 @@ export function useLearning(catalog: Loaded<Catalog>, locale: Locale): Learning 
     return () => {
       live = false;
     };
-  }, [courses, locale, settled]);
+  }, [courses, locale, ready]);
   return courses || catalog.state === 'loading' ? learning : FAILED;
 }

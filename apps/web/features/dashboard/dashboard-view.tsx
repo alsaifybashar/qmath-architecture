@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Ref } from 'react';
 import { pathMessages, type PathMessages } from '../../components/path/messages';
 import { isAvailable } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
@@ -20,6 +20,7 @@ import { COURSES, useLearning, type Path } from './learning';
 import { dashboardMessages, type DashboardMessages } from './messages';
 import { FoundStep, StepView } from './next-step';
 import { TopicLessonName } from './topic-lesson';
+import { useHeld } from './use-held';
 
 const CHART = { width: 600, height: 220 } as const;
 const percent = (x: number) => Math.round(x * 100);
@@ -264,9 +265,21 @@ interface PageProps {
   onLater: (rec: Recommendation) => void;
 }
 
+/** As in dashboard.css: from here on the cards stand beside the path. */
+const WIDE = '(min-width: 72rem)';
+const watchWide = (tell: () => void) => {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener('change', tell);
+  return () => query.removeEventListener('change', tell);
+};
+/** Undefined on the server, which does not know. */
+const useWide = () => useSyncExternalStore<boolean | undefined>(watchWide, () => window.matchMedia(WIDE).matches, () => undefined);
+
 export function DashboardPage({ locale, owner, dashboard, next, reviews = [], open, slow, busy, laterFailed = false, catalog, nextHeading, onStep, onLater }: PageProps) {
   const m = dashboardMessages(locale);
-  const learning = useLearning(catalog, locale);
+  const pathArea = useRef<HTMLDivElement>(null);
+  const learning = useHeld(useLearning(catalog, locale), pathArea);
+  const wide = useWide();
   // One main action on the page: the current lesson of the path, where there is one.
   const quiet = !learning || (typeof learning.path === 'object' && learning.path.current !== undefined);
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
@@ -282,7 +295,9 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
     <>
     <div className="qm-dash-top">
       {dashboard === undefined || typeof dashboard === 'object' ? <Streak days={dashboard?.streak.current} m={m} /> : null}
-      <LearnPath path={path} catalog={catalog} locale={locale} />
+      <div className="qm-dash-path" ref={pathArea}>
+        <LearnPath path={path} catalog={catalog} locale={locale} />
+      </div>
       <div className="qm-dash-rail">
       {/* Always there, so that each change is read out. The path shows its own state on the page. */}
       <p role="status" className={dashboard === 'failed' ? 'qm-notice' : dashboard === undefined ? undefined : 'qm-dash-sr'}>
@@ -332,8 +347,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
       </section>
       )}
       <ReviewToday owner={owner} items={reviews} topics={topics} locale={locale} m={m} />
-      {/* Today's XP against the daily goal. */}
-      <IslandCard locale={locale} owner={owner} />
+      {wide ? <IslandCard locale={locale} owner={owner} /> : null}
       </div>
     </div>
     <div className="qm-dash">
@@ -346,6 +360,8 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
         <a href={mistakesHref(locale)}>{m.toMistakes}</a>
       </p>
     )}
+    {/* Below the rest, which it would move when it comes late. */}
+    {wide === false ? <IslandCard locale={locale} owner={owner} /> : null}
     </>
   );
 }

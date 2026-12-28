@@ -181,6 +181,21 @@ describe('the path and the cards beside it on the dashboard', () => {
     expect(document.querySelector('.qm-dash-next a')?.className).toBe('qm-button');
   });
 
+  it('keeps the button of a recommendation quiet beside a current lesson', async () => {
+    const topRecommendation = { recommendationId: 'R', type: 'exam', id: 'E', reasonCode: 'X', reason: { en: 'Because', sv: 'x' } };
+    answers['/adaptive/v1/dashboard'] = () => Response.json({ progress: [], strengths: [], weaknesses: [], studyHabits: { avgSessionMin: 0, activeDaysLast30: 0 }, streak: { current: 3, longest: 5 }, topRecommendation });
+    await show();
+    expect(document.querySelector('.qm-dash-next')?.textContent).toContain('Because');
+    expect(document.querySelector('.qm-dash-next a')?.className).toBe('qm-button qm-button-secondary');
+  });
+
+  it.each([[true, '.qm-dash-rail .qm-island-card'], [false, '.qm-dash-rail ~ .qm-island-card, .qm-dash ~ .qm-island-card']])('puts the island beside the path only on a wide screen (%s)', async (matches, place) => {
+    vi.stubGlobal('matchMedia', () => ({ matches, addEventListener: () => {}, removeEventListener: () => {} }));
+    await show();
+    expect(document.querySelectorAll('.qm-island-card')).toHaveLength(1);
+    expect(document.querySelector(place)).not.toBeNull();
+  });
+
   it('keeps the path with adaptive and gamification down, without their numbers', async () => {
     answers['/adaptive/v1/dashboard'] = answers['/gamification/v1/island'] = () => new Response(null, { status: 503 });
     await show();
