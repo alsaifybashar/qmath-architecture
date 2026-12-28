@@ -60,7 +60,7 @@ export function MapPage({ locale }: { locale: Locale }) {
   const onEnd = useCallback(() => void load(), [load]);
   const onPick = useCallback((weekStart: string) => window.location.assign(reviewHref(locale, weekStart)), [locale]);
 
-  if (state === 'signedOut') return <SignInPrompt locale={locale} />;
+  if (state === 'signedOut') return <SignInPrompt locale={locale} page />;
   const toIsland = (
     <p className="qm-actions">
       <a className="qm-button qm-button-secondary" href={`/${locale}/island`}>

@@ -181,7 +181,7 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
         </div>
       </div>
     );
-  if (review === 'signedOut') return <SignInPrompt locale={locale} />;
+  if (review === 'signedOut') return <SignInPrompt locale={locale} page />;
   const toMap = (
     <a className={review === 'unknown' ? 'qm-button qm-button-secondary' : step === 2 ? 'qm-button' : undefined} href={mapHref(locale)}>
       {a.toMap}

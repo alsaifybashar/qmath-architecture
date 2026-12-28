@@ -172,7 +172,7 @@ export function ProgressPage({ locale }: { locale: Locale }) {
   // Here, because the days are taken away while they are read again.
   const [metric, setMetric] = useState<Metric>('xp');
   const [progress, mastery] = [days.answer, strength.answer];
-  if ([progress, mastery, achieved.answer].includes('signedOut')) return <SignInPrompt locale={locale} />;
+  if ([progress, mastery, achieved.answer].includes('signedOut')) return <SignInPrompt locale={locale} page />;
 
   const titles = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
   // Topics without a title are numbered over both lists, so that a number means the same topic in each.

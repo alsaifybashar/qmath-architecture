@@ -97,7 +97,7 @@ export function IslandPage({ locale }: { locale: Locale }) {
   const keepFocus = useKeepFocus('qm-content');
   const lessonsOf = useTopicLessons(locale, island?.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false) ?? false);
 
-  if (failure === 'signedOut') return <SignInPrompt locale={locale} />;
+  if (failure === 'signedOut') return <SignInPrompt locale={locale} page />;
   if (!island || !layout) {
     if (!failure)
       return (
