@@ -5,7 +5,7 @@ import { emitExerciseAttempted } from './exams-repo.js';
 const ATTEMPT = '01JF9A00000000000000000004';
 const ROW = {
   user_id: '01JF8Z3K5M7Q9R2T4V6X8Y0A1B', exercise_id: '01JF9A00000000000000000E01', lesson_id: '01JF9A00000000000000000L01',
-  topic_ids: ['01JF9A00000000000000000T01'], type: 'symbolic', correct: false, score: 0, max_score: 2, attempt_no: 3,
+  topic_ids: ['01JF9A00000000000000000T01'], type: 'symbolic', correct: false, score: 0, max_score: 2, attempt_no: 3, duration_sec: 42, hints_used: 2,
   created_at: new Date('2026-12-14T09:30:00Z'),
 };
 
@@ -32,7 +32,7 @@ describe('emitExerciseAttempted', () => {
     expect(event.meta).toMatchObject({ correlationId: '01JF9A0000000000000000C0RR', occurredAt: '2026-12-14T09:30:00Z' });
     expect(event.data).toEqual({
       userId: ROW.user_id, exerciseId: ROW.exercise_id, lessonId: ROW.lesson_id, topicIds: ROW.topic_ids, attemptNo: 3,
-      answerType: 'symbolic', gradingMode: 'symbolic', correct: false, score: 0, maxScore: 2, durationSec: 0, hintsUsed: 0,
+      answerType: 'symbolic', gradingMode: 'symbolic', correct: false, score: 0, maxScore: 2, durationSec: 42, hintsUsed: 2,
     });
   });
 

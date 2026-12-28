@@ -137,7 +137,7 @@ describe('applyAiGrading on an exam attempt', () => {
 describe('applyAiGrading on an exercise attempt', () => {
   const exerciseUpdate = (calls: { text: string; values: readonly unknown[] }[]) => calls.find((c) => c.text.includes('update exams.exercise_attempts'));
 
-  const ROW = { user_id: USER, exercise_id: Q, lesson_id: '01JF9A00000000000000000L01', topic_ids: [], type: 'aiGraded', correct: false, score: 3.5, max_score: 5, attempt_no: 1 };
+  const ROW = { user_id: USER, exercise_id: Q, lesson_id: '01JF9A00000000000000000L01', topic_ids: [], type: 'aiGraded', correct: false, score: 3.5, max_score: 5, attempt_no: 1, duration_sec: 0, hints_used: 0 };
   const graded = (changed = 1) => (text: string) => (text.includes('as attempt_no') ? [ROW] : owner('exercise_attempts', changed)(text));
   const attempted = (calls: { text: string; values: readonly unknown[] }[]) => outbox(calls).filter((e) => e['detail-type'] === 'exercise.attempted');
 

@@ -298,6 +298,16 @@ components:
       properties:
         answer: { $ref: '#/components/schemas/Answer' }
         draw: { $ref: '#/components/schemas/Draw' }
+        durationSec:
+          type: integer
+          minimum: 0
+          maximum: 3600
+          description: Seconds from the first sight of the question to the send, while the page was visible. A value outside the range is clamped. Absent means 0, not measured.
+        hintsUsed:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: How many hints the student opened. A value outside the range is clamped. Absent means 0.
     AttemptGraded:
       type: object
       required: [correct, score, maxScore, feedback]
@@ -455,6 +465,8 @@ components:
           minimum: 0
           maximum: 9007199254740991
           description: How long before this request was sent the answer was typed, in ms on the client's clock. Absent means 0. Never counted as earlier than the start of the attempt.
+        durationSec: { type: integer, description: 'Ignored. It belongs to an exercise answer (AttemptSubmission).' }
+        hintsUsed: { type: integer, description: 'Ignored. It belongs to an exercise answer (AttemptSubmission).' }
     ExamItemStatus:
       type: object
       required: [questionId, status]

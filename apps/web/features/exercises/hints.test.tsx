@@ -125,4 +125,32 @@ describe('hints', () => {
     expect(hints()).toHaveLength(1);
     expect(button('Show hint 2 of 2')).toBeDefined();
   });
+
+  it('are sent with the visible seconds of the answer, and the clock starts again for the next one', async () => {
+    let clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const hide = (hidden: boolean) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const sentBodies = () => (vi.mocked(fetch).mock.calls as [string, RequestInit?][]).filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)));
+    const spy = vi.fn(globalThis.fetch);
+    vi.stubGlobal('fetch', spy);
+    await mount({ hints: ['One', 'Two'] });
+    await click('Show hint 1 of 2');
+    await click('Show hint 2 of 2');
+    await type();
+    clock += 30_000;
+    hide(true);
+    clock += 600_000;
+    hide(false);
+    clock += 5_000;
+    await click(m.check);
+    expect(sentBodies()).toEqual([{ answer: 1, durationSec: 35, hintsUsed: 2 }]);
+    clock += 4_000;
+    await click(m.check);
+    expect(sentBodies()[1]).toMatchObject({ durationSec: 4 });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    vi.restoreAllMocks();
+  });
 });

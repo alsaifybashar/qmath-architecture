@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FocusEvent, type FormEvent, type MouseEvent, type RefObject } from 'react';
+import { useSeenSeconds } from './seen';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
@@ -109,6 +110,8 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   // New numbers leave them open: a hint is the same for all numbers.
   const [opened, setOpened] = useState(0);
   const newest = useRef<HTMLDivElement>(null);
+  // From the first sight of the question to the send; the next attempt at the same numbers starts again.
+  const seconds = useSeenSeconds(`${draw}:${check.shown?.attemptId}`);
   const solution = useRef<HTMLHeadingElement>(null);
   // The focus is on "Show the solution", or that was pressed: Safari gives a pressed button no focus.
   const onShow = useRef(false);
@@ -257,7 +260,9 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     setCheck({ busy: true });
     const key = crypto.randomUUID();
     right.current = watchXp(owner);
-    const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key, draw));
+    // Taken once: a retry with the same key must send the same body.
+    const used = { durationSec: Math.min(3600, seconds()), hintsUsed: Math.min(3, opened) };
+    const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key, draw, used));
     if (!submitted.ok) return refused(submitted.problem);
     sent.current = draft;
     keep.current(draft, true);
