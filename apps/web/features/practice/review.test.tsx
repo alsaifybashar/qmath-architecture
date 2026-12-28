@@ -48,7 +48,7 @@ const reload = async (locale: Locale = 'en') => {
   await open(<ReviewView locale={locale} owner="U" />);
 };
 const press = async (name: string) => {
-  await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === name)?.click());
+  await act(async () => [...document.querySelectorAll('button')].find((b) => !b.closest('[hidden]') && (b.getAttribute('aria-label') ?? b.textContent) === name)?.click());
   await flush();
 };
 const items = () => [...document.querySelectorAll<HTMLElement>('.qm-exercise')];
@@ -59,11 +59,14 @@ const answer = async (id: string) => {
   await act(async () => section?.querySelector<HTMLInputElement>('input[type=radio]')?.click());
   await act(async () => section?.querySelector<HTMLButtonElement>('button[type=submit]')?.click());
   await flush();
+  // Only there once every exercise has an answer.
+  await press(m.seeResult);
 };
 const answerAll = async () => {
   for (const id of shown()) await answer(id);
 };
-const result = () => document.querySelector('[aria-labelledby=qm-set-result]');
+/** On screen, not only in the page. */
+const result = () => document.querySelector('[aria-labelledby=qm-set-result]:not([hidden])');
 const wrongIn = (...names: string[]) => `${m.wrongIn} ${names.join(', ')}.`;
 const announcing = () => result()?.parentElement?.getAttribute('aria-live');
 
@@ -381,12 +384,15 @@ describe('the summary of a review', () => {
     });
 
     it('goes on with "Refresh" when another tab changes a different exercise', async () => {
+      // A comes first.
+      vi.spyOn(Math, 'random').mockReturnValue(0);
       api.due = [topic(1, 'A'), topic(2, 'B')];
       api.answers = { A: pending };
       await open();
       await answer('A');
       await reload();
       await later(301_000);
+      await press(m.previous);
       api.graded = { exerciseId: 'A', status: 'GRADED', ...wrong.body };
       await press('Refresh');
       const stored = loadSaved('U', REVIEW, undefined) as SavedReview;
@@ -433,6 +439,7 @@ describe('the summary of a review', () => {
     const stored = loadSaved('U', REVIEW, undefined) as SavedReview;
     save('U', REVIEW, undefined, withAnswer(stored, { attemptId: '', exerciseId: 'B', submittedAt: '2026-12-26T12:00:00Z', status: 'GRADED', correct: true, score: 1, maxScore: 1 }));
     await act(async () => void window.dispatchEvent(new Event('storage')));
+    await press(m.seeResult);
     expect(result()?.textContent).toContain(m.right(1, 2));
     expect(announcing()).toBe('off');
     expect(text()).toContain('Correct · ');
@@ -503,7 +510,10 @@ describe('after a review', () => {
     api.due = [1, 2, 3, 4, 5, 6, 7].map((n) => topic(n, `E${n}`, 'X'));
     api.closed = ['X'];
     await open();
+    const more = () => [...document.querySelectorAll('button')].find((b) => b.textContent === m.moreReview)?.closest('[hidden]');
+    expect(more()).not.toBeNull();
     await answerAll();
+    expect(more()).toBeNull();
     await press(m.moreReview);
     expect(document.activeElement?.tagName).toBe('H2');
     expect(shown()).toEqual(['E6', 'E7']);

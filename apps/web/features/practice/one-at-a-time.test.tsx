@@ -15,10 +15,15 @@ const x = exerciseMessages('en');
 const e = examMessages('en');
 const RIGHT = { correct: true, score: 1, maxScore: 1, feedback: '', solution: 'S' };
 const WRONG = { ...RIGHT, correct: false, score: 0 };
+const PARTLY = { ...WRONG, score: 0.6 };
 const PENDING = { attemptId: 'P', status: 'GRADING_AI', solution: 'S' };
 
 let root: Root;
 let replies: Record<string, { status: number; body: object }>;
+/** The grade that a poll brings. */
+let late: object;
+/** The exercises of a new set. */
+let picked: string[];
 let submits: number;
 /** A submit waits for it. */
 let gate: Promise<void> | undefined;
@@ -50,24 +55,27 @@ const answer = async () => {
   await press(x.check);
 };
 const result = () => document.querySelector('.qm-set-result');
+const pose = (at: string) => document.querySelector(`${at} [data-pose]`)?.getAttribute('data-pose');
 
 beforeEach(async () => {
   vi.useFakeTimers({ now: new Date('2026-12-28T12:00:00Z') });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   localStorage.clear();
   replies = {};
+  late = { ...WRONG, status: 'GRADED' };
+  picked = ['A', 'B', 'C'];
   submits = 0;
   gate = undefined;
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url.includes('/practice-sets')) return Response.json({ itemIds: ['A', 'B', 'C'], unattemptedCount: 3 });
-    if (url.includes('/content/v1/exercises?ids=')) return Response.json({ items: ['A', 'B', 'C'].map((exerciseId) => ({ exerciseId, type: 'mc', stem: `Stem ${exerciseId}`, options: ['1', '2', '3'] })) });
+    if (url.includes('/practice-sets')) return Response.json({ itemIds: picked, unattemptedCount: 3 });
+    if (url.includes('/content/v1/exercises?ids=')) return Response.json({ items: (url.split('ids=')[1] ?? '').split(',').map((exerciseId) => ({ exerciseId, type: 'mc', stem: `Stem ${exerciseId}`, options: ['1', '2', '3'] })) });
     if (init?.method === 'POST') {
       submits++;
       await gate;
       const { status, body } = replies[/exercises\/(\w)\/attempts/.exec(url)?.[1] ?? ''] ?? { status: 200, body: RIGHT };
       return Response.json(body, { status });
     }
-    if (url.includes('/exercise-attempts/')) return Response.json({ attemptId: 'P', submittedAt: new Date().toISOString(), ...WRONG, status: 'GRADED' });
+    if (url.includes('/exercise-attempts/')) return Response.json({ attemptId: 'P', submittedAt: new Date().toISOString(), ...late });
     return Response.json({ items: [], courses: [] });
   });
   await mount();
@@ -99,6 +107,7 @@ describe('a set, one exercise at a time', () => {
     expect(result()?.textContent).toContain(m.right(3, 3));
     expect(document.activeElement?.id).toBe('qm-set-result');
     expect(document.body.textContent).not.toContain(m.mistakes);
+    expect(pose('.qm-set-pip')).toBe('cheer');
   });
 
   it('comes back to a skipped exercise, and offers no way on from the last one that is open', async () => {
@@ -121,7 +130,8 @@ describe('a set, one exercise at a time', () => {
     expect(document.activeElement).toBe(document.body);
     await press(m.previous);
     expect(onScreen()).toEqual(['A']);
-    expect(button(m.next)).toBeDefined();
+    // The earlier result, and nothing to check.
+    expect(primary()).toEqual([m.next]);
   });
 
   it('leads from the result to each mistake and back', async () => {
@@ -131,11 +141,56 @@ describe('a set, one exercise at a time', () => {
       await press(on);
     }
     expect(result()?.textContent).toContain(m.right(2, 3));
+    expect(pose('.qm-set-pip')).toBe('idle');
     expect(button(x.exercise(1))).toBeUndefined();
     await press(x.exercise(2));
     expect(onScreen()).toEqual(['B']);
     await press(m.seeResult);
     expect(document.activeElement?.id).toBe('qm-set-result');
+  });
+
+  it('lists an answer that is right in part, and not one that was put right later', async () => {
+    replies = { A: { status: 200, body: PARTLY }, B: { status: 200, body: WRONG } };
+    await answer();
+    await press(m.next);
+    await answer();
+    replies = {};
+    await press(e.retry);
+    await press(x.check);
+    await press(m.next);
+    await answer();
+    await press(m.seeResult);
+    expect(result()?.textContent).toContain(m.right(1, 3));
+    expect(result()?.textContent).toContain(m.retried);
+    expect([1, 2, 3].map((n) => button(x.exercise(n)) !== undefined)).toEqual([true, false, false]);
+  });
+
+  it('keeps a finished set over a reload until its result was on screen', async () => {
+    for (const on of [m.next, m.next]) {
+      await answer();
+      await press(on);
+    }
+    await answer();
+    picked = ['D'];
+    await reload();
+    expect([onScreen(), primary()]).toEqual([[], [m.newSet]]);
+    expect(result()?.textContent).toContain(m.right(3, 3));
+    await reload();
+    expect(onScreen()).toEqual(['D']);
+  });
+
+  it('does not bring back a result that was seen, also after another try', async () => {
+    replies = { C: { status: 200, body: WRONG } };
+    for (const on of [m.next, m.next, m.seeResult]) {
+      await answer();
+      await press(on);
+    }
+    await press(x.exercise(3));
+    await press(e.retry);
+    await press(x.check);
+    picked = ['D'];
+    await reload();
+    expect(onScreen()).toEqual(['D']);
   });
 
   it('lets the student go on while an answer is graded, and the late grade reaches the result', async () => {
@@ -161,6 +216,15 @@ describe('a set, one exercise at a time', () => {
     expect(onScreen()).toEqual(['B']);
     await press(m.skip);
     expect(onScreen()).toEqual(['C']);
+  });
+
+  it('takes quick presses on "Previous exercise" one by one', async () => {
+    await press(m.skip);
+    await press(m.skip);
+    expect(onScreen()).toEqual(['C']);
+    await press(m.previous);
+    await press(m.previous, 2);
+    expect(onScreen()).toEqual(['A']);
   });
 
   it('can go on when an answer could not be checked', async () => {
@@ -218,6 +282,33 @@ describe('after a check', () => {
     await flush();
     expect(document.activeElement).toBe(radio);
     expect(primary()).toEqual([x.check]);
+  });
+
+  it('drops the second press of a double click on "Check answer", which would land on "Try again"', async () => {
+    replies = { A: { status: 200, body: WRONG } };
+    await answer();
+    await press(e.retry, 2);
+    expect(primary()).toEqual([e.retry]);
+    await press(e.retry);
+    expect(primary()).toEqual([x.check]);
+  });
+
+  it('offers another try when the answer could not be graded, and leads on', async () => {
+    replies = { A: { status: 202, body: PENDING } };
+    late = { status: 'NOT_GRADED' };
+    await answer();
+    await flush(2_000);
+    expect(document.querySelector('.qm-exercise')?.getAttribute('data-result')).toBe('ungraded');
+    expect(primary()).toEqual([m.next]);
+    await press(e.retry);
+    expect(primary()).toEqual([x.check]);
+  });
+
+  it('shows an answer that could not be read as that, not as a wrong one', async () => {
+    replies = { A: { status: 200, body: { ...WRONG, status: 'UNDETERMINED' } } };
+    await answer();
+    expect(document.querySelector('.qm-exercise-feedback')?.getAttribute('data-result')).toBe('unread');
+    expect(document.querySelector('.qm-exercise-result svg')?.classList.contains('qm-mark')).toBe(true);
   });
 
   it('leaves out feedback that only says the verdict again, and shows any other', async () => {

@@ -240,6 +240,18 @@ describe('the focus after a check in a lesson', () => {
   });
 });
 
+it('a held Enter makes lines in a text, and presses nothing elsewhere', async () => {
+  exercise = { exerciseId: 'E', type: 'freeText', stem: 'Stem' };
+  await mount();
+  const held = (at: Element | null | undefined) => {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+    at?.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(field()?.tagName).toBe('TEXTAREA');
+  expect([held(field()), held(button(m.check))]).toEqual([false, true]);
+});
+
 describe('a grade that arrives late', () => {
   it('opens the solution when it is right or there is none, and leaves the focus where the student works', async () => {
     for (const grade of [{ correct: true }, { status: 'NOT_GRADED' }] as Partial<Attempt>[]) {

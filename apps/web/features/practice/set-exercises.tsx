@@ -59,6 +59,7 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
   const list = useRef<HTMLOListElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
+  const pressed = useRef<Element>(null);
   const polls = useRef(new Map<string, AbortController>());
   const live = useRef(true);
 
@@ -114,7 +115,8 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
     // The set is gone, and the next one can hold the same exercise.
     if (!live.current) return;
     const attempt = { attemptId: '', ...shown, exerciseId, submittedAt: new Date().toISOString() };
-    record((saved) => withAnswer(saved, attempt));
+    // `unseen` stays false once the result was on screen.
+    record((saved) => ({ ...withAnswer(saved, attempt), unseen: saved.unseen ?? true }));
     if (isGrading(attempt.status) && attempt.attemptId) follow(attempt);
   }
 
@@ -154,17 +156,29 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
     root.current?.scrollIntoView({ block: 'start' });
   }, [at]);
 
-  /** Drops the second press of a double click: another exercise is in the place of the button. */
+  /** Drops the second press of a double click: another exercise is in the place of the button. "Previous exercise" stays where it is. */
   function ignoreSecond(event: MouseEvent) {
-    if (event.detail > 1 && moved.current) {
+    const button = (event.target as Element).closest('button');
+    if (event.detail > 1 && moved.current && button !== pressed.current) {
       event.preventDefault();
       event.stopPropagation();
-    } else if (event.type === 'click') moved.current = false;
+    } else if (event.type === 'click') {
+      moved.current = false;
+      pressed.current = button;
+    }
   }
 
   const { saved, latest, announced, today, ended, asked } = state;
   const summary = summarise(ids, saved);
   const finished = summary !== undefined && at === ids.length;
+  useEffect(() => {
+    if (finished) update(...savedAs, (saved) => ({ ...saved, unseen: false }));
+  }, [finished]);
+  /** Not as `summary.wrong`: with an answer that is right in part, and without one that the student has put right since. */
+  const mistakes = ids.filter((id) => {
+    const last = saved.results[id];
+    return !last?.correct && (summary?.wrong.has(id) || (last?.status === 'GRADED' && last.correct === false));
+  });
   const answered = ids.filter((id) => saved.results[id]).length;
   const p = practiceMessages(locale);
   const e = examMessages(locale);
@@ -224,11 +238,11 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
       <div aria-live={announced ? 'off' : 'polite'}>
         {summary ? <Result {...{ locale, summary, due, lessonsOf, today, heading, finished }} onRefresh={ungraded(saved).some((a) => ended.has(a.attemptId)) ? askAgain : undefined} /> : null}
       </div>
-      {finished && summary.wrong.size > 0 ? (
+      {finished && mistakes.length > 0 ? (
         <p className="qm-actions qm-set-mistakes">
           <span>{p.mistakes}</span>
           {ids.map((id, i) =>
-            summary.wrong.has(id) ? (
+            mistakes.includes(id) ? (
               <button key={id} type="button" onClick={() => go(i)}>
                 {m.exercise(i + 1)}
               </button>

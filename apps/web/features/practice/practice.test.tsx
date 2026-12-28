@@ -100,6 +100,13 @@ describe('openSet', () => {
     expect(idsOf(await openSet('C', 'T', middle, api(['X'], 1, ['B'])))).toEqual(['X']);
   });
 
+  it('keeps a finished one until its result was seen', async () => {
+    const finished: SavedSet = { ...middle, exerciseIds: ['A'], unseen: true };
+    expect(await openSet('C', 'T', finished, api(['X'], 1))).toEqual(ok({ exercises: [exercise('A')], saved: finished }));
+    expect(idsOf(await openSet('C', 'T', finished, api(['X'], 1, ['A'])))).toEqual(['X']);
+    expect(idsOf(await openSet('C', 'T', { ...finished, unseen: false }, api(['X'], 1)))).toEqual(['X']);
+  });
+
   it('keeps the saved set when it cannot be read now', async () => {
     const a = { ...api(['X'], 1), exercises: async () => refused(401, 'UNAUTHENTICATED') };
     expect(idsOf(await openSet('C', 'T', middle, a))).toMatchObject({ status: 401 });
