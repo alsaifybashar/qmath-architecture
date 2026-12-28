@@ -7,6 +7,7 @@ import type { Locale } from '../../i18n/config';
 import { examsApi, forgetKeyOn, idempotencyKey, rememberNormalDraw, type ApiResult, type ExamTemplate } from './api';
 import { ExamHistory } from './history';
 import { examMessages, problemText } from './messages';
+import { focusContent, StateScreen } from './state-screen';
 import { useReloadOnRestore } from './use-reload-on-restore';
 
 export function ExamTemplates({ locale }: { locale: Locale }) {
@@ -20,7 +21,14 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
   useEffect(load, []);
   useReloadOnRestore();
 
+  async function retry() {
+    const again = await examsApi.templates();
+    if (again.ok || again.problem.status === 401) focusContent();
+    setTemplates(again);
+  }
+
   async function start({ templateId, title, durationSec }: ExamTemplate, mode: 'timed' | 'adaptive' = 'timed') {
+    if (starting !== undefined) return;
     const minutes = Math.round(durationSec / 60);
     if (!window.confirm(mode === 'adaptive' ? m.confirmPractice(title, minutes) : m.confirmStart(title, minutes))) return;
     const scope = mode === 'adaptive' ? `practice:${templateId}` : `start:${templateId}`;
@@ -42,17 +50,15 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
   if (!templates.ok && templates.problem.status === 401) return <SignInPrompt locale={locale} />;
   const items = templates.ok ? templates.body.items : [];
   return (
-    <>
-      <ExamHistory locale={locale} titles={new Map(items.map((t) => [t.templateId, t.title]))} m={m} />
+    <ExamHistory locale={locale} titles={new Map(items.map((t) => [t.templateId, t.title]))} m={m}>
       {templates.ok ? null : (
-        <div role="alert" className="qm-notice">
-          <p>{problemText(m, locale, templates.problem)}</p>
-          <button type="button" onClick={load}>
+        <StateScreen role="alert" pose="sad" text={problemText(m, locale, templates.problem)}>
+          <button type="button" className="qm-button" onClick={() => void retry()}>
             {m.retry}
           </button>
-        </div>
+        </StateScreen>
       )}
-      {templates.ok && items.length === 0 ? <p>{m.noTemplates}</p> : null}
+      {templates.ok && items.length === 0 ? <StateScreen text={m.noTemplates} /> : null}
       {error === undefined ? null : (
         <div role="alert" className="qm-notice">
           <p>{error}</p>
@@ -67,16 +73,16 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
               {t.premium && billing ? <span className="qm-badge"> {m.premium}</span> : null}
             </p>
             <div className="qm-actions">
-              <button type="button" className="qm-button" onClick={() => void start(t)} disabled={starting !== undefined}>
+              <button type="button" className="qm-button" onClick={() => void start(t)} aria-disabled={starting !== undefined}>
                 {starting === `timed:${t.templateId}` ? m.starting : m.start}
               </button>
-              <button type="button" className="qm-button qm-button-secondary" onClick={() => void start(t, 'adaptive')} disabled={starting !== undefined}>
+              <button type="button" className="qm-button qm-button-secondary" onClick={() => void start(t, 'adaptive')} aria-disabled={starting !== undefined}>
                 {starting === `adaptive:${t.templateId}` ? m.starting : m.practice}
               </button>
             </div>
           </li>
         ))}
       </ul>
-    </>
+    </ExamHistory>
   );
 }

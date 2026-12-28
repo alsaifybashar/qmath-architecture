@@ -26,6 +26,8 @@ export interface ExamMessages {
   /** Shown for an attempt whose exam is no longer listed. */
   unlistedExam: string;
   startedAt: (when: string) => string;
+  /** On a running attempt, beside its title. */
+  inProgress: string;
   continueExam: string;
   seeResult: string;
   more: string;
@@ -135,7 +137,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     heading: 'Exams',
     noTemplates: 'No exams are available yet.',
     minutes: (n) => `${n} min`,
-    questions: (n) => `${n} questions`,
+    questions: (n) => (n === 1 ? '1 question' : `${n} questions`),
     passMark: (p) => `Pass mark ${p} %`,
     premium: 'Premium',
     start: 'Start exam',
@@ -150,6 +152,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     yourExams: 'Your exams',
     unlistedExam: 'Exam',
     startedAt: (when) => `Started ${when}`,
+    inProgress: 'In progress',
     continueExam: 'Continue',
     seeResult: 'See result',
     more: 'Show more',
@@ -244,7 +247,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     heading: 'Prov',
     noTemplates: 'Inga prov finns ännu.',
     minutes: (n) => `${n} min`,
-    questions: (n) => `${n} frågor`,
+    questions: (n) => (n === 1 ? '1 fråga' : `${n} frågor`),
     passMark: (p) => `Godkänt från ${p} %`,
     premium: 'Premium',
     start: 'Starta provet',
@@ -259,6 +262,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     yourExams: 'Dina prov',
     unlistedExam: 'Prov',
     startedAt: (when) => `Påbörjat ${when}`,
+    inProgress: 'Pågår',
     continueExam: 'Fortsätt',
     seeResult: 'Se resultat',
     more: 'Visa fler',
