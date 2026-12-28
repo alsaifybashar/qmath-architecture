@@ -10,6 +10,7 @@ export type ResultKey =
   | 'passwordChanged'
   | 'codeRejected'
   | 'saved'
+  | 'nameBlank'
   | 'deletionScheduled'
   | 'confirmMismatch'
   | 'exportRequested'
@@ -172,6 +173,7 @@ const MESSAGES: Record<Locale, AccountMessages> = {
       passwordChanged: 'Your password was changed.',
       codeRejected: 'That code did not work. Try the current code.',
       saved: 'Saved.',
+      nameBlank: 'The display name has only spaces. Write a name and save again.',
       deletionScheduled: 'Your account will be deleted on {detail}. You have been signed out.',
       confirmMismatch: 'Type DELETE in capital letters.',
       exportRequested: 'We are preparing your data. This page shows when it is ready.',
@@ -264,6 +266,7 @@ const MESSAGES: Record<Locale, AccountMessages> = {
       passwordChanged: 'Ditt lösenord är bytt.',
       codeRejected: 'Koden fungerade inte. Försök med den aktuella koden.',
       saved: 'Sparat.',
+      nameBlank: 'Visningsnamnet består bara av mellanslag. Skriv ett namn och spara igen.',
       deletionScheduled: 'Ditt konto raderas den {detail}. Du har loggats ut.',
       confirmMismatch: 'Skriv DELETE med versaler.',
       exportRequested: 'Vi tar fram dina uppgifter. Den här sidan visar när de är klara.',

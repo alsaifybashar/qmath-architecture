@@ -1,6 +1,6 @@
 'use client';
 
-import { startTransition, useActionState, type ReactNode } from 'react';
+import { startTransition, useActionState, useEffect, useRef, type ReactNode } from 'react';
 import { enrolTotp, verifyTotp, type ActionState, type TotpEnrolment } from './actions';
 import type { Locale } from '../../i18n/config';
 import type { AccountMessages } from './messages';
@@ -27,6 +27,12 @@ export function ActionForm({
 }) {
   const [state, formAction, pending] = useActionState(action, initial);
   const { result } = state;
+  const message = useRef<HTMLParagraphElement>(null);
+  const arrived = initial.result;
+  // The redirect took away the button that was pressed.
+  useEffect(() => {
+    if (arrived !== undefined) message.current?.focus();
+  }, [arrived]);
   return (
     <form
       action={formAction}
@@ -45,7 +51,7 @@ export function ActionForm({
         {submit}
       </button>
       {result === undefined ? null : (
-        <p role={OK.has(result) ? 'status' : 'alert'}>{results[result].replace('{detail}', state.detail ?? '')}</p>
+        <p ref={message} tabIndex={-1} role={OK.has(result) ? 'status' : 'alert'}>{results[result].replace('{detail}', state.detail ?? '')}</p>
       )}
     </form>
   );

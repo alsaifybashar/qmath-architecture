@@ -244,7 +244,7 @@ describe('TOTP', () => {
 describe('profile settings and account deletion', () => {
   it('saves settings through PATCH /api/profile/v1/me with the session token, omitting an empty name', async () => {
     route.PATCH.mockResolvedValue(json(200, {}));
-    expect(await actions.saveProfile({}, form({ locale: 'sv', displayName: ' ', language: 'sv', timezone: 'Europe/Stockholm' }))).toEqual({ result: 'saved' });
+    expect(await actions.saveProfile({}, form({ locale: 'sv', displayName: '', language: 'sv', timezone: 'Europe/Stockholm' }))).toEqual({ result: 'saved' });
     const request = route.PATCH.mock.calls[0]?.[0] as Request;
     expect(request.method).toBe('PATCH');
     expect(new URL(request.url).pathname).toBe('/api/profile/v1/me');
@@ -253,6 +253,11 @@ describe('profile settings and account deletion', () => {
     expect(await request.json()).toEqual({ locale: 'sv', timezone: 'Europe/Stockholm' });
     route.PATCH.mockResolvedValue(json(503, { code: 'MAINTENANCE' }));
     expect(await actions.saveProfile({}, form({ locale: 'sv', language: 'en', timezone: 'UTC' }))).toEqual({ result: 'unavailable' });
+  });
+
+  it('refuses a name of only spaces, which would not be saved', async () => {
+    expect(await actions.saveProfile({}, form({ locale: 'sv', displayName: '  ', language: 'sv', timezone: 'UTC' }))).toEqual({ result: 'nameBlank' });
+    expect(route.PATCH).not.toHaveBeenCalled();
   });
 
   it('sends a known theme with the profile and ignores an unknown one', async () => {
