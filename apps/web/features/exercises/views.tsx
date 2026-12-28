@@ -261,7 +261,9 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     const key = crypto.randomUUID();
     right.current = watchXp(owner);
     // Taken once: a retry with the same key must send the same body.
-    const used = { durationSec: Math.min(3600, seconds()), hintsUsed: Math.min(3, opened) };
+    // A zero is left out: the server takes a missing value as 0.
+    const [durationSec, hintsUsed] = [Math.min(3600, seconds()), Math.min(3, opened)];
+    const used = { ...(durationSec > 0 && { durationSec }), ...(hintsUsed > 0 && { hintsUsed }) };
     const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key, draw, used));
     if (!submitted.ok) return refused(submitted.problem);
     sent.current = draft;

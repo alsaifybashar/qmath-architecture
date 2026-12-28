@@ -34,7 +34,7 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
 
 export const exercisesApi = {
   list: (lessonId: string) => call<ContentComponents['schemas']['ExerciseList']>(`/content/v1/lessons/${encodeURIComponent(lessonId)}/exercises`),
-  submit: (exerciseId: string, answer: unknown, key: string, draw?: string, used?: { durationSec: number; hintsUsed: number }) =>
+  submit: (exerciseId: string, answer: unknown, key: string, draw?: string, used?: { durationSec?: number; hintsUsed?: number }) =>
     call<Exams['AttemptGraded'] | Exams['AttemptPending']>(`/exams/v1/exercises/${encodeURIComponent(exerciseId)}/attempts`, {
       method: 'POST',
       headers: { 'idempotency-key': key },
