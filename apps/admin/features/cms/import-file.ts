@@ -14,7 +14,9 @@ export interface ImportVersion {
   widgets?: Record<string, unknown>[];
 }
 /** `questionSchema` of content's CMS routes, with topic names for `topicIds`. */
-export type ImportQuestion = Pick<ExamQuestionInput, 'type' | 'stem' | 'answerKey' | 'tolerance' | 'units' | 'options' | 'variables' | 'hints'> & Pick<ExerciseInput, 'difficulty'> & { solution: Names; topics: Names[] };
+export type ImportQuestion = Pick<ExamQuestionInput, 'type' | 'stem' | 'answerKey' | 'tolerance' | 'units' | 'options' | 'variables' | 'hints'> & { solution: Names; topics: Names[] };
+/** Only an exercise has a level (LRN-57). */
+export type ImportExercise = ImportQuestion & Pick<ExerciseInput, 'difficulty'>;
 /** `CmsExamTemplateInput`, with topic names for `selection`. */
 export interface ImportExamTemplate {
   title: Names;
@@ -28,7 +30,7 @@ export interface ImportFile {
   /** Without `buildsOn` the topic keeps its links. */
   topics?: { title: Names; buildsOn?: Names[] }[];
   lesson?: { title: Names; chapter?: Names; versions: Record<Lang, ImportVersion> };
-  exercises?: ImportQuestion[];
+  exercises?: ImportExercise[];
   examQuestions?: ImportQuestion[];
   examTemplate?: ImportExamTemplate;
 }
@@ -627,7 +629,7 @@ function variablesOf(section: Section, report: Report): ImportQuestion['variable
   return variables;
 }
 
-function questionOf(section: Section, report: Report): ImportQuestion {
+function questionOf(section: Section, report: Report): ImportExercise {
   const { one, markdown, both, topics, lineOf } = reader(section, report);
   const typed = one('Type');
   const type = TYPES.find((t) => same(t, typed ?? ''));
@@ -668,7 +670,7 @@ function questionOf(section: Section, report: Report): ImportQuestion {
   const allowed = tolerance === undefined ? undefined : numberOf(tolerance, 'Tolerance', lineOf('Tolerance'), report);
   if (allowed !== undefined && allowed < 0) report(lineOf('Tolerance'), 'notNegative', { name: 'Tolerance' });
 
-  let answerKey: ImportQuestion['answerKey'] = value;
+  let answerKey: ImportExercise['answerKey'] = value;
   if (value !== '' && type === 'mc') {
     if (options && options.length > 0 && !options.includes(value)) report(line, 'mcKey', { value });
     answerKey = [value];
