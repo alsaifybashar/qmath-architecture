@@ -59,7 +59,7 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
         </div>
       ) : (
         <div key="choose" ref={keepFocus} className="qm-focus-part">
-          <Choices label={m.focusMinutes} values={MINUTES} chosen={minutes} unit="min" name={m.minutes} onChoose={setMinutes} />
+          <Choices label={m.focusMinutes} values={MINUTES} chosen={minutes} unit="min" onChoose={setMinutes} />
           {courses.some((c) => topicsOf(c).length > 0) ? (
             <label>
               {m.focusTopic}

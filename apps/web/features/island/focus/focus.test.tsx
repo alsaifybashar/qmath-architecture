@@ -132,7 +132,7 @@ describe('the focus timer', () => {
       return Response.json(island.focus, { status: 201 });
     };
     await show(<IslandPage locale="en" />);
-    await press(m.minutes(45));
+    await press('45 min');
     await act(async () => {
       const select = document.querySelector('select') as HTMLSelectElement;
       select.value = 'T1';
@@ -574,16 +574,16 @@ describe('the focus timer', () => {
 });
 
 describe('the daily goal', () => {
-  const pressed = () => document.querySelector('[aria-labelledby=qm-goal] [aria-pressed=true]')?.getAttribute('aria-label');
+  const pressed = () => document.querySelector('[aria-labelledby=qm-goal] [aria-pressed=true]')?.textContent;
 
   it('is saved, and counts from the next island', async () => {
     await show(<IslandPage locale="en" />);
-    expect(pressed()).toBe(m.goalXp(40));
+    expect(pressed()).toBe('40 XP');
     expect(text()).toContain(m.goalNote);
     island = { ...week, dailyGoal: 70 };
-    await press(m.goalXp(70));
+    await press('70 XP');
     expect(vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]?.body).toBe('{"dailyXp":70}');
-    expect(pressed()).toBe(m.goalXp(70));
+    expect(pressed()).toBe('70 XP');
     expect(text()).toContain(m.goalSaved);
     expect(text()).toContain(m.todayXp(22, 40));
   });
@@ -596,13 +596,13 @@ describe('the daily goal', () => {
       const answer = send(url, init);
       return init?.method === 'PUT' ? new Promise((resolve) => (saved = resolve)) : answer;
     });
-    await press(m.goalXp(70));
-    expect(button(m.goalXp(20))?.getAttribute('aria-disabled')).toBe('true');
-    await press(m.goalXp(20));
+    await press('70 XP');
+    expect(button('20 XP')?.getAttribute('aria-disabled')).toBe('true');
+    await press('20 XP');
     expect(count('PUT /api/gamification/v1/goal')).toBe(1);
     await act(async () => saved(Response.json({ dailyXp: 70 })));
     await after(0);
-    expect(button(m.goalXp(20))?.getAttribute('aria-disabled')).toBe('false');
+    expect(button('20 XP')?.getAttribute('aria-disabled')).toBe('false');
   });
 
   it('stays as it was when it could not be saved, and counts at once before the first XP', async () => {
@@ -610,8 +610,8 @@ describe('the daily goal', () => {
     await show(<IslandPage locale="en" />);
     expect(text()).toContain(m.goalNoteNow);
     down = true;
-    await press(m.goalXp(20));
-    expect(pressed()).toBe(m.goalXp(40));
+    await press('20 XP');
+    expect(pressed()).toBe('40 XP');
     expect(text()).toContain(m.goalFailed);
   });
 });
