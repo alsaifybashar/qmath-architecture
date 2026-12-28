@@ -1788,6 +1788,7 @@ tasks:
       - packages/modules/src/analytics/daily-aggregate/aggregate.ts
       - packages/modules/src/analytics/daily-aggregate/aggregate.test.ts
       - packages/modules/test/integration/adaptive/events.test.ts
+      - packages/modules/test/integration/adaptive/routes.test.ts
       - packages/modules/test/integration/analytics/events.test.ts
       - packages/modules/src/exams/**
       - packages/modules/test/integration/exams/**
