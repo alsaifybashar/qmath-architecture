@@ -52,7 +52,7 @@ export async function saveNote(tx: Sql, input: { userId: string; tenantId: strin
  */
 export async function listNotes(tx: Sql, userId: string, locale: Locale, after: CursorKey | undefined, limit: number): Promise<NoteListRow[]> {
   const { rows } = await tx.query<NoteListRow>(
-    `select n.lesson_id, n.note, n.note_version, n.bookmarked, item.course_id, course.title ->> $1::text as course_title,
+    `select n.lesson_id, n.note, n.note_version, n.bookmarked, item.course_id, case when course.archived_at is null then course.title ->> $1::text end as course_title,
             (select v.body ->> 'title' ${PUBLISHED_LESSON} and i.id = n.lesson_id) as lesson_title,
             (extract(epoch from n.updated_at) * 1000000)::bigint::text as at
        from content.lesson_notes n join content.items item on item.id = n.lesson_id join content.courses course on course.id = item.course_id

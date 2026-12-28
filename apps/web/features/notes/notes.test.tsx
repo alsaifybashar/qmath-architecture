@@ -418,6 +418,14 @@ describe('the page with all notes', () => {
     expect(button(m.more)).toBeUndefined();
   });
 
+  it('does not say that a note is removed when there was none', async () => {
+    server = { lessonId: 'L', text: '', version: null, bookmarked: false };
+    await lesson();
+    await type('  ');
+    await press(m.save);
+    expect(status()).not.toContain(m.removed);
+  });
+
   it('asks before the last thing in a lesson that is not published is removed', async () => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal('confirm', confirm);

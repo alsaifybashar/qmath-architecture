@@ -117,7 +117,8 @@ export function NoteEditor({ locale, owner, note, setNote, mayRemoveLast = () =>
     }
     if (sent.trim() === '' && note.text !== '' && !note.bookmarked && !mayRemoveLast()) return;
     setState('saving');
-    const got = await notesApi.save(owner, lessonId, sent, version.current);
+    const was = version.current;
+    const got = await notesApi.save(owner, lessonId, sent, was);
     if (got.ok) {
       const { text: stored, version: next, bookmarked } = got.body;
       version.current = next;
@@ -130,7 +131,7 @@ export function NoteEditor({ locale, owner, note, setNote, mayRemoveLast = () =>
         setText(stored);
         if (mine) dropDraft(owner, lessonId);
       } else if (mine) keepDraft(owner, lessonId, { text: newest.current, version: next });
-      setState(stored === '' ? 'removed' : 'saved');
+      setState(stored === '' ? (was === null ? 'idle' : 'removed') : 'saved');
       return;
     }
     if (got.problem.status === 409) {
@@ -245,7 +246,7 @@ export function LessonNote({ locale, lessonId }: { locale: Locale; lessonId: str
   return (
     <section className="qm-note" aria-labelledby="qm-lesson-note">
       <h2 ref={heading} id="qm-lesson-note" tabIndex={-1}>{m.pageTitle}</h2>
-      {loaded && owner ? <LoadedNote key={attempt} locale={locale} owner={owner} loaded={loaded} /> : null}
+      {loaded && owner ? <LoadedNote key={`${owner}:${lessonId}:${attempt}`} locale={locale} owner={owner} loaded={loaded} /> : null}
       {problem === undefined ? (
         loaded ? null : <p role="status">{m.loading}</p>
       ) : problem.status === 401 ? (

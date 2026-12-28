@@ -49,7 +49,6 @@ select throws_ok(
   $$insert into content.lesson_notes (user_id, lesson_id, bookmarked) values ('01J7E57A00000000000000000A', '01J7E57D0000000000000000N9', true)$$,
   '23503', null, 'a bookmark needs a lesson');
 select is(content.lock_notes('01J7E57A00000000000000000A'), false, 'a student who is not erased may write');
-select is((select count(*)::int from content.tombstones), 0, 'a student request does not read the tombstones itself');
 select is(pg_temp.affected($$delete from content.lesson_notes$$), 1, 'student A deletes their own note, and only that');
 
 select set_config('request.jwt.claims', '{"role": "authenticated"}', true);
@@ -63,6 +62,7 @@ select is(pg_temp.affected($$delete from content.lesson_notes where user_id = '0
 select set_config('qm.actor', '', true);
 select set_config('request.jwt.claims', '{"role": "authenticated", "qm:uid": "01J7E57A00000000000000000B"}', true);
 select is(content.lock_notes('01J7E57A00000000000000000B'), true, 'an erased student may not write any more');
+select is((select count(*)::int from content.tombstones), 0, 'a student request does not read the tombstones itself, although one exists');
 select ok(exists (select 1 from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and mode = 'ExclusiveLock'),
   'the turn is held until the transaction ends');
 reset role;
