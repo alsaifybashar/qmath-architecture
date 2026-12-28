@@ -290,7 +290,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
   // Only after the next step, which the student came for.
   const lessonsOf = useTopicLessons(locale, dashboard !== undefined && next !== undefined && (examWants || weakWants));
   const path = learning?.path;
-  if (dashboard === 'signedOut' || path === 'signedOut') return <SignInPrompt locale={locale} />;
+  if (dashboard === 'signedOut' || path === 'signedOut') return <SignInPrompt locale={locale} page />;
   return (
     <>
     <div className="qm-dash-top">
