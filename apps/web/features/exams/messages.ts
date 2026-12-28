@@ -26,6 +26,8 @@ export interface ExamMessages {
   /** Shown for an attempt whose exam is no longer listed. */
   unlistedExam: string;
   startedAt: (when: string) => string;
+  /** On a running attempt, beside its title. */
+  inProgress: string;
   continueExam: string;
   seeResult: string;
   more: string;
@@ -150,6 +152,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     yourExams: 'Your exams',
     unlistedExam: 'Exam',
     startedAt: (when) => `Started ${when}`,
+    inProgress: 'In progress',
     continueExam: 'Continue',
     seeResult: 'See result',
     more: 'Show more',
@@ -259,6 +262,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     yourExams: 'Dina prov',
     unlistedExam: 'Prov',
     startedAt: (when) => `Påbörjat ${when}`,
+    inProgress: 'Pågår',
     continueExam: 'Fortsätt',
     seeResult: 'Se resultat',
     more: 'Visa fler',

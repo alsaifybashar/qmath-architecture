@@ -96,6 +96,13 @@
   color: var(--qm-bad);
 }
 
+/* The tab bar of a phone stands on the page. The consent notice leaves more room than this. */
+@media (max-width: 71.99rem) {
+  :root:has(.qm-exercise):not(:has(.qm-consent)) {
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
 /* The answer that was checked. The words are in the feedback below. */
 .qm-exercise[data-result='right'] .qm-exam-option:has(:checked),
 .qm-exercise[data-result='right'] .qm-exam-answer :is(input, textarea) {
@@ -104,6 +111,8 @@
 }
 
 .qm-exercise[data-result='right'] .qm-exam-option:has(:checked) {
+  --qm-exam-face: color-mix(in srgb, var(--qm-good) 12%, var(--qm-bg));
+
   box-shadow: 0 4px 0 var(--qm-good);
   accent-color: var(--qm-good);
 }
@@ -115,6 +124,8 @@
 }
 
 .qm-exercise[data-result='wrong'] .qm-exam-option:has(:checked) {
+  --qm-exam-face: color-mix(in srgb, var(--qm-bad) 12%, var(--qm-bg));
+
   box-shadow: 0 4px 0 var(--qm-bad);
   accent-color: var(--qm-bad);
 }
@@ -190,8 +201,8 @@
 
 .qm-exercise-actions > button {
   flex: 1 1 auto;
-  /* A button that gets the focus stops above the tabs and the focus clock. */
-  scroll-margin-block: 10rem;
+  /* A button that gets the focus stops above the focus clock. */
+  scroll-margin-block: 5rem;
 }
 
 .qm-exercise-actions > .qm-button {

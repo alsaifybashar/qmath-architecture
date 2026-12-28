@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { saveLocal, unsentScope } from './answers';
 import { examMessages } from './messages';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/exams' }));
@@ -10,6 +12,7 @@ const { ExamResultView } = await import('./result');
 const { ExamTemplates } = await import('./templates');
 
 const m = examMessages('en');
+const css = readFileSync(`${import.meta.dirname}/exams.css`, 'utf8');
 const down = () => Response.json({ status: 503, code: 'MAINTENANCE' }, { status: 503 });
 const TEMPLATES = { items: [{ templateId: 'T1', courseId: 'C', title: 'Limits', durationSec: 600, questionCount: 1, premium: false, version: 1 }] };
 const attempt = (attemptId: string, status: string) => ({ attemptId, templateId: 'T1', status, startedAt: '2026-12-24T10:00:00Z' });
@@ -23,6 +26,14 @@ async function show(page: React.ReactNode) {
   await flush();
 }
 const pose = () => box.querySelector('[data-pose]')?.getAttribute('data-pose');
+const button = (name: string) => [...box.querySelectorAll('button')].find((b) => b.textContent === name);
+/** With the keyboard: the button has the focus first. */
+async function press(name: string) {
+  button(name)?.focus();
+  await act(async () => button(name)?.click());
+  await flush();
+}
+const mainButtons = () => [...box.querySelectorAll('.qm-button:not(.qm-button-secondary)')].map((b) => b.textContent);
 const alertText = () => box.querySelector('[role=alert] p')?.textContent;
 
 beforeEach(() => {
@@ -48,6 +59,31 @@ describe('the exam list', () => {
     expect([...box.children].map((e) => e.className)).toEqual(['qm-card qm-exam-running', 'qm-exam-list', 'qm-card qm-exam-history']);
     expect([...box.querySelectorAll('.qm-exam-running a')].map((a) => a.getAttribute('href'))).toEqual(['/en/exams/A2']);
     expect([...box.querySelectorAll('.qm-exam-history a')].map((a) => a.getAttribute('href'))).toEqual(['/en/exams/A1/result']);
+  });
+
+  it('lists every running attempt, apart from each other and with the words "In progress"', async () => {
+    replies = { '/exam-templates': () => Response.json(TEMPLATES), '/exams': () => Response.json({ items: [attempt('A2', 'ACTIVE'), attempt('A1', 'ACTIVE')], nextCursor: null }) };
+    await show(<ExamTemplates locale="en" />);
+    const rows = [...box.querySelectorAll('.qm-exam-running li')];
+    expect(rows.map((r) => r.querySelector('a')?.getAttribute('href'))).toEqual(['/en/exams/A2', '/en/exams/A1']);
+    for (const row of rows) expect(row.textContent).toContain('In progress');
+    expect(css).toMatch(/\.qm-exam-running li \+ li \{\s*margin-top: var\(--qm-space-4\);/);
+  });
+
+  it('counts only the finished exams of "Show more"', async () => {
+    let page = { items: [attempt('A1', 'SUBMITTED')], nextCursor: 'n' as string | null };
+    replies = { '/exam-templates': () => Response.json(TEMPLATES), '/exams': () => Response.json(page) };
+    await show(<ExamTemplates locale="en" />);
+    page = { items: [attempt('B1', 'ACTIVE'), attempt('B2', 'SUBMITTED')], nextCursor: null };
+    await press(m.more);
+    expect(box.querySelector('.qm-exam-history [role=status]')?.textContent).toBe('1 more exam shown.');
+  });
+
+  it.each([
+    ['en', '1 question', '2 questions'],
+    ['sv', '1 fråga', '2 frågor'],
+  ] as const)('counts questions in words that fit (%s)', (locale, one, two) => {
+    expect([1, 2].map(examMessages(locale).questions)).toEqual([one, two]);
   });
 
   it.each([
@@ -128,6 +164,41 @@ describe('the focus', () => {
     expect(document.activeElement).toBe(box);
   });
 
+  it.each([
+    ['nothing', []],
+    ['only a running attempt', [attempt('A2', 'ACTIVE')]],
+  ])('goes to the page when the retry of the history finds %s', async (_, items) => {
+    replies = { '/exam-templates': () => Response.json(TEMPLATES), '/exams': down };
+    await show(<ExamTemplates locale="en" />);
+    replies['/exams'] = () => Response.json({ items, nextCursor: null });
+    await press(m.retry);
+    expect(box.querySelector('.qm-exam-history')).toBeNull();
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('goes to the page when the retry finds that the session has ended', async () => {
+    replies = { '/exam-templates': down };
+    await show(<ExamTemplates locale="en" />);
+    replies = { '/exam-templates': () => Response.json({ status: 401 }, { status: 401 }) };
+    await press(m.retry);
+    expect(button(m.retry)).toBeUndefined();
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('goes to the page after "I have read this" and after "Refresh"', async () => {
+    localStorage.clear();
+    saveLocal(unsentScope('A'), { Q1: { text: '1/3' } });
+    replies = { '/exams/A/result': () => Response.json({ attemptId: 'A', gradingStatus: 'PARTIAL', items: [{ questionId: 'Q1', status: 'GRADING_AI' }] }) };
+    await show(<ExamResultView locale="en" attemptId="A" />);
+    await press(m.unsentClear);
+    expect(button(m.unsentClear)).toBeUndefined();
+    expect(document.activeElement).toBe(box);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300_000)));
+    await press(m.refresh);
+    expect(button(m.refresh)).toBeUndefined();
+    expect(document.activeElement).toBe(box);
+  });
+
   it('goes from a field to the status when the time runs out', async () => {
     replies = { '/exams/A': () => Response.json({ attemptId: 'A', status: 'ACTIVE', deadline: '2026-12-26T12:00:00Z', remainingSec: 2, questions: [{ questionId: 'Q1', type: 'numeric', stem: 'S', maxScore: 1 }], answers: {} }), '/exams/A/submit': down };
     await show(<ExamAttempt locale="en" attemptId="A" />);
@@ -158,6 +229,48 @@ describe('the result', () => {
     expect(pose()).toBe(expected);
   });
 
+  it('comes in the same region after a first load that failed', async () => {
+    replies = { '/exams/A/result': down };
+    await show(<ExamResultView locale="en" attemptId="A" />);
+    const region = box.querySelector('[aria-live=polite]');
+    expect([alertText(), region?.textContent]).toEqual([m.maintenance, '']);
+    replies = { '/exams/A/result': result({ score: 1, maxScore: 2, passed: true }) };
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    expect(box.querySelector('[aria-live=polite]')).toBe(region);
+    expect(region?.textContent).toContain('Score: 1 of 2');
+  });
+
+  it('of a practice without a pass mark says neither Passed nor Not passed', async () => {
+    replies = { '/exams/A/result': result({ mode: 'adaptive', score: 1, maxScore: 2 }) };
+    await show(<ExamResultView locale="en" attemptId="A" />);
+    expect(box.textContent).toContain('Score: 1 of 2');
+    expect(box.querySelector('.qm-exam-verdict')).toBeNull();
+    expect(box.textContent).not.toMatch(/passed/i);
+    expect(pose()).toBe('idle');
+  });
+
+  it('has one main button at each step: solutions, or mistakes, then Next, then Close', async () => {
+    const graded = (n: number, score: number) => ({ questionId: `Q${n}`, status: 'GRADED', score, maxScore: 1 });
+    replies = { '/exams/A/result': result({ items: [graded(1, 1)] }) };
+    await show(<ExamResultView locale="en" attemptId="A" />);
+    expect(mainButtons()).toEqual([m.showSolutions]);
+    await act(async () => root.render(null));
+    replies = {
+      '/exams/A/result': result({ items: [graded(1, 0), graded(2, 0)] }),
+      '/exams/A/review': () => Response.json({ attemptId: 'A', items: [1, 2].map((n) => ({ questionId: `Q${n}`, answer: 1, solution: 'S' })) }),
+      '/exams/A': () => Response.json({ questions: [] }),
+    };
+    await show(<ExamResultView locale="en" attemptId="A" />);
+    expect(mainButtons()).toEqual([m.mistakes(2)]);
+    await press(m.mistakes(2));
+    expect(mainButtons()).toEqual([m.showSolution]);
+    await press(m.showSolution);
+    expect(mainButtons()).toEqual([m.next]);
+    await press(m.next);
+    await press(m.showSolution);
+    expect(mainButtons()).toEqual([m.close]);
+  });
+
   it('gives no total and no verdict when nothing could be graded, or not yet', async () => {
     replies = { '/exams/A/result': result({ score: 0, maxScore: 0, passed: false }) };
     await show(<ExamResultView locale="en" attemptId="A" />);
@@ -168,4 +281,15 @@ describe('the result', () => {
     expect(box.querySelector('.qm-exam-verdict')).toBeNull();
     expect(box.querySelector('.qm-notice[role=status]')?.textContent).toBe(m.stillGrading);
   });
+});
+
+// happy-dom has no layout: the sizes were measured in a browser, and these keep the rules that give them.
+describe('exams.css', () => {
+  it.each([
+    ['gives options with a formula the whole width', /fieldset:has\(\.katex\) \{\s*grid-template-columns: minmax\(0, 1fr\);/],
+    ['shows an edge where an option scrolls', /\.qm-exam-option > span \{\s*background:[^}]*no-repeat local,[^}]*no-repeat scroll;/],
+    ['leaves room beside a matrix, which else is a Tab stop', /\.qm-exam-option > span \{\s*padding-inline-end: var\(--qm-space-1\);/],
+    ['keeps a waiting button of the result flat under the pointer', /:is\([^)]*\.qm-exam-result\) button\[aria-disabled='true'\]:hover/],
+    ['keeps a focused field above the tab bar of a phone', /max-width: 71\.99rem\) \{\s*:root:has\([^)]*\.qm-exam-attempt[^)]*\) \{\s*scroll-padding-bottom: calc\(5rem/],
+  ])('%s', (_, rule) => expect(css).toMatch(rule));
 });

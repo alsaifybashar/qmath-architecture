@@ -55,6 +55,15 @@
   border-color: var(--qm-primary);
 }
 
+.qm-exam-running li + li {
+  margin-top: var(--qm-space-4);
+}
+
+.qm-exam-running strong {
+  font-size: var(--qm-text-lg);
+  font-weight: 800;
+}
+
 :is(.qm-exam-history, .qm-exam-running) ul {
   margin: 0;
   padding-left: 0;
@@ -93,7 +102,7 @@
   font-weight: 800;
 }
 
-:is(.qm-exam-list, .qm-exam-attempt) button[aria-disabled='true']:hover {
+:is(.qm-exam-list, .qm-exam-attempt, .qm-exam-result) button[aria-disabled='true']:hover {
   background: var(--qm-surface);
   color: var(--qm-muted);
   filter: none;
@@ -123,6 +132,10 @@
   min-height: 2.75rem;
   color: var(--qm-link);
   font-weight: 700;
+}
+
+.qm-exam-back {
+  text-align: center;
 }
 
 .qm-exam-lock {
@@ -217,6 +230,13 @@
   scroll-padding-top: calc(var(--qm-exam-bar, 6rem) + var(--qm-space-6));
 }
 
+/* The tab bar of a phone stands on the page (shell.css). */
+@media (max-width: 71.99rem) {
+  :root:has(.qm-exam-list, .qm-exam-attempt, .qm-exam-result) {
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
 .qm-exam-attempt h2 {
   scroll-margin-top: var(--qm-space-4);
 }
@@ -245,6 +265,23 @@
 .qm-exam-chosen {
   overflow: auto hidden;
   overflow-wrap: anywhere;
+}
+
+/* An edge where a formula goes on. A phone shows no scrollbar, and two options can differ only at the end. */
+.qm-exam-choices > li,
+.qm-exam-chosen,
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option > span {
+  background:
+    linear-gradient(to right, var(--qm-exam-face, var(--qm-bg)) 50%, transparent) left / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--qm-exam-face, var(--qm-bg)) 50%, transparent) right / 2rem 100% no-repeat local,
+    linear-gradient(to right, var(--qm-border), transparent) left / 1rem 100% no-repeat scroll,
+    linear-gradient(to left, var(--qm-border), transparent) right / 1rem 100% no-repeat scroll;
+}
+
+/* A matrix is a little wider than its box says. Without the room it scrolls, and is one more Tab stop. */
+.qm-exam-chosen,
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option > span {
+  padding-inline-end: var(--qm-space-1);
 }
 
 /* On a phone the status keeps its own line, so that the questions do not move when it or the notice changes. */
@@ -339,6 +376,10 @@
   border: 0;
 }
 
+:is(.qm-exam-questions, .qm-exercise) fieldset:has(.katex) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 :is(.qm-exam-questions, .qm-exercise) legend,
 .qm-exam-answer label,
 .qm-exam-help {
@@ -369,12 +410,14 @@
 }
 
 :is(.qm-exam-questions, .qm-exercise) .qm-exam-option:hover {
-  background: var(--qm-surface);
+  --qm-exam-face: var(--qm-surface);
+  background: var(--qm-exam-face);
 }
 
 :is(.qm-exam-questions, .qm-exercise) .qm-exam-option:has(:checked) {
   border-color: var(--qm-primary);
-  background: color-mix(in srgb, var(--qm-primary) 12%, var(--qm-bg));
+  --qm-exam-face: color-mix(in srgb, var(--qm-primary) 12%, var(--qm-bg));
+  background: var(--qm-exam-face);
   box-shadow: 0 4px 0 var(--qm-primary);
 }
 
@@ -389,6 +432,8 @@
   width: 1.25rem;
   height: 1.25rem;
   margin: 0;
+  /* The browser scrolls to the radio; its whole card stays clear of the bars. */
+  scroll-margin-block: var(--qm-space-6);
 }
 
 .qm-exam-answer {
@@ -510,9 +555,22 @@
   row-gap: var(--qm-space-4);
 }
 
+/* The main button has its own row; of three, the two quiet ones share the next. */
 .qm-exam-actions {
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin-bottom: var(--qm-space-6);
+}
+
+@media (min-width: 40rem) {
+  .qm-exam-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .qm-exam-actions > :first-child,
+  .qm-exam-actions > :nth-child(2):last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 p.qm-exam-onscreen {

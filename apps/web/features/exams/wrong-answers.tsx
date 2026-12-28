@@ -77,12 +77,12 @@ export function WrongAnswers({ items, review, practice, m, onClose }: Props) {
               <button type="button" disabled={n === 0} onClick={() => go(-1)}>
                 {m.previous}
               </button>
-              <button type="button" className={view.solved ? 'qm-button' : undefined} disabled={n === wrong.length - 1} onClick={() => go(1)}>
+              <button type="button" className={view.solved && n < wrong.length - 1 ? 'qm-button' : undefined} disabled={n === wrong.length - 1} onClick={() => go(1)}>
                 {m.next}
               </button>
             </>
           ) : null}
-          <button type="button" onClick={onClose}>
+          <button type="button" className={view.solved && n === wrong.length - 1 ? 'qm-button' : undefined} onClick={onClose}>
             {m.close}
           </button>
           {n === wrong.length - 1 ? practice : null}
