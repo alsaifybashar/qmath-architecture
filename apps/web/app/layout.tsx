@@ -6,7 +6,7 @@ import '../design/tokens.css';
 import { THEME_COOKIE, parseTheme, type Theme } from '../design/theme';
 import { DEFAULT_LOCALE, LOCALE_HEADER, isLocale } from '../i18n/config';
 
-// Pages render per request: Next only applies the per-request CSP nonce to its scripts when it renders dynamically.
+// Pages render per request: Next only applies the per-request CSP nonce to its scripts when it renders dynamically, and the theme cookie is read here.
 export const dynamic = 'force-dynamic';
 
 const BAR = { light: '#ffffff', dark: '#0e1322' } as const;

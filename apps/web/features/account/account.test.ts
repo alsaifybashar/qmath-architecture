@@ -14,6 +14,7 @@ const auth = {
 };
 const route = { PATCH: vi.fn(), DELETE: vi.fn(), GET: vi.fn() };
 const refreshSession = vi.fn();
+const setCookie = vi.fn();
 let origin: string | null = 'https://app.example';
 
 vi.mock('@qmath/authz', async (importOriginal) => ({
@@ -24,7 +25,7 @@ vi.mock('@qmath/authz', async (importOriginal) => ({
   refreshSession: (request: Request) => refreshSession(request),
 }));
 vi.mock('next/headers', () => ({
-  cookies: async () => ({ getAll: () => [], set: () => undefined }),
+  cookies: async () => ({ getAll: () => [], set: setCookie }),
   headers: async () => new Headers(origin === null ? { 'x-correlation-id': 'corr-1' } : { origin, 'x-correlation-id': 'corr-1' }),
 }));
 vi.mock('next/navigation', () => ({
@@ -220,6 +221,12 @@ describe('profile settings and account deletion', () => {
     expect(await (route.PATCH.mock.calls.at(-1)?.[0] as Request).json()).toMatchObject({ theme: 'light' });
     await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme: 'neon' }));
     expect(await (route.PATCH.mock.calls.at(-1)?.[0] as Request).json()).not.toHaveProperty('theme');
+    expect(setCookie).toHaveBeenCalledTimes(1);
+    expect(setCookie).toHaveBeenCalledWith('qm-theme', 'light', expect.objectContaining({ path: '/', maxAge: 31_536_000 }));
+    setCookie.mockClear();
+    route.PATCH.mockResolvedValue(json(503, { code: 'MAINTENANCE' }));
+    await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme: 'dark' }));
+    expect(setCookie).not.toHaveBeenCalled();
   });
 
   it('opens the account page in the language just saved, still saying that it was saved', async () => {

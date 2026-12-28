@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Pip } from '../../components/mascot/pip';
 import type { Messages } from '../../i18n/messages';
 
@@ -8,32 +8,38 @@ const OPTIONS = ['5', '6', '7', '9'];
 const RIGHT = '7';
 
 /** One question that is checked in the browser. Nothing is sent or stored, so it works with every backend down. */
-export function TryQuestion({ m, question, solution, signUpHref }: { m: Messages['home']['sample']; question: ReactNode; solution: ReactNode; signUpHref: string }) {
+export function TryQuestion({ m, question, solution, signUpHref }: { m: Messages['home']['sample']; question: ReactNode; solution: ReactNode; signUpHref?: string | undefined }) {
   const [picked, setPicked] = useState<string>();
   const [checked, setChecked] = useState<string>();
   const [open, setOpen] = useState(false);
   const right = checked === RIGHT;
+  const result = useRef<HTMLDivElement>(null);
 
   return (
     <section className="qm-card qm-try" aria-labelledby="try-heading">
       <h2 id="try-heading">{m.heading}</h2>
-      <fieldset disabled={right}>
+      <fieldset>
         <legend>
           {m.task} {question}
         </legend>
-        <div className="qm-try-options" role="radiogroup" aria-label={m.options}>
+        <div className="qm-try-options">
           {OPTIONS.map((o) => (
             <label key={o} className="qm-try-option">
-              <input type="radio" name="try" value={o} checked={picked === o} onChange={() => { setPicked(o); setChecked(undefined); }} />
+              <input type="radio" name="try" value={o} checked={picked === o} onChange={() => {
+                if (right) return;
+                setPicked(o);
+                setOpen(false);
+                setChecked(undefined);
+              }} />
               <span>{o}</span>
             </label>
           ))}
         </div>
       </fieldset>
-      <div role="status" className="qm-try-feedback" data-result={checked === undefined ? undefined : right ? 'right' : 'wrong'}>
+      <div ref={result} tabIndex={-1} role="status" className="qm-try-feedback" data-result={checked === undefined ? undefined : right ? 'right' : 'wrong'}>
         {checked !== undefined && (
           <>
-            <Pip pose={right ? 'cheer' : 'sad'} size={64} />
+            <Pip pose={right ? 'cheer' : 'idle'} size={64} />
             <div>
               <strong>{right ? `✓ ${m.correctTitle}` : `✗ ${m.wrongTitle}`}</strong>
               {!right && <p>{m.wrongHint}</p>}
@@ -43,8 +49,11 @@ export function TryQuestion({ m, question, solution, signUpHref }: { m: Messages
       </div>
       {!right && (
         <div className="qm-actions">
-          <button type="button" disabled={picked === undefined} onClick={() => setChecked(picked)}>
-            {checked === undefined ? m.check : m.tryAgain}
+          <button type="button" disabled={picked === undefined || picked === checked} className="qm-button" onClick={() => {
+              setChecked(picked);
+              if (picked === RIGHT) setTimeout(() => result.current?.focus());
+            }}>
+            {m.check}
           </button>
           {checked !== undefined && (
             <button type="button" className="qm-button-secondary" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -58,7 +67,7 @@ export function TryQuestion({ m, question, solution, signUpHref }: { m: Messages
           {m.solution}: {solution}
         </p>
       )}
-      {right && (
+      {right && signUpHref !== undefined && (
         <div className="qm-try-save">
           <h3>{m.saveTitle}</h3>
           <p>{m.saveText}</p>

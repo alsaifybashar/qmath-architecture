@@ -7,6 +7,6 @@ function Maths({ tex }: { tex: string }) {
   return <span dangerouslySetInnerHTML={{ __html: katex.renderToString(tex, { output: 'mathml', throwOnError: false }) }} />;
 }
 
-export function SampleExercise({ m, signUpHref }: { m: Messages['home']['sample']; signUpHref: string }) {
+export function SampleExercise({ m, signUpHref }: { m: Messages['home']['sample']; signUpHref?: string | undefined }) {
   return <TryQuestion m={m} signUpHref={signUpHref} question={<Maths tex="\lim\limits_{x \to 2} (3x + 1)" />} solution={<Maths tex="3 \cdot 2 + 1 = 7" />} />;
 }

@@ -15,7 +15,7 @@ describe('home page', () => {
     expect(html.match(/type="radio"/g)).toHaveLength(4);
     expect(html).toContain('<math');
     expect(html).not.toContain('katex-error');
-    expect(html).not.toContain('Spara dina framsteg');
+    expect(html).not.toContain('Fortsätt lära dig');
   });
 
   it('leads a visitor to sign-up, sign-in and the courses, also when the session cannot be read', async () => {

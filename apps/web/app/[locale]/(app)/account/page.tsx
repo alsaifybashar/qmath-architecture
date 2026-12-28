@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { pageMetadata } from '../../../../components/shell/page-metadata';
 import '../../../../features/account/account.css';
-import { THEMES } from '../../../../design/theme';
+import { cookies } from 'next/headers';
+import { THEMES, THEME_COOKIE, parseTheme } from '../../../../design/theme';
 import { LOCALES, isLocale } from '../../../../i18n/config';
 import { GET as listExports } from '../../../api/profile/v1/me/exports/route';
 import { GET as getMe } from '../../../api/profile/v1/me/route';
@@ -30,6 +31,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const value = (key: string) => (typeof profile?.[key] === 'string' ? profile[key] : undefined);
   const timezone = value('timezone') ?? 'Europe/Stockholm';
   const zones = Intl.supportedValuesOf('timeZone');
+  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   const totp = factors?.totp.find((f) => f.status === 'verified');
   const localeField = <input type="hidden" name="locale" value={locale} />;
 
@@ -55,7 +57,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
               ))}
             </select>
             <label htmlFor="theme">{m.theme}</label>
-            <select id="theme" name="theme" defaultValue={value('theme') ?? 'dark'}>
+            <select id="theme" name="theme" defaultValue={theme}>
               {THEMES.map((t) => (
                 <option key={t} value={t}>
                   {m.themes[t]}

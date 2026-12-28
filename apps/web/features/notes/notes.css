@@ -85,12 +85,12 @@
 /* Less strong than "Mark as done" and "Next lesson". The element selector beats the base button rule. */
 .qm-note button[type='submit'] {
   border-color: var(--qm-border);
-  background: rgb(255 255 255 / 6%);
+  background: var(--qm-surface);
   color: var(--qm-text);
 }
 
 .qm-note button[type='submit']:hover {
-  background: rgb(255 255 255 / 12%);
+  background: var(--qm-hairline);
 }
 
 /* No glass in glass. */

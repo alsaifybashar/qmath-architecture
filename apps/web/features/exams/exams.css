@@ -97,7 +97,6 @@
   border-radius: var(--qm-radius-lg);
   background: var(--qm-calm);
   box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 40%);
-  backdrop-filter: blur(24px);
 }
 
 .qm-exam-bar p {
@@ -195,7 +194,7 @@
 }
 
 .qm-exam-overview a:hover {
-  background: rgb(255 255 255 / 5%);
+  background: var(--qm-surface);
 }
 
 .qm-exam-legend {
@@ -267,12 +266,12 @@
 }
 
 .qm-exam-questions .qm-exam-option:hover {
-  background: rgb(255 255 255 / 5%);
+  background: var(--qm-surface);
 }
 
 .qm-exam-questions .qm-exam-option:has(:checked) {
   border-color: var(--qm-accent);
-  background: rgb(255 255 255 / 8%);
+  background: var(--qm-hairline);
 }
 
 .qm-exam-questions .qm-exam-option input {

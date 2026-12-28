@@ -44,6 +44,12 @@ describe('TryQuestion', () => {
     expect(host.textContent).toContain(m.solution + ':');
   });
 
+  it('asks for a different answer before checking again', () => {
+    pick('6');
+    press(m.check);
+    expect(button(m.check)?.disabled).toBe(true);
+  });
+
   it('lets a wrong answer be changed and checked again', () => {
     pick('6');
     press(m.check);

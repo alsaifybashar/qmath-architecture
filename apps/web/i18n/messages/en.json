@@ -18,16 +18,14 @@
     "sample": {
       "heading": "Try one question",
       "task": "Compute",
-      "options": "Choose an answer",
       "check": "Check",
       "correctTitle": "Nicely done!",
       "wrongTitle": "Not quite",
-      "wrongHint": "Look for the mistake, then try again.",
-      "tryAgain": "Try again",
+      "wrongHint": "Put x = 2 into 3x + 1, then choose again.",
       "showSolution": "Show the solution",
       "solution": "Solution",
-      "saveTitle": "Save your progress",
-      "saveText": "Create a free account to keep going. Your answer here is not stored.",
+      "saveTitle": "Keep learning",
+      "saveText": "Create a free account to continue with lessons and exercises. Your answer here is not stored.",
       "saveButton": "Create account"
     },
     "points": [

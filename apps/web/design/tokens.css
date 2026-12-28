@@ -310,7 +310,9 @@ button[aria-disabled='true'] {
 }
 
 .qm-site-header nav a {
-  padding-block: var(--qm-space-2);
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   color: var(--qm-muted);
   font-weight: 700;
   text-decoration: none;

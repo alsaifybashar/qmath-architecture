@@ -73,7 +73,8 @@
 
 .qm-focus-choices button[aria-pressed='true']:hover,
 .qm-focus .qm-focus-start:hover {
-  background: #d9dedb;
+  background: var(--qm-surface);
+  color: var(--qm-text);
 }
 
 /* Over the page, so that nothing on it moves. Below the consent banner. */
