@@ -6,7 +6,6 @@ import { COURSE, LESSON, LIMITS_TOPIC, NEXT_LESSON, EXAM_TITLE, publishExam, see
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
-const PRIVACY_LINK = 'the footer link to the privacy page (app/[locale]/layout.tsx, on every signed-in page) is smaller than 24 px';
 const PAGE_NAMES = ['dashboard', 'lesson', 'exercise', 'practice set', 'exam list', 'exam attempt', 'exam result', 'planner', 'island', 'account'];
 
 /**
@@ -17,16 +16,6 @@ const PAGE_NAMES = ['dashboard', 'lesson', 'exercise', 'practice set', 'exam lis
  * Found by the first run in CI.
  */
 const KNOWN: Record<string, string> = {
-  'dashboard: target-size': PRIVACY_LINK,
-  'lesson: target-size': PRIVACY_LINK,
-  'exercise: target-size': PRIVACY_LINK,
-  'practice set: target-size': PRIVACY_LINK,
-  'exam list: target-size': PRIVACY_LINK,
-  'exam attempt: target-size': PRIVACY_LINK,
-  'exam result: target-size': PRIVACY_LINK,
-  'planner: target-size': PRIVACY_LINK,
-  'island: target-size': PRIVACY_LINK,
-  'account: target-size': PRIVACY_LINK,
   'exercise: label-content-name-mismatch': 'the keys of the maths keypad (features/exams/maths-keys.tsx) have an aria-label that does not contain their visible text, such as "Upphöjt till 2" for x²',
 };
 
