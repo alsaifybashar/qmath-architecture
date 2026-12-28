@@ -381,6 +381,28 @@ describe('GET /v1/lessons/{lessonId}/exercise-attempts/latest', () => {
   });
 });
 
+describe('GET /v1/mistakes', () => {
+  const get = (api: ReturnType<typeof setup>['api'], query = '') => call(api.listMistakes, {} as never, { path: `/mistakes${query}` });
+
+  it('returns wrong attempts with their topics as the student, and pages by attempt ID', async () => {
+    const rows = ['01JF9A00000000000000000009', ATTEMPT].map((attempt_id) => ({ ...attemptRow, attempt_id, correct: false, score: '0', topic_ids: [EXERCISE] }));
+    const { api, calls } = setup((text) => (text.includes('b.topic_ids') ? rows : undefined));
+    const { result } = await get(api, '?limit=1');
+    expect(contractErrors('MistakePage', result?.body)).toEqual([]);
+    const { items, nextCursor } = result?.body as { items: unknown[]; nextCursor: string };
+    expect(items).toMatchObject([{ attemptId: rows[0]?.attempt_id, correct: false, topicIds: [EXERCISE] }]);
+    expect(calls.every((c) => c.actor.kind === 'student')).toBe(true);
+    await get(api, `?limit=1&cursor=${nextCursor}`);
+    expect(calls.filter((c) => c.text.includes('b.topic_ids')).map((c) => c.values)).toEqual([[USER, false, null, 2], [USER, false, rows[0]?.attempt_id, 2]]);
+  });
+
+  it('refuses a bad limit, a missing token, and answers 503 in maintenance', async () => {
+    expect((await get(setup().api, '?limit=51')).error?.code).toBe('VALIDATION_FAILED');
+    expect((await get(setup(undefined, { token: undefined }).api)).error?.code).toBe('UNAUTHENTICATED');
+    expect((await get(setup(undefined, { maintenance: true }).api)).error?.code).toBe('MAINTENANCE');
+  });
+});
+
 describe('a polled AI-graded attempt (ADR-0047)', () => {
   const aiFeedback = { feedback: 'Bra början.', steps: [{ step: '$2x$', awarded: 1, maxScore: 1, comment: 'Rätt.' }] };
 

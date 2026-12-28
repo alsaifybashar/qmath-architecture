@@ -24,6 +24,8 @@ interface State {
   result?: (FocusResult & { sessionId: string }) | undefined;
   /** After a right answer: XP is on its way, the island got that many, or none came. */
   xp?: 'coming' | 'none' | number | undefined;
+  /** Goes up when the student comes back and is not known to be the same: what else the page read before is not shown any more. */
+  returns?: number | undefined;
 }
 
 const PATH = '/gamification/v1';
@@ -46,6 +48,8 @@ let changes = 0;
 let clockOff = 0;
 let settling: string | undefined;
 let student: string | undefined;
+/** The last return did not say who came back, so what was read since can belong to another student than `student`. */
+let unconfirmed = false;
 let asking = 0;
 /** The island before the first right answer that still waits for its XP, and how many wait. */
 let base: Island | undefined;
@@ -74,7 +78,7 @@ function clear(failure?: State['failure']) {
   asking++;
   waiting = 0;
   settling = student = base = seen = undefined;
-  state = failure ? { failure } : EMPTY;
+  state = { failure, returns: state.returns };
   for (const tell of listeners) tell();
 }
 
@@ -122,19 +126,24 @@ export function knowStudent(id: string | undefined) {
 /**
  * Back in the tab: a session can have started or ended elsewhere, and another student can have signed in. Only the server
  * knows who it is. `/me` is not asked on every page load, because a class can share its rate limit (README §8). An
- * unknown student is no proof of another: then the report below replaces what is shown.
+ * unknown student is no proof of another: then the island stays until it is read again.
  */
 export async function reopenStudy() {
   const who = await me();
+  const same = who.ok && !unconfirmed && who.body.userId === student;
+  unconfirmed = !who.ok;
+  if (!same) set({ returns: (state.returns ?? 0) + 1 });
   if (!who.ok && who.problem.status === 401) return clear('signedOut');
-  // Nobody knows whose result this is, but the server refuses the session of another student.
-  if (student === undefined && state.result) {
-    const mine = await ask(`/focus-sessions/${encodeURIComponent(state.result.sessionId)}/end`, { method: 'POST' });
-    if (!mine.ok && mine.problem.status === 404) set({ result: undefined });
-  }
   if (who.ok) {
     if (student !== undefined && student !== who.body.userId) clear();
     student = who.body.userId;
+  }
+  // Nobody knows whose result this is, but the server refuses the session of another student.
+  if (!same && state.result) {
+    const mine = await ask(`/focus-sessions/${encodeURIComponent(state.result.sessionId)}/end`, { method: 'POST' });
+    if (!mine.ok && mine.problem.status === 404) set({ result: undefined });
+    // Without an answer it is still not known whose it is, so the next return asks again.
+    else if (!mine.ok) unconfirmed = true;
   }
   await loadIsland();
 }

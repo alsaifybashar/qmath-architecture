@@ -37,6 +37,13 @@ describe('legal documents', () => {
 });
 
 describe('legal facts that must match the app', () => {
+  it('names the focus sessions and islands that gamification stores, and no city', () => {
+    const [en, sv] = (['en', 'sv'] as const).map((locale) => JSON.stringify(legalDocument(locale, 'privacy')));
+    expect(en).toMatch(/study island.*focus sessions/);
+    expect(sv).toMatch(/studieö.*fokuspass/);
+    expect(`${en}${sv}`).not.toMatch(/\bcity\b|staden/i);
+  });
+
   it('lists on the cookie page exactly the device information the consent banner asks for', async () => {
     const { consentMessages } = await import('../consent/messages');
     for (const locale of LOCALES) expect(JSON.stringify(legalDocument(locale, 'cookies'))).toContain(consentMessages(locale).deviceSignalsHint);

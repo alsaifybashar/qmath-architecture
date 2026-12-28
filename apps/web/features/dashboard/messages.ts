@@ -22,6 +22,7 @@ export interface DashboardMessages {
   noProgress: string;
   strengths: string;
   weaknesses: string;
+  toMistakes: string;
   topic: (n: number) => string;
   /** After the name of a topic that links to a lesson, not to practice. */
   lesson: string;
@@ -58,6 +59,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     noProgress: 'This chart is updated overnight. It appears the day after you start studying.',
     strengths: 'Strengths',
     weaknesses: 'To work on',
+    toMistakes: 'Go through my mistakes',
     topic: (n) => `Topic ${n}`,
     lesson: '(lesson)',
     mastery: (p) => `${p} % mastered`,
@@ -91,6 +93,7 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     noProgress: 'Diagrammet uppdateras under natten. Det visas dagen efter att du har börjat plugga.',
     strengths: 'Styrkor',
     weaknesses: 'Att öva på',
+    toMistakes: 'Gå igenom mina misstag',
     topic: (n) => `Ämne ${n}`,
     lesson: '(lektion)',
     mastery: (p) => `${p} % behärskat`,

@@ -8,4 +8,4 @@ You build `apps/web` (students) and `apps/admin` (administrators): Next.js App R
 - Call APIs only through the typed clients generated from `@qmath/contracts`. Handle problem+json errors, maintenance mode (503) and offline states.
 - Auth uses Supabase Auth with server-side session cookies (`@supabase/ssr`). Tokens never go to localStorage. The admin app is a separate project and never shares code paths that could send a student session to an admin route.
 - Lessons render from the static bundles, so they work with every backend down.
-- No third-party trackers, fonts or CDNs. Analytics events are sent only after consent.
+- No third-party trackers, fonts or CDNs. Analytics events are sent only after consent. The one exception is PostHog EU Cloud for consented usage analytics and session recordings, as the task and its ADR say: the library is bundled from npm, never loaded from a CDN, starts only after consent, always hides typed text and stops at once when consent is withdrawn.

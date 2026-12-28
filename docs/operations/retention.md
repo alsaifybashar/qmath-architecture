@@ -11,7 +11,7 @@ This page shows how each period in the README retention schedule ([README §11.5
 | Data | Period | Enforced by | Checked by |
 |---|---|---|---|
 | Account and profile | Account lifetime; inactive 24 months → warning → erasure | Erasure ([README §11.4](../architecture/README.md#114-gdpr-rights-adr-0019-adr-0029-intent)). **No inactivity job** (gap 1) | `todo` in schedule.test.sql |
-| Learning profile, exam attempts and feedback, planner, islands with focus sessions, city | Account lifetime | Erasure handlers. `adaptive-`, `exams-`, `planner-` and `gamification-retention` delete what is left for tombstoned users | schedule.test.sql (jobs scheduled); module tests |
+| Learning profile, exam attempts and feedback, planner, islands, focus sessions, daily goal; the old city until its tables are dropped | Account lifetime | Erasure handlers. `adaptive-`, `exams-`, `planner-` and `gamification-retention` delete what is left for tombstoned users | schedule.test.sql (jobs scheduled); module tests |
 | Completed planner items | 12 months | `planner-retention` (04:30) | schedule.test.sql |
 | Planner: cancellation of an erasure request (`planner.erasure_cancellations`) | 35 days after the cancellation | `planner-retention` (04:30) | `planner/reminder_pauses.test.sql` |
 | Tutor Q&A text | 180 days | `tutor.messages.expires_at` (capped at +180 d by a check); `tutor-retention` (04:15) deletes messages, then emptied conversations | schedule.test.sql |

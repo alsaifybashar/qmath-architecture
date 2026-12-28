@@ -23,6 +23,7 @@ Start one background `qmath-builder` with `isolation: "worktree"` per entry in `
 ## 3. When a builder reports
 - **Finished:** push the branch and open the PR, ready for review, titled `<ID>: <title>`. The body gives what changed, `done_when`, the ADRs, the results of `factory check`, the agent's notes, known limits, the marker and the attribution line. Start two fresh agents in parallel with only the PR number and the worktree path:
   - `conformance-reviewer` on `origin/main...agent/<ID>`;
+  - `ux-reviewer`, only when the PR changes a page or component in `apps/web`: give it the PR number and the worktree path. Its **blocking** findings go to the builder like the others;
   - `claude`, told to run the skill `code-review` with `high <PR number>`, to change nothing, and to return each finding with a concrete failure case.
 - **Findings:** send the confirmed ones, and the failed CI log tail, to the same builder with `SendMessage`. It fixes them and runs `factory check` again; you push. Review the new commits again. At most 3 rounds.
 - **Split:** add the subtasks to the backlog as in step 5.

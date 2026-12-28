@@ -28,6 +28,10 @@ export interface ProgressMessages {
   strengthHeading: string;
   strengthHint: string;
   noStrength: string;
+  achievementsHeading: string;
+  achievementsFailed: string;
+  unlocked: string;
+  countOf: (current: number, target: number) => string;
   monthHint: string;
   lastSevenDays: string;
   thisWeek: string;
@@ -61,6 +65,10 @@ const MESSAGES: Record<Locale, ProgressMessages> = {
     strengthHeading: 'Strength of each topic',
     strengthHint: 'How much of a topic you master, from your answers in practice and exams.',
     noStrength: 'Solve an exercise to see how strong you are in its topic.',
+    achievementsHeading: 'Achievements',
+    achievementsFailed: 'Your achievements cannot be shown right now. Nothing is lost.',
+    unlocked: 'Unlocked',
+    countOf: (current, target) => `${current} of ${target}`,
     monthHint: 'Focus minutes for each day',
     lastSevenDays: 'Last seven days',
     thisWeek: 'This week',
@@ -92,6 +100,10 @@ const MESSAGES: Record<Locale, ProgressMessages> = {
     strengthHeading: 'Hur stark du är i varje ämne',
     strengthHint: 'Hur stor del av ämnet du behärskar, från dina svar i övningar och prov.',
     noStrength: 'Lös en övning för att se hur stark du är i ämnet.',
+    achievementsHeading: 'Utmärkelser',
+    achievementsFailed: 'Dina utmärkelser kan inte visas just nu. Inget har gått förlorat.',
+    unlocked: 'Upplåst',
+    countOf: (current, target) => `${current} av ${target}`,
     monthHint: 'Fokusminuter för varje dag',
     lastSevenDays: 'Senaste sju dagarna',
     thisWeek: 'Den här veckan',

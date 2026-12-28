@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { compile, compileExact } from '../expr.js';
 import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import { curveNames, type GraphWidget } from './registry.js';
-import { isInside, plotPaths } from './compute.js';
+import { isInside, markPlaces, plotPaths } from './compute.js';
 import { describeValues } from './describe.js';
 import { CURVES, Legend, LINE, Mark, Plot, Slider, StepSlider, Values } from './plot.js';
 import { Caption } from './caption.js';
@@ -29,6 +29,8 @@ export default function Graph({ widget, locale }: { widget: GraphWidget; locale:
   const isPlain = names.length === 1 && x === undefined;
   const title = names.length === 1 ? m.graphOf(widget.fn) : m.graphsOf(names.join('; '));
   const values = x === undefined ? [] : exact.map((f) => f({ ...params, x }));
+  const heights = values.map((y) => (y === undefined ? undefined : box.sy(y)));
+  const places = x === undefined ? [] : markPlaces(box.sx(x), heights);
   const inside = (y: number) => isInside(box.sy(y));
   const describe = (at: number, format: typeof formatNumber) => describeValues(at, names.map((name, i) => ({ name, y: values[i] })), inside, locale, format);
   const texts = x === undefined ? undefined : { seen: describe(x, formatNumber), said: describe(x, sayNumber) };
@@ -38,7 +40,7 @@ export default function Graph({ widget, locale }: { widget: GraphWidget; locale:
         {more.map((path, i) => (
           <path key={i} d={path} strokeWidth={2} {...LINE} {...CURVES[i + 1]} />
         ))}
-        {values.map((y, i) => (x === undefined || y === undefined ? null : <Mark key={i} x={box.sx(x)} y={box.sy(y)} className={CURVES[i]?.className} />))}
+        {places.map((place, i) => (heights[i] === undefined ? null : <Mark key={i} x={place} y={heights[i]} className={CURVES[i]?.className} />))}
       </Plot>
       {more.length > 0 ? <Legend names={names} /> : null}
       {sliders.map((s) => {
