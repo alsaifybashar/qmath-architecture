@@ -258,10 +258,6 @@ export interface components {
         Answer: unknown;
         AnswerSave: {
             answer: components["schemas"]["Answer"];
-            /** @description Ignored. It belongs to an exercise answer (AttemptSubmission). */
-            durationSec?: number;
-            /** @description Ignored. It belongs to an exercise answer (AttemptSubmission). */
-            hintsUsed?: number;
             /** @description How long before this request was sent the answer was typed, in ms on the client's clock. Absent means 0. Never counted as earlier than the start of the attempt. */
             typedAgoMs?: number;
         };
