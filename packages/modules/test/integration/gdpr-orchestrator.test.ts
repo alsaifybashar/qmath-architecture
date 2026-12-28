@@ -87,35 +87,62 @@ describe.skipIf(url === undefined)('profile-inactivity and a request in flight',
   });
 });
 
-describe.skipIf(url === undefined)('profile-inactivity and a sign-in in flight', () => {
-  it('skips an account whose Auth row is locked, without waiting, and erases it on the next run', async () => {
+// Only the Auth user and the profile rows that another session must see are committed; the sweep runs inside a transaction that is
+// rolled back, so no event reaches the outbox and the dispatcher has nothing to put on a queue.
+describe.skipIf(url === undefined)('profile-inactivity and a row locked by another session', () => {
+  it.each([
+    ['Auth row', 'auth', '01JTESTVSER1NACT1VE000000D', '00000000-0000-4000-8000-00000000ac04'],
+    ['profile row', 'profile', '01JTESTVSER1NACT1VE000000E', '00000000-0000-4000-8000-00000000ac05'],
+  ])('skips an account whose %s is locked, without waiting, and erases it on the next run', async (_name, lock, uid, authId) => {
     const owner = new pg.Client({ connectionString: url });
+    const sweeper = new pg.Client({ connectionString: url });
     const other = new pg.Client({ connectionString: url });
-    await Promise.all([owner.connect(), other.connect()]);
-    const uid = '01JTESTVSER1NACT1VE000000D';
-    let authId: string | undefined;
-    const erasure = async () => (await owner.query(`select 1 from profile.dsr where user_id = $1`, [uid])).rowCount;
+    await Promise.all([owner.connect(), sweeper.connect(), other.connect()]);
+    const sweep = async () => (await sweeper.query<{ erasures: number; failures: number }>('select * from profile.inactivity_run()')).rows[0];
     try {
-      authId = (await owner.query<{ id: string }>(`insert into auth.users (id, email) values (gen_random_uuid(), 'inactivity-lock@example.invalid') returning id`)).rows[0]?.id;
-      await owner.query(`insert into profile.identity_map (auth_user_id, user_id) values ($1, $2)`, [authId, uid]);
-      await owner.query(`insert into profile.users (user_id, last_active_at, inactivity_warned_at) values ($1, now() - interval '25 months', now() - interval '31 days')`, [uid]);
-      await owner.query(`set statement_timeout = '10s'`);
+      await owner.query(`insert into auth.users (id, email) values ($1::uuid, $2)`, [authId, `inactivity-${lock}@example.invalid`]);
+      await owner.query(`insert into profile.identity_map (auth_user_id, user_id) values ($1::uuid, $2)`, [authId, uid]);
+      await owner.query(
+        `insert into profile.users (user_id, last_active_at, inactivity_warned_at) values ($1, now() - interval '25 months', now() - interval '31 days')`, [uid]);
+      await sweeper.query('begin');
+      await sweeper.query(`set local statement_timeout = '10s'`);
       await other.query('begin');
-      await other.query('select 1 from auth.users where id = $1 for update', [authId]);
-      await owner.query('select * from profile.inactivity_sweep()');
-      expect(await erasure()).toBe(0);
+      await other.query(lock === 'auth' ? 'select 1 from auth.users where id = $1::uuid for update' : 'select 1 from profile.users where user_id = $1 for update',
+        [lock === 'auth' ? authId : uid]);
+      expect(await sweep()).toMatchObject({ erasures: 0, failures: 0 });
       await other.query('rollback');
-      await owner.query('select * from profile.inactivity_sweep()');
-      expect(await erasure()).toBe(1);
+      expect(await sweep()).toMatchObject({ erasures: 1, failures: 0 });
     } finally {
       await other.query('rollback').catch(() => undefined);
-      await owner.query('reset statement_timeout');
-      await owner.query(`delete from profile.outbox where envelope -> 'data' ->> 'userId' = $1`, [uid]);
-      await owner.query(`delete from profile.dsr where user_id = $1`, [uid]);
+      await sweeper.query('rollback').catch(() => undefined);
       await owner.query(`delete from profile.users where user_id = $1`, [uid]);
       await owner.query(`delete from profile.identity_map where user_id = $1`, [uid]);
-      if (authId) await owner.query(`delete from auth.users where id = $1`, [authId]);
-      await Promise.all([owner.end(), other.end()]);
+      await owner.query(`delete from auth.users where id = $1::uuid`, [authId]);
+      await Promise.all([owner.end(), sweeper.end(), other.end()]);
+    }
+  }, 60_000);
+});
+
+describe.skipIf(url === undefined)('profile-inactivity and a paid plan', () => {
+  it('neither warns nor erases an account on a paid plan', async () => {
+    const client = new pg.Client({ connectionString: url });
+    await client.connect();
+    const warn = '01JTESTVSER1NACT1VE000000F';
+    const erase = '01JTESTVSER1NACT1VE000000G';
+    try {
+      await client.query('begin');
+      await client.query(`insert into profile.identity_map (auth_user_id, user_id) values
+        ('00000000-0000-4000-8000-00000000ac06', $1), ('00000000-0000-4000-8000-00000000ac07', $2)`, [warn, erase]);
+      await client.query(`insert into profile.users (user_id, last_active_at, inactivity_warned_at, tier) values
+        ($1, now() - interval '25 months', null, 'premium'), ($2, now() - interval '25 months', now() - interval '31 days', 'premium')`, [warn, erase]);
+      const { rows } = await client.query<{ warned: number; erasures: number; failures: number }>('select * from profile.inactivity_run()');
+      expect(rows[0]?.failures).toBe(0);
+      const events = await client.query(`select 1 from profile.outbox where envelope -> 'data' ->> 'userId' = any ($1::text[])`, [[warn, erase]]);
+      expect(events.rowCount).toBe(0);
+      expect((await client.query(`select 1 from profile.dsr where user_id = any ($1::text[])`, [[warn, erase]])).rowCount).toBe(0);
+    } finally {
+      await client.query('rollback');
+      await client.end();
     }
   });
 });

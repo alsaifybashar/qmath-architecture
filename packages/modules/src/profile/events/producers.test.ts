@@ -28,6 +28,13 @@ describe('emitProfileEvent', () => {
     expect(JSON.parse(String(json))).toMatchObject({ data, meta: { producer: 'profile', correlationId: CTX.correlationId } });
   });
 
+  it('writes user.inactivity.warned, which is in the profile publish list', async () => {
+    const { tx, rows } = recorder();
+    expect(MODULE_EVENT_MATRIX.profile.publishes).toContain('user.inactivity.warned');
+    await emitProfileEvent(tx, 'user.inactivity.warned', eventFixtures['user.inactivity.warned'].data, CTX);
+    expect(rows[0]?.values[2]).toBe('user.inactivity.warned');
+  });
+
   it('rejects data that breaks the contract and writes nothing', async () => {
     const { tx, rows } = recorder();
     const bad = { ...eventFixtures['user.created'].data, signUpMethod: 'fax' };

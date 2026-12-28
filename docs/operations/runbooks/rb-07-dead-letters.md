@@ -68,6 +68,8 @@ A message goes to the dead-letter queue when it has failed 5 times, or at once w
 | `billing_stripe` | job `billing-stripe` | `stripe event` | The event is read from Stripe again. One that was already processed changes nothing |
 | `content_publish` | job `content-publish` | `publish job` (`errorCode`) | The version is published only if its publish job is still open. If it was refused or failed, publish it again in the CMS |
 
+4. **A lost inactivity warning.** In block 2, check `notifications_events_dlq` for the type `user.inactivity.warned`. The erasure of an inactive account starts 30 days after the warning, so a lost warning lets it run unannounced. Do this check before the 30 days end: block 1 shows `oldest`, and the event's `erasureStartsAt` is the day it starts. Put the message back with block 3 (`types` = `user.inactivity.warned`) before that day. If the day has passed and the erasure has started, tell the owner: the erasure can be cancelled during its 7-day grace period.
+
 ### Actions
 
 1. **Fix the cause first,** and release the fix. A message that breaks the contract comes back to the dead-letter queue at its next read, within about a minute. Any other comes back after 5 more failures: in 5 to 10 minutes, or up to 25 for `tutor_ai_grading`.

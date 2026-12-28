@@ -1,7 +1,7 @@
 -- XCT-02: every period in the README retention schedule (§11.5) has a scheduled purge job that enforces it.
 -- Each check runs the job's own cron command, so a missing, renamed or inactive job fails here. S3 and logs: docs/operations/retention.md.
 begin;
-select plan(38);
+select plan(47);
 
 create function pg_temp.run_job(p_job text) returns void language plpgsql as $$
 declare
@@ -99,6 +99,45 @@ select profile.inactivity_sweep(1);
 select is((select inactivity_warned_at from profile.users where user_id = '01JXCT0300000000000000VSRP'), null, 'inactivity: an open erasure drops the pending warning');
 select results_eq($$select user_id from profile.users where user_id in ('01JXCT0300000000000000VSRQ', '01JXCT0300000000000000VSRR') and inactivity_warned_at is not null$$,
   $$values ('01JXCT0300000000000000VSRR')$$, 'inactivity: an account that cannot be warned does not use up the limit');
+
+-- Paid plans: S is inactive on a paid plan and is not warned; T has a due warning, loses it and is not erased.
+-- One failing account: the outbox trigger refuses U (warning) and W (erasure); V is warned and X erased in the same run.
+insert into profile.identity_map (auth_user_id, user_id) values
+  ('00000000-0000-4000-8000-0000000c7b01', '01JXCT0400000000000000VSRS'), ('00000000-0000-4000-8000-0000000c7b02', '01JXCT0400000000000000VSRT'),
+  ('00000000-0000-4000-8000-0000000c7b03', '01JXCT0400000000000000VSRU'), ('00000000-0000-4000-8000-0000000c7b04', '01JXCT0400000000000000VSRV'),
+  ('00000000-0000-4000-8000-0000000c7b05', '01JXCT0400000000000000VSRW'), ('00000000-0000-4000-8000-0000000c7b06', '01JXCT0400000000000000VSRX');
+insert into profile.users (user_id, last_active_at, inactivity_warned_at, tier) values
+  ('01JXCT0400000000000000VSRS', now() - interval '25 months', null, 'premium'),
+  ('01JXCT0400000000000000VSRT', now() - interval '25 months', now() - interval '31 days', 'premium'),
+  ('01JXCT0400000000000000VSRU', now() - interval '25 months', null, 'free'),
+  ('01JXCT0400000000000000VSRV', now() - interval '25 months', null, 'free'),
+  ('01JXCT0400000000000000VSRW', now() - interval '25 months', now() - interval '31 days', 'free'),
+  ('01JXCT0400000000000000VSRX', now() - interval '25 months', now() - interval '31 days', 'free');
+create function public.it_refuse_account() returns trigger language plpgsql as $f$
+begin
+  if new.envelope -> 'data' ->> 'userId' in ('01JXCT0400000000000000VSRU', '01JXCT0400000000000000VSRW') then raise exception 'refused'; end if;
+  return new;
+end
+$f$;
+create trigger it_refuse_account before insert on profile.outbox for each row execute function public.it_refuse_account();
+create temp table it_run as select * from profile.inactivity_run();
+select is((select failures from it_run), 2, 'inactivity: two failing accounts are counted');
+select results_eq($$select user_id from profile.users where user_id like '01JXCT04%' and inactivity_warned_at is not null and user_id <> '01JXCT0400000000000000VSRW' and user_id <> '01JXCT0400000000000000VSRX' order by 1$$,
+  $$values ('01JXCT0400000000000000VSRV')$$, 'inactivity: a paid plan is not warned and loses its warning; the account that fails is not warned, the next one is');
+select results_eq($$select user_id from profile.dsr where user_id like '01JXCT04%' order by 1$$, $$values ('01JXCT0400000000000000VSRX')$$,
+  'inactivity: a paid plan is not erased; the account that fails is not, the next one is');
+select is((select inactivity_warned_at is not null from profile.users where user_id = '01JXCT0400000000000000VSRW'), true,
+  'inactivity: the failing account keeps its warning, so the next run tries it again');
+drop trigger it_refuse_account on profile.outbox;
+select results_eq($$select failures from profile.inactivity_run()$$, $$values (0)$$, 'inactivity: the next run has no failure');
+select results_eq($$select user_id from profile.users where user_id like '01JXCT04%' and inactivity_warned_at is not null order by 1$$,
+  $$values ('01JXCT0400000000000000VSRU'), ('01JXCT0400000000000000VSRV')$$, 'inactivity: the account that failed to be warned is warned on the next run');
+select results_eq($$select user_id from profile.dsr where user_id like '01JXCT04%' order by 1$$,
+  $$values ('01JXCT0400000000000000VSRW'), ('01JXCT0400000000000000VSRX')$$, 'inactivity: the account that failed to be erased is erased on the next run');
+select is((select count(*)::int from profile.outbox where envelope -> 'data' ->> 'userId' in ('01JXCT0400000000000000VSRS', '01JXCT0400000000000000VSRT')), 0,
+  'inactivity: a paid plan gets no event');
+select is((select (envelope -> 'meta' ->> 'schemaVersion')::int from profile.outbox where detail_type = 'user.inactivity.warned' and envelope -> 'data' ->> 'userId' = '01JXCT0400000000000000VSRV'), 2,
+  'inactivity: the warning carries the current schema version');
 
 -- Completed planner items: 12 months.
 insert into planner.items (item_id, user_id, type, title, due_at, completed_at, created_at) values
