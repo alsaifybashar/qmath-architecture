@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
+import { Pip } from '../../components/mascot/pip';
 import { useSaleMessages } from '../../components/shell/module-status';
+import '../../components/shell/pip-card.css';
 import type { Locale } from '../../i18n/config';
 import { courseHref, lessonHref, type Loaded } from '../lessons/bundles';
 import { lessonMessages } from '../lessons/messages';
@@ -44,9 +46,11 @@ export function FormulaSheetPage({ locale, courseId, sheet, renderer }: { locale
       <p className="qm-back">
         <a href={courseHref(locale, courseId)}>{lesson.backToCourse}</a>
       </p>
-      <article className="qm-panel qm-formulas" onClickCapture={ignoreRepeat} onKeyDownCapture={ignoreRepeat}>
+      <article className="qm-formulas" onClickCapture={ignoreRepeat} onKeyDownCapture={ignoreRepeat}>
         <h1>{heading ?? m.heading}</h1>
-        {sheet.state !== 'ok' ? (
+        {sheet.state === 'error' && sheet.missing ? (
+          <NoSheet locale={locale} courseId={courseId} />
+        ) : sheet.state !== 'ok' ? (
           <Pending loaded={sheet} missing={m.empty} m={lesson} />
         ) : renderer.state !== 'ok' ? (
           <Pending loaded={renderer} missing={m.empty} m={lesson} />
@@ -55,6 +59,18 @@ export function FormulaSheetPage({ locale, courseId, sheet, renderer }: { locale
         )}
       </article>
     </>
+  );
+}
+
+function NoSheet({ locale, courseId }: { locale: Locale; courseId: string }) {
+  return (
+    <div role="alert" className="qm-card qm-pip-card">
+      <Pip size={96} />
+      <p>{formulaMessages(locale).empty}</p>
+      <a className="qm-button" href={courseHref(locale, courseId)}>
+        {lessonMessages(locale).backToCourse}
+      </a>
+    </div>
   );
 }
 
@@ -82,13 +98,13 @@ function Sheet({ locale, courseId, sheet, renderer }: { locale: Locale; courseId
             {m.print}
           </button>
           {cards.length > 0 ? (
-            <button type="button" ref={testButton} onClick={() => setTesting(true)}>
+            <button type="button" className="qm-button" ref={testButton} onClick={() => setTesting(true)}>
               {m.test}
             </button>
           ) : null}
         </div>
       ) : sheet.premiumFormulas ? null : (
-        <p>{m.empty}</p>
+        <NoSheet locale={locale} courseId={courseId} />
       )}
       {sheet.lessons.map((l) => (
         <section key={l.lessonId} aria-labelledby={`lesson-${l.lessonId}`}>

@@ -110,7 +110,7 @@ export function ReadinessCard({ locale, catalog, exam, learner, now, saving, hea
         <>
           <p>{m.noExam}</p>
           <p className="qm-actions">
-            <a href={`/${locale}/planner`}>{m.addExam}</a>
+            <a className="qm-button qm-button-secondary" href={`/${locale}/planner`}>{m.addExam}</a>
           </p>
         </>
       ) : (

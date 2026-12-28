@@ -138,6 +138,14 @@ describe('search on the course page', () => {
     expect(html.replace(/<[^>]+>/g, '')).toBe('KedjeregelnCalculusÄmnen: Derivator, ÖversiktI lektionen: Bevis');
   });
 
+  it('points to the list of courses only when there is one', () => {
+    for (const locale of LOCALES) {
+      const { tryAgain } = searchMessages(locale);
+      expect(tryAgain(true)).toMatch(/list/);
+      expect(tryAgain(false)).not.toMatch(/list|course|kurs/);
+    }
+  });
+
   it('has every string in both locales', () => {
     for (const m of LOCALES.map(searchMessages)) for (const n of [0, 1, 2]) for (const v of Object.values(m)) expect(typeof v === 'function' ? v(n) : v).toMatch(/\S/);
   });

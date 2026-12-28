@@ -32,6 +32,7 @@ export function ItemForm({ m, catalog, item, onSubmit, onCancel }: { m: PlannerM
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     const dueAt = fromLocalInput(due);
     if (title.trim() === '' || dueAt === undefined) return setError(m.invalid);
     const reminders = item && !touched ? item.reminders : offset === 'none' ? [] : [{ offsetMin: Number(offset), channels: email ? (['inapp', 'email'] as const).slice() : ['inapp' as const] }];
@@ -62,7 +63,7 @@ export function ItemForm({ m, catalog, item, onSubmit, onCancel }: { m: PlannerM
       )}
       <label>
         {m.title}
-        <input value={title} maxLength={200} required onChange={(e) => setTitle(e.target.value)} />
+        <input value={title} maxLength={200} required autoFocus={item !== undefined} onChange={(e) => setTitle(e.target.value)} />
       </label>
       <label>
         {m.due}
@@ -111,7 +112,7 @@ export function ItemForm({ m, catalog, item, onSubmit, onCancel }: { m: PlannerM
         </label>
       )}
       <p className="qm-actions">
-        <button type="submit" disabled={busy}>
+        <button type="submit" aria-disabled={busy}>
           {item ? m.save : m.add}
         </button>
         {onCancel ? (

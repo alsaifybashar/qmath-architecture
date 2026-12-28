@@ -1,3 +1,34 @@
+.qm-formulas > section,
+.qm-formula-test {
+  margin-top: var(--qm-space-6);
+  padding: clamp(1.25rem, 2vw, 1.5rem);
+  border: 2px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+}
+
+.qm-formulas > section > h2 {
+  margin: 0;
+}
+
+.qm-formulas > section > h2 > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.qm-formula-test > progress {
+  --qm-meter: var(--qm-good);
+
+  display: block;
+  width: 100%;
+  margin-top: var(--qm-space-6);
+}
+
+.qm-formula-test > svg {
+  display: block;
+  margin-top: var(--qm-space-6);
+}
+
 /* Only the titles and the list of the test itself: the formula in a card looks as on the sheet, and may hold a list too. */
 /* A long formula scrolls inside its title or box. The padding keeps its height. */
 .qm-formula-test > h2,
@@ -37,11 +68,14 @@
 }
 
 @media print {
-  :root {
+  /* Twice, to win over the light theme of tokens.css. */
+  :root:root {
     color-scheme: light;
     --qm-bg: #fff;
     --qm-calm: #fff;
     --qm-text: #000;
+    --qm-muted: var(--qm-text);
+    --qm-link: var(--qm-text);
     --qm-warning-bg: #fff;
     --qm-warning-text: #000;
   }
@@ -67,8 +101,9 @@
   }
 
   .qm-main,
-  .qm-formulas {
+  .qm-formulas > section {
     max-width: none;
+    margin: 0;
     padding: 0;
     border: 0;
   }
@@ -78,14 +113,15 @@
     font-weight: 500;
   }
 
-  .qm-formulas h2 {
+  .qm-formulas > section > h2 {
     margin-block: 6mm 2mm;
     font-size: 13pt;
     font-weight: 500;
     break-after: avoid;
   }
 
-  .qm-formulas h2 a {
+  .qm-formulas > section > h2 > a {
+    display: inline;
     text-decoration: none;
   }
 

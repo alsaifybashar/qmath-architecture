@@ -34,7 +34,7 @@ describe('the formula sheet page', () => {
   it('shows each formula under a link to its lesson, in the order of the file, with a print button and a test', () => {
     const html = page({ state: 'ok', data: sheet });
     expect(html).toMatch(
-      /<h1>Formelblad: Analys<\/h1><div class="qm-actions"><button type="button">Skriv ut<\/button><button type="button">Testa dig själv<\/button><\/div>.*href="\/sv\/courses\/C1\/lessons\/L2">Derivata<.*<figcaption>Kedjeregeln<.*class="katex".*lessons\/L1">Gränsvärden<.*<figcaption>Gränsvärde</s,
+      /<h1>Formelblad: Analys<\/h1><div class="qm-actions"><button type="button">Skriv ut<\/button><button type="button" class="qm-button">Testa dig själv<\/button><\/div>.*href="\/sv\/courses\/C1\/lessons\/L2">Derivata<.*<figcaption>Kedjeregeln<.*class="katex".*lessons\/L1">Gränsvärden<.*<figcaption>Gränsvärde</s,
     );
     expect(html).not.toContain(formulaMessages('sv').unavailable);
   });
@@ -57,6 +57,8 @@ describe('the formula sheet page', () => {
     const html = page(loaded);
     expect(html).toContain(text);
     expect(html).not.toContain('<button');
+    // It comes with its text, which a new status element would not announce.
+    if (text.includes('formelblad')) expect(html).toContain('role="alert"');
   });
 
   it.each<[string, Loaded<Renderer>, string]>([

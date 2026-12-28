@@ -1,5 +1,6 @@
 import type { FormulaBlock, formulaBlocks, LessonBody, renderInline } from '@qmath/render';
 import { useEffect, useId, useRef, useState } from 'react';
+import { Pip } from '../../components/mascot/pip';
 import type { Locale } from '../../i18n/config';
 import { formulaMessages } from './messages';
 
@@ -52,6 +53,7 @@ export function FormulaTest({ locale, cards, renderer, onBack }: { locale: Local
   }
 
   const again = round.cards.filter((c) => missed.has(c));
+  const some = again.length > 0 && again.length < cards.length;
   return (
     <>
       <p className="qm-formula-print">{m.printFromSheet}</p>
@@ -61,6 +63,7 @@ export function FormulaTest({ locale, cards, renderer, onBack }: { locale: Local
         </button>
         {card ? (
           <>
+            <progress aria-hidden="true" value={round.cards.length - queue.length} max={round.cards.length} />
             <p id={`${id}-left`}>{m.left(queue.length)}</p>
             <h2 ref={shown ? undefined : target} tabIndex={-1} aria-describedby={`${id}-lesson ${id}-left`} dangerouslySetInnerHTML={title(card)} />
             <p id={`${id}-lesson`}>{m.fromLesson(card.lesson)}</p>
@@ -75,7 +78,7 @@ export function FormulaTest({ locale, cards, renderer, onBack }: { locale: Local
             </div>
             {shown ? (
               <div className="qm-actions">
-                <button type="button" onClick={() => answer(card, true)}>
+                <button type="button" className="qm-button" onClick={() => answer(card, true)}>
                   {m.knew}
                 </button>
                 <button type="button" onClick={() => answer(card, false)}>
@@ -83,7 +86,7 @@ export function FormulaTest({ locale, cards, renderer, onBack }: { locale: Local
                 </button>
               </div>
             ) : (
-              <button type="button" onClick={() => setRound({ ...round, shown: true })}>
+              <button type="button" className="qm-button" onClick={() => setRound({ ...round, shown: true })}>
                 {m.show}
               </button>
             )}
@@ -91,6 +94,7 @@ export function FormulaTest({ locale, cards, renderer, onBack }: { locale: Local
           </>
         ) : (
           <>
+            <Pip pose="cheer" size={96} />
             <h2 ref={target} tabIndex={-1}>
               {m.doneHeading}
             </h2>
@@ -110,12 +114,12 @@ export function FormulaTest({ locale, cards, renderer, onBack }: { locale: Local
               </>
             ) : null}
             <div className="qm-actions">
-              {again.length > 0 && again.length < cards.length ? (
-                <button type="button" onClick={() => setRound(newRound(again))}>
+              {some ? (
+                <button type="button" className="qm-button" onClick={() => setRound(newRound(again))}>
                   {m.testMissed}
                 </button>
               ) : null}
-              <button type="button" onClick={() => setRound(newRound(cards))}>
+              <button type="button" className={some ? undefined : 'qm-button'} onClick={() => setRound(newRound(cards))}>
                 {m.testAll}
               </button>
             </div>
