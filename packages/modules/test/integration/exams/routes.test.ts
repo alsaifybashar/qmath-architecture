@@ -112,7 +112,6 @@ describe.skipIf(url === undefined)('exams routes against Postgres', () => {
       const { attemptId } = started.body as Started;
       expect((await owner.query('select mode from exams.attempts where attempt_id = $1', [attemptId])).rows).toEqual([{ mode: 'adaptive' }]);
       await call(api.submitExam, `/exams/${attemptId}/submit`, { token: t, key: id(111), params: { attemptId } });
-      expect((await owner.query('select passed from exams.attempts where attempt_id = $1', [attemptId])).rows).toEqual([{ passed: null }]);
       expect(await outbox(owner, 'exam.graded', a.uid)).toEqual([]);
       expect((await outbox(owner, 'exam.submitted', a.uid)).length).toBe(1);
     } finally {

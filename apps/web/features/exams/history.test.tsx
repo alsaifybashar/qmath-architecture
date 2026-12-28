@@ -26,6 +26,7 @@ describe('Attempts', () => {
 
   it('marks a practice attempt as practice, and a normal one not', () => {
     expect(practice).toContain('Övning</span>');
+    expect(practice).toMatch(/aria-label="Se resultat: Gränsvärden, Övning, /);
     expect(running + submitted).not.toContain('Övning');
   });
 

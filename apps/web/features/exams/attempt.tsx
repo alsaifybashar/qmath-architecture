@@ -219,6 +219,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     );
   }
   const { questions } = loaded.body;
+  const practice = loaded.body.mode === 'adaptive';
   const noteOn = ({ questionId, type }: ExamQuestion) => {
     const reason = session.reasonFor(questionId);
     if (reason === undefined) return undefined;
@@ -248,7 +249,8 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
         <ExamClock left={left ?? 0} opened={loaded.body.remainingSec} m={m} />
         <p role="status">{left !== 0 ? status : unconfirmed > 0 ? m.timeUpUnconfirmed(unconfirmed) : m.timeUp}</p>
       </div>
-      {normalDraw ? <p role="status" className="qm-notice">{m.practiceNormalDraw}</p> : null}
+      {practice ? <p>{m.practiceNote}</p> : null}
+      <p role="status" className={normalDraw ? 'qm-notice' : undefined}>{normalDraw ? m.practiceNormalDraw : ''}</p>
       {submitProblem === undefined ? null : (
         <div role="alert" className="qm-notice">
           <p>{problemText(m, locale, submitProblem)}</p>

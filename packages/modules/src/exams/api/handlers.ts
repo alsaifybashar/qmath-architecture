@@ -325,6 +325,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const deadline = new Date(exam.deadline).getTime();
     return ok(200, {
       attemptId,
+      mode: exam.mode,
       status: exam.status,
       deadline: iso(exam.deadline),
       remainingSec: exam.status === 'ACTIVE' ? Math.max(0, Math.ceil((deadline - now()) / 1000)) : 0,
@@ -376,6 +377,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const items = await deps.db.run(actor, (tx) => repo.examItems(tx, identity.qmathUserId, attemptId));
     return ok(200, {
       attemptId,
+      mode: exam.mode,
       gradingStatus: exam.grading_status,
       ...(exam.score === null ? {} : { score: Number(exam.score) }),
       ...(exam.max_score === null ? {} : { maxScore: Number(exam.max_score) }),

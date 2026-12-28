@@ -437,7 +437,7 @@ export async function finalizeAttempt(tx: Sql, userId: string, attemptId: string
   const { rows } = await tx.query<{ n: number }>(
     // Compared in SQL: a JS Date drops the microseconds and the attempt would not count itself.
     `select count(*)::int as n from exams.attempts o join exams.attempts a on a.user_id = $1 and a.attempt_id = $3
-      where o.user_id = $1 and o.template_id = $2 and (o.created_at, o.attempt_id) <= (a.created_at, a.attempt_id)`,
+      where o.user_id = $1 and o.template_id = $2 and o.mode = 'timed' and (o.created_at, o.attempt_id) <= (a.created_at, a.attempt_id)`,
     [userId, attempt.template_id, attemptId],
   );
   const end = attempt.submitted_at ?? attempt.created_at;

@@ -399,6 +399,7 @@ export interface components {
             };
             attemptId: components["schemas"]["Id"];
             deadline: components["schemas"]["Timestamp"];
+            mode?: components["schemas"]["ExamMode"];
             questions: components["schemas"]["ExamQuestion"][];
             /** @description Computed from the server clock. */
             remainingSec: number;
@@ -410,6 +411,7 @@ export interface components {
             attemptId: components["schemas"]["Id"];
             gradingStatus: components["schemas"]["GradingStatus"];
             items: components["schemas"]["ExamItemStatus"][];
+            mode?: components["schemas"]["ExamMode"];
         };
         ExamSummary: {
             attemptId: components["schemas"]["Id"];
