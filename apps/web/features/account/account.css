@@ -123,6 +123,7 @@
 .qm-account-delete button[type='submit'] {
   border-color: var(--qm-bad);
   background: transparent;
+  box-shadow: 0 4px 0 var(--qm-hairline);
   color: var(--qm-bad);
 }
 
