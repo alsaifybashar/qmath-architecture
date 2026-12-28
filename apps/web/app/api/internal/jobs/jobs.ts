@@ -146,6 +146,17 @@ export const jobs: Record<string, Job> = {
     report: (e) => reportProfileError(e),
     maintenance: paused.profile,
   },
+  // events.md §6.1: pg_cron runs the sweep and calls this only when an account failed; the count is the profile role's to read.
+  'profile-inactivity': {
+    run: async () => {
+      const { rows } = await db('profile').run({ kind: 'system' }, (tx) => tx.query<{ failures: number }>('select failures from profile.inactivity_runs'));
+      const failures = rows[0]?.failures ?? 0;
+      if (failures > 0) reportProfileError(new Error(`profile-inactivity: ${failures} account(s) failed`));
+      return { failures };
+    },
+    report: (e) => reportProfileError(e),
+    maintenance: paused.profile,
+  },
   'queue-metrics': {
     // Each reporter sends its own failure to Sentry with its module tag.
     run: async () => {

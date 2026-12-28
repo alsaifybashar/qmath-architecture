@@ -142,3 +142,38 @@ as $$
   select r.warned, r.erasures from profile.inactivity_run(p_limit) r
 $$;
 revoke all on function profile.inactivity_sweep(integer) from public, anon, authenticated, service_role, qm_profile;
+
+-- The last run's counts, for the app: the profile role may read them but cannot run the sweep. No personal data.
+create table profile.inactivity_runs (
+  singleton boolean primary key default true check (singleton),
+  ran_at timestamptz not null,
+  warned integer not null,
+  erasures integer not null,
+  failures integer not null
+);
+alter table profile.inactivity_runs enable row level security;
+create policy inactivity_runs_system on profile.inactivity_runs for select to qm_profile
+  using (current_setting('qm.actor', true) = 'system');
+grant select on profile.inactivity_runs to qm_profile;
+
+-- What the cron job runs: the sweep, then the counts. Returns the number of failed accounts.
+create function profile.inactivity_job()
+returns integer
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+declare
+  r record;
+begin
+  select * into r from profile.inactivity_run();
+  insert into profile.inactivity_runs (ran_at, warned, erasures, failures) values (now(), r.warned, r.erasures, r.failures)
+  on conflict (singleton) do update set ran_at = excluded.ran_at, warned = excluded.warned, erasures = excluded.erasures, failures = excluded.failures;
+  return r.failures;
+end
+$$;
+revoke all on function profile.inactivity_job() from public, anon, authenticated, service_role, qm_profile;
+
+-- The app is called only when an account failed; the job route reads the counts and raises the profile alert.
+select cron.schedule('profile-inactivity', '10 3 * * *',
+  $$select platform.call_job('profile-inactivity') where profile.inactivity_job() > 0$$);

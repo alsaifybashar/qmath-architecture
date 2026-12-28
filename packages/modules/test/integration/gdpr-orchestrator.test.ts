@@ -124,22 +124,28 @@ describe.skipIf(url === undefined)('profile-inactivity and a row locked by anoth
 });
 
 describe.skipIf(url === undefined)('profile-inactivity and a paid plan', () => {
-  it('neither warns nor erases an account on a paid plan', async () => {
+  it('neither warns nor erases an account on a paid plan, drops its warning, and still warns a free account', async () => {
     const client = new pg.Client({ connectionString: url });
     await client.connect();
     const warn = '01JTESTVSER1NACT1VE000000F';
     const erase = '01JTESTVSER1NACT1VE000000G';
+    const control = '01JTESTVSER1NACT1VE000000H';
     try {
       await client.query('begin');
       await client.query(`insert into profile.identity_map (auth_user_id, user_id) values
-        ('00000000-0000-4000-8000-00000000ac06', $1), ('00000000-0000-4000-8000-00000000ac07', $2)`, [warn, erase]);
+        ('00000000-0000-4000-8000-00000000ac06', $1), ('00000000-0000-4000-8000-00000000ac07', $2), ('00000000-0000-4000-8000-00000000ac08', $3)`, [warn, erase, control]);
       await client.query(`insert into profile.users (user_id, last_active_at, inactivity_warned_at, tier) values
-        ($1, now() - interval '25 months', null, 'premium'), ($2, now() - interval '25 months', now() - interval '31 days', 'premium')`, [warn, erase]);
+        ($1, now() - interval '25 months', null, 'premium'), ($2, now() - interval '25 months', now() - interval '31 days', 'premium'),
+        ($3, now() - interval '25 months', null, 'free')`, [warn, erase, control]);
       const { rows } = await client.query<{ warned: number; erasures: number; failures: number }>('select * from profile.inactivity_run()');
       expect(rows[0]?.failures).toBe(0);
       const events = await client.query(`select 1 from profile.outbox where envelope -> 'data' ->> 'userId' = any ($1::text[])`, [[warn, erase]]);
       expect(events.rowCount).toBe(0);
+      expect((await client.query(`select 1 from profile.outbox where detail_type = 'user.inactivity.warned' and envelope -> 'data' ->> 'userId' = $1`, [control])).rowCount).toBe(1);
       expect((await client.query(`select 1 from profile.dsr where user_id = any ($1::text[])`, [[warn, erase]])).rowCount).toBe(0);
+      const state = await client.query<{ user_id: string; warned: boolean }>(
+        `select user_id, inactivity_warned_at is not null as warned from profile.users where user_id = any ($1::text[]) order by user_id`, [[warn, erase, control]]);
+      expect(state.rows).toEqual([{ user_id: warn, warned: false }, { user_id: erase, warned: false }, { user_id: control, warned: true }]);
     } finally {
       await client.query('rollback');
       await client.end();

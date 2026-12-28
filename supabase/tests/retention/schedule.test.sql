@@ -1,7 +1,7 @@
 -- XCT-02: every period in the README retention schedule (§11.5) has a scheduled purge job that enforces it.
 -- Each check runs the job's own cron command, so a missing, renamed or inactive job fails here. S3 and logs: docs/operations/retention.md.
 begin;
-select plan(47);
+select plan(48);
 
 create function pg_temp.run_job(p_job text) returns void language plpgsql as $$
 declare
@@ -120,8 +120,9 @@ begin
 end
 $f$;
 create trigger it_refuse_account before insert on profile.outbox for each row execute function public.it_refuse_account();
-create temp table it_run as select * from profile.inactivity_run();
+create temp table it_run as select profile.inactivity_job() as failures;
 select is((select failures from it_run), 2, 'inactivity: two failing accounts are counted');
+select is((select failures from profile.inactivity_runs), 2, 'inactivity: the job stores the count for the app');
 select results_eq($$select user_id from profile.users where user_id like '01JXCT04%' and inactivity_warned_at is not null and user_id <> '01JXCT0400000000000000VSRW' and user_id <> '01JXCT0400000000000000VSRX' order by 1$$,
   $$values ('01JXCT0400000000000000VSRV')$$, 'inactivity: a paid plan is not warned and loses its warning; the account that fails is not warned, the next one is');
 select results_eq($$select user_id from profile.dsr where user_id like '01JXCT04%' order by 1$$, $$values ('01JXCT0400000000000000VSRX')$$,
