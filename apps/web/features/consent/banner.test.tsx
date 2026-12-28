@@ -38,6 +38,7 @@ it('takes no focus when it opens by itself, then moves it on with every step', a
   expect(focused()).toBe(m.heading);
   await press(m.save);
   expect(focused()).toBe(m.settings);
+  expect(document.activeElement?.tagName).toBe('P');
   await press(m.settings);
   expect(focused()).toBe(m.heading);
 });

@@ -24,7 +24,7 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
 
   const pathname = usePathname();
   const heading = useRef<HTMLHeadingElement>(null);
-  const settings = useRef<HTMLButtonElement>(null);
+  const footer = useRef<HTMLParagraphElement>(null);
   const moveFocus = useRef(false);
 
   // A choice made before sign-in is sent again on each navigation until the ledger takes it; sign-in is a soft
@@ -35,12 +35,13 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
     if (stored && hash !== undefined) void syncConsent(stored, hash);
   }, [pathname]);
 
-  // The pressed button is gone after every step, so the focus goes on to what replaces it. Not when the banner opens by itself.
+  // The pressed button is gone after every step, so the focus goes on to what replaces it: around "Privacy
+  // settings" and not on it, or Space to scroll would open the banner again. Not when the banner opens by itself.
   useEffect(() => {
     if (!moveFocus.current) return;
     moveFocus.current = false;
     if (open) heading.current?.focus();
-    else settings.current?.focus({ preventScroll: true });
+    else footer.current?.focus({ preventScroll: true });
   }, [open, customising]);
 
   // The signed-in student's ledger wins over this device's copy, which may be another student's on a shared computer.
@@ -78,8 +79,8 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
 
   if (!open) {
     return (
-      <p className="qm-consent-footer">
-        <button ref={settings} type="button" className="qm-link-button" onClick={reopen}>
+      <p ref={footer} tabIndex={-1} className="qm-consent-footer">
+        <button type="button" className="qm-link-button" onClick={reopen}>
           {m.settings}
         </button>
       </p>
