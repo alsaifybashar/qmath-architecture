@@ -59,7 +59,7 @@ export function drawExam(
   }
   // Stable sort: by the weakest lead topic a question covers (the list is weakest first), then the seeded order.
   const rank = (c: Candidate) => Math.min(...c.topicIds.map((t) => leadTopics.indexOf(t) + 1 || Infinity));
-  const ordered = shuffle(pool, seededRandom(seed)).sort((a, b) => rank(a) - rank(b));
+  const ordered = shuffle(pool, seededRandom(seed)).sort((a, b) => (rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0));
   return ordered
     .slice(0, count)
     .map((c, position) => ({ questionId: c.questionId, questionVersion: c.version, position }));

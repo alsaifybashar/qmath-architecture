@@ -65,6 +65,15 @@ export function forgetKeyOn(scope: string, problem: Problem, storage: Pick<Stora
   if (problem.status >= 400 && problem.status < 500) storage?.removeItem(`qm:idem:${scope}`);
 }
 
+/** Tells the attempt page that the weak topics were not read. Blocked storage must never stop the student from reaching the running exam. */
+export function rememberNormalDraw(attemptId: string, storage: Pick<Storage, 'setItem'> | undefined = globalThis.sessionStorage): void {
+  try {
+    storage?.setItem(`qm:practice-normal:${attemptId}`, '1');
+  } catch {
+    /* no notice */
+  }
+}
+
 export const examsApi = {
   templates: () => call<{ items: ExamTemplate[] }>('/exam-templates'),
   /** `adaptive` is practice on the weak topics. */

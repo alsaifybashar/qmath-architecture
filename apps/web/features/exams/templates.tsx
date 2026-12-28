@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { examsApi, forgetKeyOn, idempotencyKey, type ApiResult, type ExamTemplate } from './api';
+import { examsApi, forgetKeyOn, idempotencyKey, rememberNormalDraw, type ApiResult, type ExamTemplate } from './api';
 import { ExamHistory } from './history';
 import { examMessages, problemText } from './messages';
 import { useReloadOnRestore } from './use-reload-on-restore';
@@ -29,7 +29,7 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
     const started = await examsApi.start(templateId, idempotencyKey(scope), mode);
     if (started.ok) {
       sessionStorage.removeItem(`qm:idem:${scope}`);
-      if (started.body.weakTopicsUnavailable) sessionStorage.setItem(`qm:practice-normal:${started.body.attemptId}`, '1');
+      if (started.body.weakTopicsUnavailable) rememberNormalDraw(started.body.attemptId);
       window.location.assign(`/${locale}/exams/${encodeURIComponent(started.body.attemptId)}`);
       return;
     }

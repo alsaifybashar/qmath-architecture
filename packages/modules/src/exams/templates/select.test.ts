@@ -59,6 +59,8 @@ describe('drawExam', () => {
     expect(lead.slice(0, 10).every((d) => topicOf(d.questionId) === 'geometry')).toBe(true);
     expect(lead.slice(10).every((d) => topicOf(d.questionId) === 'algebra')).toBe(true);
     expect(lead.slice(0, 10).map((d) => d.questionId)).toEqual(plain.filter((d) => topicOf(d.questionId) === 'geometry').map((d) => d.questionId));
+    expect(drawExam(pool, {}, 20, '7', ['unknown'])).toEqual(plain);
+    expect(drawExam(pool, {}, 20, '7', ['geometry'])).toEqual(lead);
     expect(drawExam(pool, {}, 20, '7', [])).toEqual(plain);
     expect(drawExam(pool, {}, 20, '7', ['unknown'])).toEqual(plain);
     expect(drawExam([...pool].reverse(), {}, 5, '7', ['geometry'])).toEqual(drawExam(pool, {}, 5, '7', ['geometry']));
