@@ -1781,6 +1781,8 @@ tasks:
     role: ts-backend
     depends_on: [LRN-05]
     owns_paths:
+      - supabase/migrations/*_exams_exercise_attempt_use.sql
+      - supabase/tests/exams/exercise_attempt_use.test.sql
       - packages/modules/src/exams/**
       - packages/modules/test/integration/exams/**
       - packages/contracts/openapi/exams.yaml
