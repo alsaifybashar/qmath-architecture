@@ -298,6 +298,12 @@ components:
       properties:
         answer: { $ref: '#/components/schemas/Answer' }
         draw: { $ref: '#/components/schemas/Draw' }
+        durationSec:
+          type: integer
+          description: Seconds from the first sight of the exercise on screen to the send, while the page was visible, 0 to 3600. The server clamps a value outside the range and refuses one that is not a number with 400. Absent means 0, not measured.
+        hintsUsed:
+          type: integer
+          description: How many hints the student opened since the last accepted answer, 0 to 3. The server clamps a value outside the range and refuses one that is not a number with 400. Absent means 0.
     AttemptGraded:
       type: object
       required: [correct, score, maxScore, feedback]

@@ -100,13 +100,16 @@ export interface NewAttempt {
   grade?: Grade;
   draw: number | null;
   params: object;
+  /** Measured by the browser and clamped by the route; 0 is not measured. */
+  durationSec: number;
+  hintsUsed: number;
 }
 
 export async function insertAttempt(tx: Sql, a: NewAttempt): Promise<void> {
   await tx.query(
     `insert into exams.exercise_attempts
-       (attempt_id, user_id, tenant_id, exercise_id, question_version, answer, status, correct, score, max_score, feedback, draw, params, graded_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, case when $7 in ('GRADED', 'UNDETERMINED') then now() end)`,
+       (attempt_id, user_id, tenant_id, exercise_id, question_version, answer, status, correct, score, max_score, feedback, draw, params, duration_sec, hints_used, graded_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, case when $7 in ('GRADED', 'UNDETERMINED') then now() end)`,
     [
       a.attemptId,
       a.userId,
@@ -121,6 +124,8 @@ export async function insertAttempt(tx: Sql, a: NewAttempt): Promise<void> {
       a.grade ? JSON.stringify(a.grade.feedback) : null,
       a.draw,
       JSON.stringify(a.params),
+      a.durationSec,
+      a.hintsUsed,
     ],
   );
 }
@@ -134,9 +139,9 @@ export async function insertAttempt(tx: Sql, a: NewAttempt): Promise<void> {
 export async function emitExerciseAttempted(tx: Sql, attemptId: string, gradingMode: 'auto' | 'symbolic' | 'ai', ctx: EnvelopeContext): Promise<void> {
   const { rows } = await tx.query<{
     user_id: string; exercise_id: string; lesson_id: string | null; topic_ids: string[]; type: string;
-    correct: boolean; score: number; max_score: number; attempt_no: number; created_at: Date;
+    correct: boolean; score: number; max_score: number; attempt_no: number; created_at: Date; duration_sec: number; hints_used: number;
   }>(
-    `select x.user_id, x.exercise_id, q.lesson_id, q.topic_ids, q.type, x.correct, x.score::float8 as score, x.max_score::float8 as max_score, x.created_at,
+    `select x.user_id, x.exercise_id, q.lesson_id, q.topic_ids, q.type, x.correct, x.score::float8 as score, x.max_score::float8 as max_score, x.created_at, x.duration_sec, x.hints_used,
             (select count(*)::int from exams.exercise_attempts p where p.user_id = x.user_id and p.exercise_id = x.exercise_id
                 and p.created_at <= x.created_at) as attempt_no
        from exams.exercise_attempts x join exams.question_bank q on q.item_id = x.exercise_id
@@ -159,10 +164,8 @@ export async function emitExerciseAttempted(tx: Sql, attemptId: string, gradingM
       correct: a.correct,
       score: a.score,
       maxScore: a.max_score,
-      // shortcut: no server-side start time, and opened hints are not counted; 0 = not measured. Upgrade: optional client-measured
-      // durationSec/hintsUsed in AttemptSubmission (contract change, needs the PO).
-      durationSec: 0,
-      hintsUsed: 0,
+      durationSec: a.duration_sec,
+      hintsUsed: a.hints_used,
     },
     { ...ctx, occurredAt: a.created_at },
   );

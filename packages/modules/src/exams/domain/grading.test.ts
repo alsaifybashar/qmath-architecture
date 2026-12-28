@@ -1,6 +1,6 @@
 import { ProblemError } from '@qmath/server';
 import { describe, expect, it } from 'vitest';
-import { checkAnswer, gradeRequestOf, maxScoreOf, parseAnswerBody, settleVerdict, solutionOf } from './grading.js';
+import { checkAnswer, gradeRequestOf, maxScoreOf, parseAnswerBody, parseAttemptBody, settleVerdict, solutionOf } from './grading.js';
 import type { Question } from './grading.js';
 
 const q = (over: Partial<Question>): Question => ({ type: 'tf', answerKey: true, tolerance: null, units: null, symbolicForm: null, rubric: null, ...over });
@@ -213,6 +213,23 @@ describe('parseAnswerBody', () => {
     expect(parseAnswerBody({ answer: false })).toBe(false);
     for (const bad of [null, [], 'x', {}, { answer: null }, { answer: 1, userId: 'x' }]) {
       expect(code(() => parseAnswerBody(bad))).toBe('VALIDATION_FAILED');
+    }
+  });
+});
+
+describe('parseAttemptBody (LRN-58)', () => {
+  it('reads the seconds and the hints, and takes a missing one as 0', () => {
+    expect(parseAttemptBody({ answer: 4, durationSec: 31, hintsUsed: 2 })).toEqual({ answer: 4, durationSec: 31, hintsUsed: 2 });
+    expect(parseAttemptBody({ answer: 4, draw: '1.2' })).toEqual({ answer: 4, draw: '1.2', durationSec: 0, hintsUsed: 0 });
+    expect(parseAttemptBody({ answer: 4 })).toEqual({ answer: 4, durationSec: 0, hintsUsed: 0 });
+  });
+
+  it('clamps a value out of range and refuses one that is no number', () => {
+    expect(parseAttemptBody({ answer: 4, durationSec: 99999, hintsUsed: 9 })).toMatchObject({ durationSec: 3600, hintsUsed: 3 });
+    expect(parseAttemptBody({ answer: 4, durationSec: -5, hintsUsed: -1 })).toMatchObject({ durationSec: 0, hintsUsed: 0 });
+    expect(parseAttemptBody({ answer: 4, durationSec: 1.6 })).toMatchObject({ durationSec: 2 });
+    for (const bad of [{ durationSec: '5' }, { hintsUsed: null }, { durationSec: Number.NaN }, { draw: 1 }, { draw: null }, { other: 1 }]) {
+      expect(code(() => parseAttemptBody({ answer: 4, ...bad }))).toBe('VALIDATION_FAILED');
     }
   });
 });

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { examsPrivacy } from '../../../src/exams/events/privacy.js';
 import { drainSymbolic, expireDeferredExercises } from '../../../src/exams/symbolic/index.js';
 import type { GradeVerdict, SymbolicGrader } from '../../../src/exams/symbolic/index.js';
 import { rolledBackAdminDb } from '../admin/rolled-back-db.js';
 import { signIn } from '../profile/support.js';
-import { Q, TOPIC, X, call, corr, examsApi, id, outbox, seedExam } from './support.js';
+import { Q, SYSTEM, TOPIC, X, call, corr, examsApi, id, outbox, seedExam } from './support.js';
 
 // QMATH_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres. Runs in a rolled-back transaction.
 const url = process.env['QMATH_TEST_DATABASE_URL'];
@@ -64,6 +65,28 @@ describe.skipIf(url === undefined)('exercise.attempted against Postgres', () => 
       const settled = (await outbox(owner, 'exercise.attempted', a.uid)).filter((e) => (e.data as { exerciseId: string }).exerciseId === X.symbolic);
       expect(settled.map((e) => e.data)).toMatchObject([{ answerType: 'symbolic', gradingMode: 'symbolic', correct: false, score: 0, attemptNo: 1 }]);
       expect(settled[0]?.meta.occurredAt).toBe('2026-12-14T09:30:00Z');
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('carries the seconds and the hints of the browser into the event and the export, and 0 without them (LRN-58)', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      await seedExam(owner);
+      await owner.query(`update exams.question_bank set lesson_id = $1 where item_type = 'exercise'`, [LESSON]);
+      const db = dbFor('exams');
+      const a = await signIn(owner, NOW_MS, 'lrn-58-use');
+      const t = a.token();
+      const api = examsApi(db, NOW_MS);
+      await call(api.submitExerciseAttempt, '', { token: t, body: { answer: true, durationSec: 42, hintsUsed: 2 }, params: { exerciseId: X.tfTrue } });
+      await call(api.submitExerciseAttempt, '', { token: t, body: { answer: true, durationSec: 99999, hintsUsed: 7 }, params: { exerciseId: X.tfTrue } });
+      await call(api.submitExerciseAttempt, '', { token: t, body: { answer: true }, params: { exerciseId: X.tfTrue } });
+      const sent = (await outbox(owner, 'exercise.attempted', a.uid)).map((e) => e.data as { durationSec: number; hintsUsed: number });
+      expect(sent.map((d) => [d.durationSec, d.hintsUsed]).sort((x, y) => (x[0] ?? 0) - (y[0] ?? 0))).toEqual([[0, 0], [42, 2], [3600, 3]]);
+      const exported = await db.run(SYSTEM, (tx) => examsPrivacy.export(tx, a.uid));
+      expect((exported.exerciseAttempts as { duration_sec: number; hints_used: number }[]).map((r) => [r.duration_sec, r.hints_used]).sort((x, y) => (x[0] ?? 0) - (y[0] ?? 0)))
+        .toEqual([[0, 0], [42, 2], [3600, 3]]);
     } finally {
       await rollback();
     }

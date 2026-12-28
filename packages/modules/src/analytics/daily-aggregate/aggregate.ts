@@ -24,7 +24,7 @@ const ACTIVITY = `insert into analytics.daily_activity
          count(*) filter (where e.name = 'exam.graded' and e.props->>'final' = 'true'),
          count(*) filter (where e.name = 'tutor.question.answered'),
          least(coalesce(sum(least(greatest(coalesce(${num('timeSpentSec')}, ${num('durationSec')}, 0), 0), 86400))
-           filter (where e.name in ('lesson.completed', 'exercise.attempted', 'exam.submitted')), 0), 86400)::integer
+           filter (where e.name in ('lesson.completed', 'exam.submitted')), 0), 86400)::integer
   ${facts()}
   group by e.pseudo_id`;
 

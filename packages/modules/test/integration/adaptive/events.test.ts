@@ -60,7 +60,7 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
         { user_id: A, topic_id: T1, course_id: COURSE, m: 0.1458, attempts: 1, correct: 0 },
       ]);
       expect(await rows(owner, 'select user_id, exercise_id from adaptive.attempted_exercises where user_id = any($1)', [[A, B]])).toEqual([{ user_id: A, exercise_id: E1 }]);
-      expect(await rows(owner, 'select sessions, active_seconds from adaptive.habits where user_id = $1', [A])).toEqual([{ sessions: 1, active_seconds: 60 }]);
+      expect(await rows(owner, 'select sessions, active_seconds from adaptive.habits where user_id = $1', [A])).toEqual([{ sessions: 0, active_seconds: 0 }]);
       expect(await rows(owner, 'select item_id, reason_code, rank from adaptive.recommendations where user_id = $1 order by rank', [A])).toEqual([
         { item_id: E2, reason_code: 'WEAK_TOPIC', rank: 0 },
       ]);

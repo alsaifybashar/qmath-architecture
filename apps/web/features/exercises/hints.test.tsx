@@ -125,4 +125,72 @@ describe('hints', () => {
     expect(hints()).toHaveLength(1);
     expect(button('Show hint 2 of 2')).toBeDefined();
   });
+
+  describe('and the seconds of an answer', () => {
+    let clock: number;
+    let seen: ((entries: { isIntersecting: boolean }[]) => void) | undefined;
+    const hide = (hidden: boolean) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const bodies = () => (fetchSpy.mock.calls as [string, RequestInit?][]).filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)));
+    let fetchSpy: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      clock = 1000;
+      seen = undefined;
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      // A plain graded answer: no attempt ID and no draw.
+      fetchSpy = vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === 'POST' ? Response.json({ status: 'GRADED', correct: false, score: 0, maxScore: 1, feedback: 'No', solution: 'S' }) : Response.json({ items: [] }));
+      vi.stubGlobal('fetch', fetchSpy);
+      vi.stubGlobal('IntersectionObserver', undefined);
+    });
+    afterEach(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      vi.restoreAllMocks();
+    });
+
+    it('count the visible time, and start again after each accepted answer with only the hints opened since', async () => {
+      await mount({ hints: ['One', 'Two'] });
+      await click('Show hint 1 of 2');
+      await click('Show hint 2 of 2');
+      await type();
+      clock += 30_000;
+      hide(true);
+      clock += 600_000;
+      hide(false);
+      clock += 5_000;
+      await click(m.check);
+      expect(bodies()).toEqual([{ answer: 1, durationSec: 35, hintsUsed: 2 }]);
+      clock += 4_000;
+      await click(m.check);
+      expect(bodies()[1]).toEqual({ answer: 1, durationSec: 4 });
+    });
+
+    it('wait for the exercise to be on screen again after an accepted answer', async () => {
+      vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof seen) { seen = cb; } observe() {} disconnect() {} });
+      await mount({});
+      await type();
+      await act(async () => seen?.([{ isIntersecting: true }]));
+      clock += 5_000;
+      await click(m.check);
+      expect(bodies()).toEqual([{ answer: 1, durationSec: 5 }]);
+      clock += 90_000;
+      await act(async () => seen?.([{ isIntersecting: true }]));
+      clock += 3_000;
+      await click(m.check);
+      expect(bodies()[1]).toEqual({ answer: 1, durationSec: 3 });
+    });
+
+    it('start when the exercise is first on screen, not at the load of the page', async () => {
+      vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof seen) { seen = cb; } observe() {} disconnect() {} });
+      await mount({});
+      await type();
+      clock += 50_000;
+      await act(async () => seen?.([{ isIntersecting: true }]));
+      clock += 7_000;
+      await click(m.check);
+      expect(bodies()).toEqual([{ answer: 1, durationSec: 7 }]);
+    });
+  });
 });

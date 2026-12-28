@@ -87,7 +87,8 @@ export async function applyExerciseAttempt(
   data: EventData<'exercise.attempted'>,
   occurredAt: string,
 ): Promise<MasteryChange | undefined> {
-  await recordActivity(tx, data.userId, occurredAt, data.durationSec);
+  // The seconds of an exercise answer are measured by the browser, idle time included: they stay out of the habit totals (LRN-58).
+  await recordActivity(tx, data.userId, occurredAt, 0);
   const evidence = data.maxScore > 0 ? data.score / data.maxScore : data.correct ? 1 : 0;
   const wrong = evidence < 0.5;
   // greatest() skips nulls, so events in any order, twice or as a replay give the same times.

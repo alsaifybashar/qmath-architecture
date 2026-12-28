@@ -91,7 +91,7 @@ const graded =
   (q: unknown): Responder =>
   (text, values) =>
     text.includes('as attempt_no')
-      ? [{ user_id: USER, exercise_id: EXERCISE, lesson_id: '01JF9A00000000000000000L01', topic_ids: [], type: 'numeric', correct: true, score: 1, max_score: 1, attempt_no: 1 }]
+      ? [{ user_id: USER, exercise_id: EXERCISE, lesson_id: '01JF9A00000000000000000L01', topic_ids: [], type: 'numeric', correct: true, score: 1, max_score: 1, attempt_no: 1, duration_sec: 0, hints_used: 0 }]
       : withQuestion(q)(text, values);
 const attemptRow = {
   attempt_id: ATTEMPT, exercise_id: EXERCISE, status: 'GRADED', correct: true, score: '1', max_score: '1',
@@ -113,6 +113,14 @@ describe('POST /v1/exercises/{exerciseId}/attempts', () => {
     expect(insert?.actor).toEqual({ kind: 'system' });
     expect(insert?.values.slice(1, 7)).toEqual([USER, 'b2c', EXERCISE, 2, '4.005', 'GRADED']);
     expect(outbox(calls).map((e) => [e['detail-type'], e.data['gradingMode']])).toEqual([['exercise.attempted', 'auto']]);
+  });
+
+  it('stores the seconds and the hints that the browser sent, and 0 when an old browser sends none', async () => {
+    const { api, calls } = setup(graded(question()));
+    await submit(api, { answer: 4.005, durationSec: 120, hintsUsed: 2 });
+    await submit(api, { answer: 4.005 });
+    const stored = calls.filter((c) => c.text.includes('insert into exams.exercise_attempts')).map((c) => c.values.slice(13, 15));
+    expect(stored).toEqual([[120, 2], [0, 0]]);
   });
 
   it('grades a symbolic answer with one synchronous SymPy call, outside any transaction', async () => {
@@ -641,6 +649,14 @@ describe('PUT /v1/exams/{attemptId}/answers/{questionId}', () => {
       expect(none.some((c) => c.text.includes('set answer'))).toBe(false);
     }
     expect((await save(examDb().respond, false, { typedAgoMs: 1, at: 2 })).error).toMatchObject({ extra: { errors: [{ path: 'at' }] } });
+  });
+
+  it('refuses the seconds and the hints of an exercise on an exam answer', async () => {
+    for (const extra of [{ durationSec: 90 }, { hintsUsed: 2 }]) {
+      const { error, calls } = await save(examDb().respond, false, extra);
+      expect(error).toMatchObject({ code: 'VALIDATION_FAILED' });
+      expect(calls.some((c) => c.text.includes('set answer'))).toBe(false);
+    }
   });
 
   it('refuses an answer older than the stored one with CONFLICT and the stored answer, never 204 or EXAM_CLOSED', async () => {

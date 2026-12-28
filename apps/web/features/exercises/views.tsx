@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FocusEvent, type FormEvent, type MouseEvent, type RefObject } from 'react';
+import { useSeenSeconds } from './seen';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
@@ -109,6 +110,13 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   // New numbers leave them open: a hint is the same for all numbers.
   const [opened, setOpened] = useState(0);
   const newest = useRef<HTMLDivElement>(null);
+  // From the first sight of the exercise to the send, while the tab is visible; each accepted answer and new numbers start it again.
+  const shownAs = useRef<HTMLElement>(null);
+  const clock = useSeenSeconds(shownAs);
+  // Only the hints opened since the last accepted answer are this answer's.
+  const hintsSent = useRef(0);
+  // Bumped when new hints replace the open ones, so an answer that was sent before cannot write its count over the reset.
+  const hintsEra = useRef(0);
   const solution = useRef<HTMLHeadingElement>(null);
   // The focus is on "Show the solution", or that was pressed: Safari gives a pressed button no focus.
   const onShow = useRef(false);
@@ -141,6 +149,8 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
       if (at?.closest('section') === text.current?.closest('section') && !at?.closest('form')) setFocusText((n) => n + 1);
       setHints([]);
       setOpened(0);
+      hintsSent.current = 0;
+      hintsEra.current++;
       void practiceApi.exercises([exercise.exerciseId]).then((got) => {
         if (got.ok) setHints(got.body.items[0]?.hints ?? []);
       });
@@ -189,6 +199,8 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     const [at, question] = [document.activeElement, text.current];
     if (focusText > 0 && (at?.contains(question) || question?.closest('section')?.contains(at))) question?.focus();
   }, [focusText]);
+
+  useEffect(() => clock.restart(), [draw]);
 
   useEffect(() => {
     if (opened > 0) newest.current?.focus();
@@ -257,9 +269,16 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     setCheck({ busy: true });
     const key = crypto.randomUUID();
     right.current = watchXp(owner);
-    const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key, draw));
+    // Taken once: a retry with the same key must send the same body.
+    // A zero is left out: the server takes a missing value as 0.
+    const era = hintsEra.current;
+    const [durationSec, hintsUsed] = [Math.min(3600, clock.read()), Math.min(3, Math.max(0, opened - hintsSent.current))];
+    const used = { ...(durationSec > 0 && { durationSec }), ...(hintsUsed > 0 && { hintsUsed }) };
+    const submitted = await withRetry(() => exercisesApi.submit(exercise.exerciseId, answer, key, draw, used));
     if (!submitted.ok) return refused(submitted.problem);
     sent.current = draft;
+    if (era === hintsEra.current) hintsSent.current = opened;
+    clock.restart();
     keep.current(draft, true);
     const shown = shownOf(submitted);
     setCheck({ shown });
@@ -311,7 +330,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const id = `exercise-${exercise.exerciseId}`;
   return (
     <li>
-      <section aria-labelledby={id} className="qm-exercise" onMouseDownCapture={ignoreSecond} onClickCapture={ignoreSecond}>
+      <section ref={shownAs} aria-labelledby={id} className="qm-exercise" onMouseDownCapture={ignoreSecond} onClickCapture={ignoreSecond}>
         <h3 id={id}>{m.exercise(n)}</h3>
         <div ref={text} tabIndex={-1} className="qm-exercise-text">
           {waiting ? null : <Markdown text={question?.stem ?? exercise.stem} />}

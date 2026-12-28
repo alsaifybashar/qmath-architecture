@@ -47,12 +47,20 @@ export function parseAnswerBody(input: unknown): unknown {
   return input.answer;
 }
 
-/** Strict `AttemptSubmission`: `{answer, draw?}`. */
-export function parseAttemptBody(input: unknown): { answer: unknown; draw?: string } {
-  if (typeof input !== 'object' || input === null || !('draw' in input)) return { answer: parseAnswerBody(input) };
-  const { draw, ...rest } = input;
-  if (typeof draw !== 'string') throw problems.validationFailed([{ path: 'draw', message: 'Must be a string' }]);
-  return { answer: parseAnswerBody(rest), draw };
+/** What the browser measured, as a whole number in 0..max: a value outside is clamped, one that is no number is refused. */
+function measured(path: string, value: unknown, max: number): number {
+  if (value === undefined) return 0;
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw problems.validationFailed([{ path, message: 'Must be a number' }]);
+  return Math.min(max, Math.max(0, Math.round(value)));
+}
+
+/** Strict `AttemptSubmission`: `{answer, draw?, durationSec?, hintsUsed?}`. A missing durationSec or hintsUsed is 0. */
+export function parseAttemptBody(input: unknown): { answer: unknown; draw?: string; durationSec: number; hintsUsed: number } {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return { answer: parseAnswerBody(input), durationSec: 0, hintsUsed: 0 };
+  const { draw, durationSec, hintsUsed, ...rest } = input as Record<string, unknown>;
+  if (draw !== undefined && typeof draw !== 'string') throw problems.validationFailed([{ path: 'draw', message: 'Must be a string' }]);
+  const answer = parseAnswerBody(rest);
+  return { answer, ...(draw === undefined ? {} : { draw }), durationSec: measured('durationSec', durationSec, 3600), hintsUsed: measured('hintsUsed', hintsUsed, 3) };
 }
 
 /** Strict `AnswerSave`: `{answer, typedAgoMs?}`. */

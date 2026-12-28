@@ -68,7 +68,7 @@ describe('applyExerciseAttempt', () => {
   it('records the activity, traces every topic and reports the change for profile.mastery.updated', async () => {
     const { tx, find } = fakeTx(known);
     const change = await applyExerciseAttempt(tx, attempt(), AT);
-    expect(find('adaptive.habits')?.values).toEqual([USER, AT, 90]);
+    expect(find('adaptive.habits')?.values).toEqual([USER, AT, 0]);
     expect(find('on conflict (user_id, topic_id) do nothing')?.values).toEqual([USER, [T1, T2], COURSE, BKT.prior, AT]);
     const m1 = traceMastery(0.3, 1);
     const m2 = traceMastery(0.8, 1);
@@ -84,10 +84,18 @@ describe('applyExerciseAttempt', () => {
     expect(find('adaptive.practice_days')?.values).toEqual([USER, [T1, T2], [false, false], AT]);
   });
 
+  it('marks the day active but adds no study seconds, whatever durationSec the exercise carries (LRN-58)', async () => {
+    for (const durationSec of [0, 90, 3600]) {
+      const { tx, find } = fakeTx(known);
+      await applyExerciseAttempt(tx, attempt({ durationSec }), AT);
+      expect(find('adaptive.habits')?.values).toEqual([USER, AT, 0]);
+    }
+  });
+
   it('counts a later attempt as activity but not as evidence: the solution was already shown', async () => {
     const { tx, calls, find } = fakeTx(known);
     expect(await applyExerciseAttempt(tx, attempt({ attemptNo: 2 }), AT)).toBeUndefined();
-    expect(find('adaptive.habits')?.values).toEqual([USER, AT, 90]);
+    expect(find('adaptive.habits')?.values).toEqual([USER, AT, 0]);
     expect(find('insert into adaptive.attempted_exercises')?.values).toEqual([USER, EX, null, AT]);
     // The only write to mastery is the time of the practice, for a due review; never the value.
     const mastery = calls.filter((c) => c.text.includes('adaptive.mastery') || c.text.includes('adaptive.topic_items'));

@@ -86,7 +86,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const { identity } = await authenticate(request);
     requireIds(exerciseId);
     const raw = await readBody(request);
-    const { answer, draw } = parseAttemptBody(parseJsonBody(raw));
+    const { answer, draw, durationSec, hintsUsed } = parseAttemptBody(parseJsonBody(raw));
     const userId = identity.qmathUserId;
     const locale = localeOf(ctx);
     const idempotencyKey = readIdempotencyKey(ctx.headers, false);
@@ -108,7 +108,7 @@ export function createExamsApi(deps: ExamsApiDeps) {
         outcome === 'ai' ? { status: 'AI' } : outcome === 'symbolic' ? await checkNow(question, answer, maxScore, ctx.correlationId) : { status: 'GRADED', grade: outcome };
       const own = { solution: solutionOf(question, locale), ...drawFields(drawName(asked), asked.params.stem, locale) };
       const attemptId = ulid(now());
-      const base = { attemptId, userId, tenantId: identity.tenant, exerciseId, questionVersion: asked.version, answer, maxScore, draw: asked.draw, params: asked.params };
+      const base = { attemptId, userId, tenantId: identity.tenant, exerciseId, questionVersion: asked.version, answer, maxScore, draw: asked.draw, params: asked.params, durationSec, hintsUsed };
       return deps.db.run(system, async (tx) => {
         if (checked === 'deferred') {
           await repo.insertAttempt(tx, { ...base, status: 'GRADING_DEFERRED' });

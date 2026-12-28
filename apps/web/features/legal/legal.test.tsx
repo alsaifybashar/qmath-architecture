@@ -90,3 +90,10 @@ describe('legal facts that must match the app', () => {
     for (const locale of LOCALES) expect(JSON.stringify(legalDocument(locale, 'privacy'))).not.toMatch(/24 (months|månader) (without|utan)|PostHog/);
   });
 });
+
+describe('the privacy policy names what an exercise answer carries (LRN-58)', () => {
+  it('says that the time and the hints are kept, in both languages', () => {
+    expect(JSON.stringify(legalDocument('en', 'privacy'))).toContain('the time you spent on each one (only while the page was open on screen) and how many hints you opened');
+    expect(JSON.stringify(legalDocument('sv', 'privacy'))).toContain('tiden du la på varje (bara medan sidan var öppen på skärmen) och hur många ledtrådar du öppnade');
+  });
+});

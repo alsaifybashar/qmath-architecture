@@ -36,7 +36,9 @@ const drawOf = (id: string) => ({ draw: `${version}.${next(id)}`, stem: stem(id,
 const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function submit(id: string, body: { answer: unknown; draw?: string }): Response {
-  sent.push(body);
+  // The seconds and the hints are tested in hints.test.tsx.
+  const { durationSec: _s, hintsUsed: _h, ...rest } = body as typeof body & { durationSec?: number; hintsUsed?: number };
+  sent.push(rest);
   const again = attempts.find((a) => a.exerciseId === id && a.draw !== undefined && a.draw === body.draw);
   if (!known.has(id)) {
     if (body.draw !== undefined) return Response.json({ code: 'CONFLICT', extra: { stem: 'Fixed now' } }, { status: 409 });

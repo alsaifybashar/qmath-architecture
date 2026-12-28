@@ -34,11 +34,11 @@ export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: t
 
 export const exercisesApi = {
   list: (lessonId: string) => call<ContentComponents['schemas']['ExerciseList']>(`/content/v1/lessons/${encodeURIComponent(lessonId)}/exercises`),
-  submit: (exerciseId: string, answer: unknown, key: string, draw?: string) =>
+  submit: (exerciseId: string, answer: unknown, key: string, draw?: string, used?: { durationSec?: number; hintsUsed?: number }) =>
     call<Exams['AttemptGraded'] | Exams['AttemptPending']>(`/exams/v1/exercises/${encodeURIComponent(exerciseId)}/attempts`, {
       method: 'POST',
       headers: { 'idempotency-key': key },
-      body: JSON.stringify({ answer, draw }),
+      body: JSON.stringify({ answer, draw, ...used }),
     }),
   // The limit keeps a request that never answers from ending the polling without a word.
   attempt: (attemptId: string) => call<Attempt>(`/exams/v1/exercise-attempts/${encodeURIComponent(attemptId)}`, { signal: AbortSignal.timeout(10_000) }),

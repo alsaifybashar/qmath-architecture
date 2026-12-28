@@ -26,7 +26,7 @@ export const examsPrivacy: PrivacyParticipant = {
            from exams.attempt_items where user_id = $1 order by attempt_id, position`,
       ),
       exerciseAttempts: await q(
-        `select attempt_id, exercise_id, params -> 'stem' as question, answer, status, correct, score, max_score, feedback, graded_at, created_at
+        `select attempt_id, exercise_id, params -> 'stem' as question, answer, status, correct, score, max_score, feedback, duration_sec, hints_used, graded_at, created_at
            from exams.exercise_attempts where user_id = $1 order by attempt_id`,
       ),
       entitlement: (await q('select tier, status, current_period_end, updated_at from exams.entitlements where user_id = $1'))[0] ?? null,
