@@ -6,6 +6,7 @@ import { exerciseScope, keepDraft, saveLocal, unsentScope } from '../exams/answe
 import { idempotencyKey } from '../exams/api';
 import { examMessages } from '../exams/messages';
 import { enqueue } from '../lessons/save-queue';
+import { keepDraft as keepNote } from '../notes/drafts';
 import { save } from '../practice/practice-set';
 import { REVIEW } from '../practice/review-set';
 import { POLICY_VERSION, setConsent, syncConsent } from '../consent/consent';
@@ -58,6 +59,8 @@ describe('legal facts that must match the app', () => {
     save('U', 'C', 'T', { exerciseIds: [], results: {}, repeats: false });
     save('U', REVIEW, undefined, { exerciseIds: [], results: {}, repeats: false });
     await enqueue('L', 1);
+    vi.stubGlobal('sessionStorage', store);
+    keepNote('U', 'L', { text: 'n', version: null });
     const withId = keys.length;
     saveLocal(unsentScope('X'), {});
     for (const scope of ['start:X', 'submit:X']) idempotencyKey(scope, store);

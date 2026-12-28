@@ -36,6 +36,7 @@ const en: Record<LegalKind, LegalDocument> = {
           [
             'Your account: email address, sign-in details (a password or, when it is offered, sign-in with Google, Microsoft or Apple), language, time zone and theme. We need them to give you an account (contract).',
             'Your learning: lesson progress, exercise answers, exam attempts and their feedback, study plans, your study island for each week, your daily goal and your focus sessions (when each one started and ended, and the topic if you chose one). We need them to teach you and show your progress (contract).',
+            'Your notes and bookmarks in lessons: the text of each note (up to 4,000 characters) and which lessons you have bookmarked, each linked to the lesson. A note is free text, so do not write about other people in it. Only you can read your notes. We keep them to show them to you again (contract).',
             'Questions to the AI tutor, when the tutor is offered: the text, with email addresses, phone numbers, bank account numbers and personal identity numbers removed before it is stored (contract).',
             'Payments, when subscriptions are offered: Stripe handles your card details; we keep a minimised reference to each invoice (contract and bookkeeping law).',
             'Your consent choices: what you allowed and when (legal obligation to prove consent).',
@@ -75,6 +76,7 @@ const en: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Account, profile and learning data: as long as you have an account. We may delete accounts after a long period of inactivity; we will tell you first.',
+            'Notes and bookmarks: as long as you have an account, also for a lesson we later unpublish. When you delete a note or remove a bookmark, it is deleted.',
             'Completed study plan items: 12 months.',
             'AI tutor questions and answers: 180 days.',
             'Raw analytics events and device information: 30 days. Pseudonymous analytics: 24 months. Anonymous statistics about at least ten people may be kept.',
@@ -180,10 +182,11 @@ const en: Record<LegalKind, LegalDocument> = {
             'Your consent choice (qm:consent in local storage): remembers your choice, so the banner does not ask again. It stays until you delete site data in your browser.',
             'A mark that our server does not have your consent choice yet (qm:consent:unsynced in session storage): so that we send it again. Removed when the server has recorded or refused it, or when the tab closes.',
             'Starting and submitting an exam (qm:idem:start and qm:idem:submit in session storage): a random number, so that a second try does not count twice. Removed when the tab closes, or earlier.',
-            'Exercise answers you have not sent (qm:exam:exercise in local storage): what you typed, when, and your account ID, to show it again if the page closes. Removed when you send the answer or empty the field.',
+            'Exercise answers you have not sent (qm:exam:exercise in local storage): what you typed, when, your account ID and, for a question with random numbers, the number of its draw, to show it again if the page closes. Removed when you send the answer or empty the field.',
             'Exam answers we have not confirmed (qm:exam:unsent in local storage): what you typed, when, and the ID of the exam attempt, to send it later. Removed when we have saved it or have a newer answer, when you empty the field before we have saved an answer, or when you press “I have read this” on the result page.',
-            'Practice sets (qm:exam:practice in local storage): the IDs of the exercises in your last set for each course and topic, your results, feedback and solutions with times, and your account ID, to show the set again. Replaced by your next set.',
-            'The review (qm:exam:practice:review in local storage): the same as a practice set, with its day and topics. When you open the dashboard or the review on a later day, only the IDs of the exercises, your account ID and the time when the entry was last stored are kept.',
+            'Practice sets (qm:exam:practice in local storage): the IDs of the exercises in your last set for each course and topic, your results, feedback and solutions with times, for a question with random numbers its text and the number of its draw, and your account ID, to show the set again. Replaced by your next set.',
+            'The review (qm:exam:practice:review in local storage): the same as a practice set, also the text of a question with random numbers, with its day and topics. When you open the dashboard or the review on a later day, only the IDs of the exercises, your account ID and the time when the entry was last stored are kept.',
+            'Notes you have not saved (qm:note: in session storage): the text you typed, the version of the note it was written on, your account ID and the lesson, to show it again if the page reloads. Removed when you save or discard it and when the tab closes, but the browser can bring it back when you reopen the tab. Also removed in that tab when you sign out or ask us to delete your account, and when someone else signs in and opens a lesson or your notes. Other tabs and devices are not reached.',
             'Finished lessons that could not be saved (qm:progress in local storage): the lesson, your study time, your account ID and when it happened, until we have saved them. The entry stays on this device. It is removed once it is saved or can no longer be saved, when, on this device, you sign out or ask us to delete your account, when someone else signs in and opens a course, or when you open a course after 7 days.',
           ],
           'For exercise answers, exam answers, practice sets and the review:',
@@ -233,6 +236,7 @@ const sv: Record<LegalKind, LegalDocument> = {
           [
             'Ditt konto: e-postadress, inloggningsuppgifter (ett lösenord eller, när det erbjuds, inloggning med Google, Microsoft eller Apple), språk, tidszon och tema. Vi behöver dem för att ge dig ett konto (avtal).',
             'Ditt lärande: framsteg i lektioner, svar på övningar, provförsök och deras återkoppling, studieplaner, din studieö för varje vecka, ditt dagliga mål och dina fokuspass (när varje pass började och slutade, och ämnet om du valde ett). Vi behöver dem för att undervisa dig och visa dina framsteg (avtal).',
+            'Dina anteckningar och bokmärken i lektioner: texten i varje anteckning (högst 4 000 tecken) och vilka lektioner du har bokmärkt, var och en kopplad till sin lektion. En anteckning är fri text, så skriv inte om andra personer i den. Bara du kan läsa dina anteckningar. Vi sparar dem för att visa dem för dig igen (avtal).',
             'Frågor till AI-handledaren, när handledaren erbjuds: texten, där e-postadresser, telefonnummer, kontonummer och personnummer tas bort innan den sparas (avtal).',
             'Betalningar, när abonnemang erbjuds: Stripe hanterar dina kortuppgifter; vi sparar en minimerad referens till varje faktura (avtal och bokföringslagen).',
             'Dina samtyckesval: vad du tillät och när (rättslig förpliktelse att kunna visa samtycke).',
@@ -272,6 +276,7 @@ const sv: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Konto, profil och lärandedata: så länge du har ett konto. Vi kan radera konton efter en lång tid utan aktivitet; vi meddelar dig först.',
+            'Anteckningar och bokmärken: så länge du har ett konto, också för en lektion som vi senare tar bort från publicering. När du raderar en anteckning eller tar bort ett bokmärke raderas det.',
             'Avklarade punkter i studieplanen: 12 månader.',
             'Frågor och svar hos AI-handledaren: 180 dagar.',
             'Råa statistikhändelser och enhetsinformation: 30 dagar. Pseudonym statistik: 24 månader. Anonym statistik om minst tio personer kan sparas.',
@@ -377,10 +382,11 @@ const sv: Record<LegalKind, LegalDocument> = {
             'Ditt samtyckesval (qm:consent i lokal lagring): kommer ihåg ditt val så att rutan inte frågar igen. Det ligger kvar tills du raderar webbplatsdata i webbläsaren.',
             'En markering att vår server inte har ditt samtyckesval än (qm:consent:unsynced i sessionslagring): så att vi skickar det igen. Tas bort när servern har registrerat eller nekat det, eller när fliken stängs.',
             'Start och inlämning av prov (qm:idem:start och qm:idem:submit i sessionslagring): ett slumpmässigt nummer, så att ett nytt försök inte räknas två gånger. Tas bort när fliken stängs, eller tidigare.',
-            'Svar på övningar som du inte har skickat (qm:exam:exercise i lokal lagring): det du har skrivit, när, och ditt konto-ID, för att visa det igen om sidan stängs. Tas bort när du skickar svaret eller tömmer fältet.',
+            'Svar på övningar som du inte har skickat (qm:exam:exercise i lokal lagring): det du har skrivit, när, ditt konto-ID och, för en fråga med slumpade tal, numret på dess dragning, för att visa det igen om sidan stängs. Tas bort när du skickar svaret eller tömmer fältet.',
             'Provsvar som vi inte har bekräftat (qm:exam:unsent i lokal lagring): det du har skrivit, när, och provförsökets ID, för att skicka det senare. Tas bort när vi har sparat det eller har ett nyare svar, när du tömmer fältet innan vi har sparat ett svar, eller när du trycker på ”Jag har läst det här” på resultatsidan.',
-            'Övningsomgångar (qm:exam:practice i lokal lagring): ID:n för övningarna i din senaste omgång för varje kurs och ämne, dina resultat, återkoppling och lösningar med tider, och ditt konto-ID, för att visa omgången igen. Ersätts av din nästa omgång.',
-            'Repetitionen (qm:exam:practice:review i lokal lagring): samma som en övningsomgång, med dess dag och ämnen. När du öppnar översikten eller repetitionen en senare dag sparas bara övningarnas ID:n, ditt konto-ID och tiden då posten senast sparades.',
+            'Övningsomgångar (qm:exam:practice i lokal lagring): ID:n för övningarna i din senaste omgång för varje kurs och ämne, dina resultat, återkoppling och lösningar med tider, för en fråga med slumpade tal dess text och numret på dess dragning, och ditt konto-ID, för att visa omgången igen. Ersätts av din nästa omgång.',
+            'Repetitionen (qm:exam:practice:review i lokal lagring): samma som en övningsomgång, också texten i en fråga med slumpade tal, med dess dag och ämnen. När du öppnar översikten eller repetitionen en senare dag sparas bara övningarnas ID:n, ditt konto-ID och tiden då posten senast sparades.',
+            'Anteckningar som du inte har sparat (qm:note: i sessionslagring): texten du skrev, versionen av anteckningen som den skrevs på, ditt konto-ID och lektionen, för att visa den igen om sidan laddas om. Tas bort när du sparar eller kastar den och när fliken stängs, men webbläsaren kan ta tillbaka den när du öppnar fliken igen. Tas också bort i den fliken när du loggar ut eller begär att vi raderar ditt konto, och när någon annan loggar in och öppnar en lektion eller dina anteckningar. Andra flikar och enheter påverkas inte.',
             'Avklarade lektioner som inte kunde sparas (qm:progress i lokal lagring): lektionen, din studietid, ditt konto-ID och när det hände, tills vi har sparat dem. Posten ligger på den här enheten. Den tas bort när den har sparats eller inte längre kan sparas, när du på den här enheten loggar ut eller begär att vi raderar ditt konto, när någon annan loggar in och öppnar en kurs, eller när du öppnar en kurs efter 7 dagar.',
           ],
           'För svar på övningar, provsvar, övningsomgångar och repetitionen gäller:',
