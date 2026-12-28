@@ -1,49 +1,62 @@
-/* Phone: tabs along the bottom. Wide screens: a sidebar on the left. The same links in both. */
+/* Phone: tabs along the bottom, with the rest behind "More". Wide screens: one flat sidebar on the left. The same links in both. */
 .qm-app-nav {
   position: fixed;
   inset: auto 0 0;
   z-index: 4;
+  display: flex;
   border-top: 2px solid var(--qm-hairline);
   background: var(--qm-bg);
   padding-bottom: env(safe-area-inset-bottom);
 }
 
 .qm-app-nav ul {
-  display: flex;
-  gap: 0;
   margin: 0;
   padding: 0;
-  overflow-x: auto;
-  border: 0;
-  border-radius: 0;
   list-style: none;
 }
 
-.qm-app-nav li {
-  flex: 1 0 4.5rem;
-}
-
-.qm-app-nav a {
+.qm-app-nav a,
+.qm-nav-more {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  box-sizing: border-box;
   align-items: center;
-  justify-content: center;
-  min-height: 3.5rem;
-  padding: var(--qm-space-1);
-  border-radius: 0;
+  border: 2px solid transparent;
   color: var(--qm-muted);
-  font-size: 0.8125rem;
   font-weight: 800;
   text-decoration: none;
 }
 
-.qm-app-nav a[aria-current='page'] {
+.qm-app-nav a {
+  gap: var(--qm-space-4);
+  min-height: 3rem;
+  padding: var(--qm-space-1) var(--qm-space-4);
+  border-radius: var(--qm-radius);
+  font-size: var(--qm-text-sm);
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.qm-app-nav a:hover {
+  background: var(--qm-surface);
+  color: var(--qm-text);
+}
+
+.qm-app-nav a[aria-current],
+.qm-app-nav .qm-nav-more[aria-current] {
+  border-color: var(--qm-link);
   background: var(--qm-surface);
   color: var(--qm-link);
 }
 
+/* Inside the edge: the sidebar scrolls and the tabs touch the screen edge, so an outer ring is cut off. */
+.qm-app-nav :focus-visible {
+  outline-offset: -3px;
+}
+
 .qm-nav-icon {
+  flex: none;
   width: 1.5rem;
   height: 1.5rem;
   fill: none;
@@ -53,75 +66,167 @@
   stroke-width: 2;
 }
 
-.qm-app-nav .qm-count {
-  margin: 0;
-}
-
 .qm-app-nav .qm-badge {
   display: block;
+  font-size: 0.8125rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Three dots. */
+.qm-nav-more .qm-nav-icon {
+  stroke-width: 4;
+}
+
+/* On the corner of the icon: a long label ("Notifications") leaves no room beside it. */
+.qm-app-nav .qm-count {
+  position: absolute;
+  top: 2px;
+  right: calc(100% - 3rem);
   margin: 0;
-  font-size: 0.75rem;
+  letter-spacing: normal;
 }
 
-body:has(.qm-app-nav) .qm-main {
-  padding-bottom: 6rem;
+@media (forced-colors: active) {
+  .qm-app-nav a[aria-current],
+  .qm-app-nav .qm-nav-more[aria-current] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
 }
 
-body:has(.qm-app-nav) .qm-dock {
-  bottom: 5rem;
-}
-
-@media (min-width: 72rem) {
-  .qm-app-nav {
-    inset: 6rem auto auto var(--qm-gutter);
-    width: 14rem;
-    padding: 0;
-    border: 0;
+@media (max-width: 71.99rem) {
+  .qm-nav-tabs {
+    display: flex;
+    flex: 4 1 auto;
+    min-width: 0;
   }
 
-  .qm-app-nav ul {
+  .qm-nav-tabs li {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .qm-nav-tabs a,
+  .qm-app-nav .qm-nav-more {
     flex-direction: column;
-    gap: var(--qm-space-1);
-    overflow: visible;
+    gap: 2px;
+    justify-content: center;
+    height: 3.5rem;
+    padding: var(--qm-space-1);
+    border-width: 0;
+    border-radius: 0;
+    font-size: 0.8125rem;
+    letter-spacing: normal;
+    line-height: 1.5;
+    text-transform: none;
   }
 
-  .qm-app-nav li {
-    flex: none;
+  .qm-app-nav .qm-nav-more {
+    flex: 1 1 auto;
+    background: none;
+    box-shadow: none;
+    transform: none;
   }
 
-  .qm-app-nav a {
-    flex-direction: row;
-    gap: var(--qm-space-4);
-    justify-content: flex-start;
-    min-height: 3rem;
-    padding: 0 var(--qm-space-4);
-    border: 2px solid transparent;
-    border-radius: var(--qm-radius);
-    font-size: var(--qm-text-sm);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .qm-app-nav a:hover {
+  .qm-nav-tabs a[aria-current],
+  .qm-app-nav .qm-nav-more[aria-current] {
     background: var(--qm-surface);
-    color: var(--qm-text);
   }
 
-  .qm-app-nav a[aria-current='page'] {
-    border-color: var(--qm-link);
-    background: var(--qm-surface);
-    color: var(--qm-link);
+  /* In a tab the count and the "unavailable" mark sit on the icon, so the bar keeps its height. */
+  .qm-nav-tabs .qm-count,
+  .qm-app-nav .qm-nav-more .qm-count {
+    right: calc(50% - 1.5rem);
+  }
+
+  .qm-nav-tabs .qm-badge {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 0.375rem);
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    background: var(--qm-warning-bg);
+    color: var(--qm-warning-text);
+    font-size: 0;
+    text-align: center;
+  }
+
+  .qm-nav-tabs .qm-badge::before {
+    content: '!';
+    content: '!' / '';
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+  }
+
+  #qm-nav-rest {
+    box-sizing: border-box;
+    inset: auto var(--qm-space-2) calc(4rem + env(safe-area-inset-bottom)) auto;
+    width: min(18rem, 100vw - 2 * var(--qm-space-2));
+    max-height: calc(100vh - 5rem);
+    padding: var(--qm-space-2);
+    border: 2px solid var(--qm-border);
+    border-radius: var(--qm-radius-lg);
+    background: var(--qm-bg);
+    overflow-y: auto;
   }
 
   body:has(.qm-app-nav) .qm-main {
-    padding-bottom: 3.5rem;
+    padding-bottom: 6rem;
   }
 
   body:has(.qm-app-nav) .qm-dock {
-    bottom: var(--qm-space-4);
+    bottom: 5rem;
+  }
+}
+
+@media (min-width: 72rem) {
+  /* The left edge of the centred 90rem page column. */
+  .qm-app-nav,
+  body:has(.qm-app-nav) .qm-consent {
+    --qm-column: max(var(--qm-gutter), 50% - 45rem + var(--qm-gutter));
+  }
+
+  .qm-app-nav {
+    inset: 6rem auto 0 var(--qm-column);
+    flex-direction: column;
+    gap: var(--qm-space-1);
+    width: 14rem;
+    padding: 0 0 var(--qm-space-4);
+    border: 0;
+    overflow-y: auto;
+  }
+
+  .qm-app-nav ul {
+    display: grid;
+    gap: var(--qm-space-1);
+  }
+
+  .qm-nav-more {
+    display: none;
+  }
+
+  #qm-nav-rest {
+    position: static;
+    width: auto;
+    border: 0;
+    background: none;
+    overflow: visible;
   }
 
   #qm-content {
     margin-left: 15rem;
+  }
+
+  body:has(.qm-app-nav) .qm-site-footer {
+    box-sizing: border-box;
+    padding-left: 15rem;
+  }
+
+  body:has(.qm-app-nav) .qm-consent {
+    left: calc(var(--qm-column) + 15rem);
   }
 }

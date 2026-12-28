@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FocusDock } from '../../features/island/focus/dock';
 import type { Locale } from '../../i18n/config';
 import { isAvailable } from './client-config';
@@ -11,7 +11,12 @@ import { SECTIONS, isCurrentSection, sectionHref, type SectionKey } from './sect
 import { watchUnread } from './unread';
 import './shell.css';
 
-const ICONS: Record<SectionKey | 'account', string> = {
+/** On a phone, the first four entries are tabs and the rest is behind "More", so the row fits at 320 px. */
+const TABS = 4;
+
+type IconName = SectionKey | 'account' | 'more';
+
+const ICONS: Record<IconName, string> = {
   dashboard: 'M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5',
   courses: 'M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 21h15',
   exams: 'M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h5',
@@ -20,9 +25,10 @@ const ICONS: Record<SectionKey | 'account', string> = {
   island: 'M3 19c3 2 6 2 9 0s6-2 9 0M8 15a4 4 0 018 0zM12 6v5M9 8l3-2 3 2',
   inbox: 'M3 6h18v12H3zM3 7l9 6 9-6',
   account: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
 };
 
-function NavIcon({ name }: { name: SectionKey | 'account' }) {
+function NavIcon({ name }: { name: IconName }) {
   return (
     <svg className="qm-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d={ICONS[name]} />
@@ -51,35 +57,61 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
   const [unread, setUnread] = useState(0);
   useEffect(() => (inbox ? watchUnread(setUnread) : undefined), [inbox, pathname]);
 
+  // An open panel would lie over the page as an unplaced list once the window gets the sidebar.
+  const panel = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 72rem)');
+    const close = () => panel.current?.hidePopover();
+    wide.addEventListener('change', close);
+    return () => wide.removeEventListener('change', close);
+  }, []);
+
+  const count = inbox && unread > 0 ? <UnreadBadge count={unread} label={messages.unread} /> : null;
+  const items = [
+    ...SECTIONS.filter(({ module }) => listed(module)).map(({ key, module }) => ({
+      key,
+      href: sectionHref(locale, key),
+      label: messages.sections[key],
+      current: isCurrentSection(pathname, locale, key),
+      available: isAvailable(statuses, module),
+    })),
+    // Not gated by the profile module: signing out and the privacy rights must stay reachable.
+    { key: 'account' as const, href: account, label: messages.account, current: pathname === account, available: true },
+  ];
+  const rest = items.slice(TABS);
+  const entry = ({ key, href, label, current, available }: (typeof items)[number]) => (
+    <li key={key}>
+      <a href={href} aria-current={current ? 'page' : undefined}>
+        <NavIcon name={key} />
+        <span>
+          {label}
+          {available ? null : <span className="qm-badge"> {messages.unavailableBadge}</span>}
+        </span>
+        {key === 'inbox' && count ? <> {count}</> : null}
+      </a>
+    </li>
+  );
+
   return (
     <>
-    <nav aria-label={messages.mainNav} className="qm-app-nav">
-      <ul>
-        {SECTIONS.filter(({ module }) => listed(module)).map(({ key, module }) => (
-          <li key={key}>
-            <a href={sectionHref(locale, key)} aria-current={isCurrentSection(pathname, locale, key) ? 'page' : undefined}>
-              <NavIcon name={key} />
-              <span>{messages.sections[key]}</span>
-              {isAvailable(statuses, module) ? null : <span className="qm-badge">{messages.unavailableBadge}</span>}
-              {key === 'inbox' && inbox && unread > 0 ? (
-                <>
-                  {' '}
-                  <UnreadBadge count={unread} label={messages.unread} />
-                </>
-              ) : null}
-            </a>
-          </li>
-        ))}
-        {/* Not gated by the profile module: signing out and the privacy rights must stay reachable. */}
-        <li>
-          <a href={account} aria-current={pathname === account ? 'page' : undefined}>
-            <NavIcon name="account" />
-            <span>{messages.account}</span>
-          </a>
-        </li>
-      </ul>
-    </nav>
-    <FocusDock locale={locale} />
+      <nav aria-label={messages.mainNav} className="qm-app-nav">
+        <ul className="qm-nav-tabs">{items.slice(0, TABS).map(entry)}</ul>
+        {rest.length === 0 ? null : (
+          <>
+            {/* Wide screens hide the button and show the list in place (shell.css). */}
+            <button type="button" className="qm-nav-more" popoverTarget="qm-nav-rest" aria-current={rest.some((i) => i.current) ? 'true' : undefined}>
+              <NavIcon name="more" />
+              <span>{messages.sections.more}</span>
+              {rest.some((i) => i.key === 'inbox') && count ? <> {count}</> : null}
+            </button>
+            {/* Closed on a click too: a page restored by Back would still show it open. */}
+            <ul ref={panel} id="qm-nav-rest" popover="auto" onClick={(e) => e.currentTarget.hidePopover()}>
+              {rest.map(entry)}
+            </ul>
+          </>
+        )}
+      </nav>
+      <FocusDock locale={locale} />
     </>
   );
 }
