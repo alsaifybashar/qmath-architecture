@@ -15,6 +15,7 @@ export type ProfileDetailType = Extract<
   | 'user.erasure.finalized'
   | 'user.export.requested'
   | 'user.export.ready'
+  | 'user.inactivity.warned'
 >;
 
 /**
