@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, postInternal, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
-import { COURSE, lessonWithExercise, LIMITS_TOPIC, see, signUp } from './journey.js';
+import { COURSE, exerciseInSet, lessonWithExercise, LIMITS_TOPIC, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -117,7 +117,7 @@ test.describe('the island of the week (ADR-0059)', () => {
     await page.goto('/en/island');
     await see(page.getByRole('main')).toContainText('Temporarily unavailable');
     await page.goto(`/en/practice/${COURSE}/${LIMITS_TOPIC}`);
-    const exercise = page.getByRole('region', { name: /^Exercise \d+$/ }).filter({ hasText: 'What is' });
+    const exercise = await exerciseInSet(page, 'What is');
     await exercise.getByRole('radio', { name: '0', exact: true }).check();
     await exercise.getByRole('button', { name: 'Check answer' }).click();
     await see(exercise.getByText('Correct · 1 / 1 points', { exact: true })).toBeVisible();

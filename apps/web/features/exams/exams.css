@@ -270,7 +270,7 @@
 /* An edge where a formula goes on. A phone shows no scrollbar, and two options can differ only at the end. */
 .qm-exam-choices > li,
 .qm-exam-chosen,
-.qm-exam-questions .qm-exam-option > span {
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option > span {
   background:
     linear-gradient(to right, var(--qm-exam-face, var(--qm-bg)) 50%, transparent) left / 2rem 100% no-repeat local,
     linear-gradient(to left, var(--qm-exam-face, var(--qm-bg)) 50%, transparent) right / 2rem 100% no-repeat local,
@@ -280,7 +280,7 @@
 
 /* A matrix is a little wider than its box says. Without the room it scrolls, and is one more Tab stop. */
 .qm-exam-chosen,
-.qm-exam-questions .qm-exam-option > span {
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option > span {
   padding-inline-end: var(--qm-space-1);
 }
 
@@ -368,7 +368,7 @@
   stroke: var(--qm-accent);
 }
 
-.qm-exam-questions fieldset {
+:is(.qm-exam-questions, .qm-exercise) fieldset {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
   gap: var(--qm-space-4);
@@ -376,11 +376,11 @@
   border: 0;
 }
 
-.qm-exam-questions fieldset:has(.katex) {
+:is(.qm-exam-questions, .qm-exercise) fieldset:has(.katex) {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.qm-exam-questions legend,
+:is(.qm-exam-questions, .qm-exercise) legend,
 .qm-exam-answer label,
 .qm-exam-help {
   padding: 0;
@@ -388,11 +388,11 @@
   font-size: var(--qm-text-sm);
 }
 
-.qm-exam-questions legend {
+:is(.qm-exam-questions, .qm-exercise) legend {
   margin-bottom: var(--qm-space-2);
 }
 
-.qm-exam-questions .qm-exam-option {
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option {
   display: flex;
   gap: var(--qm-space-3);
   align-items: center;
@@ -409,25 +409,25 @@
   cursor: pointer;
 }
 
-.qm-exam-questions .qm-exam-option:hover {
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option:hover {
   --qm-exam-face: var(--qm-surface);
   background: var(--qm-exam-face);
 }
 
-.qm-exam-questions .qm-exam-option:has(:checked) {
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option:has(:checked) {
   border-color: var(--qm-primary);
   --qm-exam-face: color-mix(in srgb, var(--qm-primary) 12%, var(--qm-bg));
   background: var(--qm-exam-face);
   box-shadow: 0 4px 0 var(--qm-primary);
 }
 
-.qm-exam-questions .qm-exam-option > span {
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option > span {
   min-width: 0;
   overflow: auto hidden;
   overflow-wrap: anywhere;
 }
 
-.qm-exam-questions .qm-exam-option input {
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option input {
   flex: none;
   width: 1.25rem;
   height: 1.25rem;

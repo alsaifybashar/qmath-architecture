@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
+import { Pip } from '../../components/mascot/pip';
 import type { Locale } from '../../i18n/config';
 import type { ApiResult, Problem } from '../exams/api';
 import { exerciseMessages, problemText } from '../exercises/messages';
@@ -11,6 +12,7 @@ import { catalogPath, courseHref, coursesHref, isCatalog, practiceHref } from '.
 import { useBundle } from '../lessons/use-bundle';
 import { useTopicLessons, type TopicLesson } from '../search/topic-lessons';
 import { practiceMessages } from './messages';
+import { StateScreen } from '../exams/state-screen';
 import { clearOthers, loadSaved, newSet, openSet, save, type PracticeSet } from './practice-set';
 import { SetExercises } from './set-exercises';
 
@@ -63,7 +65,7 @@ export function PracticeView({ locale, owner, courseId, topicId }: Props) {
   const topic = topicId === undefined ? undefined : name;
   const lessons = useTopicLessons(locale, set?.ok === true && topic !== undefined)(courseId, topic);
   return (
-    <div className="qm-panel">
+    <div className="qm-set">
       <h2 ref={heading} tabIndex={-1}>
         {[course, name].filter(Boolean).join(': ') || exerciseMessages(locale).heading}
       </h2>
@@ -78,12 +80,11 @@ export function SetProblem({ locale, problem, onRetry }: { locale: Locale; probl
   const e = useSaleMessages(exerciseMessages(locale));
   if (problem.status === 401) return <SignInPrompt locale={locale} />;
   return (
-    <div role="alert" className="qm-notice">
-      <p>{problemText(e, locale, problem, m.loadFailed)}</p>
-      <button type="button" onClick={onRetry}>
+    <StateScreen role="alert" pose="sad" text={problemText(e, locale, problem, m.loadFailed)}>
+      <button type="button" className="qm-button" onClick={onRetry}>
         {m.retry}
       </button>
-    </div>
+    </StateScreen>
   );
 }
 
@@ -101,41 +102,43 @@ export function PracticeBody({ locale, owner, courseId, topicId, unlisted = fals
   if (set === undefined) return <p role="status">{exerciseMessages(locale).loading}</p>;
   if (!set.ok) return <SetProblem {...{ locale, onRetry }} problem={set.problem} />;
   const { exercises, saved } = set.body;
+  const empty = exercises.length === 0;
   return (
     <>
       {saved.repeats ? (
-        <div className="qm-notice">
-          <p role="status">{exercises.length === 0 ? m.nothingNew : topicId === undefined ? m.onlyRepeats : m.onlyRepeatsTopic}</p>
+        <div className={empty ? 'qm-exam-state' : 'qm-notice'}>
+          {empty ? <Pip size={96} /> : null}
+          <p role="status">{empty ? m.nothingNew : topicId === undefined ? m.onlyRepeats : m.onlyRepeatsTopic}</p>
           <p className="qm-actions">
-            <a className="qm-button qm-to-lesson" href={lessons[0]?.href ?? (unlisted ? coursesHref(locale) : courseHref(locale, courseId))}>
+            <a className={`qm-button qm-to-lesson${empty ? '' : ' qm-button-secondary'}`} href={lessons[0]?.href ?? (unlisted ? coursesHref(locale) : courseHref(locale, courseId))}>
               {lessons[0] ? m.toLesson : m.toCourse}
             </a>
             {topicId === undefined || unlisted ? null : <a href={practiceHref(locale, courseId)}>{m.toWholeCourse}</a>}
           </p>
         </div>
-      ) : (
-        <p>{m.intro}</p>
-      )}
-      {exercises.length === 0 ? null : (
-        <>
-          <SetExercises locale={locale} set={set.body} savedAs={[owner, courseId, topicId]} />
-          <p className="qm-actions">
-            <button type="button" onClick={onNew}>
-              {m.newSet}
-            </button>
-          </p>
-          {/* Below everything to press, because the links arrive after the exercises. */}
-          {saved.repeats || lessons.length === 0 ? null : (
-            <p className="qm-actions qm-read-about">
-              <span>{m.readAbout}</span>
-              {lessons.slice(0, SHOWN_LESSONS).map((l) => (
-                <a key={l.href} href={l.href}>
-                  {l.title}
-                </a>
-              ))}
-            </p>
+      ) : null}
+      {empty ? null : (
+        <SetExercises locale={locale} set={set.body} savedAs={[owner, courseId, topicId]}>
+          {(finished) => (
+            <div className="qm-set-foot">
+              <button type="button" className={finished ? 'qm-button' : undefined} onClick={onNew}>
+                {m.newSet}
+              </button>
+              {saved.repeats ? null : <p>{m.intro}</p>}
+              {/* Below everything to press, because the links arrive after the exercises. */}
+              {saved.repeats || lessons.length === 0 ? null : (
+                <p className="qm-actions qm-read-about">
+                  <span>{m.readAbout}</span>
+                  {lessons.slice(0, SHOWN_LESSONS).map((l) => (
+                    <a key={l.href} href={l.href}>
+                      {l.title}
+                    </a>
+                  ))}
+                </p>
+              )}
+            </div>
           )}
-        </>
+        </SetExercises>
       )}
     </>
   );

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Pip } from '../../components/mascot/pip';
 import type { Locale } from '../../i18n/config';
 import { topicsById } from '../dashboard/api';
 import { dashboardMessages } from '../dashboard/messages';
@@ -50,7 +51,7 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
     </a>
   );
   return (
-    <div className="qm-panel">
+    <div className="qm-set">
       <h2 ref={heading} tabIndex={-1}>
         {e.heading}
       </h2>
@@ -59,33 +60,36 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
       ) : !set.ok ? (
         <SetProblem locale={locale} problem={set.problem} onRetry={() => reload(load.fresh)} />
       ) : set.body.exercises.length === 0 ? (
-        <div role="status" className="qm-notice">
+        <div role="status" className="qm-exam-state">
+          <Pip pose="wave" size={96} />
           <p>{m.nothingDue}</p>
-          <p className="qm-actions">{toDashboard}</p>
+          {toDashboard}
         </div>
       ) : (
-        <>
-          <p>{m.reviewIntro}</p>
-          <SetExercises
-            locale={locale}
-            set={set.body}
-            savedAs={[owner, REVIEW, undefined]}
-            due={set.body.saved.due.map((t, i) => ({
-              courseId: t.courseId,
-              title: topics?.get(t.topicId)?.title,
-              name: topics?.get(t.topicId)?.title ?? dashboardMessages(locale).topic(i + 1),
-              href: practiceHref(locale, t.courseId, t.topicId),
-              exerciseIds: t.exerciseIds,
-            }))}
-          >
-            <p className="qm-actions">
-              {toDashboard}
-              <button type="button" onClick={() => reload(true)}>
-                {m.moreReview}
-              </button>
-            </p>
-          </SetExercises>
-        </>
+        <SetExercises
+          locale={locale}
+          set={set.body}
+          savedAs={[owner, REVIEW, undefined]}
+          due={set.body.saved.due.map((t, i) => ({
+            courseId: t.courseId,
+            title: topics?.get(t.topicId)?.title,
+            name: topics?.get(t.topicId)?.title ?? dashboardMessages(locale).topic(i + 1),
+            href: practiceHref(locale, t.courseId, t.topicId),
+            exerciseIds: t.exerciseIds,
+          }))}
+        >
+          {(finished) => (
+            <div className="qm-set-foot">
+              <p className="qm-actions" hidden={!finished}>
+                {toDashboard}
+                <button type="button" onClick={() => reload(true)}>
+                  {m.moreReview}
+                </button>
+              </p>
+              <p>{m.reviewIntro}</p>
+            </div>
+          )}
+        </SetExercises>
       )}
     </div>
   );
