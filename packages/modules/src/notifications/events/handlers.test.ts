@@ -42,6 +42,7 @@ describe('handles exactly the detail-types on notifications_events (events.md §
     expect(Object.keys(notificationsEventHandlers({ notify: async () => undefined, writeExportPart: async () => undefined })).sort()).toEqual(
       [
         'user.created', 'user.updated', 'user.consent.changed', 'user.suspended', 'user.deletion.requested', 'user.deletion.cancelled', 'user.export.ready',
+        'user.inactivity.warned',
         'planner.reminder.due', 'study.streak.at-risk', 'exam.graded', 'achievement.unlocked', 'city.level.changed',
         'recommendation.updated', 'ai.quota.exceeded', 'ai.spend.threshold.crossed', 'subscription.changed', 'payment.failed',
         'refund.issued', 'user.deleted', 'user.export.requested', 'config.deployed',
@@ -62,6 +63,7 @@ describe('notifications', () => {
     ['user.created', null],
     ['user.suspended', null],
     ['user.export.ready', null],
+    ['user.inactivity.warned', null],
     ['ai.quota.exceeded', null],
   ] as const)('%s goes to the dispatcher for the student, gated by %s', async (type, kind) => {
     const { tx, calls } = recorder();

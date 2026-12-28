@@ -18,6 +18,7 @@ const USER_EVENTS = [
   'user.erasure.finalized',
   'user.export.requested',
   'user.export.ready',
+  'user.inactivity.warned',
 ] as const satisfies readonly DetailType[];
 
 const GDPR_PART_EVENTS = ['gdpr.erasure.completed', 'gdpr.export.part.ready'] as const satisfies readonly DetailType[];
@@ -151,6 +152,7 @@ export const MODULE_EVENT_MATRIX = {
       'user.deletion.requested',
       'user.deletion.cancelled',
       'user.export.ready',
+      'user.inactivity.warned',
       'planner.reminder.due',
       'study.streak.at-risk',
       'exam.graded',

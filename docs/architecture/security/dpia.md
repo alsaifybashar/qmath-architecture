@@ -54,7 +54,7 @@ From README §11.5, enforced as described in [`retention.md`](../../operations/r
 
 | Data | Period | Enforcement |
 |---|---|---|
-| Account and profile | Account lifetime; inactive 24 months → warning → erasure | Erasure flow. The date of last activity is recorded at sign-in and token refresh, at most once a day. The inactivity job is not built: accepted for launch with a dated task within 6 months (D-07) |
+| Account and profile | Account lifetime; inactive 24 months → warning → erasure | Erasure flow. The date of last activity is recorded at sign-in and token refresh, at most once a day. The daily `profile-inactivity` job warns, and starts the erasure 30 days later if the account stays inactive; it skips suspended accounts (open question). Activity counts from `last_active_at` or the Auth last sign-in (D-07, PRF-03b) |
 | Learning data (with lesson notes and bookmarks), learner profile, planner, islands, focus sessions, daily goal; the old city until its tables are dropped | Account lifetime (completed planner items 12 months) | Erasure handlers; module retention jobs |
 | Reminder pause / cancellation of an erasure request (IDs and times only) | Until the erasure or its cancellation / 35 days | Erasure and cancellation handlers; `planner-retention` |
 | Raw analytics and device signals | 30 days | `analytics-retention` |
@@ -99,7 +99,7 @@ Likelihood and severity are after the listed measures. STRIDE IDs refer to [`str
 | R-04 | A leaked module database URL exposes that module's student data | Secrets only in Vercel; never in Preview for prod; rotation through RB-04 (DB-01, D-18) | Low | High |
 | R-05 | A leaked Storage S3 key exposes exports and exam artifacts | Server-side only; rotation through RB-04 (ST-02, SE-08) | Low | High |
 | R-06 | Profiling of minors leads to unfair or opaque treatment | Recommendations only suggest practice; no grade or access decision depends on them; transparency notice | Low | Medium |
-| R-07 | Data kept longer than needed | Retention jobs tested in CI; erasure across all modules with a ledger; exports expire after 7 days | Low (inactivity job missing, D-07) | Medium |
+| R-07 | Data kept longer than needed | Retention jobs tested in CI; erasure across all modules with a ledger; exports expire after 7 days | Low (inactivity job built; suspended accounts left alone) | Medium |
 | R-08 | Erasure not completed, or undone by a restore | Choreographed erasure with a tracker and 72 h alert; ledger in S3 replayed after every restore (RB-05) | Low once the AWS audit bucket exists | Medium |
 | R-09 | Personal data in logs, events or error reports | Events carry IDs only; logs redacted; Sentry without default PII (ED-02) | Low | Medium |
 | R-10 | Data leaves the EU | Functions and database in the EU; only static, non-personal files on the global CDN; no Bedrock at launch | Low | Medium |
@@ -117,7 +117,7 @@ The user (as PO) decided the launch scope, D-03, D-04 and D-18 (accept, with the
 | D-04 | No managed WAF rule set (gap G3) | Vercel Firewall rate-limit rules exist and are recorded | 10k students |
 | D-13 | No external penetration test before launch (ADR-0051) | Compensating controls: the STRIDE pass, the security review, the Firewall rules | Before billing or the tutor launches, or at 1,000 registered students, whichever is first |
 | D-18 | Each module database URL is full-power for its module: whoever holds it can act as any student of that module (prelaunch C-05) | The URLs are secrets in Vercel only, scoped to Production for prod, and rotated through RB-04 | If an assessment finds a server-side injection path: fund narrower login roles |
-| D-07 | Inactivity erasure not built at launch | A dated task to build it within 6 months; the first inactivity erasure would fall 24 months after sign-up | 6 months after launch |
+| D-07 | Inactivity erasure was not built at launch | Built (PRF-03b): `profile-inactivity`. The first inactivity erasure falls 24 months after the activity date was first recorded. Open: what to do with suspended accounts | Done |
 | D-09 | Sentry and PostHog retention | 30 days each. Accepted by the user on 2026-12-20; **the DPO still has to confirm it** (§8) | — |
 | D-12 | CSP is report-only at first | Enforced in prod after one week of clean reports on dev | Launch + 1 week |
 | D-14 | The tutor is untested against Bedrock | The tutor stays off | Before the tutor launches |

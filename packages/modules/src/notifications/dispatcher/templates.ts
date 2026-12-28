@@ -11,6 +11,7 @@ export type NotifiedType =
   | 'user.deletion.requested'
   | 'user.deletion.cancelled'
   | 'user.export.ready'
+  | 'user.inactivity.warned'
   | 'planner.reminder.due'
   | 'study.streak.at-risk'
   | 'exam.graded'
@@ -94,6 +95,19 @@ export const templates: Templates = {
     inbox: 'product',
     email: true,
   }),
+  'user.inactivity.warned': (d) => {
+    const day = stockholmDay(d.erasureStartsAt);
+    return {
+      title: { en: 'Sign in to keep your Formla account', sv: 'Logga in för att behålla ditt Formla-konto' },
+      body: {
+        en: `You have not used Formla for 24 months. If you do not sign in before ${day}, we start deleting your account and your data.`,
+        sv: `Du har inte använt Formla på 24 månader. Om du inte loggar in före ${day} börjar vi radera ditt konto och dina data.`,
+      },
+      inbox: 'product',
+      link: '/courses',
+      email: true,
+    };
+  },
   'planner.reminder.due': (d) => {
     const at = dates(d.dueAt);
     const digest = d.kind === 'digest';

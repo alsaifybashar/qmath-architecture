@@ -1,6 +1,7 @@
 import { assertPublishable } from '@qmath/events';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
+import { GDPR_PARTICIPANT_MODULES } from '@qmath/contracts/events';
 import { createModuleDb } from '../../src/db.js';
 import { checkTrackers, s3ExportStore, type TrackerAlert } from '../../src/profile/gdpr-orchestrator/index.js';
 
@@ -30,6 +31,91 @@ describe.skipIf(url === undefined)('erasure-execute against Postgres', () => {
     } finally {
       await client.query('rollback');
       await client.end();
+    }
+  });
+});
+
+describe.skipIf(url === undefined)('profile-inactivity against Postgres', () => {
+  it('warns first, then starts the erasure with envelopes that pass the publisher contract', async () => {
+    const client = new pg.Client({ connectionString: url });
+    await client.connect();
+    const warned = '01JTESTVSER1NACT1VE000000A';
+    const due = '01JTESTVSER1NACT1VE000000B';
+    try {
+      await client.query('begin');
+      await client.query(`insert into profile.identity_map (auth_user_id, user_id) values
+        ('00000000-0000-4000-8000-00000000ac01', $1), ('00000000-0000-4000-8000-00000000ac02', $2)`, [warned, due]);
+      await client.query(`insert into profile.users (user_id, last_active_at, inactivity_warned_at) values
+        ($1, now() - interval '25 months', null), ($2, now() - interval '25 months', now() - interval '31 days')`, [warned, due]);
+      await client.query('select profile.inactivity_sweep()');
+      const out = async (type: string, user: string) =>
+        (await client.query<{ envelope: unknown }>(
+          `select envelope from profile.outbox where detail_type = $1 and envelope -> 'data' ->> 'userId' = $2`, [type, user])).rows;
+      expect(assertPublishable('profile', (await out('user.inactivity.warned', warned))[0]?.envelope).data).toMatchObject({ userId: warned });
+      const request = assertPublishable('profile', (await out('user.deletion.requested', due))[0]?.envelope);
+      expect(request.data).toMatchObject({ userId: due, requestedBy: 'admin' });
+      const { rows } = await client.query<{ participants: string[] }>(`select participants from profile.dsr where user_id = $1`, [due]);
+      expect(rows[0]?.participants).toEqual([...GDPR_PARTICIPANT_MODULES]);
+    } finally {
+      await client.query('rollback');
+      await client.end();
+    }
+  });
+});
+
+describe.skipIf(url === undefined)('profile-inactivity and a request in flight', () => {
+  it('leaves an account alone while a student request or admin approval holds its lock', async () => {
+    const sweeper = new pg.Client({ connectionString: url });
+    const other = new pg.Client({ connectionString: url });
+    await Promise.all([sweeper.connect(), other.connect()]);
+    const uid = '01JTESTVSER1NACT1VE000000C';
+    try {
+      await sweeper.query('begin');
+      await sweeper.query(`insert into profile.identity_map (auth_user_id, user_id) values ('00000000-0000-4000-8000-00000000ac03', $1)`, [uid]);
+      await sweeper.query(`insert into profile.users (user_id, last_active_at, inactivity_warned_at) values ($1, now() - interval '25 months', now() - interval '31 days')`, [uid]);
+      // The row is not committed, so a second session cannot lock it by user; it takes the same advisory lock the routes take.
+      await other.query('begin');
+      await other.query(`select pg_advisory_xact_lock(hashtextextended('profile-dsr:' || $1, 0))`, [uid]);
+      expect((await sweeper.query<{ erasures: number }>('select * from profile.inactivity_sweep()')).rows[0]?.erasures).toBe(0);
+      await other.query('rollback');
+      expect((await sweeper.query<{ erasures: number }>('select * from profile.inactivity_sweep()')).rows[0]?.erasures).toBe(1);
+    } finally {
+      await other.query('rollback').catch(() => undefined);
+      await sweeper.query('rollback');
+      await Promise.all([sweeper.end(), other.end()]);
+    }
+  });
+});
+
+describe.skipIf(url === undefined)('profile-inactivity and a sign-in in flight', () => {
+  it('skips an account whose Auth row is locked, without waiting, and erases it on the next run', async () => {
+    const owner = new pg.Client({ connectionString: url });
+    const other = new pg.Client({ connectionString: url });
+    await Promise.all([owner.connect(), other.connect()]);
+    const uid = '01JTESTVSER1NACT1VE000000D';
+    let authId: string | undefined;
+    const erasure = async () => (await owner.query(`select 1 from profile.dsr where user_id = $1`, [uid])).rowCount;
+    try {
+      authId = (await owner.query<{ id: string }>(`insert into auth.users (id, email) values (gen_random_uuid(), 'inactivity-lock@example.invalid') returning id`)).rows[0]?.id;
+      await owner.query(`insert into profile.identity_map (auth_user_id, user_id) values ($1, $2)`, [authId, uid]);
+      await owner.query(`insert into profile.users (user_id, last_active_at, inactivity_warned_at) values ($1, now() - interval '25 months', now() - interval '31 days')`, [uid]);
+      await owner.query(`set statement_timeout = '10s'`);
+      await other.query('begin');
+      await other.query('select 1 from auth.users where id = $1 for update', [authId]);
+      await owner.query('select * from profile.inactivity_sweep()');
+      expect(await erasure()).toBe(0);
+      await other.query('rollback');
+      await owner.query('select * from profile.inactivity_sweep()');
+      expect(await erasure()).toBe(1);
+    } finally {
+      await other.query('rollback').catch(() => undefined);
+      await owner.query('reset statement_timeout');
+      await owner.query(`delete from profile.outbox where envelope -> 'data' ->> 'userId' = $1`, [uid]);
+      await owner.query(`delete from profile.dsr where user_id = $1`, [uid]);
+      await owner.query(`delete from profile.users where user_id = $1`, [uid]);
+      await owner.query(`delete from profile.identity_map where user_id = $1`, [uid]);
+      if (authId) await owner.query(`delete from auth.users where id = $1`, [authId]);
+      await Promise.all([owner.end(), other.end()]);
     }
   });
 });

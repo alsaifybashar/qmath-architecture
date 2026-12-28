@@ -80,6 +80,7 @@ export const eventFixtures: { readonly [K in DetailType]: EventDetail<K> } = {
     userId: USER,
     expiresAt: '2026-12-08T10:00:00Z',
   }),
+  'user.inactivity.warned': detail(42, 'profile-inactivity', { userId: USER, erasureStartsAt: '2026-12-31T10:00:00Z' }),
   'content.published': detail(14, 'content-publisher', {
     itemType: 'lesson',
     itemId: 'les_01JF9A0003',
