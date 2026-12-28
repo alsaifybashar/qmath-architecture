@@ -26,8 +26,21 @@
   color: var(--qm-muted);
 }
 
-.qm-exam-list button {
+.qm-exam-list .qm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
   margin-top: auto;
+}
+
+.qm-exam-practice {
+  display: inline-block;
+  margin-inline-start: 0.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--qm-hairline);
+  border-radius: 999px;
+  color: var(--qm-muted);
+  font-size: 0.8125rem;
 }
 
 .qm-exam-history {

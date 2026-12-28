@@ -12,6 +12,16 @@ export interface ExamMessages {
   start: string;
   starting: string;
   confirmStart: (title: string, minutes: number) => string;
+  /** The second start button: the same timed attempt, with the student's weak topics first. It is practice, not an exam result. */
+  practice: string;
+  confirmPractice: (title: string, minutes: number) => string;
+  /** On the history row of a practice attempt. */
+  practiceLabel: string;
+  /** Shown on the attempt when the weak topics could not be read in time. */
+  practiceNormalDraw: string;
+  /** One line on the attempt and the result of a practice attempt. */
+  practiceNote: string;
+  practiceResultHeading: string;
   yourExams: string;
   /** Shown for an attempt whose exam is no longer listed. */
   unlistedExam: string;
@@ -131,6 +141,12 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     start: 'Start exam',
     starting: 'Starting…',
     confirmStart: (title, n) => `Start “${title}”? The clock starts at once and cannot be paused. You have ${n} min.`,
+    practice: 'Practise my weak topics',
+    confirmPractice: (title, n) => `Practise “${title}”? Questions on your weak topics come first, if you have any. The clock starts at once and cannot be paused. You have ${n} min. This is practice: it does not count in your exam result.`,
+    practiceLabel: 'Practice',
+    practiceNote: 'Practice: does not count in your exam result',
+    practiceResultHeading: 'Practice result',
+    practiceNormalDraw: 'We could not read your weak topics just now, so these questions are drawn as in the normal exam. This is still practice and does not count in your exam result.',
     yourExams: 'Your exams',
     unlistedExam: 'Exam',
     startedAt: (when) => `Started ${when}`,
@@ -234,6 +250,12 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     start: 'Starta provet',
     starting: 'Startar…',
     confirmStart: (title, n) => `Starta ”${title}”? Tiden börjar genast och kan inte pausas. Du har ${n} min på dig.`,
+    practice: 'Öva på mina svaga områden',
+    confirmPractice: (title, n) => `Öva på ”${title}”? Frågor på dina svaga områden kommer först, om du har några. Tiden börjar genast och kan inte pausas. Du har ${n} min på dig. Det här är övning: det räknas inte i ditt provresultat.`,
+    practiceLabel: 'Övning',
+    practiceNote: 'Övning: räknas inte i ditt provresultat',
+    practiceResultHeading: 'Övningsresultat',
+    practiceNormalDraw: 'Vi kunde inte läsa dina svaga områden just nu, så frågorna är dragna som i det vanliga provet. Det är fortfarande övning och räknas inte i ditt provresultat.',
     yourExams: 'Dina prov',
     unlistedExam: 'Prov',
     startedAt: (when) => `Påbörjat ${when}`,

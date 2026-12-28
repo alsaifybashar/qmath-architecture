@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import { clearAllLocal, clearLocal, drainSaves, loadLocal, notSavedReason, saveLocal, toAnswer, toDraft } from './answers';
 import type { ApiResult } from './api';
-import { call, forgetKeyOn, idempotencyKey } from './api';
+import { call, forgetKeyOn, idempotencyKey, rememberNormalDraw } from './api';
 import { endsAt, formatClock, POLL_LIMIT_MS, pollDelay, secondsLeft } from './clock';
 import { confirmText, examMessages, problemText } from './messages';
 
@@ -171,6 +171,8 @@ describe('idempotencyKey', () => {
     forgetKeyOn('start:T', { status: 0 }, storage);
     expect(idempotencyKey('start:T', storage)).toBe(first);
     forgetKeyOn('start:T', { status: 403, code: 'TIER_REQUIRED' }, storage);
+    const blocked = { setItem: () => { throw new Error('blocked'); } };
+    expect(() => rememberNormalDraw('A', blocked)).not.toThrow();
     expect(idempotencyKey('start:T', storage)).not.toBe(first);
   });
 });

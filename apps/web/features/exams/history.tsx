@@ -20,8 +20,9 @@ export function Attempts({ items, titles, locale, m, ref }: { ref?: Ref<HTMLULis
         return (
           <li key={a.attemptId}>
             <strong>{title}</strong>
+            {a.mode === 'adaptive' ? <span className="qm-exam-practice">{m.practiceLabel}</span> : null}
             <time dateTime={a.startedAt}>{started}</time>
-            <a href={`/${locale}/exams/${encodeURIComponent(a.attemptId)}${a.status === 'ACTIVE' ? '' : '/result'}`} aria-label={`${label}: ${title}, ${started}`}>
+            <a href={`/${locale}/exams/${encodeURIComponent(a.attemptId)}${a.status === 'ACTIVE' ? '' : '/result'}`} aria-label={`${label}: ${title}, ${a.mode === 'adaptive' ? `${m.practiceLabel}, ` : ''}${started}`}>
               {label}
             </a>
           </li>

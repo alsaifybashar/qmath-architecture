@@ -248,6 +248,12 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
   return (
     <>
       {back}
+      {r.mode === 'adaptive' ? (
+        <>
+          <h2>{m.practiceResultHeading}</h2>
+          <p>{m.practiceNote}</p>
+        </>
+      ) : null}
       <UnsentAnswers attemptId={attemptId} items={r.items} m={m} />
       {/* A maximum of 0 means that nothing could be graded: no total, and not a fail either. */}
       {r.score !== undefined && r.maxScore ? (

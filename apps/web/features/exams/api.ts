@@ -65,10 +65,20 @@ export function forgetKeyOn(scope: string, problem: Problem, storage: Pick<Stora
   if (problem.status >= 400 && problem.status < 500) storage?.removeItem(`qm:idem:${scope}`);
 }
 
+/** Tells the attempt page that the weak topics were not read. Blocked storage must never stop the student from reaching the running exam. */
+export function rememberNormalDraw(attemptId: string, storage: Pick<Storage, 'setItem'> | undefined = globalThis.sessionStorage): void {
+  try {
+    storage?.setItem(`qm:practice-normal:${attemptId}`, '1');
+  } catch {
+    /* no notice */
+  }
+}
+
 export const examsApi = {
   templates: () => call<{ items: ExamTemplate[] }>('/exam-templates'),
-  start: (templateId: string, key: string) =>
-    call<Schemas['ExamStarted']>('/exams', { method: 'POST', headers: { 'idempotency-key': key }, body: JSON.stringify({ templateId, mode: 'timed' }) }),
+  /** `adaptive` is practice on the weak topics. */
+  start: (templateId: string, key: string, mode: 'timed' | 'adaptive' = 'timed') =>
+    call<Schemas['ExamStarted']>('/exams', { method: 'POST', headers: { 'idempotency-key': key }, body: JSON.stringify({ templateId, mode }) }),
   attempts: (cursor?: string) => call<ExamPage>(`/exams?limit=5${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`),
   state: (attemptId: string) => call<ExamState>(`/exams/${encodeURIComponent(attemptId)}`),
   save: (attemptId: string, questionId: string, answer: unknown, typedAgoMs: number) =>

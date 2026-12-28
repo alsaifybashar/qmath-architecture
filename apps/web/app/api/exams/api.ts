@@ -4,6 +4,8 @@ import { MaintenanceChecker, createIdempotencyRunner } from '@qmath/server';
 import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/modules';
 // Relative path until @qmath/modules exports ./exams (its package.json is outside this task).
 import { createExamsApi } from '../../../../../packages/modules/dist/exams/index.js';
+import { createWeakTopics } from '@qmath/modules/adaptive/weak-topics';
+import { reportExamsError } from '@qmath/modules/exams/ops';
 import { httpSymbolicGrader } from '@qmath/modules/exams/symbolic';
 import type { ExamsApi } from '../../../../../packages/modules/dist/exams/index.js';
 import { route } from '../../../../../packages/server/dist/next/index.js';
@@ -21,6 +23,9 @@ export function examsApi(): ExamsApi {
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'exams') }),
     verifyToken: createTokenVerifier({ supabaseUrl }),
     grader: httpSymbolicGrader({ url: process.env['GRADER_URL'] ?? '', secret: process.env['GRADER_SECRET'] ?? '' }),
+    // On adaptive's own role: exams never reads the adaptive schema (README §4.3).
+    weakTopics: createWeakTopics(createModuleDb('adaptive')).weakTopicIds,
+    onError: reportExamsError,
     accessToken: async (request) =>
       bearerToken(request.headers.get('authorization')) ?? (await sessionAccessToken(createSessionClient(await cookies()))),
     configured: () =>

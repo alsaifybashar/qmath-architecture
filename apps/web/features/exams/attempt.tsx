@@ -174,8 +174,19 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   const [session] = useState(() => createAttemptSession(attemptId, () => window.location.assign(`/${locale}/exams/${encodeURIComponent(attemptId)}/result`)));
   const { loaded, end, drafts, onServer, replaced, sync, locked, submitProblem } = useSyncExternalStore(session.subscribe, session.view, session.view);
   const [left, setLeft] = useState<number>();
+  const [normalDraw, setNormalDraw] = useState(false);
 
   useReloadOnRestore();
+  useEffect(() => {
+    // Set by the start page; read once. shortcut: lost on another device, until the server stores it (needs a column).
+    try {
+      const key = `qm:practice-normal:${attemptId}`;
+      setNormalDraw(sessionStorage.getItem(key) === '1');
+      sessionStorage.removeItem(key);
+    } catch {
+      /* storage is blocked: no notice */
+    }
+  }, [attemptId]);
   const loading = useRef(false);
   useEffect(() => {
     if (loading.current) return;
@@ -217,6 +228,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     );
   }
   const { questions } = loaded.body;
+  const practice = loaded.body.mode === 'adaptive';
   const noteOn = ({ questionId, type }: ExamQuestion) => {
     const reason = session.reasonFor(questionId);
     if (reason === undefined) return undefined;
@@ -246,6 +258,8 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
         <ExamClock left={left ?? 0} opened={loaded.body.remainingSec} m={m} />
         <p role="status">{left !== 0 ? status : unconfirmed > 0 ? m.timeUpUnconfirmed(unconfirmed) : m.timeUp}</p>
       </div>
+      {practice ? <p>{m.practiceNote}</p> : null}
+      <p role="status" className={normalDraw ? 'qm-notice' : undefined}>{normalDraw ? m.practiceNormalDraw : ''}</p>
       {submitProblem === undefined ? null : (
         <div role="alert" className="qm-notice">
           <p>{problemText(m, locale, submitProblem)}</p>

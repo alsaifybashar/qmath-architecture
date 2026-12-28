@@ -329,7 +329,10 @@ export interface components {
             questionId: components["schemas"]["Id"];
             status: components["schemas"]["ItemStatus"];
         };
-        /** @enum {string} */
+        /**
+         * @description adaptive is practice on the weak topics: the same timed attempt with the questions of the topics under mastery 0.4 first. It has no pass mark and never counts in an exam result.
+         * @enum {string}
+         */
         ExamMode: "timed" | "adaptive";
         ExamPage: {
             items: components["schemas"]["ExamSummary"][];
@@ -348,6 +351,7 @@ export interface components {
             gradingStatus: components["schemas"]["GradingStatus"];
             items: components["schemas"]["ExamResultItem"][];
             maxScore?: number;
+            mode?: components["schemas"]["ExamMode"];
             passed?: boolean;
             score?: number;
         };
@@ -386,6 +390,8 @@ export interface components {
             attemptId: components["schemas"]["Id"];
             deadline: components["schemas"]["Timestamp"];
             questions: components["schemas"]["ExamQuestion"][];
+            /** @description Only for mode adaptive (practice): true when the weak topics could not be read in time and the normal draw was used. */
+            weakTopicsUnavailable?: boolean;
         };
         ExamState: {
             /** @description Saved answers keyed by questionId. */
@@ -394,6 +400,7 @@ export interface components {
             };
             attemptId: components["schemas"]["Id"];
             deadline: components["schemas"]["Timestamp"];
+            mode?: components["schemas"]["ExamMode"];
             questions: components["schemas"]["ExamQuestion"][];
             /** @description Computed from the server clock. */
             remainingSec: number;
