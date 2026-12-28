@@ -166,8 +166,8 @@ Every module follows one pattern: a schema with its tables, route handlers under
 - **Identity:** `profile.identity_map(auth_user_id → user_id)` is the only place that handles the Supabase auth user ID. The custom access-token hook `profile.access_token_hook` reads it and adds `qm:uid`, `qm:tenant`, `qm:roles` and `qm:tier` (UI hint only). If no mapping exists, the hook creates it (ULID) idempotently, with the `users` row; its locale is the sign-up page's when the user metadata says exactly `en`, else `sv`. At every sign-in and token refresh (hourly while signed in) it also moves `users.last_active_at` forward, at most once per UTC day; a failed activity write never blocks the token. **On any error the hook fails and no token is issued** (ADR-0028 intent).
 - **Tables:** `identity_map`, `users`, `consent_log` (append-only), `dsr` (export and erasure trackers), `outbox`, `processed_events`, `tombstones`.
 - **Routes:** `/api/profile/v1/me`, `/me/consent`, `/me/exports`, `/me/erasure/{id}`, `/health` (api.md §4.1). Sign-up, sign-in, MFA and password reset use Supabase Auth directly.
-- **Events.** Out: `user.created`, `user.updated`, `user.consent.changed`, `user.suspended`/`user.reinstated`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.erasure.finalized`, `user.export.requested`, `user.export.ready`. In: `subscription.changed`, `gdpr.erasure.completed`, `gdpr.export.part.ready`.
-- **Jobs:** `gdpr-tracker-check` hourly; `erasure-execute` hourly (fires erasures whose 7-day grace has ended).
+- **Events.** Out: `user.created`, `user.updated`, `user.consent.changed`, `user.suspended`/`user.reinstated`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.erasure.finalized`, `user.export.requested`, `user.export.ready`, `user.inactivity.warned`. In: `subscription.changed`, `gdpr.erasure.completed`, `gdpr.export.part.ready`.
+- **Jobs:** `gdpr-tracker-check` hourly; `erasure-execute` hourly (fires erasures whose 7-day grace has ended); `profile-inactivity` daily (warns accounts inactive for 24 months and, 30 days later, starts their erasure; suspended accounts are left alone).
 - **Failure behaviour:** if Postgres is down, sign-in and token refresh fail (accepted: no student feature works without it); lessons still render. If Supabase Auth is down, existing sessions continue until token expiry (1 h).
 - **SRS:** FR-AUTH-01..04, PRV-01, PRV-05, C-01, C-04, C-09.
 
@@ -358,6 +358,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 | `ai-spend-snapshot` | hourly | Σ pools, threshold events |
 | `gdpr-tracker-check` | hourly | Alert on trackers pending > 72 h; day-20 alert on the 30-day deadline |
 | `erasure-execute` | hourly | Start erasures whose 7-day grace has ended |
+| `profile-inactivity` | 03:10 | Warn accounts inactive for 24 months; start the erasure 30 days after an unanswered warning (§11.5) |
 | `analytics-daily-aggregate` | 02:15 | Build curated and aggregate tables |
 | `offsite-backup` | 02:30 | GitHub Actions: `pg_dump` → S3 eu-north-1 (§12.2) |
 | `audit-export` | 02:45 | Copy new audit rows to the Object Lock bucket |
@@ -456,7 +457,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 
 | Data | Retention |
 |---|---|
-| Account and profile | Account lifetime. Inactive for 24 months → warning → erasure |
+| Account and profile | Account lifetime. Inactive for 24 months → warning → 30 days later, if still inactive, the erasure flow with its 7-day grace (`profile-inactivity`, [contracts/events.md §6.1](contracts/events.md)). Any sign-in or activity after the warning cancels it |
 | Learning profile, lesson progress, notes and bookmarks in lessons (also when the lesson is unpublished), exam attempts and feedback, planner, islands, focus sessions, daily goal; the old city until its tables are dropped | Account lifetime (completed planner items 12 months) |
 | Reminder pause / cancellation of an erasure request (IDs and times only) | Until the erasure or its cancellation / 35 days |
 | Tutor Q&A text (scrubbed) | 180 days |

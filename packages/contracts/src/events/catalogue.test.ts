@@ -29,6 +29,7 @@ const SPEC_DETAIL_TYPES = [
   'user.export.requested',
   'gdpr.export.part.ready',
   'user.export.ready',
+  'user.inactivity.warned',
   'content.published',
   'content.unpublished',
   'lesson.completed',

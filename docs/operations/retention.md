@@ -10,7 +10,7 @@ This page shows how each period in the README retention schedule ([README §11.5
 
 | Data | Period | Enforced by | Checked by |
 |---|---|---|---|
-| Account and profile | Account lifetime; inactive 24 months → warning → erasure | Erasure ([README §11.4](../architecture/README.md#114-gdpr-rights-adr-0019-adr-0029-intent)). **No inactivity job** (gap 1) | `todo` in schedule.test.sql |
+| Account and profile | Account lifetime; inactive 24 months → warning → erasure | `profile-inactivity` (03:10, `profile.inactivity_sweep`): warns an account with `last_active_at` over 24 months old (`user.inactivity.warned`, one email and one inbox message), clears the warning when the student has been active since, and 30 days after the warning starts the normal erasure ([README §11.4](../architecture/README.md#114-gdpr-rights-adr-0019-adr-0029-intent)) with its 7-day grace. `last_active_at` moves at sign-in and token refresh, at most once per UTC day; a sign-in that Auth recorded (`auth.users.last_sign_in_at`) also counts as activity, in case that write failed. Suspended accounts are skipped (open question) | schedule.test.sql; `profile/inactivity.test.sql` |
 | Learning profile, exam attempts and feedback, planner, islands, focus sessions, daily goal; the old city until its tables are dropped | Account lifetime | Erasure handlers. `adaptive-`, `exams-`, `planner-` and `gamification-retention` delete what is left for tombstoned users | schedule.test.sql (jobs scheduled); module tests |
 | Completed planner items | 12 months | `planner-retention` (04:30) | schedule.test.sql |
 | Planner: cancellation of an erasure request (`planner.erasure_cancellations`) | 35 days after the cancellation | `planner-retention` (04:30) | `planner/reminder_pauses.test.sql` |
@@ -57,7 +57,7 @@ If a plan's retention cannot be lowered to 30 days, record the actual value here
 
 These were found by XCT-02 and are not fixed in it.
 
-1. **Inactive accounts.** Nothing updates `profile.users.last_active_at` after sign-up, and no job reads it for inactivity. Build the activity update before any inactivity job, or every student is warned and erased 24 months after sign-up.
+1. **Inactive accounts.** The sweep scans `profile.users` once a day without an index on `last_active_at`, which is fine at launch scale; the first thing to add when the table grows is a partial index on `last_active_at where status = 'active' and inactivity_warned_at is null`. A dead-lettered or bounced warning does not stop the erasure: before the 30 days end, support should check `notifications_events_dlq` for `user.inactivity.warned`. Closed by PRF-03b: the `profile-inactivity` job warns, then starts the erasure 30 days later if the account stays inactive (table above). Support can cancel a started erasure; if the account is still inactive, the next daily run warns it again.
 2. **GDPR exports.** Closed by D-05: the `gdpr-exports` job assembles, expires and deletes exports, and erasure deletes a user's export objects (table above). A tracker whose parts never all arrive is alerted by `gdpr-tracker-check` after 72 h, and after 7 days its parts are deleted and it is `FAILED`. Finished trackers go after 100 days (`profile-retention`).
 3. **PostHog** stores consented UX analytics, but README §11.5 gives it no retention period.
 
