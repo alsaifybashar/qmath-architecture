@@ -376,7 +376,7 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       const exam = (n: number, day: string, score: number, final: boolean, perTopic: unknown) =>
         owner.query(
           `insert into adaptive.exam_summaries (attempt_id, user_id, course_id, template_id, score, max_score, passed, final, graded_at, per_topic)
-           values ($1, $2, $3, $4, $5, 10, $5 >= 5, $6, $7, $8::jsonb)`,
+           values ($1, $2, $3, $4, $5::numeric, 10, $5::numeric >= 5, $6, $7, $8::jsonb)`,
           [id(500 + n), a.uid, COURSE, id(550), score, final, `${day}T10:00:00Z`, perTopic === null ? null : JSON.stringify(perTopic)],
         );
       const topic = (topicId: string, score: number, max: number) => ({ topicId, score, max });
