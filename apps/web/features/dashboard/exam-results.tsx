@@ -7,11 +7,6 @@ import type { DashboardMessages } from './messages';
 const CHART = { width: 600, height: 160 } as const;
 const percent = (x: number) => Math.round(x * 100);
 
-/**
- * The last final exam results on the same fixed 0–100 % scale as `Progress`, and the topics that cost most points, as plain
- * links to practise: no grade, no rank. Nothing without a result. One result is a sentence, not a chart. A topic the catalogue
- * does not list is left out, and one without exercises (as in `Topics`) is named without a link.
- */
 export function ExamResults({ results, lost, topics, open, locale, m }: { results: Dashboard['examResults']; lost: Dashboard['examTopics']; topics: Topics | undefined; open: readonly string[] | undefined; locale: Locale; m: DashboardMessages }) {
   const last = results?.[results.length - 1];
   const first = results?.[0];
@@ -35,11 +30,11 @@ export function ExamResults({ results, lost, topics, open, locale, m }: { result
       {results.length > 1 ? (
         <>
           <div className="qm-dash-chart">
-            <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img" aria-label={m.examsLabel(results.length, date(first.date), date(last.date), percent(first.share), percent(last.share), last.passed)}>
+            <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img" aria-label={m.examsLabel(results.length, date(first.date), date(last.date))}>
               <path d={[0, 0.5, 1].map((y) => `M0 ${y * CHART.height}H${CHART.width}`).join('')} className="qm-dash-grid" />
               <polyline points={line} className="qm-dash-line" />
               {results.map((r, i) => (
-                <circle key={`${r.date}-${i}`} cx={points[i]?.[0]} cy={points[i]?.[1]} r="6" className="qm-dash-end" data-passed={r.passed}>
+                <circle key={`${r.date}-${i}`} cx={points[i]?.[0]} cy={points[i]?.[1]} r="7" className="qm-dash-end" data-passed={r.passed}>
                   <title>{`${date(r.date)}: ${percent(r.share)} %, ${r.passed ? m.passed : m.notPassed}`}</title>
                 </circle>
               ))}
@@ -55,6 +50,11 @@ export function ExamResults({ results, lost, topics, open, locale, m }: { result
             </div>
           </div>
           <p className="qm-dash-unit">{m.examsKey}</p>
+          <ul className="qm-dash-sr" aria-label={m.examsList}>
+            {results.map((r, i) => (
+              <li key={`${r.date}-${i}`}>{`${date(r.date)}: ${percent(r.share)} %, ${r.passed ? m.passed : m.notPassed}`}</li>
+            ))}
+          </ul>
         </>
       ) : null}
       {practise.length > 0 ? (
@@ -62,15 +62,17 @@ export function ExamResults({ results, lost, topics, open, locale, m }: { result
           <h3>{m.practiseHeading}</h3>
           <ul className="qm-dash-topics">
             {practise.map((t) => (
-              <li key={t.topicId}>{t.href ? <a href={t.href}>{t.title}</a> : <span>{t.title}</span>}</li>
+              <li key={t.topicId}>{t.href ? <a href={t.href}>{t.title}</a> : <>{t.title} <span className="qm-dash-unit">({m.noExercisesYet})</span></>}</li>
             ))}
           </ul>
+          {practise.some((t) => t.href) ? null : (
+            <p>
+              <a className="qm-dash-mistakes" href={mistakesHref(locale)}>
+                {m.toMistakes}
+              </a>
+            </p>
+          )}
         </>
-      ) : null}
-      {(lost?.length ?? 0) > 0 && !practise.some((t) => t.href) ? (
-        <p>
-          <a href={mistakesHref(locale)}>{m.toMistakes}</a>
-        </p>
       ) : null}
     </section>
   );

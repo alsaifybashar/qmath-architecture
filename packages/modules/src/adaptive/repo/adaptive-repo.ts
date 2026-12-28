@@ -120,7 +120,6 @@ export async function dashboardSummary(
 const EXAMS_SHOWN = 10;
 const TOPICS_SHOWN = 3;
 
-/** The student's last final exam results, newest first, and the topics that lost most points over them (only exams stored with their topics count). */
 export async function examResults(
   tx: Sql,
   userId: string,

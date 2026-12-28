@@ -158,7 +158,6 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
           ...strengthsAndWeaknesses(topics.map(toMastery)),
           studyHabits: studyHabits(habits),
           streak: { current: summary?.current_streak ?? 0, longest: summary?.longest_streak ?? 0 },
-          // Oldest first, as the chart reads. Absent without a final result.
           ...(exams.results.length === 0
             ? {}
             : {

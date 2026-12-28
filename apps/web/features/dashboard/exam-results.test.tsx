@@ -25,7 +25,7 @@ describe('ExamResults', () => {
   it.each(LOCALES)('names the chart in words, with the weakest topic first as a link to its practice (%s)', (locale) => {
     const m = dashboardMessages(locale);
     const doc = new DOMParser().parseFromString(html(locale, results, [{ topicId: 'T2', lostPoints: 5 }, { topicId: 'T1', lostPoints: 2 }, { topicId: 'GONE', lostPoints: 1 }]), 'text/html');
-    expect(doc.querySelector('svg')?.getAttribute('aria-label')).toMatch(/2 .*40 % .*80 %/);
+    expect(doc.querySelector('svg')?.getAttribute('aria-label')).toMatch(/^2 /);
     expect(doc.querySelector('h3')?.textContent).toBe(m.practiseHeading);
     // Real links in the order of the points lost; an unknown topic is left out.
     expect([...doc.querySelectorAll('a')].map((a) => `${a.textContent} ${a.getAttribute('href')}`)).toEqual([`Integrals /${locale}/practice/C/T2`, `Limits /${locale}/practice/C/T1`]);
@@ -37,7 +37,9 @@ describe('ExamResults', () => {
     const m = dashboardMessages(locale);
     const doc = new DOMParser().parseFromString(html(locale, results.toReversed(), []), 'text/html');
     expect(doc.querySelector('p')?.textContent).toBe(`40 ${m.examLatest(false)}`);
-    expect(doc.querySelector('svg')?.getAttribute('aria-label')).toContain(m.notPassed);
+    // One line for every result, for a screen reader; the label of the chart stays short.
+    expect([...doc.querySelectorAll('.qm-dash-sr li')].map((li) => li.textContent)).toEqual([expect.stringContaining(`80 %, ${m.passed}`), expect.stringContaining(`40 %, ${m.notPassed}`)]);
+    expect(doc.querySelector('.qm-dash-sr')?.getAttribute('aria-label')).toBe(m.examsList);
     expect(doc.body.textContent).toContain(m.examsKey);
   });
 
@@ -51,7 +53,7 @@ describe('ExamResults', () => {
   it('names a topic without exercises without a link, unless a recommendation opens one; with no link at all it points to the mistakes', () => {
     const lost = [{ topicId: 'T3', lostPoints: 2 }];
     const plain = new DOMParser().parseFromString(html('en', results, lost), 'text/html');
-    expect(plain.querySelector('ul')?.textContent).toBe('Series');
+    expect(plain.querySelector('.qm-dash-topics')?.textContent).toBe('Series (no exercises yet)');
     expect([...plain.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/en/mistakes']);
     const opened = new DOMParser().parseFromString(html('en', results, lost, ['T3']), 'text/html');
     expect([...opened.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/en/practice/C/T3']);

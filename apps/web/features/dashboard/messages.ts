@@ -23,8 +23,10 @@ export interface DashboardMessages {
   examsHeading: string;
   /** After the number: "% in your latest exam, not passed". */
   examLatest: (passed: boolean) => string;
-  examsLabel: (count: number, first: string, last: string, from: number, to: number, passed: boolean) => string;
+  examsLabel: (count: number, first: string, last: string) => string;
   examsKey: string;
+  examsList: string;
+  noExercisesYet: string;
   passed: string;
   notPassed: string;
   practiseHeading: string;
@@ -67,11 +69,13 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     noProgress: 'This chart is updated overnight. It appears the day after you start studying.',
     examsHeading: 'Exam results',
     examLatest: (ok) => `% in your latest exam, ${ok ? 'passed' : 'not passed'}`,
-    examsLabel: (n, a, b, from, to, ok) => `${n} exam results from ${a} to ${b}: ${from} % to ${to} %, the latest ${ok ? 'passed' : 'not passed'}`,
+    examsLabel: (n, a, b) => `${n} exam results from ${a} to ${b}, listed below`,
+    examsList: 'All exam results',
+    noExercisesYet: 'no exercises yet',
     examsKey: 'Filled dot: passed. Hollow ring: not passed.',
     passed: 'passed',
     notPassed: 'not passed',
-    practiseHeading: 'Topics that cost most points in your exams',
+    practiseHeading: 'Practise the topics that cost most points',
     strengths: 'Strengths',
     weaknesses: 'To work on',
     toMistakes: 'Go through my mistakes',
@@ -108,11 +112,13 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     noProgress: 'Diagrammet uppdateras under natten. Det visas dagen efter att du har börjat plugga.',
     examsHeading: 'Provresultat',
     examLatest: (ok) => `% på ditt senaste prov, ${ok ? 'godkänt' : 'ej godkänt'}`,
-    examsLabel: (n, a, b, from, to, ok) => `${n} provresultat från ${a} till ${b}: ${from} % till ${to} %, det senaste ${ok ? 'godkänt' : 'ej godkänt'}`,
+    examsLabel: (n, a, b) => `${n} provresultat från ${a} till ${b}, listade nedan`,
+    examsList: 'Alla provresultat',
+    noExercisesYet: 'inga uppgifter än',
     examsKey: 'Fylld prick: godkänt. Ihålig ring: ej godkänt.',
     passed: 'godkänt',
     notPassed: 'ej godkänt',
-    practiseHeading: 'Ämnen som kostade flest poäng på proven',
+    practiseHeading: 'Öva på ämnena som kostade flest poäng',
     strengths: 'Styrkor',
     weaknesses: 'Att öva på',
     toMistakes: 'Gå igenom mina misstag',
