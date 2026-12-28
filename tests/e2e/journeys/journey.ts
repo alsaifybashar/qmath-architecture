@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { buildClientConfig, s3ClientConfigPublisher } from '@qmath/modules/admin';
 import { postInternal, pump, SETTLE, WEB_URL, type Stack } from '../support/stack.js';
 
@@ -309,4 +309,14 @@ export async function disableTutor(stack: Stack): Promise<() => Promise<void>> {
     throw error;
   }
   return restore;
+}
+
+/** A set shows one exercise at a time: goes on until the one with `text` is on screen. */
+export async function exerciseInSet(page: Page, text: string): Promise<Locator> {
+  const shown = page.getByRole('region', { name: /^Exercise \d+$/ });
+  await see(shown).toHaveCount(1);
+  const wanted = shown.filter({ hasText: text });
+  for (let i = 0; i < 5 && (await wanted.count()) === 0; i++) await page.getByRole('button', { name: /^(Skip|Continue)$/ }).click();
+  await see(wanted).toBeVisible();
+  return wanted;
 }

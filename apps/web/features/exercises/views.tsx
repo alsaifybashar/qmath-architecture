@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState, type FocusEvent, type FormEvent, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { useSeenSeconds } from './seen';
+import { Pip, type Pose } from '../../components/mascot/pip';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
@@ -75,9 +76,35 @@ interface ItemProps {
   /** Asks again for the grade each time it changes, when the answer has none. */
   askAgain?: number;
   onShown?: (shown: Shown) => void;
+  /** In a set, where one exercise is on screen at a time: the button that leads on. */
+  next?: { text: string; go: () => void } | undefined;
 }
 
-export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, ready = true, first, askAgain = 0, onShown }: ItemProps) {
+/** How a result looks. The words come from `resultLine`. */
+const LOOKS: Record<'right' | 'wrong' | 'unread' | 'waiting' | 'ungraded', { pose: Pose; icon: ReactNode }> = {
+  right: { pose: 'cheer', icon: <TickIcon /> },
+  wrong: { pose: 'sad', icon: <CrossIcon /> },
+  unread: { pose: 'sad', icon: <Sign d="M7.4 7.8a2.7 2.7 0 1 1 3.8 2.5c-.8.4-1.2.8-1.2 1.7M10 14.2v.6" /> },
+  waiting: { pose: 'idle', icon: <Sign d="M10 5.4V10l3 1.8" /> },
+  ungraded: { pose: 'idle', icon: <Sign d="M10 5.4v5.4M10 13.9v.6" /> },
+};
+
+function lookOf({ status, correct }: Shown): keyof typeof LOOKS {
+  if (isGrading(status)) return 'waiting';
+  if (status === 'GRADED') return correct ? 'right' : 'wrong';
+  return status === 'UNDETERMINED' ? 'unread' : 'ungraded';
+}
+
+function Sign({ d }: { d: string }) {
+  return (
+    <svg className="qm-mark" aria-hidden="true" viewBox="0 0 20 20" fill="none">
+      <circle cx="10" cy="10" r="9.2" fill="var(--qm-accent)" />
+      <path d={d} stroke="var(--qm-accent-text)" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, ready = true, first, askAgain = 0, onShown, next }: ItemProps) {
   const e = examMessages(locale);
   // The unsent answer is kept on this device, so a reload loses nothing (README §9).
   const { id: owner, since = 0 } = student ?? {};
@@ -120,7 +147,14 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const solution = useRef<HTMLHeadingElement>(null);
   // The focus is on "Show the solution", or that was pressed: Safari gives a pressed button no focus.
   const onShow = useRef(false);
-  const pressed = useRef<Element>(null);
+  const pressed = useRef<HTMLButtonElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const feedback = useRef<HTMLDivElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  /** The student pressed "Try again", so "Check answer" is back for the same answer too. */
+  const [again, setAgain] = useState(false);
+  /** Counts the results that came while the student waited for them. */
+  const [arrived, setArrived] = useState(0);
   useEffect(() => () => polling.current?.abort(), []);
 
   useEffect(() => {
@@ -259,11 +293,24 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     if (!unreadable(d)) setExplain(false);
   }
 
+  // "Check answer" has gone. A phone closes its keyboard, which would hide the result. Safari gives a pressed button no focus.
+  useEffect(() => {
+    const at = document.activeElement;
+    if (arrived > 0 && (at?.contains(form.current) || form.current?.contains(at))) (actions.current?.querySelector<HTMLElement>('.qm-button') ?? feedback.current)?.focus();
+  }, [arrived]);
+
+  useEffect(() => {
+    if (again) form.current?.querySelector<HTMLElement>('input:checked, input, textarea')?.focus();
+  }, [again]);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (check.busy) return;
     const answer = toAnswer(exercise.type, draft);
     if (answer === undefined) return setExplain(unreadable(draft));
     answered.current = true;
+    const typedBefore = typed.current;
+    setAgain(false);
     polling.current?.abort();
     stopAsking();
     setCheck({ busy: true });
@@ -282,6 +329,8 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     keep.current(draft, true);
     const shown = shownOf(submitted);
     setCheck({ shown });
+    // Not when the student is typing the next answer already.
+    if (typed.current === typedBefore) setArrived((n) => n + 1);
     onShown?.(shown);
     if (shown.correct) right.current?.();
     if (shown.attemptId !== undefined && isGrading(shown.status)) follow(shown.attemptId);
@@ -317,11 +366,24 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
 
   /** Drops the second press of a double click when the button of the first has gone: something else is in its place. */
   function ignoreSecond(event: MouseEvent) {
-    if (event.detail > 1 && pressed.current?.isConnected === false) {
+    if (event.detail > 1 && (pressed.current?.isConnected === false || pressed.current?.hidden)) {
       event.preventDefault();
       event.stopPropagation();
     } else if (event.type === 'click') pressed.current = (event.target as Element).closest('button');
   }
+
+  /** A held Enter would send the answer again and again, or press what takes the focus next. In a text it makes lines. */
+  function ignoreHeld(event: KeyboardEvent) {
+    if (event.repeat && event.key === 'Enter' && !(event.target instanceof HTMLTextAreaElement)) event.preventDefault();
+  }
+
+  const look = shown && lookOf(shown);
+  // The grader's own "Correct." or "Not correct." (exams/domain/grading.ts) would say the line above it again.
+  const bare = shown?.feedback === `${shown?.correct ? m.correct : m.incorrect}.`;
+  // Nothing new to check: the result and what to do next take the place of "Check answer".
+  const settled = shown !== undefined && !again && (isEmpty(draft) || draft === sent.current);
+  const canRetry = settled && !isGrading(shown.status) && (shown.status === 'NOT_GRADED' || !opensAtOnce(exercise, shown));
+  const retryFirst = canRetry && !open;
 
   const rejected = problem?.status === 400 || problem?.status === 413;
   // AnswerInput shows the refusal under a text field only; for options it is shown below with the other notices.
@@ -330,7 +392,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   const id = `exercise-${exercise.exerciseId}`;
   return (
     <li>
-      <section ref={shownAs} aria-labelledby={id} className="qm-exercise" onMouseDownCapture={ignoreSecond} onClickCapture={ignoreSecond}>
+      <section ref={shownAs} aria-labelledby={id} className="qm-exercise" data-result={settled ? look : undefined} onMouseDownCapture={ignoreSecond} onClickCapture={ignoreSecond} onKeyDownCapture={ignoreHeld}>
         <h3 id={id}>{m.exercise(n)}</h3>
         <div ref={text} tabIndex={-1} className="qm-exercise-text">
           {waiting ? null : <Markdown text={question?.stem ?? exercise.stem} />}
@@ -347,7 +409,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
         ) : null}
         {waiting ? null : <Hints hints={hints} opened={opened} newest={newest} onOpen={() => setOpened((n) => n + 1)} m={m} />}
         {waiting ? null : (
-        <form onSubmit={(event) => void submit(event)} onBlur={() => setExplain(unreadable(draft))}>
+        <form ref={form} onSubmit={(event) => void submit(event)} onBlur={() => setExplain(unreadable(draft))}>
           <AnswerInput
             q={{ ...exercise, questionId: exercise.exerciseId }}
             draft={draft}
@@ -357,40 +419,69 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
             announceNote
             m={{ ...e, rejected: m.rejected }}
           />
-          <button type="submit" disabled={check.busy || (toAnswer(exercise.type, draft) === undefined && !unreadable(draft))}>
+          <button type="submit" hidden={settled} aria-disabled={check.busy} disabled={!check.busy && (toAnswer(exercise.type, draft) === undefined && !unreadable(draft))}>
             {m.check}
           </button>
         </form>
         )}
-        <div aria-live={check.resumed ? 'off' : 'polite'}>
-          {check.busy ? <p>{m.checking}</p> : null}
-          {check.changed ? <p className="qm-notice">{m.changed}</p> : null}
-          {problem && !fieldRejected ? <p className="qm-notice">{rejected ? m.rejected : problemText(m, locale, problem, m.checkFailed)}</p> : null}
-          {shown ? (
-            <p className="qm-exercise-result">
-              {shown.status === 'GRADED' ? shown.correct ? <TickIcon /> : <CrossIcon /> : null}
-              <strong>{resultLine(m, e, shown)}</strong>
-            </p>
-          ) : null}
-          {stillGradingId !== undefined ? (
-            <p>
-              {e.gradingGaveUp}{' '}
-              <button type="button" onClick={() => follow(stillGradingId)}>
-                {e.refresh}
-              </button>
-            </p>
-          ) : null}
-          {shown?.feedback ? <Markdown text={shown.feedback} /> : null}
-          {closed ? <p>{shown && isGrading(shown.status) ? m.whileGrading : m.lookFirst}</p> : null}
+        <div ref={feedback} tabIndex={-1} aria-live={check.resumed ? 'off' : 'polite'} className="qm-exercise-feedback" data-result={check.busy ? 'waiting' : look}>
+          {look ? <Pip pose={LOOKS[look].pose} size={64} /> : null}
+          <div>
+            {check.busy ? <p>{m.checking}</p> : null}
+            {check.changed ? <p className="qm-notice">{m.changed}</p> : null}
+            {problem && !fieldRejected ? <p className="qm-notice">{rejected ? m.rejected : problemText(m, locale, problem, m.checkFailed)}</p> : null}
+            {shown && look ? (
+              <p className="qm-exercise-result">
+                {LOOKS[look].icon}
+                <strong>{resultLine(m, e, shown)}</strong>
+              </p>
+            ) : null}
+            {stillGradingId !== undefined ? (
+              <p>
+                {e.gradingGaveUp}{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    feedback.current?.focus({ preventScroll: true });
+                    follow(stillGradingId);
+                  }}
+                >
+                  {e.refresh}
+                </button>
+              </p>
+            ) : null}
+            {shown?.feedback && !bare ? <Markdown text={shown.feedback} /> : null}
+            {closed ? <p>{shown && isGrading(shown.status) ? m.whileGrading : m.lookFirst}</p> : null}
+          </div>
         </div>
-        {draw !== undefined && !check.busy && (shown ? !isGrading(shown.status) : draw === first?.draw) ? (
-          <div className="qm-new-numbers">
+        {/* "Show the solution" is outside the live region, where a set takes a button for "Refresh". */}
+        <div ref={actions} className="qm-actions qm-exercise-actions">
+          {canRetry ? (
+            <button type="button" className={retryFirst ? 'qm-button' : undefined} onClick={() => setAgain(true)}>
+              {e.retry}
+            </button>
+          ) : null}
+          {closed ? (
+            <button type="button" onFocus={trackShow} onBlur={trackShow} onClick={show}>
+              {e.showSolution}
+            </button>
+          ) : null}
+          {draw !== undefined && !check.busy && (shown ? !isGrading(shown.status) : draw === first?.draw) ? (
             <button type="button" aria-disabled={drawing.busy} onClick={() => void (drawing.busy || newNumbers())}>
               {m.newNumbers}
             </button>
-            <p role="status">{drawing.problem ? problemText(m, locale, drawing.problem, m.newNumbersFailed) : null}</p>
-          </div>
-        ) : null}
+          ) : null}
+          {next ? (
+            <button key="next" type="button" className={settled && !retryFirst ? 'qm-button' : undefined} onClick={next.go}>
+              {next.text}
+            </button>
+          ) : null}
+        </div>
+        {waiting ? null : (
+          <p role="status" className="qm-exercise-status">
+            {drawing.problem ? problemText(m, locale, drawing.problem, m.newNumbersFailed) : null}
+          </p>
+        )}
         {shown?.steps && shown.steps.length > 0 ? (
           <table>
             <caption>{e.steps}</caption>
@@ -407,18 +498,14 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
             </tbody>
           </table>
         ) : null}
-        {/* ADR-0047: the step-by-step solution after every attempt. Outside the live region, where a set takes a button for "Refresh". */}
-        {closed ? (
-          <button type="button" onFocus={trackShow} onBlur={trackShow} onClick={show}>
-            {e.showSolution}
-          </button>
-        ) : shown?.solution ? (
-          <>
+        {/* ADR-0058: open at once, or after the button above. */}
+        {open && shown?.solution ? (
+          <div className="qm-exercise-solution">
             <h4 ref={solution} tabIndex={-1}>
               {m.solution}
             </h4>
             <Markdown text={shown.solution} />
-          </>
+          </div>
         ) : null}
       </section>
     </li>

@@ -1,24 +1,33 @@
 .qm-exercises {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
+  gap: var(--qm-space-6);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* The glass look without its blur: the exercise already sits on a panel. */
 .qm-exercise {
-  padding: clamp(1.25rem, 2vw, 1.75rem);
-  border: 1px solid var(--qm-hairline);
+  padding: clamp(1rem, 3.4vw, 2rem);
+  border: 2px solid var(--qm-hairline);
   border-radius: var(--qm-radius-lg);
-  background: var(--qm-glass);
+  background: var(--qm-bg);
   overflow-wrap: break-word;
 }
 
+.qm-exercise [hidden] {
+  display: none;
+}
+
 .qm-exercise h3 {
-  margin: 0;
+  margin: 0 0 var(--qm-space-2);
+  color: var(--qm-muted);
+  font-size: 1.125rem;
+}
+
+.qm-exercise-text {
   font-size: var(--qm-text-lg);
+  font-weight: 600;
 }
 
 .qm-exercise-text > * > :last-child,
@@ -27,22 +36,10 @@
   margin-bottom: 0;
 }
 
-.qm-exercise .qm-new-numbers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--qm-space-3);
-  align-items: center;
-  margin-top: var(--qm-space-3);
-}
-
-.qm-exercise .qm-new-numbers p {
-  margin: 0;
-}
-
 .qm-exercise-hint {
-  margin-top: var(--qm-space-3);
-  padding-left: var(--qm-space-3);
-  border-left: 2px solid var(--qm-hairline);
+  margin-top: var(--qm-space-4);
+  padding-left: var(--qm-space-4);
+  border-left: 4px solid var(--qm-hairline);
 }
 
 .qm-exercise-hint h4 {
@@ -51,7 +48,7 @@
 }
 
 .qm-exercise > button {
-  margin-top: var(--qm-space-3);
+  margin-top: var(--qm-space-4);
 }
 
 .qm-exercise :is(.katex-display, pre) {
@@ -61,18 +58,24 @@
 .qm-exercise form {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--qm-space-3);
-  align-items: flex-end;
-  margin-top: var(--qm-space-4);
+  gap: var(--qm-space-6) var(--qm-space-4);
+  margin-top: var(--qm-space-6);
 }
 
 .qm-exercise form > button {
-  min-height: 3rem;
+  flex: 1 1 100%;
+}
+
+.qm-exercise button[aria-disabled='true']:hover {
+  background: var(--qm-surface);
+  color: var(--qm-muted);
+  filter: none;
 }
 
 .qm-exercise fieldset,
-.qm-exercise .qm-exam-answer:has(textarea) {
+.qm-exercise .qm-exam-answer {
   flex: 1 1 100%;
+  min-width: 0;
 }
 
 .qm-exercise .qm-exam-answer {
@@ -81,36 +84,130 @@
   margin: 0;
 }
 
-.qm-exercise .qm-exam-answer label,
-.qm-exercise .qm-exam-help,
-.qm-exercise legend {
-  color: var(--qm-muted);
-  font-size: var(--qm-text-sm);
+.qm-exercise .qm-exam-answer :is(input, textarea) {
+  font-size: var(--qm-text-lg);
+}
+
+.qm-exercise .qm-exam-answer input {
+  min-height: 4rem;
 }
 
 .qm-exercise .qm-exam-answer [role='alert'] {
   color: var(--qm-bad);
 }
 
-.qm-exercise .qm-exam-option {
-  display: flex;
-  gap: var(--qm-space-3);
-  align-items: center;
-  min-height: 2.75rem;
-  padding: 0;
+/* The answer that was checked. The words are in the feedback below. */
+.qm-exercise[data-result='right'] .qm-exam-option:has(:checked),
+.qm-exercise[data-result='right'] .qm-exam-answer :is(input, textarea) {
+  border-color: var(--qm-good);
+  background: color-mix(in srgb, var(--qm-good) 12%, var(--qm-bg));
 }
 
-.qm-exercise .qm-exam-option input {
+.qm-exercise[data-result='right'] .qm-exam-option:has(:checked) {
+  box-shadow: 0 4px 0 var(--qm-good);
+  accent-color: var(--qm-good);
+}
+
+.qm-exercise[data-result='wrong'] .qm-exam-option:has(:checked),
+.qm-exercise[data-result='wrong'] .qm-exam-answer :is(input, textarea) {
+  border-color: var(--qm-bad);
+  background: color-mix(in srgb, var(--qm-bad) 12%, var(--qm-bg));
+}
+
+.qm-exercise[data-result='wrong'] .qm-exam-option:has(:checked) {
+  box-shadow: 0 4px 0 var(--qm-bad);
+  accent-color: var(--qm-bad);
+}
+
+/* In the page, not over it: it never covers the question, the tabs of a phone or the focus clock. */
+.qm-exercise-feedback[data-result] {
+  --qm-look: var(--qm-accent);
+
+  display: flex;
+  gap: var(--qm-space-4);
+  align-items: center;
+  margin-top: var(--qm-space-6);
+  padding: var(--qm-space-4);
+  border: 2px solid var(--qm-look);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-surface);
+}
+
+.qm-exercise-feedback[data-result='right'] {
+  --qm-look: var(--qm-good);
+}
+
+.qm-exercise-feedback[data-result='wrong'] {
+  --qm-look: var(--qm-bad);
+}
+
+.qm-exercise-feedback > svg {
   flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  margin: 0;
+}
+
+.qm-exercise-feedback > div {
+  min-width: 0;
+}
+
+.qm-exercise-feedback[data-result] > div > :first-child,
+.qm-exercise-feedback > div > div > :first-child {
+  margin-top: 0;
+}
+
+.qm-exercise-feedback > div > :last-child,
+.qm-exercise-feedback > div > div > :last-child {
+  margin-bottom: 0;
 }
 
 .qm-exercise-result {
   display: flex;
   gap: var(--qm-space-2);
   align-items: center;
+  margin-bottom: var(--qm-space-1);
+  color: var(--qm-look);
+  font-size: var(--qm-text-lg);
+  line-height: 1.3;
+}
+
+.qm-exercise-result strong {
+  font-weight: 800;
+}
+
+/* A whole sentence. */
+[data-result='waiting'] > div > .qm-exercise-result {
+  font-size: var(--qm-text-md);
+}
+
+.qm-exercise-actions {
+  margin-top: var(--qm-space-6);
+  row-gap: var(--qm-space-4);
+}
+
+.qm-exercise-actions:empty,
+.qm-exercise-status:empty {
+  display: none;
+}
+
+.qm-exercise-actions > button {
+  flex: 1 1 auto;
+  /* A button that gets the focus stops above the tabs and the focus clock. */
+  scroll-margin-block: 10rem;
+}
+
+.qm-exercise-actions > .qm-button {
+  order: -1;
+  flex-basis: 100%;
+}
+
+.qm-exercise-solution {
+  margin-top: var(--qm-space-6);
+  padding-top: var(--qm-space-4);
+  border-top: 2px solid var(--qm-hairline);
+}
+
+.qm-exercise-solution h4 {
+  margin: 0;
+  font-size: 1.125rem;
 }
 
 .qm-exercise table {
@@ -125,7 +222,7 @@
 
 .qm-exercise :is(th, td) {
   padding: var(--qm-space-2) var(--qm-space-4) var(--qm-space-2) 0;
-  border-top: 1px solid var(--qm-hairline);
+  border-top: 2px solid var(--qm-hairline);
   text-align: left;
   vertical-align: top;
   font-weight: 400;
@@ -162,11 +259,5 @@
 
   .qm-exercise .qm-exam-answer > [role='alert'] {
     grid-area: 4 / 1 / auto / span 2;
-  }
-}
-
-@media (max-width: 39.99rem) {
-  .qm-exercise .qm-exam-answer {
-    flex: 1 1 100%;
   }
 }

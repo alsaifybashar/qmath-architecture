@@ -331,7 +331,7 @@
   stroke: var(--qm-accent);
 }
 
-.qm-exam-questions fieldset {
+:is(.qm-exam-questions, .qm-exercise) fieldset {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
   gap: var(--qm-space-4);
@@ -339,7 +339,7 @@
   border: 0;
 }
 
-.qm-exam-questions legend,
+:is(.qm-exam-questions, .qm-exercise) legend,
 .qm-exam-answer label,
 .qm-exam-help {
   padding: 0;
@@ -347,11 +347,11 @@
   font-size: var(--qm-text-sm);
 }
 
-.qm-exam-questions legend {
+:is(.qm-exam-questions, .qm-exercise) legend {
   margin-bottom: var(--qm-space-2);
 }
 
-.qm-exam-questions .qm-exam-option {
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option {
   display: flex;
   gap: var(--qm-space-3);
   align-items: center;
@@ -368,23 +368,23 @@
   cursor: pointer;
 }
 
-.qm-exam-questions .qm-exam-option:hover {
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option:hover {
   background: var(--qm-surface);
 }
 
-.qm-exam-questions .qm-exam-option:has(:checked) {
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option:has(:checked) {
   border-color: var(--qm-primary);
   background: color-mix(in srgb, var(--qm-primary) 12%, var(--qm-bg));
   box-shadow: 0 4px 0 var(--qm-primary);
 }
 
-.qm-exam-questions .qm-exam-option > span {
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option > span {
   min-width: 0;
   overflow: auto hidden;
   overflow-wrap: anywhere;
 }
 
-.qm-exam-questions .qm-exam-option input {
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-option input {
   flex: none;
   width: 1.25rem;
   height: 1.25rem;

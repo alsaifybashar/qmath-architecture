@@ -149,7 +149,7 @@ describe('the exercises of a review', () => {
     localStorage.clear();
     await reload();
     expect(text()).toContain(m.nothingDue);
-    expect(document.querySelector('.qm-notice a')?.getAttribute('href')).toBe('/en/dashboard');
+    expect(document.querySelector('.qm-exam-state a')?.getAttribute('href')).toBe('/en/dashboard');
   });
 
   it('keeps the set and its results over a reload in the middle, and takes the exercises of yesterday last', async () => {

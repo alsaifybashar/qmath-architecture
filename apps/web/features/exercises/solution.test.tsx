@@ -214,6 +214,32 @@ describe('the button', () => {
   });
 });
 
+describe('the focus after a check in a lesson', () => {
+  it.each([
+    ['right', () => right, () => region()],
+    ['wrong', () => wrong, () => button(examMessages('en').retry)],
+    ['pending', () => pending, () => region()],
+  ])('is on the page when the answer is %s, from the button that goes away', async (_, reply, expected) => {
+    await mount();
+    await type('7');
+    submit = reply();
+    button(m.check)?.focus();
+    await click(button(m.check));
+    expect(button(m.check)?.hidden).toBe(true);
+    expect(document.activeElement).toBe(expected());
+  });
+
+  it('is on the feedback when "Refresh" goes away', async () => {
+    await mount();
+    await check(pending);
+    await after(300_000);
+    button(refresh)?.focus();
+    await click(button(refresh));
+    expect(button(refresh)).toBeUndefined();
+    expect(document.activeElement).toBe(region());
+  });
+});
+
 describe('a grade that arrives late', () => {
   it('opens the solution when it is right or there is none, and leaves the focus where the student works', async () => {
     for (const grade of [{ correct: true }, { status: 'NOT_GRADED' }] as Partial<Attempt>[]) {
