@@ -169,10 +169,10 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
     void fetch(`/api${path}/review`, { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => undefined);
   };
 
-  if (review === undefined) return <p role="status">{a.reviewLoading}</p>;
+  if (review === undefined) return <p role="status" className="qm-island-hold">{a.reviewLoading}</p>;
   if (review === 'signedOut') return <SignInPrompt locale={locale} />;
   const toMap = (
-    <a className={step === 2 ? 'qm-button' : undefined} href={mapHref(locale)}>
+    <a className={review === 'unknown' ? 'qm-button qm-button-secondary' : step === 2 ? 'qm-button' : undefined} href={mapHref(locale)}>
       {a.toMap}
     </a>
   );

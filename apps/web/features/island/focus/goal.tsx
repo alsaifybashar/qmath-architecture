@@ -23,7 +23,7 @@ export function DailyGoal({ island, m }: { island: Island; m: IslandMessages }) 
   return (
     <section className="qm-card qm-focus" aria-labelledby="qm-goal">
       <h2 id="qm-goal">{m.goalHeading}</h2>
-      <Choices label={m.goalHeading} values={GOALS} chosen={island.dailyGoal} name={m.goalXp} busy={busy} onChoose={(goal) => void choose(goal)} />
+      <Choices label={m.goalHeading} values={GOALS} chosen={island.dailyGoal} unit="XP" name={m.goalXp} busy={busy} onChoose={(goal) => void choose(goal)} />
       {/* The island takes its goal with the first XP of the week. */}
       <p className="qm-focus-note">{island.xp === 0 ? m.goalNoteNow : m.goalNote}</p>
       <div role="status">{saved === undefined ? null : <p>{saved ? m.goalSaved : m.goalFailed}</p>}</div>

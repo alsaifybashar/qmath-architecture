@@ -1,7 +1,7 @@
 /* The page, and the three cards that the island page can show. */
 .qm-progress {
   display: grid;
-  gap: 1.25rem;
+  gap: var(--qm-space-6);
   align-items: start;
 }
 
@@ -10,7 +10,31 @@
 }
 
 .qm-progress .qm-panel {
-  padding: clamp(1.25rem, 2vw, 1.75rem);
+  padding: clamp(1.25rem, 2vw, 1.5rem);
+}
+
+.qm-progress h2 {
+  font-size: 1.25rem;
+}
+
+/* A part that still loads has the look of the card it becomes. */
+.qm-progress > [role='status'] {
+  display: grid;
+  place-content: center;
+  min-height: 12rem;
+  margin: 0;
+  border: 2px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-surface);
+  color: var(--qm-muted);
+}
+
+.qm-progress-back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+  font-weight: 700;
 }
 
 .qm-progress-sr {
@@ -23,19 +47,32 @@
 }
 
 .qm-progress-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: var(--qm-space-3);
+  margin: 0 0 var(--qm-space-6);
+}
+
+.qm-progress-totals > div {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--qm-space-4) 3rem;
-  margin: 0 0 var(--qm-space-6);
+  gap: 0 var(--qm-space-4);
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--qm-space-3) var(--qm-space-4);
+  border-radius: var(--qm-radius);
+  background: var(--qm-surface);
 }
 
 .qm-progress-totals dt {
   color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+  font-weight: 700;
 }
 
 .qm-progress-totals dd {
   margin: 0;
-  font-size: clamp(2rem, 5vw, 3rem);
+  font-size: 1.75rem;
 }
 
 .qm-progress-switch {
@@ -46,8 +83,10 @@
 }
 
 .qm-progress-switch button[aria-pressed='true'] {
-  background: var(--qm-primary);
-  color: var(--qm-primary-text);
+  border-color: var(--qm-primary);
+  background: var(--qm-surface);
+  box-shadow: none;
+  transform: translateY(4px);
 }
 
 /* Scrolls by itself, so the page never moves sideways. The padding leaves room for the outline of a day. */
@@ -115,7 +154,7 @@
   content: '';
   width: var(--qm-step, 0);
   aspect-ratio: 1;
-  background: color-mix(in srgb, var(--qm-accent) var(--qm-step, 0%), #7a5a3a);
+  background: color-mix(in srgb, var(--qm-accent) var(--qm-step, 0%), var(--qm-muted));
   forced-color-adjust: none;
 }
 
@@ -169,7 +208,9 @@
 }
 
 .qm-progress summary {
-  padding-block: 0.625rem;
+  padding-block: var(--qm-space-3);
+  color: var(--qm-link);
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -190,6 +231,7 @@
 
 /* One set of columns for all topics, as wide as their longest text. */
 .qm-progress-topics {
+  --qm-meter: var(--qm-accent);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--qm-space-4) var(--qm-space-3);
@@ -256,7 +298,7 @@
   height: 2.75rem;
   padding: 2px;
   border-radius: 3px;
-  background: var(--qm-track);
+  background: var(--qm-surface);
   font-size: 0.8125rem;
   line-height: 1.2;
   text-align: center;
@@ -297,7 +339,7 @@
   display: grid;
   place-items: center;
   height: 2rem;
-  border: 1px solid var(--qm-hairline);
+  border: 2px solid var(--qm-hairline);
   border-radius: 3px;
 }
 
@@ -323,13 +365,6 @@
   forced-color-adjust: none;
 }
 
-/* 20 segments do not fit in the short bars of a phone. */
-@media (max-width: 39.99rem) {
-  .qm-progress-topics progress {
-    mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%);
-  }
-}
-
 @media (min-width: 72rem) {
   .qm-progress {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -339,8 +374,11 @@
     grid-column: 1 / -1;
   }
 
-  /* The whole year fits. */
+}
+
+/* The whole year fits. */
+@media (min-width: 80rem) {
   .qm-progress-heat {
-    --qm-day: 14px;
+    --qm-day: 12px;
   }
 }

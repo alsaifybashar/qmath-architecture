@@ -36,6 +36,8 @@ export interface IslandMessages {
   strongMeans: string;
   practise: string;
   readLesson: string;
+  /** Over the next step, in a week with XP. */
+  growHeading: string;
   emptyHeading: string;
   empty: string;
   focusHeading: string;
@@ -115,6 +117,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     strongMeans: 'You are strong in this topic, so the landmark is gold.',
     practise: 'Practise',
     readLesson: 'Read the lesson',
+    growHeading: 'Grow your island',
     emptyHeading: 'A new week, a new island',
     empty: 'You have no XP this week yet. Your first lesson or solved exercise puts a landmark on the island.',
     focusHeading: 'Focus timer',
@@ -189,6 +192,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     strongMeans: 'Du är stark i ämnet, så landmärket är av guld.',
     practise: 'Öva',
     readLesson: 'Läs lektionen',
+    growHeading: 'Få din ö att växa',
     emptyHeading: 'En ny vecka, en ny ö',
     empty: 'Du har inga XP den här veckan än. Din första lektion eller lösta övning ger ön ett landmärke.',
     focusHeading: 'Fokustimer',

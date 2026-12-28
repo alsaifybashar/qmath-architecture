@@ -52,29 +52,47 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* One calm thing to look at while it runs: the clock. */
+.qm-focus-running {
+  --qm-meter: var(--qm-accent);
+  justify-items: stretch;
+  padding-block: var(--qm-space-4);
+  text-align: center;
+}
+
 .qm-focus-choices {
   display: flex;
   gap: var(--qm-space-1);
   width: 100%;
-  max-width: 18rem;
 }
 
 .qm-focus-choices button {
+  display: grid;
   flex: 1;
-  padding-inline: 0;
+  place-content: center;
+  padding: var(--qm-space-1) 0;
+  font-size: var(--qm-text-md);
+  line-height: 1.2;
 }
 
-.qm-focus-choices button[aria-pressed='true'],
-.qm-focus .qm-focus-start {
+.qm-focus-choices small {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Pressed in, with a clear edge. The solid colour is for the start only. */
+.qm-focus-choices button[aria-pressed='true'] {
   border-color: var(--qm-primary);
-  background: var(--qm-primary);
-  color: var(--qm-primary-text);
+  background: var(--qm-surface);
+  box-shadow: none;
+  transform: translateY(4px);
 }
 
-.qm-focus-choices button[aria-pressed='true']:hover,
-.qm-focus .qm-focus-start:hover {
-  background: var(--qm-surface);
-  color: var(--qm-text);
+.qm-focus-start {
+  width: 100%;
 }
 
 /* Over the page, so that nothing on it moves. Below the consent banner. */
@@ -100,10 +118,9 @@
   box-sizing: border-box;
   margin: 0;
   padding: var(--qm-space-2) var(--qm-space-4);
-  border: 1px solid var(--qm-hairline);
+  border: 2px solid var(--qm-border);
   border-radius: var(--qm-radius-lg);
-  background: var(--qm-calm);
-  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 50%);
+  background: var(--qm-bg);
   font-size: var(--qm-text-sm);
 }
 
@@ -140,6 +157,7 @@
   padding: 0;
   border-color: transparent;
   background: none;
+  box-shadow: none;
   font-size: var(--qm-text-lg);
 }
 
@@ -203,6 +221,7 @@
 }
 
 .qm-island-card progress {
+  --qm-meter: var(--qm-accent);
   width: 100%;
 }
 

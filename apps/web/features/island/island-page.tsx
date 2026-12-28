@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import './progress/progress.css';
+import { Pip } from '../../components/mascot/pip';
 import { isAvailable } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
@@ -52,11 +53,11 @@ function WeekProgress({ island, m }: { island: Island; m: IslandMessages }) {
       <span className="qm-island-level" role="img" aria-label={m.level(level)}>
         <span>{level}</span>
       </span>
-      <progress value={top ? xpPerLevel : since} max={xpPerLevel} aria-label={m.levelProgress} />
       <p>
+        <strong>{top ? m.highestLevel(xp) : m.toNextLevel(since, xpPerLevel, level + 1)}</strong>
         <span>{m.daysLeft(daysLeft(weekStart, today.date))}</span>
-        <span>{top ? m.highestLevel(xp) : m.toNextLevel(since, xpPerLevel, level + 1)}</span>
       </p>
+      <progress value={top ? xpPerLevel : since} max={xpPerLevel} aria-label={m.levelProgress} />
     </div>
   );
 }
@@ -96,7 +97,12 @@ export function IslandPage({ locale }: { locale: Locale }) {
 
   if (failure === 'signedOut') return <SignInPrompt locale={locale} />;
   if (!island || !layout) {
-    if (!failure) return <p role="status">{m.loading}</p>;
+    if (!failure)
+      return (
+        <p role="status" className="qm-island-hold">
+          {m.loading}
+        </p>
+      );
     return (
       <div className="qm-notice">
         <p role="status">{m.failed}</p>
@@ -132,8 +138,17 @@ export function IslandPage({ locale }: { locale: Locale }) {
           <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={setChosen} onLevel={setShownLevel} onBroken={onBroken} m={m} />
         )}
         <WeekProgress island={island} m={m} />
+        {/* One next action: the chosen landmark, or the next lesson. That one is only hidden, so it is not looked up again. */}
+        <section className="qm-card qm-island-next" hidden={landmark !== undefined}>
+          {island.xp === 0 ? <Pip pose="wave" size={72} /> : null}
+          <div>
+            <h2>{island.xp === 0 ? m.emptyHeading : m.growHeading}</h2>
+            {island.xp === 0 ? <p>{m.empty}</p> : null}
+            <NextStep catalog={catalog} locale={locale} m={d} />
+          </div>
+        </section>
         {broken || topics.length === 0 ? null : (
-          <div className="qm-panel qm-island-chosen">
+          <div className={landmark ? 'qm-card qm-island-chosen' : 'qm-island-chosen'}>
             <p role="status">
               {landmark ? (
                 <>
@@ -147,13 +162,8 @@ export function IslandPage({ locale }: { locale: Locale }) {
           </div>
         )}
       </div>
-      {/* Cards on both sides of the island; one below the other on a phone. A new card is one more section in either. */}
+      {/* On a wide screen this and the days stand below the island, and the cards of today beside it. */}
       <div className="qm-island-side qm-island-right">
-        <ReviewLink week={island.reviewWeek} locale={locale} />
-        <p className="qm-actions">
-          <a href={mapHref(locale)}>{archiveMessages(locale).mapHeading}</a>
-          <a href={`/${locale}/island/progress`}>{progressMessages(locale).heading}</a>
-        </p>
         {topics.length === 0 ? null : (
           <section className="qm-card">
             <h2>{m.landmarks}</h2>
@@ -178,15 +188,17 @@ export function IslandPage({ locale }: { locale: Locale }) {
             </ul>
           </section>
         )}
+        <ReviewLink week={island.reviewWeek} locale={locale} />
+        <p className="qm-actions qm-island-links">
+          <a className="qm-button qm-button-secondary" href={mapHref(locale)}>
+            {archiveMessages(locale).mapHeading}
+          </a>
+          <a className="qm-button qm-button-secondary" href={`/${locale}/island/progress`}>
+            {progressMessages(locale).heading}
+          </a>
+        </p>
       </div>
-      <div className="qm-island-side">
-        {island.xp === 0 ? (
-          <section className="qm-card">
-            <h2>{m.emptyHeading}</h2>
-            <p>{m.empty}</p>
-            <NextStep catalog={catalog} locale={locale} m={d} />
-          </section>
-        ) : null}
+      <div className="qm-island-side qm-island-today">
         <section className="qm-card">
           <h2>{m.today}</h2>
           <p>{m.todayXp(today.xp, xpPerLevel)}</p>

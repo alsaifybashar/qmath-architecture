@@ -1,14 +1,14 @@
 .qm-map,
 .qm-map-sea {
   display: grid;
-  gap: 1.25rem;
+  gap: var(--qm-space-6);
   align-content: start;
   min-width: 0;
 }
 
 .qm-map-labels span {
   padding: 0 var(--qm-space-2);
-  background: var(--qm-calm);
+  background: var(--qm-bg);
   color: var(--qm-text);
 }
 
@@ -26,8 +26,8 @@
   cursor: pointer;
 }
 
-.qm-map .qm-island-stage {
-  border-radius: var(--qm-radius-lg);
+.qm-map-sea > p {
+  margin: 0;
 }
 
 /* Below the newest island, where the sea ends. */
@@ -38,9 +38,8 @@
 
 .qm-review {
   display: grid;
-  gap: 1.25rem;
+  gap: var(--qm-space-6);
   max-width: 48rem;
-  margin-inline: auto;
 }
 
 .qm-review .qm-card,
@@ -51,7 +50,6 @@
 .qm-review ol {
   display: flex;
   gap: var(--qm-space-3);
-  justify-content: center;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -70,6 +68,13 @@
 
 .qm-review h2:focus {
   outline: none;
+}
+
+/* A full island in the narrow card: room for the buttons above and below it. */
+@media (max-width: 39.99rem) {
+  .qm-review .qm-island-stage {
+    aspect-ratio: 1;
+  }
 }
 
 @media (min-width: 60rem) {

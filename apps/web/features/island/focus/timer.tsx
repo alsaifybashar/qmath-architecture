@@ -37,18 +37,21 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
     setBusy(false);
   }
 
+  const length = session ? Math.max(1, (Date.parse(session.endsAt) - Date.parse(session.startedAt)) / 1000) : 1;
   const time = session && new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(session.endsAt));
   return (
     <section className="qm-card qm-focus" aria-labelledby="qm-focus">
       <h2 id="qm-focus" ref={heading} tabIndex={-1}>{m.focusHeading}</h2>
       {session && left !== undefined ? (
-        <div key={session.sessionId} ref={keepFocus} className="qm-focus-part">
+        <div key={session.sessionId} ref={keepFocus} className="qm-focus-part qm-focus-running">
           <p>
             <span role="timer" className="qm-number">
               {formatClock(left)}
             </span>
             {topic ? <span className="qm-focus-topic">{topic}</span> : null}
           </p>
+          {/* The timer above says it. */}
+          <progress aria-hidden="true" value={length - left} max={length} />
           {/* Not when the time is up: a device clock that is a little fast would cost the last minute. */}
           {left > 0 ? (
             <button type="button" ref={keepFocus} aria-disabled={busy} onClick={() => void press(() => endFocus(session.sessionId))}>
@@ -62,7 +65,7 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
         </div>
       ) : (
         <div key="choose" ref={keepFocus} className="qm-focus-part">
-          <Choices label={m.focusMinutes} values={MINUTES} chosen={minutes} name={m.minutes} onChoose={setMinutes} />
+          <Choices label={m.focusMinutes} values={MINUTES} chosen={minutes} unit="min" name={m.minutes} onChoose={setMinutes} />
           {courses.some((c) => topicsOf(c).length > 0) ? (
             <label>
               {m.focusTopic}
@@ -80,7 +83,7 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
               </select>
             </label>
           ) : null}
-          <button type="button" className="qm-focus-start" aria-disabled={busy} onClick={() => void press(() => startFocus(minutes, topicId || undefined))}>
+          <button type="button" className="qm-button qm-focus-start" aria-disabled={busy} onClick={() => void press(() => startFocus(minutes, topicId || undefined))}>
             {m.focusStart}
           </button>
         </div>

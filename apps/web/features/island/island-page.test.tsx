@@ -102,14 +102,19 @@ describe('the island page', () => {
 
   it('chooses a landmark in the list or in the scene', async () => {
     const m = islandMessages('en');
+    // One next action at a time: the next lesson, or the work on the chosen landmark.
+    const nextLesson = () => document.querySelector<HTMLElement>('.qm-island-next')?.hidden;
     await show();
+    expect(nextLesson()).toBe(false);
     await press('Derivatives');
+    expect(nextLesson()).toBe(true);
     expect(three.scene.choose).toHaveBeenLastCalledWith('T1');
     expect(document.querySelector('.qm-island-chosen a')?.getAttribute('href')).toBe('/en/practice/C/T1');
     await act(async () => three.options?.onPick('T2'));
     expect(document.querySelector('.qm-island-chosen')?.textContent).toContain(`Limits ${m.xpThisWeek(34)} ${m.strongMeans}`);
     await act(async () => three.options?.onPick(undefined));
     expect(document.querySelector('.qm-island-chosen')?.textContent).toBe(m.choose);
+    expect(nextLesson()).toBe(false);
   });
 
   it('steps through the levels of the week, turns and zooms with buttons', async () => {
@@ -154,7 +159,7 @@ describe('the island page', () => {
     expect(text()).toContain(m.empty);
     expect(text()).not.toContain(m.landmarks);
     expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 1 }));
-    await vi.waitFor(() => act(async () => expect(document.querySelectorAll('.qm-island-side a.qm-button')).toHaveLength(1)), 5_000);
+    await vi.waitFor(() => act(async () => expect(document.querySelectorAll('.qm-island-next a.qm-button')).toHaveLength(1)), 5_000);
   }, 10_000);
 
   it.each(['en', 'sv'] as const)('links to the map and to progress, and to the review only when one waits (%s)', async (locale) => {
