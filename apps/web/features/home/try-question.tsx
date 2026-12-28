@@ -13,6 +13,7 @@ export function TryQuestion({ m, question, solution, signUpHref }: { m: Messages
   const [checked, setChecked] = useState<string>();
   const [open, setOpen] = useState(false);
   const right = checked === RIGHT;
+  const idle = picked === undefined || picked === checked;
   const result = useRef<HTMLDivElement>(null);
 
   return (
@@ -49,7 +50,8 @@ export function TryQuestion({ m, question, solution, signUpHref }: { m: Messages
       </div>
       {!right && (
         <div className="qm-actions">
-          <button type="button" disabled={picked === undefined || picked === checked} className="qm-button" onClick={() => {
+          <button type="button" aria-disabled={idle} className="qm-button" onClick={() => {
+              if (idle) return;
               setChecked(picked);
               if (picked === RIGHT) setTimeout(() => result.current?.focus());
             }}>

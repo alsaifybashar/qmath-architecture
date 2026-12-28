@@ -125,7 +125,8 @@
 }
 
 .qm-try-option:has(input:checked) span::before {
-  content: '✓ ';
+  content: '● ';
+  content: '● ' / '';
 }
 
 .qm-try-option:has(input:focus-visible) {
