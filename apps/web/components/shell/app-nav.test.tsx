@@ -65,6 +65,18 @@ describe('AppNav', () => {
     expect(host.querySelectorAll('a[aria-current]')).toHaveLength(1);
   });
 
+  it('has links that work in a browser without popover', () => {
+    render();
+    const list = host.querySelector('#qm-nav-rest') as HTMLElement;
+    Object.defineProperty(list, 'hidePopover', { value: undefined });
+    const error = vi.fn();
+    window.addEventListener('error', error);
+    list.addEventListener('click', (e) => e.preventDefault());
+    act(() => list.querySelector('a')?.click());
+    window.removeEventListener('error', error);
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it('closes the panel when a link in it is followed', () => {
     render();
     const list = host.querySelector('#qm-nav-rest') as HTMLElement;

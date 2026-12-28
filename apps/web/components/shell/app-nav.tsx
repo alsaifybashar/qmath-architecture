@@ -57,11 +57,12 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
   const [unread, setUnread] = useState(0);
   useEffect(() => (inbox ? watchUnread(setUnread) : undefined), [inbox, pathname]);
 
+  // `?.()`: Safari 16 has no popover; there the list is part of the bar (shell.css).
   // An open panel would lie over the page as an unplaced list once the window gets the sidebar.
   const panel = useRef<HTMLUListElement>(null);
   useEffect(() => {
     const wide = window.matchMedia('(min-width: 72rem)');
-    const close = () => panel.current?.hidePopover();
+    const close = () => panel.current?.hidePopover?.();
     wide.addEventListener('change', close);
     return () => wide.removeEventListener('change', close);
   }, []);
@@ -105,7 +106,7 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
               {rest.some((i) => i.key === 'inbox') && count ? <> {count}</> : null}
             </button>
             {/* Closed on a click too: a page restored by Back would still show it open. */}
-            <ul ref={panel} id="qm-nav-rest" popover="auto" onClick={(e) => e.currentTarget.hidePopover()}>
+            <ul ref={panel} id="qm-nav-rest" popover="auto" onClick={(e) => e.currentTarget.hidePopover?.()}>
               {rest.map(entry)}
             </ul>
           </>

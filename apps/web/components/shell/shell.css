@@ -230,3 +230,35 @@
     left: calc(var(--qm-column) + 15rem);
   }
 }
+
+/* Browsers without popover (Safari 16) cannot open the panel: every entry is in the bar, which scrolls sideways. */
+@supports not selector(:popover-open) {
+  @media (max-width: 71.99rem) {
+    .qm-app-nav {
+      overflow-x: auto;
+    }
+
+    .qm-app-nav .qm-nav-more {
+      display: none;
+    }
+
+    .qm-nav-tabs,
+    .qm-nav-tabs li,
+    #qm-nav-rest {
+      flex: none;
+    }
+
+    #qm-nav-rest {
+      display: flex;
+      position: static;
+      width: auto;
+      max-height: none;
+      align-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      overflow: visible;
+      white-space: nowrap;
+    }
+  }
+}
