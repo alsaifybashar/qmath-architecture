@@ -13,7 +13,7 @@ vi.mock('@qmath/authz', async (importOriginal) => ({
 const setCookie = vi.fn();
 const getMe = vi.fn(async (): Promise<Response> => Response.json({ theme: 'system' }));
 vi.mock('../api/profile/v1/me/route', () => ({ GET: () => getMe() }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [], set: setCookie }), headers: async () => new Headers() }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [], get: () => undefined, set: setCookie, delete: vi.fn() }), headers: async () => new Headers() }));
 
 describe('auth redirects', () => {
   it('sends the callback to the next path on the host the browser used', async () => {
@@ -29,7 +29,7 @@ describe('auth redirects', () => {
     await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?code=c&next=/sv/dashboard'));
     expect(setCookie).not.toHaveBeenCalled();
     await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?code=c&next=/sv/dashboard'));
-    expect(setCookie).toHaveBeenCalledExactlyOnceWith('qm-theme', 'light', expect.objectContaining({ path: '/' }));
+    expect(setCookie).toHaveBeenCalledExactlyOnceWith('qm-theme', 'light', { path: '/', maxAge: 31_536_000, sameSite: 'lax', secure: true });
   });
 
   it('signs in when the profile call fails', async () => {
