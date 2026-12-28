@@ -7,14 +7,34 @@ const exchangeCodeForSession = vi.fn(async (): Promise<{ error: unknown }> => ({
 
 vi.mock('@qmath/authz', async (importOriginal) => ({
   ...(await importOriginal<object>()),
+  sessionAccessToken: async () => 'access-token',
   createSessionClient: () => ({ auth: { exchangeCodeForSession, signOut: async () => ({ error: null }) } }),
 }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [], set: () => undefined }) }));
+const setCookie = vi.fn();
+const getMe = vi.fn(async (): Promise<Response> => Response.json({ theme: 'system' }));
+vi.mock('../api/profile/v1/me/route', () => ({ GET: () => getMe() }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [], set: setCookie }), headers: async () => new Headers() }));
 
 describe('auth redirects', () => {
   it('sends the callback to the next path on the host the browser used', async () => {
     const response = await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?code=c&next=/sv/dashboard'));
     expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/sv/dashboard');
+  });
+
+  it('brings the saved theme with a provider or e-mail link sign-in, and not after a failed one', async () => {
+    setCookie.mockClear();
+    getMe.mockResolvedValueOnce(Response.json({ theme: 'light' }));
+    exchangeCodeForSession.mockResolvedValueOnce({ error: { code: 'flow_state_not_found' } });
+    await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?code=c&next=/sv/dashboard'));
+    expect(setCookie).not.toHaveBeenCalled();
+    await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?code=c&next=/sv/dashboard'));
+    expect(setCookie).toHaveBeenCalledExactlyOnceWith('qm-theme', 'light', expect.objectContaining({ path: '/' }));
+  });
+
+  it('signs in when the profile call fails', async () => {
+    getMe.mockRejectedValueOnce(new Error('down'));
+    const response = await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?code=c&next=/sv/dashboard'));
     expect(response.headers.get('location')).toBe('/sv/dashboard');
   });
 

@@ -1,0 +1,28 @@
+import { cookies } from 'next/headers';
+import { GET as getMe } from '../../app/api/profile/v1/me/route';
+import { THEME_COOKIE, type Theme } from '../../design/theme';
+import { callRoute } from './session';
+
+const PROFILE_WAIT_MS = 2_000;
+
+export async function setThemeCookie(theme: Theme): Promise<void> {
+  (await cookies()).set(THEME_COOKIE, theme, { path: '/', maxAge: 31_536_000, sameSite: 'lax', secure: true });
+}
+
+/**
+ * Brings the student's theme to a browser they just signed in on. Called where a session starts (password sign-in and
+ * `/auth/callback`); a TOTP code always comes after one of those. A failed or slow profile call changes nothing.
+ * `system` is left out: it is also the stored value of a student who never chose, and those get DEFAULT_THEME.
+ */
+export async function applySavedTheme(): Promise<void> {
+  try {
+    const { status, body } = await Promise.race([
+      callRoute(getMe, 'GET', '/api/profile/v1/me'),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('profile too slow')), PROFILE_WAIT_MS)),
+    ]);
+    const theme = body?.['theme'];
+    if (status === 200 && (theme === 'light' || theme === 'dark')) await setThemeCookie(theme);
+  } catch {
+    // Signing in matters more than the colours.
+  }
+}

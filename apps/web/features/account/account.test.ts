@@ -70,6 +70,26 @@ describe('email sign-in, sign-up and password reset', () => {
     expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: 'a@example.test', password: 'pw' });
   });
 
+  it.each([
+    ['a dark profile', async () => json(200, { theme: 'dark' }), [['qm-theme', 'dark', expect.objectContaining({ path: '/' })]]],
+    ['a profile where nothing was chosen', async () => json(200, { theme: 'system' }), []],
+    ['a module in maintenance', async () => json(503, { code: 'MAINTENANCE', theme: 'dark' }), []],
+    ['a failing call', () => Promise.reject(new Error('down')), []],
+    ['a call that never answers', () => new Promise<Response>(() => undefined), []],
+  ])('sets the saved theme at password sign-in, which goes on after %s', async (_, answer, cookies) => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      auth.signInWithPassword.mockResolvedValue(ok);
+      route.GET.mockImplementation(answer);
+      const signIn = expect(actions.signInWithPassword({}, form({ locale: 'en' }))).rejects.toThrow('REDIRECT /en/sign-in/mfa');
+      await vi.advanceTimersByTimeAsync(2_000);
+      await signIn;
+      expect(setCookie.mock.calls).toEqual(cookies);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('never redirects off-site after sign-in', async () => {
     auth.signInWithPassword.mockResolvedValue(ok);
     await expect(actions.signInWithPassword({}, form({ locale: 'en', next: '//evil.example' }))).rejects.toThrow(
