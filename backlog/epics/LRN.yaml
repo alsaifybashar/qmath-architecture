@@ -1856,6 +1856,10 @@ tasks:
       - packages/contracts/openapi/adaptive.yaml
       - packages/contracts/src/api/generated/**
       - apps/web/features/dashboard/**
+      - supabase/migrations/*_adaptive_exam_topic_scores.sql
+      - supabase/tests/adaptive/schema.test.sql
+      - packages/modules/src/adaptive/engine/mastery.ts
+      - packages/modules/src/adaptive/privacy/index.ts
     inputs: [docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#4.5, apps/web/design/tokens.css, apps/web/features/dashboard/dashboard-view.tsx]
     srs: [FR-ADP-03, FR-EXM-05]
     description: >
