@@ -214,6 +214,14 @@ describe('profile settings and account deletion', () => {
     expect(await actions.saveProfile({}, form({ locale: 'sv', language: 'en', timezone: 'UTC' }))).toEqual({ result: 'unavailable' });
   });
 
+  it('sends a known theme with the profile and ignores an unknown one', async () => {
+    route.PATCH.mockResolvedValue(json(200, {}));
+    await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme: 'light' }));
+    expect(await (route.PATCH.mock.calls.at(-1)?.[0] as Request).json()).toMatchObject({ theme: 'light' });
+    await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme: 'neon' }));
+    expect(await (route.PATCH.mock.calls.at(-1)?.[0] as Request).json()).not.toHaveProperty('theme');
+  });
+
   it('opens the account page in the language just saved, still saying that it was saved', async () => {
     route.PATCH.mockResolvedValue(json(200, {}));
     await expect(actions.saveProfile({}, form({ locale: 'sv', language: 'en', timezone: 'UTC' }))).rejects.toThrow('REDIRECT /en/account?saved=1');

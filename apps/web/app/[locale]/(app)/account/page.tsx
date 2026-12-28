@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { pageMetadata } from '../../../../components/shell/page-metadata';
 import '../../../../features/account/account.css';
+import { THEMES } from '../../../../design/theme';
 import { LOCALES, isLocale } from '../../../../i18n/config';
 import { GET as listExports } from '../../../api/profile/v1/me/exports/route';
 import { GET as getMe } from '../../../api/profile/v1/me/route';
@@ -50,6 +51,14 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
               {LOCALES.map((l) => (
                 <option key={l} value={l} lang={l}>
                   {accountMessages(l).languageName}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="theme">{m.theme}</label>
+            <select id="theme" name="theme" defaultValue={value('theme') ?? 'dark'}>
+              {THEMES.map((t) => (
+                <option key={t} value={t}>
+                  {m.themes[t]}
                 </option>
               ))}
             </select>

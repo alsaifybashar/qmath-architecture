@@ -1,10 +1,11 @@
 'use server';
 
 import { safeNextPath } from '@qmath/authz';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { POST as postExport } from '../../app/api/profile/v1/me/exports/route';
 import { DELETE as deleteMe, PATCH as patchMe } from '../../app/api/profile/v1/me/route';
+import { THEMES, THEME_COOKIE } from '../../design/theme';
 import { isLocale, type Locale } from '../../i18n/config';
 import type { ResultKey } from './messages';
 import { enabledProviders } from './providers';
@@ -130,13 +131,16 @@ export async function saveProfile(_: ActionState, formData: FormData): Promise<A
   await requireSignedIn(locale);
   const displayName = text(formData, 'displayName');
   const language = text(formData, 'language');
+  const theme = THEMES.find((t) => t === text(formData, 'theme'));
   const update = {
     ...(displayName === '' ? {} : { displayName }),
     locale: language,
     timezone: text(formData, 'timezone'),
+    ...(theme === undefined ? {} : { theme }),
   };
   const { status } = await callRoute(patchMe, 'PATCH', '/api/profile/v1/me', update);
   if (status !== 200) return failure(status);
+  if (theme !== undefined) (await cookies()).set(THEME_COOKIE, theme, { path: '/', maxAge: 31_536_000, sameSite: 'lax', secure: true });
   if (isLocale(language) && language !== locale) redirect(`${accountPath(language)}?saved=1`);
   return { result: 'saved' };
 }
