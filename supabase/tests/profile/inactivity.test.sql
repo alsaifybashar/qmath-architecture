@@ -26,7 +26,7 @@ select ok(has_table_privilege('qm_profile', 'profile.inactivity_runs', 'select')
   and not has_table_privilege('qm_profile', 'profile.inactivity_runs', 'delete')
   and not has_table_privilege('anon', 'profile.inactivity_runs', 'select'), 'the profile role can read the last counts, not write them');
 select ok((select relrowsecurity from pg_class where oid = 'profile.inactivity_runs'::regclass), 'the counts table has row-level security');
-select like((select command from cron.job where jobname = 'profile-inactivity'), '%platform.call_job(''profile-inactivity'')%', 'the app is called through call_job when a failure was counted');
+select ok(position('platform.call_job(''profile-inactivity'')' in (select command from cron.job where jobname = 'profile-inactivity')) > 0, 'the app is called through call_job when a failure was counted');
 select ok(exists (select 1 from platform.event_producers where module = 'profile' and detail_type = 'user.inactivity.warned'), 'profile may publish the warning');
 select is((select array_agg(queue) from platform.subscriptions where detail_type = 'user.inactivity.warned'), array['notifications_events'],
   'only notifications hears of the warning');
