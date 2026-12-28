@@ -174,9 +174,11 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
   if (review === undefined)
     return (
       <div className="qm-review">
-        <p role="status" className="qm-island-hold">
-          {a.reviewLoading}
-        </p>
+        <div className="qm-card">
+          <p role="status" className="qm-island-hold">
+            {a.reviewLoading}
+          </p>
+        </div>
       </div>
     );
   if (review === 'signedOut') return <SignInPrompt locale={locale} />;

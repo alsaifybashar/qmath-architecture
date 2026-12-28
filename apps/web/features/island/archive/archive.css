@@ -80,6 +80,13 @@
   }
 }
 
+/* Taller on phones, so that the week labels stay clear of the buttons. */
+@media (max-width: 40rem) {
+  .qm-map :is(.qm-island-hold, .qm-island-stage) {
+    aspect-ratio: 5 / 4;
+  }
+}
+
 /* The sea as wide as the page, and the weeks below it in columns. */
 @media (min-width: 60rem) {
   .qm-map :is(.qm-island-hold, .qm-island-stage) {

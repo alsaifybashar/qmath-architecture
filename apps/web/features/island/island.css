@@ -264,6 +264,10 @@
   --qm-meter: var(--qm-accent);
 }
 
+.qm-main .qm-island-links {
+  max-width: none;
+}
+
 .qm-island-links a {
   flex: 1 1 auto;
   padding-inline: var(--qm-space-3);

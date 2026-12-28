@@ -258,7 +258,6 @@
 }
 
 .qm-progress-topics strong {
-  grid-column: 1 / -1;
   overflow-wrap: anywhere;
 }
 
@@ -277,7 +276,7 @@
 }
 
 /* The word stands above the end of the bar, so all bars start under their titles. */
-.qm-progress-achievements :is(strong, progress) {
+.qm-progress-topics :is(strong, progress) {
   grid-column: 1 / 3;
 }
 

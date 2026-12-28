@@ -146,7 +146,7 @@ function Achievements({ items, locale, m }: { items: readonly Achievement[]; loc
   return (
     <section className="qm-panel qm-progress-wide" aria-labelledby="qm-progress-achievements">
       <h2 id="qm-progress-achievements" tabIndex={-1}>{m.achievementsHeading}</h2>
-      <ul className="qm-progress-topics qm-progress-achievements">
+      <ul className="qm-progress-topics">
         {items.map(({ achievementId, title, unlockedAt, progress: { current, target } }) => (
           <li key={achievementId} data-strong={Boolean(unlockedAt)}>
             <strong>{title[locale]}</strong>
