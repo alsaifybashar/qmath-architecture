@@ -295,7 +295,10 @@ function split(text: string, report: Report): Section[] {
       field = { line, lines: [] };
     // A random number may be called `unit`.
     } else if (isQuestion && almostField(visible(raw)) !== undefined && !(field !== undefined && field === section.fields.get(RANDOM) && readVariables(raw).errors.length === 0)) {
-      report(line, 'misspeltField', { name: almostField(visible(raw)) ?? '' });
+      const near = almostField(visible(raw)) ?? '';
+      // Only an exercise has a level.
+      if (near === DIFFICULTY && section.kind === 'examQuestion') report(line, 'unknownField', { name: near });
+      else report(line, 'misspeltField', { name: near });
       field = { line, lines: [] };
     } else if (field !== undefined) field.lines.push(raw);
     else if (!isBlank(raw)) report(line, 'textOutsideField', { name: known[0] ?? '' });

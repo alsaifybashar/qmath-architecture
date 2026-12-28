@@ -445,6 +445,6 @@ describe('difficulty (LRN-57)', () => {
     expect(errors(exercise('Difficulty: extreme'))).toEqual(['16 difficulty']);
     expect(errors(exercise('Difficulty: easy', 'Difficulty: hard'))).toEqual(['17 duplicateField']);
     expect(errors(`${exercise()}\nDifficulty: easy`)).toEqual(['18 afterSolution']);
-    expect(errors(question('numeric', 'Answer key: 2', 'Difficulty: easy'))).not.toEqual([]);
+    expect(errors(question('numeric', 'Answer key: 2', 'Difficulty: easy'))).toEqual(['7 unknownField']);
   });
 });
