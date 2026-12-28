@@ -47,7 +47,7 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
   }
 
   if (templates === undefined) return <p role="status">{m.loading}</p>;
-  if (!templates.ok && templates.problem.status === 401) return <SignInPrompt locale={locale} />;
+  if (!templates.ok && templates.problem.status === 401) return <SignInPrompt locale={locale} page />;
   const items = templates.ok ? templates.body.items : [];
   return (
     <ExamHistory locale={locale} titles={new Map(items.map((t) => [t.templateId, t.title]))} m={m}>

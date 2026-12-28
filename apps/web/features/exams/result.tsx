@@ -229,7 +229,7 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
   );
   // One region from the first load on, so that a screen reader hears the score when it comes.
   if (result === undefined) return <div className="qm-exam-result"><div key="outcome" aria-live="polite">{m.loading}</div></div>;
-  if (!result.ok && result.problem.status === 401) return <SignInPrompt locale={locale} />;
+  if (!result.ok && result.problem.status === 401) return <SignInPrompt locale={locale} page />;
   if (!result.ok) {
     const notSubmitted = result.problem.status === 409;
     return (

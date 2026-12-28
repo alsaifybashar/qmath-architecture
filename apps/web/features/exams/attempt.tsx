@@ -228,7 +228,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   }, [closed]);
 
   if (loaded === undefined) return <p role="status">{m.loading}</p>;
-  if (!loaded.ok && loaded.problem.status === 401) return <SignInPrompt locale={locale} />;
+  if (!loaded.ok && loaded.problem.status === 401) return <SignInPrompt locale={locale} page />;
   if (!loaded.ok) {
     return (
       <StateScreen role="alert" pose="sad" text={problemText(m, locale, loaded.problem)}>
