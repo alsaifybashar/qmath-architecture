@@ -1,36 +1,43 @@
 .qm-home {
   display: grid;
-  gap: clamp(2.5rem, 5vw, 4.5rem);
+  gap: clamp(2.5rem, 5vw, 4rem);
+  justify-items: center;
   padding-top: clamp(1rem, 3vw, 2.5rem);
 }
 
 .qm-home-hero {
-  display: flex;
-  flex-wrap: wrap;
-  gap: clamp(2.5rem, 4.5vw, 4rem);
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  justify-items: center;
+  text-align: center;
 }
 
 .qm-home-intro {
-  flex: 1 1 min(32rem, 100%);
+  display: grid;
+  justify-items: center;
+  gap: var(--qm-space-4);
+  max-width: 40rem;
 }
 
 .qm-home-intro h1 {
-  max-width: 9.5ch;
-  margin-bottom: 1.375rem;
-  font-size: clamp(3.25rem, 6.4vw, 5.75rem);
-  line-height: 0.98;
+  margin: 0;
+  font-size: clamp(2.25rem, 5vw, 3.5rem);
 }
 
 .qm-home-intro p {
-  max-width: 38ch;
-  margin-block: 1.375rem 0;
+  margin: 0;
+  color: var(--qm-muted);
   font-size: clamp(1.125rem, 1.4vw, var(--qm-text-lg));
+  font-weight: 600;
+}
+
+.qm-home-intro .qm-actions {
+  justify-content: center;
+  margin-top: var(--qm-space-2);
 }
 
 .qm-home-intro .qm-button {
-  min-height: 3.25rem;
+  min-width: 15rem;
+  min-height: 3.5rem;
   font-size: var(--qm-text-md);
 }
 
@@ -38,16 +45,19 @@
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
+  color: var(--qm-link);
   font-size: var(--qm-text-md);
+  font-weight: 800;
 }
 
 .qm-home .qm-card-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  width: 100%;
+  max-width: 64rem;
 }
 
 .qm-home .qm-card-grid h2 {
-  font-size: 1.75rem;
-  font-weight: 300;
+  font-size: 1.25rem;
 }
 
 .qm-home .qm-card-grid p {
@@ -60,6 +70,7 @@
   flex: 1 1 min(23.75rem, 100%);
   gap: var(--qm-space-4);
   box-sizing: border-box;
+  width: 100%;
   max-width: 30rem;
   padding: clamp(1.375rem, 2.3vw, 2rem);
   font-size: 1.1875rem;
@@ -85,11 +96,11 @@
 }
 
 .qm-sample-grid {
-  stroke: rgb(255 255 255 / 8%);
+  stroke: var(--qm-hairline);
 }
 
 .qm-sample-axes {
-  stroke: rgb(255 255 255 / 40%);
+  stroke: var(--qm-muted);
 }
 
 .qm-sample-line {

@@ -1,6 +1,7 @@
 import { sessionAccessToken } from '@qmath/authz';
 import { notFound } from 'next/navigation';
 import '../../features/home/home.css';
+import { Pip } from '../../components/mascot/pip';
 import { SampleExercise } from '../../features/home/sample';
 import { homePath, sessionClient } from '../../features/account/session';
 import { isLocale } from '../../i18n/config';
@@ -23,6 +24,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     <div className="qm-home">
       <div className="qm-home-hero">
         <div className="qm-home-intro">
+          <Pip pose="wave" size={160} />
           <h1>{home.heading}</h1>
           <p>{home.lead}</p>
           {(await isSignedIn()) ? (
@@ -49,8 +51,8 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             </>
           )}
         </div>
-        <SampleExercise m={home.sample} />
       </div>
+      <SampleExercise m={home.sample} />
       <div className="qm-card-grid">
         {home.points.map(({ title, text }) => (
           <section key={title} className="qm-card">
