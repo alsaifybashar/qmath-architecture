@@ -19,18 +19,19 @@
 .qm-island-stage {
   position: relative;
   box-sizing: border-box;
-  aspect-ratio: 5 / 4;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
   border: 2px solid var(--qm-hairline);
   border-radius: var(--qm-radius-lg);
 }
 
 /* As large as the scene that comes here, so the page does not jump. */
-.qm-island-hold {
+.qm-main .qm-island-hold {
+  max-width: none;
   display: grid;
   box-sizing: border-box;
   place-content: center;
-  aspect-ratio: 5 / 4;
+  aspect-ratio: 4 / 3;
   margin: 0;
   padding: var(--qm-space-4);
   border: 2px solid var(--qm-hairline);
@@ -101,7 +102,7 @@
   background: var(--qm-surface);
 }
 
-.qm-island-stage button[aria-disabled='true'] span {
+.qm-island-steps button[aria-disabled='true'] span {
   opacity: 0.4;
 }
 
@@ -118,22 +119,27 @@
   white-space: nowrap;
 }
 
+.qm-island-scene {
+  display: grid;
+  gap: var(--qm-space-2);
+}
+
 .qm-island-tools,
 .qm-island-steps {
-  position: absolute;
   display: flex;
   gap: var(--qm-space-2);
   align-items: center;
 }
 
 .qm-island-tools {
+  position: absolute;
   top: var(--qm-space-4);
   right: var(--qm-space-4);
 }
 
+/* Below the scene, where they cover nothing. */
 .qm-island-steps {
-  bottom: var(--qm-space-4);
-  left: var(--qm-space-4);
+  justify-content: center;
 }
 
 .qm-island-tools button,
@@ -144,11 +150,10 @@
 }
 
 .qm-island-steps > span {
-  padding: var(--qm-space-2) var(--qm-space-4);
-  border-radius: 999px;
-  background: var(--qm-bg);
+  min-width: 8rem;
   font-size: var(--qm-text-sm);
   font-weight: 700;
+  text-align: center;
 }
 
 .qm-island-chosen {
@@ -159,11 +164,25 @@
   justify-content: space-between;
 }
 
-.qm-island-chosen:not(.qm-card) {
+.qm-island-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.qm-island-action > * {
+  grid-area: 1 / 1;
+}
+
+.qm-island-action > [inert] {
+  visibility: hidden;
+}
+
+.qm-island-hint {
+  margin: 0;
   color: var(--qm-muted);
 }
 
-.qm-island-next:not([hidden]) {
+.qm-island-next {
   display: flex;
   gap: var(--qm-space-4) var(--qm-space-6);
   align-items: center;
@@ -327,8 +346,25 @@
   color: var(--qm-good);
 }
 
+/* The system colours leave out backgrounds and shadows. */
+@media (forced-colors: active) {
+  .qm-island-list button[aria-pressed='true'] {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+/* The next action still fits on the first screen of a phone. */
+@media (max-width: 39.99rem) {
+  .qm-island-main {
+    gap: var(--qm-space-4);
+  }
+}
+
 @media (min-width: 40rem) {
-  .qm-island-hold,
+  .qm-main .qm-island-hold,
   .qm-island-stage {
     aspect-ratio: 3 / 2;
   }

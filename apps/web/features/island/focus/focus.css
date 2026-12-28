@@ -56,7 +56,6 @@
 .qm-focus-running {
   --qm-meter: var(--qm-accent);
   justify-items: stretch;
-  padding-block: var(--qm-space-4);
   text-align: center;
 }
 
@@ -83,12 +82,22 @@
   text-transform: none;
 }
 
-/* Pressed in, with a clear edge. The solid colour is for the start only. */
+/* A strong edge all around. The solid colour is for the main action only. */
 .qm-focus-choices button[aria-pressed='true'] {
   border-color: var(--qm-primary);
   background: var(--qm-surface);
-  box-shadow: none;
-  transform: translateY(4px);
+  box-shadow: 0 4px 0 var(--qm-primary);
+}
+
+/* The system colours leave out backgrounds and shadows. */
+@media (forced-colors: active) {
+  .qm-focus-choices button[aria-pressed='true'],
+  .qm-focus-choices button[aria-pressed='true'] small {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }
 
 .qm-focus-start {

@@ -5,6 +5,7 @@ import { Pip } from '../../../components/mascot/pip';
 import { SignInPrompt, loadFailure } from '../../../components/shell/sign-in-prompt';
 import type { Locale } from '../../../i18n/config';
 import { call } from '../../exercises/api';
+import { useKeepFocus } from '../keep-focus';
 import { islandMessages } from '../messages';
 import { MapStage } from './map-stage';
 import { archiveMessages } from './messages';
@@ -28,6 +29,8 @@ export function MapPage({ locale }: { locale: Locale }) {
   const list = useRef<HTMLUListElement>(null);
   /** The week that gets the focus once it is in the list, after the button that loads more. */
   const focusOn = useRef<number>(undefined);
+
+  const keepFocus = useKeepFocus('qm-content');
 
   const load = useCallback(async () => {
     if (busy.current || next.current === null) return;
@@ -66,7 +69,13 @@ export function MapPage({ locale }: { locale: Locale }) {
     </p>
   );
   if (islands.length === 0) {
-    if (state === 'loading') return <p role="status" className="qm-island-hold">{a.mapLoading}</p>;
+    if (state === 'loading') return (
+        <div className="qm-map">
+          <p role="status" className="qm-island-hold">
+            {a.mapLoading}
+          </p>
+        </div>
+      );
     if (state === 'ready') {
       return (
         <div className="qm-card qm-island-next">
@@ -81,7 +90,7 @@ export function MapPage({ locale }: { locale: Locale }) {
     return (
       <div className="qm-notice">
         <p role="status">{a.mapFailed}</p>
-        <button type="button" onClick={again}>
+        <button ref={keepFocus} type="button" onClick={again}>
           {m.retry}
         </button>
       </div>

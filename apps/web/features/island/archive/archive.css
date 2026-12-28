@@ -70,22 +70,28 @@
   outline: none;
 }
 
-/* A full island in the narrow card: room for the buttons above and below it. */
-@media (max-width: 39.99rem) {
-  .qm-review .qm-island-stage {
-    aspect-ratio: 1;
+/* The system colours leave out backgrounds and shadows. */
+@media (forced-colors: active) {
+  .qm-review nav button[aria-current='step'] {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
   }
 }
 
+/* The sea as wide as the page, and the weeks below it in columns. */
 @media (min-width: 60rem) {
-  .qm-map {
-    align-items: start;
-    grid-template-columns: minmax(0, 1fr) 20rem;
+  .qm-map :is(.qm-island-hold, .qm-island-stage) {
+    aspect-ratio: 2;
   }
 
-  .qm-map-sea {
-    position: sticky;
-    top: var(--qm-space-4);
-    align-self: start;
+  .qm-map .qm-island-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--qm-space-6);
+  }
+
+  .qm-map .qm-island-list li:first-child {
+    border-top: 2px solid var(--qm-hairline);
   }
 }

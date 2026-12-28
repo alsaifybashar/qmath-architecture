@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Locale } from '../../../i18n/config';
 import { formatClock } from '../../exams/clock';
 import type { Catalog } from '../../lessons/bundles';
+import { useKeepFocus } from '../keep-focus';
 import type { Island } from '../layout';
 import type { IslandMessages } from '../messages';
 import { Choices } from './choices';
@@ -18,14 +19,7 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
   const [minutes, setMinutes] = useState<(typeof MINUTES)[number]>(25);
   const [topicId, setTopicId] = useState('');
   const [busy, setBusy] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  // Runs just before the part is removed: the keyboard focus must not go with it.
-  const keepFocus = useCallback(
-    (part: HTMLElement | null) => () => {
-      if (part?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true });
-    },
-    [],
-  );
+  const keepFocus = useKeepFocus('qm-focus');
   const { focusMin, selfReportedXp, selfReportedMax } = island.today;
   const topicsOf = (course: Catalog['courses'][number]) => (Array.isArray(course.topics) ? course.topics : []);
   const topic = session?.topicId && courses.flatMap(topicsOf).find((t) => t.topicId === session.topicId)?.title;
@@ -41,7 +35,7 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
   const time = session && new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(session.endsAt));
   return (
     <section className="qm-card qm-focus" aria-labelledby="qm-focus">
-      <h2 id="qm-focus" ref={heading} tabIndex={-1}>{m.focusHeading}</h2>
+      <h2 id="qm-focus" tabIndex={-1}>{m.focusHeading}</h2>
       {session && left !== undefined ? (
         <div key={session.sessionId} ref={keepFocus} className="qm-focus-part qm-focus-running">
           <p>
@@ -83,7 +77,7 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
               </select>
             </label>
           ) : null}
-          <button type="button" className="qm-button qm-focus-start" aria-disabled={busy} onClick={() => void press(() => startFocus(minutes, topicId || undefined))}>
+          <button type="button" className="qm-focus-start" aria-disabled={busy} onClick={() => void press(() => startFocus(minutes, topicId || undefined))}>
             {m.focusStart}
           </button>
         </div>

@@ -548,6 +548,24 @@ describe('the focus timer', () => {
     expect(clocks()).toEqual(['25:00']);
   });
 
+  it('starts one session for two presses, and fills the bar as the time goes', async () => {
+    date = NOW;
+    let started: (response: Response) => void = () => undefined;
+    await show(<IslandPage locale="en" />);
+    start = () => new Promise<Response>((resolve) => (started = resolve)) as unknown as Response;
+    await press(m.focusStart);
+    expect(button(m.focusStart)?.getAttribute('aria-disabled')).toBe('true');
+    await press(m.focusStart);
+    expect(count('POST /api/gamification/v1/focus-sessions')).toBe(1);
+    await act(async () => started(Response.json(running(25), { status: 201 })));
+    await after(0);
+    const bar = () => document.querySelector<HTMLProgressElement>('.qm-focus-running progress');
+    expect(bar()?.max).toBe(25 * 60);
+    expect(bar()?.value).toBe(0);
+    await after(60_000);
+    expect(bar()?.value).toBe(60);
+  });
+
   it('says that the daily limit is reached before the student starts', async () => {
     island = { ...week, today: { ...week.today, selfReportedXp: 20 } };
     await show(<IslandPage locale="en" />);
@@ -568,6 +586,23 @@ describe('the daily goal', () => {
     expect(pressed()).toBe(m.goalXp(70));
     expect(text()).toContain(m.goalSaved);
     expect(text()).toContain(m.todayXp(22, 40));
+  });
+
+  it('takes one goal at a time', async () => {
+    await show(<IslandPage locale="en" />);
+    let saved: (response: Response) => void = () => undefined;
+    const send = vi.mocked(fetch).getMockImplementation() as typeof fetch;
+    vi.mocked(fetch).mockImplementation((url, init) => {
+      const answer = send(url, init);
+      return init?.method === 'PUT' ? new Promise((resolve) => (saved = resolve)) : answer;
+    });
+    await press(m.goalXp(70));
+    expect(button(m.goalXp(20))?.getAttribute('aria-disabled')).toBe('true');
+    await press(m.goalXp(20));
+    expect(count('PUT /api/gamification/v1/goal')).toBe(1);
+    await act(async () => saved(Response.json({ dailyXp: 70 })));
+    await after(0);
+    expect(button(m.goalXp(20))?.getAttribute('aria-disabled')).toBe('false');
   });
 
   it('stays as it was when it could not be saved, and counts at once before the first XP', async () => {

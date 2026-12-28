@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useKeepFocus } from './keep-focus';
 import type { Layout } from './layout';
 import type { IslandMessages } from './messages';
 import type { IslandScene } from './scene';
@@ -24,6 +25,7 @@ export function Stage({ layout, level, topics, chosen, onChoose, onLevel, onBrok
   // Only the name of the chosen landmark: more of them would hide the island, and the list has all.
   const name = topics.find((t) => t.topicId === chosen);
   const labels = useRef<HTMLDivElement>(null);
+  const keepFocus = useKeepFocus('qm-content');
   const [scene, setScene] = useState<IslandScene>();
 
   useEffect(() => {
@@ -56,22 +58,24 @@ export function Stage({ layout, level, topics, chosen, onChoose, onLevel, onBrok
     [m.zoomOut, '−', () => scene?.zoom(1 / 1.2)],
   ] as const;
   return (
-    <div className="qm-island-stage">
-      <div ref={view} className="qm-island-view" role="group" tabIndex={0} aria-label={m.scene} />
-      {scene ? null : (
-        <p role="status" className="qm-island-wait">
-          {m.sceneLoading}
-        </p>
-      )}
-      <div ref={labels} className="qm-island-labels">
-        {name ? <span data-topic={name.topicId}>{name.title}</span> : null}
-      </div>
-      <div className="qm-island-tools">
-        {tools.map(([label, sign, act]) => (
-          <button key={label} type="button" aria-label={label} title={label} onClick={act}>
-            <span aria-hidden="true">{sign}</span>
-          </button>
-        ))}
+    <div ref={keepFocus} className="qm-island-scene">
+      <div className="qm-island-stage">
+        <div ref={view} className="qm-island-view" role="group" tabIndex={0} aria-label={m.scene} />
+        {scene ? null : (
+          <p role="status" className="qm-island-wait">
+            {m.sceneLoading}
+          </p>
+        )}
+        <div ref={labels} className="qm-island-labels">
+          {name ? <span data-topic={name.topicId}>{name.title}</span> : null}
+        </div>
+        <div className="qm-island-tools">
+          {tools.map(([label, sign, act]) => (
+            <button key={label} type="button" aria-label={label} title={label} onClick={act}>
+              <span aria-hidden="true">{sign}</span>
+            </button>
+          ))}
+        </div>
       </div>
       <div className="qm-island-steps">
         <button type="button" aria-label={m.earlierLevel} title={m.earlierLevel} aria-disabled={shown <= 1} onClick={() => step(shown - 1)}>

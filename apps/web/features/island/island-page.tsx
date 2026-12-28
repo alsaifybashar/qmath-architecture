@@ -21,6 +21,7 @@ import { mapHref } from './archive/weeks';
 import { DailyGoal } from './focus/goal';
 import { loadIsland, useStudy } from './focus/store';
 import { FocusTimer } from './focus/timer';
+import { useKeepFocus } from './keep-focus';
 import { MAX_LEVEL, daysLeft, lastDay, layoutOf, weekNumber, type Island } from './layout';
 import { islandMessages, type IslandMessages } from './messages';
 import { MonthCard, StreakCard, WeekCard } from './progress/cards';
@@ -93,20 +94,26 @@ export function IslandPage({ locale }: { locale: Locale }) {
   const level = island && Math.min(shownLevel ?? island.level, island.level);
   const layout = useMemo(() => (biome && week && studied && level !== undefined ? layoutOf({ biome, weekStart: week, topics: studied }, level) : undefined), [biome, week, studied, level]);
   const listed = useMemo(() => (catalog.state === 'ok' ? topicsById(catalog.data) : undefined), [catalog]);
+  const keepFocus = useKeepFocus('qm-content');
   const lessonsOf = useTopicLessons(locale, island?.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false) ?? false);
 
   if (failure === 'signedOut') return <SignInPrompt locale={locale} />;
   if (!island || !layout) {
     if (!failure)
       return (
-        <p role="status" className="qm-island-hold">
-          {m.loading}
-        </p>
+        <div className="qm-island">
+          <div className="qm-island-main">
+            <p className="qm-island-week">&nbsp;</p>
+            <p role="status" className="qm-island-hold">
+              {m.loading}
+            </p>
+          </div>
+        </div>
       );
     return (
       <div className="qm-notice">
         <p role="status">{m.failed}</p>
-        <button type="button" onClick={() => void loadIsland()}>
+        <button ref={keepFocus} type="button" onClick={() => void loadIsland()}>
           {m.retry}
         </button>
       </div>
@@ -124,6 +131,11 @@ export function IslandPage({ locale }: { locale: Locale }) {
     return { ...t, title: topic?.title ?? d.topic(i + 1), work };
   });
   const landmark = topics.find((t) => t.topicId === chosen);
+  const about = (t: (typeof topics)[number]) => (
+    <>
+      <strong>{t.title}</strong> {m.xpThisWeek(t.xp)} {t.strong ? m.strongMeans : null}
+    </>
+  );
   const { today, weekStart, xpPerLevel } = island;
   const dates = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).formatRange(new Date(weekStart), lastDay(weekStart));
   return (
@@ -138,29 +150,29 @@ export function IslandPage({ locale }: { locale: Locale }) {
           <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={setChosen} onLevel={setShownLevel} onBroken={onBroken} m={m} />
         )}
         <WeekProgress island={island} m={m} />
-        {/* One next action: the chosen landmark, or the next lesson. That one is only hidden, so it is not looked up again. */}
-        <section className="qm-card qm-island-next" hidden={landmark !== undefined}>
-          {island.xp === 0 ? <Pip pose="wave" size={72} /> : null}
-          <div>
-            <h2>{island.xp === 0 ? m.emptyHeading : m.growHeading}</h2>
-            {island.xp === 0 ? <p>{m.empty}</p> : null}
-            <NextStep catalog={catalog} locale={locale} m={d} />
-          </div>
-        </section>
-        {broken || topics.length === 0 ? null : (
-          <div className={landmark ? 'qm-card qm-island-chosen' : 'qm-island-chosen'}>
-            <p role="status">
-              {landmark ? (
-                <>
-                  <strong>{landmark.title}</strong> {m.xpThisWeek(landmark.xp)} {landmark.strong ? m.strongMeans : null}
-                </>
-              ) : (
-                m.choose
-              )}
-            </p>
-            {landmark ? <WorkLink work={landmark.work} title={landmark.title} className="qm-button" /> : null}
-          </div>
-        )}
+        {/* One next action: the work on the chosen landmark, or else the next lesson. All lie in one place, as high as the highest, so choosing moves nothing. */}
+        <div className="qm-island-action">
+          <section className="qm-card qm-island-next" inert={landmark?.work !== undefined}>
+            {island.xp === 0 ? <Pip pose="wave" size={72} /> : null}
+            <div>
+              <h2>{island.xp === 0 ? m.emptyHeading : m.growHeading}</h2>
+              {island.xp === 0 ? <p>{m.empty}</p> : null}
+              <NextStep catalog={catalog} locale={locale} m={d} />
+            </div>
+          </section>
+          {topics.map((t) =>
+            t.work ? (
+              <section key={t.topicId} className="qm-card qm-island-chosen" inert={t !== landmark}>
+                <p>{about(t)}</p>
+                <WorkLink work={t.work} title={t.title} className="qm-button" />
+              </section>
+            ) : null,
+          )}
+        </div>
+        <p role="status" className="qm-progress-sr">
+          {landmark ? about(landmark) : null}
+        </p>
+        {broken || topics.length === 0 ? null : <p className="qm-island-hint">{m.choose}</p>}
       </div>
       {/* On a wide screen this and the days stand below the island, and the cards of today beside it. */}
       <div className="qm-island-side qm-island-right">
@@ -171,13 +183,9 @@ export function IslandPage({ locale }: { locale: Locale }) {
             <ul className="qm-island-list">
               {topics.map((t) => (
                 <li key={t.topicId}>
-                  {broken ? (
-                    <strong>{t.title}</strong>
-                  ) : (
-                    <button type="button" aria-pressed={t.topicId === chosen} onClick={() => setChosen(t.topicId === chosen ? undefined : t.topicId)}>
-                      {t.title}
-                    </button>
-                  )}
+                  <button type="button" aria-pressed={t.topicId === chosen} onClick={() => setChosen(t.topicId === chosen ? undefined : t.topicId)}>
+                    {t.title}
+                  </button>
                   <span>
                     {t.xp} XP
                     {t.strong ? <span className="qm-island-strong"> · {m.strong}</span> : null}
