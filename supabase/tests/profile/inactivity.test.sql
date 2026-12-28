@@ -22,7 +22,8 @@ select is(
   (select array_agg(r) from unnest(array['anon', 'authenticated', 'service_role', 'qm_profile']) r
    where has_function_privilege(r, 'profile.inactivity_job()', 'execute')),
   null, 'no module role can run the job function');
-select ok(has_table_privilege('qm_profile', 'profile.inactivity_runs', 'select') and not has_table_privilege('qm_profile', 'profile.inactivity_runs', 'insert')
+select ok(has_table_privilege('qm_profile', 'profile.inactivity_runs', 'select') and not has_table_privilege('qm_profile', 'profile.inactivity_runs', 'insert') and not has_table_privilege('qm_profile', 'profile.inactivity_runs', 'update')
+  and not has_table_privilege('qm_profile', 'profile.inactivity_runs', 'delete')
   and not has_table_privilege('anon', 'profile.inactivity_runs', 'select'), 'the profile role can read the last counts, not write them');
 select ok((select relrowsecurity from pg_class where oid = 'profile.inactivity_runs'::regclass), 'the counts table has row-level security');
 select like((select command from cron.job where jobname = 'profile-inactivity'), '%platform.call_job(''profile-inactivity'')%', 'the app is called through call_job when a failure was counted');

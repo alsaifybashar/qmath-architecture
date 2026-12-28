@@ -154,9 +154,12 @@ create table profile.inactivity_runs (
 alter table profile.inactivity_runs enable row level security;
 create policy inactivity_runs_system on profile.inactivity_runs for select to qm_profile
   using (current_setting('qm.actor', true) = 'system');
+-- The default privileges give the module role every right on a new table.
+revoke insert, update, delete on profile.inactivity_runs from qm_profile;
 grant select on profile.inactivity_runs to qm_profile;
 
--- What the cron job runs: the sweep, then the counts. Returns the number of failed accounts.
+-- What the cron job runs: the sweep, then the counts. Returns the number of failed accounts. Only a failing account is caught inside the
+-- sweep; a failure of a candidate query or of the upsert below fails the statement loudly (cron.job_run_details shows it).
 create function profile.inactivity_job()
 returns integer
 language plpgsql
@@ -174,6 +177,7 @@ end
 $$;
 revoke all on function profile.inactivity_job() from public, anon, authenticated, service_role, qm_profile;
 
--- The app is called only when an account failed; the job route reads the counts and raises the profile alert.
+-- The app is called only when an account failed. platform.call_job returns NULL when the Vault secrets are unset (dev, after a restore),
+-- so no alert fires there; the job route reads the counts and raises the profile alert.
 select cron.schedule('profile-inactivity', '10 3 * * *',
   $$select platform.call_job('profile-inactivity') where profile.inactivity_job() > 0$$);

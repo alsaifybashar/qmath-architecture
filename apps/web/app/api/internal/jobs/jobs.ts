@@ -21,7 +21,7 @@ import { reportNotificationsQueueMetrics } from '@qmath/modules/notifications/op
 import { runStreakAtRisk } from '@qmath/modules/planner/habits';
 import { plannerMaintenance, reportPlannerError, reportPlannerQueueMetrics } from '@qmath/modules/planner/ops';
 import { runDailyDigest, runReminders } from '@qmath/modules/planner/reminders';
-import { profileMaintenance, reportProfileError, reportProfileQueueMetrics } from '@qmath/modules/profile/ops';
+import { profileMaintenance, reportInactivityFailures, reportProfileError, reportProfileQueueMetrics } from '@qmath/modules/profile/ops';
 import { reportTutorQueueMetrics } from '@qmath/modules/tutor/ops';
 import { createLogger, createMetrics, logMetricSink, reportError } from '@qmath/server/obs';
 import { awsCredentialsProvider } from '@vercel/functions/oidc';
@@ -146,17 +146,8 @@ export const jobs: Record<string, Job> = {
     report: (e) => reportProfileError(e),
     maintenance: paused.profile,
   },
-  // events.md §6.1: pg_cron runs the sweep and calls this only when an account failed; the count is the profile role's to read.
-  'profile-inactivity': {
-    run: async () => {
-      const { rows } = await db('profile').run({ kind: 'system' }, (tx) => tx.query<{ failures: number }>('select failures from profile.inactivity_runs'));
-      const failures = rows[0]?.failures ?? 0;
-      if (failures > 0) reportProfileError(new Error(`profile-inactivity: ${failures} account(s) failed`));
-      return { failures };
-    },
-    report: (e) => reportProfileError(e),
-    maintenance: paused.profile,
-  },
+  // events.md §6.1. No maintenance guard, like queue-metrics: an alert must fire while the module is paused.
+  'profile-inactivity': { run: () => reportInactivityFailures(db('profile')), report: (e) => reportProfileError(e) },
   'queue-metrics': {
     // Each reporter sends its own failure to Sentry with its module tag.
     run: async () => {

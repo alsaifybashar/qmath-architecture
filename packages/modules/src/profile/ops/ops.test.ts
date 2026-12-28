@@ -2,7 +2,7 @@ import { checkMaintenance, ProblemError } from '@qmath/server';
 import { createMetrics, setErrorReporter, type ErrorContext, type MetricEvent } from '@qmath/server/obs';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Actor, ModuleDb } from '../../db.js';
-import { profileHealth, profileMaintenance, reportProfileError, reportProfileQueueMetrics } from './index.js';
+import { profileHealth, profileMaintenance, reportInactivityFailures, reportProfileError, reportProfileQueueMetrics } from './index.js';
 
 function fakeDb(answer: (text: string) => object[] | Error) {
   const seen: { actor: Actor; text: string }[] = [];
@@ -98,5 +98,29 @@ describe('reportProfileError', () => {
     const { reported } = capture();
     reportProfileError('x', '01JTESTC0RR000000000000000');
     expect(reported[0]?.context).toEqual({ module: 'profile', correlationId: '01JTESTC0RR000000000000000' });
+  });
+});
+
+describe('reportInactivityFailures', () => {
+  it('raises one profile alert when the last run counted a failure', async () => {
+    const { reported } = capture();
+    const { db, seen } = fakeDb(() => [{ failures: 2 }]);
+    expect(await reportInactivityFailures(db)).toEqual({ failures: 2 });
+    expect(reported).toHaveLength(1);
+    expect(reported[0]?.context).toMatchObject({ module: 'profile' });
+    expect(seen[0]?.actor).toEqual({ kind: 'system' });
+  });
+
+  it('raises nothing for no failure or no stored run', async () => {
+    const { reported } = capture();
+    expect(await reportInactivityFailures(fakeDb(() => [{ failures: 0 }]).db)).toEqual({ failures: 0 });
+    expect(await reportInactivityFailures(fakeDb(() => []).db)).toEqual({ failures: 0 });
+    expect(reported).toHaveLength(0);
+  });
+
+  it('lets a database error reach the job runner, which reports it once', async () => {
+    const { reported } = capture();
+    await expect(reportInactivityFailures(fakeDb(() => new Error('db down')).db)).rejects.toThrow('db down');
+    expect(reported).toHaveLength(0);
   });
 });
