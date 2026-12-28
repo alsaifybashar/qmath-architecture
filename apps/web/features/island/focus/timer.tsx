@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Locale } from '../../../i18n/config';
 import { formatClock } from '../../exams/clock';
 import type { Catalog } from '../../lessons/bundles';
+import { useKeepFocus } from '../keep-focus';
 import type { Island } from '../layout';
 import type { IslandMessages } from '../messages';
 import { Choices } from './choices';
@@ -18,14 +19,7 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
   const [minutes, setMinutes] = useState<(typeof MINUTES)[number]>(25);
   const [topicId, setTopicId] = useState('');
   const [busy, setBusy] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  // Runs just before the part is removed: the keyboard focus must not go with it.
-  const keepFocus = useCallback(
-    (part: HTMLElement | null) => () => {
-      if (part?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true });
-    },
-    [],
-  );
+  const keepFocus = useKeepFocus('qm-focus');
   const { focusMin, selfReportedXp, selfReportedMax } = island.today;
   const topicsOf = (course: Catalog['courses'][number]) => (Array.isArray(course.topics) ? course.topics : []);
   const topic = session?.topicId && courses.flatMap(topicsOf).find((t) => t.topicId === session.topicId)?.title;
@@ -37,18 +31,21 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
     setBusy(false);
   }
 
+  const length = session ? Math.max(1, (Date.parse(session.endsAt) - Date.parse(session.startedAt)) / 1000) : 1;
   const time = session && new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(session.endsAt));
   return (
     <section className="qm-card qm-focus" aria-labelledby="qm-focus">
-      <h2 id="qm-focus" ref={heading} tabIndex={-1}>{m.focusHeading}</h2>
+      <h2 id="qm-focus" tabIndex={-1}>{m.focusHeading}</h2>
       {session && left !== undefined ? (
-        <div key={session.sessionId} ref={keepFocus} className="qm-focus-part">
+        <div key={session.sessionId} ref={keepFocus} className="qm-focus-part qm-focus-running">
           <p>
             <span role="timer" className="qm-number">
               {formatClock(left)}
             </span>
             {topic ? <span className="qm-focus-topic">{topic}</span> : null}
           </p>
+          {/* The timer above says it. */}
+          <progress aria-hidden="true" value={length - left} max={length} />
           {/* Not when the time is up: a device clock that is a little fast would cost the last minute. */}
           {left > 0 ? (
             <button type="button" ref={keepFocus} aria-disabled={busy} onClick={() => void press(() => endFocus(session.sessionId))}>
@@ -62,7 +59,7 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
         </div>
       ) : (
         <div key="choose" ref={keepFocus} className="qm-focus-part">
-          <Choices label={m.focusMinutes} values={MINUTES} chosen={minutes} name={m.minutes} onChoose={setMinutes} />
+          <Choices label={m.focusMinutes} values={MINUTES} chosen={minutes} unit="min" name={m.minutes} onChoose={setMinutes} />
           {courses.some((c) => topicsOf(c).length > 0) ? (
             <label>
               {m.focusTopic}

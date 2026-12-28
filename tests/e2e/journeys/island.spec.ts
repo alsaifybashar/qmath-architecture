@@ -64,6 +64,13 @@ test.describe('the island of the week (ADR-0059)', () => {
     }).toPass(SETTLE);
     await see(page.getByText('3 / 40 XP to level 2')).toBeVisible();
     await see(landmark.getByRole('link', { name: 'Practise: Limits' })).toHaveAttribute('href', `/en/practice/${COURSE}/${LIMITS_TOPIC}`);
+    // Choosing it moves nothing, so a second click hits the same name.
+    const name = landmark.getByRole('button', { name: 'Limits' });
+    await see(page.getByRole('main').getByText(/^Next lesson: /)).toBeVisible();
+    const before = await landmark.evaluate((row) => row.getBoundingClientRect().top + window.scrollY);
+    await name.click();
+    await see(name).toHaveAttribute('aria-pressed', 'true');
+    expect(await landmark.evaluate((row) => row.getBoundingClientRect().top + window.scrollY)).toBe(before);
   });
 
   test('a focus session goes on after a reload, until the student ends it', async () => {

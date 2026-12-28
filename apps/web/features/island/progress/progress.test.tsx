@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -96,6 +97,11 @@ describe('the progress page', () => {
     await press(m.focus);
     expect(steps()).toEqual(['2', '4', '0']);
     expect(document.querySelector('.qm-progress-legend')?.textContent).toContain('25–44 min');
+    // Each step of the key is drawn as in the calendar, and more is larger.
+    expect(all('.qm-progress-legend [data-step]').map((s) => s.dataset['step'])).toEqual(['1', '2', '3', '4']);
+    const css = readFileSync(`${import.meta.dirname}/progress.css`, 'utf8');
+    const sizes = [1, 2, 3, 4].map((step) => Number(new RegExp(`\\[data-step='${step}'\\] \\{\\s*--qm-step: (\\d+)%`).exec(css)?.[1]));
+    expect(sizes).toEqual([40, 60, 80, 100]);
   });
 
   it('moves between days with the arrow keys and one tab stop, over the leap day and the change of year', async () => {
@@ -192,6 +198,7 @@ describe('the progress page', () => {
     await act(async () => waiting[1]?.(good?.() as Response));
     expect(rows(m.strengthHeading)).toHaveLength(3);
     expect(text()).not.toContain(m.strengthFailed);
+    expect(document.activeElement?.textContent).toBe(m.strengthHeading);
   });
 
   it('shows the strength when the days cannot be read or gamification is in maintenance', async () => {

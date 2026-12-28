@@ -11,7 +11,7 @@ export function ReviewLink({ week, locale }: { week: Island['reviewWeek']; local
       <h2>{a.waitingHeading}</h2>
       <p>{a.waiting}</p>
       <p className="qm-actions">
-        <a className="qm-button" href={reviewHref(locale, week)}>
+        <a className="qm-button qm-button-secondary" href={reviewHref(locale, week)}>
           {a.openReview}
         </a>
       </p>

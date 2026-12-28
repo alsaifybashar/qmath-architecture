@@ -13,6 +13,7 @@ import { dashboardMessages } from '../../dashboard/messages';
 import { catalogPath, isCatalog } from '../../lessons/bundles';
 import { useBundle } from '../../lessons/use-bundle';
 import { stockholmDate } from '../../practice/review-set';
+import { useKeepFocus } from '../keep-focus';
 import { islandMessages } from '../messages';
 import { dayFormat, firstShown, minutes, total, type MasteryList, type Metric, type Progress } from './days';
 import { Heatmap, MetricSwitch } from './heatmap';
@@ -25,14 +26,15 @@ const STRONG = 0.7;
 type Achievement = GamificationComponents['schemas']['Achievement'];
 type NameOf = (topicId: string) => string;
 
-function Loaded<T extends object>({ answer, busy, failed, again, locale, m, children }: { answer: Answer<T>; busy: boolean; failed: string; again: () => void; locale: Locale; m: ProgressMessages; children: (body: T) => ReactNode }) {
+function Loaded<T extends object>({ answer, busy, failed, again, heading, locale, m, children }: { answer: Answer<T>; busy: boolean; failed: string; again: () => void; heading: string; locale: Locale; m: ProgressMessages; children: (body: T) => ReactNode }) {
+  const keepFocus = useKeepFocus(heading);
   if (typeof answer === 'object') return children(answer);
   if (answer === undefined) return <p role="status">{m.loading}</p>;
   return (
     <div className="qm-notice">
       {/* The button stays while it loads, and keeps the keyboard focus. */}
       <p role="status">{busy ? m.loading : failed}</p>
-      <button type="button" aria-disabled={busy} onClick={busy ? undefined : again}>
+      <button ref={keepFocus} type="button" aria-disabled={busy} onClick={busy ? undefined : again}>
         {islandMessages(locale).retry}
       </button>
     </div>
@@ -46,7 +48,7 @@ function StudyDays({ progress, metric, onMetric, locale, m }: { progress: Progre
   const date = dayFormat(locale, { dateStyle: 'medium' });
   return (
     <section className="qm-panel qm-progress-wide" aria-labelledby="qm-progress-year">
-      <h2 id="qm-progress-year">{m.yearHeading}</h2>
+      <h2 id="qm-progress-year" tabIndex={-1}>{m.yearHeading}</h2>
       <dl className="qm-progress-totals">
         <div>
           <dt>{m.totalXp}</dt>
@@ -120,7 +122,7 @@ function Topics({ topics, nameOf, m }: { topics: Progress['topics']; nameOf: Nam
 function Strength({ items, nameOf, locale, m }: { items: MasteryList['items']; nameOf: NameOf; locale: Locale; m: ProgressMessages }) {
   return (
     <section className="qm-panel" aria-labelledby="qm-progress-strength">
-      <h2 id="qm-progress-strength">{m.strengthHeading}</h2>
+      <h2 id="qm-progress-strength" tabIndex={-1}>{m.strengthHeading}</h2>
       <p>{items.length === 0 ? m.noStrength : m.strengthHint}</p>
       <ul className="qm-progress-topics">
         {[...items]
@@ -143,7 +145,7 @@ function Achievements({ items, locale, m }: { items: readonly Achievement[]; loc
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'Europe/Stockholm' });
   return (
     <section className="qm-panel qm-progress-wide" aria-labelledby="qm-progress-achievements">
-      <h2 id="qm-progress-achievements">{m.achievementsHeading}</h2>
+      <h2 id="qm-progress-achievements" tabIndex={-1}>{m.achievementsHeading}</h2>
       <ul className="qm-progress-topics">
         {items.map(({ achievementId, title, unlockedAt, progress: { current, target } }) => (
           <li key={achievementId} data-strong={Boolean(unlockedAt)}>
@@ -181,7 +183,7 @@ export function ProgressPage({ locale }: { locale: Locale }) {
   return (
     <div className="qm-progress">
       <ModuleGate module="gamification" {...gate}>
-        <Loaded {...days} failed={m.daysFailed} locale={locale} m={m}>
+        <Loaded {...days} heading="qm-progress-year" failed={m.daysFailed} locale={locale} m={m}>
           {(body) => (
             <>
               <StudyDays progress={body} metric={metric} onMetric={setMetric} locale={locale} m={m} />
@@ -191,13 +193,13 @@ export function ProgressPage({ locale }: { locale: Locale }) {
         </Loaded>
       </ModuleGate>
       <ModuleGate module="adaptive" {...gate}>
-        <Loaded {...strength} failed={m.strengthFailed} locale={locale} m={m}>
+        <Loaded {...strength} heading="qm-progress-strength" failed={m.strengthFailed} locale={locale} m={m}>
           {(body) => <Strength items={body.items} nameOf={nameOf} locale={locale} m={m} />}
         </Loaded>
       </ModuleGate>
       {/* In maintenance the notice above speaks for this part too. */}
       {isAvailable(statuses, 'gamification') ? (
-        <Loaded {...achieved} failed={m.achievementsFailed} locale={locale} m={m}>
+        <Loaded {...achieved} heading="qm-progress-achievements" failed={m.achievementsFailed} locale={locale} m={m}>
           {(body) => <Achievements items={body.items} locale={locale} m={m} />}
         </Loaded>
       ) : null}

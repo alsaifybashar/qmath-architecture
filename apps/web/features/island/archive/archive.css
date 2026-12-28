@@ -1,14 +1,14 @@
 .qm-map,
 .qm-map-sea {
   display: grid;
-  gap: 1.25rem;
+  gap: var(--qm-space-6);
   align-content: start;
   min-width: 0;
 }
 
 .qm-map-labels span {
   padding: 0 var(--qm-space-2);
-  background: var(--qm-calm);
+  background: var(--qm-bg);
   color: var(--qm-text);
 }
 
@@ -26,8 +26,8 @@
   cursor: pointer;
 }
 
-.qm-map .qm-island-stage {
-  border-radius: var(--qm-radius-lg);
+.qm-map-sea > p {
+  margin: 0;
 }
 
 /* Below the newest island, where the sea ends. */
@@ -38,9 +38,8 @@
 
 .qm-review {
   display: grid;
-  gap: 1.25rem;
+  gap: var(--qm-space-6);
   max-width: 48rem;
-  margin-inline: auto;
 }
 
 .qm-review .qm-card,
@@ -51,7 +50,6 @@
 .qm-review ol {
   display: flex;
   gap: var(--qm-space-3);
-  justify-content: center;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -72,15 +70,35 @@
   outline: none;
 }
 
+/* The system colours leave out backgrounds and shadows. */
+@media (forced-colors: active) {
+  .qm-review nav button[aria-current='step'] {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+/* Taller on phones, so that the week labels stay clear of the buttons. */
+@media (max-width: 40rem) {
+  .qm-map :is(.qm-island-hold, .qm-island-stage) {
+    aspect-ratio: 5 / 4;
+  }
+}
+
+/* The sea as wide as the page, and the weeks below it in columns. */
 @media (min-width: 60rem) {
-  .qm-map {
-    align-items: start;
-    grid-template-columns: minmax(0, 1fr) 20rem;
+  .qm-map :is(.qm-island-hold, .qm-island-stage) {
+    aspect-ratio: 2;
   }
 
-  .qm-map-sea {
-    position: sticky;
-    top: var(--qm-space-4);
-    align-self: start;
+  .qm-map .qm-island-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--qm-space-6);
+  }
+
+  .qm-map .qm-island-list li:first-child {
+    border-top: 2px solid var(--qm-hairline);
   }
 }

@@ -66,6 +66,8 @@ describe('the finished islands', () => {
   const press = (name: string) => act(async () => button(name)?.click());
   const links = () => [...document.querySelectorAll('.qm-island-list a')];
   const hrefs = () => links().map((a) => a.getAttribute('href'));
+  /** The part of the layout that takes the focus. */
+  const content = () => Object.assign(document.body.firstElementChild as HTMLElement, { id: 'qm-content', tabIndex: -1 });
   const calls = (part: string) => fetched.mock.calls.filter(([url]) => String(url).includes(part));
   const render = async (page: ReactNode, modules: object = {}) => {
     await act(async () => root.render(<ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled: true }}>{page}</ModuleStatusContext>));
@@ -256,8 +258,11 @@ describe('the finished islands', () => {
       await showReview();
       expect(text()).toContain(a.reviewFailed);
       answers[REVIEW] = () => Response.json(week);
+      content();
+      button(islandMessages('en').retry)?.focus();
       await press(islandMessages('en').retry);
       expect(text()).toContain(a.finished);
+      expect(document.activeElement?.id).toBe('qm-content');
     });
   });
 
@@ -308,6 +313,23 @@ describe('the finished islands', () => {
       answers[second] = works;
       await press(islandMessages('en').retry);
       expect(links()).toHaveLength(15);
+    });
+
+    it('tries again after a failure, and keeps the keyboard focus on the page, also when the map is lost', async () => {
+      const first = '/api/gamification/v1/islands?limit=12';
+      const works = answers[first] as () => Response;
+      answers[first] = () => new Response(null, { status: 500 });
+      content();
+      await showMap();
+      answers[first] = works;
+      button(islandMessages('en').retry)?.focus();
+      await press(islandMessages('en').retry);
+      expect(links()).toHaveLength(12);
+      expect(document.activeElement?.id).toBe('qm-content');
+      button(archiveMessages('en').older)?.focus();
+      await act(async () => three.map?.onLost());
+      expect(text()).toContain(archiveMessages('en').noMap);
+      expect(document.activeElement?.id).toBe('qm-content');
     });
 
     it('leads to the island of this week when none is finished', async () => {

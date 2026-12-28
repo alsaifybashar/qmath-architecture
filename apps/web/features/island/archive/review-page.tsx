@@ -9,6 +9,7 @@ import { call } from '../../exercises/api';
 import { catalogPath, coursesHref, isCatalog } from '../../lessons/bundles';
 import { useBundle } from '../../lessons/use-bundle';
 import { useTopicLessons, type TopicLessons } from '../../search/topic-lessons';
+import { useKeepFocus } from '../keep-focus';
 import { layoutOf } from '../layout';
 import { islandMessages, type IslandMessages } from '../messages';
 import { Stage } from '../stage';
@@ -141,6 +142,7 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
   const [review, setReview] = useState<IslandReview | 'signedOut' | 'failed' | 'unknown'>();
   const [mastery, setMastery] = useState<readonly TopicMastery[] | 'failed'>();
   const [step, setStep] = useState(0);
+  const keepFocus = useKeepFocus('review-step');
   const heading = useRef<HTMLHeadingElement>(null);
   const marked = useRef(false);
   const catalog = useBundle(catalogPath(locale), isCatalog);
@@ -169,10 +171,19 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
     void fetch(`/api${path}/review`, { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => undefined);
   };
 
-  if (review === undefined) return <p role="status">{a.reviewLoading}</p>;
+  if (review === undefined)
+    return (
+      <div className="qm-review">
+        <div className="qm-card">
+          <p role="status" className="qm-island-hold">
+            {a.reviewLoading}
+          </p>
+        </div>
+      </div>
+    );
   if (review === 'signedOut') return <SignInPrompt locale={locale} />;
   const toMap = (
-    <a className={step === 2 ? 'qm-button' : undefined} href={mapHref(locale)}>
+    <a className={review === 'unknown' ? 'qm-button qm-button-secondary' : step === 2 ? 'qm-button' : undefined} href={mapHref(locale)}>
       {a.toMap}
     </a>
   );
@@ -188,7 +199,7 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
     return (
       <div className="qm-notice">
         <p role="status">{a.reviewFailed}</p>
-        <button type="button" onClick={load}>
+        <button ref={keepFocus} type="button" onClick={load}>
           {m.retry}
         </button>
       </div>

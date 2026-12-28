@@ -14,7 +14,7 @@ export default async function Page({ params }: { params: Promise<{ locale: strin
   return (
     <>
       <h1>{m.heading}</h1>
-      <p>
+      <p className="qm-actions qm-progress-back">
         <a href={`/${locale}/island`}>{m.back}</a>
       </p>
       <ProgressPage locale={locale} />
