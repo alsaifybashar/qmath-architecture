@@ -42,6 +42,8 @@ export interface DashboardMessages {
   activeDays: string;
   avgSession: string;
   streak: (longest: number) => string;
+  streakNow: (days: number) => string;
+  changeGoal: string;
   days: (n: number) => string;
   loading: string;
   hidden: string;
@@ -87,6 +89,8 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     activeDays: 'Active days in the last 30',
     avgSession: 'Average session',
     streak: (l) => `Streak, longest ${l}`,
+    streakNow: (n) => `${n}-day streak`,
+    changeGoal: 'Change goal',
     days: (n) => (n === 1 ? 'day' : 'days'),
     loading: 'Loading your dashboard…',
     hidden: 'Your dashboard is not available right now. Lessons and exams work as usual.',
@@ -130,6 +134,8 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     activeDays: 'Aktiva dagar av de senaste 30',
     avgSession: 'Snitt per pass',
     streak: (l) => `Svit, längsta ${l}`,
+    streakNow: (n) => (n === 1 ? '1 dag i svit' : `${n} dagar i svit`),
+    changeGoal: 'Ändra mål',
     days: (n) => (n === 1 ? 'dag' : 'dagar'),
     loading: 'Laddar din översikt…',
     hidden: 'Översikten är inte tillgänglig just nu. Lektioner och prov fungerar som vanligt.',

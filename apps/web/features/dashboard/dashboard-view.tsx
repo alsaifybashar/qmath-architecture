@@ -14,8 +14,10 @@ import { Readiness } from '../readiness/readiness';
 import { useTopicLessons, type TopicLessons } from '../search/topic-lessons';
 import { ExamResults } from './exam-results';
 import { dashboardApi, firstOpen, openNext, openReviews, openTopics, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
+import { LearnPath } from './learn-path';
 import { dashboardMessages, type DashboardMessages } from './messages';
 import { COURSES, NextStep, StepView } from './next-step';
+import { DailyGoalCard, Stats } from './today';
 import { TopicLessonName } from './topic-lesson';
 
 const CHART = { width: 600, height: 220 } as const;
@@ -66,7 +68,7 @@ export function Topics({ heading, items, topics, locale, m, strong = false, open
 export function ReviewToday({ owner, items, topics, locale, m }: { owner: string | undefined; items: readonly Review[]; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
   if (items.length === 0) return null;
   return (
-    <section className="qm-card qm-dash-wide" aria-labelledby="qm-review">
+    <section className="qm-card" aria-labelledby="qm-review">
       <h2 id="qm-review">{m.reviewHeading}</h2>
       <p>{m.reviewIntro}</p>
       {/* Above the list, which can still grow. */}
@@ -273,16 +275,18 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
   if (dashboard === 'signedOut') return <SignInPrompt locale={locale} />;
   return (
     <>
-    <div className="qm-dash">
+    <div className="qm-dash-top">
+      <Stats streak={typeof dashboard === 'object' ? dashboard.streak.current : undefined} locale={locale} m={m} />
+      <LearnPath catalog={catalog} locale={locale} />
+      <div className="qm-dash-rail">
       {typeof dashboard === 'object' || dashboard === 'maintenance' ? null : (
-        <p role="status" className={dashboard === 'failed' ? 'qm-dash-wide qm-notice' : 'qm-dash-wide'}>
+        <p role="status" className={dashboard === 'failed' ? 'qm-notice' : undefined}>
           {dashboard === 'failed' ? m.hidden : m.loading}
         </p>
       )}
       {dashboard === undefined && !slow ? null : (
       // Hidden, the card already looks for the next step; the page says that it is loading.
       <section className="qm-card qm-dash-next" hidden={dashboard === undefined && next === undefined} aria-labelledby="qm-next">
-        <div>
         <h2 id="qm-next" ref={nextHeading} tabIndex={-1}>
           {m.studyNext}
         </h2>
@@ -320,17 +324,15 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
         ) : (
           <NextStep onShown={onStep} catalog={catalog} locale={locale} m={m} />
         )}
-        </div>
-        <svg aria-hidden="true" viewBox="0 0 300 220" fill="none">
-          <path d="M10 190H290M40 10V210" stroke="var(--qm-hairline)" />
-          <path d="M52 24C80 210 150 210 180 150S240 40 282 14" stroke="var(--qm-text)" strokeWidth="2" />
-          <path d="M150 210L250 10" stroke="var(--qm-accent)" strokeWidth="2" strokeDasharray="6 5" />
-          <circle cx="180" cy="150" r="6" fill="var(--qm-accent)" />
-        </svg>
       </section>
       )}
+      <ReviewToday owner={owner} items={reviews} topics={topics} locale={locale} m={m} />
+      <DailyGoalCard owner={owner} locale={locale} m={m} />
+      </div>
+    </div>
+    <div className="qm-dash">
       <Readiness locale={locale} catalog={catalog} lessonsOf={lessonsOf} onNoExercise={onNoExercise} />
-      {typeof dashboard === 'object' ? <Insights owner={owner} dashboard={dashboard} reviews={reviews} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} /> : null}
+      {typeof dashboard === 'object' ? <Insights dashboard={dashboard} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} /> : null}
     </div>
     {/* The page needs no adaptive module, so the link is there without it. */}
     {dashboard === undefined && !slow ? null : (
@@ -344,7 +346,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
   );
 }
 
-function Insights({ owner, dashboard, reviews, open, lessonsOf, topics, locale, m }: { owner: string | undefined; dashboard: Dashboard; reviews: readonly Review[]; open: readonly string[] | undefined; lessonsOf: TopicLessons; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
+function Insights({ dashboard, open, lessonsOf, topics, locale, m }: { dashboard: Dashboard; open: readonly string[] | undefined; lessonsOf: TopicLessons; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
   const { progress, strengths, weaknesses, studyHabits, streak, examResults, examTopics } = dashboard;
   return (
     <>
@@ -352,9 +354,7 @@ function Insights({ owner, dashboard, reviews, open, lessonsOf, topics, locale, 
         <h2 id="qm-progress">{m.progressHeading}</h2>
         <Progress points={progress} locale={locale} m={m} />
       </section>
-      <ReviewToday owner={owner} items={reviews} topics={topics} locale={locale} m={m} />
-      <ExamResults results={examResults} lost={examTopics} topics={topics} open={open} locale={locale} m={m} />
-      <section className="qm-card qm-dash-wide" aria-labelledby="qm-habits">
+      <section className="qm-card qm-dash-habit-card" aria-labelledby="qm-habits">
         <h2 id="qm-habits">{m.habitsHeading}</h2>
         <dl className="qm-dash-habits">
           <div>
@@ -381,6 +381,7 @@ function Insights({ owner, dashboard, reviews, open, lessonsOf, topics, locale, 
           </div>
         </dl>
       </section>
+      <ExamResults results={examResults} lost={examTopics} topics={topics} open={open} locale={locale} m={m} />
       <Topics heading={m.strengths} items={strengths} topics={topics} locale={locale} m={m} strong />
       <Topics heading={m.weaknesses} items={weaknesses} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} />
     </>

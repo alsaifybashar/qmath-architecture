@@ -22,7 +22,7 @@ export default async function DashboardPage({ params }: Params) {
   return (
     <>
       <TidyDevice owner={owner} />
-      <h1>{sections.dashboard}</h1>
+      <h1 className="qm-dash-sr">{sections.dashboard}</h1>
       <ModuleGate module="adaptive" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>
         <DashboardView locale={locale} owner={owner} />
       </ModuleGate>

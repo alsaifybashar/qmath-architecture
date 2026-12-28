@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useState } from 'react';
 import type { Locale } from '../../i18n/config';
-import { isLesson, isOutline, loadBundle, outlinePath, type Catalog, type Loaded } from '../lessons/bundles';
+import { isLesson, isOutline, loadBundle, outlinePath, type Catalog, type Loaded, type OutlineLesson } from '../lessons/bundles';
 import { lessonsOf, loadCourseCounts, loadDoneLessons, type Counts } from '../lessons/progress';
 import { studyHref } from './api';
 import type { DashboardMessages } from './messages';
@@ -11,6 +11,16 @@ import type { DashboardMessages } from './messages';
 export type Step = { kind: 'lesson'; courseId: string; lessonId: string; title: string } | { kind: 'courses' | 'allDone' | 'noCourses' };
 
 export const COURSES: Step = { kind: 'courses' };
+
+/** The first of `lessons` that this student can open; `unknown` when that could not be checked. */
+export async function firstToOpen(lessons: readonly OutlineLesson[], bundle: typeof loadBundle): Promise<OutlineLesson | 'unknown' | undefined> {
+  const [first] = lessons;
+  if (!first?.premium) return first;
+  // Asked once: the entitlement is the same for every premium lesson.
+  const { state } = await bundle(first.bundlePath ?? '', isLesson);
+  if (state === 'error') return 'unknown';
+  return state === 'ok' ? first : lessons.find((l) => !l.premium);
+}
 
 /** The first unfinished lesson, in course order, that this student can open: in the only course, or else in the started ones, last used first. */
 export async function findNextStep(
@@ -24,7 +34,6 @@ export async function findNextStep(
   const counts = listed.length === 1 ? new Map<string, Counts>() : await load.counts(locale);
   if (counts === undefined) return COURSES;
   let finished = 0;
-  let premium: boolean | undefined;
   // The API lists the last used course first.
   for (const courseId of listed.length === 1 ? listed : [...counts.keys()].filter((id) => listed.includes(id))) {
     const count = counts.get(courseId);
@@ -36,18 +45,9 @@ export async function findNextStep(
     if (outline.state !== 'ok' || done === undefined) return COURSES;
     const lessons = lessonsOf(outline.data);
     const open = lessons.filter((l) => !done.has(l.lessonId));
-    for (const next of open) {
-      if (next.premium) {
-        // Asked once: the entitlement is the same for every premium lesson.
-        if (premium === undefined) {
-          const { state } = await load.bundle(next.bundlePath ?? '', isLesson);
-          if (state === 'error') return COURSES;
-          premium = state === 'ok';
-        }
-        if (!premium) continue;
-      }
-      return { kind: 'lesson', courseId, lessonId: next.lessonId, title: next.title };
-    }
+    const next = await firstToOpen(open, load.bundle);
+    if (next === 'unknown') return COURSES;
+    if (next) return { kind: 'lesson', courseId, lessonId: next.lessonId, title: next.title };
     if (lessons.length > 0 && open.length === 0) finished++;
   }
   return finished === courses.length ? { kind: 'allDone' } : COURSES;
