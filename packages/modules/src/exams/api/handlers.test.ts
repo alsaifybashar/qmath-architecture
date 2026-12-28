@@ -618,6 +618,13 @@ describe('POST /v1/exams', () => {
       expect(called).toBe(false);
     });
 
+    it('refuses a premium template before it calls adaptive', async () => {
+      let called = false;
+      const { api } = setup(examDb({ premium: true }).respond, { weakTopics: async () => ((called = true), []) });
+      expect((await start(api, { mode: 'adaptive', templateId: TEMPLATE })).error?.code).toBe('TIER_REQUIRED');
+      expect(called).toBe(false);
+    });
+
     it('draws normally without a flag for a student with no weak topics', async () => {
       const { api } = setup(examDb().respond, { weakTopics: async () => [] });
       expect((await start(api, { mode: 'adaptive', templateId: TEMPLATE })).result?.body).not.toHaveProperty('weakTopicsUnavailable');
@@ -784,7 +791,7 @@ describe('GET /v1/exams/{attemptId}/result', () => {
     const { result } = await call(api.getExamResult, { attemptId: EXAM }, { headers: { 'Accept-Language': 'sv' } });
     expect(contractErrors('ExamResult', result?.body)).toEqual([]);
     expect(result?.body).toEqual({
-      attemptId: EXAM, gradingStatus: 'PARTIAL', maxScore: 2,
+      attemptId: EXAM, mode: 'timed', gradingStatus: 'PARTIAL', maxScore: 2,
       items: [{ questionId: Q1, status: 'GRADED', score: 1, maxScore: 1, feedback: 'Rätt.' }, { questionId: Q2, status: 'PENDING_SYMBOLIC', maxScore: 1 }],
     });
     expect((await call(setup(examDb().respond).api.getExamResult, { attemptId: EXAM })).error?.code).toBe('CONFLICT');

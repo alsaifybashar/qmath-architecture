@@ -46,7 +46,7 @@ export function drawExam(
   selection: Selection,
   count: number,
   seed: string | bigint,
-  /** Practice: questions of these topics come first, in the seeded order, then the rest in theirs. */
+  /** Practice, weakest first: questions of the first topic come first, then those of the next, then the rest, each in the seeded order. */
   leadTopics: readonly string[] = [],
 ): DrawnItem[] {
   const topics = selection.topicIds && new Set(selection.topicIds);
@@ -57,9 +57,9 @@ export function drawExam(
   if (pool.length < count) {
     throw problems.conflict({ detail: `The template needs ${count} published questions; ${pool.length} are available.` });
   }
-  const lead = new Set(leadTopics);
-  const shuffled = shuffle(pool, seededRandom(seed));
-  const ordered = lead.size === 0 ? shuffled : [...shuffled.filter((c) => c.topicIds.some((t) => lead.has(t))), ...shuffled.filter((c) => !c.topicIds.some((t) => lead.has(t)))];
+  // Stable sort: by the weakest lead topic a question covers (the list is weakest first), then the seeded order.
+  const rank = (c: Candidate) => Math.min(...c.topicIds.map((t) => leadTopics.indexOf(t) + 1 || Infinity));
+  const ordered = shuffle(pool, seededRandom(seed)).sort((a, b) => rank(a) - rank(b));
   return ordered
     .slice(0, count)
     .map((c, position) => ({ questionId: c.questionId, questionVersion: c.version, position }));

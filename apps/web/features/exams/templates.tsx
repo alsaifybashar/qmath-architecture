@@ -70,7 +70,7 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
               <button type="button" className="qm-button" onClick={() => void start(t)} disabled={starting !== undefined}>
                 {starting === `timed:${t.templateId}` ? m.starting : m.start}
               </button>
-              <button type="button" onClick={() => void start(t, 'adaptive')} disabled={starting !== undefined}>
+              <button type="button" className="qm-button qm-button-secondary" onClick={() => void start(t, 'adaptive')} disabled={starting !== undefined}>
                 {starting === `adaptive:${t.templateId}` ? m.starting : m.practice}
               </button>
             </div>

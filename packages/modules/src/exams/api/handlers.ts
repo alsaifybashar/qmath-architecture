@@ -239,34 +239,39 @@ export function createExamsApi(deps: ExamsApiDeps) {
     const start = parseExamStart(parseJsonBody(raw));
     const userId = identity.qmathUserId;
 
+    // Access checks first: a request that will be refused never calls adaptive.
+    const loadTemplate = async (tx: Sql) => {
+      const template = await repo.template(tx, start.templateId);
+      if (!template) throw problems.notFound();
+      if (template.premium && !(await repo.hasPremium(tx, userId))) throw problems.tierRequired();
+      // ADR-0045 §3: no attempt starts from a template published without a pass mark.
+      if (template.pass_ratio === null) throw problems.conflict({ detail: 'The exam has no pass mark yet' });
+      return template;
+    };
+
     return deps.idempotency({ scope: userId, key, bodyHash: hashBody(raw) }, async () => {
       // Practice leads with the weak topics, read once and outside the transaction; late or failed gives the normal draw.
+      let early: Awaited<ReturnType<typeof loadTemplate>> | undefined;
       let weak: string[] = [];
       let weakTopicsUnavailable = false;
       if (start.mode === 'adaptive') {
-        const courseId = (await deps.db.run(system, (tx) => repo.template(tx, start.templateId)))?.course_id;
-        if (courseId !== undefined) {
-          let timer: NodeJS.Timeout | undefined;
-          try {
-            if (!deps.weakTopics) throw new Error('no weak-topics reader');
-            const late = new Promise<never>((_, reject) => {
-              timer = setTimeout(() => reject(new Error(`the weak topics took longer than ${WEAK_TOPICS_MS} ms`)), WEAK_TOPICS_MS);
-            });
-            weak = await Promise.race([deps.weakTopics(userId, courseId), late]);
-          } catch (error) {
-            weakTopicsUnavailable = true;
-            deps.onError?.(error);
-          } finally {
-            clearTimeout(timer);
-          }
+        early = await deps.db.run(system, loadTemplate);
+        let timer: NodeJS.Timeout | undefined;
+        try {
+          if (!deps.weakTopics) throw new Error('no weak-topics reader');
+          const late = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`the weak topics took longer than ${WEAK_TOPICS_MS} ms`)), WEAK_TOPICS_MS);
+          });
+          weak = await Promise.race([deps.weakTopics(userId, early.course_id), late]);
+        } catch (error) {
+          weakTopicsUnavailable = true;
+          deps.onError?.(error);
+        } finally {
+          clearTimeout(timer);
         }
       }
       return deps.db.run(system, async (tx) => {
-        const template = await repo.template(tx, start.templateId);
-        if (!template) throw problems.notFound();
-        if (template.premium && !(await repo.hasPremium(tx, userId))) throw problems.tierRequired();
-        // ADR-0045 §3: no attempt starts from a template published without a pass mark.
-        if (template.pass_ratio === null) throw problems.conflict({ detail: 'The exam has no pass mark yet' });
+        const template = early ?? (await loadTemplate(tx));
         const seed = newSeed();
         const pool = await candidates(tx, template.course_id, template.premium);
         const drawn = drawExam(pool, parseSelection(template.selection), template.question_count, seed, weak);

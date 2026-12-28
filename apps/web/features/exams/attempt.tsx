@@ -177,7 +177,16 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   const [normalDraw, setNormalDraw] = useState(false);
 
   useReloadOnRestore();
-  useEffect(() => setNormalDraw(globalThis.sessionStorage?.getItem(`qm:practice-normal:${attemptId}`) === '1'), [attemptId]);
+  useEffect(() => {
+    // Set by the start page; read once. shortcut: lost on another device, until the server stores it (needs a column).
+    try {
+      const key = `qm:practice-normal:${attemptId}`;
+      setNormalDraw(sessionStorage.getItem(key) === '1');
+      sessionStorage.removeItem(key);
+    } catch {
+      /* storage is blocked: no notice */
+    }
+  }, [attemptId]);
   const loading = useRef(false);
   useEffect(() => {
     if (loading.current) return;

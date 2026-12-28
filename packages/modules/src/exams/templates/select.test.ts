@@ -64,6 +64,13 @@ describe('drawExam', () => {
     expect(drawExam([...pool].reverse(), {}, 5, '7', ['geometry'])).toEqual(drawExam(pool, {}, 5, '7', ['geometry']));
   });
 
+  it('ranks by the weakest lead topic, so a long list of weak topics cannot push the weakest out', () => {
+    const topicOf = (qid: string) => pool.find((p) => p.questionId === qid)?.topicIds[0];
+    const drawn = drawExam(pool, {}, 12, '7', ['geometry', 'algebra']).map((d) => topicOf(d.questionId));
+    expect(drawn).toEqual([...Array(10).fill('geometry'), 'algebra', 'algebra']);
+    expect(drawExam(pool, {}, 3, '7', ['algebra', 'geometry']).map((d) => topicOf(d.questionId))).toEqual(['algebra', 'algebra', 'algebra']);
+  });
+
   it('refuses with 409 when the pool is too small', () => {
     expect(() => drawExam(pool, { topicIds: ['geometry'], types: ['mc'] }, 6, '1')).toThrow(ProblemError);
   });
