@@ -1,22 +1,39 @@
 import type { Viewport } from 'next';
 import localFont from 'next/font/local';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import '../design/tokens.css';
+import { THEME_COOKIE, parseTheme, type Theme } from '../design/theme';
 import { DEFAULT_LOCALE, LOCALE_HEADER, isLocale } from '../i18n/config';
 
 // Pages render per request: Next only applies the per-request CSP nonce to its scripts when it renders dynamically.
 export const dynamic = 'force-dynamic';
 
-export const viewport: Viewport = { themeColor: '#0c0d0e', colorScheme: 'dark' };
+const BAR = { light: '#ffffff', dark: '#0e1322' } as const;
 
-const outfit = localFont({ src: '../design/fonts/outfit-latin.woff2', weight: '100 900', variable: '--qm-font-outfit', display: 'swap' });
+async function theme(): Promise<Theme> {
+  return parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  const t = await theme();
+  if (t !== 'system') return { themeColor: BAR[t], colorScheme: t };
+  return {
+    themeColor: [
+      { media: '(prefers-color-scheme: light)', color: BAR.light },
+      { media: '(prefers-color-scheme: dark)', color: BAR.dark },
+    ],
+    colorScheme: 'light dark',
+  };
+}
+
+const nunito = localFont({ src: '../design/fonts/nunito-latin.woff2', weight: '400 900', variable: '--qm-font-nunito', display: 'swap' });
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const requested = (await headers()).get(LOCALE_HEADER);
   const locale = isLocale(requested) ? requested : DEFAULT_LOCALE;
   return (
-    <html lang={locale} className={outfit.variable}>
+    <html lang={locale} data-theme={await theme()} className={nunito.variable}>
       <body>{children}</body>
     </html>
   );
