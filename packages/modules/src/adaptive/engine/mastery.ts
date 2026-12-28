@@ -1,7 +1,7 @@
 import type { EventData } from '@qmath/contracts/events';
 import type { Sql } from '@qmath/events';
 import { ULID } from '../domain/learner.js';
-import { BKT, traceMastery } from './bkt.js';
+import { BKT, hintedEvidence, traceMastery } from './bkt.js';
 
 /** `profile.mastery.updated` data: the topics one event moved. */
 export type MasteryChange = EventData<'profile.mastery.updated'>;
@@ -43,10 +43,10 @@ async function observe(
   tx: Sql,
   userId: string,
   courseId: string,
-  observations: readonly { topicId: string; evidence: number }[],
+  observations: readonly { topicId: string; evidence: number; share?: number }[],
   occurredAt: string,
 ): Promise<MasteryChange | undefined> {
-  const byTopic = new Map(observations.filter((o) => ULID.test(o.topicId)).map((o) => [o.topicId, o.evidence]));
+  const byTopic = new Map(observations.filter((o) => ULID.test(o.topicId)).map((o) => [o.topicId, o]));
   if (byTopic.size === 0) return undefined;
   const ids = [...byTopic.keys()];
   await tx.query(
@@ -60,9 +60,10 @@ async function observe(
   );
   const topics = rows.map((r) => {
     const before = Number(r.mastery);
-    const evidence = byTopic.get(r.topic_id) ?? 0;
+    const o = byTopic.get(r.topic_id);
+    const evidence = o?.evidence ?? 0;
     const mastery = traceMastery(before, evidence);
-    return { topicId: r.topic_id, mastery, delta: Math.round((mastery - before) * 1e4) / 1e4, correct: evidence >= 0.5 ? 1 : 0 };
+    return { topicId: r.topic_id, mastery, delta: Math.round((mastery - before) * 1e4) / 1e4, correct: (o?.share ?? evidence) >= 0.5 ? 1 : 0 };
   });
   await tx.query(
     `update adaptive.mastery m
@@ -89,8 +90,9 @@ export async function applyExerciseAttempt(
 ): Promise<MasteryChange | undefined> {
   // The seconds of an exercise answer are measured by the browser, idle time included: they stay out of the habit totals (LRN-58).
   await recordActivity(tx, data.userId, occurredAt, 0);
-  const evidence = data.maxScore > 0 ? data.score / data.maxScore : data.correct ? 1 : 0;
-  const wrong = evidence < 0.5;
+  const share = data.maxScore > 0 ? data.score / data.maxScore : data.correct ? 1 : 0;
+  const wrong = share < 0.5;
+  const evidence = hintedEvidence(share, data.hintsUsed);
   // greatest() skips nulls, so events in any order, twice or as a replay give the same times.
   await tx.query(
     `insert into adaptive.attempted_exercises as a (user_id, exercise_id, last_wrong_at, last_right_at) values ($1, $2, $3, $4)
@@ -115,7 +117,7 @@ export async function applyExerciseAttempt(
   );
   // Thrown so the message retries: content.published for this exercise has not been projected yet.
   if (!rows[0]) throw new Error('adaptive: exercise is not in the topic graph yet');
-  return observe(tx, data.userId, rows[0].course_id, data.topicIds.map((topicId) => ({ topicId, evidence })), occurredAt);
+  return observe(tx, data.userId, rows[0].course_id, data.topicIds.map((topicId) => ({ topicId, evidence, share })), occurredAt);
 }
 
 /**

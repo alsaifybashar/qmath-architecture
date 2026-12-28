@@ -128,6 +128,30 @@ describe('applyExerciseAttempt', () => {
     expect(change?.topics[0]?.mastery).toBe(traceMastery(0.3, 0.25));
   });
 
+  it('weighs a right answer by the hints used, never a wrong one, and keeps it counted as right (LRN-59)', async () => {
+    const run = async (over: Partial<EventData<'exercise.attempted'>>) => {
+      const { tx, find } = fakeTx(known);
+      const change = await applyExerciseAttempt(tx, attempt(over), AT);
+      return { m: change?.topics[0]?.mastery, find };
+    };
+    const none = await run({ hintsUsed: 0 });
+    expect(none.m).toBe(traceMastery(0.3, 1));
+    for (const [hintsUsed, e] of [[1, 0.8], [2, 0.6], [3, 0.4], [9, 0.4]] as const) {
+      const r = await run({ hintsUsed });
+      expect(r.m).toBe(traceMastery(0.3, e));
+      expect(r.m).toBeLessThan(none.m ?? 0);
+      expect(r.find('update adaptive.mastery m')?.values[3]).toEqual([1, 1]);
+      expect(r.find('adaptive.practice_days')?.values).toEqual([USER, [T1, T2], [false, false], AT]);
+    }
+    const { hintsUsed: _old, ...old } = attempt();
+    expect((await run(old)).m).toBe(none.m);
+    const wrong = { correct: false, score: 0 };
+    expect((await run({ ...wrong, hintsUsed: 3 })).m).toBe((await run({ ...wrong, hintsUsed: 0 })).m);
+    expect((await run({ durationSec: 3600 })).m).toBe(none.m);
+    expect((await run({ attemptNo: 2, hintsUsed: 2 })).m).toBeUndefined();
+    expect((await run({ correct: false, score: 1, maxScore: 4, hintsUsed: 3 })).m).toBe(traceMastery(0.3, 0.25));
+  });
+
   it('throws, so the message retries, while the exercise is not in the topic graph', async () => {
     const { tx, find } = fakeTx();
     await expect(applyExerciseAttempt(tx, attempt(), AT)).rejects.toThrow(/topic graph/);

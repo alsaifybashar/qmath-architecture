@@ -1,6 +1,19 @@
 /** Bayesian knowledge tracing (README §5.6). Mastery is P(known) for one topic, 0–1. */
 export const BKT = { prior: 0.3, transit: 0.1, slip: 0.1, guess: 0.2 } as const;
 
+/**
+ * Evidence of a right answer by the hints used (0, 1, 2, 3 or more). A right answer found with help shows less
+ * knowing than one found alone, but still shows some; the last step holds for more hints. A wrong answer is 0 whatever
+ * the hints, and the time taken never changes evidence: a slow student is not a weak one.
+ */
+export const HINT_EVIDENCE = [1, 0.8, 0.6, 0.4] as const;
+
+/** Scales a fully right answer by the hints used; part credit and wrong answers stay as they are. */
+export function hintedEvidence(evidence: number, hintsUsed = 0): number {
+  if (evidence < 1) return evidence;
+  return HINT_EVIDENCE[Math.min(Math.max(0, Math.floor(hintsUsed)), HINT_EVIDENCE.length - 1)] ?? 1;
+}
+
 const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
 /**
