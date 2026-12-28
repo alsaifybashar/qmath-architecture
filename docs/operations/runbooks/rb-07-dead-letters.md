@@ -68,11 +68,13 @@ A message goes to the dead-letter queue when it has failed 5 times, or at once w
 | `billing_stripe` | job `billing-stripe` | `stripe event` | The event is read from Stripe again. One that was already processed changes nothing |
 | `content_publish` | job `content-publish` | `publish job` (`errorCode`) | The version is published only if its publish job is still open. If it was refused or failed, publish it again in the CMS |
 
+4. **A lost inactivity warning.** In block 2, check `notifications_events_dlq` for the type `user.inactivity.warned`. The erasure of an inactive account starts about 30 days after the warning, so a lost warning lets it run unannounced. The purge deletes dead letters at `deleted_after` in block 1 (14 days), so put the message back with block 3 (`types` = `user.inactivity.warned`) before that time.
+
 ### Actions
 
 1. **Fix the cause first,** and release the fix. A message that breaks the contract comes back to the dead-letter queue at its next read, within about a minute. Any other comes back after 5 more failures: in 5 to 10 minutes, or up to 25 for `tutor_ai_grading`.
 2. If the fix takes longer than `deleted_after` in block 1, put the messages back before that time: those that fail again get a new time.
-3. Read the last column of the table above, and decide whether the students should still get old emails. If not, leave the messages in `notifications_email_dlq`: the purge deletes them, and the alert stays until then. From `notifications_events_dlq`, put back only the types that change stored data, with `types` in block 3: `user.deleted, user.deletion.requested, user.deletion.cancelled, user.consent.changed, user.export.requested, config.deployed`. Only the two `user.deletion` types send an email, and the student needs it.
+3. Read the last column of the table above, and decide whether the students should still get old emails. If not, leave the messages in `notifications_email_dlq`: the purge deletes them, and the alert stays until then. From `notifications_events_dlq`, put back the types that change stored data and the two that send an email the student needs, with `types` in block 3: `user.deleted, user.deletion.requested, user.deletion.cancelled, user.consent.changed, user.export.requested, config.deployed, user.inactivity.warned`. Put `user.inactivity.warned` back although it sends an email: without it the student is not told about the erasure.
 4. **Block 3, writes.** Put the messages of one queue back, in their order. An export request older than 7 days is deleted: that export has failed, and the student can ask for a new one. The result shows how many messages were put back and deleted. A type in `types` that is not in the queue is skipped without an error, so compare the numbers with block 2.
 
    ```sql
