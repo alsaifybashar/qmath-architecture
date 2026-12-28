@@ -19,7 +19,7 @@
 
 .qm-exam-list h2 {
   font-size: 1.625rem;
-  font-weight: 300;
+  font-weight: 700;
 }
 
 .qm-exam-list p {
@@ -114,7 +114,7 @@
 .qm-exam-clock strong {
   margin-left: var(--qm-space-2);
   font-size: 1.875rem;
-  font-weight: 300;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -366,7 +366,7 @@
 .qm-exam-total {
   margin-bottom: var(--qm-space-4);
   font-size: clamp(2.25rem, 5vw, 3.5rem);
-  font-weight: 200;
+  font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
