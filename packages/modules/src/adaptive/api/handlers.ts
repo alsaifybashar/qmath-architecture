@@ -220,7 +220,7 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
               return [];
             })
           : [];
-      const itemIds = selectPracticeItems(items, mastery, attempted, input, random, order);
+      const itemIds = selectPracticeItems(items, mastery, attempted, input, random, order, new Map(rows.map((r) => [r.topic_id, r.misses])));
       return ok({ itemIds, unattemptedCount: itemIds.filter((id) => !attempted.has(id)).length });
     });
   };

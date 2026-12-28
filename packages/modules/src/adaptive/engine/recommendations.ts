@@ -1,3 +1,4 @@
+import type { Difficulty } from '@qmath/contracts/events/difficulty';
 import type { EventData } from '@qmath/contracts/events';
 import type { Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
@@ -18,14 +19,14 @@ export type TopRecommendation = EventData<'recommendation.updated'>;
 export async function refreshRecommendations(tx: Sql, userId: string, now: number, links: TopicLinks): Promise<TopRecommendation | undefined> {
   // The nightly job and the consumer may refresh one student at once; without rows to lock both would insert.
   await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`adaptive.recommendations:${userId}`]);
-  const { rows: mastery } = await tx.query<{ topic_id: string; course_id: string; mastery: string | number }>(
-    'select topic_id, course_id, mastery from adaptive.mastery where user_id = $1',
+  const { rows: mastery } = await tx.query<{ topic_id: string; course_id: string; mastery: string | number; misses: number }>(
+    'select topic_id, course_id, mastery, misses from adaptive.mastery where user_id = $1',
     [userId],
   );
   const reviewOn = reviewDates(await practiceDays(tx, userId), new Map(mastery.map((m) => [m.topic_id, Number(m.mastery)])));
   const courses = [...new Set(mastery.map((m) => m.course_id))];
-  const { rows: items } = await tx.query<{ item_id: string; topic_ids: string[] }>(
-    `select item_id, topic_ids from adaptive.topic_items
+  const { rows: items } = await tx.query<{ item_id: string; topic_ids: string[]; difficulty: Difficulty | null }>(
+    `select item_id, topic_ids, difficulty from adaptive.topic_items
       where course_id = any($1::text[]) and item_type = 'exercise' and unpublished_at is null`,
     [courses],
   );
@@ -36,8 +37,8 @@ export async function refreshRecommendations(tx: Sql, userId: string, now: numbe
   );
   const active = existing.filter((r) => !r.hidden);
   const desired = rankRecommendations(
-    mastery.map((m) => ({ topicId: m.topic_id, mastery: Number(m.mastery), reviewOn: reviewOn.get(m.topic_id) })),
-    items.map((i) => ({ itemId: i.item_id, topicIds: i.topic_ids })),
+    mastery.map((m) => ({ topicId: m.topic_id, mastery: Number(m.mastery), misses: m.misses, reviewOn: reviewOn.get(m.topic_id) })),
+    items.map((i) => ({ itemId: i.item_id, topicIds: i.topic_ids, difficulty: i.difficulty })),
     new Set(existing.filter((r) => r.hidden).map((r) => r.item_id)),
     await attemptedExercises(tx, userId),
     stockholmDate(now),

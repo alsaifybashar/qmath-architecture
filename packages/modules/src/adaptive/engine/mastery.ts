@@ -68,6 +68,7 @@ async function observe(
   await tx.query(
     `update adaptive.mastery m
         set mastery = u.mastery, attempts = m.attempts + 1, correct = m.correct + u.correct,
+            misses = case when u.correct = 0 then m.misses + 1 else 0 end,
             source_event_at = greatest(m.source_event_at, $5::timestamptz)
        from unnest($2::text[], $3::numeric[], $4::int[]) as u(topic_id, mastery, correct)
       where m.user_id = $1 and m.topic_id = u.topic_id`,

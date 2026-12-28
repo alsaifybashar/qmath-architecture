@@ -80,12 +80,12 @@ export function adaptiveEventHandlers(deps: AdaptiveHandlerDeps): EventHandlers 
       const d = event.data;
       if (!ULID.test(d.itemId) || !ULID.test(d.courseId)) return;
       await tx.query(
-        `insert into adaptive.topic_items as t (item_id, item_type, course_id, topic_ids, version, source_event_at) values ($1, $2, $3, $4, $5, $6)
+        `insert into adaptive.topic_items as t (item_id, item_type, course_id, topic_ids, version, source_event_at, difficulty) values ($1, $2, $3, $4, $5, $6, $7)
          on conflict (item_id) do update set item_type = excluded.item_type, course_id = excluded.course_id,
-           topic_ids = excluded.topic_ids, version = excluded.version, source_event_at = excluded.source_event_at, unpublished_at = null
+           topic_ids = excluded.topic_ids, version = excluded.version, source_event_at = excluded.source_event_at, difficulty = excluded.difficulty, unpublished_at = null
          where t.source_event_at < excluded.source_event_at
             or (t.source_event_at = excluded.source_event_at and t.unpublished_at is null and t.version < excluded.version)`,
-        [d.itemId, d.itemType, d.courseId, d.topicIds.filter((t) => ULID.test(t)), d.version, event.meta.occurredAt],
+        [d.itemId, d.itemType, d.courseId, d.topicIds.filter((t) => ULID.test(t)), d.version, event.meta.occurredAt, d.itemType === 'exercise' ? (d.difficulty ?? null) : null],
       );
     },
 

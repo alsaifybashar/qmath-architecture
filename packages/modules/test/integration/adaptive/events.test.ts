@@ -56,9 +56,10 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
       await expect(consume('x'.repeat(40))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
       expect((await consume()).body).toEqual({ read: 7, handled: 5, duplicate: 1, tombstoned: 1, ignored: 0, 'dead-lettered': 0, failed: 0 });
 
-      expect(await rows(owner, 'select user_id, topic_id, course_id, mastery::float8 as m, attempts, correct from adaptive.mastery where user_id = any($1)', [[A, B]])).toEqual([
-        { user_id: A, topic_id: T1, course_id: COURSE, m: 0.1458, attempts: 1, correct: 0 },
+      expect(await rows(owner, 'select user_id, topic_id, course_id, mastery::float8 as m, attempts, correct, misses from adaptive.mastery where user_id = any($1)', [[A, B]])).toEqual([
+        { user_id: A, topic_id: T1, course_id: COURSE, m: 0.1458, attempts: 1, correct: 0, misses: 1 },
       ]);
+      expect(await rows(owner, 'select difficulty from adaptive.topic_items where item_id = $1', [E1])).toEqual([{ difficulty: null }]);
       expect(await rows(owner, 'select user_id, exercise_id from adaptive.attempted_exercises where user_id = any($1)', [[A, B]])).toEqual([{ user_id: A, exercise_id: E1 }]);
       expect(await rows(owner, 'select sessions, active_seconds from adaptive.habits where user_id = $1', [A])).toEqual([{ sessions: 0, active_seconds: 0 }]);
       expect(await rows(owner, 'select item_id, reason_code, rank from adaptive.recommendations where user_id = $1 order by rank', [A])).toEqual([

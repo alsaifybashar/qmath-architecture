@@ -34,6 +34,7 @@ describe('reasonText', () => {
   it('falls back to a generic bilingual reason', () => {
     expect(reasonText('WEAK_TOPIC').sv).toContain('Öva');
     expect(reasonText('EARLIER_TOPIC')).toEqual({ en: 'Start here. Another topic you find hard builds on this one', sv: 'Börja här. Ett annat område som du har svårt för bygger på det här' });
+    expect(reasonText('LESSON_FIRST').sv).toContain('Lektionen förklarar');
     expect(reasonText('SOMETHING_NEW')).toEqual({ en: 'Recommended for you', sv: 'Rekommenderat för dig' });
   });
 });
@@ -45,6 +46,39 @@ describe('selectPracticeItems', () => {
   const fixed = () => 0;
   /** Attempted on `day` of December, or before the times were stored. */
   const past = (needsRepeat: boolean, day?: number): PastAnswers => ({ needsRepeat, lastAt: day === undefined ? null : new Date(Date.UTC(2026, 11, day)) });
+
+  describe('the level of an exercise (LRN-60)', () => {
+    const lv = (id: string, difficulty: 'easy' | 'medium' | 'hard' | null, ...topic_ids: string[]) => ({ item_id: id, topic_ids, difficulty });
+    const three = [lv('A-hard', 'hard', 't1'), lv('B-none', null, 't1'), lv('C-easy', 'easy', 't1')];
+    const pick = (m: number, misses = 0, size = 3) => selectPracticeItems(three, new Map([['t1', m]]), none, { size, focus: 'weak' }, fixed, [], new Map([['t1', misses]]));
+
+    it('puts easy first below 0.4, medium (and no level) from 0.4 to 0.7, hard above 0.7', () => {
+      expect(pick(0.39)).toEqual(['C-easy', 'B-none', 'A-hard']);
+      expect(pick(0.4)[0]).toBe('B-none');
+      expect(pick(0.7)[0]).toBe('B-none');
+      expect(pick(0.71)).toEqual(['A-hard', 'B-none', 'C-easy']);
+    });
+
+    it('puts easy first after two misses in a row, however high the mastery', () => {
+      expect(pick(0.9, 1)[0]).toBe('A-hard');
+      expect(pick(0.9, 2)[0]).toBe('C-easy');
+    });
+
+    it('keeps the order of the topics and of the course: the level only orders within a topic', () => {
+      const items = [lv('E1', 'hard', 't2'), lv('E2', 'hard', 't1'), lv('E3', 'easy', 't1'), lv('E4', 'easy', 't2'), lv('E5', 'easy', 't3')];
+      const mastery = new Map([['t1', 0.3], ['t2', 0.2]]);
+      // t2 is weaker so it leads, one exercise per topic in turn; t3 is not met and keeps the course order.
+      expect(selectPracticeItems(items, mastery, none, course, fixed, ['E1', 'E2', 'E3', 'E4', 'E5'])).toEqual(['E4', 'E3', 'E1', 'E2', 'E5']);
+      // Without a level the course order alone puts the hard ones first.
+      expect(selectPracticeItems(items.map(({ item_id, topic_ids }) => ({ item_id, topic_ids })), mastery, none, course, fixed, ['E1', 'E2', 'E3', 'E4', 'E5'])).toEqual(['E1', 'E2', 'E4', 'E3', 'E5']);
+    });
+
+    it('orders a set on one topic by the level of that topic', () => {
+      const set = { size: 3, focus: 'weak', topicId: 't1' } as const;
+      expect(selectPracticeItems(three, new Map([['t1', 0.1]]), none, set, fixed)[0]).toBe('C-easy');
+      expect(selectPracticeItems(three, new Map([['t1', 0.9]]), none, set, fixed)[0]).toBe('A-hard');
+    });
+  });
 
   describe('new exercises of a course', () => {
     // As the topic graph may return them: in no order.

@@ -137,7 +137,10 @@ describe('projections', () => {
     const { tx, calls } = recorder();
     await run('content.published', tx, { data: { itemId: ITEM, courseId: COURSE, itemType: 'exercise', topicIds: [TOPIC, 'top_limits'] } });
     expect(calls[0]?.text).toContain('where t.source_event_at < excluded.source_event_at');
-    expect(calls[0]?.values).toEqual([ITEM, 'exercise', COURSE, [TOPIC], eventFixtures['content.published'].data.version, eventFixtures['content.published'].meta.occurredAt]);
+    expect(calls[0]?.values).toEqual([ITEM, 'exercise', COURSE, [TOPIC], eventFixtures['content.published'].data.version, eventFixtures['content.published'].meta.occurredAt, null]);
+    const hard = recorder();
+    await run('content.published', hard.tx, { data: { itemId: ITEM, courseId: COURSE, itemType: 'exercise', topicIds: [TOPIC], difficulty: 'hard' } });
+    expect(hard.calls[0]?.values?.at(-1)).toBe('hard');
   });
 
   it('content.unpublished marks the item at the event time, and retries while its publish has not arrived', async () => {
