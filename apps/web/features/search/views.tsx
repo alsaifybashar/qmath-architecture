@@ -85,7 +85,7 @@ export function LessonSearch({ locale, courseTitles }: { locale: Locale; courseT
       <div className={none ? 'qm-card qm-pip-card' : undefined}>
         {none ? <Pip size={96} /> : null}
         <p role="status">{searching ? m.found(found.length) : null}</p>
-        {none ? <p>{m.tryAgain}</p> : null}
+        {none ? <p>{m.tryAgain(courseTitles.size > 0)}</p> : null}
       </div>
       {found.length > 0 ? <SearchResults locale={locale} lessons={found} courseTitles={courseTitles} renderer={renderer} /> : null}
     </div>

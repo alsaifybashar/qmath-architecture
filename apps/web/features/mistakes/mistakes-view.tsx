@@ -12,6 +12,7 @@ import { exerciseMessages } from '../exercises/messages';
 import { ExerciseItem } from '../exercises/views';
 import { catalogPath, coursesHref, isCatalog } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
+import { noteMessages } from '../notes/messages';
 import { clearOthers } from '../practice/practice-set';
 import { SetProblem } from '../practice/practice-view';
 import { byTopic, readMistakes, type Read } from './api';
@@ -84,7 +85,7 @@ export function MistakesView({ locale, owner }: { locale: Locale; owner: string 
             <p role="status">{next !== null ? (nothing ? m.notHere : null) : entries.length === 0 ? m.none : brought ? m.end : null}</p>
             {none ? (
               <a className="qm-button" href={coursesHref(locale)}>
-                {m.toCourses}
+                {noteMessages(locale).toCourses}
               </a>
             ) : next === null ? null : (
               <button type="button" aria-disabled={busy} onClick={more}>

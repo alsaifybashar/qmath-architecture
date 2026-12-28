@@ -7,7 +7,6 @@ export interface MistakesMessages {
   notHere: string;
   more: string;
   end: string;
-  toCourses: string;
 }
 
 const MESSAGES: Record<Locale, MistakesMessages> = {
@@ -18,7 +17,6 @@ const MESSAGES: Record<Locale, MistakesMessages> = {
     notHere: 'The mistakes just looked up are in exercises that are no longer available. There are older ones left.',
     more: 'Show older mistakes',
     end: 'There are no older mistakes.',
-    toCourses: 'Go to your courses',
   },
   sv: {
     title: 'Mina misstag',
@@ -27,7 +25,6 @@ const MESSAGES: Record<Locale, MistakesMessages> = {
     notHere: 'Misstagen som just hämtades finns i övningar som inte längre är tillgängliga. Det finns äldre kvar.',
     more: 'Visa äldre misstag',
     end: 'Det finns inga äldre misstag.',
-    toCourses: 'Till kurserna',
   },
 };
 

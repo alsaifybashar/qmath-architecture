@@ -31,6 +31,8 @@ export interface PlannerMessages {
   completed: string;
   overdue: string;
   failed: string;
+  /** Said after a change, with the title of the item. */
+  did: Record<'added' | 'saved' | 'done' | 'deleted', (title: string) => string>;
   invalid: string;
   loading: string;
   unavailable: string;
@@ -86,6 +88,7 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     completed: 'Done',
     overdue: 'Overdue',
     failed: 'That did not work. Try again.',
+    did: { added: (t) => `Added: ${t}`, saved: (t) => `Saved: ${t}`, done: (t) => `Marked as done: ${t}`, deleted: (t) => `Deleted: ${t}` },
     invalid: 'Fill in a title and a valid date and time.',
     loading: 'Loading your planner…',
     unavailable: 'Your planner is not available right now. Lessons and exams work as usual.',
@@ -139,6 +142,7 @@ const MESSAGES: Record<Locale, PlannerMessages> = {
     completed: 'Klar',
     overdue: 'Försenad',
     failed: 'Det gick inte. Försök igen.',
+    did: { added: (t) => `Tillagd: ${t}`, saved: (t) => `Sparad: ${t}`, done: (t) => `Markerad som klar: ${t}`, deleted: (t) => `Borttagen: ${t}` },
     invalid: 'Fyll i en titel och ett giltigt datum och klockslag.',
     loading: 'Laddar din planering…',
     unavailable: 'Planeringen är inte tillgänglig just nu. Lektioner och prov fungerar som vanligt.',

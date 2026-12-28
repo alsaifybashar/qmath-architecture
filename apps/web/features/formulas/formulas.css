@@ -113,7 +113,7 @@
     font-weight: 500;
   }
 
-  .qm-formulas h2 {
+  .qm-formulas > section > h2 {
     margin-block: 6mm 2mm;
     font-size: 13pt;
     font-weight: 500;

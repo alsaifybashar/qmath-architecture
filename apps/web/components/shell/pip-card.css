@@ -8,6 +8,10 @@
   text-align: center;
 }
 
+.qm-pip-card[hidden] {
+  display: none;
+}
+
 .qm-pip-card > :is(h1, h2, p) {
   max-width: 28rem;
   margin: 0;

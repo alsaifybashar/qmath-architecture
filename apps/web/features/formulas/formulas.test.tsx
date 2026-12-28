@@ -57,6 +57,8 @@ describe('the formula sheet page', () => {
     const html = page(loaded);
     expect(html).toContain(text);
     expect(html).not.toContain('<button');
+    // It comes with its text, which a new status element would not announce.
+    if (text.includes('formelblad')) expect(html).toContain('role="alert"');
   });
 
   it.each<[string, Loaded<Renderer>, string]>([

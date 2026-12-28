@@ -64,7 +64,7 @@ export function FormulaSheetPage({ locale, courseId, sheet, renderer }: { locale
 
 function NoSheet({ locale, courseId }: { locale: Locale; courseId: string }) {
   return (
-    <div role="status" className="qm-card qm-pip-card">
+    <div role="alert" className="qm-card qm-pip-card">
       <Pip size={96} />
       <p>{formulaMessages(locale).empty}</p>
       <a className="qm-button" href={courseHref(locale, courseId)}>
