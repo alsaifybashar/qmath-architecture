@@ -261,9 +261,9 @@
   }
 }
 
-/* A result that was not passed is a hollow ring; the text in the title and the label says it too. */
+/* A result that was not passed is a ring, filled with the card so the line does not cross it. The text above the chart and its key say it too. */
 .qm-dash-end[data-passed='false'] {
-  fill: none;
+  fill: var(--qm-surface);
   stroke: var(--qm-accent);
   stroke-width: 2;
 }

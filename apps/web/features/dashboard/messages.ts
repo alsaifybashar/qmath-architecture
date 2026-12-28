@@ -21,8 +21,10 @@ export interface DashboardMessages {
   progressLabel: (first: string, last: string, from: number, to: number) => string;
   noProgress: string;
   examsHeading: string;
-  examUnit: string;
-  examsLabel: (count: number, first: string, last: string, from: number, to: number) => string;
+  /** After the number: "% in your latest exam, not passed". */
+  examLatest: (passed: boolean) => string;
+  examsLabel: (count: number, first: string, last: string, from: number, to: number, passed: boolean) => string;
+  examsKey: string;
   passed: string;
   notPassed: string;
   practiseHeading: string;
@@ -64,11 +66,12 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     progressLabel: (a, b, from, to) => `Mastery from ${a} to ${b}: ${from} % to ${to} %`,
     noProgress: 'This chart is updated overnight. It appears the day after you start studying.',
     examsHeading: 'Exam results',
-    examUnit: '% in your latest exam',
-    examsLabel: (n, a, b, from, to) => `${n} exam results from ${a} to ${b}: ${from} % to ${to} %`,
+    examLatest: (ok) => `% in your latest exam, ${ok ? 'passed' : 'not passed'}`,
+    examsLabel: (n, a, b, from, to, ok) => `${n} exam results from ${a} to ${b}: ${from} % to ${to} %, the latest ${ok ? 'passed' : 'not passed'}`,
+    examsKey: 'Filled dot: passed. Hollow ring: not passed.',
     passed: 'passed',
     notPassed: 'not passed',
-    practiseHeading: 'What to practise',
+    practiseHeading: 'Topics that cost most points in your exams',
     strengths: 'Strengths',
     weaknesses: 'To work on',
     toMistakes: 'Go through my mistakes',
@@ -104,11 +107,12 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     progressLabel: (a, b, from, to) => `Behärskning från ${a} till ${b}: ${from} % till ${to} %`,
     noProgress: 'Diagrammet uppdateras under natten. Det visas dagen efter att du har börjat plugga.',
     examsHeading: 'Provresultat',
-    examUnit: '% på ditt senaste prov',
-    examsLabel: (n, a, b, from, to) => `${n} provresultat från ${a} till ${b}: ${from} % till ${to} %`,
+    examLatest: (ok) => `% på ditt senaste prov, ${ok ? 'godkänt' : 'ej godkänt'}`,
+    examsLabel: (n, a, b, from, to, ok) => `${n} provresultat från ${a} till ${b}: ${from} % till ${to} %, det senaste ${ok ? 'godkänt' : 'ej godkänt'}`,
+    examsKey: 'Fylld prick: godkänt. Ihålig ring: ej godkänt.',
     passed: 'godkänt',
     notPassed: 'ej godkänt',
-    practiseHeading: 'Vad du kan öva på',
+    practiseHeading: 'Ämnen som kostade flest poäng på proven',
     strengths: 'Styrkor',
     weaknesses: 'Att öva på',
     toMistakes: 'Gå igenom mina misstag',

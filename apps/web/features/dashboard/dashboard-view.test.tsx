@@ -75,7 +75,7 @@ describe('the exam results card', () => {
     Response.json({ progress: [], strengths: [], weaknesses: [], studyHabits: { avgSessionMin: 0, activeDaysLast30: 0 }, streak: { current: 0, longest: 0 }, ...extra });
 
   it('shows the results with a keyboard link to practise the topic that cost most points', async () => {
-    answers['/adaptive/v1/dashboard'] = dashboard({ examResults: [{ date: '2026-12-20', share: 0.8, passed: true }], examTopics: [{ topicId: 'T2', lostPoints: 4 }] });
+    answers['/adaptive/v1/dashboard'] = dashboard({ examResults: [{ date: '2026-12-01', share: 0.4, passed: false }, { date: '2026-12-20', share: 0.8, passed: true }], examTopics: [{ topicId: 'T2', lostPoints: 4 }] });
     await show();
     const card = document.querySelector('section[aria-labelledby="qm-exams"]');
     expect(card?.querySelector('h2')?.textContent).toBe(m.examsHeading);

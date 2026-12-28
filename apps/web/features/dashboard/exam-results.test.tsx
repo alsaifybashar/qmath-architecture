@@ -8,13 +8,14 @@ import { dashboardMessages } from './messages';
 const topics = new Map([
   ['T1', { title: 'Limits', courseId: 'C' }],
   ['T2', { title: 'Integrals', courseId: 'C' }],
+  ['T3', { title: 'Series', courseId: 'C', hasExercises: false }],
 ]);
 const results = [
   { date: '2026-12-01', share: 0.4, passed: false },
   { date: '2026-12-20', share: 0.8, passed: true },
 ];
-const html = (locale: 'en' | 'sv', r: Parameters<typeof ExamResults>[0]['results'], lost: Parameters<typeof ExamResults>[0]['lost']) =>
-  renderToStaticMarkup(<ExamResults results={r} lost={lost} topics={topics as never} locale={locale} m={dashboardMessages(locale)} />);
+const html = (locale: 'en' | 'sv', r: Parameters<typeof ExamResults>[0]['results'], lost: Parameters<typeof ExamResults>[0]['lost'], open?: string[]) =>
+  renderToStaticMarkup(<ExamResults results={r} lost={lost} topics={topics as never} open={open} locale={locale} m={dashboardMessages(locale)} />);
 
 describe('ExamResults', () => {
   it.each([undefined, []])('shows nothing without a final result (%j)', (r) => {
@@ -32,10 +33,27 @@ describe('ExamResults', () => {
     expect(doc.querySelectorAll('circle[data-passed="false"]')).toHaveLength(1);
   });
 
-  it('draws one result as a point and omits the practice block without topics', () => {
+  it.each(LOCALES)('says in words whether the latest result passed, and keys the dots (%s)', (locale) => {
+    const m = dashboardMessages(locale);
+    const doc = new DOMParser().parseFromString(html(locale, results.toReversed(), []), 'text/html');
+    expect(doc.querySelector('p')?.textContent).toBe(`40 ${m.examLatest(false)}`);
+    expect(doc.querySelector('svg')?.getAttribute('aria-label')).toContain(m.notPassed);
+    expect(doc.body.textContent).toContain(m.examsKey);
+  });
+
+  it('shows one result as a sentence without a chart, and no practice block without topics', () => {
     const doc = new DOMParser().parseFromString(html('en', results.slice(1), []), 'text/html');
-    expect(doc.querySelectorAll('circle')).toHaveLength(1);
-    expect(doc.querySelector('polyline')).toBeNull();
+    expect(doc.querySelector('p')?.textContent).toBe('80 % in your latest exam, passed');
+    expect(doc.querySelector('svg')).toBeNull();
     expect(doc.querySelector('h3')).toBeNull();
+  });
+
+  it('names a topic without exercises without a link, unless a recommendation opens one; with no link at all it points to the mistakes', () => {
+    const lost = [{ topicId: 'T3', lostPoints: 2 }];
+    const plain = new DOMParser().parseFromString(html('en', results, lost), 'text/html');
+    expect(plain.querySelector('ul')?.textContent).toBe('Series');
+    expect([...plain.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/en/mistakes']);
+    const opened = new DOMParser().parseFromString(html('en', results, lost, ['T3']), 'text/html');
+    expect([...opened.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/en/practice/C/T3']);
   });
 });

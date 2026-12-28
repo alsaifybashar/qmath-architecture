@@ -367,6 +367,41 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
     }
   });
 
+  it('adds the last final exam results and the topics that lost most points, over those exams only', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('adaptive');
+      const a = await signIn(owner, NOW_MS, 'lrn61-exams');
+      const [T4, T5] = [id(14), id(15)];
+      const exam = (n: number, day: string, score: number, final: boolean, perTopic: unknown) =>
+        owner.query(
+          `insert into adaptive.exam_summaries (attempt_id, user_id, course_id, template_id, score, max_score, passed, final, graded_at, per_topic)
+           values ($1, $2, $3, $4, $5, 10, $5 >= 5, $6, $7, $8::jsonb)`,
+          [id(500 + n), a.uid, COURSE, id(550), score, final, `${day}T10:00:00Z`, perTopic === null ? null : JSON.stringify(perTopic)],
+        );
+      const topic = (topicId: string, score: number, max: number) => ({ topicId, score, max });
+      await exam(1, '2026-12-01', 4, true, [topic(T1, 1, 5), topic(T2, 3, 5)]);
+      await exam(2, '2026-12-10', 7, true, [topic(T1, 4, 5), topic(T2, 3, 5), topic(T3, 5, 5), topic(T4, 0, 2), topic(T5, 1, 2)]);
+      await exam(3, '2026-12-15', 9, true, null);
+      await exam(4, '2026-12-20', 1, false, [topic(T5, 0, 10)]);
+      const body = (await call(adaptiveApi(db, NOW_MS).getDashboard, '/dashboard', { token: a.token() })).body as Record<string, unknown>;
+      expect(contractErrors('Dashboard', body)).toEqual([]);
+      expect(body['examResults']).toEqual([
+        { date: '2026-12-01', share: 0.4, passed: false },
+        { date: '2026-12-10', share: 0.7, passed: true },
+        { date: '2026-12-15', share: 0.9, passed: true },
+      ]);
+      // T1 lost 4 + 1, T2 2 + 2, T4 2, T5 1; T3 lost nothing; the provisional exam and the one without topics add nothing. At most 3.
+      expect(body['examTopics']).toEqual([{ topicId: T1, lostPoints: 5 }, { topicId: T2, lostPoints: 4 }, { topicId: T4, lostPoints: 2 }]);
+      const other = await signIn(owner, NOW_MS, 'lrn61-none');
+      const none = (await call(adaptiveApi(db, NOW_MS).getDashboard, '/dashboard', { token: other.token() })).body;
+      expect(none).not.toHaveProperty('examResults');
+      expect(none).not.toHaveProperty('examTopics');
+    } finally {
+      await rollback();
+    }
+  });
+
   it('takes the student from qm:uid only and isolates students by RLS', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {

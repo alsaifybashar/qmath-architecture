@@ -352,8 +352,8 @@ function Insights({ owner, dashboard, reviews, open, lessonsOf, topics, locale, 
         <h2 id="qm-progress">{m.progressHeading}</h2>
         <Progress points={progress} locale={locale} m={m} />
       </section>
-      <ExamResults results={examResults} lost={examTopics} topics={topics} locale={locale} m={m} />
       <ReviewToday owner={owner} items={reviews} topics={topics} locale={locale} m={m} />
+      <ExamResults results={examResults} lost={examTopics} topics={topics} open={open} locale={locale} m={m} />
       <section className="qm-card qm-dash-wide" aria-labelledby="qm-habits">
         <h2 id="qm-habits">{m.habitsHeading}</h2>
         <dl className="qm-dash-habits">
