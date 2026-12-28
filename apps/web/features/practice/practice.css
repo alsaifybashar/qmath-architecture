@@ -62,6 +62,29 @@
   font-weight: 700;
 }
 
+/* On a phone the question and "Check answer" fit on one screen more often. */
+@media (max-width: 39.99rem) {
+  .qm-main:has(.qm-set) {
+    padding-top: 0;
+  }
+
+  .qm-set > h2 {
+    margin-bottom: var(--qm-space-2);
+  }
+
+  .qm-set-top {
+    margin-bottom: var(--qm-space-2);
+  }
+
+  .qm-set .qm-exercise-text > * > :first-child {
+    margin-top: 0;
+  }
+
+  .qm-set .qm-exercise form {
+    margin-top: var(--qm-space-4);
+  }
+}
+
 /* One exercise fills the column, so it needs no card. */
 .qm-set .qm-exercise {
   padding: 0;
@@ -113,14 +136,14 @@
   font-size: var(--qm-text-sm);
 }
 
-.qm-set-foot > .qm-actions:first-child {
+.qm-set-foot > :first-child {
   margin-top: 0;
 }
 
 .qm-set :is(.qm-exercises, .qm-exam-state, .qm-notice, .qm-set-foot, .qm-set-result) a:not(.qm-button)[href] {
   display: inline-flex;
   align-items: center;
-  min-width: 0;
+  min-width: 2.75rem;
   min-height: 2.75rem;
   color: var(--qm-link);
   font-weight: 700;

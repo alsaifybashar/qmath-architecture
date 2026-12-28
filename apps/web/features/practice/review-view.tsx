@@ -86,7 +86,7 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
                   {m.moreReview}
                 </button>
               </p>
-              <p>{m.reviewIntro}</p>
+              {finished ? null : <p>{m.reviewIntro}</p>}
             </div>
           )}
         </SetExercises>

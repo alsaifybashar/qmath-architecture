@@ -110,6 +110,18 @@ describe('a set, one exercise at a time', () => {
     expect(pose('.qm-set-pip')).toBe('cheer');
   });
 
+  it('has a quiet button for a new set, and on the result a main one beside the way back to the lessons', async () => {
+    const back = () => [...document.querySelectorAll('a')].find((a) => a.textContent === m.toCourse)?.getAttribute('href');
+    expect([button(m.newSet)?.className, back()]).toEqual(['qm-link-button', undefined]);
+    expect(document.body.textContent).toContain(m.intro);
+    for (const on of [m.next, m.next, m.seeResult]) {
+      await answer();
+      await press(on);
+    }
+    expect([button(m.newSet)?.className, back()]).toEqual(['qm-button', '/en/courses']);
+    expect(document.body.textContent).not.toContain(m.intro);
+  });
+
   it('comes back to a skipped exercise, and offers no way on from the last one that is open', async () => {
     await press(m.skip);
     expect(onScreen()).toEqual(['B']);
@@ -248,6 +260,33 @@ describe('a set, one exercise at a time', () => {
 });
 
 describe('after a check', () => {
+  const actions = () => [...document.querySelectorAll('.qm-exercise-actions button')].filter(seen).map((b) => b.textContent);
+
+  it('has the main button first in the page, and a late grade that moves it leaves the focus there', async () => {
+    replies = { A: { status: 202, body: PENDING } };
+    await answer();
+    expect(actions()).toEqual([m.next, e.showSolution]);
+    const next = button(m.next);
+    expect(document.activeElement).toBe(next);
+    await flush(2_000);
+    expect(actions()).toEqual([e.retry, e.showSolution, m.next]);
+    expect(button(m.next)).toBe(next);
+    expect(document.activeElement).toBe(next);
+    await press(e.showSolution);
+    expect(actions()).toEqual([m.next, e.retry]);
+  });
+
+  it('scrolls to the main button and then to the result, which stays on a small screen', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    replies = { A: { status: 200, body: WRONG } };
+    await answer();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    expect(scrolled.mock.contexts).toEqual([button(e.retry), document.querySelector('.qm-exercise-result')]);
+    expect(scrolled.mock.calls).toEqual([[{ block: 'nearest' }], [{ block: 'nearest' }]]);
+    vi.restoreAllMocks();
+  });
+
   it('a wrong answer offers another try first, which brings the button back and the focus to the answer', async () => {
     replies = { A: { status: 200, body: WRONG } };
     await answer();

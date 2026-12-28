@@ -73,7 +73,9 @@ const isOpen = () => {
   expect(section().querySelectorAll('h4')).toHaveLength(open ? 1 : 0);
   expect(button(show) !== undefined).toBe(!open && section().querySelector('.qm-exercise-result') !== null);
   const grading = section().textContent?.includes(m.grading) ?? false;
-  expect(section().textContent?.includes(m.lookFirst)).toBe(button(show) !== undefined && !grading);
+  const unread = section().textContent?.includes(examMessages('en').status.UNDETERMINED) ?? false;
+  expect(section().textContent?.includes(m.lookFirst)).toBe(button(show) !== undefined && !grading && !unread);
+  expect(section().textContent?.includes(m.writeAnew)).toBe(button(show) !== undefined && unread);
   expect(section().textContent?.includes(m.whileGrading)).toBe(button(show) !== undefined && grading);
   return open;
 };
@@ -139,6 +141,16 @@ describe('the solution after a check', () => {
     expect(isOpen()).toBe(true);
     await check(wrong);
     expect(isOpen()).toBe(false);
+  });
+
+  it('says once that an answer could not be read, and what to do', async () => {
+    for (const locale of LOCALES) {
+      await mount(<LessonExercises locale={locale} lessonId="L" />);
+      await check(unreadable);
+      expect([...(region()?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([examMessages(locale).status.UNDETERMINED, exerciseMessages(locale).writeAnew]);
+      await unmount();
+      document.body.replaceChildren();
+    }
   });
 
   it('is gone with the result when the next check fails', async () => {

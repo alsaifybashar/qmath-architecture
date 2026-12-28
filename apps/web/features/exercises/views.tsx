@@ -296,7 +296,12 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   // "Check answer" has gone. A phone closes its keyboard, which would hide the result. Safari gives a pressed button no focus.
   useEffect(() => {
     const at = document.activeElement;
-    if (arrived > 0 && (at?.contains(form.current) || form.current?.contains(at))) (actions.current?.querySelector<HTMLElement>('.qm-button') ?? feedback.current)?.focus();
+    if (arrived === 0 || !(at?.contains(form.current) || form.current?.contains(at))) return;
+    const target = actions.current?.querySelector<HTMLElement>('.qm-button') ?? feedback.current;
+    target?.focus({ preventScroll: true });
+    // The result last: where a small screen has no room for both, it is the one to see.
+    target?.scrollIntoView({ block: 'nearest' });
+    feedback.current?.querySelector('.qm-exercise-result')?.scrollIntoView({ block: 'nearest' });
   }, [arrived]);
 
   useEffect(() => {
@@ -379,11 +384,20 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
 
   const look = shown && lookOf(shown);
   // The grader's own "Correct." or "Not correct." (exams/domain/grading.ts) would say the line above it again.
-  const bare = shown?.feedback === `${shown?.correct ? m.correct : m.incorrect}.`;
+  // For an answer that could not be read it has one fixed sentence, which does the same.
+  const bare = look === 'unread' || shown?.feedback === `${shown?.correct ? m.correct : m.incorrect}.`;
   // Nothing new to check: the result and what to do next take the place of "Check answer".
   const settled = shown !== undefined && !again && (isEmpty(draft) || draft === sent.current);
   const canRetry = settled && !isGrading(shown.status) && (shown.status === 'NOT_GRADED' || !opensAtOnce(exercise, shown));
   const retryFirst = canRetry && !open;
+
+  // First in the page too when it is the main button. The key lets React move it, and keep the focus on it.
+  const nextFirst = settled && !retryFirst;
+  const nextButton = next ? (
+    <button key="next" type="button" className={nextFirst ? 'qm-button' : undefined} onClick={next.go}>
+      {next.text}
+    </button>
+  ) : null;
 
   const rejected = problem?.status === 400 || problem?.status === 413;
   // AnswerInput shows the refusal under a text field only; for options it is shown below with the other notices.
@@ -451,11 +465,12 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
               </p>
             ) : null}
             {shown?.feedback && !bare ? <Markdown text={shown.feedback} /> : null}
-            {closed ? <p>{shown && isGrading(shown.status) ? m.whileGrading : m.lookFirst}</p> : null}
+            {closed ? <p>{shown && isGrading(shown.status) ? m.whileGrading : look === 'unread' ? m.writeAnew : m.lookFirst}</p> : null}
           </div>
         </div>
         {/* "Show the solution" is outside the live region, where a set takes a button for "Refresh". */}
         <div ref={actions} className="qm-actions qm-exercise-actions">
+          {nextFirst ? nextButton : null}
           {canRetry ? (
             <button type="button" className={retryFirst ? 'qm-button' : undefined} onClick={() => setAgain(true)}>
               {e.retry}
@@ -471,11 +486,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
               {m.newNumbers}
             </button>
           ) : null}
-          {next ? (
-            <button key="next" type="button" className={settled && !retryFirst ? 'qm-button' : undefined} onClick={next.go}>
-              {next.text}
-            </button>
-          ) : null}
+          {nextFirst ? null : nextButton}
         </div>
         {waiting ? null : (
           <p role="status" className="qm-exercise-status">

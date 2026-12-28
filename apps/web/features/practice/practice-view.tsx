@@ -103,6 +103,7 @@ export function PracticeBody({ locale, owner, courseId, topicId, unlisted = fals
   if (!set.ok) return <SetProblem {...{ locale, onRetry }} problem={set.problem} />;
   const { exercises, saved } = set.body;
   const empty = exercises.length === 0;
+  const toCourse = unlisted ? coursesHref(locale) : courseHref(locale, courseId);
   return (
     <>
       {saved.repeats ? (
@@ -110,7 +111,7 @@ export function PracticeBody({ locale, owner, courseId, topicId, unlisted = fals
           {empty ? <Pip size={96} /> : null}
           <p role="status">{empty ? m.nothingNew : topicId === undefined ? m.onlyRepeats : m.onlyRepeatsTopic}</p>
           <p className="qm-actions">
-            <a className={`qm-button qm-to-lesson${empty ? '' : ' qm-button-secondary'}`} href={lessons[0]?.href ?? (unlisted ? coursesHref(locale) : courseHref(locale, courseId))}>
+            <a className={`qm-button qm-to-lesson${empty ? '' : ' qm-button-secondary'}`} href={lessons[0]?.href ?? toCourse}>
               {lessons[0] ? m.toLesson : m.toCourse}
             </a>
             {topicId === undefined || unlisted ? null : <a href={practiceHref(locale, courseId)}>{m.toWholeCourse}</a>}
@@ -121,10 +122,13 @@ export function PracticeBody({ locale, owner, courseId, topicId, unlisted = fals
         <SetExercises locale={locale} set={set.body} savedAs={[owner, courseId, topicId]}>
           {(finished) => (
             <div className="qm-set-foot">
-              <button type="button" className={finished ? 'qm-button' : undefined} onClick={onNew}>
-                {m.newSet}
-              </button>
-              {saved.repeats ? null : <p>{m.intro}</p>}
+              {saved.repeats || finished ? null : <p>{m.intro}</p>}
+              <p className="qm-actions">
+                <button type="button" className={finished ? 'qm-button' : 'qm-link-button'} onClick={onNew}>
+                  {m.newSet}
+                </button>
+                {finished ? <a href={toCourse}>{m.toCourse}</a> : null}
+              </p>
               {/* Below everything to press, because the links arrive after the exercises. */}
               {saved.repeats || lessons.length === 0 ? null : (
                 <p className="qm-actions qm-read-about">

@@ -512,8 +512,10 @@ describe('after a review', () => {
     await open();
     const more = () => [...document.querySelectorAll('button')].find((b) => b.textContent === m.moreReview)?.closest('[hidden]');
     expect(more()).not.toBeNull();
+    expect(text()).toContain(m.reviewIntro);
     await answerAll();
     expect(more()).toBeNull();
+    expect(text()).not.toContain(m.reviewIntro);
     await press(m.moreReview);
     expect(document.activeElement?.tagName).toBe('H2');
     expect(shown()).toEqual(['E6', 'E7']);

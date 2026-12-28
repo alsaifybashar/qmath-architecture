@@ -20,7 +20,9 @@ import { useReloadOnRestore } from './use-reload-on-restore';
 const MAX_LENGTH: Record<string, number> = { symbolic: 2048, aiGraded: 8000 };
 
 // A phone would turn "x" into "X" or "m" into "M", which is another answer.
-const MATHS_FIELD = { type: 'text', autoComplete: 'off', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } as const;
+// The blank placeholder lets a stylesheet tell an empty field (`:placeholder-shown`).
+const BLANK = ' ';
+const MATHS_FIELD = { type: 'text', autoComplete: 'off', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, placeholder: BLANK } as const;
 
 type ReadingMessages = Pick<ExamMessages, 'readFormula' | 'cannotRead'>;
 
@@ -98,7 +100,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
           onChange={(e) => onChange({ ...draft, text: e.target.value })}
         />
       ) : (
-        <textarea id={id} rows={6} maxLength={MAX_LENGTH[q.type]} aria-invalid={invalid} aria-describedby={error} value={draft.text} onChange={(e) => onChange({ ...draft, text: e.target.value })} />
+        <textarea id={id} rows={6} placeholder={BLANK} maxLength={MAX_LENGTH[q.type]} aria-invalid={invalid} aria-describedby={error} value={draft.text} onChange={(e) => onChange({ ...draft, text: e.target.value })} />
       )}
       {q.type === 'symbolic' ? <MathsKeys field={id} /> : null}
       {q.type === 'symbolic' ? <TypedFormula text={draft.text} label={m.readingLabel} readFormula={m.readFormula} cannotRead={m.cannotRead} /> : null}
