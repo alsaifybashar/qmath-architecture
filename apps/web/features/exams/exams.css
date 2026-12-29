@@ -2,7 +2,8 @@
 .qm-exam-questions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
+  gap: var(--qm-space-6);
+  margin: 0;
   padding-left: 0;
   list-style: none;
 }
@@ -14,60 +15,127 @@
 .qm-exam-list li {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
 }
 
 .qm-exam-list h2 {
-  font-size: 1.625rem;
-  font-weight: 700;
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
 }
 
 .qm-exam-list p {
+  margin-block: var(--qm-space-2) var(--qm-space-6);
   color: var(--qm-muted);
+  font-weight: 600;
 }
 
 .qm-exam-list .qm-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
+  flex-direction: column;
+  gap: var(--qm-space-4);
+  align-items: stretch;
   margin-top: auto;
 }
 
 .qm-exam-practice {
   display: inline-block;
-  margin-inline-start: 0.5rem;
-  padding: 0 0.5rem;
-  border: 1px solid var(--qm-hairline);
+  padding: 0 var(--qm-space-2);
+  border: 2px solid var(--qm-hairline);
   border-radius: 999px;
   color: var(--qm-muted);
-  font-size: 0.8125rem;
+  font-size: var(--qm-text-sm);
+  font-weight: 700;
 }
 
 .qm-exam-history {
-  max-width: 56rem;
-  margin-bottom: 1.25rem;
+  margin-top: var(--qm-space-6);
 }
 
-.qm-exam-history ul {
+.qm-exam-running {
+  margin-bottom: var(--qm-space-6);
+  border-color: var(--qm-primary);
+}
+
+.qm-exam-running li + li {
+  margin-top: var(--qm-space-4);
+}
+
+.qm-exam-running strong {
+  font-size: var(--qm-text-lg);
+  font-weight: 800;
+}
+
+:is(.qm-exam-history, .qm-exam-running) ul {
+  margin: 0;
   padding-left: 0;
   list-style: none;
 }
 
-.qm-exam-history li {
+:is(.qm-exam-history, .qm-exam-running) li {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--qm-space-1) var(--qm-space-6);
-  padding-block: var(--qm-space-3);
-  border-top: 1px solid var(--qm-hairline);
+  align-items: center;
+  gap: var(--qm-space-1) var(--qm-space-4);
 }
 
-.qm-exam-history time {
+.qm-exam-history li {
+  padding-block: var(--qm-space-2);
+  border-top: 2px solid var(--qm-hairline);
+}
+
+:is(.qm-exam-history, .qm-exam-running) strong {
+  overflow-wrap: anywhere;
+}
+
+:is(.qm-exam-history, .qm-exam-running) time {
   color: var(--qm-muted);
 }
 
-.qm-exam-history li a {
+:is(.qm-exam-history, .qm-exam-running) li a {
   margin-left: auto;
+}
+
+.qm-exam-history li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+  font-weight: 800;
+}
+
+:is(.qm-exam-list, .qm-exam-attempt, .qm-exam-result) button[aria-disabled='true']:hover {
+  background: var(--qm-surface);
+  color: var(--qm-muted);
+  filter: none;
+}
+
+/* The exams, a question and a result: one message and one action, centred. */
+.qm-exam-state,
+.qm-exam-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qm-space-4);
+  align-items: center;
+  text-align: center;
+}
+
+.qm-exam-state {
+  padding-block: var(--qm-space-6);
+}
+
+:is(.qm-exam-state, .qm-exam-summary) p {
+  margin: 0;
+}
+
+:is(.qm-exam-state, .qm-exam-back) a:not(.qm-button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+  font-weight: 700;
+}
+
+.qm-exam-back {
+  text-align: center;
 }
 
 .qm-exam-lock {
@@ -78,8 +146,32 @@
 }
 
 .qm-exam-attempt,
-.qm-exam-questions {
-  max-width: 56rem;
+.qm-exam-result {
+  max-width: 40rem;
+  margin-inline: auto;
+}
+
+#qm-content:has(.qm-exam-attempt, .qm-exam-result) > h1 {
+  margin-bottom: var(--qm-space-4);
+  font-size: 1.5rem;
+  text-align: center;
+}
+
+.qm-exam-attempt > button[type='submit'] {
+  width: 100%;
+  margin-top: var(--qm-space-6);
+}
+
+.qm-exam-questions > li {
+  padding: clamp(1.25rem, 3.4vw, 2rem);
+}
+
+.qm-exam-attempt .qm-exam-questions section > h2 + div {
+  font-size: var(--qm-text-lg);
+}
+
+.qm-exam-questions > li > :last-child > :last-child {
+  margin-bottom: 0;
 }
 
 .qm-exam-questions h2 {
@@ -94,7 +186,6 @@
   font-size: var(--qm-text-md);
 }
 
-/* Glass over the scrolling questions; more solid than a card, since text passes behind it. */
 .qm-exam-bar {
   position: sticky;
   top: var(--qm-space-3);
@@ -104,19 +195,22 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--qm-space-1) var(--qm-space-6);
-  margin-bottom: 1.25rem;
-  padding: var(--qm-space-3) clamp(1.25rem, 3vw, 2rem);
-  border: 1px solid var(--qm-hairline);
+  margin-bottom: var(--qm-space-6);
+  padding: var(--qm-space-3) var(--qm-space-4) var(--qm-space-4);
+  border: 2px solid var(--qm-hairline);
   border-radius: var(--qm-radius-lg);
-  background: var(--qm-calm);
-  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 40%);
+  background: var(--qm-bg);
+}
+
+.qm-exam-bar progress {
+  width: 100%;
 }
 
 .qm-exam-bar p {
   margin: 0;
 }
 
-.qm-exam-bar p:last-child {
+.qm-exam-bar [role='status'] {
   color: var(--qm-muted);
 }
 
@@ -126,14 +220,21 @@
 
 .qm-exam-clock strong {
   margin-left: var(--qm-space-2);
-  font-size: 1.875rem;
-  font-weight: 700;
+  font-size: 1.5rem;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
 /* The clock stays on top: a question or field that the browser scrolls to stops below it. */
 :root:has(.qm-exam-bar) {
   scroll-padding-top: calc(var(--qm-exam-bar, 6rem) + var(--qm-space-6));
+}
+
+/* The tab bar of a phone stands on the page (shell.css). */
+@media (max-width: 71.99rem) {
+  :root:has(.qm-exam-list, .qm-exam-attempt, .qm-exam-result) {
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
 }
 
 .qm-exam-attempt h2 {
@@ -156,7 +257,7 @@
 
 .qm-exam-choices > li {
   padding: var(--qm-space-2) var(--qm-space-4);
-  border: 1px solid var(--qm-hairline);
+  border: 2px solid var(--qm-hairline);
   border-radius: var(--qm-radius);
 }
 
@@ -164,6 +265,23 @@
 .qm-exam-chosen {
   overflow: auto hidden;
   overflow-wrap: anywhere;
+}
+
+/* An edge where a formula goes on. A phone shows no scrollbar, and two options can differ only at the end. */
+.qm-exam-choices > li,
+.qm-exam-chosen,
+.qm-exam-questions .qm-exam-option > span {
+  background:
+    linear-gradient(to right, var(--qm-exam-face, var(--qm-bg)) 50%, transparent) left / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--qm-exam-face, var(--qm-bg)) 50%, transparent) right / 2rem 100% no-repeat local,
+    linear-gradient(to right, var(--qm-border), transparent) left / 1rem 100% no-repeat scroll,
+    linear-gradient(to left, var(--qm-border), transparent) right / 1rem 100% no-repeat scroll;
+}
+
+/* A matrix is a little wider than its box says. Without the room it scrolls, and is one more Tab stop. */
+.qm-exam-chosen,
+.qm-exam-questions .qm-exam-option > span {
+  padding-inline-end: var(--qm-space-1);
 }
 
 /* On a phone the status keeps its own line, so that the questions do not move when it or the notice changes. */
@@ -174,14 +292,15 @@
 }
 
 .qm-exam-overview {
-  margin-bottom: 1.25rem;
+  margin-bottom: var(--qm-space-6);
   padding: var(--qm-space-2) var(--qm-space-4);
-  border: 1px solid var(--qm-hairline);
+  border: 2px solid var(--qm-hairline);
   border-radius: var(--qm-radius);
 }
 
 .qm-exam-overview summary {
-  padding-block: 0.625rem;
+  padding-block: var(--qm-space-3);
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -200,8 +319,9 @@
   align-items: center;
   justify-content: center;
   min-height: 2.75rem;
-  border: 1px solid var(--qm-hairline);
+  border: 2px solid var(--qm-hairline);
   border-radius: var(--qm-radius);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-decoration: none;
 }
@@ -238,20 +358,26 @@
 }
 
 .qm-exam-sign[data-state='answered'] circle {
-  fill: var(--qm-good);
-  stroke: var(--qm-good);
+  /* Not green: answered says nothing about right or wrong. */
+  fill: var(--qm-primary);
+  stroke: var(--qm-primary);
 }
 
 .qm-exam-sign[data-state='notSaved'] circle {
-  fill: var(--qm-bad);
-  stroke: var(--qm-bad);
+  fill: var(--qm-accent);
+  stroke: var(--qm-accent);
 }
 
 .qm-exam-questions fieldset {
   display: grid;
-  gap: var(--qm-space-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: var(--qm-space-4);
   padding: 0;
   border: 0;
+}
+
+.qm-exam-questions fieldset:has(.katex) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .qm-exam-questions legend,
@@ -270,21 +396,35 @@
   display: flex;
   gap: var(--qm-space-3);
   align-items: center;
-  min-height: 3rem;
+  min-width: 0;
+  min-height: 4rem;
   box-sizing: border-box;
-  padding: var(--qm-space-2) var(--qm-space-4);
-  border: 1px solid var(--qm-hairline);
-  border-radius: var(--qm-radius);
+  padding: var(--qm-space-3) var(--qm-space-4);
+  border: 2px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  box-shadow: 0 4px 0 var(--qm-hairline);
+  color: var(--qm-text);
+  font-size: var(--qm-text-md);
+  font-weight: 600;
   cursor: pointer;
 }
 
 .qm-exam-questions .qm-exam-option:hover {
-  background: var(--qm-surface);
+  --qm-exam-face: var(--qm-surface);
+  background: var(--qm-exam-face);
 }
 
 .qm-exam-questions .qm-exam-option:has(:checked) {
-  border-color: var(--qm-accent);
-  background: var(--qm-hairline);
+  border-color: var(--qm-primary);
+  --qm-exam-face: color-mix(in srgb, var(--qm-primary) 12%, var(--qm-bg));
+  background: var(--qm-exam-face);
+  box-shadow: 0 4px 0 var(--qm-primary);
+}
+
+.qm-exam-questions .qm-exam-option > span {
+  min-width: 0;
+  overflow: auto hidden;
+  overflow-wrap: anywhere;
 }
 
 .qm-exam-questions .qm-exam-option input {
@@ -292,11 +432,17 @@
   width: 1.25rem;
   height: 1.25rem;
   margin: 0;
+  /* The browser scrolls to the radio; its whole card stays clear of the bars. */
+  scroll-margin-block: var(--qm-space-6);
 }
 
 .qm-exam-answer {
   display: grid;
   gap: var(--qm-space-2);
+}
+
+.qm-exam-questions .qm-exam-answer {
+  margin-bottom: 0;
 }
 
 .qm-exam-answer input,
@@ -364,12 +510,71 @@
 }
 
 .qm-exam-summary {
-  max-width: 56rem;
-  box-sizing: border-box;
+  margin-bottom: var(--qm-space-6);
 }
 
 .qm-exam-summary[data-passed='true'] {
   --qm-meter: var(--qm-good);
+}
+
+.qm-exam-verdict {
+  display: inline-flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+  padding: var(--qm-space-1) var(--qm-space-4);
+  border: 2px solid var(--qm-accent);
+  border-radius: 999px;
+  font-size: var(--qm-text-lg);
+  font-weight: 800;
+}
+
+[data-passed='true'] > .qm-exam-verdict {
+  border-color: var(--qm-good);
+}
+
+.qm-exam-verdict path {
+  fill: none;
+  stroke: var(--qm-accent);
+  stroke-linecap: round;
+  stroke-width: 3;
+}
+
+[data-passed='true'] > .qm-exam-verdict path {
+  stroke: var(--qm-good);
+}
+
+.qm-exam-practice-note {
+  text-align: center;
+}
+
+.qm-exam-result .qm-notice {
+  margin-bottom: var(--qm-space-6);
+}
+
+.qm-exam-result .qm-actions {
+  row-gap: var(--qm-space-4);
+}
+
+/* The main button has its own row; of three, the two quiet ones share the next. */
+.qm-exam-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-bottom: var(--qm-space-6);
+}
+
+@media (min-width: 40rem) {
+  .qm-exam-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .qm-exam-actions > :first-child,
+  .qm-exam-actions > :nth-child(2):last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+p.qm-exam-onscreen {
+  text-align: center;
 }
 
 .qm-exam-summary progress {
@@ -377,9 +582,8 @@
 }
 
 .qm-exam-total {
-  margin-bottom: var(--qm-space-4);
-  font-size: clamp(2.25rem, 5vw, 3.5rem);
-  font-weight: 700;
+  font-size: clamp(2rem, 5vw, 3rem);
+  font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
@@ -427,7 +631,7 @@
 .qm-exam-questions th,
 .qm-exam-questions td {
   padding: var(--qm-space-3) var(--qm-space-4) var(--qm-space-3) 0;
-  border-top: 1px solid var(--qm-hairline);
+  border-top: 2px solid var(--qm-hairline);
   text-align: left;
   vertical-align: top;
   font-weight: normal;

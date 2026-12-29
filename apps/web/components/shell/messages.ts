@@ -4,7 +4,8 @@ import type { SectionKey } from './sections';
 export interface ShellMessages {
   skipToContent: string;
   mainNav: string;
-  sections: Record<SectionKey, string>;
+  /** `more`: the phone's tab with the sections that are not tabs. */
+  sections: Record<SectionKey | 'more', string>;
   account: string;
   signedOut: string;
   signIn: string;
@@ -20,6 +21,7 @@ export interface ShellMessages {
   notFoundHeading: string;
   notFoundBody: string;
   backHome: string;
+  toCourses: string;
 }
 
 /** The shell's strings. Kept with the shell so it can change without touching the app-wide bundles. */
@@ -35,6 +37,7 @@ const MESSAGES: Record<Locale, ShellMessages> = {
       tutor: 'Tutor',
       island: 'Island',
       inbox: 'Notifications',
+      more: 'More',
     },
     account: 'Account',
     signedOut: 'Sign in to see this page. Courses and lessons are open to everyone.',
@@ -50,6 +53,7 @@ const MESSAGES: Record<Locale, ShellMessages> = {
     notFoundHeading: 'Page not found',
     notFoundBody: 'There is no page at this address. It may have moved, or the link may be wrong.',
     backHome: 'Go to the home page',
+    toCourses: 'Go to the courses',
   },
   sv: {
     skipToContent: 'Hoppa till innehållet',
@@ -62,6 +66,7 @@ const MESSAGES: Record<Locale, ShellMessages> = {
       tutor: 'Handledare',
       island: 'Ön',
       inbox: 'Notiser',
+      more: 'Mer',
     },
     account: 'Konto',
     signedOut: 'Logga in för att se den här sidan. Kurser och lektioner är öppna för alla.',
@@ -77,6 +82,7 @@ const MESSAGES: Record<Locale, ShellMessages> = {
     notFoundHeading: 'Sidan hittades inte',
     notFoundBody: 'Det finns ingen sida på den här adressen. Den kan ha flyttats, eller så är länken fel.',
     backHome: 'Till startsidan',
+    toCourses: 'Gå till kurserna',
   },
 };
 

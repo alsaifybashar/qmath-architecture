@@ -15,6 +15,9 @@ const auth = {
 const route = { PATCH: vi.fn(), DELETE: vi.fn(), GET: vi.fn() };
 const refreshSession = vi.fn();
 const setCookie = vi.fn();
+const deleteCookie = vi.fn();
+const revalidatePath = vi.fn();
+let themeCookie: string | undefined;
 let origin: string | null = 'https://app.example';
 
 vi.mock('@qmath/authz', async (importOriginal) => ({
@@ -25,9 +28,10 @@ vi.mock('@qmath/authz', async (importOriginal) => ({
   refreshSession: (request: Request) => refreshSession(request),
 }));
 vi.mock('next/headers', () => ({
-  cookies: async () => ({ getAll: () => [], set: setCookie }),
+  cookies: async () => ({ getAll: () => [], get: () => (themeCookie === undefined ? undefined : { value: themeCookie }), set: setCookie, delete: deleteCookie }),
   headers: async () => new Headers(origin === null ? { 'x-correlation-id': 'corr-1' } : { origin, 'x-correlation-id': 'corr-1' }),
 }));
+vi.mock('next/cache', () => ({ revalidatePath: (path: string) => revalidatePath(path) }));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
     throw new Error(`REDIRECT ${to}`);
@@ -58,6 +62,7 @@ const signedIn = (currentLevel: string | null, totp: { status: string }[] = []) 
 beforeEach(() => {
   vi.clearAllMocks();
   origin = 'https://app.example';
+  themeCookie = undefined;
   signedIn('aal1');
 });
 
@@ -68,6 +73,41 @@ describe('email sign-in, sign-up and password reset', () => {
       'REDIRECT /sv/sign-in/mfa?next=%2Fsv%2Faccount',
     );
     expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: 'a@example.test', password: 'pw' });
+  });
+
+  it.each([
+    ['a dark profile', async () => json(200, { theme: 'dark' }), [['qm-theme', 'dark', { path: '/', maxAge: 31_536_000, sameSite: 'lax', secure: true }]]],
+    ['a profile where nothing was chosen', async () => json(200, { theme: 'system' }), []],
+    ['a module in maintenance', async () => json(503, { code: 'MAINTENANCE', theme: 'dark' }), []],
+    ['a failing call', () => Promise.reject(new Error('down')), []],
+    ['a call that never answers', () => new Promise<Response>(() => undefined), []],
+  ])('sets the saved theme at password sign-in, which goes on after %s', async (_, answer, cookies) => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      auth.signInWithPassword.mockResolvedValue(ok);
+      route.GET.mockImplementation(answer);
+      const signIn = expect(actions.signInWithPassword({}, form({ locale: 'en' }))).rejects.toThrow('REDIRECT /en/sign-in/mfa');
+      await vi.advanceTimersByTimeAsync(2_000);
+      await signIn;
+      expect(setCookie.mock.calls).toEqual(cookies);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['light', 200, 1],
+    ['dark', 200, 1],
+    ['system', 200, 0],
+    [undefined, 200, 0],
+    ['light', 503, 0],
+  ])('a student whose profile says system, on a browser with the theme %s (profile answers %i), removes %i cookies', async (cookie, status, removed) => {
+    themeCookie = cookie;
+    auth.signInWithPassword.mockResolvedValue(ok);
+    route.GET.mockResolvedValue(json(status, { theme: 'system' }));
+    await expect(actions.signInWithPassword({}, form({ locale: 'en' }))).rejects.toThrow('REDIRECT');
+    expect(deleteCookie.mock.calls).toEqual(Array(removed).fill(['qm-theme']));
+    expect(setCookie).not.toHaveBeenCalled();
   });
 
   it('never redirects off-site after sign-in', async () => {
@@ -204,7 +244,7 @@ describe('TOTP', () => {
 describe('profile settings and account deletion', () => {
   it('saves settings through PATCH /api/profile/v1/me with the session token, omitting an empty name', async () => {
     route.PATCH.mockResolvedValue(json(200, {}));
-    expect(await actions.saveProfile({}, form({ locale: 'sv', displayName: ' ', language: 'sv', timezone: 'Europe/Stockholm' }))).toEqual({ result: 'saved' });
+    expect(await actions.saveProfile({}, form({ locale: 'sv', displayName: '', language: 'sv', timezone: 'Europe/Stockholm' }))).toEqual({ result: 'saved' });
     const request = route.PATCH.mock.calls[0]?.[0] as Request;
     expect(request.method).toBe('PATCH');
     expect(new URL(request.url).pathname).toBe('/api/profile/v1/me');
@@ -213,6 +253,11 @@ describe('profile settings and account deletion', () => {
     expect(await request.json()).toEqual({ locale: 'sv', timezone: 'Europe/Stockholm' });
     route.PATCH.mockResolvedValue(json(503, { code: 'MAINTENANCE' }));
     expect(await actions.saveProfile({}, form({ locale: 'sv', language: 'en', timezone: 'UTC' }))).toEqual({ result: 'unavailable' });
+  });
+
+  it('refuses a name of only spaces, which would not be saved', async () => {
+    expect(await actions.saveProfile({}, form({ locale: 'sv', displayName: '  ', language: 'sv', timezone: 'UTC' }))).toEqual({ result: 'nameBlank' });
+    expect(route.PATCH).not.toHaveBeenCalled();
   });
 
   it('sends a known theme with the profile and ignores an unknown one', async () => {
@@ -225,8 +270,23 @@ describe('profile settings and account deletion', () => {
     expect(setCookie).toHaveBeenCalledWith('qm-theme', 'light', expect.objectContaining({ path: '/', maxAge: 31_536_000 }));
     setCookie.mockClear();
     route.PATCH.mockResolvedValue(json(503, { code: 'MAINTENANCE' }));
-    await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme: 'dark' }));
+    await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme: 'light' }));
     expect(setCookie).not.toHaveBeenCalled();
+  });
+
+  it('leaves the stored theme alone when the student did not change the one shown', async () => {
+    route.PATCH.mockImplementation(async () => json(200, {}));
+    const save = async (theme: string) => {
+      await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme }));
+      return (route.PATCH.mock.calls.at(-1)?.[0] as Request).json();
+    };
+    expect(await save('dark')).not.toHaveProperty('theme');
+    themeCookie = 'light';
+    expect(await save('light')).not.toHaveProperty('theme');
+    expect(setCookie).not.toHaveBeenCalled();
+    expect(await save('dark')).toMatchObject({ theme: 'dark' });
+    expect(setCookie).toHaveBeenCalledTimes(1);
+    expect(revalidatePath).toHaveBeenCalledWith('/sv/account');
   });
 
   it('opens the account page in the language just saved, still saying that it was saved', async () => {

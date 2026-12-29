@@ -221,7 +221,7 @@ describe('ReadinessCard', () => {
   it('links to the planner without an exam date, in both languages', () => {
     for (const locale of LOCALES) {
       const html = render({ locale, exam: 'none' });
-      expect(html).toContain(`<a href="/${locale}/planner">${readinessMessages(locale).addExam}</a>`);
+      expect(html).toContain(`<a class="qm-button qm-button-secondary" href="/${locale}/planner">${readinessMessages(locale).addExam}</a>`);
     }
   });
 

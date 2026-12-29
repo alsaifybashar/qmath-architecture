@@ -1,5 +1,6 @@
 .qm-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qm-space-2);
   max-width: 26rem;
   margin-block: var(--qm-space-4);
@@ -7,6 +8,11 @@
 
 .qm-form label:not(:first-of-type) {
   margin-top: var(--qm-space-2);
+}
+
+/* A select is otherwise as wide as its longest option. */
+.qm-form select {
+  width: 100%;
 }
 
 .qm-form small {
@@ -99,6 +105,8 @@
 
 .qm-account > .qm-panel {
   flex: 1 1 min(26rem, 100%);
+  box-sizing: border-box;
+  min-width: 0;
   padding: clamp(1.25rem, 2.4vw, 2rem);
 }
 
@@ -123,6 +131,7 @@
 .qm-account-delete button[type='submit'] {
   border-color: var(--qm-bad);
   background: transparent;
+  box-shadow: 0 4px 0 var(--qm-hairline);
   color: var(--qm-bad);
 }
 

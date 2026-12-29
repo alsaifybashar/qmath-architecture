@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
@@ -11,6 +11,7 @@ import { formatClock, secondsLeft } from './clock';
 import { MathsKeys, stayInside } from './maths-keys';
 import { confirmText, examMessages, problemText, unreadableText, type ExamMessages } from './messages';
 import { Markdown } from './stem';
+import { StateScreen } from './state-screen';
 import { readTyped } from './typed-maths';
 import { goToQuestion, headingId, QuestionList } from './question-list';
 import { useReloadOnRestore } from './use-reload-on-restore';
@@ -218,13 +219,24 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     void session.timeUp();
   }, [left, session]);
 
+  // Disabled fields drop the focus: it goes to the status, which says why.
+  const closed = locked || left === 0;
+  const lock = useRef<HTMLFieldSetElement>(null);
+  const statusLine = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (closed && lock.current?.querySelector('input:focus, textarea:focus, button:focus')) statusLine.current?.focus({ preventScroll: true });
+  }, [closed]);
+
   if (loaded === undefined) return <p role="status">{m.loading}</p>;
-  if (!loaded.ok && loaded.problem.status === 401) return <SignInPrompt locale={locale} />;
+  if (!loaded.ok && loaded.problem.status === 401) return <SignInPrompt locale={locale} page />;
   if (!loaded.ok) {
     return (
-      <div role="alert" className="qm-notice">
-        <p>{problemText(m, locale, loaded.problem)}</p>
-      </div>
+      <StateScreen role="alert" pose="sad" text={problemText(m, locale, loaded.problem)}>
+        <button type="button" className="qm-button" onClick={() => window.location.reload()}>
+          {m.retry}
+        </button>
+        <a href={`/${locale}/exams`}>{m.backToExams}</a>
+      </StateScreen>
     );
   }
   const { questions } = loaded.body;
@@ -237,6 +249,8 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   };
   const status = { saving: m.saving, unsaved: m.unsaved, signedOut: m.signedOut, saved: session.notSaved().length > 0 ? m.notAllSaved : m.saved }[sync];
   const unconfirmed = session.unconfirmed();
+  const states = questions.map((q) => session.stateOf(q.questionId));
+  const answered = states.filter((s) => s === 'answered').length;
   return (
     <form
       className="qm-exam-attempt"
@@ -256,7 +270,8 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     >
       <div className="qm-exam-bar" ref={measureBar}>
         <ExamClock left={left ?? 0} opened={loaded.body.remainingSec} m={m} />
-        <p role="status">{left !== 0 ? status : unconfirmed > 0 ? m.timeUpUnconfirmed(unconfirmed) : m.timeUp}</p>
+        <p ref={statusLine} role="status" tabIndex={-1}>{left !== 0 ? status : unconfirmed > 0 ? m.timeUpUnconfirmed(unconfirmed) : m.timeUp}</p>
+        <progress value={answered} max={questions.length || 1} aria-label={m.answered(answered, questions.length)} />
       </div>
       {practice ? <p>{m.practiceNote}</p> : null}
       <p role="status" className={normalDraw ? 'qm-notice' : undefined}>{normalDraw ? m.practiceNormalDraw : ''}</p>
@@ -265,8 +280,8 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
           <p>{problemText(m, locale, submitProblem)}</p>
         </div>
       )}
-      <QuestionList questions={questions} states={questions.map((q) => session.stateOf(q.questionId))} m={m} />
-      <fieldset role="presentation" className="qm-exam-lock" disabled={locked || left === 0}>
+      <QuestionList questions={questions} states={states} m={m} />
+      <fieldset ref={lock} role="presentation" className="qm-exam-lock" disabled={closed}>
         <ol className="qm-exam-questions">
           {questions.map((q, i) => (
             <li key={q.questionId} className="qm-panel">
@@ -291,7 +306,7 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
           ))}
         </ol>
       </fieldset>
-      <button type="submit" disabled={locked}>
+      <button type="submit" aria-disabled={locked}>
         {locked ? m.submitting : m.submit}
       </button>
     </form>
