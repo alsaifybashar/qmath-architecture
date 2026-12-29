@@ -234,17 +234,21 @@ test.describe('admin console: sign-in and the CMS', () => {
     // Chosen before hydration, the files would never reach the page's code.
     await expect(async () => {
       await files.setInputFiles([...names.map(sample), { name: 'x-broken.txt', mimeType: 'text/plain', buffer: Buffer.from('=== Exam ===\nTitle (sv): Prov\n') }]);
-      await expect(page.getByRole('button', { name: 'Import files (4)' })).toBeVisible({ timeout: 2_000 });
+      await expect(page.getByRole('button', { name: 'Import 4 files' })).toBeVisible({ timeout: 2_000 });
     }).toPass(SETTLE);
     await expect(page.getByRole('region', { name: 'x-broken.txt' })).toContainText('Line 1: Add "Title (en):" with a value.');
-    await expect(page.getByRole('region', { name: 'lesson-1.txt' })).toContainText('Chapter: Derivata / Derivatives (new, will be created)');
-    await expect(page.getByRole('table', { name: 'Exercises: 4' }).first().getByRole('row').nth(3)).toContainText('0.236');
+    const lesson = page.getByRole('region', { name: 'lesson-1.txt' });
+    await expect(lesson).toContainText('Chapter: Derivata / Derivatives');
+    await expect(lesson).toContainText('New chapter');
+    await lesson.locator('summary').first().click();
+    await lesson.locator('summary', { hasText: 'Exercises: 4' }).click();
+    await expect(lesson.getByRole('table', { name: 'Exercises: 4' }).getByRole('row').nth(3)).toContainText('0.236');
     await expect(page.getByText(/the import stops before the first file with errors.*x-broken\.txt/)).toBeVisible();
-    await page.getByRole('button', { name: 'Import files (4)' }).click();
+    await page.getByRole('button', { name: 'Import 4 files' }).click();
     await see(page.getByRole('status')).toHaveText('Imported: 4. Not imported: x-broken.txt.');
 
     await files.setInputFiles(names.slice(0, 2).map(sample));
-    await page.getByRole('button', { name: 'Import files (2)' }).click();
+    await page.getByRole('button', { name: 'Import 2 files' }).click();
     await see(page.getByRole('status')).toHaveText('Imported: 4. Stopped at exam-questions.txt. Not imported: exam-questions.txt, exam.txt.');
     await see(page.getByRole('region', { name: 'exam-questions.txt' })).toContainText('Line 4, Exam question 1, Question: Already in the course: Vilken linje');
 

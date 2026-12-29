@@ -31,7 +31,9 @@
 .qi-table { border-collapse: collapse; inline-size: 100%; }
 .qi-table th, .qi-table td { padding: 0.4rem 0.625rem; text-align: start; vertical-align: top; border-block-end: 1px solid var(--qa-hairline); }
 .qi-table thead th { color: var(--qa-muted); font-size: var(--qa-text-sm); font-weight: 600; white-space: nowrap; }
-.qi-table .qi-line { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qi-problems { margin: 0; padding-inline-start: 1.25rem; }
+.qi-status:empty { display: none; }
+.qi-status > p { margin: 0; font-weight: 600; }
 .qi-src { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--qa-font-mono); font-size: var(--qa-text-sm); }
 .qi-table .qi-stem { min-inline-size: 14rem; }
 .qi-table .qi-stem > span { display: block; }

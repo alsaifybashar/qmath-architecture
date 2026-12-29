@@ -60,7 +60,7 @@ function Questions({ title, questions, t }: { title: string; questions: ImportQu
         {title}: {questions.length} <TypeChips questions={questions} t={t} />
       </summary>
       <div className="qi-scroll">
-        <table className="qi-table">
+        <table className="qi-table" aria-label={`${title}: ${questions.length}`}>
           <thead>
             <tr>
               <th scope="col">#</th>
@@ -99,41 +99,27 @@ function Questions({ title, questions, t }: { title: string; questions: ImportQu
   );
 }
 
-function ErrorTable({ rows, m, t }: { rows: { file: string; problem: Problem }[]; m: CmsMessages; t: ImportText }) {
+/** One line each, as the author reads it: `Line 4, Exam question 1, Question: Already in the course: …`. */
+function ProblemList({ problems, m, t }: { problems: Problem[]; m: CmsMessages; t: ImportText }) {
   return (
-    <div className="qi-scroll">
-      <table className="qi-table">
-        <thead>
-          <tr>
-            <th scope="col">{t.file}</th>
-            <th scope="col">{m.imports.line}</th>
-            <th scope="col">{t.reason}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ file, problem: p }, i) => (
-            <tr key={i}>
-              <td>{file}</td>
-              <td className="qi-line">{p.line ?? t.noLine}</td>
-              <td>
-                {p.where === undefined ? null : <strong>{p.where}: </strong>}
-                {p.text}
-                {p.reason === undefined ? null : <span lang="en"> {p.reason}</span>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ul className="qi-problems">
+      {problems.map((p, i) => (
+        <li key={i}>
+          <strong>{[p.line === undefined ? undefined : `${m.imports.line} ${p.line}`, p.where].filter(Boolean).join(', ') || t.noLine}:</strong> {p.text}
+          {p.reason === undefined ? null : <span lang="en"> {p.reason}</span>}
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function FilePlan({ planned, verdict, m, t }: { planned: PlannedFile; verdict: Verdict; m: CmsMessages; t: ImportText }) {
-  const { name, file, problems, newChapter, newTopics } = planned;
+function FilePlan({ planned, refusal, verdict, m, t }: { planned: PlannedFile; refusal: Problem[]; verdict: Verdict; m: CmsMessages; t: ImportText }) {
+  const { name, file, newChapter, newTopics } = planned;
+  const problems = [...refusal, ...planned.problems];
   const questions = (file?.exercises?.length ?? 0) + (file?.examQuestions?.length ?? 0);
   const fresh = (n: { sv: string; en: string }) => newTopics.some((x) => x.sv === n.sv && x.en === n.en);
   return (
-    <details open={problems.length > 0}>
+    <details open={problems.length > 0} role="region" aria-label={name}>
       <summary>
         <span>{name}</span>
         <Verdicted verdict={verdict} t={t} />
@@ -152,7 +138,7 @@ function FilePlan({ planned, verdict, m, t }: { planned: PlannedFile; verdict: V
       </summary>
       <div className="qi-body">
         {file === undefined || problems.length > 0 ? (
-          <p className="qi-muted">{t.verdictNote.errors}</p>
+          <ProblemList problems={problems} m={m} t={t} />
         ) : (
           <>
             <ul className="qi-facts">
@@ -225,14 +211,12 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
   const ready = blocked === undefined ? plan : plan.slice(0, plan.indexOf(blocked));
   const states = verdicts(plan, refused?.name);
   const sum = totals(plan, states);
-  const errorRows = [
-    ...(refused === undefined ? [] : refusalProblems(refused.text, refused.state, m).map((problem) => ({ file: refused.name, problem }))),
-    ...plan.flatMap((p) => p.problems.map((problem) => ({ file: p.name, problem }))),
-  ];
-  const errorFiles = new Set(errorRows.map((r) => r.file)).size;
-  const step = currentStep(chosen.length, errorRows.length, ran && done.length > 0 && chosen.length === 0);
+  const refusal = refused === undefined ? [] : refusalProblems(refused.text, refused.state, m);
+  const errorCount = refusal.length + sum.errors;
+  const errorFiles = sum.errorFiles + (refused === undefined ? 0 : 1);
+  const step = currentStep(chosen.length, errorCount, ran && done.length > 0 && chosen.length === 0);
   const off = running !== undefined || ready.length === 0;
-  const why = running !== undefined ? t.whyDisabled.running : blocked !== undefined && ready.length === 0 ? t.whyDisabled.errors : ready.length === 0 ? t.whyDisabled.none : undefined;
+  const why = running !== undefined ? t.whyDisabled.running : blocked !== undefined && ready.length === 0 ? t.whyDisabled.errors : ready.length === 0 ? t.whyDisabled.none : blocked === undefined ? undefined : t.stopsBefore(blocked.name);
   const readyPlan = plan.filter((_, i) => states[i] === 'ready');
   const newTopics = readyPlan.flatMap((p) => p.newTopics);
 
@@ -306,13 +290,12 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
         )}
       </section>
 
-      {errorRows.length === 0 ? null : (
+      {errorCount === 0 ? null : (
         <section className="qi-card qi-alert" role="alert" aria-labelledby="qi-errors">
           <h2 id="qi-errors">
-            {t.errorsCount(errorRows.length, errorFiles)}
+            {t.errorsCount(errorCount, errorFiles)}
           </h2>
           <p>{t.errorsLead}</p>
-          <ErrorTable rows={errorRows} m={m} t={t} />
         </section>
       )}
 
@@ -365,7 +348,7 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
           <h2 id="qi-plan">{t.planTitle}</h2>
           <div className="qi-plan">
             {plan.map((p, i) => (
-              <FilePlan key={p.name} planned={p} verdict={states[i] as Verdict} m={m} t={t} />
+              <FilePlan key={p.name} planned={p} refusal={p.name === refused?.name ? refusal : []} verdict={states[i] as Verdict} m={m} t={t} />
             ))}
           </div>
           <p className="qi-muted">{m.imports.hint}</p>
@@ -388,19 +371,22 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
         </section>
       )}
 
-      <div role="status">
+      <div role="status" className="qi-status">
         {running === undefined ? null : (
           <p>
             {m.imports.running} {running}
           </p>
         )}
         {running !== undefined || !ran ? null : (
-          <section className={`qi-card qi-result${refused === undefined ? '' : ' qi-result-bad'}`} aria-labelledby="qi-result">
-            <h2 id="qi-result">{t.resultTitle}</h2>
-            <p>
-              <StatusBadge tone={done.length === 0 ? 'bad' : 'good'}>{done.length === 0 ? t.resultNone : t.resultDone(done.length)}</StatusBadge>
-            </p>
-            {refused === undefined ? null : <p className="qi-why">{t.resultStopped(refused.name)}</p>}
+          <p className={refused === undefined ? undefined : 'qi-why'}>
+            {[`${m.imports.imported}: ${done.length}.`, refused === undefined ? undefined : `${m.imports.stopped} ${refused.name}.`, chosen.length === 0 ? undefined : `${m.imports.remaining}: ${chosen.map((c) => c.name).join(', ')}.`].filter(Boolean).join(' ')}
+          </p>
+        )}
+      </div>
+
+      {running !== undefined || !ran ? null : (
+        <section className={`qi-card qi-result${refused === undefined ? '' : ' qi-result-bad'}`} aria-labelledby="qi-result">
+          <h2 id="qi-result">{t.resultTitle}</h2>
             {done.length === 0 ? null : (
               <>
                 <h3>{t.resultCreated}</h3>
@@ -427,16 +413,6 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
                 </ul>
               </>
             )}
-            {chosen.length === 0 ? null : (
-              <>
-                <h3>{t.resultRemaining}</h3>
-                <ul>
-                  {chosen.map((c) => (
-                    <li key={c.name}>{c.name}</li>
-                  ))}
-                </ul>
-              </>
-            )}
             {done.length === 0 ? null : (
               <>
                 <h3>{t.resultNext}</h3>
@@ -450,7 +426,6 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
             )}
           </section>
         )}
-      </div>
     </div>
   );
 }
